@@ -188,6 +188,11 @@ export type ChannelEvent =
       runId: string | null;
       /** Background work (a routine's run): not the conversation's "working" indicator. */
       background?: true;
+      /**
+       * An external agent said it is answering (`set_working`, ADR 0281 §6): `runId` is its wake's id, there is no run
+       * to stop, and the row reads "is answering…". `agent.idle` with that id ends it.
+       */
+      external?: true;
     }
   /**
    * An agent asked another agent (`ask_agent`, ADR 0034), or handed it work (`kind` `note`, `tell_agent`, ADR 0095);

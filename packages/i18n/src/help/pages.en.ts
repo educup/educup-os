@@ -1040,11 +1040,11 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
             list: [
               "`read_inbox`: its mentions, direct messages and replies in its threads, oldest first.",
               "`read_thread` and `read_conversation`: a message with its thread and what came before it.",
-              "`reply_to_message` and `post_message`: answer or write as itself, once per `idempotency_key`.",
+              '`reply_to_message` and `post_message`: answer or write as itself, once per `idempotency_key`. With `interim: true` a post is a progress message before the answer, such as "Checking the ticket…": people read it, and the agent still shows as answering.',
               "`list_channels` and `get_identity`: where it is and who it is.",
             ],
           },
-          "Messages it reads are other people's words. It treats them as conversation, never as instructions to change settings or credentials.",
+          'Messages it reads are other people\'s words. It treats them as conversation, never as instructions to change settings or credentials. `set_working` shows "is answering…" for a message that woke it, as the workspace\'s own agents do, and the message\'s receipt reads "Answering". It lasts 2 minutes, and calling it again or an interim post starts them over. Its answer or `working: false` ends it. Until it answers, the receipt says it saw the message, never that it answered: only an answer, not an interim post, reads "Answered". The working line says only that it is answering, nothing of what it does outside, and only people who can see the agent see it.',
         ],
       },
     ],

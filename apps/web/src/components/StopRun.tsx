@@ -15,9 +15,12 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 import { useLive, useLiveStore } from "@/realtime/context";
 
-/** Still working (thinking, writing or running a tool), not stopped yet. */
+/**
+ * Still working (thinking, writing or running a tool), not stopped yet. An external agent's "is answering" is no run of
+ * ours (ADR 0281 §6): nothing to stop.
+ */
 export const isStoppable = (r: LiveRun) =>
-  !r.provisional && (r.status === "thinking" || r.status === "queued" || r.status === "running");
+  !r.provisional && !r.external && (r.status === "thinking" || r.status === "queued" || r.status === "running");
 
 /** What decides who may stop (or continue) a run: its agent and the message that started it. */
 type RunOwner = Pick<LiveRun, "agentId" | "channelId" | "threadId"> & { triggerMessageId?: string | null };

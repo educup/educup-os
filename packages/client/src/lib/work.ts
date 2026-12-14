@@ -958,15 +958,28 @@ export function waitStep(
  */
 export function barStep(
   t: TFunction,
-  run: Pick<LiveRun, "status" | "work" | "step" | "startedAt" | "workingSince" | "intent" | "phase">,
+  run: Pick<LiveRun, "status" | "work" | "step" | "startedAt" | "workingSince" | "intent" | "phase" | "external">,
   locale?: string,
   now = Date.now(),
+  name = "",
 ): string {
+  // An external agent tells nothing of its steps: only that it is answering.
+  if (run.external) return answeringStep(t, name);
   const calling = (run.work ?? []).some((w) => w.kind === "call" && w.running);
   if (!calling && run.status === "running")
     return run.intent ? `${lowerFirst(run.intent, locale)}…` : `${activityVerb(t, { kind: "writing" })}…`;
   const long = now - (run.workingSince ?? run.startedAt ?? now) >= STEP_WORDS_AFTER_MS;
   return lowerFirst(waitStep(t, run.work, long ? run.step : undefined, run.intent, locale, run.phase), locale);
+}
+
+/**
+ * An external agent's line while it says it is answering (`set_working`, ADR 0281 §6): the words after its name in
+ * "{{name}} is answering…", the same words its no-AI card uses; the whole sentence in a language that puts the name
+ * elsewhere.
+ */
+export function answeringStep(t: TFunction, name: string): string {
+  const whole = t("noAi.card.answering", { name });
+  return name && whole.startsWith(name) ? whole.slice(name.length).trimStart() : whole;
 }
 
 /** A call to an app that just ended keeps its mark on the face this long (`barApp`): a burst of calls reads as one. */

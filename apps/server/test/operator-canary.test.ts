@@ -133,6 +133,8 @@ const KEPT: Record<string, string[]> = {
   connector_connections: ["connector", "label", "auth_type", "status", "last_error"],
   mail_accounts: ["provider", "via", "preset", "label", "status", "last_error"],
   db_connections: ["label", "status", "last_error"],
+  // Why an external agent was woken (ADR 0281 §2): a kind the server writes, held to its values by a check.
+  external_agent_wakes: ["reason"],
   // A registered host and its look: only this API writes them, never a workspace (ADR 0194).
   hosts: ["host", "name", "accent"],
   // A server process's own vitals: only the process writes them, from its role, its release, its snapshot's name and
@@ -796,6 +798,17 @@ beforeAll(async () => {
     chain: [agentId],
     answer: "canary consultation answer",
     expiresAt: soon,
+  });
+  // An external agent's wake (ADR 0281), read with receipts and active runs: ids, a reason and times, no words.
+  await db.insert(schema.externalAgentWakes).values({
+    orgId,
+    agentId,
+    messageId: crypto.randomUUID(),
+    channelId,
+    reason: "mention",
+    seq: 1,
+    workingSince: new Date(),
+    workingUntil: soon,
   });
   const person = { createdByType: "person", createdById: ownerId } as const;
   const [task] = await db

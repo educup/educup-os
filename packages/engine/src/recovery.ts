@@ -8,6 +8,7 @@ import { onConsultedRunFinished } from "./consultations";
 import { ValidationError } from "./errors";
 import { publishChannelEvent, publishMessageCreated } from "./events";
 import type { Transcript } from "./executor";
+import { externalWorkingIn } from "./external-agents/working";
 import type { Judge } from "./judge";
 import { queueLiveActivityRun } from "./live-activity-queue";
 import { getMessage, insertMessage, messageView } from "./messages";
@@ -435,7 +436,7 @@ export async function activeRunsIn(db: Database, orgId: string, channelId: strin
   );
   const iso = (v: string | Date | null) => (v === null ? null : new Date(v).toISOString());
   const now = Date.now();
-  return rows.map((r) => ({
+  const runs = rows.map((r) => ({
     runId: r.id,
     agentId: r.agent_id,
     channelId,
@@ -455,7 +456,10 @@ export async function activeRunsIn(db: Database, orgId: string, channelId: strin
     background: r.background === true || r.background === "t",
     // It answers in the thread under its trigger (ADR 0214): its own copy, never the channel's setting now.
     replyInThread: r.reply_in_thread === true || r.reply_in_thread === "t",
+    external: undefined as true | undefined,
   }));
+  // External agents saying they are answering (`set_working`, ADR 0281 §6): a working row each, nothing to stop.
+  return [...runs, ...(await externalWorkingIn(db, orgId, channelId, viewerId))];
 }
 
 /** Anonymous capacity information for personal turns that the channel viewer cannot inspect. */

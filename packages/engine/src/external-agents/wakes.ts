@@ -342,7 +342,7 @@ export async function handOffExternalRun(deps: { db: Database; pubsub?: PubSub }
       hop: run.hop,
       stretchId: run.stretchId ?? run.triggerMessageId,
     });
-    return done;
+    return { done, woke: rows.map((m) => m.id) };
   });
   if (ended && deps.pubsub) {
     const where = {
@@ -353,6 +353,10 @@ export async function handOffExternalRun(deps: { db: Database; pubsub?: PubSub }
     };
     await publishChannelEvent(deps.pubsub, { type: "agent.idle", ...where }).catch(() => {});
     await publishChannelEvent(deps.pubsub, { type: "run.finished", ...where, status: "done" }).catch(() => {});
+    // Handed off is not answered (ADR 0281 §2): each message it woke the agent for reads "seen" until the agent says it
+    // is answering (`set_working`) or answers. After `run.finished`, whose "done" an app reads as answered.
+    for (const messageId of ended.woke)
+      await publishChannelEvent(deps.pubsub, { type: "agent.run.released", ...where, messageId }).catch(() => {});
   }
   return true;
 }

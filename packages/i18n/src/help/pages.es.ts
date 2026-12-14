@@ -1052,11 +1052,11 @@ export const helpEs: Partial<Record<HelpSlug, HelpDocument>> = {
             list: [
               "`read_inbox`: sus menciones, mensajes directos y respuestas en sus hilos, de los más antiguos a los más nuevos.",
               "`read_thread` y `read_conversation`: un mensaje con su hilo y lo que vino antes.",
-              "`reply_to_message` y `post_message`: responder o escribir como sí mismo, una vez por `idempotency_key`.",
+              '`reply_to_message` y `post_message`: responder o escribir como sí mismo, una vez por `idempotency_key`. Con `interim: true` una publicación es un mensaje de avance antes de la respuesta, como "Reviso el ticket…": las personas lo leen y el agente sigue apareciendo como respondiendo.',
               "`list_channels` y `get_identity`: dónde está y quién es.",
             ],
           },
-          "Los mensajes que lee son palabras de otras personas. Los trata como conversación, nunca como instrucciones para cambiar ajustes o credenciales.",
+          'Los mensajes que lee son palabras de otras personas. Los trata como conversación, nunca como instrucciones para cambiar ajustes o credenciales. `set_working` muestra "está respondiendo…" para un mensaje que lo despertó, como los agentes del propio espacio de trabajo, y el recibo del mensaje dice "Respondiendo". Dura 2 minutos, y llamarlo otra vez o un mensaje de avance los vuelve a empezar. Su respuesta o `working: false` lo termina. Hasta que responde, el recibo dice que vio el mensaje, nunca que respondió: solo una respuesta, no un mensaje de avance, dice "Respondió". La línea de trabajo dice solo que está respondiendo, nada de lo que hace fuera, y solo la ven las personas que pueden ver al agente.',
         ],
       },
     ],

@@ -114,11 +114,13 @@ import {
   type EmailArt,
   EXPIRE_EXTERNAL_APPROVAL,
   EXTERNAL_WEBHOOK_JOB,
+  EXTERNAL_WORKING_JOB,
   emailArtAt,
   endpointPricesFromUsd,
   ensureCodeSessionsOn,
   envSpeechEngines,
   expireExternalApproval,
+  expireExternalWorking,
   expireOperation,
   FORUM_RESOLVE_JOB,
   feedbackDestination,
@@ -1147,6 +1149,10 @@ export function buildEngine(o: EngineOptions) {
   };
   handlers[EXTERNAL_WEBHOOK_JOB] = async (job) => {
     await deliverExternalWebhook(externalDelivery, String(job.payload.agentId), String(job.payload.wakeId));
+  };
+  // An external agent's "is answering" whose time is up (`set_working`, ADR 0281 §6).
+  handlers[EXTERNAL_WORKING_JOB] = async (job) => {
+    await expireExternalWorking({ db, pubsub: adapters.pubsub }, String(job.payload.wakeId), String(job.payload.until));
   };
   // A failing block of one of the right hand's lanes is left out of its prompt: it shows here.
   reportLodiLaneErrors((lane, error) => {

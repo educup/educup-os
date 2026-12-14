@@ -142,7 +142,7 @@ export function WorkingLine({
   const leadFace = talk ? TALK_FACE : LEAD_FACE;
   // The one agent it speaks for; a question it asks keeps its own phrase.
   const away = awayRun(entries, runs);
-  const step = away && lead && !lead.consult ? barStep(t, away, i18n.language, now) : null;
+  const step = away && lead && !lead.consult ? barStep(t, away, i18n.language, now, lead.name) : null;
   const took = away && !talk ? barElapsed(t, entries, runs, now) : null;
   // The app it is in now, as a mark on its face (`barApp`): only for the one agent the line speaks for.
   const app = away && step !== null ? barApp(away, now) : null;

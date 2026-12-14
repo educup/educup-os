@@ -58,6 +58,23 @@ describe("Parar is immediate", () => {
     expect(cancels(state)).toHaveLength(1);
   });
 
+  test("an external agent saying it is answering (set_working): the same row, its words, nothing to stop", async () => {
+    const { state, ev } = await open();
+    const wake = { threadId: null, runId: "wake-1", agentId: ADA_ID };
+    await ev({ type: "agent.thinking", ...wake, external: true });
+    await settle(3);
+    const tail = document.querySelector(".working-tail") as HTMLElement;
+    expect(tail.querySelector(".ac-typing__text")?.textContent).toBe("Ada está respondendo…");
+    // No run of ours: no stop anywhere, and Esc stops nothing.
+    expect(screen().queryByRole("button", { name: "Parar a Ada" })).toBeNull();
+    await esc();
+    await settle(2);
+    expect(cancels(state)).toHaveLength(0);
+    await ev({ type: "agent.idle", ...wake });
+    await settle(3);
+    expect(document.querySelector(".working-tail")).toBeNull();
+  });
+
   test("the send button turns into stop with an empty box; one click stops, nothing asked", async () => {
     const { state, ev } = await open();
     await ev({ type: "agent.run", ...ids, status: "running" });

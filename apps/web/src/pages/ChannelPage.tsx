@@ -5046,7 +5046,7 @@ function WorkingTail({ onSeeAsk, ...here }: WorkHere & { onSeeAsk: (id: string) 
   const lead = agents[0];
   // The time, the step and the app are one agent's: with several, the line can't say whose.
   const solo = agents.length === 1 && lead ? runs.find((r) => r.agentId === lead.id) : undefined;
-  const step = solo && lead && !lead.consult ? barStep(t, solo, i18n.language, now) : null;
+  const step = solo && lead && !lead.consult ? barStep(t, solo, i18n.language, now, lead.name) : null;
   const app = solo && step !== null ? barApp(solo, now) : null;
   // One agent's question or hand-off still out (ADR 0095 addendum): the consulted agent's state, its time, and "Ver",
   // which opens their talk (or, when its card waits on me, goes to the card). No stop: that is theirs.

@@ -39,6 +39,7 @@ import {
   publishPlaceVisited,
   publishUserEvent,
 } from "./events";
+import { wakeAnsweredSql } from "./external-agents/working";
 import { cutText, inertLinks, splitMarkdown } from "./format";
 import { pictureSize } from "./image-size";
 import {
@@ -401,7 +402,8 @@ export async function receiptsFor(
     passed: passedSql,
     noAiWhy: noAiWhySql,
   };
-  const [decisions, runs, steeredRuns, answeredRuns] = await Promise.all([
+  const wakes = schema.externalAgentWakes;
+  const [decisions, runs, steeredRuns, answeredRuns, woke] = await Promise.all([
     db
       .select({
         messageId: schema.routingDecisions.messageId,
@@ -429,7 +431,38 @@ export async function receiptsFor(
           .innerJoin(schema.agentRuns, eq(schema.agentRuns.id, agentQuestions.runId))
           .where(and(eq(agentQuestions.orgId, orgId), inArray(agentQuestions.id, questionIds)))
       : Promise.resolve([]),
+    // An external agent's run hands off at once (ADR 0281 §2): what its receipt says comes from its wake, "answering"
+    // while it said so (`set_working`) and answered once it posted its answer there, else only seen.
+    db
+      .select({
+        id: wakes.id,
+        messageId: wakes.messageId,
+        agentId: wakes.agentId,
+        working: sql<boolean>`coalesce(${wakes.workingUntil} > now(), false)`,
+        answered: wakeAnsweredSql(wakes, schema.messages.createdAt, schema.channels.kind),
+      })
+      .from(wakes)
+      .innerJoin(schema.messages, and(eq(schema.messages.orgId, wakes.orgId), eq(schema.messages.id, wakes.messageId)))
+      .innerJoin(schema.channels, eq(schema.channels.id, wakes.channelId))
+      .where(and(eq(wakes.orgId, orgId), inArray(wakes.messageId, ids))),
   ]);
+  const runAgentIds = [...new Set([...runs, ...steeredRuns, ...answeredRuns].map((r) => r.agentId))];
+  const externalAgents = new Set(
+    runAgentIds.length
+      ? (
+          await db
+            .select({ id: schema.agents.id })
+            .from(schema.agents)
+            .where(
+              and(
+                eq(schema.agents.orgId, orgId),
+                inArray(schema.agents.id, runAgentIds),
+                eq(schema.agents.external, true),
+              ),
+            )
+        ).map((a) => a.id)
+      : [],
+  );
   const seen = new Map(decisions.map((d) => [d.messageId, d.candidates.map((c) => c.agentId)]));
   const noAi = new Set(decisions.filter((d) => d.error === NO_AI).map((d) => d.messageId));
   const capped = new Set(decisions.filter((d) => d.error === PLATFORM_CAP).map((d) => d.messageId));
@@ -448,10 +481,28 @@ export async function receiptsFor(
       ...steeredOf(m).flatMap((id) => steeredById.get(id) ?? []),
       ...(answered ? [answered] : []),
     ];
-    // One entry per agent (its own run first).
-    const mine = all.filter((r, i) => maySee(r.agentId) && all.findIndex((o) => o.agentId === r.agentId) === i);
-    const picked = new Set(mine.map((r) => r.agentId));
-    const seenBy = [...new Set([...(seen.get(m.id) ?? []), ...m.mentionedAgentIds, ...picked])].filter(maySee);
+    // One entry per agent (its own run first). An external agent's handed-off run says nothing: its wake does.
+    const mine = all.filter(
+      (r, i) =>
+        maySee(r.agentId) &&
+        all.findIndex((o) => o.agentId === r.agentId) === i &&
+        !(externalAgents.has(r.agentId) && r.status === "done"),
+    );
+    const wokeAgents = new Set([
+      ...all.filter((r) => externalAgents.has(r.agentId)).map((r) => r.agentId),
+      ...woke.filter((w) => w.messageId === m.id).map((w) => w.agentId),
+    ]);
+    const external = woke.filter(
+      (w) =>
+        w.messageId === m.id &&
+        maySee(w.agentId) &&
+        (w.working || w.answered) &&
+        !mine.some((r) => r.agentId === w.agentId),
+    );
+    const picked = new Set([...mine.map((r) => r.agentId), ...external.map((w) => w.agentId)]);
+    const seenBy = [...new Set([...(seen.get(m.id) ?? []), ...m.mentionedAgentIds, ...picked, ...wokeAgents])].filter(
+      maySee,
+    );
     const selected = m.authorType === "agent" ? handedOff.get(m.id) : undefined;
     const referenced = (
       selected ? m.mentionedAgentIds.filter((id) => !selected.includes(id)) : referencedOf(m.meta)
@@ -459,23 +510,33 @@ export async function receiptsFor(
     out.set(m.id, {
       seenBy,
       pickedBy: [...picked],
-      handled: mine.map((r) => ({
-        agentId: r.agentId,
-        runId: r.id,
-        // Asking its computer from the line it still waits, as `computer` says.
-        status: r.computer === "queued" ? ("waiting_input" as const) : r.status,
-        ...(r.error === NO_AI ? { reason: NO_AI, ...noAiDetail(r.noAiWhy?.code, r.noAiWhy?.model) } : {}),
-        ...(r.status === "failed" && r.error !== NO_AI ? runErrorDetail(r.error) : {}),
-        ...(r.outage ? { outage: true as const } : {}),
-        ...(r.computer ? { computer: r.computer } : {}),
-        ...(r.usage ? { usage: r.usage } : {}),
-        ...(r.passed ? { passed: true as const } : {}),
-      })),
+      handled: [
+        ...mine.map((r) => ({
+          agentId: r.agentId,
+          runId: r.id,
+          // Asking its computer from the line it still waits, as `computer` says.
+          status: r.computer === "queued" ? ("waiting_input" as const) : r.status,
+          ...(r.error === NO_AI ? { reason: NO_AI, ...noAiDetail(r.noAiWhy?.code, r.noAiWhy?.model) } : {}),
+          ...(r.status === "failed" && r.error !== NO_AI ? runErrorDetail(r.error) : {}),
+          ...(r.outage ? { outage: true as const } : {}),
+          ...(r.computer ? { computer: r.computer } : {}),
+          ...(r.usage ? { usage: r.usage } : {}),
+          ...(r.passed ? { passed: true as const } : {}),
+        })),
+        ...external.map((w) => ({
+          agentId: w.agentId,
+          // Its wake stands for the run (`set_working`'s working row, `message.claimed` and `message.handled`).
+          runId: w.id,
+          status: w.working ? ("running" as const) : ("done" as const),
+        })),
+      ],
       // A person's mention always starts, steers or resumes a run, unless that agent can't answer them
-      // or the message only references it.
+      // or the message only references it. An external agent woken by it saw it, whatever it answers.
       blocked:
         m.authorType === "person"
-          ? m.mentionedAgentIds.filter((id) => maySee(id) && !picked.has(id) && !referenced.includes(id))
+          ? m.mentionedAgentIds.filter(
+              (id) => maySee(id) && !picked.has(id) && !referenced.includes(id) && !wokeAgents.has(id),
+            )
           : [],
       ...(referenced.length > 0 ? { referenced } : {}),
       ...(noAi.has(m.id) ? { noAi: true as const } : {}),

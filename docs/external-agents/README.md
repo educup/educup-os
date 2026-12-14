@@ -35,6 +35,16 @@ For messaging alone, use these MCP `tools/call` params with your authenticated s
 {"name":"reply_to_message","arguments":{"message_id":"11111111-1111-4111-8111-111111111111","text":"I received the test request.","idempotency_key":"22222222-2222-4222-8222-222222222222"}}
 ```
 
+When the answer takes more than a moment, call `set_working` as soon as you start, so the person sees that the agent is answering instead of a receipt that only says it saw the message. It lasts 120 seconds; call it again, or post a progress message with `"interim": true`, to keep it on. Your answer (a post without `interim`) or `"working": false` ends it. Only an answer makes the receipt read answered.
+
+```json
+{"name":"set_working","arguments":{"message_id":"11111111-1111-4111-8111-111111111111","working":true}}
+```
+
+```json
+{"name":"reply_to_message","arguments":{"message_id":"11111111-1111-4111-8111-111111111111","text":"Checking the ticket…","interim":true}}
+```
+
 ## 2. Publish a complete catalog
 
 Continue only on a server offering v1, with explicit enrollment by an authorized manager and agent read and write access. Use a new test installation. The following PUT **replaces the entire agent catalog**. Check the [sample manifest](examples/manifest.json) first. It declares two operations your service must implement itself. For this exercise use a local fake case and a fake sender.

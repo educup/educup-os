@@ -14,6 +14,7 @@ import { standingRefusal } from "../standing";
 import { approvalSchema, type Proposal, prepareApproval } from "./approvals";
 import type { ExternalAgentPrincipal } from "./principal";
 import { externalReadable, externalReadsSql } from "./reach";
+import { afterExternalPost } from "./working";
 
 const { agents, channelMembers, channels, externalAgentPosts, externalAgentWakes, messages, users } = schema;
 
@@ -68,6 +69,27 @@ async function memberChannel(db: Database, p: ExternalAgentPrincipal, channelId:
     );
   if (!row) throw new NotFoundError("Conversation not found", "external_agent.channel");
   return row;
+}
+
+/**
+ * The message an answer goes to, as the agent may read it (`externalReadable`, in a conversation it reads), and where
+ * the answer goes (ADR 0281 §4): its thread, under it in a channel, the conversation itself in a DM. 404 otherwise.
+ * `reply_to_message` and `set_working` both check through it.
+ */
+export async function replyTargetOf(db: Database, p: ExternalAgentPrincipal, messageId: string) {
+  if (!UUID.test(messageId)) throw new NotFoundError("Message not found", "external_agent.message");
+  const [target] = await db
+    .select({ id: messages.id, channelId: messages.channelId, threadId: messages.threadId })
+    .from(messages)
+    .where(and(eq(messages.orgId, p.orgId), eq(messages.id, messageId), externalReadable(p.agentId)));
+  if (!target) throw new NotFoundError("Message not found", "external_agent.message");
+  const channel = await memberChannel(db, p, target.channelId);
+  // In a DM a top-level message is answered in the conversation itself, in a channel under it.
+  return {
+    id: target.id,
+    channelId: target.channelId,
+    threadId: target.threadId ?? (channel.kind === "dm" ? null : target.id),
+  };
 }
 
 type Stored = Pick<
@@ -285,6 +307,11 @@ export interface ExternalPostInput {
   text: string;
   /** The same key from the same agent within a day posts once. */
   idempotencyKey?: string | null;
+  /**
+   * A message on the way (ADR 0281 §6): it shows as any post, but answers nothing, so "is answering"
+   * goes on (it starts or gets its time again) and the receipt doesn't read answered.
+   */
+  interim?: boolean;
 }
 
 async function consumePost(limiter: RateLimiter, agentId: string) {
@@ -323,16 +350,9 @@ export async function postAsExternalAgent(
   let threadId = input.threadId ?? null;
   let wake: { hop: number; stretchId: string | null } | null = null;
   if (input.replyTo) {
-    if (!UUID.test(input.replyTo)) throw new NotFoundError("Message not found", "external_agent.message");
-    const [target] = await deps.db
-      .select({ id: messages.id, channelId: messages.channelId, threadId: messages.threadId })
-      .from(messages)
-      .where(and(eq(messages.orgId, p.orgId), eq(messages.id, input.replyTo), externalReadable(p.agentId)));
-    if (!target) throw new NotFoundError("Message not found", "external_agent.message");
-    const channel = await memberChannel(deps.db, p, target.channelId);
+    const target = await replyTargetOf(deps.db, p, input.replyTo);
     channelId = target.channelId;
-    // In a DM a top-level message is answered in the conversation itself, in a channel under it.
-    threadId = target.threadId ?? (channel.kind === "dm" ? null : target.id);
+    threadId = target.threadId;
     const [woke] = await deps.db
       .select({ hop: externalAgentWakes.hop, stretchId: externalAgentWakes.stretchId })
       .from(externalAgentWakes)
@@ -439,7 +459,7 @@ export async function postAsExternalAgent(
         body: text,
         meta: {
           ...(proposal ? { approval: proposal.meta } : {}),
-          external: { ...(key ? { key } : {}) },
+          external: { ...(key ? { key } : {}), ...(input.interim ? { interim: true } : {}) },
           ...(input.replyTo && input.actions?.length ? { actions: input.actions } : {}),
           // An answer to a question names the run here that handed it over (ADR 0283 §13, R19): a personal external
           // agent's answer that goes on marks that run reached (`takeExternalReach`), and whoever reads this post
@@ -484,6 +504,15 @@ export async function postAsExternalAgent(
     runs.map((r) => r.agentId),
   );
   await publishMessageCreated(deps.pubsub, messageView(message));
+  // What it answers there: its "is answering" ends and the receipts read answered, or, for an interim post, they go on
+  // (ADR 0281 §6). Best effort: the post stands either way, and the state reads right from the database.
+  await afterExternalPost(deps, p, {
+    id: message.id,
+    channelId: conversationId,
+    threadId,
+    replyTo: input.replyTo ?? null,
+    interim: input.interim === true,
+  }).catch(() => {});
   deps.wakeWorkers?.();
   return { message: (await toRead(deps.db, p, [message]))[0] as AgentReadMessage, duplicate: false };
 }

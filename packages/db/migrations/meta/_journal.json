@@ -3263,6 +3263,13 @@
       "when": 1797273341678,
       "tag": "0470_alerts_layout",
       "breakpoints": true
+    },
+    {
+      "idx": 471,
+      "version": "7",
+      "when": 1797285808820,
+      "tag": "0471_external_agent_working",
+      "breakpoints": true
     }
   ]
 }

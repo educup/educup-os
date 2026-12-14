@@ -303,7 +303,10 @@ export async function stopThreadWork(
   threads: Pick<ThreadInfo, "id" | "channelId" | "working" | "wait">[],
 ) {
   for (const thread of threads.filter(hasThreadWork)) {
-    const runs = (await api.agents.activeRuns(orgId, thread.channelId).catch(() => null)) ?? [];
+    // An external agent's "is answering" is no run to stop (ADR 0281 §6).
+    const runs = ((await api.agents.activeRuns(orgId, thread.channelId).catch(() => null)) ?? []).filter(
+      (r) => !r.external,
+    );
     await Promise.all(
       runs
         .filter((r) => activeRunThreadId(r) === thread.id)

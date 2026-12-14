@@ -676,6 +676,8 @@ describe("working line", () => {
       run({ runId: "w", agentId: "ada", status: "running" }),
       run({ runId: "a", agentId: "infra", status: "waiting_approval" }),
       run({ runId: "s", agentId: "infra", status: "failed" }),
+      // An external agent saying it is answering (ADR 0281 §6): no run of ours to stop.
+      run({ runId: "x", agentId: "grok", status: "thinking", external: true }),
     ]);
     expect(list.map((r) => r.runId)).toEqual(["r", "w"]);
   });

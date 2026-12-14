@@ -1,7 +1,16 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createHash, createHmac, randomBytes } from "node:crypto";
+import { channelTopic } from "@agenteschat/adapters";
 import { and, eq, schema } from "@agenteschat/db";
-import { expireExternalApproval, insertMessage } from "@agenteschat/engine";
+import {
+  EXTERNAL_WORKING_JOB,
+  EXTERNAL_WORKING_MS,
+  expireExternalApproval,
+  expireExternalWorking,
+  getMessage,
+  insertMessage,
+  receiptsFor,
+} from "@agenteschat/engine";
 import { authorize, mcp, pkce, registerClient, requestIdOf, token } from "./ai-apps";
 import { browser, createTestServer, joinByInvitation, ORIGIN, seedOrg, signUp, type TestServer } from "./harness";
 
@@ -261,6 +270,7 @@ describe("/mcp as the agent", () => {
         "read_inbox",
         "read_thread",
         "reply_to_message",
+        "set_working",
       ].sort(),
     );
     const asked = await post("@grok summarize the launch plan");
@@ -364,6 +374,224 @@ describe("/mcp as the agent", () => {
     expect(read.isError).toBe(true);
     const posted = await call(made.token, "post_message", { conversation_id: other.id, text: "hello" });
     expect(posted.isError).toBe(true);
+  });
+});
+
+describe("set_working and interim posts (ADR 0281 §6)", () => {
+  type Heard = { type: string; messageId?: string; runId?: string | null; external?: boolean; status?: string };
+  const listen = (channelId: string) => {
+    const heard: Heard[] = [];
+    t.adapters.pubsub.subscribe(channelTopic(channelId), (e) => heard.push(e as Heard));
+    return heard;
+  };
+  const wakeOf = async (agentId: string, messageId: string) => {
+    const [wake] = await t.db
+      .select()
+      .from(schema.externalAgentWakes)
+      .where(and(eq(schema.externalAgentWakes.agentId, agentId), eq(schema.externalAgentWakes.messageId, messageId)));
+    if (!wake) throw new Error("no wake");
+    return wake;
+  };
+  const receiptOf = async (orgId: string, messageId: string) => {
+    const message = await getMessage(t.db, orgId, messageId);
+    if (!message) throw new Error("no message");
+    return (await receiptsFor(t.db, orgId, [message])).get(messageId);
+  };
+  const activeRuns = async (b: ReturnType<typeof browser>, orgId: string, channelId: string) =>
+    (
+      (await (await b(`/api/app/organizations/${orgId}/channels/${channelId}/active-runs`)).json()) as {
+        runs: { runId: string; agentId: string; status: string; external?: boolean; threadId: string | null }[];
+      }
+    ).runs;
+
+  test("handed off reads seen; set_working reads answering, an interim post keeps it, the answer ends it", async () => {
+    const { b, orgId, channelId, agentId, made, post } = await setup();
+    const heard = listen(channelId);
+    const asked = await post("@grok can you check the build?");
+    await t.drain();
+    // The hand-off ends its run at once, and then says the message is only seen.
+    const types = heard.map((e) => e.type);
+    expect(types.lastIndexOf("agent.run.released")).toBeGreaterThan(types.lastIndexOf("run.finished"));
+    let receipt = await receiptOf(orgId, asked.id);
+    expect(receipt?.seenBy).toContain(agentId);
+    expect(receipt?.pickedBy).not.toContain(agentId);
+    expect(receipt?.handled.filter((h) => h.agentId === agentId)).toEqual([]);
+    expect(receipt?.blocked).toEqual([]);
+
+    const wake = await wakeOf(agentId, asked.id);
+    heard.length = 0;
+    const on = await call(made.token, "set_working", { message_id: asked.id, working: true });
+    expect(on.isError).toBe(false);
+    expect(on.data).toMatchObject({ message_id: asked.id, working: true });
+    expect(heard).toContainEqual(
+      expect.objectContaining({ type: "message.claimed", messageId: asked.id, runId: wake.id }),
+    );
+    expect(heard).toContainEqual(
+      expect.objectContaining({ type: "agent.thinking", runId: wake.id, external: true, threadId: asked.id }),
+    );
+    receipt = await receiptOf(orgId, asked.id);
+    expect(receipt?.handled).toContainEqual({ agentId, runId: wake.id, status: "running" });
+    expect(await activeRuns(b, orgId, channelId)).toContainEqual(
+      expect.objectContaining({ runId: wake.id, agentId, status: "running", external: true, threadId: asked.id }),
+    );
+    // Idempotent: again refreshes the time, one row still.
+    const first = (await wakeOf(agentId, asked.id)).workingUntil?.getTime() ?? 0;
+    await Bun.sleep(5);
+    await call(made.token, "set_working", { message_id: asked.id, working: true });
+    const refreshed = await wakeOf(agentId, asked.id);
+    expect(refreshed.workingUntil?.getTime()).toBeGreaterThan(first);
+    expect((await activeRuns(b, orgId, channelId)).filter((r) => r.external)).toHaveLength(1);
+
+    // An interim post shows, and answers nothing: still answering, its time again.
+    heard.length = 0;
+    const interim = await call(made.token, "reply_to_message", {
+      message_id: asked.id,
+      text: "Checking the pipeline…",
+      interim: true,
+    });
+    expect(interim.isError).toBe(false);
+    expect(heard.map((e) => e.type)).not.toContain("message.handled");
+    expect(heard.map((e) => e.type)).not.toContain("agent.idle");
+    expect((await wakeOf(agentId, asked.id)).workingUntil?.getTime()).toBeGreaterThan(
+      refreshed.workingUntil?.getTime() ?? 0,
+    );
+    receipt = await receiptOf(orgId, asked.id);
+    expect(receipt?.handled).toContainEqual({ agentId, runId: wake.id, status: "running" });
+    const [stored] = await t.db
+      .select({ meta: schema.messages.meta })
+      .from(schema.messages)
+      .where(eq(schema.messages.authorAgentId, agentId));
+    expect(stored?.meta.external).toEqual({ interim: true });
+
+    // The answer ends it: its row goes and the receipt reads answered.
+    heard.length = 0;
+    const answer = await call(made.token, "reply_to_message", { message_id: asked.id, text: "The build is green." });
+    expect(answer.isError).toBe(false);
+    expect(heard).toContainEqual(expect.objectContaining({ type: "agent.idle", runId: wake.id }));
+    expect(heard).toContainEqual(
+      expect.objectContaining({ type: "message.handled", messageId: asked.id, runId: wake.id, status: "done" }),
+    );
+    expect((await wakeOf(agentId, asked.id)).workingUntil).toBeNull();
+    receipt = await receiptOf(orgId, asked.id);
+    expect(receipt?.handled).toContainEqual({ agentId, runId: wake.id, status: "done" });
+    expect((await activeRuns(b, orgId, channelId)).filter((r) => r.external)).toEqual([]);
+    // Stopping what already ended changes nothing.
+    heard.length = 0;
+    const off = await call(made.token, "set_working", { message_id: asked.id, working: false });
+    expect(off.data).toMatchObject({ working: false });
+    expect(heard).toEqual([]);
+  });
+
+  test("working: false and the time running out end it without an answer; a refresh outlives the first time", async () => {
+    const { orgId, channelId, agentId, made, post } = await setup();
+    const heard = listen(channelId);
+    const asked = await post("@grok anything new on the release?");
+    await t.drain();
+    const wake = await wakeOf(agentId, asked.id);
+    await call(made.token, "set_working", { message_id: asked.id, working: true });
+    heard.length = 0;
+    await call(made.token, "set_working", { message_id: asked.id, working: false });
+    expect(heard).toContainEqual(expect.objectContaining({ type: "agent.idle", runId: wake.id }));
+    expect(heard).toContainEqual(
+      expect.objectContaining({ type: "agent.run.released", runId: wake.id, messageId: asked.id }),
+    );
+    expect((await receiptOf(orgId, asked.id))?.handled.filter((h) => h.agentId === agentId)).toEqual([]);
+
+    // Its time: a job at the end of it, which a refresh outlives.
+    await call(made.token, "set_working", { message_id: asked.id, working: true });
+    const jobs = await t.db.select().from(schema.outbox).where(eq(schema.outbox.kind, EXTERNAL_WORKING_JOB));
+    const job = jobs.at(-1);
+    expect(job?.payload).toMatchObject({ wakeId: wake.id });
+    const until = String(job?.payload.until);
+    const left = (job?.nextAttemptAt.getTime() ?? 0) - Date.now();
+    expect(left).toBeGreaterThan(EXTERNAL_WORKING_MS - 5_000);
+    expect(left).toBeLessThanOrEqual(EXTERNAL_WORKING_MS);
+    await Bun.sleep(5);
+    await call(made.token, "set_working", { message_id: asked.id, working: true });
+    heard.length = 0;
+    await expireExternalWorking({ db: t.db, pubsub: t.adapters.pubsub }, wake.id, until);
+    expect(heard).toEqual([]);
+    expect((await wakeOf(agentId, asked.id)).workingUntil).not.toBeNull();
+    // The latest time up: it ends, and the receipt reads seen again.
+    const latest = (await wakeOf(agentId, asked.id)).workingUntil as Date;
+    await expireExternalWorking({ db: t.db, pubsub: t.adapters.pubsub }, wake.id, latest.toISOString());
+    expect(heard).toContainEqual(expect.objectContaining({ type: "agent.idle", runId: wake.id }));
+    expect(heard).toContainEqual(expect.objectContaining({ type: "agent.run.released", runId: wake.id }));
+    expect((await wakeOf(agentId, asked.id)).workingUntil).toBeNull();
+    expect((await receiptOf(orgId, asked.id))?.handled.filter((h) => h.agentId === agentId)).toEqual([]);
+  });
+
+  test("an interim post in a DM, with no set_working, says it is answering; its answer there ends it", async () => {
+    const { b, orgId, agentId, made } = await setup();
+    const dm = (await (await b(`/api/app/organizations/${orgId}/dms`, { json: { agentId } })).json()) as {
+      channelId: string;
+    };
+    const heard = listen(dm.channelId);
+    const hi = (await (
+      await b(`/api/app/organizations/${orgId}/channels/${dm.channelId}/messages`, {
+        json: { body: "can you look at ticket 42?" },
+      })
+    ).json()) as { id: string };
+    await t.drain();
+    const wake = await wakeOf(agentId, hi.id);
+    expect((await receiptOf(orgId, hi.id))?.handled.filter((h) => h.agentId === agentId)).toEqual([]);
+    heard.length = 0;
+    const interim = await call(made.token, "post_message", {
+      conversation_id: dm.channelId,
+      text: "Opening the ticket…",
+      interim: true,
+    });
+    expect(interim.isError).toBe(false);
+    expect(heard).toContainEqual(
+      expect.objectContaining({ type: "agent.thinking", runId: wake.id, external: true, threadId: null }),
+    );
+    expect((await receiptOf(orgId, hi.id))?.handled).toContainEqual({ agentId, runId: wake.id, status: "running" });
+    expect(await activeRuns(b, orgId, dm.channelId)).toContainEqual(
+      expect.objectContaining({ runId: wake.id, external: true, threadId: null }),
+    );
+    await call(made.token, "post_message", { conversation_id: dm.channelId, text: "Ticket 42 is fixed." });
+    expect((await wakeOf(agentId, hi.id)).workingUntil).toBeNull();
+    expect((await receiptOf(orgId, hi.id))?.handled).toContainEqual({ agentId, runId: wake.id, status: "done" });
+    expect((await activeRuns(b, orgId, dm.channelId)).filter((r) => r.external)).toEqual([]);
+  });
+
+  test("only a message that woke it and it may answer; strict input; the /mcp quota counts it", async () => {
+    const { b, orgId, agentId, made, post } = await setup();
+    const quiet = await post("nobody is mentioned here");
+    await t.drain();
+    const notWoken = await call(made.token, "set_working", { message_id: quiet.id, working: true });
+    expect(notWoken.isError).toBe(true);
+    const other = (await (
+      await b(`/api/app/organizations/${orgId}/channels`, { json: { name: "secret-plans" } })
+    ).json()) as { id: string };
+    const elsewhere = (await (
+      await b(`/api/app/organizations/${orgId}/channels/${other.id}/messages`, { json: { body: "@grok hello" } })
+    ).json()) as { id: string };
+    await t.drain();
+    expect((await call(made.token, "set_working", { message_id: elsewhere.id, working: true })).isError).toBe(true);
+    expect((await call(made.token, "set_working", { message_id: crypto.randomUUID(), working: true })).isError).toBe(
+      true,
+    );
+    const asked = await post("@grok one more thing");
+    await t.drain();
+    expect((await call(made.token, "set_working", { message_id: asked.id, working: true, extra: 1 })).isError).toBe(
+      true,
+    );
+    expect((await call(made.token, "set_working", { message_id: asked.id })).isError).toBe(true);
+    expect((await wakeOf(agentId, asked.id)).workingUntil).toBeNull();
+    // Past `/mcp`'s minute, set_working is refused like any other call.
+    for (let i = 0; i < 200; i++) {
+      const r = await t.adapters.rateLimiter.consume(`mcp:m:agent:${agentId}`, { limit: 120, windowMs: 60_000 });
+      if (!r.allowed) break;
+    }
+    const res = await mcp(t, made.token, {
+      jsonrpc: "2.0",
+      id: ++rpc,
+      method: "tools/call",
+      params: { name: "set_working", arguments: { message_id: asked.id, working: true } },
+    });
+    expect(res.status).toBe(429);
+    expect((await wakeOf(agentId, asked.id)).workingUntil).toBeNull();
   });
 });
 

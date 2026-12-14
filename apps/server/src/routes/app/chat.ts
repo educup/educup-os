@@ -520,6 +520,10 @@ export function chatRoutes(deps: AppDeps) {
                   description:
                     "Asked in the main timeline, it answers in the thread under that message, as its channel said when it was asked (ADR 0214). `threadId` stays its conversation's root either way.",
                 }),
+                external: z.literal(true).optional().openapi({
+                  description:
+                    'An external agent said it is answering (`set_working`, ADR 0281 §6): `runId` is its wake\'s id, there is no run to stop, and the row reads "is answering…" until `agent.idle` names that id.',
+                }),
               }),
             ),
             hidden: z.number().int().openapi({ description: "Active personal runs whose details are private." }),

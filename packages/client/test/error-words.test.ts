@@ -547,6 +547,8 @@ const PLAIN_LINE = new Set([
   // A note to an external agent from a run whose sources it can't read (ADR 0283 §13): refused to that agent's run.
   "external_agent.origin",
   "external_agent.read_only",
+  // `set_working` on a message that didn't wake the agent (ADR 0281 §6): read by its program, never by the apps.
+  "external_agent.wake",
   "external_agent.where",
   // A code session (ADR 0215): the apps start one only with words in the field and rename one only to a name, build
   // its git and file requests themselves, never offer removing who must stay, and retry only a failed worktree.

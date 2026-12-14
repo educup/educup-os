@@ -176,6 +176,11 @@ export interface LiveRun {
   output?: LiveOutput[];
   /** Messages sent with "Parar e mandar" it hasn't read yet. */
   steerNow?: string[];
+  /**
+   * An external agent saying it is answering (`set_working`, ADR 0281 §6): `runId` is its wake's id. Nothing to stop, and
+   * its line reads "is answering…" (`answeringStep`).
+   */
+  external?: true;
 }
 
 export interface LiveStep {
@@ -846,7 +851,11 @@ function applyEvent(state: StreamsState, event: StreamEvent): StreamsState {
       // Announced at post time, before the run exists.
       if (event.runId === null) return expectReply(state, event);
       const s = reopen(state, event.runId);
-      return upsert(s, { ...event, runId: event.runId }, { status: "thinking" });
+      return upsert(
+        s,
+        { ...event, runId: event.runId },
+        { status: "thinking", ...(event.external ? { external: true } : {}) },
+      );
     }
     case "agent.browser.waiting": {
       if (!state.runs[event.runId]) return state;
@@ -1032,6 +1041,7 @@ export function reconcileRuns(
             ...(startedAt ? { startedAt } : {}),
             ...(workingSince !== undefined ? { workingSince } : {}),
             ...(lastEventAt ? { lastEventAt } : {}),
+            ...(a.external ? { external: true as const } : {}),
           },
         },
       };
@@ -1047,6 +1057,7 @@ export function reconcileRuns(
       lastEventAt: now,
       ...(a.triggerMessageId ? { triggerMessageId: a.triggerMessageId } : {}),
       ...(a.replyInThread !== undefined ? { replyInThread: a.replyInThread } : {}),
+      ...(a.external ? { external: true as const } : {}),
     });
   }
   return s;

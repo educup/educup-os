@@ -82,6 +82,10 @@ export interface MessageReceipt {
 
 const MENTION_NEEDED = "mention_needed";
 
+/** An external agent's message on the way to its answer (`meta.external.interim`, ADR 0281 §6). */
+export const isInterimPost = (meta: Record<string, unknown> | undefined) =>
+  (meta?.external as { interim?: unknown } | undefined)?.interim === true;
+
 export type ReceiptsState = Record<string, MessageReceipt>;
 
 const phaseOf = (
@@ -448,11 +452,13 @@ export function applyReceiptEvent(
       const m = event.message;
       // An agent's sticker after its reply (ADR 0091) answers nobody: a newer message's receipt stays. Neither does its
       // note that it still waits for its computer, or for its plan or budget, or why it didn't answer, nor the line it
-      // says before slow work (`meta.sayNow`, ADR 0207): its reply comes after it.
+      // says before slow work (`meta.sayNow`, ADR 0207): its reply comes after it. Nor an external agent's interim post
+      // (`interim`, ADR 0281 §6): its answer comes after it too.
       if (
         m?.author?.type === "agent" &&
         m.author.id &&
         m.threadId &&
+        !isInterimPost(m.meta) &&
         !m.meta?.approvalId &&
         !m.meta?.brainUnavailable &&
         !m.meta?.usageWait &&

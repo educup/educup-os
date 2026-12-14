@@ -2,7 +2,8 @@
 
 - Status: Proposed
 - Date: 2026-12-08
-- Amended: 2026-12-09, §5 (templates, the manual option, the test wake and webhook authentication; ADR 0283 §16)
+- Amended: 2026-12-09, §5 (templates, the manual option, the test wake and webhook authentication; ADR 0283 §16);
+  2026-12-14, §2, §4 and §6 (`set_working`, interim posts, receipts that never say answered before an answer)
 - Builds on: ADR 0119 (`/mcp`, this server's OAuth 2.1 with dynamic registration, fenced results), ADR 0251
   (integration apps: their own principal, token and Standard Webhooks delivery), ADR 0008 (agent runs), ADR 0089
   (stretches and hops), ADR 0005 (the Postgres outbox)
@@ -14,7 +15,8 @@
   `wakes.ts` the hand-off, the inbox and the thread wake, `events.ts` SEP-3415 subscriptions and delivery,
   `webhook.ts` the outgoing webhook and its authentication, `traffic.ts` reading and posting as the agent, `mcp.ts`
   its tools and events, `principal.ts` who a request is, `templates.ts` the setup templates and body templates,
-  `test-wake.ts` the test wake), migration `0417_external_agent_webhook_auth`, `jobs.ts` (`agent_run.execute` hands off, `message.posted` wakes in
+  `test-wake.ts` the test wake, `working.ts` `set_working`, interim posts and the wake's receipt), migration
+  `0417_external_agent_webhook_auth`, migration `0471_external_agent_working`, `jobs.ts` (`agent_run.execute` hands off, `message.posted` wakes in
   threads), `router.ts` (never picks one), `apps/oauth.ts` (consent as an agent), `apps/tools.ts` (the handler);
   `apps/urls.ts` (the agent's credential prefixes and hash), `apps/revoke.ts` (a grant's subscriptions end with it, and
   its generation moves on), `net-guard.ts` (`callbackFetch`, `assertPublicCallbackUrl`: globally reachable only,
@@ -70,7 +72,8 @@ Two ways to wake an outside agent exist and were checked:
   request within the hop and stretch limits) makes a run. For an external agent the `agent_run.execute` job hands off
   before anything thinks (`handOffExternalRun`): the run goes `queued → running → done` with no model call, its inbox
   (the trigger and what joined it while queued) becomes wakes, and its unread list is emptied so nothing is handed on
-  to a later run. The apps hear `agent.idle` and `run.finished`.
+  to a later run. The apps hear `agent.idle` and `run.finished`, then `agent.run.released` for each message it woke
+  the agent for: handed off is seen, never answered (§6).
 - A wake is a row of `external_agent_wakes` (one per agent and message), with why (`mention`, `dm`, `thread`) and the
   waking run's hop and stretch: what the agent posts in answer carries them, so a chain of agents stays within its
   limits (ADR 0089).
@@ -162,7 +165,8 @@ seal, which a message written while the mark committed, or moved into the thread
 - **Tools.** `get_identity`, `read_inbox` (its wakes after a cursor, an inbox position), `read_thread` (a message with
   its thread and, in a main timeline, what came before), `read_conversation`, `list_channels`, and with `write`
   `reply_to_message` (in the message's thread, under it in a channel, in the conversation itself in a DM) and
-  `post_message`, both idempotent per `idempotency_key` for a day: the key is claimed in `external_agent_posts` in the
+  `post_message` (with `interim: true`, a message on the way to the answer, §6), and `set_working` (§6), the first two
+  idempotent per `idempotency_key` for a day: the key is claimed in `external_agent_posts` in the
   message's own transaction, so two calls with one key at once post once and both answer with that message. The claim
   keeps where it posts (`target`: the conversation and the thread); the key asked again for anywhere else is a 409
   (`external_agent.idempotency_target`), and its post is handed back only while it is still where it was asked for and
@@ -281,6 +285,19 @@ ADR 0283 §16 makes setup generic in the apps too. Both transports use the publi
   a send and wait in the inbox, and nothing is ever sent to another origin. (ADR 0283 §16 expected the older server to
   send such a secret as a bearer key to the same origin; binding the mode in the associated data stops even that.) A
   bearer webhook works on both.
+
+### 6. Saying it is answering (amended 2026-12-14)
+
+A run hands off in about a tenth of a second (§2), and the answer comes seconds later through `/mcp`: the receipt under the person's message read "answered" before any answer, and nothing showed the agent at work.
+
+- **`set_working`** (with `write`), `{message_id, working}`, strict. The message must be one `reply_to_message` may answer (`replyTargetOf`: readable by `externalReadable`, in a conversation the agent reads) and one that woke the agent (its row in `external_agent_wakes`), else 404. `working: true` sets the wake's `working_since` (kept while it is still on) and `working_until` to 120 seconds from now (`EXTERNAL_WORKING_MS`), and queues `external_agent.working` at that time with that time in its payload. `true` again starts the 120 seconds over; `false` ends it; both are idempotent. It is a `/mcp` call like any other, under the same 120 a minute and 5,000 a day.
+- **Interim posts.** `reply_to_message` and `post_message` take `interim` (default false). An interim post is an ordinary message (`meta.external.interim`), visible where it goes, that answers nothing: it marks the wakes it speaks to "answering" as `set_working` would, or gives them their 120 seconds again. A post without it is the answer.
+- **What a post answers.** The wakes waiting where it goes (their message came after the agent's last answer in that place, and not after the post), those still "answering" there, and the one `reply_to_message` names. A wake's place is where its answer goes: its thread, under it in a channel, the DM's own timeline (`wakePlaceSql`). An answer clears their `working_*` and says `message.handled` (`done`) for each, with the wake's id as its run.
+- **The time runs out.** The job clears the state only while `working_until` is still the time it was queued for, so a refresh outlives it. Reads use `working_until > now()`, so a late job never leaves a wake "answering".
+- **Receipts.** `receiptsFor` reads a woken external agent from its wake, not from its handed-off run: "answering" (`running`, the wake's id as its run) while `working_until` is ahead, "answered" (`done`) once one of its posts that isn't interim stands in the wake's place after the message (`wakeAnsweredSql`), else only seen, never blocked. Live: `message.claimed` when it starts, `message.handled` on the answer, `agent.run.released` when it ends without one; the apps skip an interim post where they read an agent's reply as an answer (`isInterimPost`).
+- **The working row.** `agent.thinking` with the wake's id and `external: true` opens the row every app draws for an agent at work, in the place its answer goes; `agent.idle` with that id closes it. `GET …/active-runs` lists each wake still "answering" the same way (`external: true`, `status: running`), so a reload, a reconnect and the apps' recheck of quiet rows keep it. There is no run: nothing offers to stop it (`isStoppable`, `stoppableInLine`, `stopThreadWork` leave it out), and its line says only "{{name}} is answering…" (the words of `noAi.card.answering`; the receipt's "Answering" is `receipts.status.claimed`), never a step.
+- **Privacy.** Its events carry ids and the place only, and go through the channel's projection (`channelActivityForViewers`): a personal external agent's state reaches its owner alone, as its runs' events do, and `active-runs` lists it only for them. Nothing of what the agent does outside reaches the chat but that it is answering.
+- **Rollback.** The two columns are nullable and a server without them ignores them; its outbox fails an `external_agent.working` job at once (no handler), which only leaves a stale "answering" for that older server to ignore. Coming back, reads go by `working_until`, so nothing shows "answering" past its time.
 
 ## Consequences
 

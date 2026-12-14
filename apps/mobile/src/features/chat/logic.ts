@@ -704,10 +704,13 @@ export function workingEntries(
 
 /**
  * Still working (thinking, queued, running a tool or writing): what "Parar" stops, right away, also while
- * the words arrive. A guessed "pensando…" has no run to stop yet.
+ * the words arrive. A guessed "pensando…" has no run to stop yet, nor an external agent's "is answering" (ADR 0281 §6).
  */
 export const stoppableInLine = (runs: LiveRun[]) =>
-  runs.filter((r) => !r.provisional && (r.status === "thinking" || r.status === "queued" || r.status === "running"));
+  runs.filter(
+    (r) =>
+      !r.provisional && !r.external && (r.status === "thinking" || r.status === "queued" || r.status === "running"),
+  );
 
 /**
  * What the line above the composer stops with its own "Parar" (the working line, or the requests' line while it

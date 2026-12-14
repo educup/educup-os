@@ -135,6 +135,12 @@ export const externalAgentWakes = pgTable(
     stretchId: uuid(),
     /** Its place in the agent's inbox, from `external_agents.wake_seq`: increasing in commit order, maybe with gaps. */
     seq: bigint({ mode: "number" }).notNull(),
+    /**
+     * The agent said it is answering this message (`set_working`, ADR 0281 §6): since when, and until when it shows
+     * (refreshed by calling it again). Both null once it replies there, says it stopped, or the time runs out.
+     */
+    workingSince: timestamp({ withTimezone: true }),
+    workingUntil: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -142,6 +148,10 @@ export const externalAgentWakes = pgTable(
     unique().on(t.agentId, t.messageId),
     unique().on(t.agentId, t.seq),
     index().on(t.createdAt),
+    // The wakes of the messages a list shows, read with their receipts (`receiptsFor`).
+    index("external_agent_wakes_message_idx").on(t.orgId, t.messageId),
+    // A conversation's open `set_working` rows, read with its active runs (`activeRunsIn`).
+    index("external_agent_wakes_working_idx").on(t.channelId).where(sql`${t.workingUntil} is not null`),
     foreignKey({ columns: [t.orgId, t.channelId], foreignColumns: [channels.orgId, channels.id] }).onDelete("cascade"),
   ],
 );
