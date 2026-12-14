@@ -3,6 +3,7 @@ import type { SidebarItem, SidebarItems, SidebarPlace, SidebarSection } from "..
 /** The tools at the top of the sidebar, in their order (mirrors `SIDEBAR_ITEMS`, packages/engine/src/sidebar-items.ts). */
 export const SIDEBAR_ITEMS: readonly SidebarItem[] = [
   "waiting",
+  "agents",
   "threads",
   "issues",
   "wiki",
@@ -20,6 +21,8 @@ export const SIDEBAR_ITEMS: readonly SidebarItem[] = [
 export const SIDEBAR_DEFAULTS: Record<SidebarItem, SidebarPlace> = {
   // The inbox is always in sight: the one place for what waits on the person and what is new.
   waiting: "always",
+  // The agents' directory (`/agents`): in sight right after the inbox, where it sat before it became a tool.
+  agents: "always",
   threads: "always",
   issues: "always",
   wiki: "more",
@@ -42,6 +45,8 @@ export const SIDEBAR_DEFAULTS: Record<SidebarItem, SidebarPlace> = {
 export const PERSONAL_SIDEBAR_DEFAULTS: Record<SidebarItem, SidebarPlace> = {
   // The inbox is always in sight: the one place for what waits on the person and what is new.
   waiting: "always",
+  // The agents' directory, as in a team's: in sight right after the inbox.
+  agents: "always",
   threads: "more",
   issues: "more",
   wiki: "more",
@@ -61,10 +66,12 @@ export const sidebarDefaults = (personal = false) => (personal ? PERSONAL_SIDEBA
 
 /**
  * The tools' default order in a personal workspace (mirrors `PERSONAL_SIDEBAR_ITEMS`, packages/engine/src/
- * sidebar-items.ts): what waits for the person first, as in a team's, then Routines and Drive, the ones they use most.
+ * sidebar-items.ts): what waits for the person first, as in a team's, then the agents' directory, Routines and Drive,
+ * the ones they use most.
  */
 export const PERSONAL_SIDEBAR_ITEMS: readonly SidebarItem[] = [
   "waiting",
+  "agents",
   "routines",
   "drive",
   "calendar",
@@ -114,13 +121,30 @@ export function moveSection<T extends string>(order: readonly T[], section: T, b
 }
 
 /**
- * The saved order as this build can show it: only the tools it knows, then any the order lacks (in the mode's default
- * order). A tab left open across a deploy reads a newer server's tools, and a tool it has no page for would break the
- * sidebar.
+ * `order` with every tool of `base` it lacks in its default place: right after the tool it follows in `base`, or first
+ * when it follows none (mirrors `withMissingTools`, packages/engine/src/sidebar-items.ts).
  */
-export const knownToolOrder = (saved: readonly SidebarItem[], personal = false): SidebarItem[] => [
-  ...new Set([...saved.filter((id) => SIDEBAR_ITEMS.includes(id)), ...sidebarItemOrder(personal)]),
-];
+export function withMissingTools<T extends string>(order: readonly T[], base: readonly T[]): T[] {
+  const out = [...new Set(order)];
+  let after = -1;
+  for (const id of base) {
+    const at = out.indexOf(id);
+    if (at < 0) out.splice(++after, 0, id);
+    else after = at;
+  }
+  return out;
+}
+
+/**
+ * The saved order as this build can show it: only the tools it knows, with any the order lacks in its default place
+ * (the mode's, `withMissingTools`). A tab left open across a deploy reads a newer server's tools, and a tool it has no
+ * page for would break the sidebar.
+ */
+export const knownToolOrder = (saved: readonly SidebarItem[], personal = false): SidebarItem[] =>
+  withMissingTools(
+    saved.filter((id) => SIDEBAR_ITEMS.includes(id)),
+    sidebarItemOrder(personal),
+  );
 
 export const sameOrder = (a: readonly string[], b: readonly string[]) => a.join() === b.join();
 

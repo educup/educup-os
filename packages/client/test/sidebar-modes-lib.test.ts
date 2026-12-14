@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { SidebarItem } from "../src/api/types";
 import {
   inSidebarList,
   knownToolOrder,
@@ -21,12 +22,12 @@ describe("the sidebar's defaults by the workspace's mode (ADR 0159)", () => {
   test("a team's: the default when no mode is given, the inbox always in sight (ADR 0218)", () => {
     expect(sidebarSections()).toEqual(SIDEBAR_SECTIONS);
     expect(sidebarItemOrder()).toEqual(SIDEBAR_ITEMS);
-    expect(inSight(false)).toEqual(["waiting", "threads", "issues", "drive", "team"]);
+    expect(inSight(false)).toEqual(["waiting", "agents", "threads", "issues", "drive", "team"]);
     expect(sidebarPlace(undefined, "issues")).toBe("always");
   });
 
-  test("personal: every tool in More but the inbox, in sight with or without something waiting (ADR 0218)", () => {
-    expect(inSight(true)).toEqual(["waiting"]);
+  test("personal: every tool in More but the inbox and the agents, the inbox in sight with or without something waiting (ADR 0218)", () => {
+    expect(inSight(true)).toEqual(["waiting", "agents"]);
     expect(sidebarDefaults(true).waiting).toBe("always");
     expect(inSidebarList(sidebarPlace({}, "waiting", true), 2)).toBe(true);
     // Both histories belong to the inbox.
@@ -71,9 +72,14 @@ describe("the sidebar's defaults by the workspace's mode (ADR 0159)", () => {
     expect(withSidebarPlace({}, "routines", "always", true)).toEqual({ routines: "always" });
   });
 
-  test("a saved order keeps its tools; the ones it lacks follow in the mode's order", () => {
+  test("a saved order keeps its tools; each one it lacks goes after the one it follows in the mode's order", () => {
     expect(knownToolOrder([], true)).toEqual([...PERSONAL_SIDEBAR_ITEMS]);
     expect(knownToolOrder([])).toEqual([...SIDEBAR_ITEMS]);
-    expect(knownToolOrder(["wiki"], true).slice(0, 3)).toEqual(["wiki", "waiting", "routines"]);
+    // Saved before Agentes was a tool, Wiki moved first: the agents' directory right after the inbox, as before.
+    const wikiFirst: SidebarItem[] = [
+      "wiki",
+      ...PERSONAL_SIDEBAR_ITEMS.filter((id) => id !== "wiki" && id !== "agents"),
+    ];
+    expect(knownToolOrder(wikiFirst, true).slice(0, 4)).toEqual(["wiki", "waiting", "agents", "routines"]);
   });
 });

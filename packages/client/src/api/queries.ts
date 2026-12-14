@@ -9279,7 +9279,7 @@ export function useSetIssuesView(orgId: string) {
 
 /**
  * The sidebar's tools in my order in this workspace (the default of its mode until it loads); a tool the app gained
- * since the order was saved goes at its end, as the server's `sidebarToolOrderOf` does.
+ * since the order was saved goes in its default place, as the server's `sidebarToolOrderOf` puts it.
  */
 export const useSidebarToolOrder = (orgId: string, personal = false): SidebarItem[] => {
   const api = useApi();

@@ -165,7 +165,7 @@ describe("a personal workspace's sidebar", () => {
     cleanup();
     // A thread I follow has a reply I haven't read: Threads has something, the app store still last.
     await go({ ...personal(), sidebarItems: { threads: "auto" }, unreadThreads: 1 });
-    expect(rows()).toEqual(["Caixa de entrada", "Threads", "Agentes", "Loja de apps"]);
+    expect(rows()).toEqual(["Caixa de entrada", "Agentes", "Threads", "Loja de apps"]);
   });
 
   test("the agents have no header; New agent sits right under them and opens Criar agente, in three steps (ADR 0164)", async () => {

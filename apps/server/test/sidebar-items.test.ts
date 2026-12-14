@@ -47,13 +47,31 @@ test("a personal workspace's defaults (ADR 0159): the engine and the apps agree,
   expect(sidebarToolOrderOf(undefined, PERSONAL_SIDEBAR_ITEMS)).toEqual([...PERSONAL_SIDEBAR_ITEMS]);
 });
 
-test("a stored tools' order is never trusted as is: unknown tools dropped, repeats once, new tools at the end", () => {
-  expect(sidebarToolOrderOf(["calendar", "nope", "calendar", "drive"])).toEqual([
-    "calendar",
-    "drive",
-    ...SIDEBAR_ITEMS.filter((i) => i !== "calendar" && i !== "drive"),
-  ]);
+test("a stored tools' order is never trusted as is: unknown tools dropped, repeats once, new tools in their place", () => {
+  const read = sidebarToolOrderOf(["calendar", "nope", "calendar", "drive"]);
+  expect([...read].sort()).toEqual([...SIDEBAR_ITEMS].sort());
+  // Calendário still before Drive, as stored; each tool it lacked right after the one it follows by default.
+  expect(read.filter((i) => i === "calendar" || i === "drive")).toEqual(["calendar", "drive"]);
+  expect(read.slice(0, 2)).toEqual(["waiting", "agents"]);
+  expect(read[read.indexOf("drive") + 1]).toBe("routines");
   expect(sidebarToolOrderOf("drive")).toEqual([...SIDEBAR_ITEMS]);
+});
+
+test("an order saved before Agentes was a tool shows it right after the inbox, in both modes; the rest as saved", () => {
+  const before = (base: readonly SidebarItem[]) => base.filter((i) => i !== "agents");
+  const driveFirst: SidebarItem[] = ["drive", ...before(SIDEBAR_ITEMS).filter((i) => i !== "drive")];
+  expect(sidebarToolOrderOf(driveFirst)).toEqual(["drive", "waiting", "agents", ...driveFirst.slice(2)]);
+  expect(sidebarToolOrderOf(before(PERSONAL_SIDEBAR_ITEMS), PERSONAL_SIDEBAR_ITEMS)).toEqual([
+    ...PERSONAL_SIDEBAR_ITEMS,
+  ]);
+  // Nobody's sidebar moves: a never-saved one, and a saved one, keep the directory where it was, after the inbox.
+  expect(SIDEBAR_ITEMS.indexOf("agents")).toBe(SIDEBAR_ITEMS.indexOf("waiting") + 1);
+  expect(PERSONAL_SIDEBAR_ITEMS.indexOf("agents")).toBe(PERSONAL_SIDEBAR_ITEMS.indexOf("waiting") + 1);
+  expect(SIDEBAR_DEFAULTS.agents).toBe("always");
+  expect(PERSONAL_SIDEBAR_DEFAULTS.agents).toBe("always");
+  expect(sidebarItemsOf({ agents: "more" })).toEqual({ agents: "more" });
+  // No count: never "when there's something".
+  expect(sidebarPlaceAllowed("agents", "auto")).toBe(false);
 });
 
 test("a saved layout holding a removed tool and an unknown one reads as the tools this build knows", () => {
@@ -62,10 +80,8 @@ test("a saved layout holding a removed tool and an unknown one reads as the tool
   ).toEqual({
     wiki: "always",
   });
-  expect(sidebarToolOrderOf(["approvals", "drive", "proposals", "from_a_newer_server"])).toEqual([
-    "drive",
-    ...SIDEBAR_ITEMS.filter((i) => i !== "drive"),
-  ]);
+  // Drive alone is left: every other tool around it in its default place, the default order.
+  expect(sidebarToolOrderOf(["approvals", "drive", "proposals", "from_a_newer_server"])).toEqual([...SIDEBAR_ITEMS]);
   expect(sidebarOrderOf(["approvals", "tools", "channels", "agents", "people"])).toEqual([...SIDEBAR_SECTIONS]);
 });
 
@@ -246,6 +262,7 @@ test("the tools' order: each person's own, per workspace, every tool once, besid
   const driveFirst = [
     "drive",
     "waiting",
+    "agents",
     "threads",
     "issues",
     "wiki",
@@ -273,17 +290,19 @@ test("the tools' order: each person's own, per workspace, every tool once, besid
     "agents",
   ]);
 
-  // A tab left open across a deploy: a tool it never knew drops, one it lacks goes to the end, a repeat counts once.
-  const forgotten = [...driveFirst.slice(1), "drive"];
-  for (const stale of [
-    driveFirst.slice(1),
-    ["settings", "proposals", ...driveFirst.slice(1)],
-    [...forgotten, "drive"],
-  ]) {
+  // A tab left open across a deploy: a tool it never knew drops, one it lacks goes in its default place, a repeat
+  // counts once.
+  for (const stale of [driveFirst.slice(1), ["settings", "proposals", ...driveFirst.slice(1)]]) {
     const res = await put({ order: stale });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ order: forgotten });
+    expect(await res.json()).toEqual({ order: [...SIDEBAR_ITEMS] });
   }
+  const driveLast = [...driveFirst.slice(1), "drive"];
+  expect(await (await put({ order: [...driveLast, "drive"] })).json()).toEqual({ order: driveLast });
+  // A tab built before Agentes was a tool sends the order without it: it goes right after the inbox.
+  expect(await (await put({ order: driveFirst.filter((i) => i !== "agents") })).json()).toEqual({
+    order: driveFirst,
+  });
   expect((await put({ order: "drive" })).status).toBe(400);
   await put({ order: driveFirst });
   expect(await order()).toEqual(driveFirst);

@@ -15,6 +15,7 @@ const { organizationMembers } = schema;
  */
 export const SIDEBAR_ITEMS = [
   "waiting",
+  "agents",
   "threads",
   "issues",
   "wiki",
@@ -29,11 +30,13 @@ export const SIDEBAR_ITEMS = [
 ] as const;
 export type SidebarItem = (typeof SIDEBAR_ITEMS)[number];
 /**
- * The tools' default order in a personal workspace (ADR 0159): what waits for the person first, then Routines and
- * Drive, then what starts in More. Mirrors `PERSONAL_SIDEBAR_ITEMS` in packages/client/src/lib/sidebar-items.ts.
+ * The tools' default order in a personal workspace (ADR 0159): what waits for the person first, then the agents'
+ * directory, Routines and Drive, then what starts in More. Mirrors `PERSONAL_SIDEBAR_ITEMS` in
+ * packages/client/src/lib/sidebar-items.ts.
  */
 export const PERSONAL_SIDEBAR_ITEMS: readonly SidebarItem[] = [
   "waiting",
+  "agents",
   "routines",
   "drive",
   "calendar",
@@ -213,13 +216,30 @@ export async function setMySidebarOrder(
 const TOOLS_KEY = "tools";
 
 /**
- * The tools in the person's order (`tools` in the same `sidebar_items` row): the known ones as stored, each once, then
- * any tool the app gained since in the default order (`base`, the workspace's mode's). Where each shows (list or More)
- * is its place, not this.
+ * `order` with every tool of `base` it lacks in its default place: right after the tool it follows in `base`, or first
+ * when it follows none. A tool the app gained since the person saved their order (Agents, after the inbox) shows where
+ * it would for someone who never moved anything, not at the end. Mirrors `withMissingTools` in
+ * packages/client/src/lib/sidebar-items.ts.
+ */
+export function withMissingTools<T extends string>(order: readonly T[], base: readonly T[]): T[] {
+  const out = [...new Set(order)];
+  let after = -1;
+  for (const id of base) {
+    const at = out.indexOf(id);
+    if (at < 0) out.splice(++after, 0, id);
+    else after = at;
+  }
+  return out;
+}
+
+/**
+ * The tools in the person's order (`tools` in the same `sidebar_items` row): the known ones as stored, each once, with
+ * any tool the app gained since in its default place (`withMissingTools`, `base` the workspace's mode's order). Where
+ * each shows (list or More) is its place, not this.
  */
 export function sidebarToolOrderOf(raw: unknown, base: readonly SidebarItem[] = SIDEBAR_ITEMS): SidebarItem[] {
   const stored = Array.isArray(raw) ? raw.filter((x): x is SidebarItem => typeof x === "string" && isItem(x)) : [];
-  return [...new Set([...stored, ...base])];
+  return withMissingTools(stored, base);
 }
 
 /** The person's order of the tools in this workspace. */

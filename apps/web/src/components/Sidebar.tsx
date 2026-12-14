@@ -665,10 +665,6 @@ export const Sidebar = memo(function Sidebar() {
     tools: (
       <div className="sidebar__group sidebar__tools">
         {listed.length > 0 && <ToolList items={listed} row={toolRow} />}
-        <Link to="/org/$orgId/agents" params={{ orgId }} className="sidebar__item" aria-label={t("shell.agents")}>
-          <Icon name="agent" />
-          <span className="sidebar__item-label">{t("shell.agents")}</span>
-        </Link>
         <AppStoreRow />
       </div>
     ),
@@ -1119,9 +1115,6 @@ export const Sidebar = memo(function Sidebar() {
             <hr className="sidebar__col-line" />
             <Link to="/org/$orgId/home" params={{ orgId }} className="sidebar__tile" aria-label={t("shell.home")}>
               <Icon name="home" />
-            </Link>
-            <Link to="/org/$orgId/agents" params={{ orgId }} className="sidebar__tile" aria-label={t("shell.agents")}>
-              <Icon name="agent" />
             </Link>
             <ToolList items={listed} row={toolTile} />
             <AppStoreTile />
