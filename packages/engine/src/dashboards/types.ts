@@ -186,6 +186,7 @@ export interface DashboardSummaryView {
   title: string;
   about: string;
   audience: DashboardAudience;
+  userIds?: string[];
   roleIds: string[];
   editPolicy: DashboardEditPolicy;
   /** With `editPolicy` `roles`: the roles whose holders edit it when they see it; else empty. */
@@ -380,6 +381,7 @@ export interface UpdateDashboardInput {
 
 export interface ShareDashboardInput {
   audience: DashboardAudience;
+  userIds?: string[];
   roleIds: string[];
   editPolicy: DashboardEditPolicy;
   /** With `editPolicy` `roles`: 1 to `DASHBOARD_ROLES_MAX` custom roles. */
@@ -387,6 +389,7 @@ export interface ShareDashboardInput {
 }
 
 export interface DashboardLayoutInput {
+  placement?: { action: "add" | "remove"; widgetId: string };
   widgets: { id: string; position: number; w: WidgetWidth; h: WidgetHeight }[];
   /** Home only. */
   tiles?: HomeTile[];

@@ -370,7 +370,7 @@ export const NOTIFICATION_KINDS = [
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 /** `done`: "Concluídas", what the person marked done in the last `DONE_KEPT_MS`, the latest first (not counted). */
-export const NOTIFICATION_FILTERS = ["all", "mentions", "waiting", "unread", "reactions", "done"] as const;
+export const NOTIFICATION_FILTERS = ["all", "mentions", "waiting", "unread", "reactions", "updates", "done"] as const;
 export type NotificationFilter = (typeof NOTIFICATION_FILTERS)[number];
 
 export interface NotificationActor {
@@ -558,6 +558,7 @@ export interface NotificationCounts {
   mentions: number;
   waiting: number;
   unread: number;
+  updates: number;
   reactions: number;
 }
 
@@ -1391,6 +1392,8 @@ function filterSql(filter: NotificationFilter): SQL | undefined {
   switch (filter) {
     case "mentions":
       return inArray(notifications.kind, MENTION_KINDS);
+    case "updates":
+      return sql`not ${notifications.waiting} and not (${inArray(notifications.kind, MENTION_KINDS)})`;
     case "waiting":
       return eq(notifications.waiting, true);
     case "unread":
@@ -1442,6 +1445,7 @@ async function countsOf(db: Database, orgId: string, userId: string, now: Date):
       mentions: sql<number>`(count(*) filter (where ${inArray(notifications.kind, MENTION_KINDS)}))::int`,
       waiting: sql<number>`(count(*) filter (where ${notifications.waiting}))::int`,
       unread: sql<number>`(count(*) filter (where ${notifications.readAt} is null))::int`,
+      updates: sql<number>`(count(*) filter (where ${filterSql("updates")}))::int`,
       reactions: sql<number>`(count(*) filter (where ${notifications.kind} = 'reaction'))::int`,
     })
     .from(notifications)
@@ -1451,6 +1455,7 @@ async function countsOf(db: Database, orgId: string, userId: string, now: Date):
     mentions: Number(row?.mentions ?? 0),
     waiting: Number(row?.waiting ?? 0),
     unread: Number(row?.unread ?? 0),
+    updates: Number(row?.updates ?? 0),
     reactions: Number(row?.reactions ?? 0),
   };
 }

@@ -6,7 +6,13 @@ import { canClearAll, type NotificationPages } from "../src/lib/notifications";
 
 const item = { id: "n1", kind: "mention", doneAt: "2026-10-16T04:00:00.000Z" } as AppNotification;
 const pages = (): NotificationPages => ({
-  pages: [{ items: [item], counts: { all: 0, mentions: 0, waiting: 0, unread: 0, reactions: 0 }, nextCursor: null }],
+  pages: [
+    {
+      items: [item],
+      counts: { all: 0, mentions: 0, waiting: 0, unread: 0, updates: 0, reactions: 0 },
+      nextCursor: null,
+    },
+  ],
   pageParams: [null],
 });
 const doneIds = (qc: QueryClient) =>
@@ -51,7 +57,7 @@ test("a burst of removed events (Concluir todas) reads what waits on me and Conc
 });
 
 test("Concluir todas has something to move only beyond what waits on the person", () => {
-  const counts = { all: 3, mentions: 1, waiting: 1, unread: 2, reactions: 0 };
+  const counts = { all: 3, mentions: 1, waiting: 1, unread: 2, updates: 0, reactions: 0 };
   const loaded = [{ waiting: true }, { waiting: false }];
   expect(canClearAll("all", counts, loaded)).toBe(true);
   expect(canClearAll("all", { ...counts, all: 1 }, loaded)).toBe(false);

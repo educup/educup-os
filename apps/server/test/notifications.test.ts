@@ -136,7 +136,7 @@ test("notifications API: read, done and undo, snooze, read-all; session, CSRF an
   }
   const page = (await (await api("/notifications?limit=2")).json()) as Page;
   expect(page.items).toHaveLength(2);
-  expect(page.counts).toEqual({ all: 3, mentions: 3, waiting: 0, unread: 3, reactions: 0 });
+  expect(page.counts).toEqual({ all: 3, mentions: 3, waiting: 0, unread: 3, updates: 0, reactions: 0 });
   expect(page.nextCursor).not.toBeNull();
   const rest = (await (await api(`/notifications?limit=2&cursor=${page.nextCursor}`)).json()) as Page;
   expect(rest.items).toHaveLength(1);

@@ -46,6 +46,7 @@ import {
 } from "@agenteschat/ui";
 import {
   defaultSize,
+  layoutToSize,
   sizeText,
   sizeToLayout,
   WIDGET_FORMATS,
@@ -62,6 +63,7 @@ import { COMPACT_QUERY } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { colorOf } from "@/components/Sky";
 import { failureText, useWidgetAiWay, useWidgetWords } from "@/components/widgets/parts";
+import { ReuseWidget } from "@/components/widgets/ReuseWidget";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useMatchMedia } from "@/hooks/useMatchMedia";
 import { useToast } from "@/lib/toast";
@@ -82,6 +84,7 @@ export interface NewWidgetDialogProps {
   dashboardId: string | null;
   /** Which way it opens: asking an agent, or pinning a chart from the chat. */
   tab?: Mode;
+  copy?: Widget;
 }
 
 /**
@@ -94,7 +97,7 @@ export interface NewWidgetDialogProps {
  * line that opens it again. Or a chart an agent already sent in the chat is pinned. Under the card, the board it goes
  * on. Used by a board's page and by Home.
  */
-export function NewWidgetDialog({ orgId, open, onClose, dashboardId, tab = "ask" }: NewWidgetDialogProps) {
+export function NewWidgetDialog({ orgId, open, onClose, dashboardId, copy, tab = "ask" }: NewWidgetDialogProps) {
   const { t } = useTranslation();
   const [mode, setMode] = useState<Mode>(tab);
   // Closed: the next opening starts the way it was asked to.
@@ -111,7 +114,14 @@ export function NewWidgetDialog({ orgId, open, onClose, dashboardId, tab = "ask"
       className="db-dialog nw"
     >
       {open && (
-        <NewWidgetBody orgId={orgId} dashboardId={dashboardId} mode={mode} setMode={setMode} onClose={onClose} />
+        <NewWidgetBody
+          copy={copy}
+          orgId={orgId}
+          dashboardId={dashboardId}
+          mode={mode}
+          setMode={setMode}
+          onClose={onClose}
+        />
       )}
     </Dialog>
   );
@@ -135,12 +145,14 @@ function NewWidgetBody({
   orgId,
   dashboardId,
   mode,
+  copy,
   setMode,
   onClose,
 }: {
   orgId: string;
   dashboardId: string | null;
   mode: Mode;
+  copy: Widget | undefined;
   setMode: (mode: Mode) => void;
   onClose: () => void;
 }) {
@@ -153,15 +165,15 @@ function NewWidgetBody({
   const now = useNow(30_000);
   const id = useId();
   const agents = (useAgents(orgId).data ?? []).filter((a) => !a.former && canTalk(a));
-  const [agentId, setAgentId] = useState<string | null>(null);
-  const [text, setText] = useState("");
+  const [agentId, setAgentId] = useState<string | null>(copy?.agentId ?? null);
+  const [text, setText] = useState(copy?.prompt ?? "");
   const [picked, setPicked] = useState<number | null>(null);
-  const [format, setFormat] = useState<WidgetFormat>("auto");
-  const [schedule, setSchedule] = useState<WidgetSchedule>(mode === "pin" ? "day" : "hour");
-  const [alertOn, setAlertOn] = useState(true);
+  const [format, setFormat] = useState<WidgetFormat>(copy?.format ?? "auto");
+  const [schedule, setSchedule] = useState<WidgetSchedule>(copy ? "manual" : mode === "pin" ? "day" : "hour");
+  const [alertOn, setAlertOn] = useState(!copy);
   const [condition, setCondition] = useState("");
   const [alertOpen, setAlertOpen] = useState(false);
-  const [size, setSize] = useState<WidgetSize>("4x2");
+  const [size, setSize] = useState<WidgetSize>(copy ? layoutToSize(copy.layout) : "4x2");
   // A phone's card and the small size have no room for the whole hint beside the face and the bell.
   const compact = useMatchMedia(COMPACT_QUERY);
   const [dest, setDest] = useState<string>(dashboardId ?? HOME);
@@ -172,6 +184,7 @@ function NewWidgetBody({
   const [testedFor, setTestedFor] = useState<string | null>(null);
   const [titleEdit, setTitleEdit] = useState<string | null>(null);
   // After a test the ask folds into one line; this opens it again for a change.
+  const [reuse, setReuse] = useState(false);
   const [editing, setEditing] = useState(false);
   // A test being sent, when the build under way started, and how many were stopped (the ask takes the focus back).
   const [sending, setSending] = useState(false);
@@ -974,6 +987,41 @@ function NewWidgetBody({
     >
       <Locked when={busy}>
         <div className="ac-dialog__body nw-body">
+          <div className="nw-modes">
+            <Button
+              size="sm"
+              type="button"
+              variant={mode === "ask" ? "default" : "ghost"}
+              aria-pressed={mode === "ask"}
+              onClick={() => {
+                if (mode !== "ask") switchMode("ask");
+              }}
+            >
+              {t("dashboards.reuse.ai")}
+            </Button>
+            <Button size="sm" type="button" variant="ghost" onClick={() => setReuse(true)}>
+              {t("dashboards.reuse.existing")}
+            </Button>
+            <Button
+              size="sm"
+              type="button"
+              variant={mode === "pin" ? "default" : "ghost"}
+              aria-pressed={mode === "pin"}
+              onClick={() => {
+                if (mode !== "pin") switchMode("pin");
+              }}
+            >
+              {t("dashboards.reuse.chat")}
+            </Button>
+          </div>
+          {reuse && (
+            <ReuseWidget
+              orgId={orgId}
+              boardId={dest === HOME ? null : dest}
+              onClose={() => setReuse(false)}
+              onAdded={onClose}
+            />
+          )}
           <div className="nw-stage">
             {card}
             {below}

@@ -222,6 +222,20 @@ const section = (name: string) => screen().getByRole("region", { name });
 const rows = (name: string) => within(section(name)).getAllByRole("listitem");
 
 describe("Início", () => {
+  test("personal layout reorders sections and hides work without dropping pending decisions", async () => {
+    const { api } = busy();
+    await renderApp(`/org/${ORG_ID}/home`, { api });
+    await settle(4);
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Personalizar" })));
+    const controls = section("Personalizar");
+    await act(async () =>
+      fireEvent.click(within(controls).getByRole("button", { name: "Mover Agentes trabalhando para cima" })),
+    );
+    expect(within(controls).getAllByRole("checkbox")[1]?.getAttribute("aria-label")).toBe("Agentes trabalhando");
+    await act(async () => fireEvent.click(within(controls).getByRole("checkbox", { name: "Agentes trabalhando" })));
+    expect(screen().queryByRole("region", { name: "Trabalhando agora" })).toBeNull();
+    expect(rows("Esperando você")).toHaveLength(4);
+  });
   test("what waits on me first, then who works, what got done and what comes next", async () => {
     const { api, state } = busy();
     const { router, services } = await renderApp(`/org/${ORG_ID}/home`, { api });

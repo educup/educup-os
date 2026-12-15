@@ -2048,7 +2048,7 @@ export interface ApiClient {
   };
   issues: {
     /** `projectId`: only that project's tasks, or `none` for the ones with no project. */
-    list(orgId: string, filters?: { q?: string; projectId?: string }): Promise<Issue[]>;
+    list(orgId: string, filters?: { q?: string; projectId?: string; mine?: boolean }): Promise<Issue[]>;
     get(orgId: string, number: number): Promise<Issue>;
     create(orgId: string, input: IssueInput): Promise<Issue>;
     update(orgId: string, id: string, patch: IssuePatch): Promise<Issue>;

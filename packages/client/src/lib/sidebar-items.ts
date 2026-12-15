@@ -4,8 +4,8 @@ import type { SidebarItem, SidebarItems, SidebarPlace, SidebarSection } from "..
 export const SIDEBAR_ITEMS: readonly SidebarItem[] = [
   "home",
   "waiting",
-  "agents",
   "threads",
+  "agents",
   "issues",
   "wiki",
   "drive",
@@ -25,7 +25,7 @@ export const SIDEBAR_DEFAULTS: Record<SidebarItem, SidebarPlace> = {
   home: "always",
   // The inbox is always in sight: the one place for what waits on the person and what is new.
   waiting: "always",
-  // The agents' directory (`/agents`): in sight right after the inbox, where it sat before it became a tool.
+  // The agents' directory (`/agents`): in sight alongside conversations.
   agents: "always",
   threads: "always",
   issues: "always",

@@ -27,11 +27,13 @@ import {
 import { layoutToSize, sizeText, sizeToLayout, WIDGET_SIZES, type WidgetSize } from "@agenteschat/ui/widgets/spec";
 import { type ButtonHTMLAttributes, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { NewWidgetDialog } from "@/components/dashboards/NewWidgetDialog";
 import { useNow } from "@/hooks/useNow";
 import { type GridMove, useGridDrag } from "@/lib/grid-drag";
 import { useToast } from "@/lib/toast";
 import { useWidgetCardParts, widgetTitle } from "./parts";
 import { RemoveWidgetDialog } from "./RemoveWidgetDialog";
+import { ReuseWidget } from "./ReuseWidget";
 import "./widgets.css";
 
 /** The grip of a card in Organize: the board's drag on it (Space or Enter picks the card up, the arrows move it). */
@@ -89,6 +91,8 @@ export function WidgetBoard({
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const save = useSaveLayout(orgId);
+  const [copy, setCopy] = useState<Widget | null>(null);
+  const [reuse, setReuse] = useState<Widget | null>(null);
   const [removing, setRemoving] = useState<Widget | null>(null);
   const now = useNow(60_000);
   const helpId = useId();
@@ -202,6 +206,9 @@ export function WidgetBoard({
               orgId={orgId}
               widget={item.widget}
               boardKind={board.kind}
+              linked={item.widget.dashboardId !== board.id}
+              onCopy={() => setCopy(item.widget)}
+              onReuse={() => setReuse(item.widget)}
               editable={editable}
               organizing={organizing}
               grip={organizing ? gripOf(item) : undefined}
@@ -213,11 +220,33 @@ export function WidgetBoard({
                 grid.animateNext();
                 commit(resizeItem(shown, item.id, sizeToLayout(size)));
               }}
-              onRemove={() => setRemoving(item.widget)}
+              onRemove={() =>
+                item.widget.dashboardId === board.id
+                  ? setRemoving(item.widget)
+                  : save.mutate(
+                      {
+                        dashboardId: board.id,
+                        home: board.kind === "home",
+                        widgets: [],
+                        placement: { action: "remove", widgetId: item.id },
+                      },
+                      { onError: failed },
+                    )
+              }
             />,
           );
         })}
       </div>
+      {copy && (
+        <NewWidgetDialog
+          open
+          orgId={orgId}
+          dashboardId={board.kind === "home" ? null : board.id}
+          copy={copy}
+          onClose={() => setCopy(null)}
+        />
+      )}
+      {reuse && <ReuseWidget orgId={orgId} boardId={board.id} widget={reuse} onClose={() => setReuse(null)} />}
       <RemoveWidgetDialog
         orgId={orgId}
         widget={removing}
@@ -241,6 +270,9 @@ function BoardWidget({
   now,
   onOpen,
   onChangeSchedule,
+  onCopy,
+  onReuse,
+  linked,
   onSize,
   onRemove,
 }: {
@@ -253,6 +285,9 @@ function BoardWidget({
   isNew: boolean;
   now: number;
   onOpen: () => void;
+  onCopy: () => void;
+  onReuse: () => void;
+  linked: boolean;
   onChangeSchedule: () => void;
   onSize: (size: WidgetSize) => void;
   onRemove: () => void;
@@ -260,19 +295,21 @@ function BoardWidget({
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const refresh = useRefreshWidget(orgId);
-  useBuildOnceAi(orgId, widget, editable);
+  useBuildOnceAi(orgId, widget, editable && !linked);
   const update = () =>
     refresh.mutate(widget.id, { onError: (e) => toast.show(errorText(t, e, i18n.language), "error") });
   // A refresh that waits stands still: Update now on it goes on now, or says why it can't.
   const { name, color, status, ...parts } = useWidgetCardParts(widget, {
     now,
     resolving: refresh.isPending,
-    onResolve: editable ? update : undefined,
+    onResolve: editable && !linked ? update : undefined,
   });
   const busy = status === "building" || status === "updating" || refresh.isPending;
   const size = layoutToSize(widget.layout);
   const board = useBoardLabels();
-  const removeLabel = t(boardKind === "home" ? "widgets.menu.removeHome" : "widgets.menu.removeBoard");
+  const removeLabel = linked
+    ? t("dashboards.reuse.unlink")
+    : t(boardKind === "home" ? "widgets.menu.removeHome" : "widgets.menu.removeBoard");
   return (
     <WidgetCard
       className={cx(isNew && "wg--new")}
@@ -288,7 +325,7 @@ function BoardWidget({
       board={board}
       actions={
         <>
-          {editable && (
+          {editable && !linked && (
             <Button
               variant="ghost"
               size="sm"
@@ -304,21 +341,34 @@ function BoardWidget({
             <MenuItem icon="expand" onSelect={onOpen}>
               {t("widgets.menu.open")}
             </MenuItem>
-            {editable && (
+            {editable && !linked && (
               <MenuItem icon="refresh" disabled={busy} onSelect={update}>
                 {t("widgets.menu.refresh")}
               </MenuItem>
             )}
-            {editable && (
+            {editable && !linked && (
               <MenuItem icon="message" onSelect={onOpen}>
                 {t("widgets.menu.change", { name })}
               </MenuItem>
             )}
-            {editable && (
+            {editable && !linked && (
               <MenuItem icon="clock" onSelect={onChangeSchedule}>
                 {t("widgets.menu.schedule")}
               </MenuItem>
             )}
+            {editable && !linked && (
+              <MenuItem icon="bell" onSelect={onOpen}>
+                {t("dashboards.reuse.alert")}
+              </MenuItem>
+            )}
+            {editable && widget.prompt && (
+              <MenuItem icon="copy" onSelect={onCopy}>
+                {t("dashboards.reuse.copy")}
+              </MenuItem>
+            )}
+            <MenuItem icon="plus" onSelect={onReuse}>
+              {t("dashboards.reuse.add")}
+            </MenuItem>
             {editable && <MenuSeparator />}
             {editable && (
               <MenuItem icon="trash" danger onSelect={onRemove}>

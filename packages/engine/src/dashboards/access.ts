@@ -52,7 +52,7 @@ export function viewerOf(membership: Membership, userId = ""): DashboardViewer {
   };
 }
 
-type RightsFields = Pick<
+type RightsFields = { audienceUserIds?: string[] } & Pick<
   DashboardRow,
   "kind" | "audience" | "audienceRoleIds" | "editPolicy" | "editRoleIds" | "ownerUserId" | "deletedAt"
 >;
@@ -68,7 +68,9 @@ export function dashboardRights(board: RightsFields, viewer: DashboardViewer): D
     board.kind !== "home" &&
     (board.audience === "workspace" ||
       (board.audience === "roles" &&
-        (viewer.admin || board.audienceRoleIds.some((id) => viewer.roleIds.includes(id)))));
+        (viewer.admin ||
+          board.audienceUserIds?.includes(viewer.userId) ||
+          board.audienceRoleIds.some((id) => viewer.roleIds.includes(id)))));
   if (!owner && !shared) return NO_RIGHTS;
   if (board.kind === "home") return { see: true, edit: owner, manage: owner };
   const edit =
@@ -93,7 +95,7 @@ export function dashboardSeerSql(alias: string, userId: SQL | string, admin: boo
     : sql`exists (select 1 from organization_member_roles dmr where dmr.org_id = ${d}.org_id
         and dmr.user_id = ${u} and dmr.role_id = any(${d}.audience_role_ids))`;
   return sql`(${d}.deleted_at is null and (${d}.owner_user_id = ${u} or (${d}.kind = 'board'
-    and (${d}.audience = 'workspace' or (${d}.audience = 'roles' and ${roles})))))`;
+    and (${d}.audience = 'workspace' or (${d}.audience = 'roles' and (${u}::text=any(${d}.audience_user_ids) or ${roles}))))))`;
 }
 
 const notFound = () => new NotFoundError("Dashboard not found", DASHBOARD_ERRORS.notFound);
@@ -161,7 +163,10 @@ export async function requireWidget(
   return { widget: row.widget, board: row.board, viewer, membership };
 }
 
-type AudienceFields = Pick<DashboardRow, "kind" | "audience" | "audienceRoleIds" | "ownerUserId">;
+type AudienceFields = { audienceUserIds?: string[] } & Pick<
+  DashboardRow,
+  "kind" | "audience" | "audienceRoleIds" | "ownerUserId"
+>;
 
 /** "The member aliased `om` (an `organization_members` row) sees `board`", as SQL, for counting. */
 function memberSeesSql(board: AudienceFields): SQL {
@@ -178,7 +183,13 @@ function memberSeesSql(board: AudienceFields): SQL {
             board.audienceRoleIds.map((id) => sql`${id}`),
             sql`, `,
           )}]::uuid[]))`;
-  return sql`(${owner} or ${admin} or ${roles})`;
+  const named = board.audienceUserIds?.length
+    ? sql`om.user_id=any(array[${sql.join(
+        board.audienceUserIds.map((id) => sql`${id}`),
+        sql`, `,
+      )}]::text[])`
+    : sql`false`;
+  return sql`(${owner} or ${admin} or ${roles} or ${named})`;
 }
 
 /** How many members see `board` now (the list's count and the Share dialog). */

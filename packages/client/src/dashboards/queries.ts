@@ -42,6 +42,14 @@ export function cacheWidget(qc: QueryClient, orgId: string, widget: Widget) {
   const put = (board: Dashboard | undefined) => {
     if (!board) return board;
     const others = board.widgets.filter((w) => w.id !== widget.id);
+    const linked = board.widgets.find(
+      (w) => w.id === widget.id && w.dashboardId !== board.id && w.dashboardId === widget.dashboardId,
+    );
+    if (linked)
+      return {
+        ...board,
+        widgets: board.widgets.map((w) => (w.id === widget.id ? { ...widget, layout: linked.layout } : w)),
+      };
     // Moved to another board: it leaves this one.
     if (board.id !== widget.dashboardId) {
       return others.length === board.widgets.length ? board : { ...board, widgets: others, widgetCount: others.length };
@@ -112,7 +120,7 @@ function widgetBoardEdits(orgId: string, widgetId: string, change: (widget: Widg
     const at = board.widgets.find((w) => w.id === widgetId);
     if (!at) return board;
     const next = change(at);
-    const kept = next && next.dashboardId === board.id ? next : null;
+    const kept = next && next.dashboardId === at.dashboardId ? next : null;
     const widgets = kept
       ? board.widgets.map((w) => (w.id === widgetId ? kept : w))
       : board.widgets.filter((w) => w.id !== widgetId);
@@ -298,6 +306,7 @@ export function useShareDashboard(orgId: string) {
       boardEdits(orgId, dashboardId, () => ({
         audience: input.audience,
         roleIds: input.roleIds,
+        ...(input.userIds ? { userIds: input.userIds } : {}),
         editPolicy: input.editPolicy,
         ...(input.editRoleIds !== undefined ? { editRoleIds: input.editRoleIds } : {}),
       })),
@@ -337,7 +346,11 @@ export function useSaveLayout(orgId: string) {
   return useMutation({
     meta: { silent: true },
     mutationFn: ({ dashboardId, ...input }: DashboardLayoutInput & { dashboardId: string; home?: boolean }) =>
-      api.dashboards.saveLayout(orgId, dashboardId, { widgets: input.widgets, tiles: input.tiles }),
+      api.dashboards.saveLayout(orgId, dashboardId, {
+        widgets: input.widgets,
+        tiles: input.tiles,
+        ...(input.placement ? { placement: input.placement } : {}),
+      }),
     ...optimistic(
       qc,
       ({ dashboardId, home, widgets, tiles }: DashboardLayoutInput & { dashboardId: string; home?: boolean }) => {

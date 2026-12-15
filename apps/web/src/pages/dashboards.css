@@ -975,3 +975,28 @@ html:not([data-pointer]) .nw-picks > .nw-pick:focus-visible {
     transition: none;
   }
 }
+
+.db-entry {
+  display: grid;
+  position: relative;
+  min-width: 0;
+}
+.db-entry .db-card__text {
+  padding-inline-end: calc(var(--control-h-md) + var(--space-4));
+}
+.db-entry .db-favorite {
+  position: absolute;
+  inset-block-end: var(--space-2);
+  inset-inline-end: var(--space-2);
+}
+.db-favorite[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+
+.nw-modes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  margin-block-end: 12px;
+}

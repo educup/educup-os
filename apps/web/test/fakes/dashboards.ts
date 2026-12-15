@@ -306,6 +306,11 @@ export function createFakeDashboards(
       saveLayout: async (orgId, dashboardId, input) => {
         log("dashboards.saveLayout", orgId, dashboardId, input);
         const d = board(dashboardId);
+        const link = input.placement;
+        if (link?.action === "add" && !d.widgets.some((w) => w.id === link.widgetId))
+          d.widgets.push(clone(find(link.widgetId).w));
+        if (link?.action === "remove")
+          d.widgets = d.widgets.filter((w) => w.id !== link.widgetId || w.dashboardId === d.id);
         for (const l of input.widgets) {
           const w = d.widgets.find((x) => x.id === l.id);
           if (w) w.layout = { position: l.position, w: l.w, h: l.h };

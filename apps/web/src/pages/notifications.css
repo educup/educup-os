@@ -1157,3 +1157,13 @@ html:not([data-pointer]) .ib-row:focus-visible {
     line-height: 26px;
   }
 }
+
+.ib-quick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+}
+.ib-quick > button {
+  padding-inline: 7px;
+}

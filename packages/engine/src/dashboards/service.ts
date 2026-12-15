@@ -1,4 +1,4 @@
-import { and, type Database, desc, type Executor, eq, inArray, isNull, lt, ne, schema, sql } from "@agenteschat/db";
+import { and, type Database, desc, type Executor, eq, inArray, isNull, lt, ne, or, schema, sql } from "@agenteschat/db";
 import {
   clipText,
   DASHBOARDS_MAX,
@@ -89,6 +89,7 @@ import {
 const {
   dashboards,
   dashboardWidgets,
+  dashboardWidgetPlacements: placements,
   dashboardWidgetUpdates,
   agents,
   users,
@@ -251,10 +252,14 @@ async function boardFill(db: Executor, board: Pick<DashboardRow, "id" | "kind" |
     .from(dashboardWidgets)
     // Drafts sit on no board: they take no place (ADR 0135 §16).
     .where(and(eq(dashboardWidgets.dashboardId, board.id), eq(dashboardWidgets.draft, false)));
-  const tiles = board.kind === "home" ? tilesOf(board.homeTiles) : [];
+  const links = await db
+    .select({ position: placements.position })
+    .from(placements)
+    .where(eq(placements.dashboardId, board.id));
+  const tiles = [...links, ...(board.kind === "home" ? tilesOf(board.homeTiles) : [])];
   const top = Math.max(row?.top == null ? -1 : Number(row.top), ...tiles.map((t) => t.position));
   const low = Math.min(row?.low == null ? 0 : Number(row.low), ...tiles.map((t) => t.position));
-  return { count: Number(row?.n ?? 0), next: Math.floor(top) + 1, first: Math.floor(low) - 1 };
+  return { count: links.length + Number(row?.n ?? 0), next: Math.floor(top) + 1, first: Math.floor(low) - 1 };
 }
 
 /** A home board's tiles as stored, cleaned (unknown keys and repeats dropped, sizes snapped to the board's cells). */
@@ -441,7 +446,12 @@ export async function widgetView(db: Executor, row: WidgetRow, viewer?: Dashboar
 }
 
 /** Each board's widgets, in board order (never a draft: it is on no board until confirmed, ADR 0135 §16). */
-async function widgetsOf(db: Executor, boardIds: readonly string[]): Promise<Map<string, WidgetRow[]>> {
+async function widgetsOf(
+  db: Executor,
+  boardIds: readonly string[],
+  viewer: DashboardViewer | null,
+  orgId: string,
+): Promise<Map<string, WidgetRow[]>> {
   const out = new Map<string, WidgetRow[]>(boardIds.map((id) => [id, []]));
   if (boardIds.length === 0) return out;
   const rows = await db
@@ -450,6 +460,28 @@ async function widgetsOf(db: Executor, boardIds: readonly string[]): Promise<Map
     .where(and(inArray(dashboardWidgets.dashboardId, [...boardIds]), eq(dashboardWidgets.draft, false)))
     .orderBy(dashboardWidgets.position, dashboardWidgets.createdAt, dashboardWidgets.id);
   for (const r of rows) out.get(r.dashboardId)?.push(r);
+  // A placement grants no access to its source, including for counts and previews.
+  if (viewer) {
+    const shared = await db
+      .select({ link: placements, widget: dashboardWidgets })
+      .from(placements)
+      .innerJoin(dashboardWidgets, eq(dashboardWidgets.id, placements.widgetId))
+      .innerJoin(dashboards, eq(dashboards.id, dashboardWidgets.dashboardId))
+      .where(
+        and(
+          inArray(placements.dashboardId, [...boardIds]),
+          eq(dashboardWidgets.orgId, orgId),
+          eq(dashboards.orgId, orgId),
+          eq(dashboardWidgets.draft, false),
+          ne(placements.dashboardId, dashboardWidgets.dashboardId),
+          dashboardSeerSql("dashboards", viewer.userId, viewer.admin),
+        ),
+      );
+    for (const { link, widget } of shared)
+      out.get(link.dashboardId)?.push({ ...widget, position: link.position, w: link.w, h: link.h });
+    if (shared.length)
+      for (const list of out.values()) list.sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
+  }
   return out;
 }
 
@@ -511,6 +543,7 @@ async function summarize(
       audience: DASHBOARD_AUDIENCES.includes(b.audience as DashboardAudience)
         ? (b.audience as DashboardAudience)
         : "private",
+      ...(b.audience === "roles" && b.audienceUserIds.length ? { userIds: b.audienceUserIds } : {}),
       roleIds: b.audienceRoleIds.filter((id) => liveRoles.has(id)),
       editPolicy: DASHBOARD_EDIT_POLICIES.includes(b.editPolicy as DashboardEditPolicy)
         ? (b.editPolicy as DashboardEditPolicy)
@@ -567,7 +600,7 @@ export async function dashboardSummary(
   viewer?: DashboardViewer | null,
 ): Promise<DashboardSummaryView> {
   const who = viewer !== undefined ? viewer : await viewerFor(db, board.orgId, viewerUserId);
-  const [summary] = await summarize(db, [board], who, await widgetsOf(db, [board.id]));
+  const [summary] = await summarize(db, [board], who, await widgetsOf(db, [board.id], who, board.orgId));
   if (!summary) throw new Error("dashboard summary missing");
   return summary;
 }
@@ -578,7 +611,7 @@ export async function dashboardView(
   board: DashboardRow,
   viewer: DashboardViewer | null,
 ): Promise<DashboardView> {
-  const widgets = await widgetsOf(db, [board.id]);
+  const widgets = await widgetsOf(db, [board.id], viewer, board.orgId);
   const [summary] = await summarize(db, [board], viewer, widgets);
   if (!summary) throw new Error("dashboard view missing");
   return {
@@ -627,6 +660,8 @@ export async function listDashboards(deps: DashboardDeps, actorId: string, orgId
   const widgets = await widgetsOf(
     deps.db,
     rows.map((r) => r.id),
+    viewer,
+    orgId,
   );
   const views = await summarize(deps.db, rows, viewer, widgets);
   const home = views.find((v) => v.kind === "home" && v.ownerUserId === actorId) ?? null;
@@ -810,17 +845,36 @@ export async function shareDashboard(
   if (board.kind === "home") throw new ValidationError("Your home is always yours", DASHBOARD_ERRORS.homeFixed);
   const audience = audienceOf(input.audience);
   const editPolicy = editPolicyOf(input.editPolicy);
-  const roleIds = await dashboardRoleIds(deps.db, orgId, audience, input.roleIds);
+  const userIds =
+    audience === "roles"
+      ? [...new Set(input.userIds ?? (board.audience === "roles" ? board.audienceUserIds : []))]
+      : [];
+  if (userIds.length) {
+    const members = new Set((await audienceMembers(deps.db, orgId)).map((m) => m.userId));
+    if (userIds.length > 100 || userIds.some((id) => !members.has(id)))
+      throw new ValidationError("Select current workspace members");
+  }
+  const roleIds =
+    userIds.length && !input.roleIds.length ? [] : await dashboardRoleIds(deps.db, orgId, audience, input.roleIds);
   const editRoleIds = await dashboardEditRoleIds(deps.db, orgId, editPolicy, input.editRoleIds);
   if (
-    widensDashboardAudience({ audience: board.audience, roleIds: board.audienceRoleIds }, { audience, roleIds }) &&
+    (widensDashboardAudience({ audience: board.audience, roleIds: board.audienceRoleIds }, { audience, roleIds }) ||
+      (board.audience !== "workspace" && userIds.some((id) => !board.audienceUserIds.includes(id)))) &&
     !viewer.mayPublish
   ) {
     throw publishForbidden();
   }
   const [updated] = await deps.db
     .update(dashboards)
-    .set({ audience, audienceRoleIds: roleIds, editPolicy, editRoleIds, proposal: null, updatedAt: nowOf(deps) })
+    .set({
+      audience,
+      audienceUserIds: userIds,
+      audienceRoleIds: roleIds,
+      editPolicy,
+      editRoleIds,
+      proposal: null,
+      updatedAt: nowOf(deps),
+    })
     .where(eq(dashboards.id, board.id))
     .returning();
   const next = updated ?? board;
@@ -851,6 +905,15 @@ export async function deleteDashboard(
     .update(dashboards)
     .set({ deletedAt: at, updatedAt: at, proposal: null, pinned: false })
     .where(eq(dashboards.id, board.id));
+  await deps.db.delete(placements).where(
+    or(
+      eq(placements.dashboardId, board.id),
+      inArray(
+        placements.widgetId,
+        widgets.map((w) => w.id),
+      ),
+    ),
+  );
   await resolveBoardNotices(
     deps,
     orgId,
@@ -904,20 +967,39 @@ export async function saveDashboardLayout(
     });
     if (new Set(tiles.map((t) => t.key)).size !== tiles.length) throw new ValidationError("A tile appears twice");
   }
-  const own = new Set(
-    (
-      await deps.db
-        .select({ id: dashboardWidgets.id })
-        .from(dashboardWidgets)
-        .where(and(eq(dashboardWidgets.dashboardId, board.id), eq(dashboardWidgets.draft, false)))
-    ).map((r) => r.id),
-  );
-  if (items.some((i) => !own.has(i.id))) {
+  const change = input.placement;
+  if (change && (items.length || tiles)) throw new ValidationError("Save placement separately from layout");
+  const current = (await widgetsOf(deps.db, [board.id], viewer, orgId)).get(board.id) ?? [];
+  const byId = new Map(current.map((w) => [w.id, w]));
+  if (items.some((i) => !byId.has(i.id)))
     throw new NotFoundError("That widget isn't on this dashboard", DASHBOARD_ERRORS.widgetNotFound);
-  }
+  const source = change ? (await requireWidget(deps.db, actorId, orgId, change.widgetId, "see")).widget : null;
+  if (source && (source.draft || source.dashboardId === board.id))
+    throw new ValidationError("Select a saved widget from another dashboard");
   const at = nowOf(deps);
   const next = await deps.db.transaction(async (tx) => {
+    if (change && source) {
+      await tx.execute(sql`select id from dashboards where id = ${board.id}::uuid for update`);
+      const atDestination = and(eq(placements.dashboardId, board.id), eq(placements.widgetId, source.id));
+      if (change.action === "remove") await tx.delete(placements).where(atDestination);
+      else if (!(await tx.select().from(placements).where(atDestination)).length) {
+        const fill = await boardFill(tx, board);
+        if (fill.count >= WIDGETS_PER_DASHBOARD_MAX) throw tooManyWidgets();
+        await tx
+          .insert(placements)
+          .values({ dashboardId: board.id, widgetId: source.id, position: fill.next, w: source.w, h: source.h })
+          .onConflictDoNothing();
+      }
+    }
     for (const i of items) {
+      if (byId.get(i.id)?.dashboardId !== board.id) {
+        await tx
+          .update(placements)
+          .set({ position: i.position, w: i.w, h: i.h })
+          .where(and(eq(placements.dashboardId, board.id), eq(placements.widgetId, i.id)));
+        continue;
+      }
+
       await tx
         .update(dashboardWidgets)
         .set({ position: i.position, w: i.w, h: i.h, updatedAt: at })
@@ -1179,6 +1261,11 @@ export async function updateWidget(
   let target: DashboardRow | null = null;
   if (patch.dashboardId !== undefined && patch.dashboardId !== widget.dashboardId) {
     target = (await requireDashboard(deps.db, actorId, orgId, patch.dashboardId, "edit")).board;
+    const [existingLink] = await deps.db
+      .select()
+      .from(placements)
+      .where(and(eq(placements.dashboardId, target.id), eq(placements.widgetId, widget.id)));
+    if (existingLink) throw new ValidationError("Remove the existing placement before moving this widget");
     const fill = await boardFill(deps.db, target);
     if (fill.count >= WIDGETS_PER_DASHBOARD_MAX) throw tooManyWidgets();
     set.dashboardId = target.id;
@@ -1566,6 +1653,7 @@ export async function setDashboardAudience(
     .update(dashboards)
     .set({
       audience,
+      audienceUserIds: [],
       audienceRoleIds: audience === "roles" ? [...new Set(roleIds)] : [],
       updatedAt: nowOf(deps),
     })
@@ -1582,6 +1670,10 @@ export async function setDashboardAudience(
  */
 export async function dropMemberDashboards(tx: Executor, orgId: string, userId: string): Promise<void> {
   const at = new Date();
+  await tx
+    .update(dashboards)
+    .set({ audienceUserIds: sql`array_remove(${dashboards.audienceUserIds},${userId}::text)` })
+    .where(and(eq(dashboards.orgId, orgId), sql`${userId}::text=any(${dashboards.audienceUserIds})`));
   const gone = await tx
     .update(dashboards)
     .set({ deletedAt: at, updatedAt: at, proposal: null, pinned: false })
@@ -1614,6 +1706,20 @@ export async function dropMemberDashboards(tx: Executor, orgId: string, userId: 
   }
   if (gone.length === 0) return;
   const ids = gone.map((b) => b.id);
+  await tx
+    .delete(placements)
+    .where(
+      or(
+        inArray(placements.dashboardId, ids),
+        inArray(
+          placements.widgetId,
+          tx
+            .select({ id: dashboardWidgets.id })
+            .from(dashboardWidgets)
+            .where(inArray(dashboardWidgets.dashboardId, ids)),
+        ),
+      ),
+    );
   // Their widgets' routines never fire again (as `dropRoutine` leaves a routine): nobody sees those boards.
   await tx
     .update(routines)

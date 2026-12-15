@@ -31,7 +31,7 @@ import { zoneOf } from "@agenteschat/client/lib/routines";
 import { dayPart } from "@agenteschat/client/lib/welcome";
 import { WORKING_POLL_MS, type WorkItem, workByAgent, workingNow } from "@agenteschat/client/lib/working";
 import { modeKey } from "@agenteschat/client/lib/workspace-mode";
-import { Composer, EmptyState, Icon, PageHeader, Select } from "@agenteschat/ui";
+import { Button, Composer, EmptyState, Icon, PageHeader, Select } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
@@ -52,6 +52,7 @@ import { agentLine, useAgentPresence } from "@/hooks/usePresence";
 import { TYPED_VALUES } from "@/i18n";
 import { lookOf } from "@/lib/look";
 import { RECENT_ICON } from "@/lib/recents";
+import { HomeSections, MyTasks, UpcomingEvents } from "./HomeSections";
 import "./home.css";
 // Its "Para você" draws the inbox's rows (Face, SystemFace, the calm card).
 import "./notifications.css";
@@ -119,6 +120,78 @@ export function HomePage() {
           .filter(Boolean)
           .join(" · ");
 
+  const [customizing, setCustomizing] = useState(false);
+  const attention = {
+    title: t("home.waiting.title"),
+    count: waitingCount,
+    action:
+      waitingCount > HOME_ROWS ? (
+        <Link className="home-sec__more" to="/org/$orgId/notifications" params={{ orgId: org.id }}>
+          {t("home.seeAll")}
+        </Link>
+      ) : null,
+    body:
+      waitingCount > 0 ? (
+        <ul className="home-list">
+          {[
+            ...waiting.map((n) =>
+              widgetNoticeOf(n) ? (
+                <WidgetNoticeRow key={n.id} n={n} dir={dir} now={now} />
+              ) : (
+                <InboxRow key={n.id} n={n} dir={dir} now={now} />
+              ),
+            ),
+            ...failures.map((n) => <WidgetNoticeRow key={n.id} n={n} dir={dir} now={now} />),
+            ...missions.map((m) => <MissionRow key={m.id} m={m} dir={dir} />),
+            ...mentions.map((n) => <InboxRow key={n.id} n={n} dir={dir} now={now} />),
+          ].slice(0, HOME_ROWS)}
+        </ul>
+      ) : calm ? (
+        <EmptyState
+          size="panel"
+          agent={lookOf(askable[0] ?? dir.agents[0]) ?? true}
+          mood="deal"
+          title={t("home.calm.title")}
+        >
+          {t("home.calm.text")}
+        </EmptyState>
+      ) : loaded ? (
+        <p className="wg__empty">
+          <span className="wg__empty-mark" aria-hidden="true">
+            <Icon name="check" size={14} />
+          </span>
+          <span>{t("home.summary.calm")}</span>
+        </p>
+      ) : null,
+    // Only rows get the horizon: an empty tile is one line, as tall as it.
+    horizon: waitingCount > 0,
+  };
+  const activeWork = {
+    title: t("home.working.title"),
+    count: working.length,
+    action: (
+      <Link className="home-sec__more" to="/org/$orgId/task-manager" params={{ orgId: org.id }}>
+        {t("taskManager.actions.openManager")}
+      </Link>
+    ),
+    body:
+      working.length > 0 ? (
+        <ul className="home-list">
+          {working.slice(0, HOME_ROWS).map((w) => (
+            <WorkRow key={w.key} w={w} dir={dir} now={now} />
+          ))}
+        </ul>
+      ) : (
+        // Nobody at work: the clock's mark, never faces, which beside these words read as agents at work.
+        <p className="wg__empty">
+          <span className="wg__empty-mark" aria-hidden="true">
+            <Icon name="clock" size={14} />
+          </span>
+          <span>{t("home.working.none")}</span>
+        </p>
+      ),
+    horizon: working.length > 0,
+  };
   return (
     <div className="page page--list home">
       <PageHeader
@@ -143,106 +216,63 @@ export function HomePage() {
             loaded && summary
           )
         }
-        actions={<HomeMuralActions orgId={org.id} mural={mural} />}
+        actions={
+          <>
+            <Button variant="ghost" size="sm" aria-expanded={customizing} onClick={() => setCustomizing(!customizing)}>
+              {t("home.layout.customize")}
+            </Button>
+            <HomeMuralActions orgId={org.id} mural={mural} />
+          </>
+        }
       />
 
-      {/* Being deleted, the workspace takes no message: the line on top says why. */}
-      {askable.length > 0 && !org.deletion && <AskAgent agents={askable} composer={composer} />}
-
-      {/* One title on the page, the greeting: what I left, the mural and what comes next are cards under it. */}
       <div className="home-cards">
-        <Continue now={now} />
-        <HomeMural
-          orgId={org.id}
-          mural={mural}
-          waiting={{
-            title: t("home.waiting.title"),
-            count: waitingCount,
-            action:
-              waitingCount > HOME_ROWS ? (
-                <Link className="home-sec__more" to="/org/$orgId/notifications" params={{ orgId: org.id }}>
-                  {t("home.seeAll")}
-                </Link>
-              ) : null,
-            body:
-              waitingCount > 0 ? (
-                <ul className="home-list">
-                  {[
-                    ...waiting.map((n) =>
-                      widgetNoticeOf(n) ? (
-                        <WidgetNoticeRow key={n.id} n={n} dir={dir} now={now} />
-                      ) : (
-                        <InboxRow key={n.id} n={n} dir={dir} now={now} />
-                      ),
-                    ),
-                    ...failures.map((n) => <WidgetNoticeRow key={n.id} n={n} dir={dir} now={now} />),
-                    ...missions.map((m) => <MissionRow key={m.id} m={m} dir={dir} />),
-                    ...mentions.map((n) => <InboxRow key={n.id} n={n} dir={dir} now={now} />),
-                  ].slice(0, HOME_ROWS)}
-                </ul>
-              ) : calm ? (
-                <EmptyState
-                  size="panel"
-                  agent={lookOf(askable[0] ?? dir.agents[0]) ?? true}
-                  mood="deal"
-                  title={t("home.calm.title")}
-                >
-                  {t("home.calm.text")}
-                </EmptyState>
-              ) : loaded ? (
-                <p className="wg__empty">
-                  <span className="wg__empty-mark" aria-hidden="true">
-                    <Icon name="check" size={14} />
-                  </span>
-                  <span>{t("home.summary.calm")}</span>
-                </p>
-              ) : null,
-            // Only rows get the horizon: an empty tile is one line, as tall as it.
-            horizon: waitingCount > 0,
-          }}
-          working={{
-            title: t("home.working.title"),
-            count: working.length,
-            action: (
-              <Link className="home-sec__more" to="/org/$orgId/task-manager" params={{ orgId: org.id }}>
-                {t("taskManager.actions.openManager")}
-              </Link>
+        <HomeSections key={org.id + me.user.id} editing={customizing}>
+          {{
+            ask: askable.length > 0 && !org.deletion && <AskAgent agents={askable} composer={composer} />,
+            waiting: waitingCount > 0 && (
+              <div className="home-sec">
+                <BoardTile organize={null} title={attention.title} action={attention.action} count={attention.count}>
+                  {attention.body}
+                </BoardTile>
+              </div>
             ),
-            body:
-              working.length > 0 ? (
-                <ul className="home-list">
-                  {working.slice(0, HOME_ROWS).map((w) => (
-                    <WorkRow key={w.key} w={w} dir={dir} now={now} />
-                  ))}
-                </ul>
-              ) : (
-                // Nobody at work: the clock's mark, never faces, which beside these words read as agents at work.
-                <p className="wg__empty">
-                  <span className="wg__empty-mark" aria-hidden="true">
-                    <Icon name="clock" size={14} />
-                  </span>
-                  <span>{t("home.working.none")}</span>
-                </p>
-              ),
-            horizon: working.length > 0,
+            working: working.length > 0 && (
+              <div className="home-sec">
+                <BoardTile organize={null} title={activeWork.title} action={activeWork.action} count={activeWork.count}>
+                  {activeWork.body}
+                </BoardTile>
+              </div>
+            ),
+            tasks: <MyTasks />,
+            events: <UpcomingEvents now={now} />,
+            widgets: (separate, hidden) => (
+              <HomeMural
+                orgId={org.id}
+                mural={mural}
+                separate={separate}
+                hidden={hidden}
+                waiting={attention}
+                working={activeWork}
+              />
+            ),
+            recent: <Continue now={now} />,
+            results: done.length > 0 && (
+              <Section title={t("home.done.title")} count={done.length} more={done.length > HOME_ROWS}>
+                {done.slice(0, HOME_ROWS).map((n) => (
+                  <InboxRow key={n.id} n={n} dir={dir} now={now} />
+                ))}
+              </Section>
+            ),
+            routines: upcoming.length > 0 && (
+              <Section title={t("home.routines.title")} to="routines">
+                {upcoming.map((r) => (
+                  <RoutineRow key={r.id} r={r} dir={dir} now={now} />
+                ))}
+              </Section>
+            ),
           }}
-        />
-
-        {done.length > 0 && (
-          <Section title={t("home.done.title")} count={done.length} more={done.length > HOME_ROWS}>
-            {done.slice(0, HOME_ROWS).map((n) => (
-              <InboxRow key={n.id} n={n} dir={dir} now={now} />
-            ))}
-          </Section>
-        )}
-
-        {upcoming.length > 0 && (
-          <Section title={t("home.routines.title")} to="routines">
-            {upcoming.map((r) => (
-              <RoutineRow key={r.id} r={r} dir={dir} now={now} />
-            ))}
-          </Section>
-        )}
+        </HomeSections>
       </div>
     </div>
   );

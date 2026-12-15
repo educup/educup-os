@@ -183,6 +183,7 @@ const Counts = z.object({
   mentions: z.number().int(),
   waiting: z.number().int(),
   unread: z.number().int(),
+  updates: z.number().int(),
   reactions: z.number().int(),
 });
 const NotificationParams = OrgParams.extend({ notificationId: z.uuid() });

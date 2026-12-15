@@ -127,7 +127,7 @@ test("mentions, DMs, filters and counts; the actor never hears their own action"
     latest: { text: "Te mandei o contrato" },
   });
   expect(all.items.find((n) => n.kind === "mention")?.source.label).toBe("general");
-  expect(all.counts).toEqual({ all: 2, mentions: 2, waiting: 0, unread: 2, reactions: 0 });
+  expect(all.counts).toEqual({ all: 2, mentions: 2, waiting: 0, unread: 2, updates: 0, reactions: 0 });
   expect((await inbox(bia.id, "reactions")).items).toEqual([]);
   // "@ana" is the author herself.
   expect((await inbox(f.owner.id)).items).toEqual([]);

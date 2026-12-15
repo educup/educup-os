@@ -38,7 +38,7 @@ import { PreviewMeta } from "./schemas";
 const tags = ["Threads"];
 const Actor = z.object({ type: z.enum(["person", "agent", "app"]), id: z.string().nullable() });
 const State = z.enum(["open", "closed", "archived"]);
-const Tab = z.enum(["all", "working", "missions", "closed", "archived"]);
+const Tab = z.enum(["following", "all", "working", "missions", "closed", "archived"]);
 
 const Thread = z
   .object({

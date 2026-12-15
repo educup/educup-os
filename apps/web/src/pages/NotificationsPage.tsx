@@ -1803,6 +1803,19 @@ export function NotificationsPage({
           }
         />
 
+        <nav className="ib-quick" aria-label={t("notifications.filters")}>
+          {(["all", "waiting", "mentions", "updates"] as const).map((f) => (
+            <Button
+              key={f}
+              variant={filter === f ? "default" : "ghost"}
+              size="sm"
+              aria-pressed={filter === f}
+              onClick={() => chooseFilter(f)}
+            >
+              {f === "waiting" ? t("notifications.filter.needsAction") : filterWords(f)}
+            </Button>
+          ))}
+        </nav>
         {nothing ? (
           <EmptyState size="page" agent={calmLook} mood="deal" title={t("notifications.calmTitle")}>
             {t("notifications.calmText")}

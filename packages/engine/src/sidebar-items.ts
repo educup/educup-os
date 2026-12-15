@@ -17,8 +17,8 @@ export const SIDEBAR_ITEMS = [
   // Início (`/home`, ADR 0108): first, where its fixed row sat before it became a tool.
   "home",
   "waiting",
-  "agents",
   "threads",
+  "agents",
   "issues",
   "wiki",
   "drive",

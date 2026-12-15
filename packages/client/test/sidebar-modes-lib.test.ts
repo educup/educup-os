@@ -22,7 +22,7 @@ describe("the sidebar's defaults by the workspace's mode (ADR 0159)", () => {
     expect(sidebarSections()).toEqual(SIDEBAR_SECTIONS);
     expect(sidebarItemOrder()).toEqual(SIDEBAR_ITEMS);
     // Início first and the app store after the other tools in sight, where their fixed rows sat before they were tools.
-    expect(inSight(false)).toEqual(["home", "waiting", "agents", "threads", "issues", "drive", "team", "appStore"]);
+    expect(inSight(false)).toEqual(["home", "waiting", "threads", "agents", "issues", "drive", "team", "appStore"]);
     expect(sidebarPlace(undefined, "issues")).toBe("always");
   });
 
@@ -87,7 +87,7 @@ describe("the sidebar's defaults by the workspace's mode (ADR 0159)", () => {
   test("an order saved before Início and the app store were tools shows them where their fixed rows were", () => {
     // A team's order from before: Drive moved up. Início goes first (it follows none), the app store after the task
     // manager, the tool it follows by default, so after every tool in sight.
-    const before = ["drive", "waiting", "agents", "threads", "issues", "wiki", "routines", "calendar", "team"] as const;
+    const before = ["drive", "waiting", "threads", "agents", "issues", "wiki", "routines", "calendar", "team"] as const;
     const saved = [...before, "skills", "dashboards", "code", "taskManager"] as const;
     expect(knownToolOrder([...saved])).toEqual(["home", ...saved, "appStore"]);
     // A personal one: the same, in its own order.

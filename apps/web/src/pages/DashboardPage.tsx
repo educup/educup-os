@@ -4,6 +4,7 @@ import {
   useDashboard,
   useDashboards,
   useDeleteDashboard,
+  useRefreshWidget,
   useSetHomeDashboard,
   useUpdateDashboard,
 } from "@agenteschat/client";
@@ -26,7 +27,7 @@ import {
   Textarea,
 } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NewWidgetDialog } from "@/components/dashboards/NewWidgetDialog";
 import { ProposalBanner } from "@/components/dashboards/ProposalBanner";
@@ -124,6 +125,29 @@ function Board({
   const [deleting, setDeleting] = useState(false);
   const update = useUpdateDashboard(org.id);
   const toast = useToast();
+  const surface = useRef<HTMLDivElement>(null);
+  const refresh = useRefreshWidget(org.id);
+  const [refreshing, setRefreshing] = useState(false);
+  const ready = board.widgets.filter(
+    (w) => w.dashboardId === board.id && w.status !== "building" && w.status !== "updating",
+  );
+  const refreshAll = async () => {
+    if (refreshing || !board.canEdit) return;
+    setRefreshing(true);
+    const errors: unknown[] = [];
+    try {
+      for (const w of ready) {
+        try {
+          await refresh.mutateAsync(w.id);
+        } catch (error) {
+          errors.push(error);
+        }
+      }
+      if (errors.length) toast.show(errorText(t, errors[0]), "error");
+    } finally {
+      setRefreshing(false);
+    }
+  };
   const count = board.widgets.length;
   const empty = count === 0;
   // The empty state's agent: who made the board when an agent did, else the first one.
@@ -145,7 +169,7 @@ function Board({
       onError: (error) => toast.show(errorText(t, error), "error"),
     });
   return (
-    <div className="page page--list dashboards db-page">
+    <div className="page page--list dashboards db-page" ref={surface}>
       <div className="db-head">
         <BackCrumb />
         <PageHeader
@@ -171,6 +195,24 @@ function Board({
                 />
               )}
               <MoreMenu label={t("widgets.menu.label")}>
+                {board.canEdit && !empty && (
+                  <MenuItem icon="refresh" disabled={refreshing || !ready.length} onSelect={() => void refreshAll()}>
+                    {t("dashboards.reuse.refresh")}
+                  </MenuItem>
+                )}
+                {document.fullscreenEnabled && (
+                  <MenuItem
+                    icon="expand"
+                    onSelect={() => {
+                      const op = document.fullscreenElement
+                        ? document.exitFullscreen()
+                        : surface.current?.requestFullscreen();
+                      void op?.catch((e) => toast.show(errorText(t, e), "error"));
+                    }}
+                  >
+                    {t("dashboards.reuse.full")}
+                  </MenuItem>
+                )}
                 {!(isHome && onHome) && (
                   <MenuItem icon="home" onSelect={toggleHome}>
                     {onHome ? t("dashboards.stopOnHome") : t("dashboards.useOnHome")}

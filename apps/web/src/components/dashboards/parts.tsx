@@ -41,6 +41,7 @@ import { useNow } from "@/hooks/useNow";
 /** Who sees and who edits a board, as the New dashboard and Share dialogs edit it (ADR 0135 §8). */
 export interface BoardAudience {
   audience: DashboardAudience;
+  userIds?: string[];
   roleIds: string[];
   editPolicy: DashboardEditPolicy;
   /** With `editPolicy` `roles`. */
@@ -48,7 +49,8 @@ export interface BoardAudience {
 }
 
 /** A `roles` audience needs at least one role (the server's `dashboard.roles_required`). */
-export const audienceReady = (a: BoardAudience) => a.audience !== "roles" || a.roleIds.length > 0;
+export const audienceReady = (a: BoardAudience) =>
+  a.audience !== "roles" || a.roleIds.length > 0 || Boolean(a.userIds?.length);
 
 /** The workspace's own roles (not `everyone`), in their order. */
 export function useCustomRoles(orgId: string): OrgRole[] {
@@ -72,10 +74,17 @@ export function roleNames(roles: readonly OrgRole[], ids: readonly string[]): st
 }
 
 /** "Whole workspace", "Only you" or the roles (each with its mark): a board's audience in its meta line. */
-export function VisibilityChip({ board }: { board: Pick<DashboardSummary, "audience" | "roleIds"> }) {
+export function VisibilityChip({ board }: { board: Pick<DashboardSummary, "audience" | "roleIds" | "userIds"> }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const roles = useCustomRoles(org.id).filter((r) => board.roleIds.includes(r.id));
+  if (board.audience === "roles" && board.userIds?.length)
+    return (
+      <span className="db-vis">
+        <Icon name="shield" size={14} />
+        {t("dashboards.reuse.selected")}
+      </span>
+    );
   if (board.audience === "workspace")
     return (
       <span className="db-vis">
@@ -174,7 +183,7 @@ export function AudienceFields({
   const memberCount = members.data?.length ?? 0;
   const hint: Record<DashboardAudience, string> = {
     workspace: t("dashboards.audience.workspaceHint", { count: memberCount }),
-    roles: t("dashboards.audience.rolesHint"),
+    roles: saved ? t("dashboards.reuse.selected") : t("dashboards.audience.rolesHint"),
     private: t("dashboards.audience.privateHint"),
   };
   const option = (audience: DashboardAudience) => {

@@ -69,6 +69,21 @@ const press = async (k: string, el: Element = document.activeElement ?? document
 };
 
 describe("Tarefas: how I left it", () => {
+  test("My tasks requests only the current person's assignments and missions retain their link", async () => {
+    const { api, router } = await go();
+    const list = api.issues.list;
+    let mine = false;
+    api.issues.list = async (orgId, filters) => {
+      mine = filters?.mine === true;
+      return list(orgId, filters);
+    };
+    await click(screen().getByText("Minhas tarefas"));
+    await settle(5);
+    expect(mine).toBe(true);
+    await click(screen().getByText("Missões de agentes"));
+    await settle(5);
+    expect(router.state.location.href).toContain("/threads?tab=missions");
+  });
   test("Exibição keeps layout, grouping, fields and canceled ones; they come back, the search doesn't", async () => {
     const state = seedState();
     const { api } = await go(state);

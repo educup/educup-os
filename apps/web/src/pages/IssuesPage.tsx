@@ -122,6 +122,7 @@ import { DeleteProjectDialog, ProjectChip, ProjectDialog } from "./IssueProjects
 import { DisplayButton, IssueFilters, PRIORITY_ICON } from "./IssuesToolbar";
 import { type CardHandlers, type CardMove, type DropResult, type IssueDrag, useIssueDrag } from "./issue-drag";
 import { NewIssueDialog } from "./NewIssueDialog";
+import { TaskViews } from "./TaskViews";
 import "./issues.css";
 
 export { BOARD, PRIORITIES, STATUSES, splitCriteria } from "@/lib/issues";
@@ -184,7 +185,8 @@ export function IssuesPage() {
     setProjectDialog(null);
     setProjectParam(undefined);
   });
-  const issues = useIssues(org.id, search, projectParam);
+  const mine = useRouterState({ select: (s) => (s.location.search as { scope?: string }).scope === "mine" });
+  const issues = useIssues(org.id, search, projectParam, { mine });
   const columnsQuery = useIssueColumns(org.id);
   const columns = columnsQuery.data;
   const all = issues.data ?? [];
@@ -270,6 +272,9 @@ export function IssuesPage() {
               )
             }
           />
+          <div>
+            <TaskViews value={mine ? "mine" : "team"} />
+          </div>
           <Toolbar
             label={t("issues.filters")}
             search={

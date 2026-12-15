@@ -28,7 +28,7 @@ export const WidgetSize = z.enum(WIDGET_SIZES).openapi("WidgetSize", {
 });
 export const WidgetStatus = z.enum(WIDGET_STATUSES).openapi("WidgetStatus");
 export const DashboardAudience = z.enum(["workspace", "roles", "private"]).openapi("DashboardAudience", {
-  description: "Every member, whoever holds one of `roleIds` at the time, or only its owner.",
+  description: "Every member, selected role holders and named members, or only the owner.",
 });
 export const DashboardEditPolicy = z.enum(["viewers", "owner", "roles"]).openapi("DashboardEditPolicy", {
   description:
@@ -189,6 +189,7 @@ export const DashboardSummary = z
     title: z.string().openapi({ description: "Empty for a home board: the apps say “My Home”." }),
     about: z.string(),
     audience: DashboardAudience,
+    userIds: z.array(z.string().min(1).max(256)).optional(),
     roleIds: z.array(z.uuid()),
     editPolicy: DashboardEditPolicy,
     editRoleIds: z
@@ -385,6 +386,7 @@ export const UpdateDashboardBody = z
 export const ShareDashboardBody = z
   .object({
     audience: DashboardAudience,
+    userIds: z.array(z.string().min(1).max(256)).max(100).optional(),
     roleIds: z.array(z.uuid()).max(100),
     editPolicy: DashboardEditPolicy,
     editRoleIds: z.array(z.uuid()).max(100).optional(),
@@ -393,6 +395,7 @@ export const ShareDashboardBody = z
 
 export const DashboardLayoutBody = z
   .object({
+    placement: z.object({ action: z.enum(["add", "remove"]), widgetId: z.uuid() }).optional(),
     widgets: z.array(z.object({ id: z.uuid(), position: z.number(), w: Width, h: Height })).max(100),
     tiles: z.array(HomeTile).max(2).optional(),
   })

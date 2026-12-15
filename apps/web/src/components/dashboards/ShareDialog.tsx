@@ -54,6 +54,7 @@ function ShareBody({ board, onClose }: { board: DashboardSummary; onClose: () =>
   const [draft, setDraft] = useState<BoardAudience>({
     audience: board.audience,
     roleIds: board.roleIds,
+    userIds: board.userIds ?? [],
     editPolicy: board.editPolicy,
     editRoleIds: board.editRoleIds ?? [],
   });
@@ -68,16 +69,21 @@ function ShareBody({ board, onClose }: { board: DashboardSummary; onClose: () =>
         dashboardId: board.id,
         audience: draft.audience,
         roleIds: draft.audience === "roles" ? draft.roleIds : [],
+        ...(draft.audience === "roles" && (board.userIds?.length || draft.userIds?.length)
+          ? { userIds: draft.userIds ?? [] }
+          : {}),
         ...editorsInput(draft),
       })
       .then(
         (saved) =>
           toast.show(
-            saved.audience === "workspace"
-              ? t("dashboards.share.nowWorkspace", { title: saved.title })
-              : saved.audience === "private"
-                ? t("dashboards.share.nowPrivate", { title: saved.title })
-                : t("dashboards.share.nowRoles", { title: saved.title, roles: roleNames(roles, saved.roleIds) }),
+            saved.userIds?.length
+              ? t("dashboards.reuse.selected")
+              : saved.audience === "workspace"
+                ? t("dashboards.share.nowWorkspace", { title: saved.title })
+                : saved.audience === "private"
+                  ? t("dashboards.share.nowPrivate", { title: saved.title })
+                  : t("dashboards.share.nowRoles", { title: saved.title, roles: roleNames(roles, saved.roleIds) }),
           ),
         (error: unknown) => toast.show(errorText(t, error), "error"),
       );
@@ -101,6 +107,24 @@ function ShareBody({ board, onClose }: { board: DashboardSummary; onClose: () =>
                 const line = m.role === "owner" ? t("dashboards.share.owner") : roleNames(roles, m.roleIds ?? []);
                 return (
                   <li key={m.userId} className="ac-mediarow ac-mediarow--row" data-on={access !== "none"}>
+                    {draft.audience === "roles" && m.userId !== board.ownerUserId && !adminOf(m, roles) && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        iconOnly
+                        icon={draft.userIds?.includes(m.userId) ? "check" : "plus"}
+                        aria-label={t("dashboards.reuse.include", { name: m.name })}
+                        aria-pressed={draft.userIds?.includes(m.userId) ?? false}
+                        onClick={() =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            userIds: prev.userIds?.includes(m.userId)
+                              ? prev.userIds.filter((id) => id !== m.userId)
+                              : [...(prev.userIds ?? []), m.userId],
+                          }))
+                        }
+                      />
+                    )}
                     <span className="ac-mediarow__face">
                       <PersonAvatar id={m.userId} name={m.name} size="sm" />
                     </span>

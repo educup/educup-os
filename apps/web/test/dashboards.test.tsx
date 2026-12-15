@@ -333,7 +333,7 @@ describe("a board in a workspace being deleted (ADR 0088 §7)", () => {
       share: true,
       organize: true,
       refresh: true,
-      menu: ["Usar no Início", "Renomear", "Fixar no topo", "Apagar painel"],
+      menu: ["Atualizar todos os widgets originais", "Usar no Início", "Renomear", "Fixar no topo", "Apagar painel"],
     });
     expect(await shown(true)).toEqual({ share: false, organize: false, refresh: false, menu: ["Usar no Início"] });
   });
@@ -477,4 +477,43 @@ describe("Routines: a widget's routine", () => {
     expect(within(page).queryByRole("combobox")).toBeNull();
     expect(page.textContent).not.toContain("Quando posta");
   });
+});
+
+test("the directory combines a personal favorite with search without changing shared board settings", async () => {
+  await open(`/org/${ORG_ID}/dashboards`, (f) => {
+    f.addBoard({ id: "dash-a", title: "Alpha", audience: "workspace" });
+    f.addBoard({ id: "dash-b", title: "Beta", audience: "workspace" });
+  });
+  const favorite = screen().getByRole("button", { name: "Favoritar Alpha" });
+  await click(favorite);
+  expect(favorite.getAttribute("aria-pressed")).toBe("true");
+  await click(screen().getByText("Favoritos", { selector: ".dashboards *" }));
+  expect(screen().queryByRole("link", { name: "Beta" })).toBeNull();
+  expect(screen().getByRole("link", { name: "Alpha" })).toBeTruthy();
+  await act(async () => {
+    fireEvent.change(screen().getByLabelText("Buscar painéis"), { target: { value: "beta" } });
+  });
+  expect(screen().getByText("Nenhum painel encontrado")).toBeTruthy();
+  await click(screen().getByRole("button", { name: "Limpar filtros" }));
+  expect(screen().getByRole("link", { name: "Beta" })).toBeTruthy();
+  await click(screen().getByRole("button", { name: "Favoritar Alpha" }));
+});
+
+test("reuse shows the existing result and saves a placement without starting a draft", async () => {
+  const s = await open(`/org/${ORG_ID}/dashboards/dash-dest`, (fake) => {
+    fake.addBoard({ id: "dash-dest", title: "Equipe", audience: "workspace" });
+    fake.addBoard({ id: "dash-src", title: "Comercial", audience: "workspace" });
+    fake.addWidget("dash-src", { agentId: ATLAS_ID, title: "Receita hoje", layout: { position: 0, w: 4, h: 2 } });
+  });
+  await click(screen().getByRole("button", { name: "Adicionar widget" }));
+  await settle(3);
+  await click(screen().getByRole("button", { name: "Widget existente" }));
+  await settle(5);
+  const dialog = within(screen().getByRole("dialog", { name: "Widget existente" }));
+  expect(dialog.getAllByText("Receita hoje").length).toBeGreaterThan(0);
+  await click(dialog.getByRole("button", { name: "Adicionar ao painel" }));
+  await settle(5);
+  expect(screen().queryByRole("dialog", { name: "Widget existente" })).toBeNull();
+  expect(s.fake.boards.find((b) => b.id === "dash-dest")?.widgets[0]?.dashboardId).toBe("dash-src");
+  expect(s.fake.drafts).toHaveLength(0);
 });

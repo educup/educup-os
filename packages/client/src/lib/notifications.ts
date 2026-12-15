@@ -18,10 +18,14 @@ import type { Words } from "./routine-view";
 import { secretNoticeLine } from "./secret-requests";
 
 /** The inbox's filters, each counted ("Concluídas" is apart: `done`). */
-export const NOTIFICATION_FILTERS = ["all", "mentions", "waiting", "unread", "reactions"] as const satisfies Exclude<
-  NotificationFilter,
-  "done"
->[];
+export const NOTIFICATION_FILTERS = [
+  "all",
+  "mentions",
+  "waiting",
+  "unread",
+  "reactions",
+  "updates",
+] as const satisfies Exclude<NotificationFilter, "done">[];
 
 /** The two histories have their own queries. Neither is a notification count or a target for bulk actions. */
 export const INBOX_FILTERS = [...NOTIFICATION_FILTERS, "requests", "proposals", "done"] as const;
@@ -34,7 +38,7 @@ export const inboxFilterKey = (filter: InboxFilter) =>
   filter === "proposals" ? "proposals.title" : (`notifications.filter.${filter}` as const);
 
 /** Kinds counted under "Menções": someone talks to me. */
-const MENTION_KINDS: NotificationKind[] = ["mention", "dm", "agent_question"];
+const MENTION_KINDS: NotificationKind[] = ["mention", "dm", "agent_reply", "agent_question"];
 
 /**
  * Waiting ones in this order: an agent's secret request (it expires in minutes), an agent's question, an
@@ -78,6 +82,8 @@ export function matchesFilter(n: AppNotification, filter: NotificationFilter, no
       return true;
     case "mentions":
       return MENTION_KINDS.includes(n.kind);
+    case "updates":
+      return !n.waiting && !MENTION_KINDS.includes(n.kind);
     case "waiting":
       return n.waiting;
     case "unread":
@@ -114,7 +120,7 @@ export function countsDelta(
   for (const f of NOTIFICATION_FILTERS) {
     const was = before ? matchesFilter(before, f, now) : false;
     const is = after ? matchesFilter(after, f, now) : false;
-    next[f] = Math.max(0, next[f] + (is ? 1 : 0) - (was ? 1 : 0));
+    next[f] = Math.max(0, (next[f] ?? 0) + (is ? 1 : 0) - (was ? 1 : 0));
   }
   return next;
 }

@@ -505,6 +505,49 @@ describe("a board on Início (ADR 0135 §18)", () => {
 });
 
 describe("layout", () => {
+  test("named members see only the board shared with them and lose access on revocation", async () => {
+    const nina = await addMember(f.db, f.org.id, "member", "nina");
+    const other = await addMember(f.db, f.org.id, "member", "mira");
+    const source = await board(f.owner.id, { audience: "private" });
+    const set = (userIds: string[]) =>
+      shareDashboard(deps, f.owner.id, f.org.id, source.id, {
+        audience: "roles",
+        roleIds: [],
+        userIds,
+        editPolicy: "owner",
+      });
+    await expect(set([crypto.randomUUID()])).rejects.toThrow();
+    await set([nina.id]);
+    expect((await getDashboard(deps, nina.id, f.org.id, source.id)).canEdit).toBe(false);
+    await expect(getDashboard(deps, other.id, f.org.id, source.id)).rejects.toThrow();
+    await set([other.id]);
+    await expect(getDashboard(deps, nina.id, f.org.id, source.id)).rejects.toThrow();
+  });
+  test("reusing a widget preserves source access, data and layout and creates no second job", async () => {
+    const nina = await addMember(f.db, f.org.id, "member", "nina");
+    const source = await board(f.owner.id, { audience: "private" });
+    const dest = await board(f.owner.id);
+    const widget = await widgetRow(source.id, { position: 7 });
+    const place = (action: "add" | "remove") =>
+      saveDashboardLayout(deps, f.owner.id, f.org.id, dest.id, {
+        widgets: [],
+        placement: { action, widgetId: widget.id },
+      });
+    await Promise.all([place("add"), place("add")]);
+    const linked = await getDashboard(deps, f.owner.id, f.org.id, dest.id);
+    expect(linked.widgets.map((w) => w.id)).toEqual([widget.id]);
+    expect(linked.widgets[0]?.dashboardId).toBe(source.id);
+    expect((await getDashboard(deps, nina.id, f.org.id, dest.id)).widgetCount).toBe(0);
+    expect((await getDashboard(deps, nina.id, f.org.id, dest.id)).widgets).toEqual([]);
+    await saveDashboardLayout(deps, f.owner.id, f.org.id, dest.id, {
+      widgets: [{ id: widget.id, position: 3, w: 4, h: 2 }],
+    });
+    expect((await getDashboard(deps, f.owner.id, f.org.id, source.id)).widgets[0]?.layout.position).toBe(7);
+    expect(await f.db.select().from(schema.dashboardWidgets)).toHaveLength(1);
+    expect((await place("remove")).widgets).toEqual([]);
+    expect((await getDashboard(deps, f.owner.id, f.org.id, source.id)).widgets).toHaveLength(1);
+  });
+
   test("Organize saves order and sizes; only this board's widgets, sizes on its grid, tiles only at home", async () => {
     const made = await board(f.owner.id);
     const a = await widgetRow(made.id, { title: "A", position: 0 });

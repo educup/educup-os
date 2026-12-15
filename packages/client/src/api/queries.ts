@@ -6904,12 +6904,22 @@ export const useArtifactBlob = (orgId: string, id: string, version: number, enab
  * The tasks I can see (`q` and `project` filter them). `poll: false` for a screen that only counts them (a tab's badge):
  * the 10 s look while an agent works is for the screens that show its steps, and the list's events keep counts current.
  */
-export const useIssues = (orgId: string, q = "", project = "", { poll = true }: { poll?: boolean } = {}) => {
+export const useIssues = (
+  orgId: string,
+  q = "",
+  project = "",
+  { poll = true, mine = false }: { poll?: boolean; mine?: boolean } = {},
+) => {
   const api = useApi();
   return useQuery({
-    queryKey: keys.issueList(orgId, q, project),
-    queryFn: () => api.issues.list(orgId, { ...(q ? { q } : {}), ...(project ? { projectId: project } : {}) }),
-    placeholderData: (prev) => prev,
+    queryKey: [...keys.issueList(orgId, q, project), ...(mine ? ["mine"] : [])],
+    queryFn: () =>
+      api.issues.list(orgId, {
+        ...(q ? { q } : {}),
+        ...(project ? { projectId: project } : {}),
+        ...(mine ? { mine: true } : {}),
+      }),
+    placeholderData: (prev, query) => ((query?.queryKey.at(-1) === "mine") === mine ? prev : undefined),
     // While an agent works on an issue its steps change without an event: look again every 10 s.
     refetchInterval: (query) =>
       poll && query.state.data?.some((i) => i.work && i.work.state !== "stalled") ? 10_000 : false,

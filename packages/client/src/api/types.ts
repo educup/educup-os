@@ -7389,7 +7389,7 @@ export interface WikiGraph {
 // ── Threads (ADR 0029; apps/server/src/routes/app/threads.ts) ──────────────────
 
 export type ThreadState = "open" | "closed" | "archived";
-export type ThreadTab = "all" | "working" | "missions" | "closed" | "archived";
+export type ThreadTab = "following" | "all" | "working" | "missions" | "closed" | "archived";
 
 /** What a thread's work waits on when none of it runs (`ThreadInfo.wait`): someone's approval or answer, its computer, a place in line. */
 export type ThreadWait = "approval" | "input" | "computer" | "queued";
@@ -9109,7 +9109,7 @@ export interface AuditQuery {
 }
 
 /** `done`: "Concluídas", what I marked done in the last 30 days, the latest first (not counted). */
-export type NotificationFilter = "all" | "mentions" | "waiting" | "unread" | "reactions" | "done";
+export type NotificationFilter = "all" | "mentions" | "waiting" | "unread" | "reactions" | "updates" | "done";
 
 export type NotificationCounts = Record<Exclude<NotificationFilter, "done">, number>;
 

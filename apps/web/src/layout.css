@@ -15731,3 +15731,7 @@ html:not([data-pointer]) .sidebar__section-name:focus-visible,
   border-radius: var(--radius-full);
   background: var(--muted);
 }
+
+.sidebar__tools [data-workspace-start] {
+  margin-block-start: 8px;
+}

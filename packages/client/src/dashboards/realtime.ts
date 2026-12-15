@@ -36,6 +36,16 @@ export function applyDashboardEvent(qc: QueryClient, orgId: string, event: { typ
     if (e.status === "removed") qc.removeQueries({ queryKey: keys.widget(orgId, e.widgetId) });
     else void qc.invalidateQueries({ queryKey: keys.widget(orgId, e.widgetId) });
   }
+  // Recheck visibility of placements on other boards after a source changes.
+  if (isString(e.dashboardId)) {
+    void qc.invalidateQueries({
+      queryKey: keys.dashboards(orgId),
+      predicate: (q) => {
+        const b = q.state.data as { id?: string; widgets?: { dashboardId: string }[] } | undefined;
+        return b?.id !== e.dashboardId && Boolean(b?.widgets?.some((w) => w.dashboardId === e.dashboardId));
+      },
+    });
+  }
   // A list of blocks to pin doesn't change with a board; cost and suggestions neither.
   return true;
 }

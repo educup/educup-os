@@ -56,7 +56,10 @@ export function RemoveWidgetDialog({
       open={widget !== null}
       onOpenChange={(o) => !o && !remove.isPending && onClose()}
       title={t("widgets.removeConfirm.title", { title })}
-      description={scheduled ? t("widgets.removeConfirm.textRoutine", { name }) : t("widgets.removeConfirm.textManual")}
+      description={[
+        scheduled ? t("widgets.removeConfirm.textRoutine", { name }) : t("widgets.removeConfirm.textManual"),
+        t("dashboards.reuse.everywhere"),
+      ].join(" ")}
       closeLabel={t("common.close")}
       size="sm"
     >

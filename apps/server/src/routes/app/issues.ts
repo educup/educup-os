@@ -222,6 +222,7 @@ export function issueRoutes(deps: AppDeps) {
         query: z.object({
           q: z.string().max(200).optional(),
           status: Status.optional(),
+          mine: z.enum(["true", "false"]).optional(),
           parentIssueId: z.uuid().optional(),
           projectId: z
             .union([z.uuid(), z.literal("none")])
@@ -237,6 +238,7 @@ export function issueRoutes(deps: AppDeps) {
       const list = await listIssues(db, person(c.get("user").id), orgId, {
         q: query.q,
         status: query.status,
+        assignee: query.mine === "true" ? { type: "person", id: c.get("user").id } : undefined,
         parentIssueId: query.parentIssueId,
         projectId: query.projectId,
       });

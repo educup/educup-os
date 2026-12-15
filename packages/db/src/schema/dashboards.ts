@@ -76,6 +76,7 @@ export const dashboards = pgTable(
     /** `workspace` | `roles` | `private`. */
     audience: text().notNull().default("private"),
     audienceRoleIds: uuid().array().notNull().default(sql`'{}'::uuid[]`),
+    audienceUserIds: text().array().notNull().default(sql`'{}'::text[]`),
     /** `viewers` | `owner` | `roles`. */
     editPolicy: text().notNull().default("owner"),
     /** With `roles`: the roles whose holders edit it, when they also see it (ADR 0135 §8); else empty. */
@@ -246,4 +247,24 @@ export const workspaceKpis = pgTable(
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("workspace_kpis_person").on(t.orgId, t.userId)],
+);
+
+/** A placement never owns a refresh schedule or data. Readers must see both boards. */
+export const dashboardWidgetPlacements = pgTable(
+  "dashboard_widget_placements",
+  {
+    dashboardId: uuid()
+      .notNull()
+      .references(() => dashboards.id, { onDelete: "cascade" }),
+    widgetId: uuid()
+      .notNull()
+      .references(() => dashboardWidgets.id, { onDelete: "cascade" }),
+    position: doublePrecision().notNull(),
+    w: integer().notNull(),
+    h: integer().notNull(),
+  },
+  (t) => [
+    uniqueIndex("widget_placement_once").on(t.dashboardId, t.widgetId),
+    index("widget_placement_source").on(t.widgetId),
+  ],
 );

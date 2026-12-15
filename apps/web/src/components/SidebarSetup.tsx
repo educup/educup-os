@@ -142,7 +142,9 @@ export function ToolList({ items, row }: { items: SidebarItem[]; row: (id: Sideb
     dragging.current = null;
     setMark(null);
   };
-  return shown.map((id) => {
+  const primary = new Set<SidebarItem>(["home", "waiting", "threads", "agents"]);
+  const firstSecondary = shown.findIndex((id) => !primary.has(id));
+  return shown.map((id, index) => {
     const link = row(id) as ReactElement<{ children?: ReactNode }>;
     return cloneElement(link as ReactElement<Record<string, unknown>>, {
       children: (
@@ -159,6 +161,7 @@ export function ToolList({ items, row }: { items: SidebarItem[]; row: (id: Sideb
         </>
       ),
       draggable: true,
+      "data-workspace-start": index === firstSecondary && index > 0 ? "" : undefined,
       "aria-keyshortcuts": MOVE_KEYS,
       "data-drop": mark?.id === id ? mark.where : undefined,
       onKeyDown: (e: KeyboardEvent) => {

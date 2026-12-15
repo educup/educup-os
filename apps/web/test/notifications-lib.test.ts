@@ -29,7 +29,7 @@ const page = (items: AppNotification[], counts: Partial<NotificationPage["counts
   pages: [
     {
       items,
-      counts: { all: items.length, mentions: 0, waiting: 0, unread: 0, reactions: 0, ...counts },
+      counts: { all: items.length, mentions: 0, waiting: 0, unread: 0, updates: 0, reactions: 0, ...counts },
       nextCursor: null,
     },
   ],
@@ -37,6 +37,14 @@ const page = (items: AppNotification[], counts: Partial<NotificationPage["counts
 });
 
 describe("filters", () => {
+  test("updates exclude mentions and pending decisions even after reading", () => {
+    const now = NOW.getTime();
+    expect(matchesFilter(notification({ id: "update", kind: "thread_reply" }), "updates", now)).toBe(true);
+    expect(matchesFilter(notification({ id: "reply", kind: "agent_reply" }), "updates", now)).toBe(false);
+    const pending = notification({ id: "action", kind: "thread_reply", waiting: true, readAt: at(1) });
+    expect(matchesFilter(pending, "updates", now)).toBe(false);
+    expect(matchesFilter(pending, "waiting", now)).toBe(true);
+  });
   test("mentions are mentions, DMs and agents' questions; done and snoozed ones are hidden everywhere", () => {
     const now = NOW.getTime();
     expect(matchesFilter(notification({ id: "a", kind: "dm" }), "mentions", now)).toBe(true);

@@ -164,6 +164,7 @@ export interface DashboardSummary {
   title: string;
   about: string;
   audience: DashboardAudience;
+  userIds?: string[];
   roleIds: string[];
   editPolicy: DashboardEditPolicy;
   /** With `editPolicy` `roles`: the roles whose holders edit it when they see it (absent reads as none). */
@@ -344,6 +345,7 @@ export interface UpdateDashboardInput {
 
 export interface ShareDashboardInput {
   audience: DashboardAudience;
+  userIds?: string[];
   roleIds: string[];
   editPolicy: DashboardEditPolicy;
   /** With `editPolicy` `roles`. */
@@ -351,6 +353,7 @@ export interface ShareDashboardInput {
 }
 
 export interface DashboardLayoutInput {
+  placement?: { action: "add" | "remove"; widgetId: string };
   widgets: { id: string; position: number; w: WidgetWidth; h: WidgetHeight }[];
   tiles?: HomeTile[];
 }

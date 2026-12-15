@@ -50,6 +50,7 @@ import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useOpenParam } from "@/lib/open-param";
 import { useToast } from "@/lib/toast";
 import { workArea } from "@/lib/work-area";
+import { TaskViews } from "./TaskViews";
 import { ThreadPage } from "./ThreadPage";
 import { THREAD_TABS, type ThreadsTab } from "./thread-tabs";
 import "./threads.css";
@@ -73,7 +74,7 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
   const channels = useChannels(org.id);
   const copy = useFilterCopy();
   const agentOptions = useActorFilterOptions().filter((o) => o.value.startsWith("agent:"));
-  const [tab, setTab] = useState<ThreadsTab>(initialTab ?? "all");
+  const [tab, setTab] = useState<ThreadsTab>(initialTab ?? (initialChannel ? "all" : "following"));
   const [q, setQ] = useState("");
   const query = useDeferredValue(q.trim());
   const [channel, setChannel] = useState<string[]>(initialChannel ? [initialChannel] : []);
@@ -108,8 +109,7 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
     ...(query ? { q: query } : {}),
   };
   const list = useThreadList(org.id, filters, !missions);
-  // "Missões" + a count chip: the open missions I see (the server counts them).
-  const missionCounts = useMissionList(org.id, { status: "open", limit: 1 }).data?.counts;
+
   const threads = useMemo(() => list.data?.pages.flatMap((p) => p.threads) ?? [], [list.data]);
   const controls = useThreadControls();
   const toast = useToast();
@@ -120,6 +120,7 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
   // No thread anywhere yet: the empty state alone, with no search or filters over a list of nothing.
   const nothingYet = tab === "all" && !filtered && list.isSuccess && threads.length === 0;
   const clearFilters = () => {
+    if (tab === "working" || tab === "archived") setTab("all");
     setChannel([]);
     setAgent([]);
     setNeedsYou(false);
@@ -161,7 +162,7 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
       {t("unreads.markAll")}
     </Button>
   );
-  const newMissionButton = opensMissions && !noMissions && (
+  const newMissionButton = missions && opensMissions && !noMissions && (
     <Button
       variant={missions ? "primary" : "default"}
       icon={missions ? "plus" : "flag"}
@@ -187,19 +188,22 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
           }
         />
         <div className="threads-tabs">
-          <Segmented
-            label={t("threads.tabsLabel")}
-            value={tab}
-            onValueChange={(v) => {
-              setTab(v);
-              setOpenId(null);
-            }}
-            options={THREAD_TABS.map((v) => ({
-              value: v,
-              label: t(`threads.tabs.${v}`),
-              ...(v === "missions" && missionCounts?.active ? { count: missionCounts.active } : {}),
-            }))}
-          />
+          {missions ? (
+            <TaskViews value="missions" />
+          ) : (
+            <Segmented
+              label={t("threads.tabsLabel")}
+              value={tab === "working" || tab === "archived" ? "all" : tab}
+              onValueChange={(v) => {
+                setTab(v);
+                setOpenId(null);
+              }}
+              options={THREAD_TABS.filter((v) => v !== "missions" && v !== "working" && v !== "archived").map((v) => ({
+                value: v,
+                label: t(`threads.tabs.${v}`),
+              }))}
+            />
+          )}
         </div>
         {!nothingYet && (
           <Toolbar
@@ -264,6 +268,32 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
                 ...(missions
                   ? []
                   : [
+                      {
+                        key: "archived",
+                        active: tab === "archived",
+                        node: (
+                          <FilterToggle
+                            icon="archive"
+                            pressed={tab === "archived"}
+                            onPressedChange={(v) => setTab(v ? "archived" : "all")}
+                          >
+                            {t("threads.tabs.archived")}
+                          </FilterToggle>
+                        ),
+                      },
+                      {
+                        key: "working",
+                        active: tab === "working",
+                        node: (
+                          <FilterToggle
+                            icon="flag"
+                            pressed={tab === "working"}
+                            onPressedChange={(v) => setTab(v ? "working" : "all")}
+                          >
+                            {t("threads.tabs.working")}
+                          </FilterToggle>
+                        ),
+                      },
                       {
                         key: "needsYou",
                         active: needsYou,

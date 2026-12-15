@@ -1,6 +1,16 @@
 import type { DashboardSummary } from "@agenteschat/client";
 import { dashboardGroups, useDashboards, useMembers } from "@agenteschat/client";
-import { Button, EmptyState, FactLine, GroupHeading, Icon, PageHeader } from "@agenteschat/ui";
+import {
+  Button,
+  EmptyState,
+  FactLine,
+  GroupHeading,
+  Icon,
+  PageHeader,
+  SearchField,
+  Segmented,
+  Toolbar,
+} from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,6 +21,7 @@ import { BoardFacts, roleNames, useCustomRoles } from "@/components/dashboards/p
 import { ErrorState, LoadingCards } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
+import { STORAGE_KEYS, storage, storedStrings } from "@/lib/storage";
 import "./dashboards.css";
 
 /**
@@ -20,17 +31,49 @@ import "./dashboards.css";
  * New dashboard and an ask to it, and the header's button steps aside: one way in.
  */
 export function DashboardsPage() {
+  const { org, me } = useOrg();
+  return <Directory key={JSON.stringify([org.id, me.user.id])} />;
+}
+
+type Scope = "all" | "favorites" | "mine" | "shared";
+type Favorites = { ids: Set<string>; toggle: (id: string) => void };
+
+function Directory() {
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const list = useDashboards(org.id);
+  const [scope, setScope] = useState<Scope>("all");
+  const [query, setQuery] = useState("");
+  const key = `${STORAGE_KEYS.dashboardFavorites}.${org.id}.${me.user.id}`;
+  const [ids, setIds] = useState(() => new Set(storedStrings(key)));
+  const favorites = {
+    ids,
+    toggle(id: string) {
+      const next = new Set(ids);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      storage.set(key, JSON.stringify([...next]));
+      setIds(next);
+    },
+  };
+  const term = query.trim().toLocaleLowerCase();
+  const matches = (text: string) => text.toLocaleLowerCase().includes(term);
+  const showHome = (scope === "all" || scope === "mine") && matches(t("dashboards.home"));
   const members = useMembers(org.id);
   const roles = useCustomRoles(org.id);
   const [creating, setCreating] = useState(false);
   const look = useRightHandLook();
-  const groups = dashboardGroups(list.data?.dashboards ?? []);
+  const boards = (list.data?.dashboards ?? []).filter((b) => b.kind === "board");
+  const visible = boards.filter(
+    (b) =>
+      (scope === "all" ||
+        (scope === "favorites" ? ids.has(b.id) : scope === "mine" ? b.mine : b.audience !== "private")) &&
+      (matches(b.title) || matches(b.about ?? "")),
+  );
+  const groups = dashboardGroups(visible);
   const myRoleIds = members.data?.find((m) => m.userId === me.user.id)?.roleIds ?? [];
   const myRoles = roleNames(roles, myRoleIds);
-  const onlyHome = groups.workspace.length + groups.roles.length + groups.mine.length === 0;
+  const onlyHome = boards.length === 0;
   const homeCard = list.data && (
     <>
       <DashboardThumb thumbs={list.data.home?.thumbs ?? []} />
@@ -63,29 +106,77 @@ export function DashboardsPage() {
             </Button>
           )
         }
-      />
+      >
+        {!onlyHome && (
+          <Toolbar
+            search={
+              <SearchField
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onClear={() => setQuery("")}
+                clearLabel={t("filters.clearSearch")}
+                placeholder={t("dashboards.findBoard")}
+                aria-label={t("dashboards.findBoard")}
+              />
+            }
+          >
+            <Segmented
+              label={t("dashboards.title")}
+              value={scope}
+              onValueChange={setScope}
+              options={[
+                { value: "all", label: t("dashboards.allBoards") },
+                { value: "favorites", label: t("dashboards.favorites") },
+                { value: "mine", label: t("dashboards.owned") },
+                { value: "shared", label: t("dashboards.sharedBoards") },
+              ]}
+            />
+          </Toolbar>
+        )}
+      </PageHeader>
       {list.isLoading && <LoadingCards count={3} />}
       {list.isError && !list.data && <ErrorState error={list.error} onRetry={() => void list.refetch()} />}
       {list.data && (
         <div className="ac-groups">
-          <section className="db-group" aria-label={t("dashboards.home")}>
-            <div className="db-list">
-              {/* With another board on Início (ADR 0135 §18), My Home opens as a board page of its own. */}
-              {list.data.homeDashboardId ? (
-                <Link
-                  to="/org/$orgId/dashboards/$dashboardId"
-                  params={{ orgId: org.id, dashboardId: "home" }}
-                  className="ac-card ac-card--interactive db-card"
+          {!showHome && !visible.length && (
+            <EmptyState
+              title={t("dashboards.noMatch")}
+              actions={
+                <Button
+                  onClick={() => {
+                    setScope("all");
+                    setQuery("");
+                  }}
                 >
-                  {homeCard}
-                </Link>
-              ) : (
-                <Link to="/org/$orgId/home" params={{ orgId: org.id }} className="ac-card ac-card--interactive db-card">
-                  {homeCard}
-                </Link>
-              )}
-            </div>
-          </section>
+                  {t("dashboards.resetDirectory")}
+                </Button>
+              }
+            />
+          )}
+          {showHome && (
+            <section className="db-group" aria-label={t("dashboards.home")}>
+              <div className="db-list">
+                {/* With another board on Início (ADR 0135 §18), My Home opens as a board page of its own. */}
+                {list.data.homeDashboardId ? (
+                  <Link
+                    to="/org/$orgId/dashboards/$dashboardId"
+                    params={{ orgId: org.id, dashboardId: "home" }}
+                    className="ac-card ac-card--interactive db-card"
+                  >
+                    {homeCard}
+                  </Link>
+                ) : (
+                  <Link
+                    to="/org/$orgId/home"
+                    params={{ orgId: org.id }}
+                    className="ac-card ac-card--interactive db-card"
+                  >
+                    {homeCard}
+                  </Link>
+                )}
+              </div>
+            </section>
+          )}
           {onlyHome && (
             <EmptyState
               className="db-empty"
@@ -105,18 +196,21 @@ export function DashboardsPage() {
             </EmptyState>
           )}
           <BoardGroup
+            favorites={favorites}
             title={t("dashboards.groups.workspace")}
             hint={null}
             boards={groups.workspace}
             homeId={list.data.homeDashboardId}
           />
           <BoardGroup
+            favorites={favorites}
             title={t("dashboards.groups.roles")}
             hint={myRoles ? t("dashboards.groups.rolesHint", { roles: myRoles }) : null}
             boards={groups.roles}
             homeId={list.data.homeDashboardId}
           />
           <BoardGroup
+            favorites={favorites}
             title={t("dashboards.groups.mine")}
             hint={null}
             boards={groups.mine}
@@ -130,6 +224,7 @@ export function DashboardsPage() {
 }
 
 function BoardGroup({
+  favorites,
   title,
   hint,
   boards,
@@ -138,16 +233,29 @@ function BoardGroup({
   title: string;
   hint: string | null;
   boards: DashboardSummary[];
+  favorites: Favorites;
   /** The board on Início, marked "On Home". */
   homeId: string | null;
 }) {
+  const { t } = useTranslation();
   if (boards.length === 0) return null;
   return (
     <section className="db-group" aria-label={title}>
       <GroupHeading title={title} count={boards.length} note={hint} />
       <div className="db-list">
         {boards.map((b) => (
-          <BoardCard key={b.id} board={b} onHome={b.id === homeId} />
+          <div className="db-entry" key={b.id}>
+            <BoardCard board={b} onHome={b.id === homeId} />
+            <Button
+              iconOnly
+              icon="star"
+              variant="ghost"
+              className="db-favorite"
+              aria-label={t("dashboards.favoriteToggle", { title: b.title })}
+              aria-pressed={favorites.ids.has(b.id)}
+              onClick={() => favorites.toggle(b.id)}
+            />
+          </div>
         ))}
       </div>
     </section>

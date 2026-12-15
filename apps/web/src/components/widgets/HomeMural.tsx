@@ -91,11 +91,15 @@ export function HomeMuralActions({ orgId, mural }: { orgId: string; mural: HomeM
 export function HomeMural({
   orgId,
   mural,
+  separate,
+  hidden,
   waiting,
   working,
 }: {
   orgId: string;
   mural: HomeMuralState;
+  separate: boolean;
+  hidden: boolean;
   waiting: MuralTile;
   working: MuralTile;
 }) {
@@ -108,30 +112,36 @@ export function HomeMural({
       {it.body}
     </BoardTile>
   );
-  const fixed = {
-    tiles: { waiting: tile(waiting), working: tile(working) },
-    tileNames: { waiting: waiting.title, working: working.title },
-  };
+  const fixed = separate
+    ? {}
+    : {
+        tiles: { waiting: tile(waiting), working: tile(working) },
+        tileNames: { waiting: waiting.title, working: working.title },
+      };
   return (
-    <section className="home-sec home-mural" aria-label={title}>
-      {/* One grid: the fixed tiles among the widgets of what Início shows, so either moves anywhere in it. */}
-      {chosen ? (
-        <WidgetBoard
-          orgId={orgId}
-          board={chosen}
-          arranging={arranging && (chosen.canEdit || ownEditable)}
-          {...fixed}
-          homeTiles={{ boardId: own.id, tiles: own.tiles }}
-          onOpen={(id) => setWidgetId(id)}
-        />
-      ) : (
-        <WidgetBoard
-          orgId={orgId}
-          board={tilesBoard}
-          arranging={arranging && ownEditable}
-          {...fixed}
-          onOpen={(id) => setWidgetId(id)}
-        />
+    <>
+      {(!hidden || arranging) && (
+        <section className="home-sec home-mural" aria-label={title}>
+          {/* One grid: the fixed tiles among the widgets of what Início shows, so either moves anywhere in it. */}
+          {chosen ? (
+            <WidgetBoard
+              orgId={orgId}
+              board={chosen}
+              arranging={arranging && (chosen.canEdit || ownEditable)}
+              {...fixed}
+              homeTiles={{ boardId: own.id, tiles: own.tiles }}
+              onOpen={(id) => setWidgetId(id)}
+            />
+          ) : (
+            <WidgetBoard
+              orgId={orgId}
+              board={tilesBoard}
+              arranging={arranging && ownEditable}
+              {...fixed}
+              onOpen={(id) => setWidgetId(id)}
+            />
+          )}
+        </section>
       )}
       <WidgetPanel orgId={orgId} widgetId={widgetId} onClose={() => setWidgetId(null)} />
       <NewWidgetDialog
@@ -140,7 +150,7 @@ export function HomeMural({
         onClose={() => setAdding(false)}
         dashboardId={chosen ? chosen.id : null}
       />
-    </section>
+    </>
   );
 }
 

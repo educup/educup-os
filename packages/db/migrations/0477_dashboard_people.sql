@@ -1,0 +1,1 @@
+ALTER TABLE "dashboards" ADD COLUMN "audience_user_ids" text[] DEFAULT '{}'::text[] NOT NULL;

@@ -26,7 +26,7 @@ test("Clear all shows in Tudo only, and only with something beyond what waits on
   expect(src("features/activity/ActivityScreen.tsx")).toContain(
     "if (!canClearAll(filter, counts, items)) return null;",
   );
-  const counts = { all: 5, mentions: 3, unread: 4, reactions: 1, waiting: 2 };
+  const counts = { all: 5, mentions: 3, unread: 4, updates: 0, reactions: 1, waiting: 2 };
   const at = (filter: ActivityFilter) => canClearAll(filter, counts, []);
   expect(at("all")).toBe(true);
   expect(at("waiting")).toBe(false);

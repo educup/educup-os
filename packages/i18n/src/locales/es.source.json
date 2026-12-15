@@ -15751,6 +15751,42 @@
   "home.ask.send": {
     "value": "Send"
   },
+  "home.layout.customize": {
+    "value": "Customize"
+  },
+  "home.layout.ask": {
+    "value": "Ask an agent"
+  },
+  "home.layout.waiting": {
+    "value": "Needs your attention"
+  },
+  "home.layout.working": {
+    "value": "Agents working"
+  },
+  "home.layout.tasks": {
+    "value": "My tasks"
+  },
+  "home.layout.events": {
+    "value": "Upcoming events"
+  },
+  "home.layout.widgets": {
+    "value": "Pinned widgets"
+  },
+  "home.layout.recent": {
+    "value": "Recent activity"
+  },
+  "home.layout.results": {
+    "value": "Results"
+  },
+  "home.layout.routines": {
+    "value": "Scheduled routines"
+  },
+  "home.layout.up": {
+    "value": "Move {{title}} up"
+  },
+  "home.layout.down": {
+    "value": "Move {{title}} down"
+  },
   "home.waiting.title": {
     "value": "Waiting on you"
   },
@@ -15921,6 +15957,12 @@
   },
   "notifications.filter.all": {
     "value": "All"
+  },
+  "notifications.filter.needsAction": {
+    "value": "Needs action"
+  },
+  "notifications.filter.updates": {
+    "value": "Updates"
   },
   "notifications.filter.mentions": {
     "value": "Mentions"
@@ -23000,6 +23042,15 @@
   "issues.fold.column": {
     "value": "Fold column"
   },
+  "issues.views.mine": {
+    "value": "My tasks"
+  },
+  "issues.views.team": {
+    "value": "Team tasks"
+  },
+  "issues.views.missions": {
+    "value": "Agent missions"
+  },
   "issues.title": {
     "value": "Tasks"
   },
@@ -27437,6 +27488,9 @@
   "threads.tabsLabel": {
     "value": "Thread filter"
   },
+  "threads.tabs.following": {
+    "value": "Following"
+  },
   "threads.tabs.all": {
     "value": "All"
   },
@@ -27616,6 +27670,9 @@
   },
   "threads.empty.all": {
     "value": "Reply to a message to open a thread, and the channel stays clear."
+  },
+  "threads.empty.followingTitle": {
+    "value": "No conversations followed yet"
   },
   "threads.empty.workingTitle": {
     "value": "No agent working right now"
@@ -58875,6 +58932,30 @@
   "dashboards.stopOnHome": {
     "value": "Remove from Home"
   },
+  "dashboards.findBoard": {
+    "value": "Search dashboards"
+  },
+  "dashboards.favorites": {
+    "value": "Favorites"
+  },
+  "dashboards.favoriteToggle": {
+    "value": "Favorite {{title}}"
+  },
+  "dashboards.allBoards": {
+    "value": "All"
+  },
+  "dashboards.owned": {
+    "value": "Mine"
+  },
+  "dashboards.sharedBoards": {
+    "value": "Shared"
+  },
+  "dashboards.noMatch": {
+    "value": "No matching dashboards"
+  },
+  "dashboards.resetDirectory": {
+    "value": "Clear filters"
+  },
   "dashboards.onHome": {
     "value": "On Home"
   },
@@ -59075,6 +59156,54 @@
   },
   "dashboards.create.created": {
     "value": "“{{title}}” created"
+  },
+  "dashboards.reuse.ai": {
+    "value": "Create with AI"
+  },
+  "dashboards.reuse.existing": {
+    "value": "Existing widget"
+  },
+  "dashboards.reuse.chat": {
+    "value": "From a conversation"
+  },
+  "dashboards.reuse.add": {
+    "value": "Add to dashboard"
+  },
+  "dashboards.reuse.explain": {
+    "value": "The data updates once. Only people with access to both dashboards can see this widget."
+  },
+  "dashboards.reuse.source": {
+    "value": "Source dashboard"
+  },
+  "dashboards.reuse.already": {
+    "value": "Already on this dashboard."
+  },
+  "dashboards.reuse.none": {
+    "value": "No other widgets or dashboards available."
+  },
+  "dashboards.reuse.unlink": {
+    "value": "Remove from this dashboard"
+  },
+  "dashboards.reuse.alert": {
+    "value": "Configure alert"
+  },
+  "dashboards.reuse.copy": {
+    "value": "Duplicate"
+  },
+  "dashboards.reuse.refresh": {
+    "value": "Refresh all original widgets"
+  },
+  "dashboards.reuse.full": {
+    "value": "Full screen"
+  },
+  "dashboards.reuse.selected": {
+    "value": "Selected people and roles"
+  },
+  "dashboards.reuse.include": {
+    "value": "Include {{name}} directly"
+  },
+  "dashboards.reuse.everywhere": {
+    "value": "Deleting the original removes it from every dashboard, including Home."
   },
   "dashboards.newWidget.title": {
     "value": "New widget"

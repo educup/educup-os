@@ -288,6 +288,8 @@ test("the list shows threads of the channels you read: private channel members a
   const all = [priv.id, pub.id, direct.id].sort();
   expect((await listed(f.owner.id)).sort()).toEqual(all);
   expect((await listed(bia.id)).sort()).toEqual(all);
+  expect((await listed(bia.id, { tab: "following" })).sort()).toEqual([priv.id, direct.id].sort());
+  expect(await listed(caio.id, { tab: "following" })).toEqual([pub.id]);
   expect(await listed(caio.id)).toEqual([pub.id]);
   await expect(listThreads(f.db, caio.id, { orgId: f.org.id, channelId: core.id })).rejects.toMatchObject({
     code: "forbidden",

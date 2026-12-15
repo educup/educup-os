@@ -40,6 +40,8 @@ export function storedStrings(key: string): string[] {
 }
 
 export const STORAGE_KEYS = {
+  homeSections: "agentes.homeSections",
+  dashboardFavorites: "agentes.dashboardFavorites",
   theme: "agentes.theme",
   /** The support chat's conversation token, with whose it is (`@agenteschat/client/lib/support-chat`). */
   supportChat: "agentes.supportChat",

@@ -67,7 +67,7 @@ export type ThreadChange =
   | "archived"
   | "unarchived"
   | "deleted";
-export type ThreadTab = "all" | "working" | "missions" | "closed" | "archived";
+export type ThreadTab = "following" | "all" | "working" | "missions" | "closed" | "archived";
 
 /** What a thread's work waits on (`ThreadInfo.wait`). */
 export type ThreadWait = "approval" | "input" | "computer" | "queued";
@@ -1309,6 +1309,7 @@ async function queryThreads(
       where ${stateFilter}
         ${agentFilter}
         ${input.needsYou ? sql`and l.needs_you_since is not null` : sql``}
+        ${tab === "following" ? sql`and (l.following or l.participated)` : sql``}
         ${input.mine ? sql`and (l.created_by = ${userId} or l.participated)` : sql``}
         ${like ? sql`and (l.title ilike ${like} or l.body ilike ${like})` : sql``}
         ${cursor ? sql`and (l.last_at, l.id) < (${cursor.at}::timestamptz, ${cursor.id}::uuid)` : sql``}

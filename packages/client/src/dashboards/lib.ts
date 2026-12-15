@@ -68,6 +68,7 @@ export function dashboardAccessOf(
   board: {
     kind: DashboardKind;
     audience: DashboardAudience;
+    userIds?: readonly string[];
     roleIds: readonly string[];
     editPolicy: DashboardEditPolicy;
     editRoleIds?: readonly string[];
@@ -77,7 +78,10 @@ export function dashboardAccessOf(
   if (board.ownerUserId === person.userId) return "edits";
   if (board.kind === "home" || board.audience === "private") return "none";
   const sees =
-    board.audience === "workspace" || person.admin || board.roleIds.some((id) => person.roleIds.includes(id));
+    board.audience === "workspace" ||
+    person.admin ||
+    board.userIds?.includes(person.userId) ||
+    board.roleIds.some((id) => person.roleIds.includes(id));
   if (!sees) return "none";
   if (person.admin || board.editPolicy === "viewers") return "edits";
   const byRole = board.editPolicy === "roles" && (board.editRoleIds ?? []).some((id) => person.roleIds.includes(id));

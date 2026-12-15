@@ -6611,6 +6611,20 @@
     }
   },
   "home": {
+    "layout": {
+      "customize": "Personalizar",
+      "ask": "Preguntar a un agente",
+      "waiting": "Requiere tu atención",
+      "working": "Agentes trabajando",
+      "tasks": "Mis tareas",
+      "events": "Próximos eventos",
+      "widgets": "Widgets fijados",
+      "recent": "Actividad reciente",
+      "results": "Resultados",
+      "routines": "Rutinas programadas",
+      "up": "Subir {{title}}",
+      "down": "Bajar {{title}}"
+    },
     "greeting": {
       "morning": "Buenos días, {{name}}",
       "afternoon": "Buenas tardes, {{name}}",
@@ -6733,6 +6747,8 @@
     "filter": {
       "all": "Todas",
       "mentions": "Menciones",
+      "updates": "Novedades",
+      "needsAction": "Requiere acción",
       "waiting": "Te esperan",
       "unread": "Sin leer",
       "reactions": "Reacciones",
@@ -9759,6 +9775,11 @@
     }
   },
   "issues": {
+    "views": {
+      "mine": "Mis tareas",
+      "team": "Tareas del equipo",
+      "missions": "Misiones de agentes"
+    },
     "handedBy": "entregada por <0/>{{name}}",
     "fromDm": "de <0>tu DM con {{name}}</0>",
     "fromDmText": "de tu DM con {{name}}",
@@ -11674,6 +11695,7 @@
     "tabsLabel": "Filtro de hilos",
     "tabs": {
       "all": "Todos",
+      "following": "Siguiendo",
       "working": "Con trabajo",
       "missions": "Misiones",
       "closed": "Cerrados",
@@ -11745,6 +11767,7 @@
       "missions": "Una misión es un hilo con un plan, decisiones y el trabajo de un agente en su computadora.",
       "allTitle": "Cada tema en su propia conversación",
       "all": "Responde a un mensaje para abrir un hilo, y el canal sigue ordenado.",
+      "followingTitle": "Aún no sigues ninguna conversación",
       "workingTitle": "Ningún agente está trabajando ahora",
       "closedTitle": "Nada cerrado aquí",
       "archivedTitle": "No hay hilos archivados",
@@ -24822,6 +24845,24 @@
     "more": "+{{count}}"
   },
   "dashboards": {
+    "reuse": {
+      "everywhere": "Eliminar el original lo quita de todos los paneles, incluido Inicio.",
+      "selected": "Personas y roles seleccionados",
+      "include": "Incluir a {{name}} directamente",
+      "alert": "Configurar alerta",
+      "copy": "Duplicar",
+      "refresh": "Actualizar todos los widgets originales",
+      "full": "Pantalla completa",
+      "ai": "Crear con IA",
+      "existing": "Widget existente",
+      "chat": "Desde una conversación",
+      "add": "Añadir al panel",
+      "explain": "Los datos se actualizan una vez. Solo las personas con acceso a ambos paneles pueden ver este widget.",
+      "source": "Panel de origen",
+      "already": "Ya está en este panel.",
+      "none": "No hay otros widgets o paneles disponibles.",
+      "unlink": "Quitar de este panel"
+    },
     "title": "Paneles",
     "subtitle": "Números y gráficos que los agentes mantienen al día.",
     "new": "Nuevo panel",
@@ -24830,6 +24871,14 @@
     "seeAll": "Ver todos",
     "useOnHome": "Usar en Inicio",
     "stopOnHome": "Quitar de Inicio",
+    "findBoard": "Buscar paneles",
+    "favorites": "Favoritos",
+    "favoriteToggle": "Marcar {{title}} como favorito",
+    "allBoards": "Todos",
+    "owned": "Míos",
+    "sharedBoards": "Compartidos",
+    "noMatch": "No hay paneles que coincidan",
+    "resetDirectory": "Limpiar filtros",
     "onHome": "En Inicio",
     "onHomeDone": "Inicio ahora muestra este panel",
     "groups": {

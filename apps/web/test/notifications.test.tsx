@@ -367,6 +367,7 @@ describe("Notificações", () => {
       /Esperando você/,
       /Não lidas/,
       /Reações/,
+      /Atualizações/,
       /Pedidos decididos/,
       /Melhorias dos agentes/,
       /Concluídas/,
@@ -376,9 +377,9 @@ describe("Notificações", () => {
     expect(menu.getByRole("menuitemradio", { checked: true }).textContent).toBe("Tudo4");
     expect(radios[3]?.textContent).toBe("Não lidas3");
     // The two histories and what is done are other lists: no count of the inbox's on them.
-    expect(radios[5]?.textContent).toBe("Pedidos decididos");
-    expect(radios[6]?.textContent).toBe("Melhorias dos agentes");
-    expect(radios[7]?.textContent).toBe("Concluídas");
+    expect(radios[6]?.textContent).toBe("Pedidos decididos");
+    expect(radios[7]?.textContent).toBe("Melhorias dos agentes");
+    expect(radios[8]?.textContent).toBe("Concluídas");
     await click(radios[4] as HTMLElement);
     await settle(4);
     expect(filter().textContent).toBe("Reações");
