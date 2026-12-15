@@ -1,7 +1,7 @@
 import { useDesktopLatest } from "@agenteschat/client";
 import { formatBytes } from "@agenteschat/client/lib/files";
 import { downloadHref } from "@agenteschat/client/lib/machines";
-import { Button, Icon, Logo, Segmented } from "@agenteschat/ui";
+import { Button, Disclosure, Icon, Logo, Segmented } from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -134,10 +134,9 @@ export function DownloadPage({ initial, initialArm }: { initial?: Platform; init
               <div>
                 {new Date(release.publishedAt).toLocaleDateString(i18n.language, { dateStyle: "long" })}
                 {release.notes && (
-                  <details>
-                    <summary>{t("appsDownload.notes")}</summary>
+                  <Disclosure summary={t("appsDownload.notes")}>
                     <p>{release.notes}</p>
-                  </details>
+                  </Disclosure>
                 )}
               </div>
             )}
