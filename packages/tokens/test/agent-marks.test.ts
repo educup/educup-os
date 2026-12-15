@@ -19,7 +19,7 @@ test("an integration and an engine with the same id use separate marks", () => {
   expect(agentMark("../custom")).toBeUndefined();
 });
 test("only declared import ids supply avatars", () => {
-  for (const app of ["hermes", "openbotrun", "openmausbot", "openclaw", "paperclip"])
+  for (const app of ["hermes", "openbotrun", "openmausbot", "openclaw", "paperclip"] as const)
     expect(importedMark(app, "custom")).toBe(app);
   expect(importedMark("agenteschat", "chatgpt-dots:legacy")).toBe("chatgpt-dots");
   expect(importedMark("agenteschat", "grok-bot")).toBe("grok-bot");
