@@ -15,6 +15,7 @@ DESKTOP_ASSETS = (
     rf"linux-amd64-{DESKTOP_VERSION}\.deb",
     rf"macos-universal-{DESKTOP_VERSION}\.dmg",
     rf"macos-universal-{DESKTOP_VERSION}\.zip",
+    rf"macos-universal-{DESKTOP_VERSION}\.app\.tar\.gz",
     rf"windows-x64-{DESKTOP_VERSION}-setup\.exe",
 )
 ANDROID_ASSET = r"android-[0-9]+\.apk"
@@ -46,11 +47,15 @@ def verify_privacy(read):
     overlay = json.loads(read(TAURI_PATH + "tauri.educup.conf.json"))
     if (
         config["bundle"]["createUpdaterArtifacts"] is not False
-        or config["plugins"]["updater"]["endpoints"] != []
+        or config["plugins"]["updater"] != {"endpoints": [], "pubkey": "", "requireSignedVersion": True}
+        or overlay["identifier"] != "io.educup.os.desktop"
         or "updater" in overlay.get("plugins", {})
         or "createUpdaterArtifacts" in overlay.get("bundle", {})
     ):
-        raise ValueError("EducUp desktop updater must be disabled")
+        raise ValueError("unexpected updater configuration")
+    require("updates.rs", 'pub const FEED: &str = "https://github.com/educup/educup-os/releases/latest/download/latest.json";')
+    require("updates.rs", 'option_env!("EDUCUP_UPDATER_PUBLIC_KEY")')
+    require("lib.rs", "updates::validate(&update)?;")
     brand = json.loads(read(BRAND_FILE))
     if config["productName"] != brand["name"] or "productName" in overlay:
         raise ValueError("EducUp installers must use the shared desktop brand")

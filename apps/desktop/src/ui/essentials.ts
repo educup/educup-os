@@ -21,7 +21,7 @@ import {
 } from "../control/essentials";
 import type { TrayInput } from "../control/tray";
 import { AUTO_UPDATE_PREF, autoUpdateOn } from "../control/version";
-import { readPref, useLocalServer, writePref } from "../hooks";
+import { readPref, useAppInfo, useLocalServer, writePref } from "../hooks";
 
 /**
  * A popover brought up again and again reads at most this often (each read runs two programs and opens a file), unless
@@ -102,6 +102,7 @@ export function useEssentials(
   const host = useHost();
   const local = useLocalServer();
   const autoUpdate = useAutoUpdate();
+  const info = useAppInfo();
   const { health, reread } = useHealth();
   const paired = homes.filter((h) => h.status?.paired === true).length;
   const first = useRef(true);
@@ -119,7 +120,7 @@ export function useEssentials(
     health,
     local,
     autoUpdate,
-    update,
+    update: { ...update, manualOnly: info?.deb || !info?.updater },
     homes,
     platform: host.platform,
   });

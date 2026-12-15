@@ -19,6 +19,7 @@ import "@fontsource-variable/source-sans-3/index.css";
 import "../fonts.css";
 import "./cover.css";
 import { EDUCUP_SERVER, FORK_PRIVACY } from "@agenteschat/client/lib/fork-privacy";
+import { EDUCUP_RELEASES } from "../control/distribution";
 import {
   coverHere,
   isHereServer,
@@ -455,7 +456,7 @@ async function checkVersion() {
         () => {},
       ),
   ];
-  if (problem === "app-too-old" && !FORK_PRIVACY) buttons([another], updates, showAnyway);
+  if (problem === "app-too-old" && (EDUCUP_RELEASES || !FORK_PRIVACY)) buttons([another], updates, showAnyway);
   else buttons([], another, showAnyway);
 }
 

@@ -276,3 +276,4 @@ Short records of decisions that shape the backend. One file per decision, number
 | [0309](0309-settings-channels.md) | Settings › Channels: every channel with its settings for who manages channels, what is inside a channel only where the reader reads it |
 | [0310](0310-one-sidebar-panel.md) | One sidebar panel: the tools on top as rows, tiles or a block, the blocks in each person's order, an icon strip only when collapsed |
 | [0311](0311-direct-agent-replies.md) | Respond to direct replies in channels and forum threads |
+| [0312](0312-educup-desktop-updates.md) | Signed EducUp OS desktop updates |

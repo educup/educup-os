@@ -41,6 +41,7 @@ mod snap;
 mod tailscale;
 mod title_bar;
 mod tray;
+mod updates;
 mod vitals;
 mod window_state;
 mod workspaces;
@@ -59,9 +60,9 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_positioner::{Position, WindowExt};
-use tauri_plugin_updater::UpdaterExt;
+use updates::update_check;
 
-// Native commands must refuse external reporting and updates even when called directly.
+// Native commands must refuse external reporting even when called directly.
 const FORK_PRIVACY: bool = true;
 // A nonempty override re-enables uploads before Bun checks its telemetry setting.
 const BUN_CRASH_ENV: [(&str, &str); 3] =
@@ -79,6 +80,8 @@ struct PopoverClock(Mutex<Option<Instant>>);
 
 #[derive(Serialize)]
 struct AppInfo {
+    updater: bool,
+    deb: bool,
     version: String,
     os: &'static str,
     arch: &'static str,
@@ -577,6 +580,8 @@ async fn quit_ask(
 #[tauri::command]
 async fn app_info(app: AppHandle) -> Result<AppInfo, String> {
     tauri::async_runtime::spawn_blocking(move || AppInfo {
+        updater: updates::enabled(&app.config().identifier),
+        deb: updates::deb(),
         version: app.package_info().version.to_string(),
         os: std::env::consts::OS,
         arch: std::env::consts::ARCH,
@@ -618,7 +623,18 @@ fn notify(app: AppHandle, title: String, body: String) -> Result<(), String> {
 
 /// The update being checked for or downloaded now: Cancel drops it (nothing is installed until it is whole).
 #[derive(Default)]
-struct UpdateDownload(Mutex<Option<Box<dyn Fn() + Send>>>);
+struct UpdateDownload {
+    busy: tauri::async_runtime::Mutex<()>,
+    abort: Mutex<Option<Box<dyn Fn() + Send>>>,
+    ready: Mutex<Option<mpsc::Sender<bool>>>,
+}
+
+#[tauri::command]
+fn update_idle(download: tauri::State<'_, UpdateDownload>, ready: bool) {
+    if let Some(tx) = download.ready.lock().ok().and_then(|mut slot| slot.take()) {
+        let _ = tx.send(ready);
+    }
+}
 
 const UPDATE_PROGRESS_EVENT: &str = "update://progress";
 
@@ -626,16 +642,15 @@ const UPDATE_PROGRESS_EVENT: &str = "update://progress";
 /// into the app, checked by the plugin), stops the runners and relaunches. `false`: nothing newer to install.
 /// Err "cancelled": Cancel dropped the check or the download.
 #[tauri::command]
-async fn update_install(app: AppHandle) -> Result<bool, String> {
-    if FORK_PRIVACY || app.config().identifier == servers::EDUCUP_IDENTIFIER {
+async fn update_install(app: AppHandle, night: bool, idle: tauri::ipc::Channel<()>) -> Result<bool, String> {
+    if night && updates::deb() {
         return Ok(false);
     }
     // Windows runs the installer and ends the app at once, and the installer can't replace the files of a
     // runner or a server still running: they stop first there (then the plugin's own cleanup, which this
     // replaces).
     let before_exit = app.clone();
-    let updater = app
-        .updater_builder()
+    let updater = updates::builder(&app)?
         .timeout(Duration::from_secs(30))
         // The plugin's requests never time out by themselves: a download that receives nothing for a minute
         // fails, while a slow one that still moves goes on (the limit resets on every read).
@@ -646,6 +661,8 @@ async fn update_install(app: AppHandle) -> Result<bool, String> {
         })
         .build()
         .map_err(|e| e.to_string())?;
+    let download = app.state::<UpdateDownload>();
+    let Ok(_guard) = download.busy.try_lock() else { return Ok(false) };
     let progress = app.clone();
     // The check and the download are one task: Preferences shows Cancel from the click, and the check can take
     // its 30 s.
@@ -654,6 +671,7 @@ async fn update_install(app: AppHandle) -> Result<bool, String> {
             return Ok(None);
         };
         // The 30 s are the check's: a download of any length is fine while it keeps moving.
+        updates::validate(&update)?;
         update.timeout = None;
         let (mut got, mut said) = (0u64, None::<u64>);
         let on_chunk = move |chunk: usize, total: Option<u64>| {
@@ -669,12 +687,11 @@ async fn update_install(app: AppHandle) -> Result<bool, String> {
         Ok::<_, tauri_plugin_updater::Error>(Some((update, bytes)))
     });
     let abort = task.inner().abort_handle();
-    let download = app.state::<UpdateDownload>();
-    if let Ok(mut current) = download.0.lock() {
+    if let Ok(mut current) = download.abort.lock() {
         *current = Some(Box::new(move || abort.abort()));
     }
     let done = task.await;
-    if let Ok(mut current) = download.0.lock() {
+    if let Ok(mut current) = download.abort.lock() {
         *current = None;
     }
     let (update, bytes) = match done {
@@ -683,11 +700,23 @@ async fn update_install(app: AppHandle) -> Result<bool, String> {
         Ok(Err(e)) => return Err(e.to_string()),
         Err(_) => return Err("cancelled".into()),
     };
+    // Ask for fresh runner state after signature verification. A stalled tray must never authorize a restart.
+    if night {
+        let (tx, rx) = mpsc::channel();
+        *download.ready.lock().unwrap() = Some(tx);
+        idle.send(()).map_err(|e| e.to_string())?;
+        let ready = tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(Duration::from_secs(15)))
+            .await.map_err(|e| e.to_string())?;
+        download.ready.lock().unwrap().take();
+        if ready != Ok(true) {
+            return Ok(false);
+        }
+    }
     // Windows: the installer runs and the app ends here.
     update.install(bytes).map_err(|e| e.to_string())?;
     // The new app starts the server here's new version (`local_server`); one started at login stays in the
     // background.
-    leave(app, true);
+    leave(app.clone(), true);
     Ok(true)
 }
 
@@ -751,7 +780,7 @@ fn app_reopen(app: AppHandle) {
 /// Preferences' Cancel while an update downloads.
 #[tauri::command]
 fn update_cancel(download: tauri::State<'_, UpdateDownload>) {
-    if let Some(abort) = download.0.lock().ok().and_then(|mut current| current.take()) {
+    if let Some(abort) = download.abort.lock().ok().and_then(|mut current| current.take()) {
         abort();
     }
 }
@@ -850,6 +879,8 @@ pub fn run() {
             autostart_get,
             autostart_set,
             notify,
+            update_check,
+            update_idle,
             update_install,
             update_cancel,
             notch_set,
@@ -994,10 +1025,10 @@ pub fn run() {
         }
         let _ = webview.reload();
     });
-    let builder = if FORK_PRIVACY || context.config().identifier == servers::EDUCUP_IDENTIFIER {
+    let builder = if !updates::enabled(&context.config().identifier) {
         builder
     } else {
-        builder.plugin(tauri_plugin_updater::Builder::new().build())
+        builder.plugin(tauri_plugin_updater::Builder::new().pubkey(updates::KEY.unwrap()).build())
     };
     let app = builder
         .build(context)

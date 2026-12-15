@@ -13,6 +13,7 @@ DESKTOP = (
     "EducUp-OS-linux-amd64-0.9.10.deb",
     "EducUp-OS-macos-universal-0.9.10.dmg",
     "EducUp-OS-macos-universal-0.9.10.zip",
+    "EducUp-OS-macos-universal-0.9.10.app.tar.gz",
     "EducUp-OS-windows-x64-0.9.10-setup.exe",
 )
 APK = "EducUp-OS-android-17.apk"
@@ -54,7 +55,7 @@ class ReleasePrivacyTests(unittest.TestCase):
             config[key] = value
             return json.dumps(config)
 
-        with self.assertRaisesRegex(ValueError, "updater must be disabled"):
+        with self.assertRaisesRegex(ValueError, "unexpected updater configuration"):
             verify_privacy(lambda path: read_with_override(path, "plugins", {"updater": {}}))
         with self.assertRaisesRegex(ValueError, "shared desktop brand"):
             verify_privacy(lambda path: read_with_override(path, "productName", "Old name"))

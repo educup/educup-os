@@ -28,6 +28,8 @@ const COMMANDS: &[&str] = &[
     "autostart_get",
     "autostart_set",
     "notify",
+    "update_check",
+    "update_idle",
     "update_install",
     "update_cancel",
     "notch_set",

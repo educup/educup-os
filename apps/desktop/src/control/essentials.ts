@@ -128,7 +128,7 @@ export interface EssentialsInput {
   local: LocalServerStatus;
   /** Installing updates at night (`autoUpdateOn(readPref(AUTO_UPDATE_PREF))`). */
   autoUpdate: boolean;
-  update: { available: boolean; required: boolean };
+  update: { available: boolean; required: boolean; manualOnly?: boolean };
   /** This computer's organization homes: agents work here once one is paired. */
   homes: readonly TrayInput[];
   platform: Platform;
@@ -219,7 +219,7 @@ export function essentialsOf(input: EssentialsInput): Essential[] {
 
   if (update.required) {
     list.push(item("autoUpdate", "off", { kind: "update" }, { reason: "required" }));
-  } else {
+  } else if (!update.manualOnly) {
     list.push(item("autoUpdate", input.autoUpdate ? "on" : "off", { kind: "autoUpdate" }));
   }
 

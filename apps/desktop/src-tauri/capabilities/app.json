@@ -40,6 +40,7 @@
     "allow-notch-set",
     "allow-autostart-get",
     "allow-autostart-set",
+    "allow-update-check",
     "allow-update-install",
     "allow-update-cancel",
     "allow-local-server-status",

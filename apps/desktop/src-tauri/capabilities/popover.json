@@ -43,6 +43,8 @@
     "allow-disk-access",
     "allow-network-ask",
     "allow-privacy-open",
+    "allow-update-check",
+    "allow-update-idle",
     "allow-update-install"
   ]
 }

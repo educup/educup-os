@@ -22,6 +22,7 @@ import { writeAutoUpdate } from "./fixes";
  */
 export function Updates({ update }: { update: UpdateCheck }) {
   const { t } = useTranslation();
+  if (update.enabled) return <UpdateControls update={update} />;
   if (EDUCUP_RELEASES) return <ManualUpdates releaseUrl={EDUCUP_RELEASES} version={update.version} />;
   if (FORK_PRIVACY) {
     return (
@@ -192,20 +193,27 @@ export function UpdateControls({ update }: { update: UpdateCheck }) {
             </MoreMenu>
           )}
         </SettingRow>
-        <SettingRow
-          htmlFor="auto-update"
-          title={t("desktop.prefs.updates.autoInstall")}
-          hint={hintFor(t, t("desktop.prefs.updates.autoInstall"), t("desktop.prefs.updates.autoInstallDesc"))}
-        >
-          <Switch
-            id="auto-update"
-            checked={auto}
-            onCheckedChange={(on) => {
-              setAuto(on);
-              writeAutoUpdate(on);
-            }}
-          />
-        </SettingRow>
+        {update.failed && EDUCUP_RELEASES && (
+          <Button size="sm" icon="download" onClick={() => EDUCUP_RELEASES && void host.openExternal(EDUCUP_RELEASES)}>
+            {t("desktop.prefs.updates.download", { version: brand.name })}
+          </Button>
+        )}
+        {!update.deb && (
+          <SettingRow
+            htmlFor="auto-update"
+            title={t("desktop.prefs.updates.autoInstall")}
+            hint={hintFor(t, t("desktop.prefs.updates.autoInstall"), t("desktop.prefs.updates.autoInstallDesc"))}
+          >
+            <Switch
+              id="auto-update"
+              checked={auto}
+              onCheckedChange={(on) => {
+                setAuto(on);
+                writeAutoUpdate(on);
+              }}
+            />
+          </SettingRow>
+        )}
       </Section>
 
       {available && latest && (

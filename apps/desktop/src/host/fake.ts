@@ -737,6 +737,8 @@ export function createFakeHost(
       console.info("[fake] notification:", title, "—", body);
     },
     // Nothing installs in a browser: once downloaded, the manual way.
+    confirmUpdateIdle: async () => {},
+    checkUpdate: async () => null,
     installUpdate: () =>
       new Promise<boolean>((resolve, reject) => {
         const total = 48_000_000;

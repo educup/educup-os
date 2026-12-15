@@ -83,6 +83,8 @@ export interface NotchInfo {
 }
 
 export interface AppInfo {
+  updater?: boolean;
+  deb?: boolean;
   version: string;
   /** Rust's name: `macos`, `windows` or `linux`. */
   os: string;
@@ -251,7 +253,9 @@ export interface Host {
    * Downloads the newer version (its progress at `onUpdateProgress`), installs it and relaunches the app; false when
    * there is nothing to install. Rejects with "cancelled" after `cancelUpdate`.
    */
-  installUpdate(): Promise<boolean>;
+  installUpdate(idle?: () => void): Promise<boolean>;
+  confirmUpdateIdle(ready: boolean): Promise<void>;
+  checkUpdate(): Promise<string | null>;
   /** Drops the download under way: nothing is installed until it is whole. */
   cancelUpdate(): Promise<void>;
   /** The download's bytes so far, and its size when the server says it. */

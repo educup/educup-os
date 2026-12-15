@@ -56,7 +56,7 @@ import {
 import { type Home, isIncompatible, isRefusedHome, orgName, pairedHomes } from "../control/store";
 import { answerThisMac, type PrefsTab, whenHostHomeReady } from "../control/this-mac";
 import { isOnline, macStateOf, trayStateOf } from "../control/tray";
-import { AUTO_UPDATE_PREF, autoUpdateOn, installNight } from "../control/version";
+import { AUTO_UPDATE_PREF, autoUpdateOn, installNight, installWhenIdle } from "../control/version";
 import { agentOf, readPref, useLocalServer, useOnShown, usePending, useUpdateCheck, writePref } from "../hooks";
 import type { BadgeCounts } from "../host/types";
 import { settingsRouteOf } from "../layer/routes";
@@ -255,11 +255,35 @@ export function Popover() {
   const triedNight = useRef<string | null>(null);
   useEffect(() => {
     const night = installNight(new Date(now));
-    if (!night || triedNight.current === night || !update.state.available || jobs.length > 0) return;
+    if (
+      !snap.loaded ||
+      update.deb ||
+      !night ||
+      triedNight.current === night ||
+      !update.state.available ||
+      jobs.length > 0
+    )
+      return;
     if (!autoUpdateOn(readPref<boolean | null>(AUTO_UPDATE_PREF, null))) return;
     triedNight.current = night;
-    void host.installUpdate().catch(() => {});
-  }, [now, update.state.available, jobs.length, host]);
+    const idle = async () => {
+      const runners = await host.listRunners();
+      const states = await Promise.all(
+        runners.filter((r) => r.running).map((r) => store.client.request(r.homeId, { type: "jobs" })),
+      );
+      return (
+        states.every((s) => s.jobs.length === 0) &&
+        store.getSnapshot().homes.every((home) => home.jobs.length === 0) &&
+        installNight(new Date()) === night &&
+        autoUpdateOn(readPref<boolean | null>(AUTO_UPDATE_PREF, null))
+      );
+    };
+    void installWhenIdle(idle, (confirm) =>
+      host.installUpdate(async () => {
+        await host.confirmUpdateIdle(await confirm());
+      }),
+    ).catch(() => {});
+  }, [now, update.state.available, update.deb, jobs.length, host, store, snap.loaded]);
 
   // The menu's Quit asking here: the show it brings must not clear the question it shows for.
   const quitOnShow = useRef(false);

@@ -2,8 +2,10 @@ import { describe, expect, test } from "bun:test";
 import {
   archParam,
   autoUpdateOn,
+  CHECK_EVERY_MS,
   compareVersions,
   installNight,
+  installWhenIdle,
   isNewer,
   latestUrl,
   noteLines,
@@ -82,4 +84,29 @@ describe("night install", () => {
     expect(autoUpdateOn(false)).toBe(false);
     expect(autoUpdateOn(true)).toBe(true);
   });
+});
+
+test("desktop release checks are hourly", () => {
+  expect(CHECK_EVERY_MS).toBe(3_600_000);
+});
+
+test("the nightly restart is skipped if work starts during download or a runner stops answering", async () => {
+  for (const after of [true, false, null]) {
+    let checks = 0;
+    const idle = async () => {
+      if (++checks === 1) return true;
+      if (after === null) throw new Error("runner unavailable");
+      return after;
+    };
+    expect(await installWhenIdle(idle, (confirm) => confirm())).toBe(after === true);
+    expect(checks).toBe(2);
+  }
+  expect(
+    await installWhenIdle(
+      async () => false,
+      async () => {
+        throw new Error("unexpected install");
+      },
+    ),
+  ).toBe(false);
 });

@@ -3,15 +3,9 @@ import { compareVersions, isNewer, parseVersion } from "@agenteschat/client/lib/
 
 export { compareVersions, isNewer };
 
-/**
- * The "new version" check (ADR 0036 §9): `GET https://app.agentes.chat/api/desktop/latest?target=…&arch=…`
- * at start and every 6 hours. A newer version shows the notes and "Update and reopen" (the Tauri
- * updater, `update_install`); the download link and the manual steps are the fallback.
- */
-
-/** Where the app's own updates come from, whichever server it opens. */
+/** Legacy server API helpers. EducUp release builds use the native Tauri feed (ADR 0312). */
 export const SITE_URL = CLOUD_SERVER;
-export const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
+export const CHECK_EVERY_MS = 60 * 60 * 1000;
 
 /** The release's target for Rust's OS name (`std::env::consts::OS`), as the updater names it too. */
 export function targetParam(os: string): string {
@@ -100,4 +94,13 @@ export function installNight(now: Date): string | null {
   const hour = now.getHours();
   if (hour < NIGHT_FROM || hour >= NIGHT_UNTIL) return null;
   return `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+}
+
+/** Ask the runners again after downloading. A stale tray snapshot alone cannot authorize a restart. */
+export async function installWhenIdle(
+  idle: () => Promise<boolean>,
+  install: (confirm: () => Promise<boolean>) => Promise<boolean>,
+): Promise<boolean> {
+  const confirm = () => idle().catch(() => false);
+  return (await confirm()) && install(confirm);
 }

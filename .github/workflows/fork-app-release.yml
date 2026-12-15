@@ -30,6 +30,7 @@ jobs:
     outputs:
       tag: ${{ steps.verify.outputs.tag }}
       sha: ${{ steps.verify.outputs.sha }}
+      updater_key: ${{ vars.EDUCUP_UPDATER_PUBLIC_KEY }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -42,6 +43,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.workflow_run.head_branch }}
+          UPDATER_KEY: ${{ vars.EDUCUP_UPDATER_PUBLIC_KEY }}
           RUN_SHA: ${{ github.event.workflow_run.head_sha }}
           RUN_ID: ${{ github.event.workflow_run.id }}
           RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
@@ -67,6 +69,9 @@ jobs:
             exit 1
           }
           python3 .github/scripts/verify_educup_release.py privacy "$tagged_commit"
+          [[ -n "$UPDATER_KEY" ]] || { echo "Missing EducUp updater verification key"; exit 1; }
+          version=$(git show "$tagged_commit:apps/desktop/src-tauri/tauri.conf.json" | jq -r .version)
+          [[ "$TAG" == "educup-v$version" ]] || { echo "Desktop version and tag must match"; exit 1; }
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "sha=$tagged_commit" >> "$GITHUB_OUTPUT"
 
@@ -75,6 +80,7 @@ jobs:
     uses: ./.github/workflows/fork-apps.yml
     with:
       ref: ${{ needs.verify.outputs.sha }}
+      updater_key: ${{ needs.verify.outputs.updater_key }}
 
   android:
     needs: verify
@@ -140,6 +146,7 @@ jobs:
           status: draft
 
   publish:
+    environment: release
     needs: [verify, desktop, android]
     runs-on: ubuntu-latest
     permissions:
@@ -159,6 +166,16 @@ jobs:
         with:
           name: educup-android-release
           path: out
+      - name: Install Minisign
+        run: sudo apt-get update && sudo apt-get install -y minisign
+      - run: python3 -B .github/scripts/test_educup_updates.py
+      - name: Check builder hashes, sign and verify the desktop updates
+        env:
+          TAG: ${{ needs.verify.outputs.tag }}
+          STORE_SIGNED: ${{ needs.android.outputs.store_signed }}
+          EDUCUP_UPDATER_PUBLIC_KEY: ${{ needs.verify.outputs.updater_key }}
+          EDUCUP_UPDATER_PRIVATE_KEY: ${{ secrets.EDUCUP_UPDATER_PRIVATE_KEY }}
+        run: python3 -B .github/scripts/sign_educup_updates.py out
       - name: Publish installers and the stable Android APK
         shell: bash
         env:
@@ -174,7 +191,6 @@ jobs:
           tag_sha=$(git ls-remote "$GITHUB_SERVER_URL/$GH_REPO.git" "$ref" "$ref^{}" |
             awk '$2 ~ /\^\{\}$/ { peeled=$1 } $2 !~ /\^\{\}$/ { direct=$1 } END { print (peeled ? peeled : direct) }')
           [[ "$tag_sha" == "$SHA" ]]
-          python3 .github/scripts/verify_educup_release.py artifacts out "$STORE_SIGNED"
           prerelease=()
           if [[ "${TAG#educup-v}" == *-* ]]; then prerelease=(--prerelease); fi
           notes="$RUNNER_TEMP/educup-release-notes.md"

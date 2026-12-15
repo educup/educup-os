@@ -1,7 +1,6 @@
 import type { ControlAgent } from "@agenteschat/adapters/runner-control";
 import type { WifiIphone } from "@agenteschat/client";
 import { WIFI_IPHONES_POLL_MS } from "@agenteschat/client/lib/devices";
-import { FORK_PRIVACY } from "@agenteschat/client/lib/fork-privacy";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useHost } from "./app";
 import { prefKey, readPref, writePref } from "./prefs";
@@ -13,14 +12,7 @@ import { EDUCUP_RELEASES } from "./control/distribution";
 import { type LocalServerStatus, NO_SERVER, type Tailnet } from "./control/local-server";
 import type { ServerWorkspaces } from "./control/server";
 import type { Home } from "./control/store";
-import {
-  CHECK_EVERY_MS,
-  type LatestRelease,
-  latestUrl,
-  parseLatest,
-  type UpdateState,
-  updateStateOf,
-} from "./control/version";
+import { CHECK_EVERY_MS, type LatestRelease, type UpdateState, updateStateOf } from "./control/version";
 import type { AppInfo, LayerState, WindowName } from "./host/types";
 import { settingsRouteOf } from "./layer/routes";
 
@@ -87,6 +79,8 @@ export function useAppInfo(): AppInfo | null {
 }
 
 export interface UpdateCheck {
+  enabled?: boolean;
+  deb?: boolean;
   state: UpdateState;
   checkedAt: number | null;
   checking: boolean;
@@ -96,8 +90,8 @@ export interface UpdateCheck {
 }
 
 /**
- * The "Versão nova" check against our server (ADR 0036 §9). `auto`: at start and every 6 hours
- * (the popover window, which owns the tray icon); otherwise only when asked (Preferences).
+ * Native check against the EducUp release feed (ADR 0312). `auto`: at start and every hour
+ * (the popover window, which owns the tray icon); also check when Preferences first opens.
  */
 export function useUpdateCheck(auto: boolean): UpdateCheck {
   const info = useAppInfo();
@@ -106,21 +100,16 @@ export function useUpdateCheck(auto: boolean): UpdateCheck {
   const [checking, setChecking] = useState(false);
   const [failed, setFailed] = useState(false);
   const version = info?.version ?? null;
-  const arch = info?.arch ?? null;
-  const os = info?.os ?? null;
+  const host = useHost();
+  const enabled = info?.updater && EDUCUP_RELEASES;
 
   const check = useCallback(async (): Promise<UpdateState | null> => {
-    if (FORK_PRIVACY || EDUCUP_RELEASES || !version || !arch || !os) return null;
+    if (!enabled || !version) return null;
     setChecking(true);
     setFailed(false);
-    // A check that hasn't answered in 15 s failed. A timer, not `AbortSignal.timeout`, which macOS 11's WebKit lacks.
-    const quit = new AbortController();
-    const timer = setTimeout(() => quit.abort(), 15_000);
     try {
-      const res = await fetch(latestUrl(os, arch), { headers: { accept: "application/json" }, signal: quit.signal });
-      // 404: no release published yet (or the server can't read them): nothing to offer.
-      const found = res.ok ? parseLatest(await res.json()) : null;
-      if (!res.ok && res.status !== 404) throw new Error(String(res.status));
+      const release = await host.checkUpdate();
+      const found = release ? { version: release, url: enabled } : null;
       setLatest(found);
       setCheckedAt(Date.now());
       return updateStateOf(version, found);
@@ -128,19 +117,28 @@ export function useUpdateCheck(auto: boolean): UpdateCheck {
       setFailed(true);
       return null;
     } finally {
-      clearTimeout(timer);
       setChecking(false);
     }
-  }, [version, arch, os]);
+  }, [version, enabled, host]);
 
   useEffect(() => {
-    if (FORK_PRIVACY || EDUCUP_RELEASES || !auto || !version) return;
+    if (!enabled || !version) return;
     void check();
+    if (!auto) return;
     const timer = setInterval(() => void check(), CHECK_EVERY_MS);
     return () => clearInterval(timer);
-  }, [auto, version, check]);
+  }, [auto, version, check, enabled]);
 
-  return { state: updateStateOf(version ?? "0.0.0", latest), checkedAt, checking, failed, check, version };
+  return {
+    enabled: !!enabled,
+    deb: info?.deb,
+    state: updateStateOf(version ?? "0.0.0", latest),
+    checkedAt,
+    checking,
+    failed,
+    check,
+    version,
+  };
 }
 
 /** The server here (`local_server.rs`), kept current. */

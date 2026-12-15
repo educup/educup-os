@@ -1,5 +1,5 @@
 import { checkServer } from "@agenteschat/client/lib/server";
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { LogicalSize } from "@tauri-apps/api/dpi";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -120,7 +120,9 @@ export function createTauriHost(): Host {
     autostart: () => invoke<boolean>("autostart_get"),
     setAutostart: (on) => invoke<void>("autostart_set", { on }),
     notify: (title, body) => invoke<void>("notify", { title, body }),
-    installUpdate: () => invoke<boolean>("update_install"),
+    checkUpdate: () => invoke<string | null>("update_check"),
+    installUpdate: (idle) => invoke<boolean>("update_install", { night: !!idle, idle: new Channel<null>(idle) }),
+    confirmUpdateIdle: (ready) => invoke<void>("update_idle", { ready }),
     cancelUpdate: () => invoke<void>("update_cancel"),
     onUpdateProgress: (cb) => subscribe<[number, number | null]>("update://progress", ([got, total]) => cb(got, total)),
     setNotch: (on) => invoke<void>("notch_set", { on }),
