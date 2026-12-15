@@ -4,7 +4,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 setupDom();
 
 import { afterEach } from "bun:test";
-import { cleanup } from "@testing-library/react";
+import { act, cleanup, fireEvent } from "@testing-library/react";
 import {
   ADA_ID,
   ATLAS_ID,
@@ -108,6 +108,9 @@ describe("route guards", () => {
     await settle();
     expect(screen().getByRole("heading", { level: 1, name: "Threads" })).toBeTruthy();
     expect(document.querySelector(".ac-pagehead__meta")?.textContent).toBe("Assuntos que saíram dos canais e das DMs.");
+    expect(screen().getByText("Nenhuma conversa acompanhada ainda")).toBeTruthy();
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Ver todas as threads" })));
+    await settle();
     expect(screen().getByText("Cada assunto na sua própria conversa")).toBeTruthy();
     // Nothing to search or filter yet: the empty state alone under the tabs.
     expect(screen().queryByPlaceholderText("Buscar threads")).toBeNull();

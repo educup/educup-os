@@ -1162,8 +1162,8 @@ html:not([data-pointer]) .ib-row:focus-visible {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px;
+  gap: var(--space-1);
 }
 .ib-quick > button {
-  padding-inline: 7px;
+  padding-inline: var(--space-2);
 }

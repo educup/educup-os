@@ -15733,5 +15733,5 @@ html:not([data-pointer]) .sidebar__section-name:focus-visible,
 }
 
 .sidebar__tools [data-workspace-start] {
-  margin-block-start: 8px;
+  margin-block-start: var(--space-2);
 }
