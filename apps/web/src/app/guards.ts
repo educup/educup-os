@@ -29,7 +29,7 @@ export async function requireUserIn(context: RouterContext, href: string, orgId:
  * `/terms` and `/privacy`: agentes.chat Cloud's documents where the server says it is the Cloud (true). Any other
  * server sends them to its own page (`TERMS_URL`, `PRIVACY_URL`), or has none (false).
  */
-export async function legalPage(context: RouterContext, kind: LegalKind): Promise<boolean> {
+export async function legalPage(context: RouterContext, kind: LegalKind): Promise<boolean | "educup"> {
   const [instance, config] = await Promise.all([
     context.queryClient.ensureQueryData(instanceQuery(context.api)),
     context.queryClient.ensureQueryData(authConfigQuery(context.api)),
@@ -38,5 +38,6 @@ export async function legalPage(context: RouterContext, kind: LegalKind): Promis
   const own = kind === "terms" ? config.termsUrl : config.privacyUrl;
   // A page at this same address is this app's, which would land back here.
   if (own && new URL(own, window.location.href).origin !== window.location.origin) throw redirect({ href: own });
+  if (kind === "privacy" && instance.url === "https://os.educup.io") return "educup";
   return false;
 }

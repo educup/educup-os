@@ -6,6 +6,7 @@ import { LegalPage, NoLegalPage } from "@/pages/LegalPage";
 export const Route = createFileRoute("/privacy")({
   loader: ({ context }) => legalPage(context, "privacy"),
   component: function Privacy() {
-    return Route.useLoaderData() ? <LegalPage kind="privacy" /> : <NoLegalPage kind="privacy" />;
+    const page = Route.useLoaderData();
+    return page ? <LegalPage kind="privacy" educup={page === "educup"} /> : <NoLegalPage kind="privacy" />;
   },
 });

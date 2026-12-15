@@ -12,6 +12,7 @@ import { SourceCodeLink } from "@/components/SourceCodeLink";
 import { SupportLine } from "@/components/Standing";
 import { type LocaleCode, locales, savedLocale, usePageT } from "@/i18n";
 import { useDocumentTitle } from "@/lib/desktop";
+import { educupPrivacy } from "./educup-privacy";
 import "./legal.css";
 
 /**
@@ -19,10 +20,10 @@ import "./legal.css";
  * text as the landing page's (`@agenteschat/i18n/legal`). They open in the reader's app language, and the
  * switch shows Portuguese here only.
  */
-export function LegalPage({ kind }: { kind: LegalKind }) {
+export function LegalPage({ kind, educup = false }: { kind: LegalKind; educup?: boolean }) {
   const [lang, setLang] = useState<LocaleCode>(() => savedLocale());
   const t = usePageT(lang);
-  const doc = legalDocument(kind, lang);
+  const doc = educup ? educupPrivacy(lang) : legalDocument(kind, lang);
   const other = legalDocument(kind === "terms" ? "privacy" : "terms", lang);
   const updated = new Intl.DateTimeFormat(lang, { dateStyle: "long", timeZone: "UTC" }).format(
     new Date(`${doc.updated}T00:00:00Z`),
@@ -89,7 +90,11 @@ export function LegalPage({ kind }: { kind: LegalKind }) {
           ))}
         </article>
         <footer className="legal__foot">
-          <Link to={kind === "terms" ? "/privacy" : "/terms"}>{other.title}</Link>
+          {educup ? (
+            <a href="mailto:hello@educup.io">hello@educup.io</a>
+          ) : (
+            <Link to={kind === "terms" ? "/privacy" : "/terms"}>{other.title}</Link>
+          )}
         </footer>
       </main>
     </div>

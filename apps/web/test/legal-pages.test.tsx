@@ -109,3 +109,17 @@ describe("the Terms and the Privacy Policy", () => {
     }
   });
 });
+
+test("EducUp OS serves its privacy and deletion information without signing in", async () => {
+  const api = createFakeApi(
+    seedState({
+      me: null,
+      instance: { cloud: false, url: "https://os.educup.io", sourceUrl: SOURCE },
+      authConfig: { privacyUrl: null },
+    }),
+  );
+  await renderApp("/privacy", { api });
+  expect(screen().getByRole("heading", { level: 1 }).textContent).toContain("EducUp OS");
+  expect(document.querySelector("#deletion")).toBeTruthy();
+  expect(document.querySelector('a[href="mailto:hello@educup.io"]')).toBeTruthy();
+});
