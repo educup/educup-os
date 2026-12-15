@@ -4,7 +4,7 @@ version = "0.9.15"
 description = "agentes.chat for macOS, Windows and Linux: the Cloud, your own server, and agents on this computer"
 license = "AGPL-3.0-only"
 edition = "2021"
-rust-version = "1.77.2"
+rust-version = "1.92"
 publish = false
 
 [lib]
@@ -19,8 +19,8 @@ devtools = ["tauri/devtools"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-# At least 2.12, the version the main window's `on_permission_request` (main_window.rs `media_permission`) is built on.
-tauri = { version = "2.12", features = ["tray-icon", "image-png", "macos-private-api", "unstable"] }
+# Tauri 2.13 provides KSNI activation events for Linux trays.
+tauri = { version = "2.13.1", features = ["linux-ksni", "tray-icon", "image-png", "macos-private-api", "unstable"] }
 tauri-plugin-shell = "2"
 tauri-plugin-autostart = "2"
 # A second launch (a link on Windows and Linux arrives as one) reaches the running app.
@@ -52,7 +52,7 @@ libc = "0.2"
 # more, so it doesn't build against it (0.21.2 is yanked). Drop the pin once the plugin sets all four.
 rust-ini = "=0.21.1"
 # The site's web view itself (main_window.rs, graphics.rs): the copy Tauri already builds with, at its features.
-webkit2gtk = { version = "2", features = ["v2_40"] }
+webkit2gtk = { version = "3", features = ["v2_40"] }
 # Whether a tray shows the app's icon (background.rs `tray_watched`): the copy the notification plugin already builds
 # with (notify-rust), at its features.
 zbus = { version = "6", default-features = false, features = ["default-rt", "proxy"] }
