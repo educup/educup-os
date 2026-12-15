@@ -316,11 +316,21 @@ export async function openTab(send: Send, url: string) {
   for (let i = 0; i < 200 && !(await run<boolean>("document.readyState === 'complete' && !!window.geometry")); i++) {
     await Bun.sleep(50);
   }
+  let lastWidth = -1;
+  let lastHeight = -1;
+  let lastTouch: boolean | undefined;
   const resize = async (width: number, height = HEIGHT) => {
+    if (width === lastWidth && height === lastHeight) return;
+    lastWidth = width;
+    lastHeight = height;
     await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }, sessionId);
     // Below the desktop width a screen is on a phone, whose touch sizes the kit grows controls to. Turned off in this
     // live page, it leaves Chrome's own pointer, not `launch`'s mouse: on Linux's headless one, none and no hover.
-    await send("Emulation.setTouchEmulationEnabled", { enabled: width < 640, maxTouchPoints: 1 }, sessionId);
+    const touch = width < 640;
+    if (touch !== lastTouch) {
+      lastTouch = touch;
+      await send("Emulation.setTouchEmulationEnabled", { enabled: touch, maxTouchPoints: 1 }, sessionId);
+    }
   };
   return { run, resize, send: (method: string, params: object = {}) => send(method, params, sessionId) };
 }
@@ -572,13 +582,17 @@ async function main() {
           const { screen } = JSON.parse(raw.slice(4, cut)) as { screen: string };
           const load = `geometry.load(${JSON.stringify(raw.slice(cut + 4))})`;
           await Promise.all([tab.run(load), reverse.run(load)]);
+          let currentSize = "";
           for (const width of WIDTHS) {
             for (const size of ["", ...(raw.includes("ac-msg") ? textSizes : [])]) {
-              await tab.run(
-                size
-                  ? `document.documentElement.dataset.textSize = ${JSON.stringify(size)}`
-                  : "delete document.documentElement.dataset.textSize",
-              );
+              if (size !== currentSize) {
+                currentSize = size;
+                await tab.run(
+                  size
+                    ? `document.documentElement.dataset.textSize = ${JSON.stringify(size)}`
+                    : "delete document.documentElement.dataset.textSize",
+                );
+              }
               // The two CSS orders at the default text size, both tabs at this width, before `findingsAt` may leave
               // the tab taller than its twin.
               if (!size) {
@@ -587,6 +601,9 @@ async function main() {
               }
               for (const finding of await findingsAt(tab, width)) hits.push({ width, screen, finding });
             }
+          }
+          if (currentSize !== "") {
+            await tab.run("delete document.documentElement.dataset.textSize");
           }
         }
       }),

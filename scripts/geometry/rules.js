@@ -387,6 +387,104 @@
     el.after(probe);
     return capsOf(probe);
   };
+  /**
+   * Measures `capsAt` / `capsAfter` for many independent candidates in minimal DOM layout passes: inserts all
+   * non-conflicting probes in a wave, reads every probe and `also()` in one forced layout, and removes them together.
+   * Any candidate whose `refTop` moved (a rare probe on a tight line) is re-measured alone so output matches `capsAt`.
+   */
+  const measureCapsBatch = (jobs) => {
+    const results = new Array(jobs.length).fill(null);
+    const pending = jobs.map((job, idx) => ({ job, idx }));
+    while (pending.length) {
+      const wave = [];
+      const next = [];
+      const usedTexts = new Set();
+      const usedParents = new Set();
+      for (const item of pending) {
+        const { job } = item;
+        if (job.kind === "at") {
+          const at = job.text.data.search(job.end ? /\S\s*$/ : /\S/);
+          if (at < 0) continue;
+          const host = layoutParent(job.text);
+          if (usedTexts.has(job.text) || (host && usedParents.has(host))) {
+            next.push(item);
+            continue;
+          }
+          usedTexts.add(job.text);
+          if (host) usedParents.add(host);
+          wave.push({ ...item, at, host });
+        } else {
+          const host = job.el.parentElement;
+          if (usedTexts.has(job.el) || (host && usedParents.has(host))) {
+            next.push(item);
+            continue;
+          }
+          usedTexts.add(job.el);
+          if (host) usedParents.add(host);
+          wave.push({ ...item, host });
+        }
+      }
+      if (!wave.length) break;
+      const mounted = [];
+      for (const item of wave) {
+        item.needsWrap = item.job.kind === "at" && Boolean(item.host && /flex|grid/.test(style(item.host).display));
+      }
+      for (const item of wave) {
+        if (item.job.kind === "at") {
+          const { text, end } = item.job;
+          const wrap = item.needsWrap ? document.createElement("geo-probe") : null;
+          if (wrap) {
+            wrap.style.cssText = "all:unset";
+            text.before(wrap);
+            wrap.append(text);
+          }
+          const rest = text.splitText(end ? item.at : item.at + 1);
+          const probe = capProbe();
+          rest.before(probe);
+          mounted.push({ item, probe, rest, wrap });
+        } else {
+          const probe = capProbe();
+          item.job.el.after(probe);
+          mounted.push({ item, probe, rest: null, wrap: null });
+        }
+      }
+      const retry = [];
+      for (const m of mounted) {
+        const r = m.probe.getBoundingClientRect();
+        const beside = m.item.job.also?.();
+        const caps = { base: r.bottom, mid: r.bottom - r.height / 2, top: r.top, beside };
+        if (
+          wave.length > 1 &&
+          m.item.job.refTop !== undefined &&
+          beside &&
+          Math.abs(beside.top - m.item.job.refTop) > 0.05
+        ) {
+          retry.push(m.item);
+        } else {
+          results[m.item.idx] = caps;
+        }
+      }
+      for (let i = mounted.length - 1; i >= 0; i--) {
+        const m = mounted[i];
+        m.probe.remove();
+        if (m.rest) {
+          m.item.job.text.appendData(m.rest.data);
+          m.rest.remove();
+        }
+        if (m.wrap) {
+          m.wrap.before(m.item.job.text);
+          m.wrap.remove();
+        }
+      }
+      for (const item of retry) {
+        results[item.idx] =
+          item.job.kind === "at" ? capsAt(item.job.text, item.job.also, item.job.end) : capsAfter(item.job.el);
+      }
+      pending.length = 0;
+      pending.push(...next);
+    }
+    return results;
+  };
   const lineHeightOf = (el) => {
     const s = style(el);
     const lh = parseFloat(s.lineHeight);
@@ -627,6 +725,8 @@
   const HOVER = "geometry-hover";
   const ACTIVE = "geometry-active";
   const pointed = new WeakSet();
+  let pointerTargetsRoot = false;
+  const pointerParentSelectors = new Set();
   const pointerSheets = () => {
     const walk = (parent) => {
       let list;
@@ -641,6 +741,19 @@
         else if (!(r instanceof CSSStyleRule)) {
           if (r.cssRules) walk(r);
         } else if (/:(hover|active)\b/.test(r.selectorText)) {
+          if (/(?:^|[\s,>+~(])(?:html|body|:root)[^\s,>+~]*:(?:hover|active)\b/.test(r.selectorText)) {
+            pointerTargetsRoot = true;
+          }
+          for (const part of r.selectorText.split(",")) {
+            const m = part.match(/^(.+?):(?:hover|active)\b[\s>+~]/);
+            if (m) {
+              const parentSel = m[1]
+                .replace(/:(?:hover|active|focus|focus-visible|focus-within)\b/g, "")
+                .replace(/::[\w-]+/g, "")
+                .trim();
+              if (parentSel) pointerParentSelectors.add(parentSel);
+            }
+          }
           const selector = r.selectorText.replace(/:hover\b/g, `.${HOVER}`).replace(/:active\b/g, `.${ACTIVE}`);
           try {
             parent.insertRule(`${selector}{${r.style.cssText}}`, i + 1);
@@ -654,6 +767,125 @@
       walk(sheet);
     };
     for (const sheet of document.styleSheets) visit(sheet);
+  };
+
+  /** Cached selectors whose rule sets a negative `--card-pad` offset (`cardbleed`), scanned once per stylesheet. */
+  const cardbleedScanned = new WeakSet();
+  const cardbleedSelectors = [];
+  const getCardbleedSelectors = () => {
+    const walk = (list) => {
+      for (const r of list) {
+        if (r.cssRules && !(r instanceof CSSStyleRule)) walk(r.cssRules);
+        else if (r instanceof CSSStyleRule) {
+          const t = r.style.cssText;
+          if (/(margin|inset|left|right)[^;]*-1\s*\*\s*var\(--card-pad/.test(t))
+            cardbleedSelectors.push(r.selectorText);
+          if (r.cssRules?.length) walk(r.cssRules);
+        }
+      }
+    };
+    for (const sheet of document.styleSheets) {
+      if (cardbleedScanned.has(sheet)) continue;
+      cardbleedScanned.add(sheet);
+      try {
+        walk(sheet.cssRules);
+      } catch {}
+    }
+    return cardbleedSelectors;
+  };
+
+  /**
+   * Cached upper bound on focus-ring reach (px) and `:focus-within` host selectors from `document.styleSheets`.
+   * Falls back to `Infinity` (disabling distance pruning, keeping exact no-clip pruning) if any `:focus*` rule uses
+   * an unparseable outline or box-shadow expression.
+   */
+  const focusScanned = new WeakSet();
+  let focusMaxReach = 3;
+  const focusWithinSelectors = new Set();
+  const resolveCssVars = (raw, rootStyle) => {
+    let cur = raw;
+    for (let i = 0; i < 4 && cur.includes("var("); i++) {
+      cur = cur.replace(/var\(\s*(--[\w-]+)(?:\s*,\s*([^)]+))?\s*\)/g, (_, name, fb) => {
+        const v = rootStyle.getPropertyValue(name).trim();
+        return v || fb || "";
+      });
+    }
+    return cur;
+  };
+  const parsePxVal = (raw, rootStyle) => {
+    if (!raw || raw === "none" || raw === "initial" || raw === "inherit" || raw === "unset") return 0;
+    const resolved = resolveCssVars(raw, rootStyle);
+    if (/var\(|calc\(|min\(|max\(|clamp\(/.test(resolved)) return Infinity;
+    const m = resolved.trim().match(/^(-?[\d.]+)(px|rem|em)?$/);
+    if (!m) return Infinity;
+    const n = parseFloat(m[1]);
+    if (n === 0) return 0;
+    if (m[2] === "rem" || m[2] === "em") return n * 24;
+    if (m[2] === "px") return n;
+    return Infinity;
+  };
+  const inspectFocusSheets = () => {
+    let anyNew = false;
+    for (const sheet of document.styleSheets) {
+      if (!focusScanned.has(sheet)) {
+        anyNew = true;
+        break;
+      }
+    }
+    if (!anyNew) return;
+    const rootStyle = getComputedStyle(document.documentElement);
+    const walk = (list) => {
+      for (const r of list) {
+        if (r.cssRules && !(r instanceof CSSStyleRule)) walk(r.cssRules);
+        else if (r instanceof CSSStyleRule) {
+          const sel = r.selectorText;
+          if (sel && /:focus(?:-visible|-within)?\b/.test(sel)) {
+            if (sel.includes(":focus-within") || /:has\([^)]*:focus/.test(sel)) {
+              for (const part of sel.split(",")) {
+                if (!part.includes(":focus-within") && !/:has\([^)]*:focus/.test(part)) continue;
+                const cleaned = part
+                  .replace(/:focus-within\b/g, "")
+                  .replace(/:has\([^)]*:focus[^)]*\)/g, "")
+                  .replace(/::[\w-]+/g, "")
+                  .trim();
+                if (cleaned) focusWithinSelectors.add(cleaned);
+              }
+            }
+            const s = r.style;
+            const ow = s.outlineWidth ? parsePxVal(s.outlineWidth, rootStyle) : 0;
+            const oo = s.outlineOffset ? Math.max(0, parsePxVal(s.outlineOffset, rootStyle)) : 0;
+            if (!Number.isFinite(ow) || !Number.isFinite(oo)) {
+              focusMaxReach = Infinity;
+            } else if (ow > 0) {
+              focusMaxReach = Math.max(focusMaxReach, ow + oo);
+            }
+            const bs = s.boxShadow;
+            if (bs && bs !== "none") {
+              const resolved = resolveCssVars(bs, rootStyle);
+              if (/var\(|calc\(/.test(resolved)) {
+                focusMaxReach = Infinity;
+              } else {
+                const normalized = resolved.replace(/(^|[\s,])0(?=$|[\s,])/g, "$10px");
+                for (const l of outerShadows(normalized)) {
+                  if (!(l.spread > 0 || l.blur <= 2)) continue;
+                  const grow = l.spread + l.blur;
+                  const reach = Math.max(grow - l.y, grow + l.y, grow - l.x, grow + l.x);
+                  if (Number.isFinite(reach)) focusMaxReach = Math.max(focusMaxReach, reach);
+                }
+              }
+            }
+          }
+          if (r.cssRules?.length) walk(r.cssRules);
+        }
+      }
+    };
+    for (const sheet of document.styleSheets) {
+      if (focusScanned.has(sheet)) continue;
+      focusScanned.add(sheet);
+      try {
+        walk(sheet.cssRules);
+      } catch {}
+    }
   };
 
   const rules = {
@@ -1508,6 +1740,8 @@
           px: +px.toFixed(1),
         });
       const leads = new Set();
+      const jobs = [];
+      const items = [];
       for (const row of document.body.querySelectorAll("*")) {
         if (!seen(row) || row.closest("svg") || !isRow(style(row))) continue;
         const nodes = flowNodes(row);
@@ -1528,11 +1762,9 @@
         // A row that wrapped puts its words under the lead, not beside it: no line to share.
         const first = textRects(text)[0];
         if (!first || Math.min(first.bottom, box.bottom) <= Math.max(first.top, box.top)) continue;
-        const caps = capsAt(text, () => mark.getBoundingClientRect());
-        // The probe moved the lead (a line that fit exactly and wrapped): this layout can't be measured this way.
-        if (!caps || Math.abs(caps.beside.top - box.top) > 0.5) continue;
-        const px = (box.top + box.bottom) / 2 - caps.mid;
-        if (Math.abs(px) > 1) push(lead, "lead", px, row);
+        const idx = jobs.length;
+        jobs.push({ kind: "at", text, also: () => mark.getBoundingClientRect(), refTop: box.top });
+        items.push({ idx, checkBeside: true, box, node: lead, part: "lead", row, limit: 1, sign: 1 });
       }
       const glyphs = `svg,${MARKS}`;
       for (const svg of document.body.querySelectorAll(glyphs)) {
@@ -1549,7 +1781,6 @@
         if (leads.has(glyph)) continue;
         const box = glyph.getBoundingClientRect();
         if (box.height < 8) continue;
-        let caps = null;
         if (style(glyph).display.startsWith("inline")) {
           let line = glyph.parentElement;
           while (line && style(line).display === "inline") line = line.parentElement;
@@ -1563,7 +1794,20 @@
               if (style(p).display !== "inline") inline = false;
             shares = inline && textRects(n).some((t) => sameLine(t, box));
           }
-          if (shares) caps = capsAfter(glyph);
+          if (shares) {
+            const idx = jobs.length;
+            jobs.push({ kind: "after", el: glyph });
+            items.push({
+              idx,
+              checkBeside: false,
+              box,
+              node: glyph,
+              part: "inline",
+              row: undefined,
+              limit: 1,
+              sign: 1,
+            });
+          }
         } else {
           const row = layoutParent(glyph);
           if (!row || !isRow(style(row))) continue;
@@ -1579,29 +1823,44 @@
           for (let n = walker.nextNode(); n; n = walker.nextNode())
             if (n.textContent.trim() && !glyph.contains(n) && seen(n.parentElement)) lines.push(...textRects(n));
           if (lineCount(lines) === 1 && lines.some((t) => sameLine(t, box))) {
-            caps = capsAt(before, () => glyph.getBoundingClientRect());
-            // As for a lead: the probe moved the glyph, so this layout can't be measured this way.
-            if (caps && Math.abs(caps.beside.top - box.top) > 0.5) continue;
+            const idx = jobs.length;
+            jobs.push({ kind: "at", text: before, also: () => glyph.getBoundingClientRect(), refTop: box.top });
+            items.push({ idx, checkBeside: true, box, node: glyph, part: "inline", row: undefined, limit: 1, sign: 1 });
           }
         }
-        if (!caps) continue;
-        const px = (box.top + box.bottom) / 2 - caps.mid;
-        if (Math.abs(px) > 1) push(glyph, "inline", px);
       }
       for (const face of document.querySelectorAll(".ac-who > .ac-avatar")) {
         if (!seen(face) || leads.has(face)) continue;
         const r = face.getBoundingClientRect();
-        const px = (r.top + r.bottom) / 2 - capsAfter(face).mid;
-        if (Math.abs(px) > 1) push(face, "word", px);
+        const idx = jobs.length;
+        jobs.push({ kind: "after", el: face });
+        items.push({ idx, checkBeside: false, box: r, node: face, part: "word", row: undefined, limit: 1, sign: 1 });
       }
       for (const face of document.querySelectorAll(".ac-avatar")) {
         if (!seen(face) || face.querySelector("img,canvas")) continue;
         const text = firstWords(face);
-        const caps = text && capsAt(text);
-        if (!caps) continue;
+        if (!text) continue;
         const r = face.getBoundingClientRect();
-        const px = caps.mid - (r.top + r.bottom) / 2;
-        if (Math.abs(px) > 0.5) push(face, "initials", px);
+        const idx = jobs.length;
+        jobs.push({ kind: "at", text });
+        items.push({
+          idx,
+          checkBeside: false,
+          box: r,
+          node: face,
+          part: "initials",
+          row: undefined,
+          limit: 0.5,
+          sign: -1,
+        });
+      }
+      const measured = measureCapsBatch(jobs);
+      for (const item of items) {
+        const caps = measured[item.idx];
+        if (!caps) continue;
+        if (item.checkBeside && Math.abs(caps.beside.top - item.box.top) > 0.5) continue;
+        const px = item.sign * ((item.box.top + item.box.bottom) / 2 - caps.mid);
+        if (Math.abs(px) > item.limit) push(item.node, item.part, px, item.row);
       }
     },
     /**
@@ -2226,6 +2485,8 @@
      * `--beside`, whose face box holds the picture).
      */
     captop(out) {
+      const jobs = [];
+      const deferred = [];
       for (const row of document.body.querySelectorAll("*")) {
         if (!seen(row) || row.closest("svg") || !isRow(style(row))) continue;
         const nodes = flowNodes(row);
@@ -2272,15 +2533,28 @@
           }
           // ponytail: the name's centring on its pill is measured in `--beside` rows only; every pill row once their
           // offenders are counted.
-          const pill = pills[0].getBoundingClientRect();
-          const name = wordsBeside ? capsAt(text) : null;
-          const off = name ? pill.top + pill.height / 2 - name.mid : 0;
-          if (Math.abs(off) > 1) out.push({ ...base, part: "pillmid", px: +off.toFixed(1) });
+          if (wordsBeside) {
+            const pill = pills[0].getBoundingClientRect();
+            const idx = jobs.length;
+            jobs.push({ kind: "at", text });
+            deferred.push({ idx, kind: "pillmid", base, pill });
+          }
           continue;
         }
-        const caps = capsAt(text);
-        if (caps && Math.abs(caps.top - p.top) > 1)
-          out.push({ ...base, part: "caps", px: +(caps.top - p.top).toFixed(1) });
+        const idx = jobs.length;
+        jobs.push({ kind: "at", text });
+        deferred.push({ idx, kind: "caps", base, p });
+      }
+      const measured = measureCapsBatch(jobs);
+      for (const item of deferred) {
+        const caps = measured[item.idx];
+        if (!caps) continue;
+        if (item.kind === "pillmid") {
+          const off = item.pill.top + item.pill.height / 2 - caps.mid;
+          if (Math.abs(off) > 1) out.push({ ...item.base, part: "pillmid", px: +off.toFixed(1) });
+        } else if (Math.abs(caps.top - item.p.top) > 1) {
+          out.push({ ...item.base, part: "caps", px: +(caps.top - item.p.top).toFixed(1) });
+        }
       }
     },
     /**
@@ -3189,12 +3463,22 @@
           return whole && (painted(s.backgroundColor) || s.backgroundImage !== "none");
         });
       const buttons = ":is(.ac-btn--icon,.ac-btn--glyph):not(:disabled,[aria-disabled=true])";
+      const hoverParents = new Set();
+      if (!pointerTargetsRoot) {
+        for (const sel of pointerParentSelectors) {
+          try {
+            for (const el of document.body.querySelectorAll(sel)) hoverParents.add(el);
+          } catch {}
+        }
+      }
       for (const btn of document.querySelectorAll(buttons)) {
         const head = btn.closest("header,.sidebar__top,.ac-dialog__head,.ac-details__head");
         if (!head || !seen(btn)) continue;
-        // The pointer is over the button and every box around it. Each one's class comes back as it was.
-        const chain = [];
-        for (let p = btn; p; p = p.parentElement) chain.push([p, p.getAttribute("class")]);
+        // The pointer is over the button and any ancestor that has a parent :hover/:active rule.
+        const chain = [[btn, btn.getAttribute("class")]];
+        for (let p = btn.parentElement; p; p = p.parentElement) {
+          if (pointerTargetsRoot || hoverParents.has(p)) chain.push([p, p.getAttribute("class")]);
+        }
         const missed = [];
         const point = (state) => {
           for (const [cls, how] of [
@@ -3258,22 +3542,7 @@
      * dialog's body sets `--card-pad`: anywhere else the reach is lost and the part sits off its box's padding.
      */
     cardbleed(out) {
-      const selectors = [];
-      const walk = (list) => {
-        for (const r of list) {
-          if (r.cssRules && !(r instanceof CSSStyleRule)) walk(r.cssRules);
-          else if (r instanceof CSSStyleRule) {
-            const t = r.style.cssText;
-            if (/(margin|inset|left|right)[^;]*-1\s*\*\s*var\(--card-pad/.test(t)) selectors.push(r.selectorText);
-            if (r.cssRules?.length) walk(r.cssRules);
-          }
-        }
-      };
-      for (const sheet of document.styleSheets) {
-        try {
-          walk(sheet.cssRules);
-        } catch {}
-      }
+      const selectors = getCardbleedSelectors();
       const HOST = ".ac-card,.ac-dialog__body,.ac-details__body,[style*='--card-pad']";
       for (const sel of selectors) {
         let found;
@@ -3464,16 +3733,65 @@
      * edge, or with more to scroll to, cuts nothing for good. Last: it moves the focus, and leaves none.
      */
     focusring(out) {
+      inspectFocusSheets();
+      const PSEUDO = ["::before", "::after"];
+      // What a person can't reach is out: a box hidden from assistive tech (a decoration, the page behind a modal).
+      const allControls = [...document.body.querySelectorAll(FOCUSABLE)].filter(
+        (el) =>
+          seen(el) && !el.closest("svg, [aria-hidden='true']") && el.checkVisibility({ contentVisibilityAuto: true }),
+      );
+      if (!allControls.length) return;
+      // Pre-filter on the clean layout before focusing: a control (and any :focus-within ancestor) with no active
+      // clipping edge within the stylesheet's maximum focus-ring reach can never have a ring cut.
+      const maxReach = Number.isFinite(focusMaxReach) ? focusMaxReach + 0.5 : Infinity;
+      const withinAncestors = new Set();
+      for (const sel of focusWithinSelectors) {
+        try {
+          for (const node of document.body.querySelectorAll(sel)) withinAncestors.add(node);
+        } catch {}
+      }
+      const clipsCache = new Map();
+      const cachedClipsOf = (n) => {
+        let c = clipsCache.get(n);
+        if (!c) {
+          c = clipsOf(n);
+          clipsCache.set(n, c);
+        }
+        return c;
+      };
+      const clearanceCache = new Map();
+      const minClipClearance = (n) => {
+        if (clearanceCache.has(n)) return clearanceCache.get(n);
+        const clips = cachedClipsOf(n);
+        let best = Infinity;
+        if (clips.length) {
+          const a = n.getBoundingClientRect();
+          const scrolls = { top: false, bottom: false, left: false, right: false };
+          for (const { edges: e, x, y, more } of clips) {
+            for (const side of Object.keys(scrolls)) scrolls[side] ||= more[side];
+            if (y && e.top > 0.5 && !scrolls.top && a.top >= e.top - 0.5) best = Math.min(best, a.top - e.top);
+            if (y && e.bottom < innerHeight - 0.5 && !scrolls.bottom && a.bottom <= e.bottom + 0.5)
+              best = Math.min(best, e.bottom - a.bottom);
+            if (x && e.left > 0.5 && !scrolls.left && a.left >= e.left - 0.5) best = Math.min(best, a.left - e.left);
+            if (x && e.right < innerWidth - 0.5 && !scrolls.right && a.right <= e.right + 0.5)
+              best = Math.min(best, e.right - a.right);
+          }
+        }
+        clearanceCache.set(n, best);
+        return best;
+      };
+      const controls = allControls.filter((el) => {
+        if (minClipClearance(el) <= maxReach) return true;
+        for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+          if (withinAncestors.has(p) && minClipClearance(p) <= maxReach) return true;
+        }
+        return false;
+      });
+      if (!controls.length) return;
       const root = document.documentElement;
       const pointer = root.hasAttribute("data-pointer");
       root.removeAttribute("data-pointer");
       document.activeElement?.blur?.();
-      const PSEUDO = ["::before", "::after"];
-      // What a person can't reach is out: a box hidden from assistive tech (a decoration, the page behind a modal).
-      const controls = [...document.body.querySelectorAll(FOCUSABLE)].filter(
-        (el) =>
-          seen(el) && !el.closest("svg, [aria-hidden='true']") && el.checkVisibility({ contentVisibilityAuto: true }),
-      );
       // Each box's rings at rest, with nothing focused: a ring the focus draws is one that differs from it.
       const rest = new Map();
       for (const el of controls)

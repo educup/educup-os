@@ -57,3 +57,58 @@ test("upstream's model catalog bot runs only in the upstream repository", async 
   const catalog = await workflow("model-catalog.yml");
   expect(catalog.jobs.models?.if).toBe("github.repository == 'agentes-chat/agentes-chat'");
 });
+
+test("CI preserves required check name, fork cache scoping, and backend-only package boundaries", async () => {
+  const ci = await workflow("ci.yml");
+  expect((ci.jobs.done as { name?: string }).name).toBe("CI result");
+
+  // Compose job reads fork-app / fork-backup caches on educup/educup-os and never writes cache-to on PRs.
+  const composeSteps = ci.jobs.compose?.steps ?? [];
+  const buildSteps = composeSteps.filter((s) => s.uses?.startsWith("docker/build-push-action@"));
+  expect(buildSteps).toHaveLength(2);
+  for (const step of buildSteps) {
+    const withArgs = (step as { with?: Record<string, string> }).with ?? {};
+    expect(withArgs["cache-from"]).toContain("github.repository_id == '1489106687'");
+    expect(withArgs["cache-to"]).toContain("github.event_name == 'push'");
+  }
+
+  // Only `check` writes the Bun cache; fan-out jobs restore read-only to avoid 20-way cache thrashing.
+  const checkUses = (ci.jobs.check?.steps ?? []).map((s) => s.uses ?? "");
+  expect(checkUses.some((u) => u.startsWith("actions/cache@"))).toBe(true);
+  for (const jobId of ["test-backend", "test-web", "geometry", "test-apps", "test-desktop-rust", "isolation-root"]) {
+    const uses = (ci.jobs[jobId]?.steps ?? []).map((s) => s.uses ?? "");
+    const bunCaches = uses.filter((u) => u.startsWith("actions/cache"));
+    expect(
+      bunCaches.some((u) => u.startsWith("actions/cache/restore@")),
+      `${jobId} must restore Bun cache read-only`,
+    ).toBe(true);
+  }
+
+  // Packages excluded from `shared` must never be depended on by client apps or shared UI/client/adapters packages.
+  const clientWorkspaces = [
+    "apps/web",
+    "apps/mobile",
+    "apps/desktop",
+    "apps/browser-extension",
+    "packages/ui",
+    "packages/client",
+    "packages/adapters",
+  ];
+  const backendOnly = ["@agenteschat/engine", "@agenteschat/modules"];
+  const root = new URL("../", import.meta.url);
+  for (const dir of clientWorkspaces) {
+    const pkg = (await Bun.file(new URL(`${dir}/package.json`, root)).json()) as {
+      dependencies?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+      peerDependencies?: Record<string, string>;
+    };
+    const deps = new Set([
+      ...Object.keys(pkg.dependencies ?? {}),
+      ...Object.keys(pkg.devDependencies ?? {}),
+      ...Object.keys(pkg.peerDependencies ?? {}),
+    ]);
+    for (const pkgName of backendOnly) {
+      expect(deps.has(pkgName), `${dir} must not depend on backend-only package ${pkgName}`).toBe(false);
+    }
+  }
+});
