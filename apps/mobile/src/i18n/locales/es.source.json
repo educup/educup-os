@@ -1,4 +1,19 @@
 {
+  "storeUpdate.title": {
+    "value": "Update available"
+  },
+  "storeUpdate.body": {
+    "value": "A new version is available. Would you like to update now?"
+  },
+  "storeUpdate.now": {
+    "value": "Update now"
+  },
+  "storeUpdate.later": {
+    "value": "Later"
+  },
+  "storeUpdate.failed": {
+    "value": "Could not open the store. Please update from the store."
+  },
   "common.back": {
     "value": "Back"
   },

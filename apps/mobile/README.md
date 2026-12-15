@@ -9,6 +9,15 @@ The native projects (`ios/`, `android/`) are made from `app.config.ts` and `plug
 committed. **Credentials never go in the repo** (it is public): the upload key, Firebase's files and store accounts
 live in GitHub's secrets or the stores.
 
+## Store updates
+
+Production builds check for updates after startup and hourly while active. On Android, returning to the foreground also checks for an interrupted Google Play installation. **Later** hides the same release for 24 hours. Store outages leave the app usable.
+
+- Android asks Google Play about this account and device. **Update now** starts the native immediate flow, with the Play listing as a fallback if the flow cannot start. To test, install a signed build containing the module through Play, then make a higher version code available to that same tester without installing it. Verify cancellation, consent, installation and restart.
+- iOS checks the public App Store listing by bundle ID and device region. **Update now** opens that listing. TestFlight-only releases do not appear in this lookup. Test with a build older than the public version in the selected region.
+
+Existing installs need one normal store update to receive this feature. The server compatibility screen remains independent.
+
 ## Versions
 
 Each store has its own version in `versions.json` (`app.config.ts` takes the one of the platform it builds,
