@@ -228,6 +228,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // What Android draws itself (a field's cursor and handles, a system dialog) in the app's ink, and no translucent
     // strip over the tab bar with three-button navigation.
     "./plugins/with-android-theme",
+    "./plugins/with-call-permissions",
     [
       // The two brand fonts are part of the app (iOS's UIAppFonts, Android's assets/fonts), so the first screen draws
       // with them without loading them first. Each system finds them by another name: iOS by the font's own
