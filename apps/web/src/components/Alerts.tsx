@@ -45,6 +45,15 @@ function Rules({ org, alerts, close }: { org: string; alerts: Alerts; close: () 
       <DialogBody>
         <Locked when={alerts.save.isPending}>
           <div className="forum-stack forum-settings">
+            {draft.autoResolveInfo.kind === "action" && (
+              <SettingRow title={draft.autoResolveInfo.label} hint={t("alerts.autoResolveInfoHint")}>
+                <Switch
+                  checked={draft.autoResolveInfo.active}
+                  onCheckedChange={draft.autoResolveInfo.run}
+                  aria-label={draft.autoResolveInfo.label}
+                />
+              </SettingRow>
+            )}
             {agentRules.kind === "action" && (
               <SettingRow title={agentRules.label} hint={t("alerts.agentRulesHint")}>
                 <Switch checked={agentRules.active} onCheckedChange={agentRules.run} aria-label={agentRules.label} />

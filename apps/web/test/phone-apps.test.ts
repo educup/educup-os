@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
-import { phoneStores } from "@/lib/phone-apps";
+import { detectPhone, phoneStores } from "@/lib/phone-apps";
 
-test("Google Play is offered on every server", () => {
-  expect(phoneStores(false).map((s) => s.id)).toEqual(["googlePlay"]);
+test("mobile downloads always use this site's guide", () => {
+  expect(phoneStores.map((s) => s.href)).toEqual(["/download?system=ios", "/download?system=android"]);
 });
-
-test("the iPhone beta is offered only on agentes.chat's own servers, first", () => {
-  const stores = phoneStores(true);
-  expect(stores.map((s) => s.id)).toEqual(["testFlight", "googlePlay"]);
-  expect(stores[0]?.href).toStartWith("https://testflight.apple.com/join/");
+test("tablet detection distinguishes iPad desktop mode from a Mac", () => {
+  expect(detectPhone("Macintosh", 5)).toBe("ios");
+  expect(detectPhone("Macintosh", 0)).toBeUndefined();
+  expect(detectPhone("Linux Android", 1)).toBe("android");
+  expect(detectPhone("iPhone", 1)).toBe("ios");
 });

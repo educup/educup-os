@@ -2,6 +2,13 @@ import type { Widen } from "@agenteschat/i18n/widen";
 
 /** The app's own strings in English, the source: every other language follows this shape. */
 export const mobileEn = {
+  storeUpdate: {
+    title: "Update available",
+    body: "A new version is available. Would you like to update now?",
+    now: "Update now",
+    later: "Later",
+    failed: "Could not open the store. Please update from the store.",
+  },
   common: {
     back: "Back",
     cancel: "Cancel",

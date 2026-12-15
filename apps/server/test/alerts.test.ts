@@ -256,3 +256,20 @@ test("the app's upsert_alert tool shares the API's semantics", async () => {
   expect((await call({ content: "Fixed", status: "resolved" })).structuredContent).toMatchObject({ resolved: true });
   expect((await rows())[0]?.meta.alert).toMatchObject({ severity: "info", state: "resolved" });
 });
+
+test("auto-resolution applies only to new informational events and preserves incident lifecycle", async () => {
+  const { b, forum, send, rules } = await setup();
+  await b(`${forum}/settings`, { method: "PUT", json: { layout: "alerts" } });
+  const sale = { title: "New sale", content: "Order paid" };
+  expect(await (await rules({ autoResolveInfo: true })).json()).toMatchObject({ autoResolveInfo: true });
+  expect(await (await send("sale", sale)).json()).toMatchObject({ status: "resolved", resolved: true });
+  expect(await (await send("sale", sale)).json()).toMatchObject({ status: "resolved", count: 2 });
+  expect(await (await send("sale", { ...sale, status: "firing" })).json()).toMatchObject({
+    status: "firing",
+    resolved: false,
+  });
+  expect(await (await send("incident", { ...sale, status: "firing" })).json()).toMatchObject({ resolved: false });
+  expect(await (await send("db", db)).json()).toMatchObject({ resolved: false });
+  await rules({ autoResolveInfo: false });
+  expect(await (await send("another", sale)).json()).toMatchObject({ status: "event", resolved: false });
+});

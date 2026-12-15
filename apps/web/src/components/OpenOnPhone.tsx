@@ -5,7 +5,6 @@ import { connectLink, isLoopback, isTailnet, serverHost, signInLink } from "@age
 import {
   Alert,
   Button,
-  Chip,
   Dialog,
   DialogBody,
   PixelSpinner,
@@ -22,7 +21,7 @@ import { useApi } from "@/api/context";
 import { useCopied } from "@/components/invite/copied";
 import { useNow } from "@/components/missions/MissionBits";
 import { LocalOnlyNote } from "@/components/ThisMac";
-import { usePhoneStores } from "@/lib/phone-apps";
+import { phoneStores } from "@/lib/phone-apps";
 
 /** A new code this long before the one on screen expires, so a scan never meets an expired one. */
 const RENEW_BEFORE_MS = 20_000;
@@ -159,7 +158,7 @@ function DeviceCode({ view, onAddPassword }: { view: DeviceTab; onAddPassword?: 
 
 function PhoneCode({ data, validFor }: { data: PhoneSignIn | undefined; validFor: ReactNode }) {
   const { t } = useTranslation();
-  const stores = usePhoneStores();
+  const stores = phoneStores;
   const server = data?.server ?? "";
   return (
     <div className="phone-code">
@@ -174,16 +173,9 @@ function PhoneCode({ data, validFor }: { data: PhoneSignIn | undefined; validFor
       {validFor}
       <ol className="machine-pair__steps small">
         <li>
-          {/* Where this server offers no iPhone app yet, the App Store stays there, disabled, with "Soon". */}
           <span className="phone-code__step">
             <span>{t("openOnPhone.stepApp")}</span>
             <span className="row">
-              {!stores.some((s) => s.mark === "apple") && (
-                <Button size="sm" disabled>
-                  {t("openOnPhone.appStore")}
-                  <Chip icon="lock">{t("common.soon")}</Chip>
-                </Button>
-              )}
               {stores.map((s) => (
                 <Button key={s.id} asChild size="sm">
                   <a href={s.href} target="_blank" rel="noopener noreferrer">

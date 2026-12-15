@@ -49,6 +49,7 @@ import "@/lib/perf-bench";
 import "@/lib/perf-watch";
 import { useServer } from "@/lib/server";
 import { snapshotStats } from "@/lib/snapshot";
+import { useStoreUpdate } from "@/lib/useStoreUpdate";
 import { AppProviders } from "@/providers/AppProviders";
 import { useOrgGate } from "@/providers/org";
 import { useSession } from "@/providers/session";
@@ -114,6 +115,7 @@ function Gate() {
   // The server down or out of reach (a self-hosted one, often): the splash stays and says so, never the first run.
   const down = useServerDown(signedIn && !session.pending);
   const ready = !session.pending && (!signedIn || !org.loading) && down === null;
+  useStoreUpdate(ready);
   useEffect(() => {
     if (ready) markReady();
   }, [ready]);

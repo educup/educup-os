@@ -6,6 +6,13 @@ import type { LocaleStrings } from "@agenteschat/i18n/plurals";
  * into the shared resources at runtime. `keys.en.ts` must have exactly the same shape (typed below).
  */
 export const mobilePtBR = {
+  storeUpdate: {
+    title: "Atualização disponível",
+    body: "Uma nova versão está disponível. Quer atualizar agora?",
+    now: "Atualizar agora",
+    later: "Mais tarde",
+    failed: "Não foi possível abrir a loja. Atualize pela loja.",
+  },
   common: {
     back: "Voltar",
     cancel: "Cancelar",

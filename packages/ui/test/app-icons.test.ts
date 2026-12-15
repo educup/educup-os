@@ -40,6 +40,18 @@ describe("app icons (ADR 0179)", () => {
     expect([...rust.matchAll(/icon!\("(\w+)"\)/g)].map((m) => m[1])).toEqual([...APP_ICONS]);
   });
 
+  test("web and desktop ship the approved OS vector and mobile launchers use opaque iOS plates", () => {
+    const mark = read("branding/educup-os.svg").toString().trim();
+    for (const app of ["web", "desktop"]) {
+      expect(read(`apps/${app}/public/favicon.svg`).toString().trim()).toBe(mark);
+    }
+    for (const id of APP_ICONS) {
+      for (const look of ["ios", "ios-dark", "ios-tinted"]) {
+        expect(read(`apps/mobile/assets/app-icons/${id}/${look}.png`)[25]).toBe(2);
+      }
+    }
+  });
+
   test("every icon's files are there, at their sizes", () => {
     for (const id of APP_ICONS) {
       const phone = `apps/mobile/assets/app-icons/${id}`;

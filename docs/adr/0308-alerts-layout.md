@@ -116,3 +116,9 @@ off by default, so agent rules can be prepared without effect.
   reopens it by firing again.
 - The integration apps help page gains a short paragraph on alerts, in English and Spanish.
 - Alerts deleted by a moderator stay gone for their key. A source that needs them back uses a new key.
+
+## Informational events and favorites
+
+Channel managers can opt into `autoResolveInfo` in alert rules. The default is off. It records a new info event without an explicit status as resolved at creation, with both transitions in its history. Initial notification rules still run once. Existing items are untouched. An explicit firing signal opens or reopens an incident. Warnings and critical alerts are never automatically resolved.
+
+The sidebar uses the channel context menu for alerts. Adding a favorite moves the bell row into Favorites and removing it restores it under Alerts.

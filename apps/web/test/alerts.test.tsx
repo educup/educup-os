@@ -57,3 +57,29 @@ test("a manager's rules start off, and saving needs a name and someone to notify
   await click(save);
   expect(saved).toHaveLength(0);
 });
+
+test("alert rows offer the channel menu and move to favorites", async () => {
+  await show();
+  await click(screen().getByRole("button", { name: "Alertas" }));
+  const row = () => {
+    const element = document.querySelector(`[data-channel-row="${ENG_ID}"]`);
+    if (!element) throw new Error("Missing alerts channel");
+    return element;
+  };
+  await act(async () => fireEvent.contextMenu(row()));
+  await settle(5);
+  expect(screen().getByText("Silenciar canal")).toBeTruthy();
+  await click(screen().getByText("Adicionar aos favoritos"));
+  expect(row()).toBeTruthy();
+  await act(async () => fireEvent.contextMenu(row()));
+  await settle(5);
+  expect(screen().getByText("Tirar dos favoritos")).toBeTruthy();
+});
+test("managers can save automatic resolution without adding a rule", async () => {
+  const { saved } = await show();
+  await click(screen().getByRole("button", { name: "Regras de alertas" }));
+  const dialog = within(screen().getByRole("dialog"));
+  await click(dialog.getByRole("switch", { name: "Resolver alertas informativos automaticamente" }));
+  await click(dialog.getByRole("button", { name: "Salvar" }));
+  expect(saved[0]).toMatchObject({ autoResolveInfo: true });
+});

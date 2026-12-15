@@ -119,9 +119,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   version,
   // Upright everywhere (the plugin below); only the agent's screen, in control, lies down (`useSideways`).
   orientation: "default",
-  // The icon the app ships with (ADR 0179): the agent leaning in, Espiando, on the night sky (packages/client's
-  // `PHONE_APP_ICON`); the others a person may pick are added by ./plugins/with-app-icons. All of them come from
-  // packages/ui/scripts/app-icons.mjs.
+  // Keep the existing primary icon ID so upgrades preserve launcher choices. See branding/generate.py.
   icon: `${ICONS}/peekNight/ios.png`,
   userInterfaceStyle: "automatic",
   ios: {
@@ -147,13 +145,12 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // brings its own Firebase project.
     ...(process.env.GOOGLE_SERVICES_JSON ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON } : {}),
     ...(process.env.ANDROID_VERSION_CODE ? { versionCode: Number(process.env.ANDROID_VERSION_CODE) } : {}),
-    // Two layers (the night sky, the agent), so the launcher's mask and motion cut them like the iOS icon, and the
-    // agent alone in one color for Android 13's themed icons.
+    // The launcher crops the blue background and tints the monochrome artwork on themed devices.
     adaptiveIcon: {
       foregroundImage: `${ICONS}/peekNight/android-foreground.png`,
       backgroundImage: `${ICONS}/peekNight/android-background.png`,
       monochromeImage: `${ICONS}/peekNight/android-monochrome.png`,
-      backgroundColor: "#03101f",
+      backgroundColor: brand.color,
     },
     predictiveBackGestureEnabled: false,
     // Never read the phone's photos: the image picker is Android's photo picker and Salvar em Fotos only adds

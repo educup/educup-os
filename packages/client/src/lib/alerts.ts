@@ -124,6 +124,7 @@ export type AlertRuleItem = {
 export function useAlertRulesDraft(t: TFunction, org: string, f: Forum, alerts: Alerts, close: () => void) {
   const roles = useRoles(org).data?.roles ?? [];
   const [draft, set] = useState<AlertSettings>(() => ({
+    autoResolveInfo: alerts.settings.data?.autoResolveInfo ?? false,
     agentRules: alerts.settings.data?.agentRules ?? false,
     rules: alerts.settings.data?.rules ?? [],
   }));
@@ -249,6 +250,12 @@ export function useAlertRulesDraft(t: TFunction, org: string, f: Forum, alerts: 
   const error = items.find((x) => x.error)?.error;
   return {
     items,
+    autoResolveInfo: toggle(
+      t("alerts.autoResolveInfo"),
+      () => set({ ...draft, autoResolveInfo: !draft.autoResolveInfo }),
+      draft.autoResolveInfo,
+      "toggle",
+    ),
     agentRules: toggle(
       t("alerts.agentRules"),
       () => set({ ...draft, agentRules: !draft.agentRules }),
@@ -275,6 +282,7 @@ export function useAlertRulesDraft(t: TFunction, org: string, f: Forum, alerts: 
     submit: () =>
       alerts.save.mutate(
         {
+          autoResolveInfo: draft.autoResolveInfo,
           agentRules: draft.agentRules,
           // Empty sets mean any: they aren't stored.
           rules: draft.rules.map((r) => ({

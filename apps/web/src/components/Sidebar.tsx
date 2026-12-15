@@ -509,9 +509,10 @@ export const Sidebar = memo(function Sidebar() {
   const listedChannels = (channels.data ?? []).filter(
     (c) => !dmChannels.has(c.id) && !(personal && alone && quietGeneral(c)) && (personal || !isAlertsChannel(c)),
   );
-  const alertChannels = personal
+  const allAlerts = personal
     ? []
     : (channels.data ?? []).filter((c) => isAlertsChannel(c) && !dmChannels.has(c.id) && !c.seenAsAdmin);
+  const alertChannels = allAlerts.filter((c) => !favorites.isFavorite("channel", c.id));
   const alertsUnread = alertChannels.some(looksUnread);
   const isFavorite = (kind: "agent" | "channel" | "person", id: string) => !personal && favorites.isFavorite(kind, id);
   const channelRows = useChannelSections({
@@ -771,6 +772,8 @@ export const Sidebar = memo(function Sidebar() {
           const m = f.id === me.user.id ? undefined : dir.memberById.get(f.id);
           return m ? [personRow(m, move)] : [];
         }
+        const alert = allAlerts.find((c) => c.id === f.id);
+        if (alert) return [<AlertChannelRow key={alert.id} channel={alert} onPrefetch={prefetch} move={move} />];
         const c = channelById.get(f.id);
         return c ? [channelRows.row(c, { favorite: move })] : [];
       });
@@ -1338,7 +1341,17 @@ function QuietDot() {
 }
 
 /** An alerts channel's row (ADR 0308): its name and a quiet dot for what is new; muted, it rests dim. */
-function AlertChannelRow({ channel: c, onPrefetch }: { channel: Channel; onPrefetch: (channelId: string) => void }) {
+function AlertChannelRow({
+  channel: c,
+  onPrefetch,
+  move,
+}: {
+  channel: Channel;
+  onPrefetch: (channelId: string) => void;
+  move?: HTMLAttributes<HTMLAnchorElement>;
+}) {
+  const entries = useChannelMenu();
+  const menu = entityMenu(() => entries(c));
   const { org } = useOrg();
   return (
     <Link
@@ -1347,6 +1360,9 @@ function AlertChannelRow({ channel: c, onPrefetch }: { channel: Channel; onPrefe
       className="sidebar__item"
       data-kind="channel"
       data-channel-row={c.id}
+      {...move}
+      onContextMenu={menu.onContextMenu}
+      onKeyDown={keysInTurn(move?.onKeyDown, menu.onKeyDown)}
       data-muted={c.muted || undefined}
       onMouseEnter={() => onPrefetch(c.id)}
       onFocus={() => onPrefetch(c.id)}

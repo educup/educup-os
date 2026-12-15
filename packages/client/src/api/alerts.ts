@@ -10,7 +10,7 @@ export type AlertRule = {
   conditions: { events: AlertEvent[]; severities?: AlertSeverity[]; sources?: string[] };
   action: { type: "notify"; userIds: string[]; roleIds: string[] } | { type: "agent"; agentId: string };
 };
-export type AlertSettings = { agentRules: boolean; rules: AlertRule[] };
+export type AlertSettings = { autoResolveInfo: boolean; agentRules: boolean; rules: AlertRule[] };
 export type AlertSettingsView = AlertSettings & { canManage: boolean };
 /** What `meta.alert` holds on an alert's root; its triage is `meta.forum`. */
 export type AlertMeta = {

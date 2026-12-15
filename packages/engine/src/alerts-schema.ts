@@ -55,6 +55,7 @@ export type AlertRule = z.infer<typeof AlertRuleSchema>;
 const unique = (items: { id: string }[]) => new Set(items.map((i) => i.id)).size === items.length;
 export const AlertSettingsSchema = z.strictObject({
   /** "Let rules assign agents": off, an agent rule does nothing. */
+  autoResolveInfo: z.boolean().default(false),
   agentRules: z.boolean().default(false),
   rules: z.array(AlertRuleSchema).max(32).refine(unique).default([]),
 });

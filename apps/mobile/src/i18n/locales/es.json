@@ -1,4 +1,11 @@
 {
+  "storeUpdate": {
+    "title": "Actualización disponible",
+    "body": "Hay una nueva versión. ¿Quieres actualizar ahora?",
+    "now": "Actualizar ahora",
+    "later": "Más tarde",
+    "failed": "No se pudo abrir la tienda. Actualiza desde la tienda."
+  },
   "common": {
     "back": "Atrás",
     "cancel": "Cancelar",

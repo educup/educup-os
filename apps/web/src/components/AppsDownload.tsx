@@ -4,13 +4,13 @@ import { useTranslation } from "react-i18next";
 import { DownloadButtons, useDesktopDownloads } from "@/components/devices/parts";
 import { useDesktopHere } from "@/hooks/useDesktopHere";
 import { inDesktopApp } from "@/lib/desktop";
-import { usePhoneStores } from "@/lib/phone-apps";
+import { phoneStores } from "@/lib/phone-apps";
 import "./apps-download.css";
 
 /**
  * Configurações › Apps do agentes.chat: the desktop app for the computer this page is open on (its build, version and
  * size, the other systems in a menu, the public `/download` page for the install steps), and the phone apps
- * (`usePhoneStores`). Inside the desktop app, the computer part says so instead of offering it or its steps again.
+ * (`phoneStores`). Inside the desktop app, the computer part says so instead of offering it or its steps again.
  */
 export function AppsDownloadSection() {
   const { t, i18n } = useTranslation();
@@ -19,7 +19,7 @@ export function AppsDownloadSection() {
   const release = mine ? latest[mine.id].data : null;
   const kind: PortraitKind = here?.target === "windows" ? "windows" : here?.target === "linux" ? "linux" : "mac";
   const inApp = inDesktopApp();
-  const stores = usePhoneStores();
+  const stores = phoneStores;
   return (
     <div className="gapps">
       <Card aria-labelledby="gapps-computer">

@@ -1471,3 +1471,42 @@
     text-align: left;
   }
 }
+
+.dlp__platforms {
+  max-width: 100%;
+  min-width: 0;
+}
+.dlp__mobile {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.dlp__mobile > div,
+.dlp__mobile ol {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  margin: 0;
+}
+.dlp__mobile small {
+  margin-inline-start: var(--space-2);
+  color: var(--muted);
+}
+.dlp__mobile figure {
+  width: 160px;
+  flex: none;
+  margin: 0;
+  text-align: center;
+}
+.dlp__mobile figcaption {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.dlp__mobile svg {
+  max-width: 100%;
+}
+@media (max-width: 760px) {
+  .dlp__mobile figure {
+    display: none;
+  }
+}

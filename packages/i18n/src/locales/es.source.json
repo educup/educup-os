@@ -707,6 +707,12 @@
   "alerts.rulesHint": {
     "value": "Notify people or assign an agent when an alert matches. Only channel members receive anything."
   },
+  "alerts.autoResolveInfo": {
+    "value": "Auto-resolve informational alerts"
+  },
+  "alerts.autoResolveInfoHint": {
+    "value": "New info events go straight to Resolved. Active incidents, warnings and critical alerts stay open."
+  },
   "alerts.agentRules": {
     "value": "Let rules assign agents"
   },
@@ -7204,6 +7210,42 @@
   },
   "appsDownload.phoneText": {
     "value": "Notifications in your pocket, to answer from anywhere."
+  },
+  "appsDownload.ios": {
+    "value": "iOS"
+  },
+  "appsDownload.android": {
+    "value": "Android"
+  },
+  "appsDownload.visited": {
+    "value": "Link opened"
+  },
+  "appsDownload.membership": {
+    "value": "Installing the app does not grant workspace access. Sign in with an invited account."
+  },
+  "appsDownload.join": {
+    "value": "Join the Google group"
+  },
+  "appsDownload.optIn": {
+    "value": "Become a tester"
+  },
+  "appsDownload.installPlay": {
+    "value": "Install from Google Play"
+  },
+  "appsDownload.helpPlay": {
+    "value": "Use the same Google account for all three steps. If you are an internal tester, leave that test first. Check your Play country and group membership if access is denied."
+  },
+  "appsDownload.pendingPlay": {
+    "value": "Google Play enrollment is not open yet. Use the web app for now."
+  },
+  "appsDownload.pendingApple": {
+    "value": "If you have a TestFlight invitation, open it on your device. Otherwise, use the web app for now."
+  },
+  "appsDownload.scan": {
+    "value": "Scan to open this guide on your phone"
+  },
+  "appsDownload.notes": {
+    "value": "Release notes"
   },
   "appsDownload.testFlight": {
     "value": "TestFlight"
