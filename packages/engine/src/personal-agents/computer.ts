@@ -482,7 +482,29 @@ export async function workspaceRefusal(db: Executor, ctx: { orgId: string; agent
 
 /** What a personal agent's turn is told when its computer is not its owner's alone (sixteenth round). */
 export const PERSONAL_HOST_REFUSAL =
-  "A personal agent thinks on a computer only when it is its owner's alone, and this one isn't (someone else connected it, it is the workspace's, others' agents or people use it). Your owner can point you at their own computer, or at a model.";
+  "This computer is not reserved for your personal agents. Choose a private computer you connected with access set to Only you, or switch to an API model.";
+
+// Only diagnose after a refusal. Never disclose names, other people's activity or a device the owner did not pair.
+async function explainHostRefusal(db: Executor, orgId: string, owner: string, machineId: string) {
+  const [row] = rowsOf<{ reason: string }>(
+    await db.execute(sql`select case
+    when exists (select 1 from right_hand_seats s where s.org_id=m.org_id and s.machine_id=m.id
+      and s.user_id=${owner} and s.removed_at is null) then 'seat'
+    when exists (select 1 from code_sessions c where c.org_id=m.org_id and c.machine_id=m.id)
+      or exists (select 1 from run_tool_tokens t join agents a on a.id=t.agent_id
+        where t.org_id=m.org_id and t.machine_id=m.id and ${otherAgentSql(sql`a`, sql`${owner}::text`)})
+      or exists (select 1 from right_hand_seats s where s.org_id=m.org_id and s.machine_id=m.id and s.removed_at is not null)
+      then 'history'
+    else 'private' end as reason from machines m where m.id=${machineId}::uuid and m.org_id=${orgId}::uuid
+    and m.deleted_at is null and m.paired_by_user_id=${owner} and m.kind='connected'
+    and not m.belongs_to_workspace and m.audience_mode='owner'`),
+  );
+  if (row?.reason === "seat")
+    return "Your workspace assistant uses this computer. In its settings, select No computer or the workspace computer, then retry.";
+  if (row?.reason === "history")
+    return "This computer has prior activity that prevents private execution. Choose a different private computer or switch to an API model.";
+  return PERSONAL_HOST_REFUSAL;
+}
 
 /**
  * Why a computer turn of a personal agent may not go to `machineId` at all (ADR 0283, sixteenth round): its system text,
@@ -499,7 +521,9 @@ export async function personalHostRefusal(
     if (!row) return PERSONAL_HOST_REFUSAL;
     if (row.scope !== "personal") return null;
     if (!row.owner || !turn.machineId) return PERSONAL_HOST_REFUSAL;
-    return (await ownerPrivateComputer(db, turn.orgId, row.owner, turn.machineId)) ? null : PERSONAL_HOST_REFUSAL;
+    return (await ownerPrivateComputer(db, turn.orgId, row.owner, turn.machineId))
+      ? null
+      : await explainHostRefusal(db, turn.orgId, row.owner, turn.machineId);
   } catch {
     return PERSONAL_HOST_REFUSAL;
   }
@@ -520,7 +544,9 @@ export async function computerWriteRefusal(
     if (!row) return COMPUTER_HELD_REFUSAL;
     if (row.scope !== "personal")
       return (await personalWorkspaceOwner(db, ctx.orgId, machineId)) ? PERSONAL_WORKSPACE_REFUSAL : null;
-    if (!row.owner || !(await ownerPrivateComputer(db, ctx.orgId, row.owner, machineId))) return PERSONAL_HOST_REFUSAL;
+    if (!row.owner) return PERSONAL_HOST_REFUSAL;
+    if (!(await ownerPrivateComputer(db, ctx.orgId, row.owner, machineId)))
+      return await explainHostRefusal(db, ctx.orgId, row.owner, machineId);
     await recordPersonalWorkspace(db, { orgId: ctx.orgId, machineId, owner: row.owner, agentId: ctx.agentId });
     return null;
   } catch {

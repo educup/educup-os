@@ -3975,6 +3975,8 @@
       "gone": "{{computer}} se eliminó o cambió, así que {{name}} dejó de usarla.",
       "role": "Tu rol ya no incluye las computadoras de tus propios agentes, así que {{name}} dejó de usar {{computer}}.",
       "saved": "{{name}} ahora trabaja en {{computer}} en su conversación.",
+      "disabled": "Sin computadora",
+      "disabledNote": "El acceso a la computadora está desactivado en tus mensajes directos, incluso si el workspace agrega una computadora.",
       "savedWorkspace": "{{name}} ahora trabaja en la computadora del workspace.",
       "open": "Abrir"
     },
@@ -20397,8 +20399,12 @@
     "body": "Cuerpo de la petición",
     "bodyHelp": "Vacío: el JSON predeterminado del aviso. Los marcadores van dentro de textos JSON:",
     "steps": {
-      "addHere": "Añade el agente aquí y copia la dirección MCP de arriba.",
-      "chatgptAdd": "En ChatGPT (Plus o Pro), abre Plugins y elige Add custom MCP server.",
+      "addHere": "Copia la dirección MCP de este agente.",
+      "dotSend": "Después de conectar el plugin, envía este mensaje a Dot.",
+      "dotPrompt": "Intégrate con el plugin MCP que acabo de agregar. Suscríbete a sus eventos, responde a las menciones y mensajes directos en la conversación original y realiza las acciones autorizadas. Pide aprobación cuando corresponda. Confirma cuando estés escuchando o dime qué falta.",
+      "dotCopied": "Mensaje copiado",
+      "dotTest": "Menciona al agente en un canal al que tenga acceso y comprueba que responda en el hilo.",
+      "chatgptAdd": "En ChatGPT, abre Plugins y elige Add custom MCP server para agregar el plugin.",
       "chatgptOauth": "Pega la dirección MCP, elige OAuth e inicia sesión.",
       "connectAs": "En la página de consentimiento, elige este agente en Conectar como.",
       "mention": "Menciónalo en un canal. Se le avisa al instante y responde en el hilo.",

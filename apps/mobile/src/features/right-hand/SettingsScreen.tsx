@@ -142,7 +142,12 @@ function Computer({ agentId, name }: { agentId: string; name: string }) {
       onSuccess: () => {
         successHaptic();
         toast({
-          title: computer ? t("rightHand.place.saved", { ...g, computer }) : t("rightHand.place.savedWorkspace", g),
+          title:
+            machineId === "none"
+              ? t("rightHand.place.disabled")
+              : computer
+                ? t("rightHand.place.saved", { ...g, computer })
+                : t("rightHand.place.savedWorkspace", g),
           icon: "check",
         });
       },
@@ -153,21 +158,24 @@ function Computer({ agentId, name }: { agentId: string; name: string }) {
     });
   };
   const nameOf = (id: string | null) =>
-    id === place?.workspace?.machineId
-      ? t("rightHand.place.workspace")
-      : place?.choices.find((m) => m.machineId === id)?.name;
+    id === "none"
+      ? t("rightHand.place.disabled")
+      : id === "workspace" || id === place?.workspace?.machineId
+        ? t("rightHand.place.workspace")
+        : place?.choices.find((m) => m.machineId === id)?.name;
   // The app's picker: the workspace's computer, then each of theirs with whether it's online and who else uses it.
   const pick =
-    place && place.choices.length > 0
+    place && (place.canDisable || place.choices.length > 0)
       ? () =>
           void pickOne({
             title: t("rightHand.place.label", g),
             value: place.value,
             options: [
-              ...(place.workspace
+              ...(place.canDisable ? [{ key: "none", label: t("rightHand.place.disabled") }] : []),
+              ...(place.workspace || place.canDisable
                 ? ([
                     {
-                      key: place.workspace.machineId,
+                      key: place.workspace?.machineId ?? "workspace",
                       label: t("rightHand.place.workspace"),
                       sub: t("rightHand.place.workspaceNote"),
                       leading: { kind: "icon", name: "laptop" },
@@ -184,7 +192,8 @@ function Computer({ agentId, name }: { agentId: string; name: string }) {
               ),
             ],
           }).then((key) => {
-            if (key && key !== place.value) move(key === place.workspace?.machineId ? null : key);
+            if (key && key !== place.value)
+              move(key === "workspace" || key === place.workspace?.machineId ? null : key);
           })
       : null;
   const offline = place?.line?.key === "rightHand.place.offlineLine" && place.workspace !== null;
@@ -194,7 +203,7 @@ function Computer({ agentId, name }: { agentId: string; name: string }) {
     <>
       <Gap />
       <GroupedList>
-        {add ? (
+        {place?.disabled ? null : add ? (
           <GroupedRow
             icon="laptop"
             label={t("rightHand.addComputer")}
@@ -232,7 +241,9 @@ function Computer({ agentId, name }: { agentId: string; name: string }) {
         )}
       </GroupedList>
       <GroupedFooter>
-        {placeLine && place?.own ? (
+        {place?.disabled ? (
+          t("rightHand.place.disabledNote")
+        ) : placeLine && place?.own ? (
           placeLine
         ) : none === "rightHand.computerNoHomeServer" ? (
           <>

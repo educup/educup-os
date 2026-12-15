@@ -12,6 +12,7 @@ import { can } from "@agenteschat/client/lib/permissions";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { View } from "react-native";
 import { useOrg } from "@/providers/org";
 import { Button, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, SkeletonList } from "@/ui";
 import { router } from "@/ui/navigation";
@@ -183,9 +184,20 @@ function Registration({
                   <GroupedFooter>{t("apps.tokens.once")}</GroupedFooter>
                 </>
               )}
-              {template?.steps.map((step) => (
-                <GroupedFooter key={step}>{t(`externalAgents.steps.${step}`)}</GroupedFooter>
-              ))}
+              {template?.steps.map((step) =>
+                template.id === "chatgpt" && step === "mention" ? (
+                  <View key={step}>
+                    <GroupedFooter>{t("externalAgents.steps.dotSend")}</GroupedFooter>
+                    <CommandBlock
+                      command={t("externalAgents.steps.dotPrompt")}
+                      copiedTitle={t("externalAgents.steps.dotCopied")}
+                    />
+                    <GroupedFooter>{t("externalAgents.steps.dotTest")}</GroupedFooter>
+                  </View>
+                ) : (
+                  <GroupedFooter key={step}>{t(`externalAgents.steps.${step}`)}</GroupedFooter>
+                ),
+              )}
             </>
           )}
           <Button variant="primary" label={t("apps.tokens.done")} onPress={() => router.replace(`/agent/${made.id}`)} />

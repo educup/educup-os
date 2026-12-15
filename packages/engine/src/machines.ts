@@ -1591,6 +1591,7 @@ export async function rightHandPlaceView(db: Database, actorId: string, orgId: s
       ? await db.select({ name: machines.name }).from(machines).where(eq(machines.id, place.chosen))
       : [];
   return {
+    noComputer: place.noComputer ?? false,
     current: place.machineId ? { machineId: place.machineId, own: place.own } : null,
     fallback: place.fallback ? { reason: place.fallback, name: chosen[0]?.name ?? null } : null,
     workspace: home ? { machineId: home.id, name: home.name, online: shownOnline(home) } : null,
@@ -1628,8 +1629,8 @@ export async function setRightHandPlace(
     orgId,
     actor: { type: "person", id: actorId },
     action: "right_hand.place",
-    target: { type: "machine", id: machineId },
-    details: { from: before.own ? before.machineId : null, to: machineId },
+    target: { type: "machine", id: machineId === "none" ? null : machineId },
+    details: { from: before.noComputer ? "none" : before.own ? before.machineId : null, to: machineId },
   });
   return rightHandPlaceView(deps.db, actorId, orgId);
 }

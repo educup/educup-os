@@ -1,0 +1,1 @@
+ALTER TABLE "right_hand_seats" ADD COLUMN "no_computer" boolean DEFAULT false NOT NULL;

@@ -374,6 +374,7 @@ export const ComputerTarget = z
 
 const RightHandPlace = z
   .object({
+    noComputer: z.boolean(),
     current: z.object({ machineId: z.uuid(), own: z.boolean() }).nullable().openapi({
       description:
         "Where your own right hand works now: a computer you connected (`own`), or the workspace's. Null: none.",
@@ -1285,10 +1286,13 @@ export function machineAppRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/me/right-hand-place",
       tags,
       security,
-      summary: "Put your own right hand on a computer you connected, or with null back on the workspace's",
+      summary: "Choose a personal computer, null to follow the workspace, or 'none' to disable computer use",
       description:
         "Only what you ask it in your own conversation with it works there; channels, routines and everything else stay on the workspace's computer. Needs your role's `own_computers` (403). A computer you didn't connect, one marked the workspace's or set up for many users: 404. Moving copies no files or sign-ins.",
-      request: { params: OrgParams, body: body(z.object({ machineId: z.uuid().nullable() })) },
+      request: {
+        params: OrgParams,
+        body: body(z.object({ machineId: z.union([z.uuid(), z.literal("none")]).nullable() })),
+      },
       responses: { 200: json(RightHandPlace), ...errors },
     }),
     async (c) => {

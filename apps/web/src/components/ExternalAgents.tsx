@@ -367,13 +367,31 @@ function RowMenu({
 }
 
 /** A template's guided steps, in order (keys of `externalAgents.steps`). */
-function Steps({ template }: { template: ExternalAgentTemplate }) {
+function Steps({ template, mcpUrl }: { template: ExternalAgentTemplate; mcpUrl: string }) {
   const { t } = useTranslation();
   return (
     <ol className="mail-howto__steps small" aria-label={t("externalAgents.stepsTitle")}>
-      {template.steps.map((key) => (
-        <li key={key}>{t(`externalAgents.steps.${key}` as never)}</li>
-      ))}
+      {template.steps.map((key) => {
+        if (template.id === "chatgpt" && key === "mention")
+          return (
+            <li key={key}>
+              {t("externalAgents.steps.dotSend")}
+              <CommandBlock
+                command={t("externalAgents.steps.dotPrompt")}
+                copied={t("externalAgents.steps.dotCopied")}
+              />
+              {t("externalAgents.steps.dotTest")}
+            </li>
+          );
+        return (
+          <li key={key}>
+            {t(`externalAgents.steps.${key}` as never)}
+            {template.id === "chatgpt" && key === "addHere" && (
+              <CommandBlock command={mcpUrl} copied={t("externalAgents.serverCopied")} />
+            )}
+          </li>
+        );
+      })}
     </ol>
   );
 }
@@ -511,7 +529,7 @@ function CreateDialog({
                   tag: t("externalAgents.templateBy", { maker: x.maker }),
                   description: t(`externalAgents.via.${x.wake}`),
                   leading: <Icon name={iconOf(x.icon)} />,
-                  children: <Steps template={x} />,
+                  children: <Steps template={x} mcpUrl={setup.mcpUrl} />,
                 })),
                 {
                   value: "t3",

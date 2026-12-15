@@ -4338,6 +4338,8 @@ export const en = {
       /** Back on the workspace's computer: an admin took "own_computers" off the viewer's role. */
       role: "Your role no longer includes your own agents' computers, so {{name}} stopped using {{computer}}.",
       saved: "{{name}} now works on {{computer}} in your conversation.",
+      disabled: "No computer",
+      disabledNote: "Computer access is off for your direct messages, even if a workspace computer becomes available.",
       savedWorkspace: "{{name}} now works on the workspace's computer.",
       open: "Open",
     },
@@ -21215,8 +21217,13 @@ export const en = {
     bodyHelp: "Empty: the default wake JSON. Placeholders go inside JSON strings:",
     /** A template's guided steps (`EXTERNAL_TEMPLATES` in the engine). */
     steps: {
-      addHere: "Add the agent here, then copy the MCP address above.",
-      chatgptAdd: "In ChatGPT (Plus or Pro), open Plugins and choose Add custom MCP server.",
+      addHere: "Copy the MCP address for this agent.",
+      dotSend: "Send this message to Dot after connecting the plugin.",
+      dotPrompt:
+        "Integrate with the MCP plugin I just added. Subscribe to its events, respond to mentions and direct messages in the original conversation, and carry out authorized requests. Ask for approval when required. Confirm when you are listening or tell me what is missing.",
+      dotCopied: "Message copied",
+      dotTest: "Mention the agent in a channel it can access and check for a reply in the thread.",
+      chatgptAdd: "In ChatGPT, open Plugins and choose Add custom MCP server to add this plugin.",
       chatgptOauth: "Paste the MCP address, choose OAuth and sign in.",
       connectAs: "On the consent page, choose this agent under Connect as.",
       mention: "Mention it in a channel. It is woken at once and answers in the thread.",

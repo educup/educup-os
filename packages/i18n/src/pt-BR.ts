@@ -4084,6 +4084,9 @@ export const ptBR = {
         "Seu cargo não inclui mais o computador dos próprios agentes, então a {{name}} deixou de usar o {{computer}}.",
       saved: "O {{name}} agora trabalha no {{computer}} na conversa de vocês.",
       saved_female: "A {{name}} agora trabalha no {{computer}} na conversa de vocês.",
+      disabled: "Sem computador",
+      disabledNote:
+        "O acesso ao computador está desativado nas suas mensagens diretas, mesmo se o workspace adicionar um computador.",
       savedWorkspace: "O {{name}} agora trabalha no computador do workspace.",
       savedWorkspace_female: "A {{name}} agora trabalha no computador do workspace.",
       open: "Abrir",
@@ -20709,8 +20712,13 @@ export const ptBR = {
     bodyHelp: "Vazio: o JSON padrão do chamado. Os marcadores vão dentro de textos JSON:",
     /** A template's guided steps (`EXTERNAL_TEMPLATES` in the engine). */
     steps: {
-      addHere: "Adicione o agente aqui e copie o endereço MCP acima.",
-      chatgptAdd: "No ChatGPT (Plus ou Pro), abra Plugins e escolha Add custom MCP server.",
+      addHere: "Copie o endereço MCP deste agente.",
+      dotSend: "Depois de conectar o plugin, envie esta mensagem ao Dot.",
+      dotPrompt:
+        "Integre-se ao plugin MCP que acabei de adicionar. Escute os eventos, responda às menções e mensagens diretas na conversa original e execute as ações autorizadas. Solicite aprovação quando necessário. Confirme quando estiver escutando ou diga o que falta.",
+      dotCopied: "Mensagem copiada",
+      dotTest: "Mencione o agente em um canal ao qual ele tenha acesso e confira a resposta na conversa.",
+      chatgptAdd: "No ChatGPT, abra Plugins e escolha Add custom MCP server para adicionar o plugin.",
       chatgptOauth: "Cole o endereço MCP, escolha OAuth e entre.",
       connectAs: "Na página de consentimento, escolha este agente em Conectar como.",
       mention: "Mencione-o num canal. Ele é chamado na hora e responde na thread.",

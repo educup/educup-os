@@ -908,6 +908,8 @@ test("the right hand's place: your own connected computer or the workspace's, ne
   });
 
   const put = (id: string | null) => api("/me/right-hand-place", { method: "PUT", json: { machineId: id } });
+  expect((await put("none")).status).toBe(200);
+  expect(await read()).toMatchObject({ current: null, noComputer: true });
   const moved = await put(machineId);
   expect(moved.status).toBe(200);
   expect(await moved.json()).toMatchObject({ current: { machineId, own: true } });

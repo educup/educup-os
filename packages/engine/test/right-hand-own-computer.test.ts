@@ -16,11 +16,11 @@ import {
   SHARED_SEAT,
   seatOf,
   seatPlace,
-  seatPlaceOf,
   setRightHandPlace,
   type ToolContext,
   viewerScope,
 } from "../src";
+import { ownerPrivateComputer, personalHostRefusal } from "../src/personal-agents/computer";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { fakeRunner, pairMachine } from "./machine-fixtures";
 
@@ -191,29 +191,57 @@ test("only a computer she connected, kept to one user and not the workspace's, a
   expect((await rightHandPlaceView(f.db, bia.id, f.org.id)).canPick).toBe(false);
 });
 
-test("picked by itself at first use and saved: a workspace computer added later takes nothing away", async () => {
+test("first use never picks a private computer and No computer persists independently of the workspace", async () => {
   const { lodi, bia } = await start();
-  const mac = await computer(bia.id, "Bia's Mac");
-  // Open to others: never picked by itself.
-  const shared = await computer(bia.id, "Bia's shared box");
-  await f.db
-    .update(schema.machines)
-    .set({ audienceMode: "everyone", lastSeenAt: new Date(Date.now() + 1000) })
-    .where(eq(schema.machines.id, shared.machineId));
-
-  expect(await seatPlaceOf(f.db, f.org.id, bia.id)).toMatchObject({ machineId: mac.machineId, own: true });
-  expect((await runCode(await lodiRun(lodi.id, bia.id))).isError).toBeFalsy();
-  expect(mac.ran).toEqual([await seatId(bia.id)]);
-  const [row] = await f.db.select().from(schema.rightHandSeats).where(eq(schema.rightHandSeats.userId, bia.id));
-  expect(row?.machineId).toBe(mac.machineId);
-
-  // The owner has no computer of their own: no place at all until the workspace has one.
-  expect((await seatPlaceOf(f.db, f.org.id, f.owner.id)).machineId).toBeNull();
+  const mac = await computer(bia.id, "Mac");
+  const deps = { db: f.db, pubsub: f.pubsub };
+  const move = (id: string | null) => setRightHandPlace(deps, bia.id, f.org.id, id);
+  const view = () => rightHandPlaceView(f.db, bia.id, f.org.id);
+  expect((await view()).current).toBeNull();
+  await runCode(await lodiRun(lodi.id, bia.id));
+  expect(mac.ran).toEqual([]);
+  expect(await move("none")).toMatchObject({ noComputer: true, current: null });
   const home = await computer(f.owner.id, "Server", "host");
-  expect((await seatPlaceOf(f.db, f.org.id, f.owner.id)).machineId).toBe(home.machineId);
-  expect((await runCode(await lodiRun(lodi.id, bia.id))).isError).toBeFalsy();
-  expect(mac.ran).toHaveLength(2);
+  expect(await view()).toMatchObject({ noComputer: true, current: null });
+  await runCode(await lodiRun(lodi.id, bia.id));
   expect(home.ran).toEqual([]);
+  expect((await move(null)).current?.machineId).toBe(home.machineId);
+  expect((await move(mac.machineId)).current?.own).toBe(true);
+  expect((await view()).current?.machineId).toBe(mac.machineId);
+  expect(await ownerPrivateComputer(f.db, f.org.id, bia.id, mac.machineId)).toBe(false);
+  await move("none");
+  expect(await ownerPrivateComputer(f.db, f.org.id, bia.id, mac.machineId)).toBe(true);
+  expect((await view()).current).toBeNull();
+});
+
+test("removing the seat preserves unrelated historical execution restrictions", async () => {
+  const { lodi, bia } = await start();
+  const mac = await computer(bia.id, "Mac");
+  const move = (id: string) => setRightHandPlace({ db: f.db, pubsub: f.pubsub }, bia.id, f.org.id, id);
+  const run = await lodiRun(lodi.id, bia.id);
+  const { createAgent } = await import("../src");
+  const agent = await createAgent(
+    f.db,
+    bia.id,
+    f.org.id,
+    { name: "Cara", handle: "cara", scope: "personal" },
+    { model: "claude-sonnet-5-5" },
+  );
+  const why = () => personalHostRefusal(f.db, { orgId: f.org.id, agentId: agent.id, machineId: mac.machineId });
+  await move(mac.machineId);
+  expect(await why()).toContain("No computer");
+  await move("none");
+  expect(await why()).toBeNull();
+  await f.db.insert(schema.runToolTokens).values({
+    orgId: f.org.id,
+    agentId: f.agent.id,
+    machineId: mac.machineId,
+    runId: run.runId,
+    tokenHash: crypto.randomUUID(),
+    expiresAt: new Date(0),
+  });
+  expect(await why()).toContain("prior activity");
+  expect(await ownerPrivateComputer(f.db, f.org.id, bia.id, mac.machineId)).toBe(false);
 });
 
 test("back on the workspace's computer, saying why, when hers is removed or her role loses the key", async () => {

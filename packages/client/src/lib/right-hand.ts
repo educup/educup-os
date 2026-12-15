@@ -467,7 +467,19 @@ export function rightHandPlaceFacts(place: RightHandPlace | undefined) {
       : own
         ? { key: "rightHand.place.own" as const, computer: own.name }
         : null;
-  return { own, choices, value: now?.machineId ?? null, workspace: place.workspace, line };
+  return {
+    own,
+    choices,
+    canDisable: place.noComputer !== undefined,
+    disabled: place.noComputer === true,
+    value: place.noComputer
+      ? "none"
+      : place.fallback && place.noComputer === false
+        ? null
+        : (now?.machineId ?? (place.noComputer === false ? "workspace" : null)),
+    workspace: place.workspace,
+    line,
+  };
 }
 
 /** What a computer of theirs says under its name in the picker: whether it's online, and who else may use it. */

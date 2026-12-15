@@ -289,16 +289,21 @@ function RightHandComputerRow({ agent }: { agent: Agent }) {
     setPlace.mutate(machineId, {
       onSuccess: () =>
         toast.show(
-          name ? t("rightHand.place.saved", { ...g, computer: name }) : t("rightHand.place.savedWorkspace", g),
+          machineId === "none"
+            ? t("rightHand.place.disabled")
+            : name
+              ? t("rightHand.place.saved", { ...g, computer: name })
+              : t("rightHand.place.savedWorkspace", g),
         ),
       onError: (e) => toast.show(errorText(t, e), "error"),
     });
   };
   const options: SelectOption[] = [
-    ...(place?.workspace
+    ...(place?.canDisable ? [{ value: "none", label: t("rightHand.place.disabled") }] : []),
+    ...(place?.workspace || place?.canDisable
       ? [
           {
-            value: place.workspace.machineId,
+            value: place.workspace?.machineId ?? "workspace",
             label: t("rightHand.place.workspace"),
             description: t("rightHand.place.workspaceNote"),
             leading: <ComputerIcon kind={WORKSPACE_COMPUTER_KIND} size={16} />,
@@ -313,7 +318,7 @@ function RightHandComputerRow({ agent }: { agent: Agent }) {
     })),
   ];
   const picker =
-    place && place.choices.length > 0 ? (
+    place && (place.canDisable || place.choices.length > 0) ? (
       <Select
         size="sm"
         aria-label={t("rightHand.place.label", g)}
@@ -323,7 +328,7 @@ function RightHandComputerRow({ agent }: { agent: Agent }) {
         disabled={setPlace.isPending}
         onValueChange={(v) => {
           if (v === place.value) return;
-          move(v === place.workspace?.machineId ? null : v);
+          move(v === "workspace" || v === place.workspace?.machineId ? null : v);
         }}
       />
     ) : null;
@@ -337,7 +342,9 @@ function RightHandComputerRow({ agent }: { agent: Agent }) {
   const placeLine = place?.line ? t(place.line.key, { ...g, computer: place.line.computer }) : null;
   // On the workspace's computer the row says what that place is, after why it went back there when it did.
   const workspaceLine = none ? none.line : t(rightHandComputerLine(view.facts.machine));
-  const status = place?.own ? (
+  const status = place?.disabled ? (
+    t("rightHand.place.disabledNote")
+  ) : place?.own ? (
     placeLine
   ) : placeLine ? (
     <>
@@ -346,7 +353,7 @@ function RightHandComputerRow({ agent }: { agent: Agent }) {
   ) : (
     workspaceLine
   );
-  const canOpen = !none || place?.own;
+  const canOpen = !place?.disabled && (!none || place?.own);
   if (!picker && !out) {
     return none ? (
       <SettingRow id="rh-computer" title={t("agentComputer.button")} status={status}>
@@ -370,7 +377,7 @@ function RightHandComputerRow({ agent }: { agent: Agent }) {
           {t("rightHand.place.open")}
         </Button>
       )}
-      {!canOpen && none?.action}
+      {!place?.disabled && !canOpen && none?.action}
     </SettingRow>
   );
 }

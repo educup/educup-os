@@ -690,9 +690,10 @@ export const rightHandSeats = pgTable(
     userId: text().notNull(),
     /**
      * Where a person's place is (ADR 0175, amendment of 2026-12-02): a computer that person connected, or null for the
-     * workspace's own. Saved at first use, so it never moves by itself. The shared place is always the workspace's.
+     * workspace's own. An explicit noComputer overrides the workspace default. The shared place is always the workspace's.
      */
     machineId: uuid().references(() => machines.id, { onDelete: "set null" }),
+    noComputer: boolean().notNull().default(false),
     /**
      * This person's seat works in the right hand's own folder (`<handle>-<first 8 of the agent's id>`) on a computer
      * that runs every agent as one OS user (ADR 0175, addendum of 2026-12-04). Set once, for the workspace's only

@@ -3312,6 +3312,13 @@
       "when": 1797328478012,
       "tag": "0477_dashboard_people",
       "breakpoints": true
+    },
+    {
+      "idx": 478,
+      "version": "7",
+      "when": 1797355149528,
+      "tag": "0478_right_hand_no_computer",
+      "breakpoints": true
     }
   ]
 }

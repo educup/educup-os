@@ -6357,6 +6357,7 @@ export type ComputerTarget = { kind: "none" } | { kind: "machine"; machineId: st
  * connected. `fallback`: back on the workspace's because the one picked is `gone` or their `role` lost the key.
  */
 export interface RightHandPlace {
+  noComputer?: boolean;
   current: { machineId: string; own: boolean } | null;
   fallback: { reason: "gone" | "role"; name: string | null } | null;
   workspace: { machineId: string; name: string; online: boolean } | null;

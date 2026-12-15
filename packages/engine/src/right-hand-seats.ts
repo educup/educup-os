@@ -98,6 +98,7 @@ export async function seatOf(
   make = true,
   /** Where a person's seat made now is (`seatPlaceOf`'s pick): a computer they connected, or null for the workspace's. */
   machineId: string | null = null,
+  noComputer = false,
 ): Promise<{ id: string; made: boolean } | null> {
   const live = () =>
     db
@@ -120,8 +121,8 @@ export async function seatOf(
     userId === SHARED_SEAT
       ? sql`insert into ${rightHandSeats} (id, org_id, user_id) values (${id}::uuid, ${orgId}::uuid, ${SHARED_SEAT})
           on conflict do nothing`
-      : sql`insert into ${rightHandSeats} (id, org_id, user_id, machine_id)
-          select ${id}::uuid, om.org_id, om.user_id, ${machineId}::uuid from ${organizationMembers} om
+      : sql`insert into ${rightHandSeats} (id, org_id, user_id, machine_id, no_computer)
+          select ${id}::uuid, om.org_id, om.user_id, ${machineId}::uuid, ${noComputer} from ${organizationMembers} om
           where om.org_id = ${orgId}::uuid and om.user_id = ${userId}
           on conflict do nothing`,
   );
@@ -150,6 +151,7 @@ export async function liveSeats(db: Executor, orgId: string) {
     .select({
       id: rightHandSeats.id,
       userId: rightHandSeats.userId,
+      noComputer: rightHandSeats.noComputer,
       machineId: rightHandSeats.machineId,
       person: users.name,
       locale: users.locale,
@@ -266,15 +268,19 @@ const mayOwnPlace = async (db: Executor, orgId: string, userId: string) =>
  * Where `owner`'s seat works (`SHARED_SEAT`: the shared one, always the workspace's computer): `machineId`, null when
  * there is none, and `own` when it is a computer that person connected. A person's choice stands while the computer is
  * still theirs to use (`ownPlaceComputers`, `own_computers`); otherwise the workspace's computer, with `fallback` saying
- * why and `chosen` the computer they had picked. With no seat yet, the pick its first use saves (`seatOf`): the
- * workspace's computer when there is one, else the most recently seen of theirs that is online and that nobody else
- * may use. Saved then, the place never moves by itself: a workspace computer added later takes nothing away.
+ * why and `chosen` the computer they had picked. Without an explicit choice, follow the workspace even if it has no computer.
  */
 export async function seatPlaceOf(
   db: Executor,
   orgId: string,
   owner: string,
-): Promise<{ machineId: string | null; own: boolean; fallback: PlaceFallback | null; chosen: string | null }> {
+): Promise<{
+  machineId: string | null;
+  own: boolean;
+  fallback: PlaceFallback | null;
+  chosen: string | null;
+  noComputer?: boolean;
+}> {
   const home = async () => ({
     machineId: await workspaceHomeId(db, orgId),
     own: false,
@@ -283,7 +289,7 @@ export async function seatPlaceOf(
   });
   if (owner === SHARED_SEAT) return home();
   const [seat] = await db
-    .select({ machineId: rightHandSeats.machineId })
+    .select({ noComputer: rightHandSeats.noComputer, machineId: rightHandSeats.machineId })
     .from(rightHandSeats)
     .leftJoin(organizationMembers, seatMember)
     .where(
@@ -294,20 +300,14 @@ export async function seatPlaceOf(
         seatKept,
       ),
     );
-  if (seat && !seat.machineId) return home();
+  if (seat?.noComputer) return { machineId: null, own: false, fallback: null, chosen: null, noComputer: true };
+  if (!seat?.machineId) return home();
   const allowed = await mayOwnPlace(db, orgId, owner);
   const theirs = await ownPlaceComputers(db, orgId, owner);
-  if (seat?.machineId) {
-    const chosen = seat.machineId;
-    if (allowed && theirs.some((m) => m.id === chosen)) return { machineId: chosen, own: true, fallback: null, chosen };
-    const fallback = !allowed && theirs.some((m) => m.id === chosen) ? "role" : "gone";
-    return { ...(await home()), fallback, chosen };
-  }
-  const workspace = await home();
-  if (workspace.machineId || !allowed) return workspace;
-  const { machineOnline } = await machines();
-  const pick = theirs.find((m) => m.audienceMode === "owner" && machineOnline(m));
-  return { machineId: pick?.id ?? null, own: Boolean(pick), fallback: null, chosen: null };
+  const chosen = seat.machineId;
+  if (allowed && theirs.some((m) => m.id === chosen)) return { machineId: chosen, own: true, fallback: null, chosen };
+  const fallback = !allowed && theirs.some((m) => m.id === chosen) ? "role" : "gone";
+  return { ...(await home()), fallback, chosen };
 }
 
 /**
@@ -320,10 +320,12 @@ export async function setSeatPlace(
   db: Executor,
   orgId: string,
   userId: string,
-  machineId: string | null,
+  choice: string | null,
   told?: (orgId: string) => Promise<void>,
 ) {
   if (!(await getMembership(db, userId, orgId))) throw new ForbiddenError("You are not a member of this workspace");
+  const noComputer = choice === "none";
+  const machineId = noComputer ? null : choice;
   if (machineId) {
     if (!(await mayOwnPlace(db, orgId, userId))) {
       throw new ForbiddenError("Your role doesn't let you use your own agents' computers");
@@ -332,10 +334,10 @@ export async function setSeatPlace(
       throw new NotFoundError("Not a computer you connected here");
     }
   }
-  const seat = await seatOf(db, orgId, userId, true, machineId);
+  const seat = await seatOf(db, orgId, userId, true, machineId, noComputer);
   if (!seat) throw new ForbiddenError("You are not a member of this workspace");
   if (!seat.made) {
-    await db.update(rightHandSeats).set({ machineId }).where(eq(rightHandSeats.id, seat.id));
+    await db.update(rightHandSeats).set({ machineId, noComputer }).where(eq(rightHandSeats.id, seat.id));
   }
   await told?.(orgId);
 }
@@ -351,7 +353,7 @@ export async function seatPlaces(db: Executor, orgId: string) {
   return Promise.all(
     seats.map(async (seat) => ({
       ...seat,
-      place: seat.machineId ? (await seatPlaceOf(db, orgId, seat.userId)).machineId : home,
+      place: seat.noComputer ? null : seat.machineId ? (await seatPlaceOf(db, orgId, seat.userId)).machineId : home,
     })),
   );
 }
@@ -394,7 +396,13 @@ async function seatOn(
 ): Promise<{ ok: true; scope: AgentScope | null } | { ok: false; reason: SeatRefusal; message: string }> {
   const place = await seatPlaceOf(db, agent.orgId, userId);
   if (!place.machineId || !machine || machine.orgId !== agent.orgId) {
-    return { ok: false, reason: "no_home", message: NO_HOME_MESSAGE };
+    return {
+      ok: false,
+      reason: "no_home",
+      message: place.noComputer
+        ? "No computer is selected. Choose a computer in the assistant settings to run this task."
+        : NO_HOME_MESSAGE,
+    };
   }
   if (machine.id !== place.machineId) return { ok: false, reason: "not_home", message: notHomeMessage(machine.name) };
   const seat = await seatOf(db, agent.orgId, userId, make, place.own ? place.machineId : null);

@@ -55,7 +55,14 @@ describe("Configurações › Conectores › Agentes externos", () => {
     await click(section().getByRole("button", { name: "Adicionar agente externo" }));
     // ChatGPT's guided steps first; Grok Bot's webhook asks for its address and key.
     expect(dialog().getByRole("list", { name: "Passos" }).textContent).toContain("Add custom MCP server");
+    const steps = within(dialog().getByRole("list", { name: "Passos" }));
+    expect(steps.getByText("https://chat.example.com/mcp")).toBeTruthy();
+    const prompt = steps.getByText(/Integre-se ao plugin MCP/);
+    expect(prompt.textContent).toContain("Escute os eventos");
+    await click(within(prompt.closest("li") as HTMLElement).getByRole("button"));
+    expect(copied.pop()).toBe(prompt.textContent ?? "");
     await click(choice("Grok Bot"));
+    expect(dialog().queryByText(/Integre-se ao plugin MCP/)).toBeNull();
     expect((dialog().getByLabelText("Nome") as HTMLInputElement).value).toBe("Grok");
     await act(async () => fireEvent.change(dialog().getByLabelText("Nome"), { target: { value: "Grok Bot" } }));
     // The handle follows the name until it is typed.

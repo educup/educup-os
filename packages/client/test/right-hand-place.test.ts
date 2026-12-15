@@ -37,3 +37,13 @@ test("who else uses a computer of theirs", () => {
   expect(placeAudienceKey("people")).toBe("rightHand.place.people");
   expect(placeAudienceKey("everyone")).toBe("rightHand.place.everyone");
 });
+
+test("workspace without a host and explicit opt-out are distinct choices", () => {
+  const empty = { workspace: null, current: null, computers: [] };
+  expect(rightHandPlaceFacts(place({ ...empty, noComputer: true }))).toMatchObject({ value: "none", disabled: true });
+  expect(rightHandPlaceFacts(place({ ...empty, noComputer: false }))).toMatchObject({
+    value: "workspace",
+    disabled: false,
+  });
+  expect(rightHandPlaceFacts(place(empty))?.canDisable).toBe(false);
+});
