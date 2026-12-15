@@ -93,7 +93,13 @@ import {
 export * from "./ai-accounts/name";
 
 import { accountDisplayName, defaultAccountLabel, isDefaultAccountLabel } from "./ai-accounts/name";
-import { accountPersonOf, accountServesSql, loginPermissions, managesAccount } from "./ai-accounts/serves";
+import {
+  accountPersonOf,
+  accountServesSql,
+  loginPermissions,
+  managesAccount,
+  newLoginPermissions,
+} from "./ai-accounts/serves";
 import { personalActivityVisibleSql } from "./audience";
 import { recordAudit } from "./audit";
 import { liveModelLimits } from "./brains/select";
@@ -1237,7 +1243,7 @@ export async function syncMachineAccounts(
           .values({
             ...candidate,
             label: same?.label ?? defaultAccountLabel(a.kind, await takenLabels(tx, orgId, owner, a.id), provider),
-            ...(same ? loginPermissions(same) : {}),
+            ...(same ? loginPermissions(same) : newLoginPermissions()),
             email: a.email ?? null,
             plan: a.plan ?? null,
             keyHint: a.keyHint ?? null,
@@ -2163,6 +2169,7 @@ export async function beginAccountLogin(
       kind,
       label: defaultAccountLabel(kind, [], provider),
       status: "signing_in",
+      ...newLoginPermissions(),
       createdBy: userId,
       provider: plan || cliKey || enterprise ? provider : null,
       authMethod,

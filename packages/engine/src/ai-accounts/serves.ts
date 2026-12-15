@@ -44,10 +44,10 @@ export const ACCOUNT_RIGHTS: readonly AccountRight[] = ["manage", "use", "reply"
 
 const audience = (mode: AccountAudienceMode): AccountAudience => ({ mode, userIds: [], roleIds: [] });
 
-/** What a new account starts with: whoever added it and the administrators manage it, everyone uses it, agents on it answer their own owner. */
+/** A new account belongs to its connector alone until they explicitly share it. */
 export const DEFAULT_ACCOUNT_PERMISSIONS: AccountPermissions = {
-  manage: audience("admins"),
-  use: audience("everyone"),
+  manage: audience("owner"),
+  use: audience("owner"),
   reply: audience("owner"),
 };
 
@@ -103,6 +103,14 @@ export const loginPermissions = (row: PermissionColumns & Pick<typeof machineAcc
   replyMode: row.replyMode,
   replyUserIds: row.replyUserIds,
   replyRoleIds: row.replyRoleIds,
+});
+
+/** Apply the same private audiences at both sign-in entry points, including the legacy client field. */
+export const newLoginPermissions = () => ({
+  serves: "owner",
+  ...permissionColumns("manage", DEFAULT_ACCOUNT_PERMISSIONS.manage),
+  ...permissionColumns("use", DEFAULT_ACCOUNT_PERMISSIONS.use),
+  ...permissionColumns("reply", DEFAULT_ACCOUNT_PERMISSIONS.reply),
 });
 
 /** A person as the rules read them: their roles, and whether they are an administrator (or the workspace's owner). */

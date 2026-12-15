@@ -499,7 +499,7 @@ test("signing in: the person who connected the computer; the code is sealed to i
       keyHint: null,
       shared: false,
       providerOrgId: null,
-      serves: "everyone",
+      serves: "owner",
       creditsOn: false,
       useOrder: null,
       sameAs: login.loginId,
@@ -511,6 +511,7 @@ test("signing in: the person who connected the computer; the code is sealed to i
   await accountLoginStatus(deps, f.owner.id, f.org.id, machineId, login.loginId);
   const rows = await accountRows(machineId);
   expect(rows.map((r) => [r.id, r.createdBy])).toEqual([[login.loginId, f.owner.id]]);
+  expect(rows[0]).toMatchObject({ manageMode: "owner", useMode: "owner", replyMode: "owner", serves: "owner" });
   const audit = await f.db.select().from(schema.auditLog).where(eq(schema.auditLog.action, "account.added"));
   expect(audit.length).toBe(1);
   expect(audit[0]).toMatchObject({ actorType: "person", actorId: f.owner.id });
