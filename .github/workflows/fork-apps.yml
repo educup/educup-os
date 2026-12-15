@@ -148,7 +148,7 @@ jobs:
               bundle=apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle
               app="$bundle/macos/$product.app"
               codesign --verify --deep --strict "$app"
-              lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/educup-chat"
+              lipo "$app/Contents/MacOS/educup-chat" -verify_arch arm64 x86_64
               cp "$bundle"/dmg/*.dmg "out/$name.dmg"
               COPYFILE_DISABLE=1 tar -czf "out/$name.app.tar.gz" -C "$bundle/macos" "$product.app"
               tar -tzf "out/$name.app.tar.gz" "$product.app/Contents/Info.plist" >/dev/null
