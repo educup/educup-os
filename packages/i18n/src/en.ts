@@ -2770,6 +2770,15 @@ export const en = {
     otherChannels: "Other channels",
     /** A personal workspace's channels (ADR 0159). */
     otherChannelsPersonal: "Other group conversations",
+    /** An administrator's view filter (ADR 0151 addendum of 2026-12-14): in the row's menu, the palette and Settings. */
+    hideAdminChannels: "Hide private channels I'm not in",
+    /** The palette's command while they are hidden. */
+    showAdminChannels: "Show private channels I'm not in",
+    /** Where "Other channels" was while they are hidden. */
+    hiddenChannels_one: "{{count}} hidden channel",
+    hiddenChannels_other: "{{count}} hidden channels",
+    /** At the end of that row: turns the filter off. */
+    showHiddenChannels: "Show",
     // The Mac app's own title bar (ADR 0036).
     titleBar: {
       back: "Back",
@@ -3827,6 +3836,9 @@ export const en = {
     notMemberTitle: "You're not in this channel",
     notMemberText: "Join to read the messages and talk with the people and agents here.",
     adminReading: "You're not in this channel. Administrators can read it.",
+    /** In its place, opened from a link while "Hide private channels I'm not in" is on (ADR 0151 addendum of 2026-12-14). */
+    adminHidden: "You're viewing a private channel you're not a member of",
+    adminHiddenBack: "Go back",
     join: "Join #{{channel}}",
     notFound: "This channel doesn't exist or is no longer available.",
     loadOlder: "Load earlier messages",
@@ -14050,6 +14062,8 @@ export const en = {
     changeModelKeywords: "model ai intelligence who thinks brain plan claude codex chatgpt api effort",
     agentKeywords: "agent options settings",
     settingsKeywords: "settings preferences options",
+    /** Finds "Hide private channels I'm not in" and its opposite. */
+    hideAdminChannelsKeywords: "hide show private channels administrator filter sidebar",
     keysKeywords: "model ai api key plan claude codex chatgpt provider",
     /** Finds the Vault in ⌘K: what it keeps, in this language, with the English and Portuguese words people also type. */
     vaultKeywords: "password login key secret credential vault cofre senha",
@@ -22022,6 +22036,8 @@ export const en = {
         /** Where the sidebar lists agents (the chat settings): with the people, or apart, by department. */
         agents: "Agents in the list",
         agentsHelp: "With the people in Direct messages, or apart: an Agents section and a section per department",
+        hideAdminChannelsHelp:
+          "As an administrator you can read every channel. This keeps the private ones you're not in out of the sidebar, search and pickers. Your access doesn't change, and a link still opens them.",
         agents_dms: "With people",
         agents_sections: "Apart",
         sample: {

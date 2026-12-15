@@ -34,6 +34,7 @@ import { artifactRefs } from "../lib/artifacts";
 import { callChannelOf } from "../lib/audience";
 import { planMoveTargets } from "../lib/billing";
 import { newerBlockState, stateChanges, stateForPage } from "../lib/blocks";
+import { hidesAdminChannels } from "../lib/channel-access";
 import type { ChatPrefs } from "../lib/chat-look";
 import type { ChoiceAnswer } from "../lib/choices";
 import { newerSetup } from "../lib/computer";
@@ -2201,6 +2202,10 @@ export function useAgentsBulk(orgId: string) {
 // ── Chat ────────────────────────────────────────────────────────────────────
 
 export const useChannels = (orgId: string) => useQuery(channelsQuery(useApi(), orgId));
+
+/** Whether I hide here the private channels I see only as an administrator (ADR 0151 addendum of 2026-12-14). */
+export const useHidesAdminChannels = (orgId: string) =>
+  hidesAdminChannels(useMe().data?.organizations.find((o) => o.id === orgId)?.chatPrefs);
 
 /**
  * What a row reads of the channel list (`pick`): it draws again when that changes, never at every unread count or last
@@ -5780,8 +5785,10 @@ export const useSearch = (orgId: string, q: string, kinds: SearchKind[], filters
   const api = useApi();
   const text = q.trim();
   const filtered = Object.keys(filters ?? {}).some((k) => k !== "sort");
+  // The server reads "Hide private channels I'm not in" itself; turning it on or off asks again.
+  const hide = useHidesAdminChannels(orgId);
   return useQuery({
-    queryKey: [...keys.search(orgId, text, kinds.join(",")), filters ?? null],
+    queryKey: [...keys.search(orgId, text, kinds.join(",")), filters ?? null, hide],
     queryFn: () => api.search.query(orgId, { q: text, kinds, limit: filters ? 100 : 50, filters }),
     enabled: text.length > 0 || filtered,
     placeholderData: (previous) => previous,

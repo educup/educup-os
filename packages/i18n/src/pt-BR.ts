@@ -2666,6 +2666,11 @@ export const ptBR = {
   shell: {
     otherChannels: "Outros canais",
     otherChannelsPersonal: "Outras conversas em grupo",
+    hideAdminChannels: "Ocultar canais privados em que não estou",
+    showAdminChannels: "Mostrar canais privados em que não estou",
+    hiddenChannels_one: "{{count}} canal oculto",
+    hiddenChannels_other: "{{count}} canais ocultos",
+    showHiddenChannels: "Mostrar",
     // The Mac app's own title bar (ADR 0036).
     titleBar: {
       back: "Voltar",
@@ -3568,6 +3573,8 @@ export const ptBR = {
     notMemberTitle: "Você não está neste canal",
     notMemberText: "Entre para ler as mensagens e conversar com as pessoas e os agentes daqui.",
     adminReading: "Você não está neste canal. Administradores podem ler.",
+    adminHidden: "Você está vendo um canal privado do qual não é membro",
+    adminHiddenBack: "Voltar",
     join: "Entrar no #{{channel}}",
     notFound: "Este canal não existe ou não está mais disponível.",
     loadOlder: "Carregar mensagens anteriores",
@@ -13805,6 +13812,7 @@ export const ptBR = {
     changeModelKeywords: "modelo ia inteligência quem pensa cérebro plano claude codex chatgpt api esforço",
     agentKeywords: "agente opções configurações",
     settingsKeywords: "configurações ajustes preferências",
+    hideAdminChannelsKeywords: "ocultar mostrar canais privados administrador filtro barra lateral",
     keysKeywords: "modelo ia chave api plano claude codex chatgpt provedor",
     vaultKeywords: "cofre senha login chave segredo credencial acesso vault password key",
     themeOption: "Tema: {{theme}}",
@@ -21464,6 +21472,8 @@ export const ptBR = {
         list_compact: "Compacta",
         agents: "Agentes na lista",
         agentsHelp: "Com as pessoas em Mensagens diretas, ou separados: uma seção Agentes e uma seção por setor",
+        hideAdminChannelsHelp:
+          "Como administrador você lê todos os canais. Isto tira da barra lateral, da busca e dos seletores os privados em que você não está. Seu acesso não muda, e um link ainda os abre.",
         agents_dms: "Com as pessoas",
         agents_sections: "Separados",
         sample: {

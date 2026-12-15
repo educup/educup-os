@@ -31,3 +31,33 @@ export const accessInput = (a: ChannelAccess): Pick<ChannelInput, "visibility" |
  */
 export const joinable = (c: Visible & { isMember: boolean }) =>
   !c.isMember && (c.visibility === "public" || limited(c) || c.seenAsAdmin === true);
+
+/** The person's choice that hides channels they see only as an administrator (`ChatPrefs.hideAdminChannels`). */
+type ViewPrefs = { hideAdminChannels?: boolean } | null | undefined;
+
+/** Whether "Hide private channels I'm not in" is on (ADR 0151 addendum of 2026-12-14). */
+export const hidesAdminChannels = (prefs: ViewPrefs) => prefs?.hideAdminChannels === true;
+
+/**
+ * Whether the view filter hides this channel: it's on, and I see the channel only as an administrator (private, not in
+ * it, not in its roles). A view filter: the channel still opens from a link, and the server allows what it allowed.
+ */
+export const hiddenAsAdmin = (c: { seenAsAdmin?: boolean }, prefs: ViewPrefs) =>
+  hidesAdminChannels(prefs) && c.seenAsAdmin === true;
+
+/**
+ * The channels I browse (sidebar, palette, pickers, `#`): all of them, less the ones the view filter hides. `keep`: ids
+ * a picker already holds (a routine's channel, say), shown even when hidden so editing never drops them.
+ */
+export const browsableChannels = <T extends { id: string; seenAsAdmin?: boolean }>(
+  list: readonly T[] | undefined,
+  prefs: ViewPrefs,
+  keep: readonly string[] = [],
+) =>
+  hidesAdminChannels(prefs)
+    ? (list ?? []).filter((c) => c.seenAsAdmin !== true || keep.includes(c.id))
+    : [...(list ?? [])];
+
+/** How many channels the view filter hides now: the "N hidden channels" hint. */
+export const adminHiddenCount = (list: readonly { seenAsAdmin?: boolean }[] | undefined, prefs: ViewPrefs) =>
+  hidesAdminChannels(prefs) ? (list ?? []).filter((c) => c.seenAsAdmin === true).length : 0;

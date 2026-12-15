@@ -1,4 +1,5 @@
-import { useSetChatPrefs } from "@agenteschat/client";
+import { useChannels, useSetChatPrefs } from "@agenteschat/client";
+import { hidesAdminChannels } from "@agenteschat/client/lib/channel-access";
 import {
   agentListOf,
   CHAT_AGENT_LISTS,
@@ -8,7 +9,7 @@ import {
   listStyleOf,
 } from "@agenteschat/client/lib/chat-look";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
-import { Card, CardHeader, Segmented, SettingRow, SettingRows } from "@agenteschat/ui";
+import { Card, CardHeader, Segmented, SettingRow, SettingRows, Switch } from "@agenteschat/ui";
 import { useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { AppIconDialog, AppIconPicture, useAppIcon, useAppIconName } from "@/components/AppIconPicker";
@@ -108,7 +109,8 @@ function DeviceLook() {
 
 /**
  * Barra lateral: how its list of people and agents reads (the last message under each name, or one line) and, in a
- * team, where it lists agents. A personal workspace's agents are its list (ADR 0159): nothing to choose there.
+ * team, where it lists agents. A personal workspace's agents are its list (ADR 0159): nothing to choose there. For
+ * whoever sees channels as an administrator, "Hide private channels I'm not in" (ADR 0151 addendum of 2026-12-14).
  */
 function SidebarLook() {
   const { t } = useTranslation();
@@ -118,6 +120,7 @@ function SidebarLook() {
   const prefs = org.chatPrefs;
   const save = (patch: Parameters<typeof set.mutate>[0]) =>
     set.mutate(patch, { onError: () => toast.show(t("settings.account.activityFailed")) });
+  const adminSees = (useChannels(org.id).data ?? []).some((c) => c.seenAsAdmin);
   return (
     <Card aria-labelledby="look-sidebar">
       <CardHeader id="look-sidebar" title={t("settings.account.chat.sidebar")} />
@@ -144,6 +147,15 @@ function SidebarLook() {
               onValueChange={(v) => save({ agentList: v as ChatAgentList })}
               options={CHAT_AGENT_LISTS.map((v) => ({ value: v, label: t(`settings.account.chat.agents_${v}`) }))}
             />
+          </SettingRow>
+        )}
+        {(adminSees || hidesAdminChannels(prefs)) && (
+          <SettingRow
+            id="look-hide-admin-channels"
+            title={t("shell.hideAdminChannels")}
+            hint={t("settings.account.chat.hideAdminChannelsHelp")}
+          >
+            <Switch checked={hidesAdminChannels(prefs)} onCheckedChange={(on) => save({ hideAdminChannels: on })} />
           </SettingRow>
         )}
       </SettingRows>

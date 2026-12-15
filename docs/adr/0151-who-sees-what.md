@@ -1,7 +1,7 @@
 # 0151. Who sees what: one audience for tasks and wiki pages, and administrators see every channel
 
 - Status: Accepted (built)
-- Date: 2026-11-06
+- Date: 2026-11-06 (addendum 2026-12-14: hiding the private channels I'm not in)
 - Extends: ADR 0023 (wiki addenda), 0085 (roles), 0121 §4 (Mostrar para todos), 0125 (channels by role), 0145 (task conversations)
 - Code: engine `task-access.ts` (`Audience`, `taskSeenSql`, `taskReaderSql`, `taskReadersAmong`, `adminChannelSql`, `audienceOfConversation`), `issues.ts` (`IssueAudience`, `personSees`, `agentReaches`, `canSee`, `seenByConversation`, `nameableIn`, `keepFilesWithTask`, `dmsClosedTo`, `setIssueAudience`, `announce`), `issue-tools.ts`, `wiki-tools.ts`, `requester.ts` (`visibleToField`, `chosenAudience`), `wiki.ts` (`chosenCols`, `setWikiPageAudience`), `wiki-links.ts`, `channels.ts` (`requireChannelAccess`, `readableChannelIds`, `listChannels`, `channelCard`, `joinChannel`), `search.ts` (`userVisibleChannels`, `issueSearchScopes`), `messages.ts` (`mentioned_people`), `notification-producers.ts` (`inChannel`), `artifacts.ts`, `calendar.ts`, `team-week.ts`, `agent-audit.ts` (`callSubject`, `hiddenFrom`), `authority.ts` (`runPerson`); adapters `search.ts` (`visibleIssueScopes`); server `routes/app/issues.ts` (`PUT …/issues/{id}/audience`), `routes/app/wiki.ts`, `routes/app/schemas.ts` (`AudienceChoice`), `realtime/ws.ts`; client `lib/who-sees.ts`, `lib/channel-access.ts`; web `components/WhoSees.tsx`, `wiki/WikiAudience.tsx`, `pages/IssuePage.tsx`, `pages/NewIssueDialog.tsx`, `pages/ChannelPage.tsx`, `components/Sidebar.tsx`, `components/AgentActions.tsx`; phone `features/shared/WhoSees.tsx`, `app/(app)/who-sees.tsx`, `features/issues/*`, `features/chat/ChatScreen.tsx`, `features/chats/ChatsScreen.tsx`; migration `0234_task_audience.sql`
 
@@ -66,3 +66,19 @@ Search: a limited task's document carries its own id as its scope (`channelIds: 
 - **Rotinas.** Their audience is who may see the run's conversation and its creator; they already follow `requireChannelAccess`.
 - **Missões.** They live in a channel, so they follow §5, in their list too.
 - **Channels.** Not redone: membership, role audiences (ADR 0125) and the exceptions (ADR 0134) stand.
+
+## Addendum (2026-12-14): hiding the private channels I'm not in
+
+Some administrators want the peace of mind of not seeing what they don't take part in, and to get it back in one click. "Hide private channels I'm not in" is a view filter of each person's, per workspace, beside the other choices of how the app reads to them: `chatPrefs.hideAdminChannels` (`organization_members.chat_prefs`, `PUT …/me/chat`, `chat.prefs` to their other devices). Off by default, as before. It never changes a permission, a membership, the audit log or what the server allows: §5 stands, and `listChannels` still lists those channels with `seenAsAdmin`.
+
+**What it hides.** The channels `seenAsAdmin` names, and only those: private, the person not in it, not in its roles (ADR 0125). Channels they're in or reach through a role, public channels and DMs never change. With it on:
+
+- The sidebar's "Outros canais" row goes, the open one too; where it was, a quiet "N canais ocultos" with "Mostrar", which turns it off. The phone's end of the home does the same.
+- The palette leaves them out of its places and its recents; `#` suggestions (`useChannelSearch`, the phone's `ChannelPicker`) and the pickers where a routine reports, an agent goes (its setup's "where" step) or a hub rule applies list them no more, except the one a picker already holds, so editing never drops it (`useBrowsableChannels`'s `keep` in `packages/client/src/lib/browsable-channels.ts`, over `browsableChannels` in `lib/channel-access.ts`).
+- Search leaves them out of the query itself, every page of it: `GET …/search` reads the choice (`hidesAdminChannels`) and `searchForUser` drops `adminOnlyChannelIds` from the channels it searches and from the tasks tied to them. A search scoped to the channel (`in:`) still searches it.
+
+**Turning it on and off.** One click in the "Outros canais" row's menu (the phone: holding its section's title), one palette command in each direction, and a switch in Configurações › Aparência › Barra lateral (the phone: Você › Personalizar Conversas), offered only to who has such channels.
+
+**A link still opens.** The channel reads as §5 says, and where the composer goes it says "You're viewing a private channel you're not a member of", with Entrar and Voltar.
+
+**Management views keep everything.** Who manages channels sees them all where they are managed (Configurações › Canais of ADR 0309, which reads `channel-overview` and never the filter, and Cargos), whatever the filter: it is a choice of what one browses, not of what one administers. Unread counts don't move: those channels never had any for a non-member (§5).

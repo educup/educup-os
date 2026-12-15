@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import {
+  adminHiddenCount,
+  browsableChannels,
+  hiddenAsAdmin,
+  hidesAdminChannels,
+} from "@agenteschat/client/lib/channel-access";
 import { audienceKind, audienceOfKind, pickedOf, wikiAudienceOf } from "@agenteschat/client/lib/who-sees";
 import { buildConversations } from "../../src/features/chats/logic";
 import { chatScreenSource } from "./chat-screen-source";
@@ -42,7 +48,46 @@ describe("an administrator's channels on the phone", () => {
   test("they read it before joining, and Entrar stays where the composer goes", () => {
     const chat = chatScreenSource();
     expect(chat).toContain("const readable = member || admin;");
-    expect(chat).toContain('t("channel.adminReading")');
+    expect(chat).toContain('"channel.adminReading"');
+  });
+});
+
+describe("Hide private channels I'm not in, on the phone (ADR 0151 addendum of 2026-12-14)", () => {
+  const prefs = { hideAdminChannels: true };
+  const channels = [
+    { id: "a", seenAsAdmin: true },
+    { id: "m", seenAsAdmin: false },
+    { id: "r", seenAsAdmin: false },
+  ];
+
+  test("on, only the channels seen as an administrator go; a picker's own stays; off, all of them", () => {
+    expect(browsableChannels(channels, prefs).map((c) => c.id)).toEqual(["m", "r"]);
+    expect(browsableChannels(channels, prefs, ["a"]).map((c) => c.id)).toEqual(["a", "m", "r"]);
+    expect(browsableChannels(channels, {}).map((c) => c.id)).toEqual(["a", "m", "r"]);
+    expect(adminHiddenCount(channels, prefs)).toBe(1);
+    expect(adminHiddenCount(channels, undefined)).toBe(0);
+    expect(hiddenAsAdmin({ seenAsAdmin: true }, prefs)).toBe(true);
+    expect(hiddenAsAdmin({ seenAsAdmin: false }, prefs)).toBe(false);
+    expect(hidesAdminChannels(null)).toBe(false);
+  });
+
+  test("the home hides them, its section's hold turns it on, the hint turns it off", () => {
+    const home = src("features/chats/ChatsScreen.tsx");
+    expect(home).toContain("const others = hideAdmin ? [] :");
+    expect(home).toContain("onPress: () => setPrefs.mutate({ hideAdminChannels: true })");
+    expect(home).toContain('t("shell.hiddenChannels", { count: hiddenAdmin })');
+    expect(home).toContain("onPress={() => setPrefs.mutate({ hideAdminChannels: false })}");
+  });
+
+  test("Personalizar Conversas has the switch; # and routines leave them out; a link says so and goes back", () => {
+    const layout = src("features/me/HomeLayoutPage.tsx");
+    expect(layout).toContain('label={t("shell.hideAdminChannels")}');
+    expect(layout).toContain("toggle={hideAdmin}");
+    expect(src("features/chat/ChannelPicker.tsx")).toContain("useBrowsableChannels(useOrgId())");
+    expect(src("features/routines/RoutineForm.tsx")).toContain("useBrowsableChannels(orgId,");
+    const dock = src("features/chat/screen/ChatDock.tsx");
+    expect(dock).toContain('t(hiddenHere ? "channel.adminHidden" : "channel.adminReading")');
+    expect(dock).toContain('label={t("channel.adminHiddenBack")} onPress={() => goBack()}');
   });
 });
 

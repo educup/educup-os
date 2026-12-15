@@ -1,4 +1,4 @@
-import { useChannels } from "@agenteschat/client";
+import { useBrowsableChannels } from "@agenteschat/client/lib/browsable-channels";
 import { channelOptions } from "@agenteschat/client/lib/channel-refs";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
@@ -7,13 +7,13 @@ import { Icon, OPTION_ROW, RowPressable, Text, useTheme } from "@/ui";
 import { useOrgId } from "../shared/hooks";
 
 /**
- * The "#" picker (the "@" picker's card): channels I can see whose name has the query (`channelOptions`), each
- * with its topic. Tapping one inserts "#name ". Nothing when none matches.
+ * The "#" picker (the "@" picker's card): channels I can see whose name has the query (`channelOptions`), less the
+ * ones I hide (`useBrowsableChannels`), each with its topic. Tapping one inserts "#name ". Nothing when none matches.
  */
 export function ChannelPicker({ query, pick }: { query: string; pick: (name: string) => void }) {
   const { t } = useTranslation();
   const { colors: c, reducedMotion } = useTheme();
-  const options = channelOptions(query, useChannels(useOrgId()).data ?? [], 6);
+  const options = channelOptions(query, useBrowsableChannels(useOrgId()).data ?? [], 6);
   if (options.length === 0) return null;
   return (
     <Animated.View

@@ -1,8 +1,16 @@
-import { useAuthConfig, useChannels, useOverview, useRecents, useSidebarItems, useWikiTree } from "@agenteschat/client";
+import {
+  useAuthConfig,
+  useChannels,
+  useOverview,
+  useRecents,
+  useSetChatPrefs,
+  useSidebarItems,
+  useWikiTree,
+} from "@agenteschat/client";
 import { AGENT_SECTIONS, AGENT_TABS, PERSONAL_AGENT_TABS } from "@agenteschat/client/lib/agent-edit";
 import { ownsAgentAs } from "@agenteschat/client/lib/agent-owner";
 import { canTalk, listsAgent, managesAgent, startsDm, writesDm } from "@agenteschat/client/lib/audience";
-import { joinable } from "@agenteschat/client/lib/channel-access";
+import { hiddenAsAdmin, hidesAdminChannels, joinable } from "@agenteschat/client/lib/channel-access";
 import { setDraftFor } from "@agenteschat/client/lib/drafts";
 import { listTime } from "@agenteschat/client/lib/format";
 import { can, makesAgents } from "@agenteschat/client/lib/permissions";
@@ -44,6 +52,7 @@ export function CommandMenu() {
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
   const channels = useChannels(org.id);
+  const setPrefs = useSetChatPrefs(org.id);
   const server = useAuthConfig().data;
   // Code only where it has anything for me, as in the sidebar (ADR 0215 §12).
   const code = offersCode(useOverview(org.id).data?.code, useSidebarItems(org.id).data);
@@ -79,7 +88,10 @@ export function CommandMenu() {
     const list: PaletteItem[] = [];
     const wereGroup = t("recents.palette");
     const now = new Date();
-    for (const p of (recents.data ?? []).slice(0, PALETTE_RECENTS)) {
+    // "Hide private channels I'm not in" (ADR 0151 addendum of 2026-12-14): those leave the palette, recents included.
+    const hidden = new Set((channels.data ?? []).filter((c) => hiddenAsAdmin(c, org.chatPrefs)).map((c) => c.id));
+    const places = (recents.data ?? []).filter((p) => !hidden.has(p.channelId));
+    for (const p of places.slice(0, PALETTE_RECENTS)) {
       const face = recentFace(p);
       const name = face ? dir.authorName(face) : "";
       list.push({
@@ -93,7 +105,7 @@ export function CommandMenu() {
       });
     }
     for (const c of channels.data ?? []) {
-      if (!c.isMember && !joinable(c)) continue;
+      if ((!c.isMember && !joinable(c)) || hidden.has(c.id)) continue;
       list.push({
         key: `c:${c.id}`,
         group: goTo,
@@ -289,6 +301,18 @@ export function CommandMenu() {
         onSelect: () => theme.setPreference(value),
       });
     }
+    // The view filter, one click either way, only for whoever sees channels as an administrator.
+    if ((channels.data ?? []).some((c) => c.seenAsAdmin)) {
+      const hide = !hidesAdminChannels(org.chatPrefs);
+      list.push({
+        key: "do:hide-admin-channels",
+        group: settingsGroup,
+        label: t(hide ? "shell.hideAdminChannels" : "shell.showAdminChannels"),
+        keywords: [t("palette.hideAdminChannelsKeywords"), t("palette.settingsKeywords")].join(" "),
+        mark: <Icon name={hide ? "eyeOff" : "eye"} size={16} />,
+        onSelect: () => setPrefs.mutate({ hideAdminChannels: hide }),
+      });
+    }
     // Things to make: a channel, an agent.
     if (can(org, "create_channels"))
       list.push({
@@ -367,6 +391,7 @@ export function CommandMenu() {
     newAgent,
     appStore,
     theme,
+    setPrefs.mutate,
   ]);
 
   // "Pedir a um agente": the agents I can talk to, with what was typed.

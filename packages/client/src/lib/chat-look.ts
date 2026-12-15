@@ -50,6 +50,11 @@ export interface ChatPrefs {
   fullMessages?: boolean;
   /** "Always send": a report an agent offers about the app goes with its reply, without asking me. */
   feedbackAuto?: boolean;
+  /**
+   * "Hide private channels I'm not in" (ADR 0151 addendum of 2026-12-14): the channels I see only as an administrator
+   * leave what I browse (`./channel-access.ts`, `browsableChannels`). A view filter, never a permission.
+   */
+  hideAdminChannels?: boolean;
   /** The background behind every conversation (`./wallpaper.ts`); absent: none. */
   wallpaper?: Wallpaper;
   /** A conversation's own background, by channel id, over the two above; absent: as the others. */

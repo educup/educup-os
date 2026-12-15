@@ -12,6 +12,7 @@ import {
   useConfirmSetup,
   useCredentials,
   useDms,
+  useHidesAdminChannels,
   useModels,
   usePlatformKey,
   useRoles,
@@ -901,9 +902,14 @@ function WhereDialog({ agent, onClose, onSaved }: { agent: Agent; onClose: () =>
   const qc = useQueryClient();
   const detail = useAgentDetail(org.id, agent.id);
   const visible = useVisibleChannels();
+  const hide = useHidesAdminChannels(org.id);
   const g = agentGrammar(agent.name);
   const role = setupRole(agent.setup);
-  const placeable = visible.list.filter((c) => addsAgentsTo(c, me.user.id, org));
+  // Less the channels "Hide private channels I'm not in" hides, unless the agent is already there.
+  const inNow = new Set((detail.data?.channels ?? []).map((c) => c.id));
+  const placeable = visible.list.filter(
+    (c) => addsAgentsTo(c, me.user.id, org) && (!hide || !c.seenAsAdmin || inNow.has(c.id)),
+  );
   const placeableIds = new Set(placeable.map((c) => c.id));
   const current = (detail.data?.channels ?? []).filter((c) => placeableIds.has(c.id)).map((c) => c.id);
   const suggested = new Set(suggestedChannels(role, placeable));

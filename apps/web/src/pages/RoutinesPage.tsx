@@ -31,6 +31,7 @@ import {
 } from "@agenteschat/client";
 import { approvalTitle, ownActionName, routineVaultKey, splitOwnActions } from "@agenteschat/client/lib/approval-words";
 import { createsRoutinesFor, managesAgent } from "@agenteschat/client/lib/audience";
+import { useBrowsableChannels } from "@agenteschat/client/lib/browsable-channels";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { FIELD_LIMITS } from "@agenteschat/client/lib/field-limits";
 import { formatBytes } from "@agenteschat/client/lib/files";
@@ -1859,7 +1860,8 @@ function RoutineStrip({
   const { org } = useOrg();
   const actors = useActors();
   const toast = useToast();
-  const channels = useChannels(org.id);
+  // Channels "Hide private channels I'm not in" hides aren't offered; the routine's own still shows (`targetOptions`).
+  const channels = useBrowsableChannels(org.id);
   const controls = useRoutineControls(r);
   const targetLabel = useTargetLabel();
   const whereHint = useWhereHint();
@@ -2680,7 +2682,8 @@ function RoutineDialog({
   const { org, me } = useOrg();
   const toast = useToast();
   const actors = useActors();
-  const channels = useChannels(org.id);
+  // Offered where it may go, less the channels I hide; the routine's own channel stays.
+  const channels = useBrowsableChannels(org.id, routine?.target.type === "channel" ? routine.target.channelId : null);
   const targetLabel = useTargetLabel();
   const action = useRoutineAction(org.id);
   // The agents I may make a routine for (`createsRoutinesFor`: I set up its routines and it answers me, the server's

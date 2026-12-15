@@ -167,6 +167,23 @@ export function channelAudienceSql(alias: string, userId: SQL): SQL {
 }
 
 /**
+ * The private channels `userId` reads only as an administrator (ADR 0151 §5): not a member, not in its audience roles.
+ * `listChannels`' `seenAsAdmin` in one list, for the view filter of the 2026-12-14 addendum (`hideAdminChannels`). The
+ * caller decides it applies; this grants nothing and takes nothing away.
+ */
+export async function adminOnlyChannelIds(db: Executor, orgId: string, userId: string): Promise<string[]> {
+  const rows = rowsOf<{ id: string }>(
+    await db.execute(sql`select c.id from ${channels} c
+      where c.org_id = ${orgId}::uuid and c.kind = 'channel' and c.visibility <> 'public'
+        and not exists (select 1 from ${channelMembers} m
+          where m.org_id = c.org_id and m.channel_id = c.id and m.user_id = ${userId})
+        and not ${channelAudienceSql("c", sql`${userId}`)}
+        and ${maySql(sql`${orgId}::uuid`, sql`${userId}::text`, "administrator")}`),
+  );
+  return rows.map((r) => r.id);
+}
+
+/**
  * The roles a private channel is limited to (ADR 0125), checked: each a custom role of the workspace (not
  * `everyone`, which is "Público"). A public channel takes none.
  */

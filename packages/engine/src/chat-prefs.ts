@@ -41,6 +41,12 @@ export interface ChatPrefs {
    * here because it is theirs alone, per workspace, on every device.
    */
   feedbackAuto?: boolean;
+  /**
+   * "Hide private channels I'm not in" (ADR 0151 addendum of 2026-12-14): an administrator's view filter. The channels
+   * listed only because they administer (`seenAsAdmin`) leave what they browse: the sidebar, the palette, the phone's
+   * home, search, `#` suggestions and pickers. Never a permission: a link still opens them.
+   */
+  hideAdminChannels?: boolean;
   /** The background behind every conversation; absent: none. */
   wallpaper?: Wallpaper;
   /** A conversation's own background, by channel id (`saveConversationWallpaper`); absent: as the others. */
@@ -140,6 +146,7 @@ export function chatPrefsOf(stored: unknown): ChatPrefs {
     agentList: oneOf(CHAT_AGENT_LISTS, o.agentList),
     fullMessages: typeof o.fullMessages === "boolean" ? o.fullMessages : undefined,
     feedbackAuto: typeof o.feedbackAuto === "boolean" ? o.feedbackAuto : undefined,
+    hideAdminChannels: typeof o.hideAdminChannels === "boolean" ? o.hideAdminChannels : undefined,
     wallpaper: wallpaperOf(o.wallpaper),
     wallpapers: wallpapersOf(o.wallpapers),
   };
@@ -178,4 +185,14 @@ export async function saveConversationWallpaper(
     .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, userId)))
     .returning({ chatPrefs: organizationMembers.chatPrefs });
   return rows[0] ? chatPrefsOf(rows[0].chatPrefs) : null;
+}
+
+/** Whether the person hides the private channels they see only as an administrator, here (`hideAdminChannels`). */
+export async function hidesAdminChannels(db: Executor, orgId: string, userId: string) {
+  const [row] = await db
+    .select({ chatPrefs: organizationMembers.chatPrefs })
+    .from(organizationMembers)
+    .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, userId)))
+    .limit(1);
+  return chatPrefsOf(row?.chatPrefs).hideAdminChannels === true;
 }

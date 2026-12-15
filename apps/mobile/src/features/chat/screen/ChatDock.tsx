@@ -1,4 +1,5 @@
 import { canTalk, planKeepsOut, writesDm } from "@agenteschat/client/lib/audience";
+import { hiddenAsAdmin } from "@agenteschat/client/lib/channel-access";
 import type { Wallpaper } from "@agenteschat/client/lib/wallpaper";
 import { actionTone } from "@agenteschat/ui/agent/engine";
 import { LinearGradient } from "expo-linear-gradient";
@@ -11,6 +12,7 @@ import { markChatOpening, PERF_BENCH } from "@/lib/perf-bench";
 import { Button, padPastFold, Text, useFoldRoom } from "@/ui";
 import { ComposerFloat, type ComposerFloatSlot } from "@/ui/Composer";
 import { EDGE_BLUR, EdgeBlur } from "@/ui/EdgeBlur";
+import { goBack } from "@/ui/navigation";
 import { useColors } from "../../shared/hooks";
 import { agentLook } from "../../shared/logic";
 import { type useAwayAsk, WaitingHereBar } from "../asks";
@@ -218,6 +220,7 @@ export function ChatDock({
   // Measuring builds only: where the dock's part of the screen's first render starts (`perf-bench`).
   if (PERF_BENCH) markChatOpening("dock");
   const { t } = useTranslation();
+  const hiddenHere = Boolean(channel && hiddenAsAdmin(channel, org?.chatPrefs));
   const room = useFoldRoom();
   // With an agent, the send button in its color, as its requests' main button (`actionTone`); the ink elsewhere.
   const sendTone = useMemo(() => (dmAgent ? actionTone(agentLook(dmAgent).color) : undefined), [dmAgent]);
@@ -369,8 +372,13 @@ export function ChatDock({
           <>
             {admin ? (
               <Text variant="footnote" tone="muted" style={styles.readOnly}>
-                {t("channel.adminReading")}
+                {t(hiddenHere ? "channel.adminHidden" : "channel.adminReading")}
               </Text>
+            ) : null}
+            {/* Opened from a link while "Hide private channels I'm not in" hides it (ADR 0151 addendum of
+                2026-12-14): the way back beside the way in. */}
+            {hiddenHere ? (
+              <Button variant="secondary" wide label={t("channel.adminHiddenBack")} onPress={() => goBack()} />
             ) : null}
             <Button
               variant="primary"

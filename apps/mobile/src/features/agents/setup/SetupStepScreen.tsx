@@ -8,6 +8,7 @@ import {
   useCatalog,
   useConfirmSetup,
   useConnections,
+  useHidesAdminChannels,
   useModelLabel,
   useRoles,
   useSettings,
@@ -415,7 +416,12 @@ function WhereStep({ agent }: { agent: Agent }) {
   const { busy, run } = useStepSave(agent, "where");
   const [draft, setDraft] = useState<Set<string> | null>(null);
   const g = agentGrammar(agent.name);
-  const placeable = visible.list.filter((ch) => addsAgentsTo(ch, meId, org));
+  const hide = useHidesAdminChannels(orgId);
+  // Less the channels "Hide private channels I'm not in" hides, unless the agent is already there.
+  const inNow = new Set((detail.data?.channels ?? []).map((ch) => ch.id));
+  const placeable = visible.list.filter(
+    (ch) => addsAgentsTo(ch, meId, org) && (!hide || !ch.seenAsAdmin || inNow.has(ch.id)),
+  );
   const placeableIds = new Set(placeable.map((ch) => ch.id));
   const current = (detail.data?.channels ?? []).filter((ch) => placeableIds.has(ch.id)).map((ch) => ch.id);
   const suggested = new Set(suggestedChannels(setupRole(agent.setup), placeable));

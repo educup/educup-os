@@ -28,6 +28,7 @@ import {
 import type { EmbeddingResult } from "@agenteschat/providers";
 import { agentIdsSeen, isPlaybook, personalActivityVisibleSql } from "./audience";
 import { caches } from "./cache";
+import { adminOnlyChannelIds } from "./channels";
 import { CONFIDENTIAL_STUB, isConfidential, threadIsConfidential } from "./confidential";
 import { ACCESS_WORD, HOW_TO_WORD } from "./context/items";
 import { standingReadableSql } from "./context/standing";
@@ -892,6 +893,12 @@ export interface UserSearchFilters extends Pick<SearchQuery, "after" | "before" 
   /** What an agent reads for them, in place of `userVisibleChannels` (`personReach`). */
   reach?: string[];
   messages?: MessageFilter;
+  /**
+   * The person's "Hide private channels I'm not in" (ADR 0151 addendum of 2026-12-14): the channels they read only as
+   * an administrator are left out of the query, every page of it. Ignored with `channelIds` (they asked for those) and
+   * with `reach`.
+   */
+  hideAdminChannels?: boolean;
 }
 
 /** A person's search across what they can read. */
@@ -909,8 +916,13 @@ export async function searchForUser(
     Pick<SearchQuery, "match" | "minTextRank">,
 ) {
   const membership = await requirePermission(deps.db, userId, orgId, "read");
-  const { channelIds, reach, ...rest } = input;
+  const { channelIds, reach, hideAdminChannels, ...rest } = input;
   let visible = reach ?? (await userVisibleChannels(deps.db, orgId, userId));
+  // A hidden channel's messages and the tasks tied to it (their documents carry its id) leave the query itself.
+  const hidden = new Set(
+    hideAdminChannels && !channelIds && !reach ? await adminOnlyChannelIds(deps.db, orgId, userId) : [],
+  );
+  if (hidden.size > 0) visible = visible.filter((id) => !hidden.has(id));
   if (channelIds) {
     const wanted = new Set(channelIds);
     visible = visible.filter((id) => wanted.has(id));
@@ -922,7 +934,7 @@ export async function searchForUser(
   const [visibleIssueScopes, visibleFileScopes] = channelIds
     ? [[], []]
     : await Promise.all([
-        issueSearchScopes(deps.db, orgId, userId),
+        issueSearchScopes(deps.db, orgId, userId).then((scopes) => scopes.filter((id) => !hidden.has(id))),
         // An agent reading for them follows the wiki's rule for what sharing adds, which a person's list can't check.
         reach ? [] : fileSearchScopes(deps.db, orgId, userId),
       ]);

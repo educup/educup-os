@@ -266,6 +266,10 @@ export const ChatPrefs = z
       description:
         "Always send: a report an agent offers about the app goes with its reply, without asking; absent: it asks.",
     }),
+    hideAdminChannels: z.boolean().optional().openapi({
+      description:
+        "An administrator's view filter: the private channels listed only because they administer (`seenAsAdmin`) leave the sidebar, the palette, search and pickers; a link still opens them. Absent: shown.",
+    }),
     wallpaper: Wallpaper.optional().openapi({ description: "The background behind every conversation; absent: none." }),
     wallpapers: z.record(z.uuid(), Wallpaper).optional().openapi({
       description:

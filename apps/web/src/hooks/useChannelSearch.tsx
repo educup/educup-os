@@ -1,15 +1,18 @@
-import { useChannels } from "@agenteschat/client";
+import { useBrowsableChannels } from "@agenteschat/client/lib/browsable-channels";
 import { channelOptions } from "@agenteschat/client/lib/channel-refs";
 import { type ComposerSuggestion, Icon } from "@agenteschat/ui";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 
-/** "#" suggestions: the channels I can see (`channelOptions`), each with its topic, the ones I'm not in say so. */
+/**
+ * "#" suggestions: the channels I can see (`channelOptions`) less the ones I hide (`useBrowsableChannels`), each with its
+ * topic, the ones I'm not in say so.
+ */
 export function useChannelSearch() {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const channels = useChannels(org.id).data;
+  const channels = useBrowsableChannels(org.id).data;
   return useCallback(
     (query: string): ComposerSuggestion[] =>
       channelOptions(query, channels ?? []).map((c) => ({

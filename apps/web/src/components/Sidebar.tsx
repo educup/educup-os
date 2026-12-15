@@ -29,6 +29,7 @@ import {
   useOverview,
   usePersonalAgentsServed,
   usePrefetchRecent,
+  useSetChatPrefs,
   useSetSidebarView,
   useSidebarItems,
   useSidebarView,
@@ -48,6 +49,7 @@ import {
   managesAgent,
   startsDm,
 } from "@agenteschat/client/lib/audience";
+import { hidesAdminChannels } from "@agenteschat/client/lib/channel-access";
 import { agentListOf, type ChatListStyle, listStyleOf } from "@agenteschat/client/lib/chat-look";
 import { waitingComputerText } from "@agenteschat/client/lib/computer-outage";
 import { workspaceNotes } from "@agenteschat/client/lib/deletion";
@@ -1469,7 +1471,9 @@ function useChannelSections({
   const openAdminChannelId = useRouterState({
     select: (s) => all.find((c) => c.seenAsAdmin && s.location.pathname.endsWith(`/c/${c.id}`))?.id ?? null,
   });
-  const channels = all.filter((c) => !c.seenAsAdmin || c.id === openAdminChannelId);
+  // "Hide private channels I'm not in" (ADR 0151 addendum of 2026-12-14): not even the open one shows, its banner says.
+  const hideAdmin = hidesAdminChannels(org.chatPrefs);
+  const channels = all.filter((c) => !c.seenAsAdmin || (!hideAdmin && c.id === openAdminChannelId));
   // New since the list loaded (a team's, someone else's): their rows open their room as they land.
   const arrived = useArrived(
     channels.map((c) => c.id),
@@ -1727,7 +1731,8 @@ function useChannelSections({
 
   return {
     channels,
-    others: all.filter((c) => !channels.includes(c)),
+    others: hideAdmin ? [] : all.filter((c) => !channels.includes(c)),
+    hidden: hideAdmin ? all.filter((c) => c.seenAsAdmin).length : 0,
     looseRows,
     row,
     loose: zone(null),
@@ -1813,6 +1818,8 @@ function SidebarChannels({
   const navigate = useNavigate();
   const mayCreate = can(org, "create_channels");
   const others = rows.others;
+  const setPrefs = useSetChatPrefs(org.id);
+  const hideOthers = (on: boolean) => setPrefs.mutate({ hideAdminChannels: on });
   const mentions = rows.channels.reduce((n, c) => n + (c.isMember ? (c.mentionCount ?? 0) : 0), 0);
   return (
     <>
@@ -1860,7 +1867,19 @@ function SidebarChannels({
                 {c.name}
               </MenuItem>
             ))}
+            <MenuSeparator />
+            <MenuItem icon="eyeOff" onSelect={() => hideOthers(true)}>
+              {t("shell.hideAdminChannels")}
+            </MenuItem>
           </Menu>
+        )}
+        {/* Where the row was, so the filter is never forgotten: one click shows them again. */}
+        {rows.hidden > 0 && (
+          <Button variant="bare" className="sidebar__item sidebar__hidden-hint" onClick={() => hideOthers(false)}>
+            <Icon name="eyeOff" />
+            <RowLabel>{t("shell.hiddenChannels", { count: rows.hidden })}</RowLabel>
+            <span className="sidebar__hidden-show">{t("shell.showHiddenChannels")}</span>
+          </Button>
         )}
       </SidebarSection>
       {rows.sections.map((s) => {

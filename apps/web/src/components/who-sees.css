@@ -41,6 +41,12 @@
   justify-content: space-between;
   gap: var(--space-2);
 }
+/* Its actions together at the end: back and Entrar, when the view filter hides the channel. */
+.channel__admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
 
 .share__section {
   display: flex;

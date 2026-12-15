@@ -6326,6 +6326,21 @@
   "shell.otherChannelsPersonal": {
     "value": "Other group conversations"
   },
+  "shell.hideAdminChannels": {
+    "value": "Hide private channels I'm not in"
+  },
+  "shell.showAdminChannels": {
+    "value": "Show private channels I'm not in"
+  },
+  "shell.hiddenChannels": {
+    "value": {
+      "one": "{{count}} hidden channel",
+      "other": "{{count}} hidden channels"
+    }
+  },
+  "shell.showHiddenChannels": {
+    "value": "Show"
+  },
   "shell.titleBar.back": {
     "value": "Back"
   },
@@ -8440,6 +8455,12 @@
   },
   "channel.adminReading": {
     "value": "You're not in this channel. Administrators can read it."
+  },
+  "channel.adminHidden": {
+    "value": "You're viewing a private channel you're not a member of"
+  },
+  "channel.adminHiddenBack": {
+    "value": "Go back"
   },
   "channel.join": {
     "value": "Join #{{channel}}"
@@ -31563,6 +31584,9 @@
   "palette.settingsKeywords": {
     "value": "settings preferences options"
   },
+  "palette.hideAdminChannelsKeywords": {
+    "value": "hide show private channels administrator filter sidebar"
+  },
   "palette.keysKeywords": {
     "value": "model ai api key plan claude codex chatgpt provider"
   },
@@ -50470,6 +50494,9 @@
   },
   "settings.account.chat.agentsHelp": {
     "value": "With the people in Direct messages, or apart: an Agents section and a section per department"
+  },
+  "settings.account.chat.hideAdminChannelsHelp": {
+    "value": "As an administrator you can read every channel. This keeps the private ones you're not in out of the sidebar, search and pickers. Your access doesn't change, and a link still opens them."
   },
   "settings.account.chat.agents_dms": {
     "value": "With people"

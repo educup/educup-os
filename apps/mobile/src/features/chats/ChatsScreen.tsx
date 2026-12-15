@@ -1,6 +1,15 @@
-import { keys, RECENT_PREFETCH, useChannels, useMuteChannel, useRecents, useSidebarView } from "@agenteschat/client";
+import {
+  keys,
+  RECENT_PREFETCH,
+  useChannels,
+  useMuteChannel,
+  useRecents,
+  useSetChatPrefs,
+  useSidebarView,
+} from "@agenteschat/client";
 import { isAlertsChannel } from "@agenteschat/client/lib/alerts";
 import { canTalk, listsAgent } from "@agenteschat/client/lib/audience";
+import { adminHiddenCount, hidesAdminChannels } from "@agenteschat/client/lib/channel-access";
 import { waitingComputerByAgent } from "@agenteschat/client/lib/machine-outages";
 import { isRightHand, rightHandOf } from "@agenteschat/client/lib/right-hand";
 import { looksUnread } from "@agenteschat/client/lib/unread";
@@ -20,9 +29,11 @@ import { useOrg } from "@/providers/org";
 import { useRealtime } from "@/providers/realtime";
 import {
   type HeaderAction,
+  IconTile,
   LargeTitleScreen,
   LIST_AVATAR,
   ListRow,
+  RowAction,
   SkeletonList,
   SkeletonOver,
   useFirstLoad,
@@ -336,7 +347,23 @@ function Home() {
   const toggleWidgets = useCallback(() => toggle("widgets"), [toggle]);
   // An administrator reads every channel (ADR 0151): the ones they aren't in wait at the end of the home.
   const allChannels = useChannels(orgId).data;
-  const others = (allChannels ?? []).filter((c) => c.seenAsAdmin);
+  // "Hide private channels I'm not in" (ADR 0151 addendum of 2026-12-14), the person's on every device: none of them
+  // here, and a quiet line with their count where they were, to show them again.
+  const hideAdmin = hidesAdminChannels(org?.chatPrefs);
+  const hiddenAdmin = adminHiddenCount(allChannels, org?.chatPrefs);
+  const setPrefs = useSetChatPrefs(orgId);
+  const others = hideAdmin ? [] : (allChannels ?? []).filter((c) => c.seenAsAdmin);
+  const othersHold = (title: string): SectionHold => {
+    const held = holdFor(LAST_PART, title);
+    const hideThem: SectionAction = {
+      key: "hide-admin-channels",
+      label: t("shell.hideAdminChannels"),
+      icon: "eyeoff",
+      symbol: "eye.slash",
+      onPress: () => setPrefs.mutate({ hideAdminChannels: true }),
+    };
+    return { ...held, actions: [hideThem, ...held.actions] };
+  };
   // Alertas (ADR 0308): the alerts channels I'm in, apart from the conversations, closed until opened.
   const alertChannels = (allChannels ?? []).filter((c) => isAlertsChannel(c) && c.isMember);
   // "Continuar de onde parou": the one place I was last, on any device (the web's card on Início shows three).
@@ -692,7 +719,7 @@ function Home() {
           title={t(modeKey(org, "shell.otherChannels"))}
           collapsed={collapsed.includes("otherChannels")}
           onToggle={() => toggle("otherChannels")}
-          hold={holdFor(LAST_PART, t(modeKey(org, "shell.otherChannels")))}
+          hold={othersHold(t(modeKey(org, "shell.otherChannels")))}
         >
           {/* In the list's own rows, as every channel of the home: the tile, the name, the chevron to open it. */}
           {others.map((o, i) => (
@@ -709,6 +736,18 @@ function Home() {
             />
           ))}
         </CollapsibleSection>
+      ) : null}
+      {hiddenAdmin > 0 ? (
+        <ListRow
+          leading={<IconTile icon="eyeoff" size={LIST_AVATAR} />}
+          title={t("shell.hiddenChannels", { count: hiddenAdmin })}
+          trailing={
+            <RowAction
+              label={t("shell.showHiddenChannels")}
+              onPress={() => setPrefs.mutate({ hideAdminChannels: false })}
+            />
+          }
+        />
       ) : null}
     </LargeTitleScreen>
   );

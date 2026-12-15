@@ -1,5 +1,6 @@
-import { useChannels } from "@agenteschat/client";
+import { useChannels, useSetChatPrefs } from "@agenteschat/client";
 import { canTalk } from "@agenteschat/client/lib/audience";
+import { hidesAdminChannels } from "@agenteschat/client/lib/channel-access";
 import { rightHandOf } from "@agenteschat/client/lib/right-hand";
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { useTranslation } from "react-i18next";
@@ -33,7 +34,9 @@ const FACE = 30;
  * field under the title, on or off; then Conversas' parts, each with its switch and the handle that moves it
  * (`ReorderList`, as the AI accounts' order). Recentes (Seções, in that view) always shows: it is the list of
  * conversations. Other channels, for an administrator who has some, can be hidden and always stands last. "Voltar ao
- * padrão" once anything changed. Kept on this phone (`useHomeLayout`), shown on Conversas at once.
+ * padrão" once anything changed. Kept on this phone (`useHomeLayout`), shown on Conversas at once. Under them, for that
+ * administrator, "Hide private channels I'm not in": theirs on every device and everywhere they browse, not only here
+ * (ADR 0151 addendum of 2026-12-14).
  */
 export function HomeLayoutPage() {
   const { t } = useTranslation();
@@ -44,6 +47,8 @@ export function HomeLayoutPage() {
   const rightHand = rightHandOf(dir.agents);
   const field = rightHand && canTalk(rightHand) ? rightHand : null;
   const others = (useChannels(orgId).data ?? []).some((c) => c.seenAsAdmin);
+  const hideAdmin = hidesAdminChannels(org?.chatPrefs);
+  const setPrefs = useSetChatPrefs(orgId);
   const sectors = !isPersonal(org) && homeViewOf(readValueSync(STORED.homeView)) === "sectors";
   const items: Item[] = others ? [...layout.order, LAST_PART] : [...layout.order];
   const labelOf = (item: Item): string => {
@@ -94,6 +99,19 @@ export function HomeLayoutPage() {
         />
       </GroupedList>
       <GroupedFooter>{t("mobile.homeLayout.hint")}</GroupedFooter>
+      {others || hideAdmin ? (
+        <>
+          <View style={styles.reset} />
+          <GroupedList>
+            <GroupedRow
+              label={t("shell.hideAdminChannels")}
+              toggle={hideAdmin}
+              onPress={() => setPrefs.mutate({ hideAdminChannels: !hideAdmin })}
+            />
+          </GroupedList>
+          <GroupedFooter>{t("settings.account.chat.hideAdminChannelsHelp")}</GroupedFooter>
+        </>
+      ) : null}
       {isDefaultLayout(layout) ? null : (
         <>
           <View style={styles.reset} />

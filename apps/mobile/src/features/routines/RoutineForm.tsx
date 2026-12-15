@@ -2,7 +2,6 @@ import {
   type Routine,
   useAgentMail,
   useAgentScopes,
-  useChannels,
   useCustomServers,
   useMailAccounts,
   useMailFolders,
@@ -12,6 +11,7 @@ import {
   useRuleParse,
 } from "@agenteschat/client";
 import { createsRoutinesFor } from "@agenteschat/client/lib/audience";
+import { useBrowsableChannels } from "@agenteschat/client/lib/browsable-channels";
 import { FIELD_LIMITS } from "@agenteschat/client/lib/field-limits";
 import { upperFirst } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
@@ -169,7 +169,8 @@ function Form({ routine }: { routine: Routine | undefined }) {
   const me = useMeId();
   // Whose reach the routine has: its creator (kept on edit), else whoever creates it now.
   const creator = routine?.createdByUserId ?? me;
-  const channels = useChannels(orgId);
+  // Where it may report, less the channels "Hide private channels I'm not in" hides; the routine's own stays.
+  const channels = useBrowsableChannels(orgId, routine?.target.type === "channel" ? routine.target.channelId : null);
   const mailboxes = useMailAccounts(orgId);
   const eventConnections = (useCustomServers(orgId).data ?? []).filter((s) =>
     s.events?.includes("millionsend.email.received"),

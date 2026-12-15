@@ -13198,6 +13198,22 @@ html:not([data-pointer]) .sidebar__find:focus-visible {
 .sidebar__new-channel:focus-visible {
   color: var(--ink);
 }
+/* "N hidden channels", where "Other channels" was while an administrator hides them (ADR 0151 addendum of
+   2026-12-14): quiet, with "Show" at its end, which turns the filter off. */
+.sidebar__hidden-hint {
+  width: 100%;
+  color: var(--muted);
+}
+.sidebar__hidden-hint:hover,
+.sidebar__hidden-hint:focus-visible {
+  color: var(--ink);
+}
+.sidebar__hidden-show {
+  flex: none;
+  margin-left: auto;
+  font-size: var(--text-sm);
+  text-decoration: underline;
+}
 /* Go to… in a personal workspace's More (ADR 0159): its ⌘K quiet at the line's end. */
 .sidebar__goto-keys {
   display: inline-flex;

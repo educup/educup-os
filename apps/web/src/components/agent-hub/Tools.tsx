@@ -1,5 +1,6 @@
 import type { Agent, HubDetail, HubRule } from "@agenteschat/client";
 import { useChannels, useDms } from "@agenteschat/client";
+import { useBrowsableChannels } from "@agenteschat/client/lib/browsable-channels";
 import { errorText } from "@agenteschat/client/lib/errors";
 import {
   Alert,
@@ -119,6 +120,8 @@ function Editor({
   const { roleId, context, channelId } = scope;
   const [compare, setCompare] = useState("");
   const channels = useChannels(org.id);
+  // Offered: the channels I browse (the scope's own kept); a hidden one still has its name.
+  const offered = useBrowsableChannels(org.id, channelId);
   const channelName = (id: string) => channels.data?.find((c) => c.id === id)?.name ?? id;
   const alternateScopes = [
     ...new Map(
@@ -285,7 +288,7 @@ function Editor({
                         ...(channelId && !channels.data?.some((c) => c.id === channelId)
                           ? [{ value: channelId, label: channelId }]
                           : []),
-                        ...(channels.data ?? []).map((c) => ({ value: c.id, label: c.name })),
+                        ...(offered.data ?? []).map((c) => ({ value: c.id, label: c.name })),
                       ]}
                     />
                   </Field>
@@ -410,7 +413,7 @@ function Simulator({ agentId, base }: { agentId: string; base: HubDetail }) {
   const { org, me } = useOrg();
   const { t } = useTranslation();
   const dir = useDirectory(org.id);
-  const channels = useChannels(org.id);
+  const channels = useBrowsableChannels(org.id);
   const dms = useDms(org.id);
   const api = useApi().agentHub;
   const [userId, user] = useState(me.user.id);

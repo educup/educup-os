@@ -12,6 +12,7 @@ import {
   enqueue,
   ForbiddenError,
   getAgent,
+  hidesAdminChannels,
   listContextItems,
   listMessageReactions,
   memoryJudging,
@@ -238,11 +239,14 @@ export function knowledgeRoutes(deps: AppDeps) {
         ?.split(",")
         .map((k) => k.trim())
         .filter((k): k is (typeof SEARCH_KINDS)[number] => (SEARCH_KINDS as readonly string[]).includes(k));
-      const found = await searchForUser(searchDeps, c.get("user").id, orgId, {
+      const userId = c.get("user").id;
+      const found = await searchForUser(searchDeps, userId, orgId, {
         text: q.q,
         kinds,
         limit: q.limit,
         ...searchFilters(q),
+        // The person's view filter (ADR 0151 addendum of 2026-12-14), read here so every app and page follows it.
+        hideAdminChannels: await hidesAdminChannels(db, orgId, userId),
       });
       const hits = await describeHits(db, orgId, found);
       return c.json({ hits: hits.map((h) => ({ ...h, createdAt: h.createdAt.toISOString() })) }, 200);

@@ -111,7 +111,13 @@ import { approvalCardItems, asOfNow, cardDeadline } from "@agenteschat/client/li
 import { artifactRefs } from "@agenteschat/client/lib/artifacts";
 import { canTalk, planKeepsOut, unavailableNotice } from "@agenteschat/client/lib/audience";
 import { callRecapOf } from "@agenteschat/client/lib/call-card";
-import { accessInput, accessOf, accessValid, type ChannelAccess } from "@agenteschat/client/lib/channel-access";
+import {
+  accessInput,
+  accessOf,
+  accessValid,
+  type ChannelAccess,
+  hiddenAsAdmin,
+} from "@agenteschat/client/lib/channel-access";
 import { channelRefsOf } from "@agenteschat/client/lib/channel-refs";
 import {
   entersWithMotion,
@@ -1042,6 +1048,14 @@ function ChannelView({
   const scopedRuns = (s: StreamsState) => runsInChannel(s, channel.id).filter((r) => runVisible.current(r));
   const live = useLiveStore();
   const join = useJoinChannel(org.id, channel.id);
+  // Opened from a link while "Hide private channels I'm not in" hides it (ADR 0151 addendum of 2026-12-14): it reads
+  // as ever, and says so, with the way in and the way back.
+  const hiddenHere = hiddenAsAdmin(channel, org.chatPrefs);
+  const router = useRouter();
+  const goBack = () =>
+    router.history.canGoBack()
+      ? router.history.back()
+      : void router.navigate({ to: "/org/$orgId/home", params: { orgId: org.id } });
   // A newcomer's first #general greets them (ADR 0090), in the place of the day's greeting.
   const arrival = useArrival(channel);
   const arriving = arrival.show && !thread;
@@ -3616,18 +3630,25 @@ function ChannelView({
                           ) : !isMember ? (
                             <div className="channel__notice channel__readonly channel__admin-read" role="status">
                               <span className="ac-iconline">
-                                <Icon name="eye" size={16} />
-                                <span>{t("channel.adminReading")}</span>
+                                <Icon name={hiddenHere ? "eyeOff" : "eye"} size={16} />
+                                <span>{t(hiddenHere ? "channel.adminHidden" : "channel.adminReading")}</span>
                               </span>
-                              <Button
-                                size="sm"
-                                variant="primary"
-                                onClick={() => join.mutate()}
-                                disabled={join.isPending}
-                                loading={join.isPending}
-                              >
-                                {t("channel.join", { channel: channel.name })}
-                              </Button>
+                              <span className="channel__admin-actions">
+                                {hiddenHere && (
+                                  <Button size="sm" onClick={goBack}>
+                                    {t("channel.adminHiddenBack")}
+                                  </Button>
+                                )}
+                                <Button
+                                  size="sm"
+                                  variant="primary"
+                                  onClick={() => join.mutate()}
+                                  disabled={join.isPending}
+                                  loading={join.isPending}
+                                >
+                                  {t("channel.join", { channel: channel.name })}
+                                </Button>
+                              </span>
                             </div>
                           ) : channel.can?.post === false ? (
                             // The channel's exceptions keep me from sending here (ADR 0134): reading stays open.

@@ -2618,6 +2618,12 @@
   "shell": {
     "otherChannels": "Otros canales",
     "otherChannelsPersonal": "Otras conversaciones en grupo",
+    "hideAdminChannels": "Ocultar canales privados donde no estoy",
+    "showAdminChannels": "Mostrar canales privados donde no estoy",
+    "hiddenChannels_one": "{{count}} canal oculto",
+    "hiddenChannels_many": "{{count}} canales ocultos",
+    "hiddenChannels_other": "{{count}} canales ocultos",
+    "showHiddenChannels": "Mostrar",
     "titleBar": {
       "back": "Atrás",
       "forward": "Adelante",
@@ -3524,6 +3530,8 @@
     "notMemberTitle": "No estás en este canal",
     "notMemberText": "Únete para leer los mensajes y hablar con las personas y los agentes de aquí.",
     "adminReading": "No estás en este canal. Los administradores pueden leerlo.",
+    "adminHidden": "Estás viendo un canal privado del que no eres miembro",
+    "adminHiddenBack": "Volver",
     "join": "Unirse a #{{channel}}",
     "notFound": "Este canal no existe o ya no está disponible.",
     "loadOlder": "Cargar mensajes anteriores",
@@ -13404,6 +13412,7 @@
     "changeModelKeywords": "modelo ia inteligencia quién piensa cerebro plan esfuerzo model ai brain plan claude codex chatgpt api",
     "agentKeywords": "agente opciones configuración agent settings",
     "settingsKeywords": "configuración ajustes preferencias settings",
+    "hideAdminChannelsKeywords": "ocultar mostrar canales privados administrador filtro barra lateral",
     "keysKeywords": "modelo ia clave api plan proveedor claude codex chatgpt key",
     "vaultKeywords": "contraseña clave inicio de sesión acceso secreto credencial vault cofre password login key senha",
     "themeOption": "Tema: {{theme}}",
@@ -21154,6 +21163,7 @@
         "list_compact": "Compacta",
         "agents": "Agentes en la lista",
         "agentsHelp": "Con las personas en Mensajes directos, o aparte: una sección Agentes y una sección por departamento",
+        "hideAdminChannelsHelp": "Como administrador puedes leer todos los canales. Esto saca de la barra lateral, la búsqueda y los selectores los privados donde no estás. Tu acceso no cambia y un enlace todavía los abre.",
         "agents_dms": "Con las personas",
         "agents_sections": "Aparte",
         "sample": {
