@@ -242,7 +242,7 @@ const tooManyWidgets = () =>
   });
 
 /** How many widgets a board holds and the position after its last one (and a home board's tiles). */
-async function boardFill(db: Executor, board: Pick<DashboardRow, "id" | "kind" | "homeTiles">) {
+async function boardFill(db: Executor, board: Pick<DashboardRow, "id" | "orgId" | "kind" | "homeTiles">) {
   const [row] = await db
     .select({
       n: sql<number>`count(*)::int`,
@@ -255,7 +255,7 @@ async function boardFill(db: Executor, board: Pick<DashboardRow, "id" | "kind" |
   const links = await db
     .select({ position: placements.position })
     .from(placements)
-    .where(eq(placements.dashboardId, board.id));
+    .where(and(eq(placements.orgId, board.orgId), eq(placements.dashboardId, board.id)));
   const tiles = [...links, ...(board.kind === "home" ? tilesOf(board.homeTiles) : [])];
   const top = Math.max(row?.top == null ? -1 : Number(row.top), ...tiles.map((t) => t.position));
   const low = Math.min(row?.low == null ? 0 : Number(row.low), ...tiles.map((t) => t.position));
@@ -469,6 +469,7 @@ async function widgetsOf(
       .innerJoin(dashboards, eq(dashboards.id, dashboardWidgets.dashboardId))
       .where(
         and(
+          eq(placements.orgId, orgId),
           inArray(placements.dashboardId, [...boardIds]),
           eq(dashboardWidgets.orgId, orgId),
           eq(dashboards.orgId, orgId),
@@ -906,11 +907,14 @@ export async function deleteDashboard(
     .set({ deletedAt: at, updatedAt: at, proposal: null, pinned: false })
     .where(eq(dashboards.id, board.id));
   await deps.db.delete(placements).where(
-    or(
-      eq(placements.dashboardId, board.id),
-      inArray(
-        placements.widgetId,
-        widgets.map((w) => w.id),
+    and(
+      eq(placements.orgId, orgId),
+      or(
+        eq(placements.dashboardId, board.id),
+        inArray(
+          placements.widgetId,
+          widgets.map((w) => w.id),
+        ),
       ),
     ),
   );
@@ -980,14 +984,18 @@ export async function saveDashboardLayout(
   const next = await deps.db.transaction(async (tx) => {
     if (change && source) {
       await tx.execute(sql`select id from dashboards where id = ${board.id}::uuid for update`);
-      const atDestination = and(eq(placements.dashboardId, board.id), eq(placements.widgetId, source.id));
+      const atDestination = and(
+        eq(placements.orgId, orgId),
+        eq(placements.dashboardId, board.id),
+        eq(placements.widgetId, source.id),
+      );
       if (change.action === "remove") await tx.delete(placements).where(atDestination);
       else if (!(await tx.select().from(placements).where(atDestination)).length) {
         const fill = await boardFill(tx, board);
         if (fill.count >= WIDGETS_PER_DASHBOARD_MAX) throw tooManyWidgets();
         await tx
           .insert(placements)
-          .values({ dashboardId: board.id, widgetId: source.id, position: fill.next, w: source.w, h: source.h })
+          .values({ orgId, dashboardId: board.id, widgetId: source.id, position: fill.next, w: source.w, h: source.h })
           .onConflictDoNothing();
       }
     }
@@ -996,7 +1004,7 @@ export async function saveDashboardLayout(
         await tx
           .update(placements)
           .set({ position: i.position, w: i.w, h: i.h })
-          .where(and(eq(placements.dashboardId, board.id), eq(placements.widgetId, i.id)));
+          .where(and(eq(placements.orgId, orgId), eq(placements.dashboardId, board.id), eq(placements.widgetId, i.id)));
         continue;
       }
 
@@ -1264,7 +1272,9 @@ export async function updateWidget(
     const [existingLink] = await deps.db
       .select()
       .from(placements)
-      .where(and(eq(placements.dashboardId, target.id), eq(placements.widgetId, widget.id)));
+      .where(
+        and(eq(placements.orgId, orgId), eq(placements.dashboardId, target.id), eq(placements.widgetId, widget.id)),
+      );
     if (existingLink) throw new ValidationError("Remove the existing placement before moving this widget");
     const fill = await boardFill(deps.db, target);
     if (fill.count >= WIDGETS_PER_DASHBOARD_MAX) throw tooManyWidgets();
@@ -1709,14 +1719,17 @@ export async function dropMemberDashboards(tx: Executor, orgId: string, userId: 
   await tx
     .delete(placements)
     .where(
-      or(
-        inArray(placements.dashboardId, ids),
-        inArray(
-          placements.widgetId,
-          tx
-            .select({ id: dashboardWidgets.id })
-            .from(dashboardWidgets)
-            .where(inArray(dashboardWidgets.dashboardId, ids)),
+      and(
+        eq(placements.orgId, orgId),
+        or(
+          inArray(placements.dashboardId, ids),
+          inArray(
+            placements.widgetId,
+            tx
+              .select({ id: dashboardWidgets.id })
+              .from(dashboardWidgets)
+              .where(inArray(dashboardWidgets.dashboardId, ids)),
+          ),
         ),
       ),
     );

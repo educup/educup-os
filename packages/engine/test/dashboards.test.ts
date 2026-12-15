@@ -534,6 +534,9 @@ describe("layout", () => {
         placement: { action, widgetId: widget.id },
       });
     await Promise.all([place("add"), place("add")]);
+    expect(await f.db.select().from(schema.dashboardWidgetPlacements)).toMatchObject([
+      { orgId: f.org.id, dashboardId: dest.id, widgetId: widget.id },
+    ]);
     const linked = await getDashboard(deps, f.owner.id, f.org.id, dest.id);
     expect(linked.widgets.map((w) => w.id)).toEqual([widget.id]);
     expect(linked.widgets[0]?.dashboardId).toBe(source.id);
@@ -545,6 +548,9 @@ describe("layout", () => {
     expect((await getDashboard(deps, f.owner.id, f.org.id, source.id)).widgets[0]?.layout.position).toBe(7);
     expect(await f.db.select().from(schema.dashboardWidgets)).toHaveLength(1);
     expect((await place("remove")).widgets).toEqual([]);
+    await place("add");
+    await deleteDashboard(deps, f.owner.id, f.org.id, dest.id);
+    expect(await f.db.select().from(schema.dashboardWidgetPlacements)).toEqual([]);
     expect((await getDashboard(deps, f.owner.id, f.org.id, source.id)).widgets).toHaveLength(1);
   });
 

@@ -11099,6 +11099,12 @@
       "name": "dashboard_widget_placements",
       "schema": "",
       "columns": {
+        "org_id": {
+          "name": "org_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
         "dashboard_id": {
           "name": "dashboard_id",
           "type": "uuid",

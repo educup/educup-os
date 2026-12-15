@@ -253,6 +253,7 @@ export const workspaceKpis = pgTable(
 export const dashboardWidgetPlacements = pgTable(
   "dashboard_widget_placements",
   {
+    orgId: uuid().notNull(),
     dashboardId: uuid()
       .notNull()
       .references(() => dashboards.id, { onDelete: "cascade" }),

@@ -998,5 +998,4 @@ html:not([data-pointer]) .nw-picks > .nw-pick:focus-visible {
   flex-wrap: wrap;
   justify-content: center;
   gap: var(--space-1);
-  margin-block-end: var(--space-3);
 }

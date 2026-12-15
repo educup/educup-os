@@ -1,4 +1,5 @@
 CREATE TABLE "dashboard_widget_placements" (
+	"org_id" uuid NOT NULL,
 	"dashboard_id" uuid NOT NULL,
 	"widget_id" uuid NOT NULL,
 	"position" double precision NOT NULL,

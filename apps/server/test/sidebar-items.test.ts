@@ -52,8 +52,8 @@ test("a stored tools' order is never trusted as is: unknown tools dropped, repea
   expect(sidebarToolOrderOf(["calendar", "nope", "calendar", "drive"])).toEqual([
     "home",
     "waiting",
-    "agents",
     "threads",
+    "agents",
     "issues",
     "wiki",
     "calendar",
