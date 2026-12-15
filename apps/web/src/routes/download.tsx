@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { type InstallSystem, systemOfParam } from "@/components/install/guide";
+import type { PhoneSystem } from "@/lib/phone-apps";
 import { DownloadPage } from "@/pages/DownloadPage";
 
 /**
@@ -9,8 +10,9 @@ import { DownloadPage } from "@/pages/DownloadPage";
  * which one was picked).
  */
 export const Route = createFileRoute("/download")({
-  validateSearch: (search: Record<string, unknown>): { system?: InstallSystem; arch?: "arm64" } => {
-    const system = systemOfParam(search.system);
+  validateSearch: (search: Record<string, unknown>): { system?: InstallSystem | PhoneSystem; arch?: "arm64" } => {
+    const system =
+      search.system === "ios" || search.system === "android" ? search.system : systemOfParam(search.system);
     return { ...(system ? { system } : {}), ...(search.arch === "arm64" ? { arch: "arm64" as const } : {}) };
   },
   component: function Download() {

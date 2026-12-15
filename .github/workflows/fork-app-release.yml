@@ -71,6 +71,7 @@ jobs:
           echo "sha=$tagged_commit" >> "$GITHUB_OUTPUT"
 
   desktop:
+    if: ${{ !contains(needs.verify.outputs.tag, '-mobile.') }}
     needs: verify
     uses: ./.github/workflows/fork-apps.yml
     with:
@@ -109,10 +110,14 @@ jobs:
     steps:
       - name: Check Play upload credentials
         id: play
-        if: vars.EDUCUP_UPLOAD_PLAY_INTERNAL == 'true'
+        if: vars.EDUCUP_UPLOAD_PLAY_INTERNAL == 'true' || vars.EDUCUP_PLAY_CLOSED_TRACK != ''
         env:
+          CLOSED_TRACK: ${{ vars.EDUCUP_PLAY_CLOSED_TRACK }}
           PLAY_JSON: ${{ secrets.EDUCUP_PLAY_SERVICE_ACCOUNT_JSON }}
         run: |
+          case "${CLOSED_TRACK,,}" in
+            production|beta|open) echo '::error::Only a closed test track is supported.'; exit 1 ;;
+          esac
           if [[ -n "$PLAY_JSON" ]]; then
             echo 'ready=true' >> "$GITHUB_OUTPUT"
           else
@@ -136,10 +141,11 @@ jobs:
           packageName: ${{ needs.android.outputs.package_name }}
           releaseFiles: bundle/*.aab
           mappingFile: ${{ steps.mapping.outputs.file }}
-          track: internal
+          track: ${{ vars.EDUCUP_PLAY_CLOSED_TRACK || 'internal' }}
           status: draft
 
   publish:
+    if: ${{ !contains(needs.verify.outputs.tag, '-mobile.') }}
     needs: [verify, desktop, android]
     runs-on: ubuntu-latest
     permissions:

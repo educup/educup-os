@@ -16,10 +16,7 @@ afterEach(() => {
 });
 
 const click = (el: Element) => act(async () => fireEvent.click(el));
-/** On agentes.chat's own servers: the iPhone beta and Google Play. */
-const APP_STEP = "Instale o app agentes no celular.TestFlightGoogle Play";
-/** On any other server: Google Play, and the App Store still to come. */
-const APP_STEP_OWN_SERVER = "Instale o app agentes no celular.App StoreEm breveGoogle Play";
+const APP_STEP = "Instale o app agentes no celular.iOSAndroid";
 
 /** Configurações › Sua conta → Abrir em outro dispositivo (its Celular tab first). */
 async function openPhoneDialog(state: ReturnType<typeof seedState>) {
@@ -55,8 +52,8 @@ describe("Abrir no celular", () => {
         .getAllByRole("link")
         .map((a) => [a.textContent, a.getAttribute("href")]),
     ).toEqual([
-      ["TestFlight", "https://testflight.apple.com/join/f5QtGMkg"],
-      ["Google Play", "https://play.google.com/store/apps/details?id=chat.agentes.app"],
+      ["iOS", "/download?system=ios"],
+      ["Android", "/download?system=android"],
     ]);
     expect(within(app).queryAllByRole("button")).toEqual([]);
     expect(dialog.textContent).toContain("Quem escanear este código entra na sua conta.");
@@ -72,20 +69,13 @@ describe("Abrir no celular", () => {
         .getAllByRole("listitem")
         .map((li) => li.textContent),
     ).toEqual([
-      APP_STEP_OWN_SERVER,
+      APP_STEP,
       "Instale o Tailscale no celular e entre com a mesma conta do Tailscale deste servidor. App Store · Google Play",
       "Aponte a câmera do celular para o código.",
     ]);
-    // No iPhone beta outside agentes.chat's own servers: the App Store disabled, Google Play a link.
     const [app, tailscale] = within(dialog).getAllByRole("listitem") as [HTMLElement, HTMLElement];
-    expect(
-      within(app)
-        .getAllByRole("button")
-        .map((b) => [b.textContent, (b as HTMLButtonElement).disabled]),
-    ).toEqual([["App StoreEm breve", true]]);
-    expect(within(app).getByRole("link", { name: "Google Play" }).getAttribute("href")).toBe(
-      "https://play.google.com/store/apps/details?id=chat.agentes.app",
-    );
+    expect(within(app).getByRole("link", { name: "iOS" }).getAttribute("href")).toBe("/download?system=ios");
+    expect(within(app).getByRole("link", { name: "Android" }).getAttribute("href")).toBe("/download?system=android");
     expect(within(tailscale).getByRole("link", { name: "Google Play" }).getAttribute("href")).toBe(
       "https://play.google.com/store/apps/details?id=com.tailscale.ipn",
     );
@@ -98,9 +88,7 @@ describe("Abrir no celular", () => {
     const dialog = await openPhoneDialog(state);
     await showIn(dialog.app.services, "nl");
     const app = within(dialog).getAllByRole("listitem")[0] as HTMLElement;
-    expect(
-      [...within(app).getAllByRole("button"), ...within(app).getAllByRole("link")].map((b) => b.textContent),
-    ).toEqual(["App StoreBinnenkort", "Google Play"]);
+    expect([...within(app).getAllByRole("link")].map((b) => b.textContent)).toEqual(["iOS", "Android"]);
   });
 
   test("a server only its own computer answers at: how to turn on access, never a QR code that opens nothing", async () => {
