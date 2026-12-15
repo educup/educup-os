@@ -4,7 +4,6 @@ import {
   type AlertRow,
   type Alerts,
   alertStatus,
-  relativeTime,
   severityTone,
   useAlertRulesDraft,
   useAlerts,
@@ -20,6 +19,7 @@ import { chatHref } from "../links/logic";
 import { chooseAction } from "../settings/parts";
 import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useErrorToast, useOrgId } from "../shared/hooks";
+import { alertTime } from "./alert-time";
 import { Controls, PostOptions } from "./Forum";
 
 /** "Alert rules" (ADR 0308): push and agent rules, for the channel's managers. */
@@ -217,7 +217,7 @@ export function AlertsView({ channel }: { channel: string }) {
               <GroupedList>
                 <GroupedRow
                   label={p.title}
-                  sub={relativeTime(a.lastAt, i18n.language)}
+                  sub={alertTime(t, i18n.language, a.lastAt)}
                   chevron
                   onPress={() => setExpanded(shown ? "" : m.id)}
                 />
