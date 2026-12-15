@@ -258,6 +258,11 @@ describe("the nightly backup (the server here only)", () => {
 });
 
 describe("updates", () => {
+  test("manual installs do not offer to turn on nightly updates", () => {
+    const update = { available: true, required: false, manualOnly: true };
+    expect(essentialsOf(input({ autoUpdate: false, update })).some((item) => item.id === "autoUpdate")).toBe(false);
+  });
+
   test("installing at night is on by default; off is one to turn on again", () => {
     expect(byId(essentialsOf(input()), "autoUpdate").state).toBe("on");
     expect(byId(essentialsOf(input({ autoUpdate: false })), "autoUpdate")).toEqual({

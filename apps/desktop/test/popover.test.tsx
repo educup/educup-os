@@ -766,6 +766,8 @@ describe("the head, the essentials' banner and the menu (ADR 0265 §7)", () => {
     writePref(ESSENTIALS_NOTIFIED_PREF, null);
     writePref(AUTO_UPDATE_PREF, false);
     const host = createFakeHost("popover", "here", { macReady: true });
+    const info = await host.appInfo();
+    host.appInfo = async () => ({ ...info, updater: true });
     try {
       await withMenu(
         async (el) => {
