@@ -26,18 +26,36 @@ _, _, view_width, view_height = map(float, view_box.split())
 ART = SOURCE.split(">", 1)[1].removesuffix("</svg>")
 
 
-def svg(background=None, width=80, radius=ICON_RADIUS):
-    plate = f'<rect width="100" height="100" rx="{radius}" fill="{background}"/>' if background else ""
+def face(width):
     left = (100 - width) / 2
     top = (100 - width * view_height / view_width) / 2
     return (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="Vilin">'
-        f'{plate}<g transform="translate({left:.4f} {top:.4f}) scale({width / view_width:.8f})">{ART}</g></svg>'
+        f'<g transform="translate({left:.4f} {top:.4f}) scale({width / view_width:.8f})">{ART}</g></svg>'
     )
 
 
-def raster(size, background=None, width=80, radius=0):
-    data = cairosvg.svg2png(bytestring=svg(background, width, radius).encode(), output_width=size, output_height=size)
+# Preserve the approved face and OS paths as a unit. Only the platform plate and safe area vary.
+MARK = (ROOT / "branding/educup-os.svg").read_text().strip()
+HEADER, content = MARK.split(">", 1)
+plate = ET.fromstring(MARK)[0]
+if not plate.tag.endswith("}rect") or plate.attrib["fill"] != BRAND["color"]:
+    raise ValueError("The first element of the OS icon must be the brand background")
+FOREGROUND = content.removesuffix("</svg>").split("/>", 1)[1]
+
+
+def svg(background=None, scale=1, radius=ICON_RADIUS):
+    plate = f'<rect width="100" height="100" rx="{radius}" fill="{background}"/>' if background else ""
+    art = FOREGROUND
+    if scale != 1:
+        inset = 50 * (1 - scale)
+        art = f'<g transform="translate({inset} {inset}) scale({scale})">{art}</g>'
+    return f"{HEADER}>{plate}{art}</svg>"
+
+
+def raster(size, background=None, scale=1, radius=0, source=None):
+    source = source or svg(background, scale, radius)
+    data = cairosvg.svg2png(bytestring=source.encode(), output_width=size, output_height=size)
     return Image.open(io.BytesIO(data)).convert("RGBA")
 
 
@@ -48,7 +66,7 @@ def save(image, path, opaque=False):
 
 def monochrome(size, width, ink="white"):
     # A silhouette with eyes and nose cut out. The launcher or menu bar supplies the tint.
-    mask = raster(size, width=width).getchannel("A")
+    mask = raster(size, source=face(width)).getchannel("A")
     cutouts = Image.new("L", (size * 4, size * 4))
     draw = ImageDraw.Draw(cutouts)
     for x, y, w, h in [(36, 51, 4, 6), (60, 51, 4, 6), (47, 58, 6, 4)]:
@@ -61,8 +79,19 @@ def monochrome(size, width, ink="white"):
     return image
 
 
+def themed_icon(size, scale):
+    # Keep the letter counters and cut out the eyes and nose for Android launcher tinting.
+    mask = raster(size * 2, scale=scale).getchannel("A")
+    draw = ImageDraw.Draw(mask)
+    for x, y, rx, ry in [(32.7, 38.8, 3.5, 5), (67.5, 38.8, 3.5, 5), (50, 42, 3, 2)]:
+        draw.ellipse([(50 + (v - 50) * scale) * size / 50 for v in (x - rx, y - ry, x + rx, y + ry)], fill=0)
+    image = Image.new("RGBA", (size, size), "white")
+    image.putalpha(mask.resize(image.size, Image.Resampling.LANCZOS))
+    return image
+
+
 color = BRAND["color"]
-mark = svg(color)
+mark = MARK
 for folder in (PUBLIC, ROOT / "apps/desktop/public"):
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "favicon.svg").write_text(mark + "\n")
@@ -91,13 +120,13 @@ for file, keys in [
 worker = PUBLIC / "sw.js"
 worker.write_text(re.sub(r'(data.title : )"[^"]+"', lambda m: m[1] + json.dumps(BRAND["name"]), worker.read_text()))
 (ROOT / "packages/i18n/src/vilin.ts").write_text(
-    "// Generated from branding/vilin.svg by branding/generate.py.\n"
+    "// Generated from branding/educup-os.svg by branding/generate.py.\n"
     + "export const vilinSvg =\n  " + repr(mark) + ";\n"
 )
 web = raster(512, color)
 save(web, PUBLIC / "icon-512.png", opaque=True)
 save(web.resize((192, 192), Image.Resampling.LANCZOS), PUBLIC / "icon-192.png", opaque=True)
-save(raster(512, color, 66), PUBLIC / "icon-maskable-512.png", opaque=True)
+save(raster(512, color, 0.86), PUBLIC / "icon-maskable-512.png", opaque=True)
 save(raster(180, color), PUBLIC / "apple-touch-icon.png", opaque=True)
 raster(48, color, radius=ICON_RADIUS).save(PUBLIC / "favicon.ico", sizes=[(16, 16), (32, 32), (48, 48)])
 save(monochrome(96, 82), PUBLIC / "push-badge.png")
@@ -105,9 +134,9 @@ save(monochrome(96, 78), MOBILE / "images/notification-icon.png")
 save(raster(384, color, radius=ICON_RADIUS), MOBILE / "images/splash-icon.png")
 
 colors = {
-    "night": ("#0879bf", "#075085"),
+    "night": (color, "#075085"),
     "moon": ("#6358bb", "#373262"),
-    "sky": (color, "#0876b9"),
+    "sky": ("#0879bf", "#0876b9"),
     "peekNight": (color, "#075085"),
     "peekSky": ("#0a94ce", "#075974"),
 }
@@ -120,10 +149,10 @@ for name, (light, dark) in colors.items():
     save(ImageOps.grayscale(ios_dark).convert("RGB"), folder / "ios-tinted.png", opaque=True)
     size = 1024 if name == "peekNight" else 432
     # Android's guaranteed safe circle is 66 dp across on the 108 dp layer.
-    adaptive_width = 52
-    save(raster(size, width=adaptive_width), folder / "android-foreground.png")
+    adaptive_scale = 0.65
+    save(raster(size, scale=adaptive_scale), folder / "android-foreground.png")
     save(Image.new("RGB", (size, size), light), folder / "android-background.png")
-    save(monochrome(size, adaptive_width), folder / "android-monochrome.png")
+    save(themed_icon(size, adaptive_scale), folder / "android-monochrome.png")
     if name != "peekNight":
         save(raster(192, light, radius=ICON_RADIUS), folder / "android-legacy.png")
     save(raster(180, light), folder / "preview.png", opaque=True)
