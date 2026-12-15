@@ -44,7 +44,7 @@ export function alertsFixture(api: ApiClient, state: FakeState) {
       alert: alert({ key: "pay-77", severity: "warning", source: "stripe", state: "resolved", count: 1 }),
     },
   };
-  const settings: AlertSettingsView = { agentRules: false, rules: [], canManage: true };
+  const settings: AlertSettingsView = { autoResolveInfo: false, agentRules: false, rules: [], canManage: true };
   const saved: unknown[] = [];
   const forum = { layout: "alerts" as const, tags: [], templates: [], rules: [], canManage: true };
   api.forum = () => ({

@@ -707,6 +707,12 @@
   "alerts.rulesHint": {
     "value": "Notify people or assign an agent when an alert matches. Only channel members receive anything."
   },
+  "alerts.autoResolveInfo": {
+    "value": "Auto-resolve informational alerts"
+  },
+  "alerts.autoResolveInfoHint": {
+    "value": "New info events go straight to Resolved. Active incidents, warnings and critical alerts stay open."
+  },
   "alerts.agentRules": {
     "value": "Let rules assign agents"
   },

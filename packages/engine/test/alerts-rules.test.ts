@@ -33,7 +33,7 @@ describe("alert rules (ADR 0308)", () => {
     const a = rule("a", { enabled: true, conditions: { events: ["fired", "reopened"], severities: ["critical"] } });
     const b = rule("b", { enabled: true, conditions: { events: ["fired"], sources: ["CloudWatch"] } });
     const c = rule("c", { enabled: true, conditions: { events: ["repeated"] } });
-    const settings = { agentRules: true, rules: [a, b, c].flatMap((r) => (r ? [r] : [])) };
+    const settings = { autoResolveInfo: false, agentRules: true, rules: [a, b, c].flatMap((r) => (r ? [r] : [])) };
     const ids = (severity: "critical" | "info", source: string | null, event: "fired" | "reopened" | "repeated") =>
       matchAlertRules(settings, { severity, source }, event).map((r) => r.id);
     expect(ids("critical", "cloudwatch", "fired")).toEqual(["a", "b"]);

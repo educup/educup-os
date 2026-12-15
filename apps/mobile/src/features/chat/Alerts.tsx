@@ -31,6 +31,8 @@ function Rules({ alerts, close }: { alerts: Alerts; close: () => void }) {
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
       <Text variant="title">{t("alerts.settings")}</Text>
       <Locked when={alerts.save.isPending} style={styles.stack}>
+        <Controls items={[draft.autoResolveInfo]} />
+        <Text tone="muted">{t("alerts.autoResolveInfoHint")}</Text>
         <Controls items={[draft.agentRules]} />
         <Text tone="muted">{t("alerts.agentRulesHint")}</Text>
         <Text tone="muted">{t("alerts.rulesHint")}</Text>

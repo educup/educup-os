@@ -250,6 +250,8 @@
     "assigned": "Agente: {{name}}",
     "settings": "Reglas de alertas",
     "rulesHint": "Avisa a personas o asigna un agente cuando una alerta coincide. Solo los miembros del canal reciben algo.",
+    "autoResolveInfo": "Resolver automáticamente las alertas informativas",
+    "autoResolveInfoHint": "Los nuevos eventos informativos van a Resueltos. Los incidentes activos, las advertencias y las alertas críticas siguen abiertos.",
     "agentRules": "Permitir que las reglas asignen agentes",
     "agentRulesHint": "Desactivado por defecto. Mientras esté desactivado, las reglas de agente no hacen nada.",
     "addRule": "Agregar regla",

@@ -48,7 +48,12 @@ async function alertConfig(db: Database, s: ForumScope) {
 export async function getAlertSettings(db: Database, s: Person) {
   const { canManage } = await forumAccess(db, s);
   const { settings } = await alertConfig(db, s);
-  return { agentRules: settings.agentRules, rules: canManage ? settings.rules : [], canManage };
+  return {
+    autoResolveInfo: settings.autoResolveInfo,
+    agentRules: settings.agentRules,
+    rules: canManage ? settings.rules : [],
+    canManage,
+  };
 }
 
 /** A manager's rules: notify channel members or roles, assign a workspace agent of the channel. */
@@ -290,6 +295,15 @@ export async function upsertAlert(
       };
       const post: ForumPost = { ...newForumPost({ title, content: body }), externalUrl: externalUrl ?? undefined };
       if (!externalUrl) delete post.externalUrl;
+      if (
+        input.status === undefined &&
+        input.severity === "info" &&
+        (await alertConfig(tx, scope)).settings.autoResolveInfo
+      ) {
+        alert.state = "resolved";
+        post.status = "resolved";
+        alert.history = [...alert.history, { at, event: "resolved", count: 1 }];
+      }
       await consumeIntegration(deps.rateLimiter, p.appId, [
         ["pm", INTEGRATION_RATE.postsMinute],
         ["pd", INTEGRATION_RATE.postsDay],

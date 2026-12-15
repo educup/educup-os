@@ -243,6 +243,9 @@ export const en = {
     assigned: "Agent: {{name}}",
     settings: "Alert rules",
     rulesHint: "Notify people or assign an agent when an alert matches. Only channel members receive anything.",
+    autoResolveInfo: "Auto-resolve informational alerts",
+    autoResolveInfoHint:
+      "New info events go straight to Resolved. Active incidents, warnings and critical alerts stay open.",
     agentRules: "Let rules assign agents",
     agentRulesHint: "Off by default. While it is off, agent rules do nothing.",
     addRule: "Add rule",

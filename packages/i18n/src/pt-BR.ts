@@ -244,6 +244,9 @@ export const ptBR = {
     assigned: "Agente: {{name}}",
     settings: "Regras de alertas",
     rulesHint: "Avise pessoas ou atribua um agente quando um alerta corresponder. Só membros do canal recebem algo.",
+    autoResolveInfo: "Resolver alertas informativos automaticamente",
+    autoResolveInfoHint:
+      "Novos eventos informativos vão para Resolvidos. Incidentes ativos, avisos e alertas críticos continuam abertos.",
     agentRules: "Deixar regras atribuírem agentes",
     agentRulesHint: "Desligado por padrão. Enquanto estiver desligado, as regras de agente não fazem nada.",
     addRule: "Adicionar regra",

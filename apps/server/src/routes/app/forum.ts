@@ -139,6 +139,7 @@ export function forumRoutes(deps: AppDeps) {
   // An alerts channel's rules (ADR 0308): only its managers read or change them.
   const alertBase = "/organizations/{orgId}/channels/{channelId}/alerts/settings";
   const alertView = z.object({
+    autoResolveInfo: z.boolean(),
     agentRules: z.boolean(),
     rules: AlertSettingsSchema.shape.rules,
     canManage: z.boolean(),
@@ -164,7 +165,15 @@ export function forumRoutes(deps: AppDeps) {
       summary: "Configure an alerts channel's push and agent rules",
       request: {
         params,
-        body: body(z.strictObject({ agentRules: z.boolean(), rules: AlertSettingsSchema.shape.rules }).partial()),
+        body: body(
+          z
+            .strictObject({
+              autoResolveInfo: z.boolean(),
+              agentRules: z.boolean(),
+              rules: AlertSettingsSchema.shape.rules,
+            })
+            .partial(),
+        ),
       },
       responses: { 200: json(alertView), ...errors },
     }),
