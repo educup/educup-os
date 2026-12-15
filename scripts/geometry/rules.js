@@ -1796,7 +1796,7 @@
           }
           if (shares) {
             const idx = jobs.length;
-            jobs.push({ kind: "after", el: glyph });
+            jobs.push({ kind: "after", el: glyph, also: () => glyph.getBoundingClientRect(), refTop: box.top });
             items.push({
               idx,
               checkBeside: false,
@@ -1833,7 +1833,7 @@
         if (!seen(face) || leads.has(face)) continue;
         const r = face.getBoundingClientRect();
         const idx = jobs.length;
-        jobs.push({ kind: "after", el: face });
+        jobs.push({ kind: "after", el: face, also: () => face.getBoundingClientRect(), refTop: r.top });
         items.push({ idx, checkBeside: false, box: r, node: face, part: "word", row: undefined, limit: 1, sign: 1 });
       }
       for (const face of document.querySelectorAll(".ac-avatar")) {
@@ -1842,7 +1842,7 @@
         if (!text) continue;
         const r = face.getBoundingClientRect();
         const idx = jobs.length;
-        jobs.push({ kind: "at", text });
+        jobs.push({ kind: "at", text, also: () => face.getBoundingClientRect(), refTop: r.top });
         items.push({
           idx,
           checkBeside: false,
@@ -1859,7 +1859,15 @@
         const caps = measured[item.idx];
         if (!caps) continue;
         if (item.checkBeside && Math.abs(caps.beside.top - item.box.top) > 0.5) continue;
-        const px = item.sign * ((item.box.top + item.box.bottom) / 2 - caps.mid);
+        const mid = (box) => (box.top + box.bottom) / 2;
+        if (Math.abs(mid(item.box) - caps.mid) <= item.limit) continue;
+        // Probes in other rows can reflow a scroll container. Confirm findings with just this probe
+        // and fresh coordinates, as a batch can move the reference and the text independently.
+        const job = jobs[item.idx];
+        const before = job.also();
+        const alone = job.kind === "after" ? capsAfter(job.el) : capsAt(job.text, job.also);
+        if (!alone || (item.checkBeside && Math.abs(alone.beside.top - before.top) > 0.5)) continue;
+        const px = item.sign * (mid(item.part === "initials" ? job.also() : before) - alone.mid);
         if (Math.abs(px) > item.limit) push(item.node, item.part, px, item.row);
       }
     },
@@ -2536,13 +2544,13 @@
           if (wordsBeside) {
             const pill = pills[0].getBoundingClientRect();
             const idx = jobs.length;
-            jobs.push({ kind: "at", text });
+            jobs.push({ kind: "at", text, also: () => pills[0].getBoundingClientRect(), refTop: pill.top });
             deferred.push({ idx, kind: "pillmid", base, pill });
           }
           continue;
         }
         const idx = jobs.length;
-        jobs.push({ kind: "at", text });
+        jobs.push({ kind: "at", text, also: () => pic.getBoundingClientRect(), refTop: p.top });
         deferred.push({ idx, kind: "caps", base, p });
       }
       const measured = measureCapsBatch(jobs);
