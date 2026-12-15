@@ -45,7 +45,7 @@ export function MobileDownload({ system }: { system: PhoneSystem }) {
         <h2>{t("install.page.installOn", { system: t(`appsDownload.${system}`) })}</h2>
         <p>{t("appsDownload.membership")}</p>
         {system === "android" ? (
-          distribution.group ? (
+          distribution.playReady ? (
             <>
               <ol>
                 <Step href={distribution.group} label={t("appsDownload.join")} />
@@ -58,7 +58,12 @@ export function MobileDownload({ system }: { system: PhoneSystem }) {
               <p>{t("appsDownload.helpPlay")}</p>
             </>
           ) : (
-            <p>{t("appsDownload.pendingPlay")}</p>
+            <>
+              <ol>
+                <Step href={distribution.group} label={t("appsDownload.join")} />
+              </ol>
+              <p>{t("appsDownload.pendingPlay")}</p>
+            </>
           )
         ) : apple ? (
           <Button asChild>

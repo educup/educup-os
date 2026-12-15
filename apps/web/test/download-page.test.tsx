@@ -45,13 +45,17 @@ test("Android and iOS guides do not offer desktop builds or unrelated store link
     expect(document.querySelector("a[download]")).toBeNull();
     expect(document.body.textContent).toContain(system === "android" ? "Android" : "iOS");
     expect(document.body.textContent).toContain("conta convidada");
+    if (system === "android" && !distribution.playReady) {
+      expect(document.querySelector("ol a")?.getAttribute("href")).toBe("https://groups.google.com/g/educup-os/about");
+      expect(document.querySelector('a[href*="play.google.com"]')).toBeNull();
+    }
     cleanup();
   }
 });
 
 test("configured mobile links use the selected track and prefer the unlisted store", async () => {
   try {
-    distribution.group = "https://groups.google.com/g/example";
+    distribution.playReady = true;
     distribution.testFlight = "https://testflight.apple.com/join/example";
     distribution.unlisted = "https://apps.apple.com/app/id1234";
     await open("/download?system=android");
@@ -65,7 +69,7 @@ test("configured mobile links use the selected track and prefer the unlisted sto
     expect(document.querySelector('a[href="https://apps.apple.com/app/id1234"]')).toBeTruthy();
     expect(document.querySelector('a[href*="testflight.apple.com"]')).toBeNull();
   } finally {
-    delete distribution.group;
+    distribution.playReady = false;
     delete distribution.testFlight;
     delete distribution.unlisted;
   }

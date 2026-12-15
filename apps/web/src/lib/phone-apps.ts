@@ -6,8 +6,11 @@ export function detectPhone(ua: string, touches: number): PhoneSystem | undefine
   return undefined;
 }
 
-// Enable links only after checking enrollment with a fresh tester account.
-export const distribution: { group?: string; testFlight?: string; unlisted?: string } = {};
+// Group enrollment is available before Play approves the closed track.
+export const distribution: { group: string; playReady: boolean; testFlight?: string; unlisted?: string } = {
+  group: "https://groups.google.com/g/educup-os/about",
+  playReady: false,
+};
 
 export const phoneStores = [
   { id: "ios", mark: "apple", href: "/download?system=ios" },
