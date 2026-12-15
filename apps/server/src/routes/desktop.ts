@@ -8,8 +8,8 @@ import { type AppDeps, json } from "./app/context";
 const tags = ["Desktop app"];
 
 /**
- * Where desktop builds live (ADR 0036 §9): GitHub Releases of a private
- * repository, read with a fine-grained token. Convention (the desktop CI
+ * Where desktop builds live (ADR 0036 §9): GitHub Releases of a public or private
+ * repository, using a fine-grained token for private builds. Convention (the desktop CI
  * follows it): tag `desktop-v<semver>`; per platform a download with its
  * `.sha256` and an updater bundle with its minisign signature `.sig` (Tauri
  * updater), named as `desktopAssets` says; an optional line
@@ -178,12 +178,16 @@ interface ReleaseFiles {
  */
 function releaseReader<T, K extends string>(
   options: ReleaseSource & {
+    publicAssets?: boolean;
     prefix: string;
     preferredPrefix?: string;
     has?: (release: GitHubRelease, version: string, key: K) => boolean;
     read: (r: ReleaseFiles, key: K) => Promise<T | null>;
   },
 ) {
+  const enabled = Boolean(options.token || options.publicAssets);
+  const publicAsset = (tag: string, name: string) =>
+    `https://github.com/${options.repo}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(name)}`;
   const http = options.fetch ?? fetch;
   const now = options.now ?? Date.now;
   const latest = new Map<K, { at: number; value: T | null }>();
@@ -191,7 +195,7 @@ function releaseReader<T, K extends string>(
   const byTag = new Map<string, { at: number; value: GitHubRelease }>();
   const signed = new Map<string, { at: number; value: string }>();
   const headers = () => ({
-    authorization: `Bearer ${options.token}`,
+    ...(options.token ? { authorization: `Bearer ${options.token}` } : {}),
     accept: "application/vnd.github+json",
     "x-github-api-version": "2022-11-28",
     "user-agent": "agentes.chat",
@@ -235,11 +239,20 @@ function releaseReader<T, K extends string>(
   const isTag = (tag: string, prefix: string) => tag.startsWith(prefix) && SEMVER.test(versionOf(tag, prefix));
   const prefixes = options.preferredPrefix ? [options.preferredPrefix, options.prefix] : [options.prefix];
 
+  let pending: Promise<GitHubRelease[]> | undefined;
   async function releaseList(): Promise<GitHubRelease[]> {
     if (list && now() - list.at < LATEST_TTL_MS) return list.value;
-    const value = (await getJson<GitHubRelease[]>(`/repos/${options.repo}/releases?per_page=30`)) ?? [];
-    list = { at: now(), value };
-    return value;
+    // All platforms on the download page share one GitHub request, including on a cold cache.
+    pending ??= getJson<GitHubRelease[]>(`/repos/${options.repo}/releases?per_page=30`)
+      .then((releases) => {
+        const value = releases ?? [];
+        list = { at: now(), value };
+        return value;
+      })
+      .finally(() => {
+        pending = undefined;
+      });
+    return pending;
   }
 
   async function readLatest(key: K): Promise<T | null> {
@@ -253,7 +266,12 @@ function releaseReader<T, K extends string>(
           (options.has?.(r, versionOf(r.tag_name, prefix), key) ?? true),
       );
       if (release) {
-        const text = async (asset: GitHubAsset) => (await assetResponse(asset)).text();
+        const text = async (asset: GitHubAsset) => {
+          if (!options.publicAssets) return (await assetResponse(asset)).text();
+          const res = await http(publicAsset(release.tag_name, asset.name));
+          if (!res.ok) throw new Error(`GitHub asset answered ${res.status}`);
+          return res.text();
+        };
         return options.read(
           { release, version: versionOf(release.tag_name, prefix), assets: release.assets ?? [], text },
           key,
@@ -264,11 +282,11 @@ function releaseReader<T, K extends string>(
   }
 
   return {
-    enabled: Boolean(options.token),
+    enabled,
 
     /** The newest published release of this kind with what `key` needs, as `read` makes it; null when there is none. */
     async latest(key: K): Promise<T | null> {
-      if (!options.token) return null;
+      if (!enabled) return null;
       const cached = latest.get(key);
       if (cached && now() - cached.at < LATEST_TTL_MS) return cached.value;
       const value = await readLatest(key);
@@ -285,14 +303,17 @@ function releaseReader<T, K extends string>(
       file: string,
       { signed: wantSigned = false } = {},
     ): Promise<{ name: string; location: string } | { name: string; response: Response } | null> {
-      if (!options.token || !FILE_NAME.test(file)) return null;
+      if (!enabled || !FILE_NAME.test(file)) return null;
       const preferred = options.preferredPrefix;
       const tag = preferred && isTag(version, preferred) ? version : `${options.prefix}${version}`;
       if (!prefixes.some((prefix) => isTag(tag, prefix))) return null;
-      const release = await releaseByTag(tag);
+      const release = options.publicAssets
+        ? (await releaseList()).find((r) => r.tag_name === tag && !r.prerelease)
+        : await releaseByTag(tag);
       if (!release || release.draft || release.tag_name !== tag) return null;
       const asset = (release.assets ?? []).find((a) => a.name === file);
       if (!asset) return null;
+      if (options.publicAssets) return { name: asset.name, location: publicAsset(tag, file) };
       if (wantSigned) {
         const known = signed.get(asset.url);
         if (known && now() - known.at < SIGNED_TTL_MS) return { name: asset.name, location: known.value };
@@ -315,9 +336,13 @@ function releaseReader<T, K extends string>(
  * Prefer EducUp installers for each platform. Legacy releases in the configured repo keep their download URLs
  * and signed updater bundles.
  */
-export function createDesktopReleases(options: ReleaseSource) {
+export function createDesktopReleases(options: ReleaseSource & { publicUrl?: string }) {
   return releaseReader<DesktopRelease, DesktopTarget>({
     ...options,
+    publicAssets:
+      !options.token &&
+      options.publicUrl?.replace(/\/+$/, "") === brand.siteUrl &&
+      `https://github.com/${options.repo}` === brand.sourceUrl,
     prefix: DESKTOP_TAG_PREFIX,
     preferredPrefix: EDUCUP_TAG_PREFIX,
     has: ({ tag_name, assets = [] }, version, target) =>
@@ -412,7 +437,7 @@ const Latest = z
 /**
  * `GET /api/desktop/latest`, `GET /api/desktop/update` (the Tauri updater) and
  * `GET /api/desktop/download/{version}/{file}` (ADR 0036 §9): public, no session;
- * 404 (204 for the updater) without `DESKTOP_RELEASES_TOKEN`.
+ * 404 (204 for the updater) when no desktop release source is enabled.
  */
 export function registerDesktopRoutes(api: OpenAPIHono, deps: AppDeps, releases: DesktopReleases) {
   const { rateLimiter } = deps.adapters;

@@ -70,12 +70,46 @@ test("release body and checksum parsing", () => {
   expect(parseSha256("nope")).toBeNull();
 });
 
-test("without a token the desktop endpoints answer 404", async () => {
+test("self-hosted desktop endpoints without a token answer 404", async () => {
   const github = fakeGithub([release("0.2.0")]);
   t = await createTestServer({ desktopFetch: github.fetch });
   expect((await server().app.request("/api/desktop/latest?target=darwin&arch=arm64")).status).toBe(404);
   expect((await server().app.request("/api/desktop/download/0.2.0/agentes_0.2.0_universal.dmg")).status).toBe(404);
   expect(github.calls).toEqual([]);
+});
+
+test("the official portal serves public desktop installers without a GitHub token", async () => {
+  const tag = "educup-v0.9.15";
+  const files = {
+    darwin: "EducUp-OS-macos-universal-0.9.15.dmg",
+    linux: "EducUp-OS-linux-amd64-0.9.15.deb",
+    windows: "EducUp-OS-windows-x64-0.9.15-setup.exe",
+  };
+  const assets = Object.values(files).flatMap((name) => [asset(name), asset(`${name}.sha256`)]);
+  const root = `https://github.com/educup/educup-os/releases/download/${tag}`;
+  const calls: string[] = [];
+  const desktopFetch = (async (input, init) => {
+    const url = String(input);
+    calls.push(url);
+    expect(new Headers(init?.headers).has("authorization")).toBe(false);
+    if (url === "https://api.github.com/repos/educup/educup-os/releases?per_page=30") {
+      return Response.json([{ tag_name: tag, assets }]);
+    }
+    if (url.startsWith(root) && url.endsWith(".sha256")) return new Response(SUM);
+    throw new Error("unexpected request");
+  }) as typeof fetch;
+  t = await createTestServer({ env: { PUBLIC_URL: "https://os.educup.io" }, desktopFetch });
+  for (const [target, file] of Object.entries(files)) {
+    const latest = await server().app.request(`/api/desktop/latest?target=${target}`);
+    expect(latest.status).toBe(200);
+    const path = `/api/desktop/download/${tag}/${file}`;
+    expect(await latest.json()).toMatchObject({ version: "0.9.15", sha256: SUM, url: `https://os.educup.io${path}` });
+    const download = await server().app.request(path);
+    expect(download.headers.get("location")).toBe(`${root}/${file}`);
+  }
+  const missing = await server().app.request(`/api/desktop/download/${tag}/unpublished.exe`);
+  expect(missing.status).toBe(404);
+  expect(calls.length).toBe(4);
 });
 
 test("the download portal serves the fork workflow's installers from the configured repository", async () => {
