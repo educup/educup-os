@@ -12,7 +12,7 @@ import { SourceCodeLink } from "@/components/SourceCodeLink";
 import { SupportLine } from "@/components/Standing";
 import { type LocaleCode, locales, savedLocale, usePageT } from "@/i18n";
 import { useDocumentTitle } from "@/lib/desktop";
-import { educupPrivacy } from "./educup-privacy";
+import { educupPrivacy, privacyContact } from "./educup-privacy";
 import "./legal.css";
 
 /**
@@ -91,7 +91,7 @@ export function LegalPage({ kind, educup = false }: { kind: LegalKind; educup?: 
         </article>
         <footer className="legal__foot">
           {educup ? (
-            <a href="mailto:hello@educup.io">hello@educup.io</a>
+            <a href={`mailto:${privacyContact}`}>{privacyContact}</a>
           ) : (
             <Link to={kind === "terms" ? "/privacy" : "/terms"}>{other.title}</Link>
           )}

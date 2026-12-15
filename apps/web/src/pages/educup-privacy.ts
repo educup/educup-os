@@ -1,5 +1,7 @@
 import type { LegalDocument } from "@agenteschat/i18n/legal";
 
+export const privacyContact = "hello@educup.io";
+
 export function educupPrivacy(lang: string): LegalDocument {
   const es = lang === "es";
   return {
@@ -44,8 +46,8 @@ export function educupPrivacy(lang: string): LegalDocument {
             ? "Conservamos los datos mientras sean necesarios para prestar el servicio, protegerlo o cumplir obligaciones legales. En la página de tu cuenta, elige Eliminar cuenta y verifica tu identidad. Al confirmar, cerramos tus sesiones y programamos la eliminación de tu perfil, métodos de acceso y membresías para siete días después. Los mensajes y registros compartidos pueden permanecer sin autor mientras el espacio los conserve. Los registros de auditoría pueden conservar identificadores. Las copias de seguridad pueden conservar datos hasta su rotación."
             : "We retain data as needed to provide and secure the service or meet legal obligations. On your account page, choose Delete account and verify your identity. Once confirmed, we end your sessions and schedule deletion of your profile, sign-in methods and memberships after seven days. Shared messages and records may remain without an author for as long as the workspace retains them. Audit logs may retain identifiers. Backups may retain data until they rotate.",
           es
-            ? "Para solicitar acceso, corrección o eliminación de datos o de tu cuenta de EducUp OS, escribe desde tu correo registrado a hello@educup.io e indica el espacio de trabajo y tu solicitud. Verificaremos tu identidad. No envíes contraseñas. También puedes escribirnos para recibir ayuda o consultar sobre privacidad."
-            : "To request access, correction, data deletion or deletion of your EducUp OS account, email hello@educup.io from your registered address with your workspace and request. We will verify your identity. Do not send passwords. You can also contact us there for support and privacy questions.",
+            ? `Para solicitar acceso, corrección o eliminación de datos o de tu cuenta de EducUp OS, escribe desde tu correo registrado a ${privacyContact} e indica el espacio de trabajo y tu solicitud. Verificaremos tu identidad. No envíes contraseñas. También puedes escribirnos para recibir ayuda o consultar sobre privacidad.`
+            : `To request access, correction, data deletion or deletion of your EducUp OS account, email ${privacyContact} from your registered address with your workspace and request. We will verify your identity. Do not send passwords. You can also contact us there for support and privacy questions.`,
         ],
       },
     ],
