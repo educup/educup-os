@@ -2,7 +2,15 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { balanceShards, discoverTestFiles, orderShardFiles, parseReserves, parseShardSpec } from "./ci-shard";
+import {
+  balanceShards,
+  discoverTestFiles,
+  orderShardFiles,
+  parseReserves,
+  parseShardSpec,
+  parseWeightRules,
+  weightMultiplierForPath,
+} from "./ci-shard";
 
 describe("ci-shard", () => {
   test("parses shard specs and reserves and rejects out-of-range inputs", () => {
@@ -46,6 +54,17 @@ describe("ci-shard", () => {
       { path: "huge.test.ts", weight: 5000 },
     ]);
     expect(ordered).toEqual(["huge.test.ts", "small-1.test.ts", "large.test.ts", "small-2.test.ts", "med.test.ts"]);
+  });
+
+  test("parses glob weight rules, applies the largest matching factor, and rejects invalid specs", () => {
+    const rules = parseWeightRules(["apps/web/**/*.tsx:6", "**/*real-server*.test.*:100", "packages/engine/**:12"]);
+    expect(weightMultiplierForPath("apps/web/test/foo.test.tsx", rules)).toBe(6);
+    expect(weightMultiplierForPath("apps/web/test/live-real-server.test.tsx", rules)).toBe(100);
+    expect(weightMultiplierForPath("packages/engine/test/router.test.ts", rules)).toBe(12);
+    expect(weightMultiplierForPath("packages/client/test/a.test.ts", rules)).toBe(1);
+    for (const bad of ["", ":5", "apps/web/**:0", "apps/web/**:-2", "apps/web/**:abc", "apps/web/**"]) {
+      expect(() => parseWeightRules([bad])).toThrow();
+    }
   });
 
   test("discovers directories, globs and explicit files while skipping node_modules and dist", () => {

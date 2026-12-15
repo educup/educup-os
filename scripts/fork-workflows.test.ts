@@ -72,16 +72,30 @@ test("CI preserves required check name, fork cache scoping, and backend-only pac
     expect(withArgs["cache-to"]).toContain("github.event_name == 'push'");
   }
 
-  // Only `check` writes the Bun cache; fan-out jobs restore read-only to avoid 20-way cache thrashing.
+  // Only `check` writes the Bun cache; fan-out jobs restore read-only to avoid cache write thrashing.
   const checkUses = (ci.jobs.check?.steps ?? []).map((s) => s.uses ?? "");
   expect(checkUses.some((u) => u.startsWith("actions/cache@"))).toBe(true);
-  for (const jobId of ["test-backend", "test-web", "geometry", "test-apps", "test-desktop-rust", "isolation-root"]) {
+  for (const jobId of [
+    "web-checks",
+    "test-backend",
+    "test-web",
+    "geometry",
+    "test-apps",
+    "test-desktop-rust",
+    "isolation-root",
+  ]) {
     const uses = (ci.jobs[jobId]?.steps ?? []).map((s) => s.uses ?? "");
     const bunCaches = uses.filter((u) => u.startsWith("actions/cache"));
     expect(
       bunCaches.some((u) => u.startsWith("actions/cache/restore@")),
       `${jobId} must restore Bun cache read-only`,
     ).toBe(true);
+  }
+
+  // `web-checks` stays wired into every release/build/done gate that previously waited on `check`.
+  for (const gate of ["done", "build", "release-install", "release-native"]) {
+    const needs = ci.jobs[gate]?.needs;
+    expect(Array.isArray(needs) && needs.includes("web-checks"), `${gate} must depend on web-checks`).toBe(true);
   }
 
   // Packages excluded from `shared` must never be depended on by client apps or shared UI/client/adapters packages.

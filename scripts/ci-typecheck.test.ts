@@ -1,7 +1,17 @@
 import { describe, expect, test } from "bun:test";
-import { runTypecheckPool, sortPackagesForSchedule } from "./ci-typecheck";
+import { planTypecheckWorkers, runTypecheckPool, sortPackagesForSchedule } from "./ci-typecheck";
 
 describe("ci-typecheck", () => {
+  test("splits available cores between package concurrency and tsgo GOMAXPROCS without oversubscription", () => {
+    expect(planTypecheckWorkers(1)).toEqual({ concurrency: 1, gomaxprocs: 1 });
+    expect(planTypecheckWorkers(2)).toEqual({ concurrency: 1, gomaxprocs: 2 });
+    expect(planTypecheckWorkers(4)).toEqual({ concurrency: 2, gomaxprocs: 2 });
+    expect(planTypecheckWorkers(8)).toEqual({ concurrency: 4, gomaxprocs: 2 });
+    expect(planTypecheckWorkers(16)).toEqual({ concurrency: 4, gomaxprocs: 4 });
+    expect(planTypecheckWorkers(4, 1)).toEqual({ concurrency: 1, gomaxprocs: 4 });
+    expect(planTypecheckWorkers(4, 4)).toEqual({ concurrency: 4, gomaxprocs: 1 });
+  });
+
   test("schedules heaviest packages first and sorts the rest alphabetically", () => {
     expect(
       sortPackagesForSchedule(["packages/ui", "apps/server", "packages/adapters", "apps/web", "packages/engine"]),

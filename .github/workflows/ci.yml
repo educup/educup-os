@@ -116,6 +116,7 @@ jobs:
               - "apps/web/**"
               - "apps/browser-extension/**"
               - "scripts/geometry/**"
+              - "scripts/ci-shard.ts"
             mobile:
               - "apps/mobile/**"
             desktop:
@@ -162,11 +163,11 @@ jobs:
           cat "$GITHUB_OUTPUT"
 
   check:
-    name: Lint, boundaries, typecheck, build
+    name: Lint, boundaries, typecheck
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # A tag publishes exactly the version /api/health reports; a tag that disagrees with
@@ -268,38 +269,10 @@ jobs:
           bun run check:licenses
       - name: Typecheck
         if: success() || failure()
-        # Packages in parallel up to the runner's cores, heaviest first, each within 5 minutes: a package whose check
-        # hangs is named here, instead of the whole job running out of time with no log.
+        # Packages run in parallel with GOMAXPROCS balanced across cores (e.g. 2 packages x 2 threads on 4 vCPUs),
+        # heaviest first, each within 5 minutes: a package whose check hangs is named here, instead of the whole job
+        # running out of time with no log.
         run: bun scripts/ci-typecheck.ts --timeout 300 --log typecheck.log --times typecheck-times.log
-      - name: Build web and server
-        id: build
-        if: (success() || failure()) && needs.changes.outputs.web_build == 'true'
-        run: bun run build
-      # What the web app downloads before its first screen, against its budget (scripts/bundle-budget.ts).
-      - name: Web first-load budget
-        if: (success() || failure()) && needs.changes.outputs.web_build == 'true' && steps.build.outcome == 'success'
-        run: bun scripts/bundle-budget.ts apps/web/dist
-      # Mermaid's bundle and mermaid-frame.js are files of their own, which only the sandboxed frame loads
-      # (apps/web/src/lib/mermaid.ts): the app's chunks name both, and none of mermaid's code is in them.
-      # Only those two files are left out of that check, not every name starting with mermaid: a chunk
-      # such as mermaid.core-*.js would be mermaid running in the page. An `if` rather than `!`: bash -e
-      # ignores a failure under `!`.
-      - name: Mermaid ships as the frame's own files
-        if: (success() || failure()) && needs.changes.outputs.web_build == 'true' && steps.build.outcome == 'success'
-        working-directory: apps/web/dist
-        run: |
-          refs=$(grep -ohE 'assets/mermaid(\.min|-frame)-[A-Za-z0-9_-]+\.js' assets/*.js | sort -u)
-          echo "$refs"
-          test "$(wc -l <<<"$refs")" -eq 2
-          for f in $refs; do test -f "$f"; done
-          if grep -l mermaidAPI $(ls assets/*.js | grep -vxF "$refs"); then exit 1; fi
-      # Opens a channel, its thread, a DM and older messages in Chrome, against a local server (PGlite, the fakes) and the
-      # build above, at a desktop and a phone size, and fails when anything on screen moves by itself: a placeholder of
-      # the wrong size, a card growing when its data comes, a thread jumping to its end (scripts/geometry/shifts.ts).
-      - name: Layout shifts (conversations opening, cards loading)
-        if: (success() || failure()) && needs.changes.outputs.shifts == 'true' && steps.build.outcome == 'success'
-        timeout-minutes: 12
-        run: bun run check:shifts --report shifts-report.md --shots shifts-shots
       # A schema change without its migration fails here (drizzle-kit only diffs, no database). The
       # timeout covers drizzle-kit asking whether a column was renamed, which it can't in CI.
       - name: Migrations are up to date with the schema
@@ -337,16 +310,72 @@ jobs:
           path: |
             typecheck.log
             typecheck-times.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Runs in parallel with `check` so the web/server build and Chrome layout-shift check do not wait behind lint and
+  # typecheck. Restores the Bun cache read-only to avoid cache write contention with `check`.
+  web-checks:
+    name: Web build and layout shifts
+    needs: changes
+    if: needs.changes.outputs.web_build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *setup-bun
+      - &cache-bun-restore
+        name: Restore Bun downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
+      - *install
+      - name: Build web and server
+        id: build
+        run: bun run build
+      # What the web app downloads before its first screen, against its budget (scripts/bundle-budget.ts).
+      - name: Web first-load budget
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        run: bun scripts/bundle-budget.ts apps/web/dist
+      # Mermaid's bundle and mermaid-frame.js are files of their own, which only the sandboxed frame loads
+      # (apps/web/src/lib/mermaid.ts): the app's chunks name both, and none of mermaid's code is in them.
+      # Only those two files are left out of that check, not every name starting with mermaid: a chunk
+      # such as mermaid.core-*.js would be mermaid running in the page. An `if` rather than `!`: bash -e
+      # ignores a failure under `!`.
+      - name: Mermaid ships as the frame's own files
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        working-directory: apps/web/dist
+        run: |
+          refs=$(grep -ohE 'assets/mermaid(\.min|-frame)-[A-Za-z0-9_-]+\.js' assets/*.js | sort -u)
+          echo "$refs"
+          test "$(wc -l <<<"$refs")" -eq 2
+          for f in $refs; do test -f "$f"; done
+          if grep -l mermaidAPI $(ls assets/*.js | grep -vxF "$refs"); then exit 1; fi
+      # Opens a channel, its thread, a DM and older messages in Chrome, against a local server (PGlite, the fakes) and the
+      # build above, at a desktop and a phone size, and fails when anything on screen moves by itself: a placeholder of
+      # the wrong size, a card growing when its data comes, a thread jumping to its end (scripts/geometry/shifts.ts).
+      - name: Layout shifts (conversations opening, cards loading)
+        if: (success() || failure()) && needs.changes.outputs.shifts == 'true' && steps.build.outcome == 'success'
+        timeout-minutes: 12
+        run: bun run check:shifts --report shifts-report.md --shots shifts-shots
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-logs-web-checks
+          path: |
             shifts-report.md
             shifts-shots
           if-no-files-found: ignore
           retention-days: 7
 
-  # The backend suite (PGlite, servers) on seven runners at once. One file after another, a third of it took
+  # The backend suite (PGlite, servers) on ten runners at once. One file after another, a third of it took
   # 13 to 20 minutes on a runner whose other cores sat idle (2026-11-10), so each runner now spreads its files
-  # over its cores and Bun does the split. In three, a shard took 9 to 17 minutes on GitHub's 4 vCPU runners
-  # (2026-11-11), so the split went to five; in five, the slowest took 23 of the step's 25 minutes (2026-12-09),
-  # so the split is in seven. The paths select the same test files as before.
+  # over its cores. In three, a shard took 9 to 17 minutes on GitHub's 4 vCPU runners (2026-11-11), so the split
+  # went to five, then seven, and now ten weighted shards via scripts/ci-shard.ts. The paths select the same test
+  # files as before.
   test-backend:
     name: Test (backend ${{ matrix.shard }}/10)
     needs: changes
@@ -365,21 +394,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - *setup-bun
-      - &cache-bun-restore
-        name: Restore Bun downloads
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
+      - *cache-bun-restore
       - *install
       # Build the PGlite migration template once before the parallel workers start, so four workers do not race to run
       # all migrations from scratch simultaneously on a cold runner.
       - name: Warm PGlite template
         run: bun -e 'import { createTestDatabase } from "./packages/db/test/pglite"; const d = await createTestDatabase(); await d.close();'
       # Test files run on every core, each in a process and with modules of its own (--parallel). scripts/ci-shard.ts
-      # balances shards by file size, reserves capacity on shard 1 for privacy proofs, and interleaves light and heavy
-      # files inside each shard to avoid both tail stragglers and startup contention.
+      # weights suites by observed ms/KiB (PGlite/engine/server vs unit packages), reserves capacity on shard 1 for
+      # privacy proofs, and interleaves light and heavy files inside each shard to avoid stragglers and startup contention.
       - name: Test
         timeout-minutes: 25
         # The personal-agent privacy proofs run a test run of their own: inside a shard they would fight its workers
@@ -388,7 +411,9 @@ jobs:
         env:
           PRIVACY_PROOFS: separate
         run: |
-          mapfile -t files < <(bun scripts/ci-shard.ts --shard=${{ matrix.shard }}/10 --reserve=1:250000 $PATHS)
+          mapfile -t files < <(bun scripts/ci-shard.ts --shard=${{ matrix.shard }}/10 \
+            --weight='packages/db/**:18' --weight='packages/engine/**:12' --weight='apps/server/**:7' \
+            --reserve=1:2500000 $PATHS)
           bun test --parallel "${files[@]}" 2>&1 | tee test.log
       - name: Privacy proofs
         if: matrix.shard == 1 && !cancelled()
@@ -438,12 +463,16 @@ jobs:
         env:
           GEOMETRY_OUT: ${{ runner.temp }}/geometry
         # Three workers for every four cores: with every core busy, tests that wait on a timer or on work off the
-        # JS thread (a 30 ms limit, WebCrypto, a socket's retry) failed now and then, a different one each run. Bun
-        # splits the files in four by count, as the backend's seven.
+        # JS thread (a 30 ms limit, WebCrypto, a socket's retry) failed now and then, a different one each run.
+        # scripts/ci-shard.ts balances the four shards by weighted size (DOM .tsx and real-server tests weigh more
+        # than plain .ts unit tests) and starts the heaviest file first so no shard stalls geometry.
         run: |
           cores=$(nproc)
           workers=$(( cores * 3 / 4 )); [ "$workers" -ge 1 ] || workers=1
-          bun test --parallel="$workers" --shard=${{ matrix.shard }}/4 --preload ./scripts/geometry/capture.ts apps/web packages/ui 2>&1 | tee test.log
+          mapfile -t files < <(bun scripts/ci-shard.ts --shard=${{ matrix.shard }}/4 \
+            --weight='apps/web/**/*.tsx:6' --weight='packages/ui/**/*.tsx:2' --weight='**/*real-server*.test.*:100' \
+            apps/web packages/ui)
+          bun test --parallel="$workers" --preload ./scripts/geometry/capture.ts "${files[@]}" 2>&1 | tee test.log
       # A screen is named by its shape's hash, so the four shards' folders add up to the one a whole run saves.
       - name: Pack the screens
         if: success() || failure()
@@ -821,7 +850,7 @@ jobs:
   # image.
   build:
     name: Image (${{ matrix.slug }})
-    needs: [changes, check, test-backend, secrets, compose]
+    needs: [changes, check, web-checks, test-backend, secrets, compose]
     if: >-
       github.repository == 'agentes-chat/agentes-chat' &&
       github.event_name == 'push' && needs.changes.outputs.image == 'true' &&
@@ -968,7 +997,7 @@ jobs:
   # `…/releases/download/v1.2.3/install.sh` is an installer the tests passed.
   release-install:
     name: Release install.sh
-    needs: [changes, check, test-backend, test-web, geometry, test-apps, secrets, compose]
+    needs: [changes, check, web-checks, test-backend, test-web, geometry, test-apps, secrets, compose]
     if: >-
       github.ref_type == 'tag' && !cancelled() &&
       !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
@@ -993,7 +1022,7 @@ jobs:
   # release-install, which makes the release.
   release-native:
     name: Release the native packages
-    needs: [changes, check, test-backend, test-web, geometry, test-apps, secrets, compose, release-install]
+    needs: [changes, check, web-checks, test-backend, test-web, geometry, test-apps, secrets, compose, release-install]
     if: >-
       github.ref_type == 'tag' && !cancelled() &&
       !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
@@ -1035,6 +1064,7 @@ jobs:
       [
         changes,
         check,
+        web-checks,
         test-backend,
         test-web,
         geometry,

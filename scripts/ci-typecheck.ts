@@ -1,9 +1,11 @@
 /**
  * Parallel per-package typecheck runner for CI.
  *
- * Runs every workspace package with a `typecheck` script, up to `--concurrency` packages at once, scheduling known
- * heaviest packages first so the slowest package never starts late. Each package still has its own timeout, logs
- * (concatenated into `--log`), and timing line (written to `--times`), matching CI's previous per-package diagnostics.
+ * TypeScript 7 (`tsgo`) is a multithreaded Go compiler, so launching one package per core on a 4-vCPU runner causes
+ * scheduler contention and slows the heaviest package (`apps/web`). By default this runner splits cores into
+ * `floor(cores / 2)` worker slots (capped at 4) and sets `GOMAXPROCS = floor(cores / concurrency)` per child process,
+ * giving each `tsgo` process at least 2 threads with zero oversubscription (e.g. 2 workers x 2 threads on 4 vCPUs).
+ * Heaviest packages start first so the slowest package never sits in the tail.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
@@ -11,6 +13,26 @@ import { dirname } from "node:path";
 
 /** Heaviest workspace packages first so long typechecks start at t=0 rather than tailing behind small packages. */
 const PRIORITY = ["apps/web", "apps/server", "packages/engine", "apps/mobile", "apps/desktop"];
+
+export interface WorkerPlan {
+  concurrency: number;
+  gomaxprocs: number;
+}
+
+/**
+ * Chooses package concurrency and per-process `GOMAXPROCS` so multithreaded `tsgo` processes saturate all available
+ * cores without fighting over them (e.g. 4 cores -> 2 packages x GOMAXPROCS=2).
+ */
+export function planTypecheckWorkers(cores: number, requestedConcurrency?: number): WorkerPlan {
+  const safeCores = Math.max(1, Math.floor(cores));
+  const defaultConcurrency = Math.max(1, Math.min(4, Math.floor(safeCores / 2)));
+  const concurrency =
+    requestedConcurrency && Number.isFinite(requestedConcurrency) && requestedConcurrency >= 1
+      ? Math.floor(requestedConcurrency)
+      : defaultConcurrency;
+  const gomaxprocs = Math.max(1, Math.floor(safeCores / concurrency));
+  return { concurrency, gomaxprocs };
+}
 
 export function sortPackagesForSchedule(dirs: string[]): string[] {
   const rank = (dir: string) => {
@@ -38,10 +60,14 @@ export interface PackageResult {
   output: string;
 }
 
-async function runOne(dir: string, timeoutSeconds: number): Promise<PackageResult> {
+async function runOne(dir: string, timeoutSeconds: number, gomaxprocs: number): Promise<PackageResult> {
   const started = Date.now();
   const proc = Bun.spawn(["bun", "run", "typecheck"], {
     cwd: dir,
+    env: {
+      ...process.env,
+      GOMAXPROCS: process.env.GOMAXPROCS || String(gomaxprocs),
+    },
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -84,13 +110,14 @@ export async function runTypecheckPool(
 if (import.meta.main) {
   const args = process.argv.slice(2);
   const value = (flag: string) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
-  const concurrency = Math.max(1, Number(value("--concurrency")) || availableParallelism());
+  const requestedConcurrency = value("--concurrency") ? Number(value("--concurrency")) : undefined;
+  const { concurrency, gomaxprocs } = planTypecheckWorkers(availableParallelism(), requestedConcurrency);
   const timeoutSeconds = Math.max(1, Number(value("--timeout")) || 300);
   const logFile = value("--log") ?? "typecheck.log";
   const timesFile = value("--times") ?? "typecheck-times.log";
 
   const dirs = discoverTypecheckPackages();
-  const results = await runTypecheckPool(dirs, concurrency, (dir) => runOne(dir, timeoutSeconds));
+  const results = await runTypecheckPool(dirs, concurrency, (dir) => runOne(dir, timeoutSeconds, gomaxprocs));
 
   let status = 0;
   const allLogs: string[] = [];

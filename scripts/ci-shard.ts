@@ -1,14 +1,16 @@
 /**
  * Deterministic balanced test sharding for CI (`bun test --parallel`).
  *
- * Splits discovered test files into `count` shards by file byte size (longest-processing-time-first greedy bin
- * packing), with optional per-shard byte reserves (`--reserve <shard>:<bytes>`) for shards that also run a separate
- * post-step such as privacy proofs. Inside each shard, places at most one heavy file first so it starts immediately on
- * worker 1 and never sits in the tail, then interleaves remaining files from lightest and heaviest ends so parallel
- * workers do not open with four heavy PGlite files competing at once.
+ * Splits discovered test files into `count` shards by weighted file byte size (longest-processing-time-first greedy
+ * bin packing), with optional glob multipliers (`--weight <glob>:<factor>`) for suites whose runtime cost per KiB
+ * differs sharply (e.g. PGlite/engine integration tests vs unit tests) and optional per-shard weight reserves
+ * (`--reserve <shard>:<weight>`) for shards that also run a separate post-step such as privacy proofs. Inside each
+ * shard, places the single heaviest file first so it starts immediately on worker 1 and never sits in the tail, then
+ * interleaves remaining files from lightest and heaviest ends so parallel workers do not open with four heavy files
+ * competing at once.
  *
  * Usage:
- *   bun scripts/ci-shard.ts --shard 3/10 [--reserve 1:250000] <paths...>
+ *   bun scripts/ci-shard.ts --shard 3/10 [--weight 'packages/engine/**:12'] [--reserve 1:2500000] <paths...>
  */
 import { readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -24,6 +26,12 @@ export interface ShardSpec {
 export interface WeightedFile {
   path: string;
   weight: number;
+}
+
+export interface WeightRule {
+  pattern: string;
+  factor: number;
+  glob: Bun.Glob;
 }
 
 export function parseShardSpec(spec: string | undefined): ShardSpec {
@@ -48,6 +56,29 @@ export function parseReserves(specs: string[], count: number): number[] {
     reserves[index - 1] = (reserves[index - 1] ?? 0) + bytes;
   }
   return reserves;
+}
+
+export function parseWeightRules(specs: string[]): WeightRule[] {
+  const rules: WeightRule[] = [];
+  for (const spec of specs) {
+    const sep = spec.lastIndexOf(":");
+    const pattern = sep > 0 ? spec.slice(0, sep) : "";
+    const factor = sep > 0 ? Number(spec.slice(sep + 1)) : Number.NaN;
+    if (!pattern || !Number.isFinite(factor) || factor <= 0) {
+      throw new Error(`--weight ${spec}: expected <glob>:<positive-number>`);
+    }
+    rules.push({ pattern, factor, glob: new Bun.Glob(pattern) });
+  }
+  return rules;
+}
+
+/** Returns the largest matching `--weight` factor for `path`, or `1` when no rule matches. */
+export function weightMultiplierForPath(path: string, rules: WeightRule[]): number {
+  let factor = 1;
+  for (const rule of rules) {
+    if (rule.glob.match(path)) factor = Math.max(factor, rule.factor);
+  }
+  return factor;
 }
 
 function walkDir(dir: string, root: string, out: Set<string>) {
@@ -127,6 +158,7 @@ if (import.meta.main) {
   const args = process.argv.slice(2);
   let shardArg: string | undefined;
   const reserveArgs: string[] = [];
+  const weightArgs: string[] = [];
   const paths: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i] as string;
@@ -136,19 +168,32 @@ if (import.meta.main) {
       shardArg = a.slice("--shard=".length);
     } else if (a === "--reserve") {
       const next = args[++i];
-      if (!next) throw new Error("--reserve requires <shard>:<bytes>");
+      if (!next) throw new Error("--reserve requires <shard>:<weight>");
       reserveArgs.push(next);
     } else if (a.startsWith("--reserve=")) {
       reserveArgs.push(a.slice("--reserve=".length));
+    } else if (a === "--weight") {
+      const next = args[++i];
+      if (!next) throw new Error("--weight requires <glob>:<factor>");
+      weightArgs.push(next);
+    } else if (a.startsWith("--weight=")) {
+      weightArgs.push(a.slice("--weight=".length));
     } else {
       paths.push(a);
     }
   }
-  if (!paths.length) throw new Error("Usage: ci-shard.ts --shard <n>/<count> [--reserve <n>:<bytes>] <paths...>");
+  if (!paths.length) {
+    throw new Error("Usage: ci-shard.ts --shard <n>/<count> [--weight <glob>:<factor>] [--reserve <n>:<w>] <paths...>");
+  }
   const { index, count } = parseShardSpec(shardArg);
   const reserves = parseReserves(reserveArgs, count);
+  const weightRules = parseWeightRules(weightArgs);
   const discovered = discoverTestFiles(paths);
-  const weighted = discovered.map((path) => ({ path, weight: Math.max(1, statSync(path).size) }));
+  const weighted = discovered.map((path) => {
+    const bytes = Math.max(1, statSync(path).size);
+    const factor = weightMultiplierForPath(path, weightRules);
+    return { path, weight: Math.max(1, Math.round(bytes * factor)) };
+  });
   const shards = balanceShards(weighted, count, reserves);
   const selected = shards[index - 1] ?? [];
   const totalBytes = selected.reduce((sum, path) => sum + statSync(path).size, 0);
