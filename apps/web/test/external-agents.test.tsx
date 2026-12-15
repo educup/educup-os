@@ -16,7 +16,7 @@ import {
 import type { FakeApps } from "./fakes/apps";
 import type { FakeExternalAgents } from "./fakes/external-agents";
 import { pick } from "./new-agent-flow";
-import { renderApp, screen, settle } from "./render";
+import { renderApp, screen, settle, showIn } from "./render";
 
 /** Settings › Connectors › External agents and connecting an app as one on the consent page (ADR 0281). */
 
@@ -47,7 +47,7 @@ describe("Configurações › Conectores › Agentes externos", () => {
     copied.length = 0;
     const state = seedState();
     const api = createFakeApi(state);
-    await renderApp(`/org/${ORG_ID}/settings/external`, { api });
+    const { services } = await renderApp(`/org/${ORG_ID}/settings/external`, { api });
     await settle(6);
     expect(section().getByRole("tab", { name: "Agentes externos" }).getAttribute("aria-selected")).toBe("true");
     expect(document.querySelector(".settings__body")?.textContent).toContain("https://chat.example.com/mcp");
@@ -62,6 +62,31 @@ describe("Configurações › Conectores › Agentes externos", () => {
     await click(within(prompt.closest("li") as HTMLElement).getByRole("button"));
     expect(copied.pop()).toBe(prompt.textContent ?? "");
     await click(choice("Grok Bot"));
+    for (const [lang, label, intro] of [
+      ["en", "Copy prompt", "Guide me"],
+      ["es", "Copiar prompt", "Guíame"],
+    ] as const) {
+      await showIn(services, lang);
+      await click(dialog().getByRole("button", { name: label }));
+      const text = copied.pop() ?? "";
+      expect(text.startsWith(intro)).toBe(true);
+      for (const word of [
+        "@grok",
+        "https://chat.example.com/mcp",
+        "POST to",
+        "Key",
+        "Bearer",
+        "get_identity",
+        "test=true",
+        "read_thread",
+        "reply_to_message",
+        "idempotency_key",
+        "wake_id",
+      ])
+        expect(text).toContain(word);
+      expect(text).not.toContain("{{");
+    }
+    await showIn(services, "pt-BR");
     expect(dialog().queryByText(/Integre-se ao plugin MCP/)).toBeNull();
     expect((dialog().getByLabelText("Nome") as HTMLInputElement).value).toBe("Grok");
     await act(async () => fireEvent.change(dialog().getByLabelText("Nome"), { target: { value: "Grok Bot" } }));
@@ -73,6 +98,14 @@ describe("Configurações › Conectores › Agentes externos", () => {
       }),
     );
     await act(async () => fireEvent.change(byId("external-webhook-key"), { target: { value: "secret-key-1234" } }));
+    const copyGuide = async () => {
+      await click(dialog().getByRole("button", { name: "Copiar prompt" }));
+      const text = copied.pop() ?? "";
+      expect(text).toContain("@grok-bot");
+      expect(text).not.toMatch(/secret-key-1234|bot.example.com|agx_/);
+      return text;
+    };
+    const before = await copyGuide();
     await click(dialog().getByRole("button", { name: "Adicionar" }));
     expect(state.calls.find((c) => c.method === "externalAgents.create")?.args[1]).toEqual({
       name: "Grok Bot",
@@ -83,6 +116,8 @@ describe("Configurações › Conectores › Agentes externos", () => {
       webhookKey: "secret-key-1234",
     });
     expect(screen().getByRole("dialog", { name: "Token de Grok Bot" })).toBeTruthy();
+    expect(await copyGuide()).toBe(before);
+    expect(dialog().getByText(/Volte à conversa/).textContent).toContain("https://chat.example.com/mcp");
     await click(dialog().getByRole("button", { name: "Copiar token" }));
     expect(copied.at(-1)).toMatch(/^agx_/);
     await click(dialog().getByRole("button", { name: "Já copiei" }));

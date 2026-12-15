@@ -81,12 +81,12 @@ export function MaintenanceHint({ maintenance }: { maintenance: ComputerMaintena
 }
 
 /** Copies text and says so in a toast (`done`; null: nothing to say), or that it couldn't. */
-function useCopy() {
+export function useCopy() {
   const { t } = useTranslation();
   const toast = useToast();
   return async (text: string, done: string | null) => {
     try {
-      await navigator.clipboard?.writeText(text);
+      await navigator.clipboard.writeText(text);
       if (done) toast.show(done);
       return true;
     } catch {

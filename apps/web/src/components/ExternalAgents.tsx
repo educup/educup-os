@@ -20,6 +20,7 @@ import {
   testWakeLine,
   webhookAuthOf,
 } from "@agenteschat/client/lib/external-agents";
+import { AGENT_HANDLE } from "@agenteschat/client/lib/new-agent";
 import { can } from "@agenteschat/client/lib/permissions";
 import {
   Alert,
@@ -52,7 +53,7 @@ import { useApi } from "@/api/context";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { HelpLink } from "@/components/HelpLink";
 import { ErrorState, LoadingList } from "@/components/Loading";
-import { CommandBlock } from "@/components/machine-bits";
+import { CommandBlock, useCopy } from "@/components/machine-bits";
 import { useOrg } from "@/components/org-context";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useToast } from "@/lib/toast";
@@ -67,7 +68,7 @@ type Confirm =
   | { kind: "rotate"; x: ExternalAgent }
   | { kind: "disconnect"; x: ExternalAgent; grantId: string; app: string };
 /** What shows once: its `/mcp` token, or its webhook's `whsec_` signing secret. */
-type Shown = { name: string; value: string; secret?: boolean };
+type Shown = { name: string; value: string; grok?: { handle: string; url: string }; secret?: boolean };
 type Tested = { name: string; results: ExternalTestWakeResult[] };
 /** The one guided setup chosen, or the manual one (ADR 0281 §5). */
 const MANUAL = "manual";
@@ -123,7 +124,14 @@ export function ExternalAgentsSection({
   const show = (out: ExternalAgentWithToken) => {
     const name = out.externalAgent.agent.name;
     setShown([
-      { name, value: out.token },
+      {
+        name,
+        value: out.token,
+        grok:
+          out.externalAgent.template === "grok" && list.data
+            ? { handle: out.externalAgent.agent.handle, url: list.data.mcpUrl }
+            : undefined,
+      },
       ...(out.webhookSecret ? [{ name, value: out.webhookSecret, secret: true }] : []),
     ]);
   };
@@ -366,6 +374,33 @@ function RowMenu({
   );
 }
 
+function GrokGuide({ handle, url, added = false }: { handle: string; url: string; added?: boolean }) {
+  const { t } = useTranslation();
+  const copy = useCopy();
+  const valid = AGENT_HANDLE.test(handle);
+  return (
+    <div className="stack-8">
+      <span className="small">
+        {added ? t("externalAgents.grokConnect", { handle, url }) : t("externalAgents.grokStart")}
+      </span>
+      <div>
+        <Button
+          type="button"
+          size="sm"
+          icon="copy"
+          disabled={!valid}
+          onClick={() => void copy(t("externalAgents.grokPrompt", { handle, url }), t("externalAgents.grokCopied"))}
+        >
+          {t("externalAgents.grokCopy")}
+        </Button>
+      </div>
+      <span className="small muted">
+        {added ? t("externalAgents.grokVerify", { handle }) : t("externalAgents.grokFields")}
+      </span>
+    </div>
+  );
+}
+
 /** A template's guided steps, in order (keys of `externalAgents.steps`). */
 function Steps({ template, mcpUrl }: { template: ExternalAgentTemplate; mcpUrl: string }) {
   const { t } = useTranslation();
@@ -529,7 +564,12 @@ function CreateDialog({
                   tag: t("externalAgents.templateBy", { maker: x.maker }),
                   description: t(`externalAgents.via.${x.wake}`),
                   leading: <Icon name={iconOf(x.icon)} />,
-                  children: <Steps template={x} mcpUrl={setup.mcpUrl} />,
+                  children:
+                    x.id === "grok" ? (
+                      <GrokGuide handle={at} url={setup.mcpUrl} />
+                    ) : (
+                      <Steps template={x} mcpUrl={setup.mcpUrl} />
+                    ),
                 })),
                 {
                   value: "t3",
@@ -934,9 +974,13 @@ export function ShownOnce({ shown, onClose }: { shown: Shown; onClose: () => voi
           copyLabel={t("apps.tokens.copy")}
           onCopied={() => setCopied(true)}
         />
-        <SettingNote icon="info">
-          {shown.secret ? t("externalAgents.secretUse") : t("externalAgents.tokenUse")}
-        </SettingNote>
+        {shown.grok ? (
+          <GrokGuide {...shown.grok} added />
+        ) : (
+          <SettingNote icon="info">
+            {shown.secret ? t("externalAgents.secretUse") : t("externalAgents.tokenUse")}
+          </SettingNote>
+        )}
         {leaving && !copied && <Alert>{t("apps.tokens.leaveText")}</Alert>}
       </DialogBody>
       <DialogFooter>
