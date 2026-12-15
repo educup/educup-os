@@ -126,3 +126,19 @@ test("CI preserves required check name, fork cache scoping, and backend-only pac
     }
   }
 });
+
+test("only an explicit desktop-only release can publish with Android skipped", async () => {
+  const { jobs } = await workflow("fork-app-release.yml");
+  const verify = jobs.verify.steps?.find((step) => step.env?.DESKTOP_ONLY_TAG);
+  expect(verify?.env?.DESKTOP_ONLY_TAG).toContain("vars.EDUCUP_DESKTOP_ONLY_TAG");
+  expect(verify?.run).toContain('[[ "$TAG" == "$DESKTOP_ONLY_TAG" ]]');
+  for (const job of [jobs.android, jobs.ios]) {
+    expect(job.if).toBe("needs.verify.outputs.desktop_only != 'true'");
+  }
+  expect(jobs.play.needs).toBe("android");
+  expect(jobs.publish.if).toContain("needs.verify.result == 'success' && !cancelled()");
+  expect(jobs.publish.if).toContain("needs.desktop.result == 'success'");
+  expect(jobs.publish.if).toContain("!contains(needs.verify.outputs.tag, '-mobile.')");
+  expect(jobs.publish.if).toContain("needs.android.result == 'success' ||");
+  expect(jobs.publish.if).toContain("needs.verify.outputs.desktop_only == 'true' && needs.android.result == 'skipped'");
+});
