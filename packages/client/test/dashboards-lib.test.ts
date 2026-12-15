@@ -27,6 +27,7 @@ import {
   widgetAiReady,
   widgetCardStatus,
   widgetCostLine,
+  widgetEstimateText,
   widgetFailureCause,
   widgetFailureKey,
   widgetFailureText,
@@ -346,6 +347,13 @@ describe("words", () => {
       basis: "history" as const,
       billedTo: "api" as const,
     };
+    const en = i18next.createInstance();
+    void en.init({ lng: "en", fallbackLng: "en", resources, initAsync: false });
+    expect(widgetEstimateText(en.t, "en", "hour", estimate)).toContain("0.36");
+    expect(widgetEstimateText(en.t, "en", "hour", estimate, 0.02)).toContain("0.48");
+    expect(widgetEstimateText(en.t, "en", "manual", estimate)).not.toContain("USD");
+    expect(widgetEstimateText(en.t, "en", "week", null)).not.toContain("USD");
+    expect(widgetEstimateText(en.t, "en", "hour", { ...estimate, billedTo: "plan" }, 0.02)).not.toContain("USD");
     expect(widgetCostLine("manual", estimate)).toEqual({ kind: "manual" });
     expect(widgetCostLine("hour", estimate)).toEqual({ kind: "day", usd: 0.36 });
     expect(widgetCostLine("week", estimate)).toEqual({ kind: "week", usd: 2.52 });

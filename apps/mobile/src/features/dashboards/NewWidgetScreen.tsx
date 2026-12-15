@@ -6,6 +6,7 @@ import {
   useRemoveWidget,
   useTestWidget,
   useWidgetDraft,
+  useWidgetEstimate,
   useWidgetSuggestions,
   WIDGET_STILL_MS,
   type Widget,
@@ -13,6 +14,7 @@ import {
   type WidgetSchedule,
   type WidgetSuggestion,
   widgetAiReady,
+  widgetEstimateText,
   widgetNeedsAi,
   widgetStepWords,
 } from "@agenteschat/client";
@@ -91,7 +93,7 @@ const CONDITION_MAX = 200;
  * folded line is tapped). `dashboardId`: the board it starts on (`home` for My Home).
  */
 export function NewWidgetScreen({ dashboardId }: { dashboardId: string }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { colors: c } = useTheme();
   const orgId = useOrgId();
   const toast = useToast();
@@ -161,6 +163,7 @@ export function NewWidgetScreen({ dashboardId }: { dashboardId: string }) {
   const target = destination ? realBoardId(destination.id, home.data?.id) : null;
   const where = destination?.home ? t("dashboards.home") : (destination?.title ?? "");
 
+  const estimate = useWidgetEstimate(orgId, agentId, schedule);
   const draftQ = useWidgetDraft(orgId, tested?.widget.id ?? null);
   // A draft that is gone (swept, or removed elsewhere) is no test any more.
   const draft: Widget | null = tested && !draftQ.isError ? (draftQ.data ?? tested.widget) : null;
@@ -551,6 +554,11 @@ export function NewWidgetScreen({ dashboardId }: { dashboardId: string }) {
           })}
         </Text>
       ) : null}
+      {agentId && (
+        <GroupedFooter>
+          {widgetEstimateText(t, i18n.language, schedule, estimate.data, phase === "ok" ? draft?.lastCostUsd : null)}
+        </GroupedFooter>
+      )}
       {agents.length === 0 && !dir.loading ? <GroupedFooter>{t("dashboards.newWidget.noAgents")}</GroupedFooter> : null}
 
       {/* What the card doesn't show, one row each: who looks after it and its format stay while it builds. */}

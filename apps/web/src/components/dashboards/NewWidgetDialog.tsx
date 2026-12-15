@@ -10,9 +10,11 @@ import {
   useRemoveWidget,
   useTestWidget,
   useWidgetDraft,
+  useWidgetEstimate,
   useWidgetSuggestions,
   WIDGET_STILL_MS,
   widgetAiReady,
+  widgetEstimateText,
   widgetNeedsAi,
   widgetSizeHint,
   widgetStepWords,
@@ -493,7 +495,7 @@ function NewWidgetBody({
     }
     return inline ? t(`widgets.schedulesInline.${s}`) : t(`widgets.schedules.${s}`);
   };
-  // Only the schedules: what each costs stays out of this dialog (the agent's budget still applies to every run).
+  const estimate = useWidgetEstimate(orgId, owner?.id, schedule);
   const scheduleSelect = (
     <Select<WidgetSchedule>
       className="nwc-pk"
@@ -1025,6 +1027,11 @@ function NewWidgetBody({
           <div className="nw-stage">
             {card}
             {below}
+            {owner && (
+              <p className="nw-footnote">
+                {widgetEstimateText(t, i18n.language, schedule, estimate.data, tested?.lastCostUsd)}
+              </p>
+            )}
           </div>
         </div>
       </Locked>

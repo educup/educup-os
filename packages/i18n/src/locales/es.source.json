@@ -59403,6 +59403,21 @@
   "dashboards.newWidget.noUpdateInline": {
     "value": "doesn't update"
   },
+  "dashboards.newWidget.manualUsage": {
+    "value": "Manual updates only"
+  },
+  "dashboards.newWidget.dailyUsage": {
+    "value": "Daily AI runs: {{runs}}"
+  },
+  "dashboards.newWidget.weeklyUsage": {
+    "value": "Weekly AI runs: {{runs}}"
+  },
+  "dashboards.newWidget.estimatedUsage": {
+    "value": "Estimated cost {{amount}}"
+  },
+  "dashboards.newWidget.testUsage": {
+    "value": "About {{amount}} based on this test"
+  },
   "dashboards.newWidget.inRoutines": {
     "value": "the routine shows in Routines"
   },

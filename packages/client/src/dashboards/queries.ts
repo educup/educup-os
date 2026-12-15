@@ -22,6 +22,7 @@ import type {
   UpdateWidgetInput,
   Widget,
   WidgetDetail,
+  WidgetSchedule,
 } from "./types";
 
 /**
@@ -195,6 +196,19 @@ export function useWidgetDraft(orgId: string, widgetId: string | null) {
     staleTime: 0,
     retry: false,
     refetchInterval: (q) => (q.state.data && busyWidgets([q.state.data]).length > 0 ? WIDGET_DRAFT_POLL_MS : false),
+  });
+}
+
+/** An estimate never starts a refresh. Older servers may lack the estimator. */
+export function useWidgetEstimate(orgId: string, agentId: string | null | undefined, schedule: WidgetSchedule) {
+  const api = useApi();
+  return useQuery({
+    queryKey: ["org", orgId, "dashboards", "estimate", agentId, schedule],
+    queryFn: () => api.dashboards.widgetCost?.(orgId, agentId ?? "", schedule) ?? null,
+    enabled: Boolean(agentId && api.dashboards.widgetCost && schedule !== "manual"),
+    staleTime: 5 * 60_000,
+    retry: false,
+    meta: { quiet: true },
   });
 }
 

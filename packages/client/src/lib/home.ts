@@ -44,12 +44,12 @@ export const homeWaiting = (items: AppNotification[], now = Date.now()) =>
  */
 export const homeWidgetFailures = (items: AppNotification[], now = Date.now()) =>
   items
-    .filter((n) => n.kind === "widget_failed" && isVisible(n, now))
+    .filter((n) => !n.waiting && n.kind === "widget_failed" && isVisible(n, now))
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 
 /** Mentions of me not read yet. */
 export const homeMentions = (items: AppNotification[], now = Date.now()) =>
-  items.filter((n) => n.kind === "mention" && n.readAt === null && isVisible(n, now));
+  items.filter((n) => !n.waiting && n.kind === "mention" && n.readAt === null && isVisible(n, now));
 
 /**
  * "Desde a sua última visita": what an agent finished that I haven't seen, newest first. Unread is the inbox's own
@@ -58,7 +58,12 @@ export const homeMentions = (items: AppNotification[], now = Date.now()) =>
 export const homeDone = (items: AppNotification[], now = Date.now()) =>
   items
     .filter(
-      (n) => isDone(n) && n.readAt === null && isVisible(n, now) && now - new Date(n.updatedAt).getTime() <= DONE_MS,
+      (n) =>
+        !n.waiting &&
+        isDone(n) &&
+        n.readAt === null &&
+        isVisible(n, now) &&
+        now - new Date(n.updatedAt).getTime() <= DONE_MS,
     )
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 

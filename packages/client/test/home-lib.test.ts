@@ -64,6 +64,18 @@ describe("Início's sections", () => {
     expect(homeWaiting(items, NOW).map((x) => x.id)).toEqual(["question", "approval"]);
   });
 
+  test("a pending item belongs to the attention section only", () => {
+    const items = [
+      n({ id: "ask", kind: "mention", waiting: true }),
+      n({ id: "error", kind: "widget_failed", waiting: true }),
+      n({ id: "answer", kind: "agent_reply", waiting: true }),
+    ];
+    expect(homeWaiting(items, NOW)).toHaveLength(3);
+    expect(homeMentions(items, NOW)).toEqual([]);
+    expect(homeDone(items, NOW)).toEqual([]);
+    expect(homeWidgetFailures(items, NOW)).toEqual([]);
+  });
+
   test("mentions: only the unread ones", () => {
     const items = [
       n({ id: "new", kind: "mention", actors: [{ type: "user", id: "joao" }] }),

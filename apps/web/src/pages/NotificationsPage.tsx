@@ -459,6 +459,7 @@ function IssueComments({ n, dir, mine }: { n: AppNotification; dir: Dir; mine: s
 interface RowHandlers {
   onSelect: (n: AppNotification) => void;
   onReply: (n: AppNotification) => void;
+  onReadChange: (n: AppNotification) => void;
   onDone: (n: AppNotification) => void;
   onSnooze: (n: AppNotification, choice: SnoozeChoice) => void;
   onOpen: (n: AppNotification) => void;
@@ -1136,6 +1137,18 @@ function InboxRead({
               <ItemFace n={n} dir={dir} className="nt-av40" />
             )}
           </span>
+          {n.waiting && !n.doneAt && <span className="ib-pending">{t("notifications.filter.needsAction")}</span>}
+          {!n.doneAt && (
+            <Button
+              variant="ghost"
+              iconOnly
+              icon={n.readAt ? "mail" : "eye"}
+              size="sm"
+              aria-label={n.readAt ? t("contextMenu.markUnread") : t("contextMenu.markRead")}
+              disabled={s.busy}
+              onClick={() => h.onReadChange(n)}
+            />
+          )}
           <ItemMenu n={n} h={h} busy={s.busy} />
         </header>
         {body}
@@ -1586,6 +1599,7 @@ export function NotificationsPage({
   const handlers: RowHandlers = {
     onSelect: select,
     onReply: startReply,
+    onReadChange: (n) => action.mutate({ type: "read", item: n, read: n.readAt === null }),
     onDone: done,
     onSnooze: snooze,
     onOpen: openItem,

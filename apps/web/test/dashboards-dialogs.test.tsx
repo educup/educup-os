@@ -345,7 +345,8 @@ describe("New widget (ADR 0135 §3)", () => {
     await click(formats[0] as HTMLElement);
     await settle(2);
 
-    // How often it updates: only the schedules, no cost anywhere in the dialog.
+    // The estimate stays outside the schedule menu.
+    expect(dialog.textContent).toContain("Execuções de IA por dia: 24");
     const schedule = combo(dialog, "Atualiza");
     expect(schedule.textContent).toContain("a cada hora");
     schedule.focus();
@@ -427,7 +428,7 @@ describe("New widget (ADR 0135 §3)", () => {
     expect(
       within(built).getByRole("button", { name: "Mudar o pedido: Os PRs que esperam revisão há mais de um dia" }),
     ).toBeTruthy();
-    // What it reads and how it keeps up, under the card; no cost.
+    // No monetary amount when the provider has no price.
     expect(dialog.textContent).toContain("Lê GitHub e Sentry · a rotina aparece em Rotinas");
     expect(dialog.textContent).not.toMatch(/US\$|custou/);
     expect(button(dialog, "Testar")).toBeNull();

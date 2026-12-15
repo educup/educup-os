@@ -1,4 +1,4 @@
-import { sizeToLayout } from "@agenteschat/ui/widgets/spec";
+import { scheduleRunsPerDay, sizeToLayout } from "@agenteschat/ui/widgets/spec";
 import type { TFunction } from "i18next";
 import type { AiStatus } from "../api/types";
 import { activityVerb, toolActivity } from "../lib/activity";
@@ -352,6 +352,35 @@ export function widgetCostLine(
   const usd = schedule === "week" ? estimate.perWeekUsd : estimate.perDayUsd;
   if (usd === null) return { kind: "unknown" };
   return schedule === "week" ? { kind: "week", usd } : { kind: "day", usd };
+}
+
+export function widgetEstimateText(
+  t: TFunction,
+  locale: string,
+  schedule: WidgetSchedule,
+  estimate: WidgetCostEstimate | null | undefined,
+  actual?: number | null,
+) {
+  if (schedule === "manual") return t("dashboards.newWidget.manualUsage");
+  const weekly = schedule === "week";
+  const runs = weekly ? 1 : scheduleRunsPerDay(schedule);
+  const line = widgetCostLine(schedule, estimate);
+  const usd =
+    actual != null && actual > 0 ? actual * runs : line.kind === "day" || line.kind === "week" ? line.usd : null;
+  const period = t(weekly ? "dashboards.newWidget.weeklyUsage" : "dashboards.newWidget.dailyUsage", { runs });
+  if (line.kind === "plan" || usd === null || !Number.isFinite(usd)) return period;
+  const amount = new Intl.NumberFormat(locale, {
+    style: "currency",
+    currency: "USD",
+    currencyDisplay: "code",
+    maximumFractionDigits: 4,
+  }).format(usd);
+  return [
+    period,
+    t(actual != null && actual > 0 ? "dashboards.newWidget.testUsage" : "dashboards.newWidget.estimatedUsage", {
+      amount,
+    }),
+  ].join(" · ");
 }
 
 /** The widgets of a board at work: updating or being built (a sweep on each), and not standing still on a wait. */

@@ -810,7 +810,7 @@ html:not([data-pointer]) .nt-fails .nt-rep:focus-visible {
   margin-top: 20px;
 }
 .ib-list {
-  flex: 0 0 380px;
+  flex: 0 0 clamp(360px, 34%, 460px);
   min-width: 0;
   height: 100%;
   overflow-y: auto;
@@ -871,9 +871,9 @@ html:not([data-pointer]) .nt-fails .nt-rep:focus-visible {
   box-sizing: border-box;
   width: 100%;
   margin: 0;
-  padding: 10px 12px;
+  padding: var(--space-2) var(--space-3);
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   background: none;
   color: var(--ink);
   font: inherit;
@@ -884,7 +884,8 @@ html:not([data-pointer]) .nt-fails .nt-rep:focus-visible {
   background: color-mix(in srgb, var(--ink) 4%, transparent);
 }
 .ib-row.is-on {
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  background: color-mix(in srgb, var(--info) 10%, var(--pane));
+  box-shadow: inset 3px 0 var(--info);
 }
 html:not([data-pointer]) .ib-row:focus-visible {
   outline: none;
@@ -977,11 +978,19 @@ html:not([data-pointer]) .ib-row:focus-visible {
 .ib-read__in {
   position: relative;
   box-sizing: border-box;
-  max-width: 664px;
+  max-width: 760px;
   margin: 0 auto;
-  padding: 44px 32px 64px;
+  padding: var(--space-6) var(--space-8);
   display: flex;
   flex-direction: column;
+}
+.ib-pending {
+  color: var(--ink);
+  background: var(--sunken);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
 }
 .ib-read__top {
   display: flex;
@@ -1160,10 +1169,14 @@ html:not([data-pointer]) .ib-row:focus-visible {
 
 .ib-quick {
   display: flex;
+  padding: var(--space-2);
+  background: var(--sunken);
+  border-radius: var(--radius-md);
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1);
 }
 .ib-quick > button {
+  flex: 1 0 auto;
   padding-inline: var(--space-2);
 }

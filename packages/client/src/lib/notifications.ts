@@ -185,7 +185,16 @@ export function withServerCounts(data: NotificationPages, unread: number, waitin
   return { ...data, pages: [{ ...first, counts: { ...first.counts, unread, waiting } }, ...rest] };
 }
 
-export const allItems = (data: NotificationPages | undefined) => data?.pages.flatMap((p) => p.items) ?? [];
+/** A live update may overlap a cursor page. Keep the latest event, preferring the optimistic first page on ties. */
+export function allItems(data: NotificationPages | undefined) {
+  const byId = new Map<string, AppNotification>();
+  for (const page of data?.pages ?? [])
+    for (const item of page.items) {
+      const prev = byId.get(item.id);
+      if (!prev || prev.updatedAt < item.updatedAt) byId.set(item.id, item);
+    }
+  return [...byId.values()];
+}
 
 export type DayGroup = "today" | "yesterday" | "week" | "older";
 export const DAY_GROUPS: DayGroup[] = ["today", "yesterday", "week", "older"];

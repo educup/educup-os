@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { AppNotification, NotificationPage } from "@agenteschat/client";
 import {
+  allItems,
   dayGroupOf,
   groupByDay,
   headlineNames,
@@ -36,6 +37,14 @@ const page = (items: AppNotification[], counts: Partial<NotificationPage["counts
   pageParams: [""],
 });
 
+test("live updates overlapping an older page retain one read, pending approval", () => {
+  const pending = notification({ id: "pending", kind: "approval", waiting: true, readAt: at(0), updatedAt: at(1) });
+  const data = page([pending]);
+  data.pages.push(...page([{ ...pending, readAt: null }]).pages);
+  expect(allItems(data)).toEqual([pending]);
+  expect(matchesFilter(pending, "waiting")).toBe(true);
+  expect(matchesFilter(pending, "unread")).toBe(false);
+});
 describe("filters", () => {
   test("updates exclude mentions and pending decisions even after reading", () => {
     const now = NOW.getTime();

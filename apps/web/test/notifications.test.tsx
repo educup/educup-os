@@ -850,6 +850,19 @@ describe("Notificações", () => {
     setSoundPlayer(null);
   });
 
+  test("reading and marking unread leave a pending request actionable", async () => {
+    const { state } = await go();
+    for (const name of ["Marcar como lida", "Marcar como não lida"]) {
+      await click(within(read()).getByRole("button", { name }));
+      await settle(4);
+      expect(row("n-q").getAttribute("aria-current")).toBe("true");
+      expect(read().querySelector(".ib-pending")).toBeTruthy();
+      expect(within(read()).getByRole("button", { name: "Usa o cupom antigo" })).toBeTruthy();
+    }
+    expect(state.calls.filter((c) => c.method === "notifications.read")).toHaveLength(2);
+    expect(state.calls.some((c) => c.method === "notifications.done")).toBe(false);
+  });
+
   test("Marcar tudo como lido, then Desfazer marks the same ones unread", async () => {
     const { state } = await go();
     // The header's button, not a second one in the filters' menu.
