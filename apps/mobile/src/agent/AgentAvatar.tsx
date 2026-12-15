@@ -1,3 +1,4 @@
+import { type AgentMark, agentMark } from "@agenteschat/tokens/look";
 import {
   bodyTones,
   drawAccessory,
@@ -10,6 +11,7 @@ import {
 } from "@agenteschat/ui/agent/engine";
 import { avatarSkyCell, avatarSkyCells, avatarSkyTones } from "@agenteschat/ui/sky/avatar";
 import { Canvas, createPicture, ImageFormat, Picture, Skia, type SkPicture } from "@shopify/react-native-skia";
+import { Image as PresetImage } from "expo-image";
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PixelRatio, StyleSheet, View } from "react-native";
@@ -466,13 +468,50 @@ function LiveAgentAvatar({
   );
 }
 
+const presets: Record<AgentMark, number> = {
+  openmausbot: require("../../assets/images/brands/openmausbot.png"),
+  openbotrun: require("../../assets/images/brands/openbotrun.png"),
+  paperclip: require("../../assets/images/brands/paperclip.png"),
+
+  t3: require("../../assets/images/brands/agents/t3.png"),
+  antigravity: require("../../assets/images/brands/agents/antigravity.png"),
+  openai: require("../../assets/images/brands/agents/openai.png"),
+  claude: require("../../assets/images/brands/agents/claude.png"),
+  cursor: require("../../assets/images/brands/agents/cursor.png"),
+  opencode: require("../../assets/images/brands/agents/opencode.png"),
+  grok: require("../../assets/images/brands/agents/grok.png"),
+  devin: require("../../assets/images/brands/agents/devin.png"),
+  "chatgpt-dots": require("../../assets/images/brands/chatgpt-dots.png"),
+  "grok-bot": require("../../assets/images/brands/grok-bot.png"),
+  hermes: require("../../assets/images/brands/hermes.png"),
+  openclaw: require("../../assets/images/brands/openclaw.png"),
+};
 /** Its own image when it has one (ADR 0282), in its tile at every size; else its drawn face. */
 function AgentFace(props: AgentAvatarProps) {
   const { t } = useTranslation();
-  if (!props.agent.image) return <AgentAvatarView {...props} />;
+  const mark = agentMark(props.agent.mark);
+  if (!props.agent.image && !mark) return <AgentAvatarView {...props} />;
   const label = props.name
     ? t(props.mode === "run" ? "mobile.a11y.agentWorking" : "mobile.a11y.agent", { name: props.name })
     : t("mobile.a11y.agentPlain");
+  if (!props.agent.image) {
+    if (!mark) return <AgentAvatarView {...props} />;
+    return (
+      <PresetImage
+        source={presets[mark]}
+        accessible
+        accessibilityLabel={label}
+        contentFit="contain"
+        transition={0}
+        style={{
+          width: props.size,
+          height: props.size,
+          borderRadius: props.radius ?? props.size * 0.3,
+          backgroundColor: "white",
+        }}
+      />
+    );
+  }
   return (
     <AgentImage
       image={props.agent.image}
@@ -511,6 +550,7 @@ export const AgentAvatar = memo(
     a.agent.color === b.agent.color &&
     a.agent.eyes === b.agent.eyes &&
     a.agent.accessory === b.agent.accessory &&
+    a.agent.mark === b.agent.mark &&
     a.agent.image === b.agent.image &&
     a.agent.id === b.agent.id,
 );

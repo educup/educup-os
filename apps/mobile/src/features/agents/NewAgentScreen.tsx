@@ -48,6 +48,7 @@ import {
 import { addsAgentsTo, can } from "@agenteschat/client/lib/permissions";
 import { modelChoices, usableModels } from "@agenteschat/client/lib/providers";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
+import { engineMark } from "@agenteschat/tokens/look";
 import { useNavigation } from "expo-router";
 import { HeaderHeightContext } from "expo-router/react-navigation";
 import { Fragment, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -1199,7 +1200,7 @@ function CardBody({ d, part }: { d: NewAgentDraft; part: CardPart }) {
               <Sky color={look.color} depth={1} style={StyleSheet.absoluteFill} />
             </CoverParallax>
             <CardFace
-              look={look}
+              look={{ ...look, mark: engineMark(choice?.brain) }}
               name={name.trim() || t("newAgent.previewName")}
               naming={naming}
               cheer={cheer}
@@ -1262,7 +1263,7 @@ function CardFace({
   y,
   underBar,
 }: {
-  look: FullLook;
+  look: FullLook & { mark?: ReturnType<typeof engineMark> };
   name: string;
   naming: boolean;
   cheer: boolean;

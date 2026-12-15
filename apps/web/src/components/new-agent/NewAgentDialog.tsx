@@ -40,6 +40,7 @@ import {
   DialogFooter,
   Disclosure,
   type DrawnLook,
+  engineMark,
   Field,
   Icon,
   LimitLine,
@@ -1001,7 +1002,7 @@ export function NewAgentDialog({
       />
       <span className="nac__hero" ref={hero}>
         <AgentAvatar
-          appearance={look}
+          appearance={{ ...look, mark: engineMark(brain.choice?.brain) }}
           name={name || t("newAgentCard.zero")}
           size="xl"
           framed={false}

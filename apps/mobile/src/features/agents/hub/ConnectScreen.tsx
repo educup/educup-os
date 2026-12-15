@@ -9,12 +9,22 @@ import { settingsFrozen } from "@agenteschat/client/lib/deletion";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { AGENT_HANDLE, handleForName, handleProblemText, takenHandles } from "@agenteschat/client/lib/new-agent";
 import { can } from "@agenteschat/client/lib/permissions";
+import { integrationMark } from "@agenteschat/tokens/look";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { Button, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, SkeletonList, useToast } from "@/ui";
+import {
+  AgentAvatar,
+  Button,
+  GroupedFooter,
+  GroupedHeader,
+  GroupedList,
+  GroupedRow,
+  SkeletonList,
+  useToast,
+} from "@/ui";
 import { router } from "@/ui/navigation";
 import { CommandBlock, SettingsPage } from "../../settings/parts";
 import { LoadFailed } from "../../shared/FirstUse";
@@ -70,6 +80,9 @@ export function ConnectScreen() {
         {providers.map((p) => (
           <GroupedRow
             key={p}
+            leading={
+              <AgentAvatar size={32} agent={{ color: "sky", eyes: "round", mark: integrationMark(p) }} live={false} />
+            }
             label={labels[p]}
             sub={t(`mobile.agentHubMobile.${p}Hint`)}
             subLines={4}
@@ -198,6 +211,9 @@ function Registration({
   };
   return (
     <SettingsPage title={title} busy={busy} locked={busy} frozen={settingsFrozen(org, "connectors")}>
+      {integrationMark(provider) && (
+        <AgentAvatar size={48} agent={{ color: "sky", eyes: "round", mark: integrationMark(provider) }} live={false} />
+      )}
       {error && <ErrorLine text={error} />}
       {made ? (
         <>

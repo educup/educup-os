@@ -15,8 +15,8 @@ export const fullLook = (a: AgentAppearance | undefined): DrawnLook => ({
 
 /** A drawn look being edited, shown with the agent's own image when it has one (ADR 0282): the image wins over it. */
 export const withImageOf = (look: AgentAppearance, agent: { appearance?: unknown } | undefined | null) => {
-  const image = lookOf(agent)?.image;
-  return image ? { ...look, image } : look;
+  const { image, mark } = lookOf(agent) ?? {};
+  return image ? { ...look, image } : mark ? { ...look, mark } : look;
 };
 
 /**

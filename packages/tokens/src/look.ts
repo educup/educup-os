@@ -28,6 +28,7 @@ export const AGENT_ACCESSORIES = [
 export type AgentAccessory = (typeof AGENT_ACCESSORIES)[number];
 
 export interface AgentAppearance {
+  mark?: AgentMark;
   color?: AgentColor;
   eyes?: AgentEyes;
   accessory?: AgentAccessory;
@@ -39,7 +40,7 @@ export interface AgentAppearance {
 }
 
 /** The drawn look with all three parts, as the editors hold it: the image has its own calls. */
-export type DrawnLook = Required<Omit<AgentAppearance, "image">>;
+export type DrawnLook = Required<Omit<AgentAppearance, "image" | "mark">>;
 
 /** A canonical id (lower-case UUID), as Postgres writes one: the only spelling an image's address carries. */
 const ID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
@@ -75,6 +76,75 @@ export function normalizeAppearance(raw: unknown): AgentAppearance {
       (typeof o.color === "string" && HEX_COLOR.test(o.color) ? (o.color.toLowerCase() as AgentColor) : undefined),
     eyes: pick(AGENT_EYES, o.eyes),
     accessory: pick(AGENT_ACCESSORIES, o.accessory),
-    ...(isAgentImage(o.image) ? { image: o.image } : {}),
+    ...(isAgentImage(o.image) ? { image: o.image } : agentMark(o.mark) ? { mark: agentMark(o.mark) } : {}),
   };
+}
+
+/** Display-only ids. A webhook template and a local engine can share a name but use different product marks. */
+export const AGENT_MARKS = [
+  "paperclip",
+  "openbotrun",
+  "openmausbot",
+  "chatgpt-dots",
+  "grok-bot",
+  "t3",
+  "claude",
+  "cursor",
+  "openai",
+  "opencode",
+  "grok",
+  "devin",
+  "antigravity",
+  "hermes",
+  "openclaw",
+] as const;
+export type AgentMark = (typeof AGENT_MARKS)[number];
+export const agentMark = (value: unknown) => pick(AGENT_MARKS, value);
+export function integrationMark(id?: string | null): AgentMark | undefined {
+  switch (id) {
+    case "chatgpt":
+      return "chatgpt-dots";
+    case "grok":
+      return "grok-bot";
+    case "t3":
+    case "hermes":
+    case "openclaw":
+    case "devin":
+      return id;
+    default:
+      return undefined;
+  }
+}
+export function engineMark(id?: string | null): AgentMark | undefined {
+  switch (id) {
+    case "claude_code":
+      return "claude";
+    case "codex":
+      return "openai";
+    case "cursor":
+    case "opencode":
+    case "grok":
+    case "devin":
+    case "antigravity":
+      return id;
+    default:
+      return undefined;
+  }
+}
+
+export function importedMark(app: string, ref: string): AgentMark | undefined {
+  if (app === "agenteschat") {
+    const id = ref.split(":")[0];
+    return id === "grok-bot" || id === "chatgpt-dots" ? id : undefined;
+  }
+  switch (app) {
+    case "openbotrun":
+    case "openmausbot":
+    case "paperclip":
+    case "hermes":
+    case "openclaw":
+      return app;
+    default:
+      return undefined;
+  }
 }

@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
+import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "./org-context";
 
 export function T3SettingsDialog({
@@ -97,6 +98,7 @@ export function T3SettingsDialog({
         {shared && <p>{t("externalAgents.t3.warning")}</p>}
         {!agent ? (
           <>
+            <AgentAvatar size="lg" name={t("externalAgents.t3.name")} appearance={{ mark: "t3" }} />
             <Field label={t("externalAgents.name")} id="t3-name">
               <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} />
             </Field>

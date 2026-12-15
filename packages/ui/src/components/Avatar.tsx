@@ -1,3 +1,4 @@
+import { agentMark } from "@agenteschat/tokens/look";
 import {
   createContext,
   type HTMLAttributes,
@@ -217,7 +218,14 @@ export function Avatar({
   // An agent's own image has no shape of its own: always in its tile, like a person's photo. One that can't load
   // (an invitation's page, before its reader is a member) gives way to the drawn look.
   const [failed, setFailed] = useState<string | null>(null);
-  const picture = kind === "agent" && appearance?.image !== failed ? appearance?.image : undefined;
+  const mark = agentMark(appearance?.mark);
+  const preset =
+    mark &&
+    (["grok-bot", "chatgpt-dots", "openclaw", "hermes", "openbotrun", "openmausbot", "paperclip"].includes(mark)
+      ? `/brands/${mark}.svg`
+      : `/brands/agents/${mark}.png`);
+  const src = appearance?.image ?? preset;
+  const picture = kind === "agent" && src !== failed ? src : undefined;
   const tile = picture ? true : kind === "agent" && stacked ? false : (framed ?? (size !== "xs" && size !== "xl"));
   const a11y = labelled ? ({ role: "img", "aria-label": name } as const) : ({ "aria-hidden": true } as const);
   const agent = kind === "agent";
@@ -252,7 +260,12 @@ export function Avatar({
     >
       {working && <AgentAura color={appearance?.color} />}
       {picture ? (
-        <img src={picture} alt="" onError={() => setFailed(picture)} />
+        <img
+          className={picture === preset ? "ac-avatar__preset" : undefined}
+          src={picture}
+          alt=""
+          onError={() => setFailed(picture)}
+        />
       ) : agent ? (
         <AgentBody
           appearance={appearance}

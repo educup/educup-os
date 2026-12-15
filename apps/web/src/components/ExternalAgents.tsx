@@ -36,6 +36,7 @@ import {
   type IconName,
   Input,
   iconNames,
+  integrationMark,
   List,
   Locked,
   MenuItem,
@@ -563,7 +564,11 @@ function CreateDialog({
                   title: x.id === "chatgpt" ? t("agentHubWeb.dot") : x.name,
                   tag: t("externalAgents.templateBy", { maker: x.maker }),
                   description: t(`externalAgents.via.${x.wake}`),
-                  leading: <Icon name={iconOf(x.icon)} />,
+                  leading: integrationMark(x.id) ? (
+                    <AgentAvatar name={x.name} size="sm" appearance={{ mark: integrationMark(x.id) }} />
+                  ) : (
+                    <Icon name={iconOf(x.icon)} />
+                  ),
                   children:
                     x.id === "grok" ? (
                       <GrokGuide handle={at} url={setup.mcpUrl} />
@@ -575,7 +580,7 @@ function CreateDialog({
                   value: "t3",
                   title: t("externalAgents.t3.name"),
                   description: t("agentHubWeb.t3"),
-                  leading: <Icon name="code" />,
+                  leading: <AgentAvatar name={t("externalAgents.t3.name")} size="sm" appearance={{ mark: "t3" }} />,
                 },
                 {
                   value: MANUAL,

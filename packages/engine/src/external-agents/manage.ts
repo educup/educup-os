@@ -466,7 +466,7 @@ export async function createExternalAgent(
   actorId: string,
   orgId: string,
   input: ExternalAgentInput,
-  options: { token?: boolean } = {},
+  options: { token?: boolean; integration?: "t3" } = {},
 ) {
   const own = input.scope === "personal";
   // A personal one: any member, checked with the workspace's switch and their limits by `createAgent`.
@@ -530,7 +530,7 @@ export async function createExternalAgent(
           webhookUrl: webhook.url ?? null,
           ...(webhook.url ? { webhookAuth: auth, webhookHeaderName: header, webhookBody: body } : {}),
           ...(sealed?.columns ?? {}),
-          template: template?.id ?? null,
+          template: options.integration ?? template?.id ?? null,
           createdByUserId: actorId,
         });
         await audit(tx, orgId, actorId, "external_agent.created", made.id, {

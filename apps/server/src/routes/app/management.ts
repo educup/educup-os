@@ -108,6 +108,7 @@ import {
   updateOrgSettings,
   usageReport,
   WORKSPACE_MODES,
+  withAgentMarks,
 } from "@agenteschat/engine";
 import { contextWindowOf, nanoUsdToUsd, PROVIDERS, pricesAt, usdToNanoUsd } from "@agenteschat/providers";
 import { createRoute, z } from "@hono/zod-openapi";
@@ -1767,7 +1768,8 @@ export function managementRoutes(deps: AppDeps) {
       const { orgId, agentId } = c.req.valid("param");
       const userId = c.get("user").id;
       const d = await agentDetail(db, userId, orgId, agentId);
-      const v = agentView(d.agent);
+      const [display] = await withAgentMarks(db, orgId, [d.agent]);
+      const v = agentView(display ?? d.agent);
       const [seesCost, viewer] = await Promise.all([canViewCost(db, userId, orgId), getMembership(db, userId, orgId)]);
       const seesDetails = seesAgentDetails(d.agent, userId, viewer);
       // A private agent's link opens nothing for who sees neither its details nor its facts.

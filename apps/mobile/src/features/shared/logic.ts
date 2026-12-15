@@ -6,7 +6,7 @@
 
 import { isFeminineName } from "@agenteschat/client/lib/grammar";
 import { plainLine } from "@agenteschat/client/lib/markdown";
-import { isAgentImage } from "@agenteschat/tokens/look";
+import { type AgentMark, agentMark, isAgentImage } from "@agenteschat/tokens/look";
 import { type AgentColorName, isHexColor } from "@agenteschat/ui/agent/engine";
 
 /**
@@ -47,6 +47,7 @@ export interface AgentLook {
   accessory?: AgentAccessory;
   /** Its own image's address (ADR 0282), shown instead of the drawn look. */
   image?: string;
+  mark?: AgentMark;
 }
 
 const pick = <T extends string>(list: readonly T[], v: unknown): T | undefined =>
@@ -66,7 +67,11 @@ export function agentLook(agent: { appearance?: unknown } | null | undefined): A
     eyes: pick(AGENT_EYES, o.eyes) ?? "round",
     ...(accessory && accessory !== "none" ? { accessory } : {}),
     // Only the server's address: a bundle's picture (`data:`) is never an agent's face here.
-    ...(isAgentImage(o.image) && !o.image.startsWith("data:") ? { image: o.image } : {}),
+    ...(isAgentImage(o.image) && !o.image.startsWith("data:")
+      ? { image: o.image }
+      : agentMark(o.mark)
+        ? { mark: agentMark(o.mark) }
+        : {}),
   };
 }
 

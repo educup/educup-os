@@ -61,6 +61,7 @@ describe("Configurações › Conectores › Agentes externos", () => {
     expect(prompt.textContent).toContain("Escute os eventos");
     await click(within(prompt.closest("li") as HTMLElement).getByRole("button"));
     expect(copied.pop()).toBe(prompt.textContent ?? "");
+    expect(choice("Grok Bot").querySelector("img")?.getAttribute("src")).toBe("/brands/grok-bot.svg");
     await click(choice("Grok Bot"));
     for (const [lang, label, intro] of [
       ["en", "Copy prompt", "Guide me"],

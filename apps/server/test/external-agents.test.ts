@@ -131,6 +131,45 @@ const verifies = (hit: Hit, secret: string) => {
 };
 
 describe("Settings › External agents", () => {
+  test("the saved integration supplies the avatar in both scopes, independent of name and overridden by photos", async () => {
+    const { b, orgId, agentId } = await setup();
+    const base = `/api/app/organizations/${orgId}`;
+    const create = async (path: string, json: object) => {
+      const res = await b(`${base}/external-agents${path}`, { json });
+      expect(res.status).toBe(201);
+      const body = (await res.json()) as { externalAgent?: Made["externalAgent"]; agent: { id: string } };
+      return (body.externalAgent ?? body).agent.id;
+    };
+    const t3 = await create("/t3", { scope: "personal", name: "Explorer", handle: "explorer" });
+    const dot = await create("", { scope: "workspace", name: "Helper", handle: "helper", template: "chatgpt" });
+    const grok = await create("", {
+      name: "Builder",
+      handle: "builder",
+      template: "grok",
+      webhookUrl: HOOK,
+      webhookKey: "example-key",
+    });
+    const directory = async () => {
+      const data = (await (await b(`${base}/agents`)).json()) as {
+        agents: { id: string; appearance?: { mark?: string; image?: string } }[];
+      };
+      return new Map(data.agents.map((a) => [a.id, a.appearance]));
+    };
+    const looks = await directory();
+    expect(looks.get(agentId)?.mark).toBeUndefined();
+    expect(looks.get(dot)?.mark).toBe("chatgpt-dots");
+    expect(looks.get(t3)?.mark).toBe("t3");
+    expect(looks.get(grok)?.mark).toBe("grok-bot");
+    const image = `/api/app/agent-images/${orgId}/${dot}/0123456789abcdef.webp`;
+    await t.db
+      .update(schema.agents)
+      .set({ appearance: { color: "rose", eyes: "dots", accessory: "none", image } })
+      .where(eq(schema.agents.id, dot));
+    expect((await directory()).get(dot)?.image).toBe(image);
+    expect((await directory()).get(dot)?.mark).toBeUndefined();
+    await t.db.update(schema.agents).set({ appearance: null }).where(eq(schema.agents.id, dot));
+    expect((await directory()).get(dot)?.mark).toBe("chatgpt-dots");
+  });
   test("an admin makes one: an agent like any other, its token shown once", async () => {
     const { b, orgId, made, agentId } = await setup();
     expect(made.token).toMatch(/^agx_/);

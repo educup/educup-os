@@ -3,10 +3,12 @@ import { type AiChoice, aiChoiceBrainInput } from "@agenteschat/client/lib/ai-ch
 import { errorText } from "@agenteschat/client/lib/errors";
 import { handleForName, handleProblemText, takenHandles } from "@agenteschat/client/lib/new-agent";
 import { AUTO } from "@agenteschat/client/lib/providers";
+import { engineMark } from "@agenteschat/tokens/look";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, TextInput } from "react-native";
 import {
+  AgentAvatar,
   EmptyState,
   GroupedField,
   GroupedFooter,
@@ -152,6 +154,9 @@ export function NewPersonalAgentScreen() {
         </GroupedFooter>
       ) : (
         <GroupedFooter>{t("personalAgents.new.forMeHint")}</GroupedFooter>
+      )}
+      {engineMark(ai?.brain) && (
+        <AgentAvatar size={48} agent={{ color: "sky", eyes: "round", mark: engineMark(ai?.brain) }} live={false} />
       )}
       <GroupedHeader>{t("aiHub.whoThinks")}</GroupedHeader>
       <AiChoiceFields target={NEW_PERSONAL} value={ai} onChange={setAi} disabled={busy || !!stuck} />

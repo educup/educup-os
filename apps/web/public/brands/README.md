@@ -30,3 +30,11 @@ More marks name products elsewhere in the app, each from its maker's own file:
 | `vscode.png` | Visual Studio Code, for AI apps connected to the server (`ProviderLogo`, ADR 0119) | `vscode.png` from the icons download of https://code.visualstudio.com/brand, https://code.visualstudio.com/assets/branding/visual-studio-code-icons.zip (version 2021-06-21), scaled from 1024 to 128 px and otherwise unchanged. The blue icon is the one the guidelines ask for on any background with enough contrast, so there is no dark file. The phone ships the same file in `apps/mobile/assets/images/brands/`. Cursor's cube is a path in `packages/ui/src/brand/marks.ts`, from https://cursor.com/brand | Visual Studio Code's brand guidelines (https://code.visualstudio.com/brand), used only to name the product |
 
 Each logo is a trademark of its owner, used only to name the project; none of these licenses grants trademark rights.
+
+## Agent presets
+
+The files in `agents/` identify integrations only. Their trademarks belong to the respective owners. EducUp OS is independent of T3 Code. Both clients bundle these files locally on a light tile so monochrome marks stay visible in either theme.
+
+* [T3 Code](https://raw.githubusercontent.com/pingdotgg/t3code/main/assets/prod/logo.svg) and [Grok](https://grok.com/images/favicon.svg) are rasterized from their official SVGs. Grok Bot and ChatGPT Dot use the distinct product files listed above.
+* [Antigravity](https://antigravity.google/assets/image/antigravity-logo.png) and [Devin](https://devin.ai/icon.png) are the original PNG files.
+* Claude Code, Cursor, OpenCode and Codex use the Claude, Cursor, OpenCode and OpenAI marks from `packages/ui/src/brand/marks.ts`, rasterized on a 32-unit canvas with a 24-unit drawing. Codex uses the maker's mark as a fallback.

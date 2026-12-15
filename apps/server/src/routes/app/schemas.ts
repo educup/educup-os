@@ -577,6 +577,7 @@ export const AgentAppearance = z
       "flower",
       "scarf",
     ]),
+    mark: z.string().optional().openapi({ description: "Read-only preset avatar id." }),
     image: z.string().optional().openapi({
       description:
         "Its own image's address (`/api/app/agent-images/…`, ADR 0282): shown instead of the drawn look. Read only: `PUT …/agents/{agentId}/image` sets it.",

@@ -1,3 +1,4 @@
+import type { AgentMark } from "@agenteschat/tokens/look";
 import type { AgentColorName, EyeStyle } from "@agenteschat/ui/agent/engine";
 
 /** What the engine needs to draw an agent. */
@@ -10,6 +11,7 @@ export interface AgentLookInput {
   id?: string;
   /** Its own image's address (ADR 0282): shown instead of the drawing. */
   image?: string;
+  mark?: AgentMark;
 }
 
 /**
@@ -25,7 +27,7 @@ export function rememberAgentLooks(list: Iterable<{ id: string } & AgentLookInpu
       eyes: a.eyes,
       accessory: a.accessory,
       id: a.id,
-      ...(a.image ? { image: a.image } : {}),
+      ...(a.image ? { image: a.image } : a.mark ? { mark: a.mark } : {}),
     });
 }
 

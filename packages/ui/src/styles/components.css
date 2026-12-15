@@ -8069,6 +8069,16 @@ html:not([data-pointer]) .ac-hint:focus-visible {
   border-radius: 30%;
 }
 
+/* Brand artwork is authored for a light tile in both themes. */
+.ac-avatar > .ac-avatar__preset {
+  background: white;
+  object-fit: contain;
+}
+.ac-avatar > .ac-avatar__preset[src$=".svg"] {
+  box-sizing: border-box;
+  padding: 12%;
+}
+
 /* Messages: a faint hover plate; the action bar fades in */
 .ac-msg {
   border-radius: 14px;

@@ -1498,6 +1498,7 @@ export interface AgentBrainLine {
 
 /** `appearance` as stored: the UI only draws known values. */
 export interface AgentLookInput {
+  mark?: string;
   color?: string;
   eyes?: string;
   accessory?: string;
@@ -1506,7 +1507,7 @@ export interface AgentLookInput {
 }
 
 /** A look with all three drawn parts, and its image when it has one. */
-export type AgentLookFull = Required<Omit<AgentLookInput, "image">> & Pick<AgentLookInput, "image">;
+export type AgentLookFull = Required<Omit<AgentLookInput, "image" | "mark">> & Pick<AgentLookInput, "image" | "mark">;
 
 export interface AgentInput {
   name: string;

@@ -60,7 +60,9 @@ describe("an agent's look", () => {
   test("its own image (ADR 0282): only the server's address is a face; the drawn look stays beside it", () => {
     const image =
       "/api/app/agent-images/0b6f1c2e-6f3a-4a8e-9d3b-2f1e5c7a9b10/5d2e8f41-3c7b-4e2a-8f6d-9a1b3c5e7d20/0123456789abcdef.webp";
-    expect(agentLook({ appearance: { color: "rose", eyes: "dots", image } })).toEqual({
+    expect(agentLook({ appearance: { mark: "grok-bot" } }).mark).toBe("grok-bot");
+    expect(agentLook({ appearance: { mark: "unknown" } }).mark).toBeUndefined();
+    expect(agentLook({ appearance: { color: "rose", eyes: "dots", image, mark: "t3" } })).toEqual({
       color: "rose",
       eyes: "dots",
       image,

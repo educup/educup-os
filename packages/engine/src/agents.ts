@@ -24,8 +24,9 @@ import {
   MODEL_CATALOG,
   parseCustomModel,
 } from "@agenteschat/providers";
+import { engineMark, importedMark, integrationMark } from "@agenteschat/tokens/look";
 import { isIdHandle } from "@agenteschat/ui/names";
-import { type AgentAppearance, type AppearanceInput, setAgentAppearance } from "./appearance";
+import { type AgentAppearance, type AppearanceInput, DEFAULT_LOOK, setAgentAppearance } from "./appearance";
 import { dropAgentRules } from "./approval-rules";
 import { releaseUnasked } from "./approvals";
 import {
@@ -1175,6 +1176,37 @@ export async function unarchiveAgent(
   const { resumeArchivedAgentRoutines } = await import("./routines");
   await resumeArchivedAgentRoutines({ db, pubsub: options.pubsub }, orgId, agentId, actorId).catch(() => 0);
   await publishAgentsChanged(options.pubsub, orgId, back);
+}
+
+/** Project the current mark for display only. No credential, binding or account data goes into a look. */
+export async function withAgentMarks(db: Database, orgId: string, rows: Agent[]): Promise<Agent[]> {
+  const ids = rows.filter((a) => a.external).map((a) => a.id);
+  const { externalAgents: e, t3Bindings: b } = schema;
+  const native = rows.filter((a) => !a.external && !engineMark(a.brain)).map((a) => a.id);
+  const [links, imports] = await Promise.all([
+    ids.length
+      ? db
+          .select({ id: e.agentId, template: e.template, t3: b.agentId })
+          .from(e)
+          .leftJoin(b, and(eq(b.orgId, e.orgId), eq(b.agentId, e.agentId)))
+          .where(and(eq(e.orgId, orgId), inArray(e.agentId, ids)))
+      : [],
+    native.length
+      ? db
+          .select({ id: importItems.targetId, app: importItems.sourceApp, ref: importItems.sourceRef })
+          .from(importItems)
+          .where(
+            and(eq(importItems.orgId, orgId), eq(importItems.kind, "agent"), inArray(importItems.targetId, native)),
+          )
+      : [],
+  ]);
+  const sources = new Map(imports.map((x) => [x.id, importedMark(x.app, x.ref)]));
+  const byId = new Map(links.map((x) => [x.id, integrationMark(x.t3 ? "t3" : x.template)]));
+  return rows.map((a) => {
+    const mark = a.external ? byId.get(a.id) : (engineMark(a.brain) ?? sources.get(a.id));
+    const look = a.appearance as AgentAppearance | null;
+    return mark && !look?.image ? { ...a, appearance: { ...(look ?? DEFAULT_LOOK), mark } } : a;
+  });
 }
 
 export async function listAgents(db: Database, actorId: string, orgId: string): Promise<Agent[]> {

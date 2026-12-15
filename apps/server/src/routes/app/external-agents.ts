@@ -221,7 +221,10 @@ export function externalAgentRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId } = c.req.valid("param");
-      const made = await createExternalAgent(d, c.get("user").id, orgId, c.req.valid("json"), { token: false });
+      const made = await createExternalAgent(d, c.get("user").id, orgId, c.req.valid("json"), {
+        token: false,
+        integration: "t3",
+      });
       return c.json(made.externalAgent, 201);
     },
   );

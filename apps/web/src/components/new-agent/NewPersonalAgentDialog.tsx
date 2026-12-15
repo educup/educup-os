@@ -7,6 +7,7 @@ import {
   Dialog,
   DialogBody,
   DialogFooter,
+  engineMark,
   Field,
   Input,
   Locked,
@@ -17,6 +18,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AgentAvatar } from "@/components/AgentAvatar";
 import { AiChoicePicker } from "@/components/ai/AiChoice";
 import { useConnectAi } from "@/components/connect-ai-context";
 import { useOrg } from "@/components/org-context";
@@ -176,6 +178,9 @@ export function NewPersonalAgentDialog({
       >
         <Locked when={pending}>
           <DialogBody>
+            {engineMark(brain.choice?.brain) && (
+              <AgentAvatar size="lg" name={name} appearance={{ ...look, mark: engineMark(brain.choice?.brain) }} />
+            )}
             <Field label={t("agentPage.fields.name")} id="personal-agent-name">
               <Input
                 readOnly={!!stuck}

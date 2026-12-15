@@ -60,6 +60,7 @@ import {
   type DrawnLook,
   EmptyState,
   type Expression,
+  engineMark,
   Field,
   Icon,
   type IconName,
@@ -1840,7 +1841,7 @@ function NewAgentFlow({ channelId = null }: { channelId?: string | null }) {
                 </span>
                 <AgentAvatar
                   name={previewName}
-                  appearance={look}
+                  appearance={{ ...look, mark: engineMark(plan?.kind) }}
                   size="xl"
                   className="newag__pv-agent"
                   ground={agentLightGround(look.color as AgentColor)}
