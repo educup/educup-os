@@ -1,14 +1,17 @@
 import {
   APP_SCOPES,
   appsUrls,
+  archiveWorkspaceApp,
   ConflictError,
   consentView,
   createPersonalToken,
   decideConsent,
+  linkWorkspaceApp,
   listApps,
   reachableFromInternet,
   revokeGrant,
   TOKEN_EXPIRY_DAYS,
+  workspaceCatalog,
 } from "@agenteschat/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import { signedInLately } from "../../auth";
@@ -85,7 +88,22 @@ const ConsentView = z.object({
   ),
 });
 
+const LinkFields = z
+  .object({
+    name: z.string().trim().min(1).max(80),
+    category: z.string().trim().min(1).max(48),
+    audience: z.enum(["personal", "workspace"]),
+    url: z.string().max(2048),
+  })
+  .strict();
 const AppsList = z.object({
+  catalog: z
+    .object({
+      orgId: z.uuid(),
+      manage: z.boolean(),
+      items: z.array(LinkFields.extend({ id: z.uuid(), ownerId: z.string() })),
+    })
+    .optional(),
   serverUrl: z.string().openapi({ description: "What people paste into their app: this server's `/mcp`." }),
   serverPublic: z.boolean().openapi({
     description:
@@ -264,6 +282,9 @@ export function appRoutes(deps: AppDeps) {
           serverUrl: appsUrls(deps.config.PUBLIC_URL).resource,
           serverPublic: await reachableFromInternet(deps.config.PUBLIC_URL),
           ...list,
+          ...(deps.config.WORKSPACE_APPS
+            ? { catalog: { orgId, ...(await workspaceCatalog(db, c.get("user").id, orgId)) } }
+            : {}),
         },
         200,
       );
@@ -361,5 +382,39 @@ export function appRoutes(deps: AppDeps) {
     },
   );
 
+  if (deps.config.WORKSPACE_APPS) {
+    const path = "/organizations/{orgId}/apps/links";
+    app.openapi(
+      createRoute({
+        method: "post",
+        path,
+        tags,
+        security,
+        summary: "Link an external workspace app",
+        request: { params: OrgParams, body: body(LinkFields) },
+        responses: { 201: json(z.object({ id: z.uuid() })), ...errors },
+      }),
+      async (c) => {
+        const { orgId } = c.req.valid("param");
+        return c.json(await linkWorkspaceApp(db, c.get("user").id, orgId, c.req.valid("json")), 201);
+      },
+    );
+    app.openapi(
+      createRoute({
+        method: "delete",
+        path: `${path}/{appId}`,
+        tags,
+        security,
+        summary: "Archive an app link without touching the external service",
+        request: { params: OrgParams.extend({ appId: z.uuid() }) },
+        responses: { ...noContent, ...errors },
+      }),
+      async (c) => {
+        const { orgId, appId } = c.req.valid("param");
+        await archiveWorkspaceApp(db, c.get("user").id, orgId, appId);
+        return c.body(null, 204);
+      },
+    );
+  }
   return app;
 }

@@ -21440,6 +21440,9 @@ export const en = {
     },
   },
   apps: {
+    linkedTitle: "External workspace apps",
+    linkedSearch: "Search by name or category",
+    linkedEmpty: "No matching apps",
     connect: "Connect an app",
     server: "Server address",
     serverHelp: "Paste it into the app you're connecting.",
