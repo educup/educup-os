@@ -7,6 +7,14 @@ import type { LocaleStrings } from "./plurals";
  * no exclamation marks, buttons start with a verb, "agentes" in lower case.
  */
 export const ptBR = {
+  supportInbox: {
+    note: "Nota interna",
+    message: "Mensagem",
+    event: "Atividade",
+    empty: "Nenhuma conversa visível",
+    snoozed: "Adiada",
+    pending: "Pendente",
+  },
   messageHistory: {
     info: "Dados da mensagem",
     edit: "Editar mensagem",

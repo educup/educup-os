@@ -1,4 +1,12 @@
 {
+  "supportInbox": {
+    "note": "Interne notitie",
+    "message": "Bericht",
+    "event": "Activiteit",
+    "empty": "Geen zichtbare gesprekken",
+    "snoozed": "Uitgesteld",
+    "pending": "In afwachting"
+  },
   "app": {
     "name": "agentes",
     "tabTitle": "agentes.chat · Je team en je agents, in hetzelfde gesprek"

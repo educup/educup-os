@@ -1530,7 +1530,7 @@ route	ALL /.well-known/oauth-protected-resource/mcp	not-personal-reachable	sourc
 route	ALL /.well-known/openid-configuration	not-personal-reachable	source:50401f19db47	Publishes service metadata, protocol discovery or a health response.
 route	ALL /*	not-personal-reachable	source:2e02823e1ace	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/*	not-personal-reachable	source:925e4a1effe3	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/*	not-personal-reachable	source:3e13e3277198	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/*	not-personal-reachable	source:6d36f0401955	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/account	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/account/*	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/agent-images/*	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
@@ -1577,7 +1577,7 @@ route	ALL /api/app/organizations/{orgId}/tokens	not-personal-reachable	source:e7
 route	ALL /api/app/organizations/{orgId}/tokens/*	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/organizations/{orgId}/vault/import	not-personal-reachable	source:ff08273614a3	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/organizations/{orgId}/vault/keys	not-personal-reachable	source:ff08273614a3	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/organizations/*	not-personal-reachable	source:dc01c8628e9d	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/organizations/*	not-personal-reachable	source:83ce03bb470e	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/phone-sign-in	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/plugins/x-api/callback	not-personal-reachable	source:a23778d071ee	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
 route	ALL /api/app/problem-reports/*	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
@@ -1954,6 +1954,8 @@ route	GET /api/app/organizations/{orgId}/skills/{skillId}/download	personal-safe
 route	GET /api/app/organizations/{orgId}/skills/{skillId}/files/{path}	personal-safe	guard:skillFor	skillFor, skillOwnerSql and ownership-filtered skill lists, metadata and history
 route	GET /api/app/organizations/{orgId}/storage	not-personal-reachable	source:6903ab83241f	storage serves its own account, integration or system resource under its route permissions
 route	GET /api/app/organizations/{orgId}/storage/migration	not-personal-reachable	source:f376c0d032de	storage serves its own account, integration or system resource under its route permissions
+route	GET /api/app/organizations/{orgId}/support/{connectionId}/conversations	not-personal-reachable	source:cfdc38bfd726	Lists provider summaries for an active member within explicitly granted account queues, without agent data.
+route	GET /api/app/organizations/{orgId}/support/{connectionId}/conversations/{externalId}	not-personal-reachable	source:4b58fbc2b135	Requires an active operator and matching shared REST grant and queue before and after the provider read. Personal connections are excluded.
 route	GET /api/app/organizations/{orgId}/task-manager	personal-safe	test:active-work,hidden-task-counts,protected-pause-percent,shared-wait-reset	The tested projection preserves the wait state and omits resets from a protected plan.
 route	GET /api/app/organizations/{orgId}/task-manager/{runId}/steps	personal-safe	test:active-work	The tested output boundary applies the owner and other-viewer privacy rules.
 route	GET /api/app/organizations/{orgId}/tasks/{taskId}/output	personal-safe	guard:requireChannelAccess	requireChannelAccess is called on this path.
@@ -2069,6 +2071,7 @@ route	POST /api/app/organizations/{orgId}/data-sharing/pending	personal-safe	gua
 route	POST /api/app/organizations/{orgId}/data-sharing/pending/{id}	personal-safe	guard:decideSharing	A session is required and policy sources and pending replies stay private to their owner.
 route	POST /api/app/organizations/{orgId}/personal-keys	personal-safe	guard:requireKeyHolder	The new key belongs to the authenticated member.
 route	POST /api/app/organizations/{orgId}/personal-keys/{credentialId}/check	personal-safe	guard:checkPersonalKey	Tests a key after checking that the current person owns it.
+route	POST /api/app/organizations/{orgId}/support/{connectionId}/conversations/read	not-personal-reachable	source:94530bdb25d1	Marks the signed-in operator's observed version read in a granted queue, without accessing agent data.
 route	POST /api/external-agents/v1/me/manifest	personal-safe	guard:authenticate	The credential identifies the external agent and workspace.
 route	POST /api/external-agents/v1/me/operations	personal-safe	guard:authenticate	The credential identifies the external agent and workspace.
 route	POST /api/external-agents/v1/me/operations/{id}	personal-safe	guard:authenticate	The credential identifies the external agent and workspace.

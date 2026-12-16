@@ -26,6 +26,7 @@ import { type PreviewMeta, readableBody, snippetOf } from "./message-preview";
 import { noticePrefsOf, notificationAlertsOn, readNoticePrefs } from "./notice-prefs";
 import { listMemberships, requirePermission } from "./organizations";
 import { enqueuePush } from "./push";
+import { supportNoticeVisible } from "./support-visibility";
 import type { ApprovalOrigin } from "./tools/run-policy";
 
 const { notifications, organizationMembers } = schema;
@@ -379,6 +380,9 @@ export interface NotificationActor {
 }
 
 export interface NotificationSource {
+  supportConnection?: string;
+  supportCase?: string;
+  supportVersion?: number;
   channelId?: string;
   threadId?: string;
   messageId?: string;
@@ -728,7 +732,7 @@ export async function notifyMember(
       const [open] = await committed.db
         .select({ id: notifications.id })
         .from(notifications)
-        .where(and(eq(notifications.id, row.id), isNull(notifications.doneAt)));
+        .where(and(eq(notifications.id, row.id), supportNoticeVisible, isNull(notifications.doneAt)));
       if (!open) return;
     }
     const snoozed = row.snoozedUntil && row.snoozedUntil.getTime() > nowOf(deps).getTime();
@@ -1381,6 +1385,7 @@ function visible(orgId: string, userId: string, now: Date): SQL {
     eq(notifications.userId, userId),
     isNull(notifications.doneAt),
     or(isNull(notifications.snoozedUntil), lte(notifications.snoozedUntil, now)),
+    supportNoticeVisible,
     stillDecides(orgId, userId),
   ) as SQL;
 }
@@ -1412,6 +1417,7 @@ function doneByMe(orgId: string, userId: string, now: Date): SQL {
   return and(
     eq(notifications.orgId, orgId),
     eq(notifications.userId, userId),
+    supportNoticeVisible,
     eq(notifications.doneByUser, true),
     gte(notifications.doneAt, new Date(now.getTime() - DONE_KEPT_MS)),
   ) as SQL;
@@ -1565,6 +1571,7 @@ async function mine(deps: NotificationDeps, userId: string, orgId: string, id: s
         eq(notifications.id, id),
         eq(notifications.orgId, orgId),
         eq(notifications.userId, userId),
+        supportNoticeVisible,
         stillDecides(orgId, userId),
       ),
     );

@@ -3340,6 +3340,13 @@
       "when": 1797368015284,
       "tag": "0481_message_versions",
       "breakpoints": true
+    },
+    {
+      "idx": 482,
+      "version": "7",
+      "when": 1797392183692,
+      "tag": "0482_support_inbox",
+      "breakpoints": true
     }
   ]
 }

@@ -28,6 +28,7 @@ import { enqueue } from "./outbox";
 import { personalNotificationVisibleSql } from "./personal-agents/operator";
 import { type PushLocale, type PushTextInput, pushLocale, renderPush } from "./push-messages";
 import { accountClosed } from "./standing";
+import { supportNoticeVisible } from "./support-visibility";
 import { isPersonalWorkspace } from "./workspace-mode";
 
 const { pushDevices, notifications, agents, users, approvals, sessions } = schema;
@@ -573,7 +574,13 @@ export async function deliverPush(
   const [row] = await db
     .select()
     .from(notifications)
-    .where(and(eq(notifications.id, notificationId), personalNotificationVisibleSql(sql`${notifications.userId}`)));
+    .where(
+      and(
+        eq(notifications.id, notificationId),
+        supportNoticeVisible,
+        personalNotificationVisibleSql(sql`${notifications.userId}`),
+      ),
+    );
   if (!row || !pushWorthy(row, now, await readNoticePrefs(db, row.orgId, row.userId))) return none;
   const targets = await pushTargets(db, row.userId, now);
   // A browser whose session is over hears nothing more (ADR 0071); signing in there again subscribes it anew.
@@ -757,6 +764,7 @@ export async function stalePushNotifications(
     .from(notifications)
     .where(
       and(
+        supportNoticeVisible,
         inArray(notifications.id, wanted),
         eq(notifications.userId, userId),
         isNull(notifications.readAt),

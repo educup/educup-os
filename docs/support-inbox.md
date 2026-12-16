@@ -1,0 +1,27 @@
+# Support conversation projection
+
+This is a disabled read path. No account, operator or import is enabled by migration. The existing private forum and assistant remain independent. The schema stores external conversation identifiers, titles, state, timestamps, provider event identifiers and local read versions. It does not store provider credentials or raw webhook payloads.
+
+In the web, desktop or phone client, open the shared Intercom connection and choose Conversations to load the first page. Mark as read acknowledges the displayed version locally. It does not change the provider state. An empty list can mean no queue access or no conversations. This view has no provider write controls.
+
+An account belongs to one organization and one provider connection. Only active members explicitly granted the conversation queue on an enabled account can list its summaries. Grants use unassigned or team followed by a colon and the provider team ID. The query returns at most 50 records ordered by descending update time and external identifier. Use the last record's ISO timestamp and identifier together as before and beforeId. A read receipt applies to one operator and one displayed version. A stale receipt cannot mark newer activity read. Removing a grant drops that operator's receipts.
+
+The [Intercom list endpoint](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/conversations/listconversations) adapter expects an authenticated regional reader and requests API version 2.18. It accepts an opaque cursor and projects only summary fields. A failed read or invalid page leaves the checkpoint untouched. Page data and checkpoint commit together. A competing worker with an old generation cannot advance the checkpoint. The import emits no alerts. A verified event and its deduplication receipt commit together. Older events cannot overwrite newer summaries. Conflicting equal timestamps hide the row and persist a reconciliation token. A worker must fetch the authoritative conversation outside the transaction. A failed fetch leaves the token intact. Another conflicting event replaces it, so a late read cannot win. A timestamp change alone never advances the read version.
+
+Run the engine support-inbox and support-intercom tests and the server support-inbox test individually with Bun. These fixtures use synthetic accounts and do not call Intercom. No live ingestion, webhook endpoint, reconciliation worker, historical backfill, provider SLA synchronization, outbound actions or retention scheduler is enabled. Keep accounts disabled until identity, visibility, retention and deletion policy have been reviewed. Disabling the account removes access without erasing checkpoints. Roll back the application without reversing applied migrations.
+
+## Assignment and reply deadlines
+
+An operator can map to one provider admin per connection. The database rejects two operators mapped to the same admin. A live change in assignment, including a change confirmed by authoritative reconciliation, alerts the new mapped operator only if the queue remains accessible. Imported rows create neither alerts nor deadlines. Each account may set a positive replySlaMinutes value. This is a local elapsed-time target from Intercom waiting_since on open assigned conversations. It does not model business hours or a provider SLA entitlement. Missing values disable the target. The worker checks local deadlines every minute. It locks batches of up to 50 due rows, skips pending conflicts, and records delivery decisions in the same transaction as notifications. A new wait starts a new timer. A closed case clears it.
+
+The inbox and push outbox use the existing Alerts category and a generic Intercom label without the conversation title or message. The server checks workspace, member, queue grant, account, mapping and version when selecting recipients and before delivery. The support-alerts test uses a fake sender. There is no live event receiver or automated provider polling.
+
+## Detail access
+
+The [Intercom conversation endpoint](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/conversations/retrieveconversation) adapter requests plaintext parts in explicit pages of 100. The server rejects a mismatched conversation, queue or timestamp, discards redacted bodies and only constructs paths for numeric IDs. It checks authorization before the request and before disclosing the result. History is read on demand and is not stored in the projection. The clients separate internal notes from comments and activity. Initial source messages, attachments, author details and outgoing replies are not implemented.
+
+The server requires an explicit REST grant on an enabled shared Intercom connection. The restGrantAt field binds the grant to the connector update timestamp at millisecond precision. A reconnect or revocation invalidates the binding. This path supports only an existing self-hosted API key on the US or EU preset. It does not forward custom headers, follow redirects or repurpose Composio or MCP OAuth grants. No setup UI creates the grant. The server fixture uses a synthetic sealed credential and an injected HTTP responder.
+
+## Integration
+
+The Support migration in this draft was generated in isolation against 0481. Regenerate only the pending Support migration after the Apps chain through 0484, then run the upgrade and inventory tests against the integrated base. Do not renumber snapshots by hand.
