@@ -10,4 +10,6 @@ Use the official AppBridge with no general MCP client or advertised write capabi
 
 A view may request a named read when the host explicitly supplies a callback. The host binds the arguments to the selected resource. The bridge rejects arguments from the view, and the engine checks the grant and catalog again on a new dedicated session. It discards results after navigation, cancellation or revocation. Writes and arbitrary tool forwarding remain disabled.
 
+The action proof is separate from the read bridge. Its simulated authority consumes an exact single-use approval for a server-selected operator, optional assistant, installation, tool, destination, payload and deadline. It rechecks the grant after claiming and never retries an ambiguous outcome. The test uses a DOM button and an in-memory approval store. There is no production approval store adapter, writer or model invocation in this proof.
+
 Rollback removes panel negotiation and leaves ordinary connector sessions and existing forum discussions intact. No data migration is required.
