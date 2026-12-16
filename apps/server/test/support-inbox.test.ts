@@ -14,16 +14,14 @@ test("only account operators can see and acknowledge support versions", async ()
     const path = `/api/app/organizations/${orgId}/support/${connectionId}/conversations`;
     await server.db.insert(schema.supportAccounts).values({ ...account, provider: "intercom", enabled: true });
     await server.db.insert(schema.supportOperators).values({ ...account, userId: user.id, queueIds: ["unassigned"] });
-    await server.db
-      .insert(schema.supportConversations)
-      .values({
-        ...account,
-        queueId: "unassigned",
-        externalId: "42",
-        state: "closed",
-        title: "Fixture",
-        updatedAt: new Date(),
-      });
+    await server.db.insert(schema.supportConversations).values({
+      ...account,
+      queueId: "unassigned",
+      externalId: "42",
+      state: "closed",
+      title: "Fixture",
+      updatedAt: new Date(),
+    });
     expect(await (await member(path)).json()).toEqual({ conversations: [] });
     const json = { externalId: "42", version: 1 };
     expect(await (await member(`${path}/read`, { method: "POST", json })).json()).toEqual({ read: false });
