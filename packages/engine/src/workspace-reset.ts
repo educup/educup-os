@@ -148,6 +148,7 @@ export const RESET_TOMBSTONES = ["agents", "right_hand_seats"] as const;
 export const RESET_ERASES = [
   "agent_hub_activity",
   "agent_hub_operations",
+  "panel_approvals",
   "agent_hub_rules",
   "agent_hub_bindings",
   "agent_hub_revisions",
