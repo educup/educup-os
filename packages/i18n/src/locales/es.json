@@ -1,4 +1,9 @@
 {
+  "supportInbox": {
+    "empty": "No hay conversaciones visibles",
+    "snoozed": "Pospuesta",
+    "pending": "Pendiente"
+  },
   "messageHistory": {
     "info": "Datos del mensaje",
     "edit": "Editar mensaje",

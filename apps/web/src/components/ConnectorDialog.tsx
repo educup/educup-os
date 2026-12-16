@@ -101,6 +101,7 @@ import { useAgentsAccess } from "@/hooks/useAgentsAccess";
 import { useMyRoleIds } from "@/hooks/useMyRoleIds";
 import { fromApiRule, ruleSentence } from "@/lib/recurrence";
 import { useToast } from "@/lib/toast";
+import { SupportQueue } from "./SupportQueue";
 import { ToolSearch } from "./ToolReview";
 import "./connectors.css";
 
@@ -332,6 +333,9 @@ export function ConnectorDialog({
               />
               {routine && acts.change && <RoutineRow app={item.def?.id ?? null} />}
             </SettingRows>
+            {(item.def?.id === "intercom" || item.def?.id === "intercom-eu") && !item.ownerUserId && (
+              <SupportQueue key={item.id} orgId={org.id} userId={me.user.id} connectionId={item.id} />
+            )}
             {item.toolsError && <Alert>{t("toolReview.unreadable", { reason: item.toolsError })}</Alert>}
           </DialogBody>
           {need && mayReconnect && (

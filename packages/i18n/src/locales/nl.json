@@ -1,4 +1,9 @@
 {
+  "supportInbox": {
+    "empty": "Geen zichtbare gesprekken",
+    "snoozed": "Uitgesteld",
+    "pending": "In afwachting"
+  },
   "app": {
     "name": "agentes",
     "tabTitle": "agentes.chat · Je team en je agents, in hetzelfde gesprek"

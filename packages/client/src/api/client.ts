@@ -2105,6 +2105,7 @@ export interface ApiClient {
   };
   /** Boards and widgets (ADR 0135). */
   dashboards: DashboardsApi;
+  supportInbox?: ReturnType<typeof import("./support-inbox").createSupportApi>;
   forum?: ReturnType<typeof import("./forum").createForumApi>;
   /** An alerts channel's rules (ADR 0308). */
   alerts?: ReturnType<typeof import("./alerts").createAlertsApi>;

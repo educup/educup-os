@@ -1,4 +1,9 @@
 {
+  "supportInbox": {
+    "empty": "Нет доступных диалогов",
+    "snoozed": "Отложено",
+    "pending": "В ожидании"
+  },
   "app": {
     "name": "agentes",
     "tabTitle": "agentes.chat · Ваша команда и ваши агенты в одной переписке"

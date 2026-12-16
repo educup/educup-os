@@ -1,4 +1,9 @@
 {
+  "supportInbox": {
+    "empty": "Nessuna conversazione visibile",
+    "snoozed": "Posticipata",
+    "pending": "In attesa"
+  },
   "app": {
     "name": "agentes",
     "tabTitle": "agentes.chat · Il tuo team e i tuoi agenti, nella stessa conversazione"

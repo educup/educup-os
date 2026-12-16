@@ -1,4 +1,9 @@
 {
+  "supportInbox": {
+    "empty": "Keine sichtbaren Unterhaltungen",
+    "snoozed": "Zurückgestellt",
+    "pending": "Ausstehend"
+  },
   "app": {
     "name": "agentes",
     "tabTitle": "agentes.chat · Dein Team und deine Agenten, in derselben Unterhaltung"

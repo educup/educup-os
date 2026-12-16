@@ -7,6 +7,11 @@ import type { Widen } from "./widen";
  * no exclamation marks, buttons start with a verb, "agentes" in lower case.
  */
 export const en = {
+  supportInbox: {
+    empty: "No visible conversations",
+    snoozed: "Snoozed",
+    pending: "Pending",
+  },
   messageHistory: {
     info: "Message info",
     edit: "Edit message",

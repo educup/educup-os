@@ -1,4 +1,9 @@
 {
+  "supportInbox": {
+    "empty": "Tidak ada percakapan yang terlihat",
+    "snoozed": "Ditunda",
+    "pending": "Menunggu"
+  },
   "app": {
     "name": "agentes",
     "tabTitle": "agentes.chat · Timmu dan agenmu, dalam percakapan yang sama"

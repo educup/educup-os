@@ -1,4 +1,9 @@
 {
+  "supportInbox": {
+    "empty": "表示できる会話はありません",
+    "snoozed": "スヌーズ中",
+    "pending": "保留中"
+  },
   "app": {
     "name": "agentes",
     "tabTitle": "agentes.chat · チームとエージェントが、同じ会話で"

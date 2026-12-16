@@ -1,4 +1,9 @@
 {
+  "supportInbox": {
+    "empty": "Aucune conversation visible",
+    "snoozed": "Reportée",
+    "pending": "En attente"
+  },
   "app": {
     "name": "agentes",
     "tabTitle": "agentes.chat · Votre équipe et vos agents, dans la même conversation"

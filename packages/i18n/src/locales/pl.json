@@ -1,4 +1,9 @@
 {
+  "supportInbox": {
+    "empty": "Brak widocznych rozmów",
+    "snoozed": "Odłożona",
+    "pending": "Oczekująca"
+  },
   "app": {
     "name": "agentes",
     "tabTitle": "agentes.chat · Twój zespół i twoi agenci w jednej rozmowie"
