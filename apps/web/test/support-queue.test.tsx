@@ -24,6 +24,7 @@ test("the queue loads on demand, receipts preserve state and changing accounts d
       return {
         conversations: [
           {
+            canReadDetail: true,
             externalId: "1",
             title: id,
             state: "closed",
@@ -34,6 +35,10 @@ test("the queue loads on demand, receipts preserve state and changing accounts d
         ],
       };
     },
+    detail: async () => ({
+      parts: [{ id: "1", type: "note", body: "Synthetic note", createdAt: new Date(1000).toISOString() }],
+      next: null,
+    }),
     read: async (row) => {
       expect(row.state).toBe("closed");
       reads++;
@@ -56,7 +61,11 @@ test("the queue loads on demand, receipts preserve state and changing accounts d
   await waitFor(() => expect(requests).toBe(2));
   expect(reads).toBe(1);
   expect(await view.findByText(i18n.t("messageHistory.read"))).toBeTruthy();
+  fireEvent.click(view.getByText(i18n.t("common.details")));
+  expect(await view.findByText("Synthetic note")).toBeTruthy();
+  expect(view.getByText(i18n.t("supportInbox.note"))).toBeTruthy();
   view.rerender(screen("Example B"));
+  expect(view.queryByText("Synthetic note")).toBeNull();
   expect(view.queryByText("Example A")).toBeNull();
   expect(await view.findByText("Example B")).toBeTruthy();
 });

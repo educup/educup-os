@@ -1,5 +1,8 @@
 {
   "supportInbox": {
+    "note": "Catatan internal",
+    "message": "Pesan",
+    "event": "Aktivitas",
     "empty": "Tidak ada percakapan yang terlihat",
     "snoozed": "Ditunda",
     "pending": "Menunggu"

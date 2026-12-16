@@ -1,5 +1,8 @@
 {
   "supportInbox": {
+    "note": "Note interne",
+    "message": "Message de la conversation",
+    "event": "Activité",
     "empty": "Aucune conversation visible",
     "snoozed": "Reportée",
     "pending": "En attente"

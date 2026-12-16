@@ -8,6 +8,9 @@ import type { LocaleStrings } from "./plurals";
  */
 export const ptBR = {
   supportInbox: {
+    note: "Nota interna",
+    message: "Mensagem",
+    event: "Atividade",
     empty: "Nenhuma conversa visível",
     snoozed: "Adiada",
     pending: "Pendente",

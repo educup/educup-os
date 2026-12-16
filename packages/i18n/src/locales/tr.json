@@ -1,5 +1,8 @@
 {
   "supportInbox": {
+    "note": "Dahili not",
+    "message": "Mesaj",
+    "event": "Etkinlik",
     "empty": "Görünür konuşma yok",
     "snoozed": "Ertelendi",
     "pending": "Beklemede"

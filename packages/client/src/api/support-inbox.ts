@@ -4,6 +4,7 @@ export type Summary = {
   updatedAt: string;
   version: number;
   title: string;
+  canReadDetail?: boolean;
   unread: boolean;
   state: string;
 };
@@ -16,6 +17,11 @@ export function createSupportApi(request: Requester) {
           signal,
           query: before ? { before: before.updatedAt, beforeId: before.externalId } : {},
         }),
+      detail: ({ externalId, version }: Summary, page: number, signal: AbortSignal) =>
+        request<{ parts: { id: string; type: string; body: string | null; createdAt: string }[]; next: number | null }>(
+          `${path}/${enc(externalId)}`,
+          { query: { version, page }, signal },
+        ),
       read: ({ externalId, version }: Summary) =>
         request<{ read: boolean }>(`${path}/read`, { json: { externalId, version } }),
     };

@@ -8,6 +8,9 @@ import type { Widen } from "./widen";
  */
 export const en = {
   supportInbox: {
+    note: "Internal note",
+    message: "Message",
+    event: "Activity",
     empty: "No visible conversations",
     snoozed: "Snoozed",
     pending: "Pending",

@@ -1,5 +1,8 @@
 {
   "supportInbox": {
+    "note": "Notatka wewnętrzna",
+    "message": "Wiadomość",
+    "event": "Aktywność",
     "empty": "Brak widocznych rozmów",
     "snoozed": "Odłożona",
     "pending": "Oczekująca"

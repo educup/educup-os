@@ -1,5 +1,8 @@
 import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
 import { useApi } from "../api/context";
+
+export type { Summary } from "../api/support-inbox";
+
 import type { Summary } from "../api/support-inbox";
 
 export function useSupportInbox(orgId: string, connectionId: string, userId: string) {
@@ -39,4 +42,23 @@ export function supportState(state: string) {
     default:
       return "toolReview.otherSubject";
   }
+}
+
+export function useSupportHistory(orgId: string, connectionId: string, userId: string, row: Summary) {
+  const api = useApi().supportInbox?.(orgId, connectionId);
+  return useInfiniteQuery({
+    queryKey: ["support-history", orgId, connectionId, userId, row.externalId, row.version, row.updatedAt],
+    enabled: !!userId && !!row.canReadDetail,
+    gcTime: 0,
+    retry: false,
+    initialPageParam: 1,
+    queryFn: ({ pageParam, signal }) =>
+      api?.detail(row, pageParam, signal) ?? Promise.reject<never>(new Error("Unavailable")),
+    getNextPageParam: (page) => page.next ?? undefined,
+  });
+}
+export function supportPart(type: string) {
+  if (type === "note") return "supportInbox.note";
+  if (type === "comment") return "supportInbox.message";
+  return "supportInbox.event";
 }

@@ -1,5 +1,8 @@
 {
   "supportInbox": {
+    "note": "Interne Notiz",
+    "message": "Nachricht",
+    "event": "Aktivität",
     "empty": "Keine sichtbaren Unterhaltungen",
     "snoozed": "Zurückgestellt",
     "pending": "Ausstehend"

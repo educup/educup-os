@@ -1,5 +1,8 @@
 {
   "supportInbox": {
+    "note": "내부 메모",
+    "message": "메시지",
+    "event": "활동",
     "empty": "표시할 대화가 없습니다",
     "snoozed": "다시 알림",
     "pending": "대기 중"
