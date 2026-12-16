@@ -96,6 +96,7 @@ import { secretRoutes } from "./routes/app/secrets";
 import { skillRoutes } from "./routes/app/skills";
 import { storageRoutes } from "./routes/app/storage";
 import { supportChatRoutes } from "./routes/app/support-chat";
+import { supportInboxRoutes } from "./routes/app/support-inbox";
 import { surfaceRoutes } from "./routes/app/surfaces";
 import { teamWeekRoutes } from "./routes/app/team-week";
 import { telemetryRoutes } from "./routes/app/telemetry";
@@ -254,6 +255,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", personalKeyRoutes(deps));
     api.route("/app", chatRoutes(deps));
     api.route("/app", forumRoutes(deps));
+    api.route("/app", supportInboxRoutes(deps));
     api.route("/app", gifRoutes(deps));
     // Link previews (ADR 0278): the card under an address in a message, read by this server.
     api.route("/app", linkPreviewRoutes(deps));

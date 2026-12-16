@@ -456,6 +456,7 @@ export * from "./storage";
 export * from "./streams";
 export * from "./stretch";
 export * from "./stuck";
+export { readSupportCase, supportQueue } from "./support-inbox";
 export * from "./support-requests";
 export * from "./surfaces/approval-offer";
 export * from "./surfaces/approvals";
