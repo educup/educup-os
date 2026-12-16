@@ -1616,6 +1616,7 @@ route	DELETE /api/app/organizations/{orgId}/agents/{agentId}/holds/{holdId}	pers
 route	DELETE /api/app/organizations/{orgId}/agents/{agentId}/image	personal-safe	guard:canTalkTo	canTalkTo is called on this path.
 route	DELETE /api/app/organizations/{orgId}/agents/{agentId}/secrets/{name}	personal-safe	guard:canTalkTo	canTalkTo is called on this path.
 route	DELETE /api/app/organizations/{orgId}/approval-covers/{userId}	personal-safe	guard:personalApprovalOwner	personalApprovalOwner is called on this path.
+route	DELETE /api/app/organizations/{orgId}/apps/links/{appId}	personal-safe	guard:archiveWorkspaceApp	Fresh membership and connector management are required to archive visible links.
 route	DELETE /api/app/organizations/{orgId}/apps/{grantId}	personal-safe	guard:getMembership	getMembership is called on this path.
 route	DELETE /api/app/organizations/{orgId}/artifacts-trash/{artifactId}	personal-safe	guard:ownsAgentSql	ownsAgentSql is called on this path.
 route	DELETE /api/app/organizations/{orgId}/artifacts/{artifactId}	personal-safe	guard:channelActivityForViewers	Channel fanout projects shared replies and keeps run internals and private cards on the owner view.
@@ -2061,6 +2062,7 @@ route	PATCH /api/app/organizations/{orgId}/channels/{channelId}/forum/posts/{pos
 route	PATCH /api/app/organizations/{orgId}/personal-agents/settings	personal-safe	guard:requirePersonalAgentsAdmin	Workspace administrators manage the personal agent switches.
 route	POST /api/app/organizations/{orgId}/agent-hub/{agentId}	personal-safe	guard:manageHub	Management requires access to this agent in the current workspace.
 route	POST /api/app/organizations/{orgId}/agent-hub/{agentId}/{action}	personal-safe	guard:manageHub	Management requires access to this agent in the current workspace.
+route	POST /api/app/organizations/{orgId}/apps/links	personal-safe	guard:linkWorkspaceApp	Fresh membership and connector management are required to register links.
 route	POST /api/app/organizations/{orgId}/channels/{channelId}/forum/posts	personal-safe	guard:requireChannelAccess	Normal channel membership, message visibility and posting permissions apply.
 route	POST /api/app/organizations/{orgId}/channels/{channelId}/messages/{messageId}/approval	personal-safe	guard:decideExternalApproval	The authenticated requester must still belong to the private channel and hold a required role.
 route	POST /api/app/organizations/{orgId}/data-sharing/agents/{agentId}	personal-safe	guard:manageSharing	A session is required and policy sources and pending replies stay private to their owner.
