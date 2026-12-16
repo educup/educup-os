@@ -49004,6 +49004,42 @@
   "apps.projectRestore": {
     "value": "Restore revision {{revision}}"
   },
+  "apps.releaseQueue": {
+    "value": "Queue saved revision"
+  },
+  "apps.releasePublish": {
+    "value": "Publish revision {{n}} to project members"
+  },
+  "apps.releaseCancel": {
+    "value": "Cancel queued revision {{n}}"
+  },
+  "apps.releaseRollback": {
+    "value": "Restore local release {{n}}"
+  },
+  "apps.releaseGet": {
+    "value": "Prepare published ZIP"
+  },
+  "apps.releaseGit": {
+    "value": "Download Git history"
+  },
+  "apps.releasequeued": {
+    "value": "Queued"
+  },
+  "apps.releasepublished": {
+    "value": "Published locally"
+  },
+  "apps.releaserollback": {
+    "value": "Restored locally"
+  },
+  "apps.releasecancelled": {
+    "value": "Cancelled"
+  },
+  "apps.releaseconflict": {
+    "value": "Conflict. Review and queue again."
+  },
+  "apps.releaseNotice": {
+    "value": "Local #{{n}} · {{status}} · {{sha}}"
+  },
   "apps.projectExport": {
     "value": "Prepare ZIP"
   },

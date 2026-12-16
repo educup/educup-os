@@ -28,6 +28,14 @@ test("private drafts survive reconnects, reject stale edits and lose access with
     const created = await run(owner, "create", { name: "Leave", template: "website", editorRoleId });
     expect(created.status).toBe(200);
     expect((await run(member, "open")).status).toBe(200);
+    expect((await run(member, "queue", { expected: 0, base: 0 })).status).toBe(403);
+    expect((await run(owner, "queue", { expected: 0, base: 0 })).status).toBe(200);
+    expect(await (await run(member, "open")).json()).toMatchObject({ publisher: false, releases: [] });
+    expect((await run(member, "publish", { sequence: 1, base: 0 })).status).toBe(403);
+    expect((await run(owner, "publish", { sequence: 1, base: 0 })).status).toBe(200);
+    const published = await (await run(member, "download", { sequence: 1, base: 1 })).json();
+    expect(published).toHaveProperty("archive");
+    expect(published).not.toHaveProperty("bundle");
     const issued = await run(member, "issue");
     expect(issued.status).toBe(200);
     const { token } = (await issued.json()) as { token: string };
@@ -117,6 +125,7 @@ test("private drafts survive reconnects, reject stale edits and lose access with
       );
     expect((await call("drafts_open")).status).toBe(401);
     expect((await run(member, "open")).status).toBe(404);
+    expect((await run(member, "download", { sequence: 1, base: 1 })).status).toBe(404);
   } finally {
     await s.close();
   }

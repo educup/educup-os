@@ -3354,6 +3354,13 @@
       "when": 1797390464994,
       "tag": "0483_app_projects",
       "breakpoints": true
+    },
+    {
+      "idx": 484,
+      "version": "7",
+      "when": 1797391560521,
+      "tag": "0484_app_releases",
+      "breakpoints": true
     }
   ]
 }

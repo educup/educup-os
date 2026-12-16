@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { and, type Database, eq, gt, inArray, isNull, or, schema } from "@agenteschat/db";
 import { z } from "zod";
+import { localReleases, releaseCommands } from "./app-releases";
 import { recordAudit } from "./audit";
 import { sha256 } from "./crypto";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -22,6 +23,7 @@ const change = z
   .strict();
 const restore = z.object({ action: z.literal("restore"), expected: version, checkpoint: version }).strict();
 export const projectCommand = z.discriminatedUnion("action", [
+  ...releaseCommands,
   z
     .object({
       action: z.literal("create"),
@@ -117,7 +119,7 @@ export async function runProjectCommand(
       .select()
       .from(projects)
       .where(and(where, eq(projects.id, projectId)))
-      .for("share");
+      .for("base" in command ? "update" : "share");
     if (!project) throw new NotFoundError();
     if (
       command.action === "create" &&
@@ -165,13 +167,34 @@ export async function runProjectCommand(
           .where(key);
       }
     }
-    if (changed || command.action === "export")
+    const release = bearerHash
+      ? undefined
+      : await localReleases(
+          tx,
+          orgId,
+          projectId,
+          userId,
+          draft.revision,
+          create && project.ownerId === userId,
+          "base" in command ? command : undefined,
+          () => portable(project.name, draft.content),
+        );
+    if (changed || "base" in command || command.action === "export")
       await recordAudit(tx, {
         orgId,
         actor: { type: "person", id: userId },
         action: `workspace_project.${command.action}`,
         target: { type: "workspace_project", id: projectId },
-        details: { revision: draft.revision, via: bearerHash ? "mcp" : "session" },
+        details: {
+          ...("base" in command
+            ? {
+                base: command.base,
+                sequence: "sequence" in command ? command.sequence : release?.releases.at(-1)?.sequence,
+              }
+            : {}),
+          revision: draft.revision,
+          via: bearerHash ? "mcp" : "session",
+        },
       });
     return {
       projectId,
@@ -180,7 +203,8 @@ export async function runProjectCommand(
       content: draft.content,
       checkpoints: draft.checkpoints.map((c) => c.revision),
       token,
-      archive: command.action === "export" ? portable(project.name, draft.content) : undefined,
+      ...release,
+      archive: command.action === "export" ? portable(project.name, draft.content) : release?.archive,
     };
   });
 }

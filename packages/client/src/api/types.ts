@@ -10287,12 +10287,25 @@ export interface PersonalToken {
 
 /** `GET …/apps`: this server's `/mcp`, the connected apps and the personal tokens. */
 export type DraftCommand = { projectId: string } & (
+  | { action: "queue"; expected: number; base: number }
+  | { action: "publish" | "rollback" | "cancel" | "download"; sequence: number; base: number }
   | { action: "create"; name: string; template: "website" | "blank"; editorRoleId?: string }
   | { action: "save"; expected: number; content: string }
   | { action: "restore"; expected: number; checkpoint: number }
   | { action: "open" | "issue" | "revoke" | "export" }
 );
 export interface ProjectDraft {
+  bundle?: string;
+  publisher?: boolean;
+  releases?: {
+    sequence: number;
+    base: number;
+    revision: number;
+    state: "queued" | "published" | "rollback" | "cancelled" | "conflict";
+    target: number | null;
+    digest: string;
+    commit: string;
+  }[];
   projectId: string;
   name: string;
   content: string;

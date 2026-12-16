@@ -411,6 +411,21 @@ export function appRoutes(deps: AppDeps) {
               checkpoints: z.array(z.number()),
               token: z.string().optional(),
               archive: z.string().optional(),
+              bundle: z.string().optional(),
+              publisher: z.boolean().optional(),
+              releases: z
+                .array(
+                  z.object({
+                    sequence: z.number(),
+                    base: z.number(),
+                    revision: z.number(),
+                    state: z.enum(["queued", "published", "rollback", "cancelled", "conflict"]),
+                    target: z.number().nullable(),
+                    digest: z.string(),
+                    commit: z.string(),
+                  }),
+                )
+                .optional(),
             }),
           ),
           ...errors,

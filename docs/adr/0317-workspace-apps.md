@@ -19,3 +19,7 @@ Apply migrations normally. Leave WORKSPACE_APPS unset to omit the catalog and it
 ## Static project follow-up
 
 Allow private plain text checkpoints and portable static export before enabling any runtime. Use a per-project, per-member row with pessimistic locking and expected revision checks. Only the host session may issue a 15 minute draft token. The separate draft resource exposes three fixed text operations and no shared Chat scopes. OAuth and sandbox execution remain gated. See [operator and agent instructions](../workspace-apps.md) for limits and recovery.
+
+## Local release decision
+
+Use a transactional per-project queue for the static pilot. Persist the generated ZIP, a standalone Git bundle and receipt together. A session checks current ownership and connector management on each decision. A project lock orders decisions and a base sequence prevents stale promotion even after rollback to identical content. The latest publication or rollback receipt determines the current artifact. A release notice reads this same record inside the authorized project view so reconnects cannot create duplicate deliveries. Keep Git optional outside this feature. Full bundles and an explicit human queue trade throughput and storage for recoverability at pilot scale. See [limits and recovery](../workspace-apps.md#local-static-releases).
