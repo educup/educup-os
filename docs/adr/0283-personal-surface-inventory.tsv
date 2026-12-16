@@ -1955,6 +1955,7 @@ route	GET /api/app/organizations/{orgId}/skills/{skillId}/files/{path}	personal-
 route	GET /api/app/organizations/{orgId}/storage	not-personal-reachable	source:6903ab83241f	storage serves its own account, integration or system resource under its route permissions
 route	GET /api/app/organizations/{orgId}/storage/migration	not-personal-reachable	source:f376c0d032de	storage serves its own account, integration or system resource under its route permissions
 route	GET /api/app/organizations/{orgId}/support/{connectionId}/conversations	not-personal-reachable	source:cfdc38bfd726	Lists provider summaries for an active member within explicitly granted account queues, without agent data.
+route	GET /api/app/organizations/{orgId}/support/{connectionId}/conversations/{externalId}	not-personal-reachable	source:4b58fbc2b135	Requires an active operator and matching shared REST grant and queue before and after the provider read. Personal connections are excluded.
 route	GET /api/app/organizations/{orgId}/task-manager	personal-safe	test:active-work,hidden-task-counts,protected-pause-percent,shared-wait-reset	The tested projection preserves the wait state and omits resets from a protected plan.
 route	GET /api/app/organizations/{orgId}/task-manager/{runId}/steps	personal-safe	test:active-work	The tested output boundary applies the owner and other-viewer privacy rules.
 route	GET /api/app/organizations/{orgId}/tasks/{taskId}/output	personal-safe	guard:requireChannelAccess	requireChannelAccess is called on this path.

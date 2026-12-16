@@ -1,4 +1,4 @@
-import { readSupportCase, supportQueue } from "@agenteschat/engine";
+import { readSupportCase, supportDetail, supportQueue } from "@agenteschat/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
 
@@ -10,6 +10,7 @@ const summary = receipt.extend({
   title: z.string(),
   state: z.string(),
   updatedAt: z.iso.datetime(),
+  canReadDetail: z.boolean(),
   unread: z.boolean(),
 });
 
@@ -61,6 +62,45 @@ export function supportInboxRoutes(deps: AppDeps) {
             version,
           ),
         },
+        200,
+      );
+    },
+  );
+  app.openapi(
+    createRoute({
+      ...common,
+      method: "get",
+      path: `${path}/{externalId}`,
+      summary: "Read one authorized page of Intercom conversation parts",
+      request: {
+        params: params.extend({ externalId: z.string().regex(/^\d+$/) }),
+        query: z.object({
+          version: z.coerce.number().int().positive(),
+          page: z.coerce.number().int().positive().default(1),
+        }),
+      },
+      responses: {
+        200: json(
+          z.object({
+            parts: z.array(
+              z.object({ id: z.string(), type: z.string(), body: z.string().nullable(), createdAt: z.iso.datetime() }),
+            ),
+            next: z.number().nullable(),
+          }),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { page, version } = c.req.valid("query");
+      c.header("Cache-Control", "private, no-store");
+      return c.json(
+        await supportDetail(
+          { db: deps.db, keyWrappers: [deps.adapters.keyWrapper], http: deps.extras?.http },
+          { ...c.req.valid("param"), userId: c.get("user").id, version },
+          page,
+          c.req.raw.signal,
+        ),
         200,
       );
     },

@@ -7,6 +7,8 @@ const conversation = z.object({
   title: z.string().nullish(),
   state: z.string().min(1),
   team_assignee_id: z.union([z.number().int().positive(), z.string().min(1)]).nullable(),
+  admin_assignee_id: z.union([z.number().int().positive(), z.string().regex(/^\d+$/)]).nullish(),
+  waiting_since: z.number().int().nonnegative().nullish(),
   updated_at: z.number().int().nonnegative(),
 });
 type Get = (path: string, headers: Record<string, string>) => Promise<unknown>;
@@ -14,6 +16,8 @@ const headers = () => ({ "Intercom-Version": "2.18", Accept: "application/json" 
 function summary(row: z.infer<typeof conversation>) {
   return {
     externalId: row.id,
+    assigneeId: row.admin_assignee_id == null ? null : String(row.admin_assignee_id),
+    waitingSince: row.waiting_since == null ? null : new Date(row.waiting_since * 1000),
     queueId: row.team_assignee_id === null ? "unassigned" : `team:${row.team_assignee_id}`,
     state: row.state,
     title: row.title ?? "",

@@ -7,6 +7,7 @@ import {
   isNotNull,
   isNull,
   lt,
+  lte,
   or,
   schema,
   sql,
@@ -14,15 +15,23 @@ import {
 } from "@agenteschat/db";
 import type { NotificationDeps } from "./notifications";
 import { assertActiveMembership, getMembership } from "./organizations";
-import { supportRecipient } from "./support-visibility";
+import { supportConnectionActive, supportRecipient } from "./support-visibility";
 
 const { supportAccounts: a, supportOperators: o, supportConversations: c, supportReads: r, supportEvents: e } = schema;
 export type SupportAccount = { orgId: string; connectionId: string };
 type Operator = SupportAccount & { userId: string };
-export type CaseSummary = { externalId: string; queueId: string; title: string; updatedAt: Date; state: string };
+export type CaseSummary = {
+  assigneeId?: string | null;
+  waitingSince?: Date | null;
+  externalId: string;
+  queueId: string;
+  title: string;
+  updatedAt: Date;
+  state: string;
+};
 export type SupportPage = { items: CaseSummary[]; next: string | null };
 const account = (s: SupportAccount) =>
-  and(eq(a.orgId, s.orgId), eq(a.connectionId, s.connectionId), eq(a.enabled, true));
+  and(eq(a.orgId, s.orgId), eq(a.connectionId, s.connectionId), eq(a.enabled, true), supportConnectionActive);
 const access = (s: Operator) =>
   and(
     eq(o.orgId, s.orgId),
@@ -34,31 +43,188 @@ const access = (s: Operator) =>
 
 const identity = (s: SupportAccount, id: string) =>
   and(eq(c.orgId, s.orgId), eq(c.connectionId, s.connectionId), eq(c.externalId, id));
-async function save(tx: Transaction, s: SupportAccount, item: CaseSummary, token?: string) {
-  const { externalId, title, queueId, state, updatedAt } = item;
-  if (!queueId || !externalId || !state || !Number.isFinite(updatedAt.getTime()))
+type Effects = Array<(deps: NotificationDeps) => Promise<void>>;
+type Alert = { userIds: string[]; reason: "assignment" | "sla"; pubsub?: NotificationDeps["pubsub"] };
+async function sendAlert(tx: Transaction, s: SupportAccount, item: CaseSummary, alert: Alert, effects: Effects) {
+  const { notify } = await import("./notifications");
+  const [row] = await tx.select().from(c).where(identity(s, item.externalId));
+  if (!row) throw new Error("Missing support projection");
+  const ids = [...new Set(alert.userIds)];
+  const named = tx
+    .select({ id: o.userId })
+    .from(o)
+    .where(and(eq(o.orgId, s.orgId), eq(o.connectionId, s.connectionId), inArray(o.userId, ids)))
+    .as("recipient");
+  const recipients = await tx
+    .select({ id: named.id })
+    .from(named)
+    .where(
+      supportRecipient(
+        sql`${s.orgId}`,
+        sql`${named.id}`,
+        sql`${s.connectionId}`,
+        sql`${item.externalId}`,
+        sql`${String(row.version)}`,
+        true,
+      ),
+    );
+  const delivered = await notify(
+    { db: tx, afterCommit: (effect) => effects.push(effect) },
+    {
+      orgId: s.orgId,
+      userIds: recipients.map((r) => r.id),
+      kind: "alert",
+      groupKey: `support:${alert.reason}:${s.connectionId}:${item.externalId}:${row.version}`,
+      source: {
+        label: alert.reason === "sla" ? "Intercom SLA" : "Intercom",
+        supportConnection: s.connectionId,
+        supportCase: item.externalId,
+        supportVersion: row.version,
+      },
+      latest: { reason: alert.reason === "sla" ? "warning" : "info" },
+    },
+  );
+
+  return delivered.length;
+}
+async function mapped(tx: Transaction, s: SupportAccount, admin: string) {
+  const rows = await tx
+    .select({ userId: o.userId })
+    .from(o)
+    .where(and(eq(o.orgId, s.orgId), eq(o.connectionId, s.connectionId), eq(o.providerAdminId, admin)));
+  return rows.map((r) => r.userId);
+}
+
+async function save(
+  tx: Transaction,
+  s: SupportAccount,
+  item: CaseSummary,
+  options?: { token?: string; effects: Effects; minutes: number | null; alert?: Alert },
+) {
+  const { externalId, title, queueId, state, updatedAt, assigneeId = null, waitingSince = null } = item;
+  const token = options?.token;
+  if (
+    !queueId ||
+    !externalId ||
+    !state ||
+    !Number.isFinite(updatedAt.getTime()) ||
+    (waitingSince && !Number.isFinite(waitingSince.getTime()))
+  )
     throw new Error("Invalid support conversation");
   const key = identity(s, externalId);
-  if (!token) {
-    const inserted = await tx
-      .insert(c)
-      .values({ orgId: s.orgId, connectionId: s.connectionId, externalId, title, queueId, state, updatedAt })
-      .onConflictDoNothing()
-      .returning();
-    if (inserted.length) return true;
-  }
-  const [old] = await tx.select().from(c).where(key).for("update");
-  if (!old || updatedAt < old.updatedAt || (token && token !== old.reconcileToken)) return false;
-  const changed = old.title !== title || old.state !== state || old.queueId !== queueId;
-  if (!token && updatedAt.getTime() === old.updatedAt.getTime()) {
-    if (changed || old.reconcileToken) await tx.update(c).set({ reconcileToken: crypto.randomUUID() }).where(key);
+  const values = { title, queueId, state, updatedAt, assigneeId, waitingSince };
+  const inserted = token
+    ? []
+    : await tx
+        .insert(c)
+        .values({ orgId: s.orgId, connectionId: s.connectionId, externalId, ...values })
+        .onConflictDoNothing()
+        .returning();
+  const [old] = inserted.length ? inserted : await tx.select().from(c).where(key).for("update");
+  if (!old || updatedAt < old.updatedAt || (token && old.reconcileToken !== token)) return false;
+  const assigned = !!assigneeId && (inserted.length > 0 || old.assigneeId !== assigneeId);
+  const sameWait = old.waitingSince?.getTime() === waitingSince?.getTime();
+  const changed =
+    !!inserted.length ||
+    old.title !== title ||
+    old.state !== state ||
+    old.queueId !== queueId ||
+    old.assigneeId !== assigneeId ||
+    !sameWait;
+  if (!inserted.length && !token && updatedAt.getTime() === old.updatedAt.getTime()) {
+    if (changed || old.reconcileToken)
+      await tx
+        .update(c)
+        .set({ reconcileToken: crypto.randomUUID(), reconcileLive: old.reconcileLive || !!options })
+        .where(key);
     return false;
   }
+  const live = options && (token ? old.reconcileLive : true);
+  const minutes = options?.minutes;
+  const active = state === "open" && waitingSince && assigneeId;
+  const due =
+    live && active && changed && minutes && minutes > 0 ? new Date(waitingSince.getTime() + minutes * 60000) : null;
   await tx
     .update(c)
-    .set({ title, queueId, state, updatedAt, version: old.version + Number(changed), reconcileToken: null })
+    .set({
+      ...values,
+      version: old.version + Number(!inserted.length && changed),
+      reconcileToken: null,
+      reconcileLive: false,
+      slaDueAt: active ? (due ?? (sameWait ? old.slaDueAt : null)) : null,
+      slaSentAt: sameWait ? old.slaSentAt : null,
+    })
     .where(key);
+  if (live && changed && options) {
+    const alert =
+      assigned && assigneeId
+        ? { reason: "assignment" as const, userIds: await mapped(tx, s, assigneeId) }
+        : options.alert;
+    if (alert?.userIds.length) await sendAlert(tx, s, item, alert, options.effects);
+  }
   return changed;
+}
+
+/** The timer runs on local rows only. No polling, backfill or external send runs here. */
+export async function sweepSupportDeadlines(db: Database, pubsub?: NotificationDeps["pubsub"], now = new Date()) {
+  const accounts = await db
+    .select({ orgId: a.orgId, connectionId: a.connectionId })
+    .from(a)
+    .innerJoin(schema.organizations, eq(schema.organizations.id, a.orgId))
+    .where(
+      and(
+        eq(a.enabled, true),
+        eq(schema.organizations.standing, "active"),
+        isNull(schema.organizations.deletionDueAt),
+        supportConnectionActive,
+        sql`${a.replySlaMinutes}>0`,
+        sql`exists(select 1 from ${c} where ${c.orgId}=${a.orgId} and ${c.connectionId}=${a.connectionId}
+and ${c.slaDueAt}<=${now.toISOString()} and ${c.slaSentAt} is null and ${c.reconcileToken} is null)`,
+      ),
+    )
+    .limit(50);
+  let sent = 0;
+  for (const s of accounts) sent += await processSupportDeadlines(db, s, now, pubsub);
+  return sent;
+}
+
+export async function processSupportDeadlines(
+  db: Database,
+  s: SupportAccount,
+  now: Date,
+  pubsub?: NotificationDeps["pubsub"],
+) {
+  const effects: Effects = [];
+  const count = await db.transaction(async (tx) => {
+    const [active] = await tx.select().from(a).where(account(s)).for("share");
+    if (!active?.replySlaMinutes || active.replySlaMinutes <= 0) return 0;
+    const due = await tx
+      .select()
+      .from(c)
+      .where(
+        and(
+          eq(c.orgId, s.orgId),
+          eq(c.connectionId, s.connectionId),
+          eq(c.state, "open"),
+          isNull(c.reconcileToken),
+          isNull(c.slaSentAt),
+          lte(c.slaDueAt, now),
+        ),
+      )
+      .orderBy(c.slaDueAt, c.externalId)
+      .limit(50)
+      .for("update", { skipLocked: true });
+    let sent = 0;
+    for (const item of due) {
+      if (!item.assigneeId) continue;
+      const userIds = await mapped(tx, s, item.assigneeId);
+      if (userIds.length) sent += await sendAlert(tx, s, item, { reason: "sla", userIds }, effects);
+      await tx.update(c).set({ slaSentAt: now }).where(identity(s, item.externalId));
+    }
+    return sent;
+  });
+  await Promise.allSettled(effects.map((effect) => effect({ db, pubsub })));
+  return count;
 }
 
 // The durable token remains after failed or stale reads. Another conflicting event invalidates an in-flight read.
@@ -66,6 +232,7 @@ export async function reconcileSupportCase(
   db: Database,
   s: SupportAccount,
   read: (id: string) => Promise<CaseSummary>,
+  pubsub?: NotificationDeps["pubsub"],
 ) {
   const [pending] = await db
     .select({ id: c.externalId, token: c.reconcileToken })
@@ -78,11 +245,14 @@ export async function reconcileSupportCase(
   const token = pending.token;
   const item = await read(pending.id);
   if (item.externalId !== pending.id) throw new Error("Unexpected support conversation");
-  return db.transaction(async (tx) => {
+  const effects: Effects = [];
+  const changed = await db.transaction(async (tx) => {
     const [active] = await tx.select().from(a).where(account(s)).for("share");
     if (!active) return false;
-    return save(tx, s, item, token);
+    return save(tx, s, item, { token, effects, minutes: active.replySlaMinutes });
   });
+  await Promise.allSettled(effects.map((effect) => effect({ db, pubsub })));
+  return changed;
 }
 
 // Fetch outside the transaction. Only a worker holding the current checkpoint can commit this page.
@@ -126,47 +296,7 @@ export async function applySupportEvent(
       .onConflictDoNothing()
       .returning();
     if (!receipt.length) return false;
-    if (!(await save(tx, s, item))) return false;
-    if (alert?.userIds.length) {
-      const { notify } = await import("./notifications");
-      const [row] = await tx.select().from(c).where(identity(s, item.externalId));
-      if (!row) throw new Error("Missing support projection");
-      const ids = [...new Set(alert.userIds)];
-      const named = tx
-        .select({ id: o.userId })
-        .from(o)
-        .where(and(eq(o.orgId, s.orgId), eq(o.connectionId, s.connectionId), inArray(o.userId, ids)))
-        .as("recipient");
-      const recipients = await tx
-        .select({ id: named.id })
-        .from(named)
-        .where(
-          supportRecipient(
-            sql`${s.orgId}`,
-            sql`${named.id}`,
-            sql`${s.connectionId}`,
-            sql`${item.externalId}`,
-            sql`${String(row.version)}`,
-          ),
-        );
-      await notify(
-        { db: tx, afterCommit: (effect) => effects.push(effect) },
-        {
-          orgId: s.orgId,
-          userIds: recipients.map((r) => r.id),
-          kind: "alert",
-          groupKey: `support:${s.connectionId}:${item.externalId}:${row.version}`,
-          source: {
-            label: alert.reason === "sla" ? "Intercom SLA" : "Intercom",
-            supportConnection: s.connectionId,
-            supportCase: item.externalId,
-            supportVersion: row.version,
-          },
-          latest: { reason: alert.reason === "sla" ? "warning" : "info" },
-        },
-      );
-    }
-    return true;
+    return save(tx, s, item, { effects, minutes: active.replySlaMinutes, alert });
   });
   await Promise.allSettled(effects.map((effect) => effect({ db, pubsub: alert?.pubsub })));
   return changed;
@@ -183,6 +313,7 @@ export async function supportQueue(db: Database, s: Operator, before?: Pick<Case
       state: c.state,
       updatedAt: c.updatedAt,
       version: c.version,
+      canReadDetail: sql<boolean>`${a.restGrantAt} is not null`,
       unread: sql<boolean>`coalesce(${r.version},0)<${c.version}`,
     })
     .from(c)

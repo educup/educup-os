@@ -19,6 +19,8 @@ test("retain all states, encode opaque cursors and reject incomplete paging data
   expect(page.next).toBe("opaque");
   expect(page.items.map((i) => i.state)).toEqual(rows.map((i) => i.state));
   expect(page.items[0]).toEqual({
+    assigneeId: null,
+    waitingSince: null,
     queueId: "unassigned",
     externalId: "0",
     state: "open",

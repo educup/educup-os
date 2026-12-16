@@ -1,5 +1,5 @@
 {
-  "id": "358da6ef-27bb-45ef-8a24-e274a5fa8dd3",
+  "id": "cb257a3a-8f51-438e-a6c4-fd66bc913ebc",
   "prevId": "e3dcd29a-d2cb-461c-ba4a-29e6adf10b13",
   "version": "7",
   "dialect": "postgresql",
@@ -31492,6 +31492,18 @@
           "notNull": true,
           "default": false
         },
+        "rest_grant_at": {
+          "name": "rest_grant_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reply_sla_minutes": {
+          "name": "reply_sla_minutes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "cursor": {
           "name": "cursor",
           "type": "text",
@@ -31577,6 +31589,37 @@
           "primaryKey": false,
           "notNull": true
         },
+        "assignee_id": {
+          "name": "assignee_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "waiting_since": {
+          "name": "waiting_since",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sla_due_at": {
+          "name": "sla_due_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sla_sent_at": {
+          "name": "sla_sent_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reconcile_live": {
+          "name": "reconcile_live",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "reconcile_token": {
           "name": "reconcile_token",
           "type": "uuid",
@@ -31604,6 +31647,33 @@
         }
       },
       "indexes": {
+        "support_due": {
+          "name": "support_due",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "connection_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "sla_due_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "support_queue": {
           "name": "support_queue",
           "columns": [
@@ -31775,6 +31845,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "provider_admin_id": {
+          "name": "provider_admin_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "queue_ids": {
           "name": "queue_ids",
           "type": "text[]",
@@ -31788,7 +31864,35 @@
           "notNull": true
         }
       },
-      "indexes": {},
+      "indexes": {
+        "support_admin": {
+          "name": "support_admin",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "connection_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "provider_admin_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "support_operators_org_id_organizations_id_fk": {
           "name": "support_operators_org_id_organizations_id_fk",

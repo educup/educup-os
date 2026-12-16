@@ -1,4 +1,15 @@
-import { boolean, foreignKey, index, integer, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  foreignKey,
+  index,
+  integer,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { organizationMembers, organizations } from "./tenancy";
 
 const scope = () => ({
@@ -15,6 +26,8 @@ export const supportAccounts = pgTable(
     ...scope(),
     provider: text().notNull(),
     enabled: boolean().notNull().default(false),
+    restGrantAt: timestamp({ withTimezone: true }),
+    replySlaMinutes: integer(),
     cursor: text(),
     generation: integer().notNull().default(0),
     complete: boolean().notNull().default(false),
@@ -24,9 +37,10 @@ export const supportAccounts = pgTable(
 
 export const supportOperators = pgTable(
   "support_operators",
-  { ...scope(), queueIds: text().array().notNull(), userId: text().notNull() },
+  { ...scope(), providerAdminId: text(), queueIds: text().array().notNull(), userId: text().notNull() },
   (t) => [
     primaryKey({ columns: [t.orgId, t.connectionId, t.userId] }),
+    uniqueIndex("support_admin").on(t.orgId, t.connectionId, t.providerAdminId),
     foreignKey({
       columns: [t.orgId, t.connectionId],
       foreignColumns: [supportAccounts.orgId, supportAccounts.connectionId],
@@ -44,6 +58,11 @@ export const supportConversations = pgTable(
     ...conversation(),
     state: text().notNull(),
     queueId: text().notNull(),
+    assigneeId: text(),
+    waitingSince: timestamp({ withTimezone: true }),
+    slaDueAt: timestamp({ withTimezone: true }),
+    slaSentAt: timestamp({ withTimezone: true }),
+    reconcileLive: boolean().notNull().default(false),
     reconcileToken: uuid(),
     title: text().notNull(),
     updatedAt: timestamp({ withTimezone: true }).notNull(),
@@ -55,6 +74,7 @@ export const supportConversations = pgTable(
       columns: [t.orgId, t.connectionId],
       foreignColumns: [supportAccounts.orgId, supportAccounts.connectionId],
     }).onDelete("cascade"),
+    index("support_due").on(t.orgId, t.connectionId, t.slaDueAt),
     index("support_queue").on(t.orgId, t.connectionId, t.updatedAt, t.externalId),
   ],
 );
