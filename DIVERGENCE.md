@@ -8,6 +8,7 @@ Keep this file current: a pull request into `next` that adds, changes or removes
 
 | What | Upstream by default | On `next` | Upstream status |
 | --- | --- | --- | --- |
+| **Panel approvals** | Agent Hub operations require an external agent wake. | Bind direct human requests and optional workspace assistants to an audited single-use decision. See [ADR 0316](docs/adr/0316-support-panel-sessions.md). | Fork proof, no provider writes |
 | **Support panel discovery** | MCP tool listings omit view metadata. | Filter model listings by visibility and opt dedicated sessions into read-only resource discovery. See ADR 0316. | Fork proof, pending platform validation |
 | **Realtime reconnects** | Queued events from a replaced WebSocket can reach the live client. | Queued callbacks only affect the current, active socket. The web reconnect test waits for the replacement before confirming its subscription, since the retries can take longer than the test's former 650 ms wait. | [#350](https://github.com/agentes-chat/agentes-chat/pull/350), open |
 | **Backup time of day** | The `backup` service dumps the database at a fixed 03:00 UTC (22:00 in Cuba). | `BACKUP_AT` (`HH:MM`, UTC) sets the time; EducUp runs it at `08:00` UTC, early morning in Cuba. `BACKUP_INTERVAL_HOURS` counts from it. | [#2206](https://github.com/agentes-chat/agentes-chat/pull/2206), open |

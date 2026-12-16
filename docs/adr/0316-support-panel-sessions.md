@@ -10,6 +10,16 @@ Use the official AppBridge with no general MCP client or advertised write capabi
 
 A view may request a named read when the host explicitly supplies a callback. The host binds the arguments to the selected resource. The bridge rejects arguments from the view, and the engine checks the grant and catalog again on a new dedicated session. It discards results after navigation, cancellation or revocation. Writes and arbitrary tool forwarding remain disabled.
 
-The action proof is separate from the read bridge. Its simulated authority consumes an exact single-use approval for a server-selected operator, optional assistant, installation, tool, destination, payload and deadline. It rechecks the grant after claiming and never retries an ambiguous outcome. The test uses a DOM button and an in-memory approval store. There is no production approval store adapter, writer or model invocation in this proof.
+## Human decisions
 
-Rollback removes panel negotiation and leaves ordinary connector sessions and existing forum discussions intact. No data migration is required.
+The action proof stays separate from the read bridge. A DOM fixture simulates a button and an assistant. Neither has a provider writer. The server-side panelApprovals interface accepts an authenticated workspace, person, optional workspace assistant and required policy resolver. A host must obtain these independently of view and model arguments. The resolver runs inside the transaction and must verify current access to the installation, resource, connection, destination, tool, assistant and review role. No HTTP decision route, live installation resolver or outbound effect is enabled here.
+
+Agent Hub operations bind an external agent principal, a wake and a message. Runtime approvals bind an agent, a channel and a thread. A direct human operation may have none of these. The independent panel_approvals table uses the same canonical JSON digest, locked row, guarded transition and database deadline check as Agent Hub. Its primary key combines workspace and request ID. Foreign keys scope both people and the optional assistant to the workspace. The requester and reviewer must be distinct people. The assistant cannot approve. The requester or the approving person can cancel before a claim.
+
+The host supplies the same exact action for review and consumption. The digest covers both identities, the installation context, tool, destination, arguments and expiry. The database keeps the digest and identities without a copy of the destination or arguments. Each transition records an audit entry in the same transaction. Membership and policy are rechecked at approval, claim and before returning the claimed action. Late revocation consumes the claim without returning the action. A crash after a claim requires reconciliation. Never retry an uncertain effect using a new request ID.
+
+## Integration and rollback
+
+Workspace reset erases panel_approvals. The draft migration was generated against 0481. After the Apps chain through 0484 and Support at 0485, regenerate this pending SQL migration, snapshot and journal entry together with Drizzle on the integrated base for the reserved 0486 position. Keep applied history unchanged. Run the upgrade, workspace reset, privacy inventory and PGlite restart tests before merging. The approval schema has no dependency on Support or the Apps builder.
+
+Rollback disables panel negotiation and approval processing. Leave applied migrations and consumed decisions intact. Ordinary connector sessions and existing forum discussions remain independent.

@@ -25,6 +25,7 @@ export * from "./mail";
 export * from "./missions";
 export * from "./notifications";
 export * from "./operator";
+export * from "./panel-approvals";
 export * from "./plugins";
 export * from "./push";
 export * from "./runtime";

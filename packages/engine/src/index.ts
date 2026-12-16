@@ -121,6 +121,8 @@ export { purgeTelegramUpdates, telegramWebhookPath } from "./connectors/native/t
 export * from "./connectors/oauth-mcp";
 export * from "./connectors/oauth-return";
 export * from "./connectors/own-client";
+export type { PanelAction } from "./connectors/panel-action";
+export { type PanelPolicy, panelApprovals } from "./connectors/panel-approvals";
 export * from "./connectors/personal";
 export * from "./connectors/pins";
 export * from "./connectors/presets";

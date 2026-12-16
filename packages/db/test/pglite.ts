@@ -25,7 +25,12 @@ export async function createTestDatabase(): Promise<{ db: Database; close: () =>
   const serverUrl = process.env.TEST_DATABASE_URL;
   if (serverUrl) return createOnServer(serverUrl);
 
-  const client = new PGlite({ extensions: PGLITE_EXTENSIONS, loadDataDir: await migratedTemplate() });
+  return restoreTestDatabase(await migratedTemplate());
+}
+
+/** Reopen a snapshot in a fresh PGlite instance for restart tests. */
+export function restoreTestDatabase(loadDataDir: Blob) {
+  const client = new PGlite({ extensions: PGLITE_EXTENSIONS, loadDataDir });
   const db = trackTransactions(drizzlePglite(client, { schema, casing: "snake_case", logger: tracingLogger }));
   return { db: db as unknown as Database, close: () => client.close(), pglite: client };
 }
