@@ -11026,6 +11026,16 @@ export function useProjectDraft(orgId: string) {
     draft && send({ action: "save", projectId: draft.projectId, expected: draft.revision, content: text });
   const restore = (checkpoint: number) =>
     draft && send({ action: "restore", projectId: draft.projectId, expected: draft.revision, checkpoint });
+  const receipts = draft?.releases ?? [];
+  const live = receipts
+    .slice()
+    .reverse()
+    .find((r) => r.state === "published" || r.state === "rollback");
+  const base = live?.sequence ?? 0;
+  const head = receipts.find((r) => r.state === "queued");
+  const queue = () => draft && send({ action: "queue", projectId: draft.projectId, expected: draft.revision, base });
+  const release = (action: "publish" | "cancel" | "rollback" | "download", sequence: number) =>
+    draft && send({ action, sequence, base, projectId: draft.projectId });
   const extra = (action: "issue" | "revoke" | "export") => draft && send({ action, projectId: draft.projectId });
   return {
     draft,
@@ -11045,6 +11055,11 @@ export function useProjectDraft(orgId: string) {
     save,
     restore,
     extra,
+    queue,
+    head,
+    release,
+    live,
+    receipts,
     close: () => {
       setDraft(undefined);
       setText("");

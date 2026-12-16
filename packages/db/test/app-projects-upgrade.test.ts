@@ -35,7 +35,19 @@ test("installing drafts after the catalog preserves existing links and history",
         )
       ).rows,
     ).toEqual([{ name: "Leave", action: "linked" }]);
-    expect((await pg.query("select * from app_drafts")).rows).toEqual([]);
+    await pg.query(
+      "insert into app_projects(org_id,id,owner_id,name,template) values ($1,$2,'owner','Leave','website')",
+      [org, app],
+    );
+    await pg.query("insert into app_drafts(org_id,project_id,user_id,content) values ($1,$2,'owner','saved')", [
+      org,
+      app,
+    ]);
+    const releases = journal.entries.findIndex((e) => e.tag.endsWith("_app_releases"));
+    expect(releases).toBeGreaterThan(projects);
+    await migrateInSteps(db, migrationsFolder, releases + 1);
+    expect((await pg.query("select content from app_drafts")).rows).toEqual([{ content: "saved" }]);
+    expect((await pg.query("select * from app_releases")).rows).toEqual([]);
   } finally {
     await pg.close();
   }
