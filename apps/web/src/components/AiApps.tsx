@@ -1,7 +1,14 @@
 import type { AppAccess, AppsList, ConnectedApp, Me, PersonalToken, PersonalTokenInput } from "@agenteschat/client";
 import { ApiError, keys, useAppActions, useApps, useMe } from "@agenteschat/client";
 import { APP_CLIENT_GROUPS, APP_CLIENTS, type AppClient, type GuideStep } from "@agenteschat/client/lib/app-clients";
-import { appFacts, appMark, isAppsEmpty, newlyConnected, tokenFacts } from "@agenteschat/client/lib/apps";
+import {
+  appFacts,
+  appMark,
+  isAppsEmpty,
+  newlyConnected,
+  tokenFacts,
+  visibleAppLinks,
+} from "@agenteschat/client/lib/apps";
 import { errorCode, errorText, REAUTH_SIGN_IN } from "@agenteschat/client/lib/errors";
 import { can } from "@agenteschat/client/lib/permissions";
 import {
@@ -77,7 +84,10 @@ export function AiAppsSection() {
   const { org } = useOrg();
   const admin = can(org, "manage_members");
   const [view, setView] = useState<"mine" | "all">("mine");
+  const [search, setSearch] = useState("");
   const list = useApps(org.id, view === "all");
+  const catalog = list.isError ? undefined : list.data?.catalog;
+  const links = visibleAppLinks(catalog, org.id, search);
   const [connecting, setConnecting] = useState(false);
   const [creating, setCreating] = useState(false);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
@@ -96,6 +106,29 @@ export function AiAppsSection() {
   );
   return (
     <>
+      {catalog?.orgId === org.id && catalog.items.length > 0 && (
+        <Card aria-labelledby="linked-apps">
+          <CardHeader id="linked-apps" title={t("apps.linkedTitle")} />
+          <Input
+            value={search}
+            aria-label={t("apps.linkedSearch")}
+            placeholder={t("apps.linkedSearch")}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+          {links.length ? (
+            links.map((item) => (
+              <div key={item.id}>
+                <a href={item.url} target="_blank" rel="noopener noreferrer">
+                  {item.name}
+                </a>{" "}
+                · {item.category} · {item.url}
+              </div>
+            ))
+          ) : (
+            <EmptyState title={t("apps.linkedEmpty")} />
+          )}
+        </Card>
+      )}
       <Card aria-labelledby="apps-server" className="apps-server">
         {/* The settings cards' one title, its help and the one-workspace rule behind its ⓘ. */}
         <div className="apps-server__text">

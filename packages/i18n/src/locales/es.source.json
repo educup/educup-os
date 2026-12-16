@@ -48965,6 +48965,15 @@
   "apps.onThisComputer": {
     "value": "on this computer"
   },
+  "apps.linkedTitle": {
+    "value": "External workspace apps"
+  },
+  "apps.linkedSearch": {
+    "value": "Search by name or category"
+  },
+  "apps.linkedEmpty": {
+    "value": "No matching apps"
+  },
   "apps.access.manage": {
     "value": "Creates agents, routines and skills"
   },

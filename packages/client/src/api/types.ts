@@ -10290,6 +10290,18 @@ export interface AppsList {
   serverUrl: string;
   /** Apps that call from their own servers (claude.ai, ChatGPT) can reach it: https on a public name. */
   serverPublic: boolean;
+  catalog?: {
+    orgId: string;
+    manage: boolean;
+    items: {
+      id: string;
+      ownerId: string;
+      name: string;
+      url: string;
+      category: string;
+      audience: "workspace" | "personal";
+    }[];
+  };
   apps: ConnectedApp[];
   tokens: PersonalToken[];
 }

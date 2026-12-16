@@ -97,6 +97,13 @@ const allowedRange = (entry: string) => {
 };
 
 export const envVars = {
+  WORKSPACE_APPS: {
+    schema: z.stringbool().default(false),
+    description:
+      "Enable the workspace catalog of external HTTPS links. Does not enable code execution or provisioning.",
+    section: "Server",
+    example: "false",
+  },
   NODE_ENV: {
     schema: z.enum(["development", "test", "production"]).default("development"),
     description: "Runtime mode. Use `production` for any real deployment.",

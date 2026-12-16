@@ -20618,6 +20618,9 @@
     }
   },
   "apps": {
+    "linkedTitle": "Apps externas del espacio",
+    "linkedSearch": "Buscar por nombre o categoría",
+    "linkedEmpty": "No hay apps que coincidan",
     "connect": "Conectar una app",
     "server": "Dirección del servidor",
     "serverHelp": "Pégala en la app que estás conectando.",
