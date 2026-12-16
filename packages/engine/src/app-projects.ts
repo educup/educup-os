@@ -37,7 +37,7 @@ export const projectCommand = z.discriminatedUnion("action", [
 ]);
 type Command = z.infer<typeof projectCommand>;
 
-async function scope(db: Database, userId: string, orgId: string) {
+async function projectAccessScope(db: Database, userId: string, orgId: string) {
   const member = await getMembership(db, userId, orgId, { fresh: true });
   if (!member) throw new ForbiddenError();
   assertActiveMembership(member);
@@ -51,7 +51,7 @@ async function scope(db: Database, userId: string, orgId: string) {
   };
 }
 export async function listAppProjects(db: Database, userId: string, orgId: string) {
-  const { where } = await scope(db, userId, orgId);
+  const { where } = await projectAccessScope(db, userId, orgId);
   return db
     .select({ id: projects.id, name: projects.name, template: projects.template })
     .from(projects)
@@ -86,7 +86,7 @@ export async function runProjectCommand(
   const command = projectCommand.parse(input);
   const { projectId } = command;
   return db.transaction(async (tx) => {
-    const { create, where } = await scope(tx, userId, orgId);
+    const { create, where } = await projectAccessScope(tx, userId, orgId);
     if (bearerHash && !["open", "save", "restore"].includes(command.action)) throw new ForbiddenError();
     let changed = false;
     if (command.action === "create") {
@@ -194,7 +194,7 @@ export async function draftPrincipal(db: Database, authorization: string | undef
     .from(drafts)
     .where(and(eq(drafts.tokenHash, hash), gt(drafts.expiresAt, new Date())));
   if (!row) return;
-  const { where } = await scope(db, row.userId, row.orgId);
+  const { where } = await projectAccessScope(db, row.userId, row.orgId);
   const [allowed] = await db
     .select({ id: projects.id })
     .from(projects)
