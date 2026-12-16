@@ -335,7 +335,13 @@ const MASKED_FROM = 8;
  * error thrown is the server's own (its class and code are read), with its words changed. A tool's answer flagged as
  * an error is a refusal in the server's words too; any other answer is left as it came.
  */
-export const connectOverHttp: McpConnect = async (connection, headers, signal) => {
+export const connectOverHttp: McpConnect = (...args) => httpSession(false, ...args);
+export const connectPanelOverHttp: McpConnect = (...args) => httpSession(true, ...args);
+
+async function httpSession(
+  panels: boolean,
+  ...[connection, headers, signal]: Parameters<McpConnect>
+): Promise<McpSession> {
   signal?.throwIfAborted();
   const secrets = Object.entries(headers)
     // `Authorization` is a scheme and a credential: a server names the credential alone.
@@ -362,6 +368,9 @@ export const connectOverHttp: McpConnect = async (connection, headers, signal) =
       }
       throw reason;
     });
+  function maskPanel(panel: NonNullable<McpSession["panel"]>) {
+    return { list: () => masked(panel.list()), read: (uri: string) => masked(panel.read(uri)) };
+  }
   const buffer = mcpResponseBudget.open(connection.orgId, signal);
   try {
     const session = await masked(
@@ -371,11 +380,14 @@ export const connectOverHttp: McpConnect = async (connection, headers, signal) =
           fetch: tolerantMcpFetch(outboundFetch({ ownRedirects: true, localMcp: true }), buffer),
         }),
         buffer.signal,
+        false,
+        panels,
       ),
     );
     return {
       ...session,
       responseBuffer: buffer,
+      ...(session.panel ? { panel: maskPanel(session.panel) } : {}),
       close: async () => {
         try {
           await session.close();
@@ -393,7 +405,7 @@ export const connectOverHttp: McpConnect = async (connection, headers, signal) =
     buffer.close();
     throw error;
   }
-};
+}
 
 const JSONRPC_MEMBERS = ["jsonrpc", "id", "method", "params", "result", "error"];
 

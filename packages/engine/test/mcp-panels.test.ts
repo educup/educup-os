@@ -15,6 +15,7 @@ const installation: PanelInstallation = {
   audience: "operators",
   revision: "1",
   entry: "contact",
+  fields: ["display"],
   tools: ["contact", "detail", "internal"],
 };
 
@@ -29,7 +30,10 @@ test("discover an unlisted view and call only its authorized read tool without a
     server.registerTool(
       name,
       { annotations: { readOnlyHint: true }, _meta: { ui: { resourceUri: uri, visibility } } },
-      () => ({ content: [{ type: "text", text: "Synthetic" }], structuredContent: { display: "Synthetic" } }),
+      () => ({
+        content: [{ type: "text", text: "Synthetic" }],
+        structuredContent: { display: "Synthetic", privateField: "omitted" },
+      }),
     );
   }
   server.registerResource("contact", uri, {}, () => ({
@@ -43,6 +47,7 @@ test("discover an unlisted view and call only its authorized read tool without a
     const result = await openPanel(session, installation, {}, () => Promise.resolve(installation));
     expect(result.html).toBe("<main>Fixture</main>");
     expect(result.tools).toEqual(["contact", "detail"]);
+    expect(result.result.content).toBe("");
     expect(result.result.data).toEqual({ display: "Synthetic" });
     await expect(
       openPanel(session, { ...installation, entry: "internal" }, {}, async () => installation),
@@ -80,7 +85,7 @@ test("discard late account responses and recheck operator access before delivery
   });
   const first = slot.load(installation, {}, connect, async () => installation);
   await started.promise;
-  const next = { ...installation, connectionId: "other", resource: "conversation/b" };
+  const next = { ...installation, allowText: true, connectionId: "other", resource: "conversation/b" };
   const second = await slot.load(next, {}, connect, async () => next);
   expect(second.result.content).toBe(next.resource);
   release.resolve();

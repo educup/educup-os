@@ -1,3 +1,5 @@
+export { PostMessageTransport } from "@modelcontextprotocol/ext-apps/app-bridge";
+
 import type { Transport } from "@modelcontextprotocol/client";
 import { AppBridge } from "@modelcontextprotocol/ext-apps/app-bridge";
 
@@ -9,6 +11,7 @@ export async function attachReadPanel(
   resize: (height: number) => void,
   fallback: (text: string) => void,
   signal: AbortSignal,
+  ready?: () => void,
 ) {
   signal.throwIfAborted();
   const bridge = new AppBridge(null, { name: "agentes.chat", version: "1" }, {}, { hostContext: display });
@@ -39,6 +42,9 @@ export async function attachReadPanel(
             content: [{ type: "text", text: initial.text }],
             structuredContent: initial.data,
           });
+      })
+      .then(() => {
+        if (!closed) ready?.();
       })
       .catch(fail);
   };

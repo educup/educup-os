@@ -6,6 +6,9 @@ export interface PanelInstallation extends InstallationContextV1 {
   resourceUri: string;
   entry: string;
   tools: readonly string[];
+  /** Server-approved scalar fields. Raw text can repeat fields omitted from structured content. */
+  fields: readonly string[];
+  allowText?: boolean;
 }
 
 export function toolAudience(meta: Record<string, unknown> | undefined) {
@@ -50,7 +53,22 @@ export async function openPanel(
   const result = await session.callTool(entry, input);
   await check();
   if (result.isError) throw new Error("Panel request failed");
-  return { html, result, tools: allowed.map((t) => t.name) };
+  const data: Record<string, unknown> = {};
+  if (result.data && typeof result.data === "object" && !Array.isArray(result.data)) {
+    for (const [key, value] of Object.entries(result.data)) {
+      if (
+        installation.fields.includes(key) &&
+        key !== "__proto__" &&
+        (value === null || ["boolean", "string", "number"].includes(typeof value))
+      )
+        data[key] = value;
+    }
+  }
+  return {
+    html,
+    result: { content: installation.allowText ? result.content : "", data },
+    tools: allowed.map((t) => t.name),
+  };
 }
 
 // One owner per visible panel. A new navigation invalidates even a late response from an earlier visit to the same case.
