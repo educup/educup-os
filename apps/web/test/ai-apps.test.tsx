@@ -612,3 +612,30 @@ describe("a message sent through an AI app", () => {
     expect(document.body.textContent).not.toContain("via Forjado");
   });
 });
+
+test("workspace draft previews markup as inert text and only offers the signed-in editor's project", async () => {
+  const content = "<strong>Sample leave</strong>";
+  await go(seedState(), (apps) => {
+    const original = apps.client.list;
+    apps.client.list = async (orgId, all) => ({
+      ...(await original(orgId, all)),
+      catalog: {
+        orgId,
+        manage: false,
+        items: [],
+        projects: [{ id: "leave", name: "Leave fixture", template: "website" }],
+      },
+    });
+    apps.client.project = async (_org, command) => ({
+      name: "Leave fixture",
+      content,
+      projectId: command.projectId,
+      revision: 1,
+      checkpoints: [0],
+    });
+  });
+  await click(screen().getByRole("button", { name: "Leave fixture" }));
+  expect(screen().getByDisplayValue(content)).toBeTruthy();
+  expect(screen().getByText(content, { selector: "p" })).toBeTruthy();
+  expect(document.querySelector("strong")?.textContent).not.toBe("Sample leave");
+});
