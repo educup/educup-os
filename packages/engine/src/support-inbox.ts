@@ -3,6 +3,7 @@ import {
   type Database,
   desc,
   eq,
+  inArray,
   isNotNull,
   isNull,
   lt,
@@ -11,7 +12,9 @@ import {
   sql,
   type Transaction,
 } from "@agenteschat/db";
+import type { NotificationDeps } from "./notifications";
 import { assertActiveMembership, getMembership } from "./organizations";
+import { supportRecipient } from "./support-visibility";
 
 const { supportAccounts: a, supportOperators: o, supportConversations: c, supportReads: r, supportEvents: e } = schema;
 export type SupportAccount = { orgId: string; connectionId: string };
@@ -105,9 +108,16 @@ export async function syncSupportPage(
 }
 
 // Only verified provider events reach this function. The receipt and projection share a transaction.
-export async function applySupportEvent(db: Database, s: SupportAccount, eventId: string, item: CaseSummary) {
+export async function applySupportEvent(
+  db: Database,
+  s: SupportAccount,
+  eventId: string,
+  item: CaseSummary,
+  alert?: { userIds: string[]; reason: "assignment" | "sla"; pubsub?: NotificationDeps["pubsub"] },
+) {
   if (!eventId) throw new Error("Missing event id");
-  return db.transaction(async (tx) => {
+  const effects: Array<(deps: NotificationDeps) => Promise<void>> = [];
+  const changed = await db.transaction(async (tx) => {
     const [active] = await tx.select().from(a).where(account(s)).for("share");
     if (!active) return false;
     const receipt = await tx
@@ -116,8 +126,50 @@ export async function applySupportEvent(db: Database, s: SupportAccount, eventId
       .onConflictDoNothing()
       .returning();
     if (!receipt.length) return false;
-    return save(tx, s, item);
+    if (!(await save(tx, s, item))) return false;
+    if (alert?.userIds.length) {
+      const { notify } = await import("./notifications");
+      const [row] = await tx.select().from(c).where(identity(s, item.externalId));
+      if (!row) throw new Error("Missing support projection");
+      const ids = [...new Set(alert.userIds)];
+      const named = tx
+        .select({ id: o.userId })
+        .from(o)
+        .where(and(eq(o.orgId, s.orgId), eq(o.connectionId, s.connectionId), inArray(o.userId, ids)))
+        .as("recipient");
+      const recipients = await tx
+        .select({ id: named.id })
+        .from(named)
+        .where(
+          supportRecipient(
+            sql`${s.orgId}`,
+            sql`${named.id}`,
+            sql`${s.connectionId}`,
+            sql`${item.externalId}`,
+            sql`${String(row.version)}`,
+          ),
+        );
+      await notify(
+        { db: tx, afterCommit: (effect) => effects.push(effect) },
+        {
+          orgId: s.orgId,
+          userIds: recipients.map((r) => r.id),
+          kind: "alert",
+          groupKey: `support:${s.connectionId}:${item.externalId}:${row.version}`,
+          source: {
+            label: alert.reason === "sla" ? "Intercom SLA" : "Intercom",
+            supportConnection: s.connectionId,
+            supportCase: item.externalId,
+            supportVersion: row.version,
+          },
+          latest: { reason: alert.reason === "sla" ? "warning" : "info" },
+        },
+      );
+    }
+    return true;
   });
+  await Promise.allSettled(effects.map((effect) => effect({ db, pubsub: alert?.pubsub })));
+  return changed;
 }
 
 export async function supportQueue(db: Database, s: Operator, before?: Pick<CaseSummary, "updatedAt" | "externalId">) {
