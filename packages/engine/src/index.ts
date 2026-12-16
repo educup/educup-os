@@ -28,6 +28,8 @@ export * from "./ai-intent";
 export * from "./ai-status";
 export * from "./alerts";
 export * from "./alerts-schema";
+export * from "./app-draft-mcp";
+export * from "./app-projects";
 export * from "./appearance";
 export * from "./approval-covers";
 export * from "./approval-requests";

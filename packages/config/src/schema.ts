@@ -100,7 +100,7 @@ export const envVars = {
   WORKSPACE_APPS: {
     schema: z.stringbool().default(false),
     description:
-      "Enable the workspace catalog of external HTTPS links. Does not enable code execution or provisioning.",
+      "Enable workspace links, static projects and private text drafts with short-lived MCP access. No code execution or provisioning.",
     section: "Server",
     example: "false",
   },

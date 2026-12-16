@@ -48965,6 +48965,60 @@
   "apps.onThisComputer": {
     "value": "on this computer"
   },
+  "apps.projectTitle": {
+    "value": "Static projects"
+  },
+  "apps.projectName": {
+    "value": "Project name"
+  },
+  "apps.projectTemplate": {
+    "value": "Template"
+  },
+  "apps.projectSite": {
+    "value": "Page with title"
+  },
+  "apps.projectBlank": {
+    "value": "Blank page"
+  },
+  "apps.projectRole": {
+    "value": "Each editor gets a private draft"
+  },
+  "apps.projectPrivate": {
+    "value": "Only me"
+  },
+  "apps.projectCreate": {
+    "value": "Create project"
+  },
+  "apps.projectRevision": {
+    "value": "{{name}} · Revision {{revision}}"
+  },
+  "apps.projectPreview": {
+    "value": "Text preview without code execution"
+  },
+  "apps.projectSave": {
+    "value": "Save checkpoint"
+  },
+  "apps.projectDiscard": {
+    "value": "Discard unsaved changes"
+  },
+  "apps.projectRestore": {
+    "value": "Restore revision {{revision}}"
+  },
+  "apps.projectExport": {
+    "value": "Prepare ZIP"
+  },
+  "apps.projectDownload": {
+    "value": "Download project"
+  },
+  "apps.projectAccess": {
+    "value": "A new MCP token replaces the previous one and lets its holder read and change this draft for 15 minutes."
+  },
+  "apps.projectIssue": {
+    "value": "Create draft token"
+  },
+  "apps.projectRevoke": {
+    "value": "Revoke draft token"
+  },
   "apps.linkedTitle": {
     "value": "External workspace apps"
   },

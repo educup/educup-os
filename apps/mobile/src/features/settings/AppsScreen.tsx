@@ -20,6 +20,7 @@ import {
 import { openPage } from "../ai/parts";
 import { LoadFailed } from "../shared/FirstUse";
 import { errorHaptic, Loaded, successHaptic } from "../shared/parts";
+import { AppProjects } from "./AppProjects";
 import { CommandBlock, chooseAction, confirmAction, Gap, SettingsPage } from "./parts";
 
 /**
@@ -85,6 +86,7 @@ export function AppsScreen() {
     <SettingsPage title={title} frozen={settingsFrozen(org, "apps")}>
       <Loaded>
         <GroupedFooter>{t("settings.sectionText.apps")}</GroupedFooter>
+        {catalog?.orgId === orgId && catalog.projects && <AppProjects key={orgId} catalog={catalog} />}
         {catalog?.orgId === orgId && catalog.items.length > 0 ? (
           <>
             <GroupedHeader>{t("apps.linkedTitle")}</GroupedHeader>

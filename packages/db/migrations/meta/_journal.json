@@ -3347,6 +3347,13 @@
       "when": 1797389847049,
       "tag": "0482_workspace_apps",
       "breakpoints": true
+    },
+    {
+      "idx": 483,
+      "version": "7",
+      "when": 1797390464994,
+      "tag": "0483_app_projects",
+      "breakpoints": true
     }
   ]
 }

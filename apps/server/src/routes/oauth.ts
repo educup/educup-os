@@ -13,8 +13,10 @@ import {
   connectorClientDocument,
   consumeIntegrationCall,
   createAppsMcpHandler,
+  draftPrincipal,
   exchangeCode,
   type FetchAppDocument,
+  ForbiddenError,
   grantAgentPrincipal,
   INTEGRATION_RATE,
   isAgentesCloud,
@@ -27,6 +29,7 @@ import {
   refreshTokens,
   registerApp,
   revokeToken,
+  serveAppDraft,
   startAuthorization,
   TooManyError,
   touchGrant,
@@ -154,6 +157,36 @@ export function registerAppsRoot(app: OpenAPIHono, deps: AppDeps, options: AppsR
 
   const challenge = `Bearer resource_metadata="${urls.resourceMetadata}", scope="${APP_SCOPES.join(" ")}"`;
   const serve = mcpHandler(deps, options.version);
+  if (deps.config.WORKSPACE_APPS) {
+    const path = "/mcp/apps";
+    app.on(["GET", "DELETE"], path, (c) => c.body(null, 405, { allow: "POST" }));
+    app.post(path, bodyLimit({ maxSize: MCP_MAX_BODY }), async (c) => {
+      const origin = c.req.header("origin");
+      if (origin && origin !== new URL(deps.config.PUBLIC_URL).origin) return c.body(null, 403);
+      const limit = await deps.adapters.rateLimiter.consume(
+        `app-draft:${requestLimitIp(c.req.raw.headers, deps.config.TRUSTED_PROXIES)}`,
+        MCP_RATE.minute,
+      );
+      if (!limit.allowed) return c.body(null, 429);
+      const principal = await draftPrincipal(deps.db, c.req.header("authorization")).catch((error) => {
+        if (error instanceof ForbiddenError) return undefined;
+        throw error;
+      });
+      if (!principal) return c.body(null, 401, { "www-authenticate": "Bearer" });
+      const text = await c.req.text();
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        return c.body(null, 400);
+      }
+      if (Array.isArray(parsed)) return c.body(null, 400);
+      const headers = mcpRequestHeaders(c.req.raw.headers, parsed);
+      headers.delete("authorization");
+      headers.delete("cookie");
+      return serveAppDraft(deps.db, principal, new Request(c.req.url, { method: "POST", headers, body: text }));
+    });
+  }
 
   // With and without the trailing slash people paste: the resource matching accepts both.
   for (const path of ["/mcp", "/mcp/"]) {

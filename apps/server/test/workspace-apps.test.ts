@@ -14,6 +14,10 @@ for (const enabled of [false, true])
       const created = await owner(links, { json });
       if (!enabled) {
         expect(created.status).toBe(404);
+        expect(
+          (await owner(`${list}/projects`, { json: { action: "open", projectId: crypto.randomUUID() } })).status,
+        ).toBe(404);
+        expect((await server.app.request("/mcp/apps", { method: "POST" })).status).toBe(404);
         expect(await (await owner(list)).json()).not.toHaveProperty("catalog");
         return;
       }

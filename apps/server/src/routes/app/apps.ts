@@ -7,9 +7,12 @@ import {
   createPersonalToken,
   decideConsent,
   linkWorkspaceApp,
+  listAppProjects,
   listApps,
+  projectCommand,
   reachableFromInternet,
   revokeGrant,
+  runProjectCommand,
   TOKEN_EXPIRY_DAYS,
   workspaceCatalog,
 } from "@agenteschat/engine";
@@ -101,6 +104,7 @@ const AppsList = z.object({
     .object({
       orgId: z.uuid(),
       manage: z.boolean(),
+      projects: z.array(z.object({ id: z.uuid(), name: z.string(), template: z.enum(["website", "blank"]) })),
       items: z.array(LinkFields.extend({ id: z.uuid(), ownerId: z.string() })),
     })
     .optional(),
@@ -283,7 +287,13 @@ export function appRoutes(deps: AppDeps) {
           serverPublic: await reachableFromInternet(deps.config.PUBLIC_URL),
           ...list,
           ...(deps.config.WORKSPACE_APPS
-            ? { catalog: { orgId, ...(await workspaceCatalog(db, c.get("user").id, orgId)) } }
+            ? {
+                catalog: {
+                  orgId,
+                  projects: await listAppProjects(db, c.get("user").id, orgId),
+                  ...(await workspaceCatalog(db, c.get("user").id, orgId)),
+                },
+              }
             : {}),
         },
         200,
@@ -383,6 +393,39 @@ export function appRoutes(deps: AppDeps) {
   );
 
   if (deps.config.WORKSPACE_APPS) {
+    app.openapi(
+      createRoute({
+        method: "post",
+        path: "/organizations/{orgId}/apps/projects",
+        tags,
+        security,
+        summary: "Create a static project or work with your own draft",
+        request: { params: OrgParams, body: body(projectCommand) },
+        responses: {
+          200: json(
+            z.object({
+              projectId: z.uuid(),
+              name: z.string(),
+              content: z.string(),
+              revision: z.number(),
+              checkpoints: z.array(z.number()),
+              token: z.string().optional(),
+              archive: z.string().optional(),
+            }),
+          ),
+          ...errors,
+        },
+      }),
+      async (c) => {
+        const { orgId } = c.req.valid("param");
+        const command = c.req.valid("json");
+        const userId = c.get("user").id;
+        if (command.action === "issue" && !(await signedInLately(deps.auth, c.req.raw.headers, userId)))
+          return apiError(c, 403, "reauth.sign_in", "Sign in again");
+        c.header("Cache-Control", "no-store");
+        return c.json(await runProjectCommand(db, userId, orgId, command), 200);
+      },
+    );
     const path = "/organizations/{orgId}/apps/links";
     app.openapi(
       createRoute({

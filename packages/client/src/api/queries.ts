@@ -10985,3 +10985,70 @@ export function useWifiPairState(orgId: string, machineId: string | null, starte
   }, [api, orgId, machineId, id]);
   return started && state.data ? { ...state.data, qr: started.qr } : started;
 }
+
+// Mount keyed by workspace. Draft text and the one-time credential never enter the query cache.
+export function useProjectDraft(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const [draft, setDraft] = useState<import("./types").ProjectDraft>();
+  const [text, setText] = useState("");
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const [template, setTemplate] = useState<"website" | "blank">("website");
+  const [role, setRole] = useState("");
+  const pending = useRef(false);
+  const dirty = !!draft && draft.content !== text;
+  async function send(command: import("./types").DraftCommand) {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setError(undefined);
+    try {
+      const next = await api.apps.project(orgId, command);
+      setDraft(next);
+      setText(next.content);
+      if (command.action === "create") {
+        setName("");
+        void qc.invalidateQueries({ queryKey: ["org", orgId, "apps"] });
+      }
+    } catch (e) {
+      setError(e);
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+  const create = () =>
+    send({ action: "create", projectId: newClientId(), name, template, editorRoleId: role || undefined });
+  const open = (projectId: string) => send({ action: "open", projectId });
+  const save = () =>
+    draft && send({ action: "save", projectId: draft.projectId, expected: draft.revision, content: text });
+  const restore = (checkpoint: number) =>
+    draft && send({ action: "restore", projectId: draft.projectId, expected: draft.revision, checkpoint });
+  const extra = (action: "issue" | "revoke" | "export") => draft && send({ action, projectId: draft.projectId });
+  return {
+    draft,
+    text,
+    setText,
+    name,
+    setName,
+    busy,
+    error,
+    template,
+    setTemplate,
+    role,
+    setRole,
+    dirty,
+    create,
+    open,
+    save,
+    restore,
+    extra,
+    close: () => {
+      setDraft(undefined);
+      setText("");
+      setError(undefined);
+    },
+  };
+}
