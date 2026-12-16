@@ -108,3 +108,44 @@ test("discard late account responses and recheck operator access before delivery
     "Panel unavailable",
   );
 });
+
+test("a view can request only authorized app reads with server-bound arguments", async () => {
+  const slot = new PanelSlot();
+  const calls: string[] = [];
+  let allowed = true;
+  const session = async () => ({
+    listTools: async () => [],
+    panel: {
+      list: async () =>
+        ["contact", "detail", "internal", "write"].map((name) => ({
+          name,
+          inputSchema: {},
+          readOnlyHint: name !== "write",
+          ui: { model: true, app: name !== "internal", resourceUri: uri },
+        })),
+      read: async () => "<main/>",
+    },
+    callTool: async (name: string, args: Record<string, unknown>) => {
+      calls.push(name);
+      expect(args).toEqual({ id: "server" });
+      if (name === "detail" && calls.length > 2) allowed = false;
+      return { isError: false, content: "hidden", data: { display: "visible", email: "private" } };
+    },
+    close: async () => {},
+  });
+  const binding = { ...installation, tools: ["contact", "detail", "internal", "write"] };
+  const resolve = async () => (allowed ? binding : null);
+  const panel = await slot.load(binding, { id: "server" }, session, resolve);
+  expect(await panel.read("detail")).toEqual({ content: "", data: { display: "visible" } });
+  await expect(panel.read("internal")).rejects.toThrow();
+  await expect(panel.read("write")).rejects.toThrow();
+  await expect(panel.read("other")).rejects.toThrow();
+  await expect(panel.read("detail")).rejects.toThrow();
+  expect(calls).toEqual(["contact", "detail", "detail"]);
+  await expect(panel.read("detail")).rejects.toThrow("Panel unavailable");
+  expect(calls).toHaveLength(3);
+  allowed = true;
+  slot.clear();
+  await expect(panel.read("detail")).rejects.toThrow();
+  expect(calls).toHaveLength(3);
+});

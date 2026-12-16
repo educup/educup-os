@@ -3,6 +3,10 @@ export { PostMessageTransport } from "@modelcontextprotocol/ext-apps/app-bridge"
 import type { Transport } from "@modelcontextprotocol/client";
 import { AppBridge } from "@modelcontextprotocol/ext-apps/app-bridge";
 
+export type PanelRead = (
+  name: string,
+  signal: AbortSignal,
+) => Promise<{ content: string; data: Record<string, unknown> }>;
 type Display = { theme: "light" | "dark"; locale: string };
 export async function attachReadPanel(
   transport: Transport,
@@ -12,10 +16,28 @@ export async function attachReadPanel(
   fallback: (text: string) => void,
   signal: AbortSignal,
   ready?: () => void,
+  read?: PanelRead,
 ) {
   signal.throwIfAborted();
-  const bridge = new AppBridge(null, { name: "agentes.chat", version: "1" }, {}, { hostContext: display });
+  const bridge = new AppBridge(null, { name: "agentes.chat", version: "1" }, read ? { serverTools: {} } : {}, {
+    hostContext: display,
+  });
   let closed = false;
+  if (read)
+    bridge.oncalltool = async (params, extra) => {
+      // The host already knows the subject. Never trust arguments from the iframe.
+      const denied = { isError: true, content: [] };
+      if (closed || Object.keys(params.arguments ?? {}).length) return denied;
+      const operation = AbortSignal.any([signal, extra.mcpReq.signal]);
+      try {
+        operation.throwIfAborted();
+        const result = await read(params.name, operation);
+        if (closed || operation.aborted) return denied;
+        return { content: [{ type: "text" as const, text: result.content }], structuredContent: result.data };
+      } catch {
+        return denied;
+      }
+    };
   const close = () => {
     if (closed) return;
     closed = true;

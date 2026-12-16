@@ -1,5 +1,5 @@
 import { type InstallationContextV1, sameInstallation } from "../installation-context";
-import type { McpSession } from "./mcp";
+import type { McpCallResult, McpSession } from "./mcp";
 
 export const panelMime = "text/html;profile=mcp-app";
 export interface PanelInstallation extends InstallationContextV1 {
@@ -22,6 +22,22 @@ export function toolAudience(meta: Record<string, unknown> | undefined) {
   if (!Array.isArray(visibility) || !visibility.length || visibility.some((v) => v !== "model" && v !== "app"))
     return null;
   return { model: visibility.includes("model"), app: visibility.includes("app"), resourceUri };
+}
+
+function project(installation: PanelInstallation, result: McpCallResult) {
+  if (result.isError) throw new Error("Panel request failed");
+  const data: Record<string, unknown> = {};
+  if (result.data && typeof result.data === "object" && !Array.isArray(result.data)) {
+    for (const [key, value] of Object.entries(result.data)) {
+      if (
+        installation.fields.includes(key) &&
+        key !== "__proto__" &&
+        (value === null || ["boolean", "string", "number"].includes(typeof value))
+      )
+        data[key] = value;
+    }
+  }
+  return { content: installation.allowText ? result.content : "", data };
 }
 
 // The caller supplies a dedicated connection and a live permission check bound to the operator and case.
@@ -52,22 +68,12 @@ export async function openPanel(
   await check();
   const result = await session.callTool(entry, input);
   await check();
-  if (result.isError) throw new Error("Panel request failed");
-  const data: Record<string, unknown> = {};
-  if (result.data && typeof result.data === "object" && !Array.isArray(result.data)) {
-    for (const [key, value] of Object.entries(result.data)) {
-      if (
-        installation.fields.includes(key) &&
-        key !== "__proto__" &&
-        (value === null || ["boolean", "string", "number"].includes(typeof value))
-      )
-        data[key] = value;
-    }
-  }
   return {
     html,
-    result: { content: installation.allowText ? result.content : "", data },
-    tools: allowed.map((t) => t.name),
+    result: project(installation, result),
+    tools: allowed
+      .filter((t) => t.readOnlyHint && !t.destructiveHint && (!t.ui?.resourceUri || t.ui.resourceUri === resourceUri))
+      .map((t) => t.name),
   };
 }
 
@@ -88,13 +94,14 @@ export class PanelSlot {
     const controller = new AbortController();
     this.active = controller;
     const { signal } = controller;
+    const boundInput = structuredClone(input);
     const current = await resolve(binding, binding.entry);
     signal.throwIfAborted();
     if (!current || !sameInstallation(binding, current)) throw new Error("Panel unavailable");
     const session = await connect(binding, signal);
     let response: Awaited<ReturnType<typeof openPanel>>;
     try {
-      response = await openPanel(session, binding, input, resolve, signal);
+      response = await openPanel(session, binding, structuredClone(boundInput), resolve, signal);
     } finally {
       await session.close();
     }
@@ -102,6 +109,40 @@ export class PanelSlot {
     const latest = await resolve(binding, binding.entry);
     signal.throwIfAborted();
     if (!latest || !sameInstallation(binding, latest)) throw new Error("Panel unavailable");
-    return response;
+    const permitted = new Set(response.tools);
+    // A view can request a named read. It cannot choose a connection, case, subject or payload.
+    const read = async (name: string, request?: AbortSignal) => {
+      const operation = request ? AbortSignal.any([signal, request]) : signal;
+      if (!permitted.has(name)) throw new Error("Panel unavailable");
+      const check = async () => {
+        operation.throwIfAborted();
+        const grant = await resolve(binding, name);
+        operation.throwIfAborted();
+        if (!grant || !sameInstallation(binding, grant)) throw new Error("Panel unavailable");
+      };
+      await check();
+      const callback = await connect(binding, operation);
+      let result: McpCallResult;
+      try {
+        await check();
+        const matches = (await callback.panel?.list())?.filter((t) => t.name === name);
+        const tool = matches?.[0];
+        if (
+          matches?.length !== 1 ||
+          !tool?.readOnlyHint ||
+          tool.destructiveHint ||
+          (tool.ui !== undefined && !tool.ui?.app) ||
+          (tool.ui?.resourceUri && tool.ui.resourceUri !== binding.resourceUri)
+        )
+          throw new Error("Panel unavailable");
+        await check();
+        result = await callback.callTool(name, structuredClone(boundInput));
+      } finally {
+        await callback.close();
+      }
+      await check();
+      return project(binding, result);
+    };
+    return { ...response, read };
   }
 }

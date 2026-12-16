@@ -30,6 +30,8 @@ test("standard App receives locale, theme and structured result over a dedicated
       throw Error("Unexpected fallback");
     },
     controller.signal,
+    undefined,
+    async (name) => ({ content: "", data: { name } }),
   );
   try {
     await app.connect(view);
@@ -37,6 +39,8 @@ test("standard App receives locale, theme and structured result over a dedicated
     expect(app.getHostContext()?.locale).toBe("es");
     await app.sendSizeChanged({ height: 4000 });
     expect(height).toBe(1024);
+    expect((await app.callServerTool({ name: "detail", arguments: {} })).structuredContent).toEqual({ name: "detail" });
+    expect((await app.callServerTool({ name: "detail", arguments: { id: "different" } })).isError).toBe(true);
     panel.update({ theme: "dark", locale: "es" });
     await Bun.sleep(0);
     expect(app.getHostContext()?.theme).toBe("dark");

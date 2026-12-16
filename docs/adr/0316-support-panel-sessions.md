@@ -8,4 +8,6 @@ Use a dedicated abortable session and a fresh catalog. Require the configured re
 
 Use the official AppBridge with no general MCP client or advertised write capabilities. The caller must project permitted fields before passing results and provide an isolated transport. Keep rendering disabled until browser, desktop and mobile isolation, navigation and lifecycle tests pass. The protocol tests exercise messages in memory only. They do not authorize serving HTML from the workspace origin.
 
+A view may request a named read when the host explicitly supplies a callback. The host binds the arguments to the selected resource. The bridge rejects arguments from the view, and the engine checks the grant and catalog again on a new dedicated session. It discards results after navigation, cancellation or revocation. Writes and arbitrary tool forwarding remain disabled.
+
 Rollback removes panel negotiation and leaves ordinary connector sessions and existing forum discussions intact. No data migration is required.
