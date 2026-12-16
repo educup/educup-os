@@ -121,8 +121,19 @@ test("one durable human claim survives a database restart without crossing works
     await expect(host(operator.id).claim(expired, action)).rejects.toThrow();
     const cancelled = crypto.randomUUID();
     await host(operator.id).request(cancelled, action);
+    await f.db.update(schema.users).set({ blockedAt: new Date() }).where(eq(schema.users.id, operator.id));
+    await expect(host(operator.id).cancel(cancelled)).rejects.toThrow();
+    await f.db.update(schema.users).set({ blockedAt: null }).where(eq(schema.users.id, operator.id));
     await host(operator.id).cancel(cancelled);
     await expect(host(reviewer.id).approve(cancelled, action)).rejects.toThrow();
+    const members = schema.organizationMembers;
+    const removed = await f.db
+      .delete(members)
+      .where(and(eq(members.orgId, org.id), eq(members.userId, reviewer.id)))
+      .returning();
+    await f.db.insert(members).values(removed);
+    await expect(host(operator.id).request(id, action)).rejects.toThrow();
+    await expect(host(operator.id).claim(id, action)).rejects.toThrow();
   } finally {
     await f.close();
   }

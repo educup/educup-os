@@ -33,6 +33,16 @@ export function panelApprovals(host: Principal) {
   const requester = (action: PanelAction) => {
     if (action.operatorId !== userId || action.assistantId !== assistantId || action.binding.orgId !== orgId) deny();
   };
+  async function activeMember(tx: Transaction, actor: string) {
+    const [member] = await tx
+      .select({ id: m.userId })
+      .from(m)
+      .innerJoin(u, eq(u.id, m.userId))
+      .innerJoin(g, eq(g.id, m.orgId))
+      .where(and(eq(m.orgId, orgId), eq(m.userId, actor), accountInUse, openOrg))
+      .for("share");
+    if (!member) deny();
+  }
   async function verify(tx: Transaction, action: PanelAction, reviewerId?: string) {
     if (action.binding.orgId !== orgId || reviewerId === action.operatorId || action.expiresAt <= Date.now()) deny();
     if (action.assistantId) {
@@ -52,14 +62,7 @@ export function panelApprovals(host: Principal) {
       if (!agent) deny();
     }
     for (const actor of [action.operatorId, ...(reviewerId ? [reviewerId] : [])]) {
-      const [member] = await tx
-        .select({ id: m.userId })
-        .from(m)
-        .innerJoin(u, eq(u.id, m.userId))
-        .innerJoin(g, eq(g.id, m.orgId))
-        .where(and(eq(m.orgId, orgId), eq(m.userId, actor), accountInUse, openOrg))
-        .for("share");
-      if (!member) deny();
+      await activeMember(tx, actor);
       const current = await host.resolve(
         tx,
         actor,
@@ -114,7 +117,24 @@ export function panelApprovals(host: Principal) {
           .values({ orgId, id, digest, operatorId: userId, assistantId, expiresAt: new Date(action.expiresAt) })
           .onConflictDoNothing()
           .returning();
-        if (created) await audit(tx, created);
+        if (created) {
+          // Membership removal cascades to the approval. Its permanent audit still retires this ID.
+          const log = schema.auditLog;
+          const [previous] = await tx
+            .select({ id: log.targetId })
+            .from(log)
+            .where(
+              and(
+                eq(log.orgId, orgId),
+                eq(log.targetType, "panel_approval"),
+                eq(log.targetId, created.id),
+                eq(log.action, "panel.requested"),
+              ),
+            )
+            .limit(1);
+          if (previous) deny();
+          await audit(tx, created);
+        }
         const row = created ?? (await locked(tx, id));
         if (row.digest !== digest) deny();
         return row.state;
@@ -140,6 +160,7 @@ export function panelApprovals(host: Principal) {
           !(row.state === "requested" || row.state === "approved")
         )
           deny();
+        await activeMember(tx, userId);
         await change(tx, row, "cancelled");
       });
     },
