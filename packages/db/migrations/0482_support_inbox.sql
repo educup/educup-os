@@ -14,6 +14,8 @@ CREATE TABLE "support_conversations" (
 	"connection_id" uuid NOT NULL,
 	"external_id" text NOT NULL,
 	"state" text NOT NULL,
+	"queue_id" text NOT NULL,
+	"reconcile_token" uuid,
 	"title" text NOT NULL,
 	"updated_at" timestamp with time zone NOT NULL,
 	"version" integer DEFAULT 1 NOT NULL,
@@ -31,6 +33,7 @@ CREATE TABLE "support_events" (
 CREATE TABLE "support_operators" (
 	"org_id" uuid NOT NULL,
 	"connection_id" uuid NOT NULL,
+	"queue_ids" text[] NOT NULL,
 	"user_id" text NOT NULL,
 	CONSTRAINT "support_operators_org_id_connection_id_user_id_pk" PRIMARY KEY("org_id","connection_id","user_id")
 );

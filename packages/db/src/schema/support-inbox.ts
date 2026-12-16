@@ -22,23 +22,29 @@ export const supportAccounts = pgTable(
   (t) => [primaryKey({ columns: [t.orgId, t.connectionId] })],
 );
 
-export const supportOperators = pgTable("support_operators", { ...scope(), userId: text().notNull() }, (t) => [
-  primaryKey({ columns: [t.orgId, t.connectionId, t.userId] }),
-  foreignKey({
-    columns: [t.orgId, t.connectionId],
-    foreignColumns: [supportAccounts.orgId, supportAccounts.connectionId],
-  }).onDelete("cascade"),
-  foreignKey({
-    columns: [t.orgId, t.userId],
-    foreignColumns: [organizationMembers.orgId, organizationMembers.userId],
-  }).onDelete("cascade"),
-]);
+export const supportOperators = pgTable(
+  "support_operators",
+  { ...scope(), queueIds: text().array().notNull(), userId: text().notNull() },
+  (t) => [
+    primaryKey({ columns: [t.orgId, t.connectionId, t.userId] }),
+    foreignKey({
+      columns: [t.orgId, t.connectionId],
+      foreignColumns: [supportAccounts.orgId, supportAccounts.connectionId],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [t.orgId, t.userId],
+      foreignColumns: [organizationMembers.orgId, organizationMembers.userId],
+    }).onDelete("cascade"),
+  ],
+);
 
 export const supportConversations = pgTable(
   "support_conversations",
   {
     ...conversation(),
     state: text().notNull(),
+    queueId: text().notNull(),
+    reconcileToken: uuid(),
     title: text().notNull(),
     updatedAt: timestamp({ withTimezone: true }).notNull(),
     version: integer().notNull().default(1),

@@ -1,27 +1,85 @@
-import { and, type Database, desc, eq, lt, or, schema, sql, type Transaction } from "@agenteschat/db";
-import { getMembership } from "./organizations";
+import {
+  and,
+  type Database,
+  desc,
+  eq,
+  isNotNull,
+  isNull,
+  lt,
+  or,
+  schema,
+  sql,
+  type Transaction,
+} from "@agenteschat/db";
+import { assertActiveMembership, getMembership } from "./organizations";
 
 const { supportAccounts: a, supportOperators: o, supportConversations: c, supportReads: r, supportEvents: e } = schema;
 export type SupportAccount = { orgId: string; connectionId: string };
 type Operator = SupportAccount & { userId: string };
-export type CaseSummary = { externalId: string; title: string; updatedAt: Date; state: string };
+export type CaseSummary = { externalId: string; queueId: string; title: string; updatedAt: Date; state: string };
 export type SupportPage = { items: CaseSummary[]; next: string | null };
 const account = (s: SupportAccount) =>
   and(eq(a.orgId, s.orgId), eq(a.connectionId, s.connectionId), eq(a.enabled, true));
-const access = (s: Operator) => and(eq(o.orgId, s.orgId), eq(o.connectionId, s.connectionId), eq(o.userId, s.userId));
-async function save(tx: Transaction, s: SupportAccount, item: CaseSummary) {
-  const { externalId, title, state, updatedAt } = item;
-  if (!externalId || !state || !Number.isFinite(updatedAt.getTime())) throw new Error("Invalid support conversation");
-  const rows = await tx
-    .insert(c)
-    .values({ orgId: s.orgId, connectionId: s.connectionId, externalId, title, state, updatedAt })
-    .onConflictDoUpdate({
-      target: [c.orgId, c.connectionId, c.externalId],
-      set: { title, state, updatedAt, version: sql`${c.version}+1` },
-      setWhere: lt(c.updatedAt, updatedAt),
-    })
-    .returning({ id: c.externalId });
-  return rows.length > 0;
+const access = (s: Operator) =>
+  and(
+    eq(o.orgId, s.orgId),
+    eq(o.connectionId, s.connectionId),
+    eq(o.userId, s.userId),
+    isNull(c.reconcileToken),
+    sql`${c.queueId} = any(${o.queueIds})`,
+  );
+
+const identity = (s: SupportAccount, id: string) =>
+  and(eq(c.orgId, s.orgId), eq(c.connectionId, s.connectionId), eq(c.externalId, id));
+async function save(tx: Transaction, s: SupportAccount, item: CaseSummary, token?: string) {
+  const { externalId, title, queueId, state, updatedAt } = item;
+  if (!queueId || !externalId || !state || !Number.isFinite(updatedAt.getTime()))
+    throw new Error("Invalid support conversation");
+  const key = identity(s, externalId);
+  if (!token) {
+    const inserted = await tx
+      .insert(c)
+      .values({ orgId: s.orgId, connectionId: s.connectionId, externalId, title, queueId, state, updatedAt })
+      .onConflictDoNothing()
+      .returning();
+    if (inserted.length) return true;
+  }
+  const [old] = await tx.select().from(c).where(key).for("update");
+  if (!old || updatedAt < old.updatedAt || (token && token !== old.reconcileToken)) return false;
+  const changed = old.title !== title || old.state !== state || old.queueId !== queueId;
+  if (!token && updatedAt.getTime() === old.updatedAt.getTime()) {
+    if (changed || old.reconcileToken) await tx.update(c).set({ reconcileToken: crypto.randomUUID() }).where(key);
+    return false;
+  }
+  await tx
+    .update(c)
+    .set({ title, queueId, state, updatedAt, version: old.version + Number(changed), reconcileToken: null })
+    .where(key);
+  return changed;
+}
+
+// The durable token remains after failed or stale reads. Another conflicting event invalidates an in-flight read.
+export async function reconcileSupportCase(
+  db: Database,
+  s: SupportAccount,
+  read: (id: string) => Promise<CaseSummary>,
+) {
+  const [pending] = await db
+    .select({ id: c.externalId, token: c.reconcileToken })
+    .from(c)
+    .innerJoin(a, and(eq(c.orgId, a.orgId), eq(c.connectionId, a.connectionId)))
+    .where(and(account(s), isNotNull(c.reconcileToken)))
+    .orderBy(c.reconcileToken)
+    .limit(1);
+  if (!pending?.token) return false;
+  const token = pending.token;
+  const item = await read(pending.id);
+  if (item.externalId !== pending.id) throw new Error("Unexpected support conversation");
+  return db.transaction(async (tx) => {
+    const [active] = await tx.select().from(a).where(account(s)).for("share");
+    if (!active) return false;
+    return save(tx, s, item, token);
+  });
 }
 
 // Fetch outside the transaction. Only a worker holding the current checkpoint can commit this page.
@@ -63,7 +121,9 @@ export async function applySupportEvent(db: Database, s: SupportAccount, eventId
 }
 
 export async function supportQueue(db: Database, s: Operator, before?: Pick<CaseSummary, "updatedAt" | "externalId">) {
-  if (!(await getMembership(db, s.userId, s.orgId, { fresh: true }))) return [];
+  const member = await getMembership(db, s.userId, s.orgId, { fresh: true });
+  if (!member) return [];
+  assertActiveMembership(member);
   return db
     .select({
       externalId: c.externalId,
@@ -103,7 +163,9 @@ export async function supportQueue(db: Database, s: Operator, before?: Pick<Case
 
 export async function readSupportCase(db: Database, s: Operator, externalId: string, version: number) {
   return db.transaction(async (tx) => {
-    if (!(await getMembership(tx, s.userId, s.orgId, { fresh: true }))) return false;
+    const member = await getMembership(tx, s.userId, s.orgId, { fresh: true });
+    if (!member) return false;
+    assertActiveMembership(member);
     const [visible] = await tx
       .select({ version: c.version })
       .from(c)

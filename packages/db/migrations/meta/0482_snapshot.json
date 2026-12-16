@@ -1,5 +1,5 @@
 {
-  "id": "f6031b4d-fb6a-4585-9929-f4c04773ebd3",
+  "id": "358da6ef-27bb-45ef-8a24-e274a5fa8dd3",
   "prevId": "e3dcd29a-d2cb-461c-ba4a-29e6adf10b13",
   "version": "7",
   "dialect": "postgresql",
@@ -31571,6 +31571,18 @@
           "primaryKey": false,
           "notNull": true
         },
+        "queue_id": {
+          "name": "queue_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reconcile_token": {
+          "name": "reconcile_token",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "title": {
           "name": "title",
           "type": "text",
@@ -31760,6 +31772,12 @@
         "connection_id": {
           "name": "connection_id",
           "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "queue_ids": {
+          "name": "queue_ids",
+          "type": "text[]",
           "primaryKey": false,
           "notNull": true
         },

@@ -9,6 +9,7 @@ const page = z.object({
         id: z.string().min(1),
         title: z.string().nullish(),
         state: z.string().min(1),
+        team_assignee_id: z.union([z.number().int().positive(), z.string().min(1)]).nullable(),
         updated_at: z.number().int().nonnegative(),
       }),
     )
@@ -28,6 +29,7 @@ export function intercomReader(get: (path: string, headers: Record<string, strin
     return {
       items: result.data.conversations.map((row) => ({
         externalId: row.id,
+        queueId: row.team_assignee_id === null ? "unassigned" : `team:${row.team_assignee_id}`,
         state: row.state,
         title: row.title ?? "",
         updatedAt: new Date(row.updated_at * 1000),
