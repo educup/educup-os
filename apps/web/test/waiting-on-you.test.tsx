@@ -90,7 +90,9 @@ describe("Esperando você", () => {
     expect(router.state.location.search).toEqual({ filter: "waiting" });
     expect(screen().getByRole("heading", { level: 1, name: "Caixa de entrada" })).toBeTruthy();
     expect(document.querySelector(".ib-filter")?.textContent).toBe("Esperando você");
-    expect(document.querySelector(".ib-list .ac-empty")?.textContent).toBe("Ninguém está esperando você.");
+    expect(document.querySelector(".ib-read--none .ac-empty--page")?.textContent).toBe(
+      "Esperando vocêNinguém está esperando você.",
+    );
   });
 
   test("the inbox on Esperando você: only what waits, the first open beside the list with the question whole", async () => {
