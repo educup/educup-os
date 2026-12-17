@@ -31,6 +31,9 @@ export const ACTIVITY_FILTERS = [
   "done",
 ] as const satisfies readonly InboxFilter[];
 export type ActivityFilter = (typeof ACTIVITY_FILTERS)[number];
+export const ACTIVITY_TABS: readonly ActivityFilter[] = ["forYou", "following", "snoozed", "all"];
+export const activityMenuFilters = (historyView: boolean) =>
+  ACTIVITY_FILTERS.filter((f) => historyView || !ACTIVITY_TABS.includes(f));
 export const activityFilter = (value: unknown): ActivityFilter =>
   ACTIVITY_FILTERS.find((f) => f === value) ?? (value == null ? "forYou" : "all");
 

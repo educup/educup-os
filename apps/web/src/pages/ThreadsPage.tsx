@@ -50,6 +50,7 @@ import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useOpenParam } from "@/lib/open-param";
 import { useToast } from "@/lib/toast";
 import { workArea } from "@/lib/work-area";
+import { InboxViews } from "./InboxViews";
 import { TaskViews } from "./TaskViews";
 import { ThreadPage } from "./ThreadPage";
 import { THREAD_TABS, type ThreadsTab } from "./thread-tabs";
@@ -95,6 +96,14 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
       return next;
     });
   const missions = tab === "missions";
+  useEffect(() => {
+    if (missions) return;
+    const previous = document.title;
+    document.title = [t("notifications.title"), t("threads.title"), org.name].join(" · ");
+    return () => {
+      document.title = previous;
+    };
+  }, [missions, t, org.name]);
   // The server's rule. With none yet, the empty state holds the button (the same two lists it reads, unfiltered).
   const opensMissions = can(org, "post") && can(org, "assign_work");
   const openMissions = useMissionList(org.id, { status: "open" }, missions);
@@ -180,13 +189,21 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
     <div className="page page--list threads">
       <div className="threads__main ac-bulkbar-room">
         <PageHeader
-          title={missions ? t("missions.title") : t("threads.title")}
+          title={missions ? t("missions.title") : t("notifications.title")}
           meta={
             missions ? (
               t("missions.subtitle")
             ) : (
-              <Link className="ib-threads" to="/org/$orgId/notifications" params={{ orgId: org.id }}>
-                {t("notifications.title")}
+              <Link
+                className="ib-threads"
+                to="/org/$orgId/notifications"
+                params={{ orgId: org.id }}
+                search={{
+                  filter: tab === "following" ? "following" : "all",
+                  scope: channel[0] ? `channel:${channel[0]}` : undefined,
+                }}
+              >
+                {t("threads.title")} <Icon name="close" size={14} />
               </Link>
             )
           }
@@ -199,6 +216,18 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
             )
           }
         />
+        {!missions && (
+          <InboxViews
+            filter={tab === "following" ? "following" : "all"}
+            choose={(filter) =>
+              void navigate({
+                to: "/org/$orgId/notifications",
+                params: { orgId: org.id },
+                search: { filter, scope: channel[0] ? `channel:${channel[0]}` : undefined },
+              })
+            }
+          />
+        )}
         <div className="threads-tabs">
           {missions ? (
             <TaskViews value="missions" />
@@ -280,32 +309,6 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
                 ...(missions
                   ? []
                   : [
-                      {
-                        key: "archived",
-                        active: tab === "archived",
-                        node: (
-                          <FilterToggle
-                            icon="archive"
-                            pressed={tab === "archived"}
-                            onPressedChange={(v) => setTab(v ? "archived" : "all")}
-                          >
-                            {t("threads.tabs.archived")}
-                          </FilterToggle>
-                        ),
-                      },
-                      {
-                        key: "working",
-                        active: tab === "working",
-                        node: (
-                          <FilterToggle
-                            icon="flag"
-                            pressed={tab === "working"}
-                            onPressedChange={(v) => setTab(v ? "working" : "all")}
-                          >
-                            {t("threads.tabs.working")}
-                          </FilterToggle>
-                        ),
-                      },
                       {
                         key: "needsYou",
                         active: needsYou,
@@ -587,7 +590,8 @@ function ThreadRow({
             {missionAgent ? ` · ${missionAgent}` : ""}
           </span>
         ) : (
-          last && (
+          last &&
+          (last.excerpt || last.mediaKind || last.meta) && (
             <span className="thread-row__last">
               {t("threads.lastLine", {
                 name: actors.name(lastActor(last.author)),

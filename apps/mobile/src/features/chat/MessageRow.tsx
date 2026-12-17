@@ -684,7 +684,7 @@ function RowBody({
   ) : null;
   const foot = (
     <>
-      {onRight ? null : metadata}
+      {!onRight && (grouped || (bubbled && !look.names)) ? metadata : null}
       {resolved ? <ResolvedLine resolved={resolved} end={onRight} /> : null}
       {thread && !meta?.missionStart ? (
         <View style={onRight ? styles.meEnd : undefined}>
@@ -1012,6 +1012,7 @@ function RowBody({
           {when.time(m.createdAt)}
         </Text>
       )}
+      {!bubbled || look.names ? metadata : null}
       {brainWait ? <AwayPill message={m} /> : null}
       {m.pinned ? <PinMark /> : null}
       {(receipt || seenBy) && !m.local && !inBubble ? (
@@ -1927,7 +1928,15 @@ const styles = StyleSheet.create({
   meParts: { alignSelf: "stretch" },
   // What slides with a pull to the left (`SwipeSlide`): the row's whole width, as its parts were.
   meSlide: { alignSelf: "stretch" },
-  meTime: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 4, minHeight: 16 },
+  meTime: {
+    paddingHorizontal: 8,
+    flexWrap: "wrap",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: 4,
+    minHeight: 16,
+  },
   mePressed: { opacity: 0.7 },
   deliveryEnd: { flexShrink: 1, textAlign: "right" },
   meEnd: { alignSelf: "flex-end" },

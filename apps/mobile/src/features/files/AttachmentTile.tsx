@@ -96,6 +96,8 @@ export function AttachmentTile({
   const icon: IconName =
     !content || content.kind === "file" ? (picture ? "image" : fileIconOf(info?.type)) : KIND_ICON[content.kind];
   const open = () => openFile({ ...file, detail }, siblings);
+  const showCover =
+    picture || (content && (content.kind !== "file" || info?.view === "pdf" || Boolean(content.text?.trim())));
   const coverHeight = single ? 150 : 104;
   // A picture draws its small copy from the first frame, at the message's version, never waiting for its details (the
   // same version they load at, so nothing draws again when they come); by its details once they're here.
@@ -111,26 +113,28 @@ export function AttachmentTile({
       accessibilityLabel={`${name}, ${meta}`}
       style={[styles.tile, { width, backgroundColor: c.raised, borderColor: picture ? c.line : c.line2 }, cardCorners]}
     >
-      <View
-        style={[styles.cover, !picture && styles.coverOverFoot, { height: coverHeight, borderBottomColor: c.line }]}
-        accessible={false}
-        importantForAccessibility="no-hide-descendants"
-      >
-        {pictureVersion !== undefined ? (
-          <PictureCover
-            fileId={file.id}
-            version={pictureVersion}
-            points={Math.max(width, coverHeight)}
-            small={makesSmall(detail, file.title)}
-          />
-        ) : !detail ? (
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: c.sunken }]}>
-            {failed ? <TypeCover icon="file" label={extensionOf(file.title).toUpperCase()} /> : null}
-          </View>
-        ) : (
-          <Cover detail={detail} width={width} height={coverHeight} />
-        )}
-      </View>
+      {showCover && (
+        <View
+          style={[styles.cover, !picture && styles.coverOverFoot, { height: coverHeight, borderBottomColor: c.line }]}
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+        >
+          {pictureVersion !== undefined ? (
+            <PictureCover
+              fileId={file.id}
+              version={pictureVersion}
+              points={Math.max(width, coverHeight)}
+              small={makesSmall(detail, file.title)}
+            />
+          ) : !detail ? (
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: c.sunken }]}>
+              {failed ? <TypeCover icon="file" label={extensionOf(file.title).toUpperCase()} /> : null}
+            </View>
+          ) : (
+            <Cover detail={detail} width={width} height={coverHeight} />
+          )}
+        </View>
+      )}
       {picture ? null : (
         <View style={styles.foot}>
           <LineIcon name={icon} size={14} color={c.faint} variant="footnote" />

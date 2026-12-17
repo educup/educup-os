@@ -122,7 +122,7 @@ describe("Drive is reached from More", () => {
     );
     const me = read("src/features/me/MeScreen.tsx");
     expect(me).not.toContain("useThreadMarks");
-    expect(read("src/features/activity/ActivityScreen.tsx")).toContain("/conversations/threads");
+    expect(read("src/features/activity/ActivityScreen.tsx")).toContain("<ThreadsScreen");
   });
 
   test("the top level and folders each have one pushed route", () => {

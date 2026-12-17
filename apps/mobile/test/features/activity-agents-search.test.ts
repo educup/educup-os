@@ -7,7 +7,9 @@ import { resources } from "@agenteschat/i18n";
 import i18next from "i18next";
 import {
   ACTIVITY_FILTERS,
+  ACTIVITY_TABS,
   activityFilter,
+  activityMenuFilters,
   activitySections,
   dayGroupOf,
   emojisOf,
@@ -152,7 +154,8 @@ describe("Atividade", () => {
     ]);
     const screen = readFileSync(join(import.meta.dir, "../../src/features/activity/ActivityScreen.tsx"), "utf8");
     // One action in the bar: the system's menu on iOS, the app's sheet of the same items on Android. No pills.
-    expect(screen).toContain("...ACTIVITY_FILTERS.map((f) => ({");
+    expect([...ACTIVITY_TABS, ...activityMenuFilters(false)]).toEqual([...ACTIVITY_FILTERS]);
+    expect(activityMenuFilters(true)).toEqual([...ACTIVITY_FILTERS]);
     expect(screen).toContain("onPress: () => setFilter(f),");
     expect(screen).toMatch(/const filters: HeaderAction = \{[\s\S]*?menu,\s*onPress: \(\) =>\s*chooseAction\(/);
     expect(screen).toContain("const header = { ...tabHeader, actions: [filters, ...tabHeader.actions] };");

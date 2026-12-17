@@ -471,6 +471,7 @@ import { LiveSubagents, LiveTools, SavedTools, useCallLogo } from "@/components/
 import { AgentTasksPanel } from "@/components/tasks/AgentTasksPanel";
 import { AgentTasksContext } from "@/components/tasks/agent-tasks-context";
 import { RangeBar, RangeRows, useRangeAdjust } from "@/components/threads/RangeSelect";
+import { ThreadStatusChip } from "@/components/threads/ThreadBits";
 import {
   ArchivedThreadsNote,
   ChannelThreadsContext,
@@ -3286,6 +3287,7 @@ function ChannelView({
     ) : (
       <MembersColumn
         channel={channel}
+        hideThreads={conversations}
         isMember={readable}
         people={channelPeople}
         agents={channelAgents}
@@ -3361,17 +3363,24 @@ function ChannelView({
                             </Button>
                           ) : null;
                         })}
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      icon="thread"
-                      aria-pressed={conversations}
-                      onClick={() =>
-                        prefs.mutate({ channelViews: { [channel.id]: conversations ? "messages" : "conversations" } })
-                      }
-                    >
-                      {t(conversations ? "notifications.filter.messages" : "notifications.filter.conversations")}
-                    </Button>
+                    <div className="channel-modes">
+                      {(["messages", "conversations"] as const).map((mode) => {
+                        const active = conversations === (mode === "conversations");
+                        return (
+                          <Button
+                            key={mode}
+                            variant={active ? "default" : "ghost"}
+                            size="sm"
+                            aria-pressed={active}
+                            onClick={() => {
+                              if (!active) prefs.mutate({ channelViews: { [channel.id]: mode } });
+                            }}
+                          >
+                            {t(`notifications.filter.${mode}`)}
+                          </Button>
+                        );
+                      })}
+                    </div>
                     {nextMention ? (
                       <Button
                         size="sm"
@@ -3480,26 +3489,46 @@ function ChannelView({
                             params={{ orgId: org.id, threadId: row.id }}
                             search={{ m: row.unreadMentionIds?.[0] ?? row.firstUnreadId ?? undefined }}
                           >
-                            <strong className="ac-ellipsis">{row.title || row.rootText || t("threads.title")}</strong>
-                            <time>{new Date(row.lastActivityAt).toLocaleString(i18n.language)}</time>
-                            <span className="ac-ellipsis">
+                            <div className="channel-people">
+                              {row.participants
+                                ?.slice(0, 3)
+                                .map((a) =>
+                                  a.id && (a.type === "agent" || a.type === "person") ? (
+                                    <ActorAvatar
+                                      key={a.type + a.id}
+                                      actor={{ type: a.type, id: a.id }}
+                                      name={
+                                        a.type === "agent"
+                                          ? (dir.agentName(a.id) ?? "")
+                                          : (dir.memberById.get(a.id)?.name ?? "")
+                                      }
+                                      size="xs"
+                                    />
+                                  ) : null,
+                                )}
+                            </div>
+                            <strong>{row.title || row.rootText || t("threads.title")}</strong>
+                            <time
+                              dateTime={row.lastActivityAt}
+                              title={new Date(row.lastActivityAt).toLocaleString(i18n.language)}
+                            >
+                              {new Date(row.lastActivityAt).toLocaleString(i18n.language, {
+                                month: "short",
+                                day: "numeric",
+                                hour: "numeric",
+                                minute: "2-digit",
+                              })}
+                            </time>
+                            <span className="ac-ellipsis">{row.lastMessage?.excerpt}</span>
+                            <small>
+                              {(row.needsYou || row.working || row.wait) && <ThreadStatusChip thread={row} />}
                               {[
-                                row.needsYou ? t("threads.needsYou") : row.working ? t("threads.tabs.working") : null,
-                                row.participants
-                                  ?.slice(0, 3)
-                                  .map((a) =>
-                                    a.type === "agent"
-                                      ? dir.agentName(a.id ?? "")
-                                      : dir.memberById.get(a.id ?? "")?.name,
-                                  )
-                                  .filter(Boolean)
-                                  .join(", "),
-                                row.lastMessage?.excerpt,
+                                t("threads.line.replies", { count: row.replyCount }),
+                                row.unread ? t("notifications.dayUnread", { count: row.unread }) : null,
                               ]
                                 .filter(Boolean)
                                 .join(" · ")}
-                            </span>
-                            <span>{row.unread || ""}</span>
+                            </small>
                           </Link>
                         ))}
                         {openThreads.data?.nextCursor && (
@@ -6001,7 +6030,12 @@ export const TimelineMessage = memo(function TimelineMessage({
                 </span>
               )}
               {!seenSlot && !!m.delivery?.readCount && (
-                <span className="small muted" role="img" aria-label={t("messageHistory.read")}>
+                <span
+                  className="channel-read-count"
+                  role="img"
+                  title={t("messageHistory.read")}
+                  aria-label={`${t("messageHistory.read")} ${m.delivery.readCount}`}
+                >
                   ✓ {m.delivery.readCount}
                 </span>
               )}

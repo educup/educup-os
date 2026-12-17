@@ -15736,3 +15736,14 @@ html:not([data-pointer]) .sidebar__section-name:focus-visible,
 .sidebar__tools [data-workspace-start] {
   margin-block-start: var(--space-2);
 }
+
+/* Keep the scrollbar at the edge while bringing both sides of a wide chat into reading range. */
+.shell__main--chat:has(> .channel-activity) .channel__messages {
+  padding-inline: max(var(--space-2), calc((100% - 1120px) / 2));
+}
+.artifact-tile__cover:has(.artifact-tile__type) {
+  height: 64px;
+}
+.artifact-tile__cover .artifact-tile__type {
+  flex-direction: row;
+}

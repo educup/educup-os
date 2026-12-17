@@ -49,3 +49,16 @@ test("unrelated notices and different threads never collapse into the main chann
   ];
   expect(inboxConversations(rows).heads).toHaveLength(5);
 });
+
+test("availability shows the latest state per computer and retains earlier unread transitions", () => {
+  const down = { ...notice("down", "computer_down"), source: { machineId: "a" } };
+  const back = {
+    ...notice("back", "computer_back"),
+    source: { machineId: "a" },
+    readAt: "2026-01-02",
+    updatedAt: "2026-01-02",
+  };
+  const { heads, related } = inboxConversations([down, back, { ...down, id: "another", source: { machineId: "b" } }]);
+  expect(heads.map((n) => n.id)).toEqual(["back", "another"]);
+  expect(related.get("back")).toEqual([down]);
+});

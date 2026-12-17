@@ -793,6 +793,8 @@ export function conversationKey(n: AppNotification): string {
   // A catch-up summary opens a queue spanning conversations, even if it carries the last message ID.
   if (n.kind === "catch_up_closed") return `notice:${n.id}`;
   const s = n.source;
+  if ((n.kind === "computer_down" || n.kind === "computer_back") && s.machineId && !n.waiting)
+    return `availability:${s.machineId}`;
   if (s.threadId) return `thread:${s.threadId}`;
   if (s.issueId) return `issue:${s.issueId}`;
   if (s.dmId) return `dm:${s.dmId}`;
@@ -832,7 +834,9 @@ export function inboxConversations(items: readonly AppNotification[]) {
   const heads: AppNotification[] = [];
   const related = new Map<string, AppNotification[]>();
   for (const group of groups.values()) {
-    group.sort((a, b) => priority(a) - priority(b) || b.updatedAt.localeCompare(a.updatedAt));
+    // For availability the newest transition is the only useful headline, even after reading it.
+    const availability = group[0]?.kind === "computer_down" || group[0]?.kind === "computer_back";
+    group.sort((a, b) => (availability ? 0 : priority(a) - priority(b)) || b.updatedAt.localeCompare(a.updatedAt));
     const first = group[0];
     if (!first) continue;
     heads.push(first);

@@ -12,11 +12,23 @@ import {
 import { errorText } from "@agenteschat/client/lib/errors";
 import { stopThreadWork } from "@agenteschat/client/lib/threads";
 import { useLocalSearchParams } from "expo-router";
-import { Fragment, useCallback, useDeferredValue, useMemo, useState } from "react";
+import { Fragment, type ReactNode, useCallback, useDeferredValue, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { STORED } from "@/lib/storage";
-import { Button, type HeaderAction, RefreshControl, SearchField, Segmented, SkeletonList, Text, useToast } from "@/ui";
+import {
+  Button,
+  type HeaderAction,
+  LargeTitleScreen,
+  type LargeTitleScreenProps,
+  RefreshControl,
+  SCREEN_X,
+  SearchField,
+  Segmented,
+  SkeletonList,
+  Text,
+  useToast,
+} from "@/ui";
 import { router } from "@/ui/navigation";
 import { LoadFailed } from "../shared/FirstUse";
 import { useOrgId, usePullRefresh } from "../shared/hooks";
@@ -51,7 +63,11 @@ const LIVE_ROWS = 8;
  * lido" reads every thread the count counts. "Selecionar" lists the open threads I may close, each a check, with a strip
  * over them: "Selecionar todas" and "Fechar", which asks first whether to stop work still running, as the web does.
  */
-export function ThreadsScreen() {
+export function ThreadsScreen({
+  inbox,
+}: {
+  inbox?: Pick<LargeTitleScreenProps, "left" | "actions"> & { tabs: ReactNode };
+} = {}) {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const orgId = useOrgId();
@@ -159,30 +175,63 @@ export function ThreadsScreen() {
           : []),
       ];
   let live = 0;
-  return (
-    <PushedLargeTitle
-      title={t("mobile.threads.title")}
-      {...(actions.length > 0 ? { actions } : {})}
-      refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
-    >
+  const content = (
+    <>
+      {inbox?.tabs}
+      {inbox && picked && actions.length > 0 && (
+        <View style={styles.controls}>
+          {actions.map((a) => (
+            <Button
+              key={a.label}
+              size="sm"
+              variant="secondary"
+              label={a.label}
+              disabled={!!a.disabled}
+              onPress={a.onPress}
+            />
+          ))}
+        </View>
+      )}
       {!picked && (
-        <>
+        <View style={styles.search}>
           <SearchField
             value={query}
             onChangeText={search}
             placeholder={t("mobile.tabs.search")}
             accessibilityLabel={t("mobile.tabs.search")}
           />
-          <Segmented
-            value={tab}
-            wide
-            items={["following", "all", "closed", "archived"].map((key) => ({
-              key,
-              label: t(`mobile.workspace.${key}`),
-            }))}
-            onChange={(key) => setTab(key as typeof tab)}
-          />
-          <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+          {!inbox && (
+            <Segmented
+              size="page"
+              value={tab}
+              wide
+              items={["following", "all", "closed", "archived"].map((key) => ({
+                key,
+                label: t(`mobile.workspace.${key}`),
+              }))}
+              onChange={(key) => setTab(key as typeof tab)}
+            />
+          )}
+          <View style={styles.controlsRow}>
+            {inbox && (
+              <Button
+                size="sm"
+                variant="secondary"
+                label={t(`mobile.workspace.${tab}`)}
+                onPress={() =>
+                  void pickOne({
+                    title: t("threads.title"),
+                    value: tab,
+                    options: ["following", "all", "closed", "archived"].map((key) => ({
+                      key,
+                      label: t(`mobile.workspace.${key}`),
+                    })),
+                  }).then((key) => {
+                    if (key) setTab(key as typeof tab);
+                  })
+                }
+              />
+            )}
             <Button
               size="sm"
               variant={mine ? "primary" : "secondary"}
@@ -191,18 +240,20 @@ export function ThreadsScreen() {
             />
             <Button
               size="sm"
-              variant="secondary"
+              variant={channelId ? "primary" : "secondary"}
+              wrap
               label={channels.data?.find((c) => c.id === channelId)?.name || t("mobile.workspace.channel")}
               onPress={() => filter(t("mobile.workspace.channel"), channels.data ?? [], channelId, setChannel)}
             />
             <Button
               size="sm"
-              variant="secondary"
+              variant={agentId ? "primary" : "secondary"}
+              wrap
               label={agents.data?.find((c) => c.id === agentId)?.name || t("mobile.workspace.agent")}
               onPress={() => filter(t("mobile.workspace.agent"), agents.data ?? [], agentId, setAgent)}
             />
           </View>
-        </>
+        </View>
       )}
       {list.loading ? (
         // The sections as they will stand (closed if closed, no count until known): nothing moves when rows land.
@@ -302,6 +353,27 @@ export function ThreadsScreen() {
           onPress={() => void result.fetchNextPage()}
         />
       )}
+    </>
+  );
+  if (inbox)
+    return (
+      <LargeTitleScreen
+        title={t("mobile.activity.title")}
+        collapsed
+        left={inbox.left}
+        actions={picked ? [] : [...actions, ...(inbox.actions ?? []).slice(0, 1)]}
+        pull={pull}
+      >
+        {content}
+      </LargeTitleScreen>
+    );
+  return (
+    <PushedLargeTitle
+      title={t("mobile.threads.title")}
+      {...(actions.length > 0 ? { actions } : {})}
+      refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
+    >
+      {content}
     </PushedLargeTitle>
   );
 }
@@ -334,6 +406,9 @@ function useBulkClose() {
 }
 
 const styles = StyleSheet.create({
+  search: { paddingHorizontal: SCREEN_X, paddingVertical: 12, gap: 12 },
+  controls: { paddingHorizontal: SCREEN_X, paddingTop: 8, flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  controlsRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   // Under the large title, on the list's own side margin, as Agentes' strip.
   strip: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 12, gap: 8 },
   buttons: { flexDirection: "row", flexWrap: "wrap", gap: 8 },

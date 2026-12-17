@@ -36,7 +36,7 @@ import { holdOpenConversation } from "@/lib/push";
 import { hydrateSavedChat } from "@/lib/snapshot";
 import { useOrg } from "@/providers/org";
 import { usePush } from "@/providers/push";
-import { Button, GroupedList, GroupedRow, SCREEN_X, useToast } from "@/ui";
+import { Button, GroupedList, GroupedRow, IconButton, SCREEN_X, Segmented, useToast } from "@/ui";
 import { COMPOSER_FIELD, createComposerFloat } from "@/ui/Composer";
 import { EdgeBlur } from "@/ui/EdgeBlur";
 import { router } from "@/ui/navigation";
@@ -51,6 +51,7 @@ import { MissionCardView } from "../missions/cards";
 import { isOpenMission } from "../missions/logic";
 import { RightHandIntro } from "../right-hand/Intro";
 import { TeamFlight } from "../right-hand/TeamFlight";
+import { Face } from "../shared/Face";
 import { FirstUse } from "../shared/FirstUse";
 import { useColors, useDirectory, useMeId, useMyHandle, useOrgId, useWhen } from "../shared/hooks";
 import { FocusLive } from "../shared/parts";
@@ -517,7 +518,7 @@ function Chat({
     : dm
       ? // One line on the phone: the right hand's "nada muda sem você" doesn't fit beside its name.
         t("mobile.chat.messageTo", { name: dm.with.name })
-      : t("mobile.chat.messageIn", { channel: channel ? `#${channel.name}` : "" });
+      : t("messageRefs.message");
   rowsRef.current = rows;
   // Where the person reads, for this conversation opened on the other display (ADR 0212); in a pane, kept as it leaves.
   useReadingPlace(placeKey(channelId, threadId), () => placeMessage(placeNow(), rowsRef.current), pane !== null);
@@ -938,80 +939,99 @@ function Chat({
                 <View style={{ backgroundColor: walled ? "transparent" : c.bg, paddingTop: headerHeight }}>
                   {barBand}
                   {showActivity && (
-                    <ScrollView
-                      horizontal
-                      showsHorizontalScrollIndicator={false}
-                      style={{ flexGrow: 0 }}
-                      contentContainerStyle={{ paddingHorizontal: SCREEN_X, paddingVertical: 8, gap: 8 }}
-                    >
-                      {!conversations &&
-                        activity.updated
-                          .filter((r) => !list.some((x) => x.id === r.id))
-                          .slice(0, 2)
-                          .map((r) => {
-                            const thread = data.channelThreads.data?.threads.find((x) => x.id === r.id);
-                            return thread ? (
-                              <Button
-                                key={r.id}
-                                size="sm"
-                                variant="secondary"
-                                label={`${thread.title || thread.rootText || t("threads.title")} · ${thread.lastMessage?.excerpt ?? ""}`.slice(
-                                  0,
-                                  48,
-                                )}
-                                onPress={() =>
-                                  router.push(chatHref(channelId, r.id, r.unreadMentionIds?.[0] ?? r.firstUnreadId))
-                                }
-                              />
-                            ) : null;
-                          })}
-                      {mention ? (
-                        <Button
-                          label={`${t("notifications.filter.nextMention")} (${targets.length})`}
-                          variant="secondary"
-                          onPress={() => {
-                            router.push(chatHref(channelId, mention.threadId, mention.messageId));
-                            setQueue({ pending: targets.slice(1), seen: new Set(queue.seen).add(mention.messageId) });
-                          }}
-                        />
-                      ) : (
-                        first && (
-                          <Button
-                            label={`${t("notifications.filter.firstReply")} (${activity.updated.length})`}
-                            variant="secondary"
-                            onPress={() => router.push(chatHref(channelId, first.id, first.firstUnreadId))}
+                    <>
+                      <View style={{ paddingHorizontal: SCREEN_X, flexDirection: "row", alignItems: "center", gap: 8 }}>
+                        <View style={{ flex: 1 }}>
+                          <Segmented
+                            wide="fit"
+                            size="page"
+                            value={conversations ? "conversations" : "messages"}
+                            items={[
+                              { key: "messages", label: t("notifications.filter.messages") },
+                              {
+                                key: "conversations",
+                                label: t("notifications.filter.conversations"),
+                                ...(activity.updated.length ? { count: activity.updated.length } : {}),
+                              },
+                            ]}
+                            onChange={(view) =>
+                              saveView.mutate({
+                                channelViews: { [channelId]: view === "messages" ? "messages" : "conversations" },
+                              })
+                            }
                           />
-                        )
-                      )}
-                      <Button
-                        variant="secondary"
-                        label={t(
-                          conversations ? "notifications.filter.messages" : "notifications.filter.conversations",
-                        )}
-                        onPress={() =>
-                          saveView.mutate({
-                            channelViews: { [channelId]: conversations ? "messages" : "conversations" },
-                          })
-                        }
-                      />
-                      <Button
-                        variant="text"
-                        label={t("notifications.filter.activity")}
-                        onPress={() => router.push(`/activity?filter=all&scope=channel:${channelId}`)}
-                      />
-                      {(mention || first) && (
-                        <Button
-                          variant="text"
-                          label={t("notifications.readAll")}
-                          onPress={() => {
-                            setCleared(true);
-                            setQueue({ pending: [], seen: new Set(targets.map((t) => t.messageId)) });
-                            markHere.mutate(channelId);
-                            for (const row of activity.updated) markReply.mutate(row.id);
-                          }}
+                        </View>
+                        <IconButton
+                          icon="bell"
+                          label={t("notifications.filter.activity")}
+                          onPress={() => router.push(`/activity?filter=all&scope=channel:${channelId}`)}
                         />
+                      </View>
+                      {(mention || first) && (
+                        <ScrollView
+                          horizontal
+                          showsHorizontalScrollIndicator={false}
+                          style={{ flexGrow: 0 }}
+                          contentContainerStyle={{ paddingHorizontal: SCREEN_X, paddingVertical: 8, gap: 8 }}
+                        >
+                          {mention ? (
+                            <Button
+                              size="sm"
+                              label={`${t("notifications.filter.nextMention")} (${targets.length})`}
+                              variant="secondary"
+                              onPress={() => {
+                                router.push(chatHref(channelId, mention.threadId, mention.messageId));
+                                setQueue({
+                                  pending: targets.slice(1),
+                                  seen: new Set(queue.seen).add(mention.messageId),
+                                });
+                              }}
+                            />
+                          ) : (
+                            first && (
+                              <Button
+                                size="sm"
+                                label={`${t("notifications.filter.firstReply")} (${activity.updated.length})`}
+                                variant="secondary"
+                                onPress={() => router.push(chatHref(channelId, first.id, first.firstUnreadId))}
+                              />
+                            )
+                          )}
+                          <Button
+                            size="sm"
+                            variant="text"
+                            label={t("notifications.readAll")}
+                            onPress={() => {
+                              setCleared(true);
+                              setQueue({ pending: [], seen: new Set(targets.map((t) => t.messageId)) });
+                              markHere.mutate(channelId);
+                              for (const row of activity.updated) markReply.mutate(row.id);
+                            }}
+                          />
+                          {!conversations &&
+                            activity.updated
+                              .filter((r) => !list.some((x) => x.id === r.id))
+                              .slice(0, 2)
+                              .map((r) => {
+                                const thread = data.channelThreads.data?.threads.find((x) => x.id === r.id);
+                                return thread ? (
+                                  <Button
+                                    key={r.id}
+                                    size="sm"
+                                    variant="secondary"
+                                    label={`${thread.title || thread.rootText || t("threads.title")} · ${thread.lastMessage?.excerpt ?? ""}`.slice(
+                                      0,
+                                      48,
+                                    )}
+                                    onPress={() =>
+                                      router.push(chatHref(channelId, r.id, r.unreadMentionIds?.[0] ?? r.firstUnreadId))
+                                    }
+                                  />
+                                ) : null;
+                              })}
+                        </ScrollView>
                       )}
-                    </ScrollView>
+                    </>
                   )}
                   {pinned ? (
                     <View style={styles.pin}>
@@ -1031,9 +1051,13 @@ function Chat({
                     {(data.channelThreads.data?.threads ?? []).map((row) => (
                       <GroupedRow
                         key={row.id}
+                        leading={<Face who={row.lastMessage?.author ?? row.rootAuthor} size={36} live={false} />}
+                        subLines={3}
                         label={row.title || row.rootText || t("threads.title")}
                         sub={[
                           row.needsYou ? t("threads.needsYou") : row.working ? t("threads.tabs.working") : null,
+                          t("mobile.chat.replies", { count: row.replyCount }),
+                          when.short(row.lastActivityAt),
                           row.participants
                             ?.slice(0, 3)
                             .map((a) => dir.nameOf(a))

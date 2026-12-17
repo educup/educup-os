@@ -322,7 +322,7 @@ html:not([data-pointer]) .side-row--press:focus-visible {
   /* Its header and sections keep the column's width while it comes or goes: they slide with its edge, never wrap
      again. */
   .shell__pages > .members-side > :is(.side-col__head, .side-col__scroll) {
-    width: var(--side-col-w, 300px);
+    width: var(--side-col-w, clamp(300px, 21vw, 400px));
   }
 }
 /* Opened or closed by hand, it glides: the page gives it its room as it comes and takes it back as it goes
@@ -362,7 +362,7 @@ html:not([data-pointer]) .side-row--press:focus-visible {
 .lf-talk-grip.side-col-grip {
   top: 0;
   bottom: 0;
-  right: var(--side-col-w, 300px);
+  right: var(--side-col-w, clamp(300px, 21vw, 400px));
   width: var(--space-2);
 }
 .shell__pages:has(> .members-side[data-entering]:not([style*="display: none"]):not([style*="display:none"]))
@@ -371,7 +371,7 @@ html:not([data-pointer]) .side-row--press:focus-visible {
 }
 @media (hover: none) {
   .lf-talk-grip.side-col-grip {
-    right: calc(var(--side-col-w, 300px) - var(--space-2));
+    right: calc(var(--side-col-w, clamp(300px, 21vw, 400px)) - var(--space-2));
     width: var(--space-6);
   }
 }

@@ -78,12 +78,13 @@ interface Lists {
  * the groups wait for their own. `onClose`: its header's ×.
  */
 export function MembersColumn({
+  hideThreads = false,
   channel,
   isMember,
   pending,
   onClose,
   ...lists
-}: Omit<Lists, "channelId"> & { channel: Channel; isMember: boolean; onClose?: () => void }) {
+}: Omit<Lists, "channelId"> & { hideThreads?: boolean; channel: Channel; isMember: boolean; onClose?: () => void }) {
   const { t } = useTranslation();
   const files = useRecentFiles(channel.id);
   const side = useChannelSideRead(channel.id, isMember);
@@ -93,7 +94,7 @@ export function MembersColumn({
     <aside className="members-side" aria-label={t("members.column.label", { channel: channel.name })}>
       <SideHead onClose={onClose} />
       <div className="side-col__scroll" data-pending={above || undefined}>
-        <ChannelThreadsSection channelId={channel.id} read={side} />
+        {!hideThreads && <ChannelThreadsSection channelId={channel.id} read={side} />}
         <ChannelPinsSection read={side} />
         <RecentFiles channelId={channel.id} files={files} />
         {/* Unseen with its count until the files are in too, so their section never pushes it down. */}

@@ -76,6 +76,7 @@ import { SharingInbox } from "../agents/Sharing";
 import { ApproveAllByAgent } from "../approvals/parts";
 import { TalkRequestActions } from "../chat/TalkAsks";
 import { latestFirst } from "../chats/logic";
+import { ThreadsScreen } from "../chats/ThreadsScreen";
 import { dashboardWaitingCard } from "../dashboards/logic";
 import { deviceNoticeOf, isDeviceNotice } from "../devices/logic";
 import { DeviceNoticeActions, DeviceNoticeCard } from "../devices/notices";
@@ -96,6 +97,7 @@ import { AgentFace, Face } from "../shared/Face";
 import { LoadFailed, NoResults } from "../shared/FirstUse";
 import { GroupFace } from "../shared/GroupFace";
 import { useColors, useDirectory, useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
+import { pickOne } from "../shared/PickerSheet";
 import { Tile } from "../shared/parts";
 import { useWaitingApprovals } from "../shared/queries";
 import { RetryLine, TeamSkyEmpty } from "../shared/TeamSkyEmpty";
@@ -103,9 +105,10 @@ import { useTabHeader } from "../shared/tabHeader";
 import { UsageLimitActions } from "../usage/people";
 import { InboxImprovements } from "./InboxImprovements";
 import {
-  ACTIVITY_FILTERS,
+  ACTIVITY_TABS,
   type ActivityFilter,
   activityFilter,
+  activityMenuFilters,
   activitySections,
   approvalDoingLine,
   type DayGroup,
@@ -135,9 +138,10 @@ export function ActivityScreen() {
   const { t } = useTranslation();
   const orgId = useOrgId();
   // Links and the menu select the same filter, including when this tab is already open.
-  const params = useLocalSearchParams<{ filter?: string; scope?: string }>();
+  const params = useLocalSearchParams<{ filter?: string; scope?: string; library?: string }>();
   const filter = activityFilter(params.filter);
-  const setFilter = (filter: ActivityFilter) => router.setParams({ filter });
+  const library = params.library === "threads" && filter === "following" && !params.scope;
+  const setFilter = (filter: ActivityFilter) => router.setParams({ filter, library: "" });
   const historyView = isHistoryFilter(filter);
   const listFilter = inboxListFilter(filter);
   const scope =
@@ -158,11 +162,28 @@ export function ActivityScreen() {
     ...people.map((u) => ({ value: `user:${u.userId}`, label: u.name })),
     ...agents.map((a) => ({ value: `agent:${a.id}`, label: a.name })),
   ];
+  const pickSource = async () => {
+    const selected = await pickOne({
+      title: t("notifications.filter.scope"),
+      search: true,
+      value: scope,
+      options: options.map(({ value: key, label }) => {
+        const [kind, id] = key.split(":");
+        if (id && kind === "user")
+          return { key, label, section: t("members.people"), leading: { kind: "person", userId: id } };
+        if (id && kind === "agent")
+          return { key, label, section: t("members.agents"), leading: { kind: "agent", agentId: id } };
+        if (id && kind === "channel") return { key, label, section: t("mobile.chats.view.channels") };
+        return { key, label, section: t("notifications.filter.scope") };
+      }),
+    });
+    if (selected !== null) setScope(selected);
+  };
   const list = useNotifications(orgId, listFilter, historyView ? "" : scope);
   const proposals = useProposals(orgId, filter === "proposals");
   const approvals = useApprovals(orgId);
   const liveDir = useDirectory();
-  const liveRuns = useWorkingRuns(orgId, filter === "following" && !scope, WORKING_POLL_MS);
+  const liveRuns = useWorkingRuns(orgId, filter === "following" && !scope && !library, WORKING_POLL_MS);
   const items = allItems(list.data);
   const handoffs =
     filter === "following" && !scope
@@ -178,14 +199,15 @@ export function ActivityScreen() {
   const pending = items
     .filter((n) => n.waiting || !n.readAt)
     .flatMap((n) => {
-      const href = notificationHref(n);
+      const href =
+        n.kind === "agent_question" && n.source.questionId ? (`/question/${n.id}` as AppHref) : notificationHref(n);
       return href ? [{ id: n.id, href }] : [];
     });
   const nextPending = pending[(pending.findIndex((n) => n.id === lastPending) + 1) % Math.max(1, pending.length)];
   const [expanded, setExpanded] = useState<string | null>(null);
   const { heads, related } = inboxConversations(items);
   const counts = list.data?.pages[0]?.counts;
-  const grouped = ["all", "forYou", "following", "snoozed"].includes(filter);
+  const grouped = ACTIVITY_TABS.includes(filter);
   const { waiting, days } = activitySections(grouped ? heads : items, filter);
   const toast = useToast();
   const waitingCount = scope ? waiting.length : Math.max(waiting.length, counts?.waiting ?? waiting.length);
@@ -208,19 +230,30 @@ export function ActivityScreen() {
   const approvalById = useMemo(() => new Map((approvals.data ?? []).map((a) => [a.id, a])), [approvals.data]);
   // The filters, then what acts on the whole list: one menu in the bar (the system's on iOS, a sheet on Android).
   const menu: HeaderMenuItem[] = [
+    ...(!historyView && !library
+      ? [
+          {
+            icon: FILTERS_ICON,
+            sf: "line.3.horizontal.decrease",
+            label: t("notifications.filter.scope"),
+            onPress: () => void pickSource(),
+          } satisfies HeaderMenuItem,
+        ]
+      : []),
     {
       icon: "message",
       sf: "bubble.left.and.bubble.right",
-      label: t("mobile.threads.title"),
-      onPress: () => router.push("/conversations/threads"),
+      label: t("threads.search"),
+      onPress: () => router.setParams({ library: library ? "" : "threads", filter: "following", scope: "" }),
+      checked: library,
     },
-    ...ACTIVITY_FILTERS.map((f) => ({
+    ...activityMenuFilters(historyView).map((f) => ({
       icon: f === filter ? ("check" as const) : FILTER_ICON[f].icon,
       sf: f === filter ? ("checkmark" as const) : FILTER_ICON[f].sf,
       label: t(inboxFilterKey(f)),
       onPress: () => setFilter(f),
     })),
-    ...(!historyView && !scope && filter !== "done" && filter !== "snoozed" && (counts?.unread ?? 0) > 0
+    ...(!library && !historyView && !scope && filter !== "done" && filter !== "snoozed" && (counts?.unread ?? 0) > 0
       ? [
           {
             icon: "checks" as const,
@@ -234,7 +267,7 @@ export function ActivityScreen() {
           },
         ]
       : []),
-    ...(clearAll && !scope && !historyView
+    ...(clearAll && !library && !scope && !historyView
       ? [{ icon: "archive" as const, sf: "archivebox" as const, label: clearAll.label, onPress: clearAll.onPress }]
       : []),
   ];
@@ -273,9 +306,51 @@ export function ActivityScreen() {
   useEffect(() => {
     if (clear) hadWaiting.current = false;
   }, [clear]);
+  const tabs = (
+    <View style={styles.tabs}>
+      <Segmented
+        size="page"
+        wide="fit"
+        value={filter}
+        items={ACTIVITY_TABS.map((key) => ({
+          key,
+          label: t(inboxFilterKey(activityFilter(key))),
+        }))}
+        onChange={(key) => setFilter(activityFilter(key))}
+      />
+    </View>
+  );
+  if (library)
+    return (
+      <ThreadsScreen
+        inbox={{
+          ...header,
+          tabs: (
+            <>
+              {tabs}
+              <View style={styles.filters}>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  hint={t("filters.clearAll")}
+                  label={`${t("threads.title")} ×`}
+                  onPress={() => setFilter("following")}
+                />
+              </View>
+            </>
+          ),
+        }}
+      />
+    );
   if (historyView)
     return (
-      <LargeTitleScreen title={t("mobile.activity.title")} {...header} pull={pull} grouped={filter === "proposals"}>
+      <LargeTitleScreen
+        collapsed
+        title={t("mobile.activity.title")}
+        {...header}
+        pull={pull}
+        grouped={filter === "proposals"}
+      >
         <SectionHeader title={t(inboxFilterKey(filter))} />
         {filter === "proposals" ? (
           <InboxImprovements proposals={proposals} onClear={() => setFilter("all")} />
@@ -303,7 +378,7 @@ export function ActivityScreen() {
     const show = expanded === key;
     return (
       <>
-        <View style={styles.more}>
+        <View style={styles.activityToggle}>
           <Button
             variant="secondary"
             size="sm"
@@ -319,53 +394,50 @@ export function ActivityScreen() {
     );
   };
   return (
-    <LargeTitleScreen title={t("mobile.activity.title")} {...header} pull={pull}>
-      <View style={styles.tabs}>
-        <Segmented
-          size="page"
-          wide="fit"
-          value={filter}
-          items={["forYou", "following", "snoozed", "all"].map((key) => ({
-            key,
-            label: t(inboxFilterKey(activityFilter(key))),
-          }))}
-          onChange={(key) => setFilter(activityFilter(key))}
-        />
-      </View>
-      <View style={styles.filters}>
-        <Button
-          variant="text"
-          size="sm"
-          label={
-            scope
-              ? (options.find((o) => o.value === scope)?.label ?? t("filters.clearAll"))
-              : t("notifications.filter.scope")
-          }
-          onPress={() =>
-            chooseAction(
-              t("notifications.filter.scope"),
-              options.map((o) => ({
-                label: o.label,
-                onPress: () => {
-                  setScope(o.value);
-                },
-              })),
-              t("mobile.common.cancel"),
-            )
-          }
-        />
-        {!historyView && nextPending && (
-          <Button
-            variant="text"
-            size="sm"
-            label={t("notifications.filter.nextPending")}
-            onPress={() => {
-              setLastPending(nextPending.id);
-              router.push(nextPending.href);
-            }}
-          />
-        )}
-      </View>
+    <LargeTitleScreen collapsed title={t("mobile.activity.title")} {...header} pull={pull}>
+      {tabs}
+      {(scope || nextPending || filter === "following" || !grouped) && (
+        <View style={styles.filters}>
+          {!grouped && (
+            <Button
+              variant="secondary"
+              size="sm"
+              hint={t("filters.clearAll")}
+              label={`${t(inboxFilterKey(filter))} ×`}
+              onPress={() => setFilter("all")}
+            />
+          )}
+          {!!scope && (
+            <Button
+              variant="secondary"
+              size="sm"
+              wrap
+              hint={t("filters.clearAll")}
+              label={`${options.find((o) => o.value === scope)?.label ?? t("filters.clearAll")} ×`}
+              onPress={() => setScope("")}
+            />
+          )}
+          {filter === "following" && !scope && (
+            <Button
+              variant="secondary"
+              size="sm"
+              label={t("threads.title")}
+              onPress={() => router.setParams({ library: "threads" })}
+            />
+          )}
+          {!historyView && nextPending && (
+            <Button
+              variant="secondary"
+              size="sm"
+              label={t("notifications.filter.nextPending")}
+              onPress={() => {
+                setLastPending(nextPending.id);
+                router.push(nextPending.href);
+              }}
+            />
+          )}
+        </View>
+      )}
       {handoffs.map((group) => {
         const r = group[0];
         return r ? (
@@ -381,18 +453,7 @@ export function ActivityScreen() {
           />
         ) : null;
       })}
-      {filter === "following" && (
-        <View style={styles.filters}>
-          <Button
-            variant="secondary"
-            label={t("mobile.threads.title")}
-            onPress={() => router.push("/conversations/threads")}
-          />
-        </View>
-      )}
       {!scope && (filter === "forYou" || filter === "all" || filter === "waiting") ? <SharingInbox /> : null}
-      {/* Which filter the list is on, when it isn't everything: the menu's own word, once, over the list. */}
-      {!grouped && filter !== "waiting" ? <SectionHeader title={t(`notifications.filter.${filter}`)} /> : null}
       <Refreshing busy={list.isPlaceholderData} label={t("common.loading")}>
         {waiting.length > 0 ? (
           <>
@@ -888,7 +949,13 @@ export const ActivityRow = memo(function ActivityRow({
     ? Boolean(wants.action)
     : !failed && !restriction && parts.length === 2 && lead.trim() === "" && Boolean(names);
   const action = wants ? wants.action : byNames ? upperFirst(did.trim(), i18n.language) : "";
-  const second = byNames ? [action, sub].filter(Boolean).join(" · ") : sub;
+  const subject = (n.kind === "thread_reply" || n.kind === "mention") && n.source.threadId && placeOf(n);
+  const source = n.source.channelName ? `#${n.source.channelName}` : "";
+  const second = subject
+    ? [[names ? title : t("threads.title"), source].filter(Boolean).join(" · "), line].filter(Boolean).join("\n")
+    : byNames
+      ? [action, sub].filter(Boolean).join(" · ")
+      : sub;
 
   // The swipe taps on its own (SwipeRow); VoiceOver's actions call these too.
   const toggleRead = () => {
@@ -925,7 +992,7 @@ export const ActivityRow = memo(function ActivityRow({
         size={LIST_AVATAR}
       />
     );
-  const a11y = [wants?.whole ?? title, sub, time, unread ? t("mobile.activity.unread") : null]
+  const a11y = [wants?.whole ?? title, subject ? source : "", sub, time, unread ? t("mobile.activity.unread") : null]
     .filter(Boolean)
     .join(", ");
   return (
@@ -961,15 +1028,18 @@ export const ActivityRow = memo(function ActivityRow({
               { name: "read", label: unread ? t("mobile.activity.markRead") : t("mobile.activity.markUnread") },
               { name: "done", label: doneLabel },
             ]}
-            onAccessibilityAction={(e) => (e.nativeEvent.actionName === "read" ? toggleRead() : done())}
+            onAccessibilityAction={(e) => {
+              if (e.nativeEvent.actionName === "read") toggleRead();
+              if (e.nativeEvent.actionName === "done") done();
+            }}
             dot={unread}
             unread={unread}
             leading={leading}
-            title={byNames ? names : (wants?.title ?? title)}
+            title={subject || (byNames ? names : (wants?.title ?? title))}
             titleLines={2}
             time={time}
             sub={second || null}
-            subLines={restriction ? 0 : undefined}
+            subLines={restriction ? 0 : subject ? 3 : undefined}
           />
         </View>
       </SwipeRow>
@@ -1035,7 +1105,8 @@ const faceOf = (a: AppNotification["actors"][number] | undefined) =>
   a ? { type: a.type === "agent" ? "agent" : "person", id: a.id } : null;
 
 const styles = StyleSheet.create({
-  tabs: { paddingHorizontal: SCREEN_X, paddingTop: 8 },
+  tabs: { paddingHorizontal: SCREEN_X },
+  activityToggle: { alignItems: "flex-start", paddingLeft: LIST_INSET, paddingRight: SCREEN_X, paddingBottom: 8 },
   filters: {
     paddingHorizontal: SCREEN_X,
     paddingVertical: 8,

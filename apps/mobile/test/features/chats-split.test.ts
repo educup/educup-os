@@ -206,15 +206,16 @@ describe("Conversas in two panes (ADR 0212)", () => {
     expect(moving).toContain("}, [wide]);");
   });
 
-  test("Conversas is the only split of conversations: Threads is a pushed list, one pane (ADR 0212, 2026-11-29)", () => {
+  test("Conversas is the only split of conversations: Threads keeps one pane inside Inbox and on deep links (ADR 0212, 2026-11-29)", () => {
     const split = src("chats/split.ts");
     expect(split).not.toContain("threadSplit");
     expect(split).not.toContain("chatOwner");
     expect(src("chats/ChatsSplit.tsx")).not.toContain("useSelectedTab");
     const threads = src("chats/ThreadsScreen.tsx");
-    for (const piece of ["useWide", "ChatSplit", "SplitHandoff", "OpenFirstChat", "LargeTitleScreen"])
+    for (const piece of ["useWide", "ChatSplit", "SplitHandoff", "OpenFirstChat"])
       expect({ piece, there: threads.includes(piece) }).toEqual({ piece, there: false });
     expect(threads).toContain("<PushedLargeTitle");
+    expect(threads).toContain("<LargeTitleScreen");
     // What the app opens beside a list is Conversas' own choice.
     chooseChat("org-split-c", { channelId: "c1", threadId: null });
     expect(chatSplit.chosen("org-split-c")).toEqual({ channelId: "c1", threadId: null });

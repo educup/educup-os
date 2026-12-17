@@ -425,3 +425,18 @@ test("a row's, a pinned face's and a sector's long press is felt as it takes, be
   expect(section).toContain("onPress: () => void showActionSheet(title, hold.actions)");
   expect(section).toMatch(/\{system \? \([\s\S]*?<SystemMenu[\s\S]*?\{head\}\s*<\/SystemMenu>/);
 });
+
+test("a thread without a preview never shows an author followed by a dangling colon", async () => {
+  const [row] = buildConversations({
+    channels: [],
+    dms: [],
+    includeAllThreads: true,
+    threads: [
+      thread({ id: "blank", lastMessage: { author: { type: "agent", id: ada.id }, excerpt: "", createdAt: at(2) } }),
+    ],
+  });
+  if (!row) throw new Error("Missing thread");
+  const facts = rowFacts(row, undefined, await context());
+  expect(facts.line).toMatchObject({ kind: "last", lead: "", text: "" });
+  expect(facts.label).toBe("");
+});

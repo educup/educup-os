@@ -329,7 +329,7 @@ describe("Notificações", () => {
     expect(state.calls.some((c) => c.method === "notifications.read")).toBe(false);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/notifications`);
     const today = screen().getByRole("region", { name: "Hoje" });
-    expect(row("n-thread").querySelector(".ib-row__line")?.textContent).toBe("João e Ada responderam em Login 401");
+    expect(row("n-thread").querySelector(".ib-row__line")?.textContent).toBe("Login 401");
     expect(today.contains(row("n-rx"))).toBe(true);
     expect(row("n-rx").textContent).toContain("reagiram à sua mensagem");
     // A routine's failure in the person's words (its coded reason), never the server's English.
@@ -457,6 +457,8 @@ describe("Notificações", () => {
       }),
     ];
     await go(seed(items));
+    expect(row("n-down")).toBeNull();
+    await click(row("n-back").closest(".ib-bundle")?.querySelector("[aria-expanded]") as HTMLElement);
     expect(row("n-down").textContent).toContain("Computador do workspace não está respondendo");
     expect(row("n-down").querySelector(".ib-row__sub")?.textContent).toMatch(
       /^Computador · Desde \d{1,2}:\d{2} · Esperando: 3 pedidos a agentes e 7 chamadas de webhook/,
@@ -1299,6 +1301,7 @@ describe("its computer is ready: what comes next", () => {
     expect(item.querySelector(":scope > .ib-row__face .nt-stk")).toBeTruthy();
     expect([...(item.querySelector(".ib-row__text") as HTMLElement).children].map((c) => c.className)).toEqual([
       "ib-row__line nt-what",
+      "ib-context",
       "ib-row__sub",
     ]);
     expect(item.querySelector(".ib-row__end")?.textContent).toBeTruthy();
@@ -1310,11 +1313,11 @@ describe("its computer is ready: what comes next", () => {
       new RegExp(`\\n *${selector.replace(/[.()>:]/g, "\\$&")} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
     // The face, the words, the time: three columns, the words taking what is left.
     expect(body(".ib-row")).toContain("grid-template-columns: auto minmax(0, 1fr) auto");
-    // What happened wraps whole; the excerpt under it is a one-line preview (the open item says it whole).
+    // What happened wraps whole; the excerpt under it is a compact preview (the open item says it whole).
     expect(body(".ib-row__line")).not.toContain("white-space: nowrap");
     expect(body(".ib-row__line")).not.toContain("text-overflow");
     expect(body(".ib-row__line")).toContain("overflow-wrap: anywhere");
-    expect(body(".ib-row__sub")).toContain("white-space: nowrap");
+    expect(item.querySelector(".ib-context")?.textContent).toContain("#eng");
     expect(body(".ib-row__sub")).toContain("text-overflow: ellipsis");
     expect(css).not.toContain(".nt-who");
     // One face size in the list: a person, the workspace's own tile, two faces or two emoji.
@@ -1704,7 +1707,7 @@ describe("one inbox (ADR 0218)", () => {
     expect(row("n-q").getAttribute("aria-current")).toBeNull();
     // Who, where and when, then the headline and its words.
     expect(item.querySelector(".ib-read__who")?.textContent).toMatch(/^João · Thread · #eng · /);
-    expect(item.querySelector("h2.ib-read__title")?.textContent).toBe("João e Ada responderam em Login 401");
+    expect(item.querySelector("h2.ib-read__title")?.textContent).toBe("Login 401");
     expect(item.querySelector(".ib-read__say")?.textContent).toContain("@walter dá para subir hoje ainda?");
     expect(state.calls.filter((c) => c.method === "notifications.read").map((c) => c.args)).toEqual([
       [ORG_ID, "n-thread", true],
@@ -1982,4 +1985,16 @@ test("Inbox opens on direct activity, with separate followed and snoozed views",
     await settle(5);
     expect(rowIds()).toEqual([id]);
   }
+});
+
+test("Inbox search matches a thread title and restores the list when cleared", async () => {
+  await go();
+  const original = rowIds();
+  const field = document.querySelector(".ib-list input") as HTMLInputElement;
+  await type(field, "login 401");
+  await settle(4);
+  expect(rowIds()).toEqual(["n-thread"]);
+  await type(field, "");
+  await settle(4);
+  expect(rowIds()).toEqual(original);
 });

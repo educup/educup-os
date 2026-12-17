@@ -15,13 +15,13 @@ describe("the tabs of a personal workspace", () => {
     // Home can be hidden explicitly in either workspace.
     expect(read("src/features/tabs/SystemTabBar.tsx")).toContain('hidden={tab.name === "home" && !!hideHome}');
     expect(tabs).not.toContain("isPersonal");
-    // The list, pushed over the tabs in every workspace, at /conversations/threads.
+    // Preserve pushed deep links while Inbox renders its thread management inline.
     const route = read("app/(app)/(main,sheet)/conversations/[kind].tsx");
     expect(route).toContain('if (kind === "threads") return <ThreadsScreen />;');
     expect(route).not.toContain("isPersonal");
     expect(read("src/features/chats/ThreadsScreen.tsx")).toContain("<PushedLargeTitle");
     const me = read("src/features/me/MeScreen.tsx");
-    expect(read("src/features/activity/ActivityScreen.tsx")).toContain('router.push("/conversations/threads")');
+    expect(read("src/features/activity/ActivityScreen.tsx")).not.toContain('router.push("/conversations/threads")');
     expect(me).not.toContain("/conversations/threads");
   });
 

@@ -5,8 +5,8 @@
 .members-side {
   display: flex;
   flex-direction: column;
-  flex: 0 0 var(--side-col-w, 300px);
-  width: var(--side-col-w, 300px);
+  flex: 0 0 var(--side-col-w, clamp(300px, 21vw, 400px));
+  width: var(--side-col-w, clamp(300px, 21vw, 400px));
   overflow: hidden;
   padding: 0;
   container-type: inline-size;
