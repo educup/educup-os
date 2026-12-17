@@ -1149,6 +1149,12 @@ html:not([data-pointer]) .ib-row:focus-visible {
 .ib-filters > * {
   max-width: 100%;
 }
+@media (pointer: coarse) {
+  .ib-filters .ib-filter {
+    height: var(--control-h-md);
+    border-radius: var(--control-r-md);
+  }
+}
 .ib-read--none {
   display: flex;
   flex-direction: column;
