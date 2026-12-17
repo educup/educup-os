@@ -17,3 +17,8 @@ test("never redirect a notification or deep link, or restore specific customer c
   expect(initialPage("last", "/dashboards", "/", false)).toBe("/dashboards");
   expect(initialPage("chats", null, "/", false)).toBeNull();
 });
+
+test("hiding Home retains tab order and can't leave a hidden start page", () => {
+  expect(parsePreferences('{"hideHome":true,"start":"home"}')).toEqual({ ...parsePreferences(null), hideHome: true });
+  expect(parsePreferences('{"start":"threads"}').start).toBe("activity");
+});

@@ -10,10 +10,18 @@ export function useStartLabel() {
 }
 export function StartPage() {
   const { t } = useTranslation();
-  const { tabs, sections, start, hidden } = usePreferences();
-  const label = (key: string) => (key === "overview" ? t("home.layout.overview") : t(`mobile.workspace.${key}`));
+  const { tabs, sections, start, hidden, hideHome } = usePreferences();
+  const label = (key: string) =>
+    key === "favorites"
+      ? t("sidebarFavorites.title")
+      : key === "overview"
+        ? t("home.layout.overview")
+        : t(`mobile.workspace.${key}`);
   const handle = (key: string) => t("mobile.homeLayout.move", { name: label(key) });
-  const pages: Array<Destination | "last"> = ["last", ...(Object.keys(destinations) as Destination[])];
+  const pages: Array<Destination | "last"> = [
+    "last",
+    ...(Object.keys(destinations) as Destination[]).filter((k) => k !== "threads" && !(hideHome && k === "home")),
+  ];
   return (
     <Page title={label("customize")}>
       <GroupedHeader>{label("tabs")}</GroupedHeader>
@@ -24,7 +32,21 @@ export function StartPage() {
           movable={tabs.length}
           handleLabel={handle}
           onMove={(from, to) => updatePreferences({ tabs: move(tabs, from, to - from) })}
-          renderItem={(k) => <GroupedRow label={label(k)} />}
+          renderItem={(k) => (
+            <GroupedRow
+              label={label(k)}
+              {...(k === "home"
+                ? {
+                    toggle: !hideHome,
+                    onPress: () =>
+                      updatePreferences({
+                        hideHome: !hideHome,
+                        ...(!hideHome && start === "home" ? { start: "chats" } : {}),
+                      }),
+                  }
+                : {})}
+            />
+          )}
         />
       </GroupedList>
       <GroupedHeader>{label("home")}</GroupedHeader>

@@ -7509,6 +7509,8 @@ export interface ThreadInfo {
    * `thread.updated` events (it is per person).
    */
   unread?: number;
+  firstUnreadId?: string | null;
+  unreadMentionIds?: string[];
   /** The thread's mission, in short (details: `GET …/threads/{id}/mission`). */
   mission?: ThreadMissionSummary | null;
   createdAt: string;

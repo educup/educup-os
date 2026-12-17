@@ -927,3 +927,25 @@ test("reading For you leaves decisions pending and followed replies unread", asy
   expect((await inbox(bia.id, "unread")).items.map((n) => n.kind)).toEqual(["thread_reply"]);
   expect(await notificationCounts(deps(), bia.id, f.org.id)).toEqual({ attention: 1, unread: 1, waiting: 1 });
 });
+
+test("channel reads preserve the precise unread targets of a thread including agent results", async () => {
+  f = await setup();
+  const { bia } = await people();
+  const root = await post(f.owner.id, "Review");
+  const first = await post(bia.id, "Reply", root.id);
+  const mention = await post(bia.id, "Question @ana", root.id);
+  await post(bia.id, "Another reply", root.id);
+  await notify(deps(), {
+    orgId: f.org.id,
+    userIds: [f.owner.id],
+    kind: "agent_reply",
+    groupKey: `work_end:${first.id}`,
+    source: { channelId: f.general.id, threadId: root.id },
+  });
+  await markChannelRead(f.db, f.owner.id, f.org.id, f.general.id, new Date(), f.pubsub);
+  const view = () => getThread(f.db, f.owner.id, f.org.id, root.id);
+  expect(await view()).toMatchObject({ firstUnreadId: first.id, unreadMentionIds: [mention.id] });
+  expect((await inbox(f.owner.id)).items.some((n) => n.kind === "agent_reply" && !n.doneAt)).toBe(true);
+  await markThreadRead(deps(), f.owner.id, f.org.id, root.id);
+  expect(await view()).toMatchObject({ firstUnreadId: null, unreadMentionIds: [] });
+});

@@ -15,7 +15,6 @@ import type {
 import {
   agentStateIn,
   agentWorkingIn,
-  MISSIONS_WAITING_COUNT,
   runningAgents,
   useAgentGroups,
   useAgentStatuses,
@@ -26,7 +25,6 @@ import {
   useConnections,
   useDms,
   useMachineOutages,
-  useMissionList,
   useNotificationCount,
   useOverview,
   usePersonalAgentsServed,
@@ -37,7 +35,6 @@ import {
   useSidebarView,
   useSkills,
   useTasksUnread,
-  useUnreadThreads,
 } from "@agenteschat/client";
 import { ownsAgentAs } from "@agenteschat/client/lib/agent-owner";
 import { WORK_TICK_MS, workForConversation, workLine } from "@agenteschat/client/lib/agent-work";
@@ -324,21 +321,12 @@ export const Sidebar = memo(function Sidebar() {
   // Everything that waits on me (ADR 0218): Não lidas' count in a team's list, the inbox's in a personal one.
   const legacyWaiting = useInboxWaiting(orgId);
   const waitingOnMe = notificationCount?.attention ?? legacyWaiting;
-  // Threads: how many open missions wait for me (the server counts: a decision, a review, a suggestion…).
-  const missionList = useMissionList(orgId, MISSIONS_WAITING_COUNT);
-  const missionsWaiting = missionList.data?.counts.waitingYou ?? 0;
   // Tarefas: bold (a dot in the column) for a reply I haven't read in a task's conversation, red for a mention of me.
   const { unread: unreadTasks, mentions: taskMentions } = useTasksUnread(orgId);
-  // …and the threads: those that wait on me (a question, an approval, a mention of me) are its red count with the
-  // missions waiting for me; a thread I follow with a reply I haven't read only lights the entry (a dot on the tile).
-  const threadMarks = useUnreadThreads(orgId).data;
-  const unreadThreads = threadMarks?.count ?? 0;
-  const threadsWaiting = (threadMarks?.waiting ?? 0) + missionsWaiting;
   // The tools, each where I put it (the rest in More); one there "when there's something" while its count is.
   const sidebarItems = useSidebarItems(orgId).data;
   const counts: Partial<Record<SidebarItem, number>> = {
     waiting: waitingOnMe,
-    threads: threadsWaiting + unreadThreads,
   };
   // The mode's defaults and order (ADR 0159). Code only where it has anything for me (ADR 0215 §12). The inbox is one
   // of the tools, first by default (ADR 0310).
@@ -350,10 +338,6 @@ export const Sidebar = memo(function Sidebar() {
       <CountBadge aria-label={t("notifications.summaryWaiting", { count: waitingOnMe })}>
         {badgeCount(waitingOnMe)}
       </CountBadge>
-    ) : id === "threads" && threadsWaiting > 0 ? (
-      <CountBadge aria-label={t("notifications.summaryWaiting", { count: threadsWaiting })}>
-        {badgeCount(threadsWaiting)}
-      </CountBadge>
     ) : id === "issues" && taskMentions > 0 ? (
       <UnreadCount count={taskMentions} mentions />
     ) : null;
@@ -363,12 +347,7 @@ export const Sidebar = memo(function Sidebar() {
       key={id}
       id={id}
       className="sidebar__item"
-      title={id === "threads" && unreadThreads > 0 ? t("shell.unreadThreads", { count: unreadThreads }) : undefined}
-      data-unread={
-        (id === "waiting" && unreadNotifications > 0) ||
-        (id === "threads" && unreadThreads > 0) ||
-        (id === "issues" && unreadTasks > 0)
-      }
+      data-unread={(id === "waiting" && unreadNotifications > 0) || (id === "issues" && unreadTasks > 0)}
     >
       <Icon name={SIDEBAR_TOOLS[id].icon} />
       <RowLabel>{t(`shell.${id}`)}</RowLabel>
@@ -377,11 +356,10 @@ export const Sidebar = memo(function Sidebar() {
   );
   // A tile of the column: its name in the tip, and on its corner how many wait, as the list counts them: red for what
   // is for me (a mention, something waiting on me), neutral for what is only unread. Said in its label.
-  // Threads: red for the threads and missions waiting on me, a dot alone for followed threads with an unread reply.
   const markOf = (id: SidebarItem): { kind: "you" | "unread" | "dot"; count: number } | undefined => {
-    const you = id === "issues" ? taskMentions : id === "waiting" ? waitingOnMe : id === "threads" ? threadsWaiting : 0;
+    const you = id === "issues" ? taskMentions : id === "waiting" ? waitingOnMe : 0;
     if (you > 0) return { kind: "you", count: you };
-    if (id === "threads") return unreadThreads > 0 ? { kind: "dot", count: unreadThreads } : undefined;
+
     const unread = id === "issues" ? unreadTasks : id === "waiting" ? unreadNotifications : 0;
     return unread > 0 ? { kind: "unread", count: unread } : undefined;
   };

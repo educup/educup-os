@@ -37,9 +37,9 @@ import { openPage } from "../ai/parts";
 import { confirmAction, Uploading } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory, useMeId, useOwnsAgent } from "../shared/hooks";
-import { FocusLive, goBack, MentionCount, PushedHeader, UnreadDot } from "../shared/parts";
+import { FocusLive, goBack, MentionCount, PushedHeader } from "../shared/parts";
 import { usePersonPhoto } from "../shared/photo";
-import { useTasksUnreadMarks, useThreadMarks } from "../shared/queries";
+import { useTasksUnreadMarks } from "../shared/queries";
 import { RowWorkingLine } from "../shared/RowWorkingLine";
 import { PageSplitScreen, type SplitPages, useLitPage, useOpenPage } from "../shared/SplitPanes";
 import { useMyPerson, usePresenceOf } from "../status/hooks";
@@ -76,7 +76,6 @@ type WorkRow =
   | "wiki"
   | "dashboards"
   | "memory"
-  | "threads"
   | "team"
   | "archived";
 /**
@@ -87,7 +86,6 @@ type WorkRow =
  * menu). Archived channels last, only while there are some (no longer a link at the end of Conversas).
  */
 const TEAM_WORK: WorkRow[] = [
-  "threads",
   "issues",
   "routines",
   "calendar",
@@ -102,14 +100,13 @@ const TEAM_WORK: WorkRow[] = [
 ];
 /**
  * A personal workspace (ADR 0159): what its sidebar keeps in sight first (the Drive is a tab), then the rest of its
- * More; Threads and Team (no row in Agents) live here, Team last.
+ * More; Team (no row in Agents) live here, Team last.
  */
 const PERSONAL_WORK: WorkRow[] = [
   "routines",
   "calendar",
   "issues",
   "code",
-  "threads",
   "store",
   "skills",
   "wiki",
@@ -256,7 +253,7 @@ function MePage() {
   // Mentions of me not read in a task's conversation: the red badge before the value, as on Conversas.
   const tasksUnread = useTasksUnreadMarks();
   // Threads and missions waiting on me: red on their row, as on the web's Threads entry; only unread replies, a dot.
-  const threadMarks = useThreadMarks();
+
   // The app's version and its build ("0.1.0 (104)"): what someone reporting a problem reads out.
   const build =
     Platform.OS === "ios" ? Constants.expoConfig?.ios?.buildNumber : Constants.expoConfig?.android?.versionCode;
@@ -345,27 +342,6 @@ function MePage() {
       <GroupedRow key="memory" icon="brain" label={t("mobile.memory.title")} chevron onPress={() => open("/memory")} />
     ),
     // Threads and missions, pushed (no tab: the bar has the Drive), in either workspace.
-    threads: (
-      <GroupedRow
-        key="threads"
-        icon="reply"
-        label={t("mobile.threads.title")}
-        {...(threadMarks.waiting > 0
-          ? {
-              valueLeading: (
-                <MentionCount
-                  count={threadMarks.waiting}
-                  said={t("notifications.summaryWaiting", { count: threadMarks.waiting })}
-                />
-              ),
-            }
-          : threadMarks.unread > 0
-            ? { valueLeading: <UnreadDot said={t("shell.unreadThreads", { count: threadMarks.unread })} /> }
-            : {})}
-        chevron
-        onPress={() => open("/conversations/threads")}
-      />
-    ),
     team: <GroupedRow key="team" icon="members" label={t("team.title")} chevron onPress={() => open("/team")} />,
     archived:
       archived > 0 ? (

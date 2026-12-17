@@ -1,4 +1,4 @@
-import { useCalendar, useIssues, useNotificationCount } from "@agenteschat/client";
+import { useCalendar, useChannels, useIssues, useNotificationCount } from "@agenteschat/client";
 import { addDays, startOfDay } from "@agenteschat/client/lib/calendar";
 import { toYmd } from "@agenteschat/client/lib/format";
 import { dayOverview } from "@agenteschat/client/lib/home";
@@ -8,6 +8,7 @@ import { Fragment, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { BoardTile } from "@/components/widgets/WidgetBoard";
+import { useSidebarFavorites } from "@/hooks/useSidebarPins";
 import { isOpen } from "@/lib/issues";
 import { STORAGE_KEYS, storage, storedStrings } from "@/lib/storage";
 
@@ -22,6 +23,7 @@ export const sections = [
   "recent",
   "results",
   "routines",
+  "favorites",
 ] as const;
 type Part = (typeof sections)[number];
 export function homeOrder(saved: string[]) {
@@ -65,7 +67,7 @@ export function HomeSections({
       {editing && (
         <section className="home-settings" aria-label={t("home.layout.customize")}>
           {rows.map(({ id, visible }, i) => {
-            const title = t(`home.layout.${id}`);
+            const title = id === "favorites" ? t("sidebarFavorites.title") : t(`home.layout.${id}`);
             return (
               <div key={id} className="home-choice">
                 <label htmlFor={`home-${id}`}>
@@ -226,5 +228,35 @@ export function Overview({ now, working }: { now: number; working: number | unde
         </Link>
       </div>
     </section>
+  );
+}
+
+export function FavoriteChannels() {
+  const { org } = useOrg();
+  const { t } = useTranslation();
+  const { pins } = useSidebarFavorites();
+  const channels = useChannels(org.id);
+  const visible = pins.channels.flatMap(
+    (id) => channels.data?.filter((c) => c.id === id && (c.isMember || c.visibility === "public")) ?? [],
+  );
+  if (!visible.length) return null;
+  return (
+    <div className="home-sec">
+      <BoardTile organize={null} title={t("sidebarFavorites.title")}>
+        <ul className="home-list">
+          {visible.map((c) => (
+            <li key={c.id}>
+              <Link
+                className="home-row ac-mediarow ac-mediarow--row"
+                to="/org/$orgId/c/$channelId"
+                params={{ orgId: org.id, channelId: c.id }}
+              >
+                <span className="ac-ellipsis">#{c.name}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </BoardTile>
+    </div>
   );
 }

@@ -12,3 +12,12 @@ test("where the sidebar lists agents is kept when known, dropped when not", () =
   expect(chatPrefsOf({ agentList: "sections" })).toEqual({ agentList: "sections" });
   expect(chatPrefsOf({ agentList: "sideways" })).toEqual({});
 });
+
+test("the channel mode is scoped to a valid channel key and a known view", () => {
+  const id = "00000000-0000-4000-8000-000000000001";
+  expect(
+    chatPrefsOf({
+      channelViews: { [id]: "messages", bad: "conversations", "00000000-0000-4000-8000-000000000002": "bad" },
+    }),
+  ).toEqual({ channelViews: { [id]: "messages" } });
+});

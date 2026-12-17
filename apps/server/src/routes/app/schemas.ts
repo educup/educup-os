@@ -247,6 +247,7 @@ export const ChatPrefs = z
     channelTone: z.enum(CHAT_TONES).optional(),
     dmTone: z.enum(CHAT_TONES).optional(),
     openAt: z.enum(CHAT_OPEN_AT).optional(),
+    channelViews: z.record(z.uuid(), z.enum(["messages", "conversations"])).optional(),
     textSize: z
       .enum(CHAT_TEXT_SIZES)
       .optional()

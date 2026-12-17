@@ -84,7 +84,7 @@ export interface SystemTabBarProps {
  * it numbers of its own).
  */
 export function SystemTabBar({ chats, waiting, along, hidden = false }: SystemTabBarProps) {
-  const { tabs } = usePreferences();
+  const { tabs, hideHome } = usePreferences();
   const { t } = useTranslation();
   const { colors, scheme } = useTheme();
   const { width, fontScale } = useWindowDimensions();
@@ -146,6 +146,7 @@ export function SystemTabBar({ chats, waiting, along, hidden = false }: SystemTa
         const badge = tabBadge(count);
         return (
           <NativeTabs.Trigger
+            hidden={tab.name === "home" && !!hideHome}
             key={tab.name}
             name={tab.name}
             {...(tab.role ? { role: tab.role } : {})}

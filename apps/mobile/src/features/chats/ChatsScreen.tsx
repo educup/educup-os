@@ -679,7 +679,6 @@ function Home() {
       frame={swipeToYou}
       {...(peekers ? { pastEnd: (scroll) => <TeamPeek scroll={scroll} agents={peekers} /> } : {})}
     >
-      <SeeAllRow label={t("mobile.threads.title")} onPress={() => router.push("/conversations/threads")} />
       <HomeFocus
         onFresh={setFresh}
         recent={

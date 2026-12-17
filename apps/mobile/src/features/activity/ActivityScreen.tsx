@@ -157,6 +157,12 @@ export function ActivityScreen() {
   const approvalById = useMemo(() => new Map((approvals.data ?? []).map((a) => [a.id, a])), [approvals.data]);
   // The filters, then what acts on the whole list: one menu in the bar (the system's on iOS, a sheet on Android).
   const menu: HeaderMenuItem[] = [
+    {
+      icon: "message",
+      sf: "bubble.left.and.bubble.right",
+      label: t("mobile.threads.title"),
+      onPress: () => router.push("/conversations/threads"),
+    },
     ...ACTIVITY_FILTERS.map((f) => ({
       icon: f === filter ? ("check" as const) : FILTER_ICON[f].icon,
       sf: f === filter ? ("checkmark" as const) : FILTER_ICON[f].sf,
@@ -275,6 +281,15 @@ export function ActivityScreen() {
           onChange={(key) => setFilter(activityFilter(key))}
         />
       </View>
+      {filter === "following" && (
+        <View style={styles.filters}>
+          <Button
+            variant="secondary"
+            label={t("mobile.threads.title")}
+            onPress={() => router.push("/conversations/threads")}
+          />
+        </View>
+      )}
       {filter === "forYou" || filter === "all" || filter === "waiting" ? <SharingInbox /> : null}
       {/* Which filter the list is on, when it isn't everything: the menu's own word, once, over the list. */}
       {!grouped && filter !== "waiting" ? <SectionHeader title={t(`notifications.filter.${filter}`)} /> : null}

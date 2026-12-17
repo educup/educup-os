@@ -29,6 +29,7 @@ export interface ChatPrefs {
   channelTone?: ChatTone;
   dmTone?: ChatTone;
   openAt?: ChatOpenAt;
+  channelViews?: Record<string, "messages" | "conversations">;
   textSize?: ChatTextSize;
   /** The sidebar's list of people and agents (`CHAT_LIST_STYLES`). */
   listStyle?: ChatListStyle;
@@ -141,6 +142,14 @@ export function chatPrefsOf(stored: unknown): ChatPrefs {
     channelTone: oneOf(CHAT_TONES, o.channelTone),
     dmTone: oneOf(CHAT_TONES, o.dmTone),
     openAt: oneOf(CHAT_OPEN_AT, o.openAt),
+    channelViews:
+      o.channelViews && typeof o.channelViews === "object"
+        ? Object.fromEntries(
+            Object.entries(o.channelViews).filter(
+              ([id, mode]) => UUID.test(id) && (mode === "messages" || mode === "conversations"),
+            ),
+          )
+        : undefined,
     textSize: oneOf(CHAT_TEXT_SIZES, o.textSize),
     listStyle: oneOf(CHAT_LIST_STYLES, o.listStyle),
     agentList: oneOf(CHAT_AGENT_LISTS, o.agentList),
@@ -157,7 +166,12 @@ export function chatPrefsOf(stored: unknown): ChatPrefs {
 export async function saveChatPrefs(db: Executor, orgId: string, userId: string, patch: ChatPrefs) {
   const rows = await db
     .update(organizationMembers)
-    .set({ chatPrefs: sql`${organizationMembers.chatPrefs} || ${JSON.stringify(patch)}::jsonb` })
+    .set({
+      chatPrefs: patch.channelViews
+        ? sql`(${organizationMembers.chatPrefs} || ${JSON.stringify(patch)}::jsonb)
+      || jsonb_build_object('channelViews',coalesce(${organizationMembers.chatPrefs}->'channelViews','{}'::jsonb) || ${JSON.stringify(patch.channelViews)}::jsonb)`
+        : sql`${organizationMembers.chatPrefs} || ${JSON.stringify(patch)}::jsonb`,
+    })
     .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, userId)))
     .returning({ chatPrefs: organizationMembers.chatPrefs });
   return rows[0] ? chatPrefsOf(rows[0].chatPrefs) : null;

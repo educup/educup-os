@@ -142,7 +142,7 @@ export function ToolList({ items, row }: { items: SidebarItem[]; row: (id: Sideb
     dragging.current = null;
     setMark(null);
   };
-  const primary = new Set<SidebarItem>(["home", "waiting", "threads", "agents"]);
+  const primary = new Set<SidebarItem>(["home", "waiting", "agents"]);
   const firstSecondary = shown.findIndex((id) => !primary.has(id));
   return shown.map((id, index) => {
     const link = row(id) as ReactElement<{ children?: ReactNode }>;

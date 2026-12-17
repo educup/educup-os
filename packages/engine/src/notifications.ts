@@ -941,7 +941,7 @@ export async function resolveNotifications(
     userIds?: string[];
     kind?: NotificationKind;
     /** Rows about this conversation (`source.channelId`, and `source.threadId` when given), whatever their group. */
-    place?: { channelId: string; threadId?: string };
+    place?: { channelId: string; threadId?: string | null };
   },
 ): Promise<number> {
   if (!match.groupKey && !match.groupKeyPrefix && !match.ids?.length && !match.place) return 0;
@@ -959,7 +959,11 @@ export async function resolveNotifications(
         match.userIds ? inArray(notifications.userId, match.userIds) : undefined,
         match.kind ? eq(notifications.kind, match.kind) : undefined,
         match.place ? sql`${notifications.source}->>'channelId' = ${match.place.channelId}` : undefined,
-        match.place?.threadId ? sql`${notifications.source}->>'threadId' = ${match.place.threadId}` : undefined,
+        match.place?.threadId === null
+          ? sql`${notifications.source}->>'threadId' is null`
+          : match.place?.threadId
+            ? sql`${notifications.source}->>'threadId' = ${match.place.threadId}`
+            : undefined,
       ),
     )
     .returning({ id: notifications.id, userId: notifications.userId });
@@ -1007,7 +1011,10 @@ export async function readConversationNotifications(
         place.threadId
           ? or(
               and(inArray(notifications.kind, SAID_HERE), sql`${threadId} = ${place.threadId}`),
-              and(eq(notifications.kind, "thread_reply"), eq(notifications.groupKey, `thread:${place.threadId}`)),
+              and(
+                eq(notifications.kind, "thread_reply"),
+                or(sql`${threadId} = ${place.threadId}`, eq(notifications.groupKey, `thread:${place.threadId}`)),
+              ),
             )
           : and(inArray(notifications.kind, SAID_HERE), sql`${threadId} is null`),
       ),

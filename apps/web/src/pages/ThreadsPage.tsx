@@ -140,7 +140,11 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
     return () => window.removeEventListener("keydown", onKey);
   }, [openId]);
   const go = (thread: ThreadInfo) =>
-    void navigate({ to: "/org/$orgId/threads/$threadId", params: { orgId: org.id, threadId: thread.id } });
+    void navigate({
+      to: "/org/$orgId/threads/$threadId",
+      params: { orgId: org.id, threadId: thread.id },
+      search: { m: thread.unreadMentionIds?.[0] ?? thread.firstUnreadId ?? undefined },
+    });
   const toggle = (id: string) =>
     setPicked((prev) => {
       const next = new Set(prev);
@@ -177,7 +181,15 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
       <div className="threads__main ac-bulkbar-room">
         <PageHeader
           title={missions ? t("missions.title") : t("threads.title")}
-          meta={missions ? t("missions.subtitle") : t("threads.subtitle")}
+          meta={
+            missions ? (
+              t("missions.subtitle")
+            ) : (
+              <Link className="ib-threads" to="/org/$orgId/notifications" params={{ orgId: org.id }}>
+                {t("notifications.title")}
+              </Link>
+            )
+          }
           actions={
             (markAll || newMissionButton) && (
               <>
@@ -193,12 +205,12 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
           ) : (
             <Segmented
               label={t("threads.tabsLabel")}
-              value={tab === "working" || tab === "archived" ? "all" : tab}
+              value={tab}
               onValueChange={(v) => {
                 setTab(v);
                 setOpenId(null);
               }}
-              options={THREAD_TABS.filter((v) => v !== "missions" && v !== "working" && v !== "archived").map((v) => ({
+              options={THREAD_TABS.filter((v) => v !== "missions").map((v) => ({
                 value: v,
                 label: t(`threads.tabs.${v}`),
               }))}

@@ -4826,7 +4826,18 @@ export function useSetChatPrefs(orgId: string) {
         ? {
             ...me,
             organizations: me.organizations.map((o) =>
-              o.id === orgId ? { ...o, chatPrefs: { ...o.chatPrefs, ...patch } } : o,
+              o.id === orgId
+                ? {
+                    ...o,
+                    chatPrefs: {
+                      ...o.chatPrefs,
+                      ...patch,
+                      ...(patch.channelViews
+                        ? { channelViews: { ...o.chatPrefs?.channelViews, ...patch.channelViews } }
+                        : {}),
+                    },
+                  }
+                : o,
             ),
           }
         : me,
@@ -9948,7 +9959,13 @@ export function useMarkAllThreadsRead(orgId: string) {
       qc.setQueryData<UnreadThreads>(keys.unreadThreads(orgId), (n) => (n === undefined ? n : { ...n, count: 0 }));
       qc.setQueriesData<InfiniteData<ThreadPage>>({ queryKey: [...keys.threads(orgId), "list"] }, (data) =>
         data
-          ? { ...data, pages: data.pages.map((p) => ({ ...p, threads: p.threads.map((t) => ({ ...t, unread: 0 })) })) }
+          ? {
+              ...data,
+              pages: data.pages.map((p) => ({
+                ...p,
+                threads: p.threads.map((t) => ({ ...t, unread: 0, firstUnreadId: null, unreadMentionIds: [] })),
+              })),
+            }
           : data,
       );
     },
@@ -9957,7 +9974,9 @@ export function useMarkAllThreadsRead(orgId: string) {
 }
 
 function clearThreadUnread(qc: QueryClient, orgId: string, threadId: string) {
-  qc.setQueryData<ThreadInfo>(keys.threadInfo(orgId, threadId), (t) => (t ? { ...t, unread: 0 } : t));
+  qc.setQueryData<ThreadInfo>(keys.threadInfo(orgId, threadId), (t) =>
+    t ? { ...t, unread: 0, firstUnreadId: null, unreadMentionIds: [] } : t,
+  );
 }
 
 /**

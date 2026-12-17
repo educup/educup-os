@@ -2,10 +2,12 @@ import { expect, test } from "bun:test";
 import {
   agentListOf,
   CHAT_TEXT_SIZES,
+  channelActivity,
   chatLookOf,
   facesShown,
   firstUnreadId,
   listStyleOf,
+  mentionQueue,
   mineOnRight,
   openAtOf,
   opensAtLastRead,
@@ -133,4 +135,30 @@ test("opened with an unread reply in a thread and nothing new at the end: the th
   // Something new in the conversation itself: the end has it.
   const withNew = [...list, said("new", ada, "2026-11-05T12:30:00.000Z")];
   expect(unreadThreadRootId(withNew, [thread("root", ada, "2026-11-05T12:00:00.000Z")], read, "me")).toBeNull();
+});
+
+test("direct mentions in an old thread outrank a newer reply and preserve individual targets", () => {
+  const a = {
+    id: "old",
+    lastActivityAt: "2026-10-02",
+    firstUnreadId: "general",
+    unread: 40,
+    unreadMentionIds: ["x", "y", "z"],
+    lastMessage: null,
+  };
+  const b = { ...a, id: "recent", lastActivityAt: "2026-10-03", unreadMentionIds: [], firstUnreadId: "other" };
+  expect(unreadThreadRootId([], [b, a], null, "me")).toBe("old");
+  const result = channelActivity([a, b], [], "me", null);
+  expect(result.mentions.map((x) => x.messageId)).toEqual(["x", "y", "z"]);
+  expect(result.updated.map((x) => x.id)).toEqual(["recent", "old"]);
+});
+
+test("opening a thread keeps other targets until the parent disappears", () => {
+  const pending = ["two", "three"].map((messageId) => ({ threadId: "a", messageId }));
+  const seen = new Set(["one"]);
+  expect(mentionQueue(pending, [], [{ id: "a" }], seen)).toEqual(pending);
+  expect(mentionQueue(pending, [], [], seen)).toEqual([]);
+  expect(mentionQueue(pending, [...pending, { messageId: "one", threadId: "a" }], [{ id: "a" }], seen)).toEqual(
+    pending,
+  );
 });

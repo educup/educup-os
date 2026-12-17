@@ -551,8 +551,16 @@ export async function markChannelRead(
     .values({ orgId, channelId, userId: actorId, lastReadAt: at })
     .onConflictDoUpdate({ target: [channelReads.channelId, channelReads.userId], set: { lastReadAt: at } });
   // By place, not group key: a long work's end files its reply under `work_end:<id>`.
-  await resolveNotifications({ db, pubsub }, orgId, { place: { channelId }, userIds: [actorId], kind: "agent_reply" });
-  await resolveNotifications({ db, pubsub }, orgId, { groupKeyPrefix: unaskedGroup(channelId), userIds: [actorId] });
+  await resolveNotifications({ db, pubsub }, orgId, {
+    place: { channelId, threadId: null },
+    userIds: [actorId],
+    kind: "agent_reply",
+  });
+  await resolveNotifications({ db, pubsub }, orgId, {
+    groupKeyPrefix: unaskedGroup(channelId),
+    place: { channelId, threadId: null },
+    userIds: [actorId],
+  });
   await readConversationNotifications({ db, pubsub }, orgId, actorId, { channelId }, at);
   const read = { type: "channel.read" as const, channelId, userId: actorId, lastReadAt: at.toISOString() };
   if (member.kind === "dm") await publishChannelEvent(pubsub, read);

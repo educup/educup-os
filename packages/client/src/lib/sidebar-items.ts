@@ -97,7 +97,7 @@ export const offersCode = (code: boolean | undefined, saved?: SidebarItems) =>
 
 /** `order` without the tools this workspace doesn't offer the person (Code, `offersCode`). */
 export const offeredTools = (order: readonly SidebarItem[], code: boolean | undefined, saved?: SidebarItems) =>
-  offersCode(code, saved) ? [...order] : order.filter((id) => id !== "code");
+  order.filter((id) => id !== "threads" && (id !== "code" || offersCode(code, saved)));
 
 /** The tools with a count in the sidebar: only these can wait in More until there is something (`auto`). */
 export const SIDEBAR_COUNTED: readonly SidebarItem[] = ["waiting", "threads"];

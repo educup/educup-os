@@ -16,12 +16,23 @@ export const destinations = {
 } as const;
 export type Destination = keyof typeof destinations;
 export const tabs = ["home", "chats", "activity", "agents", "more"] as const;
-export const sections = ["overview", "upcoming", "working", "tasks", "widgets", "ask", "attention", "recent"] as const;
+export const sections = [
+  "overview",
+  "upcoming",
+  "working",
+  "tasks",
+  "widgets",
+  "favorites",
+  "ask",
+  "attention",
+  "recent",
+] as const;
 export type Section = (typeof sections)[number];
 export interface Preferences {
   tabs: (typeof tabs)[number][];
   sections: Section[];
   hidden: Section[];
+  hideHome?: boolean;
   start: Destination | "last";
 }
 function ordered<T extends string>(saved: unknown, defaults: readonly T[]) {
@@ -33,8 +44,10 @@ export function parsePreferences(raw: string | null): Preferences {
   try {
     value = JSON.parse(raw || "{}") ?? {};
   } catch {}
-  const start = value.start;
+  const start =
+    value.start === "threads" ? "activity" : value.start === "home" && value.hideHome === true ? "chats" : value.start;
   return {
+    ...(value.hideHome === true ? { hideHome: true } : {}),
     tabs: ordered(value.tabs, tabs),
     sections: ordered(value.sections, sections),
     hidden:

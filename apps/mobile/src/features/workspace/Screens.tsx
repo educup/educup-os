@@ -1,6 +1,7 @@
 import {
   type AppNotification,
   useCalendar,
+  useChannels,
   useIssues,
   useNotificationCount,
   useNotifications,
@@ -14,6 +15,7 @@ import { StyleSheet, View } from "react-native";
 import { GroupedHeader, GroupedList, GroupedRow, LargeTitleScreen, SCREEN_X } from "@/ui";
 import { router } from "@/ui/navigation";
 import { HomeWidgets } from "../chats/HomeWidgets";
+import { usePins } from "../chats/pins";
 import { chatHref, notificationHref } from "../links/logic";
 import { useDirectory, useMeId, useNow, useOrgId, usePullRefresh } from "../shared/hooks";
 import { useTabHeader } from "../shared/tabHeader";
@@ -63,6 +65,8 @@ export function HomeScreen() {
   const { sections, hidden } = usePreferences();
   const dir = useDirectory();
   const meId = useMeId();
+  const { pins } = usePins();
+  const channels = useChannels(id);
   const badge = useNotificationCount(id);
   const [collapsed, setCollapsed] = useState(false);
   const runs = useWorkingRuns(id);
@@ -99,6 +103,15 @@ export function HomeScreen() {
   );
   const inbox = t("mobile.workspace.activity");
   const lists: Record<Exclude<Section, "overview" | "ask" | "widgets">, { target: Destination; items: Item[] }> = {
+    favorites: {
+      target: "chats",
+      items: pins.channels.flatMap(
+        (key) =>
+          channels.data
+            ?.filter((c) => c.id === key && (c.isMember || c.visibility === "public"))
+            .map((c) => ({ key, label: `#${c.name}`, open: () => router.push(chatHref(key, null)) })) ?? [],
+      ),
+    },
     attention: {
       target: "activity",
       items: (waiting.data?.pages[0]?.items ?? []).filter((n) => n.waiting && !n.doneAt).map((n) => notice(n, inbox)),
@@ -166,7 +179,7 @@ export function HomeScreen() {
                 {metric(t("home.layout.remaining"), events, counts.events, () => go("calendar"))}
               </WorkspaceGroup>
             );
-          const title = t(`mobile.workspace.${s}`);
+          const title = s === "favorites" ? t("sidebarFavorites.title") : t(`mobile.workspace.${s}`);
           if (s === "ask")
             return (
               <WorkspaceGroup key={s}>

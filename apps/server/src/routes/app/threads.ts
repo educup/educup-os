@@ -105,6 +105,8 @@ const Thread = z
       description:
         "You follow it: notified of its replies, which count as unread in the channel. By default whoever started it or wrote in it; `PUT`/`DELETE …/follow` choose. Left out of `thread.updated` events.",
     }),
+    firstUnreadId: z.uuid().nullable().optional(),
+    unreadMentionIds: z.array(z.uuid()).optional(),
     unread: z.number().int().openapi({
       description:
         "Replies you haven't read in a thread you follow (0 otherwise), at most 100: not yours, not moved in from the channel, after your read of the thread (`POST …/read`, or your joining its channel). Left out of `thread.updated` events.",

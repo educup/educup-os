@@ -72,6 +72,7 @@ export type ConversationRow =
       key: string;
       channelId: string;
       threadId: string;
+      focusId?: string | null;
       title: string;
       channelName: string;
       channelKind: ThreadInfo["channelKind"];
@@ -148,6 +149,7 @@ export function buildConversations(input: {
       key: `t:${t.id}`,
       channelId: t.channelId,
       threadId: t.id,
+      focusId: t.unreadMentionIds?.[0] ?? t.firstUnreadId,
       title: threadTitle(t),
       channelName: t.channelName,
       channelKind: t.channelKind,

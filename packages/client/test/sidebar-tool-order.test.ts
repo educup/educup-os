@@ -66,8 +66,8 @@ describe("Code, only where it has anything (ADR 0215 §12)", () => {
   });
 
   test("the tools without it where it isn't offered, the rest in their order", () => {
-    expect(offeredTools(order, false)).toEqual(order.filter((id) => id !== "code"));
-    expect(offeredTools(order, true)).toEqual(order);
-    expect(offeredTools(order, undefined, { code: "always" })).toEqual(order);
+    expect(offeredTools(order, false)).toEqual(order.filter((id) => id !== "code" && id !== "threads"));
+    expect(offeredTools(order, true)).toEqual(order.filter((id) => id !== "threads"));
+    expect(offeredTools(order, undefined, { code: "always" })).toEqual(order.filter((id) => id !== "threads"));
   });
 });

@@ -15988,6 +15988,21 @@
   "notifications.filters": {
     "value": "Filter notifications"
   },
+  "notifications.filter.nextMention": {
+    "value": "Next mention"
+  },
+  "notifications.filter.activity": {
+    "value": "View activity"
+  },
+  "notifications.filter.firstReply": {
+    "value": "First unread reply"
+  },
+  "notifications.filter.messages": {
+    "value": "Messages"
+  },
+  "notifications.filter.conversations": {
+    "value": "Conversations"
+  },
   "notifications.filter.forYou": {
     "value": "For you"
   },

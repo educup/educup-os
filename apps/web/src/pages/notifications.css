@@ -1180,3 +1180,19 @@ html:not([data-pointer]) .ib-row:focus-visible {
   flex: 1 0 auto;
   padding-inline: var(--space-2);
 }
+
+.ib-threads {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+.ib-threads:hover,
+.ib-threads:focus-visible {
+  color: var(--ink);
+  text-decoration: underline;
+}

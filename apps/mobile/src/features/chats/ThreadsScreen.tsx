@@ -57,12 +57,12 @@ export function ThreadsScreen() {
   const orgId = useOrgId();
   const markAllRead = useMarkAllThreadsRead(orgId);
   // Rows kept while nothing in them changes, their words worked out once here: a row redraws only when its own did.
-  const params = useLocalSearchParams<{ tab?: string }>();
+  const params = useLocalSearchParams<{ tab?: string; channel?: string }>();
   const [tab, setTab] = useState<NonNullable<ThreadFilters["tab"]>>(
-    params.tab === "missions" ? "missions" : "following",
+    params.tab === "missions" ? "missions" : params.channel ? "all" : "following",
   );
   const [query, search] = useState("");
-  const [channelId, setChannel] = useState("");
+  const [channelId, setChannel] = useState(params.channel ?? "");
   const [agentId, setAgent] = useState("");
   const [mine, setMine] = useState(false);
   const q = useDeferredValue(query.trim());

@@ -79,6 +79,7 @@ import {
   useRoster,
   useRunComputerOutage,
   useSendVoice,
+  useSetChatPrefs,
   useSettings,
   usesBrowser,
   useTaskManager,
@@ -131,7 +132,13 @@ import {
   screenAboveEnd,
   usageLine,
 } from "@agenteschat/client/lib/chat";
-import { firstUnreadId, opensAtLastRead, unreadThreadRootId } from "@agenteschat/client/lib/chat-look";
+import {
+  channelActivity,
+  firstUnreadId,
+  mentionQueue,
+  opensAtLastRead,
+  unreadThreadRootId,
+} from "@agenteschat/client/lib/chat-look";
 import { choiceReplyLine, choiceReplyRows } from "@agenteschat/client/lib/choices";
 import { draftKeyOf } from "@agenteschat/client/lib/composer-drafts";
 import { type ConsultPairItem, consultsForLine } from "@agenteschat/client/lib/consult-group";
@@ -1510,6 +1517,14 @@ function ChannelView({
   const api = useApi();
   // Reading the channel marks it read: the sidebar's badges (channel and DM) clear at once. Only while the tab is
   // in view: an answer arriving in a tab left in the background is unread, and its notification pushes (ADR 0071).
+  const conversations =
+    !chrome &&
+    listsThreads &&
+    isMember &&
+    !forum &&
+    org.chatPrefs?.channelViews?.[channel.id] === "conversations" &&
+    !focusMessageId &&
+    !adjustThreadId;
   const markChannelRead = useMarkChannelRead(org.id).mutate;
   // Behind another of its session's conversations (ADR 0215 §16): not on screen, so it is neither read nor held.
   const away = Boolean(chrome?.away);
@@ -1524,14 +1539,14 @@ function ChannelView({
   const threadReplies = useThreadActivity(org.id, channel.id);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a thread's reply marks the channel read again
   useEffect(() => {
-    if (away || !isMember || !lastId) return;
+    if (away || conversations || !isMember || !lastId) return;
     const mark = () => {
       if (document.visibilityState === "visible") markChannelRead(channel.id);
     };
     mark();
     document.addEventListener("visibilitychange", mark);
     return () => document.removeEventListener("visibilitychange", mark);
-  }, [markChannelRead, channel.id, isMember, lastId, threadReplies, away]);
+  }, [markChannelRead, channel.id, isMember, lastId, threadReplies, away, conversations]);
   // A thread open in view: its replies are read (its unread and the Threads mark clear, on every device).
   const markThreadRead = useMarkThreadRead(org.id).mutate;
   const threadId = thread?.id;
@@ -2566,7 +2581,26 @@ function ChannelView({
     count: thread || focusMessageId || adjustThreadId ? 0 : (channel.unreadCount ?? dmRead?.unread ?? 0),
     at: channel.lastReadAt ?? dmRead?.lastReadAt,
   }));
-  const threadLanded = useRef(openedUnread.count === 0);
+  const prefs = useSetChatPrefs(org.id);
+  const [queue, setQueue] = useState<{ pending: ReturnType<typeof mentionQueue>; seen: Set<string> }>(() => ({
+    pending: [],
+    seen: new Set(),
+  }));
+  const [readHere, setReadHere] = useState(false);
+  const activity = useMemo(
+    () =>
+      channelActivity(
+        openThreads.data?.threads ?? [],
+        openedUnread.count ? (channelList?.visible ?? []) : [],
+        me.user.id,
+        readHere ? channel.lastReadAt : openedUnread.at,
+      ),
+    [openThreads.data, channelList, openedUnread.count, me.user.id, readHere, channel.lastReadAt, openedUnread.at],
+  );
+  const targets = mentionQueue(queue.pending, activity.mentions, openThreads.data?.threads ?? [], queue.seen);
+  const nextMention = targets[0];
+  const nextReply = activity.updated[0];
+  const threadLanded = useRef(openedUnread.count === 0 || conversations);
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the messages and the threads are in
   useEffect(() => {
     // The threads as the server has them now: a list kept from an earlier visit knows nothing of the new reply.
@@ -3297,6 +3331,74 @@ function ChannelView({
                     searching={searchOpen}
                   />
                 )}
+                {listsThreads && isMember && !forum && !chrome && !away && (
+                  <div className="channel-activity">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      icon="thread"
+                      aria-pressed={conversations}
+                      onClick={() =>
+                        prefs.mutate({ channelViews: { [channel.id]: conversations ? "messages" : "conversations" } })
+                      }
+                    >
+                      {t(conversations ? "notifications.filter.messages" : "notifications.filter.conversations")}
+                    </Button>
+                    {nextMention ? (
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          if (nextMention.threadId)
+                            setPanel({ id: nextMention.threadId, reply: false, focus: nextMention.messageId });
+                          else if (conversations)
+                            void navigateTo({
+                              to: "/org/$orgId/c/$channelId",
+                              params: { orgId: org.id, channelId: channel.id },
+                              search: { m: nextMention.messageId },
+                            });
+                          else jumpTo(nextMention.messageId);
+                          setQueue({ pending: targets.slice(1), seen: new Set(queue.seen).add(nextMention.messageId) });
+                        }}
+                      >
+                        {t("notifications.filter.nextMention")} ({targets.length})
+                      </Button>
+                    ) : (
+                      nextReply && (
+                        <Button
+                          size="sm"
+                          onClick={() =>
+                            setPanel({ id: nextReply.id, reply: false, focus: nextReply.firstUnreadId ?? undefined })
+                          }
+                        >
+                          {t("notifications.filter.firstReply")} ({activity.updated.length})
+                        </Button>
+                      )
+                    )}
+                    <Link
+                      className="ib-threads"
+                      to="/org/$orgId/notifications"
+                      params={{ orgId: org.id }}
+                      search={{ view: "threads", channel: channel.id, tab: "all" }}
+                    >
+                      {t("notifications.filter.activity")}
+                    </Link>
+                    {(nextReply || nextMention) && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        iconOnly
+                        icon="checks"
+                        aria-label={t("notifications.readAll")}
+                        onClick={() => {
+                          setReadHere(true);
+                          setQueue({ pending: [], seen: new Set(targets.map((t) => t.messageId)) });
+                          markChannelRead(channel.id);
+                          for (const row of activity.updated) markThreadRead(row.id);
+                        }}
+                      />
+                    )}
+                  </div>
+                )}
                 {/* Under the header: the conversation. */}
                 <div className="channel__body">
                   <div
@@ -3341,7 +3443,31 @@ function ChannelView({
                       <ChannelWelcome channelId={channel.id} messages={messages.data} agents={channelAgents} />
                     )}
 
-                    {forum && readable && channel.layout === "alerts" ? (
+                    {conversations ? (
+                      <div className="channel-conversations">
+                        {(openThreads.data?.threads ?? []).map((row) => (
+                          <button
+                            key={row.id}
+                            type="button"
+                            onClick={() =>
+                              setPanel({
+                                id: row.id,
+                                reply: false,
+                                focus: row.unreadMentionIds?.[0] ?? row.firstUnreadId ?? undefined,
+                              })
+                            }
+                          >
+                            <strong className="ac-ellipsis">{row.title || row.rootText || t("threads.title")}</strong>
+                            <time>{new Date(row.lastActivityAt).toLocaleString(i18n.language)}</time>
+                            <span className="ac-ellipsis">{row.lastMessage?.excerpt}</span>
+                            <span>{row.unread || ""}</span>
+                          </button>
+                        ))}
+                        {!openThreads.data?.threads.length && (
+                          <p>{openThreads.isLoading ? t("common.loading") : t("notifications.noneHere")}</p>
+                        )}
+                      </div>
+                    ) : forum && readable && channel.layout === "alerts" ? (
                       <Suspense fallback={<LoadingList />}>
                         <AlertsView
                           key={channel.id}

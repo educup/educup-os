@@ -87,6 +87,7 @@ import {
   useMatchMedia,
 } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -1869,6 +1870,15 @@ export function NotificationsPage({
               {filterWords(f)}
             </Button>
           ))}
+          <Link
+            className="ib-threads"
+            to="/org/$orgId/notifications"
+            params={{ orgId: org.id }}
+            search={{ view: "threads", tab: "following" }}
+          >
+            <Icon name="thread" size={16} />
+            {t("threads.title")}
+          </Link>
         </nav>
         {(filter === "forYou" || filter === "all" || filter === "waiting") && <SharingInbox />}
         {nothing ? (

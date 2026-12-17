@@ -52,7 +52,7 @@ import { agentLine, useAgentPresence } from "@/hooks/usePresence";
 import { TYPED_VALUES } from "@/i18n";
 import { lookOf } from "@/lib/look";
 import { RECENT_ICON } from "@/lib/recents";
-import { HomeSections, MyTasks, Overview, UpcomingEvents } from "./HomeSections";
+import { FavoriteChannels, HomeSections, MyTasks, Overview, UpcomingEvents } from "./HomeSections";
 import "./home.css";
 // Its "Para você" draws the inbox's rows (Face, SystemFace, the calm card).
 import "./notifications.css";
@@ -227,6 +227,7 @@ export function HomePage() {
       <div className="home-cards">
         <HomeSections key={org.id + me.user.id} editing={customizing}>
           {{
+            favorites: <FavoriteChannels />,
             overview: <Overview now={now} working={runs.data ? working.length : undefined} />,
             ask: askable.length > 0 && !org.deletion && <AskAgent agents={askable} composer={composer} />,
             waiting: waitingCount > 0 && (

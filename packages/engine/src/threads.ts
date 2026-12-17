@@ -168,6 +168,9 @@ export interface ThreadInfo {
    * of the thread (`markThreadRead`; reading its channel doesn't count, replies aren't shown there).
    */
   unread: number;
+  /** Private navigation targets, never published on a shared channel topic. */
+  firstUnreadId?: string | null;
+  unreadMentionIds?: string[];
   /** The thread's mission (ADR 0029), in short: details at `GET …/threads/{id}/mission`. */
   mission: ThreadMissionSummary | null;
   createdAt: string;
@@ -1057,6 +1060,8 @@ interface ThreadSqlRow {
   suggested_resolved?: boolean | null;
   following?: boolean | null;
   unread?: number | string | null;
+  first_unread_id?: string | null;
+  unread_mention_ids?: string[] | null;
   mission_id?: string | null;
   mission_agent_id?: string | null;
   mission_status?: ThreadMissionSummary["status"] | null;
@@ -1302,14 +1307,25 @@ async function queryThreads(
       )
       select l.*, l.needs_you_since is not null as needs_you, ${threadWorkRunsSql(orgId)} as work_runs,
         to_char(l.last_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_at,
-        case when l.following then (select count(*)::int from (select 1 from ${messages} ur
-          where ${unreadReplySql(orgId, userId, sql`l.id`, sql`l.joined_at`)} limit ${MAX_THREAD_UNREAD}) x) else 0 end
-          as unread
+        case when l.following then activity.n else 0 end as unread,
+        activity.first_unread_id,
+        array(select ur.id from ${messages} ur
+          where ${unreadReplySql(orgId, userId, sql`l.id`, sql`l.joined_at`)}
+          and ${userId}=any(ur.mentioned_user_ids)
+          order by ur.created_at,ur.id limit ${MAX_THREAD_UNREAD}) as unread_mention_ids
       from listed l
+      left join lateral (
+        select count(*)::int as n,(array_agg(x.id order by x.created_at,x.id))[1] as first_unread_id
+        from (select ur.id, ur.created_at
+          from ${messages} ur
+          where ${unreadReplySql(orgId, userId, sql`l.id`, sql`l.joined_at`)}
+          and (l.following or ${userId} = any(ur.mentioned_user_ids))
+          order by ur.created_at,ur.id limit ${MAX_THREAD_UNREAD}) x
+      ) activity on true
       where ${stateFilter}
         ${agentFilter}
         ${input.needsYou ? sql`and l.needs_you_since is not null` : sql``}
-        ${tab === "following" ? sql`and (l.following or l.participated)` : sql``}
+        ${tab === "following" ? sql`and l.following` : sql``}
         ${input.mine ? sql`and (l.created_by = ${userId} or l.participated)` : sql``}
         ${like ? sql`and (l.title ilike ${like} or l.body ilike ${like})` : sql``}
         ${cursor ? sql`and (l.last_at, l.id) < (${cursor.at}::timestamptz, ${cursor.id}::uuid)` : sql``}
@@ -1432,6 +1448,8 @@ function toView(
     canManage: r.created_by === userId || (r.author_type === "person" && r.author_user_id === userId) || isAdmin,
     following: r.following === true,
     unread: Number(r.unread ?? 0),
+    firstUnreadId: r.first_unread_id ?? null,
+    unreadMentionIds: r.unread_mention_ids ?? [],
     mission:
       r.mission_id && r.mission_status
         ? {
@@ -1528,8 +1546,10 @@ export async function getThread(db: Database, actorId: string, orgId: string, ro
 const withoutFollowing = ({
   following: _,
   unread: __,
+  firstUnreadId: _first,
+  unreadMentionIds: _mentions,
   ...view
-}: ThreadInfo): Omit<ThreadInfo, "following" | "unread"> => view;
+}: ThreadInfo): Omit<ThreadInfo, "following" | "unread" | "firstUnreadId" | "unreadMentionIds"> => view;
 
 async function followsRoot(db: Database, orgId: string, userId: string, rootId: string) {
   const [row] = rowsOf<{ following: boolean | null }>(

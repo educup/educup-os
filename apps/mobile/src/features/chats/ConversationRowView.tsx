@@ -323,7 +323,11 @@ export function OpensConversation({
   const opener = useChatOpener();
   const starts = Boolean(onStart && r.kind === "dm");
   const href = r.channelId
-    ? chatHref(r.channelId, r.kind === "thread" || r.kind === "mission" ? r.threadId : null)
+    ? chatHref(
+        r.channelId,
+        r.kind === "thread" || r.kind === "mission" ? r.threadId : null,
+        "focusId" in r ? r.focusId : null,
+      )
     : null;
   const open = () => {
     if (r.channelId) hydrateSavedChat(orgId, r.channelId);

@@ -41,6 +41,7 @@ export interface ChatPrefs {
   channelTone?: ChatTone;
   dmTone?: ChatTone;
   openAt?: ChatOpenAt;
+  channelViews?: Record<string, "messages" | "conversations">;
   textSize?: ChatTextSize;
   /** The sidebar's list of people and agents (`CHAT_LIST_STYLES`). */
   listStyle?: ChatListStyle;
@@ -169,10 +170,12 @@ export function firstUnreadId(
  */
 export function unreadThreadRootId(
   messages: readonly Pick<Message, "id" | "author" | "createdAt">[],
-  threads: readonly Pick<ThreadInfo, "id" | "lastMessage">[],
+  threads: readonly Pick<ThreadInfo, "id" | "lastMessage" | "unreadMentionIds" | "firstUnreadId">[],
   lastReadAt: string | null | undefined,
   meId: string | null,
 ): string | null {
+  const priority = threads.find((row) => row.unreadMentionIds?.length) ?? threads.find((row) => row.firstUnreadId);
+  if (priority) return priority.id;
   if (firstUnreadId(messages, lastReadAt, meId)) return null;
   const after = lastReadAt ? Date.parse(lastReadAt) : -Infinity;
   let found: { id: string; at: number } | null = null;
@@ -183,4 +186,41 @@ export function unreadThreadRootId(
     if (at > after && (!found || at > found.at)) found = { id: x.id, at };
   }
   return found?.id ?? null;
+}
+
+/** Only thread IDs and message targets from the current viewer's authorized list. */
+export function channelActivity(
+  threads: readonly Pick<ThreadInfo, "id" | "lastActivityAt" | "unreadMentionIds" | "firstUnreadId" | "unread">[],
+  messages: readonly Pick<Message, "id" | "threadId" | "createdAt" | "mentionedUserIds">[],
+  me: string | null,
+  readAt: string | null | undefined,
+) {
+  const byActivity = [...threads].sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt));
+  const updated = byActivity.filter((row) => row.firstUnreadId || row.unread || row.unreadMentionIds?.length);
+  const after = readAt ? Date.parse(readAt) : -Infinity;
+  const mentions: { threadId: string | null; messageId: string }[] = byActivity.flatMap((row) =>
+    (row.unreadMentionIds ?? []).map((messageId) => ({ threadId: row.id, messageId })),
+  );
+  for (const m of messages)
+    if (me && !m.threadId && m.mentionedUserIds?.includes(me) && landedAfter(m, after))
+      mentions.push({ threadId: null, messageId: m.id });
+  return { mentions, updated };
+}
+
+type MentionTarget = ReturnType<typeof channelActivity>["mentions"][number];
+/** Opening one reply advances the whole thread's read cursor. Keep the other
+ * anchors for this visit only, while their parent is still visible. */
+export function mentionQueue(
+  pending: readonly MentionTarget[],
+  fresh: readonly MentionTarget[],
+  threads: readonly { id: string }[],
+  seen: ReadonlySet<string>,
+) {
+  const visible = new Set(threads.map((row) => row.id));
+  const remaining = new Map<string, MentionTarget>();
+  for (const target of [...pending, ...fresh]) {
+    if (!seen.has(target.messageId) && (!target.threadId || visible.has(target.threadId)))
+      remaining.set(target.messageId, target);
+  }
+  return [...remaining.values()];
 }
