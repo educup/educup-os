@@ -1299,7 +1299,7 @@ html:not([data-pointer]) .ib-row:focus-visible {
   overflow-y: auto;
   padding: var(--menu-pad);
   display: grid;
-  gap: 2px;
+  gap: var(--space-half);
   background: var(--sunken);
   border-radius: var(--radius-md);
 }
@@ -1345,6 +1345,6 @@ html:not([data-pointer]) .ib-row:focus-visible {
 
 .ib-option-list {
   display: grid;
-  gap: 12px;
+  gap: var(--space-3);
   min-width: 0;
 }

@@ -1,6 +1,6 @@
 import { useSetChatPrefs } from "@agenteschat/client";
 import { defaultOptions, reminderDate, upcoming } from "@agenteschat/client/lib/inbox-options";
-import { Button, Dialog, DialogBody, DialogFooter, Input, Select } from "@agenteschat/ui";
+import { Button, CloseButton, Dialog, DialogBody, DialogFooter, Input, Select } from "@agenteschat/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
@@ -104,11 +104,8 @@ export function InboxReminders({
                       />
                     )}
                     <small>{date > now ? preview.format(date) : "—"}</small>
-                    <Button
-                      icon="close"
-                      iconOnly
-                      aria-label={t("inboxOptions.remove")}
-                      variant="ghost"
+                    <CloseButton
+                      label={t("inboxOptions.remove")}
                       onClick={() => setRows(rows.filter((_, j) => i !== j))}
                     />
                   </div>
@@ -133,9 +130,7 @@ export function InboxReminders({
         </div>
       </DialogBody>
       <DialogFooter>
-        <Button variant="ghost" onClick={close}>
-          {t("common.cancel")}
-        </Button>
+        <Button onClick={close}>{t("common.cancel")}</Button>
         <Button
           variant="primary"
           loading={save.isPending}
