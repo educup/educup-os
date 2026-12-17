@@ -286,6 +286,7 @@ test("the list shows threads of the channels you read: private channel members a
   await post(bia.id, dm.id, "sure", direct.id);
 
   const all = [priv.id, pub.id, direct.id].sort();
+  await expect(listed(caio.id, { channelId: core.id, tab: "archived" })).rejects.toMatchObject({ code: "forbidden" });
   expect((await listed(f.owner.id)).sort()).toEqual(all);
   expect((await listed(bia.id)).sort()).toEqual(all);
   expect((await listed(bia.id, { tab: "following" })).sort()).toEqual([priv.id, direct.id].sort());
@@ -533,4 +534,26 @@ test("openThread without a threadId is a plain top-level message", async () => {
   expect(m.threadId).toBeNull();
   const rows = await f.db.select().from(schema.threads).where(eq(schema.threads.rootMessageId, m.id));
   expect(rows).toHaveLength(0);
+});
+
+test("channel state tabs preserve reply counts, cursor order and empty results", async () => {
+  const opts = { orgId: f.org.id, channelId: f.general.id, tab: "archived" as const, limit: 1 };
+  const page = (cursor?: string) => listThreads(f.db, f.owner.id, { ...opts, cursor });
+  expect(await page()).toEqual({ threads: [], nextCursor: null });
+  const roots = [];
+  for (const name of ["first", "second", "open"]) {
+    const root = await post(f.owner.id, f.general.id, name);
+    await post(f.owner.id, f.general.id, "reply", root.id);
+    if (name !== "open") {
+      await archiveThread(deps(), f.owner.id, f.org.id, root.id);
+      roots.push(root.id);
+    }
+  }
+  const first = await page();
+  expect(first.threads).toMatchObject([{ id: roots[1], replyCount: 1, state: "archived" }]);
+  expect(first.nextCursor).toBeTruthy();
+  const second = await page(first.nextCursor ?? undefined);
+  expect(second.threads).toMatchObject([{ id: roots[0], replyCount: 1 }]);
+  expect(second.nextCursor).toBeNull();
+  expect(await listed(f.owner.id, { channelId: f.general.id, tab: "closed" })).toEqual([]);
 });

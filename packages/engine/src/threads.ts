@@ -1230,6 +1230,18 @@ async function queryThreads(
     ? sql`c.id = ${input.channelId}::uuid and (cm.id is not null
         or (c.kind = 'channel' and ${maySql(sql`${orgId}::uuid`, sql`${userId}::text`, "administrator")}))`
     : sql`cm.id is not null`;
+  // Closed and archived threads always have explicit state.
+  const explicit = !input.anyState && (tab === "closed" || tab === "archived") ? tab : null;
+  // Channel open requests archived context even when there is none. Avoid planning the
+  // partitioned message query in that common case. Channel access was checked in listThreads.
+  if (explicit && input.channelId) {
+    const [match] = await db
+      .select({ id: threads.id })
+      .from(threads)
+      .where(and(eq(threads.orgId, orgId), eq(threads.channelId, input.channelId), eq(threads.state, explicit)))
+      .limit(1);
+    if (!match) return { rows: [], nextCursor: null };
+  }
   const rows = rowsOf<ThreadSqlRow>(
     await db.execute(sql`with visible as (
         select c.id, c.name, c.kind, cm.created_at as joined_at from ${channels} c
@@ -1305,6 +1317,17 @@ async function queryThreads(
         left join ${schema.missions} mi on mi.org_id = ${orgId}::uuid and mi.thread_root_id = root.id
         where root.thread_id is null
           and (root.deleted_at is null or root.meta->'messageDeleted' = 'true'::jsonb)
+      ), page as (
+        select l.* from listed l
+        where ${stateFilter}
+          ${agentFilter}
+          ${input.needsYou ? sql`and l.needs_you_since is not null` : sql``}
+          ${tab === "following" ? sql`and l.following` : sql``}
+          ${input.mine ? sql`and (l.created_by = ${userId} or l.participated)` : sql``}
+          ${like ? sql`and (l.title ilike ${like} or l.body ilike ${like})` : sql``}
+          ${cursor ? sql`and (l.last_at, l.id) < (${cursor.at}::timestamptz, ${cursor.id}::uuid)` : sql``}
+        order by l.last_at desc, l.id desc
+        limit ${limit + 1}
       )
       select l.*, l.needs_you_since is not null as needs_you, ${threadWorkRunsSql(orgId)} as work_runs,
         to_char(l.last_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_at,
@@ -1314,7 +1337,7 @@ async function queryThreads(
           where ${unreadReplySql(orgId, userId, sql`l.id`, sql`l.joined_at`)}
           and ${userId}=any(ur.mentioned_user_ids)
           order by ur.created_at,ur.id limit ${MAX_THREAD_UNREAD}) as unread_mention_ids
-      from listed l
+      from page l
       left join lateral (
         select count(*)::int as n,(array_agg(x.id order by x.created_at,x.id))[1] as first_unread_id
         from (select ur.id, ur.created_at
@@ -1323,15 +1346,7 @@ async function queryThreads(
           and (l.following or ${userId} = any(ur.mentioned_user_ids))
           order by ur.created_at,ur.id limit ${MAX_THREAD_UNREAD}) x
       ) activity on true
-      where ${stateFilter}
-        ${agentFilter}
-        ${input.needsYou ? sql`and l.needs_you_since is not null` : sql``}
-        ${tab === "following" ? sql`and l.following` : sql``}
-        ${input.mine ? sql`and (l.created_by = ${userId} or l.participated)` : sql``}
-        ${like ? sql`and (l.title ilike ${like} or l.body ilike ${like})` : sql``}
-        ${cursor ? sql`and (l.last_at, l.id) < (${cursor.at}::timestamptz, ${cursor.id}::uuid)` : sql``}
-      order by l.last_at desc, l.id desc
-      limit ${limit + 1}`),
+      order by l.last_at desc, l.id desc`),
   );
   const more = rows.length > limit;
   const page = rows.slice(0, limit);

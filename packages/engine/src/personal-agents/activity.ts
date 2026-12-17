@@ -148,9 +148,18 @@ const PRIVATE_CARD_EVENTS = new Set([
   "code.suggestion",
 ]);
 
+// Scope is immutable (as in personalAgentRow). Only a confirmed workspace agent can skip the
+// ownership query. A missing, deleted or personal agent still needs the current database row.
+async function eventOwners(db: Database, orgId: string, ids: string[]) {
+  const id = ids[0];
+  if (id && ids.length === 1 && (await getAgentCached(db, orgId, id))?.scope === "workspace")
+    return new Map<string, string | null>();
+  return personalAgentOwners(db, orgId, ids);
+}
+
 /** A personal agent's private card is absent from other viewers' conversation previews. */
 export async function privateCardAudience(db: Database, orgId: string, agentId: string, messageId: string) {
-  const owners = await personalAgentOwners(db, orgId, [agentId]);
+  const owners = await eventOwners(db, orgId, [agentId]);
   if (!owners.has(agentId)) return undefined;
   const message = await getMessage(db, orgId, messageId);
   return message && personalInternalCard(message.meta) ? (owners.get(agentId) ?? null) : undefined;
@@ -434,7 +443,7 @@ async function projectActivity(db: Database, orgId: string, event: ChannelEvent)
       if (!(await openToChannel(db, orgId, [message])).has(message.id)) cardAudience = message.audience;
     }
   }
-  const owners = await personalAgentOwners(db, orgId, direct);
+  const owners = await eventOwners(db, orgId, direct);
   // Kept for this event: whether its agent is personal, read once with the owners (`channelActivityForViewers`).
   ownersOfEvent.set(event, owners);
   return (viewerId: string) =>
