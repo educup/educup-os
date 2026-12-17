@@ -210,6 +210,10 @@
   list-style: none;
 }
 
+.call-recap__text {
+  overflow-wrap: anywhere;
+}
+
 .call-recap__item {
   display: flex;
   flex-direction: column;

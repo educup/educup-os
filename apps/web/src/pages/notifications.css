@@ -1263,6 +1263,8 @@ html:not([data-pointer]) .ib-row:focus-visible {
   }
 }
 .ib-transition {
+  flex-wrap: wrap;
+  gap: var(--space-2);
   justify-content: flex-start;
   min-height: var(--control-h-md);
   height: auto;
@@ -1272,5 +1274,7 @@ html:not([data-pointer]) .ib-row:focus-visible {
   overflow-wrap: anywhere;
 }
 .ib-transition time {
+  white-space: nowrap;
+  flex-shrink: 0;
   color: var(--muted);
 }
