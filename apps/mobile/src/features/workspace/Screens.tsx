@@ -1,4 +1,13 @@
-import { type AppNotification, useCalendar, useIssues, useNotifications, useWorkingRuns } from "@agenteschat/client";
+import {
+  type AppNotification,
+  useCalendar,
+  useIssues,
+  useNotificationCount,
+  useNotifications,
+  useWorkingRuns,
+} from "@agenteschat/client";
+import { addDays } from "@agenteschat/client/lib/calendar";
+import { dayOverview } from "@agenteschat/client/lib/home";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
@@ -6,7 +15,7 @@ import { GroupedHeader, GroupedList, GroupedRow, LargeTitleScreen, SCREEN_X } fr
 import { router } from "@/ui/navigation";
 import { HomeWidgets } from "../chats/HomeWidgets";
 import { chatHref, notificationHref } from "../links/logic";
-import { useDirectory, useNow, useOrgId, usePullRefresh } from "../shared/hooks";
+import { useDirectory, useMeId, useNow, useOrgId, usePullRefresh } from "../shared/hooks";
 import { useTabHeader } from "../shared/tabHeader";
 import { type Destination, destinations, type Section } from "./layout";
 import { usePreferences } from "./preferences";
@@ -49,24 +58,47 @@ function notice(n: AppNotification, t: string): Item {
   };
 }
 export function HomeScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const id = useOrgId();
   const { sections, hidden } = usePreferences();
   const dir = useDirectory();
+  const meId = useMeId();
+  const badge = useNotificationCount(id);
   const [collapsed, setCollapsed] = useState(false);
   const runs = useWorkingRuns(id);
   const tasks = useIssues(id, "", "", { mine: true });
   const now = useNow(60000);
   const today = new Date(now);
   today.setHours(0, 0, 0, 0);
-  const events = useCalendar(id, today.toISOString(), new Date(today.valueOf() + 7 * 86400000).toISOString());
+  const events = useCalendar(id, today.toISOString(), addDays(today, 7).toISOString());
   const waiting = useNotifications(id, "waiting");
   const recent = useNotifications(id, "all");
   const pull = usePullRefresh(() =>
-    Promise.all([runs.refetch(), tasks.refetch(), events.refetch(), waiting.refetch(), recent.refetch()]),
+    Promise.all([
+      badge.refetch(),
+      runs.refetch(),
+      tasks.refetch(),
+      events.refetch(),
+      waiting.refetch(),
+      recent.refetch(),
+    ]),
+  );
+  const counts = dayOverview(now, meId, tasks.data, events.data?.events);
+  const metric = (
+    label: string,
+    query: { isError: boolean; refetch: () => Promise<unknown> },
+    value: number | undefined,
+    open: () => void,
+  ) => (
+    <GroupedRow
+      label={label}
+      value={query.isError ? t("common.retry") : value === undefined ? t("common.loading") : String(value)}
+      chevron
+      onPress={query.isError ? () => void query.refetch() : open}
+    />
   );
   const inbox = t("mobile.workspace.activity");
-  const lists: Record<Exclude<Section, "ask" | "widgets">, { target: Destination; items: Item[] }> = {
+  const lists: Record<Exclude<Section, "overview" | "ask" | "widgets">, { target: Destination; items: Item[] }> = {
     attention: {
       target: "activity",
       items: (waiting.data?.pages[0]?.items ?? []).filter((n) => n.waiting && !n.doneAt).map((n) => notice(n, inbox)),
@@ -94,12 +126,16 @@ export function HomeScreen() {
     upcoming: {
       target: "calendar",
       items: (events.data?.events ?? [])
-        .filter((e) => Date.parse(e.end) > now)
+        .filter(
+          (e) =>
+            Date.parse(e.end) > now &&
+            !e.rsvp.some((p) => p.type === "person" && p.id === meId && p.status === "declined"),
+        )
         .sort((a, b) => a.start.localeCompare(b.start))
         .map((e) => ({
           key: e.id + e.start,
           label: e.title,
-          sub: new Date(e.start).toLocaleString(),
+          sub: new Date(e.start).toLocaleString(i18n.language),
           open: () => go("calendar"),
         })),
     },
@@ -109,6 +145,27 @@ export function HomeScreen() {
       {sections
         .filter((s) => !hidden.includes(s))
         .map((s) => {
+          if (s === "overview")
+            return (
+              <WorkspaceGroup
+                key={s}
+                title={today.toLocaleDateString(i18n.language, { weekday: "long", month: "long", day: "numeric" })}
+              >
+                {metric(t("home.layout.waiting"), badge, badge.data?.attention ?? badge.data?.waiting, () =>
+                  router.navigate("/activity?filter=forYou"),
+                )}
+                {metric(
+                  t("home.layout.working"),
+                  runs,
+                  runs.data
+                    ? new Set(runs.data.filter((r) => r.status === "running").map((r) => r.agentId)).size
+                    : undefined,
+                  () => go("agents"),
+                )}
+                {metric(t("home.layout.dueToday"), tasks, counts.tasks, () => go("tasks"))}
+                {metric(t("home.layout.remaining"), events, counts.events, () => go("calendar"))}
+              </WorkspaceGroup>
+            );
           const title = t(`mobile.workspace.${s}`);
           if (s === "ask")
             return (

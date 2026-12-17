@@ -15769,6 +15769,15 @@
   "home.ask.send": {
     "value": "Send"
   },
+  "home.layout.overview": {
+    "value": "Today"
+  },
+  "home.layout.dueToday": {
+    "value": "Due today"
+  },
+  "home.layout.remaining": {
+    "value": "Remaining events"
+  },
   "home.layout.customize": {
     "value": "Customize"
   },

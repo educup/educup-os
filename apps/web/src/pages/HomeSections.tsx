@@ -1,6 +1,7 @@
-import { useCalendar, useIssues } from "@agenteschat/client";
+import { useCalendar, useIssues, useNotificationCount } from "@agenteschat/client";
 import { addDays, startOfDay } from "@agenteschat/client/lib/calendar";
 import { toYmd } from "@agenteschat/client/lib/format";
+import { dayOverview } from "@agenteschat/client/lib/home";
 import { Button, Checkbox } from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
 import { Fragment, type ReactNode, useState } from "react";
@@ -11,6 +12,7 @@ import { isOpen } from "@/lib/issues";
 import { STORAGE_KEYS, storage, storedStrings } from "@/lib/storage";
 
 export const sections = [
+  "overview",
   "ask",
   "waiting",
   "working",
@@ -23,6 +25,8 @@ export const sections = [
 ] as const;
 type Part = (typeof sections)[number];
 export function homeOrder(saved: string[]) {
+  if (!saved.length)
+    saved = ["overview", "events", "working", "tasks", "widgets", "routines", "ask", "!waiting", "!recent", "!results"];
   const unique = new Set<Part>();
   for (const key of saved) for (const part of sections) if (key === part || key === `!${part}`) unique.add(part);
   return [...new Set([...unique, ...sections])].map((id) => ({ id, visible: !saved.includes(`!${id}`) }));
@@ -39,11 +43,11 @@ export function HomeSections({
   const { org, me } = useOrg();
   const { t } = useTranslation();
   const key = `${STORAGE_KEYS.homeSections}.${org.id}.${me.user.id}`;
-  const [custom, setCustom] = useState(() => storedStrings(key).length > 0);
+
   const [rows, setRows] = useState(() => homeOrder(storedStrings(key)));
   function save(next: typeof rows) {
     storage.set(key, JSON.stringify(next.map((r) => (r.visible ? r.id : `!${r.id}`))));
-    setCustom(true);
+
     setRows(next);
   }
   function move(i: number, step: number) {
@@ -97,11 +101,7 @@ export function HomeSections({
         </section>
       )}
       {rows.map(({ id, visible }) => (
-        <Fragment key={id}>
-          {id === "widgets"
-            ? children.widgets(custom, !visible)
-            : visible && (custom || (id !== "working" && id !== "waiting")) && children[id]}
-        </Fragment>
+        <Fragment key={id}>{id === "widgets" ? children.widgets(true, !visible) : visible && children[id]}</Fragment>
       ))}
     </>
   );
@@ -190,5 +190,41 @@ export function UpcomingEvents({ now }: { now: number }) {
         </ul>
       </BoardTile>
     </div>
+  );
+}
+
+export function Overview({ now, working }: { now: number; working: number | undefined }) {
+  const { org, me } = useOrg();
+  const { t, i18n } = useTranslation();
+  const params = { orgId: org.id };
+  const day = startOfDay(new Date(now));
+  const tasks = useIssues(org.id, "", "", { mine: true, poll: false });
+  const calendar = useCalendar(org.id, day.toISOString(), addDays(day, 14).toISOString());
+  const badge = useNotificationCount(org.id).data;
+  const counts = dayOverview(now, me.user.id, tasks.data, calendar.data?.events);
+  return (
+    <section className="home-today" aria-label={t("home.layout.overview")}>
+      <time dateTime={toYmd(day)}>
+        {day.toLocaleDateString(i18n.language, { weekday: "long", day: "numeric", month: "long" })}
+      </time>
+      <div className="home-metrics">
+        <Link to="/org/$orgId/notifications" params={params}>
+          <strong>{badge?.attention ?? badge?.waiting ?? "…"}</strong>
+          {t("home.layout.waiting")}
+        </Link>
+        <Link to="/org/$orgId/task-manager" params={params}>
+          <strong>{working ?? "…"}</strong>
+          {t("home.layout.working")}
+        </Link>
+        <Link to="/org/$orgId/issues" params={params} search={{ scope: "mine" }}>
+          <strong>{counts.tasks ?? "…"}</strong>
+          {t("home.layout.dueToday")}
+        </Link>
+        <Link to="/org/$orgId/calendar" params={params} search={{ day: toYmd(day) }}>
+          <strong>{counts.events ?? "…"}</strong>
+          {t("home.layout.remaining")}
+        </Link>
+      </div>
+    </section>
   );
 }

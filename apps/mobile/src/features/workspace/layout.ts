@@ -16,7 +16,7 @@ export const destinations = {
 } as const;
 export type Destination = keyof typeof destinations;
 export const tabs = ["home", "chats", "activity", "agents", "more"] as const;
-export const sections = ["ask", "attention", "working", "tasks", "upcoming", "widgets", "recent"] as const;
+export const sections = ["overview", "upcoming", "working", "tasks", "widgets", "ask", "attention", "recent"] as const;
 export type Section = (typeof sections)[number];
 export interface Preferences {
   tabs: (typeof tabs)[number][];
@@ -37,7 +37,10 @@ export function parsePreferences(raw: string | null): Preferences {
   return {
     tabs: ordered(value.tabs, tabs),
     sections: ordered(value.sections, sections),
-    hidden: ordered(value.hidden, sections).filter((s) => Array.isArray(value.hidden) && value.hidden.includes(s)),
+    hidden:
+      !Array.isArray(value.hidden) && !Array.isArray(value.sections)
+        ? ["attention", "recent"]
+        : ordered(value.hidden, sections).filter((s) => Array.isArray(value.hidden) && value.hidden.includes(s)),
     start: typeof start === "string" && (start === "last" || Object.hasOwn(destinations, start)) ? start : "chats",
   };
 }

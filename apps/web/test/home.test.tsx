@@ -222,7 +222,25 @@ const section = (name: string) => screen().getByRole("region", { name });
 const rows = (name: string) => within(section(name)).getAllByRole("listitem");
 
 describe("Início", () => {
+  test("the default overview links to daily work without changing any notification", async () => {
+    const { api, state } = busy();
+    await renderApp(`/org/${ORG_ID}/home`, { api });
+    await settle(5);
+    const today = section("Hoje");
+    expect(within(today).getAllByRole("link")).toHaveLength(4);
+    expect(today.querySelector('a[href$="/notifications"]')).toBeTruthy();
+    expect(screen().queryByRole("region", { name: "Esperando você" })).toBeNull();
+    expect(screen().queryByRole("region", { name: "Desde a sua última visita" })).toBeNull();
+    expect(state.calls.some((c) => /^notifications\.(read|done|snooze)/.test(c.method))).toBe(false);
+  });
+  function savedHome() {
+    localStorage.setItem(
+      `agentes.homeSections.${ORG_ID}.u-walter`,
+      JSON.stringify(["ask", "waiting", "working", "tasks", "events", "widgets", "recent", "results", "routines"]),
+    );
+  }
   test("personal layout reorders sections and hides work without dropping pending decisions", async () => {
+    savedHome();
     const { api } = busy();
     await renderApp(`/org/${ORG_ID}/home`, { api });
     await settle(4);
@@ -237,13 +255,12 @@ describe("Início", () => {
     expect(rows("Esperando você")).toHaveLength(4);
   });
   test("what waits on me first, then who works, what got done and what comes next", async () => {
+    savedHome();
     const { api, state } = busy();
     const { router, services } = await renderApp(`/org/${ORG_ID}/home`, { api });
     await settle(4);
     expect(screen().getByRole("heading", { level: 1 }).textContent).toMatch(/^(Bom dia|Boa tarde|Boa noite), Walter$/);
-    expect(document.querySelector(".ac-pagehead__meta")?.textContent).toBe(
-      "4 coisas esperando você · 1 agente trabalhando",
-    );
+    expect(section("Hoje").querySelector('a[href$="/task-manager"] strong')?.textContent).toBe("1");
     expect(
       within(screen().getByRole("navigation", { name: "Navegação do workspace" })).getByRole("link", {
         name: "Início",

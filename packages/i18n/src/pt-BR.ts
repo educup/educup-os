@@ -6998,6 +6998,9 @@ export const ptBR = {
   },
   home: {
     layout: {
+      overview: "Hoje",
+      dueToday: "Vencem hoje",
+      remaining: "Eventos restantes",
       customize: "Personalizar",
       ask: "Perguntar a um agente",
       waiting: "Requer sua atenção",

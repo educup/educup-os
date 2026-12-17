@@ -1,5 +1,6 @@
-import type { AppNotification, Routine, StartChoice } from "../api/types";
+import type { AppNotification, CalendarEvent, Issue, Routine, StartChoice } from "../api/types";
 import { type AgentOwnerLike, ownsAgentMe } from "./agent-owner";
+import { toYmd } from "./format";
 import { isVisible, sortWaiting } from "./notifications";
 import { can } from "./permissions";
 
@@ -96,3 +97,23 @@ export const stepPermissions = (
   routines: can(org, "manage_routines"),
   pay: can(org, "manage_billing"),
 });
+
+/** Shared local-day rules. Calendar dates without a time stay in the viewer's calendar day. */
+export function dayOverview(
+  now: number,
+  userId: string | null,
+  tasks: readonly Pick<Issue, "status" | "dueDate">[] | undefined,
+  events: readonly Pick<CalendarEvent, "rsvp" | "start" | "end" | "allDay" | "startDate" | "endDate">[] | undefined,
+) {
+  const date = new Date(now);
+  const day = toYmd(date);
+  const tomorrow = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1).getTime();
+  return {
+    tasks: tasks?.filter((i) => i.dueDate === day && i.status !== "done" && i.status !== "canceled").length,
+    events: events?.filter((e) => {
+      if (e.rsvp.some((p) => p.type === "person" && p.id === userId && p.status === "declined")) return false;
+      if (e.allDay && e.startDate) return e.startDate <= day && day <= (e.endDate ?? e.startDate);
+      return Date.parse(e.end) > now && Date.parse(e.start) < tomorrow;
+    }).length,
+  };
+}

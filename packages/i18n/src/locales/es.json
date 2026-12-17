@@ -6686,6 +6686,9 @@
   },
   "home": {
     "layout": {
+      "overview": "Hoy",
+      "dueToday": "Vencen hoy",
+      "remaining": "Eventos restantes",
       "customize": "Personalizar",
       "ask": "Preguntar a un agente",
       "waiting": "Requiere tu atención",

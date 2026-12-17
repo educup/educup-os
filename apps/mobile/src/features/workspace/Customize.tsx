@@ -11,7 +11,7 @@ export function useStartLabel() {
 export function StartPage() {
   const { t } = useTranslation();
   const { tabs, sections, start, hidden } = usePreferences();
-  const label = (key: string) => t(`mobile.workspace.${key}`);
+  const label = (key: string) => (key === "overview" ? t("home.layout.overview") : t(`mobile.workspace.${key}`));
   const handle = (key: string) => t("mobile.homeLayout.move", { name: label(key) });
   const pages: Array<Destination | "last"> = ["last", ...(Object.keys(destinations) as Destination[])];
   return (

@@ -57,6 +57,7 @@ import {
   motion,
   PersonAvatar,
   Refreshing,
+  SCREEN_X,
   SectionHeader,
   Segmented,
   SkeletonList,
@@ -201,6 +202,9 @@ export function ActivityScreen() {
   // The clear page cheers only when the person saw something waiting here and it is gone now, not when the tab
   // opens with nothing waiting.
   const clear =
+    days.length === 0 &&
+    !list.hasNextPage &&
+    !list.isPlaceholderData &&
     waiting.length === 0 &&
     !list.isLoading &&
     !(list.isError && !list.data) &&
@@ -259,18 +263,21 @@ export function ActivityScreen() {
   };
   return (
     <LargeTitleScreen title={t("mobile.activity.title")} {...header} pull={pull}>
-      <Segmented
-        wide
-        value={filter}
-        items={["forYou", "following", "snoozed", "all"].map((key) => ({
-          key,
-          label: t(inboxFilterKey(activityFilter(key))),
-        }))}
-        onChange={(key) => setFilter(activityFilter(key))}
-      />
+      <View style={styles.filters}>
+        <Segmented
+          size="page"
+          wide="fit"
+          value={filter}
+          items={["forYou", "following", "snoozed", "all"].map((key) => ({
+            key,
+            label: t(inboxFilterKey(activityFilter(key))),
+          }))}
+          onChange={(key) => setFilter(activityFilter(key))}
+        />
+      </View>
       {filter === "forYou" || filter === "all" || filter === "waiting" ? <SharingInbox /> : null}
       {/* Which filter the list is on, when it isn't everything: the menu's own word, once, over the list. */}
-      {filter !== "all" && filter !== "waiting" ? <SectionHeader title={t(`notifications.filter.${filter}`)} /> : null}
+      {!grouped && filter !== "waiting" ? <SectionHeader title={t(`notifications.filter.${filter}`)} /> : null}
       <Refreshing busy={list.isPlaceholderData} label={t("common.loading")}>
         {waiting.length > 0 ? (
           <>
@@ -302,7 +309,10 @@ export function ActivityScreen() {
         ) : list.isError && !list.data ? (
           // Nothing kept to read: the list's error, with the way to ask again.
           <LoadFailed onRetry={() => void list.refetch()} size="page" />
-        ) : filter === "forYou" || filter === "all" || filter === "waiting" ? (
+        ) : days.length === 0 &&
+          !list.hasNextPage &&
+          !list.isPlaceholderData &&
+          (filter === "forYou" || filter === "all" || filter === "waiting") ? (
           <AllClear cheer={cheer} />
         ) : days.length === 0 ? (
           <NoResults
@@ -886,6 +896,7 @@ const faceOf = (a: AppNotification["actors"][number] | undefined) =>
   a ? { type: a.type === "agent" ? "agent" : "person", id: a.id } : null;
 
 const styles = StyleSheet.create({
+  filters: { paddingHorizontal: SCREEN_X, paddingVertical: 8 },
   // A device's card among the rows, at the screen's margin.
   cards: { paddingHorizontal: 16, paddingVertical: 6 },
   // What is decided right under a row starts at the row's words (the text column at 80), not under its face.

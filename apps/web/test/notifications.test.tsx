@@ -239,7 +239,7 @@ describe("Notificações", () => {
     expect(titleRow.querySelector(".ac-pagehead__actions .ib-readall")).not.toBeNull();
     const line = head.querySelector(".ac-pagehead__metaline") as HTMLElement;
     expect(line.firstElementChild?.textContent).toBe("1 coisa esperando você\u00a0· 3 não lidas");
-    expect(line.querySelector(".ac-pagehead__metaacts .ib-filter")?.textContent).toBe("Tudo");
+    expect(line.querySelector(".ac-pagehead__metaacts .ib-filter")?.textContent).toBe("Filtrar notificações");
     const css = (await Bun.file(new URL("../src/pages/notifications.css", import.meta.url).pathname).text()).replace(
       /\/\*[\s\S]*?\*\//g,
       "",
@@ -266,7 +266,7 @@ describe("Notificações", () => {
     expect([...head.children].map((c) => c.className)).toEqual(["ac-pagehead__row", "ac-pagehead__metaline"]);
     expect(head.querySelector(".ib-readall")).toBeNull();
     expect(line().firstElementChild?.textContent).toBe("Nada novo por aqui.");
-    expect(line().querySelector(".ac-pagehead__metaacts .ib-filter")?.textContent).toBe("Tudo");
+    expect(line().querySelector(".ac-pagehead__metaacts .ib-filter")?.textContent).toBe("Filtrar notificações");
     (globalThis as { geometrySnapshot?: () => void }).geometrySnapshot?.();
   });
 
@@ -357,7 +357,7 @@ describe("Notificações", () => {
     await go();
     // At the end of the count's line: beside the title, a long filter's name would squeeze it in the narrow column.
     const filter = () => document.querySelector(".ib-head .ac-pagehead__metaline .ib-filter") as HTMLElement;
-    expect(filter().textContent).toBe("Tudo");
+    expect(filter().textContent).toBe("Filtrar notificações");
     expect(document.querySelector(".ac-pagehead__actions .ib-filter")).toBeNull();
     expect(document.querySelector(".ac-pagehead__actions .ib-readall")).not.toBeNull();
     const menu = await filterMenu();
@@ -1914,7 +1914,7 @@ describe("one inbox (ADR 0218)", () => {
     location = await at(`/org/${ORG_ID}/approvals?open=ap-deploy`);
     expect(location.pathname).toBe(inboxPath);
     expect(location.search).toEqual({ approval: "ap-deploy" });
-    expect(filterName()).toBe("Tudo");
+    expect(filterName()).toBe("Filtrar notificações");
     expect([...document.querySelectorAll<HTMLElement>(".ib-list .is-on")].map((r) => r.dataset.n)).toEqual(["n-ap"]);
     expect(openRead().querySelector("[data-approve]")?.getAttribute("data-approve")).toBe("ap-deploy");
     expect(within(openRead()).getByRole("button", { name: /segure para confirmar/ })).toBeTruthy();
@@ -1923,7 +1923,7 @@ describe("one inbox (ADR 0218)", () => {
     // A request still waiting with no notice in the list: open on its own beside everything, never among the decided.
     location = await at(`/org/${ORG_ID}/approvals?open=ap-merge`);
     expect(location.pathname).toBe(inboxPath);
-    expect(filterName()).toBe("Tudo");
+    expect(filterName()).toBe("Filtrar notificações");
     expect(document.querySelector(".ib-list .is-on")).toBeNull();
     expect(openRead().querySelector("[data-approve]")?.getAttribute("data-approve")).toBe("ap-merge");
     // No place named and the app's own tool acting: no line, since its mark alone would say nothing.

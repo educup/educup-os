@@ -7316,6 +7316,9 @@ export const en = {
   },
   home: {
     layout: {
+      overview: "Today",
+      dueToday: "Due today",
+      remaining: "Remaining events",
       customize: "Customize",
       ask: "Ask an agent",
       waiting: "Needs your attention",

@@ -2,7 +2,8 @@ import { expect, test } from "bun:test";
 import { initialPage, move, parsePreferences, sections, tabs } from "../src/features/workspace/layout";
 
 test("mobile defaults, invalid preferences and stable reorder", () => {
-  expect(parsePreferences(null)).toEqual({ tabs, sections, start: "chats", hidden: [] });
+  expect(parsePreferences(null)).toEqual({ tabs, sections, start: "chats", hidden: ["attention", "recent"] });
+  expect(parsePreferences('{"hidden":[]}').hidden).toEqual([]);
   const loaded = parsePreferences('{"tabs":["agents","invalid","agents"],"hidden":["working"],"start":"__proto__"}');
   expect(loaded.tabs).toEqual(["agents", "home", "chats", "activity", "more"]);
   expect(move(loaded.tabs, 0, 1)[0]).toEqual("home");

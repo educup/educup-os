@@ -1794,7 +1794,7 @@ export function NotificationsPage({
               }}
               trigger={
                 <Button variant="ghost" size="sm" className="ib-filter" aria-label={t("notifications.filters")}>
-                  {filterWords(filter)}
+                  {grouped ? t("notifications.filters") : filterWords(filter)}
                   <Icon name="chevronDown" size={14} />
                 </Button>
               }
