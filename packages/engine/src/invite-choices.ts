@@ -1,13 +1,12 @@
-import { and, type Executor, eq, inArray, isNull, schema, sql } from "@agenteschat/db";
+import { and, type Executor, eq, inArray, schema } from "@agenteschat/db";
 import { answersOthers, audienceChanged, audienceOf, canTalkTo, managesAgent, ownsAgent, speakerOf } from "./audience";
 import { isComputerBrain } from "./brains/types";
 import { caches } from "./cache";
 import { ValidationError } from "./errors";
 import { getMembership, type Membership } from "./organizations";
-import { SIDEBAR_PIN_LIMIT, sidebarViewOf } from "./sidebar-items";
 import { foreignMailboxes } from "./tools/scopes";
 
-const { agents, channels, channelMembers, organizationMembers } = schema;
+const { agents, channels, channelMembers } = schema;
 
 /**
  * At most this many channels, and as many agents, go with one invitation or link (ADR 0184): checked for whoever gives
@@ -239,8 +238,7 @@ export async function stillInvitableAgentIds(
  * Someone who just joined starts with the agents an invitation or a link named (ADR 0184), in the joining transaction:
  * each one still there that they can't talk to yet, and that `giverId` may still open for them as `agentOk` says, takes
  * them into its audience (audited `agent.audience_changed` with `via: "invitation"`, its plan's owner told as for any
- * change). Then the ones they can talk to become their sidebar's pinned agents (at most `SIDEBAR_PIN_LIMIT`), only
- * while they have no sidebar view of their own yet. Returns the agents whose audience changed, for the caller to
+ * change). Invitations never choose personal favorites. Returns the agents whose audience changed, for the caller to
  * announce once the transaction commits (`forgetStarted`).
  */
 export async function startWith(
@@ -253,9 +251,8 @@ export async function startWith(
   const giver = giverId ? await getMembership(tx, giverId, orgId) : null;
   const speaker = speakerOf(await getMembership(tx, userId, orgId));
   const opened: string[] = [];
-  const pinned: string[] = [];
   for (const id of unique(input.agentIds)) {
-    let a = rows.find((r) => r.id === id);
+    const a = rows.find((r) => r.id === id);
     if (!a || a.builtin || a.archivedAt) continue;
     if (!canTalkTo(a, userId, { ...speaker, talks: true })) {
       if (!giverId || !(await agentOk(tx, orgId, giver, giverId, a, speaker.roleIds))) continue;
@@ -273,26 +270,7 @@ export async function startWith(
       if (!saved) continue;
       await audienceChanged(tx, orgId, giverId, saved, before, audienceOf(saved), before, "invitation");
       opened.push(a.id);
-      a = saved;
     }
-    if (canTalkTo(a, userId, speaker)) pinned.push(a.id);
-  }
-  if (pinned.length > 0) {
-    const items = organizationMembers.sidebarItems;
-    const view = {
-      ...sidebarViewOf(null),
-      pins: { agents: pinned.slice(0, SIDEBAR_PIN_LIMIT), channels: [], people: [] },
-    };
-    await tx
-      .update(organizationMembers)
-      .set({ sidebarItems: sql`${items} || jsonb_build_object('view', ${JSON.stringify(view)}::jsonb)` })
-      .where(
-        and(
-          eq(organizationMembers.orgId, orgId),
-          eq(organizationMembers.userId, userId),
-          isNull(sql`${items} -> 'view'`),
-        ),
-      );
   }
   return opened;
 }

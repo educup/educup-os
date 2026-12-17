@@ -66,3 +66,14 @@ test("the tools' mode and the block order are kept across saves that leave them 
   expect(saved.blocks).toEqual(["favorites", "channels", "tools", "alerts", "dms", "others"]);
   expect((await setMySidebarView(f.db, f.org.id, f.owner.id, { blocks: null })).blocks).toBeNull();
 });
+
+test("favorite operations preserve other devices' changes and stale moves cannot resurrect removed rows", async () => {
+  const save = (key: string, action: "add" | "remove" | "move") =>
+    setMySidebarView(f.db, f.org.id, f.owner.id, {}, { action, key }, "mobile");
+  await Promise.all([save("agent:a", "add"), save("channel:c", "add")]);
+  expect((await mySidebarView(f.db, f.org.id, f.owner.id)).favorites?.sort()).toEqual(["agent:a", "channel:c"]);
+  await save("agent:a", "remove");
+  await save("agent:a", "move");
+  expect((await save("channel:c", "add")).favorites).toEqual(["channel:c"]);
+  expect((await save("channel:c", "remove")).favorites).toEqual([]);
+});

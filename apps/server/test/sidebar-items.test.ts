@@ -352,17 +352,19 @@ test("the sidebar view: each person's own, per workspace, beside the tools' plac
   const view = async (b = owner) => ((await (await b(`${sidebar}/view`)).json()) as { view: unknown }).view;
   const put = (json: unknown, b = owner) => b(`${sidebar}/view`, { method: "PUT", json });
 
-  // Never saved: no pins yet, so the apps pin the person's own agents.
+  // Never saved: no automatic favorites.
   const none = { favorites: null, sections: null, dms: "all" as const, toolsMode: "list" as const, blocks: null };
   expect(await view()).toEqual({ agentSort: "workspace", pins: null, ...none });
   await owner(sidebar, { method: "PATCH", json: { item: "wiki", place: "always" } });
   const mine = {
     agentSort: "mine",
-    pins: { agents: ["agent-1"], channels: ["channel-1", "channel-2"], people: [] },
+    pins: null,
     ...none,
   };
   // An older app still sends the agents-that-don't-talk-to-me choice: taken, not kept.
-  const saved = await put({ view: { ...mine, showAllAgents: true } });
+  const saved = await put({
+    view: { ...mine, pins: { agents: ["agent-1"], channels: [], people: [] }, showAllAgents: true },
+  });
   expect(saved.status).toBe(200);
   expect(await saved.json()).toEqual({ view: mine });
   expect(await view()).toEqual(mine);
@@ -371,7 +373,7 @@ test("the sidebar view: each person's own, per workspace, beside the tools' plac
   expect(await view()).toEqual(mine);
 
   // Six pins in a section, or an order the apps don't know: refused, kept.
-  const six = { ...mine, pins: { ...mine.pins, channels: ["1", "2", "3", "4", "5", "6"] } };
+  const six = { ...mine, pins: { agents: [], people: [], channels: ["1", "2", "3", "4", "5", "6"] } };
   expect((await put({ view: six })).status).toBe(400);
   expect((await put({ view: { ...mine, agentSort: "alphabetical" } })).status).toBe(400);
   expect(await view()).toEqual(mine);
@@ -421,11 +423,14 @@ test("Favoritos and channel sections: each person's own, and a view sent without
   const sections = [{ id: "s1", name: "Lançamento v3", channelIds: ["c1", "c2"] }];
   const put = await owner(path, {
     method: "PUT",
-    json: { view: { agentSort: "workspace", pins: null, favorites: ["person:u1"], sections } },
+    json: { view: { agentSort: "workspace", sections }, favorite: { action: "add", key: "person:u1" } },
   });
   expect(put.status).toBe(200);
   // An older app's view, with none of the new fields: they stay.
-  await owner(path, { method: "PUT", json: { view: { agentSort: "mine", showAllAgents: false, pins: null } } });
+  await owner(path, {
+    method: "PUT",
+    json: { view: { agentSort: "mine", showAllAgents: false, pins: null, favorites: ["channel:stale"] } },
+  });
   expect(await view()).toMatchObject({ agentSort: "mine", favorites: ["person:u1"], sections, dms: "all" });
 
   const member = await joinByInvitation(t, owner, orgId, "member@example.com");

@@ -869,7 +869,7 @@ describe("what an invitation gives (ADR 0184)", () => {
     expect(await refused(fx().owner.id, [obra.id, fin.id])).toBeNull();
   });
 
-  test("accepting starts them with the agents: a restricted one opens to them, all pinned, audited", async () => {
+  test("accepting starts them with the agents: a restricted one opens to them, no automatic favorites, audited", async () => {
     const { lia, suporte } = await world();
     const aberto = await agentWith("aberto", { mode: "everyone" });
     const sup = await agentWith("sup", { mode: "people", roleIds: [suporte.id] });
@@ -894,7 +894,7 @@ describe("what an invitation gives (ADR 0184)", () => {
       .where(and(eq(schema.auditLog.action, "agent.audience_changed"), eq(schema.auditLog.targetId, fin.id)));
     expect(audit).toMatchObject({ actorId: lia.id, details: { via: "invitation" } });
     // On top of their list, in the invitation's order.
-    expect(await pinsOf(nina)).toEqual([fin.id, aberto.id, sup.id]);
+    expect(await pinsOf(nina)).toBeUndefined();
   });
 
   test("at accept, only what the inviter may still give: an agent given a mailbox since, or no longer theirs, stays shut", async () => {
@@ -919,8 +919,7 @@ describe("what an invitation gives (ADR 0184)", () => {
     // Fin keeps Bruno's mailbox: a mailbox is never taken unasked.
     const scopes = await fx().db.select().from(schema.agentScopes).where(eq(schema.agentScopes.connectionId, box.id));
     expect(scopes).toHaveLength(1);
-    // The four that talk to everyone are pinned, at most five.
-    expect(await pinsOf(nina)).toEqual(agents.slice(2));
+    expect(await pinsOf(nina)).toBeUndefined();
   });
 
   test("channels: a private one limited to a cargo goes with that cargo; a refusal names the channel and why", async () => {

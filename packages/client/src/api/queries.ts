@@ -177,6 +177,7 @@ import type {
   EndpointModel,
   ExternalAgentInput,
   ExternalWebhookInput,
+  FavoriteChange,
   FileConversation,
   FileConversationRef,
   FirstAgentStartInput,
@@ -9226,7 +9227,7 @@ export const useSidebarView = (orgId: string, enabled = true): SidebarView => {
 };
 
 /**
- * Changes my sidebar view: the sidebar changes at once and the whole view goes to the server, one request at a time,
+ * Changes my sidebar view: the sidebar changes at once and only changed fields go to the server, one request at a time,
  * so the last change is what stays. Each change starts from the latest view on screen, so two quick ones never undo
  * each other; a refusal brings back what the server keeps.
  */
@@ -9238,7 +9239,8 @@ export function useSetSidebarView(orgId: string) {
   const save = useMutation({
     mutationKey,
     scope: { id: `sidebar-view:${orgId}` },
-    mutationFn: (view: SidebarView) => api.orgs.setSidebarView(orgId, view),
+    mutationFn: ({ view, favorite }: { view: Partial<SidebarView>; favorite: FavoriteChange | undefined }) =>
+      api.orgs.setSidebarView(orgId, view, favorite),
     onError: () => {
       if (qc.isMutating({ mutationKey }) > 1) return;
       void qc.invalidateQueries({ queryKey: key });
@@ -9247,11 +9249,18 @@ export function useSetSidebarView(orgId: string) {
       if (qc.isMutating({ mutationKey }) <= 1) qc.setQueryData(key, view);
     },
   });
-  return (change: (now: SidebarView) => SidebarView) => {
+  return (change: (now: SidebarView) => SidebarView, favorite?: FavoriteChange) => {
     void qc.cancelQueries({ queryKey: key });
-    const next = change(qc.getQueryData<SidebarView>(key) ?? SIDEBAR_VIEW_DEFAULT);
+    const current = qc.getQueryData<SidebarView>(key) ?? SIDEBAR_VIEW_DEFAULT;
+    const next = change(current);
+    const view = Object.fromEntries(
+      Object.entries(next).filter(
+        ([field, value]) => field !== "favorites" && field !== "pins" && value !== current[field as keyof SidebarView],
+      ),
+    );
+    if (!favorite && !Object.keys(view).length) return;
     qc.setQueryData(key, next);
-    save.mutate(next);
+    save.mutate({ view, favorite });
   };
 }
 

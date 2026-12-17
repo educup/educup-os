@@ -141,6 +141,7 @@ import { type LodiPrefs, lodiPrefsOf } from "@agenteschat/client/lib/right-hand-
 import { grants, rowMax, SUMMARY_ORDER, withRowHolders } from "@agenteschat/client/lib/roles";
 import type { ServerRelease } from "@agenteschat/client/lib/server-release";
 import { sidebarItemOrder, sidebarSections } from "@agenteschat/client/lib/sidebar-items";
+import { favoritesOf } from "@agenteschat/client/lib/sidebar-view";
 import type {
   SurfaceView,
   ViewApproval,
@@ -2788,10 +2789,22 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         return [...(order ?? sidebarItemOrder(personalOrg(orgId)))];
       },
       sidebarView: async () => structuredClone(state.sidebarView ?? { agentSort: "workspace", pins: null }),
-      setSidebarView: async (orgId, view) => {
-        log("orgs.setSidebarView", orgId, view);
-        state.sidebarView = structuredClone(view);
-        return structuredClone(view);
+      setSidebarView: async (orgId, view, favorite) => {
+        const saved: SidebarView = { agentSort: "workspace", pins: null, ...state.sidebarView, ...view };
+        if (favorite) {
+          const { key, action, before } = favorite;
+          const from = favoritesOf(saved);
+          const rest = from.filter((k) => k !== key);
+          if (action === "add" && !from.includes(key)) saved.favorites = [...from, key];
+          if (action === "remove") saved.favorites = rest;
+          if (action === "move" && from.includes(key)) {
+            rest.splice(before ? rest.indexOf(before) : rest.length, 0, key);
+            saved.favorites = rest;
+          }
+        }
+        log("orgs.setSidebarView", orgId, saved, favorite);
+        state.sidebarView = structuredClone(saved);
+        return structuredClone(saved);
       },
       setAvatar: async (orgId, input) => {
         log("orgs.setAvatar", orgId, { contentType: input.contentType, bytes: input.imageBase64.length });

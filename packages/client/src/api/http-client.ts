@@ -945,8 +945,13 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       sidebarView: async (orgId) => (await request<{ view: SidebarView }>(`${org(orgId)}/me/sidebar/view`)).view,
       boot: (orgId, parts) =>
         request<WorkspaceBoot>(`${org(orgId)}/boot`, { query: { parts: parts?.length ? parts.join(",") : undefined } }),
-      setSidebarView: async (orgId, view) =>
-        (await request<{ view: SidebarView }>(`${org(orgId)}/me/sidebar/view`, { method: "PUT", json: { view } })).view,
+      setSidebarView: async (orgId, view, favorite) =>
+        (
+          await request<{ view: SidebarView }>(`${org(orgId)}/me/sidebar/view`, {
+            method: "PUT",
+            json: { view, favorite },
+          })
+        ).view,
       sidebarToolOrder: async (orgId) =>
         (await request<{ order: SidebarItem[] }>(`${org(orgId)}/me/sidebar/tools`)).order,
       setSidebarToolOrder: async (orgId, order) =>

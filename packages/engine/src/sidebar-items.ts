@@ -137,7 +137,7 @@ export async function setMySidebarItems(
   await db
     .update(organizationMembers)
     .set({
-      sidebarItems: sql`${JSON.stringify(clean)}::jsonb || jsonb_strip_nulls(jsonb_build_object('order', ${column} -> 'order', 'tools', ${column} -> 'tools', 'view', ${column} -> 'view'))`,
+      sidebarItems: sql`${JSON.stringify(clean)}::jsonb || jsonb_strip_nulls(jsonb_build_object('order', ${column} -> 'order', 'tools', ${column} -> 'tools', 'view', ${column} -> 'view', 'favoriteHistory', ${column} -> 'favoriteHistory'))`,
     })
     .where(mine(orgId, userId));
   return clean;
@@ -434,24 +434,69 @@ export async function mySidebarView(db: Database, orgId: string, userId: string)
   return sidebarViewOf((row?.items as Record<string, unknown> | undefined)?.[VIEW_KEY]);
 }
 
-/** Replaces the person's sidebar view in this workspace; the tools' places and both orders stay. */
+type FavoriteChange = { key: string; action: "add" | "remove" | "move"; before?: string | null | undefined };
+
+function changeFavorite(view: SidebarView, op: FavoriteChange) {
+  if (!favoriteOk(op.key) || (op.before != null && !favoriteOk(op.before)))
+    throw new ValidationError("Invalid favorite");
+  const pins = view.pins;
+  const list =
+    view.favorites ??
+    (pins
+      ? [
+          ...pins.agents.map((id) => `agent:${id}`),
+          ...pins.people.map((id) => `person:${id}`),
+          ...pins.channels.map((id) => `channel:${id}`),
+        ]
+      : []);
+  const index = list.indexOf(op.key);
+  if (op.action === "add") {
+    if (index >= 0) return;
+    if (list.length >= SIDEBAR_FAVORITE_LIMIT) throw new ValidationError("Too many favorites");
+    return [...list, op.key];
+  }
+  if (index < 0) return;
+  const rest = list.filter((key) => key !== op.key);
+  if (op.action === "remove") return rest;
+  const at = op.before == null ? rest.length : rest.indexOf(op.before);
+  if (at < 0 || at === index) return;
+  rest.splice(at, 0, op.key);
+  return rest;
+}
+
+/** Serialize edits on the membership so two devices cannot overwrite each other's changes. */
 export async function setMySidebarView(
   db: Database,
   orgId: string,
   userId: string,
   view: Partial<SidebarView>,
+  favorite?: FavoriteChange,
+  device: "mobile" | "desktop" | "web" | "unknown" = "unknown",
 ): Promise<SidebarView> {
   await requirePermission(db, userId, orgId, "read");
   const items = organizationMembers.sidebarItems;
-  // A field the caller left out stays as stored: an app built before Favoritos and sections (ADR 0260) sends a view
-  // without them, and would otherwise empty them.
-  const [row] = await db.select({ items }).from(organizationMembers).where(mine(orgId, userId));
-  const stored = (row?.items as Record<string, unknown> | undefined)?.[VIEW_KEY];
-  const given = Object.fromEntries(Object.entries(view).filter(([, value]) => value !== undefined));
-  const clean = sidebarViewOf({ ...(stored && typeof stored === "object" ? stored : {}), ...given });
-  await db
-    .update(organizationMembers)
-    .set({ sidebarItems: sql`${items} || jsonb_build_object(${VIEW_KEY}::text, ${JSON.stringify(clean)}::jsonb)` })
-    .where(mine(orgId, userId));
-  return clean;
+  return db.transaction(async (tx) => {
+    const [row] = await tx.select({ items }).from(organizationMembers).where(mine(orgId, userId)).for("update");
+    if (!row) throw new ValidationError("Missing membership");
+    const data = row.items as Record<string, unknown>;
+    const stored = sidebarViewOf(data?.[VIEW_KEY]);
+    const given = Object.fromEntries(Object.entries(view).filter(([, value]) => value !== undefined));
+    const clean = sidebarViewOf({ ...stored, ...given });
+    const patch: Record<string, unknown> = { [VIEW_KEY]: clean };
+    const favorites = favorite && changeFavorite(stored, favorite);
+    if (favorite && favorites) {
+      clean.favorites = favorites;
+      // Keep provenance private to this membership. Never retain UA strings or hardware identifiers.
+      const previous = Array.isArray(data?.favoriteHistory) ? data.favoriteHistory.slice(-49) : [];
+      patch.favoriteHistory = [
+        ...previous,
+        { key: favorite.key, action: favorite.action, device, at: new Date().toISOString() },
+      ];
+    }
+    await tx
+      .update(organizationMembers)
+      .set({ sidebarItems: sql`${items} || ${JSON.stringify(patch)}::jsonb` })
+      .where(mine(orgId, userId));
+    return clean;
+  });
 }

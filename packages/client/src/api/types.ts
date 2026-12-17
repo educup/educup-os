@@ -9229,6 +9229,7 @@ export type SidebarToolsMode = "list" | "compact" | "section";
 /** A block of a team's sidebar panel (`SIDEBAR_BLOCKS`, packages/engine/src/sidebar-items.ts). */
 export type SidebarBlock = "tools" | "favorites" | "channels" | "alerts" | "dms" | "others";
 /** How my sidebar shows the agents, my Favoritos and my channel sections, in one workspace (`GET …/me/sidebar/view`). */
+export type FavoriteChange = { key: string; action: "add" | "remove" | "move"; before?: string | null };
 export interface SidebarView {
   agentSort: AgentSort;
   /** The pins of before Favoritos: read only to start `favorites` (`favoritesOf`). */

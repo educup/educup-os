@@ -209,13 +209,13 @@ describe("agents in Mensagens diretas", () => {
 });
 
 describe("Favoritos", () => {
-  test("day one: my own agents, by name, and out of Mensagens diretas", async () => {
+  test("activity and ownership never choose favorites", async () => {
     const state = seedState();
     const atlas = state.agents.find((a) => a.id === ATLAS_ID);
     if (atlas) atlas.ownerUserId = "u-walter";
     await go(state);
-    expect(namesIn(section("Favoritos"))).toEqual(["Atlas"]);
-    expect(rowsIn(section("Mensagens diretas"))).toEqual(["Ada"]);
+    expect(within(nav()).queryByText("Favoritos")).toBeNull();
+    expect(rowsIn(section("Mensagens diretas"))).toContain("Atlas");
     expect(views(state)).toEqual([]);
   });
 

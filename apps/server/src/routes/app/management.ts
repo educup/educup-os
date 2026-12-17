@@ -1359,13 +1359,39 @@ export function managementRoutes(deps: AppDeps) {
       security,
       summary: "Keep how your sidebar shows the agents, your Favoritos and your channel sections, in this workspace",
       description:
-        "Yours alone, on every device. Replaces the fields given; a field left out, the tools' places and the orders stay.",
-      request: { params: OrgParams, body: body(z.object({ view: SidebarView })) },
+        "Only changed preferences are needed. Legacy pins and favorite lists are ignored. Use favorite to add, remove or move one entry.",
+      request: {
+        params: OrgParams,
+        body: body(
+          z.object({
+            view: SidebarView.partial(),
+            favorite: z
+              .object({
+                key: z.string().min(3).max(80),
+                action: z.enum(["add", "remove", "move"]),
+                before: z.string().min(3).max(80).nullable().optional(),
+              })
+              .optional(),
+          }),
+        ),
+      },
       responses: { 200: json(z.object({ view: SidebarView })), ...errors },
     }),
     async (c) => {
       const { orgId } = c.req.valid("param");
-      return c.json({ view: await setMySidebarView(db, orgId, c.get("user").id, c.req.valid("json").view) }, 200);
+      const {
+        view: { pins: _pins, favorites: _favorites, ...view },
+        favorite,
+      } = c.req.valid("json");
+      const ua = c.req.header("user-agent") ?? "";
+      const device = /Android|iPhone|iPad|okhttp|CFNetwork/i.test(ua)
+        ? "mobile"
+        : /Tauri|EducUp OS/i.test(ua)
+          ? "desktop"
+          : ua
+            ? "web"
+            : "unknown";
+      return c.json({ view: await setMySidebarView(db, orgId, c.get("user").id, view, favorite, device) }, 200);
     },
   );
 

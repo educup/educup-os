@@ -138,13 +138,13 @@ export function parseFavorite(key: string): Favorite | null {
 
 /**
  * Favoritos, as keys in order: the saved ones; never saved, the pins of before them (the agents, the people, then the
- * channels, each in their order), else day one's agents (`dayOne`). With `known` (each kind's ids the lists hold), a
+ * channels, each in their order), else empty. With `known` (each kind's ids the lists hold), a
  * favorite of something gone is left out: it would hold a place no one could take it off. A list not loaded yet keeps
  * its favorites.
  */
 export function favoritesOf(
   view: SidebarView,
-  dayOne: readonly string[] = [],
+  _dayOne: readonly string[] = [],
   known: { [K in FavoriteKind]?: readonly string[] | undefined } = {},
 ): string[] {
   const keys =
@@ -155,7 +155,7 @@ export function favoritesOf(
           ...view.pins.people.map((id) => favoriteKey("person", id)),
           ...view.pins.channels.map((id) => favoriteKey("channel", id)),
         ]
-      : dayOne.map((id) => favoriteKey("agent", id)));
+      : []);
   return keys.filter((key) => {
     const f = parseFavorite(key);
     const ids = f && known[f.kind];

@@ -1,9 +1,8 @@
 import type { SidebarPins } from "@agenteschat/client";
-import { useAgentGroups, useChannels, useDms, useSetSidebarView, useSidebarView } from "@agenteschat/client";
+import { useChannels, useDms, useSetSidebarView, useSidebarView } from "@agenteschat/client";
 import { dmHoldsMessages, hiddenAgentIds } from "@agenteschat/client/lib/audience";
-import { isRightHand } from "@agenteschat/client/lib/right-hand";
+
 import {
-  dayOnePins,
   type FavoriteKind,
   favoriteKey,
   favoritesOf,
@@ -20,30 +19,21 @@ import { useDirectory } from "./useDirectory";
 /**
  * Favoritos (ADR 0260): people, agents and channels the person keeps on top of the sidebar, in their order, and the
  * menu item that adds or removes one. Saved per person (`…/me/sidebar/view`); never saved, they start from the pins
- * of before, else (day one) the person's own agents. A personal workspace (ADR 0159) shows its favorite agents and
+ * of before, else empty. A personal workspace (ADR 0159) shows its favorite agents and
  * conversations on top of their own lists (`pins`).
  */
 export function useSidebarFavorites() {
   const { t } = useTranslation();
-  const { org, me } = useOrg();
+  const { org } = useOrg();
   const toast = useToast();
   const view = useSidebarView(org.id);
   const setView = useSetSidebarView(org.id);
   const dir = useDirectory(org.id);
   const dms = useDms(org.id).data;
-  const groups = useAgentGroups(org.id).data;
+
   const channels = useChannels(org.id).data;
   const hidden = hiddenAgentIds(org, dir.agents);
   const listed = dir.agents.filter((a) => !hidden.has(a.id));
-  const lastActive = new Map<string, string>();
-  for (const d of dms ?? [])
-    if (d.with.type === "agent" && d.lastMessage) lastActive.set(d.with.id, d.lastMessage.createdAt);
-  const dayOne = dayOnePins(
-    listed.filter((a) => !isRightHand(a)),
-    me.user.id,
-    lastActive,
-    groups,
-  );
   // A favorite of something no longer in these lists holds no place. An agent whose DM holds something is listed
   // whoever it answers (ADR 0085 addendum of 2026-11-29), so it may be a favorite too.
   const wrote = new Set((dms ?? []).filter((d) => d.with.type === "agent" && dmHoldsMessages(d)).map((d) => d.with.id));
@@ -52,16 +42,19 @@ export function useSidebarFavorites() {
     channel: channels?.filter((c) => c.isMember || c.visibility === "public").map((c) => c.id),
     person: dir.members.map((m) => m.userId),
   };
-  const list = favoritesOf(view, dayOne, known);
-  const save = (next: (from: string[]) => string[]) =>
-    setView((now) => ({ ...now, favorites: next(favoritesOf(now, dayOne, known)) }));
+  const list = favoritesOf(view, [], known);
+  const save = (key: string, action: "add" | "remove" | "move", next: string[]) => {
+    const before = next[next.indexOf(key) + 1] ?? null;
+    setView((now) => ({ ...now, favorites: next }), { key, action, before: action === "move" ? before : null });
+  };
   const toggle = (kind: FavoriteKind, id: string) => {
     const key = favoriteKey(kind, id);
-    if (!toggleFavorite(list, key)) {
+    const next = toggleFavorite(list, key);
+    if (!next) {
       toast.show(t("sidebarFavorites.full"), "info");
       return;
     }
-    save((from) => toggleFavorite(from, key) ?? from);
+    save(key, list.includes(key) ? "remove" : "add", next);
   };
   const ids = (kind: FavoriteKind) =>
     list.flatMap((key) => (key.startsWith(`${kind}:`) ? [key.slice(kind.length + 1)] : []));
@@ -76,15 +69,14 @@ export function useSidebarFavorites() {
     isFavorite: (kind: FavoriteKind, id: string) => list.includes(favoriteKey(kind, id)),
     toggle,
     /** One step up (-1) or down (1) among the favorites. */
-    move: (key: string, delta: -1 | 1) => save((from) => moveBy(from, key, delta)),
+    move: (key: string, delta: -1 | 1) => save(key, "move", moveBy(list, key, delta)),
     /** `key` before `before` (null: at the end): a favorite dragged onto another. */
-    place: (key: string, before: string | null) =>
-      save((from) => {
-        const rest = from.filter((k) => k !== key);
-        const at = before ? rest.indexOf(before) : -1;
-        rest.splice(at < 0 ? rest.length : at, 0, key);
-        return rest;
-      }),
+    place: (key: string, before: string | null) => {
+      const rest = list.filter((k) => k !== key);
+      const at = before ? rest.indexOf(before) : -1;
+      rest.splice(at < 0 ? rest.length : at, 0, key);
+      save(key, "move", rest);
+    },
     parse: parseFavorite,
     /** "Adicionar aos favoritos" / "Tirar dos favoritos" for a row's menus. */
     entry: (kind: FavoriteKind, id: string): MenuEntry => ({
