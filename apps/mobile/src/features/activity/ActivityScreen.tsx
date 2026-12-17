@@ -133,7 +133,8 @@ export function ActivityScreen() {
   const [expanded, setExpanded] = useState<string | null>(null);
   const { heads, related } = inboxConversations(items);
   const counts = list.data?.pages[0]?.counts;
-  const { waiting, days } = activitySections(filter === "all" ? heads : items, filter);
+  const grouped = ["all", "forYou", "following", "snoozed"].includes(filter);
+  const { waiting, days } = activitySections(grouped ? heads : items, filter);
   const toast = useToast();
   const waitingCount = Math.max(waiting.length, counts?.waiting ?? waiting.length);
   const pull = usePullRefresh(
@@ -161,7 +162,7 @@ export function ActivityScreen() {
       label: t(inboxFilterKey(f)),
       onPress: () => setFilter(f),
     })),
-    ...(!historyView && filter !== "done" && (counts?.unread ?? 0) > 0
+    ...(!historyView && filter !== "done" && filter !== "snoozed" && (counts?.unread ?? 0) > 0
       ? [
           {
             icon: "checks" as const,
@@ -203,7 +204,7 @@ export function ActivityScreen() {
     waiting.length === 0 &&
     !list.isLoading &&
     !(list.isError && !list.data) &&
-    (filter === "all" || filter === "waiting") &&
+    (filter === "forYou" || filter === "all" || filter === "waiting") &&
     !reduced;
   const hadWaiting = useRef(false);
   if (waiting.length > 0) hadWaiting.current = true;
@@ -235,7 +236,7 @@ export function ActivityScreen() {
     />
   );
   const moreActivity = (head: AppNotification) => {
-    const more = filter === "all" ? related.get(head.id) : undefined;
+    const more = grouped ? related.get(head.id) : undefined;
     if (!more) return null;
     const key = conversationKey(head);
     const show = expanded === key;
@@ -261,13 +262,13 @@ export function ActivityScreen() {
       <Segmented
         wide
         value={filter}
-        items={["all", "waiting", "mentions", "updates"].map((key) => ({
+        items={["forYou", "following", "snoozed", "all"].map((key) => ({
           key,
           label: t(inboxFilterKey(activityFilter(key))),
         }))}
         onChange={(key) => setFilter(activityFilter(key))}
       />
-      {filter === "all" || filter === "waiting" ? <SharingInbox /> : null}
+      {filter === "forYou" || filter === "all" || filter === "waiting" ? <SharingInbox /> : null}
       {/* Which filter the list is on, when it isn't everything: the menu's own word, once, over the list. */}
       {filter !== "all" && filter !== "waiting" ? <SectionHeader title={t(`notifications.filter.${filter}`)} /> : null}
       <Refreshing busy={list.isPlaceholderData} label={t("common.loading")}>
@@ -301,7 +302,7 @@ export function ActivityScreen() {
         ) : list.isError && !list.data ? (
           // Nothing kept to read: the list's error, with the way to ask again.
           <LoadFailed onRetry={() => void list.refetch()} size="page" />
-        ) : filter === "all" || filter === "waiting" ? (
+        ) : filter === "forYou" || filter === "all" || filter === "waiting" ? (
           <AllClear cheer={cheer} />
         ) : days.length === 0 ? (
           <NoResults
@@ -365,6 +366,9 @@ function openActivityLink(href: AppHref | null, web: string | null) {
 
 /** Each filter's mark in the bar's menu (the chosen one shows the check instead). */
 const FILTER_ICON: Record<ActivityFilter, { icon: IconName; sf: HeaderMenuItem["sf"] }> = {
+  forYou: { icon: "message", sf: "person" },
+  following: { icon: "bell", sf: "bell" },
+  snoozed: { icon: "wait", sf: "clock" },
   all: { icon: "list", sf: "tray" },
   waiting: { icon: "wait", sf: "hourglass" },
   mentions: { icon: "message", sf: "at" },

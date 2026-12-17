@@ -70,6 +70,9 @@ describe("Atividade", () => {
 
   test("waiting on top (a question before an approval), the rest by day; done and snoozed leave", () => {
     const s = activitySections(items, "all", NOW);
+    expect(activitySections(items, "snoozed", NOW).days.flatMap(([, rows]) => rows.map((n) => n.id))).toEqual([
+      "snoozed",
+    ]);
     expect(s.waiting.map((n) => n.id)).toEqual(["question", "approval"]);
     expect(s.days.map(([g, list]) => [g, list.map((n) => n.id)])).toEqual([
       ["today", ["today"]],
@@ -135,6 +138,9 @@ describe("Atividade", () => {
 
   test("the filters are the bar's menu, with what acts on the whole list; decided requests are their own list", async () => {
     expect([...ACTIVITY_FILTERS]).toEqual([
+      "forYou",
+      "following",
+      "snoozed",
       "all",
       "waiting",
       "mentions",

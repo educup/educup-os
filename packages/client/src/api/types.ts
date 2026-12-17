@@ -9129,9 +9129,22 @@ export interface AuditQuery {
 }
 
 /** `done`: "Concluídas", what I marked done in the last 30 days, the latest first (not counted). */
-export type NotificationFilter = "all" | "mentions" | "waiting" | "unread" | "reactions" | "updates" | "done";
+export type NotificationFilter =
+  | "forYou"
+  | "following"
+  | "snoozed"
+  | "all"
+  | "mentions"
+  | "waiting"
+  | "unread"
+  | "reactions"
+  | "updates"
+  | "done";
 
-export type NotificationCounts = Record<Exclude<NotificationFilter, "done">, number>;
+export type NotificationCounts = Record<
+  Exclude<NotificationFilter, "done" | "forYou" | "following" | "snoozed">,
+  number
+>;
 
 /** `GET …/notifications`: visible ones (not done, not snoozed), waiting first, then newest. */
 export interface NotificationPage {

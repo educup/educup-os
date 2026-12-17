@@ -1319,7 +1319,8 @@ export function NotificationsPage({
   const items = allItems(list.data);
   const [expanded, setExpanded] = useState<string | null>(null);
   const { heads, related } = inboxConversations(items);
-  const summaries = filter === "all" ? heads : items;
+  const grouped = ["all", "forYou", "following", "snoozed"].includes(filter);
+  const summaries = grouped ? heads : items;
   const counts = list.data?.pages[0]?.counts;
   const { fresh, pulse } = useArrivals(items, listFilter, list.isSuccess && !list.isPlaceholderData);
   const mine = dir.memberById.get(me.user.id)?.handle ?? null;
@@ -1620,7 +1621,7 @@ export function NotificationsPage({
   };
 
   const conversationRow = (n: AppNotification, clock = false) => {
-    const more = filter === "all" ? related.get(n.id) : undefined;
+    const more = grouped ? related.get(n.id) : undefined;
     const key = conversationKey(n);
     const show = expanded === key;
     const row = (item: AppNotification) => (
@@ -1766,6 +1767,7 @@ export function NotificationsPage({
           actions={
             !historyView &&
             !doneView &&
+            filter !== "snoozed" &&
             Boolean(counts?.unread) && (
               <Button
                 variant="ghost"
@@ -1804,7 +1806,12 @@ export function NotificationsPage({
                 options={INBOX_FILTERS.map((f) => ({
                   value: f,
                   label:
-                    !isHistoryFilter(f) && f !== "done" && counts?.[f] ? (
+                    !isHistoryFilter(f) &&
+                    f !== "done" &&
+                    f !== "snoozed" &&
+                    f !== "following" &&
+                    f !== "forYou" &&
+                    counts?.[f] ? (
                       <span className="ib-menu__opt">
                         {filterWords(f)}
                         <span className="ib-menu__n">{counts[f]}</span>
@@ -1851,7 +1858,7 @@ export function NotificationsPage({
         />
 
         <nav className="ib-quick" aria-label={t("notifications.filters")}>
-          {(["all", "waiting", "mentions", "updates"] as const).map((f) => (
+          {(["forYou", "following", "snoozed", "all"] as const).map((f) => (
             <Button
               key={f}
               variant={filter === f ? "default" : "ghost"}
@@ -1859,11 +1866,11 @@ export function NotificationsPage({
               aria-pressed={filter === f}
               onClick={() => chooseFilter(f)}
             >
-              {f === "waiting" ? t("notifications.filter.needsAction") : filterWords(f)}
+              {filterWords(f)}
             </Button>
           ))}
         </nav>
-        {(filter === "all" || filter === "waiting") && <SharingInbox />}
+        {(filter === "forYou" || filter === "all" || filter === "waiting") && <SharingInbox />}
         {nothing ? (
           <EmptyState size="page" agent={calmLook} mood="deal" title={t("notifications.calmTitle")}>
             {t("notifications.calmText")}

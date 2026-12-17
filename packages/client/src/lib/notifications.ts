@@ -28,7 +28,15 @@ export const NOTIFICATION_FILTERS = [
 ] as const satisfies Exclude<NotificationFilter, "done">[];
 
 /** The two histories have their own queries. Neither is a notification count or a target for bulk actions. */
-export const INBOX_FILTERS = [...NOTIFICATION_FILTERS, "requests", "proposals", "done"] as const;
+export const INBOX_FILTERS = [
+  "forYou",
+  "following",
+  "snoozed",
+  ...NOTIFICATION_FILTERS,
+  "requests",
+  "proposals",
+  "done",
+] as const;
 export type InboxFilter = (typeof INBOX_FILTERS)[number];
 export const isHistoryFilter = (filter: InboxFilter): filter is "requests" | "proposals" =>
   filter === "requests" || filter === "proposals";
@@ -69,6 +77,7 @@ export function canClearAll(
   counts: NotificationCounts | undefined,
   loaded: readonly Pick<AppNotification, "waiting">[],
 ): boolean {
+  if (filter === "forYou" || filter === "following" || filter === "snoozed") return false;
   if (!counts || filter === "done" || filter === "waiting") return false;
   if (filter === "all") return counts.all > counts.waiting;
   return counts[filter] > loaded.filter((n) => n.waiting).length;
@@ -76,8 +85,13 @@ export function canClearAll(
 
 export function matchesFilter(n: AppNotification, filter: NotificationFilter, now = Date.now()) {
   if (filter === "done") return !!n.doneAt;
+  if (filter === "snoozed") return !n.doneAt && isSnoozed(n, now);
   if (!isVisible(n, now)) return false;
   switch (filter) {
+    case "forYou":
+      return n.kind !== "proposal_waiting" && !!isDirectNotice(n);
+    case "following":
+      return !isDirectNotice(n);
     case "all":
       return true;
     case "mentions":

@@ -15979,6 +15979,15 @@
   "notifications.filters": {
     "value": "Filter notifications"
   },
+  "notifications.filter.forYou": {
+    "value": "For you"
+  },
+  "notifications.filter.following": {
+    "value": "Following"
+  },
+  "notifications.filter.snoozed": {
+    "value": "Snoozed"
+  },
   "notifications.filter.all": {
     "value": "All"
   },

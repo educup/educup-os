@@ -370,7 +370,18 @@ export const NOTIFICATION_KINDS = [
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 /** `done`: "Concluídas", what the person marked done in the last `DONE_KEPT_MS`, the latest first (not counted). */
-export const NOTIFICATION_FILTERS = ["all", "mentions", "waiting", "unread", "reactions", "updates", "done"] as const;
+export const NOTIFICATION_FILTERS = [
+  "forYou",
+  "following",
+  "snoozed",
+  "all",
+  "mentions",
+  "waiting",
+  "unread",
+  "reactions",
+  "updates",
+  "done",
+] as const;
 export type NotificationFilter = (typeof NOTIFICATION_FILTERS)[number];
 
 export interface NotificationActor {
@@ -1392,8 +1403,19 @@ function visible(orgId: string, userId: string, now: Date): SQL {
 /** The inbox's own rule for what a person sees, for the lists built on it (`waiting.ts`). */
 export const inboxVisible = visible;
 
+function directSignal() {
+  return or(
+    inArray(notifications.kind, [...MENTION_KINDS, "issue_assigned", "run_failed", "agent_unreached"]),
+    sql`${notifications.latest}->>'directReply' = 'true'`,
+    sql`${notifications.latest}->>'mentioned' = 'true'`,
+  );
+}
 function filterSql(filter: NotificationFilter): SQL | undefined {
   switch (filter) {
+    case "forYou":
+      return and(sql`${notifications.kind} <> 'proposal_waiting'`, or(eq(notifications.waiting, true), directSignal()));
+    case "following":
+      return and(eq(notifications.waiting, false), sql`not coalesce(${directSignal()}, false)`);
     case "mentions":
       return inArray(notifications.kind, MENTION_KINDS);
     case "updates":
@@ -1499,7 +1521,15 @@ export async function listNotifications(
           .from(notifications)
           .where(
             and(
-              visible(orgId, userId, now),
+              filter === "snoozed"
+                ? and(
+                    eq(notifications.orgId, orgId),
+                    eq(notifications.userId, userId),
+                    isNull(notifications.doneAt),
+                    gt(notifications.snoozedUntil, now),
+                    stillDecides(orgId, userId),
+                  )
+                : visible(orgId, userId, now),
               filterSql(filter),
               after
                 ? sql`(${notifications.waiting}::int, ${notifications.updatedAt}, ${notifications.id}) < (${after[0]}::int, ${after[1].toISOString()}::timestamptz, ${after[2]}::uuid)`
@@ -1528,14 +1558,9 @@ async function badgeCounts(db: Database, orgId: string, userId: string, now: Dat
     else coalesce('thread:' || (${s}->>'threadId'), 'issue:' || (${s}->>'issueId'),
       'dm:' || (${s}->>'dmId'), case when ${s}->>'channelId' is not null then 'thread:' || (${s}->>'messageId') end,
       'notice:' || ${notifications.id}) end`;
-  const direct = or(
-    inArray(notifications.kind, [...MENTION_KINDS, "issue_assigned", "run_failed", "agent_unreached"]),
-    sql`${notifications.latest}->>'directReply' = 'true'`,
-    sql`${notifications.latest}->>'mentioned' = 'true'`,
-  );
   const attention = and(
     sql`${notifications.kind} <> 'proposal_waiting'`,
-    or(eq(notifications.waiting, true), and(isNull(notifications.readAt), direct)),
+    or(eq(notifications.waiting, true), and(isNull(notifications.readAt), directSignal())),
   );
   const [row] = await db
     .select({
@@ -1725,7 +1750,7 @@ export async function markAllNotificationsRead(
   await requirePermission(deps.db, userId, orgId, "read");
   if (!NOTIFICATION_FILTERS.includes(filter)) throw new ValidationError("Unknown filter");
   // What is done is out of the inbox: nothing there to mark.
-  if (filter === "done") return { ids: [] };
+  if (filter === "done" || filter === "snoozed") return { ids: [] };
   const now = nowOf(deps);
   const rows = await deps.db
     .update(notifications)
@@ -1748,7 +1773,7 @@ export async function markAllNotificationsDone(
 ): Promise<{ ids: string[] }> {
   await requirePermission(deps.db, userId, orgId, "read");
   if (!NOTIFICATION_FILTERS.includes(filter)) throw new ValidationError("Unknown filter");
-  if (filter === "done" || filter === "waiting") return { ids: [] };
+  if (filter === "done" || filter === "snoozed" || filter === "waiting") return { ids: [] };
   const now = nowOf(deps);
   const rows = await deps.db
     .update(notifications)

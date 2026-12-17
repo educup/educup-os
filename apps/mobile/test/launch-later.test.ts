@@ -97,7 +97,7 @@ describe("what a launch leaves for after its first screen", () => {
     expect(leaf).toContain("const orgId = useOrgId();");
     expect(leaf).toContain("useArtifacts(orgId, DRIVE_TOP);");
     expect(leaf).toContain("useDriveFolders(orgId);");
-    expect(leaf).toContain('useNotifications(orgId, "all");');
+    expect(leaf).toContain('useNotifications(orgId, "forYou");');
     expect(leaf).toContain("return null;");
     // The Drive as its sheet opens: the top level, nothing searched, every type, by the same filters; its folders.
     expect(DRIVE_TOP).toEqual({ folderId: null });
@@ -111,9 +111,8 @@ describe("what a launch leaves for after its first screen", () => {
       'if (name === "drive") return <DriveScreen highlightId={artifact} />;',
     );
     expect(src("src/features/drive/folders.tsx")).toContain("const folders = useDriveFolders(orgId);");
-    // The sheet and both history views share the notifications already read after launch.
-    for (const param of [undefined, "all", "requests", "proposals"])
-      expect(inboxListFilter(activityFilter(param))).toBe("all");
+    expect(inboxListFilter(activityFilter(undefined))).toBe("forYou");
+    for (const param of ["all", "requests", "proposals"]) expect(inboxListFilter(activityFilter(param))).toBe("all");
     expect(inboxListFilter(activityFilter("waiting"))).toBe("waiting");
   });
 

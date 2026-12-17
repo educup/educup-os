@@ -3,7 +3,7 @@ import { approvalOriginWords } from "@agenteschat/client/lib/approval-origin";
 import { daysBetween, namesText, upperFirst } from "@agenteschat/client/lib/format";
 import { upcomingRoutines } from "@agenteschat/client/lib/home";
 import { mediaKindOf } from "@agenteschat/client/lib/media";
-import { askersOf, type InboxFilter, runFailedGroupOf } from "@agenteschat/client/lib/notifications";
+import { askersOf, type InboxFilter, matchesFilter, runFailedGroupOf } from "@agenteschat/client/lib/notifications";
 import { routineNotificationWords, type Words } from "@agenteschat/client/lib/routine-view";
 import type { TFunction } from "i18next";
 import { latestFirst } from "../chats/logic";
@@ -18,6 +18,9 @@ import { daysAgo } from "../shared/logic";
 
 /** The phone's inbox menu and the filters an incoming link may select. */
 export const ACTIVITY_FILTERS = [
+  "forYou",
+  "following",
+  "snoozed",
   "all",
   "waiting",
   "mentions",
@@ -28,7 +31,8 @@ export const ACTIVITY_FILTERS = [
   "done",
 ] as const satisfies readonly InboxFilter[];
 export type ActivityFilter = (typeof ACTIVITY_FILTERS)[number];
-export const activityFilter = (value: unknown): ActivityFilter => ACTIVITY_FILTERS.find((f) => f === value) ?? "all";
+export const activityFilter = (value: unknown): ActivityFilter =>
+  ACTIVITY_FILTERS.find((f) => f === value) ?? (value == null ? "forYou" : "all");
 
 /** When the last thing happened to a change: put back, applied or left out, or proposed. */
 const lastAt = (p: Proposal) => p.undoneAt ?? p.decidedAt ?? p.createdAt;
@@ -74,7 +78,9 @@ export function activitySections(
     const done = items.filter((n) => n.doneAt);
     return { waiting: [], days: byDay(done, (n) => n.doneAt ?? n.updatedAt, now) };
   }
-  const visible = items.filter((n) => isVisible(n, now.getTime()));
+  const visible = items.filter((n) =>
+    filter === "snoozed" ? matchesFilter(n, "snoozed", now.getTime()) : isVisible(n, now.getTime()),
+  );
   const waiting = sortWaiting(visible.filter((n) => n.waiting));
   if (filter === "waiting") return { waiting, days: [] };
   return {

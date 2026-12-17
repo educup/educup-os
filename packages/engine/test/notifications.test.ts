@@ -69,8 +69,10 @@ const post = async (userId: string, body: string, threadId?: string, channelId =
   return m;
 };
 
-const inbox = (userId: string, filter?: "all" | "mentions" | "waiting" | "unread" | "reactions") =>
-  listNotifications(deps(), userId, f.org.id, { filter });
+const inbox = (
+  userId: string,
+  filter?: "forYou" | "following" | "snoozed" | "all" | "mentions" | "waiting" | "unread" | "reactions",
+) => listNotifications(deps(), userId, f.org.id, { filter });
 
 const hear = (userId: string) => {
   const events: RealtimeEvent[] = [];
@@ -612,6 +614,10 @@ test("snoozed notifications leave the inbox and come back on top when their time
   const events = hear(bia.id);
   const until = new Date(Date.now() + 3600_000);
   await snoozeNotification(deps(), bia.id, f.org.id, first?.id ?? "", until);
+  expect((await inbox(bia.id, "snoozed")).items.map((n) => n.id)).toEqual([first?.id ?? ""]);
+  expect((await inbox(bia.id, "forYou")).items).toHaveLength(1);
+  expect((await inbox(bia.id, "following")).items).toHaveLength(0);
+  expect((await inbox(f.owner.id, "snoozed")).items).toHaveLength(0);
   expect(events.map((e) => e.type)).toEqual(["notification.removed", "notification.counts"]);
   expect((await inbox(bia.id)).items).toHaveLength(1);
   expect((await inbox(bia.id)).counts.all).toBe(1);
@@ -899,4 +905,25 @@ test("direct quote replies have an exact destination and no duplicate followed n
   const items = (await inbox(f.owner.id)).items;
   expect(items).toHaveLength(1);
   expect(items[0]).toMatchObject({ latest: { directReply: true }, source: { messageId: reply.id, threadId: root.id } });
+});
+
+test("reading For you leaves decisions pending and followed replies unread", async () => {
+  f = await setup();
+  const { bia } = await people();
+  const send = (kind: "mention" | "agent_question" | "thread_reply") =>
+    notify(deps(), {
+      orgId: f.org.id,
+      userIds: [bia.id],
+      kind,
+      groupKey: kind,
+      waiting: kind === "agent_question",
+      source: { channelId: f.general.id, threadId: f.general.id },
+    });
+  await send("mention");
+  await send("agent_question");
+  await send("thread_reply");
+  expect((await inbox(bia.id, "following")).items.map((n) => n.kind)).toEqual(["thread_reply"]);
+  expect((await markAllNotificationsRead(deps(), bia.id, f.org.id, "forYou")).ids).toHaveLength(2);
+  expect((await inbox(bia.id, "unread")).items.map((n) => n.kind)).toEqual(["thread_reply"]);
+  expect(await notificationCounts(deps(), bia.id, f.org.id)).toEqual({ attention: 1, unread: 1, waiting: 1 });
 });

@@ -9412,6 +9412,7 @@ export function applyNotificationEvent(qc: QC, orgId: string, event: Notificatio
       void qc.cancelQueries({ queryKey: [...keys.notifications(orgId), "list"] });
     }
     dropNotification(qc, orgId, event.id, !event.deleted);
+    if (!event.deleted) void qc.invalidateQueries({ queryKey: keys.notificationList(orgId, "snoozed") });
     // Marked done on another device: "Concluídas" gains it (one auto-resolved changes nothing there).
     void qc.invalidateQueries({ queryKey: keys.notificationList(orgId, "done") }, { cancelRefetch: false });
   } else {

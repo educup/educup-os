@@ -24,11 +24,11 @@ function NotificationsRoute() {
       ) : (
         <NotificationsPage
           key={`${approval ?? ""}:${agent ?? ""}`}
-          filter={filter}
+          filter={filter ?? (approval || agent ? "all" : "forYou")}
           approvalId={approval}
           agentId={agent}
           onFilterChange={(next) =>
-            void navigate({ search: next === "all" ? {} : { filter: next }, replace: true, resetScroll: false })
+            void navigate({ search: next === "forYou" ? {} : { filter: next }, replace: true, resetScroll: false })
           }
         />
       )}
