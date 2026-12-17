@@ -417,7 +417,8 @@ function Composer({
         {matches.length > 0 && (
           <div id={listId} className="nt-matches" role="listbox" aria-label={t("mentions.list")}>
             {matches.map((m, i) => (
-              <button
+              <Button
+                variant="bare"
                 type="button"
                 role="option"
                 tabIndex={-1}
@@ -434,7 +435,7 @@ function Composer({
                     @{m.insert} {m.note}
                   </small>
                 </span>
-              </button>
+              </Button>
             ))}
           </div>
         )}

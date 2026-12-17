@@ -1333,7 +1333,7 @@ html:not([data-pointer]) .ib-row:focus-visible {
 .ib-option > * {
   min-width: 0;
 }
-@media (max-width: 540px) {
+@media (max-width: 640px) {
   .ib-option {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
   }
