@@ -1,10 +1,9 @@
-import "./channel-activity.css";
-
-("use no memo");
+"use no memo";
 
 // Not compiled by React Compiler: views here read the live store and refs while rendering (the rows'
 // memoization is written by hand).
 
+import "./channel-activity.css";
 import type {
   Agent,
   AgentQuestion,

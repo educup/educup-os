@@ -1205,7 +1205,9 @@ html:not([data-pointer]) .ib-row:focus-visible {
   padding-inline: var(--space-3);
 }
 .ib-refine button {
+  min-height: var(--control-h-sm);
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  height: auto;
 }
