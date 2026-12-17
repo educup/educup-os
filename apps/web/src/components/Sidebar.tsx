@@ -322,7 +322,8 @@ export const Sidebar = memo(function Sidebar() {
   const notificationCount = useNotificationCount(orgId).data;
   const unreadNotifications = notificationCount?.unread ?? 0;
   // Everything that waits on me (ADR 0218): Não lidas' count in a team's list, the inbox's in a personal one.
-  const waitingOnMe = useInboxWaiting(orgId);
+  const legacyWaiting = useInboxWaiting(orgId);
+  const waitingOnMe = notificationCount?.attention ?? legacyWaiting;
   // Threads: how many open missions wait for me (the server counts: a decision, a review, a suggestion…).
   const missionList = useMissionList(orgId, MISSIONS_WAITING_COUNT);
   const missionsWaiting = missionList.data?.counts.waitingYou ?? 0;

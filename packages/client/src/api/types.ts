@@ -9286,6 +9286,7 @@ export type IssueCardField = "project" | "assignee" | "priority" | "due" | "crit
 export type IssueListColumn = "title" | IssueCardField;
 
 export interface NotificationCount {
+  attention?: number;
   unread: number;
   waiting: number;
 }

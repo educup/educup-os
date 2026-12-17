@@ -132,7 +132,7 @@ test("mentions, DMs, filters and counts; the actor never hears their own action"
   expect((await inbox(bia.id, "reactions")).items).toEqual([]);
   // "@ana" is the author herself.
   expect((await inbox(f.owner.id)).items).toEqual([]);
-  expect(await notificationCounts(deps(), bia.id, f.org.id)).toEqual({ unread: 2, waiting: 0 });
+  expect(await notificationCounts(deps(), bia.id, f.org.id)).toEqual({ unread: 2, waiting: 0, attention: 2 });
   // Every workspace she reads in one call: the apps' list of workspaces across servers (ADR 0154).
   expect(await notificationCountsByOrg(deps(), bia.id)).toEqual([{ orgId: f.org.id, unread: 2, waiting: 0 }]);
 });
@@ -222,10 +222,10 @@ test("an agent's own DM, a reminder and a routine's report are read when the DM 
   await say("Reminder: call the bank", { reminderText: "call the bank", reminder: true, routine });
   await say("Good morning!", { routine });
   await say("Posso fechar o pedido?", { agentDm: { fromMessageId: "00000000-0000-4000-8000-000000000004" } });
-  expect(await notificationCounts(deps(), f.owner.id, f.org.id)).toEqual({ unread: 3, waiting: 0 });
+  expect(await notificationCounts(deps(), f.owner.id, f.org.id)).toEqual({ unread: 3, waiting: 0, attention: 1 });
 
   await markChannelRead(f.db, f.owner.id, f.org.id, dm.id, new Date(), f.pubsub);
-  expect(await notificationCounts(deps(), f.owner.id, f.org.id)).toEqual({ unread: 0, waiting: 0 });
+  expect(await notificationCounts(deps(), f.owner.id, f.org.id)).toEqual({ unread: 0, waiting: 0, attention: 0 });
 });
 
 test("reading a thread reads its replies, the mentions in it and an agent's answer there", async () => {
@@ -245,6 +245,8 @@ test("reading a thread reads its replies, the mentions in it and an agent's answ
     latest: { text: "Pronto" },
   });
 
+  // Two direct notices inside the thread and a separate top-level mention.
+  expect((await notificationCounts(deps(), f.owner.id, f.org.id)).attention).toBe(2);
   await markThreadRead(deps(), f.owner.id, f.org.id, root.id);
   const unread = async () =>
     (await inbox(f.owner.id)).items.filter((n) => n.readAt === null).map((n) => [n.kind, n.latest.text]);

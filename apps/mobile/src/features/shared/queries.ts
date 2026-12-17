@@ -17,13 +17,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useOrg } from "@/providers/org";
 import { busyChannels, type WorkItem, workingNow } from "../agents/logic";
 import { waitingApprovals } from "../approvals/logic";
-import {
-  appBadgeCount,
-  buildConversations,
-  type ConversationRow,
-  hiddenAgentIds,
-  unreadConversationCount,
-} from "../chats/logic";
+import { buildConversations, type ConversationRow, hiddenAgentIds, unreadConversationCount } from "../chats/logic";
 import { useDirectory, useNow, useOrgId } from "./hooks";
 
 /**
@@ -154,16 +148,9 @@ export function useUnreadConversations() {
   );
 }
 
-/** Keeps the app icon's number on the web tab title's total, live while the app runs; 0 once signed out. */
+/** Keep the app icon and the Inbox tab on the same workspace-wide conversation count. */
 export function useAppIconBadge() {
-  const orgId = useOrgId();
-  const channels = useChannels(orgId);
-  const dms = useDms(orgId);
-  const { hidden, loading } = useHiddenAgents();
-  const total =
-    loading || !channels.data || !dms.data
-      ? null
-      : appBadgeCount({ channels: channels.data, dms: dms.data, hiddenAgents: hidden });
+  const total = useAttentionCount();
   useEffect(() => {
     if (total !== null) void Notifications.setBadgeCountAsync(total).catch(() => {});
   }, [total]);
@@ -208,7 +195,7 @@ export function useWaitingApprovals() {
 }
 
 /** The badge of Atividade: what waits on you (the inbox's own count, live through `notification.counts`). */
-export function useWaitingCount() {
-  const orgId = useOrgId();
-  return useNotificationCount(orgId).data?.waiting ?? 0;
+export function useAttentionCount() {
+  const count = useNotificationCount(useOrgId()).data;
+  return count?.attention ?? count?.waiting ?? null;
 }

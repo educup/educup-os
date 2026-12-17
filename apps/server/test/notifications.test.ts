@@ -146,7 +146,7 @@ test("notifications API: read, done and undo, snooze, read-all; session, CSRF an
   const read = await api(`/notifications/${id}/read`, { json: { read: true } });
   expect(read.status).toBe(200);
   expect(((await read.json()) as Item).readAt).not.toBeNull();
-  expect(await (await api("/notifications/count")).json()).toEqual({ unread: 2, waiting: 0 });
+  expect(await (await api("/notifications/count")).json()).toEqual({ unread: 2, waiting: 0, attention: 2 });
   // Every workspace's counts in one call, for the apps' list across servers (ADR 0154); signed out, refused.
   expect(await (await owner("/api/app/me/unread")).json()).toEqual({
     organizations: [{ orgId, unread: 2, waiting: 0 }],
@@ -181,7 +181,7 @@ test("notifications API: read, done and undo, snooze, read-all; session, CSRF an
 
   const all = (await (await api("/notifications/read-all", { json: {} })).json()) as { ids: string[] };
   expect(all.ids).toHaveLength(2); // the snoozed one is not in the inbox
-  expect(await (await api("/notifications/count")).json()).toEqual({ unread: 0, waiting: 0 });
+  expect(await (await api("/notifications/count")).json()).toEqual({ unread: 0, waiting: 0, attention: 0 });
 
   // CSRF: another origin, or not JSON, is refused before anything changes.
   expect(
@@ -260,7 +260,7 @@ test("done-all moves my inbox to Done but what waits on me; undo is each one's d
   expect(ids).toHaveLength(3);
   const left = (await (await api("/notifications")).json()) as Page;
   expect(left.items.map((i) => i.kind).sort()).toEqual(["agent_question", "approval"]);
-  expect(await (await api("/notifications/count")).json()).toEqual({ unread: 2, waiting: 2 });
+  expect(await (await api("/notifications/count")).json()).toEqual({ unread: 2, waiting: 2, attention: 2 });
   const done = (await (await api("/notifications?filter=done")).json()) as Page;
   expect(done.items.map((i) => i.id).sort()).toEqual([...ids].sort());
 

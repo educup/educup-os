@@ -1519,11 +1519,42 @@ export async function listNotifications(
   };
 }
 
-/** The badge: unread and waiting, over the visible inbox. */
+/** Match the client conversationKey across the entire inbox, including unloaded pages.
+ * An outstanding decision still needs attention after its message has been read. */
+async function badgeCounts(db: Database, orgId: string, userId: string, now: Date) {
+  const s = notifications.source;
+  const key = sql`case
+    when ${notifications.kind} = 'catch_up_closed' then 'notice:' || ${notifications.id}
+    else coalesce('thread:' || (${s}->>'threadId'), 'issue:' || (${s}->>'issueId'),
+      'dm:' || (${s}->>'dmId'), case when ${s}->>'channelId' is not null then 'thread:' || (${s}->>'messageId') end,
+      'notice:' || ${notifications.id}) end`;
+  const direct = or(
+    inArray(notifications.kind, [...MENTION_KINDS, "issue_assigned", "run_failed", "agent_unreached"]),
+    sql`${notifications.latest}->>'directReply' = 'true'`,
+    sql`${notifications.latest}->>'mentioned' = 'true'`,
+  );
+  const attention = and(
+    sql`${notifications.kind} <> 'proposal_waiting'`,
+    or(eq(notifications.waiting, true), and(isNull(notifications.readAt), direct)),
+  );
+  const [row] = await db
+    .select({
+      unread: sql<number>`(count(*) filter (where ${notifications.readAt} is null))::int`,
+      waiting: sql<number>`(count(*) filter (where ${notifications.waiting}))::int`,
+      attention: sql<number>`(count(distinct ${key}) filter (where ${attention}))::int`,
+    })
+    .from(notifications)
+    .where(visible(orgId, userId, now));
+  return {
+    unread: Number(row?.unread ?? 0),
+    waiting: Number(row?.waiting ?? 0),
+    attention: Number(row?.attention ?? 0),
+  };
+}
+
 export async function notificationCounts(deps: NotificationDeps, userId: string, orgId: string) {
   await requirePermission(deps.db, userId, orgId, "read");
-  const c = await countsOf(deps.db, orgId, userId, nowOf(deps));
-  return { unread: c.unread, waiting: c.waiting };
+  return badgeCounts(deps.db, orgId, userId, nowOf(deps));
 }
 
 /**
@@ -1548,10 +1579,11 @@ async function publishCounts(deps: NotificationDeps, orgId: string, userId: stri
   // What waits on them moved (a request made, answered, dismissed, snoozed): their phone's Live Activity too (ADR 0210).
   await queueLiveActivity(deps.db, userId).catch(() => {});
   if (!deps.pubsub) return;
-  const c = await countsOf(deps.db, orgId, userId, nowOf(deps)).catch(() => null);
+  const c = await badgeCounts(deps.db, orgId, userId, nowOf(deps)).catch(() => null);
   if (c)
     await publishUserEvent(deps.pubsub, orgId, userId, {
       type: "notification.counts",
+      attention: c.attention,
       unread: c.unread,
       waiting: c.waiting,
     });

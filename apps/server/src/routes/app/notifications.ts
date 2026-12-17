@@ -261,7 +261,10 @@ export function notificationRoutes(deps: AppDeps) {
       security,
       summary: "Unread and waiting (the sidebar badge)",
       request: { params: OrgParams },
-      responses: { 200: json(z.object({ unread: z.number().int(), waiting: z.number().int() })), ...errors },
+      responses: {
+        200: json(z.object({ unread: z.number().int(), waiting: z.number().int(), attention: z.number().int() })),
+        ...errors,
+      },
     }),
     async (c) => {
       const { orgId } = c.req.valid("param");

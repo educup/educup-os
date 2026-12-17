@@ -9356,7 +9356,9 @@ function moveCount(qc: QC, orgId: string, before: AppNotification | undefined, a
   const delta = (f: "unread" | "waiting") =>
     (after && matchesFilter(after, f) ? 1 : 0) - (before && matchesFilter(before, f) ? 1 : 0);
   qc.setQueryData<NotificationCount>(keys.notificationCount(orgId), (c) =>
-    c ? { unread: Math.max(0, c.unread + delta("unread")), waiting: Math.max(0, c.waiting + delta("waiting")) } : c,
+    c
+      ? { ...c, unread: Math.max(0, c.unread + delta("unread")), waiting: Math.max(0, c.waiting + delta("waiting")) }
+      : c,
   );
 }
 
@@ -9413,7 +9415,7 @@ export function applyNotificationEvent(qc: QC, orgId: string, event: Notificatio
     // Marked done on another device: "Concluídas" gains it (one auto-resolved changes nothing there).
     void qc.invalidateQueries({ queryKey: keys.notificationList(orgId, "done") }, { cancelRefetch: false });
   } else {
-    const count = { unread: event.unread, waiting: event.waiting };
+    const count = { unread: event.unread, waiting: event.waiting, attention: event.attention };
     qc.setQueryData<NotificationCount>(keys.notificationCount(orgId), count);
     for (const [key, data] of listCaches(qc, orgId))
       if (data) qc.setQueryData<NotificationPages>(key, withServerCounts(data, count.unread, count.waiting));

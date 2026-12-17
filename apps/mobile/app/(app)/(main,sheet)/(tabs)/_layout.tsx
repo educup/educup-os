@@ -8,7 +8,7 @@ import { DockCounts } from "@/features/dock/SectionBar";
 import { DRIVE_TOP } from "@/features/drive/logic";
 import { AfterLaunch } from "@/features/launch/after-launch";
 import { useOrgId } from "@/features/shared/hooks";
-import { useUnreadConversations, useWaitingCount } from "@/features/shared/queries";
+import { useAttentionCount, useUnreadConversations } from "@/features/shared/queries";
 import { ACCESSORY, SystemTabBar } from "@/features/tabs/SystemTabBar";
 import { ALONG_OVER_TOOLBAR } from "@/features/work-along/logic";
 import { AlongOverToolbar, AlongStrip, STRIP_HEIGHT, useHasWorkAlong } from "@/features/work-along/WorkAlong";
@@ -37,7 +37,7 @@ const QUIET_BAR: BarState = { chats: 0, waiting: 0, along: false };
  */
 const BarSources = memo(function BarSources({ onChange }: { onChange: (bar: BarState) => void }) {
   const chats = useUnreadConversations();
-  const waiting = useWaitingCount();
+  const waiting = useAttentionCount() ?? 0;
   // Long work and what waits on you go with you across the tabs, the phone's Agora (iOS 26: the bar's accessory, the
   // system's glass; Android and older iOS: a strip over the bar, on the tab roots). "Esperando você" only where
   // something really waits on me (the home's strip and Atividade read the same list). The layout only knows whether
