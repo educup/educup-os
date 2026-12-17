@@ -17,6 +17,8 @@ export interface PageHeaderProps {
   metaLive?: boolean;
   /** Before the title on its line, e.g. the way back out of a folder. */
   lead?: ReactNode;
+  /** A related destination next to the heading, separate from end-aligned page actions. */
+  titleAction?: ReactNode;
   /** At the end of the title's line: the page's own buttons, its main one last. */
   actions?: ReactNode;
   /**
@@ -43,6 +45,7 @@ export function PageHeader({
   count,
   metaLive,
   lead,
+  titleAction,
   actions,
   metaActions,
   children,
@@ -67,10 +70,11 @@ export function PageHeader({
     <header className={cx("ac-pagehead", className)} {...rest}>
       <div className="ac-pagehead__row">
         <div className="ac-pagehead__text">
-          {lead || count !== undefined ? (
-            <div className="ac-pagehead__titleline">
+          {lead || titleAction || count !== undefined ? (
+            <div className={cx("ac-pagehead__titleline", !!titleAction && "ac-pagehead__titleline--action")}>
               {lead}
               {heading}
+              {titleAction}
               {count ? <p className="ac-pagehead__count">{count}</p> : null}
             </div>
           ) : (
