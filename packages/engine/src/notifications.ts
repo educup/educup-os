@@ -21,6 +21,7 @@ import { UUID } from "./authority";
 import { isConfidential } from "./confidential";
 import { NotFoundError, ValidationError } from "./errors";
 import { publishUserEvent } from "./events";
+import { setInboxReads } from "./inbox-reads";
 import { queueLiveActivity } from "./live-activity-queue";
 import { type PreviewMeta, readableBody, snippetOf } from "./message-preview";
 import { noticePrefsOf, notificationAlertsOn, readNoticePrefs } from "./notice-prefs";
@@ -915,10 +916,26 @@ async function upsertOne(
             count: sql`${notifications.count} + 1`,
             latest: Object.keys(latest).length ? mergeLatest(latest, open.latest) : open.latest,
             source: { ...open.source, ...source },
+            priorMessageIds:
+              typeof open.source.messageId === "string" &&
+              UUID.test(open.source.messageId) &&
+              typeof source.messageId === "string" &&
+              source.messageId !== open.source.messageId &&
+              source.channelId === open.source.channelId
+                ? [...open.priorMessageIds, open.source.messageId]
+                : open.priorMessageIds,
             readAt: null,
             updatedAt: now,
           })
-          .where(and(eq(notifications.id, open.id), eq(notifications.updatedAt, open.updatedAt)))
+          .where(
+            and(
+              eq(notifications.id, open.id),
+              eq(notifications.updatedAt, open.updatedAt),
+              eq(notifications.count, open.count),
+              isNull(notifications.doneAt),
+              open.readAt ? undefined : isNull(notifications.readAt),
+            ),
+          )
           .returning();
         if (row) return row;
       } catch {
@@ -942,6 +959,7 @@ export async function resolveNotifications(
   match: {
     groupKey?: string;
     groupKeyPrefix?: string;
+    handledBy?: string;
     ids?: string[];
     userIds?: string[];
     kind?: NotificationKind;
@@ -953,7 +971,12 @@ export async function resolveNotifications(
   if (match.userIds && match.userIds.length === 0) return 0;
   const rows = await deps.db
     .update(notifications)
-    .set({ doneAt: nowOf(deps) })
+    .set({
+      doneAt: nowOf(deps),
+      readAt: match.handledBy
+        ? sql`case when ${notifications.userId} = ${match.handledBy} then coalesce(${notifications.readAt}, now()) else ${notifications.readAt} end`
+        : undefined,
+    })
     .where(
       and(
         eq(notifications.orgId, orgId),
@@ -971,14 +994,23 @@ export async function resolveNotifications(
             : undefined,
       ),
     )
-    .returning({ id: notifications.id, userId: notifications.userId });
+    .returning({ id: notifications.id, userId: notifications.userId, source: notifications.source });
+  const refreshed =
+    match.handledBy &&
+    (await setInboxReads(
+      deps.db,
+      orgId,
+      match.handledBy,
+      rows.filter((r) => r.userId === match.handledBy),
+    ));
   await afterNotificationCommit(deps, async (committed) => {
     const users = new Set<string>();
     for (const r of rows) {
       users.add(r.userId);
       await publishUserEvent(committed.pubsub, orgId, r.userId, { type: "notification.removed", id: r.id });
     }
-    for (const userId of users) await publishCounts(committed, orgId, userId);
+    for (const userId of users)
+      await publishCounts(committed, orgId, userId, Boolean(refreshed && userId === match.handledBy));
   });
   return rows.length;
 }
@@ -1625,7 +1657,7 @@ export async function notificationCountsByOrg(
   );
 }
 
-async function publishCounts(deps: NotificationDeps, orgId: string, userId: string) {
+async function publishCounts(deps: NotificationDeps, orgId: string, userId: string, refreshUnread = false) {
   // What waits on them moved (a request made, answered, dismissed, snoozed): their phone's Live Activity too (ADR 0210).
   await queueLiveActivity(deps.db, userId).catch(() => {});
   if (!deps.pubsub) return;
@@ -1633,6 +1665,7 @@ async function publishCounts(deps: NotificationDeps, orgId: string, userId: stri
   if (c)
     await publishUserEvent(deps.pubsub, orgId, userId, {
       type: "notification.counts",
+      ...(refreshUnread ? { refreshUnread } : {}),
       attention: c.attention,
       unread: c.unread,
       waiting: c.waiting,
@@ -1672,15 +1705,85 @@ async function change(deps: NotificationDeps, row: Row, set: Partial<typeof noti
   }
 }
 
+/** A successful quote answers one validated message. Never move the channel or thread cursor. */
+export async function readQuotedMessage(
+  deps: NotificationDeps,
+  orgId: string,
+  userId: string,
+  channelId: string,
+  messageId: string,
+) {
+  const rows = await deps.db.transaction(async (tx) => {
+    const changed = await tx
+      .update(notifications)
+      .set({ readAt: nowOf(deps) })
+      .where(
+        and(
+          eq(notifications.orgId, orgId),
+          eq(notifications.userId, userId),
+          isNull(notifications.doneAt),
+          isNull(notifications.readAt),
+          sql`${notifications.source}->>'channelId' = ${channelId}`,
+          sql`${notifications.source}->>'messageId' = ${messageId}`,
+          eq(notifications.count, 1),
+        ),
+      )
+      .returning();
+    await setInboxReads(tx, orgId, userId, [{ source: { channelId, messageId } }]);
+    return changed;
+  });
+  for (const row of rows)
+    await publishUserEvent(deps.pubsub, orgId, userId, {
+      type: "notification.upserted",
+      notification: notificationView(row),
+      alert: false,
+    });
+  await publishCounts(deps, orgId, userId, true);
+}
+
+/** Lock before changing a merged item. A reply arriving since it was displayed must stay unread. */
+async function handleItem(deps: NotificationDeps, row: Row, done: boolean, through?: string) {
+  return deps.db.transaction(async (tx) => {
+    const [current] = await tx.select().from(notifications).where(eq(notifications.id, row.id)).for("update");
+    if (!current) throw new NotFoundError("Notification not found");
+    const target = through ?? row.source.messageId;
+    if (target && target !== current.source.messageId) {
+      const index = current.priorMessageIds.indexOf(String(target));
+      if (index >= 0)
+        await setInboxReads(tx, row.orgId, row.userId, [
+          {
+            source: { channelId: current.source.channelId },
+            priorMessageIds: current.priorMessageIds.slice(0, index + 1),
+          },
+        ]);
+      return current;
+    }
+    const now = nowOf(deps);
+    const [changed] = await tx
+      .update(notifications)
+      .set({
+        readAt: current.readAt ?? now,
+        ...(done ? { doneAt: current.doneAt ?? now, doneByUser: true } : {}),
+      })
+      .where(eq(notifications.id, row.id))
+      .returning();
+    if (!changed) throw new NotFoundError("Notification not found");
+    await setInboxReads(tx, row.orgId, row.userId, [changed]);
+    return changed;
+  });
+}
+
 export async function markNotificationRead(
   deps: NotificationDeps,
   userId: string,
   orgId: string,
   id: string,
   read: boolean,
+  through?: string,
 ): Promise<NotificationView> {
   const row = await mine(deps, userId, orgId, id);
-  const updated = await change(deps, row, { readAt: read ? (row.readAt ?? nowOf(deps)) : null });
+  const updated = read ? await handleItem(deps, row, false, through) : await change(deps, row, { readAt: null });
+  if (!read && !updated.readAt) await setInboxReads(deps.db, orgId, userId, [updated], false);
   const view = notificationView(updated);
   // The person's own change (an undo too) is not news: no island, sound or banner.
   if (!updated.doneAt) {
@@ -1690,7 +1793,7 @@ export async function markNotificationRead(
       alert: false,
     });
   }
-  await publishCounts(deps, orgId, userId);
+  await publishCounts(deps, orgId, userId, Boolean(updated.source.messageId));
   return view;
 }
 
@@ -1701,13 +1804,12 @@ export async function markNotificationDone(
   orgId: string,
   id: string,
   done: boolean,
+  through?: string,
 ): Promise<NotificationView> {
   const row = await mine(deps, userId, orgId, id);
-  let updated = await change(
-    deps,
-    row,
-    done ? { doneAt: row.doneAt ?? nowOf(deps), doneByUser: true } : { doneAt: null, doneByUser: false },
-  );
+  let updated = done
+    ? await handleItem(deps, row, true, through)
+    : await change(deps, row, { doneAt: null, doneByUser: false });
   // A newer unread row of the same group holds the open-group slot (notifications_open_group):
   // the restored one comes back read, which the index allows.
   if (!done && updated.doneAt)
@@ -1722,7 +1824,7 @@ export async function markNotificationDone(
       : // Back by the person's hand ("Mover de volta", an undo): not news, so no island, sound or banner.
         { type: "notification.upserted", notification: view, alert: false },
   );
-  await publishCounts(deps, orgId, userId);
+  await publishCounts(deps, orgId, userId, Boolean(updated.source.messageId));
   return view;
 }
 
@@ -1777,12 +1879,19 @@ export async function markAllNotificationsRead(
   // What is done is out of the inbox: nothing there to mark.
   if (filter === "done" || filter === "snoozed") return { ids: [] };
   const now = nowOf(deps);
-  const rows = await deps.db
-    .update(notifications)
-    .set({ readAt: now })
-    .where(and(visible(orgId, userId, now), filterSql(filter), isNull(notifications.readAt)))
-    .returning({ id: notifications.id });
-  if (rows.length > 0) await publishCounts(deps, orgId, userId);
+  const { rows, refresh } = await deps.db.transaction(async (tx) => {
+    const rows = await tx
+      .update(notifications)
+      .set({ readAt: now })
+      .where(and(visible(orgId, userId, now), filterSql(filter), isNull(notifications.readAt)))
+      .returning({
+        id: notifications.id,
+        source: notifications.source,
+        priorMessageIds: notifications.priorMessageIds,
+      });
+    return { rows, refresh: await setInboxReads(tx, orgId, userId, rows) };
+  });
+  if (rows.length > 0) await publishCounts(deps, orgId, userId, refresh);
   return { ids: rows.map((r) => r.id) };
 }
 
@@ -1800,12 +1909,19 @@ export async function markAllNotificationsDone(
   if (!NOTIFICATION_FILTERS.includes(filter)) throw new ValidationError("Unknown filter");
   if (filter === "done" || filter === "snoozed" || filter === "waiting") return { ids: [] };
   const now = nowOf(deps);
-  const rows = await deps.db
-    .update(notifications)
-    .set({ doneAt: now, doneByUser: true })
-    .where(and(visible(orgId, userId, now), filterSql(filter), eq(notifications.waiting, false)))
-    .returning({ id: notifications.id });
+  const { rows, refresh } = await deps.db.transaction(async (tx) => {
+    const rows = await tx
+      .update(notifications)
+      .set({ doneAt: now, doneByUser: true, readAt: sql`coalesce(${notifications.readAt}, now())` })
+      .where(and(visible(orgId, userId, now), filterSql(filter), eq(notifications.waiting, false)))
+      .returning({
+        id: notifications.id,
+        source: notifications.source,
+        priorMessageIds: notifications.priorMessageIds,
+      });
+    return { rows, refresh: await setInboxReads(tx, orgId, userId, rows) };
+  });
   for (const r of rows) await publishUserEvent(deps.pubsub, orgId, userId, { type: "notification.removed", id: r.id });
-  if (rows.length > 0) await publishCounts(deps, orgId, userId);
+  if (rows.length > 0) await publishCounts(deps, orgId, userId, refresh);
   return { ids: rows.map((r) => r.id) };
 }

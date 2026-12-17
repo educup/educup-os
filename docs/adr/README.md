@@ -280,3 +280,4 @@ Short records of decisions that shape the backend. One file per decision, number
 | [0314](0314-message-revisions-and-receipts.md) | Message revisions and device acknowledgements |
 | [0315](0315-conversation-access.md) | Conversation access, invocation context and T3 Code delivery |
 | [0316](0316-t3-continuity.md) | T3 Code delegated requests and follow-ups |
+| [0319](0319-inbox-message-reads.md) | Reading individual messages from Inbox |

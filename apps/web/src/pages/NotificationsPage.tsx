@@ -1758,7 +1758,7 @@ export function NotificationsPage({
             const { [n.id]: _, ...others } = d;
             return others;
           });
-          markRead(n);
+          action.mutate({ type: "read", item: n, read: true });
           const name = nameOf(t, dir, n.actors[0]);
           if (res.kind === "question") {
             live.answered({ ...res.question, answer: res.question.answer ?? body });

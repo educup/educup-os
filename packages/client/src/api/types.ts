@@ -9317,7 +9317,7 @@ export type NotificationEvent =
       fresh?: boolean;
     }
   | { type: "notification.removed"; id: string; deleted?: boolean }
-  | ({ type: "notification.counts" } & NotificationCount);
+  | ({ type: "notification.counts"; refreshUnread?: boolean } & NotificationCount);
 
 // ── Phone app: pins, following threads, working now, reminders ─────────────────
 

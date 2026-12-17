@@ -547,8 +547,16 @@ async function sealedPlace(
 }
 
 /** Answered (by anyone) or expired: out of everyone's inbox. */
-export async function resolveQuestionNotifications(deps: NotificationDeps, orgId: string, questionId: string) {
-  await resolveNotifications(deps, orgId, { groupKey: `agent_question:${questionId}` });
+export async function resolveQuestionNotifications(
+  deps: NotificationDeps,
+  orgId: string,
+  questionId: string,
+  handledBy?: string | null,
+) {
+  await resolveNotifications(deps, orgId, {
+    groupKey: `agent_question:${questionId}`,
+    handledBy: handledBy ?? undefined,
+  });
 }
 
 // ── Secret requests (ADR 0027) ────────────────────────────────────────────────
@@ -659,7 +667,7 @@ const approvalLatest = (approval: ApprovalRow, sealed: boolean) => ({
  */
 export async function resolveApprovalNotifications(
   deps: NotificationDeps,
-  approval: Pick<ApprovalRow, "id" | "orgId" | "messageId">,
+  approval: Pick<ApprovalRow, "id" | "orgId" | "messageId"> & Partial<Pick<ApprovalRow, "decidedByUserId">>,
 ) {
   const groupKey = approvalGroupKey(approval);
   // One with no card is its own group: still waiting (its deciders changed), its deciders keep their items.
@@ -674,7 +682,8 @@ export async function resolveApprovalNotifications(
       ),
     )
     .orderBy(asc(approvals.createdAt));
-  if (waiting.length === 0) return resolveNotifications(deps, approval.orgId, { groupKey });
+  if (waiting.length === 0)
+    return resolveNotifications(deps, approval.orgId, { groupKey, handledBy: approval.decidedByUserId ?? undefined });
   const told = await Promise.all(waiting.map(async (a) => new Set(await notifiedIds(deps.db, a))));
   // The requests of one card share its thread.
   const sealed = await sealedPlace(deps, approval.orgId, waiting[0]?.threadRootId ?? null, waiting[0]?.runId ?? null);

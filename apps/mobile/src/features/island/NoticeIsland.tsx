@@ -536,7 +536,7 @@ function IslandRow({
   const { canOpen, open } = useOpenNotice(n, onOpened);
 
   const read = () => {
-    if (!n.readAt) act.mutate({ type: "read", item: n, read: true });
+    if (!n.readAt || n.source.messageId) act.mutate({ type: "read", item: n, read: true });
   };
   const answer = (text: string, choice = false) => {
     if (!target || !text.trim()) return;

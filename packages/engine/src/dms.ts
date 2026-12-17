@@ -8,6 +8,7 @@ import { sha256 } from "./crypto";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent, publishPlaceVisited, publishUserEvent } from "./events";
 import { followsThreadSql, threadReadAtSql } from "./follows";
+import { unreadInInboxSql } from "./inbox-reads";
 import { landedAfterSql } from "./message-place";
 import { type PreviewMeta, previewMediaKind, previewMeta, readableBody } from "./message-preview";
 import { quietNoticeSql } from "./notices";
@@ -471,6 +472,7 @@ export async function listDms(db: Database, actorId: string, orgId: string, only
           isNull(messages.deletedAt),
           sql`(${messages.authorUserId} is null or ${messages.authorUserId} <> ${actorId})`,
           sql`not ${quietNoticeSql(sql`${messages.meta}`)}`,
+          unreadInInboxSql(orgId, actorId, sql`${messages.channelId}`, sql`${messages.id}`),
           landedAfterSql(messages, sql`coalesce(${channelReads.lastReadAt}, 'epoch'::timestamptz)`),
           // A thread's reply by the channels' rule: only in one I follow or that mentions me, and haven't read there
           // (reading the thread clears it here too).
@@ -591,7 +593,7 @@ export async function markChannelUnread(
   if (!member) throw new NotFoundError("Channel not found");
   // A message the unread counts count (`listChannels`, `listDms`): on the timeline, not mine, no notice, no media after.
   const [newest] = await db
-    .select({ createdAt: messages.createdAt })
+    .select({ id: messages.id, createdAt: messages.createdAt })
     .from(messages)
     .where(
       and(
@@ -607,6 +609,16 @@ export async function markChannelUnread(
     .orderBy(desc(messages.createdAt))
     .limit(1);
   if (!newest) return false;
+  await db
+    .delete(schema.inboxMessageReads)
+    .where(
+      and(
+        eq(schema.inboxMessageReads.orgId, orgId),
+        eq(schema.inboxMessageReads.userId, actorId),
+        eq(schema.inboxMessageReads.channelId, channelId),
+        eq(schema.inboxMessageReads.messageId, newest.id),
+      ),
+    );
   // Read back cut to milliseconds (Postgres keeps microseconds): a millisecond before it still lies before it.
   const at = new Date(newest.createdAt.getTime() - 1);
   await db

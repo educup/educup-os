@@ -2443,10 +2443,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         }),
       count: (orgId) => request<NotificationCount>(`${org(orgId)}/notifications/count`),
       waiting: (orgId, channelId) => request<WaitingList>(`${org(orgId)}/waiting`, { query: { channelId } }),
-      read: (orgId, id, read) =>
-        request<AppNotification>(`${org(orgId)}/notifications/${enc(id)}/read`, { json: { read } }),
-      done: (orgId, id, done) =>
-        request<AppNotification>(`${org(orgId)}/notifications/${enc(id)}/done`, { json: { done } }),
+      read: (orgId, id, read, through) =>
+        request<AppNotification>(`${org(orgId)}/notifications/${enc(id)}/read`, { json: { read, through } }),
+      done: (orgId, id, done, through) =>
+        request<AppNotification>(`${org(orgId)}/notifications/${enc(id)}/done`, { json: { done, through } }),
       snooze: (orgId, id, until) =>
         request<AppNotification>(`${org(orgId)}/notifications/${enc(id)}/snooze`, { json: { until } }),
       readAll: (orgId, filter) =>

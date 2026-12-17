@@ -519,7 +519,7 @@ test("one-off notifications are idempotent; done, undo, read-all and the cursor"
   expect((await inbox(bia.id)).counts.all).toBe(6);
 
   const { ids } = await markAllNotificationsRead(deps(), bia.id, f.org.id, "mentions");
-  expect(ids).toHaveLength(5);
+  expect(ids).toHaveLength(4); // Undoing Done keeps the item read.
   expect((await inbox(bia.id)).counts).toMatchObject({ unread: 1, waiting: 1 });
 
   // Someone else's notification is not found.
@@ -970,4 +970,68 @@ test("inbox scope is applied before pagination and tracking is private and rever
   expect((await listNotifications(deps(), bia.id, f.org.id, { scope: "tracked" })).items).toHaveLength(0);
   await saveChatPrefs(f.db, f.org.id, f.owner.id, { tracking: { [one.id]: false } });
   expect(await query("tracked")).toHaveLength(0);
+});
+
+test("Done reads just its message, across devices, without reading adjacent mentions or another person's copy", async () => {
+  f = await setup();
+  const { bia, caio } = await people();
+  const channel = async (user: string) => (await listChannels(f.db, user, f.org.id)).find((c) => c.id === f.general.id);
+  await post(bia.id, "@ana older");
+  const middle = await post(bia.id, "@ana @caio check");
+  await post(bia.id, "@ana later");
+  const item = (await inbox(f.owner.id)).items.find((n) => n.source.messageId === middle.id);
+  if (!item) throw Error("missing mention");
+  const events = hear(f.owner.id);
+  const done = await markNotificationDone(deps(), f.owner.id, f.org.id, item.id, true);
+  expect(done.readAt).not.toBeNull();
+  expect(events.at(-1)).toMatchObject({ type: "notification.counts", refreshUnread: true });
+  expect(await channel(f.owner.id)).toMatchObject({ unreadCount: 2, mentionCount: 2 });
+  expect(await channel(caio.id)).toMatchObject({ mentionCount: 1 });
+  await markNotificationDone(deps(), f.owner.id, f.org.id, item.id, false);
+  expect((await channel(f.owner.id))?.unreadCount).toBe(2);
+  await markAllNotificationsDone(deps(), f.owner.id, f.org.id, "mentions");
+  expect((await channel(f.owner.id))?.unreadCount).toBe(0);
+});
+
+test("a grouped thread read stops at the displayed reply, even if the row grew before Done", async () => {
+  f = await setup();
+  const { bia } = await people();
+  const root = await post(f.owner.id, "Review");
+  await post(bia.id, "first", root.id);
+  const second = await post(bia.id, "second", root.id);
+  const [item] = (await inbox(f.owner.id)).items;
+  if (!item) throw Error("missing replies");
+  const latest = await post(bia.id, "new", root.id);
+  const result = await markNotificationDone(deps(), f.owner.id, f.org.id, item.id, true, second.id);
+  expect(result).toMatchObject({ readAt: null, doneAt: null });
+  expect((await getThread(f.db, f.owner.id, f.org.id, root.id)).firstUnreadId).toBe(latest.id);
+  await markNotificationRead(deps(), f.owner.id, f.org.id, item.id, true);
+  expect((await getThread(f.db, f.owner.id, f.org.id, root.id)).firstUnreadId).toBeNull();
+});
+
+test("reading one DM from Inbox preserves another and leaves the item open", async () => {
+  f = await setup();
+  const { bia } = await people();
+  const dm = await openDm(f.db, f.owner.id, f.org.id, { userId: bia.id });
+  await post(bia.id, "earlier", undefined, dm.id);
+  const last = await post(bia.id, "later", undefined, dm.id);
+  const row = (await inbox(f.owner.id)).items.find((n) => n.source.messageId === last.id);
+  if (!row) throw Error("missing DM");
+  const unread = async () => (await listDms(f.db, f.owner.id, f.org.id)).find((d) => d.channelId === dm.id)?.unread;
+  expect((await markNotificationRead(deps(), f.owner.id, f.org.id, row.id, true)).doneAt).toBeNull();
+  expect(await unread()).toBe(1);
+  await markNotificationRead(deps(), f.owner.id, f.org.id, row.id, false);
+  expect(await unread()).toBe(2);
+});
+
+test("a successful quote clears just the message answered and keeps its attention open", async () => {
+  f = await setup();
+  const { bia } = await people();
+  await post(bia.id, "@ana earlier");
+  const m = await post(bia.id, "@ana question");
+  await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, { body: "answer", replyTo: m.id });
+  const item = (await inbox(f.owner.id)).items.find((n) => n.source.messageId === m.id);
+  expect(item?.readAt).toBeTruthy();
+  expect(item?.doneAt).toBeNull();
+  expect((await listChannels(f.db, f.owner.id, f.org.id)).find((c) => c.id === f.general.id)?.mentionCount).toBe(1);
 });

@@ -33,6 +33,8 @@ export const notifications = pgTable(
     /** `[{ type: "user" | "agent", id }]`, most recent first, at most 10. */
     actors: jsonb().$type<{ type: "user" | "agent"; id: string }[]>().notNull().default([]),
     count: integer().notNull().default(1),
+    /** Earlier messages folded into this notification, never exposed to clients. */
+    priorMessageIds: uuid().array().notNull().default(sql`'{}'::uuid[]`),
     source: jsonb().$type<Record<string, unknown>>().notNull().default({}),
     latest: jsonb().$type<Record<string, unknown>>().notNull().default({}),
     readAt: timestamp({ withTimezone: true }),

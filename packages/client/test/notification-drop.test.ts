@@ -69,3 +69,18 @@ test("Concluir todas has something to move only beyond what waits on the person"
   expect(canClearAll("done", counts, loaded)).toBe(false);
   expect(canClearAll("all", undefined, [])).toBe(false);
 });
+
+test("handling a message elsewhere refreshes only the affected workspace's unread surfaces", () => {
+  const qc = new QueryClient();
+  const affected = [
+    keys.channels("o1"),
+    keys.dms("o1"),
+    keys.threads("o1"),
+    keys.unreadTasks("o1"),
+    keys.unreadFiles("o1"),
+  ];
+  for (const key of [...affected, keys.channels("o2")]) qc.setQueryData(key, []);
+  applyNotificationEvent(qc, "o1", { type: "notification.counts", unread: 0, waiting: 0, refreshUnread: true });
+  for (const key of affected) expect(qc.getQueryState(key)?.isInvalidated).toBe(true);
+  expect(qc.getQueryState(keys.channels("o2"))?.isInvalidated).toBe(false);
+});

@@ -337,7 +337,7 @@ function NoticeRow({ n, dir, channelName }: { n: AppNotification; dir: Dir; chan
   const opens = Boolean(waiting && waiting.action !== "answer" && canOpen);
 
   const read = () => {
-    if (!n.readAt) act.mutate({ type: "read", item: n, read: true });
+    if (!n.readAt || n.source.messageId) act.mutate({ type: "read", item: n, read: true });
   };
   const open = () => opener.open(n);
   const answer = (text: string, choice = false) => {

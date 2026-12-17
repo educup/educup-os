@@ -372,7 +372,7 @@ export async function closeByPerson(
   });
   if (!closed) throw new ConflictError("This question was already answered or expired");
   await publishQuestion(deps.pubsub, closed, "question.answered");
-  await resolveQuestionNotifications(deps, closed.orgId, closed.id).catch(() => {});
+  await resolveQuestionNotifications(deps, closed.orgId, closed.id, closed.answeredByUserId).catch(() => {});
   return questionView(closed);
 }
 
@@ -406,7 +406,7 @@ export async function afterReplyAnswered(deps: { db: Database; pubsub?: PubSub }
   if (!row) return;
   await syncQuestionMessage(deps.db, row);
   await publishQuestion(deps.pubsub, row, "question.answered");
-  await resolveQuestionNotifications(deps, orgId, row.id).catch(() => {});
+  await resolveQuestionNotifications(deps, orgId, row.id, row.answeredByUserId).catch(() => {});
 }
 
 /** The agent withdraws its own open question (`withdraw_request`): the card closes and a run waiting on it goes on. */

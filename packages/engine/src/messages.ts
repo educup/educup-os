@@ -2139,6 +2139,12 @@ export async function postPersonMessage(
   // Right after the commit, before any routing: the sender's optimistic copy reconciles by `clientId`.
   await publishMessageCreated(deps.pubsub, view);
   if (posted.card) await publishMessageCreated(deps.pubsub, messageView(posted.card));
+  if (replyTo) {
+    // A receipt failure must never turn a committed reply into a retry.
+    await import("./notifications")
+      .then(({ readQuotedMessage }) => readQuotedMessage(deps, orgId, userId, channelId, replyTo.messageId))
+      .catch(() => {});
+  }
   // Where I wrote is my newest place (`GET …/recents`): my other devices hear it. Off the send's path.
   void publishPlaceVisited(deps.pubsub, orgId, userId, {
     channelId,

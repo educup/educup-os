@@ -24,6 +24,7 @@ import { wordsOf } from "./confidential";
 import { ConflictError, ForbiddenError, isUniqueViolation, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent, publishChannelsChanged, publishOrgEvent, publishUserEvent } from "./events";
 import { followsThreadSql, threadReadAtSql } from "./follows";
+import { unreadInInboxSql } from "./inbox-reads";
 import { landedAfterSql } from "./message-place";
 import {
   CHANNEL_PREVIEW_LENGTH,
@@ -474,6 +475,7 @@ export async function listChannels(db: Database, userId: string, orgId: string):
   // one I follow or that mentions me, and haven't read there.
   const u = { createdAt: sql`u.created_at`, id: sql`u.id` };
   const unread = sql`cm.id is not null and u.org_id = ${orgId}::uuid and u.channel_id = c.id and u.deleted_at is null
+    and ${unreadInInboxSql(orgId, userId, sql`u.channel_id`, sql`u.id`)}
     and ${landedAfterSql(u, sql`coalesce(cr.last_read_at, cm.created_at)`)}
     and (u.author_user_id is null or u.author_user_id <> ${userId})
     and not ${quietNoticeSql(sql`u.meta`)}

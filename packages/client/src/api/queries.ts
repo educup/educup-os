@@ -9464,6 +9464,7 @@ export function applyNotificationEvent(qc: QC, orgId: string, event: Notificatio
     // Marked done on another device: "Concluídas" gains it (one auto-resolved changes nothing there).
     void qc.invalidateQueries({ queryKey: keys.notificationList(orgId, "done") }, { cancelRefetch: false });
   } else {
+    if (event.refreshUnread) refreshThreadUnread(qc, orgId);
     const count = { unread: event.unread, waiting: event.waiting, attention: event.attention };
     qc.setQueryData<NotificationCount>(keys.notificationCount(orgId), count);
     for (const [key, data] of listCaches(qc, orgId))
@@ -9499,7 +9500,13 @@ function notificationsAfter(qc: QC, orgId: string, action: NotificationAction, n
     case "read":
       return [{ ...action.item, readAt: action.read ? (action.item.readAt ?? now) : null }];
     case "done":
-      return [{ ...action.item, doneAt: action.done ? now : null }];
+      return [
+        {
+          ...action.item,
+          readAt: action.done ? (action.item.readAt ?? now) : action.item.readAt,
+          doneAt: action.done ? now : null,
+        },
+      ];
     case "snooze":
       return [{ ...action.item, snoozedUntil: action.until }];
     case "readAll": {
@@ -9513,7 +9520,9 @@ function notificationsAfter(qc: QC, orgId: string, action: NotificationAction, n
       });
     case "doneAll": {
       const loaded = allItems(qc.getQueryData<NotificationPages>(keys.notificationList(orgId, action.filter)));
-      return loaded.filter((n) => !n.waiting && n.doneAt === null).map((n) => ({ ...n, doneAt: now }));
+      return loaded
+        .filter((n) => !n.waiting && n.doneAt === null)
+        .map((n) => ({ ...n, readAt: n.readAt ?? now, doneAt: now }));
     }
     case "undoneMany":
       return action.ids.flatMap((id) => {
@@ -9551,9 +9560,15 @@ export function useNotificationAction(orgId: string) {
     mutationFn: async (action: NotificationAction): Promise<NotificationActionResult> => {
       switch (action.type) {
         case "read":
-          return { items: [await api.notifications.read(orgId, action.item.id, action.read)], ids: [action.item.id] };
+          return {
+            items: [await api.notifications.read(orgId, action.item.id, action.read, action.item.source.messageId)],
+            ids: [action.item.id],
+          };
         case "done":
-          return { items: [await api.notifications.done(orgId, action.item.id, action.done)], ids: [action.item.id] };
+          return {
+            items: [await api.notifications.done(orgId, action.item.id, action.done, action.item.source.messageId)],
+            ids: [action.item.id],
+          };
         case "snooze":
           return {
             items: [await api.notifications.snooze(orgId, action.item.id, action.until)],
@@ -9592,7 +9607,14 @@ export function useNotificationAction(orgId: string) {
       for (const [key, data] of ctx.lists) qc.setQueryData(key, data);
       qc.setQueryData(keys.notificationCount(orgId), ctx.count);
     },
-    onSuccess: (result) => {
+    onSuccess: (result, action) => {
+      if (
+        action.type === "readAll" ||
+        action.type === "doneAll" ||
+        action.type === "unreadMany" ||
+        ((action.type === "read" || action.type === "done") && action.item.source.messageId)
+      )
+        refreshThreadUnread(qc, orgId);
       for (const item of result.items) cacheNotification(qc, orgId, item);
     },
     onSettled: (_r, _e, action) => {
