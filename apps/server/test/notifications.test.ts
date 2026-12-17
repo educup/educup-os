@@ -156,13 +156,15 @@ test("notifications API: read, done and undo, snooze, read-all; session, CSRF an
     ((await (await api(`/notifications/${id}/read`, { json: { read: false } })).json()) as Item).readAt,
   ).toBeNull();
 
-  expect(
-    ((await (await api(`/notifications/${id}/done`, { json: { done: true } })).json()) as Item).doneAt,
-  ).not.toBeNull();
+  const done = (await (await api(`/notifications/${id}/done`, { json: { done: true } })).json()) as Item;
+  expect(done.doneAt).not.toBeNull();
+  expect(done.readAt).toEqual(expect.any(String));
   expect(((await (await api("/notifications")).json()) as Page).counts.all).toBe(2);
   // "Concluídas" lists it.
   expect(((await (await api("/notifications?filter=done")).json()) as Page).items.map((n) => n.id)).toEqual([id]);
-  await api(`/notifications/${id}/done`, { json: { done: false } });
+  const restored = (await (await api(`/notifications/${id}/done`, { json: { done: false } })).json()) as Item;
+  expect(restored).toMatchObject({ id, readAt: done.readAt, doneAt: null });
+  expect(await (await api("/notifications/count")).json()).toEqual({ unread: 2, waiting: 0, attention: 2 });
   expect(((await (await api("/notifications?filter=done")).json()) as Page).items).toEqual([]);
   expect(((await (await api("/notifications")).json()) as Page).counts.all).toBe(3);
 
@@ -175,7 +177,7 @@ test("notifications API: read, done and undo, snooze, read-all; session, CSRF an
 
   // Undo the snooze: back in the inbox, nothing else changed; then snooze it again.
   const unsnoozed = (await (await api(`/notifications/${id}/snooze`, { json: { until: null } })).json()) as Item;
-  expect(unsnoozed).toMatchObject({ id, snoozedUntil: null, readAt: null, doneAt: null });
+  expect(unsnoozed).toMatchObject({ id, snoozedUntil: null, readAt: done.readAt, doneAt: null });
   expect(((await (await api("/notifications")).json()) as Page).counts.all).toBe(3);
   expect((await api(`/notifications/${id}/snooze`, { json: { until } })).status).toBe(200);
 
