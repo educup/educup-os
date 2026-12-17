@@ -223,13 +223,17 @@ describe("Notificações", () => {
     expect(meta?.textContent).toBe("1 coisa esperando você");
   });
 
-  test("the Threads link has room beside the title and can wrap on narrow screens", async () => {
-    const css = await Bun.file(
-      new URL("../../../packages/ui/src/styles/components.css", import.meta.url).pathname,
-    ).text();
-    const rule = /\.ac-pagehead__titleline--action \{([^}]*)\}/.exec(css)?.[1];
-    expect(rule).toContain("flex-wrap: wrap;");
-    expect(rule).toContain("gap: var(--space-2) var(--space-3);");
+  test("Threads stays beside the Inbox heading and outside the filters across tabs", async () => {
+    await go();
+    for (const index of [1, 2, 3, 0]) {
+      const tabs = document.querySelector(".ib-quick") as HTMLElement;
+      await click(within(tabs).getAllByRole("button")[index] as HTMLElement);
+      await settle(4);
+      const heading = screen().getByRole("heading", { level: 1, name: "Caixa de entrada" });
+      const link = screen().getByRole("link", { name: "Threads" });
+      expect(heading.nextElementSibling).toBe(link);
+      expect(link.closest("fieldset")).toBeNull();
+    }
   });
 
   test("a compact header: the title and Marcar tudo como lido on one row, filters in their own toolbar", async () => {
