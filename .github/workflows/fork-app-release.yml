@@ -2,6 +2,12 @@ name: EducUp OS release
 
 # GitHub loads this workflow from the default branch. The tag's workflow is only a signal.
 on:
+  workflow_dispatch:
+    inputs:
+      retry_wear_23:
+        description: Recover only the failed Wear upload for 0.9.26 (23)
+        type: boolean
+        default: false
   workflow_run:
     workflows: [EducUp OS release tag]
     types: [completed]
@@ -155,14 +161,47 @@ jobs:
           status: completed
           changesNotSentForReview: 'false'
 
-  # Re-running the failed job would use the old workflow. Allow only the original
-  # reviewed source and version code, and only when no Wear upload was attempted.
-  wear:
-    needs: [verify, android, play]
+  recover_wear:
     if: >-
-      needs.verify.result == 'success' && needs.play.result == 'success' &&
-      needs.android.outputs.package_name == 'io.educup.os' &&
-      needs.verify.outputs.sha != '' && needs.verify.outputs.desktop_only != 'true'
+      github.event_name == 'workflow_dispatch' && inputs.retry_wear_23 &&
+      github.repository_id == '1489106687' && github.ref == 'refs/heads/next'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      sha: ${{ steps.check.outputs.sha }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: 14998cefdaa1ee5bebdc7b2906e55b74472b7a54
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          run="$repo/actions/runs/49982685684"
+          gh api "$repo/git/ref/tags/educup-v0.9.26-mobile.1" | jq -e --arg sha "$SHA" '.object.sha == $sha'
+          gh api "$run" | jq -e --arg sha "$SHA" '
+            .head_sha == $sha and .run_number == 23 and .conclusion == "failure" and
+            .path == ".github/workflows/fork-app-release.yml" and .event == "workflow_run"'
+          gh api "$run/jobs" | jq -e '
+            any(.jobs[]; .name == "play" and .conclusion == "success") and
+            any(.jobs[]; .name == "wear" and .conclusion == "failure" and
+              any(.steps[]; .name == "Submit to internal and closed Wear testing" and .conclusion == "failure") and
+              any(.steps[]; .name == "Sign only the Wear bundle with the phone upload key" and .conclusion == "success"))'
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+
+  wear:
+    needs: [verify, android, play, recover_wear]
+    if: >-
+      !cancelled() && (
+        (github.event_name == 'workflow_run' &&
+         needs.verify.result == 'success' && needs.play.result == 'success' &&
+         needs.android.outputs.package_name == 'io.educup.os' &&
+         needs.verify.outputs.sha != '' && needs.verify.outputs.desktop_only != 'true') ||
+        (github.event_name == 'workflow_dispatch' && needs.recover_wear.result == 'success' &&
+         needs.recover_wear.outputs.sha != '')
+      )
     environment: release
     runs-on: ubuntu-24.04
     concurrency: educup-play-testing
@@ -170,13 +209,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ needs.verify.outputs.sha }}
+          ref: ${{ needs.recover_wear.outputs.sha || needs.verify.outputs.sha }}
           persist-credentials: false
       - name: Verify restricted Wear testing configuration and phone version
         env:
           ENABLED: ${{ vars.EDUCUP_UPLOAD_PLAY_INTERNAL }}
           CLOSED_TRACK: ${{ vars.EDUCUP_WEAR_CLOSED_TRACK }}
-          PHONE_CODE: ${{ needs.android.outputs.phone_code }}
+          PHONE_CODE: ${{ needs.recover_wear.outputs.sha && '23' || needs.android.outputs.phone_code }}
         run: |
           [[ "$ENABLED" == true && "$CLOSED_TRACK" == 'wear:EducUp Team' ]]
           jq -e '.android | split(".") | map(tonumber) > [0,9,23]' apps/mobile/versions.json
@@ -189,7 +228,7 @@ jobs:
       - name: Check and bundle the companion
         working-directory: apps/mobile/wear
         env:
-          WEAR_RUN: ${{ github.run_number }}
+          WEAR_RUN: ${{ needs.recover_wear.outputs.sha && '23' || github.run_number }}
           GOOGLE_SERVICES: ${{ secrets.EDUCUP_GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
           set -euo pipefail
@@ -223,7 +262,7 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.EDUCUP_PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: io.educup.os
           releaseFiles: wear.aab
-          tracks: 'wear:qa,wear:EducUp Team'
+          tracks: 'wear:internal,wear:EducUp Team'
           status: completed
           changesNotSentForReview: 'false'
 

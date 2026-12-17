@@ -171,7 +171,7 @@ test("Play submits one signed bundle only to internal and EducUp Team after appr
 
 test("Wear follows successful phone testing on the two dedicated test tracks", async () => {
   const { wear } = (await workflow("fork-app-release.yml")).jobs;
-  expect(wear.needs).toEqual(["verify", "android", "play"]);
+  expect(wear.needs).toEqual(["verify", "android", "play", "recover_wear"]);
   expect(wear.if).not.toContain("EDUCUP_WEAR_RELEASE_SHA");
   expect(wear.if).toContain("needs.verify.outputs.desktop_only != 'true'");
   expect(wear.if).toContain("needs.android.outputs.package_name == 'io.educup.os'");
@@ -182,16 +182,18 @@ test("Wear follows successful phone testing on the two dedicated test tracks", a
     {
       with: {
         packageName: "io.educup.os",
-        tracks: "wear:qa,wear:EducUp Team",
+        tracks: "wear:internal,wear:EducUp Team",
         releaseFiles: "wear.aab",
         status: "completed",
         changesNotSentForReview: "false",
       },
     },
   ]);
-  expect(steps[0]).toMatchObject({ with: { ref: "${{ needs.verify.outputs.sha }}" } });
+  expect(steps[0]).toMatchObject({
+    with: { ref: "${{ needs.recover_wear.outputs.sha || needs.verify.outputs.sha }}" },
+  });
   const build = steps.find((step) => step.env?.WEAR_RUN);
-  expect(build?.env?.WEAR_RUN).toBe("${{ github.run_number }}");
+  expect(build?.env?.WEAR_RUN).toBe("${{ needs.recover_wear.outputs.sha && '23' || github.run_number }}");
   expect(build?.run).toContain("$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager");
   expect(build?.run).toContain("1500000000 + WEAR_RUN");
   const gate = steps.find((s) => s.env?.PHONE_CODE)?.run;
@@ -213,4 +215,24 @@ test("Wear follows successful phone testing on the two dedicated test tracks", a
   expect(check("0.9.24", "1500000000")).not.toBe(0);
   expect(check("0.9.24", "20", "production")).not.toBe(0);
   expect(check("0.9.24", "20", undefined, "600000001")).not.toBe(0);
+});
+
+test("mobile recovery pins the original release and isolates each retry", async () => {
+  const { jobs } = await workflow("fork-app-release.yml");
+  const recovery = jobs.recover_wear;
+  expect(recovery.if).toContain("github.ref == 'refs/heads/next'");
+  expect(recovery.if).toContain("inputs.retry_wear_23");
+  expect(jobs.verify.if).toContain("github.event_name == 'workflow_run'");
+  const check = recovery.steps?.[0];
+  expect(check?.run).toContain('wear" and .conclusion == "failure"');
+  expect(check?.run).toContain('play" and .conclusion == "success"');
+  const ios = (await workflow("fork-ios.yml")).jobs.build;
+  expect(ios.if).toContain("!inputs.recover_testflight_23 || github.ref == 'refs/heads/next'");
+  expect(ios.steps?.[0]).toMatchObject({ with: { ref: expect.stringContaining(check?.env?.SHA ?? "missing") } });
+  expect(ios.steps?.find((s) => s.env?.IOS_BUILD_NUMBER)?.env?.IOS_BUILD_NUMBER).toContain("&& '23'");
+  const script = ios.steps?.find((s) => s.run?.includes("xcodebuild archive"))?.run ?? "";
+  const [archive, exportStep] = script.split("xcodebuild -exportArchive");
+  expect(archive).toContain("CODE_SIGNING_ALLOWED=NO");
+  expect(archive?.split("xcodebuild archive")[1]?.split(">")[0]).not.toContain("allowProvisioningUpdates");
+  expect(exportStep).toContain("auth[@]");
 });
