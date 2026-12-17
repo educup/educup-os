@@ -1425,7 +1425,7 @@ async function unreadAgain(db: Database, row: Row): Promise<Row> {
  * An approval stays only while the person may still decide it (`decidableBySql`, the rule `decideApproval` applies).
  * Checked on read, so a role or a key taken away by any path takes the row with it.
  */
-function stillDecides(orgId: string, userId: string): SQL {
+function stillDecides(orgId: string | SQL, userId: string): SQL {
   return or(
     ne(notifications.kind, "approval"),
     sql`exists (select 1 from ${schema.approvals} where ${schema.approvals.orgId} = ${orgId}
@@ -1434,13 +1434,13 @@ function stillDecides(orgId: string, userId: string): SQL {
 }
 
 /** Not done, not snoozed into the future, and still the person's to see. */
-function visible(orgId: string, userId: string, now: Date): SQL {
+function visible(orgId: string | string[], userId: string, now: Date): SQL {
   return and(
-    eq(notifications.orgId, orgId),
+    Array.isArray(orgId) ? inArray(notifications.orgId, orgId) : eq(notifications.orgId, orgId),
     eq(notifications.userId, userId),
     isNull(notifications.doneAt),
     or(isNull(notifications.snoozedUntil), lte(notifications.snoozedUntil, now)),
-    stillDecides(orgId, userId),
+    stillDecides(Array.isArray(orgId) ? sql`${notifications.orgId}` : orgId, userId),
   ) as SQL;
 }
 
@@ -1649,12 +1649,24 @@ export async function notificationCountsByOrg(
 ): Promise<{ orgId: string; unread: number; waiting: number }[]> {
   const now = nowOf(deps);
   const memberships = (await listMemberships(deps.db, userId)).filter((m) => m.permissions.has("read"));
-  return Promise.all(
-    memberships.map(async (m) => {
-      const c = await countsOf(deps.db, m.orgId, userId, now);
-      return { orgId: m.orgId, unread: c.unread, waiting: c.waiting };
-    }),
-  );
+  if (!memberships.length) return [];
+  const rows = await deps.db
+    .select({
+      orgId: notifications.orgId,
+      unread: sql<number>`(count(*) filter (where ${notifications.readAt} is null))::int`,
+      waiting: sql<number>`(count(*) filter (where ${notifications.waiting}))::int`,
+    })
+    .from(notifications)
+    .where(
+      visible(
+        memberships.map((m) => m.orgId),
+        userId,
+        now,
+      ),
+    )
+    .groupBy(notifications.orgId);
+  const byOrg = new Map(rows.map((row) => [row.orgId, row]));
+  return memberships.map(({ orgId }) => byOrg.get(orgId) ?? { orgId, unread: 0, waiting: 0 });
 }
 
 async function publishCounts(deps: NotificationDeps, orgId: string, userId: string, refreshUnread = false) {

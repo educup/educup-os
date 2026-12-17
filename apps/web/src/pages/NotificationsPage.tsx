@@ -1472,17 +1472,20 @@ export function NotificationsPage({
   const sources = channels.data;
   const copy = useFilterCopy();
   const [query, setQuery] = useState("");
-  const options = [
-    { value: "tracked", label: t("notifications.filter.tracked") },
-    { value: "threads", label: t("threads.title") },
-    { value: "user", label: t("members.people") },
-    { value: "agent", label: t("members.agents") },
-    ...(sources ?? [])
-      .filter((c) => c.isMember)
-      .map((c) => ({ value: `channel:${c.id}`, label: `#${c.name}`, group: t("threads.filterChannel") })),
-    ...people.map((u) => ({ value: `user:${u.userId}`, label: u.name, group: t("members.people") })),
-    ...agents.map((a) => ({ value: `agent:${a.id}`, label: a.name, group: t("members.agents") })),
-  ];
+  const options = useMemo(
+    () => [
+      { value: "tracked", label: t("notifications.filter.tracked") },
+      { value: "threads", label: t("threads.title") },
+      { value: "user", label: t("members.people") },
+      { value: "agent", label: t("members.agents") },
+      ...(sources ?? [])
+        .filter((c) => c.isMember)
+        .map((c) => ({ value: `channel:${c.id}`, label: `#${c.name}`, group: t("threads.filterChannel") })),
+      ...people.map((u) => ({ value: `user:${u.userId}`, label: u.name, group: t("members.people") })),
+      ...agents.map((a) => ({ value: `agent:${a.id}`, label: a.name, group: t("members.agents") })),
+    ],
+    [sources, people, agents, t],
+  );
   const list = useNotifications(org.id, listFilter, historyView ? "" : scope);
   const approvals = useApprovals(org.id);
   const proposals = useProposals(org.id, filter === "proposals");
@@ -1521,35 +1524,36 @@ export function NotificationsPage({
   const later = useLater();
 
   const liveRuns = useWorkingRuns(org.id, filter === "following" && !scope, WORKING_POLL_MS);
-  const channelName = (id: string) => channels.data?.find((c) => c.id === id)?.name ?? "";
+  const names = useMemo(() => new Map(sources?.map((c) => [c.id, c.name])), [sources]);
+  const channelName = useCallback((id: string) => names.get(id) ?? "", [names]);
   const needle = query.trim().toLocaleLowerCase();
-  const items = allItems(list.data).filter(
-    (n) =>
-      !needle ||
-      [
-        n.source.label,
-        n.latest.title,
-        n.latest.text,
-        channelName(channelOf(n) ?? ""),
-        ...n.actors.map((a) => nameOf(t, dir, a)),
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLocaleLowerCase()
-        .includes(needle),
+  const loaded = useMemo(() => allItems(list.data), [list.data]);
+  const items = useMemo(
+    () =>
+      !needle
+        ? loaded
+        : loaded.filter((n) =>
+            [
+              n.source.label,
+              n.latest.title,
+              n.latest.text,
+              channelName(channelOf(n) ?? ""),
+              ...n.actors.map((a) => nameOf(t, dir, a)),
+            ]
+              .filter(Boolean)
+              .join(" ")
+              .toLocaleLowerCase()
+              .includes(needle),
+          ),
+    [loaded, needle, channelName, dir, t],
   );
+  const represented = useMemo(() => new Set(items.map((n) => n.source.threadId ?? n.source.messageId)), [items]);
   const handoffs =
     filter === "following" && !scope && !needle
-      ? delegatedWork(liveRuns.data).filter(
-          ([r]) =>
-            r &&
-            !items.some(
-              (n) => (n.source.threadId ?? n.source.messageId) === (r.threadId ?? r.messageId ?? r.channelId),
-            ),
-        )
+      ? delegatedWork(liveRuns.data).filter(([r]) => r && !represented.has(r.threadId ?? r.messageId ?? r.channelId))
       : [];
   const [expanded, setExpanded] = useState<string | null>(null);
-  const { heads, related } = inboxConversations(items);
+  const { heads, related } = useMemo(() => inboxConversations(items), [items]);
   const grouped = ["all", "forYou", "following", "snoozed"].includes(filter);
   const summaries = grouped ? heads : items;
   const counts = list.data?.pages[0]?.counts;

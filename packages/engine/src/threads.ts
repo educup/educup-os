@@ -1601,12 +1601,18 @@ export const MAX_THREAD_UNREAD = 100;
  * (`joinedAt`). Reading the channel doesn't count: its main timeline doesn't show replies. Messages moved in from the
  * channel ("Tirar do canal") aren't replies: they were read, or not, in the channel.
  */
-function unreadReplySql(orgId: string, userId: string, root: SQL, joinedAt: SQL): SQL {
+function unreadReplySql(
+  orgId: string,
+  userId: string,
+  root: SQL,
+  joinedAt: SQL,
+  since = sql`greatest(${joinedAt}, ${threadReadAtSql(orgId, userId, root)})`,
+): SQL {
   return sql`ur.org_id = ${orgId}::uuid and ur.thread_id = ${root} and ur.deleted_at is null
     and ${unreadInInboxSql(orgId, userId, sql`ur.channel_id`, sql`ur.id`)}
     and (ur.author_user_id is null or ur.author_user_id <> ${userId})
     and not ${quietNoticeSql(sql`ur.meta`)} and ur.meta->>'mediaAfter' is null
-    and ${landedAfterSql({ createdAt: sql`ur.created_at`, id: sql`ur.id` }, sql`greatest(${joinedAt}, ${threadReadAtSql(orgId, userId, root)})`)}
+    and ${landedAfterSql({ createdAt: sql`ur.created_at`, id: sql`ur.id` }, since)}
     and not exists (select 1 from ${threads} mt where mt.org_id = ${orgId}::uuid and mt.root_message_id = ${root}
       and ur.id = any(mt.context_moved_message_ids))`;
 }
@@ -1655,14 +1661,22 @@ async function threadReadEffects(
 }
 
 /** The threads I follow, in my channels and DMs, with a reply I haven't read: the Threads entry's mark counts them. */
-const unreadFollowedThreadsSql = (orgId: string, userId: string) => sql`select distinct ur.thread_id, ur.channel_id
-  from ${channelMembers} cm
-  join ${channels} c on c.id = cm.channel_id and c.org_id = ${orgId}::uuid and c.archived_at is null
-    and c.kind in ('channel', 'dm')
-  join ${messages} ur on ur.channel_id = c.id
-    and ${unreadReplySql(orgId, userId, sql`ur.thread_id`, sql`cm.created_at`)}
-  where cm.org_id = ${orgId}::uuid and cm.user_id = ${userId}
-    and ${followsThreadSql(orgId, userId, sql`ur.thread_id`)}`;
+const unreadFollowedThreadsSql = (orgId: string, userId: string) => sql`
+  with roots as materialized (
+    select distinct m.thread_id, m.channel_id, cm.created_at as joined
+    from ${channelMembers} cm
+    join ${channels} c on c.id = cm.channel_id and c.org_id = ${orgId}::uuid and c.archived_at is null
+      and c.kind in ('channel', 'dm')
+    join ${messages} m on m.channel_id = c.id and m.org_id = ${orgId}::uuid
+      and m.thread_id is not null and m.deleted_at is null
+    where cm.org_id = ${orgId}::uuid and cm.user_id = ${userId}
+  ), followed as materialized (
+    select r.*, greatest(r.joined, ${threadReadAtSql(orgId, userId, sql`r.thread_id`)}) as since
+    from roots r where ${followsThreadSql(orgId, userId, sql`r.thread_id`)}
+  )
+  select f.thread_id, f.channel_id from followed f
+  cross join lateral (select 1 from ${messages} ur where ur.channel_id = f.channel_id
+    and ${unreadReplySql(orgId, userId, sql`f.thread_id`, sql`f.joined`, sql`f.since`)} limit 1) hit`;
 
 /** How many threads I follow have a reply I haven't read (the Threads entry's mark), at most `MAX_THREAD_UNREAD`. */
 export async function countUnreadThreads(db: Database, userId: string, orgId: string): Promise<number> {

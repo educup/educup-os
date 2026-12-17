@@ -9464,7 +9464,7 @@ export function applyNotificationEvent(qc: QC, orgId: string, event: Notificatio
     // Marked done on another device: "Concluídas" gains it (one auto-resolved changes nothing there).
     void qc.invalidateQueries({ queryKey: keys.notificationList(orgId, "done") }, { cancelRefetch: false });
   } else {
-    if (event.refreshUnread) refreshThreadUnread(qc, orgId);
+    if (event.refreshUnread) queueInboxRefresh(qc, orgId);
     const count = { unread: event.unread, waiting: event.waiting, attention: event.attention };
     qc.setQueryData<NotificationCount>(keys.notificationCount(orgId), count);
     for (const [key, data] of listCaches(qc, orgId))
@@ -9614,7 +9614,7 @@ export function useNotificationAction(orgId: string) {
         action.type === "unreadMany" ||
         ((action.type === "read" || action.type === "done") && action.item.source.messageId)
       )
-        refreshThreadUnread(qc, orgId);
+        queueInboxRefresh(qc, orgId);
       for (const item of result.items) cacheNotification(qc, orgId, item);
     },
     onSettled: (_r, _e, action) => {
@@ -10042,12 +10042,34 @@ function clearThreadUnread(qc: QueryClient, orgId: string, threadId: string) {
  * The thread lists, the Threads mark, the channels and DMs (a thread's replies count there too) and the tasks read
  * again.
  */
-function refreshThreadUnread(qc: QueryClient, orgId: string) {
-  void qc.invalidateQueries({ queryKey: keys.threads(orgId), predicate: (q) => q.queryKey[3] !== "one" });
-  void qc.invalidateQueries({ queryKey: keys.channels(orgId) });
-  void qc.invalidateQueries({ queryKey: keys.dms(orgId) });
-  void qc.invalidateQueries({ queryKey: keys.unreadTasks(orgId) });
-  void qc.invalidateQueries({ queryKey: keys.unreadFiles(orgId) });
+// The mutation and its realtime echo can arrive together, as can many reads from another device.
+// A fixed window bounds staleness even during continuous input. Explicit thread reads still refresh immediately.
+const inboxRefreshes = new WeakMap<QC, Set<string>>();
+function queueInboxRefresh(qc: QC, orgId: string) {
+  const pending = inboxRefreshes.get(qc) ?? new Set<string>();
+  if (pending.has(orgId)) return;
+  inboxRefreshes.set(qc, pending);
+  pending.add(orgId);
+  setTimeout(() => {
+    pending.delete(orgId);
+    refreshThreadUnread(qc, orgId);
+  }, 75);
+}
+
+function refreshThreadUnread(qc: QC, orgId: string) {
+  const prefixes = [
+    keys.channels(orgId),
+    keys.dms(orgId),
+    keys.unreadTasks(orgId),
+    keys.unreadFiles(orgId),
+    keys.threads(orgId),
+  ];
+  void qc.invalidateQueries({
+    predicate: ({ queryKey }) =>
+      queryKey[1] === orgId &&
+      prefixes.some((prefix) => prefix.every((part, i) => queryKey[i] === part)) &&
+      !(queryKey[2] === "threads" && queryKey[3] === "one"),
+  });
 }
 
 /**

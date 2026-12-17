@@ -181,16 +181,11 @@ export function ActivityScreen() {
   const approvals = useApprovals(orgId);
   const liveDir = useDirectory();
   const liveRuns = useWorkingRuns(orgId, filter === "following" && !scope && !library, WORKING_POLL_MS);
-  const items = allItems(list.data);
+  const items = useMemo(() => allItems(list.data), [list.data]);
+  const represented = useMemo(() => new Set(items.map((n) => n.source.threadId ?? n.source.messageId)), [items]);
   const handoffs =
     filter === "following" && !scope
-      ? delegatedWork(liveRuns.data).filter(
-          ([r]) =>
-            r &&
-            !items.some(
-              (n) => (n.source.threadId ?? n.source.messageId) === (r.threadId ?? r.messageId ?? r.channelId),
-            ),
-        )
+      ? delegatedWork(liveRuns.data).filter(([r]) => r && !represented.has(r.threadId ?? r.messageId ?? r.channelId))
       : [];
   const [lastPending, setLastPending] = useState("");
   const pending = items
@@ -202,7 +197,7 @@ export function ActivityScreen() {
     });
   const nextPending = pending[(pending.findIndex((n) => n.id === lastPending) + 1) % Math.max(1, pending.length)];
   const [expanded, setExpanded] = useState<string | null>(null);
-  const { heads, related } = inboxConversations(items);
+  const { heads, related } = useMemo(() => inboxConversations(items), [items]);
   const counts = list.data?.pages[0]?.counts;
   const grouped = ACTIVITY_TABS.includes(filter);
   const { waiting, days } = activitySections(grouped ? heads : items, filter);

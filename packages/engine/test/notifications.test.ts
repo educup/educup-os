@@ -7,6 +7,7 @@ import {
   addReaction,
   commentIssue,
   createIssue,
+  createOrganization,
   drainOutbox,
   dropRunFailure,
   getThread,
@@ -137,6 +138,11 @@ test("mentions, DMs, filters and counts; the actor never hears their own action"
   expect(await notificationCounts(deps(), bia.id, f.org.id)).toEqual({ unread: 2, waiting: 0, attention: 2 });
   // Every workspace she reads in one call: the apps' list of workspaces across servers (ADR 0154).
   expect(await notificationCountsByOrg(deps(), bia.id)).toEqual([{ orgId: f.org.id, unread: 2, waiting: 0 }]);
+  const { organization: other } = await createOrganization(f.db, bia.id, { name: "Empty" });
+  const counts = await notificationCountsByOrg(deps(), bia.id);
+  expect(counts).toHaveLength(2);
+  expect(counts).toContainEqual({ orgId: other.id, unread: 0, waiting: 0 });
+  expect(counts).toContainEqual({ orgId: f.org.id, unread: 2, waiting: 0 });
 });
 
 test("an agent's answer reaches the person who asked, merged per conversation; reading it there resolves it", async () => {
