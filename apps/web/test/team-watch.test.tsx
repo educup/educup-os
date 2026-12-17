@@ -66,7 +66,7 @@ test("what the right hand found: the problem itself as the headline, in the read
       }),
     ],
   });
-  await renderApp(`/org/${ORG_ID}/notifications`, { api: createFakeApi(state) });
+  await renderApp(`/org/${ORG_ID}/notifications?filter=all`, { api: createFakeApi(state) });
   await settle(8);
   const waiting = screen().getByRole("region", { name: "Esperando você" });
   const row = (id: string) => document.querySelector(`.ib-list [data-n="${id}"]`) as HTMLElement;

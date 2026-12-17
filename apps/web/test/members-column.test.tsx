@@ -91,7 +91,8 @@ describe("the members column", () => {
     const main = screen().getByRole("main");
     const header = main.querySelector(":scope > .channel__header") as HTMLElement;
     expect(header).toBeTruthy();
-    const body = header.nextElementSibling as HTMLElement;
+    expect(header.nextElementSibling?.classList.contains("channel-activity")).toBe(true);
+    const body = main.querySelector(":scope > .channel__body") as HTMLElement;
     expect(body.classList.contains("channel__body")).toBe(true);
     expect(body.firstElementChild?.classList.contains("channel__col")).toBe(true);
     // On the work's sheet, after the page: the two stand side by side (side-column.css).

@@ -3446,22 +3446,17 @@ function ChannelView({
                     {conversations ? (
                       <div className="channel-conversations">
                         {(openThreads.data?.threads ?? []).map((row) => (
-                          <button
+                          <Link
                             key={row.id}
-                            type="button"
-                            onClick={() =>
-                              setPanel({
-                                id: row.id,
-                                reply: false,
-                                focus: row.unreadMentionIds?.[0] ?? row.firstUnreadId ?? undefined,
-                              })
-                            }
+                            to="/org/$orgId/threads/$threadId"
+                            params={{ orgId: org.id, threadId: row.id }}
+                            search={{ m: row.unreadMentionIds?.[0] ?? row.firstUnreadId ?? undefined }}
                           >
                             <strong className="ac-ellipsis">{row.title || row.rootText || t("threads.title")}</strong>
                             <time>{new Date(row.lastActivityAt).toLocaleString(i18n.language)}</time>
                             <span className="ac-ellipsis">{row.lastMessage?.excerpt}</span>
                             <span>{row.unread || ""}</span>
-                          </button>
+                          </Link>
                         ))}
                         {!openThreads.data?.threads.length && (
                           <p>{openThreads.isLoading ? t("common.loading") : t("notifications.noneHere")}</p>

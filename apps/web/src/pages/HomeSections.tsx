@@ -35,21 +35,26 @@ export function homeOrder(saved: string[]) {
 }
 export function HomeSections({
   children,
+  keepTiles,
   editing,
 }: {
   children: Record<Exclude<Part, "widgets">, ReactNode> & {
     widgets: (separate: boolean, hidden: boolean) => ReactNode;
   };
+  keepTiles: boolean;
   editing: boolean;
 }) {
   const { org, me } = useOrg();
   const { t } = useTranslation();
   const key = `${STORAGE_KEYS.homeSections}.${org.id}.${me.user.id}`;
 
+  const [edited, setCustom] = useState(() => storedStrings(key).length > 0);
+  const custom = edited || !keepTiles;
   const [rows, setRows] = useState(() => homeOrder(storedStrings(key)));
   function save(next: typeof rows) {
     storage.set(key, JSON.stringify(next.map((r) => (r.visible ? r.id : `!${r.id}`))));
 
+    setCustom(true);
     setRows(next);
   }
   function move(i: number, step: number) {
@@ -103,7 +108,11 @@ export function HomeSections({
         </section>
       )}
       {rows.map(({ id, visible }) => (
-        <Fragment key={id}>{id === "widgets" ? children.widgets(true, !visible) : visible && children[id]}</Fragment>
+        <Fragment key={id}>
+          {id === "widgets"
+            ? children.widgets(custom, !visible)
+            : visible && (custom || (id !== "working" && id !== "waiting")) && children[id]}
+        </Fragment>
       ))}
     </>
   );

@@ -1967,7 +1967,7 @@ describe("In the chat and the inbox", () => {
         latest: { title: "Sam's MacBook Pro" },
       }),
     ];
-    await open(`/org/${ORG_ID}/notifications`, undefined, state);
+    await open(`/org/${ORG_ID}/notifications?filter=all`, undefined, state);
     const row = document.querySelector('[data-n="n-lent"]') as HTMLElement;
     expect(row.textContent).toContain("Agents now open websites through the internet of Sam's MacBook Pro");
     await click(row);

@@ -880,7 +880,7 @@ describe("a board's notices in Waiting on you", () => {
 
   test("in the inbox too: where it is from on its row, and the request decided in the open item", async () => {
     const s = noticed();
-    const { state } = await open(`/org/${ORG_ID}/notifications`, s);
+    const { state } = await open(`/org/${ORG_ID}/notifications?filter=all`, s);
     const row = document.querySelector('[data-n="n-proposal"]') as HTMLElement;
     expect(row.textContent).toContain("Ada quer publicar um painel");
     expect(row.textContent).toContain("Painel");

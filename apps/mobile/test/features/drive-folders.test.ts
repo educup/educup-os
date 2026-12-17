@@ -116,13 +116,13 @@ describe("Drive is reached from More", () => {
     expect(TAB_ROOTS).not.toContain("/drive");
   });
 
-  test("no badge for threads in the bar: their count is on their row in You › Work", () => {
+  test("no badge for threads in the bar: Inbox owns thread activity", () => {
     expect(read("src/features/tabs/SystemTabBar.tsx")).toContain(
       'const counts: Record<string, number> = { "(chats)": chats, activity: waiting };',
     );
     const me = read("src/features/me/MeScreen.tsx");
-    expect(me).toContain("const threadMarks = useThreadMarks();");
-    expect(me).toContain("{...(threadMarks.waiting > 0");
+    expect(me).not.toContain("useThreadMarks");
+    expect(read("src/features/activity/ActivityScreen.tsx")).toContain("/conversations/threads");
   });
 
   test("the top level and folders each have one pushed route", () => {

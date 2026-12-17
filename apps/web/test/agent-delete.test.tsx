@@ -174,7 +174,7 @@ describe("deleting an agent (ADR 0082)", () => {
         latest: { text: "Corrigi o refresh." },
       }),
     ];
-    await go("notifications", state);
+    await go("notifications?filter=following", state);
     expect(screen().getByRole("main").textContent).toContain("Ada respondeu em Login 401");
   });
 

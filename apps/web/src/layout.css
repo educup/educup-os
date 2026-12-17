@@ -15743,7 +15743,6 @@ html:not([data-pointer]) .sidebar__section-name:focus-visible,
   flex-wrap: wrap;
   padding: var(--space-2) var(--space-4);
   align-items: center;
-  border-bottom: 1px solid var(--line);
 }
 .channel-activity a {
   margin-inline-start: auto;
@@ -15756,7 +15755,7 @@ html:not([data-pointer]) .sidebar__section-name:focus-visible,
   overflow: auto;
   padding: var(--space-3);
 }
-.channel-conversations button {
+.channel-conversations a {
   display: grid;
   width: 100%;
   text-align: start;
@@ -15767,11 +15766,11 @@ html:not([data-pointer]) .sidebar__section-name:focus-visible,
   color: inherit;
   font: inherit;
   border: 0;
-  border-bottom: 1px solid var(--line);
+
   background: var(--raised);
-  cursor: pointer;
+  text-decoration: none;
 }
-.channel-conversations button:hover {
+.channel-conversations a:hover {
   background: var(--sunken);
 }
 .channel-conversations time,

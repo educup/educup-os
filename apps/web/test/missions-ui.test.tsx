@@ -14,7 +14,7 @@ afterEach(() => {
 });
 
 describe("Missões", () => {
-  test("the sidebar item opens the Threads page on the Missões tab; empty: a designed state", async () => {
+  test("the legacy link opens the Threads page on the Missões tab; empty: a designed state", async () => {
     const { router } = await renderApp(`/org/${ORG_ID}/threads?tab=missions`, { api: createFakeApi() });
     await settle();
     expect(router.state.location.search).toEqual({ tab: "missions" });
@@ -28,7 +28,7 @@ describe("Missões", () => {
     );
     const nav = screen().getByRole("navigation", { name: "Navegação do workspace" });
     // Missões is a tab of Threads: one sidebar item.
-    expect(within(nav).getByRole("link", { name: /Threads/ })).toBeTruthy();
+    expect(within(nav).getByRole("link", { name: /Caixa de entrada/ })).toBeTruthy();
     expect(within(nav).queryByRole("link", { name: /^Missões/ })).toBeNull();
   });
 

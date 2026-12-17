@@ -66,6 +66,7 @@ const places: RecentPlace[] = [
 
 test("Início's card and ⌘K list where I was; a place opens where it lives", async () => {
   const state = seedState();
+  if (state.me) localStorage.setItem(`agentes.homeSections.${ORG_ID}.${state.me.user.id}`, JSON.stringify(["recent"]));
   state.recents = places;
   const r = await renderApp(`/org/${ORG_ID}/home`, { api: createFakeApi(state) });
   await settle(6);
@@ -111,6 +112,8 @@ describe("opening the app on another device", () => {
   });
   const opening = (start: { page: "last" | "channel" | "home"; channelId: string | null }) => {
     const state = seedState();
+    if (state.me)
+      localStorage.setItem(`agentes.homeSections.${ORG_ID}.${state.me.user.id}`, JSON.stringify(["recent"]));
     state.recents = places;
     if (state.me?.organizations[0]) state.me.organizations[0].start = start;
     return renderApp("/", { api: createFakeApi(state) });

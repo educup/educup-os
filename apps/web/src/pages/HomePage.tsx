@@ -225,7 +225,11 @@ export function HomePage() {
       />
 
       <div className="home-cards">
-        <HomeSections key={org.id + me.user.id} editing={customizing}>
+        <HomeSections
+          keepTiles={!!mural.chosen || !!mural.own.widgets.length || !!mural.home.own?.tiles?.length}
+          key={org.id + me.user.id}
+          editing={customizing}
+        >
           {{
             favorites: <FavoriteChannels />,
             overview: <Overview now={now} working={runs.data ? working.length : undefined} />,

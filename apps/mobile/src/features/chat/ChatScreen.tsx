@@ -942,7 +942,7 @@ function Chat({
                       horizontal
                       showsHorizontalScrollIndicator={false}
                       style={{ flexGrow: 0 }}
-                      contentContainerStyle={{ paddingHorizontal: SCREEN_X, paddingVertical: 6, gap: 8 }}
+                      contentContainerStyle={{ paddingHorizontal: SCREEN_X, paddingVertical: 8, gap: 8 }}
                     >
                       {mention ? (
                         <Button

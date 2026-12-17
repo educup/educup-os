@@ -107,7 +107,7 @@ describe("route guards", () => {
     await renderApp(`/org/${ORG_ID}/threads`, { api: createFakeApi() });
     await settle();
     expect(screen().getByRole("heading", { level: 1, name: "Threads" })).toBeTruthy();
-    expect(document.querySelector(".ac-pagehead__meta")?.textContent).toBe("Assuntos que saíram dos canais e das DMs.");
+    expect(document.querySelector(".ac-pagehead__meta")?.textContent).toBe("Caixa de entrada");
     expect(screen().getByText("Nenhuma conversa acompanhada ainda")).toBeTruthy();
     await act(async () => fireEvent.click(screen().getByRole("button", { name: "Ver todas as threads" })));
     await settle();

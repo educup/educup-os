@@ -1293,7 +1293,7 @@ test("the inviter's notice when someone joins: their face and name, Membros unde
       ],
     });
   // Just joined: the members list hasn't caught up yet, so the notice's own name is the one said.
-  const { router } = await renderApp(`/org/${ORG_ID}/notifications`, {
+  const { router } = await renderApp(`/org/${ORG_ID}/notifications?filter=all`, {
     api: createFakeApi(accepted({ title: "Carla <b>Dias</b>" })),
   });
   await settle(6);
@@ -1316,14 +1316,14 @@ test("the inviter's notice when someone joins: their face and name, Membros unde
   const state = accepted({ title: "Carla" });
   const carla = { ...(state.members[1] as Member), userId: "u-carla", name: "Carla Dias", email: "carla@acme.com" };
   state.members.push(carla);
-  await renderApp(`/org/${ORG_ID}/notifications`, { api: createFakeApi(state) });
+  await renderApp(`/org/${ORG_ID}/notifications?filter=all`, { api: createFakeApi(state) });
   await settle(6);
   const known = document.querySelector('.ib-list [data-n="n-in"]') as HTMLElement;
   expect(known.querySelector(".nt-what")?.textContent).toBe("Carla Dias aceitou seu convite e entrou na Acme");
   expect(known.querySelector(".ib-row__face .ac-avatar")?.textContent).toBe("CD");
   // No workspace on it: who joined, all the same.
   cleanup();
-  await renderApp(`/org/${ORG_ID}/notifications`, {
+  await renderApp(`/org/${ORG_ID}/notifications?filter=all`, {
     api: createFakeApi(
       seedState({
         notifications: [
@@ -1357,7 +1357,7 @@ test("a screen reader hears who joined on the inviter's notice, by the name the 
       }),
     ],
   });
-  await renderApp(`/org/${ORG_ID}/notifications`, { api: createFakeApi(state) });
+  await renderApp(`/org/${ORG_ID}/notifications?filter=all`, { api: createFakeApi(state) });
   await settle(6);
   expect(document.querySelector('.ib-list [data-n="n-in"]')?.getAttribute("aria-label")).toBe(
     "Carla <b>Dias</b>, não lida",
@@ -1378,7 +1378,7 @@ test("in a personal workspace the inviter's notice names no workspace: its name 
   });
   const org = state.me?.organizations[0];
   if (org) org.mode = "personal";
-  await renderApp(`/org/${ORG_ID}/notifications`, { api: createFakeApi(state) });
+  await renderApp(`/org/${ORG_ID}/notifications?filter=all`, { api: createFakeApi(state) });
   await settle(6);
   expect(document.querySelector('.ib-list [data-n="n-in"] .nt-what')?.textContent).toBe(
     "Carla Dias aceitou seu convite",

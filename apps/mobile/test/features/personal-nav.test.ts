@@ -9,11 +9,11 @@ const ROOT = join(import.meta.dir, "..", "..");
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
 
 describe("the tabs of a personal workspace", () => {
-  test("the same five as a team's: no tab is hidden by the mode, and Threads is pushed from You › Work in both", () => {
+  test("the same five as a team's: no tab is hidden by the mode, and Threads is pushed from Inbox in both", () => {
     const tabs = read("app/(app)/(main,sheet)/(tabs)/_layout.tsx");
     expect(tabs).not.toContain("teamOnly");
-    // The bar may hide (the iPhone's toolbar takes its place), never a tab of it.
-    expect(read("src/features/tabs/SystemTabBar.tsx")).not.toMatch(/Trigger[^>]*\bhidden/);
+    // Home can be hidden explicitly in either workspace.
+    expect(read("src/features/tabs/SystemTabBar.tsx")).toContain('hidden={tab.name === "home" && !!hideHome}');
     expect(tabs).not.toContain("isPersonal");
     // The list, pushed over the tabs in every workspace, at /conversations/threads.
     const route = read("app/(app)/(main,sheet)/conversations/[kind].tsx");
@@ -21,8 +21,8 @@ describe("the tabs of a personal workspace", () => {
     expect(route).not.toContain("isPersonal");
     expect(read("src/features/chats/ThreadsScreen.tsx")).toContain("<PushedLargeTitle");
     const me = read("src/features/me/MeScreen.tsx");
-    expect(me).toContain('onPress={() => open("/conversations/threads")}');
-    expect(me).toContain("{...(threadMarks.waiting > 0");
+    expect(read("src/features/activity/ActivityScreen.tsx")).toContain('router.push("/conversations/threads")');
+    expect(me).not.toContain("/conversations/threads");
   });
 
   test("the bar's mark is the person's own photo, and its label names no workspace", () => {
@@ -52,7 +52,7 @@ describe("You in a personal workspace", () => {
     expect(me).toContain("<WorkspaceMark org={org.org} size={ROW_TILE} />");
   });
 
-  test("Work leads with Routines and ends with Team, then the archived channels; a team's leads with Threads", () => {
+  test("Work leads with Routines and ends with Team, then the archived channels; a team's leads with tasks", () => {
     const list = (name: string) => {
       const from = me.indexOf(`const ${name}: WorkRow[] = [`);
       return me
@@ -65,7 +65,6 @@ describe("You in a personal workspace", () => {
       "calendar",
       "issues",
       "code",
-      "threads",
       "store",
       "skills",
       "wiki",
@@ -75,7 +74,6 @@ describe("You in a personal workspace", () => {
       "archived",
     ]);
     expect(list("TEAM_WORK")).toEqual([
-      "threads",
       "issues",
       "routines",
       "calendar",
