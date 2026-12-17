@@ -41,12 +41,23 @@ export function useHomeMural(orgId: string) {
   const [adding, setAdding] = useState(false);
   const own = withTiles(frozenBoard(home.own ?? placeholder(orgId), org));
   const chosen = home.chosen && frozenBoard(home.chosen, org);
+  // Every new board has fixed tiles. Preserve their grid only for an actual layout choice.
+  const keepTiles =
+    !!home.chosenId ||
+    own.widgets.length > 0 ||
+    own.tiles.some(
+      (tile) =>
+        !DEFAULT_TILES.some(
+          (d) => d.key === tile.key && d.position === tile.position && d.w === tile.w && d.h === tile.h,
+        ),
+    );
   const ownEditable = own.canEdit;
   return {
     home,
     own,
     chosen,
     ownEditable,
+    keepTiles,
     editable: chosen ? chosen.canEdit || ownEditable : ownEditable,
     /** The region's name, for whoever reads it aloud: "My Home", or the chosen board's title. */
     title: home.chosenId ? (chosen?.title ?? home.chosenTitle ?? "") : t("widgets.home"),

@@ -146,6 +146,21 @@ const savedWidgets = (state: FakeState) =>
     .widgets;
 
 describe("My Home as a mural (ADR 0135)", () => {
+  test("a personal order of fixed tiles survives even without custom widgets", async () => {
+    const api = createFakeApi(seedState());
+    const fake = fakeDashboardsOf.get(api) as FakeDashboards;
+    fake.addBoard({
+      kind: "home",
+      tiles: [
+        { key: "working", position: 0, w: 4, h: 3 },
+        { key: "waiting", position: 3, w: 4, h: 3 },
+      ],
+    });
+    await renderApp(`/org/${ORG_ID}/home`, { api });
+    await settle(8);
+    expect(order()).toEqual(["working", "waiting"]);
+  });
+
   test("Waiting on you and Working now are fixed tiles among my widgets, in the board's order", async () => {
     const { sales, orders, builds } = await open(`/org/${ORG_ID}/home`);
     expect(order()).toEqual(["waiting", sales.id, orders.id, "working", builds.id]);
