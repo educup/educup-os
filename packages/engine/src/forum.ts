@@ -5,6 +5,7 @@ import { isChannelMember, managesChannel, postRefusal, requireChannelAccess } fr
 import { threadIsConfidential } from "./confidential";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelsChanged, publishMessageCreated } from "./events";
+import { followThread } from "./follows";
 import {
   type ForumCreateSchema,
   type ForumEvent,
@@ -232,6 +233,8 @@ export async function saveForumPost(db: Database, s: ForumScope, id: string, pos
     )
     .returning();
   if (!row) throw new NotFoundError();
+  if (post.assigneeId && (await isChannelMember(db, s.orgId, s.channelId, post.assigneeId)))
+    await followThread(db, s.orgId, s.channelId, id, [post.assigneeId]);
   await enqueueIndex(db, { orgId: s.orgId, kind: "message", sourceId: id });
   return messageView(row);
 }

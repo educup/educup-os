@@ -103,6 +103,7 @@ export function HomeMural({
   orgId,
   mural,
   separate,
+  native,
   hidden,
   waiting,
   working,
@@ -110,6 +111,7 @@ export function HomeMural({
   orgId: string;
   mural: HomeMuralState;
   separate: boolean;
+  native: Partial<Record<HomeTile["key"], { title: string; body: ReactNode }>>;
   hidden: boolean;
   waiting: MuralTile;
   working: MuralTile;
@@ -123,12 +125,34 @@ export function HomeMural({
       {it.body}
     </BoardTile>
   );
-  const fixed = separate
+  const existing = separate
     ? {}
     : {
         tiles: { waiting: tile(waiting), working: tile(working) },
         tileNames: { waiting: waiting.title, working: working.title },
       };
+  const fixed = {
+    tiles: {
+      ...existing.tiles,
+      ...Object.fromEntries(
+        Object.entries(native).map(([key, item]) => [
+          key,
+          (organize: TileOrganize | null) =>
+            organize ? (
+              <BoardTile title={item.title} organize={organize}>
+                {item.body}
+              </BoardTile>
+            ) : (
+              <div className="home-native">{item.body}</div>
+            ),
+        ]),
+      ),
+    },
+    tileNames: {
+      ...existing.tileNames,
+      ...Object.fromEntries(Object.entries(native).map(([key, item]) => [key, item.title])),
+    },
+  };
   return (
     <>
       {(!hidden || arranging) && (

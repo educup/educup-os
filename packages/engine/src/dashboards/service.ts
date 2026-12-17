@@ -63,6 +63,7 @@ import {
   type DashboardSummaryView,
   type DashboardView,
   DEFAULT_HOME_TILES,
+  HOME_TILE_KEYS,
   type HomeTile,
   type ShareDashboardInput,
   type UpdateDashboardInput,
@@ -267,7 +268,7 @@ function tilesOf(raw: unknown): HomeTile[] {
   if (!Array.isArray(raw)) return [];
   const out: HomeTile[] = [];
   for (const t of raw as Partial<HomeTile>[]) {
-    if (!t || (t.key !== "waiting" && t.key !== "working") || out.some((o) => o.key === t.key)) continue;
+    if (!t?.key || !HOME_TILE_KEYS.includes(t.key) || out.some((o) => o.key === t.key)) continue;
     out.push({
       key: t.key,
       position: typeof t.position === "number" && Number.isFinite(t.position) ? t.position : 0,
@@ -966,7 +967,7 @@ export async function saveDashboardLayout(
   let tiles: HomeTile[] | undefined;
   if (input.tiles !== undefined) {
     tiles = input.tiles.map((t) => {
-      if (t.key !== "waiting" && t.key !== "working") throw new ValidationError("Unknown tile");
+      if (!HOME_TILE_KEYS.includes(t.key)) throw new ValidationError("Unknown tile");
       return { key: t.key, position: layoutPosition(t.position), w: layoutWidth(t.w), h: layoutHeight(t.h) };
     });
     if (new Set(tiles.map((t) => t.key)).size !== tiles.length) throw new ValidationError("A tile appears twice");

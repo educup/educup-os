@@ -23,6 +23,9 @@ export const sections = [
   "tasks",
   "widgets",
   "favorites",
+  "documents",
+  "routines",
+  "brief",
   "ask",
   "attention",
   "recent",
@@ -52,8 +55,12 @@ export function parsePreferences(raw: string | null): Preferences {
     sections: ordered(value.sections, sections),
     hidden:
       !Array.isArray(value.hidden) && !Array.isArray(value.sections)
-        ? ["attention", "recent"]
-        : ordered(value.hidden, sections).filter((s) => Array.isArray(value.hidden) && value.hidden.includes(s)),
+        ? ["attention", "recent", "brief"]
+        : ordered(value.hidden, sections).filter(
+            (s) =>
+              (s === "brief" && !(Array.isArray(value.sections) && value.sections.includes(s))) ||
+              (Array.isArray(value.hidden) && value.hidden.includes(s)),
+          ),
     start: typeof start === "string" && (start === "last" || Object.hasOwn(destinations, start)) ? start : "chats",
   };
 }

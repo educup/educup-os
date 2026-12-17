@@ -302,3 +302,13 @@ html:not([data-pointer]) .home-steps:focus-visible {
     grid-template-columns: 1fr;
   }
 }
+
+.home-native {
+  min-width: 0;
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.home-native > .home-sec {
+  margin: 0;
+}

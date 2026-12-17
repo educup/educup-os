@@ -1498,7 +1498,7 @@ export async function listNotifications(
   deps: NotificationDeps,
   userId: string,
   orgId: string,
-  options: { filter?: NotificationFilter; cursor?: string | null; limit?: number } = {},
+  options: { scope?: string; filter?: NotificationFilter; cursor?: string | null; limit?: number } = {},
 ): Promise<{ items: NotificationView[]; counts: NotificationCounts; nextCursor: string | null }> {
   const { db } = deps;
   await requirePermission(db, userId, orgId, "read");
@@ -1507,6 +1507,17 @@ export async function listNotifications(
   if (!NOTIFICATION_FILTERS.includes(filter)) throw new ValidationError("Unknown filter");
   const limit = Math.max(1, Math.min(options.limit ?? 50, MAX_PAGE));
   const after = options.cursor ? decodeCursor(options.cursor) : null;
+  // Narrow the authorized inbox before pagination. No channel or actor lookup is needed here.
+  const scope = options.scope;
+  const subset = !scope
+    ? undefined
+    : scope === "threads"
+      ? sql`${notifications.source}->>'threadId' is not null`
+      : scope.startsWith("channel:")
+        ? sql`${notifications.source}->>'channelId' = ${scope.slice(8)}`
+        : scope === "tracked"
+          ? sql`exists(select 1 from ${schema.organizationMembers} pref where pref.org_id=${orgId} and pref.user_id=${userId} and pref.chat_prefs->'tracking'->>${notifications.id}::text='true')`
+          : sql`${notifications.actors} @> ${JSON.stringify([{ type: scope.split(":")[0], ...(scope.includes(":") ? { id: scope.slice(scope.indexOf(":") + 1) } : {}) }])}::jsonb`;
   const done = filter === "done";
   const [rows, counts] = await Promise.all([
     done
@@ -1515,6 +1526,7 @@ export async function listNotifications(
           .from(notifications)
           .where(
             and(
+              subset,
               doneByMe(orgId, userId, now),
               after
                 ? sql`(${notifications.doneAt}, ${notifications.id}) < (${after[1].toISOString()}::timestamptz, ${after[2]}::uuid)`
@@ -1537,6 +1549,7 @@ export async function listNotifications(
                     stillDecides(orgId, userId),
                   )
                 : visible(orgId, userId, now),
+              subset,
               filterSql(filter),
               after
                 ? sql`(${notifications.waiting}::int, ${notifications.updatedAt}, ${notifications.id}) < (${after[0]}::int, ${after[1].toISOString()}::timestamptz, ${after[2]}::uuid)`

@@ -902,7 +902,8 @@ describe("links with choices (ADR 0184)", () => {
       .select({ items: schema.organizationMembers.sidebarItems })
       .from(schema.organizationMembers)
       .where(eq(schema.organizationMembers.userId, erin.id));
-    expect(joined?.items).toMatchObject({ view: { pins: { agents: [fin.id] } } });
+    // An invitation grants access, but never chooses favorites for the new member.
+    expect(joined?.items).not.toHaveProperty("view.pins");
 
     // Lia approves a typed request: an invitation, carrying what she may give (her room, not the cargo she dropped).
     await typed(token, "Gus", "gus@example.com");

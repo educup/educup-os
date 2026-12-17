@@ -1,4 +1,6 @@
-"use no memo";
+import "./channel-activity.css";
+
+("use no memo");
 
 // Not compiled by React Compiler: views here read the live store and refs while rendering (the rows'
 // memoization is written by hand).
@@ -3333,6 +3335,33 @@ function ChannelView({
                 )}
                 {listsThreads && isMember && !forum && !chrome && !away && (
                   <div className="channel-activity">
+                    {!conversations &&
+                      activity.updated
+                        .filter((r) => !topLevelIds.has(r.id))
+                        .slice(0, 2)
+                        .map((r) => {
+                          const thread = openThreads.data?.threads.find((x) => x.id === r.id);
+                          return thread ? (
+                            <Button
+                              key={r.id}
+                              size="sm"
+                              className="channel-reference"
+                              variant="ghost"
+                              icon="thread"
+                              onClick={() =>
+                                setPanel({
+                                  id: r.id,
+                                  reply: false,
+                                  focus: r.unreadMentionIds?.[0] ?? r.firstUnreadId ?? undefined,
+                                })
+                              }
+                            >
+                              <span className="ac-ellipsis">
+                                {thread.title || thread.rootText || t("threads.title")} · {thread.lastMessage?.excerpt}
+                              </span>
+                            </Button>
+                          ) : null;
+                        })}
                     <Button
                       variant="ghost"
                       size="sm"
@@ -3375,10 +3404,10 @@ function ChannelView({
                       )
                     )}
                     <Link
-                      className="ib-threads"
+                      className="channel-activity-link"
                       to="/org/$orgId/notifications"
                       params={{ orgId: org.id }}
-                      search={{ view: "threads", channel: channel.id, tab: "all" }}
+                      search={{ scope: `channel:${channel.id}`, filter: "all" }}
                     >
                       {t("notifications.filter.activity")}
                     </Link>
@@ -3454,10 +3483,31 @@ function ChannelView({
                           >
                             <strong className="ac-ellipsis">{row.title || row.rootText || t("threads.title")}</strong>
                             <time>{new Date(row.lastActivityAt).toLocaleString(i18n.language)}</time>
-                            <span className="ac-ellipsis">{row.lastMessage?.excerpt}</span>
+                            <span className="ac-ellipsis">
+                              {[
+                                row.needsYou ? t("threads.needsYou") : row.working ? t("threads.tabs.working") : null,
+                                row.participants
+                                  ?.slice(0, 3)
+                                  .map((a) =>
+                                    a.type === "agent"
+                                      ? dir.agentName(a.id ?? "")
+                                      : dir.memberById.get(a.id ?? "")?.name,
+                                  )
+                                  .filter(Boolean)
+                                  .join(", "),
+                                row.lastMessage?.excerpt,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </span>
                             <span>{row.unread || ""}</span>
                           </Link>
                         ))}
+                        {openThreads.data?.nextCursor && (
+                          <Button variant="ghost" disabled={openThreads.loadingMore} onClick={openThreads.more}>
+                            {t("threads.loadMore")}
+                          </Button>
+                        )}
                         {!openThreads.data?.threads.length && (
                           <p>{openThreads.isLoading ? t("common.loading") : t("notifications.noneHere")}</p>
                         )}

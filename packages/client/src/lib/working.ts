@@ -93,3 +93,16 @@ export function workByAgent(work: WorkItem[]): WorkItem[] {
   const seen = new Set<string>();
   return work.filter((w) => !seen.has(w.agentId) && Boolean(seen.add(w.agentId)));
 }
+
+/** Collapse live handoffs at their authorized point of origin, independent of agent count. */
+export function delegatedWork(runs: WorkingRun[] | undefined) {
+  const groups = new Map<string, WorkItem[]>();
+  for (const w of workingNow(runs, undefined)) {
+    if (!w.forAgentId || w.waiting) continue;
+    const id = w.threadId ?? w.messageId ?? w.channelId;
+    const group = groups.get(id) ?? [];
+    group.push(w);
+    groups.set(id, group);
+  }
+  return [...groups.values()];
+}

@@ -2439,7 +2439,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     notifications: {
       list: (orgId, query = {}) =>
         request<NotificationPage>(`${org(orgId)}/notifications`, {
-          query: { filter: query.filter, cursor: query.cursor, limit: query.limit },
+          query: { scope: query.scope, filter: query.filter, cursor: query.cursor, limit: query.limit },
         }),
       count: (orgId) => request<NotificationCount>(`${org(orgId)}/notifications/count`),
       waiting: (orgId, channelId) => request<WaitingList>(`${org(orgId)}/waiting`, { query: { channelId } }),

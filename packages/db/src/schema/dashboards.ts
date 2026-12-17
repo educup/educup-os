@@ -23,7 +23,19 @@ import { routines } from "./work";
  * is (§23): 2, 4 or 8 wide, 2 to 4 rows tall.
  */
 export interface DashboardHomeTile {
-  key: "waiting" | "working";
+  key:
+    | "waiting"
+    | "working"
+    | "tasks"
+    | "events"
+    | "routines"
+    | "favorites"
+    | "documents"
+    | "overview"
+    | "brief"
+    | "recent"
+    | "results"
+    | "ask";
   position: number;
   w: 2 | 4 | 8;
   h: 2 | 3 | 4;

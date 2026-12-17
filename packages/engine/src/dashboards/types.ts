@@ -51,7 +51,21 @@ export type DashboardEditPolicy = "viewers" | "owner" | "roles";
 export const DASHBOARD_EDIT_POLICIES: readonly DashboardEditPolicy[] = ["viewers", "owner", "roles"];
 
 /** A home board's fixed tiles, sized in the board's cells as a widget is (ADR 0135 §23). */
-export type HomeTileKey = "waiting" | "working";
+export const HOME_TILE_KEYS = [
+  "waiting",
+  "working",
+  "tasks",
+  "events",
+  "routines",
+  "favorites",
+  "documents",
+  "overview",
+  "brief",
+  "recent",
+  "results",
+  "ask",
+] as const;
+export type HomeTileKey = (typeof HOME_TILE_KEYS)[number];
 export interface HomeTile {
   key: HomeTileKey;
   position: number;

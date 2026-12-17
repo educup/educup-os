@@ -137,6 +137,14 @@ test("bearer upsert, durable replies and signed pending resolution stay scoped t
   const { post_id: id } = (await first.json()) as { post_id: string };
   expect(await (await send(data)).json()).toEqual({ post_id: id, channel_id: channelId });
   await patch(id, { status: "in_progress", assigneeId: user.id, priority: "high" });
+  const follows = schema.threadFollows;
+  const root = eq(follows.rootMessageId, id);
+  const followers = () => t.db.select().from(follows).where(root);
+  expect(await followers()).toContainEqual(expect.objectContaining({ userId: user.id, following: true }));
+  await t.db.update(follows).set({ following: false }).where(root);
+  await patch(id, { assigneeId: null });
+  await patch(id, { assigneeId: user.id });
+  expect(await followers()).toContainEqual(expect.objectContaining({ userId: user.id, following: false }));
   await send(data);
   expect((await posts())[0]?.meta.forum.priority).toBe("high");
   await send({ ...data, content: "Edited" });

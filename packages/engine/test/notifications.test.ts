@@ -949,3 +949,25 @@ test("channel reads preserve the precise unread targets of a thread including ag
   await markThreadRead(deps(), f.owner.id, f.org.id, root.id);
   expect(await view()).toMatchObject({ firstUnreadId: null, unreadMentionIds: [] });
 });
+
+test("inbox scope is applied before pagination and tracking is private and reversible", async () => {
+  f = await setup();
+  const { bia, caio } = await people();
+  await post(bia.id, "@ana first");
+  await post(caio.id, "@ana second");
+  const query = async (scope: string) =>
+    (await listNotifications(deps(), f.owner.id, f.org.id, { scope, limit: 1 })).items;
+  const [one] = await query(`user:${bia.id}`);
+  if (!one) throw Error("missing notice");
+  expect(one.actors[0]?.id).toBe(bia.id);
+  expect(await query("agent")).toHaveLength(0);
+  expect(await query("threads")).toHaveLength(0);
+  expect(await query(`channel:${f.general.id}`)).toHaveLength(1);
+  expect(await query("tracked")).toHaveLength(0);
+  const { saveChatPrefs } = await import("../src/chat-prefs");
+  await saveChatPrefs(f.db, f.org.id, f.owner.id, { tracking: { [one.id]: true } });
+  expect((await query("tracked"))[0]?.id).toBe(one.id);
+  expect((await listNotifications(deps(), bia.id, f.org.id, { scope: "tracked" })).items).toHaveLength(0);
+  await saveChatPrefs(f.db, f.org.id, f.owner.id, { tracking: { [one.id]: false } });
+  expect(await query("tracked")).toHaveLength(0);
+});

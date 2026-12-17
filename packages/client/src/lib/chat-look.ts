@@ -41,6 +41,7 @@ export interface ChatPrefs {
   channelTone?: ChatTone;
   dmTone?: ChatTone;
   openAt?: ChatOpenAt;
+  tracking?: Record<string, boolean>;
   channelViews?: Record<string, "messages" | "conversations">;
   textSize?: ChatTextSize;
   /** The sidebar's list of people and agents (`CHAT_LIST_STYLES`). */

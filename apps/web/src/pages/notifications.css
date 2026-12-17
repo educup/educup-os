@@ -1196,3 +1196,16 @@ html:not([data-pointer]) .ib-row:focus-visible {
   color: var(--ink);
   text-decoration: underline;
 }
+
+.ib-refine {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding-inline: var(--space-3);
+}
+.ib-refine button {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

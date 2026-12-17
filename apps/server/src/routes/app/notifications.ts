@@ -236,6 +236,11 @@ export function notificationRoutes(deps: AppDeps) {
       request: {
         params: OrgParams,
         query: z.object({
+          scope: z
+            .string()
+            .max(180)
+            .regex(/^(threads|tracked|channel:[\w-]+|(?:user|agent)(?::[\w-]+)?)$/)
+            .optional(),
           filter: Filter.optional(),
           cursor: z.string().max(400).optional(),
           limit: z.coerce.number().int().min(1).max(100).optional(),

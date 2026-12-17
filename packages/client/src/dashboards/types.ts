@@ -135,7 +135,19 @@ export type DashboardAudience = "workspace" | "roles" | "private";
 export type DashboardEditPolicy = "viewers" | "owner" | "roles";
 
 export interface HomeTile {
-  key: "waiting" | "working";
+  key:
+    | "waiting"
+    | "working"
+    | "tasks"
+    | "events"
+    | "routines"
+    | "favorites"
+    | "documents"
+    | "overview"
+    | "brief"
+    | "recent"
+    | "results"
+    | "ask";
   position: number;
   w: WidgetWidth;
   h: WidgetHeight;

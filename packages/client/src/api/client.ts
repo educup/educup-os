@@ -2379,7 +2379,7 @@ export interface ApiClient {
     /** Visible ones (not done, not snoozed), waiting first, then the newest; counts for every filter. */
     list(
       orgId: string,
-      query?: { filter?: NotificationFilter; cursor?: string; limit?: number },
+      query?: { scope?: string; filter?: NotificationFilter; cursor?: string; limit?: number },
     ): Promise<NotificationPage>;
     /** The sidebar badge. */
     count(orgId: string): Promise<NotificationCount>;

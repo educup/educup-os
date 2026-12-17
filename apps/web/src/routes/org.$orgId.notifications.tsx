@@ -15,6 +15,7 @@ export const Route = createFileRoute("/org/$orgId/notifications")({
   validateSearch: (
     search: Record<string, unknown>,
   ): ReturnType<typeof notificationsSearch> & {
+    scope?: string;
     view?: "threads";
     tab?: (typeof THREAD_TABS)[number];
     channel?: string;
@@ -26,7 +27,14 @@ export const Route = createFileRoute("/org/$orgId/notifications")({
           tab: THREAD_TABS.find((tab) => tab === search.tab),
           channel: typeof search.channel === "string" ? search.channel : undefined,
         }
-      : notificationsSearch(search),
+      : {
+          ...notificationsSearch(search),
+          scope:
+            typeof search.scope === "string" &&
+            /^(threads|tracked|channel:[\w-]+|(?:user|agent)(?::[\w-]+)?)$/.test(search.scope)
+              ? search.scope
+              : undefined,
+        },
   component: NotificationsRoute,
 });
 
@@ -52,10 +60,22 @@ function NotificationsRoute() {
         <NotificationsPage
           key={`${approval ?? ""}:${agent ?? ""}`}
           filter={filter ?? (approval || agent ? "all" : "forYou")}
+          scopeValue={search.scope ?? ""}
+          onScope={(scope) =>
+            void navigate({
+              search: { scope: scope || undefined, filter: scope === "tracked" ? "all" : filter },
+              replace: true,
+              resetScroll: false,
+            })
+          }
           approvalId={approval}
           agentId={agent}
           onFilterChange={(next) =>
-            void navigate({ search: next === "forYou" ? {} : { filter: next }, replace: true, resetScroll: false })
+            void navigate({
+              search: { scope: search.scope, filter: next === "forYou" ? undefined : next },
+              replace: true,
+              resetScroll: false,
+            })
           }
         />
       )}

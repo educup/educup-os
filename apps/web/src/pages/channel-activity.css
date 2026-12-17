@@ -1,0 +1,53 @@
+@layer base {
+  .channel-activity {
+    display: flex;
+    gap: var(--space-2);
+    flex-wrap: wrap;
+    padding: var(--space-2) var(--space-4);
+    align-items: center;
+  }
+  .channel-activity a {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--space-2);
+    text-decoration: none;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .channel-conversations {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: var(--space-3);
+  }
+  .channel-conversations a {
+    display: grid;
+    width: 100%;
+    text-align: start;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: var(--space-3);
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+    color: inherit;
+    font: inherit;
+    border: 0;
+
+    background: var(--raised);
+    text-decoration: none;
+  }
+  .channel-conversations a:hover {
+    background: var(--sunken);
+  }
+  .channel-conversations time,
+  .channel-conversations span {
+    font-size: var(--text-sm);
+    color: var(--muted);
+  }
+
+  .channel-activity .channel-reference {
+    max-width: min(100%, 20rem);
+    min-width: 0;
+    overflow: hidden;
+  }
+}

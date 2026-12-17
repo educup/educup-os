@@ -8,8 +8,10 @@ import {
   useUnreadTasks,
 } from "@agenteschat/client";
 import { dueLabel } from "@agenteschat/client/lib/format";
+import { dueToday } from "@agenteschat/client/lib/home";
 import { liveProjectFilter, NO_PROJECT } from "@agenteschat/client/lib/issue-projects";
 import { assigneeNames } from "@agenteschat/client/lib/issues";
+import { useLocalSearchParams } from "expo-router";
 import { Fragment, memo, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, type ScrollViewInstance, StyleSheet, View } from "react-native";
@@ -109,10 +111,11 @@ export function IssuesScreen() {
   };
   // Nothing at all in the workspace (whatever the filter): its first use, without the views.
   const empty = all.isSuccess && (all.data ?? []).length === 0;
-  const list = issues.data ?? [];
+  const todayOnly = useLocalSearchParams<{ due?: string }>().due === "today" && scope === "mine";
+  const list = todayOnly ? dueToday(issues.data ?? [], new Date()) : (issues.data ?? []);
   return (
     <PushedLargeTitle
-      title={t("mobile.issues.title")}
+      title={todayOnly ? t("home.layout.dueToday") : t("mobile.issues.title")}
       {...(mayNew ? { actions: [{ icon: "plus", sf: "plus", label: t("mobile.issues.new"), onPress: openNew }] } : {})}
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
     >

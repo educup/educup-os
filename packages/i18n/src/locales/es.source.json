@@ -15988,6 +15988,36 @@
   "notifications.filters": {
     "value": "Filter notifications"
   },
+  "notifications.filter.scope": {
+    "value": "Filter by source"
+  },
+  "notifications.filter.tracked": {
+    "value": "Awaiting reply"
+  },
+  "notifications.filter.track": {
+    "value": "Wait for a reply"
+  },
+  "notifications.filter.untrack": {
+    "value": "Stop waiting"
+  },
+  "notifications.filter.nextPending": {
+    "value": "Next pending"
+  },
+  "notifications.filter.documents": {
+    "value": "Recent documents"
+  },
+  "notifications.filter.prioritiesToday": {
+    "value": "Priorities"
+  },
+  "notifications.filter.briefPrompt": {
+    "value": "Summarize my day, priorities, meetings and pending decisions. Use only sources I can access now, cite links, highlight gaps and do not take actions."
+  },
+  "notifications.filter.brief": {
+    "value": "Daily briefing"
+  },
+  "notifications.filter.delegated": {
+    "value": "Delegated work"
+  },
   "notifications.filter.nextMention": {
     "value": "Next mention"
   },

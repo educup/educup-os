@@ -21,6 +21,7 @@ import {
 } from "@agenteschat/client";
 import { dueLabel, dueTone, joinNames, stoppedLine } from "@agenteschat/client/lib/format";
 import { githubLinkLabel } from "@agenteschat/client/lib/github-link";
+import { dueToday } from "@agenteschat/client/lib/home";
 import { NO_PROJECT, projectOfFilter } from "@agenteschat/client/lib/issue-projects";
 import {
   ISSUE_COLUMN_WIDTHS,
@@ -189,7 +190,8 @@ export function IssuesPage() {
   const issues = useIssues(org.id, search, projectParam, { mine });
   const columnsQuery = useIssueColumns(org.id);
   const columns = columnsQuery.data;
-  const all = issues.data ?? [];
+  const todayOnly = useRouterState({ select: (s) => (s.location.search as { due?: string }).due === "today" }) && mine;
+  const all = todayOnly ? dueToday(issues.data ?? [], new Date()) : (issues.data ?? []);
   const filtered = all.filter((i) => issueInView(i, issueAssigneeKeys(i), view));
   const noIssues = issues.isSuccess && all.length === 0 && !search && !projectParam;
   const emptyProject = issues.isSuccess && all.length === 0 && !search && Boolean(projectParam);
@@ -240,6 +242,8 @@ export function IssuesPage() {
                   <ColorDot color={project?.color} />
                   {project ? project.name : t("issues.projects.none")}
                 </>
+              ) : todayOnly ? (
+                t("home.layout.dueToday")
               ) : (
                 t("issues.title")
               )

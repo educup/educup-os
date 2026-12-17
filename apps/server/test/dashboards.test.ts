@@ -32,7 +32,21 @@ type Widget = {
   draft: boolean;
   lastCostUsd: number | null;
 };
-type Tile = { key: "waiting" | "working" } & Layout;
+type Tile = {
+  key:
+    | "waiting"
+    | "working"
+    | "tasks"
+    | "events"
+    | "routines"
+    | "favorites"
+    | "documents"
+    | "overview"
+    | "brief"
+    | "recent"
+    | "results"
+    | "ask";
+} & Layout;
 type Proposal = { audience: string; roleIds: string[]; agentId: string; why: string; canDecide: boolean };
 type Board = {
   id: string;
@@ -331,6 +345,9 @@ test("My Home: made on first read, then the same board, its person's alone, neve
   expect(await codeOf(shared)).toBe("dashboard.home_fixed");
 
   const tiles: Tile[] = [
+    { key: "brief", position: 2, w: 8, h: 4 },
+    { key: "documents", position: 3, w: 4, h: 3 },
+    { key: "tasks", position: 4, w: 4, h: 3 },
     { key: "waiting", position: 1, w: 2, h: 2 },
     { key: "working", position: 0, w: 8, h: 4 },
   ];

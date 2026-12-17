@@ -12,11 +12,15 @@ export function StartPage() {
   const { t } = useTranslation();
   const { tabs, sections, start, hidden, hideHome } = usePreferences();
   const label = (key: string) =>
-    key === "favorites"
-      ? t("sidebarFavorites.title")
-      : key === "overview"
-        ? t("home.layout.overview")
-        : t(`mobile.workspace.${key}`);
+    key === "brief" || key === "documents"
+      ? t(`notifications.filter.${key}`)
+      : key === "routines"
+        ? t("home.layout.routines")
+        : key === "favorites"
+          ? t("sidebarFavorites.title")
+          : key === "overview"
+            ? t("home.layout.overview")
+            : t(`mobile.workspace.${key}`);
   const handle = (key: string) => t("mobile.homeLayout.move", { name: label(key) });
   const pages: Array<Destination | "last"> = [
     "last",

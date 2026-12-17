@@ -166,8 +166,26 @@ const WidgetStep = z
   });
 
 export const HomeTile = z
-  .object({ key: z.enum(["waiting", "working"]), position: z.number(), w: Width, h: Height })
-  .openapi("HomeTile", { description: "A home board's fixed tile (Waiting on you, Working now) among its widgets." });
+  .object({
+    key: z.enum([
+      "waiting",
+      "working",
+      "tasks",
+      "events",
+      "routines",
+      "favorites",
+      "documents",
+      "overview",
+      "brief",
+      "recent",
+      "results",
+      "ask",
+    ]),
+    position: z.number(),
+    w: Width,
+    h: Height,
+  })
+  .openapi("HomeTile", { description: "A home board's personal tile among its widgets." });
 
 const DashboardOwner = z.object({ kind: z.enum(["person", "agent"]), id: z.string(), name: z.string() });
 
@@ -397,7 +415,7 @@ export const DashboardLayoutBody = z
   .object({
     placement: z.object({ action: z.enum(["add", "remove"]), widgetId: z.uuid() }).optional(),
     widgets: z.array(z.object({ id: z.uuid(), position: z.number(), w: Width, h: Height })).max(100),
-    tiles: z.array(HomeTile).max(2).optional(),
+    tiles: z.array(HomeTile).max(12).optional(),
   })
   .openapi("DashboardLayout");
 

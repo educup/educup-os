@@ -47,7 +47,7 @@ export interface TileOrganize {
 /** A fixed tile of a home board: what it shows, or a function of Organize (null outside it) that draws it. */
 export type BoardTileSlot = ReactNode | ((organize: TileOrganize | null) => ReactNode);
 
-type TileKey = "waiting" | "working";
+type TileKey = HomeTile["key"];
 
 export interface WidgetBoardProps {
   orgId: string;
@@ -109,6 +109,9 @@ export function WidgetBoard({
   const failed = (e: unknown) => toast.show(errorText(t, e, i18n.language), "error");
   const commit = (next: BoardItem[]) => {
     const layout = layoutOf(next);
+    // Preserve personal tiles hidden on this device when another card moves.
+    const retained = fixed.filter((t) => !tiles?.[t.key]);
+    if (retained.length) layout.tiles = [...(layout.tiles ?? []), ...retained];
     if (!homeTiles) {
       save.mutate({ dashboardId: board.id, home: board.kind === "home", ...layout }, { onError: failed });
       return;

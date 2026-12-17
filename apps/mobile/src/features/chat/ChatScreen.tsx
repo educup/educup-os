@@ -944,6 +944,27 @@ function Chat({
                       style={{ flexGrow: 0 }}
                       contentContainerStyle={{ paddingHorizontal: SCREEN_X, paddingVertical: 8, gap: 8 }}
                     >
+                      {!conversations &&
+                        activity.updated
+                          .filter((r) => !list.some((x) => x.id === r.id))
+                          .slice(0, 2)
+                          .map((r) => {
+                            const thread = data.channelThreads.data?.threads.find((x) => x.id === r.id);
+                            return thread ? (
+                              <Button
+                                key={r.id}
+                                size="sm"
+                                variant="secondary"
+                                label={`${thread.title || thread.rootText || t("threads.title")} · ${thread.lastMessage?.excerpt ?? ""}`.slice(
+                                  0,
+                                  48,
+                                )}
+                                onPress={() =>
+                                  router.push(chatHref(channelId, r.id, r.unreadMentionIds?.[0] ?? r.firstUnreadId))
+                                }
+                              />
+                            ) : null;
+                          })}
                       {mention ? (
                         <Button
                           label={`${t("notifications.filter.nextMention")} (${targets.length})`}
@@ -976,7 +997,7 @@ function Chat({
                       <Button
                         variant="text"
                         label={t("notifications.filter.activity")}
-                        onPress={() => router.push(`/conversations/threads?channel=${channelId}`)}
+                        onPress={() => router.push(`/activity?filter=all&scope=channel:${channelId}`)}
                       />
                       {(mention || first) && (
                         <Button
@@ -1011,7 +1032,17 @@ function Chat({
                       <GroupedRow
                         key={row.id}
                         label={row.title || row.rootText || t("threads.title")}
-                        sub={row.lastMessage?.excerpt}
+                        sub={[
+                          row.needsYou ? t("threads.needsYou") : row.working ? t("threads.tabs.working") : null,
+                          row.participants
+                            ?.slice(0, 3)
+                            .map((a) => dir.nameOf(a))
+                            .filter(Boolean)
+                            .join(", "),
+                          row.lastMessage?.excerpt,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
                         value={row.unread ? String(row.unread) : undefined}
                         chevron
                         onPress={() =>
@@ -1019,6 +1050,13 @@ function Chat({
                         }
                       />
                     ))}
+                    {data.channelThreads.data?.nextCursor && (
+                      <GroupedRow
+                        label={t("threads.loadMore")}
+                        disabled={data.channelThreads.loadingMore}
+                        onPress={data.channelThreads.more}
+                      />
+                    )}
                     {!data.channelThreads.data?.threads.length && (
                       <GroupedRow
                         label={data.channelThreads.isLoading ? t("common.loading") : t("notifications.noneHere")}

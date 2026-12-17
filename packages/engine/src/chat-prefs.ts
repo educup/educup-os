@@ -29,6 +29,7 @@ export interface ChatPrefs {
   channelTone?: ChatTone;
   dmTone?: ChatTone;
   openAt?: ChatOpenAt;
+  tracking?: Record<string, boolean>;
   channelViews?: Record<string, "messages" | "conversations">;
   textSize?: ChatTextSize;
   /** The sidebar's list of people and agents (`CHAT_LIST_STYLES`). */
@@ -142,6 +143,12 @@ export function chatPrefsOf(stored: unknown): ChatPrefs {
     channelTone: oneOf(CHAT_TONES, o.channelTone),
     dmTone: oneOf(CHAT_TONES, o.dmTone),
     openAt: oneOf(CHAT_OPEN_AT, o.openAt),
+    tracking:
+      o.tracking && typeof o.tracking === "object"
+        ? Object.fromEntries(
+            Object.entries(o.tracking).filter(([id, value]) => UUID.test(id) && typeof value === "boolean"),
+          )
+        : undefined,
     channelViews:
       o.channelViews && typeof o.channelViews === "object"
         ? Object.fromEntries(
@@ -164,13 +171,18 @@ export function chatPrefsOf(stored: unknown): ChatPrefs {
 
 /** Merged in the database, so a choice made on another device in the meantime stays. Null: not a member here. */
 export async function saveChatPrefs(db: Executor, orgId: string, userId: string, patch: ChatPrefs) {
+  const { tracking, channelViews, ...rest } = patch;
+  const col = organizationMembers.chatPrefs;
+  const views = channelViews
+    ? sql`jsonb_build_object('channelViews',coalesce(${col}->'channelViews','{}'::jsonb) || ${JSON.stringify(channelViews)}::jsonb)`
+    : sql`'{}'::jsonb`;
+  const tracked = tracking
+    ? sql`jsonb_build_object('tracking',jsonb_strip_nulls(coalesce(${col}->'tracking','{}'::jsonb) || ${JSON.stringify(Object.fromEntries(Object.entries(tracking).map(([id, on]) => [id, on || null])))}::jsonb))`
+    : sql`'{}'::jsonb`;
   const rows = await db
     .update(organizationMembers)
     .set({
-      chatPrefs: patch.channelViews
-        ? sql`(${organizationMembers.chatPrefs} || ${JSON.stringify(patch)}::jsonb)
-      || jsonb_build_object('channelViews',coalesce(${organizationMembers.chatPrefs}->'channelViews','{}'::jsonb) || ${JSON.stringify(patch.channelViews)}::jsonb)`
-        : sql`${organizationMembers.chatPrefs} || ${JSON.stringify(patch)}::jsonb`,
+      chatPrefs: sql`${col} || ${JSON.stringify(rest)}::jsonb || ${views} || ${tracked}`,
     })
     .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, userId)))
     .returning({ chatPrefs: organizationMembers.chatPrefs });

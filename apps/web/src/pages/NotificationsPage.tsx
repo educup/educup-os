@@ -13,8 +13,10 @@ import {
   useNotificationReply,
   useNotifications,
   useProposals,
+  useSetChatPrefs,
   useTaskConversation,
   useThreadMessages,
+  useWorkingRuns,
 } from "@agenteschat/client";
 import { approvalCardItems } from "@agenteschat/client/lib/approval-card";
 import { approvalOriginWords } from "@agenteschat/client/lib/approval-origin";
@@ -60,6 +62,7 @@ import { proposerOf } from "@agenteschat/client/lib/proposals";
 import { routineNotificationWords } from "@agenteschat/client/lib/routine-view";
 import { secretNoticeLine } from "@agenteschat/client/lib/secret-requests";
 import { teamWatchLine } from "@agenteschat/client/lib/team-watch";
+import { delegatedWork, WORKING_POLL_MS } from "@agenteschat/client/lib/working";
 import {
   Button,
   cx,
@@ -1259,11 +1262,15 @@ function useArrivals(items: AppNotification[], filter: NotificationFilter, ready
  */
 export function NotificationsPage({
   filter: startFilter = "all",
+  scopeValue,
+  onScope,
   approvalId,
   agentId,
   onFilterChange,
 }: {
   filter?: InboxFilter;
+  scopeValue?: string;
+  onScope?: (s: string) => void;
   approvalId?: string;
   agentId?: string;
   onFilterChange: (filter: InboxFilter) => void;
@@ -1280,7 +1287,24 @@ export function NotificationsPage({
   const filter = decidedLink ? "requests" : startFilter;
   const historyView = isHistoryFilter(filter);
   const listFilter = inboxListFilter(filter);
-  const list = useNotifications(org.id, listFilter);
+  const [localScope, setLocalScope] = useState("");
+  const scope = scopeValue ?? localScope;
+  const setScope = onScope ?? setLocalScope;
+  const changePrefs = useSetChatPrefs(org.id);
+  const people = dir.members;
+  const agents = dir.agents;
+  const sources = channels.data;
+  const options = [
+    { value: "", label: t("filters.clearAll") },
+    { value: "tracked", label: t("notifications.filter.tracked") },
+    { value: "threads", label: t("threads.title") },
+    { value: "user", label: t("members.people") },
+    { value: "agent", label: t("members.agents") },
+    ...(sources ?? []).filter((c) => c.isMember).map((c) => ({ value: `channel:${c.id}`, label: `#${c.name}` })),
+    ...people.map((u) => ({ value: `user:${u.userId}`, label: u.name })),
+    ...agents.map((a) => ({ value: `agent:${a.id}`, label: a.name })),
+  ];
+  const list = useNotifications(org.id, listFilter, historyView ? "" : scope);
   const approvals = useApprovals(org.id);
   const proposals = useProposals(org.id, filter === "proposals");
   const [historyId, setHistoryId] = useState<string | null>(null);
@@ -1317,7 +1341,18 @@ export function NotificationsPage({
   const [sending, setSending] = useState<string | null>(null);
   const later = useLater();
 
+  const liveRuns = useWorkingRuns(org.id, filter === "following" && !scope, WORKING_POLL_MS);
   const items = allItems(list.data);
+  const handoffs =
+    filter === "following" && !scope
+      ? delegatedWork(liveRuns.data).filter(
+          ([r]) =>
+            r &&
+            !items.some(
+              (n) => (n.source.threadId ?? n.source.messageId) === (r.threadId ?? r.messageId ?? r.channelId),
+            ),
+        )
+      : [];
   const [expanded, setExpanded] = useState<string | null>(null);
   const { heads, related } = inboxConversations(items);
   const grouped = ["all", "forYou", "following", "snoozed"].includes(filter);
@@ -1768,6 +1803,7 @@ export function NotificationsPage({
           actions={
             !historyView &&
             !doneView &&
+            !scope &&
             filter !== "snoozed" &&
             Boolean(counts?.unread) && (
               <Button
@@ -1828,7 +1864,7 @@ export function NotificationsPage({
                   <MenuSeparator />
                   <MenuItem
                     icon="archive"
-                    disabled={!canClearAll(listFilter, counts, items) || action.isPending || bulk}
+                    disabled={!!scope || !canClearAll(listFilter, counts, items) || action.isPending || bulk}
                     onSelect={doneAll}
                   >
                     {t("notifications.doneAll")}
@@ -1880,7 +1916,95 @@ export function NotificationsPage({
             {t("threads.title")}
           </Link>
         </nav>
-        {(filter === "forYou" || filter === "all" || filter === "waiting") && <SharingInbox />}
+        {!historyView && (
+          <div className="ib-refine">
+            {handoffs.map((group) => {
+              const r = group[0];
+              if (!r) return null;
+              const label =
+                t("notifications.filter.delegated") +
+                " · " +
+                group.map((w) => dir.agentName(w.agentId)).join(", ") +
+                " · " +
+                (r.what ?? r.where.name ?? "");
+              return r.threadId ? (
+                <Link
+                  key={r.key}
+                  className="ac-ellipsis"
+                  to="/org/$orgId/threads/$threadId"
+                  params={{ orgId: org.id, threadId: r.threadId }}
+                  search={{ m: r.messageId ?? undefined }}
+                >
+                  {label}
+                </Link>
+              ) : (
+                <Link
+                  key={r.key}
+                  className="ac-ellipsis"
+                  to="/org/$orgId/c/$channelId"
+                  params={{ orgId: org.id, channelId: r.channelId }}
+                  search={{ m: r.messageId ?? undefined }}
+                >
+                  {label}
+                </Link>
+              );
+            })}
+            <Menu
+              align="start"
+              label={t("notifications.filter.scope")}
+              trigger={
+                <Button variant="ghost" size="sm" icon="filter">
+                  {scope
+                    ? (options.find((o) => o.value === scope)?.label ?? t("filters.clearAll"))
+                    : t("notifications.filter.scope")}
+                </Button>
+              }
+            >
+              <MenuRadioGroup
+                label={t("notifications.filter.scope")}
+                options={options}
+                value={scope}
+                onValueChange={(s) => {
+                  back();
+                  setScope(s);
+                  if (!onScope && s === "tracked") chooseFilter("all");
+                }}
+              />
+            </Menu>
+            {items.some((n) => n.waiting || !n.readAt) && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  const at = items.findIndex((n) => n.id === cur);
+                  const next = [...items.slice(at + 1), ...items.slice(0, at + 1)].find((n) => n.waiting || !n.readAt);
+                  if (next) {
+                    setExpanded(conversationKey(next));
+                    select(next);
+                    requestAnimationFrame(() => element(next.id)?.scrollIntoView?.({ block: "nearest" }));
+                  }
+                }}
+              >
+                {t("notifications.filter.nextPending")}
+              </Button>
+            )}
+            {curItem && !doneView && (
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-pressed={!!org.chatPrefs?.tracking?.[curItem.id]}
+                onClick={() =>
+                  changePrefs.mutate({ tracking: { [curItem.id]: !org.chatPrefs?.tracking?.[curItem.id] } })
+                }
+              >
+                {t(
+                  org.chatPrefs?.tracking?.[curItem.id] ? "notifications.filter.untrack" : "notifications.filter.track",
+                )}
+              </Button>
+            )}
+          </div>
+        )}
+        {!scope && (filter === "forYou" || filter === "all" || filter === "waiting") && <SharingInbox />}
         {nothing ? (
           <EmptyState size="page" agent={calmLook} mood="deal" title={t("notifications.calmTitle")}>
             {t("notifications.calmText")}
@@ -1933,14 +2057,16 @@ export function NotificationsPage({
           <Refreshing busy={list.isPlaceholderData} label={t("common.loading")}>
             {list.isPending && <LoadingList count={3} />}
             {list.isError && !list.data && <ErrorState error={list.error} onRetry={() => void list.refetch()} />}
-            {list.isSuccess && items.length === 0 && (
+            {list.isSuccess && items.length === 0 && !handoffs.length && (
               <EmptyState
                 size="panel"
                 // Nobody waiting and all read are wins: the others are only a filter with nothing in it.
                 agent={filter === "waiting" || filter === "unread" ? calmLook : undefined}
                 mood="deal"
                 actions={
-                  filter !== "waiting" && filter !== "unread" && !doneView ? (
+                  scope ? (
+                    <Button onClick={() => setScope("")}>{t("filters.clearAll")}</Button>
+                  ) : filter !== "waiting" && filter !== "unread" && !doneView ? (
                     <Button onClick={() => chooseFilter("all")}>{t("notifications.filter.all")}</Button>
                   ) : undefined
                 }
@@ -1958,7 +2084,7 @@ export function NotificationsPage({
               <section className="ib-group nt-wait" aria-label={t("notifications.wait.title")}>
                 {/* Its filter on, the header and the filter's own name say it already. */}
                 {filter !== "waiting" && <GroupHeading title={t("notifications.wait.title")} count={waiting.length} />}
-                <ApproveAllByAgent list={approvals.data ?? []} />
+                {!scope && <ApproveAllByAgent list={approvals.data ?? []} />}
                 {waiting.map((n) => conversationRow(n))}
               </section>
             )}

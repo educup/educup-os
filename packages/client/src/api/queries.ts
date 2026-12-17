@@ -4832,6 +4832,7 @@ export function useSetChatPrefs(orgId: string) {
                     chatPrefs: {
                       ...o.chatPrefs,
                       ...patch,
+                      ...(patch.tracking ? { tracking: { ...o.chatPrefs?.tracking, ...patch.tracking } } : {}),
                       ...(patch.channelViews
                         ? { channelViews: { ...o.chatPrefs?.channelViews, ...patch.channelViews } }
                         : {}),
@@ -4853,7 +4854,10 @@ export function useSetChatPrefs(orgId: string) {
     onError: (_e, _patch, ctx) => {
       if (ctx?.before !== undefined) qc.setQueryData(keys.me, ctx.before);
     },
-    onSuccess: put,
+    onSuccess: (prefs, patch) => {
+      putChatPrefs(qc, orgId, prefs);
+      if (patch.tracking) void qc.invalidateQueries({ queryKey: keys.notifications(orgId) });
+    },
   });
 }
 
@@ -8737,7 +8741,31 @@ export const channelThreadsQuery = (api: ApiClient, orgId: string, channelId: st
 
 export function useChannelThreads(orgId: string, channelId: string, tab: "all" | "archived", enabled = true) {
   const api = useApi();
-  return useQuery({ ...channelThreadsQuery(api, orgId, channelId, tab), enabled });
+  const first = useQuery({ ...channelThreadsQuery(api, orgId, channelId, tab), enabled });
+  const cursor = first.data?.nextCursor;
+  const tail = useInfiniteQuery({
+    queryKey: ["org", orgId, "threads", "more", channelId, tab, cursor],
+    enabled: false,
+    initialPageParam: cursor ?? "",
+    queryFn: ({ pageParam }) => api.threads.inChannel(orgId, channelId, { tab, limit: 100, cursor: pageParam }),
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+  });
+  const data = useMemo(() => {
+    if (!first.data || !cursor || !tail.data || tail.dataUpdatedAt < first.dataUpdatedAt || tail.isError)
+      return first.data;
+    const rows = new Map(first.data.threads.map((r) => [r.id, r]));
+    for (const page of tail.data.pages) for (const row of page.threads) if (!rows.has(row.id)) rows.set(row.id, row);
+    return { threads: [...rows.values()], nextCursor: tail.data.pages.at(-1)?.nextCursor ?? null };
+  }, [first.data, first.dataUpdatedAt, cursor, tail.data, tail.dataUpdatedAt, tail.isError]);
+  return {
+    ...first,
+    data,
+    loadingMore: tail.isFetching,
+    more: () => {
+      if (enabled && cursor && !tail.isFetching)
+        void (tail.data && data === first.data ? tail.refetch() : tail.fetchNextPage());
+    },
+  };
 }
 
 /** A top-level message some channel's cache already holds (its first page or the older ones). */
@@ -8996,15 +9024,20 @@ export function useThreadMutation(orgId: string) {
 type QC = ReturnType<typeof useQueryClient>;
 
 /** One filter's list (pages of 50), with the counts of every filter on the first page. */
-export function useNotifications(orgId: string, filter: NotificationFilter) {
+export function useNotifications(orgId: string, filter: NotificationFilter, scope = "") {
   const api = useApi();
   return useInfiniteQuery({
-    queryKey: keys.notificationList(orgId, filter),
+    queryKey: scope ? [...keys.notificationList(orgId, filter), scope] : keys.notificationList(orgId, filter),
     queryFn: ({ pageParam }) =>
-      api.notifications.list(orgId, { filter, limit: 50, ...(pageParam ? { cursor: pageParam } : {}) }),
+      api.notifications.list(orgId, {
+        ...(scope ? { scope } : {}),
+        filter,
+        limit: 50,
+        ...(pageParam ? { cursor: pageParam } : {}),
+      }),
     initialPageParam: "",
     getNextPageParam: (page) => page.nextCursor ?? undefined,
-    placeholderData: (prev) => prev,
+    placeholderData: (prev, q) => (q?.queryKey[1] === orgId && (q.queryKey[5] ?? "") === scope ? prev : undefined),
     staleTime: 30_000,
   });
 }
@@ -9378,6 +9411,10 @@ export function cacheNotification(qc: QC, orgId: string, item: AppNotification) 
   const before = knownNotification(qc, orgId, item.id);
   for (const [key, data] of listCaches(qc, orgId)) {
     if (!data) continue;
+    if (key[5]) {
+      void qc.invalidateQueries({ queryKey: key, exact: true });
+      continue;
+    }
     const filter = key[4] as NotificationFilter;
     qc.setQueryData<NotificationPages>(key, upsertInPages(data, filter, item, before));
   }
@@ -10206,8 +10243,10 @@ export function applyUnreadEvent(qc: QueryClient, orgId: string, event: { type: 
     for (const queryKey of [keys.channels(orgId), keys.dms(orgId)])
       if (after || qc.isFetching({ queryKey }) > 0) void qc.invalidateQueries({ queryKey });
   } else if (e.type === "channel.muted") setMuted(qc, orgId, e.channelId, e.muted);
-  else if (e.type === "chat.prefs") putChatPrefs(qc, orgId, e.chatPrefs);
-  else if (e.type === "thread.read") {
+  else if (e.type === "chat.prefs") {
+    putChatPrefs(qc, orgId, e.chatPrefs);
+    void qc.invalidateQueries({ queryKey: keys.notifications(orgId), predicate: (q) => q.queryKey[5] === "tracked" });
+  } else if (e.type === "thread.read") {
     clearThreadUnread(qc, orgId, e.threadId);
     refreshThreadUnread(qc, orgId);
   } else if (e.type === "surface_link.changed") void qc.invalidateQueries({ queryKey: keys.surfaceLinks });
