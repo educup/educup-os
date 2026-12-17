@@ -14,9 +14,9 @@ test("the members column: the right column's width on the work's sheet, rows at 
       .filter(([p]) => p === property)
       .at(-1)?.[1];
 
-  // As wide as the person dragged the right column (`SideColumnGrip`), 300px until then; it scrolls inside.
-  expect(last(shipped, ".members-side", "width")).toBe("var(--side-col-w,300px)");
-  expect(last(shipped, ".members-side", "flex")).toBe("0 0 var(--side-col-w,300px)");
+  // As wide as the person dragged the right column (`SideColumnGrip`), responsive between 300px and 400px until then; it scrolls inside.
+  expect(last(shipped, ".members-side", "width")).toBe("var(--side-col-w,clamp(300px, 21vw, 400px))");
+  expect(last(shipped, ".members-side", "flex")).toBe("0 0 var(--side-col-w,clamp(300px, 21vw, 400px))");
   expect(last(shipped, ".members-side", "overflow")).toBe("hidden");
   expect(last(shipped, ".members-side", "container-type")).toBe("inline-size");
   // On the work's sheet, not the sidebar's paper: the presence rings cut the faces from the same surface.

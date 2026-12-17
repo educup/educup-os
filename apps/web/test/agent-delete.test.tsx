@@ -175,7 +175,9 @@ describe("deleting an agent (ADR 0082)", () => {
       }),
     ];
     await go("notifications?filter=following", state);
-    expect(screen().getByRole("main").textContent).toContain("Ada respondeu em Login 401");
+    const row = screen().getByRole("main").querySelector(".ib-row");
+    expect(row?.querySelector(".ib-row__line")?.textContent).toBe("Login 401");
+    expect(row?.querySelector(".ib-context")?.textContent).toBe("Ada · Thread · #eng");
   });
 
   test("its page is gone", async () => {

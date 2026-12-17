@@ -15738,8 +15738,11 @@ html:not([data-pointer]) .sidebar__section-name:focus-visible,
 }
 
 /* Keep the scrollbar at the edge while bringing both sides of a wide chat into reading range. */
+.shell__main--chat:has(> .channel-activity) {
+  --channel-reading-width: 1120px;
+}
 .shell__main--chat:has(> .channel-activity) .channel__messages {
-  padding-inline: max(var(--space-2), calc((100% - 1120px) / 2));
+  padding-inline: max(var(--space-2), calc((100% - var(--channel-reading-width)) / 2));
 }
 .artifact-tile__cover:has(.artifact-tile__type) {
   height: 64px;

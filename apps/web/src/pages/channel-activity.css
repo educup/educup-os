@@ -62,7 +62,7 @@
     order: -1;
   }
   .channel-conversations a {
-    max-width: 1120px;
+    max-width: var(--channel-reading-width, 1120px);
     margin-inline: auto;
     margin-bottom: var(--space-2);
     border-radius: var(--radius-md);

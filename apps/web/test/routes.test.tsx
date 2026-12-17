@@ -106,8 +106,8 @@ describe("route guards", () => {
   test("Threads: the page, and a thread that doesn't exist (designed states)", async () => {
     await renderApp(`/org/${ORG_ID}/threads`, { api: createFakeApi() });
     await settle();
-    expect(screen().getByRole("heading", { level: 1, name: "Threads" })).toBeTruthy();
-    expect(document.querySelector(".ac-pagehead__meta")?.textContent).toBe("Caixa de entrada");
+    expect(screen().getByRole("heading", { level: 1, name: "Caixa de entrada" })).toBeTruthy();
+    expect(document.querySelector(".ac-pagehead__meta a")?.textContent?.trim()).toBe("Threads");
     expect(screen().getByText("Nenhuma conversa acompanhada ainda")).toBeTruthy();
     await act(async () => fireEvent.click(screen().getByRole("button", { name: "Ver todas as threads" })));
     await settle();
