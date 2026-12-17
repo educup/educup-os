@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gzipSync } from "node:zlib";
 import { weigh } from "./bundle-budget";
 
 test("the first load counts the entry, what index.html preloads and its stylesheets; the rest by its biggest file", () => {
@@ -27,4 +28,22 @@ test("the first load counts the entry, what index.html preloads and its styleshe
   expect(w.startCss).toBe(10);
   expect(w.chunk[0]).toBe("SettingsPage-c.js");
   expect(w.locale[0]).toBe("es-e.js");
+});
+
+test("measure the actual web gzip asset and reject stale compressed copies", () => {
+  const dist = mkdtempSync(join(tmpdir(), "budget-precompressed-"));
+  try {
+    mkdirSync(join(dist, "assets"));
+    writeFileSync(join(dist, "index.html"), "");
+    const locale = join(dist, "assets", "es-test.js");
+    const text = "recordatorio ".repeat(2048);
+    const compressed = gzipSync(text, { level: 9 });
+    writeFileSync(locale, text);
+    writeFileSync(`${locale}.gz`, compressed);
+    expect(weigh(dist).locale[1]).toBe(compressed.byteLength);
+    writeFileSync(locale, `${text}!`);
+    expect(() => weigh(dist)).toThrow("Stale gzip");
+  } finally {
+    rmSync(dist, { recursive: true, force: true });
+  }
 });
