@@ -72,7 +72,7 @@ const expectedMore = () => [
   "Em 1 hora",
   "Amanhã às 9h",
   ...(new Date().getDay() === 0 ? [] : ["Próxima semana"]),
-  "Data e hora personalizadas…",
+  "Data e hora personalizadas",
   "Opções de lembrete",
 ];
 const moreItems = async () => {

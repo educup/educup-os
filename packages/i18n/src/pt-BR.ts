@@ -2696,7 +2696,7 @@ export const ptBR = {
     alert: "Caixa de entrada e alertas",
     scope: "Disponibilidade dos computadores",
     hint: "Inclui trabalho bloqueado dos seus agentes. Os alertas também exigem notificações de computadores.",
-    custom: "Data e hora personalizadas…",
+    custom: "Data e hora personalizadas",
     options: "Opções de lembrete",
     add: "Adicionar opção",
     reset: "Restaurar padrões",

@@ -11,7 +11,7 @@
     "alert": "Inbox y avisos del dispositivo",
     "scope": "Disponibilidad de equipos",
     "hint": "Incluye el trabajo bloqueado de tus agentes. Los avisos también requieren activar las notificaciones de equipos.",
-    "custom": "Fecha y hora personalizadas…",
+    "custom": "Fecha y hora personalizadas",
     "options": "Opciones de recordatorio",
     "add": "Añadir opción",
     "reset": "Restablecer opciones",

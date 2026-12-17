@@ -2798,7 +2798,7 @@ export const en = {
     alert: "Inbox and device alerts",
     scope: "Computer availability",
     hint: "Includes blocked work on your agents. Device alerts also require Computers notifications.",
-    custom: "Custom date and time…",
+    custom: "Custom date and time",
     options: "Snooze options",
     add: "Add option",
     reset: "Restore defaults",
