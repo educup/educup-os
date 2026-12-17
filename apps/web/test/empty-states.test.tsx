@@ -126,7 +126,8 @@ describe("all clear: a calm win, nothing to do", () => {
     const { router } = await go(state, "approvals");
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/notifications`);
     expect(document.querySelector(".ib-filter")?.textContent).toBe("Esperando você");
-    expect(empty().textContent).toBe("Ninguém está esperando você.");
+    expect(title()).toBe("Esperando você");
+    expect(within(empty()).getByText("Ninguém está esperando você.")).toBeTruthy();
     expect(empty().querySelector(".ac-empty__agent canvas")).not.toBeNull();
     expect(buttons()).toEqual([]);
   });
