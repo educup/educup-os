@@ -121,6 +121,7 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { useInboxWaiting } from "@/hooks/useInboxWaiting";
 import { matchesNow } from "@/hooks/useMatchMedia";
 import { useMentionSearch } from "@/hooks/useMentionSearch";
+import { useDocumentTitle } from "@/lib/desktop";
 import { lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
 import {
@@ -1562,16 +1563,11 @@ export function NotificationsPage({
   const days = groupByDay(rest, undefined, doneView ? (n) => n.doneAt ?? n.updatedAt : undefined);
   const unreadTotal = counts?.unread ?? badge.data?.unread ?? 0;
   const waitingTotal = useInboxWaiting(org.id, counts?.waiting);
-  const nothing = filter === "all" && !linked && list.isSuccess && (counts?.all ?? 0) === 0 && items.length === 0;
-
-  // The tab says how many are unread.
-  useEffect(() => {
-    const previous = document.title;
-    document.title = unreadTotal ? t("notifications.docTitleUnread", { count: unreadTotal }) : title;
-    return () => {
-      document.title = previous;
-    };
-  }, [unreadTotal, t, title]);
+  const narrow = useMatchMedia(NARROW);
+  const empty =
+    !historyView && !linked && list.isSuccess && !list.isPlaceholderData && !items.length && !handoffs.length;
+  const caughtUp = empty && !scope && !needle && (filter === "all" || filter === "forYou");
+  useDocumentTitle(unreadTotal ? t("notifications.docTitleUnread", { count: unreadTotal }) : title);
 
   // The first item opens by itself beside the list: what waits on me first. Where the screen shows one of the two,
   // the list stays until the person picks.
@@ -1986,7 +1982,7 @@ export function NotificationsPage({
   const meta =
     filter === "proposals"
       ? proposals.data && t("agentActions.changes", { count: improvements.length })
-      : summary || (countsKnown ? t("notifications.summaryNothing") : false);
+      : summary || (countsKnown && !empty ? t("notifications.summaryNothing") : false);
   const back = () => {
     setReplying(null);
     setCur(null);
@@ -2000,8 +1996,41 @@ export function NotificationsPage({
     onFilterChange(next);
   };
 
+  const emptyState = empty ? (
+    <EmptyState
+      size={narrow ? "panel" : "page"}
+      agent={calmLook}
+      mood="deal"
+      title={caughtUp ? t("notifications.calmTitle") : filterWords(filter)}
+      actions={
+        scope || needle ? (
+          <Button
+            onClick={() => {
+              setQuery("");
+              if (scope) setScope("");
+            }}
+          >
+            {t("filters.clearAll")}
+          </Button>
+        ) : undefined
+      }
+    >
+      {needle || scope
+        ? copy.noResults
+        : caughtUp
+          ? t("notifications.calmText")
+          : filter === "waiting"
+            ? t("notifications.noneWaiting")
+            : filter === "unread"
+              ? t("notifications.noneUnread")
+              : doneView
+                ? t("notifications.noneDone")
+                : t("notifications.noneHere")}
+    </EmptyState>
+  ) : null;
+
   return (
-    <div className={cx("nt ib", (curItem || curRequest || curImprovement) && "ib--open", nothing && "ib-calm")}>
+    <div className={cx("nt ib", (curItem || curRequest || curImprovement) && "ib--open")}>
       <aside className="ib-list" data-scroll-restoration-id="inbox-list" aria-label={title}>
         {/* The page's own header, as every page's; it stays while the list scrolls under it. */}
         <PageHeader
@@ -2011,7 +2040,6 @@ export function NotificationsPage({
           // Mark all as read lives here alone, in sight while something is unread (the filter menu has no copy).
           actions={
             <>
-              {" "}
               <Link
                 className="ib-threads"
                 to="/org/$orgId/notifications"
@@ -2038,78 +2066,99 @@ export function NotificationsPage({
           }
           // At the end of the count's line: beside the title, a filter's name would squeeze it in the narrow list column.
           metaActions={
-            <Menu
-              align="end"
-              label={t("notifications.filters")}
-              onClosed={() => {
-                const moved = movedByMenu.current ? keyState.current.cur : null;
-                if (moved) element(moved)?.focus({ preventScroll: true });
-                movedByMenu.current = false;
-              }}
-              trigger={
-                <Button variant="ghost" size="sm" className="ib-filter" aria-label={t("notifications.filters")}>
-                  {grouped ? t("notifications.filters") : filterWords(filter)}
-                  <Icon name="chevronDown" size={14} />
-                </Button>
-              }
-            >
-              <MenuRadioGroup
+            <fieldset className="ib-filters" aria-label={t("notifications.filters")}>
+              <Menu
+                align="end"
                 label={t("notifications.filters")}
-                value={filter}
-                onValueChange={(f) => chooseFilter(f as InboxFilter)}
-                options={INBOX_FILTERS.map((f) => ({
-                  value: f,
-                  label:
-                    !isHistoryFilter(f) &&
-                    f !== "done" &&
-                    f !== "snoozed" &&
-                    f !== "following" &&
-                    f !== "forYou" &&
-                    counts?.[f] ? (
-                      <span className="ib-menu__opt">
-                        {filterWords(f)}
-                        <span className="ib-menu__n">{counts[f]}</span>
-                      </span>
-                    ) : (
-                      filterWords(f)
-                    ),
-                }))}
-              />
-              {/* Mark all as read is the header's own button, in sight while something is unread. */}
+                onClosed={() => {
+                  const moved = movedByMenu.current ? keyState.current.cur : null;
+                  if (moved) element(moved)?.focus({ preventScroll: true });
+                  movedByMenu.current = false;
+                }}
+                trigger={
+                  <Button variant="default" size="sm" className="ib-filter" aria-label={t("notifications.filters")}>
+                    {grouped ? t("notifications.filters") : filterWords(filter)}
+                    <Icon name="chevronDown" size={14} />
+                  </Button>
+                }
+              >
+                <MenuRadioGroup
+                  label={t("notifications.filters")}
+                  value={filter}
+                  onValueChange={(f) => chooseFilter(f as InboxFilter)}
+                  options={INBOX_FILTERS.map((f) => ({
+                    value: f,
+                    label:
+                      !isHistoryFilter(f) &&
+                      f !== "done" &&
+                      f !== "snoozed" &&
+                      f !== "following" &&
+                      f !== "forYou" &&
+                      counts?.[f] ? (
+                        <span className="ib-menu__opt">
+                          {filterWords(f)}
+                          <span className="ib-menu__n">{counts[f]}</span>
+                        </span>
+                      ) : (
+                        filterWords(f)
+                      ),
+                  }))}
+                />
+                {/* Mark all as read is the header's own button, in sight while something is unread. */}
+                {!historyView && (
+                  <>
+                    <MenuSeparator />
+                    <MenuItem
+                      icon="archive"
+                      disabled={
+                        !!scope || !!needle || !canClearAll(listFilter, counts, items) || action.isPending || bulk
+                      }
+                      onSelect={doneAll}
+                    >
+                      {t("notifications.doneAll")}
+                    </MenuItem>
+                  </>
+                )}
+                {/* The keys, where there is a keyboard: a finger has none to learn. */}
+                {!historyView && keys && (
+                  <>
+                    <MenuSeparator />
+                    <MenuHeading>{t("notifications.keys.title")}</MenuHeading>
+                    <MenuItem hint="J · K" disabled={items.length === 0} onSelect={() => menuPress("j")}>
+                      {t("notifications.keys.move")}
+                    </MenuItem>
+                    <MenuItem hint="E" disabled={!curItem} onSelect={() => menuPress("e")}>
+                      {t("notifications.keys.done")}
+                    </MenuItem>
+                    <MenuItem hint="R" disabled={!curItem} onSelect={() => menuPress("r")}>
+                      {t("notifications.keys.reply")}
+                    </MenuItem>
+                    <MenuItem hint="↵" disabled={!curItem} onSelect={() => menuPress("enter")}>
+                      {t("notifications.keys.open")}
+                    </MenuItem>
+                  </>
+                )}
+              </Menu>
               {!historyView && (
-                <>
-                  <MenuSeparator />
-                  <MenuItem
-                    icon="archive"
-                    disabled={
-                      !!scope || !!needle || !canClearAll(listFilter, counts, items) || action.isPending || bulk
-                    }
-                    onSelect={doneAll}
-                  >
-                    {t("notifications.doneAll")}
-                  </MenuItem>
-                </>
+                <FilterChip
+                  label={t("notifications.filter.scope")}
+                  icon="filter"
+                  options={options}
+                  value={scope ? [scope] : []}
+                  valueText={(o) => o.label}
+                  clearLabel={copy.clearAll}
+                  searchLabel={copy.searchLabel}
+                  searchPlaceholder={copy.searchPlaceholder}
+                  noResults={copy.noResults}
+                  onChange={(values) => {
+                    back();
+                    const value = values.at(-1) ?? "";
+                    setScope(value);
+                    if (!onScope && value === "tracked") chooseFilter("all");
+                  }}
+                />
               )}
-              {/* The keys, where there is a keyboard: a finger has none to learn. */}
-              {!historyView && keys && (
-                <>
-                  <MenuSeparator />
-                  <MenuHeading>{t("notifications.keys.title")}</MenuHeading>
-                  <MenuItem hint="J · K" disabled={items.length === 0} onSelect={() => menuPress("j")}>
-                    {t("notifications.keys.move")}
-                  </MenuItem>
-                  <MenuItem hint="E" disabled={!curItem} onSelect={() => menuPress("e")}>
-                    {t("notifications.keys.done")}
-                  </MenuItem>
-                  <MenuItem hint="R" disabled={!curItem} onSelect={() => menuPress("r")}>
-                    {t("notifications.keys.reply")}
-                  </MenuItem>
-                  <MenuItem hint="↵" disabled={!curItem} onSelect={() => menuPress("enter")}>
-                    {t("notifications.keys.open")}
-                  </MenuItem>
-                </>
-              )}
-            </Menu>
+            </fieldset>
           }
         />
 
@@ -2159,24 +2208,11 @@ export function NotificationsPage({
                   </Link>
                 );
               })}
-              <FilterChip
-                label={t("notifications.filter.scope")}
-                icon="filter"
-                options={options}
-                value={scope ? [scope] : []}
-                valueText={(o) => o.label}
-                clearLabel={copy.clearAll}
-                searchLabel={copy.searchLabel}
-                searchPlaceholder={copy.searchPlaceholder}
-                noResults={copy.noResults}
-                onChange={(values) => {
-                  back();
-                  const value = values.at(-1) ?? "";
-                  setScope(value);
-                  if (!onScope && value === "tracked") chooseFilter("all");
-                }}
-              />
-
+              {filter === "all" && (
+                <Button size="sm" variant="ghost" icon="archive" onClick={() => chooseFilter("done")}>
+                  {filterWords("done")}
+                </Button>
+              )}
               {items.some((n) => n.waiting || !n.readAt) && (
                 <Button
                   variant="ghost"
@@ -2200,11 +2236,7 @@ export function NotificationsPage({
           </>
         )}
         {!scope && !needle && (filter === "forYou" || filter === "all" || filter === "waiting") && <SharingInbox />}
-        {nothing ? (
-          <EmptyState size="page" agent={calmLook} mood="deal" title={t("notifications.calmTitle")}>
-            {t("notifications.calmText")}
-          </EmptyState>
-        ) : filter === "proposals" ? (
+        {filter === "proposals" ? (
           <>
             {proposals.isPending && <LoadingList count={3} />}
             {proposals.isError && <ErrorState error={proposals.error} onRetry={() => void proposals.refetch()} />}
@@ -2252,31 +2284,7 @@ export function NotificationsPage({
           <Refreshing busy={list.isPlaceholderData} label={t("common.loading")}>
             {list.isPending && <LoadingList count={3} />}
             {list.isError && !list.data && <ErrorState error={list.error} onRetry={() => void list.refetch()} />}
-            {list.isSuccess && items.length === 0 && !handoffs.length && (
-              <EmptyState
-                size="panel"
-                // Nobody waiting and all read are wins: the others are only a filter with nothing in it.
-                agent={filter === "waiting" || filter === "unread" ? calmLook : undefined}
-                mood="deal"
-                actions={
-                  scope ? (
-                    <Button onClick={() => setScope("")}>{t("filters.clearAll")}</Button>
-                  ) : filter !== "waiting" && filter !== "unread" && !doneView ? (
-                    <Button onClick={() => chooseFilter("all")}>{t("notifications.filter.all")}</Button>
-                  ) : undefined
-                }
-              >
-                {needle
-                  ? copy.noResults
-                  : filter === "waiting"
-                    ? t("notifications.noneWaiting")
-                    : filter === "unread"
-                      ? t("notifications.noneUnread")
-                      : doneView
-                        ? t("notifications.noneDone")
-                        : t("notifications.noneHere")}
-              </EmptyState>
-            )}
+            {empty && narrow && emptyState}
             {waiting.length > 0 && (
               <section className="ib-group nt-wait" aria-label={t("notifications.wait.title")}>
                 {/* Its filter on, the header and the filter's own name say it already. */}
@@ -2334,9 +2342,17 @@ export function NotificationsPage({
         <HistoryRead key={curImprovement.id} agentId={proposerOf(curImprovement)} dir={dir} onBack={back}>
           <ImprovementRead p={curImprovement} dir={dir} />
         </HistoryRead>
-      ) : !nothing ? (
-        <div className="ib-read ib-read--none" aria-hidden="true" />
-      ) : null}
+      ) : (
+        <div className="ib-read ib-read--none">
+          {!narrow &&
+            (emptyState ??
+              (items.length > 0 && !historyView && (
+                <EmptyState size="page" icon="thread" title={title}>
+                  {filterWords(filter)}
+                </EmptyState>
+              )))}
+        </div>
+      )}
     </div>
   );
 }

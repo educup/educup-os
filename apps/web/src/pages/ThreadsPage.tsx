@@ -48,6 +48,7 @@ import { UnreadCount } from "@/components/Sidebar";
 import { SidePanel } from "@/components/SidePanel";
 import { ThreadStatusChip, useThreadControls } from "@/components/threads/ThreadBits";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
+import { useDocumentTitle } from "@/lib/desktop";
 import { useOpenParam } from "@/lib/open-param";
 import { useToast } from "@/lib/toast";
 import { workArea } from "@/lib/work-area";
@@ -107,14 +108,7 @@ export function ThreadsPage({
       return next;
     });
   const missions = tab === "missions";
-  useEffect(() => {
-    if (missions) return;
-    const previous = document.title;
-    document.title = [t("notifications.title"), t("threads.title"), org.name].join(" · ");
-    return () => {
-      document.title = previous;
-    };
-  }, [missions, t, org.name]);
+  useDocumentTitle(missions ? undefined : [t("notifications.title"), t("threads.title"), org.name].join(" · "));
   // The server's rule. With none yet, the empty state holds the button (the same two lists it reads, unfiltered).
   const opensMissions = can(org, "post") && can(org, "assign_work");
   const openMissions = useMissionList(org.id, { status: "open" }, missions);

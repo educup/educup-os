@@ -993,6 +993,23 @@ describe("Notificações", () => {
     expect(sidebarEntry().querySelector(".ac-count")).toBeNull();
   });
 
+  test("empty personal and active lists keep the reader and give direct access to completed notices", async () => {
+    const state = seed([notification({ id: "n-history", kind: "mention", doneAt: ago(3), readAt: ago(5) })]);
+    await renderApp(`/org/${ORG_ID}/notifications`, { api: createFakeApi(state) });
+    await settle(8);
+    const list = document.querySelector(".ib-list") as HTMLElement;
+    const reader = document.querySelector(".ib-read--none") as HTMLElement;
+    expect(reader.textContent).toContain("Tudo em dia");
+    expect(within(list).getAllByRole("button", { name: "Tudo" })).toHaveLength(1);
+    await click(within(list).getByRole("button", { name: "Tudo" }));
+    await settle(6);
+    expect(document.querySelector(".ib-read--none")).toBe(reader);
+    expect(rowIds()).toEqual([]);
+    await click(within(list).getByRole("button", { name: "Concluídas" }));
+    await settle(6);
+    expect(rowIds()).toEqual(["n-history"]);
+  });
+
   test("even with no notifications the history is reachable from the filter menu", async () => {
     const api = createFakeApi(seedState({ notifications: [] }));
     const list = api.proposals.list;
@@ -1003,7 +1020,7 @@ describe("Notificações", () => {
     };
     const { router } = await renderApp(`/org/${ORG_ID}/notifications?filter=all`, { api });
     await settle(8);
-    expect(document.querySelector(".ib-calm .ac-empty--page")?.textContent).toBe(
+    expect(document.querySelector(".ib-read--none .ac-empty--page")?.textContent).toBe(
       "Tudo em diaQuando alguém precisar de você, aparece aqui.",
     );
     expect(reads).toBe(0);
@@ -2051,13 +2068,18 @@ test("thread library opens from the Inbox header and restores the selected tab",
   const tabs = document.querySelector(".ib-quick") as HTMLElement;
   await click(within(tabs).getAllByRole("button")[3] as HTMLElement);
   await settle(4);
+  const inboxTitle = document.title;
+  expect(inboxTitle).toContain("Caixa de entrada");
   const link = document.querySelector(".ib-head .ib-threads") as HTMLElement;
   expect(link).toBeTruthy();
   await click(link);
   await settle(8);
   expect(document.querySelector(".ib-quick")).toBeNull();
   expect(document.querySelector(".threads-tabs")).toBeTruthy();
+  expect(document.title).toContain("Caixa de entrada · ");
+  expect(document.title).not.toBe(inboxTitle);
   await click(document.querySelector(".threads .ib-threads") as HTMLElement);
   await settle(6);
+  expect(document.title).toBe(inboxTitle);
   expect(router.state.location.search).toMatchObject({ filter: "all" });
 });

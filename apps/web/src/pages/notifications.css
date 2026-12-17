@@ -1136,10 +1136,28 @@ html:not([data-pointer]) .ib-row:focus-visible {
   margin-top: 24px;
 }
 
-/* Keep the filters in reach even with no notifications. The empty state gets the whole work area. */
-.ib-calm .ib-list {
-  flex: 1;
-  border-right: 0;
+.ib-head .ac-pagehead__metaacts {
+  max-width: 100%;
+  margin-left: 0;
+}
+.ib-filters {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.ib-filters > * {
+  max-width: 100%;
+}
+.ib-read--none {
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  align-items: center;
 }
 
 /* One of the two at a time: the list, or the open item over it with its way back. */
@@ -1249,12 +1267,19 @@ html:not([data-pointer]) .ib-row:focus-visible {
   padding-inline: 0;
   gap: var(--space-2);
 }
+.ib-refine:empty {
+  display: none;
+}
 .ib-head .ib-threads {
+  min-height: var(--control-h-md);
+  padding-inline: var(--space-3);
+  color: var(--ink);
+  font-weight: 600;
   border-radius: var(--radius-md);
   background: var(--sunken);
 }
 @media (min-width: 1200px) {
-  .ib-list:not(.ib-calm .ib-list) {
+  .ib-list {
     flex: 0 0 auto;
     width: clamp(400px, 36%, 540px);
     min-width: 380px;
