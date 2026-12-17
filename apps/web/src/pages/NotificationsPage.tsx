@@ -6,6 +6,7 @@ import {
   useApi,
   useApproval,
   useApprovals,
+  useChannelMembers,
   useChannels,
   useNotificationAction,
   useNotificationBulkPending,
@@ -26,6 +27,7 @@ import { deviceNoticeOf } from "@agenteschat/client/lib/devices";
 import { errorText, restrictionLine } from "@agenteschat/client/lib/errors";
 import { daysBetween, formatShortDate, formatTime, namesText } from "@agenteschat/client/lib/format";
 import { agentGrammar, isFeminineName } from "@agenteschat/client/lib/grammar";
+import { reminderDate, upcoming } from "@agenteschat/client/lib/inbox-options";
 import { plainLine } from "@agenteschat/client/lib/markdown";
 import { mediaKindOf, mediaWord, messageMediaOf, textOrMedia } from "@agenteschat/client/lib/media";
 import { latestText } from "@agenteschat/client/lib/message-body";
@@ -49,7 +51,6 @@ import {
   replyTarget,
   restrictionOf,
   runFailedGroupOf,
-  snoozeTimes,
   sortWaiting,
   stepCells,
   teamWatchOf,
@@ -80,6 +81,7 @@ import {
   MenuRadioGroup,
   MenuSeparator,
   MoreMenu,
+  mentionQuery,
   modKey,
   PageHeader,
   PlanStrip,
@@ -118,6 +120,7 @@ import { WidgetNoticeActions, widgetNoticeLine } from "@/components/widgets/Widg
 import { useDirectory } from "@/hooks/useDirectory";
 import { useInboxWaiting } from "@/hooks/useInboxWaiting";
 import { matchesNow } from "@/hooks/useMatchMedia";
+import { useMentionSearch } from "@/hooks/useMentionSearch";
 import { lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
 import {
@@ -130,6 +133,7 @@ import {
 import { ImprovementRead, ImprovementRows } from "@/pages/InboxImprovements";
 import { useLiveStore } from "@/realtime/context";
 import { SharingInbox } from "./agent/DataSharing";
+import { InboxReminders } from "./InboxReminders";
 import { InboxViews } from "./InboxViews";
 
 /** Where the screen shows the list or the open item, one at a time (notifications.css). */
@@ -140,7 +144,7 @@ const LATE_MS = 20 * 60_000;
 /** The exit: slide out, then fold the space (approvals use the same timing). */
 const LEAVE_MS = 450;
 
-type SnoozeChoice = "hour" | "tomorrow" | "nextWeek";
+type SnoozeChoice = string | Date;
 
 /** "agora", "há 25 min", "há 2 h", "ontem 18:02", "sex 14:20", "12 out". */
 function whenText(t: TFunction, locale: string, iso: string, now = new Date()) {
@@ -290,6 +294,7 @@ function placeholderFor(t: TFunction, n: AppNotification, dir: Dir, channelName:
  * nothing, with Cancel (ADR 0088 §7).
  */
 function Composer({
+  notice,
   id,
   placeholder,
   draft,
@@ -298,6 +303,7 @@ function Composer({
   onSend,
   onCancel,
 }: {
+  notice?: AppNotification;
   id: string;
   placeholder: string;
   draft: string;
@@ -316,6 +322,30 @@ function Composer({
     ta.setSelectionRange(ta.value.length, ta.value.length);
   }, []);
   useAutoGrow(ref, draft);
+  const channelId = notice && channelOf(notice);
+  const members = useChannelMembers(useOrg().org.id, channelId || "", Boolean(channelId && notice?.kind !== "dm"));
+  const search = useMentionSearch(members.data, notice?.kind === "dm" ? "dm" : "channel");
+  const [caret, setCaret] = useState(-1);
+  const [index, setIndex] = useState(0);
+  const token = notice && caret >= 0 ? mentionQuery(draft, caret) : null;
+  const matches = token ? search(token.query) : [];
+  const active = matches[index] ? index : 0;
+  const update = (pos: number) => {
+    setCaret(pos);
+    setIndex(0);
+  };
+  const pick = (i: number) => {
+    const item = matches[i];
+    if (!item || !token) return;
+    const lead = draft.slice(0, token.start) + "@" + item.insert + " ";
+    onDraft(lead + draft.slice(caret));
+    update(-1);
+    requestAnimationFrame(() => {
+      ref.current?.focus();
+      ref.current?.setSelectionRange(lead.length, lead.length);
+    });
+  };
+  const listId = "nt-mentions-" + id;
   if (deleting)
     return (
       // biome-ignore lint/a11y/noStaticElementInteractions: clicks inside the composer stay out of the row
@@ -343,8 +373,38 @@ function Composer({
           value={draft}
           placeholder={placeholder}
           aria-label={placeholder}
-          onChange={(e) => onDraft(e.target.value)}
+          aria-controls={matches.length ? listId : undefined}
+          aria-autocomplete="list"
+          aria-activedescendant={matches.length ? listId + "-" + active : undefined}
+          onChange={(e) => {
+            onDraft(e.target.value);
+            update(e.target.selectionStart);
+          }}
+          onClick={(e) => update(e.currentTarget.selectionStart)}
+          onKeyUp={(e) => {
+            if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) update(e.currentTarget.selectionStart);
+          }}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
+            if (matches.length && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                update(-1);
+                return;
+              }
+              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                const next = (active + (e.key === "ArrowDown" ? 1 : -1) + matches.length) % matches.length;
+                setIndex(next);
+                document.getElementById(listId + "-" + next)?.scrollIntoView?.({ block: "nearest" });
+                return;
+              }
+              if (e.key === "Enter" || e.key === "Tab") {
+                e.preventDefault();
+                pick(active);
+                return;
+              }
+            }
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
               e.preventDefault();
               onSend();
@@ -354,6 +414,30 @@ function Composer({
             }
           }}
         />
+        {matches.length > 0 && (
+          <div id={listId} className="nt-matches" role="listbox" aria-label={t("mentions.list")}>
+            {matches.map((m, i) => (
+              <button
+                type="button"
+                role="option"
+                tabIndex={-1}
+                aria-selected={i === active}
+                id={listId + "-" + i}
+                key={m.key}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => pick(i)}
+              >
+                {m.leading}
+                <span>
+                  {m.label}{" "}
+                  <small>
+                    @{m.insert} {m.note}
+                  </small>
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
         <div className="nt-cmp__row">
           <span className="nt-cmp__hint">
             <Kbd>{modKey()}</Kbd>
@@ -395,33 +479,26 @@ function ThreadReplies({
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const rootId = at ? at.rootId : (n.source.threadId ?? "");
-  const [all, setAll] = useState(false);
+  const panel = useRef<HTMLElement>(null);
+  const positioned = useRef(false);
   const thread = useThreadMessages(org.id, at ? at.channelId : (channelOf(n) ?? undefined), rootId);
-  // The root the channel holds stands in until the replies are read: they are what this shows.
+  useEffect(() => {
+    const el = panel.current;
+    if (!el || !thread.data || thread.isPlaceholderData || positioned.current) return;
+    const target = el.querySelector<HTMLElement>("[aria-current]");
+    el.scrollTop = target ? target.offsetTop - el.clientHeight / 3 : el.scrollHeight;
+    positioned.current = true;
+  }, [thread.data, thread.isPlaceholderData]);
   if (thread.isPending || thread.isPlaceholderData) return <LoadingCards count={1} className="nt-reps" />;
-  // Replies with words or a GIF or a sticker (cards like an approval or a question have none of their own).
   const messages = (thread.data ?? []).filter((m) => !m.local && (m.body.trim() || messageMediaOf(m.meta)));
-  const focus = messages.findIndex((m) => m.id === n.source.messageId);
-  const replies = all
-    ? messages.filter((_, i) => i !== focus)
-    : at
-      ? messages.filter((m) => m.id !== rootId).slice(-n.count)
-      : messages.filter(
-          (m, i) =>
-            i !== focus && (m.id === rootId || (focus < 0 ? i >= messages.length - 4 : Math.abs(i - focus) <= 3)),
-        );
+  const replies = at ? messages.filter((m) => m.id !== rootId).slice(-n.count) : messages;
   if (!replies.length || thread.isError) return null;
   return (
-    <div className="nt-reps">
-      {!at && (all || replies.length < messages.length - (focus >= 0 ? 1 : 0)) && (
-        <Button size="sm" variant="ghost" aria-expanded={all} onClick={() => setAll(!all)}>
-          {all ? t("notifications.hideActivity") : t("notifications.showActivity", { total: messages.length })}
-        </Button>
-      )}
+    <section className="nt-reps nt-timeline" ref={panel} aria-label={t("threads.title")}>
       {replies.map((m) => {
         const actor: NotificationActor = { type: m.author.type === "agent" ? "agent" : "user", id: m.author.id ?? "" };
         return (
-          <div key={m.id} className="nt-rep">
+          <div key={m.id} className="nt-rep" aria-current={m.id === n.source.messageId ? true : undefined}>
             <Face actor={actor} dir={dir} size="sm" className="nt-av22" />
             <div>
               <div className="nt-rep__head">
@@ -429,13 +506,13 @@ function ThreadReplies({
                 <small>{whenText(t, i18n.language, m.createdAt)}</small>
               </div>
               <p>
-                <Snippet text={plainLine(textOrMedia(t, m.body, m.meta))} mine={mine} />
+                <Snippet text={textOrMedia(t, m.body, m.meta)} mine={mine} />
               </p>
             </div>
           </div>
         );
       })}
-    </div>
+    </section>
   );
 }
 
@@ -877,47 +954,74 @@ function WaitApproval({
 /** "Mais" on the open item: open where it happened, done (or back to the inbox), and remind me later. */
 function ItemMenu({ n, h, busy }: { n: AppNotification; h: RowHandlers; busy: boolean }) {
   const { t, i18n } = useTranslation();
-  const times = snoozeTimes();
+  const { org } = useOrg();
+  const [dialog, setDialog] = useState<"custom" | "options" | null>(null);
+  const times = upcoming(org.chatPrefs?.snoozeOptions);
   const day = (d: Date) => new Intl.DateTimeFormat(i18n.language, { weekday: "short" }).format(d);
   return (
-    <MoreMenu label={t("notifications.actions")} className="ib-read__more">
-      <MenuItem icon="external" hint="↵" onSelect={() => h.onOpen(n)}>
-        {t("notifications.open")}
-      </MenuItem>
-      <MenuItem icon={n.doneAt ? "undo" : "check"} hint="E" disabled={busy} onSelect={() => h.onDone(n)}>
-        {n.doneAt ? t("notifications.restore") : t("notifications.done")}
-      </MenuItem>
-      {!n.doneAt && (
-        <>
-          <MenuSeparator />
-          <MenuHeading>{t("notifications.snoozeMenu.heading")}</MenuHeading>
-          <MenuItem
-            icon="clock"
-            hint={formatTime(i18n.language, times.hour.toISOString())}
-            disabled={busy}
-            onSelect={() => h.onSnooze(n, "hour")}
-          >
-            {t("notifications.snoozeMenu.hour")}
-          </MenuItem>
-          <MenuItem
-            icon="calendar"
-            hint={day(times.tomorrow)}
-            disabled={busy}
-            onSelect={() => h.onSnooze(n, "tomorrow")}
-          >
-            {t("notifications.snoozeMenu.tomorrow")}
-          </MenuItem>
-          <MenuItem
-            icon="calendar"
-            hint={`${day(times.nextWeek)} ${formatTime(i18n.language, times.nextWeek.toISOString())}`}
-            disabled={busy}
-            onSelect={() => h.onSnooze(n, "nextWeek")}
-          >
-            {t("notifications.snoozeMenu.nextWeek")}
-          </MenuItem>
-        </>
+    <>
+      <MoreMenu label={t("notifications.actions")} className="ib-read__more">
+        <MenuItem icon="external" hint="↵" onSelect={() => h.onOpen(n)}>
+          {t("notifications.open")}
+        </MenuItem>
+        <MenuItem icon={n.doneAt ? "undo" : "check"} hint="E" disabled={busy} onSelect={() => h.onDone(n)}>
+          {n.doneAt ? t("notifications.restore") : t("notifications.done")}
+        </MenuItem>
+        {!n.doneAt && (
+          <>
+            <MenuSeparator />
+            <MenuHeading>{t("notifications.snoozeMenu.heading")}</MenuHeading>
+            {times.map(({ option, date }) => {
+              const min = Number(option.slice(3));
+              const label =
+                option === "in:60"
+                  ? t("notifications.snoozeMenu.hour")
+                  : option === "tomorrow:09:00"
+                    ? t("notifications.snoozeMenu.tomorrow")
+                    : option === "1:09:00"
+                      ? t("notifications.snoozeMenu.nextWeek")
+                      : option.startsWith("in:")
+                        ? t("inboxOptions.later", {
+                            duration: new Intl.NumberFormat(i18n.language, {
+                              style: "unit",
+                              unit: min % 60 ? "minute" : "hour",
+                              unitDisplay: "long",
+                            }).format(min % 60 ? min : min / 60),
+                          })
+                        : option.startsWith("today")
+                          ? t("inboxOptions.today")
+                          : option.startsWith("tomorrow")
+                            ? t("inboxOptions.tomorrow")
+                            : day(date);
+              return (
+                <MenuItem
+                  key={option}
+                  icon={option.startsWith("in:") ? "clock" : "calendar"}
+                  hint={formatTime(i18n.language, date.toISOString())}
+                  disabled={busy}
+                  onSelect={() => h.onSnooze(n, option)}
+                >
+                  {label}
+                </MenuItem>
+              );
+            })}
+            <MenuItem icon="calendar" disabled={busy} onSelect={() => setDialog("custom")}>
+              {t("inboxOptions.custom")}
+            </MenuItem>
+            <MenuItem icon="settings" onSelect={() => setDialog("options")}>
+              {t("inboxOptions.options")}
+            </MenuItem>
+          </>
+        )}
+      </MoreMenu>
+      {dialog && (
+        <InboxReminders
+          custom={dialog === "custom"}
+          close={() => setDialog(null)}
+          submit={(date) => h.onSnooze(n, date)}
+        />
       )}
-    </MoreMenu>
+    </>
   );
 }
 
@@ -1114,7 +1218,8 @@ function InboxRead({
           </div>
         )}
         {/* What it groups, read right here: a thread's replies, a task's comments, each agent that failed. */}
-        {(isExpandable(n) || (threadSubject(n) && channelOf(n))) &&
+        {(isExpandable(n) ||
+          (n.source.threadId && channelOf(n) && (n.kind === "mention" || n.kind === "thread_reply"))) &&
           (n.kind === "issue_comment" ? (
             <IssueComments n={n} dir={dir} mine={mine} />
           ) : n.kind === "run_failed" ? (
@@ -1130,6 +1235,7 @@ function InboxRead({
         )}
         {s.replying ? (
           <Composer
+            notice={n}
             id={n.id}
             placeholder={placeholderFor(t, n, dir, channelName)}
             draft={s.draft}
@@ -1344,7 +1450,7 @@ export function NotificationsPage({
   agentId?: string;
   onFilterChange: (filter: InboxFilter) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
   const channels = useChannels(org.id);
@@ -1579,14 +1685,21 @@ export function NotificationsPage({
 
   const snooze = (n: AppNotification, choice: SnoozeChoice) => {
     if (bulk) return;
-    const until = snoozeTimes()[choice].toISOString();
+    const date = typeof choice === "string" ? reminderDate(choice) : choice;
+    if (!(date > new Date())) {
+      toast.show(t("inboxOptions.past"), "error");
+      return;
+    }
+    const until = date.toISOString();
     leave(n, () => action.mutate({ type: "snooze", item: n, until }));
     const title =
-      choice === "hour"
+      choice === "in:60"
         ? t("notifications.snoozeMenu.toastHour")
-        : choice === "tomorrow"
+        : choice === "tomorrow:09:00"
           ? t("notifications.snoozeMenu.toastTomorrow")
-          : t("notifications.snoozeMenu.toastNextWeek");
+          : choice === "1:09:00"
+            ? t("notifications.snoozeMenu.toastNextWeek")
+            : date.toLocaleString(i18n.language);
     toast.show(
       title,
       "info",
@@ -1896,24 +2009,31 @@ export function NotificationsPage({
           meta={meta}
           // Mark all as read lives here alone, in sight while something is unread (the filter menu has no copy).
           actions={
-            !historyView &&
-            !doneView &&
-            !scope &&
-            !needle &&
-            filter !== "snoozed" &&
-            Boolean(counts?.unread) && (
-              <Button
-                variant="ghost"
-                size="sm"
-                iconOnly
-                icon="checks"
-                className="ib-readall"
-                aria-label={t("notifications.readAll")}
-                title={t("notifications.readAll")}
-                disabled={action.isPending || bulk}
-                onClick={readAll}
-              />
-            )
+            <>
+              {" "}
+              <Link
+                className="ib-threads"
+                to="/org/$orgId/notifications"
+                params={{ orgId: org.id }}
+                search={{ view: "threads", tab: "following", filter, scope }}
+              >
+                <Icon name="thread" size={16} />
+                {t("threads.title")}
+              </Link>
+              {!historyView && !doneView && !scope && !needle && filter !== "snoozed" && Boolean(counts?.unread) && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  iconOnly
+                  icon="checks"
+                  className="ib-readall"
+                  aria-label={t("notifications.readAll")}
+                  title={t("notifications.readAll")}
+                  disabled={action.isPending || bulk}
+                  onClick={readAll}
+                />
+              )}
+            </>
           }
           // At the end of the count's line: beside the title, a filter's name would squeeze it in the narrow list column.
           metaActions={
@@ -2055,19 +2175,7 @@ export function NotificationsPage({
                   if (!onScope && value === "tracked") chooseFilter("all");
                 }}
               />
-              <Link
-                className="ib-threads"
-                to="/org/$orgId/notifications"
-                params={{ orgId: org.id }}
-                search={{
-                  view: "threads",
-                  tab: scope.startsWith("channel:") ? "all" : "following",
-                  channel: scope.startsWith("channel:") ? scope.slice(8) : undefined,
-                }}
-              >
-                <Icon name="thread" size={16} />
-                {t("threads.title")}
-              </Link>
+
               {items.some((n) => n.waiting || !n.readAt) && (
                 <Button
                   variant="ghost"

@@ -162,6 +162,8 @@ function renderOne(locale: PushLocale, input: PushTextInput): { title: string; b
         input.personal ? s.machineConnectedTitlePersonal : s.machineConnectedTitle,
         [what, input.actorName?.trim()].filter(Boolean).join(" · ") || s.openBody,
       );
+    case "computer_back":
+      return out(s.computerBackTitle(what || s.someone), s.computerBackBody);
     case "computer_down":
       return out(s.computerDownTitle(what || s.someone), s.computerDownBody);
     case "computer_ready":

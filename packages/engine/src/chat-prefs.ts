@@ -24,6 +24,13 @@ export type ChatAgentList = (typeof CHAT_AGENT_LISTS)[number];
 
 /** Only what the person chose: a key not here keeps the app's default. */
 export interface ChatPrefs {
+  snoozeOptions?: string[];
+  availability?: {
+    scope: "mine" | "all" | "selected" | "none";
+    ids: string[];
+    down: "off" | "inbox" | "alert";
+    back: "off" | "inbox" | "alert";
+  };
   channelStyle?: ChatStyle;
   dmStyle?: ChatStyle;
   channelTone?: ChatTone;
@@ -134,6 +141,18 @@ export function assertOwnWallpaper(w: Wallpaper | undefined, userId: string) {
 
 const oneOf = <T extends string>(list: readonly T[], v: unknown) => (list.includes(v as T) ? (v as T) : undefined);
 
+export function availabilityOf(value: unknown): ChatPrefs["availability"] {
+  const v = value as Partial<NonNullable<ChatPrefs["availability"]>> | null;
+  if (!v || !Array.isArray(v.ids) || !v.scope || !["mine", "all", "selected", "none"].includes(v.scope)) return;
+  const mode = (m: unknown) => (m === "off" || m === "alert" ? m : "inbox");
+  return {
+    scope: v.scope,
+    ids: v.ids.filter((id) => typeof id === "string" && UUID.test(id)).slice(0, 500),
+    down: mode(v.down),
+    back: mode(v.back),
+  };
+}
+
 /** The stored value, keeping only what this build knows. */
 export function chatPrefsOf(stored: unknown): ChatPrefs {
   const o = (stored ?? {}) as Record<string, unknown>;
@@ -143,6 +162,16 @@ export function chatPrefsOf(stored: unknown): ChatPrefs {
     channelTone: oneOf(CHAT_TONES, o.channelTone),
     dmTone: oneOf(CHAT_TONES, o.dmTone),
     openAt: oneOf(CHAT_OPEN_AT, o.openAt),
+    snoozeOptions: Array.isArray(o.snoozeOptions)
+      ? o.snoozeOptions
+          .filter(
+            (v) =>
+              typeof v === "string" &&
+              /^(?:in:[1-9]\d{0,4}|(?:today|tomorrow|[0-6]):(?:[01]\d|2[0-3]):[0-5]\d)$/.test(v),
+          )
+          .slice(0, 8)
+      : undefined,
+    availability: availabilityOf(o.availability),
     tracking:
       o.tracking && typeof o.tracking === "object"
         ? Object.fromEntries(

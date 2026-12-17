@@ -25,6 +25,7 @@ import {
   setNoticePref,
   sweepConnectedComputerOutages,
 } from "../src";
+import { receivesOutage } from "../src/computer-down";
 import { personalNotificationVisibleSql } from "../src/personal-agents/operator";
 import { addMember, type Fixture, SECRET, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
@@ -221,6 +222,10 @@ describe("computer down", () => {
       platform: "ios",
       locale: "en",
     });
+    await f.db
+      .update(schema.organizationMembers)
+      .set({ chatPrefs: { availability: { scope: "all", ids: [], down: "alert", back: "inbox" } } })
+      .where(eq(schema.organizationMembers.userId, f.owner.id));
     await setNoticePref(f.db, f.org.id, f.owner.id, "computers", false);
     await openComputerReconnectWindow(f.db, new Date(T0 + HOUR));
     await noticeComputerDown(deps(HOUR + DOWN_NOTICE_MS - 1), machineId);
@@ -373,6 +378,22 @@ describe("computer down", () => {
 });
 
 describe("computer back", () => {
+  test("recovery-only preference delivers the return without pushing the outage", async () => {
+    f = await setup();
+    const { machineId } = await managedComputer();
+    await ownerPhone();
+    await f.db
+      .update(schema.organizationMembers)
+      .set({ chatPrefs: { availability: { scope: "selected", ids: [machineId], down: "off", back: "alert" } } })
+      .where(eq(schema.organizationMembers.userId, f.owner.id));
+    await noticeComputerDown(deps(HOUR), machineId);
+    expect((await notices("computer_down")).filter((n) => !n.doneAt)).toHaveLength(0);
+    expect(await sent()).toEqual([]);
+    await reconnect(HOUR + 2 * MIN, machineId);
+    await recover();
+    expect(await notices("computer_back")).toHaveLength(1);
+    expect(await sent()).toContain("push.send");
+  });
   test("only after a down was told: to the same people, with how long and what waited; the down is done", async () => {
     f = await setup();
     const { machineId } = await managedComputer();
@@ -538,4 +559,15 @@ provePrivacy(import.meta.path)("computer down and recovery hide personal counter
       .where(and(eq(schema.notifications.id, owner?.id ?? crypto.randomUUID()), personalNotificationVisibleSql()));
     compare(owner, diagnostic, owner?.id ?? "missing owner notice");
   }
+});
+
+test("default outage audience excludes unrelated personal computers and can be narrowed further", () => {
+  const machine = { id: "pc", kind: "connected", pairedByUserId: "other" } as const;
+  expect(receivesOutage(undefined, machine, "owner", false)).toBe(false);
+  expect(receivesOutage(undefined, machine, "other", false)).toBe(true);
+  expect(receivesOutage(undefined, machine, "owner", true)).toBe(true);
+  expect(receivesOutage({ scope: "none", ids: [], down: "alert", back: "inbox" }, machine, "other", true)).toBe(false);
+  expect(
+    receivesOutage({ scope: "selected", ids: ["different"], down: "inbox", back: "off" }, machine, "other", true),
+  ).toBe(false);
 });

@@ -1,5 +1,6 @@
 import { and, count, type Database, eq, gt, gte, inArray, isNull, lte, or, schema, sql } from "@agenteschat/db";
 import { listsAgentForMemberSql } from "./audience";
+import { availabilityOf } from "./chat-prefs";
 import { type MachineRow, shownMoving, shownOnline, shownReconnecting } from "./machines";
 import { CONNECTED_COMPUTER_OUTAGE } from "./notice-prefs";
 import { type NotificationDeps, notifyMember, resolveNotifications } from "./notifications";
@@ -164,6 +165,19 @@ async function machineWork(db: Database, m: MachineRow, since: Date): Promise<Ma
     );
 }
 
+/** A preference can narrow the eligible audience, never grant access. Shared infrastructure stays visible by default. */
+export function receivesOutage(
+  choice: ReturnType<typeof availabilityOf>,
+  m: Pick<MachineRow, "id" | "kind" | "pairedByUserId">,
+  userId: string,
+  personalWork: boolean,
+) {
+  if (choice?.scope === "none" || (choice?.back === "off" && choice.down === "off")) return false;
+  if (choice?.scope === "selected") return choice.ids.includes(m.id);
+  if (choice?.scope === "all") return true;
+  return m.kind !== "connected" || m.pairedByUserId === userId || personalWork;
+}
+
 /** Eligibility and both counters share one visibility predicate and one membership query for all recipients. */
 async function workVisibleTo(db: Database, m: MachineRow, work: MachineWork[], recoveryUserIds?: string[]) {
   const { userId, orgId, noticePrefs } = organizationMembers;
@@ -178,7 +192,14 @@ async function workVisibleTo(db: Database, m: MachineRow, work: MachineWork[], r
     listsAgentForMemberSql("agents", sql`${orgId}`, sql`${userId}`),
   );
   const rows = await db
-    .select({ userId, prefs: noticePrefs, agentId: agents.id, scope: agents.scope })
+    .select({
+      userId,
+      prefs: noticePrefs,
+      availability: sql<unknown>`${organizationMembers.chatPrefs}->'availability'`,
+      agentId: agents.id,
+      owner: agents.ownerUserId,
+      scope: agents.scope,
+    })
     .from(organizationMembers)
     .innerJoin(users, eq(users.id, userId))
     .leftJoin(agents, visible)
@@ -199,6 +220,8 @@ async function workVisibleTo(db: Database, m: MachineRow, work: MachineWork[], r
     string,
     {
       prefs: (typeof organizationMembers.$inferSelect)["noticePrefs"];
+      availability: ReturnType<typeof availabilityOf>;
+      ownWork: boolean;
       assigned: boolean;
       runs: number;
       calls: number;
@@ -208,6 +231,8 @@ async function workVisibleTo(db: Database, m: MachineRow, work: MachineWork[], r
   for (const row of rows) {
     const totals = byRecipient.get(row.userId) ?? {
       prefs: row.prefs,
+      availability: availabilityOf(row.availability),
+      ownWork: false,
       assigned: false,
       runs: 0,
       calls: 0,
@@ -217,6 +242,7 @@ async function workVisibleTo(db: Database, m: MachineRow, work: MachineWork[], r
     if (item) {
       totals.assigned ||= item.assigned;
       totals.runs += item.runs;
+      totals.ownWork ||= row.owner === row.userId && item.runs > 0;
       totals.calls += item.calls;
       // Each recipient only counts their own personal agents. Keep one source ID so diagnostic reads hide the notice.
       if (row.scope === "personal") totals.personalAgentId = item.agentId;
@@ -291,17 +317,21 @@ export async function noticeComputerDown(deps: NotificationDeps, machineId: stri
       .limit(1);
     if (told) return;
     const work = await workVisibleTo(db, m, await machineWork(db, m, start));
-    for (const [userId, { prefs, assigned, runs, calls, personalAgentId }] of work) {
+    for (const [userId, { prefs, assigned, runs, calls, personalAgentId, ownWork }] of work) {
       if (m.kind === "connected" && !assigned && runs === 0) continue;
+      const choice = work.get(userId)?.availability;
+      if (!receivesOutage(choice, m, userId, ownWork)) continue;
       await notifyMember(
         locked,
         {
           orgId: m.orgId,
           kind: "computer_down",
+          recoveryMarker: choice?.down === "off",
           groupKey,
           source: { machineId: m.id, label: m.name, agentId: personalAgentId },
           latest: {
             title: m.name,
+            ...(choice ? { deviceAlert: choice.down === "alert" } : {}),
             since: start.toISOString(),
             runs,
             calls,
@@ -398,7 +428,9 @@ export async function deliverComputerBack(deps: NotificationDeps, payload: Recor
       .where(and(eq(notifications.orgId, m.orgId), inArray(notifications.groupKey, keys)));
     if (!down.length) return;
     const recipients = await workVisibleTo(db, m, work, [...new Set(down.map((notice) => notice.userId))]);
-    for (const [userId, { prefs, runs, calls, personalAgentId }] of recipients) {
+    for (const [userId, { prefs, runs, calls, personalAgentId, ownWork }] of recipients) {
+      const choice = recipients.get(userId)?.availability;
+      if (choice?.back === "off" || !receivesOutage(choice, m, userId, ownWork)) continue;
       await notifyMember(
         { ...locked, now: () => new Date(reconnectedAt) },
         {
@@ -406,7 +438,7 @@ export async function deliverComputerBack(deps: NotificationDeps, payload: Recor
           kind: "computer_back",
           groupKey: backGroup(m.id, new Date(since)),
           source: { machineId: m.id, label: m.name, agentId: personalAgentId },
-          latest: { title: m.name, since, runs, calls },
+          latest: { title: m.name, since, runs, calls, ...(choice ? { deviceAlert: choice.back === "alert" } : {}) },
         },
         { userId, prefs },
       );

@@ -1,12 +1,15 @@
 import {
   type NoticeCategory,
   useApi,
+  useMachines,
   useNoticePrefs,
   useSetAgentStyle,
+  useSetChatPrefs,
   useSetMentionsAndRequestsOnly,
   useSetNoticePref,
   useSetShowActivity,
 } from "@agenteschat/client";
+import { type Availability, defaultAvailability, modes, scopes } from "@agenteschat/client/lib/inbox-options";
 import { type AppLocale, readyLocales } from "@agenteschat/i18n/locale";
 import type { SoundStyle } from "@agenteschat/ui/sfx";
 import { useFocusEffect } from "expo-router";
@@ -21,6 +24,7 @@ import { useOrg } from "@/providers/org";
 import { usePush } from "@/providers/push";
 import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, type IconName, SkeletonList, useToast } from "@/ui";
 import { LoadFailed } from "../shared/FirstUse";
+import { pickOne } from "../shared/PickerSheet";
 import { Page } from "./parts";
 import { SurfaceLinkRow } from "./SurfaceLink";
 
@@ -190,6 +194,7 @@ export function NotificationsPage() {
                 />
               ))}
           </GroupedList>
+          <AvailabilitySettings />
         </>
       ) : null}
     </Page>
@@ -290,3 +295,63 @@ export function LanguagePage({ signedIn = true }: { signedIn?: boolean }) {
 const styles = StyleSheet.create({
   gap: { height: 14 },
 });
+
+function AvailabilitySettings() {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const { orgId, org } = useOrg();
+  const pref = org?.chatPrefs?.availability ?? defaultAvailability;
+  const machines = useMachines(orgId, pref.scope === "selected");
+  const save = useSetChatPrefs(orgId);
+  const set = (patch: Partial<Availability>) =>
+    save.mutate(
+      { availability: { ...pref, ...patch } },
+      { onError: () => toast({ title: t("noticePrefs.failed"), icon: "x" }) },
+    );
+  const rows = (["scope", "down", "back"] as const).map((key) => {
+    const title = t(`inboxOptions.${key}`);
+    const options = (key === "scope" ? scopes : modes).map((value) => ({
+      key: value,
+      value,
+      label: t(`inboxOptions.${value}`),
+    }));
+    return (
+      <GroupedRow
+        key={key}
+        label={title}
+        value={t(`inboxOptions.${pref[key]}`)}
+        onPress={() => {
+          if (!save.isPending)
+            void pickOne({ title, value: pref[key], options }).then((v) => {
+              if (v) set({ [key]: v });
+            });
+        }}
+      />
+    );
+  });
+  const devices =
+    pref.scope === "selected" &&
+    machines.data?.map((m) => {
+      const checked = pref.ids.includes(m.id);
+      const toggle = () => set({ ids: checked ? pref.ids.filter((id) => id !== m.id) : [...pref.ids, m.id] });
+      return (
+        <GroupedRow
+          key={m.id}
+          label={m.name}
+          toggle={checked}
+          onPress={() => {
+            if (!save.isPending) toggle();
+          }}
+        />
+      );
+    });
+  return (
+    <>
+      <GroupedList>
+        {rows}
+        {devices}
+      </GroupedList>
+      <GroupedFooter>{t("inboxOptions.hint")}</GroupedFooter>
+    </>
+  );
+}

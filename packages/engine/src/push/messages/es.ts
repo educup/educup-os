@@ -36,6 +36,8 @@ export const strings: Partial<PushStrings> = {
   machineConnectedTitle: "Una computadora nueva se unió al espacio de trabajo",
   computerReadyTitle: "La computadora de tu espacio de trabajo está lista",
   computerReadyBody: "Abre la página de un agente para verla en vivo.",
+  computerBackTitle: (n) => `${n} volvió a conectarse`,
+  computerBackBody: "El equipo vuelve a estar en línea.",
   computerDownTitle: (n) => `${n} no responde`,
   computerDownBody: "El trabajo de tus agentes en ella está en espera. Toca para ver qué hacer.",
   noInternetTitle: "Los agentes no tienen internet",

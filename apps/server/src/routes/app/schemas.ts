@@ -247,6 +247,18 @@ export const ChatPrefs = z
     channelTone: z.enum(CHAT_TONES).optional(),
     dmTone: z.enum(CHAT_TONES).optional(),
     openAt: z.enum(CHAT_OPEN_AT).optional(),
+    snoozeOptions: z
+      .array(z.string().regex(/^(?:in:[1-9]\d{0,4}|(?:today|tomorrow|[0-6]):(?:[01]\d|2[0-3]):[0-5]\d)$/))
+      .max(8)
+      .optional(),
+    availability: z
+      .object({
+        scope: z.enum(["mine", "all", "selected", "none"]),
+        ids: z.array(z.uuid()).max(500),
+        down: z.enum(["off", "inbox", "alert"]),
+        back: z.enum(["off", "inbox", "alert"]),
+      })
+      .optional(),
     tracking: z.record(z.uuid(), z.boolean()).optional(),
     channelViews: z.record(z.uuid(), z.enum(["messages", "conversations"])).optional(),
     textSize: z

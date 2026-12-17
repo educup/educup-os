@@ -200,38 +200,17 @@ export function ThreadsScreen({
             placeholder={t("mobile.tabs.search")}
             accessibilityLabel={t("mobile.tabs.search")}
           />
-          {!inbox && (
-            <Segmented
-              size="page"
-              value={tab}
-              wide
-              items={["following", "all", "closed", "archived"].map((key) => ({
-                key,
-                label: t(`mobile.workspace.${key}`),
-              }))}
-              onChange={(key) => setTab(key as typeof tab)}
-            />
-          )}
+          <Segmented
+            size="page"
+            value={tab}
+            wide
+            items={["following", "all", "closed", "archived"].map((key) => ({
+              key,
+              label: t(`mobile.workspace.${key}`),
+            }))}
+            onChange={(key) => setTab(key as typeof tab)}
+          />
           <View style={styles.controlsRow}>
-            {inbox && (
-              <Button
-                size="sm"
-                variant="secondary"
-                label={t(`mobile.workspace.${tab}`)}
-                onPress={() =>
-                  void pickOne({
-                    title: t("threads.title"),
-                    value: tab,
-                    options: ["following", "all", "closed", "archived"].map((key) => ({
-                      key,
-                      label: t(`mobile.workspace.${key}`),
-                    })),
-                  }).then((key) => {
-                    if (key) setTab(key as typeof tab);
-                  })
-                }
-              />
-            )}
             <Button
               size="sm"
               variant={mine ? "primary" : "secondary"}

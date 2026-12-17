@@ -153,12 +153,12 @@ describe("Atividade", () => {
       "done",
     ]);
     const screen = readFileSync(join(import.meta.dir, "../../src/features/activity/ActivityScreen.tsx"), "utf8");
-    // One action in the bar: the system's menu on iOS, the app's sheet of the same items on Android. No pills.
+    // The thread library is a global action alongside the filter menu.
     expect([...ACTIVITY_TABS, ...activityMenuFilters(false)]).toEqual([...ACTIVITY_FILTERS]);
     expect(activityMenuFilters(true)).toEqual([...ACTIVITY_FILTERS]);
     expect(screen).toContain("onPress: () => setFilter(f),");
     expect(screen).toMatch(/const filters: HeaderAction = \{[\s\S]*?menu,\s*onPress: \(\) =>\s*chooseAction\(/);
-    expect(screen).toContain("const header = { ...tabHeader, actions: [filters, ...tabHeader.actions] };");
+    expect(screen).toContain("actions: library ? tabHeader.actions : [libraryAction, filters, ...tabHeader.actions]");
     expect(screen).not.toContain("<Filters");
     // "Mark all as read" and "Clear all" close the same menu.
     const menu = screen.slice(

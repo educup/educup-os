@@ -1,10 +1,13 @@
 import {
   type NoticeCategory,
+  useMachines,
   useNoticePrefs,
+  useSetChatPrefs,
   useSetMentionsAndRequestsOnly,
   useSetNoticePref,
 } from "@agenteschat/client";
-import { Button, Card, CardHeader, Chip, Icon, SettingRow, SettingRows, Switch } from "@agenteschat/ui";
+import { type Availability, defaultAvailability, modes, scopes } from "@agenteschat/client/lib/inbox-options";
+import { Button, Card, CardHeader, Chip, Icon, Select, SettingRow, SettingRows, Switch } from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -142,6 +145,65 @@ export function NoticePrefsSection() {
           <LoadingLine width={320} />
         )}
       </Card>
+      <AvailabilitySettings />
     </>
+  );
+}
+
+function AvailabilitySettings() {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const { org } = useOrg();
+  const orgId = org.id;
+  const pref = org?.chatPrefs?.availability ?? defaultAvailability;
+  const machines = useMachines(orgId, pref.scope === "selected");
+  const save = useSetChatPrefs(orgId);
+  const set = (patch: Partial<Availability>) =>
+    save.mutate(
+      { availability: { ...pref, ...patch } },
+      { onError: () => toast.show(t("noticePrefs.failed"), "error") },
+    );
+  const rows = (["scope", "down", "back"] as const).map((key) => {
+    const title = t(`inboxOptions.${key}`);
+    const options = (key === "scope" ? scopes : modes).map((value) => ({
+      key: value,
+      value,
+      label: t(`inboxOptions.${value}`),
+    }));
+    return (
+      <SettingRow
+        key={key}
+        id={"availability-" + key}
+        title={title}
+        hint={key === "scope" ? t("inboxOptions.hint") : undefined}
+      >
+        <Select
+          aria-label={title}
+          disabled={save.isPending}
+          options={options}
+          value={pref[key]}
+          onValueChange={(value) => set({ [key]: value })}
+        />
+      </SettingRow>
+    );
+  });
+  const devices =
+    pref.scope === "selected" &&
+    machines.data?.map((m) => {
+      const checked = pref.ids.includes(m.id);
+      const toggle = () => set({ ids: checked ? pref.ids.filter((id) => id !== m.id) : [...pref.ids, m.id] });
+      return (
+        <SettingRow key={m.id} id={"availability-" + m.id} title={m.name}>
+          <Switch checked={checked} aria-label={m.name} disabled={save.isPending} onCheckedChange={toggle} />
+        </SettingRow>
+      );
+    });
+  return (
+    <Card>
+      <SettingRows>
+        {rows}
+        {devices}
+      </SettingRows>
+    </Card>
   );
 }

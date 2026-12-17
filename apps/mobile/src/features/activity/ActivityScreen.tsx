@@ -122,6 +122,7 @@ import {
   waitingCardOf,
 } from "./logic";
 import { useNoticeTitle } from "./noticeTitle";
+import { useInboxReminder } from "./useInboxReminder";
 
 /**
  * The inbox: what waits on you on top as rows of the list (who asks, how long is left, what it is about; a request
@@ -240,13 +241,6 @@ export function ActivityScreen() {
           } satisfies HeaderMenuItem,
         ]
       : []),
-    {
-      icon: "message",
-      sf: "bubble.left.and.bubble.right",
-      label: t("threads.search"),
-      onPress: () => router.setParams({ library: library ? "" : "threads", filter: "following", scope: "" }),
-      checked: library,
-    },
     ...activityMenuFilters(historyView).map((f) => ({
       icon: f === filter ? ("check" as const) : FILTER_ICON[f].icon,
       sf: f === filter ? ("checkmark" as const) : FILTER_ICON[f].sf,
@@ -283,7 +277,16 @@ export function ActivityScreen() {
         t("mobile.common.cancel"),
       ),
   };
-  const header = { ...tabHeader, actions: [filters, ...tabHeader.actions] };
+  const libraryAction: HeaderAction = {
+    icon: "message",
+    sf: "bubble.left.and.bubble.right",
+    label: t("threads.title"),
+    onPress: () => router.setParams({ library: "threads" }),
+  };
+  const header = {
+    ...tabHeader,
+    actions: library ? tabHeader.actions : [libraryAction, filters, ...tabHeader.actions],
+  };
   const reduced = useReducedMotion();
   // A card decided while the page shows leaves and the rest close up; a new one fades in. Rows and the days under
   // them likewise, so nothing on the page jumps.
@@ -327,14 +330,13 @@ export function ActivityScreen() {
           ...header,
           tabs: (
             <>
-              {tabs}
               <View style={styles.filters}>
                 <Button
                   size="sm"
                   variant="secondary"
                   hint={t("filters.clearAll")}
                   label={`${t("threads.title")} ×`}
-                  onPress={() => setFilter("following")}
+                  onPress={() => router.setParams({ library: "" })}
                 />
               </View>
             </>
@@ -415,14 +417,6 @@ export function ActivityScreen() {
               hint={t("filters.clearAll")}
               label={`${options.find((o) => o.value === scope)?.label ?? t("filters.clearAll")} ×`}
               onPress={() => setScope("")}
-            />
-          )}
-          {filter === "following" && !scope && (
-            <Button
-              variant="secondary"
-              size="sm"
-              label={t("threads.title")}
-              onPress={() => router.setParams({ library: "threads" })}
             />
           )}
           {!historyView && nextPending && (
@@ -578,11 +572,13 @@ function useTracking(n: AppNotification) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const change = useSetChatPrefs(useOrgId());
+  const snooze = useInboxReminder(n);
   const tracked = !!org?.chatPrefs?.tracking?.[n.id];
   return () =>
     chooseAction(
       t("notifications.filter.tracked"),
       [
+        ...(n.doneAt ? [] : [{ label: t("notifications.snooze"), onPress: () => void snooze() }]),
         {
           label: t(tracked ? "notifications.filter.untrack" : "notifications.filter.track"),
           onPress: () => change.mutate({ tracking: { [n.id]: !tracked } }),

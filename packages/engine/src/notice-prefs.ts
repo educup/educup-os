@@ -84,6 +84,8 @@ export function notificationAlertsOn(
   prefs: NoticePrefs,
   row: { kind: string; waiting: boolean; latest?: Record<string, unknown> },
 ): boolean {
+  if ((row.kind === "computer_down" || row.kind === "computer_back") && typeof row.latest?.deviceAlert === "boolean")
+    return !prefs.mentionsAndRequestsOnly && (prefs.computers ?? true) && row.latest.deviceAlert;
   if (
     !prefs.mentionsAndRequestsOnly &&
     row.kind === "computer_down" &&

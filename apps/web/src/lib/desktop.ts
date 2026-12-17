@@ -165,10 +165,12 @@ export function desktopNotice(
       phoneId: device.phoneId,
     };
   }
-  if (n.kind === "computer_down" && n.latest.reason === "machine_offline" && n.source.machineId) {
+  if ((n.kind === "computer_down" || n.kind === "computer_back") && n.source.machineId) {
     return {
       title: oneLine(
-        t("machines.outage.down", { name: n.latest.title ?? n.source.label ?? t("outage.someComputer") }),
+        t(n.kind === "computer_back" ? "machines.outage.back" : "machines.outage.down", {
+          name: n.latest.title ?? n.source.label ?? t("outage.someComputer"),
+        }),
         NOTICE_TITLE_MAX,
       ),
       body: oneLine(computerOutageLine(t, n, locale), NOTICE_BODY_MAX),

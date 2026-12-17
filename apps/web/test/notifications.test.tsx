@@ -66,7 +66,15 @@ const fromMoreMenu = async (name: RegExp | string) => {
   await click((await moreMenu()).getByRole("menuitem", { name }));
   await settle(4);
 };
-const MORE = ["Abrir", "Feito", "Em 1 hora", "Amanhã às 9h", "Próxima semana"];
+const expectedMore = () => [
+  "Abrir",
+  "Feito",
+  "Em 1 hora",
+  "Amanhã às 9h",
+  ...(new Date().getDay() === 0 ? [] : ["Próxima semana"]),
+  "Data e hora personalizadas…",
+  "Opções de lembrete",
+];
 const moreItems = async () => {
   const items = (await moreMenu()).getAllByRole("menuitem").map((i) => i.querySelector(".ac-menu__label")?.textContent);
   await closeMenu();
@@ -500,7 +508,7 @@ describe("Notificações", () => {
     expect(within(card).getByRole("button", { name: /segure para confirmar/ })).toBeTruthy();
     // Remind me later and Done are the open item's menu, for an approval as for anything else.
     expect(card.querySelector(".nt-tail")).toBeNull();
-    expect(await moreItems()).toEqual(MORE);
+    expect(await moreItems()).toEqual(expectedMore());
     // Who decides it and manages agents can change when Atlas asks, right on the item: its decision's ⋯.
     expect((await entriesOf(card.querySelector(".rqp__acts") as HTMLElement)).map((e) => e.name)).toContain(
       "Mudar quando perguntar",
@@ -537,6 +545,45 @@ describe("Notificações", () => {
     expect(row("n-thread")).toBeTruthy();
   });
 
+  test("inline thread reply completes @ before sending and keeps the destination", async () => {
+    const { state } = await go();
+    const item = await open("n-thread");
+    await click(within(item).getByRole("button", { name: "Responder" }));
+    const box = within(read()).getByRole("textbox", { name: "Responder na thread" }) as HTMLTextAreaElement;
+    await type(box, "@ad");
+    await settle(3);
+    expect(within(read()).getAllByRole("option")[0]?.textContent).toContain("Ada");
+    await key(box, "Enter");
+    expect(box.value).toBe("@ada ");
+    expect(state.calls.some((c) => c.method === "chat.post")).toBe(false);
+    await key(box, "Enter", { metaKey: true });
+    await settle(5);
+    expect(state.calls.find((c) => c.method === "chat.post")?.args[2]).toMatchObject({ body: "@ada", threadId: "m-1" });
+  });
+  test("the reminder editor adds and removes slots and can restore defaults", async () => {
+    await go();
+    await open("n-thread");
+    await fromMoreMenu(/Opções de lembrete/);
+    const dialog = within(screen().getByRole("dialog", { name: /Opções de lembrete/ }));
+    const remove = () => dialog.getAllByRole("button", { name: "Remover opção" });
+    expect(remove()).toHaveLength(3);
+    await click(dialog.getByRole("button", { name: "Adicionar opção" }));
+    expect(remove()).toHaveLength(4);
+    await click(remove()[0] as HTMLElement);
+    await click(remove()[0] as HTMLElement);
+    expect(remove()).toHaveLength(2);
+    await click(dialog.getByRole("button", { name: "Restaurar padrões" }));
+    expect(remove()).toHaveLength(3);
+  });
+  test("custom snooze is independent of presets and refuses an elapsed date", async () => {
+    await go();
+    await open("n-thread");
+    await fromMoreMenu(/Data e hora personalizadas/);
+    const d = screen().getByRole("dialog", { name: /Data e hora personalizadas/ });
+    const input = within(d).getByLabelText("Quando");
+    await type(input, "2020-01-01T12:00");
+    expect(within(d).getByRole("alert")).toBeTruthy();
+  });
   test("grouped replies read right in the open item; a reply from there goes to the thread", async () => {
     const { state } = await go();
     const item = await open("n-thread");
@@ -1282,7 +1329,7 @@ describe("its computer is ready: what comes next", () => {
         [ORG_ID, "n-ready", true],
       ]);
       // Feito and Lembrar depois stay in reach, in its menu.
-      expect(await moreItems()).toEqual(MORE);
+      expect(await moreItems()).toEqual(expectedMore());
       await click(within(item).getByRole("button", { name: "Voltar" }));
       expect(read()).toBeNull();
       expect(page.classList.contains("ib--open")).toBe(false);
@@ -1424,7 +1471,7 @@ describe("Esperando você: what only points somewhere opens beside the list, wit
     const buttons = within(opened.querySelector(".ib-decide") as HTMLElement).getAllByRole("button");
     expect(buttons.map((b) => b.textContent)).toEqual(["Abrir"]);
     expect(buttons[0]?.className).toContain("ac-btn--primary");
-    expect(await moreItems()).toEqual(MORE);
+    expect(await moreItems()).toEqual(expectedMore());
   });
 
   test("a screen reader hears who asks to join, and whether it is unread", async () => {
@@ -1471,7 +1518,7 @@ describe("Esperando você: what only points somewhere opens beside the list, wit
     await go(seed([...inbox(), approval, asks()]));
     for (const id of ["n-q", "n-ap", "n-join"]) {
       await open(id);
-      expect(await moreItems()).toEqual(MORE);
+      expect(await moreItems()).toEqual(expectedMore());
       // Remind me later and Done are not on the cards themselves.
       expect(read().querySelector(".nt-tail")).toBeNull();
     }
@@ -1997,4 +2044,20 @@ test("Inbox search matches a thread title and restores the list when cleared", a
   await type(field, "");
   await settle(4);
   expect(rowIds()).toEqual(original);
+});
+
+test("thread library opens from the Inbox header and restores the selected tab", async () => {
+  const { router } = await go();
+  const tabs = document.querySelector(".ib-quick") as HTMLElement;
+  await click(within(tabs).getAllByRole("button")[3] as HTMLElement);
+  await settle(4);
+  const link = document.querySelector(".ib-head .ib-threads") as HTMLElement;
+  expect(link).toBeTruthy();
+  await click(link);
+  await settle(8);
+  expect(document.querySelector(".ib-quick")).toBeNull();
+  expect(document.querySelector(".threads-tabs")).toBeTruthy();
+  await click(document.querySelector(".threads .ib-threads") as HTMLElement);
+  await settle(6);
+  expect(router.state.location.search).toMatchObject({ filter: "all" });
 });

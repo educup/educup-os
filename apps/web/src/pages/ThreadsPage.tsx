@@ -9,6 +9,7 @@ import {
 import { threadWorkState } from "@agenteschat/client/lib/agent-work";
 import { relativeTime } from "@agenteschat/client/lib/format";
 import { previewBody } from "@agenteschat/client/lib/message-body";
+import type { InboxFilter } from "@agenteschat/client/lib/notifications";
 import { can } from "@agenteschat/client/lib/permissions";
 import { threadStatus, threadTitle } from "@agenteschat/client/lib/threads";
 import {
@@ -50,7 +51,7 @@ import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useOpenParam } from "@/lib/open-param";
 import { useToast } from "@/lib/toast";
 import { workArea } from "@/lib/work-area";
-import { InboxViews } from "./InboxViews";
+import "./notifications.css";
 import { TaskViews } from "./TaskViews";
 import { ThreadPage } from "./ThreadPage";
 import { THREAD_TABS, type ThreadsTab } from "./thread-tabs";
@@ -68,7 +69,17 @@ import "./threads.css";
 const actorsOf = (t: ThreadInfo): { type: "person" | "agent"; id: string }[] =>
   t.participants.flatMap((p) => (p.id && p.type !== "app" ? [{ type: p.type, id: p.id }] : []));
 
-export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: ThreadsTab; initialChannel?: string }) {
+export function ThreadsPage({
+  initialTab,
+  initialChannel,
+  returnFilter,
+  returnScope,
+}: {
+  returnFilter?: InboxFilter;
+  returnScope?: string;
+  initialTab?: ThreadsTab;
+  initialChannel?: string;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const navigate = useNavigate();
@@ -199,8 +210,8 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
                 to="/org/$orgId/notifications"
                 params={{ orgId: org.id }}
                 search={{
-                  filter: tab === "following" ? "following" : "all",
-                  scope: channel[0] ? `channel:${channel[0]}` : undefined,
+                  filter: returnFilter ?? (tab === "following" ? "following" : "all"),
+                  scope: returnFilter ? returnScope : channel[0] ? `channel:${channel[0]}` : undefined,
                 }}
               >
                 {t("threads.title")} <Icon name="close" size={14} />
@@ -216,18 +227,6 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
             )
           }
         />
-        {!missions && (
-          <InboxViews
-            filter={tab === "following" ? "following" : "all"}
-            choose={(filter) =>
-              void navigate({
-                to: "/org/$orgId/notifications",
-                params: { orgId: org.id },
-                search: { filter, scope: channel[0] ? `channel:${channel[0]}` : undefined },
-              })
-            }
-          />
-        )}
         <div className="threads-tabs">
           {missions ? (
             <TaskViews value="missions" />

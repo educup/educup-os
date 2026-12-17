@@ -23,6 +23,12 @@ export const Route = createFileRoute("/org/$orgId/notifications")({
     search.view === "threads"
       ? {
           view: "threads",
+          filter: notificationsSearch(search).filter,
+          scope:
+            typeof search.scope === "string" &&
+            /^(threads|tracked|channel:[\w-]+|(?:user|agent)(?::[\w-]+)?)$/.test(search.scope)
+              ? search.scope
+              : undefined,
           open: typeof search.open === "string" ? search.open : undefined,
           tab: THREAD_TABS.find((tab) => tab === search.tab),
           channel: typeof search.channel === "string" ? search.channel : undefined,
@@ -46,6 +52,8 @@ function NotificationsRoute() {
       <Main>
         <ThreadsPage
           key={`${search.tab ?? ""}:${search.channel ?? ""}`}
+          returnFilter={search.filter}
+          returnScope={search.scope}
           initialTab={search.tab}
           initialChannel={search.channel}
         />

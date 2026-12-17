@@ -508,6 +508,8 @@ export interface NotificationLatest {
   calls?: number;
   /** `computer_down`, `computer_back`: when the outage began (ISO). */
   since?: string;
+  /** Per-recipient choice for outage and recovery banners. */
+  deviceAlert?: boolean;
   /** `computer_disk_full`: the share of the disk in use (0 to 1) and the GB left. */
   diskUse?: number;
   diskFreeGb?: number;
@@ -700,6 +702,8 @@ export interface NotifyInput {
   latest?: NotificationLatest;
   /** Never to their devices: these recipients were pushed this already (a cap the caller keeps). */
   noPush?: Iterable<string>;
+  /** Keep the outage key for recovery without publishing a disabled down event. */
+  recoveryMarker?: boolean;
 }
 
 /**
@@ -734,7 +738,7 @@ export async function notifyMember(
   const prefs = noticePrefsOf(member.prefs);
   if (input.latest?.focusOnly && !prefs.mentionsAndRequestsOnly) return null;
   const row = await storeNotification(deps, input, userId);
-  if (!row) return null;
+  if (!row || input.recoveryMarker) return null;
   const view = notificationView(row);
   // Whether it reaches their devices as a notification (ADR 0071 §8): the desktop app's banner reads `alert`.
   await afterNotificationCommit(deps, async (committed) => {
@@ -845,6 +849,7 @@ async function upsertOne(
         orgId: input.orgId,
         userId,
         kind: input.kind,
+        doneAt: input.recoveryMarker ? now : null,
         waiting: input.waiting ?? false,
         groupKey: input.groupKey,
         actors: mergeActors(input.actor, []),

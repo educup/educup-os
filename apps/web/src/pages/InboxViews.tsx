@@ -3,7 +3,7 @@ import { Button } from "@agenteschat/ui";
 import { useTranslation } from "react-i18next";
 import "./notifications.css";
 
-/** The thread library is a filtered Inbox. Keep the same navigation, including on legacy deep links. */
+/** Inbox tabs. The thread library has its own views. */
 export function InboxViews({ filter, choose }: { filter: InboxFilter; choose: (filter: InboxFilter) => void }) {
   const { t } = useTranslation();
   return (

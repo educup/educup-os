@@ -36,6 +36,8 @@ export interface PushStrings {
   machineConnectedTitle: string;
   computerReadyTitle: string;
   computerReadyBody: string;
+  computerBackTitle: (name: string) => string;
+  computerBackBody: string;
   computerDownTitle: (name: string) => string;
   computerDownBody: string;
   /** `agents_no_internet`: the title, and the body by cause (`c` the computer cut off). */
@@ -192,6 +194,8 @@ export const en: PushStrings = {
   machineConnectedTitle: "A new computer joined the workspace",
   computerReadyTitle: "Your workspace's computer is ready",
   computerReadyBody: "Open an agent's page to see it live.",
+  computerBackTitle: (n) => `${n} is back`,
+  computerBackBody: "The computer is online again.",
   computerDownTitle: (n) => `${n} isn't answering`,
   computerDownBody: "Your agents' work on it is waiting. Tap to see what to do.",
   noInternetTitle: "Agents have no internet",
