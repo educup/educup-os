@@ -1973,7 +1973,7 @@ export function NotificationsPage({
     unreadTotal ? t("notifications.summaryUnread", { count: unreadTotal }) : "",
   ]
     .filter(Boolean)
-    // Tied to the part before it: a line that wraps beside the filter never starts with the dot.
+    // Tied to the part before it: a wrapped summary never starts a line with the dot.
     .join("\u00a0· ");
   // Reserve the summary line while the counts load.
   const countsKnown = counts !== undefined || badge.data !== undefined;

@@ -23,7 +23,7 @@ export interface PageHeaderProps {
   actions?: ReactNode;
   /**
    * At the end of the line under the title, the line then running the header's whole width: a narrow column's view
-   * control (the inbox's filter), which beside the title would squeeze it or take a row of its own.
+   * control that would squeeze the title or take a row of its own.
    */
   metaActions?: ReactNode;
   /** Under the title: the page's tabs, search, filters or navigation. */
