@@ -1136,10 +1136,6 @@ html:not([data-pointer]) .ib-row:focus-visible {
   margin-top: 24px;
 }
 
-.ib-head .ac-pagehead__metaacts {
-  max-width: 100%;
-  margin-left: 0;
-}
 .ib-filters {
   border: 0;
   margin: 0;

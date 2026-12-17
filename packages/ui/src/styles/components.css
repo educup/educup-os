@@ -11376,6 +11376,7 @@ html:not([data-pointer]) .ac-recur__day:focus-visible {
   margin: 0;
 }
 .ac-pagehead__metaacts {
+  max-width: 100%;
   display: flex;
   align-items: center;
   gap: var(--space-2);
