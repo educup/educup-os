@@ -86,6 +86,7 @@ const Notification = z
     count: z.number().int(),
     source: NotificationSource,
     latest: z.object({
+      directReply: z.boolean().optional(),
       mentioned: z.boolean().optional(),
       text: z.string().optional(),
       title: z.string().optional(),

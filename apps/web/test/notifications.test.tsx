@@ -100,7 +100,7 @@ const question: AgentQuestion = {
   id: "q-1",
   agentId: ADA_ID,
   channelId: ENG_ID,
-  threadId: "m-1",
+  threadId: "m-coupons",
   messageId: "m-q",
   text: "Uso o cupom antigo quando o novo falhar, ou bloqueio o checkout?",
   choices: ["Usa o cupom antigo", "Bloqueia o checkout"],
@@ -117,7 +117,7 @@ function inbox(): AppNotification[] {
       kind: "agent_question",
       waiting: true,
       actors: [{ type: "agent", id: ADA_ID }],
-      source: { channelId: ENG_ID, threadId: "m-1", questionId: "q-1" },
+      source: { channelId: ENG_ID, threadId: "m-coupons", questionId: "q-1" },
       latest: {
         title: question.text,
         text: "O serviço de cupons novo caiu 2 vezes hoje.",
@@ -146,7 +146,7 @@ function inbox(): AppNotification[] {
         { type: "agent", id: ATLAS_ID },
       ],
       count: 2,
-      source: { channelId: ENG_ID, messageId: "m-1" },
+      source: { channelId: ENG_ID, messageId: "m-release" },
       latest: { emojis: ["🎉", "🚀"], quote: "A 2.4.0 está no ar." },
       updatedAt: ago(118),
     }),
@@ -177,7 +177,7 @@ const go = async (state: FakeState = seed(inbox())) => {
   state.messages.push({
     id: "m-q",
     channelId: ENG_ID,
-    threadId: "m-1",
+    threadId: question.threadId,
     author: { type: "agent", id: ADA_ID },
     body: "",
     mentionedAgentIds: [],
@@ -1943,4 +1943,19 @@ describe("one inbox (ADR 0218)", () => {
     expect(location.search).toEqual({ filter: "waiting" });
     expect(filterName()).toBe("Esperando você");
   });
+});
+
+test("one inbox row retains the question and the other activity in its thread", async () => {
+  const notices = inbox();
+  const reply = notices.find((n) => n.id === "n-thread");
+  if (!reply) throw new Error("missing reply");
+  reply.source.threadId = "m-coupons";
+  await go(seed(notices));
+  expect(row("n-q")).toBeTruthy();
+  expect(row("n-thread")).toBeNull();
+  await click(screen().getByRole("button", { name: /Mostrar toda a atividade/ }));
+  expect(row("n-thread")).toBeTruthy();
+  await click(screen().getByRole("button", { name: "Mostrar menos" }));
+  expect(row("n-thread")).toBeNull();
+  expect(row("n-q")).toBeTruthy();
 });

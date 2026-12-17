@@ -7056,6 +7056,8 @@ export const ptBR = {
     firstRun: "Primeiros passos · {{done}} de {{total}}",
   },
   notifications: {
+    showActivity: "Mostrar toda a atividade ({{total}})",
+    hideActivity: "Mostrar menos",
     title: "Caixa de entrada",
     /** "Tirar de volta" on `plan_lent`: the person's plan leaves the agent someone else gave it to, or all of them. */
     planLent: {

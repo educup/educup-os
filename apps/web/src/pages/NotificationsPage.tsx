@@ -32,10 +32,12 @@ import {
   askersOf,
   canClearAll,
   channelOf,
+  conversationKey,
   groupByDay,
   headlineNames,
   INBOX_FILTERS,
   type InboxFilter,
+  inboxConversations,
   inboxFilterKey,
   inboxListFilter,
   isExpandable,
@@ -1315,6 +1317,9 @@ export function NotificationsPage({
   const later = useLater();
 
   const items = allItems(list.data);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const { heads, related } = inboxConversations(items);
+  const summaries = filter === "all" ? heads : items;
   const counts = list.data?.pages[0]?.counts;
   const { fresh, pulse } = useArrivals(items, listFilter, list.isSuccess && !list.isPlaceholderData);
   const mine = dir.memberById.get(me.user.id)?.handle ?? null;
@@ -1322,8 +1327,8 @@ export function NotificationsPage({
   // "Concluídas": by when each was marked done, waiting or not.
   const doneView = filter === "done";
   // An older notice that proposals wait on me: agents apply their improvements themselves now (ADR 0219).
-  const waiting = doneView ? [] : sortWaiting(items.filter((n) => n.waiting && n.kind !== "proposal_waiting"));
-  const rest = doneView ? items : items.filter((n) => !n.waiting);
+  const waiting = doneView ? [] : sortWaiting(summaries.filter((n) => n.waiting && n.kind !== "proposal_waiting"));
+  const rest = doneView ? items : summaries.filter((n) => !n.waiting);
   const days = groupByDay(rest, undefined, doneView ? (n) => n.doneAt ?? n.updatedAt : undefined);
   const unreadTotal = counts?.unread ?? badge.data?.unread ?? 0;
   const waitingTotal = useInboxWaiting(org.id, counts?.waiting);
@@ -1612,6 +1617,33 @@ export function NotificationsPage({
     onSend: send,
     onCancel: cancelReply,
     onDraft: (n, text) => setDrafts((d) => ({ ...d, [n.id]: text })),
+  };
+
+  const conversationRow = (n: AppNotification, clock = false) => {
+    const more = filter === "all" ? related.get(n.id) : undefined;
+    const key = conversationKey(n);
+    const show = expanded === key;
+    const row = (item: AppNotification) => (
+      <InboxRow
+        key={item.id}
+        n={item}
+        s={stateOf(item)}
+        h={handlers}
+        dir={dir}
+        channelName={channelName}
+        clock={clock}
+      />
+    );
+    if (!more) return row(n);
+    return (
+      <Fragment key={key}>
+        {row(n)}
+        <Button size="sm" variant="ghost" aria-expanded={show} onClick={() => setExpanded(show ? null : key)}>
+          {show ? t("notifications.hideActivity") : t("notifications.showActivity", { total: more.length + 1 })}
+        </Button>
+        {show && more.map((item) => row(item))}
+      </Fragment>
+    );
   };
 
   // J/K (and arrows) move, E done, R reply, Enter opens, Escape closes the composer; Atalhos' rows press the same keys.
@@ -1910,9 +1942,7 @@ export function NotificationsPage({
                 {/* Its filter on, the header and the filter's own name say it already. */}
                 {filter !== "waiting" && <GroupHeading title={t("notifications.wait.title")} count={waiting.length} />}
                 <ApproveAllByAgent list={approvals.data ?? []} />
-                {waiting.map((n) => (
-                  <InboxRow key={n.id} n={n} s={stateOf(n)} h={handlers} dir={dir} channelName={channelName} />
-                ))}
+                {waiting.map((n) => conversationRow(n))}
               </section>
             )}
             {days.map(([day, rows]) => {
@@ -1923,17 +1953,7 @@ export function NotificationsPage({
                     title={t(`notifications.day.${day}`)}
                     count={unread ? t("notifications.dayUnread", { count: unread }) : undefined}
                   />
-                  {rows.map((n) => (
-                    <InboxRow
-                      key={n.id}
-                      n={n}
-                      s={stateOf(n)}
-                      h={handlers}
-                      dir={dir}
-                      channelName={channelName}
-                      clock={day === "yesterday"}
-                    />
-                  ))}
+                  {rows.map((n) => conversationRow(n, day === "yesterday"))}
                 </section>
               );
             })}

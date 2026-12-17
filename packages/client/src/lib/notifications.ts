@@ -773,3 +773,56 @@ export function waitingCardOf(n: Pick<AppNotification, "kind" | "count" | "lates
 
 /** `@handle` tokens in a snippet (the page highlights mine). */
 export const MENTION_RE = /(@[\p{L}\p{N}_.-]*[\p{L}\p{N}_])/u;
+
+/** A notification without a conversation is its own destination. Scope one call to one workspace. */
+export function conversationKey(n: AppNotification): string {
+  // A catch-up summary opens a queue spanning conversations, even if it carries the last message ID.
+  if (n.kind === "catch_up_closed") return `notice:${n.id}`;
+  const s = n.source;
+  if (s.threadId) return `thread:${s.threadId}`;
+  if (s.issueId) return `issue:${s.issueId}`;
+  if (s.dmId) return `dm:${s.dmId}`;
+  // A top-level channel message can become a thread. Other roots in the same channel are unrelated.
+  if (s.channelId && s.messageId) return `thread:${s.messageId}`;
+  return `notice:${n.id}`;
+}
+
+export const isDirectNotice = (n: AppNotification) =>
+  n.waiting ||
+  n.latest.directReply ||
+  n.latest.mentioned ||
+  MENTION_KINDS.includes(n.kind) ||
+  n.kind === "issue_assigned" ||
+  n.kind === "run_failed" ||
+  n.kind === "agent_unreached";
+
+function priority(n: AppNotification) {
+  if (n.waiting) return 0;
+  if (!n.readAt && (n.kind === "mention" || n.latest.mentioned)) return 1;
+  if (!n.readAt && isDirectNotice(n)) return 2;
+  return n.readAt ? 4 : 3;
+}
+
+/** Collapse only the list. The original notices remain individually addressable and actionable. */
+export function inboxConversations(items: readonly AppNotification[]) {
+  const groups = new Map<string, AppNotification[]>();
+  const seen = new Set<string>();
+  for (const n of items) {
+    if (seen.has(n.id)) continue;
+    seen.add(n.id);
+    const key = conversationKey(n);
+    const group = groups.get(key);
+    if (group) group.push(n);
+    else groups.set(key, [n]);
+  }
+  const heads: AppNotification[] = [];
+  const related = new Map<string, AppNotification[]>();
+  for (const group of groups.values()) {
+    group.sort((a, b) => priority(a) - priority(b) || b.updatedAt.localeCompare(a.updatedAt));
+    const first = group[0];
+    if (!first) continue;
+    heads.push(first);
+    if (group.length > 1) related.set(first.id, group.slice(1));
+  }
+  return { heads, related };
+}

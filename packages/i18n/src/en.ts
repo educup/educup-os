@@ -7372,6 +7372,8 @@ export const en = {
     firstRun: "First steps · {{done}} of {{total}}",
   },
   notifications: {
+    showActivity: "Show all activity ({{total}})",
+    hideActivity: "Show less",
     title: "Inbox",
     /** "Tirar de volta" on `plan_lent`: the person's plan leaves the agent someone else gave it to, or all of them. */
     planLent: {

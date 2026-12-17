@@ -42,6 +42,7 @@ import {
   wakeSnoozedNotifications,
 } from "../src";
 import { deliverNotice } from "../src/delivery";
+import { setThreadFollow } from "../src/threads";
 import { addMember, type Fixture, makeAdmin, setup } from "./fixtures";
 
 let f: Fixture;
@@ -866,4 +867,34 @@ test("a notice only its agent reads notifies nobody, counts for nobody and is no
   );
   const [mine] = (await listDms(f.db, f.owner.id, f.org.id)).filter((d) => d.channelId === dm.id);
   expect(mine).toMatchObject({ lastMessage: null, unread: 0 });
+});
+
+test("mentions follow the thread once, explicit unfollow survives another mention", async () => {
+  f = await setup();
+  const { bia, caio } = await people();
+  const root = await post(f.owner.id, "Plan");
+  await post(caio.id, "@bia review", root.id);
+  await post(caio.id, "Follow up", root.id);
+  expect((await inbox(bia.id)).items.map((n) => n.kind).sort()).toEqual(["mention", "thread_reply"]);
+  await setThreadFollow(deps(), bia.id, f.org.id, root.id, false);
+  await post(caio.id, "@bia another question", root.id);
+  await post(caio.id, "Muted update", root.id);
+  const items = (await inbox(bia.id)).items;
+  expect(items.filter((n) => n.kind === "mention")).toHaveLength(2);
+  expect(items.some((n) => n.latest.text === "Muted update")).toBe(false);
+});
+
+test("direct quote replies have an exact destination and no duplicate followed notice", async () => {
+  f = await setup();
+  const { bia } = await people();
+  const root = await post(f.owner.id, "Plan");
+  const reply = await postPersonMessage(deps(), bia.id, f.org.id, f.general.id, {
+    body: "Here",
+    threadId: root.id,
+    replyTo: root.id,
+  });
+  await drainOutbox(f.db, f.handlers);
+  const items = (await inbox(f.owner.id)).items;
+  expect(items).toHaveLength(1);
+  expect(items[0]).toMatchObject({ latest: { directReply: true }, source: { messageId: reply.id, threadId: root.id } });
 });

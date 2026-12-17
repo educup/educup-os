@@ -338,6 +338,34 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
     message.mentionedUserIds.filter((u) => !done.has(u)),
   );
   const labelSource = message.threadId && !file ? { labelMessageId: message.threadId } : {};
+  // The reply reference was resolved by the server when the message was written.
+  // Only follow within the authorized audience. Explicit unfollows win on conflict.
+  const quoted = (meta.replyTo as { author?: { type: string; id: string } } | undefined)?.author;
+  const direct =
+    quoted?.type === "person" && !done.has(quoted.id) && !mentioned.includes(quoted.id)
+      ? await inChannel(deps, message.channelId, [quoted.id])
+      : [];
+  if (channel.kind === "channel" && !meta.viaRoutine && !isConfidential(meta)) {
+    await followThread(
+      db,
+      orgId,
+      message.channelId,
+      message.threadId ?? message.id,
+      [...mentioned, ...direct].filter((id) => !audience || audience.has(id)),
+    );
+  }
+  if (direct.length) {
+    await tell({
+      orgId,
+      userIds: direct,
+      kind: "thread_reply",
+      groupKey: `direct_reply:${message.id}`,
+      actor,
+      source: { ...where, ...labelSource, label },
+      latest: { ...latest, directReply: true },
+    });
+    for (const id of direct) done.add(id);
+  }
   if (mentioned.length > 0) {
     await tell({
       orgId,

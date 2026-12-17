@@ -15853,6 +15853,12 @@
   "home.firstRun": {
     "value": "First steps · {{done}} of {{total}}"
   },
+  "notifications.showActivity": {
+    "value": "Show all activity ({{total}})"
+  },
+  "notifications.hideActivity": {
+    "value": "Show less"
+  },
   "notifications.title": {
     "value": "Inbox"
   },

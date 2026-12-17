@@ -8973,6 +8973,8 @@ export interface NotificationSource {
 
 /** What the card shows (plain text; only @mentions are highlighted). */
 export interface NotificationLatest {
+  /** The author explicitly replied to the recipient. */
+  directReply?: boolean;
   /** The recipient was explicitly mentioned in this DM. */
   mentioned?: boolean;
   /** Snippet of the latest message, comment, question or summary (≤ 280 chars); an approval's why. */

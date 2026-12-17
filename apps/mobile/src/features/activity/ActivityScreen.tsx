@@ -21,7 +21,10 @@ import { dateFormat, formatTime, upperFirst } from "@agenteschat/client/lib/form
 import { mediaWord } from "@agenteschat/client/lib/media";
 import { latestText } from "@agenteschat/client/lib/message-body";
 import {
+  allItems,
   canClearAll,
+  conversationKey,
+  inboxConversations,
   inboxFilterKey,
   inboxListFilter,
   isHistoryFilter,
@@ -31,7 +34,7 @@ import { usageLimitLine } from "@agenteschat/client/lib/person-usage";
 import { zoneOf } from "@agenteschat/client/lib/routines";
 import { useLocalSearchParams } from "expo-router";
 import type { TFunction } from "i18next";
-import { memo, useEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, StyleSheet, View } from "react-native";
 import Animated, {
@@ -126,9 +129,11 @@ export function ActivityScreen() {
   const list = useNotifications(orgId, listFilter);
   const proposals = useProposals(orgId, filter === "proposals");
   const approvals = useApprovals(orgId);
-  const items = list.data?.pages.flatMap((p) => p.items) ?? [];
+  const items = allItems(list.data);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const { heads, related } = inboxConversations(items);
   const counts = list.data?.pages[0]?.counts;
-  const { waiting, days } = activitySections(items, filter);
+  const { waiting, days } = activitySections(filter === "all" ? heads : items, filter);
   const toast = useToast();
   const waitingCount = Math.max(waiting.length, counts?.waiting ?? waiting.length);
   const pull = usePullRefresh(
@@ -217,6 +222,40 @@ export function ActivityScreen() {
         )}
       </LargeTitleScreen>
     );
+  const renderNotice = (n: AppNotification, divider: boolean, clock = false) => (
+    <ActivityRow
+      item={n}
+      approval={n.kind === "approval" && n.source.approvalId ? approvalById.get(n.source.approvalId) : undefined}
+      divider={divider}
+      href={notificationHref(n, ai)}
+      busy={busy}
+      act={act}
+      warm={warm}
+      clock={clock}
+    />
+  );
+  const moreActivity = (head: AppNotification) => {
+    const more = filter === "all" ? related.get(head.id) : undefined;
+    if (!more) return null;
+    const key = conversationKey(head);
+    const show = expanded === key;
+    return (
+      <>
+        <View style={styles.more}>
+          <Button
+            variant="secondary"
+            size="sm"
+            label={show ? t("notifications.hideActivity") : t("notifications.showActivity", { total: more.length + 1 })}
+            onPress={() => setExpanded(show ? null : key)}
+          />
+        </View>
+        {show &&
+          more.map((item) => (
+            <View key={item.id}>{item.waiting ? <WaitingRow item={item} divider /> : renderNotice(item, true)}</View>
+          ))}
+      </>
+    );
+  };
   return (
     <LargeTitleScreen title={t("mobile.activity.title")} {...header} pull={pull}>
       <Segmented
@@ -247,6 +286,7 @@ export function ActivityScreen() {
                   ) : (
                     <WaitingRow item={n} divider={i > 0 && !isDeviceNotice(waiting[i - 1]?.kind ?? "")} />
                   )}
+                  {moreActivity(n)}
                 </Animated.View>
               ))}
             </LayoutAnimationConfig>
@@ -282,18 +322,8 @@ export function ActivityScreen() {
               {/* Loose rows on the page, as Conversas' (no card around them). */}
               {groupItems.map((n, i) => (
                 <Animated.View key={n.id} {...rowMotion}>
-                  <ActivityRow
-                    item={n}
-                    approval={
-                      n.kind === "approval" && n.source.approvalId ? approvalById.get(n.source.approvalId) : undefined
-                    }
-                    divider={i > 0}
-                    href={notificationHref(n, ai)}
-                    busy={busy}
-                    act={act}
-                    warm={warm}
-                    clock={group === "yesterday"}
-                  />
+                  {renderNotice(n, i > 0, group === "yesterday")}
+                  {moreActivity(n)}
                 </Animated.View>
               ))}
             </Animated.View>

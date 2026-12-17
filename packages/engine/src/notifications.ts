@@ -442,6 +442,8 @@ export interface NotificationSource {
 }
 
 export interface NotificationLatest {
+  /** The author explicitly replied to the recipient. */
+  directReply?: boolean;
   /** The recipient was explicitly mentioned in this DM. */
   mentioned?: boolean;
   /** A mention in a DM reply that only the mentions-and-requests setting makes into an alert. */

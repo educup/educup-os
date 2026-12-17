@@ -6757,6 +6757,8 @@
     "firstRun": "Primeros pasos · {{done}} de {{total}}"
   },
   "notifications": {
+    "showActivity": "Mostrar toda la actividad ({{total}})",
+    "hideActivity": "Mostrar menos",
     "title": "Bandeja de entrada",
     "planLent": {
       "takeBack": "Recuperar",
