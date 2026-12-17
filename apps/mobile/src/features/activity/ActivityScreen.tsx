@@ -27,7 +27,6 @@ import { mediaWord } from "@agenteschat/client/lib/media";
 import { latestText } from "@agenteschat/client/lib/message-body";
 import {
   allItems,
-  canClearAll,
   conversationKey,
   inboxConversations,
   inboxFilterKey,
@@ -107,7 +106,9 @@ import { InboxImprovements } from "./InboxImprovements";
 import {
   ACTIVITY_TABS,
   type ActivityFilter,
+  activityDoneAll,
   activityFilter,
+  activityLocation,
   activityMenuFilters,
   activitySections,
   approvalDoingLine,
@@ -140,15 +141,10 @@ export function ActivityScreen() {
   const orgId = useOrgId();
   // Links and the menu select the same filter, including when this tab is already open.
   const params = useLocalSearchParams<{ filter?: string; scope?: string; library?: string }>();
-  const filter = activityFilter(params.filter);
-  const library = params.library === "threads" && filter === "following" && !params.scope;
+  const { filter, library, scope } = activityLocation(params);
   const setFilter = (filter: ActivityFilter) => router.setParams({ filter, library: "" });
   const historyView = isHistoryFilter(filter);
   const listFilter = inboxListFilter(filter);
-  const scope =
-    params.scope && /^(threads|tracked|channel:[\w-]+|(?:user|agent)(?::[\w-]+)?)$/.test(params.scope)
-      ? params.scope
-      : "";
   const setScope = (scope: string) => router.setParams({ scope, filter: scope === "tracked" ? "all" : filter });
   const people = useMembers(orgId).data ?? [];
   const agents = useAllAgents(orgId).data ?? [];
@@ -334,7 +330,7 @@ export function ActivityScreen() {
                 <Button
                   size="sm"
                   variant="secondary"
-                  hint={t("filters.clearAll")}
+                  hint={t("mobile.activity.title")}
                   label={`${t("threads.title")} ×`}
                   onPress={() => router.setParams({ library: "" })}
                 />
@@ -398,8 +394,17 @@ export function ActivityScreen() {
   return (
     <LargeTitleScreen collapsed title={t("mobile.activity.title")} {...header} pull={pull}>
       {tabs}
-      {(scope || nextPending || filter === "following" || !grouped) && (
+      {(scope || nextPending || filter === "all" || !grouped) && (
         <View style={styles.filters}>
+          {filter === "all" && (
+            <Button
+              variant="secondary"
+              size="sm"
+              wrap
+              label={t("notifications.filter.done")}
+              onPress={() => setFilter("done")}
+            />
+          )}
           {!grouped && (
             <Button
               variant="secondary"
@@ -485,14 +490,21 @@ export function ActivityScreen() {
           !list.isPlaceholderData &&
           (filter === "forYou" || filter === "all" || filter === "waiting") ? (
           <AllClear cheer={cheer} />
-        ) : days.length === 0 && !handoffs.length ? (
+        ) : days.length === 0 && !handoffs.length && !list.isPlaceholderData && !list.hasNextPage ? (
           <NoResults
             size="page"
             icon="filter"
-            title={filter === "done" ? t("mobile.activity.noneDone") : t("notifications.noneHere")}
+            title={
+              scope
+                ? t("notifications.noneHere")
+                : filter === "done"
+                  ? t("mobile.activity.noneDone")
+                  : t(inboxFilterKey(filter))
+            }
+            {...(!scope && filter !== "done" ? { subtitle: t("notifications.noneHere") } : {})}
             label={t("filters.clearAll")}
             onPress={() => {
-              router.setParams({ scope: "", filter: "all" });
+              router.setParams({ scope: "", filter: scope ? filter : "all" });
             }}
           />
         ) : null}
@@ -818,7 +830,7 @@ function nextRunWords(t: TFunction, when: ReturnType<typeof useWhen>, iso: strin
 
 /**
  * "Clear all" in the bar, as the web's: everything listed goes to Feitas but what waits on you, and the toast offers
- * Desfazer. Only in Tudo, and only with something to move.
+ * Desfazer. Only for the current filter, with something to move.
  */
 function useClearAll(
   filter: NotificationFilter,
@@ -831,28 +843,26 @@ function useClearAll(
   // Its own: the toast's undo follows this call's answer, which a row's action (the rows share one) would replace.
   const act = useNotificationAction(orgId);
   const toast = useToast();
-  if (!canClearAll(filter, counts, items)) return null;
+  const command = activityDoneAll(filter, counts, items);
+  if (!command) return null;
   const run = () =>
-    act.mutate(
-      { type: "doneAll", filter: "all" },
-      {
-        onSuccess: (res) => {
-          if (!res.ids.length) return;
-          toast({
-            title: t("mobile.activity.doneAllToast", { count: res.ids.length }),
-            action: {
-              label: t("mobile.activity.undo"),
-              onPress: () =>
-                act.mutate(
-                  { type: "undoneMany", ids: res.ids },
-                  { onError: (e) => toast({ title: errorText(t, e), icon: "x" }) },
-                ),
-            },
-          });
-        },
-        onError: (e) => toast({ title: errorText(t, e), icon: "x" }),
+    act.mutate(command, {
+      onSuccess: (res) => {
+        if (!res.ids.length) return;
+        toast({
+          title: t("mobile.activity.doneAllToast", { count: res.ids.length }),
+          action: {
+            label: t("mobile.activity.undo"),
+            onPress: () =>
+              act.mutate(
+                { type: "undoneMany", ids: res.ids },
+                { onError: (e) => toast({ title: errorText(t, e), icon: "x" }) },
+              ),
+          },
+        });
       },
-    );
+      onError: (e) => toast({ title: errorText(t, e), icon: "x" }),
+    });
   return { icon: "check", sf: "checkmark.circle", label: t("notifications.doneAll"), disabled: busy, onPress: run };
 }
 

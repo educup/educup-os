@@ -1,9 +1,23 @@
-import type { AppNotification, MediaKind, NotificationActor, Proposal, Routine } from "@agenteschat/client";
+import type {
+  AppNotification,
+  MediaKind,
+  NotificationActor,
+  NotificationCounts,
+  NotificationFilter,
+  Proposal,
+  Routine,
+} from "@agenteschat/client";
 import { approvalOriginWords } from "@agenteschat/client/lib/approval-origin";
 import { daysBetween, namesText, upperFirst } from "@agenteschat/client/lib/format";
 import { upcomingRoutines } from "@agenteschat/client/lib/home";
 import { mediaKindOf } from "@agenteschat/client/lib/media";
-import { askersOf, type InboxFilter, matchesFilter, runFailedGroupOf } from "@agenteschat/client/lib/notifications";
+import {
+  askersOf,
+  canClearAll,
+  type InboxFilter,
+  matchesFilter,
+  runFailedGroupOf,
+} from "@agenteschat/client/lib/notifications";
 import { routineNotificationWords, type Words } from "@agenteschat/client/lib/routine-view";
 import type { TFunction } from "i18next";
 import { latestFirst } from "../chats/logic";
@@ -36,6 +50,24 @@ export const activityMenuFilters = (historyView: boolean) =>
   ACTIVITY_FILTERS.filter((f) => historyView || !ACTIVITY_TABS.includes(f));
 export const activityFilter = (value: unknown): ActivityFilter =>
   ACTIVITY_FILTERS.find((f) => f === value) ?? (value == null ? "forYou" : "all");
+
+/** The thread library overlays any list, preserving its tab and source on return. */
+export function activityLocation(params: { filter?: string; scope?: string; library?: string }) {
+  const scope =
+    params.scope && /^(threads|tracked|channel:[\w-]+|(?:user|agent)(?::[\w-]+)?)$/.test(params.scope)
+      ? params.scope
+      : "";
+  return { filter: activityFilter(params.filter), scope, library: params.library === "threads" };
+}
+
+/** Eligibility and mutation must use the very same filter. */
+export function activityDoneAll(
+  filter: NotificationFilter,
+  counts: NotificationCounts | undefined,
+  items: AppNotification[],
+) {
+  return canClearAll(filter, counts, items) ? ({ type: "doneAll", filter } as const) : null;
+}
 
 /** When the last thing happened to a change: put back, applied or left out, or proposed. */
 const lastAt = (p: Proposal) => p.undoneAt ?? p.decidedAt ?? p.createdAt;

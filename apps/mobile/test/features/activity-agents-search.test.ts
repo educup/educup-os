@@ -8,7 +8,9 @@ import i18next from "i18next";
 import {
   ACTIVITY_FILTERS,
   ACTIVITY_TABS,
+  activityDoneAll,
   activityFilter,
+  activityLocation,
   activityMenuFilters,
   activitySections,
   dayGroupOf,
@@ -187,6 +189,22 @@ describe("Atividade", () => {
     expect(decided).not.toContain("mobile.approval.status");
     // The notifications behind them stay where they were: the other filters sort them as before.
     expect(activitySections(items, "requests", NOW).waiting.map((n) => n.id)).toEqual(["question", "approval"]);
+  });
+
+  test("the library opens from every Inbox filter and preserves the scoped list", () => {
+    for (const filter of ACTIVITY_FILTERS) {
+      const params = { filter, scope: "channel:design" };
+      expect(activityLocation({ ...params, library: "threads" })).toEqual({ ...params, library: true });
+      expect(activityLocation({ ...params, library: "" })).toEqual({ ...params, library: false });
+    }
+    expect(activityLocation({ library: "threads" })).toEqual({ filter: "forYou", scope: "", library: true });
+  });
+
+  test("bulk completion cannot widen a filtered list to the whole Inbox", () => {
+    const counts = { all: 8, waiting: 1, unread: 2, mentions: 2, reactions: 1, updates: 1 };
+    expect(activityDoneAll("mentions", counts, [])).toEqual({ type: "doneAll", filter: "mentions" });
+    expect(activityDoneAll("unread", counts, [])).toEqual({ type: "doneAll", filter: "unread" });
+    expect(activityDoneAll("waiting", counts, [])).toBeNull();
   });
 
   test("an improvements link selects the inbox filter and its history is newest activity first", async () => {
