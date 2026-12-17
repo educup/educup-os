@@ -62,10 +62,10 @@ import { FADE_OUT, RISE_IN } from "./entrances";
 import { haptics } from "./haptics";
 import { Icon } from "./Icon";
 import { PRESS_IN, PRESS_OUT, PressScale } from "./PressScale";
-import { type AppColors, withAlpha } from "./palette";
+import { type AppColors, selectionProps, withAlpha } from "./palette";
 import { TOUCH } from "./rhythm";
 import { rippleOf } from "./ripple";
-import { systemText } from "./Text";
+import { os, systemText } from "./Text";
 import { useToast } from "./Toast";
 import { useTheme } from "./theme";
 import { CHROME_MAX_SCALE, weights } from "./type-scale";
@@ -781,6 +781,7 @@ export function Composer({
           ) : null}
           <TextInput
             ref={input}
+            {...selectionProps(colors, os)}
             {...(inputNativeID ? { nativeID: inputNativeID } : {})}
             value={text}
             onChangeText={(next) => {

@@ -1348,3 +1348,12 @@ html:not([data-pointer]) .ib-row:focus-visible {
   gap: var(--space-3);
   min-width: 0;
 }
+
+/* Inbox uses a compact reply field and a conversation preview outside the chat rows. */
+@media (forced-colors: none) {
+  :where(.nt-cmp textarea, .ib-read, .ib-read *)::selection {
+    background-color: var(--selection-bg);
+    color: var(--selection-ink);
+    text-shadow: none;
+  }
+}

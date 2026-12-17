@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { generate } from "../scripts/generate";
+import { contrastRatio } from "../src/accent";
 import * as tokens from "../src/index";
 
 const SOURCE = new URL("../../ui/src/styles/tokens.css", import.meta.url).pathname;
@@ -51,4 +52,12 @@ describe("@agenteschat/tokens from tokens.css", () => {
     // Nothing over 300ms but a celebration.
     expect(durations.morph).toBeLessThanOrEqual(300);
   });
+});
+
+test("selected message text stays legible and the highlight stands out in both themes", () => {
+  for (const theme of [tokens.light, tokens.dark]) {
+    expect(contrastRatio(theme.selectionInk, theme.selectionBg)).toBeGreaterThanOrEqual(4.5);
+    for (const surface of [theme.bg, theme.raised, theme.sunken])
+      expect(contrastRatio(theme.selectionBg, surface)).toBeGreaterThanOrEqual(3);
+  }
 });

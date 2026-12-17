@@ -23,6 +23,9 @@ export interface ThemeColors {
   line2: string;
   lineStrong: string;
   ink: string;
+  selectionBg: string;
+  selectionInk: string;
+  selectionAndroid: string;
   ink2: string;
   muted: string;
   faint: string;

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Platform, StyleSheet, TextInput, View } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { PressScale, Text, useTheme, useToast } from "@/ui";
+import { selectionProps } from "@/ui/palette";
 import { os } from "@/ui/Text";
 import { variantMetrics } from "@/ui/type-scale";
 import { useColors } from "../shared/hooks";
@@ -30,6 +31,7 @@ export function SelectingWords({ id, body, ink }: { id: string; body: string; in
   return (
     <TextInput
       value={text}
+      {...selectionProps(c, os, ink != null)}
       onChangeText={noop}
       showSoftInputOnFocus={false}
       contextMenuHidden

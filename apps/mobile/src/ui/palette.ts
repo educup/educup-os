@@ -19,6 +19,18 @@ import type { OS } from "./type-scale";
  */
 export type Scheme = "light" | "dark";
 
+/** UIKit shades its tint. Android paints the background directly and keeps the original glyph color. */
+export function selectionProps(colors: ThemeColors, os: OS, onSolid = false) {
+  const palette = onSolid ? darkTokens : colors;
+  return os === "android"
+    ? {
+        selectionColor: palette.selectionAndroid,
+        selectionHandleColor: palette.selectionBg,
+        cursorColor: palette.selectionBg,
+      }
+    : { selectionColor: palette.selectionBg };
+}
+
 export interface AppColors extends ThemeColors {
   /** The grouped background (Settings-like screens, Atividade, sheets); white cards sit on it. */
   grouped: string;

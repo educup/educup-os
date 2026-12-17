@@ -39,3 +39,16 @@ describe("copying a message gives its text, never blank lines after it", () => {
       expect([selector, rules.get(selector)]).toEqual([selector, "none"]);
   });
 });
+
+test("message text, drafts and Inbox replies use the same selection pair outside forced colors", async () => {
+  for (const [path, selectors] of [
+    ["packages/ui/src/styles/components.css", [".ac-msg *", ".ac-composer textarea"]],
+    ["apps/web/src/pages/notifications.css", [".ib-read *", ".nt-cmp textarea"]],
+  ] as const) {
+    const css = await Bun.file(ROOT + path).text();
+    const rule = css.match(/@media \(forced-colors: none\)\s*\{\s*([^{}]+)::selection\s*\{([^}]+)\}/);
+    for (const selector of selectors) expect(rule?.[1]).toContain(selector);
+    expect(rule?.[2]).toContain("background-color: var(--selection-bg)");
+    expect(rule?.[2]).toContain("color: var(--selection-ink)");
+  }
+});

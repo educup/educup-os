@@ -2835,9 +2835,23 @@ html:not([data-pointer]) .ac-select__trigger:focus-visible,
   animation: none;
 }
 /* The text right-clicked stays marked while its menu is open (Menu.tsx, keepSelection). */
+@media (forced-colors: none) {
+  :where(.ac-msg, .ac-msg *, .ac-composer textarea)::selection {
+    background-color: var(--selection-bg);
+    color: var(--selection-ink);
+    text-shadow: none;
+  }
+}
+/* Separate rule so engines without custom highlights still style native selections. */
 ::highlight(ac-kept-selection) {
-  background-color: Highlight;
-  color: HighlightText;
+  background-color: var(--selection-bg);
+  color: var(--selection-ink);
+}
+@media (forced-colors: active) {
+  ::highlight(ac-kept-selection) {
+    background-color: Highlight;
+    color: HighlightText;
+  }
 }
 /* The line under the reactions is a separator's length (`.ac-menu__separator`, 8px in from each side). */
 .ac-menu__reactions {

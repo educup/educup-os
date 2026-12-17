@@ -165,6 +165,7 @@ export function Text({ variant = "body", tone, style, maxFontSizeMultiplier, ...
   return (
     <RNText
       {...BREAKS}
+      selectionColor={rest.selectable && os === "android" ? colors.selectionAndroid : undefined}
       {...rest}
       maxFontSizeMultiplier={k !== 1 && cap != null && cap > 0 ? Math.max(1, cap / k) : cap}
       style={[LINE_BOX, sized, { color }, style, line, weight === weights.semibold ? MEDIUM : null]}

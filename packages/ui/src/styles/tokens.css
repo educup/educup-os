@@ -19,6 +19,9 @@
   --line2: rgba(23, 23, 22, 0.12);
   --line-strong: #82827d;
   --ink: #151514;
+  --selection-bg: #095bc6;
+  --selection-ink: #ffffff;
+  --selection-android: #438bdd;
   --ink2: #2a2a28;
   --muted: #5c5c58;
   --faint: #6f6f6a;
@@ -62,6 +65,9 @@
   --line2: rgba(255, 255, 255, 0.22);
   --line-strong: #7a7a74;
   --ink: #efefec;
+  --selection-bg: #70caff;
+  --selection-ink: #071b30;
+  --selection-android: #286bab;
   --ink2: #d6d6d2;
   --muted: #aaaaa5;
   --faint: #999993;

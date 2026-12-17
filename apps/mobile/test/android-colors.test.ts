@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { contrastRatio } from "../src/lib/nav";
-import { appColors, appShadows, cardEdge, disabledButton, sheetColors } from "../src/ui/palette";
+import { appColors, appShadows, cardEdge, disabledButton, selectionProps, sheetColors } from "../src/ui/palette";
 
 const SCHEMES = ["light", "dark"] as const;
 /** A ring: a layer with no blur that only spreads (the hairline edge iOS draws around a raised surface). */
@@ -107,4 +107,16 @@ describe("Android's elevations (Material 3's: no ring, no inset highlight)", () 
     expect(theme).toContain("const s = appShadows(scheme, os);");
     expect(theme).toContain("colors: appColors(scheme, os),");
   });
+});
+
+test("Android selection separates from the field and bubble without obscuring the selected words", () => {
+  for (const scheme of SCHEMES) {
+    const c = appColors(scheme, "android");
+    const { selectionColor } = selectionProps(c, "android");
+    for (const surface of [c.bg, c.raised, c.bubble])
+      expect(contrastRatio(selectionColor, surface)).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(selectionColor, c.ink)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(selectionProps(c, "android", true).selectionColor, "#ffffff")).toBeGreaterThanOrEqual(4.5);
+    expect(selectionProps(c, "ios")).toEqual({ selectionColor: c.selectionBg });
+  }
 });
