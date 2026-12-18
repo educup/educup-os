@@ -1,6 +1,6 @@
 # 0322. Compile the server and desktop runner independently
 
-The fork builds the Linux x64 server with Bun's experimental `compile` command. The desktop sidecar uses the same compiler release on Linux x64, Windows x64 and macOS arm64 and x64. The system Bun, the web build, the native desktop server, external coding tools and the mobile runtime stay unchanged. No schema change is required.
+The fork builds the Linux x64 server with the `bun compile` command from Bun 1.5.0. The desktop sidecar uses the same compiler release on Linux x64, Windows x64 and macOS arm64 and x64. The system Bun, the web build, the native desktop server, external coding tools and the mobile runtime stay unchanged. No schema change is required.
 
 ## Build selection
 

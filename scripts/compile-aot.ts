@@ -3,27 +3,27 @@ import { chmodSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const version = "1.4.5-canary.20261218.1";
+const version = "1.5.0";
 const targets = {
   "bun-linux-x64-baseline": [
     "linux-x64-baseline",
-    "p3D8pDUflGXwwX/mx7/CXDnNzc3QrXKOVgHQoEuRXCzA3f0mf6qrboyqlSVVZcsogmC2Wx71Qrl1yndl3e2rHg==",
-    "a79572a19850edc090b0003c4eb398665c0dd22a6e6f42c669f2ffa271d74a71",
+    "IqKaO8sYyULHJnqfkC7fd8UxtUD92W08UjbQXDmode8b1vu3KOL0FKo3NitCi74Nua1+RESMdBBIyc1fPATCvA==",
+    "323303f7f3d43ff465f76d452a6a3a4a95c1493f76a4441b3f819f9a4e197f63",
   ],
   "bun-darwin-arm64": [
     "darwin-aarch64",
-    "5DbgS8PB5QHtByKWVOa32M/IxkIsKO4xUwx4RH4G9df5EqYD4g3KLZzK1vseUzLACkWwY26Q8vbRoRF5tbCQkQ==",
-    "033bcf6938416ce3e34b275afd9ad8d21e06074e7839d30d15b1cf067fc9ea77",
+    "4TxAYZCfVYcbjWLSCJQHnSHy6MO+XcVeyntguKYiUZfuYsQAVb3M0urLb4e6GkUosL6r3hfbZUwvjKTiG3uNNQ==",
+    "1a41a4c12c8d5ea97ae760da50fdd914a8c912214ac12581026530f75f3a3a00",
   ],
   "bun-darwin-x64": [
     "darwin-x64",
-    "wFIQ+TX2FP3IbKnj7/rfW/Q5sfICFtoAaky3JnEzhMEq2NBtgZhKZVLFNKB3+6XAX26seSals3k9OJVv3b/bKQ==",
-    "980be52e1b3af7aaf5abeb595215f743c732c06949d0e3d7ad9ce2422720b180",
+    "89GflEv5byPV6J6z+Zxu0l6HOxoNp69bY1gDezNp9Cxjb1Oy+ZHf8+9XrOfEdPxgAItKGsQBzaJTGtHdFYEJRg==",
+    "c446966a6e02f8c630c70668432c847c5a2e1638d0495bcd29ba48db4debba5d",
   ],
   "bun-windows-x64-baseline": [
     "windows-x64-baseline",
-    "1jfg6N3zGHCJ8traoKGnWEeH1H8F8kbqO8Kcco5i7yRraGXwzqmx8k2sK+URlNaQnXkocbgVblzelFjq1mENNw==",
-    "a251f2ff437073435dc238a6d2aa42b9a4faed995537ffcddde1c6c0d67a61ce",
+    "2/oaXi9osI03HetQeB3n2WyXFaU5W3sPCeMzyWZzb+mibraq69EQA2Nl/eWacA4H0dLD0VcTkaVP0ZwmSp3/mA==",
+    "19c7f6a954e07af88d7bd7dbdbef6fc8f77a361a2dbd0d11d96f45cb45d0734e",
   ],
 } as const;
 
