@@ -73,6 +73,7 @@ jobs:
       web: ${{ steps.groups.outputs.web }}
       mobile: ${{ steps.groups.outputs.mobile }}
       desktop: ${{ steps.groups.outputs.desktop }}
+      compiler: ${{ steps.filter.outputs.compiler }}
       image: ${{ steps.groups.outputs.image }}
       docker: ${{ steps.groups.outputs.docker }}
       web_build: ${{ steps.groups.outputs.web_build }}
@@ -130,8 +131,16 @@ jobs:
               - "apps/mobile/**"
             desktop:
               - "apps/desktop/**"
+              - "scripts/aot-runner-*.ts"
+              - "scripts/compile-aot.ts"
+            compiler:
+              - "scripts/compile-aot*.ts"
+              - "scripts/aot-runner-*.ts"
+              - "apps/desktop/scripts/build-educup.sh"
             docker:
               - "Dockerfile"
+              - "scripts/compile-aot.ts"
+              - "scripts/server-entrypoint.sh"
               - ".dockerignore"
               - "docker-compose*.yml"
               - "deploy/backup/**"
@@ -222,7 +231,12 @@ jobs:
       # the secrets job, which docs-only changes run too.
       - name: Boundaries, CI script and fork workflow tests
         if: success() || failure()
-        run: bun test scripts/mobile-parity.test.ts scripts/check-boundaries.test.ts scripts/fork-workflows.test.ts scripts/ci-shard.test.ts scripts/ci-typecheck.test.ts
+        run: bun test scripts/compile-aot.test.ts scripts/mobile-parity.test.ts scripts/check-boundaries.test.ts scripts/fork-workflows.test.ts scripts/ci-shard.test.ts scripts/ci-typecheck.test.ts
+      - name: Check the compiled runner on Linux
+        if: github.repository_id == '1489106687' && needs.changes.outputs.desktop == 'true'
+        run: |
+          bun scripts/compile-aot.ts runner "$RUNNER_TEMP/runner" bun-linux-x64-baseline
+          bun scripts/aot-runner-smoke.ts "$RUNNER_TEMP/runner"
       - name: EducUp release validation tests
         if: success() || failure()
         run: |
@@ -797,6 +811,7 @@ jobs:
           context: .
           load: true
           tags: ${{ env.AGENTES_IMAGE }}
+          build-args: BUN_SERVER_COMPILER=${{ github.repository_id == '1489106687' && 'aot' || 'jit' }}
           cache-from: type=gha,scope=${{ github.repository_id == '1489106687' && 'fork-app' || 'app-amd64' }}
           cache-to: ${{ github.event_name == 'push' && 'type=gha,scope=app-amd64,mode=max' || '' }}
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -1090,6 +1105,35 @@ jobs:
           cd "$RUNNER_TEMP/native"
           gh release upload "$TAG" agentes-native-*.tar.gz native.json native.json.sig --clobber --repo "$GITHUB_REPOSITORY"
 
+  native-compiler:
+    name: Compiled runner (${{ matrix.os }})
+    needs: changes
+    if: github.repository_id == '1489106687' && needs.changes.outputs.compiler == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *setup-bun
+      - *install
+      - name: Test each native sidecar before release
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            bun scripts/compile-aot.ts runner "$RUNNER_TEMP/runner.exe" bun-windows-x64-baseline
+            bun scripts/aot-runner-smoke.ts "$RUNNER_TEMP/runner.exe"
+          else
+            for arch in arm64 x64; do
+              bun scripts/compile-aot.ts runner "$RUNNER_TEMP/runner-$arch" "bun-darwin-$arch"
+              bun scripts/aot-runner-smoke.ts "$RUNNER_TEMP/runner-$arch"
+            done
+            lipo -create -output "$RUNNER_TEMP/runner" "$RUNNER_TEMP/runner-arm64" "$RUNNER_TEMP/runner-x64"
+            bun scripts/aot-runner-smoke.ts "$RUNNER_TEMP/runner"
+          fi
+
   # The one check to require once branch protection is on: red when any job failed or was
   # cancelled; a skipped job is fine (nothing it covers changed).
   done:
@@ -1105,6 +1149,7 @@ jobs:
         geometry,
         test-apps,
         test-desktop-rust,
+        native-compiler,
         secrets,
         isolation-root,
         compose,

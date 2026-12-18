@@ -13,7 +13,14 @@ config=(--config src-tauri/tauri.native.conf.json --config src-tauri/tauri.educu
 sidecars() {
   local triple=$1 bun_target=$2 browser_target=$3 exe=${4:-}
   local version asset sha out metadata
-  bun build --compile --target="$bun_target" apps/server/runner/main.ts --outfile "$bin/agentes-runner-$triple$exe"
+  case "${BUN_RUNNER_COMPILER:-jit}" in
+    jit) bun build --compile --target="$bun_target" apps/server/runner/main.ts --outfile "$bin/agentes-runner-$triple$exe" ;;
+    aot)
+      bun scripts/compile-aot.ts runner "$bin/agentes-runner-$triple$exe" "$bun_target"
+      bun scripts/aot-runner-smoke.ts "$bin/agentes-runner-$triple$exe"
+      ;;
+    *) echo "Invalid BUN_RUNNER_COMPILER" >&2; exit 1 ;;
+  esac
   metadata=$(bun -e '
     import { AGENT_BROWSER_SHA256, AGENT_BROWSER_VERSION, agentBrowserAsset } from "./packages/adapters/src/machine-protocol.ts";
     const target = process.argv[1];
