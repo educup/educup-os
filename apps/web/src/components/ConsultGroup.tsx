@@ -30,7 +30,7 @@ import { talkStateOfPair } from "@agenteschat/client/lib/talk-line";
 import { Icon, useMorph } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
-import { createContext, useContext, useMemo, useRef, useState } from "react";
+import { createContext, type ReactNode, useContext, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentTalkLine } from "@/chat/AgentTalkLine";
 import { MessageBody } from "@/chat/MessageBody";
@@ -40,6 +40,7 @@ import { useNow } from "@/components/missions/MissionBits";
 import { useOrg } from "@/components/org-context";
 import { askOf, usePendingAsks } from "@/components/RequestCard";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useStorePart, useValueStore, type ValueStore } from "@/lib/value-store";
 import { useChannelEvents } from "@/realtime/context";
 
 /** With each question's one row here (`ConsultPlaces`): the pair rows leave out what draws elsewhere. */
@@ -52,8 +53,6 @@ export interface ConsultGroups extends ConsultPlaces {
   nearEnd: ReadonlySet<string>;
   /** Runs at work when one has questions here: those questions wait for its reply. */
   live: ReadonlySet<string>;
-  /** The question open in its dialog over the conversation: its line shows pressed. */
-  open: string | null;
   /** By the consulted agent's run: the question it answers, so its cards here say whom it helps. */
   helping: ReadonlyMap<string, RunConsultation>;
 }
@@ -63,7 +62,6 @@ const EMPTY: ConsultGroups = {
   listed: new Set(),
   nearEnd: new Set(),
   live: new Set(),
-  open: null,
   helping: new Map(),
   works: new Map(),
   elsewhere: new Set(),
@@ -72,16 +70,23 @@ const EMPTY: ConsultGroups = {
   standIns: new Map(),
   earlier: new Map(),
 };
-const ConsultGroupsContext = createContext<ConsultGroups>(EMPTY);
-export const ConsultGroupsProvider = ConsultGroupsContext.Provider;
-/** The question open in its dialog over the conversation, if any (a card or a line that opens it shows pressed). */
-export const useOpenConsultation = () => useContext(ConsultGroupsContext).open;
+const ConsultGroupsContext = createContext<ValueStore<ConsultGroups>>({ get: () => EMPTY, subscribe: () => () => {} });
+export function ConsultGroupsProvider({ value, children }: { value: ConsultGroups; children: ReactNode }) {
+  return <ConsultGroupsContext.Provider value={useValueStore(value)}>{children}</ConsultGroupsContext.Provider>;
+}
+const OpenContext = createContext<ValueStore<string | null>>({ get: () => null, subscribe: () => () => {} });
+export function OpenConsultationProvider({ value, children }: { value: string | null; children: ReactNode }) {
+  return <OpenContext.Provider value={useValueStore(value)}>{children}</OpenContext.Provider>;
+}
+export const useConsultationPressed = (items: readonly { id: string }[]) =>
+  useStorePart(useContext(OpenContext), (id) => id !== null && items.some((c) => c.id === id));
 const NO_WORKS: readonly WorkView[] = [];
 /** The works this message's run handed over that draw their lines under it: the run's last message here. */
-export const useHandedWorks = (messageId: string) => useContext(ConsultGroupsContext).works.get(messageId) ?? NO_WORKS;
+export const useHandedWorks = (messageId: string) =>
+  useStorePart(useContext(ConsultGroupsContext), (g) => g.works.get(messageId) ?? NO_WORKS);
 /** The exchanges right above a message's first hand-off line that the line stands for (`ConsultPlaces.earlier`). */
 export const useEarlierTalks = (workId: string | undefined) =>
-  useContext(ConsultGroupsContext).earlier.get(workId ?? "");
+  useStorePart(useContext(ConsultGroupsContext), (g) => g.earlier.get(workId ?? ""));
 
 const RELOAD_ON = new Set(["agent.consulting", "agent.consulted", "agent.consultation"]);
 
@@ -96,7 +101,6 @@ export function useConsultGroups(
   channelId: string,
   rows: readonly Message[],
   active: ReadonlySet<string>,
-  open: string | null = null,
 ): ConsultGroups {
   const { org } = useOrg();
   const qc = useQueryClient();
@@ -124,19 +128,17 @@ export function useConsultGroups(
   }, [list.data]);
   return useMemo(() => {
     const all = list.data ?? [];
-    // A reply's `meta.consulted` row still shows pressed while its question is open beside the conversation.
     if (all.length === 0 && !rows.some((r) => r.handedWorks?.length))
-      return open === null && live.size === 0 ? EMPTY : { ...EMPTY, live, open };
+      return live.size === 0 ? EMPTY : { ...EMPTY, live };
     return {
       byRun: groupsByRun(all),
       listed: new Set(all.map((c) => c.id)),
       nearEnd: new Set([...consultBlocksNearEnd(rows, all)].filter((runId) => !live.has(runId))),
       live,
-      open,
       helping,
       ...placeConsults(rows, all, live),
     };
-  }, [list.data, rows, live, open, helping]);
+  }, [list.data, rows, live, helping]);
 }
 
 /** A question's state in words, in the dialog and in place ("A Iris espera uma aprovação"). */
@@ -160,14 +162,17 @@ export function useReplyConsults(
   consulted: readonly MessageConsultation[],
   saved: boolean,
 ): ConsultPairItem[] {
-  const groups = useContext(ConsultGroupsContext);
+  const groups = useStorePart(useContext(ConsultGroupsContext), (g) => {
+    if (saved && runId && g.live.has(runId)) return null;
+    return consulted.length || (runId && g.byRun.has(runId)) ? g : EMPTY;
+  });
   return useMemo(() => {
-    if (saved && runId && groups.live.has(runId)) return NO_ITEMS;
+    if (!groups) return NO_ITEMS;
     const run = (runId && groups.byRun.get(runId)) || NO_ITEMS;
     const extra = consulted.filter((c) => !groups.listed.has(c.consultationId)).map(pairItemOf);
     const all = extra.length === 0 ? run : [...run, ...extra];
     return all.some((c) => groups.elsewhere.has(c.id)) ? all.filter((c) => !groups.elsewhere.has(c.id)) : all;
-  }, [groups.byRun, groups.listed, groups.live, groups.elsewhere, runId, consulted, saved]);
+  }, [groups, runId, consulted]);
 }
 
 /**
@@ -212,7 +217,7 @@ function PairRow({ askerId, askers, items, handed = false, messageId }: PairRowP
   const dir = useDirectory(org.id);
   const actions = useChannelActions();
   const dialog = actions?.openConsultation;
-  const openId = useOpenConsultation();
+  const pressed = useConsultationPressed(items);
   const [open, setOpen] = useState(false);
   const live = items.some((c) => c.status === "open");
   const now = useNow(live);
@@ -247,7 +252,7 @@ function PairRow({ askerId, askers, items, handed = false, messageId }: PairRowP
       asked={pair.faces.map((f) => f.agentId)}
       state={handed && live ? null : talkStateOfPair(pair)}
       onOpen={onOpen}
-      pressed={items.some((c) => c.id === openId)}
+      pressed={pressed}
       expanded={seeCard || openConsultation ? undefined : open}
       tip={opened ? consultReasonText(t, opened, from) : null}
       messageId={messageId}

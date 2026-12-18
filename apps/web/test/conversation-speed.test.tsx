@@ -182,7 +182,9 @@ describe("conversations load fast", () => {
       observe(target: Element) {
         observed.set(target, this.callback);
       }
-      unobserve() {}
+      unobserve(target: Element) {
+        observed.delete(target);
+      }
       disconnect() {}
     } as unknown as typeof ResizeObserver;
     try {
@@ -212,9 +214,22 @@ describe("conversations load fast", () => {
         contentBoxSize: [],
         devicePixelContentBoxSize: [],
       }));
+      const measure = spyOn(list, "getBoundingClientRect");
       await act(async () => resize(entries, {} as ResizeObserver));
+      expect(measure).not.toHaveBeenCalled();
+      measure.mockRestore();
       expect(rows.every((row) => row.dataset.sized === "")).toBe(true);
       expect(interleaved).toBe(false);
+      const extra = document.createElement("div");
+      list.append(extra);
+      await settle();
+      expect(observed.has(extra)).toBe(true);
+      list.prepend(extra);
+      await settle();
+      expect(observed.has(extra)).toBe(true);
+      extra.remove();
+      await settle();
+      expect(observed.has(extra)).toBe(false);
     } finally {
       supports.mockRestore();
       globalThis.ResizeObserver = native;

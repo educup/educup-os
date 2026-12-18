@@ -363,6 +363,7 @@ import {
   ConsultGroupsProvider,
   ConsultHelpingTag,
   ConsultPairRow,
+  OpenConsultationProvider,
   useConsultGroups,
   useEarlierTalks,
   useHandedWorks,
@@ -1842,7 +1843,7 @@ function ChannelView({
   // notices draw, and which ones the working line leaves to a reply near the end (a run at work draws none yet).
   const consultRows = useMemo(() => timeline.flatMap((i) => (i.kind === "message" ? [i.message] : [])), [timeline]);
   const liveRuns = useMemo(() => new Set(slots.map((slot) => slot.runId)), [slots]);
-  const consultGroups = useConsultGroups(channel.id, consultRows, liveRuns, consultId);
+  const consultGroups = useConsultGroups(channel.id, consultRows, liveRuns);
 
   // Newest at the bottom: follow new messages and streaming text while the person is at the
   // bottom; if they scrolled up, the round button at the top right leads back instead of jumping.
@@ -2172,7 +2173,7 @@ function ChannelView({
       top = now;
     };
     const ro = new ResizeObserver((entries) => {
-      keep();
+      if (!entries.length || entries.some((entry) => entry.target === el)) keep();
       hold(entries);
       pin();
     });
@@ -2183,7 +2184,12 @@ function ChannelView({
       typeof MutationObserver === "undefined"
         ? null
         : new MutationObserver((records) => {
-            for (const r of records) for (const n of Array.from(r.addedNodes)) if (n instanceof Element) ro.observe(n);
+            for (const r of records) {
+              for (const n of Array.from(r.removedNodes))
+                if (n instanceof Element && n.parentElement !== el) ro.unobserve(n);
+              for (const n of Array.from(r.addedNodes))
+                if (n instanceof Element && n.parentElement === el) ro.observe(n);
+            }
           });
     mo?.observe(el, { childList: true });
     return () => {
@@ -3751,22 +3757,24 @@ function ChannelView({
                               />
                             ) : (
                               <LivePresenceScope ids={liveFileIds}>
-                                <Timeline
-                                  items={repliesPending || introPending || seeking ? NO_ROWS : timeline}
-                                  // Held rows aren't its first load: counted then, they would all enter as new ones.
-                                  ready={serverRead && !repliesPending && !introPending && !seeking}
-                                  slots={gap ? NO_SLOTS : slots}
-                                  runKeys={runKeys.current}
-                                  divider={divider}
-                                  channelId={channel.id}
-                                  runVisible={runVisible}
-                                  dmPersonId={thread ? undefined : chrome?.dmPersonId}
-                                  consultGroups={consultGroups}
-                                  seenId={thread ? null : seenId}
-                                  progressive={opensAtEnd}
-                                  drawAll={drawAll || older.length > 0}
-                                  openThreadId={panel?.id ?? null}
-                                />
+                                <OpenConsultationProvider value={consultId}>
+                                  <Timeline
+                                    items={repliesPending || introPending || seeking ? NO_ROWS : timeline}
+                                    // Held rows aren't its first load: counted then, they would all enter as new ones.
+                                    ready={serverRead && !repliesPending && !introPending && !seeking}
+                                    slots={gap ? NO_SLOTS : slots}
+                                    runKeys={runKeys.current}
+                                    divider={divider}
+                                    channelId={channel.id}
+                                    runVisible={runVisible}
+                                    dmPersonId={thread ? undefined : chrome?.dmPersonId}
+                                    consultGroups={consultGroups}
+                                    seenId={thread ? null : seenId}
+                                    progressive={opensAtEnd}
+                                    drawAll={drawAll || older.length > 0}
+                                    openThreadId={panel?.id ?? null}
+                                  />
+                                </OpenConsultationProvider>
                                 {repliesPending && (
                                   <LoadingConversation count={Math.min((thread?.replyCount ?? 0) + 1, 6)} />
                                 )}
