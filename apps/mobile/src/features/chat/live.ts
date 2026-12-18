@@ -72,6 +72,7 @@ import {
 } from "@agenteschat/client";
 import { type AgentUnavailableEvent, isAgentUnavailable } from "@agenteschat/client/lib/audience";
 import { newerBlockState } from "@agenteschat/client/lib/blocks";
+import { watchChannelSync } from "@agenteschat/client/lib/channel-sync";
 import { deviceWaitEventOf, deviceWaitMerged } from "@agenteschat/client/lib/devices";
 import { isReturnLine } from "@agenteschat/client/lib/notices";
 import { playSound } from "@agenteschat/client/lib/sounds";
@@ -654,21 +655,18 @@ export function useChatLive(orgId: string, channelId: string, enabled: boolean, 
   useEffect(() => {
     if (!enabled) return;
     let alive = true;
-    const check = () => {
-      const askedAt = Date.now();
+    let generation = 0;
+    const check = (askedAt = Date.now()) => {
+      const request = ++generation;
       api.agents
         .activeRuns(orgId, channelId)
         .then((active) => {
-          if (alive && active) dispatch({ type: "reconcile", channelId, active, at: Date.now(), askedAt });
+          if (alive && request === generation && active)
+            dispatch({ type: "reconcile", channelId, active, at: Date.now(), askedAt });
         })
         .catch(() => {});
     };
-    check();
-    // The conversation's lists read again with everything else on a reconnect (`RealtimeProvider`).
-    const off = connection?.onReconnect(check);
-    const offSubscribed = connection?.onSubscribed((id) => {
-      if (id !== channelId) return;
-      check();
+    const offSubscribed = watchChannelSync(connection, channelId, check, () => {
       heard.current = new Set();
       const before = stateRef.current.receipts;
       void catchUpChannel(api, qc, orgId, channelId, { recent: CATCH_UP_RECENT, heard: heard.current }).then((read) => {
@@ -681,8 +679,7 @@ export function useChatLive(orgId: string, channelId: string, enabled: boolean, 
     });
     return () => {
       alive = false;
-      off?.();
-      offSubscribed?.();
+      offSubscribed();
     };
   }, [api, connection, enabled, orgId, channelId, qc, dispatch, stateRef]);
 

@@ -17,8 +17,11 @@ const open = async (state = seedState()) => {
   await settle(6);
   const socket = r.sockets.last();
   await act(async () => socket.open());
+  // A slow render may already have fired the independent HTTP fallback.
+  const beforeSubscribe = state.calls.length;
+  await act(async () => socket.push({ type: "subscribed", channelId: ENG_ID }));
   await settle(2);
-  return { socket, state };
+  return { socket, state, beforeSubscribe };
 };
 const push = (socket: { push: (f: unknown) => void }, event: Record<string, unknown>) =>
   act(async () => socket.push({ type: "event", channelId: ENG_ID, event: { channelId: ENG_ID, ...event } }));
@@ -132,7 +135,8 @@ const reloaded = (replyInThread: boolean) => {
 };
 
 test("a reload in a channel that answers in the channel itself: no line says the agent replies in a thread", async () => {
-  await open(reloaded(false));
+  const { state, beforeSubscribe } = await open(reloaded(false));
+  expect(state.calls.slice(beforeSubscribe).filter((c) => c.method === "agents.activeRuns")).toHaveLength(1);
   await settle(4);
   expect(document.querySelector(".working-tail__face .ac-aura")).toBeTruthy();
   expect(

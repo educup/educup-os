@@ -2949,19 +2949,12 @@ export async function catchUpChannel(
   { recent, heard }: { recent?: number; heard?: ReadonlySet<string> } = {},
 ): Promise<Message[]> {
   const prefix = ["org", orgId, "channel", channelId];
-  // Remember message lists that already had a fresh network fetch in flight before we awaited them below:
-  // on initial subscribe (`recent`), awaiting that in-flight read already brings fresh messages, so firing a
-  // second `messages?after=...` call right after it finishes would be redundant.
-  const inFlightLists = recent
-    ? new Set(
-        qc
-          .getQueryCache()
-          .findAll({ queryKey: prefix, fetchStatus: "fetching" })
-          .filter((q) => isMessageList(q.queryKey))
-          .map((q) => q.queryHash),
-      )
-    : null;
-  await qc.refetchQueries({ queryKey: prefix, fetchStatus: "fetching" }, { cancelRefetch: false });
+  // An in-flight page can be a snapshot taken before subscribe. Let it settle before
+  // merging the gap, but don't wait on unrelated channel reads (members, files, etc.).
+  await qc.refetchQueries(
+    { queryKey: prefix, fetchStatus: "fetching", predicate: (q) => isMessageList(q.queryKey) },
+    { cancelRefetch: false },
+  );
   const held = recent ? idsInLists(qc, prefix) : null;
   const read = (rootId: string | null, page: number) => {
     const ask = (limit: number) =>
@@ -2983,7 +2976,6 @@ export async function catchUpChannel(
     .getQueryCache()
     .findAll({ queryKey: prefix, type: "active" })
     .flatMap((q) => {
-      if (inFlightLists?.has(q.queryHash) && q.state.status === "success") return [];
       const [, , , , list, rootId] = q.queryKey;
       return list === "messages"
         ? [read(null, MESSAGES_PAGE)]

@@ -109,6 +109,7 @@ import {
 } from "@agenteschat/client";
 import { type AgentUnavailableEvent, isAgentUnavailable } from "@agenteschat/client/lib/audience";
 import { newerBlockState } from "@agenteschat/client/lib/blocks";
+import { watchChannelSync } from "@agenteschat/client/lib/channel-sync";
 import { deviceWaitEventOf, deviceWaitMerged } from "@agenteschat/client/lib/devices";
 import { knownErrorText } from "@agenteschat/client/lib/errors";
 import { formatPercent } from "@agenteschat/client/lib/format";
@@ -725,12 +726,14 @@ export async function reconcileChannelRuns(
   orgId: string,
   channelId: string,
   runIds?: string[],
+  current: () => boolean = () => true,
+  askedAt = Date.now(),
 ): Promise<boolean> {
   const live = runsInChannel(store.get().streams, channelId).filter(
     (r) => !r.provisional && r.status !== "failed" && (!runIds || runIds.includes(r.runId)),
   );
-  const askedAt = Date.now();
   const active = await api.agents.activeRuns(orgId, channelId).catch(() => undefined);
+  if (!current()) return false;
   if (active === undefined) {
     if (runIds)
       store.recheck(
@@ -752,15 +755,17 @@ export async function reconcileChannelRuns(
   let dropped = false;
   await Promise.all(
     live.map(async (r) => {
+      if ((r.lastEventAt ?? 0) > askedAt) return;
       try {
         const { run } = await api.agents.run(orgId, r.runId);
+        if (!current()) return;
         if (isActiveStatus(run.status)) store.touch(r.runId);
         else {
           store.dismiss(r.runId);
           dropped = true;
         }
       } catch (err) {
-        if (err instanceof ApiError && err.status === 404) {
+        if (current() && err instanceof ApiError && err.status === 404) {
           store.dismiss(r.runId);
           dropped = true;
         }
@@ -878,18 +883,22 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
   useEffect(() => {
     if (!connection || !enabled) return;
     let subscribedOnce = false;
-    void reconcileChannelRuns(api, streams, orgId, channelId).then((dropped) => {
-      if (dropped) void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
-    });
+    let generation = 0;
+    const check = (since?: number) => {
+      // A slow fallback response must not overwrite the newer post-subscribe snapshot.
+      const request = ++generation;
+      const current = () => request === generation;
+      void reconcileChannelRuns(api, streams, orgId, channelId, undefined, current, since).then((dropped) => {
+        if (current() && dropped) void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
+      });
+    };
     const resync = (reconnect: boolean) => {
-      void reconcileChannelRuns(api, streams, orgId, channelId);
       heard.current = new Set();
       catchUpLists(api, qc, streams, orgId, channelId, { recent: CATCH_UP_RECENT, heard: heard.current });
       // On reconnect or return after being hidden, refresh computer queues too (a missed `computer.queue` event).
       if (reconnect) void qc.invalidateQueries({ queryKey: [...keys.machines(orgId), "queue"] });
     };
-    const offSubscribed = connection.onSubscribed((id) => {
-      if (id !== channelId) return;
+    const offSubscribed = watchChannelSync(connection, channelId, check, () => {
       const isReconnect = subscribedOnce;
       subscribedOnce = true;
       resync(isReconnect);
@@ -905,11 +914,13 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
       const away = hiddenAt === null ? 0 : Date.now() - hiddenAt;
       hiddenAt = null;
       if (away < RESYNC_AFTER_HIDDEN_MS) return;
+      check();
       resync(true);
       void qc.invalidateQueries({ queryKey: ["org", orgId, "threads", "channel", channelId] });
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
+      generation++;
       offSubscribed();
       document.removeEventListener("visibilitychange", onVisibility);
     };

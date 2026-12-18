@@ -273,10 +273,11 @@ test("closing one conversation only invalidates that channel's threads, never an
   expect(qc.getQueryState(c2Threads)?.isInvalidated).toBe(false);
 });
 
-test("catchUpChannel with recent skips a duplicate read when a fresh messages fetch is already in flight", async () => {
+test("a page still in flight at subscribe cannot hide a message posted after its snapshot", async () => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const calls: { limit?: number }[] = [];
   const first = msg({ id: "m-1", createdAt: "2026-11-08T21:10:00.000Z" });
+  const gap = msg({ id: "m-2", createdAt: "2026-11-08T21:10:01.000Z" });
   let release!: (rows: Message[]) => void;
   const api = {
     chat: {
@@ -287,7 +288,7 @@ test("catchUpChannel with recent skips a duplicate read when a fresh messages fe
             release = resolve;
           });
         }
-        return [first];
+        return [first, gap];
       },
     },
   } as unknown as ApiClient;
@@ -301,7 +302,7 @@ test("catchUpChannel with recent skips a duplicate read when a fresh messages fe
   const pending = catchUpChannel(api, qc, "o1", "c1", { recent: 20 });
   release([first]);
   await pending;
-  expect(calls).toHaveLength(1);
-  expect(qc.getQueryData<Message[]>(key)?.map((m) => m.id)).toEqual(["m-1"]);
+  expect(calls).toEqual([{ limit: 50 }, { limit: 20 }]);
+  expect(qc.getQueryData<Message[]>(key)?.map((m) => m.id)).toEqual(["m-1", "m-2"]);
   off();
 });

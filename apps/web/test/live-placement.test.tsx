@@ -184,6 +184,8 @@ describe("stale runs: reconcile with the server", () => {
       startedAt: null,
     };
     const api = { agents: { activeRuns: async () => [listed] } } as unknown as ApiClient;
+    expect(await reconcileChannelRuns(api, store, "o", "c", undefined, () => false)).toBe(false);
+    expect(Object.keys(store.get().streams.runs).sort()).toEqual(["busy", "ended", "other"]);
     expect(await reconcileChannelRuns(api, store, "o", "c", ["ended", "busy"])).toBe(true);
     expect(Object.keys(store.get().streams.runs).sort()).toEqual(["busy", "other"]);
     expect(await reconcileChannelRuns(api, store, "o", "c", ["busy"])).toBe(false);
