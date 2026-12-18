@@ -47,31 +47,38 @@ test("Android and iOS guides do not offer desktop builds or unrelated store link
     expect(document.querySelector("a[download]")).toBeNull();
     expect(document.body.textContent).toContain(system === "android" ? "Android" : "iOS");
     expect(document.body.textContent).toContain("conta convidada");
-    if (system === "android" && !distribution.playReady) {
-      expect(document.querySelector("ol a")?.getAttribute("href")).toBe("https://groups.google.com/g/educup-os/about");
+    if (system === "ios") {
+      expect(document.querySelector('a[href*="groups.google.com"]')).toBeNull();
       expect(document.querySelector('a[href*="play.google.com"]')).toBeNull();
     }
     cleanup();
   }
 });
 
-test("configured mobile links use the selected track and prefer the unlisted store", async () => {
+test("Android offers group membership, closed testing and installation in order by default", async () => {
+  await open("/download?system=android");
+  expect([...document.querySelectorAll("ol a")].map((a) => a.getAttribute("href"))).toEqual([
+    "https://groups.google.com/g/educup-os/about",
+    "https://play.google.com/apps/testing/io.educup.os",
+    "https://play.google.com/store/apps/details?id=io.educup.os",
+  ]);
+});
+
+test("paused Android enrollment still offers the group and iOS prefers the unlisted store", async () => {
+  const wasReady = distribution.playReady;
   try {
-    distribution.playReady = true;
+    distribution.playReady = false;
     distribution.testFlight = "https://testflight.apple.com/join/example";
     distribution.unlisted = "https://apps.apple.com/app/id1234";
     await open("/download?system=android");
-    expect([...document.querySelectorAll("ol a")].map((a) => a.getAttribute("href"))).toEqual([
-      distribution.group,
-      "https://play.google.com/apps/testing/io.educup.os",
-      "https://play.google.com/store/apps/details?id=io.educup.os",
-    ]);
+    expect(document.querySelector("ol a")?.getAttribute("href")).toBe(distribution.group);
+    expect(document.querySelector('a[href*="play.google.com"]')).toBeNull();
     cleanup();
     await open("/download?system=ios");
     expect(document.querySelector('a[href="https://apps.apple.com/app/id1234"]')).toBeTruthy();
     expect(document.querySelector('a[href*="testflight.apple.com"]')).toBeNull();
   } finally {
-    distribution.playReady = false;
+    distribution.playReady = wasReady;
     delete distribution.testFlight;
     delete distribution.unlisted;
   }

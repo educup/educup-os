@@ -6,10 +6,10 @@ export function detectPhone(ua: string, touches: number): PhoneSystem | undefine
   return undefined;
 }
 
-// Group enrollment is available before Play approves the closed track.
+// The EducUp Team closed track is available to members of the Google group.
 export const distribution: { group: string; playReady: boolean; testFlight?: string; unlisted?: string } = {
   group: "https://groups.google.com/g/educup-os/about",
-  playReady: false,
+  playReady: true,
 };
 
 export const phoneStores = [
