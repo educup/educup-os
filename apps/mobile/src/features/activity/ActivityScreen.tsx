@@ -53,6 +53,7 @@ import {
   LargeTitleScreen,
   LIST_AVATAR,
   LIST_INSET,
+  LIST_PREVIEW,
   ListRow,
   PersonAvatar,
   Refreshing,
@@ -61,6 +62,7 @@ import {
   Segmented,
   SkeletonList,
   SwipeRow,
+  Text,
   useReducedMotion,
   useToast,
 } from "@/ui";
@@ -98,6 +100,7 @@ import { RetryLine, TeamSkyEmpty } from "../shared/TeamSkyEmpty";
 import { useTabHeader } from "../shared/tabHeader";
 import { UsageLimitActions } from "../usage/people";
 import { InboxImprovements } from "./InboxImprovements";
+import { InboxText } from "./InboxText";
 import { indexWaiting } from "./indexWaiting";
 import {
   ACTIVITY_TABS,
@@ -1067,7 +1070,20 @@ export const ActivityRow = memo(function ActivityRow({
             title={subject || (byNames ? names : (wants?.title ?? title))}
             titleLines={2}
             time={time}
-            sub={second || null}
+            sub={
+              second && !restriction && /[*_`[]/.test(second) ? (
+                <Text
+                  variant="small"
+                  tone={unread ? "ink2" : "muted"}
+                  numberOfLines={subject ? 3 : 2}
+                  style={LIST_PREVIEW}
+                >
+                  <InboxText>{second}</InboxText>
+                </Text>
+              ) : (
+                second || null
+              )
+            }
             subLines={restriction ? 0 : subject ? 3 : undefined}
           />
         </View>

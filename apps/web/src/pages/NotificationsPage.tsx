@@ -1,4 +1,11 @@
-import type { Agent, AppNotification, Member, NotificationActor, NotificationFilter } from "@agenteschat/client";
+import type {
+  Agent,
+  AppNotification,
+  ArtifactRef,
+  Member,
+  NotificationActor,
+  NotificationFilter,
+} from "@agenteschat/client";
 import {
   dropNotification,
   keys,
@@ -22,6 +29,7 @@ import {
 import { approvalCardItems } from "@agenteschat/client/lib/approval-card";
 import { approvalOriginWords } from "@agenteschat/client/lib/approval-origin";
 import { appCreatedLine } from "@agenteschat/client/lib/apps";
+import { artifactRefs } from "@agenteschat/client/lib/artifacts";
 import { computerOutageLine, isComputerOutage } from "@agenteschat/client/lib/computer-outage";
 import { deviceNoticeOf } from "@agenteschat/client/lib/devices";
 import { errorText, restrictionLine } from "@agenteschat/client/lib/errors";
@@ -46,7 +54,6 @@ import {
   inboxListFilter,
   isExpandable,
   isHistoryFilter,
-  MENTION_RE,
   opensConnectAi,
   replyTarget,
   restrictionOf,
@@ -58,6 +65,7 @@ import {
   widgetNoticeOf,
   workspaceHeadline,
 } from "@agenteschat/client/lib/notifications";
+import { can } from "@agenteschat/client/lib/permissions";
 import { usageLimitLine } from "@agenteschat/client/lib/person-usage";
 import { proposerOf } from "@agenteschat/client/lib/proposals";
 import { routineNotificationWords } from "@agenteschat/client/lib/routine-view";
@@ -96,12 +104,14 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { Fragment, memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AdminAskActions } from "@/components/AdminAsk";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { ApprovalGroupAsk } from "@/components/ApprovalAsk";
 import { ApprovalRead } from "@/components/ApprovalRead";
+import { MessageFileCards } from "@/components/artifacts/MessageFileCards";
+import { useFilePicker } from "@/components/artifacts/Upload";
 import { useConnectAi } from "@/components/connect-ai-context";
 import { DeviceNoticeActions, deviceNoticeLine } from "@/components/devices/DeviceNotice";
 import { useFilterCopy } from "@/components/filters";
@@ -117,6 +127,7 @@ import { ChangeRequestCard } from "@/components/RightHandCards";
 import { CardSky, colorOf, prepareBurst } from "@/components/Sky";
 import { TalkRequestActions } from "@/components/TalkAsks";
 import { WidgetNoticeActions, widgetNoticeLine } from "@/components/widgets/WidgetNotice";
+import { useComposerFiles } from "@/hooks/useComposerFiles";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useInboxWaiting } from "@/hooks/useInboxWaiting";
 import { matchesNow } from "@/hooks/useMatchMedia";
@@ -125,6 +136,7 @@ import { useRowAction } from "@/hooks/useRowAction";
 import { useRowPaint } from "@/hooks/useRowPaint";
 import { useDocumentTitle } from "@/lib/desktop";
 import { lookOf } from "@/lib/look";
+import { renderInline } from "@/lib/markdown";
 import { useToast } from "@/lib/toast";
 import {
   ApprovalLinesProvider,
@@ -172,27 +184,18 @@ function durationText(t: TFunction, ms: number) {
 function Snippet({ text, mine }: { text: string; mine: string | null }) {
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  const parts = text.split(MENTION_RE);
-  return (
-    <>
-      {parts.map((p, i) =>
-        i % 2 === 1 ? (
-          mine && p.slice(1).toLowerCase() === mine.toLowerCase() ? (
-            // biome-ignore lint/suspicious/noArrayIndexKey: positional pieces of one text
-            <Mention key={i}>{p}</Mention>
-          ) : dir.mentionName(p.slice(1)) ? (
-            // biome-ignore lint/suspicious/noArrayIndexKey: positional pieces of one text
-            <b key={i}>{p}</b>
-          ) : (
-            // biome-ignore lint/suspicious/noArrayIndexKey: positional pieces of one text
-            <Fragment key={i}>{p}</Fragment>
-          )
-        ) : (
-          // biome-ignore lint/suspicious/noArrayIndexKey: positional pieces of one text
-          <Fragment key={i}>{p}</Fragment>
-        ),
-      )}
-    </>
+  return renderInline(
+    text,
+    "snippet",
+    (handle, key) => {
+      const label = `@${handle}`;
+      if (mine && handle.toLowerCase() === mine.toLowerCase()) return <Mention key={key}>{label}</Mention>;
+      return dir.mentionName(handle) ? <b key={key}>{label}</b> : label;
+    },
+    undefined,
+    undefined,
+    undefined,
+    false,
   );
 }
 
@@ -311,11 +314,12 @@ function Composer({
   draft: string;
   sending: boolean;
   onDraft: (text: string) => void;
-  onSend: () => void;
+  onSend: (files: ArtifactRef[]) => void;
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
-  const deleting = Boolean(useOrg().org.deletion);
+  const { org } = useOrg();
+  const deleting = Boolean(org.deletion);
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const ta = ref.current;
@@ -325,7 +329,27 @@ function Composer({
   }, []);
   useAutoGrow(ref, draft);
   const channelId = notice && channelOf(notice);
-  const members = useChannelMembers(useOrg().org.id, channelId || "", Boolean(channelId && notice?.kind !== "dm"));
+  const target = notice && replyTarget(notice);
+  const channels = useChannels(org.id);
+  const channel = target?.kind === "message" ? channels.data?.find((c) => c.id === target.channelId) : undefined;
+  const readOnly = channel && (!channel.isMember || channel.can?.post === false);
+  const canAttach = !!channel && !readOnly && !deleting && can(org, "upload_files");
+  const files = useComposerFiles(
+    channel?.id ?? null,
+    () => ref.current?.focus(),
+    target?.kind === "message" ? target.threadId : null,
+  );
+  const picker = useFilePicker({ label: t("channel.attach"), multiple: true, onFiles: files.onFiles });
+  const ready =
+    !sending &&
+    !deleting &&
+    !readOnly &&
+    (draft.trim().length > 0 || files.attached.length > 0) &&
+    (!files.items.length || (canAttach && files.items.length === files.attached.length));
+  const send = () => {
+    if (ready) onSend(files.attached);
+  };
+  const members = useChannelMembers(org.id, channelId || "", Boolean(channelId && notice?.kind !== "dm"));
   const search = useMentionSearch(members.data, notice?.kind === "dm" ? "dm" : "channel");
   const [caret, setCaret] = useState(-1);
   const [index, setIndex] = useState(0);
@@ -348,13 +372,13 @@ function Composer({
     });
   };
   const listId = "nt-mentions-" + id;
-  if (deleting)
+  if (deleting || readOnly)
     return (
       // biome-ignore lint/a11y/noStaticElementInteractions: clicks inside the composer stay out of the row
       <div className="nt-cmp" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
         <p className="nt-cmp__readonly ac-iconline" role="status">
           <Icon name="lock" size={16} />
-          <span>{t("deleting.composer")}</span>
+          <span>{deleting ? t("deleting.composer") : t("channel.perms.readOnlyComposer")}</span>
         </p>
         <div className="nt-cmp__row">
           <span className="nt-grow" />
@@ -409,7 +433,7 @@ function Composer({
             }
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
               e.preventDefault();
-              onSend();
+              send();
             } else if (e.key === "Escape") {
               e.preventDefault();
               onCancel();
@@ -441,7 +465,14 @@ function Composer({
             ))}
           </div>
         )}
+        {files.attachments && <div className="ac-composer__attachments">{files.attachments}</div>}
         <div className="nt-cmp__row">
+          {canAttach && (
+            <>
+              {picker.input}
+              <Button size="sm" variant="ghost" icon="attach" aria-label={t("channel.attach")} onClick={picker.open} />
+            </>
+          )}
           <span className="nt-cmp__hint">
             <Kbd>{modKey()}</Kbd>
             <Kbd>↵</Kbd> {t("notifications.composer.sends")} · <Kbd>{t("notifications.composer.escKey")}</Kbd>{" "}
@@ -451,14 +482,7 @@ function Composer({
           <Button variant="ghost" size="sm" onClick={onCancel}>
             {t("notifications.composer.cancel")}
           </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            icon="arrowUp"
-            loading={sending}
-            disabled={!draft.trim()}
-            onClick={onSend}
-          >
+          <Button variant="primary" size="sm" icon="arrowUp" loading={sending} disabled={!ready} onClick={send}>
             {t("notifications.composer.send")}
           </Button>
         </div>
@@ -493,12 +517,15 @@ function ThreadReplies({
     positioned.current = true;
   }, [thread.data, thread.isPlaceholderData]);
   if (thread.isPending || thread.isPlaceholderData) return <LoadingCards count={1} className="nt-reps" />;
-  const messages = (thread.data ?? []).filter((m) => !m.local && (m.body.trim() || messageMediaOf(m.meta)));
+  const messages = (thread.data ?? []).filter(
+    (m) => !m.local && (m.body.trim() || messageMediaOf(m.meta) || artifactRefs(m.meta).length),
+  );
   const replies = at ? messages.filter((m) => m.id !== rootId).slice(-n.count) : messages;
   if (!replies.length || thread.isError) return null;
   return (
     <section className="nt-reps nt-timeline" ref={panel} aria-label={t("threads.title")}>
       {replies.map((m) => {
+        const files = artifactRefs(m.meta);
         const actor: NotificationActor = { type: m.author.type === "agent" ? "agent" : "user", id: m.author.id ?? "" };
         return (
           <div key={m.id} className="nt-rep" aria-current={m.id === n.source.messageId ? true : undefined}>
@@ -508,9 +535,12 @@ function ThreadReplies({
                 <b>{dir.authorName(m.author, m.meta)}</b>
                 <small>{whenText(t, i18n.language, m.createdAt)}</small>
               </div>
-              <p>
-                <Snippet text={textOrMedia(t, m.body, m.meta)} mine={mine} />
-              </p>
+              {(m.body.trim() || messageMediaOf(m.meta)) && (
+                <p>
+                  <Snippet text={textOrMedia(t, m.body, m.meta)} mine={mine} />
+                </p>
+              )}
+              {files.length > 0 && <MessageFileCards refs={files} />}
             </div>
           </div>
         );
@@ -570,7 +600,7 @@ interface RowHandlers {
   /** In a new tab (Cmd/Ctrl-click, a middle click, Cmd/Ctrl+Enter). */
   onOpenNew: (n: AppNotification) => void;
   onToggle: (n: AppNotification) => void;
-  onSend: (n: AppNotification, text: string, choice?: boolean) => void;
+  onSend: (n: AppNotification, text: string, choice?: boolean, files?: ArtifactRef[]) => void;
   onCancel: () => void;
   onDraft: (n: AppNotification, text: string) => void;
 }
@@ -873,7 +903,7 @@ const InboxRow = memo(function InboxRow({
       </span>
       <span className="ib-row__text">
         <span className="ib-row__line nt-what">
-          {subject ? <b>{subject}</b> : <Headline n={n} dir={dir} channelName={channelName} />}
+          {subject ? <b>{plainLine(subject)}</b> : <Headline n={n} dir={dir} channelName={channelName} />}
         </span>
         {subject && (
           <span className="ib-context">
@@ -1086,6 +1116,7 @@ function InboxRead({
     ? t("notifications.stoppedAt", { step: Math.min(stopStep, steps.total), total: steps.total })
     : "";
   const speaker = n.count > 1 && n.kind === "issue_comment" ? name : null;
+  const subject = threadSubject(n);
   const canReply = Boolean(replyTarget(n));
   let body: ReactNode;
   if (approvalId) {
@@ -1184,7 +1215,7 @@ function InboxRead({
           {[first ? name : "", source?.[1] ?? "", whenText(t, i18n.language, n.updatedAt)].filter(Boolean).join(" · ")}
         </p>
         <h2 className="ib-read__title nt-what">
-          {threadSubject(n) || <Headline n={n} dir={dir} channelName={channelName} />}
+          {subject ? <Snippet text={subject} mine={mine} /> : <Headline n={n} dir={dir} channelName={channelName} />}
         </h2>
         {n.kind === "reaction"
           ? l.quote && <p className="ib-read__say">{t("notifications.quote", { text: l.quote })}</p>
@@ -1245,18 +1276,21 @@ function InboxRead({
         {s.replied && (
           <div className="nt-replied ac-iconline">
             <Icon name="check" size={14} />
-            <span>{t("notifications.youReplied", { text: s.replied })}</span>
+            <span>
+              <Snippet text={t("notifications.youReplied", { text: s.replied })} mine={mine} />
+            </span>
           </div>
         )}
         {s.replying ? (
           <Composer
+            key={JSON.stringify([n.id, replyTarget(n)])}
             notice={n}
             id={n.id}
             placeholder={placeholderFor(t, n, dir, channelName)}
             draft={s.draft}
             sending={s.sending}
             onDraft={(text) => h.onDraft(n, text)}
-            onSend={() => h.onSend(n, s.draft)}
+            onSend={(files) => h.onSend(n, s.draft, undefined, files)}
             onCancel={h.onCancel}
           />
         ) : (
@@ -1769,16 +1803,17 @@ export function NotificationsPage({
     }, 1700);
   };
 
-  const send = (n: AppNotification, text: string, choice?: boolean) => {
+  const send: RowHandlers["onSend"] = (n, text, choice, files) => {
     const target = replyTarget(n);
     const body = text.trim();
-    if (!target || !body) return;
+    if (!target || (!body && !files?.length) || (files?.length && target.kind !== "message")) return;
+    const sentText = body || files?.map((file) => file.title).join(", ") || "";
     setSending(n.id);
     reply.mutate(
-      { target, text: body, choice },
+      { target, text: body, choice, attachments: files?.map((file) => file.id) },
       {
         onSuccess: (res) => {
-          setReplying(null);
+          setReplying((id) => (id === n.id ? null : id));
           setDrafts((d) => {
             const { [n.id]: _, ...others } = d;
             return others;
@@ -1790,12 +1825,12 @@ export function NotificationsPage({
             toast.show(t("notifications.toast.answered", { name }), "info", undefined, body);
             resolve(n);
           } else {
-            setReplied((r) => ({ ...r, [n.id]: body }));
+            setReplied((r) => ({ ...r, [n.id]: sentText }));
             toast.show(
               t("notifications.toast.sent"),
               "info",
               { label: t("notifications.toast.see"), run: () => openItem(n) },
-              body,
+              sentText,
             );
           }
         },

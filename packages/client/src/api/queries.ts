@@ -9632,12 +9632,23 @@ export function useNotificationReply(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ target, text, choice }: { target: ReplyTarget; text: string; choice?: boolean }) => {
+    mutationFn: async ({
+      target,
+      text,
+      choice,
+      attachments,
+    }: {
+      target: ReplyTarget;
+      text: string;
+      choice?: boolean;
+      attachments?: string[];
+    }) => {
       switch (target.kind) {
         case "message": {
           const message = await api.chat.post(orgId, target.channelId, {
             body: text,
             clientId: newClientId(),
+            ...(attachments?.length ? { attachments } : {}),
             ...(target.threadId ? { threadId: target.threadId } : {}),
           });
           cacheMessage(qc, orgId, message);
