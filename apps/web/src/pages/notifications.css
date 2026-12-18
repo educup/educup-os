@@ -1328,10 +1328,10 @@ html:not([data-pointer]) .ib-row:focus-visible {
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
-.nt-timeline > .ac-msg {
+.nt-timeline > .nt-timeline__message {
   flex: none;
 }
-.nt-timeline > .ac-msg[aria-current] {
+.nt-timeline > .nt-timeline__message[aria-current] {
   background: var(--raised);
   box-shadow: inset 3px 0 var(--accent);
 }

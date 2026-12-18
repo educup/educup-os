@@ -580,7 +580,7 @@ function ThreadReplies({ n, dir, at }: { n: AppNotification; dir: Dir; at?: { ch
           return (
             <Message
               key={m.id}
-              className={cx(addressed && "ac-msg--mentions-me")}
+              className={cx("nt-timeline__message", addressed && "ac-msg--mentions-me")}
               aria-current={m.id === n.source.messageId ? true : undefined}
               avatar={<Face actor={actor} dir={dir} />}
               author={<b>{dir.authorName(m.author, m.meta)}</b>}
