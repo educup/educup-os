@@ -6,6 +6,7 @@ import {
   beginGitHubPreview,
   revokeGitHubPreview,
   updatePrivateProjectTitle,
+  writePrivateProject,
 } from "../src/git/github-preview-grants";
 import { projectQueries } from "../src/git/github-project-read-queries";
 import { projectPageQuery } from "../src/git/github-projects";
@@ -40,6 +41,8 @@ async function fixture() {
     accountType: "Organization",
     createdByUserId: actorId,
   });
+  const projectId = crypto.randomUUID();
+  await db.insert(schema.issueProjects).values({ orgId, id: projectId, name: "Pilot" });
   const input = {
     orgId,
     actorId,
@@ -65,6 +68,7 @@ async function fixture() {
   const state = {
     selected: true,
     installedPrivate: true,
+    switchedPublic: false,
     publicProject: false,
     changed: false,
     revoke: false,
@@ -108,6 +112,53 @@ async function fixture() {
           if (state.revoke) await revokeGitHubPreview(db, orgId, actorId);
           return Response.json({ data: { nodes: [repo] } });
         }
+        if (query.startsWith("query WriteDestination(")) {
+          return Response.json({
+            data: {
+              organization: { projectV2: { id: "P", public: false } },
+              repository: { ...repo, visibility: state.switchedPublic ? "PUBLIC" : "PRIVATE", hasIssuesEnabled: true },
+              issue,
+            },
+          });
+        }
+        if (query === projectQueries.PrivateDetails) {
+          const page = { nodes: [], pageInfo: { hasNextPage: false, hasPreviousPage: false } };
+          const project = { id: "P", public: state.publicProject, fields: page };
+          return Response.json({
+            data: {
+              organization: { projectV2: project },
+              repository: { ...repo, labels: page, assignableUsers: page },
+              item: {
+                id: "PI",
+                project,
+                isArchived: false,
+                fieldValues: page,
+                content: {
+                  ...issue,
+                  updatedAt: "2026-01-01",
+                  body: "before",
+                  labels: page,
+                  assignees: page,
+                  comments: page,
+                },
+              },
+            },
+          });
+        }
+        if (query.startsWith("mutation ") && !query.startsWith("mutation EditPrivateTitle")) {
+          writes.push({ token: new Headers(init?.headers).get("authorization"), variables });
+          if (state.lostResponse) throw Error("lost");
+          if (query.includes("CreatePrivateIssue")) return Response.json({ data: { createIssue: { issue } } });
+          if (query.includes("AttachPrivateIssue"))
+            return Response.json({
+              data: { addProjectV2ItemById: { item: { project: { id: "P", public: false }, content: issue } } },
+            });
+          if (query.includes("PostPrivateComment"))
+            return Response.json({
+              data: { addComment: { commentEdge: { node: { id: "C", url: issue.url + "#issuecomment-1" } } } },
+            });
+          return Response.json({ data: { updateIssue: { issue } } });
+        }
         if (query.startsWith("query PrivateTitle("))
           return Response.json({ data: { node: state.changed ? { ...issue, title: "Edited elsewhere" } : issue } });
         if (query.startsWith("mutation EditPrivateTitle(")) {
@@ -134,7 +185,9 @@ async function fixture() {
   ).toBeTrue();
   const edit = (overrides: Partial<typeof input> = {}) =>
     updatePrivateProjectTitle(db, { app, http }, wrapper, { ...input, ...overrides });
-  return { f, edit, state, writes, issue, input };
+  const write = (data: import("@agenteschat/live/github").PrivateWrite) =>
+    writePrivateProject(db, { app, http }, wrapper, { orgId, actorId, projectId, ...data });
+  return { f, edit, state, writes, issue, input, write };
 }
 test("private title edits require explicit confirmation, current personal access and a private target in both views", async () => {
   const { f, edit, state, issue, writes } = await fixture();
@@ -185,6 +238,83 @@ test("private edits reject stale copies, write only as the viewer and never crea
     state.lostResponse = true;
     await expect(edit({ expectedTitle: input.title, title: "Again" })).rejects.toThrow("project.unconfirmed");
     expect(writes).toHaveLength(2);
+  } finally {
+    await f.close();
+  }
+});
+
+test("private delivery uses the viewer, compares one field and never replays an ambiguous comment", async () => {
+  const { f, write, state, writes, input } = await fixture();
+  try {
+    const body = {
+      ...input,
+      operationId: crypto.randomUUID(),
+      change: { kind: "body" as const, before: "before", value: "secret update" },
+    };
+    await expect(
+      write({ ...body, operationId: crypto.randomUUID(), change: { ...body.change, before: "stale" } }),
+    ).rejects.toThrow("project.stale");
+    expect(writes).toHaveLength(0);
+    await write(body);
+    await write(body);
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toMatchObject({
+      token: "Bearer reader",
+      variables: { input: { id: "I", body: "secret update" } },
+    });
+    const comment = {
+      ...input,
+      operationId: crypto.randomUUID(),
+      change: { kind: "comment" as const, value: "secret comment" },
+    };
+    state.lostResponse = true;
+    await expect(write(comment)).rejects.toThrow("project.unconfirmed");
+    state.lostResponse = false;
+    await expect(write(comment)).rejects.toThrow("project.unconfirmed");
+    expect(writes).toHaveLength(2);
+    const events = await f.db.select().from(schema.projectSyncEvents);
+    expect(JSON.stringify(events)).not.toMatch(/secret|educup\/repo|reader/);
+    await revokeGitHubPreview(f.db, input.orgId, input.actorId);
+    await expect(write({ ...comment, operationId: crypto.randomUUID() })).rejects.toThrow("project.denied");
+    expect(writes).toHaveLength(2);
+  } finally {
+    await f.close();
+  }
+});
+test("private creation checks the selected repository and binds only the returned issue once", async () => {
+  const { f, write, state, writes, input } = await fixture();
+  try {
+    const create = {
+      installation: "11",
+      number: 3,
+      remoteProject: "P",
+      confirm: true as const,
+      operationId: crypto.randomUUID(),
+      change: { kind: "create" as const, repositoryId: "R", repository: "educup/repo", title: "Private", body: "" },
+    };
+    state.selected = false;
+    await expect(write({ ...create, operationId: crypto.randomUUID() })).rejects.toThrow();
+    state.selected = true;
+    await expect(
+      write({ ...create, operationId: crypto.randomUUID(), change: { ...create.change, repository: "other/repo" } }),
+    ).rejects.toThrow();
+    expect(writes).toHaveLength(0);
+    state.switchedPublic = true;
+    await expect(write({ ...create, operationId: crypto.randomUUID() })).rejects.toThrow("project.denied");
+    expect(writes).toHaveLength(0);
+    state.switchedPublic = false;
+    await write(create);
+    await write({ ...create, operationId: create.operationId.toUpperCase() });
+    expect(writes).toHaveLength(2);
+    expect(writes[0]).toMatchObject({
+      token: "Bearer reader",
+      variables: { input: { repositoryId: "R", title: input.expectedTitle } },
+    });
+    expect(writes[1]).toMatchObject({
+      token: "Bearer reader",
+      variables: { input: { projectId: "P", contentId: "I" } },
+    });
+    expect(await f.db.select().from(schema.issues)).toHaveLength(0);
   } finally {
     await f.close();
   }

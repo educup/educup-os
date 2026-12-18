@@ -698,6 +698,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<{ items: { url: string; title: string; description: string | null }[] }>(
           `${org(orgId)}/issues/${issueId}/development`,
         ),
+      verifyGithubBookmark: (orgId, input) =>
+        request<{ current: boolean }>(`${org(orgId)}/github-preview/bookmark`, { json: input }),
       privateGitHub: (orgId, url, messageId) =>
         request<{ preview: LinkPreview | null }>(`${org(orgId)}/github-preview`, { json: { url, messageId } }),
       githubSettings: (orgId, change) =>
@@ -2171,6 +2173,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     issues: {
       manageProject: (orgId, projectId, json) =>
         request(`${org(orgId)}/issue-projects/${enc(projectId)}/github-manage`, { json }),
+      privateDetails: (orgId, projectId, json) =>
+        request(`${org(orgId)}/issue-projects/${enc(projectId)}/github-private-details`, { json }),
+      privateWrite: (orgId, projectId, json) =>
+        request(`${org(orgId)}/issue-projects/${enc(projectId)}/github-private-write`, { json }),
       updatePrivateProjectTitle: (orgId, projectId, json) =>
         request(`${org(orgId)}/issue-projects/${enc(projectId)}/github-private-title`, { json }),
       privateProject: (orgId, projectId, json) =>

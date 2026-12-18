@@ -7,11 +7,13 @@ export function LabeledInput({
   value,
   onChangeText,
   multiline,
+  maxLength,
 }: {
   label: string;
   value: string;
   onChangeText: (v: string) => void;
   multiline: boolean;
+  maxLength?: number;
 }) {
   const { colors } = useTheme();
   const font = useFieldText("body");
@@ -20,6 +22,10 @@ export function LabeledInput({
       <GroupedField label={label} stacked>
         <TextInput
           accessibilityLabel={label}
+          autoComplete="off"
+          autoCorrect={false}
+          spellCheck={false}
+          maxLength={maxLength}
           value={value}
           onChangeText={onChangeText}
           multiline={multiline}

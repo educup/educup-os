@@ -16,7 +16,10 @@ export interface ProjectProvider {
   id: string;
   capabilities: { destination: boolean; drafts: boolean; webhooks: boolean; comments: boolean };
   authorize(ctx: ProjectContext, operation: "read" | "write"): Promise<boolean>;
-  items(ctx: ProjectContext, cursor?: string): Promise<{ items: { id: string; fields: Fields }[]; next?: string }>;
+  items(
+    ctx: ProjectContext,
+    cursor?: string,
+  ): Promise<{ items: { id: string; fields: Fields }[]; next?: string; excluded?: number }>;
 }
 
 export function destination(

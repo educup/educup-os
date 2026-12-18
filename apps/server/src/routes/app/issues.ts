@@ -23,9 +23,10 @@ import {
   openTaskConversation,
   PROJECT_NAME_MAX,
   previewProject,
+  privateProjectDetails,
   privateProjectReader,
   privateProjectView,
-  projectPageDigest,
+  projectConfirmation,
   projectSyncStatus,
   publishProjectTask,
   ROLE_COLORS,
@@ -38,6 +39,7 @@ import {
   updateIssueColumn,
   updateIssueProject,
   updatePrivateProjectTitle,
+  writePrivateProject,
 } from "@agenteschat/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import { apiError } from "../../http/errors";
@@ -54,6 +56,7 @@ import {
   security,
 } from "./context";
 import { registerGitHubComments } from "./github-comments";
+import { requirePublicTaskLinks } from "./github-task-links";
 import { githubDevelopment } from "./link-previews";
 import { AudienceChoice, WorkView } from "./schemas";
 
@@ -261,6 +264,8 @@ export function issueRoutes(deps: AppDeps) {
         .strict()
         .optional(),
       includeDrafts: z.boolean().optional(),
+      publishIssueState: z.boolean().optional(),
+      iteration: nodeId.optional(),
       description: direction.optional(),
       dueDate: field.optional(),
       priority: selectField.optional(),
@@ -415,6 +420,7 @@ export function issueRoutes(deps: AppDeps) {
       responses: {
         200: json(
           z.object({
+            destinations: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
             projects: z.array(z.object({ id: z.string(), number: z.number(), title: z.string() })),
             items: z.array(
               z.object({
@@ -463,6 +469,156 @@ export function issueRoutes(deps: AppDeps) {
       const data = await privateProjectView(db, access, read, { orgId, actorId, ...input }).catch(() => null);
       if (!data) throw new ForbiddenError();
       return c.json(data, 200);
+    },
+  );
+  const privatePage = {
+    installation,
+    number: z.number().int().positive(),
+    remoteProject: nodeId,
+    cursor: z.string().max(512).optional(),
+  };
+  const privateTarget = { ...privatePage, issueId: nodeId, url: z.string().max(500) };
+  const choice = z.object({ id: nodeId, name: z.string() });
+  const githubPerson = z.object({ id: nodeId, login: z.string() });
+  const fieldValue = z.union([z.string().max(65536), z.number().finite(), z.null()]);
+  const details = z.object({
+    issueId: nodeId,
+    itemId: nodeId,
+    repositoryId: nodeId,
+    repository: z.string(),
+    url: z.string(),
+    title: z.string(),
+    body: z.string(),
+    updatedAt: z.string(),
+    editable: z.boolean(),
+    labels: z.array(choice),
+    availableLabels: z.array(choice),
+    assignees: z.array(githubPerson),
+    assignableUsers: z.array(githubPerson),
+    fields: z.array(
+      choice.extend({
+        type: z.enum(["SINGLE_SELECT", "DATE", "TEXT", "NUMBER"]),
+        options: z.array(choice),
+        value: fieldValue,
+      }),
+    ),
+    comments: z.array(
+      z.object({ id: nodeId, author: z.string().nullable(), body: z.string(), createdAt: z.string(), url: z.string() }),
+    ),
+    hasOlderComments: z.boolean(),
+  });
+  const confirmed = { operationId: z.string().uuid(), confirm: z.literal(true) };
+  const privateWrite = z.union([
+    z
+      .object({
+        ...privateTarget,
+        ...confirmed,
+        change: z.union([
+          z.object({ kind: z.literal("body"), before: z.string().max(65536), value: z.string().max(65536) }).strict(),
+          z
+            .object({
+              kind: z.enum(["labels", "assignees"]),
+              before: z.array(nodeId).max(100),
+              value: z.array(nodeId).max(100),
+            })
+            .strict(),
+          z.object({ kind: z.literal("field"), fieldId: nodeId, before: fieldValue, value: fieldValue }).strict(),
+          z.object({ kind: z.literal("comment"), value: z.string().trim().min(1).max(65536) }).strict(),
+        ]),
+      })
+      .strict(),
+    z
+      .object({
+        ...privatePage,
+        ...confirmed,
+        change: z
+          .object({
+            kind: z.literal("create"),
+            repositoryId: nodeId,
+            repository: z.string().max(256),
+            title: z.string().trim().min(1).max(256),
+            body: z.string().max(65536),
+          })
+          .strict(),
+      })
+      .strict(),
+  ]);
+  async function activeProject(orgId: string, projectId: string) {
+    const projects = schema.issueProjects;
+    const [row] = await db
+      .select({ id: projects.id })
+      .from(projects)
+      .where(and(eq(projects.orgId, orgId), eq(projects.id, projectId), isNull(projects.archivedAt)));
+    if (!row) throw new ForbiddenError();
+  }
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/issue-projects/{projectId}/github-private-details",
+      tags,
+      security,
+      summary: "Inspect a private issue using current personal and installation access",
+      request: { params: ProjectParams, body: body(z.object(privateTarget).strict()) },
+      responses: { 200: json(details), ...errors },
+    }),
+    async (c) => {
+      c.header("Cache-Control", "private, no-store");
+      const { orgId, projectId } = c.req.valid("param"),
+        actorId = c.get("user").id,
+        input = c.req.valid("json");
+      const access = projectAccess(),
+        clientId = access.app()?.clientId;
+      if (
+        !clientId ||
+        !(await adapters.rateLimiter.consume("private-details:" + actorId, { limit: 20, windowMs: 60000 })).allowed
+      )
+        throw new ForbiddenError();
+      await activeProject(orgId, projectId);
+      const read = privateProjectReader(
+        db,
+        adapters.keyWrapper,
+        access.http,
+        clientId,
+        orgId,
+        actorId,
+        input.installation,
+      );
+      const result = await privateProjectDetails(db, access, read, { orgId, actorId, ...input }).catch(() => null);
+      if (!result) throw new ForbiddenError();
+      return c.json(result, 200);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/issue-projects/{projectId}/github-private-write",
+      tags,
+      security,
+      summary: "Apply a confirmed private change as the current GitHub user",
+      request: { params: ProjectParams, body: body(privateWrite) },
+      responses: { 200: json(z.object({ updated: z.literal(true) })), ...errors },
+    }),
+    async (c) => {
+      c.header("Cache-Control", "private, no-store");
+      const { orgId, projectId } = c.req.valid("param"),
+        actorId = c.get("user").id;
+      if (!(await adapters.rateLimiter.consume("private-write:" + actorId, { limit: 10, windowMs: 60000 })).allowed)
+        throw new ForbiddenError();
+      await activeProject(orgId, projectId);
+      try {
+        return c.json(
+          await writePrivateProject(db, projectAccess(), adapters.keyWrapper, {
+            projectId,
+            orgId,
+            actorId,
+            ...c.req.valid("json"),
+          }),
+          200,
+        );
+      } catch (error) {
+        if (error instanceof Error && error.message === "project.denied") throw new ForbiddenError();
+        return apiError(c, 409, "project.unconfirmed", "Refresh the project and check GitHub before retrying.");
+      }
     },
   );
   app.openapi(
@@ -713,8 +869,10 @@ export function issueRoutes(deps: AppDeps) {
         },
       ).catch((err: unknown) => {
         if (err instanceof Error && err.message === "project.denied") throw new ForbiddenError();
+        if (err instanceof Error && err.message === "project.stale") return null;
         throw err;
       });
+      if (!result) return apiError(c, 409, "project.stale", "Preview the current page again before confirming.");
       return c.json(result, 200);
     },
   );
@@ -727,7 +885,7 @@ export function issueRoutes(deps: AppDeps) {
       summary: "Preview one page of selected public GitHub Project issues without synchronization",
       request: {
         params: ProjectParams,
-        body: body(ProjectPageInput),
+        body: body(ProjectPageInput.extend({ mode: z.enum(["once", "inbound", "two-way"]).default("once") })),
       },
       responses: {
         200: json(
@@ -736,6 +894,10 @@ export function issueRoutes(deps: AppDeps) {
             next: z.string().optional(),
             version: z.number(),
             preview: z.string(),
+            changes: z.array(z.string()),
+            unresolved: z.array(z.number()),
+            stateChanges: z.array(z.string().nullable()),
+            excluded: z.number().optional(),
             cursor: z.string().optional(),
           }),
         ),
@@ -769,20 +931,18 @@ export function issueRoutes(deps: AppDeps) {
         ((config?.settings as { actorId?: string } | undefined)?.actorId === actorId
           ? (config?.cursor ?? undefined)
           : undefined);
-      const result = await previewProject(
-        provider,
-        {
-          orgId,
-          actorId,
-          connectionId: input.installation,
-          remoteProject: input.remoteProject,
-          provider: "github",
-          version: 1,
-        },
-        cursor,
-      ).catch(() => null);
+      const ctx = {
+        orgId,
+        actorId,
+        connectionId: input.installation,
+        remoteProject: input.remoteProject,
+        provider: "github",
+        version: 1,
+      };
+      const result = await previewProject(provider, ctx, cursor).catch(() => null);
       if (!result) throw new ForbiddenError();
-      return c.json({ ...result, preview: projectPageDigest(result.items), ...(cursor ? { cursor } : {}) }, 200);
+      const confirmation = await projectConfirmation(db, ctx, { ...input, projectId, cursor }, result);
+      return c.json({ ...result, ...confirmation, ...(cursor ? { cursor } : {}) }, 200);
     },
   );
 
@@ -931,6 +1091,7 @@ export function issueRoutes(deps: AppDeps) {
       responses: { 201: json(Issue, "Created"), ...errors },
     }),
     async (c) => {
+      await requirePublicTaskLinks(deps, c.req.valid("param").orgId, c.get("user").id, c.req.valid("json"));
       const created = await createIssue(
         issues,
         person(c.get("user").id),
@@ -995,6 +1156,7 @@ export function issueRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId, issueId } = c.req.valid("param");
+      await requirePublicTaskLinks(deps, orgId, c.get("user").id, c.req.valid("json"));
       return c.json(await updateIssue(issues, person(c.get("user").id), orgId, issueId, c.req.valid("json")), 200);
     },
   );

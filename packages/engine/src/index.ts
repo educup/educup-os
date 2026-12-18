@@ -227,7 +227,13 @@ export * from "./git/github-link";
 export * from "./git/github-poll";
 export * from "./git/github-preview-grants";
 export * from "./git/github-project-comments";
-export { discoverGitHubProjects, githubProjects, privateProjectView, publishProjectTask } from "./git/github-projects";
+export {
+  discoverGitHubProjects,
+  githubProjects,
+  privateProjectDetails,
+  privateProjectView,
+  publishProjectTask,
+} from "./git/github-projects";
 export { publicGitHubReads } from "./git/github-resources";
 export * from "./git/github-routines";
 export * from "./git/inflate";
@@ -389,7 +395,7 @@ export * from "./process-vitals";
 export * from "./product-events";
 export * from "./product-help";
 export * from "./profile";
-export { projectPageDigest, reconcileTitles } from "./project-reconcile";
+export { projectConfirmation, projectPageDigest, reconcileTitles } from "./project-reconcile";
 export { previewProject } from "./project-sync";
 export {
   listProjectConflicts,

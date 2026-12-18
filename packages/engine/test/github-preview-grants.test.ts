@@ -158,7 +158,10 @@ test("the private pilot reads only allowlisted queries with an active reader gra
             const { query, variables } = JSON.parse(String(init?.body));
             expect(variables.owner).toBe("OrgExample");
             if (revoked) await revokeGitHubPreview(db, org, user);
-            if (query === projectQueries.PrivateRepositories) return Response.json({ data: { ids: variables.ids } });
+            if (query === projectQueries.PrivateRepositories) {
+              expect(variables.ids).toEqual(["selected"]);
+              return Response.json({ data: { nodes: [{ id: "selected" }, null, { id: "another" }] } });
+            }
             expect(variables.description).toBe(false);
             return Response.json({
               data: {
@@ -202,7 +205,7 @@ test("the private pilot reads only allowlisted queries with an active reader gra
     ).rejects.toThrow("project.denied");
     await changeGitHubPreviews(db, org, user, { mode: "off", enabled: false });
 
-    expect(await repositories()).toEqual({ ids: ["selected"] });
+    expect(await repositories()).toEqual({ nodes: [{ id: "selected" }] });
     const result = await read("11")(projectPageQuery, { number: 1, description: true });
     expect(JSON.stringify(result)).toContain("sensitive selected");
     expect(JSON.stringify(result)).not.toContain("sensitive another");

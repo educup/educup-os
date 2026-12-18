@@ -254,6 +254,8 @@ export const ChatPrefs = z
           channelId: z.uuid(),
           threadId: z.uuid().nullable(),
           savedAt: z.iso.datetime(),
+          link: z.number().int().min(1).max(32).optional(),
+          revision: z.iso.datetime().optional(),
         }),
       )
       .max(100)

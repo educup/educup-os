@@ -3,9 +3,11 @@ import { useTranslation } from "react-i18next";
 import { Linking, TextInput } from "react-native";
 import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow } from "@/ui";
 import { useColors, useOrgId } from "../shared/hooks";
+import { PrivateIssue } from "./PrivateIssue";
 export function ProjectTitles({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
   const sync = useProjectTitles(useOrgId(), projectId, (key) => t(key as "githubApp.pickTask"));
+  const a = sync.privateActions;
   const c = useColors();
   return (
     <>
@@ -37,6 +39,18 @@ export function ProjectTitles({ projectId }: { projectId: string }) {
         </GroupedList>
       ))}
       {sync.writeFailed && <GroupedFooter>{t("githubApp.privateTitleFailed")}</GroupedFooter>}
+      {a.outcome !== undefined && (
+        <GroupedFooter>{t(a.outcome ? "githubApp.privateDone" : "githubApp.privateFailed")}</GroupedFooter>
+      )}
+      {a.canCreate && !sync.editor && !a.itemId && (
+        <GroupedList>
+          {a.active ? (
+            <PrivateIssue actions={a} />
+          ) : (
+            <GroupedRow label={t("githubApp.private_create")} onPress={() => a.open()} />
+          )}
+        </GroupedList>
+      )}
       {sync.liveItems.map((item) => (
         <GroupedList key={item.id}>
           <GroupedRow
@@ -45,6 +59,11 @@ export function ProjectTitles({ projectId }: { projectId: string }) {
             value={[item.repository, item.status].filter(Boolean).join(" · ")}
             onPress={() => void Linking.openURL(item.url)}
           />
+          {a.itemId === item.id ? (
+            <PrivateIssue actions={a} />
+          ) : !a.active && !sync.editor && a.canRead(item) ? (
+            <GroupedRow label={t("githubApp.privateDetails")} onPress={() => a.open(item)} />
+          ) : null}
           {sync.editor?.id === item.id ? (
             <>
               {sync.editor.review ? (
@@ -95,7 +114,9 @@ export function ProjectTitles({ projectId }: { projectId: string }) {
       )}
       {sync.titles && <GroupedFooter>{sync.titles.join("\n")}</GroupedFooter>}
       {sync.result && <GroupedFooter>{t("githubApp.syncTitles.result", sync.result)}</GroupedFooter>}
-      {sync.failed && <GroupedFooter>{t("githubApp.syncTitles.failed")}</GroupedFooter>}
+      {sync.failed && (
+        <GroupedFooter>{t(sync.stale ? "githubApp.preview_stale" : "githubApp.syncTitles.failed")}</GroupedFooter>
+      )}
       {!sync.privateMode && (
         <GroupedList>
           {sync.titles && sync.mode === "two-way" && (

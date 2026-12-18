@@ -1,5 +1,5 @@
 import { and, type Executor, eq, inArray, schema } from "@agenteschat/db";
-import { directions, type Fields, mappedTask, type ProjectMappings } from "./project-sync-fields";
+import { directions, type Fields, issueStateFor, mappedTask, type ProjectMappings } from "./project-sync-fields";
 
 const { issues, projectIntegrations: configs, taskExternalLinks: links, projectSyncEvents: events } = schema;
 type Task = typeof issues.$inferSelect;
@@ -19,6 +19,7 @@ export async function queueTaskFields(
   task: Task,
   actor: { type: string; id: string },
   patch: Partial<Task>,
+  previousExplicitStatus?: string,
 ) {
   if (!task.projectId || task.channelId || task.restricted || actor.type !== "person" || patch.projectId !== undefined)
     return;
@@ -45,7 +46,15 @@ export async function queueTaskFields(
   const policy = directions(mappings, bound.link.destination ?? "");
   const changes = mappedTask(task, mappings, bound.link.destination ?? "");
   const edits = Object.entries(changes).flatMap(([field, value]) => {
-    const source = field.startsWith("label:") ? "labels" : field === "column" ? "columnId" : field;
+    if (field === "issueState" && (!previousExplicitStatus || issueStateFor(previousExplicitStatus) === value))
+      return [];
+    const source = field.startsWith("label:")
+      ? "labels"
+      : field === "column"
+        ? "columnId"
+        : field === "issueState"
+          ? "status"
+          : field;
     if (!Object.hasOwn(patch, source) || !["both", "outbound"].includes(policy[field] ?? "off")) return [];
     return [
       {

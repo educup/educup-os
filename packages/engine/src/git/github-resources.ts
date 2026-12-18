@@ -77,6 +77,72 @@ export function publicGitHubReads(http: GitHubHttp, readerToken?: string) {
     }
     return JSON.parse(new TextDecoder().decode(bytes.subarray(0, size)));
   }
+  // Bound both pages and bytes. Keep the aggregate ahead of long branch names and check labels.
+  async function pullSignals(ref: GitHubRef, path: string, sha: string) {
+    const counts = { failed: 0, pending: 0, passed: 0, skipped: 0 };
+    const failures: string[] = [];
+    const decisions = new Map<number, string>();
+    const contexts = new Set<string>();
+    let incomplete = false;
+    let combinedFailure = false;
+    const record = (name: string, state: string) => {
+      if (state === "success") counts.passed++;
+      else if (state === "skipped" || state === "neutral") counts.skipped++;
+      else if (
+        ["failure", "error", "cancelled", "timed_out", "action_required", "startup_failure", "stale"].includes(state)
+      ) {
+        counts.failed++;
+        if (failures.length < 3) failures.push([name.slice(0, 48), state].join(" "));
+      } else counts.pending++;
+    };
+    for (const source of ["check-runs", "status", "reviews"] as const) {
+      for (let page = 1; page <= 3; page++) {
+        const route = source === "reviews" ? path + "/reviews" : "/commits/" + sha + "/" + source;
+        const response = await request(ref, route + "?per_page=50&page=" + page).catch(() => null);
+        const rows = source === "reviews" ? response : source === "status" ? response?.statuses : response?.check_runs;
+        if (!Array.isArray(rows) || (source === "status" && response.sha !== sha)) {
+          incomplete = true;
+          break;
+        }
+        if (source === "status" && ["failure", "error"].includes(response.state)) combinedFailure = true;
+        for (const row of rows) {
+          if (!row) {
+            incomplete = true;
+            continue;
+          }
+          if (source === "reviews") {
+            if (row.commit_id !== sha || !row.user?.id || row.state === "COMMENTED") continue;
+            decisions.set(row.user.id, clean(row.state));
+          } else if (source === "status") {
+            if (!row.context || contexts.has(row.context)) continue;
+            contexts.add(row.context);
+            record(clean(row.context), clean(row.state));
+          } else if (row.head_sha === sha) record(clean(row.name), clean(row.conclusion ?? row.status));
+        }
+        const total = source === "reviews" ? undefined : response.total_count;
+        if (typeof total === "number" ? (page - 1) * 50 + rows.length >= total : rows.length < 50) break;
+        if (page === 3 || rows.length < 50) {
+          incomplete = true;
+          break;
+        }
+      }
+    }
+    const reviews = [...decisions.values()];
+    const changes = reviews.filter((d) => d === "CHANGES_REQUESTED").length;
+    const approved = reviews.filter((d) => d === "APPROVED").length;
+    return [
+      sha.slice(0, 7),
+      incomplete ? "⚠ …" : "",
+      combinedFailure && !counts.failed ? "CI ×" : "",
+      counts.failed ? "CI × " + counts.failed : "",
+      changes ? "CHANGES_REQUESTED " + changes : "",
+      counts.pending ? "CI … " + counts.pending : "",
+      counts.passed && !incomplete && !combinedFailure ? "CI ✓ " + counts.passed : "",
+      counts.skipped ? "CI − " + counts.skipped : "",
+      approved && !incomplete ? "APPROVED " + approved : "",
+      ...failures,
+    ];
+  }
   async function read(ref: GitHubRef): Promise<{
     url: string;
     title: string;
@@ -170,6 +236,7 @@ export function publicGitHubReads(http: GitHubHttp, readerToken?: string) {
         count(data.total_commits, "commits");
         count(data.ahead_by, "↑");
         count(data.behind_by, "↓");
+        if (Array.isArray(data.files)) count(data.files.length, data.files.length >= 300 ? "files ≥" : "files");
         break;
       case "release":
         details.push(clean(data.published_at), clean(data.body));
@@ -183,10 +250,14 @@ export function publicGitHubReads(http: GitHubHttp, readerToken?: string) {
         count(data.comments, "💬");
         break;
       }
-      case "run":
+      case "run": {
         count(data.run_number, "#");
-        details.push(clean(data.head_branch));
+        details.push(clean(data.head_branch), clean(data.head_sha).slice(0, 7), clean(data.event));
+        const start = Date.parse(data.started_at ?? data.run_started_at);
+        const end = Date.parse(data.completed_at ?? (data.status === "completed" ? data.updated_at : ""));
+        if (end >= start) details.push(Math.round((end - start) / 1000) + " s");
         break;
+      }
       case "pull":
         details.push(clean(data.base?.ref));
         count(data.changed_files, "files");
@@ -200,6 +271,7 @@ export function publicGitHubReads(http: GitHubHttp, readerToken?: string) {
         break;
       case "commit":
         details.push(clean(data.sha).slice(0, 7), clean(data.commit?.author?.name), clean(data.commit?.author?.date));
+        if (Array.isArray(data.files)) count(data.files.length, data.files.length >= 300 ? "files ≥" : "files");
         count(data.stats?.additions, "+");
         count(data.stats?.deletions, "−");
         break;
@@ -209,23 +281,7 @@ export function publicGitHubReads(http: GitHubHttp, readerToken?: string) {
     }
     const sha = clean(data.head?.sha);
     if (ref.kind === "pull" && /^[a-f0-9]{40}$/.test(sha)) {
-      details.push(sha.slice(0, 7));
-      const checks = await request(ref, `/commits/${sha}/check-runs?per_page=20`).catch(() => null);
-      if (Array.isArray(checks?.check_runs)) {
-        for (const check of checks.check_runs.slice(0, 5)) {
-          if (check.head_sha === sha)
-            details.push([clean(check.name), clean(check.conclusion ?? check.status)].join(" "));
-        }
-      }
-      const reviews = await request(ref, `${path}/reviews?per_page=30`).catch(() => null);
-      if (Array.isArray(reviews) && reviews.length < 30) {
-        const decisions = new Map<number, string>();
-        for (const review of reviews) {
-          if (review.commit_id !== sha || !review.user?.id || review.state === "COMMENTED") continue;
-          decisions.set(review.user.id, clean(review.state));
-        }
-        details.push(...[...decisions.values()].slice(0, 5));
-      }
+      details.unshift(...(await pullSignals(ref, path, sha)));
     }
     return {
       url: ref.url,
@@ -234,10 +290,11 @@ export function publicGitHubReads(http: GitHubHttp, readerToken?: string) {
       description:
         [
           state,
+          ...(ref.kind === "pull" ? details : []),
           clean(data.user?.login ?? data.author?.login),
           clean(data.description),
           clean(data.head?.ref),
-          ...details,
+          ...(ref.kind === "pull" ? [] : details),
         ]
           .filter(Boolean)
           .join(" · ")

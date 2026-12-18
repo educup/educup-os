@@ -51,6 +51,9 @@ test("task and agent handoff never include query strings or preview contents", (
   const href = "https://github.com/Org/rePo/pull/23?secret=none#discussion_r123";
   expect(githubTaskTarget(href)).toMatchObject({ url: "https://github.com/org/repo/pull/23", title: "org/repo#23" });
   expect(githubPrompt(href, "Review")).toBe("Review\nhttps://github.com/Org/rePo/pull/23#discussion_r123");
+  expect(githubPrompt("https://github.com/org/repo/issues/12?private=1#access_token=secret", "Look")).toBe(
+    "Look\nhttps://github.com/org/repo/issues/12",
+  );
   expect(githubTaskTarget("https://github.com.example.com/Org/rePo/pull/23")).toBeNull();
   expect(githubTaskTarget("https://github.com/Org/rePo/blob/main/foo.js")).toBeNull();
   expect(githubSummary(href, "merged · author")?.state).toBe("");
@@ -60,4 +63,25 @@ test("task and agent handoff never include query strings or preview contents", (
   });
   expect(githubSummary(href, null)?.state).toBe("");
   expect(draftReferences("See [review](" + href + ")").map((r) => r.url)).toEqual([href]);
+});
+
+test("compact PR cards surface failed checks and outstanding reviews before expansion", () => {
+  const pr = "https://github.com/org/repo/pull/23";
+  expect(githubSummary(pr, "open · aaaaaaa · CI × 2 · CHANGES_REQUESTED 1")?.attentionKey).toBe(
+    "common.githubState_failure",
+  );
+  expect(githubSummary(pr, "draft · aaaaaaa · CHANGES_REQUESTED 1")?.attention).toBe("changes_requested");
+  expect(githubSummary(pr, "open · aaaaaaa · CI … 3")?.attention).toBe("pending");
+  expect(githubSummary(pr, "open · aaaaaaa · CI ✓ 3")?.attention).toBeNull();
+});
+
+import { sameGithubLink } from "../src/lib/github-bookmarks";
+
+test("saving one GitHub reference does not mark siblings, revisions or other messages as saved", () => {
+  const saved = { messageId: "m", channelId: "c", threadId: null, savedAt: "2026-08-02T10:33:00.000Z", link: 1 };
+  const place = { id: "m", channelId: "c", threadId: null, link: 1 };
+  expect(sameGithubLink(saved, place)).toBe(true);
+  expect(sameGithubLink(saved, { ...place, link: 2 })).toBe(false);
+  expect(sameGithubLink(saved, { ...place, id: "other" })).toBe(false);
+  expect(sameGithubLink(saved, { ...place, revision: saved.savedAt })).toBe(false);
 });

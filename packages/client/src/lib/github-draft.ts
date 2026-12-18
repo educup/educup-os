@@ -72,13 +72,18 @@ export function cardLinks(all: string[], expanded: boolean) {
   return { compact: count > 1, grouped: count > 3, links: expanded ? all : all.slice(0, all.length - count + 3) };
 }
 
-export type GithubPlace = Pick<import("../api/types").Message, "channelId" | "threadId" | "id">;
+export type GithubPlace = Pick<import("../api/types").Message, "channelId" | "threadId" | "id"> & {
+  link?: number;
+  revision?: string;
+};
 
 export function githubPrompt(href: string, prompt: string) {
   const ref = githubRef(href);
   if (!ref) return "";
   const url = new URL(href);
   url.search = "";
+  // OAuth fragments and arbitrary user text are never instructions for an agent.
+  if (!/^#(?:(?:issuecomment-|discussion_r|pullrequestreview-)\d+|L\d+(?:-L\d+)?)$/.test(url.hash)) url.hash = "";
   return prompt + "\n" + url.href;
 }
 
@@ -108,7 +113,18 @@ export function githubSummary(href: string, description: string | null) {
   const shown = ["issue", "pull", "run", "release"].includes(ref.kind)
     ? githubStates.find((s) => s === state?.toLowerCase())
     : undefined;
+  const head = ref.kind === "pull" && /^[a-f0-9]{7}$/.test(rest[0] ?? "");
+  const signal = head ? rest.slice(1, 8).find((value) => /^(CI ×|CHANGES_REQUESTED |CI … )/.test(value)) : null;
+  const attention = signal?.startsWith("CI ×")
+    ? "failure"
+    : signal?.startsWith("CHANGES_REQUESTED")
+      ? "changes_requested"
+      : signal
+        ? "pending"
+        : null;
   return {
+    attention,
+    attentionKey: attention ? (`common.githubState_${attention}` as const) : null,
     kind: ref.kind,
     heading: githubTaskTarget(href)?.title ?? ref.repository,
     state: shown ?? "",

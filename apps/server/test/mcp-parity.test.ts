@@ -610,6 +610,9 @@ const APP_ONLY: Record<string, string> = {
   "POST /api/app/push/stale": PHONE_ONLY,
   // PREVIEW
   "POST /issue-projects/:projectId/github-manage": "personal project synchronization and conflict choices",
+  "POST /issue-projects/:projectId/github-private-details": "Private issue details require the current viewer’s grant",
+  "POST /issue-projects/:projectId/github-private-write":
+    "A person confirms the exact private GitHub destination and change",
   "POST /issue-projects/:projectId/github-private-title":
     "explicit personal confirmation in the live private view only",
   "POST /issue-projects/:projectId/github-private": "viewer-only private GitHub Projects view with individual consent",
@@ -632,6 +635,7 @@ const APP_ONLY: Record<string, string> = {
   "POST /api/app/connectors/oauth/relay-ready": PROVIDER_CONSENT,
   "POST /connectors/oauth/relay-open": PROVIDER_CONSENT,
   "POST /connectors/oauth/relay-arm": PROVIDER_CONSENT,
+  "POST /github-preview/bookmark": "Only the signed-in reader checks the revision of a saved message",
   "POST /github-preview": "private card rendered for the signed-in reader of the original message",
   "PATCH /github-preview": "the signed-in reader’s card preference and manager-controlled preview policy",
   "DELETE /github-preview": "only the reader can revoke their own GitHub preview grant",

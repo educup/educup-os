@@ -55,7 +55,8 @@ export function useGithubReader<T>(
   orgId: string,
   user: string | undefined,
   key: string,
-  read: () => Promise<T | null>,
+  read: (current: () => boolean) => Promise<T | null>,
+  near = true,
 ) {
   const id = JSON.stringify([orgId, user, key]);
   const [card, set] = useState<{ id: string; value: T } | null>(null);
@@ -65,6 +66,7 @@ export function useGithubReader<T>(
       return;
     }
     let generation = 0;
+    let parked = false;
     const reader: Reader = {
       orgId,
       key,
@@ -75,10 +77,18 @@ export function useGithubReader<T>(
         const active = focusManager.isFocused() && onlineManager.isOnline();
         if (!background || !active) set(null);
         waiting.delete(reader);
-        if (!active) return;
+        if (!active || !near) {
+          // Retain row height briefly when leaving the viewport, but never keep stale grants indefinitely.
+          if (!near && active && background) {
+            if (parked) set(null);
+            else reader.expires = Date.now() + 60000;
+            parked = true;
+          }
+          return;
+        }
         waiting.set(reader, async () => {
           if (mine !== generation) return;
-          const value = await read().catch(() => null);
+          const value = await read(() => mine === generation).catch(() => null);
           if (mine !== generation) return;
           set(value ? { id, value } : null);
           reader.expires = Date.now() + 60000;
@@ -87,11 +97,11 @@ export function useGithubReader<T>(
       },
     };
     const cleanup = watch(reader);
-    reader.refresh();
+    reader.refresh(!near);
     return () => {
       generation++;
       cleanup();
     };
-  }, [id, key, orgId, user, read]);
+  }, [id, key, orgId, user, read, near]);
   return card?.id === id ? card.value : null;
 }

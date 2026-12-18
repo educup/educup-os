@@ -21,3 +21,13 @@ test("the channel mode is scoped to a valid channel key and a known view", () =>
     }),
   ).toEqual({ channelViews: { [id]: "messages" } });
 });
+
+test("GitHub bookmarks preserve distinct link positions and revisions without URLs or preview text", () => {
+  const id = "00000000-0000-4000-8000-000000000001";
+  const common = { messageId: id, channelId: id, threadId: null, savedAt: "2026-03-12T00:00:00.000Z" };
+  const second = { ...common, link: 2, revision: common.savedAt };
+  expect(
+    chatPrefsOf({ githubBookmarks: [common, { ...second, url: "private", title: "secret" }, { ...common, link: 33 }] })
+      .githubBookmarks,
+  ).toEqual([common, second]);
+});

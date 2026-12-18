@@ -46,13 +46,15 @@ const repo = {
 const mappings = {
   description: "both",
   includeDrafts: true,
+  repositoryPolicy: "draft",
   assignees: "inbound",
   parent: "inbound",
   labels: { direction: "both", byRepository: { R: { Action: "L" } } },
   status: { id: "S", direction: "both", options: { todo: "1", done: "2" } },
   dueDate: { id: "D", direction: "inbound" },
 } as const;
-async function fixture() {
+async function fixture(publishIssueState = false) {
+  const selected = { ...mappings, publishIssueState, iteration: "F" };
   const f = await setup();
   const db = f.db,
     orgId = f.org.id,
@@ -69,6 +71,9 @@ async function fixture() {
   const records: string[] = [];
   const state = {
     showDraft: false,
+    assigned: true,
+    issueState: "OPEN",
+    partialPeople: false,
     hierarchy: false,
     label: true,
     body: "Markdown",
@@ -136,6 +141,7 @@ async function fixture() {
                       content: {
                         ...issue,
                         __typename: "Issue",
+                        state: state.issueState,
                         body: state.body,
                         parent: state.hierarchy ? { id: "parent", repository: issue.repository } : null,
                         repository: {
@@ -145,16 +151,20 @@ async function fixture() {
                         },
                         labels: { nodes: state.label ? [{ id: "L" }] : [], pageInfo: info },
                         assignees: {
-                          nodes: [
-                            { databaseId: 123, login: "other" },
-                            { databaseId: 124, login: "not-verified" },
-                          ],
+                          pageInfo: { hasNextPage: state.partialPeople },
+                          nodes: state.assigned
+                            ? [
+                                { databaseId: 123, login: "other" },
+                                { databaseId: 124, login: "not-verified" },
+                              ]
+                            : [],
                         },
                       },
                       fieldValues: {
                         nodes: [
                           { field: { id: "S" }, optionId: state.status },
                           { field: { id: "D" }, date: state.date },
+                          { field: { id: "F" }, title: "Sprint 4", iterationId: "s4" },
                         ],
                         pageInfo: info,
                       },
@@ -192,7 +202,8 @@ async function fixture() {
           return result({ saved: { labelable: { id: "I" } } });
         case "PublishIssue":
           if (variables.input.body !== undefined) state.body = variables.input.body;
-          return result({ updateIssue: { issue: { ...issue, body: state.body } } });
+          if (variables.input.state) state.issueState = variables.input.state;
+          return result({ updateIssue: { issue: { ...issue, body: state.body, state: state.issueState } } });
         case "SetField":
           state.status = variables.input.value.singleSelectOptionId;
           return result({ updateProjectV2ItemFieldValue: { projectV2Item: { id: "item" } } });
@@ -241,11 +252,17 @@ async function fixture() {
     active: async () => true,
     allowTitleWrites: true,
     destinations: new Set(["R"]),
-    mappings,
+    mappings: selected,
   });
   const sync = () =>
-    reconcileTitles(db, provider, ctx, { projectId, mode: "two-way", destinations: ["R"], number: 3, mappings });
-  return { f, db, access, records, state, input, sync };
+    reconcileTitles(db, provider, ctx, {
+      projectId,
+      mode: "two-way",
+      destinations: ["R"],
+      number: 3,
+      mappings: selected,
+    });
+  return { f, db, access, records, state, input, sync, provider, ctx };
 }
 
 test("public discovery, import, merge, unknown options and independent edits", async () => {
@@ -276,6 +293,7 @@ test("public discovery, import, merge, unknown options and independent edits", a
     state.body = "changed";
     expect(await sync()).toMatchObject({ updated: 1, published: 1 });
     expect(state.status).toBe("1");
+    expect(records).not.toContain("PublishIssue");
     expect((await row())?.description).toBe("changed");
     state.status = "unknown";
     expect((await sync()).updated).toBe(0);
@@ -289,6 +307,36 @@ test("public discovery, import, merge, unknown options and independent edits", a
     state.label = true;
     await sync();
     expect((await row())?.labels).toEqual(["internal only", "Action"]);
+  } finally {
+    await f.close();
+  }
+});
+
+test("closing and reopening GitHub issues needs a separate opt-in and an explicit transition", async () => {
+  const { f, db, provider, ctx, input, sync, state, records } = await fixture(true);
+  try {
+    const page = await provider.items(ctx);
+    expect(page.items[0]?.fields).toMatchObject({ iteration: "Sprint 4", iterationId: "s4", issueState: "OPEN" });
+    expect((await sync()).created).toBe(1);
+    const [task] = await db.select().from(schema.issues);
+    if (!task) throw Error("missing task");
+    // The project column is initially Done but the underlying issue is still open.
+    await sync();
+    expect(records).not.toContain("PublishIssue");
+    const change = (status: "todo" | "done") =>
+      updateIssue({ db, pubsub: f.pubsub }, { type: "person", userId: input.actorId }, input.orgId, task.id, {
+        status,
+      });
+    await change("todo");
+    await sync();
+    expect(records).not.toContain("PublishIssue");
+    await change("done");
+    await sync();
+    expect(state.issueState).toBe("CLOSED");
+    await change("todo");
+    await sync();
+    expect(state.issueState).toBe("OPEN");
+    expect(records.filter((x) => x === "PublishIssue")).toHaveLength(2);
   } finally {
     await f.close();
   }
@@ -324,9 +372,29 @@ test("explicit export checks scope and retries attachment without recreating the
     expect(records.filter((x) => x === "Attach")).toHaveLength(2);
     const draftId = Bun.randomUUIDv7();
     await db.insert(schema.issues).values({ ...task, id: draftId, number: 101 });
-    expect(
-      await publishProjectTask(db, access, { ...args, taskId: draftId, destination: null, asDraft: true }),
-    ).toEqual({ resourceId: "draft", itemId: "draftItem", url: null });
+    const configs = schema.projectIntegrations;
+    const [config] = await db.select().from(configs).where(eq(configs.projectId, input.projectId));
+    if (!config) throw Error("missing configuration");
+    const request = { ...args, taskId: draftId, destination: null, asDraft: true };
+    for (const policy of [
+      { repositoryPolicy: "local" },
+      { repositoryPolicy: "required" },
+      { repositoryPolicy: "draft", includeDrafts: false },
+    ]) {
+      await db
+        .update(configs)
+        .set({ settings: { ...(config.settings as object), mappings: { ...mappings, ...policy } } })
+        .where(eq(configs.projectId, input.projectId));
+      const before = records.length;
+      await expect(publishProjectTask(db, access, request)).rejects.toThrow("project.denied");
+      expect(records).toHaveLength(before);
+    }
+    await db.update(configs).set({ settings: config.settings }).where(eq(configs.projectId, input.projectId));
+    expect(await publishProjectTask(db, access, request)).toEqual({
+      resourceId: "draft",
+      itemId: "draftItem",
+      url: null,
+    });
     expect((await publishProjectTask(db, access, { ...args, taskId: draftId, convertDraft: true })).resourceId).toBe(
       "converted",
     );
@@ -447,7 +515,27 @@ test("draft opt-in and matching only verified membership after linking", async (
       updatedAt: now,
     });
     expect((await sync()).created).toBe(0);
-    expect((await db.select().from(schema.issueAssignees)).map((a) => a.assigneeId)).toEqual([member.id]);
+    const a = schema.issueAssignees;
+    const [inserted] = await db.select().from(a);
+    if (!inserted) throw Error("missing imported person");
+    expect(inserted.assigneeId).toBe(member.id);
+    const assigned = async () => (await db.select().from(a)).map((row) => row.assigneeId).sort();
+    const local = { orgId: input.orgId, issueId: inserted.issueId, assigneeType: "person", assigneeId: input.actorId };
+    await db.insert(a).values([local, { ...local, assigneeType: "agent", assigneeId: "keep-agent" }]);
+    state.assigned = false;
+    state.partialPeople = true;
+    await sync();
+    expect(await assigned()).toContain(member.id);
+    state.partialPeople = false;
+    expect((await sync()).updated).toBe(1);
+    expect(await assigned()).toEqual([input.actorId, "keep-agent"].sort());
+    state.assigned = true;
+    await sync();
+    await db.delete(a).where(eq(a.assigneeId, member.id));
+    await db.insert(a).values({ ...local, assigneeId: member.id });
+    state.assigned = false;
+    await sync();
+    expect(await assigned()).toEqual([input.actorId, member.id, "keep-agent"].sort());
   } finally {
     await f.close();
   }

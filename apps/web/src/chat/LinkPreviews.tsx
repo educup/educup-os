@@ -1,10 +1,13 @@
 import { useLinkPreview, useRefreshLinkPreview } from "@agenteschat/client";
+import { useHiddenGithubLink } from "@agenteschat/client/lib/github-bookmarks";
 import { cardLinks, type GithubPlace, githubSummary } from "@agenteschat/client/lib/github-draft";
 import { previewLinks, previewThumbnailPath } from "@agenteschat/client/lib/preview-links";
 import { siteName } from "@agenteschat/client/lib/sites";
+import { githubRef } from "@agenteschat/live/github";
 import { bodyTones } from "@agenteschat/ui/agent/engine";
 import { GitHubMark } from "@/components/GitHubMark";
 import { GithubActions } from "./GithubActions";
+import { useGithubVisibility } from "./github-visibility";
 
 type CardMessage = GithubPlace & { editedAt?: string; meta?: { suppressedPreviews?: unknown } };
 
@@ -36,15 +39,19 @@ export function LinkPreviews({ body, message }: { body: string; message: CardMes
     [body, suppressed],
   );
   const messageId = message.id;
+  const { near, ref } = useGithubVisibility();
+  const githubLinks = all.filter((href) => githubRef(href));
   const { links, compact, grouped } = cardLinks(all, expanded === messageId);
   if (links.length === 0) return null;
   return (
-    <div className="link-previews">
+    <div className="link-previews" ref={githubLinks.length ? ref : undefined}>
       {links.map((href) => (
         <LinkPreviewCard
           key={messageId + href + (message.editedAt ?? "")}
           href={href}
           message={message}
+          link={githubLinks.indexOf(href) + 1}
+          near={near}
           compact={compact}
         />
       ))}
@@ -58,14 +65,27 @@ export function LinkPreviews({ body, message }: { body: string; message: CardMes
 }
 
 /** One link's card: nothing until the server has read the page, and nothing when it couldn't. */
-function LinkPreviewCard({ href, message, compact }: { href: string; message: CardMessage; compact: boolean }) {
+function LinkPreviewCard({
+  href,
+  message,
+  compact,
+  link,
+  near,
+}: {
+  link: number;
+  near: boolean;
+  href: string;
+  message: CardMessage;
+  compact: boolean;
+}) {
   const orgId = useOrgIfAny()?.org.id ?? null;
   const { t } = useTranslation();
   const { id: messageId, editedAt } = message;
   const [details, show] = useState(false);
-  const [hidden, setHidden] = useState(false);
+  const place = { id: message.id, channelId: message.channelId, threadId: message.threadId, link, revision: editedAt };
+  const [hidden, hide] = useHiddenGithubLink(orgId, place);
   const [copied, setCopied] = useState(false);
-  const preview = useLinkPreview(hidden ? null : orgId, href, messageId, editedAt);
+  const preview = useLinkPreview(hidden ? null : orgId, href, messageId, editedAt, near);
   const refresh = useRefreshLinkPreview(orgId, href, messageId, editedAt);
   // Keyed by the picture it failed for: a card whose page changed its picture tries again.
   const [broken, setBroken] = useState<string | null>(null);
@@ -74,7 +94,9 @@ function LinkPreviewCard({ href, message, compact }: { href: string; message: Ca
   const github = githubSummary(href, preview.description);
   const small = !details && (compact || preview.compact);
   const site = github
-    ? [github.heading, github.stateKey ? t(github.stateKey) : null].filter(Boolean).join(" · ")
+    ? [github.heading, github.stateKey ? t(github.stateKey) : null, github.attentionKey ? t(github.attentionKey) : null]
+        .filter(Boolean)
+        .join(" · ")
     : preview.siteName || siteName(host);
   const description = github ? github.details : preview.description;
   const local = previewThumbnailPath(preview.image);
@@ -95,8 +117,8 @@ function LinkPreviewCard({ href, message, compact }: { href: string; message: Ca
             )}
             <span
               className="link-preview__site-name"
-              data-state={github?.state}
-              style={github?.state === "merged" ? { color: bodyTones("violet")[2] } : undefined}
+              data-state={github?.attention ?? github?.state}
+              style={!github?.attention && github?.state === "merged" ? { color: bodyTones("violet")[2] } : undefined}
             >
               {site}
             </span>
@@ -127,14 +149,20 @@ function LinkPreviewCard({ href, message, compact }: { href: string; message: Ca
           </Button>
           {details && (
             <>
-              <GithubActions href={href} place={message} tasks={preview.githubTasks} refresh={refresh} />
+              <GithubActions
+                href={href}
+                place={place}
+                personal={preview.personalGithub}
+                tasks={preview.githubTasks}
+                refresh={refresh}
+              />
               <Button variant="ghost" onClick={() => void copyText(href, () => setCopied(true))}>
                 {t(copied ? "common.copied" : "contextMenu.copyLink")}
               </Button>
               <Button variant="ghost" onClick={refresh}>
                 {t("common.reload")}
               </Button>
-              <Button variant="ghost" onClick={() => setHidden(true)}>
+              <Button variant="ghost" onClick={hide}>
                 {t("common.hideLinkPreview")}
               </Button>
             </>

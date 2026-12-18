@@ -1,17 +1,24 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
+import { applyIssueEvent, keys } from "@agenteschat/client";
 import { useGithubDraft } from "@agenteschat/client/lib/github-draft";
 import { onlineManager } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, renderHook } from "@testing-library/react";
 import { LinkPreviews } from "@/chat/LinkPreviews";
+import { SavedGithubLinks } from "@/chat/SavedGithubLinks";
 import { GithubComments } from "@/pages/GithubComments";
-import { createFakeApi, ENG_ID } from "./fake-api";
-import { renderPage, screen, settle } from "./render";
+import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { onScreen, renderPage, screen, settle } from "./render";
 
+let restore: () => void;
+beforeEach(() => {
+  restore = onScreen(".link-previews");
+});
 afterEach(() => {
+  restore();
   cleanup();
   onlineManager.setOnline(true);
 });
@@ -149,4 +156,159 @@ test("a grouped message defers expanded cards, skips suppressed ones and cancels
   } finally {
     release();
   }
+});
+
+test("offscreen GitHub preview groups make no requests until they enter the viewport", async () => {
+  let calls = 0;
+  const api = createFakeApi();
+  api.links = {
+    preview: async () => {
+      calls++;
+      return { preview: null };
+    },
+  };
+  let enter = () => {};
+  globalThis.IntersectionObserver = class {
+    constructor(private fn: IntersectionObserverCallback) {}
+    observe(target: Element) {
+      if (target.matches(".link-previews"))
+        enter = () => this.fn([{ target, isIntersecting: true } as IntersectionObserverEntry], this as never);
+    }
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof IntersectionObserver;
+  await renderPage(<LinkPreviews message={message} body={url} />, { org: true, api });
+  await settle(2);
+  expect(calls).toBe(0);
+  await act(async () => {
+    enter();
+  });
+  await settle(2);
+  expect(calls).toBe(1);
+});
+
+test("hiding a GitHub link survives a row remount without hiding another link or the next revision", async () => {
+  const api = createFakeApi();
+  const source = { ...message, id: "hiding-test" };
+  api.links = {
+    preview: async (_org, href) => ({
+      preview: { url: href, title: href, siteName: "GitHub", description: null, image: null, icon: null },
+    }),
+  };
+  const body = [url, url + "0"].join(" ");
+  const mount = async (editedAt?: string) => {
+    await renderPage(<LinkPreviews message={{ ...source, editedAt }} body={body} />, { org: true, api });
+    await settle(2);
+  };
+  await mount();
+  const actions = document.querySelector(".github-links__actions") as HTMLElement;
+  await act(async () => fireEvent.click(actions.querySelector("button") as HTMLButtonElement));
+  await act(async () => fireEvent.click(Array.from(actions.querySelectorAll("button")).at(-1) as HTMLButtonElement));
+  cleanup();
+  await mount();
+  expect(screen().queryByText(url)).toBeNull();
+  expect(screen().getByText(url + "0")).toBeTruthy();
+  cleanup();
+  await mount("2026-12-16T00:00:00.000Z");
+  expect(screen().getByText(url)).toBeTruthy();
+});
+
+test("personal GitHub reads offer neither task publication nor agent handoff and revoked data cannot return", async () => {
+  const api = createFakeApi();
+  let resolve!: () => void;
+  const wait = new Promise<void>((done) => {
+    resolve = done;
+  });
+  let calls = 0;
+  const preview = {
+    url,
+    title: "Restricted preview",
+    description: "sensitive",
+    siteName: "GitHub",
+    icon: null,
+    image: null,
+    githubTasks: [],
+  };
+  api.links = {
+    preview: async () => ({ preview: null }),
+    privateGitHub: async () => {
+      const call = ++calls;
+      if (call === 2) await wait;
+      return { preview: call <= 2 ? preview : null };
+    },
+  };
+  const { services } = await renderPage(<LinkPreviews message={message} body={url} />, { org: true, api });
+  await settle(2);
+  expect(screen().getByText(preview.title)).toBeTruthy();
+  await act(async () => fireEvent.click(document.querySelector(".github-links__actions button") as HTMLButtonElement));
+  const actions = document.querySelector(".github-links__actions") as HTMLElement;
+  expect(actions.querySelectorAll("button")).toHaveLength(5);
+  expect(actions.textContent).not.toMatch(/Criar tarefa|Vincular a uma tarefa|Pedir a um agente/);
+  const revoke = async () => {
+    await act(async () => {
+      applyIssueEvent(services.queryClient, ORG_ID, { type: "github.access" });
+    });
+    await settle(2);
+  };
+  await revoke();
+  expect(screen().queryByText(preview.title)).toBeNull();
+  await revoke();
+  resolve();
+  await settle(2);
+  expect(calls).toBe(3);
+  expect(screen().queryByText(preview.title)).toBeNull();
+});
+
+test("a stale public lookup never initiates a private lookup after sign-out", async () => {
+  const api = createFakeApi();
+  let resolve!: () => void;
+  const wait = new Promise<void>((done) => {
+    resolve = done;
+  });
+  let privateReads = 0;
+  api.links = {
+    preview: async () => {
+      await wait;
+      return { preview: null };
+    },
+    privateGitHub: async () => {
+      privateReads++;
+      return { preview: null };
+    },
+  };
+  const { services } = await renderPage(<LinkPreviews message={message} body={url} />, { org: true, api });
+  await settle(2);
+  await act(async () => {
+    services.queryClient.setQueryData(keys.me, null);
+  });
+  await settle(2);
+  resolve();
+  await settle(2);
+  expect(privateReads).toBe(0);
+});
+
+test("an edited bookmark cannot navigate to replacement content", async () => {
+  const state = seedState();
+  const org = state.me?.organizations[0];
+  if (!org) throw Error("missing fixture");
+  const saved = { messageId: "saved", channelId: ENG_ID, threadId: null, link: 2, savedAt: "2026-12-01T00:00:00.000Z" };
+  org.chatPrefs = { githubBookmarks: [saved] };
+  const api = createFakeApi(state);
+  const requests: unknown[] = [];
+  api.links = {
+    preview: async () => ({ preview: null }),
+    verifyGithubBookmark: async (_org, input) => {
+      requests.push(input);
+      return { current: false };
+    },
+  };
+  const { router } = await renderPage(<SavedGithubLinks />, { org: true, api });
+  const before = router.state.location.href;
+  await act(async () => {
+    fireEvent.click(screen().getAllByRole("button")[0] as HTMLElement);
+  });
+  await settle(2);
+  expect(requests).toEqual([{ messageId: "saved", channelId: ENG_ID, threadId: null, revision: undefined }]);
+  expect(router.state.location.href).toBe(before);
+  expect(screen().getByRole("alert")).toBeTruthy();
 });

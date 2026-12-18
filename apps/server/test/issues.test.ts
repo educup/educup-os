@@ -3,7 +3,21 @@ import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type Test
 
 let t: TestServer;
 beforeEach(async () => {
-  t = await createTestServer({ reply: () => ({ chunks: ["Feito."] }) });
+  t = await createTestServer({
+    http: Object.assign(
+      async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+        if (init?.method !== "HEAD" || new Headers(init.headers).has("Authorization"))
+          throw Error("unexpected authenticated request");
+        return new Response(null, {
+          status: /^https:\/\/api.github.com\/repos\/acme\/(app|lib)\/(issues|pulls)\/\d+$/i.test(String(input))
+            ? 200
+            : 404,
+        });
+      },
+      { preconnect: fetch.preconnect },
+    ),
+    reply: () => ({ chunks: ["Feito."] }),
+  });
 });
 afterEach(() => t.close());
 
@@ -468,4 +482,71 @@ test("private GitHub titles require explicit viewer consent and never return the
   expect(denied.status).toBe(403);
   expect(denied.headers.get("cache-control")).toContain("no-store");
   expect(await denied.text()).not.toContain("private title");
+});
+
+test("workspace owners cannot use private GitHub endpoints without personal access or pass a different actor", async () => {
+  const owner = browser(t);
+  await signUp(owner, "manager@example.com");
+  const { orgId } = await seedOrg(owner);
+  const base = `/api/app/organizations/${orgId}/issue-projects`;
+  const project = (await (await owner(base, { json: { name: "Private view" } })).json()) as { id: string };
+  const target = {
+    installation: "123",
+    number: 2,
+    remoteProject: "PVT_a",
+    issueId: "I_a",
+    url: "https://github.com/example/repo/issues/1",
+  };
+  const path = `${base}/${project.id}/github-private-`;
+  const write = {
+    ...target,
+    confirm: true,
+    operationId: crypto.randomUUID(),
+    change: { kind: "comment", value: "private test content" },
+  };
+  for (const json of [
+    { ...write, actorId: crypto.randomUUID() },
+    { ...write, confirm: false },
+    { ...write, change: { ...write.change, subjectId: "other" } },
+    { ...write, operationId: "" },
+  ]) {
+    expect((await owner(path + "write", { json })).status).toBe(400);
+  }
+  for (const denied of [
+    await owner(path + "details", { json: target }),
+    await owner(path + "write", { json: write }),
+  ]) {
+    expect(denied.status).toBe(403);
+    expect(denied.headers.get("cache-control")).toContain("no-store");
+    expect(await denied.text()).not.toMatch(/private test content|example\/repo/);
+  }
+});
+
+test("structured GitHub links require anonymous access even for the owner, while message text stays local", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId } = await seedOrg(owner);
+  const path = `/api/app/organizations/${orgId}/issues`;
+  const githubUrl = "https://github.com/acme/private/issues/42";
+  const pullRequestUrl = "https://github.com/acme/private/pull/3";
+  const create = (json: object) => owner(path, { json: { title: "Local task", ...json } });
+  for (const field of [
+    { githubUrl },
+    { pullRequestUrl },
+    { githubUrl: "https://github.com/acme/app/issues/42", pullRequestUrl },
+  ]) {
+    const denied = await create(field);
+    expect(denied.status).toBe(403);
+    expect(await denied.text()).not.toContain("acme/private");
+  }
+  const created = await create({ description: githubUrl });
+  expect(created.status).toBe(201);
+  const { id } = (await created.json()) as { id: string };
+  for (const json of [{ githubUrl }, { pullRequestUrl }])
+    expect((await owner(path + "/" + id, { method: "PATCH", json })).status).toBe(403);
+  expect(await (await owner(path + "/" + id)).json()).toMatchObject({
+    description: githubUrl,
+    githubUrl: null,
+    pullRequests: [],
+  });
 });

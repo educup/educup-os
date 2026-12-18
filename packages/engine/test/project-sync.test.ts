@@ -60,9 +60,45 @@ test("public Projects preview excludes private, unselected and unsupported items
   expect(publicProjectPage(page, "p", allowed)).toEqual({
     items: [{ id: "one", fields: { title: "Example", itemId: "one", destination: "one" } }],
     next: "next",
+    excluded: 3,
   });
   expect(() => publicProjectPage({ ...page, public: false }, "p", allowed)).toThrow("project.denied");
   expect(() => publicProjectPage(page, "other", allowed)).toThrow("project.denied");
+});
+
+test("a cleared date requires the correct project field and a complete value list", () => {
+  const dueDate = { id: "D", direction: "both" as const };
+  const read = (
+    dataType: string,
+    hasNextPage: boolean,
+    nodes: Array<{ field?: { id: string }; date?: string; __typename?: string } | null>,
+  ) => {
+    const page = {
+      id: "P",
+      public: true,
+      fields: { nodes: [{ id: "D", dataType }] },
+      items: {
+        pageInfo: { hasNextPage: false, endCursor: null },
+        nodes: [
+          {
+            id: "item",
+            content: { id: "I", title: "title", repository: { id: "R", visibility: "PUBLIC" } },
+            fieldValues: { pageInfo: { hasNextPage }, nodes },
+          },
+        ],
+      },
+    };
+    return publicProjectPage(page, "P", new Set(["R"]), { dueDate }).items[0]?.fields.dueDate;
+  };
+  expect(read("DATE", false, [])).toBeNull();
+  expect(read("DATE", false, [{ field: { id: "D" }, date: "2026-12-15" }])).toBe("2026-12-15");
+  expect(read("DATE", true, [])).toBeUndefined();
+  expect(read("NUMBER", false, [])).toBeUndefined();
+  expect(read("DATE", false, [null])).toBeUndefined();
+  expect(read("DATE", false, [{}])).toBeUndefined();
+  expect(read("DATE", false, [{ __typename: "ProjectV2ItemFieldDateValue" }])).toBeUndefined();
+  expect(read("DATE", false, [{ __typename: "ProjectV2ItemFieldTextValue" }])).toBeNull();
+  expect(read("DATE", false, [{ field: { id: "D" } }])).toBeUndefined();
 });
 
 import { enqueueProjectChange } from "../src/project-sync";
