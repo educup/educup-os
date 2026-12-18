@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
@@ -120,6 +120,32 @@ test("external comments require review and explicit public submission, and never
   expect(posted).toEqual([{ url, body: "Public words", requestId: expect.any(String) }]);
   expect(screen().getByRole("alert")).toBeTruthy();
   expect(buttons()[2]?.disabled).toBe(true);
+});
+
+test("an external comment cannot carry over to a different GitHub audience", async () => {
+  const api = createFakeApi();
+  let destination = url;
+  api.links = {
+    preview: async () => ({ preview: null }),
+    githubComments: async () => ({ url: destination, comments: [] }),
+    postGithubComment: async () => {
+      throw Error("unexpected publish");
+    },
+  };
+  const { services } = await renderPage(<GithubComments id="task" />, { org: true, api });
+  const buttons = () => document.querySelectorAll<HTMLButtonElement>(".github-comments button");
+  await act(async () => fireEvent.click(buttons().item(0)));
+  await settle(2);
+  await act(async () =>
+    fireEvent.change(screen().getByRole("textbox"), { target: { value: "For original audience" } }),
+  );
+  await act(async () => fireEvent.click(buttons().item(2)));
+  expect(screen().getByText("For original audience")).toBeTruthy();
+  destination = url + "1";
+  await act(async () => applyIssueEvent(services.queryClient, ORG_ID, { type: "github.access" }));
+  await settle(2);
+  expect((screen().getByRole("textbox") as HTMLTextAreaElement).value).toBe("");
+  expect(buttons().item(2).disabled).toBe(true);
 });
 
 test("a grouped message defers expanded cards, skips suppressed ones and cancels queued work on unmount", async () => {
@@ -311,4 +337,48 @@ test("an edited bookmark cannot navigate to replacement content", async () => {
   expect(requests).toEqual([{ messageId: "saved", channelId: ENG_ID, threadId: null, revision: undefined }]);
   expect(router.state.location.href).toBe(before);
   expect(screen().getByRole("alert")).toBeTruthy();
+});
+
+test("a stalled refresh cannot keep a private preview alive or restore it late", async () => {
+  const api = createFakeApi();
+  let release!: () => void;
+  const held = new Promise<void>((done) => {
+    release = done;
+  });
+  let reads = 0;
+  const title = "Temporary access";
+  api.links = {
+    preview: async () => ({ preview: null }),
+    privateGitHub: async () => {
+      if (++reads === 2) await held;
+      return { preview: { url, title, description: "", siteName: "GitHub", icon: null, image: null } };
+    },
+  };
+  const intervals = spyOn(globalThis, "setInterval");
+  const clock = spyOn(Date, "now");
+  try {
+    await renderPage(<LinkPreviews message={message} body={url} />, { org: true, api });
+    await settle(2);
+    expect(screen().getByText(title)).toBeTruthy();
+    const sweep = intervals.mock.calls.find(([, ms]) => ms === 15000)?.[0];
+    if (typeof sweep !== "function") throw Error("missing reader sweep");
+    const start = Date.now();
+    clock.mockReturnValue(start + 61000);
+    await act(async () => {
+      sweep();
+    });
+    expect(reads).toBe(2);
+    clock.mockReturnValue(start + 125000);
+    await act(async () => {
+      sweep();
+    });
+    expect(screen().queryByText(title)).toBeNull();
+    release();
+    await settle(2);
+    expect(screen().queryByText(title)).toBeNull();
+  } finally {
+    release();
+    intervals.mockRestore();
+    clock.mockRestore();
+  }
 });

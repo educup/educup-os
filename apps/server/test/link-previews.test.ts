@@ -318,3 +318,31 @@ test("a saved reference never follows a replacement link or a deleted message", 
   await t.db.update(schema.messages).set({ deletedAt: new Date() }).where(eq(schema.messages.id, messageId));
   expect(await bookmark(editedAt.toISOString())).toEqual({ current: false });
 });
+
+test("a public GitHub discussion cannot keep serving its Open Graph card after access is removed", async () => {
+  const url = "https://github.com/demo/repo/discussions/9";
+  let visible = true;
+  t = await createTestServer({
+    env: { ALLOW_SIGNUP: "true", LINK_PREVIEWS: "true" },
+    resolveHost: async () => ["93.184.216.34"],
+    http: Object.assign(
+      async () =>
+        visible
+          ? new Response("<html><head><title>Synthetic discussion</title></head></html>", {
+              headers: { "content-type": "text/html" },
+            })
+          : new Response(null, { status: 404 }),
+      { preconnect: fetch.preconnect },
+    ),
+  });
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId, channelId } = await seedOrg(owner);
+  const base = `/api/app/organizations/${orgId}`;
+  const sent = await owner(`${base}/channels/${channelId}/messages`, { method: "POST", json: { body: url } });
+  const { id: messageId } = (await sent.json()) as { id: string };
+  const preview = async () => (await owner(`${base}/link-preview?${new URLSearchParams({ url, messageId })}`)).json();
+  expect(await preview()).toMatchObject({ preview: { title: "Synthetic discussion" } });
+  visible = false;
+  expect(await preview()).toEqual({ preview: null });
+});

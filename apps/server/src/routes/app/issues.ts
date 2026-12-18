@@ -681,7 +681,7 @@ export function issueRoutes(deps: AppDeps) {
   const syncScope = z.object({ installation });
   const syncCommand = z.discriminatedUnion("action", [
     syncScope.extend({ action: z.literal("status") }).strict(),
-    syncScope.extend({ action: z.enum(["pause", "resume", "disconnect"]) }).strict(),
+    syncScope.extend({ action: z.enum(["sync", "pause", "resume", "disconnect"]) }).strict(),
     syncScope.extend({ action: z.literal("conflicts") }).strict(),
     syncScope
       .extend({

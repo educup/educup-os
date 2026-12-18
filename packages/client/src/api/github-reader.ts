@@ -4,7 +4,13 @@ import { useEffect, useState } from "react";
 // GitHub responses may contain viewer-specific task names even on public repositories.
 // They live only in mounted components, never in persisted query data. One foreground
 // listener and one expiry sweep for the whole app, including Development.
-type Reader = { orgId: string; key: string; refresh: (background?: boolean) => void; expires: number };
+type Reader = {
+  orgId: string;
+  key: string;
+  refresh: (background?: boolean) => void;
+  expires: number;
+  discard: () => void;
+};
 const readers = new Set<Reader>();
 // One queued request per mounted reader. Bursts and invalidations replace obsolete
 // work instead of competing with navigation or using a per-message polling timer.
@@ -33,7 +39,10 @@ function watch(reader: Reader) {
     const online = onlineManager.subscribe(wake);
     const sweep = setInterval(() => {
       const now = Date.now();
-      for (const r of readers) if (r.expires <= now) r.refresh(true);
+      for (const r of readers) {
+        r.discard();
+        if (r.expires <= now) r.refresh(true);
+      }
     }, 15000);
     stop = () => {
       focus();
@@ -66,11 +75,17 @@ export function useGithubReader<T>(
       return;
     }
     let generation = 0;
-    let parked = false;
+    // A queued or stalled refresh must not extend the lifetime of the last successful read.
+    let discardAt = Infinity;
     const reader: Reader = {
       orgId,
       key,
       expires: Infinity,
+      discard() {
+        if (Date.now() < discardAt) return;
+        discardAt = Infinity;
+        set(null);
+      },
       refresh(background = false) {
         const mine = ++generation;
         reader.expires = Infinity;
@@ -78,19 +93,17 @@ export function useGithubReader<T>(
         if (!background || !active) set(null);
         waiting.delete(reader);
         if (!active || !near) {
-          // Retain row height briefly when leaving the viewport, but never keep stale grants indefinitely.
-          if (!near && active && background) {
-            if (parked) set(null);
-            else reader.expires = Date.now() + 60000;
-            parked = true;
-          }
+          if (!near && active && background) discardAt = Math.min(discardAt, Date.now() + 60000);
           return;
         }
         waiting.set(reader, async () => {
           if (mine !== generation) return;
-          const value = await read(() => mine === generation).catch(() => null);
+          const until = Date.now() + 60000;
+          const current = () => mine === generation && Date.now() < until;
+          const value = await read(current).catch(() => null);
           if (mine !== generation) return;
-          set(value ? { id, value } : null);
+          set(value && current() ? { id, value } : null);
+          discardAt = until + 15000;
           reader.expires = Date.now() + 60000;
         });
         drain();

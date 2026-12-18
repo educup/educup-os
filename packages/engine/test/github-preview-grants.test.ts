@@ -80,7 +80,10 @@ test("reader consent is bound to verified identity, workspace, installation, sel
     expect((await status()).expiresAt).not.toBeNull();
     expect(await read("other")).toBeNull();
     expect(await read(user, crypto.randomUUID())).toBeNull();
-    expect((await read())?.title).toBe("Synthetic issue");
+    expect((await Promise.all([read(), read()])).map((card) => card?.title)).toEqual([
+      "Synthetic issue",
+      "Synthetic issue",
+    ]);
     selected = false;
     expect(await read()).toBeNull();
     expect(calls).toBe(1);
@@ -90,7 +93,7 @@ test("reader consent is bound to verified identity, workspace, installation, sel
     expect(calls).toBe(2);
     deny = false;
     revoke = true;
-    expect(await read()).toBeNull();
+    expect(await Promise.all([read(), read()])).toEqual([null, null]);
     expect(await read()).toBeNull();
     expect(calls).toBe(3);
     expect(await consent()).toBe(true);

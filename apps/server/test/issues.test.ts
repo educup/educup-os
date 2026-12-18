@@ -382,6 +382,7 @@ test("a task poster cannot preview a connector project by naming an installation
     ["discover", {}],
     ["private", {}],
     ["manage", { action: "status" }],
+    ["manage", { action: "sync" }],
     ["manage", { action: "pause" }],
     [
       "publish",

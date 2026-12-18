@@ -105,7 +105,8 @@ export async function runProjectSync(db: Database, access: GitHubAppAccess, scop
     const filter = target({ ...candidate, installation: candidate.connectionId });
     const [row] = await db
       .update(configs)
-      .set({ lease, leaseUntil: sql`now()+interval '20 minutes'` })
+      // A null nextSync after this claim means another webhook arrived while the page was in flight.
+      .set({ lease, leaseUntil: sql`now()+interval '20 minutes'`, nextSync: sql`now()` })
       .where(and(due, filter))
       .returning();
     if (!row) continue;
@@ -118,7 +119,7 @@ export async function runProjectSync(db: Database, access: GitHubAppAccess, scop
         .set({
           lease: null,
           leaseUntil: null,
-          nextSync: new Date(Date.now() + (page.next ? 60000 : 300000)),
+          nextSync: sql`case when ${configs.nextSync} is null then null else now() + ${page.next ? 1 : 5} * interval '1 minute' end`,
           failures: 0,
         })
         .where(held);
@@ -221,7 +222,7 @@ export async function projectSyncStatus(db: Database, input: Project & Identity)
   const current = await configuration(db, input);
   if (!current) return null;
   const { row, settings } = current;
-  const { mode, state, version, lastSuccess, failures, remoteProject } = row;
+  const { mode, state: syncState, version, lastSuccess, failures, remoteProject } = row;
   const { taskExternalLinks: links, issues } = schema;
   const drafts = await db
     .select({ taskId: links.taskId })
@@ -245,7 +246,13 @@ export async function projectSyncStatus(db: Database, input: Project & Identity)
       ),
     );
   const activity = await db
-    .select({ checkpoint: events.checkpoint, origin: events.origin, createdAt: events.createdAt })
+    .select({
+      checkpoint: events.checkpoint,
+      origin: events.origin,
+      createdAt: events.createdAt,
+      // Status covers the whole project, even when the displayed activity is truncated.
+      pending: sql<boolean>`bool_or(${events.checkpoint} in ('queued','pending','sending','creating','attach','comment-sending')) over ()`,
+    })
     .from(events)
     .innerJoin(
       links,
@@ -267,14 +274,19 @@ export async function projectSyncStatus(db: Database, input: Project & Identity)
       ),
     )
     .where(
-      and(eq(events.orgId, input.orgId), eq(events.provider, "github"), eq(events.connectionId, input.installation)),
+      and(
+        eq(events.orgId, input.orgId),
+        eq(events.provider, "github"),
+        eq(events.connectionId, input.installation),
+        sql`${events.origin} in ('local','remote')`,
+      ),
     )
     .orderBy(sql`${events.createdAt} desc`)
     .limit(25);
   return {
     mode,
     draftTaskIds: drafts.map((d) => d.taskId),
-    state,
+    state: syncState,
     version,
     ...(row.cursor ? { cursor: row.cursor } : {}),
     lastSuccess: lastSuccess?.toISOString() ?? null,
@@ -283,28 +295,53 @@ export async function projectSyncStatus(db: Database, input: Project & Identity)
     number: settings.number,
     mappings: settings.mappings ?? {},
     destinations: settings.destinations,
-    pending:
-      !!row.cursor ||
-      !!(row.leaseUntil && row.leaseUntil > new Date()) ||
-      activity.some((event) => ["queued", "pending", "sending", "creating", "attach"].includes(event.checkpoint)),
-    activity: activity.map((event) => ({ ...event, createdAt: event.createdAt.toISOString() })),
+    queued: syncState === "active" && !row.nextSync,
+    pending: !!row.cursor || !!(row.leaseUntil && row.leaseUntil > new Date()) || !!activity[0]?.pending,
+    activity: activity.map(({ checkpoint, origin, createdAt }) => ({
+      checkpoint,
+      origin,
+      createdAt: createdAt.toISOString(),
+    })),
   };
 }
 
 export async function setProjectSyncState(
   db: Database,
-  input: Project & Identity & { action: "pause" | "resume" | "disconnect" },
+  input: Project & Identity & { action: "sync" | "pause" | "resume" | "disconnect" },
 ) {
   const current = await configuration(db, input);
   if (!current) throw Error("project.denied");
   const { row } = current;
+  if (input.action === "sync") {
+    // Queue one pass for this connection only. Keep the current lease, cursor and provider backoff.
+    const [queued] = await db
+      .update(configs)
+      .set({ nextSync: null })
+      .where(
+        and(
+          target(input),
+          eq(configs.version, row.version),
+          sql`${configs.mode} in ('inbound','two-way')`,
+          sql`(${configs.failures}=0 or ${configs.nextSync} is null or ${configs.nextSync}<=now())`,
+        ),
+      )
+      .returning({ state: configs.state });
+    if (!queued) throw Error("project.denied");
+    return queued;
+  }
   const state = input.action === "pause" ? "paused" : input.action === "resume" ? "active" : "disconnected";
   if (state === row.state) return { state };
   if (row.state === "completed" || (row.state === "disconnected" && input.action !== "resume"))
     throw Error("project.denied");
   const [updated] = await db
     .update(configs)
-    .set({ state, nextSync: null, lease: null, leaseUntil: null, failures: 0 })
+    .set({
+      state,
+      // Toggling pause or reconnecting must not bypass GitHub's retry window.
+      nextSync: sql`case when ${configs.failures}>0 then ${configs.nextSync} else null end`,
+      lease: null,
+      leaseUntil: null,
+    })
     .where(
       and(
         eq(configs.orgId, input.orgId),

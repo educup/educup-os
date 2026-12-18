@@ -524,5 +524,34 @@ test("GitHub project picks use names, discard stale previews and isolate private
   expect(edit.queryByText("Changed title")).toBeNull();
   expect(edit.queryByText("private information")).toBeNull();
   expect(edit.getByText(/Não foi possível confirmar a alteração/)).toBeTruthy();
+  const commands: string[] = [];
+  api.issues.manageProject = async (_, id, input) => {
+    expect(id).toBe(clinic.id);
+    commands.push(input.action);
+    return {
+      status: {
+        mode: "inbound",
+        state: "active",
+        version: 1,
+        lastSuccess: null,
+        failures: 0,
+        pending: false,
+        queued: commands.includes("sync"),
+        remoteProject: "project",
+        number: 5,
+        draftTaskIds: [],
+        mappings: {},
+        destinations: ["a"],
+        activity: [{ origin: "remote", checkpoint: "done", createdAt: "2026-01-01T00:00:00Z" }],
+      },
+    };
+  };
+  await choose("fixture-org");
+  await choose("Solicitar sincronização");
+  expect(commands).toEqual(["status", "sync", "status"]);
+  expect(edit.getByText(/Sincronização pendente/)).toBeTruthy();
+  expect(edit.queryByText(/ · GitHub · /)).toBeNull();
+  await choose("Atividade de sincronização");
+  expect(edit.getByText(/ · GitHub · /)).toBeTruthy();
   expect(writes).toBe(0);
 });

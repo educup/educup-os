@@ -4,6 +4,7 @@ import { DRIVE_LINK_DEFAULT_MINUTES, type DriveLinkMinutes } from "@agenteschat/
 import { BoundedMap } from "@agenteschat/ui/bounded-map";
 import { redactQuotedPassages } from "@agenteschat/ui/markdown";
 import {
+  focusManager,
   hashKey,
   type InfiniteData,
   mutationOptions,
@@ -11239,6 +11240,7 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
   const columns = useIssueColumns(orgId).data ?? [];
   const [installation, install] = useState("");
   const user = useMe().data?.user.id;
+  const [activityOpen, toggleActivity] = useState(false);
   const [privatePage, view] = useState<Parameters<NonNullable<SyncAPI["privateProject"]>>[2]>();
   const privateKey = privatePage ? JSON.stringify(["projects", projectId, privatePage]) : "";
   const readPrivate = useCallback(async () => {
@@ -11387,6 +11389,7 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
   async function connect(id: string) {
     reset();
     view(undefined);
+    if (id !== installation) toggleActivity(false);
     install(id);
     report(undefined);
     show(undefined);
@@ -11728,12 +11731,13 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
   }
   if (status) {
     const options: Choice[] = [];
-    for (const action of ["status", "pause", "resume", "disconnect", "conflicts"] as const) {
+    for (const action of ["status", "sync", "pause", "resume", "disconnect", "conflicts"] as const) {
       if (
+        (action === "sync" && (status.state !== "active" || status.mode === "once")) ||
         (action === "pause" && status.state !== "active") ||
         (action === "resume" && !["paused", "disconnected"].includes(status.state)) ||
         (action === "disconnect" && ["completed", "disconnected"].includes(status.state)) ||
-        (action === "conflicts" && status.state !== "active")
+        (action === "conflicts" && (status.state !== "active" || status.mode !== "two-way"))
       )
         continue;
       options.push({ label: text("githubApp.cmd_" + action), pick: () => command({ installation, action }) });
@@ -11750,8 +11754,36 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
         " · " +
         text("githubApp.errors") +
         " " +
-        status.failures,
+        status.failures +
+        (status.pending || status.queued ? " · " + text("githubApp.syncPending") : ""),
     );
+    const activity = status.activity?.filter((event) => event.origin === "local" || event.origin === "remote") ?? [];
+    if (activity.length) {
+      options.push({
+        label: text("githubApp.syncActivity"),
+        checked: activityOpen,
+        pick: () => toggleActivity(!activityOpen),
+      });
+      if (activityOpen)
+        for (const event of activity) {
+          const label =
+            event.checkpoint === "conflict"
+              ? "preview_conflict"
+              : ["done", "comment-sent", "comment-observed"].includes(event.checkpoint)
+                ? "state_completed"
+                : event.checkpoint === "superseded"
+                  ? "syncSuperseded"
+                  : "syncPending";
+          groups.push({
+            label: [
+              new Date(event.createdAt).toLocaleString(),
+              event.origin === "remote" ? "GitHub" : text("githubApp.syncLocal"),
+              text("githubApp." + label),
+            ].join(" · "),
+            options: [],
+          });
+        }
+    }
     if (conflicts?.length === 0) group("noConflicts", []);
     for (const c of conflicts ?? []) {
       const selected = choices[c.delivery] ?? {};
@@ -11946,7 +11978,7 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
 export function useGithubComments(orgId: string, issueId: string, open: boolean) {
   const api = useApi();
   const user = useMe().data?.user.id;
-  const [body, setBody] = useState("");
+  const [draft, setDraft] = useState<{ url: string; body: string } | null>(null);
   const [approval, review] = useState<{ url: string; body: string; user: string; requestId: string } | null>(null);
   const [state, status] = useState<"ready" | "sending" | "sent" | "uncertain">("ready");
   const sending = useRef(false);
@@ -11961,10 +11993,16 @@ export function useGithubComments(orgId: string, issueId: string, open: boolean)
   }, [api, orgId, issueId]);
   const data = useGithubReader(orgId, user, key, read);
   const url = data?.url && githubRef(data.url)?.kind === "issue" ? data.url : null;
+  // Re-linking a task must never move a draft or its approval to another audience.
+  const body = draft?.url === url ? draft.body : "";
+  useEffect(() => {
+    if (!url || approval?.url !== url) review(null);
+    if (url && draft && draft.url !== url) setDraft(null);
+  }, [url, approval, draft]);
   const edit = (value: string) => {
-    if (sending.current) return;
+    if (sending.current || !url) return;
     review(null);
-    setBody(value);
+    setDraft({ url, body: value });
     status("ready");
   };
   const allowed =
@@ -11981,7 +12019,16 @@ export function useGithubComments(orgId: string, issueId: string, open: boolean)
   const confirmed = !!approval && user === approval.user && url === approval.url && approval.body === body.trim();
   const publish = async () => {
     const post = api.links?.postGithubComment;
-    if (!allowed || !confirmed || !approval || !post || sending.current || !onlineManager.isOnline()) return;
+    if (
+      !allowed ||
+      !confirmed ||
+      !approval ||
+      !post ||
+      sending.current ||
+      !onlineManager.isOnline() ||
+      !focusManager.isFocused()
+    )
+      return;
     sending.current = true;
     status("sending");
     const { url, body, requestId } = approval;
@@ -11989,7 +12036,7 @@ export function useGithubComments(orgId: string, issueId: string, open: boolean)
       const result = await post(orgId, issueId, { url, body, requestId });
       if (!result.ok) throw new Error("github_comment.unconfirmed");
       pending.current = null;
-      setBody("");
+      setDraft(null);
       status("sent");
       refreshGithubCards(orgId, key);
     } catch {

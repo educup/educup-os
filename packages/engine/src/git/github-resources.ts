@@ -39,8 +39,43 @@ function endpoint({ kind, resource: r, url }: GitHubRef) {
   }
 }
 const clean = (v: unknown) => (typeof v === "string" ? v.replace(/\p{Cc}/gu, " ").slice(0, 180) : "");
-export function publicGitHubReads(http: GitHubHttp, readerToken?: string) {
-  const pending = new Map<string, Promise<Awaited<ReturnType<typeof read>>>>();
+type GitHubCard = {
+  url: string;
+  title: string;
+  siteName: string;
+  description: string | null;
+  image: null;
+  icon: null;
+};
+type Flight = { key: string; stale: boolean; orgId: string; result: Promise<GitHubCard | null> };
+const flights = new WeakMap<object, Set<Flight>>();
+
+// Only overlap identical reads. Never keep settled content, credentials or an unbounded
+// invalidation history. A webhook fences old results before clients are asked to refetch.
+export function invalidateGitHubReads(owner: object, orgId: string) {
+  for (const flight of flights.get(owner) ?? []) if (flight.orgId === orgId) flight.stale = true;
+}
+
+export function sharedGitHubRead(owner: object, orgId: string, key: string, load: () => Promise<GitHubCard | null>) {
+  const pending = flights.get(owner) ?? new Set<Flight>();
+  for (const flight of pending) if (!flight.stale && flight.key === key && flight.orgId === orgId) return flight.result;
+  if (pending.size >= 8) return Promise.resolve(null);
+  flights.set(owner, pending);
+  const flight: Flight = {
+    orgId,
+    key,
+    stale: false,
+    result: Promise.resolve()
+      .then(load)
+      .then((card) => (flight.stale ? null : card))
+      .catch(() => null)
+      .finally(() => pending.delete(flight)),
+  };
+  pending.add(flight);
+  return flight.result;
+}
+
+export function publicGitHubReads(http: GitHubHttp, readerToken?: string, owner: object = {}) {
   let resume = 0;
   async function request(ref: GitHubRef, path: string, graphql?: string) {
     if (resume > Date.now()) return null;
@@ -143,14 +178,7 @@ export function publicGitHubReads(http: GitHubHttp, readerToken?: string) {
       ...failures,
     ];
   }
-  async function read(ref: GitHubRef): Promise<{
-    url: string;
-    title: string;
-    siteName: string;
-    description: string | null;
-    image: null;
-    icon: null;
-  } | null> {
+  async function read(ref: GitHubRef): Promise<GitHubCard | null> {
     if (ref.kind === "discussion") {
       // GitHub Discussions requires an authenticated GraphQL read. Public readers can use Open Graph instead.
       if (!readerToken) return null;
@@ -303,7 +331,7 @@ export function publicGitHubReads(http: GitHubHttp, readerToken?: string) {
       icon: null,
     };
   }
-  return (scope: ReaderScope, url: string) => {
+  return (scope: ReaderScope, url: string, discussion?: () => Promise<GitHubCard | null>) => {
     const ref = githubRef(url);
     if (!ref || resume > Date.now()) return Promise.resolve(null);
     const key = JSON.stringify([
@@ -315,13 +343,8 @@ export function publicGitHubReads(http: GitHubHttp, readerToken?: string) {
       ref.kind,
       url,
     ]);
-    const hit = pending.get(key);
-    if (hit) return hit;
-    if (pending.size >= 8) return Promise.resolve(null);
-    const result = read(ref)
-      .catch(() => null)
-      .finally(() => pending.delete(key));
-    pending.set(key, result);
-    return result;
+    return sharedGitHubRead(owner, scope.orgId, key, () =>
+      ref.kind === "discussion" && !readerToken && discussion ? discussion() : read(ref),
+    );
   };
 }

@@ -46,6 +46,7 @@ test("card density counts only GitHub resources and deferred rows retain reposit
     links: [plain, base + "/issues/1", base + "/issues/3", other + "/issues/2"],
   });
   expect(cardLinks(links, true).links).toEqual(links);
+  expect(cardLinks([...links.slice(1), plain], false).links).toEqual([...links.slice(1, 4), plain]);
 });
 test("task and agent handoff never include query strings or preview contents", () => {
   const href = "https://github.com/Org/rePo/pull/23?secret=none#discussion_r123";
