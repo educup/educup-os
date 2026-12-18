@@ -24,6 +24,7 @@ export * from "./live";
 export * from "./machines";
 export * from "./mail";
 export * from "./missions";
+export * from "./moderation";
 export * from "./notifications";
 export * from "./operator";
 export * from "./plugins";

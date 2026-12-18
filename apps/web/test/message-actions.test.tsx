@@ -100,6 +100,7 @@ describe("message action bars", () => {
       "Copiar link da mensagem",
       "Fixar mensagem",
       "Salvar na wiki",
+      "Denunciar mensagem",
       "Apagar mensagem",
     ]);
   });
@@ -325,6 +326,7 @@ describe("message action bars", () => {
         "Copiar link da mensagem",
         "Fixar mensagem",
         "Salvar na wiki",
+        "Denunciar mensagem",
         "Apagar mensagem",
       ]);
       expect(document.querySelector('article[data-message-id="m-1"]')?.getAttribute("data-menu-open")).toBe("true");
@@ -343,6 +345,7 @@ describe("message action bars", () => {
         "Dados da mensagem",
         "Copiar link da mensagem",
         "Fixar mensagem",
+        "Denunciar mensagem",
         "Apagar mensagem",
       ]);
       await act(async () => fireEvent.keyDown(screen().getByRole("menu"), { key: "Escape" }));
@@ -358,6 +361,7 @@ describe("message action bars", () => {
         "Copiar link da mensagem",
         "Fixar mensagem",
         "Salvar na wiki",
+        "Denunciar mensagem",
         "Apagar mensagem",
       ]);
       await click(within(agent).getByRole("menuitem", { name: "Corrigir resposta" }));

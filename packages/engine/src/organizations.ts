@@ -66,6 +66,7 @@ import { deleteJevKey } from "./jev-key";
 import { assertMemberRoom } from "./limits";
 import { followWorkspaceName } from "./machine-provisioning";
 import { addressDomain } from "./mail/text";
+import { unsuspendedMember } from "./moderation-guards";
 import { recordOperatorEvent } from "./operator-events";
 import { enqueue } from "./outbox";
 import { memberKeysSql, memberRankSql, type Permission, resolvePermissions } from "./permissions";
@@ -214,7 +215,7 @@ export async function listMemberships(db: Database, userId: string): Promise<Mem
     .innerJoin(organizations, eq(organizations.id, organizationMembers.orgId))
     .innerJoin(users, eq(users.id, organizationMembers.userId))
     .leftJoin(schema.organizationSettings, eq(schema.organizationSettings.orgId, organizations.id))
-    .where(and(eq(organizationMembers.userId, userId), accountInUse))
+    .where(and(eq(organizationMembers.userId, userId), unsuspendedMember, accountInUse))
     .orderBy(asc(organizations.createdAt));
   return rows.map(({ startPage, startChannelId, chatPrefs, mode, payer, ...row }) => ({
     ...withPermissions(row),
@@ -251,7 +252,7 @@ export async function getMembership(
         and(
           eq(organizationMembers.userId, userId),
           eq(organizationMembers.orgId, orgId),
-          options.includeBlocked ? undefined : accountInUse,
+          options.includeBlocked ? undefined : and(unsuspendedMember, accountInUse),
         ),
       );
     return row ? withPermissions(row) : null;
@@ -2750,6 +2751,11 @@ export async function joinOrganization(
   { outsideOf }: { outsideOf?: string } = {},
 ) {
   await lockOrgMembers(tx, orgId);
+  const [suspended] = await tx
+    .select({ id: schema.moderationSuspensions.userId })
+    .from(schema.moderationSuspensions)
+    .where(and(eq(schema.moderationSuspensions.orgId, orgId), eq(schema.moderationSuspensions.userId, userId)));
+  if (suspended) throw new ForbiddenError();
   // The row as it is now: a check before the lock may have read a cached standing.
   const [org] = await tx.select(STANDING_COLUMNS).from(organizations).where(eq(organizations.id, orgId));
   const closed = closedRefusal(org);

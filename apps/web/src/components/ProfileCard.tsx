@@ -87,6 +87,7 @@ import { useToast } from "@/lib/toast";
 import { AskAccessButton } from "@/pages/agent/PublicCard";
 import { useStreams } from "@/realtime/context";
 import { useAgentMenu, usePersonMenu } from "./entity-menus";
+import { type SafetyAction, SafetyDialog, useSafetyMenu } from "./Moderation";
 import { RightHandFacts } from "./RightHandFacts";
 import "./profile-card.css";
 
@@ -130,6 +131,7 @@ export function ProfileTrigger({
   // The right click's entries come from a builder mounted the first time they are asked for, at once (`flushSync`):
   // its hooks (the directory, conversations, pins, live runs…) cost every trigger on every render, and a conversation
   // draws two triggers a message, nearly all of them never right-clicked.
+  const [safety, setSafety] = useState<SafetyAction | null>(null);
   const [menuWanted, setMenuWanted] = useState(false);
   const build = useRef<(() => MenuEntry[]) | null>(null);
   const menu = entityMenu(() => {
@@ -166,11 +168,12 @@ export function ProfileTrigger({
             {actor.type === "agent" ? (
               <AgentCard agentId={actor.id} onDone={leave} />
             ) : (
-              <PersonCard userId={actor.id} onDone={leave} />
+              <PersonCard userId={actor.id} onDone={leave} openSafety={setSafety} />
             )}
           </div>
         )}
       </Popover>
+      {safety && <SafetyDialog action={safety} close={() => setSafety(null)} />}
     </>
   );
 }
@@ -322,7 +325,15 @@ function MessageBox({ target, label, onSent }: { target: DmTarget; label: string
   );
 }
 
-function PersonCard({ userId, onDone }: { userId: string; onDone: () => void }) {
+function PersonCard({
+  userId,
+  onDone,
+  openSafety,
+}: {
+  userId: string;
+  onDone: () => void;
+  openSafety: (action: SafetyAction) => void;
+}) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const toast = useToast();
@@ -342,6 +353,7 @@ function PersonCard({ userId, onDone }: { userId: string; onDone: () => void }) 
     : null;
   const member = dir.memberById.get(userId);
   const name = person?.name ?? member?.name ?? t("channel.unknownPerson");
+  const safetyEntries = useSafetyMenu(userId, name, openSafety);
   const handle = person?.handle ?? member?.handle;
   const joinedAt = person?.joinedAt ?? member?.joinedAt;
   const owner = (person?.role ?? member?.role) === "owner";
@@ -380,7 +392,7 @@ function PersonCard({ userId, onDone }: { userId: string; onDone: () => void }) 
           presenceLabel={shown ? t(`presence.${shown.presence}`) : undefined}
         />
       }
-      more={member ? personEntries(member) : []}
+      more={[...(member ? personEntries(member) : []), ...safetyEntries]}
       onDone={onDone}
     >
       <div className="list-col mcard__names">

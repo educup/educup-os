@@ -575,7 +575,13 @@ export async function deliverPush(
   const [row] = await db
     .select()
     .from(notifications)
-    .where(and(eq(notifications.id, notificationId), personalNotificationVisibleSql(sql`${notifications.userId}`)));
+    .where(
+      and(
+        eq(notifications.id, notificationId),
+        sql`not exists (select 1 from moderation_suspensions ms where ms.org_id = ${notifications.orgId} and ms.user_id = ${notifications.userId})`,
+        personalNotificationVisibleSql(sql`${notifications.userId}`),
+      ),
+    );
   if (!row || !pushWorthy(row, now, await readNoticePrefs(db, row.orgId, row.userId))) return none;
   const targets = await pushTargets(db, row.userId, now);
   // A browser whose session is over hears nothing more (ADR 0071); signing in there again subscribes it anew.

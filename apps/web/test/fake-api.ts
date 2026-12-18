@@ -1902,6 +1902,14 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
     return budget > 0 ? Math.round((spent / budget) * 1000) / 10 : 0;
   };
   return {
+    moderation: {
+      report: async () => {},
+      blocks: async () => [],
+      block: async () => {},
+      queue: async () => ({ reports: [], suspended: [] }),
+      resolve: async () => {},
+      restore: async () => {},
+    },
     system: {
       health: async () => ({ status: "ok", version: "test", edition: state.edition ?? "cloud" }),
       serverRelease: async () => {

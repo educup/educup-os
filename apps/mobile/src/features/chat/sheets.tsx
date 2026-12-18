@@ -67,6 +67,8 @@ import { useMovesChannel } from "../channel-sectors/menus";
 import { askThreadWork } from "../chats/thread-work";
 import { setPinDraft } from "../dashboards/logic";
 import { chatHref } from "../links/logic";
+import { reportTarget } from "../moderation/logic";
+import { ReportSheet } from "../moderation/ReportSheet";
 import { AgentFace, Face } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { type Directory, useColors, useDirectory, useOrgId } from "../shared/hooks";
@@ -118,6 +120,7 @@ export interface MessageActionHands {
   pin: ReturnType<typeof usePinMessage>["mutate"];
   /** Resolves a comment on a picture, a video or a PDF, or opens it again (`useResolveComment`, ADR 0208). */
   resolve: ReturnType<typeof useResolveComment>["mutate"];
+  report: (target: NonNullable<ReturnType<typeof reportTarget>>, name: string) => void;
   history?: (editing: boolean) => void;
   confirmDelete?: (message: Message) => void;
 }
@@ -164,6 +167,7 @@ export function useMessageActions(context: MessageActionsContext, close: (then?:
   const resolve = useResolveComment(orgId).mutate;
   const host = useSheet();
   return messageActionsOf(context, close, {
+    report: (target, name) => close(() => host.open(<ReportSheet orgId={orgId} name={name} target={target} />)),
     history: (editing) => close(() => host.open(<HistorySheet message={context.message} editing={editing} />)),
     t,
     orgId,
@@ -411,6 +415,15 @@ export function messageActionsOf(
         },
       ]
     : [];
+  const target = reportTarget(m, meId);
+  if (target)
+    remove.unshift({
+      key: "report",
+      icon: "flag",
+      symbol: "flag",
+      label: t("moderation.reportMessage"),
+      onPress: () => hands.report(target, dir.nameOf(m.author)),
+    });
   const groups = [answer, keep, rest, remove].filter((g) => g.length > 0);
   return { text, react, groups };
 }

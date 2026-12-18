@@ -11,6 +11,7 @@ import { followsThreadSql, threadReadAtSql } from "./follows";
 import { unreadInInboxSql } from "./inbox-reads";
 import { landedAfterSql } from "./message-place";
 import { type PreviewMeta, previewMediaKind, previewMeta, readableBody } from "./message-preview";
+import { requireUnblockedPair, unsuspendedMember } from "./moderation-guards";
 import { quietNoticeSql } from "./notices";
 import { readConversationNotifications, resolveNotifications, unaskedGroup } from "./notifications";
 import { can, getMembership, type Membership, requirePermission } from "./organizations";
@@ -43,14 +44,22 @@ export function noDmRefusal(
   );
 }
 
-/** `noDmRefusal` for a message a person writes in a channel: thrown in their DM with an agent, nothing elsewhere. */
+export async function requireDmContact(db: Executor, orgId: string, channel: { kind: string; dmKey: string | null }) {
+  if (channel.kind !== "dm") return;
+  const [a, b] = dmPeople(channel.dmKey);
+  if (a && b) await requireUnblockedPair(db, orgId, a, b);
+}
+
+/** Check direct contact and the separate permission for writing to an agent. */
 export async function requireDmWriter(
   db: Executor,
   orgId: string,
   membership: Pick<Membership, "permissions">,
   channel: { kind: string; dmKey: string | null },
 ) {
-  if (channel.kind !== "dm" || can(membership, "dm_agents")) return;
+  if (channel.kind !== "dm") return;
+  await requireDmContact(db, orgId, channel);
+  if (can(membership, "dm_agents")) return;
   const agentId = (channel.dmKey ?? "")
     .split("|")
     .find((p) => p.startsWith("a:"))
@@ -71,7 +80,14 @@ async function presentPeople(db: Executor, orgId: string, userIds: string[]) {
     .select({ userId: organizationMembers.userId })
     .from(organizationMembers)
     .innerJoin(users, eq(users.id, organizationMembers.userId))
-    .where(and(eq(organizationMembers.orgId, orgId), inArray(organizationMembers.userId, userIds), accountInUse));
+    .where(
+      and(
+        eq(organizationMembers.orgId, orgId),
+        inArray(organizationMembers.userId, userIds),
+        unsuspendedMember,
+        accountInUse,
+      ),
+    );
   return rows.map((r) => r.userId);
 }
 
@@ -156,6 +172,7 @@ export async function openDm(
     if (target.userId === actorId) throw new ValidationError("Pick someone else");
     if (!(await getMembership(db, target.userId, orgId)))
       throw new NotFoundError("That person is not in this organization");
+    await requireUnblockedPair(db, orgId, actorId, target.userId);
     other = `u:${target.userId}`;
   } else {
     const [agent] = await db

@@ -2,7 +2,7 @@ import type { PubSub, VoiceService, VoiceServiceConfig } from "@agenteschat/adap
 import { and, type Database, type Executor, eq, inArray, isNull, schema, sql } from "@agenteschat/db";
 import { audienceError, canTalkTo, speakerOf } from "../audience";
 import { addChannelMember, postRefusal, readableChannelIds, requireChannelAccess } from "../channels";
-import { dmPeople, noDmRefusal } from "../dms";
+import { dmPeople, noDmRefusal, requireDmContact } from "../dms";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { publishChannelEvent, publishListChanged, publishUserEvent } from "../events";
 import { notify, resolveNotifications } from "../notifications";
@@ -134,6 +134,7 @@ async function requireCaller(db: Database, userId: string, orgId: string, channe
   const closed = closedRefusal(access.membership.standing);
   if (closed) throw closed;
   if (!can(access.membership, "post")) throw postRefusal(access.workspace);
+  await requireDmContact(db, orgId, access.channel);
   return access;
 }
 

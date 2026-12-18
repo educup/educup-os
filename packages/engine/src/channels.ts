@@ -33,6 +33,7 @@ import {
   previewMeta,
   readableBody,
 } from "./message-preview";
+import { unsuspendedMember } from "./moderation-guards";
 import { quietNoticeSql } from "./notices";
 import { clearChannelNotifications, notificationSnippet } from "./notifications";
 import {
@@ -835,7 +836,14 @@ export async function requireChannelAccess(
           eq(channelMembers.userId, userId),
         ),
       )
-      .where(and(eq(organizationMembers.userId, userId), eq(organizationMembers.orgId, orgId), accountInUse));
+      .where(
+        and(
+          eq(organizationMembers.userId, userId),
+          eq(organizationMembers.orgId, orgId),
+          unsuspendedMember,
+          accountInUse,
+        ),
+      );
     if (!row) throw new ForbiddenError("You are not a member of this organization");
     const closed = readRefusal(row.standing);
     if (closed) throw closed;

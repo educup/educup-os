@@ -18,6 +18,7 @@ import { askedOfSql } from "./approvals";
 import { recordAudit } from "./audit";
 import { caches } from "./cache";
 import { type Channel, requireChannelAccess } from "./channels";
+import { requireDmContact } from "./dms";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent, publishMessageCreated, publishPlaceVisited, publishUserEvent } from "./events";
 import { pendingReturns } from "./follow-through";
@@ -473,6 +474,7 @@ export async function createThreadFromRange(
   const { orgId } = input;
   const { channel, membership } = await requireChannelAccess(db, actorId, orgId, input.channelId);
   if (!can(membership, "post")) throw new ForbiddenError();
+  await requireDmContact(db, orgId, channel);
   const source =
     input.contextChannelId && input.contextChannelId !== channel.id
       ? (await requireChannelAccess(db, actorId, orgId, input.contextChannelId)).channel
@@ -632,6 +634,7 @@ export async function updateThread(
     input.firstMessageId !== undefined || input.lastMessageId !== undefined || input.excludedMessageIds !== undefined;
   const titleChange = input.title !== undefined;
   if (!rangeChange && !titleChange) return getThread(db, actorId, orgId, rootId);
+  await requireDmContact(db, orgId, channel);
   let range: Range | null = null;
   if (rangeChange) {
     const sourceId = row?.contextChannelId ?? channel.id;

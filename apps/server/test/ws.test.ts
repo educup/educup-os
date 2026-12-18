@@ -5,9 +5,12 @@ import {
   type ChannelEvent,
   insertMessage,
   messageView,
+  moderationQueue,
   openDm,
   publishChannelEvent,
   publishMessageCreated,
+  reportAbuse,
+  resolveAbuse,
 } from "@agenteschat/engine";
 import { provePrivacy } from "../../../packages/engine/test/personal-privacy";
 import { createLogger } from "../src/logger";
@@ -968,4 +971,28 @@ test("an idle socket whose session ended is closed by its replica's one check of
     internalAdapter.findSession = findSession;
     await Promise.race([fast.stop(true), Bun.sleep(500)]);
   }
+});
+
+test("suspension ends open subscriptions, denies a reconnect and survives a lost revocation event", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId, channelId } = await seedOrg(owner);
+  const ana = await joinByInvitation(t, owner, orgId, "ana@example.com");
+  const userId = await meId(ana);
+  const headers = { origin: ORIGIN, cookie: ana.cookie() };
+  const a = connect(wsUrl(orgId), headers);
+  await a.opened;
+  a.send({ type: "subscribe", channelId });
+  await a.next((f) => f.type === "subscribed");
+  const closed = new Promise<number>((resolve) => a.ws.addEventListener("close", (e) => resolve(e.code)));
+  const actor = await meId(owner);
+  await reportAbuse(t.db, actor, orgId, { userId, reason: "Repeated harassment" });
+  const [report] = (await moderationQueue(t.db, actor, orgId)).reports;
+  if (!report) throw new Error("Expected the report in the queue");
+  await resolveAbuse({ db: t.db, pubsub: t.adapters.pubsub }, actor, orgId, report.id, "suspend");
+  expect(await currentSubscriptions(t.db, userId, orgId, [channelId])).toBeNull();
+  expect(await upgradeStatus(wsUrl(orgId), headers)).toBe(403);
+  expect(await closed).toBe(4403);
+  expect(await authorizeSubscription(t.db, userId, orgId, channelId)).toBe("forbidden");
+  expect((await ana(`/api/app/organizations/${orgId}/channels`)).status).toBe(403);
 });

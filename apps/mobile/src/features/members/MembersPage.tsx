@@ -35,6 +35,8 @@ import {
 import { router } from "@/ui/navigation";
 import { openAgentAi } from "../ai/AgentAiScreen";
 import { Page } from "../me/parts";
+import { canModerate } from "../moderation/logic";
+import { ReportSheet, useBlocks } from "../moderation/ReportSheet";
 import { useOpenDm } from "../new/useOpenDm";
 import { RowBones, rolesHref } from "../roles/parts";
 import { Gap } from "../settings/parts";
@@ -42,6 +44,7 @@ import { Face } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useMeId } from "../shared/hooks";
 import { errorHaptic, Loaded, successHaptic, useLatest } from "../shared/parts";
+import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { invitersOf, memberActions, memberLine, membersByName, outsideLine, whenWords } from "./logic";
 
 /** What leads each of a person's actions in their row's menu. */
@@ -65,6 +68,13 @@ const removalQuery = (api: ReturnType<typeof useApi>, orgId: string, userId: str
  * Then the people, each with their roles (ADR 0085).
  */
 export function MembersPage() {
+  return (
+    <SheetHostProvider>
+      <MembersList />
+    </SheetHostProvider>
+  );
+}
+function MembersList() {
   const { t, i18n } = useTranslation();
   const { orgId, org } = useOrg();
   const c = useColors();
@@ -72,6 +82,13 @@ export function MembersPage() {
   const qc = useQueryClient();
   const meId = useMeId();
   const people = usePeople(orgId);
+  const { blockedIds, toggle, blocks } = useBlocks(orgId);
+  const sheet = useSheet();
+  const toggleBlock = useLatest((m: Person) => toggle(m.userId, m.name));
+  const report = useLatest((m: Person) =>
+    sheet.open(<ReportSheet orgId={orgId} target={{ userId: m.userId }} name={m.name} />),
+  );
+
   const rolesQ = useRoles(orgId);
   const roles = rolesQ.data?.roles ?? [];
   const invites = can(org, "invite_people");
@@ -110,9 +127,22 @@ export function MembersPage() {
             : t("members.title")
       }
       // A pull reads the people and their roles again.
-      onRefresh={() => Promise.allSettled([people.refetch(), rolesQ.refetch()])}
+      onRefresh={() => Promise.allSettled([people.refetch(), rolesQ.refetch(), blocks.refetch()])}
     >
       <Gap />
+      {canModerate(org) ? (
+        <>
+          <GroupedList>
+            <GroupedRow
+              icon="shield"
+              label={t("moderation.title")}
+              chevron
+              onPress={() => router.push("/settings/moderation")}
+            />
+          </GroupedList>
+          <Gap />
+        </>
+      ) : null}
       <Locked when={frozen} readable>
         {invites ? (
           <GroupedList>
@@ -139,6 +169,9 @@ export function MembersPage() {
                 onAct={act}
                 onOpen={willOpen}
                 onMessage={message}
+                onReport={report}
+                blocked={blockedIds?.has(m.userId)}
+                onToggleBlock={toggleBlock}
                 leading
               />
             ))}
@@ -177,6 +210,9 @@ const MemberRow = memo(function MemberRow({
   onAct,
   onOpen,
   onMessage,
+  blocked,
+  onToggleBlock,
+  onReport,
 }: {
   person: Person;
   mine: boolean;
@@ -188,6 +224,9 @@ const MemberRow = memo(function MemberRow({
   onAct: (m: Person, a: MemberAct) => void;
   onOpen: (m: Person) => void;
   onMessage: (m: Person) => void;
+  blocked: boolean | undefined;
+  onToggleBlock: (m: Person) => void;
+  onReport: (m: Person) => void;
   /** Always with a face: GroupedList reads it to start the hairline after the face's column, as a GroupedRow's. */
   leading: boolean;
 }) {
@@ -198,6 +237,26 @@ const MemberRow = memo(function MemberRow({
     ...(mine
       ? []
       : [{ icon: "chat" as const, label: t("members.talk"), onPress: () => onMessage(m), section: "main" }]),
+    ...(mine
+      ? []
+      : [
+          {
+            icon: "flag" as const,
+            label: t("moderation.reportUser"),
+            section: "safety",
+            onPress: () => onReport(m),
+          },
+        ]),
+    ...(!mine && blocked !== undefined
+      ? [
+          {
+            icon: "lock" as const,
+            label: t(blocked ? "moderation.unblock" : "moderation.block"),
+            section: "safety",
+            onPress: () => onToggleBlock(m),
+          },
+        ]
+      : []),
     ...memberActions(mine, removable, cargos).map((a) => ({
       icon: ACT_ICON[a],
       label: t(a === "roles" ? "rolesPage.rolesCta" : a === "leave" ? "members.remove.leave" : "members.remove.item"),

@@ -79,6 +79,7 @@ import { mailRoutes } from "./routes/app/mail";
 import { managementRoutes } from "./routes/app/management";
 import { memoryRoutes } from "./routes/app/memory";
 import { missionRoutes } from "./routes/app/missions";
+import { moderationRoutes } from "./routes/app/moderation";
 import { notificationRoutes } from "./routes/app/notifications";
 import { personUsageRoutes } from "./routes/app/person-usage";
 import { personalAgentRoutes } from "./routes/app/personal-agents";
@@ -254,6 +255,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", accessRoutes(deps));
     api.route("/app", agentRoutes(deps));
     api.route("/app", personalKeyRoutes(deps));
+    api.route("/app", moderationRoutes(deps));
     api.route("/app", chatRoutes(deps));
     api.route("/app", forumRoutes(deps));
     api.route("/app", gifRoutes(deps));

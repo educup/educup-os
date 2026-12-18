@@ -160,6 +160,7 @@ describe("right click on a message", () => {
       "Copiar link da mensagem",
       "Fixar mensagem",
       "Salvar na wiki",
+      "Denunciar mensagem",
       "Apagar mensagem",
     ]);
 
