@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
 import { schema } from "@agenteschat/db";
-import { privateMutation } from "../src/git/github-private-changes";
+import { matchesPrivateChange, privateMutation } from "../src/git/github-private-changes";
 import { projectQueries } from "../src/git/github-project-read-queries";
 import { privateProjectDetails, privateProjectView, projectPageQuery } from "../src/git/github-projects";
 import { setup } from "./fixtures";
@@ -147,6 +147,12 @@ test("private details bind both principals to one item, project and repository, 
     });
     expect(data.comments[0]?.author).toBe("test");
     expect(data.fields.map((f) => f.value)).toEqual(["L", 0, null, ""]);
+    const cleared = { kind: "field" as const, fieldId: "due", before: "2027-01-01", value: null };
+    expect(matchesPrivateChange(data, data, cleared)).toBeTrue();
+    expect(matchesPrivateChange({ ...data, fields: [] }, data, cleared)).toBeFalse();
+    expect(matchesPrivateChange(data, data, { ...cleared, fieldId: "number" })).toBeFalse();
+    expect(matchesPrivateChange(data, data, { kind: "body", before: "old", value: "Private" })).toBeTrue();
+    expect(matchesPrivateChange(data, data, { kind: "comment", value: "Private" })).toBeFalse();
     const field = (fieldId: string, before: string | number | null, value: string | number | null) =>
       privateMutation("P", data, { kind: "field", fieldId, before, value });
     expect(field("number", 0, 1).input).toEqual({
@@ -164,6 +170,11 @@ test("private details bind both principals to one item, project and repository, 
     expect(() => field("title", null, "bad")).toThrow();
     for (const kind of ["labels", "assignees"] as const) {
       const before = data[kind].map((x) => x.id);
+      const clear = { kind, before, value: [] };
+      expect(matchesPrivateChange(data, data, clear)).toBeFalse();
+      expect(matchesPrivateChange({ ...data, [kind]: [] }, data, clear)).toBeTrue();
+      expect(matchesPrivateChange({ ...data, [kind]: [], editable: false }, data, clear)).toBeFalse();
+      expect(matchesPrivateChange({ ...data, [kind]: [], itemId: "other" }, data, clear)).toBeFalse();
       const remove = privateMutation("P", data, { kind, before, value: [] });
       expect(remove.input).toEqual(
         kind === "labels" ? { id: issue.id, labelIds: [] } : { id: issue.id, assigneeIds: [] },

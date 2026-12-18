@@ -7,8 +7,34 @@ function sameIds(before: string[], current: string[]) {
   return (
     before.length === current.length &&
     new Set(before).size === before.length &&
+    new Set(current).size === current.length &&
     current.every((id) => before.includes(id))
   );
+}
+
+// A new read can prove a resulting state, never the authorship of an identical comment.
+export function matchesPrivateChange(current: PrivateDetails, before: PrivateDetails, change: PrivateChange) {
+  if (
+    !current.editable ||
+    current.itemId !== before.itemId ||
+    current.repositoryId !== before.repositoryId ||
+    current.issueId !== before.issueId ||
+    current.url !== before.url
+  )
+    return false;
+  switch (change.kind) {
+    case "comment":
+      return false;
+    case "field":
+      return current.fields.some((f) => f.id === change.fieldId && f.value === change.value);
+    case "body":
+      return current.body === change.value;
+    default:
+      return sameIds(
+        change.value,
+        current[change.kind].map((x) => x.id),
+      );
+  }
 }
 
 /** Compare just the changed field. Never send a stale copy of the other fields. */
