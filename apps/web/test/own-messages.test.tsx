@@ -195,6 +195,7 @@ describe("own message styles", () => {
     // The check in the time's line, on the bubble's right edge: no line of its own, and no room while it's empty.
     expect(r.get(".ac-msg__own-foot")).toContain("justify-content: flex-end");
     expect(r.get(".ac-msg__own-foot > .ac-msg__aside")).toContain("height: 16px");
+    expect(r.get(".ac-msg__own-foot > .ac-msg__aside > .small")).toContain("margin-inline-start: var(--space-1)");
     expect(r.get(".ac-msg__own-foot .ac-receipt__check")).toContain("padding: 0");
     // No hover, focus or open menu hides it.
     const kit = (await Bun.file(`${ROOT}packages/ui/src/styles/components.css`).text()).replace(
