@@ -37,7 +37,7 @@ describe("the keyboard comes up only for a tap", () => {
   test("the island's reply field comes only for a tap on Reply, and stays clear of the keyboard", () => {
     const island = src("features/island/NoticeIsland.tsx");
     // The field shows once Reply was tapped (`typing`): its focus answers that tap.
-    expect(island).toContain("typing && target ? (");
+    expect(island).toContain("typing && target && !access.readOnly ? (");
     expect(island).toContain("onPress={() => setTyping(true)}");
     // Open with the keyboard up, the island ends above it and scrolls the reply's row into sight.
     expect(island).toContain("keyboardHeight > 0 ? keyboardHeight + 12 : insets.bottom + 16");

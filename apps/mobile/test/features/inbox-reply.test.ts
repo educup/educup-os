@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
+import { quickReply } from "@agenteschat/client/lib/notifications";
 import { inboxAccess, inboxInline, prepareReply } from "../../src/features/activity/inbox-reply";
+import { notification } from "./fixtures";
 
 const target = { kind: "message", channelId: "room", threadId: "thread" } as const;
 const file = { name: "notes.pdf", uri: "file:///notes.pdf", type: "application/pdf" };
@@ -65,4 +67,17 @@ test("only a matching writable membership enables attachments, including in a th
   expect(inboxAccess(null, [room], true).canAttach).toBe(false);
   expect(inboxAccess(target, undefined, true).canAttach).toBe(false);
   expect(inboxAccess(target, [{ ...room, id: "other" }], true).canAttach).toBe(false);
+});
+
+test("workspace deletion prevents a pending chat reply from uploading even with channel and upload access", async () => {
+  const notice = notification({ id: "n", kind: "thread_reply", source: { channelId: "room", threadId: "thread" } });
+  const rooms = [{ id: "room", isMember: true, can: { post: true } }];
+  expect(quickReply(notice, false).target).toEqual(target);
+  const deleting = quickReply(notice, true);
+  expect(deleting.readOnly).toBe(true);
+  expect(inboxAccess(deleting.target, rooms, true).canAttach).toBe(false);
+  const result = await prepareReply(deleting.target, "draft", [file], async () => {
+    throw new Error("must not upload");
+  });
+  expect(result).toBeNull();
 });

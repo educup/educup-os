@@ -87,10 +87,15 @@ describe("an organization being deleted on the phone", () => {
     const approval = notification({ id: "n2", kind: "approval", waiting: true, source: { approvalId: "a1" } });
     expect(quickReply(approval, true)).toEqual({ target: null, suggestions: [], readOnly: false });
     // Responder and the choices come from it alone, the line from `readOnly`.
-    const island = read("features/island/NoticeIsland.tsx");
-    expect(island).toContain("quickReply(n, Boolean(useOrg().org?.deletion))");
+    // The parent uses replyTarget only for the remount key. The row must use the deletion-aware decision.
+    const island = read("features/island/NoticeIsland.tsx").split("function IslandRow(")[1] ?? "";
+    expect(island).toContain("const { org } = useOrg()");
+    expect(island).toContain("quickReply(n, Boolean(org?.deletion))");
     expect(island).not.toContain("replyTarget(");
-    expect(island).toMatch(/\{readOnly \? \([\s\S]*?\{t\("deleting\.composer"\)\}/);
+    expect(island).toContain("{readOnly || access.readOnly ? (");
+    expect(island).toContain('{readOnly ? t("deleting.composer")');
+    expect(island).toContain("{target && !access.readOnly ? (");
+    expect(island).toContain("{!primary && canOpen ? <Chip");
   });
 
   test("Settings greys out what would change it, as the web does; the person's own and what reads stay", () => {
