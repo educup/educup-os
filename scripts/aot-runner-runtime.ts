@@ -1,6 +1,7 @@
 // Compile this probe with the runner's compiler. Source-mode tests alone cannot check these APIs.
 import { strict as assert } from "node:assert";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { processStartedAt } from "../apps/server/runner/exec";
@@ -8,8 +9,10 @@ import { currentProcess, selfCommand } from "../apps/server/runner/launch";
 import { searchFiles } from "../apps/server/runner/search";
 
 assert.deepEqual(selfCommand(currentProcess()), [process.execPath]);
-const root = realpathSync(mkdtempSync(join(tmpdir(), "aot-search-")));
+const temp = mkdtempSync(join(tmpdir(), "aot-search-"));
 try {
+  // Windows TEMP can use an 8.3 alias. Resolve it just as the runner does before its exact-path checks.
+  const root = await realpath(temp);
   writeFileSync(join(root, "sample.txt"), "synthetic");
   const { hits } = await searchFiles({
     root,
@@ -18,7 +21,7 @@ try {
     maxResults: 4,
     contextLines: 0,
   });
-  assert.equal(hits.length, 1);
+  assert.deepEqual(hits, [{ path: "./sample.txt", line: 1, text: "synthetic" }]);
   if (process.platform === "win32") {
     const started = await processStartedAt(process.pid);
     assert(started && Math.abs(Date.now() - started) < 60000, "Windows process time via FFI");
@@ -40,6 +43,6 @@ try {
     }
   }
 } finally {
-  rmSync(root, { recursive: true, force: true });
+  rmSync(temp, { recursive: true, force: true });
 }
 console.log("Compiled runner paths, worker search and native process checks passed");
