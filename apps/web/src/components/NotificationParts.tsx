@@ -247,6 +247,21 @@ type WhatKey =
   | "talkRequest"
   | "reaction";
 
+/** Subscribe to the approval list only for rows that can display the request (ADR 0273). */
+function ApprovalHeadline({ id, name }: { id: string; name: string }) {
+  const { org } = useOrg();
+  const { t, i18n } = useTranslation();
+  const asked = useApprovals(org.id).data?.find((a) => a.id === id);
+  return (
+    <Trans
+      i18nKey={asked ? "notifications.what.approvalDoing" : "notifications.what.approval"}
+      values={asked ? { name, doing: approvalDoing(t, asked, i18n.language) } : { name }}
+      components={{ b: <b /> }}
+      {...TYPED_VALUES}
+    />
+  );
+}
+
 /** The line on top of a row: who did what, where. */
 export function Headline({
   n,
@@ -261,8 +276,6 @@ export function Headline({
   // A personal workspace (ADR 0159): its computer is its person's agents', and its name ("Personal") says no place.
   const { org } = useOrg();
   const personal = isPersonal(org);
-  // An approval says what it will do (ADR 0273), once its request is known here.
-  const approvals = useApprovals(org.id).data;
   const name = nameOf(t, dir, n.actors[0]);
   const names = namesText(
     t,
@@ -324,12 +337,8 @@ export function Headline({
       return k("issueComment", { names, count });
     case "issue_status":
       return n.latest.statusTo === "done" ? k("issueDone", { name }) : k("issueStatus", { name });
-    case "approval": {
-      const asked = n.source.approvalId ? approvals?.find((a) => a.id === n.source.approvalId) : undefined;
-      return asked
-        ? k("approvalDoing", { name, doing: approvalDoing(t, asked, i18n.language) })
-        : k("approval", { name });
-    }
+    case "approval":
+      return n.source.approvalId ? <ApprovalHeadline id={n.source.approvalId} name={name} /> : k("approval", { name });
     case "mission_finished":
       return k("missionFinished", { name });
     case "mission_stopped":

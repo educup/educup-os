@@ -199,7 +199,7 @@ import { useLocalServerHere } from "./ThisMac";
 
 // The account's dialogs come when one first opens: every workspace page holds the sidebar, and these bring the profile
 // and avatar editors, the look of the chat and the sign-in pages.
-const ProfileDialog = lazyDialog(() => import("./AccountSettings").then((m) => m.ProfileDialog));
+const ProfileDialog = lazyDialog(() => import("./AccountSettings").then((m) => m.ProfileDialog), "idle");
 const EmailDialog = lazyDialog(() => import("./AccountSettings").then((m) => m.EmailDialog));
 const AddPasswordDialog = lazyDialog(() => import("./AddPassword").then((m) => m.AddPasswordDialog));
 const ChangeAvatarDialog = lazyDialog(() => import("./AvatarBuilder").then((m) => m.ChangeAvatarDialog));

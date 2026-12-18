@@ -3,13 +3,15 @@ import { type ComponentProps, type ComponentType, createElement, lazy } from "re
 const loaders = new Set<() => Promise<unknown>>();
 
 /**
- * A dialog whose code comes when it first renders (React's `lazy`) and, before that, in the background once the
- * workspace's first page is up (`preloadDialogs`): the first page doesn't wait for it, and opening it doesn't either.
+ * A dialog whose code comes when it first renders (React's `lazy`) or optionally during idle time for frequent dialogs.
  * Once its code is here it renders directly: a `lazy` still suspends on its first render even with its code loaded,
  * and React holds suspended content back for a moment before showing it.
  */
 // biome-ignore lint/suspicious/noExplicitAny: the same bound as React's own `lazy`, any component's props
-export function lazyDialog<T extends ComponentType<any>>(load: () => Promise<T>) {
+export function lazyDialog<T extends ComponentType<any>>(
+  load: () => Promise<T>,
+  preload: "idle" | "on-demand" = "on-demand",
+) {
   let loaded: T | null = null;
   let loading: Promise<T> | null = null;
   const get = () => {
@@ -26,7 +28,7 @@ export function lazyDialog<T extends ComponentType<any>>(load: () => Promise<T>)
     );
     return loading;
   };
-  loaders.add(get);
+  if (preload === "idle") loaders.add(get);
   const Lazy = lazy(() => get().then((component) => ({ default: component })));
   function Dialog(props: ComponentProps<T>) {
     "use no memo";
@@ -43,11 +45,13 @@ const PRELOAD_BATCH = 4;
 const PRELOAD_GAP_MS = 350;
 
 /**
- * Fetches every `lazyDialog` known so far while the browser is idle, staggered in small batches so early
+ * Fetches only dialogs that opted in while the browser is idle, staggered in small batches so early
  * conversation switches never compete with dozens of modal chunks; a failure is left for the dialog's own open.
  */
 export function preloadDialogs() {
   if (import.meta.env?.MODE === "test") return;
+  const { connection } = navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } };
+  if (connection?.saveData || ["slow-2g", "2g", "3g"].includes(connection?.effectiveType ?? "")) return;
   let cancelled = false;
   let timer = 0;
   let idleId = 0;

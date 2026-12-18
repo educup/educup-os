@@ -34,12 +34,12 @@ import {
   Toolbar,
 } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { useActors } from "@/components/actors";
 import { useActorFilterOptions, useFilterCopy } from "@/components/filters";
-import { ErrorState, LoadingList } from "@/components/Loading";
+import { ErrorState, LoadingConversation, LoadingList } from "@/components/Loading";
 import { MissionStatusChip, missionSummaryStatusKey } from "@/components/missions/MissionBits";
 import { NewMissionDialog } from "@/components/missions/MissionDialogs";
 import { MissionsTab } from "@/components/missions/MissionList";
@@ -54,9 +54,10 @@ import { useToast } from "@/lib/toast";
 import { workArea } from "@/lib/work-area";
 import "./notifications.css";
 import { TaskViews } from "./TaskViews";
-import { ThreadPage } from "./ThreadPage";
 import { THREAD_TABS, type ThreadsTab } from "./thread-tabs";
 import "./threads.css";
+
+const ThreadPage = lazy(() => import("./ThreadPage").then((m) => ({ default: m.ThreadPage })));
 
 /**
  * Threads: the subjects that left the channels and DMs. Tabs, search
@@ -459,15 +460,17 @@ export function ThreadsPage({
       {openId && (
         // The thread itself, as a channel opens one beside its conversation: no details to go through first.
         <SidePanel label={t("threads.side.label")} onClose={() => setOpenId(null)}>
-          <ThreadPage
-            key={openId}
-            threadId={openId}
-            onClose={() => setOpenId(null)}
-            onGone={() => {
-              setOpenId(null);
-              toast.show(t("threads.view.notFoundTitle"));
-            }}
-          />
+          <Suspense fallback={<LoadingConversation />}>
+            <ThreadPage
+              key={openId}
+              threadId={openId}
+              onClose={() => setOpenId(null)}
+              onGone={() => {
+                setOpenId(null);
+                toast.show(t("threads.view.notFoundTitle"));
+              }}
+            />
+          </Suspense>
         </SidePanel>
       )}
       {controls.dialog}

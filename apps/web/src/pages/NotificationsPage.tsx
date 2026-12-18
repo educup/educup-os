@@ -25,7 +25,7 @@ import { appCreatedLine } from "@agenteschat/client/lib/apps";
 import { computerOutageLine, isComputerOutage } from "@agenteschat/client/lib/computer-outage";
 import { deviceNoticeOf } from "@agenteschat/client/lib/devices";
 import { errorText, restrictionLine } from "@agenteschat/client/lib/errors";
-import { daysBetween, formatShortDate, formatTime, namesText } from "@agenteschat/client/lib/format";
+import { dateFormat, daysBetween, formatShortDate, formatTime, namesText } from "@agenteschat/client/lib/format";
 import { agentGrammar, isFeminineName } from "@agenteschat/client/lib/grammar";
 import { reminderDate, upcoming } from "@agenteschat/client/lib/inbox-options";
 import { plainLine } from "@agenteschat/client/lib/markdown";
@@ -155,8 +155,7 @@ function whenText(t: TFunction, locale: string, iso: string, now = new Date()) {
   const days = daysBetween(iso, now);
   if (days <= 0) return t("format.hoursAgo", { count: Math.floor(diff / 3_600_000) });
   if (days === 1) return t("format.yesterdayAt", { time: formatTime(locale, iso) });
-  if (days < 7)
-    return `${new Intl.DateTimeFormat(locale, { weekday: "short" }).format(new Date(iso))} ${formatTime(locale, iso)}`;
+  if (days < 7) return `${dateFormat(locale, { weekday: "short" }).format(new Date(iso))} ${formatTime(locale, iso)}`;
   return formatShortDate(locale, iso);
 }
 
@@ -959,7 +958,7 @@ function ItemMenu({ n, h, busy }: { n: AppNotification; h: RowHandlers; busy: bo
   const { org } = useOrg();
   const [dialog, setDialog] = useState<"custom" | "options" | null>(null);
   const times = upcoming(org.chatPrefs?.snoozeOptions);
-  const day = (d: Date) => new Intl.DateTimeFormat(i18n.language, { weekday: "short" }).format(d);
+  const day = (d: Date) => dateFormat(i18n.language, { weekday: "short" }).format(d);
   return (
     <>
       <MoreMenu label={t("notifications.actions")} className="ib-read__more">
