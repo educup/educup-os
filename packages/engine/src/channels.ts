@@ -521,7 +521,7 @@ export async function listChannels(db: Database, userId: string, orgId: string):
           (select count(*)::int from (select 1 from ${schema.messages} u where ${unread} limit ${MAX_CHANNEL_UNREAD}) x) as n,
           -- Mentions apart, capped on their own: a busy channel's first 100 unread may not hold the one that names me.
           (select count(*)::int from (select 1 from ${schema.messages} u
-            where ${unread} and ${userId} = any(u.mentioned_user_ids) limit ${MAX_CHANNEL_UNREAD}) y) as m
+            where cardinality(u.mentioned_user_ids) > 0 and ${userId} = any(u.mentioned_user_ids) and ${unread} limit ${MAX_CHANNEL_UNREAD}) y) as m
       ) un on true
       left join lateral (
         select

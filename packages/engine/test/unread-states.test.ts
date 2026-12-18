@@ -115,6 +115,20 @@ describe("channels: mentions and muting", () => {
     expect(await general(bia.id)).toMatchObject({ unreadCount: 100, mentionCount: 1 });
   });
 
+  test("channel and waiting counts exclude deleted mentions and keep other replies in the same thread", async () => {
+    f = await setup();
+    const bia = await withBia();
+    const root = await post(bia.id, f.general.id, "Checklist");
+    await nextMillisecond();
+    const reply = await post(f.owner.id, f.general.id, "@bia check this", root.id);
+    await post(f.owner.id, f.general.id, "Another item", root.id);
+    expect(await general(bia.id)).toMatchObject({ unreadCount: 2, mentionCount: 1 });
+    expect(await countWaitingThreads(f.db, bia.id, f.org.id)).toBe(1);
+    await f.db.update(schema.messages).set({ deletedAt: new Date() }).where(eq(schema.messages.id, reply.id));
+    expect(await general(bia.id)).toMatchObject({ unreadCount: 1, mentionCount: 0 });
+    expect(await countWaitingThreads(f.db, bia.id, f.org.id)).toBe(0);
+  });
+
   test("only members mute", async () => {
     f = await setup();
     const bia = await addMember(f.db, f.org.id, "member", "bia");

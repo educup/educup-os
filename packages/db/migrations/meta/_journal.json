@@ -3375,6 +3375,13 @@
       "when": 1797565266743,
       "tag": "0486_inbox_page",
       "breakpoints": true
+    },
+    {
+      "idx": 487,
+      "version": "7",
+      "when": 1797567181756,
+      "tag": "0487_channel_mentions",
+      "breakpoints": true
     }
   ]
 }

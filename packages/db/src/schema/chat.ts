@@ -277,6 +277,10 @@ export const messages = pgTable(
     primaryKey({ columns: [t.id, t.createdAt] }),
     foreignKey({ columns: [t.orgId, t.channelId], foreignColumns: [channels.orgId, channels.id] }).onDelete("cascade"),
     index().on(t.channelId, t.createdAt),
+    // Count mentions independently of the unread cap without visiting every ordinary message.
+    index("messages_channel_mentions")
+      .on(t.channelId, t.createdAt)
+      .where(sql`cardinality(${t.mentionedUserIds}) > 0 and ${t.deletedAt} is null`),
     index().on(t.threadId, t.createdAt),
     // The Threads page: replies grouped by thread within the channels a person sees.
     index().on(t.channelId, t.threadId, t.createdAt).where(sql`${t.threadId} is not null`),

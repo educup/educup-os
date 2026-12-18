@@ -1741,7 +1741,8 @@ export async function countWaitingThreads(db: Database, userId: string, orgId: s
           and ${schema.approvals.threadRootId} is not null and ${askedOfSql(userId)}
         union
         select ur.thread_id from visible v
-        join ${messages} ur on ur.channel_id = v.id and ${userId} = any(ur.mentioned_user_ids)
+        join ${messages} ur on ur.channel_id = v.id and cardinality(ur.mentioned_user_ids) > 0
+          and ${userId} = any(ur.mentioned_user_ids)
           and ${unreadReplySql(orgId, userId, sql`ur.thread_id`, sql`v.joined_at`)}
       )
       select count(*)::int as n from (select w.root_id from waiting w

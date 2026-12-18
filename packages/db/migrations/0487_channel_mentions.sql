@@ -1,0 +1,2 @@
+-- Operators can prebuild per partition and attach before the upgrade (see 0285).
+CREATE INDEX IF NOT EXISTS "messages_channel_mentions" ON "messages" USING btree ("channel_id","created_at") WHERE cardinality("messages"."mentioned_user_ids") > 0 and "messages"."deleted_at" is null;
