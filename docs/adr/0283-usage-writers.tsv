@@ -1,7 +1,7 @@
 writer	flow or fingerprint	reason
-agent-status.ts#loadAgentStatuses resetsAt	db892cbf4d21	Reads the internal wait into the publicReset projection or retains it only for a non-usage wait.
 agent-status.ts#loadAgentStatuses resetsAt	eb07d721cd11	Reads the internal wait into the publicReset projection or retains it only for a non-usage wait.
 agent-status.ts#loadAgentStatuses resetsAt	publicReset	The value flows from publicReset.
+agent-status.ts#statusRows resetsAt	db892cbf4d21	Internal wait read only. loadAgentStatuses applies publicReset to usage waits before projection.
 ai-accounts-analytics.ts#planReadings checkedAt	f624654534e0	The operator account projection calls planReadings only after canReadPlanQuota permits the login.
 ai-accounts-analytics.ts#planReadings resetsAt	fe0166cef5ee	The operator account projection calls planReadings only after canReadPlanQuota permits the login.
 ai-accounts-analytics.ts#planReadings usedPercent	695c7c1df1a4	The operator account projection calls planReadings only after canReadPlanQuota permits the login.
