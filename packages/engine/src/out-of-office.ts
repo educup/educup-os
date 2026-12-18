@@ -7,6 +7,7 @@ import { accountsServing } from "./ai-accounts/serves";
 import { brainOf } from "./brain-settings";
 import { planLimitOf } from "./brains/select";
 import { isComputerBrain } from "./brains/types";
+import { shareOrgRead } from "./cache";
 import { canReadPlanQuota, loadPrivatePlanQuotas, ownPlanLogin } from "./personal-agents/plan-quotas";
 import { isRightHand } from "./right-hand";
 import { monthStartUtc, orgDefaultAgentBudget } from "./usage";
@@ -51,10 +52,12 @@ export async function outOfOffice(
   const now = options.now ?? new Date();
   const ms = now.getTime();
   const computer = list.filter((a) => isComputerBrain(brainOf(a.brain)) && a.machineId);
+  const period = monthStartUtc(now).toISOString().slice(0, 10);
+  const readSpend = () => spentThisMonth(db, orgId, period);
   const [accounts, machines, spent, orgBudget, privacy] = await Promise.all([
     accountUsages(db, orgId, computer),
     machineUsages(db, orgId, computer),
-    spentThisMonth(db, orgId, now),
+    options.quotaViewer ? shareOrgRead(orgId, `status-spend:${period}`, readSpend) : readSpend(),
     orgDefaultAgentBudget(db, orgId),
     options.quotaViewer !== undefined && computer.length ? loadPrivatePlanQuotas(db, orgId) : [],
   ]);
@@ -235,9 +238,8 @@ async function machineUsages(db: Database, orgId: string, list: OutOfOfficeAgent
 }
 
 /** This UTC month's spend of every agent in the organization (nano-USD), as the gateway counts it. */
-async function spentThisMonth(db: Database, orgId: string, now: Date) {
+async function spentThisMonth(db: Database, orgId: string, period: string) {
   const { agentBudgetPeriods } = schema;
-  const period = monthStartUtc(now).toISOString().slice(0, 10);
   const rows = await db
     .select({ agentId: agentBudgetPeriods.agentId, spent: agentBudgetPeriods.spentNanoUsd })
     .from(agentBudgetPeriods)

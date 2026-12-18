@@ -80,3 +80,57 @@ test("a miss inside a transaction reads on its own: the load under way outside m
     await close();
   }
 });
+
+test("unrelated deletes do not interrupt sharing, even during a burst across workspaces", async () => {
+  enableCaches();
+  const cache = new TtlCache<string>(60_000);
+  const row = later<string>();
+  let loads = 0;
+  const readers = Array.from({ length: 51 }, () => {
+    cache.delete("org1:b");
+    cache.apply("deletePrefix", "org10:");
+    return cache.getOrLoad("org1:a", () => {
+      loads++;
+      return row.value;
+    });
+  });
+  row.release("current");
+  await Promise.all(readers);
+  expect(loads).toBe(1);
+  expect(cache.get("org1:a")).toBe("current");
+});
+
+test("a detached load cannot remove its successor, including after a remote prefix delete or clear", async () => {
+  enableCaches();
+  for (const op of ["deletePrefix", "clear"] as const) {
+    const cache = new TtlCache<string>(60_000);
+    const old = later<string>();
+    const fresh = later<string>();
+    const first = cache.shareLoad("org1:a", () => old.value);
+    cache.apply(op, "org1:");
+    const second = cache.shareLoad("org1:a", () => fresh.value);
+    old.release("old");
+    expect(await first).toBe("old");
+    const third = cache.shareLoad("org1:a", async () => "unexpected");
+    fresh.release("fresh");
+    expect(await Promise.all([second, third])).toEqual(["fresh", "fresh"]);
+    expect(cache.get("org1:a")).toBeUndefined();
+    expect(await cache.shareLoad("org1:a", async () => "later")).toBe("later");
+  }
+});
+
+test("failed or synchronously invalidated loaders do not leave stale reads behind", async () => {
+  enableCaches();
+  const cache = new TtlCache<string>(60_000);
+  await expect(
+    cache.getOrLoad("a", () => {
+      throw new Error("failed");
+    }),
+  ).rejects.toThrow("failed");
+  await cache.getOrLoad("a", async () => {
+    cache.delete("a");
+    return "stale";
+  });
+  expect(cache.get("a")).toBeUndefined();
+  expect(await cache.getOrLoad("a", async () => "new")).toBe("new");
+});

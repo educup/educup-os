@@ -4,7 +4,7 @@ import { AGENT_STATUS_ICONS, type AgentStatusIcon } from "@agenteschat/ui/presen
 import { type AgentWork, agentWorkFor, bareWork } from "./agent-work";
 import { getAgentCached } from "./agents";
 import { runAuthorityById } from "./authority";
-import { caches, forgetOrgReads } from "./cache";
+import { caches, forgetOrgReads, shareOrgRead } from "./cache";
 import { publishOrgEvent, publishUserEvent } from "./events";
 import { type PendingReturn, pendingReturns } from "./follow-through";
 import { type Judge, type JudgeGroup, startJudgmentState } from "./judge";
@@ -213,21 +213,10 @@ const rightHandFor = (s: AgentStatusView, w: AgentWork | null): AgentStatusView 
   status: s.status?.kind === "out_of_plan" || s.status?.kind === "out_of_budget" ? s.status : null,
 });
 
-/**
- * Every agent's presence and line in an organization, at `now` (no permission check), or only `ids`'. Checked on
- * read, no job.
- */
-export async function loadAgentStatuses(
-  db: Database,
-  orgId: string,
-  now = new Date(),
-  ids?: string[],
-  viewerId: string | null = null,
-): Promise<AgentStatusView[]> {
-  if (ids?.length === 0) return [];
+async function statusRows(db: Database, orgId: string, ids?: string[]) {
   const ofAgents = ids ? [inArray(agents.id, ids)] : [];
   const ofRuns = ids ? [inArray(agentRuns.agentId, ids)] : [];
-  const [list, open] = await Promise.all([
+  return Promise.all([
     db
       .select({
         id: agents.id,
@@ -293,9 +282,28 @@ export async function loadAgentStatuses(
       .from(agentRuns)
       .where(and(eq(agentRuns.orgId, orgId), inArray(agentRuns.status, [...ACTIVE, ...WAITING]), ...ofRuns)),
   ]);
+}
+
+/**
+ * Every agent's presence and line in an organization, at `now` (no permission check), or only `ids`'. Checked on
+ * read, no job.
+ */
+export async function loadAgentStatuses(
+  db: Database,
+  orgId: string,
+  now = new Date(),
+  ids?: string[],
+  viewerId: string | null = null,
+): Promise<AgentStatusView[]> {
+  if (ids?.length === 0) return [];
+  // Only overlap workspace reads. Held words, quotas and visibility are resolved for each viewer.
+  const share = !ids && viewerId !== null;
+  const read = () => statusRows(db, orgId, ids);
+  const [list, open] = await (share ? shareOrgRead(orgId, "status-rows", read) : read());
+  const readWorks = () => liveWorksByAgent(db, orgId, ids);
   const protectedPlans = new Set<string>();
   const [works, outs] = await Promise.all([
-    liveWorksByAgent(db, orgId, ids),
+    share ? shareOrgRead(orgId, "status-works", readWorks) : readWorks(),
     outOfOffice(db, orgId, list, { now, quotaViewer: viewerId, protectedPlans }),
   ]);
   const publicIds = await publicChannelIds(
@@ -330,9 +338,16 @@ export async function loadAgentStatuses(
       ),
   );
   const runById = new Map(alive.map((r) => [r.id, r]));
+  const conversations = new Map<string, typeof alive>();
+  for (const run of alive) {
+    if (run.workId) continue;
+    const group = conversations.get(run.agentId);
+    if (group) group.push(run);
+    else conversations.set(run.agentId, [run]);
+  }
   return list.map((a) => {
     // Long work (ADR 0121) speaks through its own line below, never through the wait lines.
-    const runs = alive.filter((r) => r.agentId === a.id && !r.workId);
+    const runs = conversations.get(a.id) ?? [];
     const working = runs.filter((r) => (ACTIVE as readonly string[]).includes(r.status));
     const long = (r: (typeof runs)[number]) =>
       r.startedAt !== null && ms - r.startedAt.getTime() >= AGENT_HEAVY_AFTER_MS;

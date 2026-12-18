@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { createMemoryPubSub } from "@agenteschat/adapters";
-import { eq, schema } from "@agenteschat/db";
+import { countQueries, eq, schema } from "@agenteschat/db";
 import {
   addChannelMember,
   agentStatuses,
@@ -9,6 +9,7 @@ import {
   caches,
   enableCaches,
   forgetOrgReads,
+  loadAgentStatuses,
   postPersonMessage,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
@@ -37,9 +38,10 @@ test("every member reads one load of the workspace's statuses, each with what th
   const workOf = async (userId: string) =>
     (await agentStatuses(fx.db, userId, fx.org.id)).find((s) => s.agentId === fx.agent.id)?.work ?? null;
 
-  expect(await workOf(fx.owner.id)).toMatchObject({ state: "working", runId: run.id, channelId: fx.general.id });
+  const [ownerWork, biaWork] = await Promise.all([workOf(fx.owner.id), workOf(bia.id)]);
+  expect(ownerWork).toMatchObject({ state: "working", runId: run.id, channelId: fx.general.id });
   // The same kept rows, but bia is not in #general: the bare state.
-  expect(await workOf(bia.id)).toMatchObject({ state: "working", runId: run.id, channelId: null });
+  expect(biaWork).toMatchObject({ state: "working", runId: run.id, channelId: null });
   // Who reads where is asked at every request, never kept.
   await addChannelMember(fx.db, fx.owner.id, fx.org.id, fx.general.id, { userId: bia.id });
   expect(await workOf(bia.id)).toMatchObject({ state: "working", channelId: fx.general.id });
@@ -70,4 +72,18 @@ test("forgetting an org's reads goes out through the caller's pubsub; a change t
   // Another process's change to an agent, applied here, forgets that org's reads as well.
   caches.agents.apply("delete", "org-b:agent-1");
   expect(caches.orgReads.get("org-b:statuses")).toBeUndefined();
+});
+
+test("overlapping status projections share workspace SQL without retaining the raw rows", async () => {
+  const fx = await setup();
+  f = fx;
+  const bia = await addMember(fx.db, fx.org.id, "member", "bia");
+  enableCaches();
+  const now = new Date();
+  const read = (id: string) => loadAgentStatuses(fx.db, fx.org.id, now, undefined, id);
+  const burst = await countQueries(() => Promise.all([read(fx.owner.id), read(bia.id)]));
+  expect(burst.queries).toBeLessThanOrEqual(5);
+  const later = await countQueries(() => read(bia.id));
+  expect(later.queries).toBeGreaterThanOrEqual(4);
+  expect(later.result).toEqual(burst.result[1]);
 });

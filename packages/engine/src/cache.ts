@@ -25,9 +25,7 @@ export const cachesEnabled = () => enabled;
 export class TtlCache<V> {
   private readonly entries = new Map<string, { value: V; expires: number }>();
   /** Loads under way by key: a miss while one runs waits for it instead of reading the database again. */
-  private readonly loading = new Map<string, { generation: number; value: Promise<V> }>();
-  /** Bumped by every invalidation, so a load that began before one never stores what it read. */
-  private generation = 0;
+  private readonly loading = new Map<string, Promise<V>>();
   constructor(
     private readonly ttlMs: number,
     private readonly max = 5000,
@@ -75,10 +73,12 @@ export class TtlCache<V> {
 
   /** An invalidation, here only: another process's, which it already told everyone. */
   apply(op: CacheOp, key: string) {
-    this.generation++;
-    if (op === "clear") this.entries.clear();
-    else if (op === "delete") this.entries.delete(key);
-    else for (const k of this.entries.keys()) if (k.startsWith(key)) this.entries.delete(k);
+    // Only detach affected reads. Their callers still get the result, but it cannot repopulate the cache.
+    for (const map of [this.entries, this.loading]) {
+      if (op === "clear") map.clear();
+      else if (op === "delete") map.delete(key);
+      else for (const k of map.keys()) if (k.startsWith(key)) map.delete(k);
+    }
     for (const follow of this.followers) follow(op, key);
   }
 
@@ -100,21 +100,35 @@ export class TtlCache<V> {
     if (!enabled) return load();
     const hit = this.entries.get(key);
     if (hit && hit.expires >= Date.now()) return hit.value;
-    const shared = !inTransaction();
-    const running = shared ? this.loading.get(key) : undefined;
-    if (running && running.generation === this.generation) {
-      const value = await running.value;
+    return this.loadOnce(key, load, true, keep);
+  }
+
+  /** Share concurrent misses only. Never retain the rows or serve a completed read to a later request. */
+  shareLoad(key: string, load: () => Promise<V>): Promise<V> {
+    return this.loadOnce(key, load, false);
+  }
+
+  private async loadOnce(key: string, load: () => Promise<V>, store: boolean, keep?: (value: V) => boolean) {
+    if (!enabled || inTransaction()) return load();
+    const running = this.loading.get(key);
+    if (running) {
+      const value = await running;
       return (keep?.(value) ?? true) ? value : load();
     }
-    const started = this.generation;
-    const mine = { generation: started, value: load() };
-    if (shared) this.loading.set(key, mine);
+    // Register before invoking load: even a synchronous invalidation in the loader must win.
+    const mine = Promise.withResolvers<V>();
+    this.loading.set(key, mine.promise);
     try {
-      const value = await mine.value;
-      if (this.generation === started && (keep?.(value) ?? true)) this.set(key, value);
+      try {
+        mine.resolve(load());
+      } catch (error) {
+        mine.reject(error);
+      }
+      const value = await mine.promise;
+      if (store && this.loading.get(key) === mine.promise && (keep?.(value) ?? true)) this.set(key, value);
       return value;
     } finally {
-      if (this.loading.get(key) === mine) this.loading.delete(key);
+      if (this.loading.get(key) === mine.promise) this.loading.delete(key);
     }
   }
 }
@@ -195,6 +209,11 @@ export const caches = {
    */
   orgReads: new TtlCache<unknown>(3_000, 20_000),
 };
+
+/** Overlapping polls may share workspace rows, never a viewer's permission checks or filtered result. */
+export function shareOrgRead<T>(orgId: string, key: string, read: () => Promise<T>): Promise<T> {
+  return caches.orgReads.shareLoad(`${orgId}:${key}`, read) as Promise<T>;
+}
 
 const followOrgReads = (op: CacheOp, key: string) =>
   caches.orgReads.apply(op === "clear" ? "clear" : "deletePrefix", key.slice(0, key.indexOf(":") + 1));
