@@ -16,22 +16,24 @@ function makeClock(ms: number) {
     clearInterval(timer);
     timer = undefined;
   };
-  const sync = () => {
+  const sync = (refresh = false) => {
     if (outOfSight()) stop();
-    else if (timer === undefined) {
-      timer = setInterval(tick, ms);
+    else if (refresh || timer === undefined) {
+      timer ??= setInterval(tick, ms);
       tick();
     }
   };
-  const unsubscribe = onSight(sync);
-  document.addEventListener("visibilitychange", sync);
+  // The clock may have jumped while a visibility event was missed. Refresh even if still running.
+  const visibility = () => sync(true);
+  const unsubscribe = onSight(() => sync());
+  document.addEventListener("visibilitychange", visibility);
   sync();
   return {
     readers,
     dispose() {
       stop();
       unsubscribe();
-      document.removeEventListener("visibilitychange", sync);
+      document.removeEventListener("visibilitychange", visibility);
     },
   };
 }

@@ -52,6 +52,13 @@ test("one timer per pace, none hidden or after the last clock leaves", () => {
   const clocks = Array.from({ length: 100 }, (_, i) => String(i)).map((id) => <Clock key={id} ms={1000} />);
   const view = render(clocks);
   expect(jest.getTimerCount()).toBe(1);
+  // A visible event can arrive without a preceding hidden event.
+  jest.setSystemTime(Date.now() + 301_000);
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  expect(view.container.firstElementChild?.textContent).toBe(String(Date.now()));
+  expect(jest.getTimerCount()).toBe(1);
   view.rerender(
     <>
       {clocks}
