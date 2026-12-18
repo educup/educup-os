@@ -14,6 +14,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import "./message-history.css";
 import { UploadButton } from "./artifacts/Upload";
+import { observeMessage } from "./message-exposure";
 import { useOrg } from "./org-context";
 
 export function MessageExposure({ message, edit }: { message: Message; edit?: () => void }) {
@@ -34,49 +35,7 @@ export function MessageExposure({ message, edit }: { message: Message; edit?: ()
     if (!row || message.local || message.deletedAt || message.author.id === me.user.id) return;
     queueMessageAck(api, org.id, me.user.id, message, false);
     if (typeof IntersectionObserver === "undefined") return;
-    let timer: number | undefined;
-    const clear = () => {
-      window.clearTimeout(timer);
-      timer = undefined;
-    };
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        clear();
-        if (
-          !entry?.isIntersecting ||
-          document.hidden ||
-          !document.hasFocus() ||
-          entry.intersectionRect.height <
-            Math.min(entry.boundingClientRect.height / 2, (entry.rootBounds?.height ?? window.innerHeight) / 2) ||
-          entry.intersectionRect.bottom + 1 < entry.boundingClientRect.bottom
-        )
-          return;
-        timer = window.setTimeout(() => {
-          if (!document.hidden && document.hasFocus() && row.isConnected)
-            queueMessageAck(api, org.id, me.user.id, message, true);
-          observer.disconnect();
-        }, 800);
-      },
-      { threshold: [0, 1] },
-    );
-    const refresh = () => {
-      clear();
-      observer.disconnect();
-      observer.observe(row);
-    };
-    refresh();
-    document.addEventListener("visibilitychange", refresh);
-    window.addEventListener("focus", refresh);
-    window.addEventListener("blur", clear);
-    document.addEventListener("scroll", refresh, true);
-    return () => {
-      observer.disconnect();
-      clear();
-      document.removeEventListener("visibilitychange", refresh);
-      window.removeEventListener("focus", refresh);
-      window.removeEventListener("blur", clear);
-      document.removeEventListener("scroll", refresh, true);
-    };
+    return observeMessage(row, () => queueMessageAck(api, org.id, me.user.id, message, true));
   }, [api, org.id, me.user.id, message]);
   return (
     <span
