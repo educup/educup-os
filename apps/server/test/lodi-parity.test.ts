@@ -38,6 +38,10 @@ const OWNER_PRIVATE =
 const QUOTA_RESET = "lifts an agent's or app's rate limits: a person resets them in Settings, audited";
 
 const LODI_APP_ONLY: Record<string, string> = {
+  "POST /moderation/report": "The reporter selects the target and provides their own reason (ADR 0320)",
+  "POST /moderation/block": "Only the person changes their private contact preferences (ADR 0320)",
+  "POST /moderation/resolve": "An administrator reviews the report and chooses an action in the app (ADR 0320)",
+  "POST /moderation/restore": "An administrator explicitly restores suspended access in workspace settings (ADR 0320)",
   "POST /api/app/wear/link": AT_THE_SCREEN,
   "POST /api/app/wear/exchange": PROVES_WHO,
   "POST /api/app/wear/push": AT_THE_SCREEN,

@@ -25,6 +25,7 @@ import { publicOrigin } from "@/lib/public-origin";
 import { useToast } from "@/lib/toast";
 import { CorrectionDialog } from "./MessageFeedback";
 import { MessageHistoryDialog } from "./MessageHistory";
+import { SafetyDialog } from "./Moderation";
 import { DOWN, type MessageReactionState, ReactButton, reactionOf } from "./Reactions";
 import { SaveToWikiDialog } from "./SaveToWiki";
 
@@ -145,6 +146,7 @@ export function useMessageMenu(
     !options.readOnly && mayReviseMessage(message, me.user.id)
       ? () => setRevision({ message, editing: true })
       : undefined;
+  const [reporting, setReporting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const deletable = !options.readOnly && mayDeleteMessage(qc, org, me.user.id, message);
   const pin = usePinMessage(org.id);
@@ -297,6 +299,17 @@ export function useMessageMenu(
           ] satisfies MenuEntry[])
         : []),
       ...(words ? [wiki(text)] : []),
+      ...(message.author.id !== me.user.id
+        ? [
+            {
+              kind: "item",
+              id: "report-message",
+              label: t("moderation.reportMessage"),
+              icon: "alert",
+              run: () => setReporting(true),
+            } as const,
+          ]
+        : []),
       ...(deletable
         ? [
             { kind: "separator" } as const,
@@ -317,6 +330,9 @@ export function useMessageMenu(
   const touch = options.feedback ? tidy(entries("", true)) : more;
   const dialog = (
     <>
+      {reporting && (
+        <SafetyDialog action={{ kind: "reportMessage", messageId: message.id }} close={() => setReporting(false)} />
+      )}
       {revision && <MessageHistoryDialog {...revision} close={() => setRevision(null)} />}
       {deleting && <DeleteMessageDialog orgId={org.id} messageId={message.id} close={() => setDeleting(false)} />}
       {saving !== null && (

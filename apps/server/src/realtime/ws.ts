@@ -45,6 +45,7 @@ import {
   readRefusal,
   requireBrowserAccess,
   requireChannelAccess,
+  requireDmContact,
   requireProfileWatcher,
   taskReaderSql,
   touchLastSeen,
@@ -1083,6 +1084,15 @@ export function createRealtime(deps: RealtimeDeps) {
             windowMs: 2000,
           });
           if (!t.allowed) return;
+          // Blocking may happen while both people keep the same DM open. Silence typing and voice
+          // indicators there too. Failure to confirm contact never broadcasts a transient signal.
+          try {
+            const { channel } = await requireChannelAccess(deps.db, ws.data.user.id, ws.data.orgId, channelId);
+            await requireDmContact(deps.db, ws.data.orgId, channel);
+          } catch {
+            return;
+          }
+          if (!ws.data.subscriptions.has(channelId)) return;
           await publishTyping(deps.pubsub, {
             channelId,
             threadId: frame.threadId,

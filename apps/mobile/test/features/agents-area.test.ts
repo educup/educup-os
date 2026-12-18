@@ -178,10 +178,12 @@ describe("members", () => {
   test("a list that didn't load says so with Try again, and the page pulls to read it again", () => {
     const page = src("members/MembersPage.tsx");
     expect(page).toContain("<LoadFailed onRetry={() => void people.refetch()} />");
-    // Você's own page frame (`Page`), its pull reading the people and their roles again: no frame of its own.
+    // Você's own page frame (`Page`), its pull reading people, their roles and the viewer’s blocks again: no frame of its own.
     expect(page).toContain("<Page");
     expect(page).not.toContain("MembersFrame");
-    expect(page).toContain("onRefresh={() => Promise.allSettled([people.refetch(), rolesQ.refetch()])}");
+    expect(page).toContain(
+      "onRefresh={() => Promise.allSettled([people.refetch(), rolesQ.refetch(), blocks.refetch()])}",
+    );
     expect(src("members/JoinRequestsScreen.tsx")).toContain("<LoadFailed");
   });
 

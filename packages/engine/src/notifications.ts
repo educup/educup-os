@@ -24,6 +24,7 @@ import { publishUserEvent } from "./events";
 import { setInboxReads } from "./inbox-reads";
 import { queueLiveActivity } from "./live-activity-queue";
 import { type PreviewMeta, readableBody, snippetOf } from "./message-preview";
+import { unsuspendedMember } from "./moderation-guards";
 import { noticePrefsOf, notificationAlertsOn, readNoticePrefs } from "./notice-prefs";
 import { listMemberships, requirePermission } from "./organizations";
 import { enqueuePush } from "./push";
@@ -720,7 +721,9 @@ export async function notify(deps: NotificationDeps, input: NotifyInput): Promis
   const members = await deps.db
     .select({ userId: organizationMembers.userId, prefs: organizationMembers.noticePrefs })
     .from(organizationMembers)
-    .where(and(eq(organizationMembers.orgId, input.orgId), inArray(organizationMembers.userId, wanted)));
+    .where(
+      and(eq(organizationMembers.orgId, input.orgId), inArray(organizationMembers.userId, wanted), unsuspendedMember),
+    );
   const out: NotificationView[] = [];
   for (const member of members) {
     const view = await notifyMember(deps, input, member);

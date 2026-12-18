@@ -15,6 +15,7 @@ import { useScreenReaderOn } from "@/lib/screen-reader";
 import { useOrg } from "@/providers/org";
 import { Text, useTheme, useToast } from "@/ui";
 import { type MenuItem, SystemMenu, SystemMenuActions, SystemMenuPreview, useMenuClose } from "@/ui/SystemMenu";
+import { ReportSheet } from "../moderation/ReportSheet";
 import { useColors, useOrgId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { useSheet } from "../shared/SheetHost";
@@ -118,6 +119,7 @@ function BuiltMenu({ context, afterMenu }: { context: MessageActionsContext; aft
   const writes = useRef<Writes | null>(null);
   const host = useSheet();
   const actions = messageActionsOf(context, runNow, {
+    report: (target, name) => afterMenu(() => host.open(<ReportSheet orgId={orgId} name={name} target={target} />)),
     history: (editing) => afterMenu(() => host.open(<HistorySheet message={context.message} editing={editing} />)),
     t,
     orgId,

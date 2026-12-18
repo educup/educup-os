@@ -106,6 +106,7 @@ import { IntegrationAppsSection } from "@/components/IntegrationApps";
 import { BillingMeters } from "@/components/Limits";
 import { ErrorState, LoadingLine, LoadingList } from "@/components/Loading";
 import { MediaSettingsSection } from "@/components/MediaSettings";
+import { ModerationRow } from "@/components/Moderation";
 import { useNavDrawer } from "@/components/NavDrawer";
 import { NoticePrefsSection } from "@/components/NoticePrefs";
 import { useOrg } from "@/components/org-context";
@@ -638,6 +639,7 @@ function GeneralSection() {
         {checkRow}
         {memberStepsRow}
         <WorkspaceApprovalsRow />
+        {(org.role === "owner" || can(org, "administrator")) && <ModerationRow />}
         {can(org, "administrator") && (
           <SettingRow title={t("messageHistory.setting")} hint={t("messageHistory.hint")}>
             <Switch

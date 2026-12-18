@@ -16,6 +16,7 @@ const meta = {
       files: [
         "components/MessageFeedback.tsx",
         "components/MessageMore.tsx",
+        "components/Moderation.tsx",
         "components/SaveToWiki.tsx",
         "components/TableCard.tsx",
         "components/MessageReceipts.tsx",
@@ -74,6 +75,17 @@ export const DeleteMessage: StoryObj = screen(ENG, {
     });
     await userEvent.click(await page().findByRole("menuitem", { name: "Delete message" }));
     await dialogOpen("Delete message");
+  },
+});
+
+export const ReportMessage: StoryObj = screen(ENG, {
+  play: async () => {
+    const row = await hoverMessage(/login has been answering/);
+    await userEvent.click(await row.findByRole("button", { name: /^More message actions$/ }), {
+      pointerEventsCheck: 0,
+    });
+    await userEvent.click(await page().findByRole("menuitem", { name: "Report message" }));
+    await dialogOpen("Report message");
   },
 });
 

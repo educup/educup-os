@@ -12,6 +12,7 @@ const meta = {
       route: "/org/$orgId/settings/$section",
       files: [
         "components/AccountSettings.tsx",
+        "components/Moderation.tsx",
         "components/AddPassword.tsx",
         "components/AppIconPicker.tsx",
         "components/DeleteAccount.tsx",
@@ -168,5 +169,31 @@ export const StorageR2Steps: StoryObj = settingsScreen(STORAGE, {
     const dialog = within(await dialogOpen("Where is your storage?"));
     await userEvent.click(await dialog.findByRole("button", { name: /Cloudflare R2/ }, { timeout: 5000 }));
     await within(await dialogOpen()).findByText("R2 address", {}, { timeout: 5000 });
+  },
+});
+
+export const Moderation: StoryObj = settingsScreen(GENERAL, {
+  prepare: (api) => {
+    api.moderation.queue = async () => ({
+      reports: [
+        {
+          id: "report-1",
+          canSuspend: true,
+          canDelete: true,
+          userId: "member-1",
+          reporterName: "Avery",
+          targetName: "Casey",
+          reason: "Repeated unsolicited links",
+          messageId: "m-1",
+          body: "Get a free voucher here",
+          createdAt: "2026-01-01T09:00:00Z",
+        },
+      ],
+      suspended: [{ userId: "member-2", name: "Robin" }],
+    });
+  },
+  play: async () => {
+    await press("Reports");
+    await dialogOpen("Moderation");
   },
 });

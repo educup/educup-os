@@ -71,7 +71,13 @@ async function removeAttachments(tx: Executor, m: Message, now: Date): Promise<s
 }
 
 /** Deletes one message for everyone who can read the conversation, with no age limit. */
-export async function deleteMessage(deps: { db: Database; pubsub: PubSub }, userId: string, orgId: string, id: string) {
+export async function deleteMessage(
+  deps: { db: Database; pubsub: PubSub },
+  userId: string,
+  orgId: string,
+  id: string,
+  claimReport?: (tx: Executor) => Promise<void>,
+) {
   const { db, pubsub } = deps;
   const found = await getMessage(db, orgId, id);
   if (!found) throw new NotFoundError("Message not found");
@@ -94,6 +100,7 @@ export async function deleteMessage(deps: { db: Database; pubsub: PubSub }, user
 
   const now = new Date();
   const result = await db.transaction(async (tx) => {
+    await claimReport?.(tx);
     const attachments = fileIdsOf(found.meta).filter((file) => UUID.test(file));
     if (attachments.length) {
       await tx

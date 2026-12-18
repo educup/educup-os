@@ -7,6 +7,32 @@ import type { LocaleStrings } from "./plurals";
  * no exclamation marks, buttons start with a verb, "agentes" in lower case.
  */
 export const ptBR = {
+  moderation: {
+    reportMessage: "Denunciar mensagem",
+    reportUser: "Denunciar pessoa",
+    reason: "O que aconteceu?",
+    send: "Enviar denúncia",
+    sent: "Denúncia enviada",
+    block: "Bloquear",
+    unblock: "Desbloquear",
+    blockHint: "O bloqueio impede mensagens diretas nos dois sentidos. Os canais compartilhados não mudam.",
+    title: "Moderação",
+    reports: "Denúncias",
+    suspended: "Membros suspensos",
+    empty: "Nada para revisar",
+    dismiss: "Dispensar denúncia",
+    delete: "Excluir mensagem",
+    suspend: "Suspender membro",
+    restore: "Restaurar acesso",
+    confirmDelete: "Excluir esta mensagem e os arquivos não compartilhados em definitivo?",
+    confirmSuspend: "Suspender o acesso a este espaço até que um administrador o restaure?",
+    confirmRestore: "Permitir que este membro acesse o espaço novamente?",
+    reportedBy: "Denúncia de",
+    target: "Conta denunciada",
+    contact: "Os administradores do espaço analisam as denúncias. Para ajuda, escreva para hello@educup.io.",
+    confirmBlock: "Bloquear mensagens diretas com esta pessoa?",
+    failure: "Não foi possível concluir a ação. Tente de novo.",
+  },
   messageHistory: {
     info: "Dados da mensagem",
     edit: "Editar mensagem",

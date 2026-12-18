@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { and, eq, isNull, like, rowsOf, schema, sql } from "@agenteschat/db";
 import {
+  blockedPeople,
   createDriveLink,
   createFileArtifact,
   drainOutbox,
   enqueue,
   enqueueWaitingResets,
+  getMembership,
   insertMessage,
   inspectDriveLink,
   listMachineRequests,
@@ -18,10 +20,12 @@ import {
   RESET_KEEPS_JOBS,
   RESET_STORED_FILES,
   RESET_TOMBSTONES,
+  reportAbuse,
   requestReset,
   resetWorkspace,
   scheduleDeletion,
   setDeletionHold,
+  setPersonBlock,
 } from "../src";
 import { addMember, type Fixture, SECRET, setup } from "./fixtures";
 
@@ -57,6 +61,23 @@ describe("workspace reset", () => {
     const listed: string[] = [...RESET_KEEPS, ...RESET_TOMBSTONES, ...RESET_ERASES];
     expect(new Set(listed).size).toBe(listed.length);
     expect([...listed].sort()).toEqual([...tables].sort());
+  });
+
+  test("erases report text but keeps contact blocks and suspended access", async () => {
+    f = await setup();
+    const orgId = f.org.id;
+    const { id: userId } = await addMember(f.db, orgId, "member");
+    await reportAbuse(f.db, f.owner.id, orgId, { userId, reason: "Private details" });
+    await setPersonBlock(f.db, f.owner.id, orgId, userId, true);
+    await f.db.insert(schema.moderationSuspensions).values({ orgId, userId });
+    expect(await count("moderation_reports")).toBe(1);
+
+    await requestReset(f.db, f.owner.id, orgId);
+    expect(await resetWorkspace(resetDeps(), orgId)).toBe(true);
+    expect(await count("moderation_reports")).toBe(0);
+    expect(await blockedPeople(f.db, f.owner.id, orgId)).toEqual([userId]);
+    expect(await getMembership(f.db, userId, orgId)).toBeNull();
+    expect((await getMembership(f.db, userId, orgId, { includeBlocked: true }))?.role).toBe("member");
   });
 
   test("drops integration checkpoints and links before their tasks and projects", async () => {

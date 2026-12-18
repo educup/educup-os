@@ -1372,6 +1372,14 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         return files.upload<{ clipId: string }>(`${org(orgId)}/channels/${enc(channelId)}/voice`, form);
       },
     },
+    moderation: {
+      report: (id, json) => request<void>(`${org(id)}/moderation/report`, { json }),
+      blocks: (id) => request<string[]>(`${org(id)}/moderation/blocks`),
+      block: (id, userId, blocked) => request<void>(`${org(id)}/moderation/block`, { json: { userId, blocked } }),
+      queue: (id) => request<Awaited<ReturnType<HttpApi["moderation"]["queue"]>>>(`${org(id)}/moderation/queue`),
+      resolve: (orgId, id, action) => request<void>(`${org(orgId)}/moderation/resolve`, { json: { id, action } }),
+      restore: (id, userId) => request<void>(`${org(id)}/moderation/restore`, { json: { userId } }),
+    },
     chat: {
       channels: async (orgId) => (await request<{ channels: Channel[] }>(`${org(orgId)}/channels`)).channels,
       createChannel: (orgId, input) => request<Channel>(`${org(orgId)}/channels`, { json: input }),

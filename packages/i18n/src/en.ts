@@ -7,6 +7,32 @@ import type { Widen } from "./widen";
  * no exclamation marks, buttons start with a verb, "agentes" in lower case.
  */
 export const en = {
+  moderation: {
+    reportMessage: "Report message",
+    reportUser: "Report person",
+    reason: "What happened?",
+    send: "Send report",
+    sent: "Report sent",
+    block: "Block",
+    unblock: "Unblock",
+    blockHint: "Blocking prevents direct messages in both directions. Shared channels are unaffected.",
+    title: "Moderation",
+    reports: "Reports",
+    suspended: "Suspended members",
+    empty: "Nothing to review",
+    dismiss: "Dismiss report",
+    delete: "Delete message",
+    suspend: "Suspend member",
+    restore: "Restore access",
+    confirmDelete: "Permanently delete this message and its unshared files?",
+    confirmSuspend: "Suspend access to this workspace until an administrator restores it?",
+    confirmRestore: "Allow this member to access the workspace again?",
+    reportedBy: "Reported by",
+    target: "Reported account",
+    contact: "Workspace administrators review reports. For help, contact hello@educup.io.",
+    confirmBlock: "Block direct messages with this person?",
+    failure: "Could not complete the action. Try again.",
+  },
   messageHistory: {
     info: "Message info",
     edit: "Edit message",

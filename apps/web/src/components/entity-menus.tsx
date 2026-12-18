@@ -493,7 +493,11 @@ export function usePersonMenu() {
   const mention = useMention();
   const favorites = useSidebarFavorites();
   const viewer = { role: org.role, rank: org.rank, userId: me.user.id, permissions: org.permissions };
-  return (p: { userId: string; name: string; handle?: string | null }, openCard?: () => void): MenuEntry[] => {
+  return (
+    p: { userId: string; name: string; handle?: string | null },
+    openCard?: () => void,
+    safety: MenuEntry[] = [],
+  ): MenuEntry[] => {
     const dm = dms?.find((d) => d.with.id === p.userId);
     const handle = p.handle ?? undefined;
     const mine = p.userId === me.user.id;
@@ -535,6 +539,7 @@ export function usePersonMenu() {
             },
           ] satisfies MenuEntry[])
         : []),
+      ...safety,
       ...copyId(p.userId),
     ];
   };

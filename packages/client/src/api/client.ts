@@ -538,7 +538,27 @@ export type ProjectMappings = {
   defaultDestination?: string;
   priority?: ProjectChoiceField;
 };
+export interface ModerationReport {
+  canDelete: boolean;
+  canSuspend: boolean;
+  id: string;
+  createdAt: string;
+  reporterName: string;
+  targetName: string;
+  userId: string | null;
+  messageId: string | null;
+  body: string | null;
+  reason: string;
+}
 export interface ApiClient {
+  moderation: {
+    report(orgId: string, input: { messageId?: string; userId?: string; reason: string }): Promise<void>;
+    blocks(orgId: string): Promise<string[]>;
+    block(orgId: string, userId: string, blocked: boolean): Promise<void>;
+    queue(orgId: string): Promise<{ reports: ModerationReport[]; suspended: { userId: string; name: string }[] }>;
+    resolve(orgId: string, id: string, action: "dismiss" | "delete" | "suspend"): Promise<void>;
+    restore(orgId: string, userId: string): Promise<void>;
+  };
   system: {
     health(): Promise<Health>;
     instance(): Promise<Instance>;

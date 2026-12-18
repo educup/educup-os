@@ -3,6 +3,7 @@ import { and, type Database, eq, inArray, rowsOf, schema, sql } from "@agentesch
 import { getAgentCached } from "../agents";
 import { requireChannelAccess } from "../channels";
 import { threadIsConfidential } from "../confidential";
+import { requireDmContact } from "../dms";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { publishChannelEvent } from "../events";
 import type { Judge } from "../judge";
@@ -181,7 +182,8 @@ export async function addReaction(
 ) {
   const message = await getMessage(db, orgId, messageId);
   if (!message || message.deletedAt) throw new NotFoundError("Message not found");
-  await requireChannelAccess(db, userId, orgId, message.channelId);
+  const { channel } = await requireChannelAccess(db, userId, orgId, message.channelId);
+  await requireDmContact(db, orgId, channel);
   await requirePersonalCardRead(db, orgId, message, userId);
   if (!isValidReaction(reaction)) throw new ValidationError("reaction must be +1, -1 or an emoji");
   const added = await db.transaction(async (tx) => {
