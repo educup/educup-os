@@ -7,7 +7,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { keys, type Message, steerStore } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { MessageExposure } from "@/components/MessageHistory";
 import { MessageReceipts } from "@/components/MessageReceipts";
 import { useLiveStore } from "@/realtime/context";
 import { ADA_ID, ATLAS_ID, comfortable, createFakeApi, ENG_ID, NOW, ORG_ID, seedState } from "./fake-api";
@@ -422,4 +423,38 @@ describe("an agent waiting on its plan's limit", () => {
     expect(within(popover).getByText("Esperando o plano")).toBeTruthy();
     expect(popover.textContent).not.toContain("Escolhido pelo Jev");
   });
+});
+
+test("a rerender preserves observation until the message version changes", async () => {
+  const original = globalThis.IntersectionObserver;
+  const targets: Element[] = [];
+  globalThis.IntersectionObserver = class {
+    observe(target: Element) {
+      if (target.matches("[data-message-id=exposure]")) targets.push(target);
+    }
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof IntersectionObserver;
+  const message = said("exposure", "before", 5, { author: { type: "agent", id: ATLAS_ID } });
+  let update = (_next: Message) => {};
+  function Row() {
+    const [value, setValue] = useState(message);
+    update = setValue;
+    return (
+      <article data-message-id="exposure">
+        <MessageExposure message={value} />
+      </article>
+    );
+  }
+  try {
+    await renderPage(<Row />, { org: true, api: createFakeApi(seedState()) });
+    expect(targets).toHaveLength(1);
+    act(() => update({ ...message }));
+    expect(targets).toHaveLength(1);
+    act(() => update({ ...message, body: "edited", editedAt: NOW.toISOString() }));
+    expect(targets).toHaveLength(2);
+  } finally {
+    cleanup();
+    globalThis.IntersectionObserver = original;
+  }
 });

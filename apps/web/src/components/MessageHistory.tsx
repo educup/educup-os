@@ -10,7 +10,7 @@ import {
 } from "@agenteschat/client";
 import { saveErrorText } from "@agenteschat/client/lib/errors";
 import { Button, Checkbox, Dialog, DialogBody, DialogFooter, Icon, Textarea } from "@agenteschat/ui";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import "./message-history.css";
 import { UploadButton } from "./artifacts/Upload";
@@ -21,31 +21,29 @@ export function MessageExposure({ message, edit }: { message: Message; edit?: ()
   const { org, me } = useOrg();
   const api = useApi();
   const ref = useRef<HTMLSpanElement>(null);
-  const editRef = useRef(edit);
-  editRef.current = edit;
+  const editable = Boolean(edit && mayReviseMessage(message, me.user.id));
+  const trigger = useEffectEvent(() => edit?.());
   useEffect(() => {
     const marker = ref.current;
-    if (!marker) return;
-    const trigger = () => editRef.current?.();
+    if (!marker || !editable) return;
     marker.addEventListener("edit-last-message", trigger);
     return () => marker.removeEventListener("edit-last-message", trigger);
-  }, []);
+  }, [editable]);
+  // Snapshot the version at registration. Reactions and receipt updates must
+  // not restart the dwell timer, and an old timer must never read a new edit.
+  const currentMessage = useEffectEvent(() => message);
+  const version = message.editedAt ?? message.createdAt;
+  const eligible = !message.local && !message.deletedAt && message.author.id !== me.user.id;
+  const receiptKey = eligible ? JSON.stringify([message.channelId, message.id, version]) : null;
   useEffect(() => {
     const row = ref.current?.closest("[data-message-id]");
-    if (!row || message.local || message.deletedAt || message.author.id === me.user.id) return;
+    if (!row || !receiptKey) return;
+    const message = currentMessage();
     queueMessageAck(api, org.id, me.user.id, message, false);
     if (typeof IntersectionObserver === "undefined") return;
     return observeMessage(row, () => queueMessageAck(api, org.id, me.user.id, message, true));
-  }, [api, org.id, me.user.id, message]);
-  return (
-    <span
-      hidden
-      ref={ref}
-      data-edit-own={
-        edit && mayReviseMessage(message, me.user.id) ? (message.threadId ?? message.channelId) : undefined
-      }
-    />
-  );
+  }, [api, org.id, me.user.id, receiptKey]);
+  return <span hidden ref={ref} data-edit-own={editable ? (message.threadId ?? message.channelId) : undefined} />;
 }
 
 export function MessageHistoryDialog({
