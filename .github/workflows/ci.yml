@@ -130,8 +130,12 @@ jobs:
               - "apps/mobile/**"
             desktop:
               - "apps/desktop/**"
+              - "scripts/aot-runner-*.ts"
+              - "scripts/compile-aot.ts"
             docker:
               - "Dockerfile"
+              - "scripts/compile-aot.ts"
+              - "scripts/server-entrypoint.sh"
               - ".dockerignore"
               - "docker-compose*.yml"
               - "deploy/backup/**"
@@ -222,7 +226,12 @@ jobs:
       # the secrets job, which docs-only changes run too.
       - name: Boundaries, CI script and fork workflow tests
         if: success() || failure()
-        run: bun test scripts/mobile-parity.test.ts scripts/check-boundaries.test.ts scripts/fork-workflows.test.ts scripts/ci-shard.test.ts scripts/ci-typecheck.test.ts
+        run: bun test scripts/compile-aot.test.ts scripts/mobile-parity.test.ts scripts/check-boundaries.test.ts scripts/fork-workflows.test.ts scripts/ci-shard.test.ts scripts/ci-typecheck.test.ts
+      - name: Check the compiled runner on Linux
+        if: github.repository_id == '1489106687' && needs.changes.outputs.desktop == 'true'
+        run: |
+          bun scripts/compile-aot.ts runner "$RUNNER_TEMP/runner" bun-linux-x64-baseline
+          bun scripts/aot-runner-smoke.ts "$RUNNER_TEMP/runner"
       - name: EducUp release validation tests
         if: success() || failure()
         run: |
@@ -797,6 +806,7 @@ jobs:
           context: .
           load: true
           tags: ${{ env.AGENTES_IMAGE }}
+          build-args: BUN_SERVER_COMPILER=${{ github.repository_id == '1489106687' && 'aot' || 'jit' }}
           cache-from: type=gha,scope=${{ github.repository_id == '1489106687' && 'fork-app' || 'app-amd64' }}
           cache-to: ${{ github.event_name == 'push' && 'type=gha,scope=app-amd64,mode=max' || '' }}
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0

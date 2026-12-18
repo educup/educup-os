@@ -282,3 +282,4 @@ Short records of decisions that shape the backend. One file per decision, number
 | [0316](0316-t3-continuity.md) | T3 Code delegated requests and follow-ups |
 | [0319](0319-inbox-message-reads.md) | Reading individual messages from Inbox |
 | [0320](0320-workspace-moderation.md) | Workspace moderation |
+| [0322](0322-runtime-compilation.md) | Server and desktop runner compilation |

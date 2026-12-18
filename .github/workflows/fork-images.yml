@@ -49,6 +49,7 @@ jobs:
         with:
           context: .
           platforms: linux/amd64
+          build-args: BUN_SERVER_COMPILER=aot
           labels: ${{ steps.meta.outputs.labels }}
           push: true
           tags: |

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
+import { engineSource } from "./image-assets";
 import type { PdfImage } from "./office/pdf-images";
 import { parseTrueType, type TrueTypeFont } from "./ttf";
 
@@ -85,7 +86,11 @@ export function brandFontFiles(): Uint8Array[] {
   const out: Uint8Array[] = [];
   for (const file of ["Onest-Regular.ttf", "Onest-Bold.ttf", "MartianMono-Regular.ttf"]) {
     try {
-      out.push(new Uint8Array(readFileSync(fileURLToPath(new URL(`../assets/fonts/${file}`, import.meta.url)))));
+      out.push(
+        new Uint8Array(
+          readFileSync(fileURLToPath(new URL(`../assets/fonts/${file}`, engineSource ?? import.meta.url))),
+        ),
+      );
     } catch {
       // Not shipped here: resvg draws text with what it has.
     }
@@ -99,7 +104,9 @@ export function brandFonts(): Brand | null {
   try {
     const load = (file: string, name: string) =>
       parseTrueType(
-        new Uint8Array(readFileSync(fileURLToPath(new URL(`../assets/fonts/${file}`, import.meta.url)))),
+        new Uint8Array(
+          readFileSync(fileURLToPath(new URL(`../assets/fonts/${file}`, engineSource ?? import.meta.url))),
+        ),
         name,
       );
     brand = {
