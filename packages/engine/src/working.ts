@@ -1,5 +1,6 @@
-import { type Database, rowsOf, schema, sql } from "@agenteschat/db";
+import { type Database, inTransaction, rowsOf, schema, sql } from "@agenteschat/db";
 import { anchorsSql } from "./agent-work";
+import { cachesEnabled } from "./cache";
 import { replyExcerpt } from "./messages";
 import { requirePermission } from "./organizations";
 import { pendingIds } from "./recovery";
@@ -48,49 +49,7 @@ export interface WorkingRun {
  */
 export async function listWorkingRuns(db: Database, userId: string, orgId: string): Promise<WorkingRun[]> {
   await requirePermission(db, userId, orgId, "read");
-  const rows = rowsOf<{
-    id: string;
-    agent_id: string;
-    channel_id: string;
-    status: WorkingRun["status"];
-    thread_root_id: string;
-    trigger_message_id: string;
-    reply_in_thread: boolean | string;
-    started_at: string | Date | null;
-    created_at: string | Date;
-    kind: "channel" | "dm";
-    name: string;
-    title: string | null;
-    pending: string[] | string | null;
-    background: boolean | string;
-    work_id: string | null;
-    work_title: string | null;
-    work_plan: { state: string }[] | string | null;
-    work_started: string | Date | null;
-    for_agent: string | null;
-    anchor_message_id: string | null;
-  }>(
-    await db.execute(sql`with ${anchorsSql(orgId)}
-      select r.id, r.agent_id, a.channel_id, r.status, a.thread_root_id, a.trigger_message_id, a.reply_in_thread,
-        r.started_at, r.created_at, c.kind, c.name, t.title,
-        array_to_json(r.pending_message_ids || r.after_message_ids) as pending, r.background,
-        w.id as work_id, w.title as work_title, w.plan as work_plan, w.started_at as work_started,
-        case when a.id <> r.id then an.for_agent end as for_agent,
-        case when a.id <> r.id then a.reply_message_id end as anchor_message_id
-      from anchors an
-      join ${agentRuns} r on r.id = an.run_id
-      join ${agentRuns} a on a.id = an.anchor_id
-      left join ${schema.agentWorks} w on w.id = r.work_id
-      join ${channels} c on c.id = a.channel_id and c.org_id = ${orgId}::uuid
-        and c.archived_at is null and c.kind in ('channel', 'dm')
-      join ${channelMembers} cm on cm.org_id = ${orgId}::uuid and cm.channel_id = c.id and cm.user_id = ${userId}
-      left join ${threads} t on t.org_id = ${orgId}::uuid and t.root_message_id = a.thread_root_id
-      where r.waiting_machine_id is null
-        and not exists (select 1 from ${schema.agents} pa where pa.org_id = ${orgId}::uuid
-          and pa.id in (r.agent_id, a.agent_id) and pa.scope = 'personal' and pa.owner_user_id is distinct from ${userId})
-      order by r.created_at desc, r.id desc
-      limit ${MAX_WORKING_RUNS}`),
-  );
+  const rows = await workingRows(db, orgId, userId);
   const iso = (v: string | Date | null) => (v === null ? null : new Date(v).toISOString());
   return rows.map((r) => {
     const label = replyExcerpt(r.title?.trim() ?? "", WORKING_LABEL_LENGTH);
@@ -111,7 +70,7 @@ export async function listWorkingRuns(db: Database, userId: string, orgId: strin
       createdAt: iso(r.created_at) as string,
       label: label || null,
       // Unread, a separate request left for after the task (`after_message_ids`) too.
-      pendingMessageIds: pendingIds(r.pending),
+      pendingMessageIds: [...pendingIds(r.pending)],
       background: r.background === true || r.background === "t",
       work: r.work_id
         ? workOf(r.work_id, r.work_title ?? "", r.work_plan, iso(r.work_started) ?? iso(r.created_at) ?? "")
@@ -120,6 +79,95 @@ export async function listWorkingRuns(db: Database, userId: string, orgId: strin
       anchorMessageId: r.anchor_message_id,
     };
   });
+}
+
+interface WorkingRow {
+  viewer: string;
+  id: string;
+  agent_id: string;
+  channel_id: string;
+  status: WorkingRun["status"];
+  thread_root_id: string;
+  trigger_message_id: string;
+  reply_in_thread: boolean | string;
+  started_at: string | Date | null;
+  created_at: string | Date;
+  kind: "channel" | "dm";
+  name: string;
+  title: string | null;
+  pending: string[] | string | null;
+  background: boolean | string;
+  work_id: string | null;
+  work_title: string | null;
+  work_plan: { state: string }[] | string | null;
+  work_started: string | Date | null;
+  for_agent: string | null;
+  anchor_message_id: string | null;
+}
+
+// Group only requests waiting for the next turn, never a query already in flight.
+// Each viewer keeps their own membership checks, personal-agent filter and limit.
+function viewerRequest() {
+  return { ...Promise.withResolvers<WorkingRow[]>(), rows: [] as WorkingRow[] };
+}
+
+type Batch = Map<string, ReturnType<typeof viewerRequest>>;
+const pending = new WeakMap<Database, Map<string, Batch>>();
+
+function workingRows(db: Database, orgId: string, userId: string) {
+  if (!cachesEnabled() || inTransaction()) return readWorking(db, orgId, [userId]);
+  const orgs = pending.get(db) ?? new Map<string, Batch>();
+  pending.set(db, orgs);
+  let batch = orgs.get(orgId);
+  if (!batch || batch.size >= 64) {
+    const group: Batch = new Map();
+    batch = group;
+    orgs.set(orgId, group);
+    setImmediate(async () => {
+      if (orgs.get(orgId) === group) orgs.delete(orgId);
+      try {
+        const rows = await readWorking(db, orgId, [...group.keys()]);
+        for (const row of rows) group.get(row.viewer)?.rows.push(row);
+        for (const request of group.values()) request.resolve(request.rows);
+      } catch (error) {
+        for (const request of group.values()) request.reject(error);
+      }
+    });
+  }
+  const request = batch.get(userId) ?? viewerRequest();
+  batch.set(userId, request);
+  return request.promise;
+}
+
+async function readWorking(db: Database, orgId: string, viewers: string[]) {
+  return rowsOf<WorkingRow>(
+    await db.execute(sql`with ${anchorsSql(orgId)}
+      select v.viewer, runs.* from (values ${sql.join(
+        viewers.map((id) => sql`(${id}::text)`),
+        sql`, `,
+      )}) v(viewer)
+      cross join lateral (
+      select r.id, r.agent_id, a.channel_id, r.status, a.thread_root_id, a.trigger_message_id, a.reply_in_thread,
+        r.started_at, r.created_at, c.kind, c.name, t.title,
+        array_to_json(r.pending_message_ids || r.after_message_ids) as pending, r.background,
+        w.id as work_id, w.title as work_title, w.plan as work_plan, w.started_at as work_started,
+        case when a.id <> r.id then an.for_agent end as for_agent,
+        case when a.id <> r.id then a.reply_message_id end as anchor_message_id
+      from anchors an
+      join ${agentRuns} r on r.id = an.run_id
+      join ${agentRuns} a on a.id = an.anchor_id
+      left join ${schema.agentWorks} w on w.id = r.work_id
+      join ${channels} c on c.id = a.channel_id and c.org_id = ${orgId}::uuid
+        and c.archived_at is null and c.kind in ('channel', 'dm')
+      join ${channelMembers} cm on cm.org_id = ${orgId}::uuid and cm.channel_id = c.id and cm.user_id = v.viewer
+      left join ${threads} t on t.org_id = ${orgId}::uuid and t.root_message_id = a.thread_root_id
+      where r.waiting_machine_id is null
+        and not exists (select 1 from ${schema.agents} pa where pa.org_id = ${orgId}::uuid
+          and pa.id in (r.agent_id, a.agent_id) and pa.scope = 'personal' and pa.owner_user_id is distinct from v.viewer)
+      order by r.created_at desc, r.id desc
+      limit ${MAX_WORKING_RUNS}
+      ) runs order by runs.created_at desc, runs.id desc`),
+  );
 }
 
 const workOf = (id: string, title: string, raw: { state: string }[] | string | null, since: string) => {

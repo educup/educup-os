@@ -6,6 +6,7 @@ import {
   createOrganization,
   createReminderFromApp,
   drainOutbox,
+  enableCaches,
   getThread,
   listChannels,
   listDms,
@@ -369,6 +370,31 @@ describe("working now (any member)", () => {
       channelName: null,
       threadId: null,
     });
+
+    // Concurrent polls can share the anchor walk but must keep private channels and DMs separate.
+    enableCaches();
+    try {
+      let reads = 0;
+      const db = new Proxy(f.db, {
+        get(target, key) {
+          if (key === "execute") reads++;
+          return Reflect.get(target, key);
+        },
+      });
+      const poll = (id: string) => listWorkingRuns(db, id, f.org.id);
+      await Promise.all([poll(bia.id), poll(f.owner.id)]);
+      reads = 0;
+      const [one, two, again] = await Promise.all([poll(bia.id), poll(f.owner.id), poll(bia.id)]);
+      expect(reads).toBe(1);
+      expect(one).toEqual(mine);
+      expect(two).toEqual(anas);
+      expect(again).toEqual(mine);
+      expect(again[0]?.pendingMessageIds).not.toBe(one[0]?.pendingMessageIds);
+      await poll(bia.id);
+      expect(reads).toBe(2);
+    } finally {
+      enableCaches(false);
+    }
 
     const stranger = await addUser(f.db, "zed");
     await expect(listWorkingRuns(f.db, stranger.id, f.org.id)).rejects.toThrow();
