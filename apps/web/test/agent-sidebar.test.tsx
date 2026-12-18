@@ -92,9 +92,9 @@ const openDm = async ({
   if (forbidden) fake.forbidden.add(ADA_ID);
   if (picture !== undefined) api.desktop.picture = async () => ({ picture, reason: picture ? null : "stopped" });
   const calls = spyOn(api.desktop, "picture");
-  await renderApp(`/org/${ORG_ID}/dm/agent/${agentId}`, { api });
+  const { sockets } = await renderApp(`/org/${ORG_ID}/dm/agent/${agentId}`, { api });
   await settle(12);
-  return { api, calls };
+  return { api, calls, sockets };
 };
 
 describe("the computer section", () => {
@@ -247,7 +247,11 @@ describe("what the viewer sees", () => {
         } as ActiveRun,
       ],
     };
-    await openDm({ state });
+    const { sockets } = await openDm({ state });
+    const socket = sockets.last();
+    await act(async () => socket.open());
+    await act(async () => socket.push({ type: "subscribed", channelId }));
+    await settle(2);
     const aside = side() as HTMLElement;
     const head = aside.querySelector(".dm-side__head") as HTMLElement;
     expect(within(head).getByRole("heading", { name: "Ada" })).toBeTruthy();
