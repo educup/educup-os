@@ -63,7 +63,7 @@ import { proposerOf } from "@agenteschat/client/lib/proposals";
 import { routineNotificationWords } from "@agenteschat/client/lib/routine-view";
 import { secretNoticeLine } from "@agenteschat/client/lib/secret-requests";
 import { teamWatchLine } from "@agenteschat/client/lib/team-watch";
-import { delegatedWork, WORKING_POLL_MS } from "@agenteschat/client/lib/working";
+import { delegatedWork, workingPollMs } from "@agenteschat/client/lib/working";
 import {
   Button,
   cx,
@@ -134,7 +134,7 @@ import {
   decidedGroups,
 } from "@/pages/ApprovalsPage";
 import { ImprovementRead, ImprovementRows } from "@/pages/InboxImprovements";
-import { useLiveStore } from "@/realtime/context";
+import { useConnectionStatus, useLiveStore } from "@/realtime/context";
 import { SharingInbox } from "./agent/DataSharing";
 import { InboxReminders } from "./InboxReminders";
 import { InboxViews } from "./InboxViews";
@@ -1536,7 +1536,11 @@ export function NotificationsPage({
   const [sending, setSending] = useState<string | null>(null);
   const later = useLater();
 
-  const liveRuns = useWorkingRuns(org.id, filter === "following" && !scope, WORKING_POLL_MS);
+  const liveRuns = useWorkingRuns(
+    org.id,
+    filter === "following" && !scope,
+    workingPollMs(useConnectionStatus() === "open"),
+  );
   const names = useMemo(() => new Map(sources?.map((c) => [c.id, c.name])), [sources]);
   const channelName = useCallback((id: string) => names.get(id) ?? "", [names]);
   const needle = query.trim().toLocaleLowerCase();

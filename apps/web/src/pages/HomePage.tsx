@@ -29,7 +29,7 @@ import { recentDid, recentFace, recentName, recentTarget, recentWhere } from "@a
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { zoneOf } from "@agenteschat/client/lib/routines";
 import { dayPart } from "@agenteschat/client/lib/welcome";
-import { WORKING_POLL_MS, type WorkItem, workByAgent, workingNow } from "@agenteschat/client/lib/working";
+import { type WorkItem, workByAgent, workingNow, workingPollMs } from "@agenteschat/client/lib/working";
 import { modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { Button, Composer, EmptyState, Icon, PageHeader, Select } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -52,6 +52,7 @@ import { agentLine, useAgentPresence } from "@/hooks/usePresence";
 import { TYPED_VALUES } from "@/i18n";
 import { lookOf } from "@/lib/look";
 import { RECENT_ICON } from "@/lib/recents";
+import { useConnectionStatus } from "@/realtime/context";
 import { FavoriteChannels, HomeSections, MyTasks, Overview, UpcomingEvents } from "./HomeSections";
 import "./home.css";
 // Its "Para você" draws the inbox's rows (Face, SystemFace, the calm card).
@@ -73,7 +74,7 @@ export function HomePage() {
   const waitingList = useNotifications(org.id, "waiting");
   const inbox = useNotifications(org.id, "all");
   const { list: missionList, missions: mine } = useMissionsWaitingYou();
-  const runs = useWorkingRuns(org.id, true, WORKING_POLL_MS);
+  const runs = useWorkingRuns(org.id, true, workingPollMs(useConnectionStatus() === "open"));
   const active = useMissionList(org.id, { status: "active" });
   const routines = useRoutines(org.id);
   const dms = useDms(org.id);

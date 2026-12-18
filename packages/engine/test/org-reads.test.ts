@@ -12,6 +12,7 @@ import {
   loadAgentStatuses,
   postPersonMessage,
 } from "../src";
+import { agentWorkFor } from "../src/agent-work";
 import { addMember, type Fixture, setup } from "./fixtures";
 
 let f: Fixture | undefined;
@@ -86,4 +87,26 @@ test("overlapping status projections share workspace SQL without retaining the r
   const later = await countQueries(() => read(bia.id));
   expect(later.queries).toBeGreaterThanOrEqual(4);
   expect(later.result).toEqual(burst.result[1]);
+});
+
+test("a plan limit needs no viewer lookup once workspace work is loaded", async () => {
+  const fx = await setup();
+  f = fx;
+  await postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, fx.general.id, {
+    body: "@dev olá",
+  });
+  const [run] = await fx.db
+    .update(schema.agentRuns)
+    .set({
+      status: "waiting_input",
+      state: { waitingForBrain: { code: "plan_limit" } },
+    })
+    .returning();
+  expect(run).toBeDefined();
+  enableCaches();
+  const read = () => agentWorkFor(fx.db, fx.owner.id, fx.org.id, new Date(0));
+  expect((await read()).size).toBe(0);
+  const warm = await countQueries(read);
+  expect(warm.queries).toBe(0);
+  expect(warm.result.size).toBe(0);
 });

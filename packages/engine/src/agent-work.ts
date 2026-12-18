@@ -249,27 +249,32 @@ export async function agentWorkFor(
   /** A running run with no heartbeat since lost its worker: it doesn't count (`loadAgentStatuses`' rule). */
   aliveAfter: Date,
 ): Promise<Map<string, AgentWork>> {
-  const rows = (await orgWork(db, orgId)).filter(
-    (r) => !(r.status === "running" && new Date(r.alive_at).getTime() < aliveAfter.getTime()),
-  );
-  const facts = await viewerFacts(db, viewerId, orgId, {
-    channelIds: rows.flatMap((r) => (truthy(r.placeable) ? [r.channel_id] : [])),
-    runIds: rows.flatMap((r) => (r.status === "waiting_approval" || r.status === "waiting_input" ? [r.run_id] : [])),
-  });
-  const out = new Map<string, AgentWork & { rank: number }>();
-  for (const r of rows) {
-    const readable = truthy(r.placeable) && facts.reads.has(r.channel_id);
-    if (truthy(r.right_hand) && !readable) continue;
-    const you = facts.waitsOn.has(r.run_id);
+  // Resolve viewer-independent states first. Only approval and answer can become "you".
+  const rows = [];
+  const channelIds: string[] = [];
+  const runIds: string[] = [];
+  for (const r of await orgWork(db, orgId)) {
+    if (r.status === "running" && new Date(r.alive_at).getTime() < aliveAfter.getTime()) continue;
     const state = workStateOf({
       status: r.status,
       onMachine: truthy(r.on_machine),
       outage: truthy(r.outage),
       waitCode: r.wait_code,
-      you,
+      you: false,
     });
     if (!state) continue;
     const routine = truthy(r.anchor_background);
+    // Routine locations are hidden, but right-hand runs still require a readable anchor.
+    if (truthy(r.placeable) && (!routine || truthy(r.right_hand))) channelIds.push(r.channel_id);
+    if (state === "approval" || state === "answer") runIds.push(r.run_id);
+    rows.push({ r, state, routine });
+  }
+  const facts = await viewerFacts(db, viewerId, orgId, { channelIds, runIds });
+  const out = new Map<string, AgentWork & { rank: number }>();
+  for (const { r, state: base, routine } of rows) {
+    const readable = truthy(r.placeable) && facts.reads.has(r.channel_id);
+    if (truthy(r.right_hand) && !readable) continue;
+    const state = facts.waitsOn.has(r.run_id) ? "you" : base;
     const placed = readable && !routine;
     const work: AgentWork & { rank: number } = {
       state,

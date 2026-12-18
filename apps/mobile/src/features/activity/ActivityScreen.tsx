@@ -36,14 +36,15 @@ import {
 } from "@agenteschat/client/lib/notifications";
 import { usageLimitLine } from "@agenteschat/client/lib/person-usage";
 import { zoneOf } from "@agenteschat/client/lib/routines";
-import { delegatedWork, WORKING_POLL_MS } from "@agenteschat/client/lib/working";
-import { useLocalSearchParams } from "expo-router";
+import { delegatedWork, workingPollMs } from "@agenteschat/client/lib/working";
+import { useIsFocused, useLocalSearchParams } from "expo-router";
 import type { TFunction } from "i18next";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useOrg } from "@/providers/org";
+import { useRealtime } from "@/providers/realtime";
 import {
   Button,
   type HeaderAction,
@@ -175,7 +176,12 @@ export function ActivityScreen() {
   const proposals = useProposals(orgId, filter === "proposals");
   const approvals = useApprovals(orgId);
   const liveDir = useDirectory();
-  const liveRuns = useWorkingRuns(orgId, filter === "following" && !scope && !library, WORKING_POLL_MS);
+  const focused = useIsFocused();
+  const liveRuns = useWorkingRuns(
+    orgId,
+    focused && filter === "following" && !scope && !library,
+    workingPollMs(useRealtime().status === "open"),
+  );
   const items = useMemo(() => allItems(list.data), [list.data]);
   const represented = useMemo(() => new Set(items.map((n) => n.source.threadId ?? n.source.messageId)), [items]);
   const handoffs =

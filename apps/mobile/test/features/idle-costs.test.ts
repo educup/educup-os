@@ -32,3 +32,10 @@ test("a long Setores section's rows jump to their places; a short one's glide", 
 test("the conversations snapshot is saved at most every minute while the app is in use", () => {
   expect(src("providers/AppProviders.tsx")).toContain("const SNAPSHOT_EVERY_MS = 60_000;");
 });
+
+test("Activity only follows working runs on the focused, unfiltered Following tab", () => {
+  const screen = src("features/activity/ActivityScreen.tsx");
+  expect(screen).toContain("const focused = useIsFocused();");
+  expect(screen).toContain('focused && filter === "following" && !scope && !library');
+  expect(screen).toContain('workingPollMs(useRealtime().status === "open")');
+});

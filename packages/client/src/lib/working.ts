@@ -10,6 +10,11 @@ const ACTIVE = new Set(["queued", "running", "waiting_approval", "waiting_input"
 /** How often a page that shows who is working asks again: runs start and end in conversations it doesn't follow. */
 export const WORKING_POLL_MS = 20_000;
 
+/** agent.status and reconnect refresh the list. Keep a slow repair for missed events and title edits. */
+export function workingPollMs(connected: boolean) {
+  return connected ? 120_000 : WORKING_POLL_MS;
+}
+
 /** Something an agent is on right now. */
 export interface WorkItem {
   key: string;
