@@ -5,8 +5,7 @@
  * still (and again when its kind or state changes).
  */
 
-import { outOfSight } from "../sight";
-import { onThemeChange } from "../theme";
+import { canvasLoop } from "../canvas-loop";
 import { COMPUTER_ART, type ComputerState, drawComputer, type PortraitKind } from "./portrait.js";
 
 export interface LiveComputer {
@@ -15,20 +14,13 @@ export interface LiveComputer {
   look: () => { kind: PortraitKind; state: ComputerState };
 }
 
-const computers = new Set<LiveComputer>();
-const visible = new WeakSet<Element>();
-let timer: ReturnType<typeof setTimeout> | 0 = 0;
-let observer: IntersectionObserver | null = null;
-let themeWatched = false;
-
-const reduced = () =>
-  typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches === true;
+const loop = canvasLoop(drawLiveComputer, 90, true);
 const now = () => (typeof performance === "object" ? performance.now() : Date.now()) / 1000;
 const isDark = (el: Element) => el.closest("[data-theme]")?.getAttribute("data-theme") === "dark";
 
 /** How many portraits the loop is drawing (tests). */
 export function liveComputerCount() {
-  return computers.size;
+  return loop.count();
 }
 
 /** Draws one portrait now (`t` 0 when motion is reduced: a still frame). */
@@ -43,48 +35,7 @@ export function drawLiveComputer(c: LiveComputer, t = now()) {
   const { kind, state } = c.look();
   // The canvas is as wide as the kind's art: the grid's first drawn column lands on its left edge.
   ctx.setTransform(1, 0, 0, 1, -COMPUTER_ART[kind][0], 0);
-  drawComputer(ctx, kind, state, { dark: isDark(c.canvas), t: reduced() ? 0 : t });
+  drawComputer(ctx, kind, state, { dark: isDark(c.canvas), t: loop.reduced() ? 0 : t });
 }
 
-function tick() {
-  timer = 0;
-  const t = now();
-  if (!outOfSight()) for (const c of computers) if (visible.has(c.canvas)) drawLiveComputer(c, t);
-  schedule();
-}
-
-function schedule() {
-  if (timer || !computers.size || reduced()) return;
-  timer = setTimeout(() => {
-    if (typeof requestAnimationFrame === "function") requestAnimationFrame(tick);
-    else tick();
-  }, 90);
-}
-
-/** Starts drawing a portrait; returns the cleanup. */
-export function addLiveComputer(c: LiveComputer): () => void {
-  computers.add(c);
-  if (typeof IntersectionObserver === "function") {
-    observer ??= new IntersectionObserver((entries) => {
-      for (const e of entries) {
-        if (e.isIntersecting) visible.add(e.target);
-        else visible.delete(e.target);
-      }
-    });
-    observer.observe(c.canvas);
-  } else visible.add(c.canvas);
-  // Still portraits (reduced motion) are drawn only on demand: a new theme is one.
-  if (!themeWatched) {
-    themeWatched = true;
-    onThemeChange(() => {
-      for (const one of computers) drawLiveComputer(one);
-    });
-  }
-  drawLiveComputer(c);
-  schedule();
-  return () => {
-    computers.delete(c);
-    observer?.unobserve(c.canvas);
-    visible.delete(c.canvas);
-  };
-}
+export const addLiveComputer = loop.add;
