@@ -363,10 +363,79 @@ test("a task poster cannot preview a connector project by naming an installation
   const path = root + "/" + id + "/github-preview";
   expect((await member(path, { json })).status).toBe(403);
   expect((await owner(path, { json })).status).toBe(403);
+  const github = root + "/" + id + "/github-";
+  for (const [action, input] of [
+    ["discover", {}],
+    ["private", {}],
+    ["manage", { action: "status" }],
+    ["manage", { action: "pause" }],
+    [
+      "publish",
+      { taskId: crypto.randomUUID(), expectedTitle: "Example", destination: null, asDraft: true, confirmPublish: true },
+    ],
+  ] as const) {
+    expect((await member(github + action, { json: { installation: "11", ...input } })).status).toBe(403);
+  }
+  expect(
+    (
+      await owner(github + "publish", {
+        json: {
+          installation: "11",
+          taskId: crypto.randomUUID(),
+          expectedTitle: "Example",
+          destination: null,
+          asDraft: true,
+        },
+      })
+    ).status,
+  ).toBe(400);
+  for (const options of [{ todo: "x", done: "x" }, { unknown: "x" }]) {
+    expect(
+      (await owner(path, { json: { ...json, mappings: { status: { id: "s", direction: "both", options } } } })).status,
+    ).toBe(400);
+  }
   const sync = root + "/" + id + "/github-sync";
   const confirmed = { ...json, preview: "a".repeat(64), mode: "two-way", publishTitles: true, confirmImport: true };
   expect((await member(sync, { json: confirmed })).status).toBe(403);
   expect((await owner(sync, { json: { ...confirmed, publishTitles: false } })).status).toBe(403);
   expect((await owner(sync, { json: { ...confirmed, confirmImport: false } })).status).toBe(400);
   expect((await owner(sync, { json: { ...confirmed, comment: "private" } })).status).toBe(400);
+});
+
+test("GitHub issue and multiple PRs stay separate, with an explicit workflow and opaque duplicate conflicts", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId } = await seedOrg(owner);
+  const tasks = `/api/app/organizations/${orgId}/issues`;
+  const githubUrl = "https://github.com/acme/app/issues/5";
+  const first = await owner(tasks, { json: { title: "Customer case", githubUrl } });
+  expect(first.status).toBe(201);
+  const { id } = (await first.json()) as { id: string };
+  const duplicate = await owner(tasks, {
+    json: { title: "Another", githubUrl: "https://github.com/Acme/App/issues/5#issuecomment-7" },
+  });
+  expect(duplicate.status).toBe(409);
+  expect(await duplicate.text()).not.toContain("Customer case");
+  const patch = (json: object) => owner(`${tasks}/${id}`, { method: "PATCH", json });
+  expect((await patch({ mergePolicy: "close-on-failure" })).status).toBe(400);
+  expect((await patch({ pullRequestUrl: "https://example.org/fake/repo/pull/8" })).status).toBe(400);
+  // A picker opened before the first link was made must never overwrite it.
+  expect((await patch({ githubUrl: "https://github.com/acme/app/issues/6", onlyIfUnlinked: true })).status).toBe(409);
+  const pullRequestUrl = "https://github.com/acme/app/pull/5";
+  const linked = await patch({ pullRequestUrl, mergePolicy: "manual" });
+  expect(await linked.json()).toMatchObject({
+    githubUrl,
+    mergePolicy: "manual",
+    status: "todo",
+    pullRequests: [{ url: pullRequestUrl, number: 5 }],
+  });
+  const other = "https://github.com/acme/lib/pull/5";
+  await patch({ pullRequestUrl: other });
+  const again = await patch({ pullRequestUrl: other });
+  expect(await again.json()).toMatchObject({
+    githubUrl,
+    mergePolicy: "manual",
+    status: "todo",
+    pullRequests: [{ url: pullRequestUrl }, { url: other }],
+  });
 });

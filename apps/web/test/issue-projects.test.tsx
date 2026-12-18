@@ -60,7 +60,8 @@ const go = async (api = createFakeApi(seedState()), search = "") => {
   await settle(8);
   return { ...r, api };
 };
-const chip = () => document.querySelector<HTMLElement>(".ac-toolbar .ac-filter__trigger[aria-haspopup=listbox]");
+const chip = () =>
+  document.querySelector<HTMLElement>(".ac-toolbar .issues-project-filter .ac-filter__trigger[aria-haspopup=listbox]");
 const openChip = async () => {
   await click(chip() as HTMLElement);
   await settle(3);
@@ -314,7 +315,7 @@ describe("Tarefas: projects", () => {
     ).toEqual(["Adicionar coluna"]);
   });
 
-  test("no project and no right to make one: no chip at all", async () => {
+  test("no project and no right to make one: no project chip", async () => {
     const state = seedState();
     const org = state.me?.organizations[0];
     if (org) org.permissions = ["read"];
@@ -378,4 +379,74 @@ describe("Tarefas: projects", () => {
     expect(state.issuesView?.fields.project).toBe(false);
     expect(facts(cardOf(131))[1]).toBe("produto");
   });
+});
+
+test("GitHub project picks use names, discard stale previews and isolate private views", async () => {
+  const { api, clinic } = await withProjects();
+  api.githubApp.info = async () => ({
+    installable: true,
+    installations: [
+      {
+        id: "app",
+        installationId: 10,
+        accountLogin: "fixture-org",
+        accountType: "Organization",
+        repositorySelection: "selected",
+        suspended: false,
+        createdAt: "2026-01-01",
+      },
+    ],
+  });
+  api.issues.manageProject = async () => ({ status: null });
+  api.issues.discoverProjects = async () => ({
+    projects: [{ id: "project", number: 5, title: "Board" }],
+    repositories: [{ id: "a", name: "fixture-org/sample" }],
+    fields: [],
+  });
+  let writes = 0;
+  api.issues.projectTitles = async (_, id, input) => {
+    expect(id).toBe(clinic.id);
+    expect(input.destinations).toEqual(["a"]);
+    expect(input.remoteProject).toBe("project");
+    if (input.confirmImport) writes++;
+    return { items: [{ fields: { title: "Sample preview" } }], preview: "a".repeat(64) };
+  };
+  api.issues.privateProject = async (_, __, input) => ({
+    projects: [],
+    items:
+      input.installation === "10"
+        ? [
+            {
+              id: "one",
+              title: "Private fixture",
+              repository: "fixture-org/hidden",
+              url: "https://github.com/fixture-org/hidden/issues/1",
+              status: null,
+            },
+          ]
+        : [],
+  });
+  await go(api, `?project=${clinic.id}`);
+  await key(screen().getByRole("button", { name: "Mais opções" }), "Enter");
+  await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: "Editar projeto" }));
+  await settle(4);
+  const edit = within(screen().getByRole("dialog", { name: "Editar projeto" }));
+  async function choose(label: string, index = 0) {
+    const button = edit.getAllByText(label)[index];
+    if (!button) throw Error(label);
+    await click(button);
+    await settle(5);
+  }
+  await choose("Conectar ao GitHub Projects");
+  await choose("fixture-org");
+  await choose("Board #5");
+  await choose("Ver alterações");
+  expect(edit.getByText("Sample preview")).toBeTruthy();
+  await choose("fixture-org/sample");
+  expect(edit.queryByText("Sample preview")).toBeNull();
+  await choose("fixture-org", 1);
+  expect(edit.getByText("Private fixture")).toBeTruthy();
+  await choose("Fechar visualização privada", 1);
+  expect(edit.queryByText("Private fixture")).toBeNull();
+  expect(writes).toBe(0);
 });

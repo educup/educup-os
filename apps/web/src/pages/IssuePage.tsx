@@ -97,6 +97,8 @@ import { Markdown } from "@/lib/markdown";
 import { useOpenParam } from "@/lib/open-param";
 import { useToast } from "@/lib/toast";
 import { useIssueRealtime } from "@/realtime/context";
+import { GithubComments } from "./GithubComments";
+import { GithubHealth, GithubPolicy } from "./GithubPolicy";
 import { AssigneeFaces, AssigneesField } from "./IssueAssignees";
 import { IssueDeleteButton, IssueDeleteProvider, useIssueDeleting } from "./IssueDelete";
 import { NEW_PROJECT, ProjectDialog, useProjectOptions } from "./IssueProjects";
@@ -397,6 +399,9 @@ export function IssueDetails({
           </DetailsSection>
         </TabPanel>
         <TabPanel value="files">
+          <GithubHealth key={i.id + "-health"} issue={i} />
+          <GithubPolicy key={i.id} issue={i} />
+          <GithubComments key={i.id} id={i.id} />
           <IssueFiles issue={i} activity={list} adding={adding} />
         </TabPanel>
         <TabPanel value="history">
@@ -1100,7 +1105,7 @@ function useWhoSeesShown(i: Issue) {
 function PropsLine({ issue: i }: { issue: Issue }) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const development = useTaskDevelopment(org.id, i.id, i.pullRequests);
+  const development = useTaskDevelopment(org.id, i.id, i.pullRequests, i.githubUrl);
   const actors = useActors();
   const f = useIssueFields(i);
   const [choosing, setChoosing] = useState(false);
@@ -1174,6 +1179,7 @@ function PropsLine({ issue: i }: { issue: Issue }) {
         )}
       {choosing && <IssueWhoSeesDialog issue={i} onClose={() => setChoosing(false)} />}
       <span className="ac-props__sep" aria-hidden="true" />
+      {development.enabled && <strong>{t("common.githubDevelopment")}</strong>}
       {i.pullRequests.map((pr) => (
         <a
           key={pr.url}
@@ -1184,7 +1190,7 @@ function PropsLine({ issue: i }: { issue: Issue }) {
           title={pr.openedBy ? t("issues.prBy", { number: pr.number, name: actors.name(pr.openedBy) }) : undefined}
         >
           <GitHubMark />
-          {development(pr.url, t("issues.pr", { number: pr.number }))}
+          {development.label(pr.url, t("issues.pr", { number: pr.number }))}
         </a>
       ))}
       {i.labels.map((l) => (
@@ -1192,13 +1198,18 @@ function PropsLine({ issue: i }: { issue: Issue }) {
           {l}
         </span>
       ))}
-      <GithubLink issue={i} />
+      <GithubLink issue={i} label={i.githubUrl ? development.label(i.githubUrl, githubLinkLabel(i.githubUrl)) : ""} />
+      {development.enabled && (
+        <Button variant="ghost" onClick={development.refresh}>
+          {t("common.reload")}
+        </Button>
+      )}
     </div>
   );
 }
 
 /** The GitHub issue or pull request the task is about: a chip that opens it and its ×, or "GitHub" to paste one. */
-function GithubLink({ issue: i }: { issue: Issue }) {
+function GithubLink({ issue: i, label }: { issue: Issue; label: string }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const action = useIssueAction(org.id);
@@ -1227,12 +1238,15 @@ function GithubLink({ issue: i }: { issue: Issue }) {
       <span className="issue-github">
         <a href={webUrl(i.githubUrl)} target="_blank" rel="noopener noreferrer" className="ac-chip issue-github__chip">
           <GitHubMark />
-          <span className="ac-chip__text">{githubLinkLabel(i.githubUrl)}</span>
+          <span className="ac-chip__text">{label}</span>
         </a>
-        <CloseButton label={t("issues.github.remove")} disabled={action.isPending} onClick={() => save(null)} />
+        {!i.githubSync && (
+          <CloseButton label={t("issues.github.remove")} disabled={action.isPending} onClick={() => save(null)} />
+        )}
       </span>
     );
   }
+  if (i.githubSync) return null;
   return (
     <Popover
       label={t("issues.github.add")}

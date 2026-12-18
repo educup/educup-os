@@ -7,6 +7,7 @@ import {
   useCompleteGitHubApp,
   useConnections,
   useGitHubApp,
+  useGitHubCardSettings,
   useInstallGitHubApp,
   useRemoveGitHubApp,
   useRemoveGitHubAppSettings,
@@ -34,6 +35,7 @@ import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
 import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, useToast } from "@/ui";
 import { openPage } from "../ai/parts";
+import { SavedGithubLinks } from "../chat/SavedGithubLinks";
 import { type ActionChoice, chooseAction, confirmAction } from "../settings/parts";
 import { useOrgId } from "../shared/hooks";
 import { copyText, errorHaptic, successHaptic } from "../shared/parts";
@@ -290,6 +292,7 @@ export function GitHubAppGroup({ onConnectAccount }: { onConnectAccount: () => v
   const installer = useInstallGitHubAppHere();
   const createApp = useCreateServerAppHere();
   const link = useLinkGitHubHere();
+  const cards = useGitHubCardSettings(orgId, admin);
   const revoke = useRevokeGithubPreviews();
   const fix = useCallbackFix();
   const github = connections.data?.find((c) => c.connector === "github" && !c.revokedAt);
@@ -367,6 +370,24 @@ export function GitHubAppGroup({ onConnectAccount }: { onConnectAccount: () => v
       {panel ? (
         <>
           <GroupedHeader>{t("githubApp.title")}</GroupedHeader>
+          {cards.data && (
+            <GroupedList>
+              {cards.actions.map((a) => (
+                <GroupedRow key={a.label} label={t(a.label)} labelLines={0} disabled={cards.busy} onPress={a.run} />
+              ))}
+              {cards.data.enabled &&
+                (["auto", "compact", "off"] as const).map((mode) => (
+                  <GroupedRow
+                    key={mode}
+                    label={t(`githubApp.${mode}`)}
+                    checked={cards.data?.mode === mode}
+                    disabled={cards.busy}
+                    onPress={() => cards.choose(mode)}
+                  />
+                ))}
+              {cards.failed && <GroupedRow label={t("githubApp.previewFailed")} labelLines={0} />}
+            </GroupedList>
+          )}
           {panel.installations.length > 0 || panel.install || panel.connectAccount ? (
             <GroupedList>
               {panel.installations.map((i) => (
@@ -389,6 +410,7 @@ export function GitHubAppGroup({ onConnectAccount }: { onConnectAccount: () => v
               {panel.connectAccount ? (
                 <GroupedRow icon="plus" label={t("githubApp.connectAccount")} onPress={onConnectAccount} />
               ) : null}
+              <SavedGithubLinks />
               {me?.linked && info.data?.installable ? (
                 <>
                   <GroupedRow
@@ -396,7 +418,7 @@ export function GitHubAppGroup({ onConnectAccount }: { onConnectAccount: () => v
                     label={t("githubApp.privatePreview")}
                     labelLines={0}
                     onPress={link.preview}
-                    disabled={link.busy}
+                    disabled={link.busy || cards.data?.privateEnabled === false}
                   />
                   <GroupedRow
                     icon="globe"

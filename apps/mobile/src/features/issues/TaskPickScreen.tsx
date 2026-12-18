@@ -1,10 +1,10 @@
-import { type Actor, type IssueColumn, useIssueColumns, useIssueProjects, useProjectTitles } from "@agenteschat/client";
+import { type Actor, type IssueColumn, useIssueColumns, useIssueProjects } from "@agenteschat/client";
 import { NO_PROJECT, pickableProjects, projectFilterRows } from "@agenteschat/client/lib/issue-projects";
 import { can } from "@agenteschat/client/lib/permissions";
 import { audienceOfKind } from "@agenteschat/client/lib/who-sees";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import { GROUPED_ROW, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, Icon, SearchField } from "@/ui";
 import { AGENT_SEARCH_FROM, agentsMatching } from "../dashboards/logic";
@@ -14,6 +14,7 @@ import { useColors, useDirectory, useMeId, useOrgId } from "../shared/hooks";
 import { goBack } from "../shared/parts";
 import { useWhoSeesDraft, WhoSeesRows } from "../shared/WhoSees";
 import { columnChoices, stageCustomized } from "./logic";
+import { ProjectTitles } from "./ProjectTitles";
 import { ProjectDot, useColumnLabel } from "./parts";
 import { closeTaskPick, sameActor, type TaskPick, taskPickNow, toggleActor } from "./pick";
 
@@ -256,65 +257,3 @@ const styles = StyleSheet.create({
   search: { paddingTop: 8, paddingBottom: 12 },
   sees: { gap: 12 },
 });
-
-function ProjectTitles({ projectId }: { projectId: string }) {
-  const { t } = useTranslation();
-  const sync = useProjectTitles(useOrgId(), projectId);
-  const c = useColors();
-  return (
-    <>
-      <GroupedHeader>{t("githubApp.syncTitles.heading")}</GroupedHeader>
-      <GroupedFooter>{t("githubApp.syncTitles.hint")}</GroupedFooter>
-      {sync.fields.map((f) => (
-        <TextInput
-          key={f.name}
-          autoCapitalize="none"
-          autoCorrect={false}
-          accessibilityLabel={t(`githubApp.syncTitles.${f.name}`)}
-          placeholder={t(`githubApp.syncTitles.${f.name}`)}
-          placeholderTextColor={c.muted}
-          style={{ color: c.ink, padding: 12 }}
-          editable={!sync.busy}
-          value={f.value}
-          onChangeText={f.change}
-        />
-      ))}
-      <GroupedList>
-        {(["once", "inbound", "two-way"] as const).map((m) => (
-          <GroupedRow
-            key={m}
-            label={t(`githubApp.syncTitles.${m}`)}
-            checked={m === sync.mode}
-            disabled={sync.busy}
-            onPress={() => sync.choose(m)}
-          />
-        ))}
-      </GroupedList>
-      {sync.titles && <GroupedFooter>{sync.titles.join("\n")}</GroupedFooter>}
-      {sync.result && <GroupedFooter>{t("githubApp.syncTitles.result", sync.result)}</GroupedFooter>}
-      {sync.failed && <GroupedFooter>{t("githubApp.syncTitles.failed")}</GroupedFooter>}
-      <GroupedList>
-        {sync.titles && sync.mode === "two-way" && (
-          <GroupedRow
-            label={t("githubApp.syncTitles.consent")}
-            labelLines={0}
-            checked={sync.consent}
-            disabled={sync.busy}
-            onPress={() => sync.allow(!sync.consent)}
-          />
-        )}
-        <GroupedRow
-          disabled={sync.busy || !sync.ready}
-          label={t(
-            sync.titles
-              ? "githubApp.syncTitles.apply"
-              : sync.result?.next
-                ? "githubApp.syncTitles.next"
-                : "githubApp.syncTitles.preview",
-          )}
-          onPress={sync.submit}
-        />
-      </GroupedList>
-    </>
-  );
-}

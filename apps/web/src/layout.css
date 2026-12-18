@@ -15750,3 +15750,40 @@ html:not([data-pointer]) .sidebar__section-name:focus-visible,
 .artifact-tile__cover .artifact-tile__type {
   flex-direction: row;
 }
+
+.github-links__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+.github-links__picker {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  gap: var(--space-1);
+}
+.link-preview__text[data-expanded="true"] {
+  -webkit-line-clamp: unset;
+}
+.link-preview__site-name:is([data-state="open"], [data-state="success"]) {
+  color: var(--ok);
+}
+.link-preview__site-name:is([data-state="closed"], [data-state="failure"]) {
+  color: var(--danger);
+}
+.link-preview__site-name:is([data-state="queued"], [data-state="pending"], [data-state="in_progress"]) {
+  color: var(--warn);
+}
+
+.github-comments p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.github-comments__feed {
+  max-height: 40vh;
+  overflow: auto;
+  display: grid;
+  gap: var(--space-3);
+}

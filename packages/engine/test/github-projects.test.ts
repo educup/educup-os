@@ -1,0 +1,529 @@
+import { expect, test } from "bun:test";
+import { generateKeyPairSync } from "node:crypto";
+import { eq, schema } from "@agenteschat/db";
+import {
+  discoverGitHubProjects,
+  githubProjects,
+  privateProjectView,
+  publishProjectTask,
+} from "../src/git/github-projects";
+import { updateIssue } from "../src/issues";
+import { reconcileTitles } from "../src/project-reconcile";
+import { queueTaskFields } from "../src/project-sync-outbox";
+import {
+  listProjectConflicts,
+  projectSyncStatus,
+  resolveProjectConflict,
+  runProjectSync,
+  setProjectSyncState,
+  wakeProjectSync,
+} from "../src/project-sync-worker";
+import { addMember, setup } from "./fixtures";
+
+const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const app = () => ({
+  appId: "12",
+  privateKey: privateKey.export({ type: "pkcs1", format: "pem" }).toString(),
+  slug: "test",
+  webhookSecret: "test-only",
+});
+const info = { hasNextPage: false, endCursor: null };
+const issue = {
+  id: "I",
+  url: "https://github.com/educup/repo/issues/1",
+  title: "Issue title",
+  body: "Markdown",
+  repository: { id: "R", visibility: "PUBLIC" },
+};
+const project = { number: 3, id: "P", public: true, title: "Work" };
+const repo = {
+  id: "R",
+  visibility: "PUBLIC",
+  nameWithOwner: "educup/repo",
+  owner: { login: "educup" },
+  isArchived: false,
+};
+const mappings = {
+  description: "both",
+  includeDrafts: true,
+  assignees: "inbound",
+  parent: "inbound",
+  labels: { direction: "both", byRepository: { R: { Action: "L" } } },
+  status: { id: "S", direction: "both", options: { todo: "1", done: "2" } },
+  dueDate: { id: "D", direction: "inbound" },
+} as const;
+async function fixture() {
+  const f = await setup();
+  const db = f.db,
+    orgId = f.org.id,
+    actorId = f.owner.id,
+    projectId = Bun.randomUUIDv7();
+  await db.insert(schema.githubAppInstallations).values({
+    orgId,
+    installationId: 12,
+    accountLogin: "educup",
+    accountType: "Organization",
+    createdByUserId: actorId,
+  });
+  await db.insert(schema.issueProjects).values({ orgId, id: projectId, name: "Local" });
+  const records: string[] = [];
+  const state = {
+    showDraft: false,
+    hierarchy: false,
+    label: true,
+    body: "Markdown",
+    status: "2",
+    date: "2026-12-01",
+    failAttach: false,
+    private: false,
+  };
+  const http = {
+    apiUrl: "https://api.github.test",
+    fetch: (async (url: string | URL | Request, init?: RequestInit) => {
+      if (String(url).endsWith("/app/installations/12"))
+        return Response.json({
+          permissions: { issues: "write", organization_projects: "write" },
+          events: ["projects_v2_item"],
+        });
+      if (String(url).endsWith("/access_tokens"))
+        return Response.json({ token: "test", expires_at: new Date(Date.now() + 3600000).toISOString() });
+      if (String(url).includes("/installation/repositories"))
+        return Response.json({
+          total_count: 2,
+          repositories: ["public", "private"].map((visibility) => ({
+            visibility,
+            node_id: visibility === "public" ? "R" : "other",
+            full_name: "educup/repo",
+            archived: false,
+            owner: repo.owner,
+            has_issues: true,
+          })),
+        });
+      const { query, variables } = JSON.parse(String(init?.body));
+      const op = query.split(" ")[1].split("(")[0];
+      records.push(op);
+      const result = (data: unknown) => Response.json({ data });
+      switch (op) {
+        case "Labels":
+          return result({ nodes: [{ id: "R", labels: { nodes: [{ id: "L", name: "Task" }] } }] });
+        case "Projects":
+          return result({
+            organization: { projectsV2: { nodes: [project, { ...project, public: false }], pageInfo: info } },
+          });
+        case "Fields":
+          return result({
+            organization: {
+              projectV2: {
+                ...project,
+                fields: {
+                  nodes: [{ id: "S", name: "Stage", dataType: "SINGLE_SELECT", options: [{ id: "1", name: "Ready" }] }],
+                  pageInfo: info,
+                },
+              },
+            },
+          });
+        case "PublicProject":
+          return result({
+            organization: {
+              projectV2: {
+                ...project,
+                public: !state.private,
+                items: {
+                  pageInfo: info,
+                  nodes: [
+                    {
+                      id: "item",
+                      content: {
+                        ...issue,
+                        __typename: "Issue",
+                        body: state.body,
+                        parent: state.hierarchy ? { id: "parent", repository: issue.repository } : null,
+                        repository: {
+                          ...issue.repository,
+                          nameWithOwner: repo.nameWithOwner,
+                          labels: { nodes: [{ id: "L" }] },
+                        },
+                        labels: { nodes: state.label ? [{ id: "L" }] : [], pageInfo: info },
+                        assignees: {
+                          nodes: [
+                            { databaseId: 123, login: "other" },
+                            { databaseId: 124, login: "not-verified" },
+                          ],
+                        },
+                      },
+                      fieldValues: {
+                        nodes: [
+                          { field: { id: "S" }, optionId: state.status },
+                          { field: { id: "D" }, date: state.date },
+                        ],
+                        pageInfo: info,
+                      },
+                    },
+                    ...(state.hierarchy
+                      ? [
+                          {
+                            id: "parent-card",
+                            content: {
+                              ...issue,
+                              id: "parent",
+                              title: "Parent",
+                              url: "https://github.com/educup/repo/issues/55",
+                              parent: { id: issue.id, repository: issue.repository },
+                            },
+                          },
+                        ]
+                      : []),
+                    ...(state.showDraft
+                      ? [
+                          {
+                            id: "extra",
+                            content: { id: "E", title: "Draft", __typename: "DraftIssue", body: "A draft" },
+                          },
+                        ]
+                      : []),
+                  ],
+                },
+              },
+            },
+          });
+        case "Label":
+          expect(variables.input.labelIds).toEqual(["L"]);
+          state.label = query.includes("addLabelsToLabelable");
+          return result({ saved: { labelable: { id: "I" } } });
+        case "PublishIssue":
+          if (variables.input.body !== undefined) state.body = variables.input.body;
+          return result({ updateIssue: { issue: { ...issue, body: state.body } } });
+        case "SetField":
+          state.status = variables.input.value.singleSelectOptionId;
+          return result({ updateProjectV2ItemFieldValue: { projectV2Item: { id: "item" } } });
+        case "Audience":
+          return result({ organization: { projectV2: { ...project, public: !state.private } }, node: repo });
+        case "Create":
+          expect(variables.input.body).toBeUndefined();
+          return result({
+            createIssue: { issue: { ...issue, id: "new", url: "https://github.com/educup/repo/issues/2" } },
+          });
+        case "Attach":
+          return state.failAttach
+            ? new Response(null, { status: 502 })
+            : result({
+                addProjectV2ItemById: {
+                  item: {
+                    id: "newItem",
+                    content: { ...issue, id: "new", url: "https://github.com/educup/repo/issues/2" },
+                  },
+                },
+              });
+        case "CurrentItem":
+          return result({ node: { id: "draftItem", project, content: { id: "draft", title: "Selected", body: "" } } });
+        case "Convert":
+          return result({
+            convertProjectV2DraftIssueItemToIssue: {
+              item: {
+                id: "draftItem",
+                project,
+                content: { ...issue, id: "converted", url: "https://github.com/educup/repo/issues/3" },
+              },
+            },
+          });
+        case "Draft":
+          return result({ addProjectV2DraftIssue: { projectItem: { id: "draftItem", content: { id: "draft" } } } });
+        default:
+          throw Error("unexpected request");
+      }
+    }) as typeof fetch,
+  };
+  const access = { http, app };
+  const input = { orgId, actorId, projectId, installation: "12", number: 3 };
+  const ctx = { orgId, actorId, connectionId: "12", provider: "github", version: 1, remoteProject: "P" };
+  const provider = githubProjects(db, access, {
+    number: 3,
+    active: async () => true,
+    allowTitleWrites: true,
+    destinations: new Set(["R"]),
+    mappings,
+  });
+  const sync = () =>
+    reconcileTitles(db, provider, ctx, { projectId, mode: "two-way", destinations: ["R"], number: 3, mappings });
+  return { f, db, access, records, state, input, sync };
+}
+
+test("public discovery, import, merge, unknown options and independent edits", async () => {
+  const { f, db, access, records, state, input, sync } = await fixture();
+  try {
+    expect(await projectSyncStatus(db, input)).toBeNull();
+    const discovery = await discoverGitHubProjects(db, access, input);
+    expect(discovery.labelsByRepository.R?.[0]?.name).toBe("Task");
+    expect(discovery.grants.organization_projects).toBe("write");
+    expect(discovery.projects).toHaveLength(1);
+    expect(discovery.repositories).toEqual([{ id: "R", name: "educup/repo" }]);
+    expect(discovery.fields[0]?.options[0]?.id).toBe("1");
+    expect((await sync()).created).toBe(1);
+    const row = async () =>
+      (await db.select().from(schema.issues).where(eq(schema.issues.projectId, input.projectId)))[0];
+    expect(await row()).toMatchObject({
+      title: issue.title,
+      labels: ["Action"],
+      description: "Markdown",
+      status: "done",
+      dueDate: "2026-12-01",
+    });
+    const id = (await row())?.id;
+    if (!id) throw Error("missing task");
+    await updateIssue({ db, pubsub: f.pubsub }, { type: "person", userId: input.actorId }, input.orgId, id, {
+      status: "todo",
+    });
+    state.body = "changed";
+    expect(await sync()).toMatchObject({ updated: 1, published: 1 });
+    expect(state.status).toBe("1");
+    expect((await row())?.description).toBe("changed");
+    state.status = "unknown";
+    expect((await sync()).updated).toBe(0);
+    expect((await row())?.status).toBe("todo");
+    expect(records.filter((x) => x === "SetField")).toHaveLength(1);
+    await updateIssue({ db, pubsub: f.pubsub }, { type: "person", userId: input.actorId }, input.orgId, id, {
+      labels: ["internal only"],
+    });
+    expect((await sync()).published).toBe(1);
+    expect(state.label).toBe(false);
+    state.label = true;
+    await sync();
+    expect((await row())?.labels).toEqual(["internal only", "Action"]);
+  } finally {
+    await f.close();
+  }
+});
+
+test("explicit export checks scope and retries attachment without recreating the public issue", async () => {
+  const { f, db, access, records, state, input, sync } = await fixture();
+  try {
+    await sync();
+    const taskId = Bun.randomUUIDv7();
+    const task = {
+      orgId: input.orgId,
+      id: taskId,
+      number: 100,
+      title: "Selected",
+      description: "not for release",
+      projectId: input.projectId,
+      createdById: input.actorId,
+      createdByType: "person",
+    };
+    await db.insert(schema.issues).values(task);
+    const args = { ...input, expectedTitle: task.title, taskId, destination: "R", asDraft: false };
+    const run = () => publishProjectTask(db, access, args);
+    await expect(publishProjectTask(db, access, { ...args, destination: "other" })).rejects.toThrow("project.denied");
+    state.private = true;
+    await expect(run()).rejects.toThrow("project.denied");
+    state.private = false;
+    state.failAttach = true;
+    await expect(run()).rejects.toThrow("project.unavailable");
+    state.failAttach = false;
+    expect((await run()).resourceId).toBe("new");
+    expect(records.filter((x) => x === "Create")).toHaveLength(1);
+    expect(records.filter((x) => x === "Attach")).toHaveLength(2);
+    const draftId = Bun.randomUUIDv7();
+    await db.insert(schema.issues).values({ ...task, id: draftId, number: 101 });
+    expect(
+      await publishProjectTask(db, access, { ...args, taskId: draftId, destination: null, asDraft: true }),
+    ).toEqual({ resourceId: "draft", itemId: "draftItem", url: null });
+    expect((await publishProjectTask(db, access, { ...args, taskId: draftId, convertDraft: true })).resourceId).toBe(
+      "converted",
+    );
+    expect(
+      (await db.select().from(schema.taskExternalLinks).where(eq(schema.taskExternalLinks.taskId, draftId)))[0]
+        ?.resourceId,
+    ).toBe("converted");
+  } finally {
+    await f.close();
+  }
+});
+
+test("two replicas, wakeups, conflict resolution, stale choices and revocation", async () => {
+  const { f, db, access, records, state, input, sync } = await fixture();
+  try {
+    await sync();
+    const action = (action: "pause" | "resume" | "disconnect") => setProjectSyncState(db, { ...input, action });
+    const run = () => runProjectSync(db, access, input);
+    const field = () => listProjectConflicts(db, access, input);
+    const row = async () =>
+      (await db.select().from(schema.issues).where(eq(schema.issues.projectId, input.projectId)))[0];
+    await db
+      .update(schema.issues)
+      .set({ description: "Local edit" })
+      .where(eq(schema.issues.projectId, input.projectId));
+    state.body = "Remote edit";
+    const replicas = await Promise.all([run(), run()]);
+    expect(replicas[0].completed + replicas[1].completed).toBe(1);
+    expect(records.filter((op) => op === "PublicProject")).toHaveLength(2);
+    expect((await run()).completed).toBe(0);
+    const [conflict] = await field();
+    if (!conflict) throw Error("missing conflict");
+    expect(conflict.fields).toEqual([
+      { field: "description", base: "Markdown", local: "Local edit", remote: "Remote edit" },
+    ]);
+    const resolve = (delivery: string) =>
+      resolveProjectConflict(db, access, { ...input, delivery, choices: { description: "remote" } });
+    state.body = "Newer edit";
+    await expect(resolve(conflict.delivery)).rejects.toThrow("project.stale");
+    await wakeProjectSync(db, input);
+    expect((await run()).completed).toBe(1);
+    const [latest] = await field();
+    if (!latest) throw Error("missing conflict");
+    expect((await resolve(latest.delivery)).resolved).toBe(true);
+    expect((await row())?.description).toBe(state.body);
+    expect(await field()).toEqual([]);
+    expect(await action("pause")).toEqual({ state: "paused" });
+    expect((await run()).completed).toBe(0);
+    await action("resume");
+    expect((await run()).completed).toBe(1);
+    expect((await projectSyncStatus(db, input))?.activity.length).toBeGreaterThan(0);
+    await action("disconnect");
+    expect((await run()).completed).toBe(0);
+    await action("resume");
+    await db.delete(schema.githubAppInstallations);
+    expect((await run()).failed).toBe(1);
+    expect((await run()).failed).toBe(0);
+  } finally {
+    await f.close();
+  }
+});
+
+test("the private view requires both principals and never creates searchable task records", async () => {
+  const { f, db, access, state, input, sync } = await fixture();
+  try {
+    state.private = true;
+    let permitted = true;
+    const read = async <T>(query: string): Promise<T> => {
+      if (query.includes("PrivateRepositories")) return { nodes: permitted ? [repo] : [] } as T;
+      if (query.includes("query Projects("))
+        return { organization: { projectsV2: { nodes: [{ ...project, public: false }], pageInfo: info } } } as T;
+      const content = { __typename: "Issue", ...issue, title: "Private title", repository: repo };
+      return {
+        organization: {
+          projectV2: {
+            ...project,
+            public: false,
+            items: {
+              nodes: [
+                { id: "item", content },
+                { id: "extra", content: { ...content, id: "not-installed" } },
+              ],
+              pageInfo: info,
+            },
+          },
+        },
+      } as T;
+    };
+    const show = () => privateProjectView(db, access, read, { ...input, remoteProject: "P" });
+    expect((await privateProjectView(db, access, read, { ...input, number: undefined })).projects).toHaveLength(1);
+    expect((await show()).items.map((item) => item.title)).toEqual(["Private title"]);
+    permitted = false;
+    expect((await show()).items).toHaveLength(0);
+    await expect(sync()).rejects.toThrow("project.denied");
+    expect(await db.select().from(schema.issues)).toHaveLength(0);
+    expect(await db.select().from(schema.projectSyncEvents)).toHaveLength(0);
+    expect(await db.select().from(schema.projectIntegrations)).toHaveLength(0);
+  } finally {
+    await f.close();
+  }
+});
+
+test("draft opt-in and matching only verified membership after linking", async () => {
+  const { f, db, state, input, sync } = await fixture();
+  try {
+    state.showDraft = true;
+    expect((await sync()).created).toBe(2);
+    expect((await projectSyncStatus(db, input))?.draftTaskIds).toHaveLength(1);
+    expect(await db.select().from(schema.issueAssignees)).toHaveLength(0);
+    const member = await addMember(db, input.orgId, "member", "other");
+    const now = new Date();
+    await db.insert(schema.accounts).values({
+      userId: member.id,
+      id: Bun.randomUUIDv7(),
+      providerId: "github",
+      accountId: "123",
+      createdAt: now,
+      updatedAt: now,
+    });
+    expect((await sync()).created).toBe(0);
+    expect((await db.select().from(schema.issueAssignees)).map((a) => a.assigneeId)).toEqual([member.id]);
+  } finally {
+    await f.close();
+  }
+});
+
+test("unapproved local edits and audience changes cannot become public via a scheduled sync", async () => {
+  const { f, db, records, input, sync } = await fixture();
+  try {
+    await sync();
+    const row = (await db.select().from(schema.issues))[0];
+    if (!row) throw Error("missing task");
+    await queueTaskFields(db, row, { type: "agent", id: input.actorId }, { title: "Unapproved" });
+    const person = await addMember(db, input.orgId, "member");
+    const fields = { title: "Private title", description: "Private content" };
+    await updateIssue({ db, pubsub: f.pubsub }, { type: "person", userId: person.id }, input.orgId, row.id, fields);
+    expect((await sync()).conflicts).toBe(1);
+    await db.update(schema.issues).set({ restricted: true }).where(eq(schema.issues.id, row.id));
+    expect((await sync()).skipped).toBe(1);
+    expect(records).not.toContain("PublishIssue");
+    expect(
+      await db.select().from(schema.projectSyncEvents).where(eq(schema.projectSyncEvents.checkpoint, "queued")),
+    ).toHaveLength(0);
+  } finally {
+    await f.close();
+  }
+});
+
+test("local decisions use current content and a later unapproved edit invalidates the approved write", async () => {
+  const { f, db, access, records, input, state, sync } = await fixture();
+  try {
+    await sync();
+    const [row] = await db.select().from(schema.issues);
+    if (!row) throw Error("missing row");
+    const edit = (userId: string, description: string) =>
+      updateIssue({ db, pubsub: f.pubsub }, { type: "person", userId }, input.orgId, row.id, { description });
+    await edit(input.actorId, "approved");
+    const person = await addMember(db, input.orgId, "member");
+    await edit(person.id, "requires review");
+    expect((await sync()).conflicts).toBe(1);
+    const [diff] = await listProjectConflicts(db, access, input);
+    if (!diff) throw Error("missing diff");
+    expect(diff.fields).toEqual([
+      { field: "description", base: "Markdown", local: "requires review", remote: "Markdown" },
+    ]);
+    expect(records).not.toContain("PublishIssue");
+    expect(
+      await resolveProjectConflict(db, access, {
+        ...input,
+        delivery: diff.delivery,
+        choices: { description: "local" },
+      }),
+    ).toEqual({ resolved: true });
+    expect(state.body).toBe("requires review");
+    expect((await sync()).published).toBe(0);
+    expect(records.filter((op) => op === "PublishIssue")).toHaveLength(1);
+  } finally {
+    await f.close();
+  }
+});
+
+test("a parent imported later on the page links once and a cycle cannot reverse it", async () => {
+  const { f, db, input, state, sync } = await fixture();
+  try {
+    state.hierarchy = true;
+    expect((await sync()).created).toBe(2);
+    expect((await sync()).created).toBe(0);
+    const rows = await db.select().from(schema.issues).where(eq(schema.issues.projectId, input.projectId));
+    const parent = rows.find((row) => row.title === "Parent");
+    if (!parent) throw Error("missing parent");
+    expect(rows.find((row) => row.title === issue.title)?.parentIssueId).toBe(parent.id);
+    expect(parent.parentIssueId).toBeNull();
+    await db.update(schema.issues).set({ restricted: true }).where(eq(schema.issues.id, parent.id));
+    await db.update(schema.issues).set({ parentIssueId: null }).where(eq(schema.issues.projectId, input.projectId));
+    await sync();
+    expect((await db.select().from(schema.issues)).every((row) => row.parentIssueId === null)).toBe(true);
+  } finally {
+    await f.close();
+  }
+});

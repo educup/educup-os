@@ -1,15 +1,21 @@
-# GitHub resource rollout
+# GitHub Projects rollout
 
-## Available for local validation
+## Set up access
 
-Enable link previews on an isolated server. Open an eligible message with a public issue or pull request. Verify the original URL, including its fragment, and check that reloading the card leaves the message and unread counts untouched. Copy and hide affect only the current client. Hiding lasts until the card unmounts.
+1. In the workspace GitHub settings, verify the installed organization, repository selection and suspension status. A project manager needs both connector management and posting rights. Grant the app read access to organization Projects and issues on the selected repositories. Only enable writes for organizations that have chosen two-way sync. Check the permissions reported in the project editor after changing an installation.
+2. Verify webhook signature configuration and the installation's event subscriptions. In particular, check Projects, project items, issues, comments, pull requests, reviews and checks. Existing apps may need their owner to enable new subscriptions. Reconcile after a missed delivery. Never paste a token, webhook secret or private response into a support ticket.
+3. For chat cards, turn on link previews and choose automatic cards, compact cards or links only. Start with a public issue and a pull request. Check that viewing a card leaves the original URL, fragment, message timestamp and unread counts intact. A bookmark points back to the message and still requires access.
+4. For private resources, link a personal GitHub account and explicitly grant one hour of read access. The workspace must permit private reads. In the project editor, use the private section to open an organization and a project. The live view requires both personal and installation access. It does not copy private issue text into workspace tasks. Close the view, revoke consent, then verify that reopening it reveals no private details.
 
-The task development endpoint reads up to eight linked public pull requests. It samples checks and reviews on the current head. An absent check or review is unknown. These reads never move a task.
+## Enable one project
 
-A workspace member with connector management and posting rights can preview a public organization project through the GitHub preview endpoint under issue projects. Supply the bound installation ID, project number, immutable Project ID and selected repository IDs. Follow the returned cursor. The installation needs read access to organization projects and issues. Check the installation binding, suspended state, local project archive state and selected repositories when a page is denied. A missing item can be private, unsupported or outside the selection. Never treat absence as deletion.
+Open the existing project in Tasks on the web or desktop, or use the project picker on mobile. Choose the installation, a public organization project and the repositories to include. Review the repository destination policy. Map only the fields needed. Match each local option to one remote option, and choose either a board column or a status. Use inbound mappings for verified people and parents. Do not assume that a login string proves identity.
 
-## Release gates
+Review the preview before confirming. One-time import ends on its last page. Inbound and two-way connections continue in the background. The initial confirmation fixes the mode, destinations and mappings. Two-way publication requires separate consent. Enabling description writes can publish local text to a public issue. Existing tasks require an explicit selection and confirmation of the title and destination. Internal comments stay local. The separate GitHub comment composer publishes only the reviewed text.
 
-Keep synchronization inactive. The preview only returns public issue titles and identifiers. It does not authorize private imports, publish comments or confirm changes. Before enabling writes, test installation upgrades, per-reader consent, field discovery, dry runs, retries after lost responses and revoked roles with an isolated organization. Verify that retries never duplicate notifications or agent runs. Use separate grants for repository provisioning.
+## Verify and recover
 
-For rollback, revert the application deployment while retaining the additive tables. Do not edit the migration journal or delete linked tasks, projects or remote resources. Stop any future worker before reverting to a version that cannot process its checkpoints.
+- Confirm the same page twice in a disposable fixture. Look for a single linked task per issue identity, including two repositories with equal issue numbers. Check that a second Project containing an existing issue cannot silently reassign it.
+- Check the connection state, last successful sync and failures. A signed event can mark a connection due. A minute worker claims due pages with leases. Paused, disconnected and completed connections do not start new background pages. If access was revoked, restore the intended grants before resuming.
+- For conflicting edits, inspect both values and choose a source for each field. Reload the conflict if either side changes before confirmation. If a publication or comment times out, check the actual GitHub destination and delivery record before taking further action. Blind retries can duplicate external content.
+- To roll back, pause active connections, allow in-flight operations to settle and check remote writes. Restore the previous application image and keep additive tables and checkpoints. Do not reverse the migration journal or delete tasks, issues or comments. Disconnecting a project preserves its links and work.

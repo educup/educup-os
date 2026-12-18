@@ -87,6 +87,9 @@ export const RESET_KEEPS = [
   "oauth_clients",
   "oauth_states",
   "github_app_installations",
+  // Keep opt-outs and workspace restrictions, but require fresh consent for private reads.
+  "github_preview_settings",
+  "github_preview_preferences",
   "mail_accounts",
   "vault_connections",
   "vault_items",
@@ -232,6 +235,7 @@ export const RESET_ERASES = [
   "first_deliveries",
   "github_items",
   "github_poll_cursors",
+  "github_preview_grants",
   "import_items",
   "issue_activity",
   "issue_assignees",

@@ -51,6 +51,7 @@ import {
   orgLogoFile,
   pinnedOwner,
   previewInvitation,
+  publishPersonEvent,
   queueInvitationEmail,
   removalPreview,
   removeAvatar,
@@ -1159,7 +1160,10 @@ export function accountRoutes(deps: AppDeps) {
     async (c) => {
       const social = authUiConfig(config).socialProviders;
       await unlinkSignIn(db, c.get("user").id, c.req.valid("param").provider, (p) => social[p]);
-      if (c.req.valid("param").provider === "github") clearGitHubPreviews(db, c.get("user").id);
+      if (c.req.valid("param").provider === "github") {
+        await clearGitHubPreviews(db, c.get("user").id);
+        await publishPersonEvent(deps.adapters.pubsub, c.get("user").id, { type: "github.access" });
+      }
       return c.body(null, 204);
     },
   );

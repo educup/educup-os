@@ -3,6 +3,7 @@ import { useIssueAction, useIssueProjects, useStartAgentOnTask } from "@agentesc
 import { errorText } from "@agenteschat/client/lib/errors";
 import { FIELD_LIMITS } from "@agenteschat/client/lib/field-limits";
 import { MAX_UPLOAD_MB } from "@agenteschat/client/lib/files";
+import { githubTaskTarget } from "@agenteschat/client/lib/github-draft";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { NO_PROJECT, pickableProjects } from "@agenteschat/client/lib/issue-projects";
 import { type AudienceChoice, EVERYONE } from "@agenteschat/client/lib/who-sees";
@@ -58,12 +59,14 @@ const joinCriteria = (description: string, criteria: string[]) =>
  * it, files drop anywhere on it; they go to the Drive at once and are linked to the task when it's created.
  */
 export function NewIssueDialog({
+  githubUrl,
   open,
   columnId,
   projectId = null,
   columns,
   onClose,
 }: {
+  githubUrl?: string;
   open: boolean;
   /** The project whose board it was asked from: the task starts in it. */
   projectId?: string | null;
@@ -73,7 +76,7 @@ export function NewIssueDialog({
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const { org } = useOrg();
+  const { org, me } = useOrg();
   const toast = useToast();
   const columnTitle = useColumnTitle();
   const todoColumns = columnsOf(columns, "todo");
@@ -94,7 +97,8 @@ export function NewIssueDialog({
   const action = useIssueAction(org.id);
   const start = useStartAgentOnTask(org.id);
   const [wide, setWide] = useState(false);
-  const [title, setTitle] = useState("");
+  const target = githubUrl ? githubTaskTarget(githubUrl) : null;
+  const [title, setTitle] = useState(target?.title ?? "");
   // The quick box's text; the full form keeps the description and the criteria apart.
   const [text, setText] = useState("");
   const [description, setDescription] = useState("");
@@ -104,7 +108,9 @@ export function NewIssueDialog({
   const [priority, setPriority] = useState<IssuePriority>("normal");
   const [due, setDue] = useState<string | null>(null);
   const [another, setAnother] = useState(false);
-  const [audience, setAudience] = useState<AudienceChoice>(EVERYONE);
+  const [audience, setAudience] = useState<AudienceChoice>(
+    target ? { mode: "people", userIds: [me.user.id] } : EVERYONE,
+  );
   // Alone in a personal workspace there is nobody else to see it: "Who sees it" leaves the form while it says
   // everyone, the default (ADR 0159). Anything else always shows.
   const { solo } = usePersonalView();
@@ -186,6 +192,7 @@ export function NewIssueDialog({
         type: "create",
         input: {
           title: title.trim(),
+          ...(target?.field ?? {}),
           description: body.description,
           criteria: body.criteria,
           assignees: assignees.filter((a) => a !== starter),
@@ -244,6 +251,7 @@ export function NewIssueDialog({
   // the full one.
   const props = (
     <div className="ac-props issue-new__props">
+      {target && <span className="small muted">{target.url}</span>}
       <Menu
         label={t("issues.projects.label")}
         trigger={
@@ -519,7 +527,7 @@ export function NewIssueDialog({
           )}
         </Locked>
         <DialogFooter className="issue-new__foot">
-          {wide ? (
+          {wide || target ? (
             <span className="issue-new__grow small muted">{t("issues.form.createHint", { keys: `${mod}↵` })}</span>
           ) : (
             <span className="issue-new__again">

@@ -283,6 +283,8 @@ async function appInstallation(app: GitHubAppConfig, http: GitHubHttp, installat
   return (await res.json().catch(() => null)) as {
     account?: { id?: number; login?: string; type?: string } | null;
     repository_selection?: string;
+    permissions?: Record<string, string>;
+    events?: string[];
     suspended_at?: string | null;
     created_at?: string;
   } | null;
@@ -319,4 +321,15 @@ export async function installationOrigin(
   const createdAt = new Date(body?.created_at ?? Number.NaN);
   const accountId = body?.account?.id;
   return typeof accountId === "number" && !Number.isNaN(createdAt.getTime()) ? { createdAt, accountId } : null;
+}
+
+/** Read only the relevant installation grants. A registration may request more than an owner accepted. */
+export async function installationProjectGrants(app: GitHubAppConfig, http: GitHubHttp, id: number) {
+  const info = await appInstallation(app, http, id);
+  if (!info || info === "gone" || info.suspended_at) throw Error("project.unavailable");
+  return {
+    issues: info.permissions?.issues ?? "none",
+    organization_projects: info.permissions?.organization_projects ?? "none",
+    events: info.events ?? [],
+  };
 }

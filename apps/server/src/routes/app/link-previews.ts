@@ -1,12 +1,20 @@
 import {
+  changeGitHubPreviews,
   createLinkPreviews,
   getMembership,
+  githubCardPreferences,
+  githubCardsEnabled,
+  githubPreviewStatus,
+  githubTaskMatches,
   LINK_PREVIEW_LIMITS,
   mayPreviewLink,
   privateGitHubPreview,
   publicGitHubReads,
+  publishOrgEvent,
+  publishUserEvent,
   revokeGitHubPreview,
 } from "@agenteschat/engine";
+import { githubRef } from "@agenteschat/live/github";
 import { createRoute, z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../../http/errors";
 import { githubAppOf } from "../github-app";
@@ -20,6 +28,17 @@ export const LINK_PREVIEWS_PER_PERSON = { limit: 120, windowMs: 60_000 };
 
 const LinkPreview = z
   .object({
+    compact: z.boolean().optional(),
+    githubTasks: z
+      .array(
+        z.object({
+          number: z.number(),
+          title: z.string(),
+          status: z.enum(["todo", "in_progress", "in_review", "done", "canceled"]),
+          project: z.string().nullable(),
+        }),
+      )
+      .optional(),
     url: z.string().openapi({ description: "The address asked for." }),
     title: z.string().nullable().openapi({ description: "The page's own title (outside text)." }),
     description: z.string().nullable().openapi({ description: "Outside text." }),
@@ -33,6 +52,36 @@ const LinkPreview = z
   })
   .openapi("LinkPreview");
 
+const readers = new WeakMap<AppDeps, ReturnType<typeof publicGitHubReads>>();
+function publicReader(deps: AppDeps) {
+  let reader = readers.get(deps);
+  if (!reader) {
+    reader = publicGitHubReads({ fetch: deps.extras?.http ?? fetch, apiUrl: "https://api.github.com" });
+    readers.set(deps, reader);
+  }
+  return reader;
+}
+// The caller must first verify this reader can see the task containing this exact link.
+export async function githubDevelopment(deps: AppDeps, orgId: string, userId: string, url: string) {
+  if (!deps.config.LINK_PREVIEWS || !githubRef(url) || !(await githubCardsEnabled(deps.db, orgId, userId))) return null;
+  const result = await publicReader(deps)(
+    { orgId, connection: "public", viewer: userId, grantVersion: "anonymous" },
+    url,
+  );
+  if (result) return result;
+  const clientId = githubAppOf(deps)?.clientId;
+  if (!clientId) return null;
+  return privateGitHubPreview(
+    deps.db,
+    deps.adapters.keyWrapper,
+    { apiUrl: "https://api.github.com", fetch: deps.extras?.http ?? fetch },
+    clientId,
+    orgId,
+    userId,
+    url,
+  ).catch(() => null);
+}
+
 /**
  * Link previews (ADR 0278): what a page says about itself, read by this server for an address in a message that no
  * agent made up (`mayPreviewLink`), so the reader's app never opens the page to show its card. One cache for the
@@ -41,15 +90,52 @@ const LinkPreview = z
 export function linkPreviewRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
   app.use("/organizations/*", requireSession(deps.auth));
-  const github = publicGitHubReads({ fetch: deps.extras?.http ?? fetch, apiUrl: "https://api.github.com" });
+  const github = publicReader(deps);
+  async function extras(orgId: string, userId: string, url: string, privateRead = false) {
+    const opts = await githubCardPreferences(deps.db, orgId, userId);
+    if (!opts.enabled || opts.mode === "off" || (privateRead && !opts.privateEnabled)) return null;
+    return { compact: opts.mode === "compact", githubTasks: await githubTaskMatches(deps.db, orgId, userId, url) };
+  }
   const previews = createLinkPreviews({
     http: deps.extras?.http,
     resolveHost: deps.extras?.resolveHost,
     proxyImages: true,
   });
 
-  app.delete("/organizations/:orgId/github-preview", (c) => {
-    revokeGitHubPreview(deps.db, c.req.param("orgId"), c.get("user").id);
+  const status = async (orgId: string, userId: string) => {
+    const result = await githubPreviewStatus(deps.db, orgId, userId, githubAppOf(deps)?.clientId);
+    return deps.config.LINK_PREVIEWS ? result : { ...result, enabled: false };
+  };
+  app.get("/organizations/:orgId/github-preview", async (c) => {
+    c.header("Cache-Control", "private, no-store");
+    const params = OrgParams.safeParse(c.req.param());
+    if (!params.success) return apiError(c, 400, "invalid_request", "Invalid organization");
+    return c.json(await status(params.data.orgId, c.get("user").id));
+  });
+  app.patch("/organizations/:orgId/github-preview", async (c) => {
+    c.header("Cache-Control", "private, no-store");
+    const params = OrgParams.safeParse(c.req.param());
+    const input = z
+      .object({
+        enabled: z.boolean().optional(),
+        privateEnabled: z.boolean().optional(),
+        mode: z.enum(["off", "compact", "auto"]).optional(),
+      })
+      .strict()
+      .safeParse(await c.req.json().catch(() => null));
+    if (!input.success || !params.success) return apiError(c, 400, "invalid_request", "Invalid GitHub card settings");
+    const userId = c.get("user").id;
+    await changeGitHubPreviews(deps.db, params.data.orgId, userId, input.data);
+    const orgId = params.data.orgId;
+    if (input.data.enabled !== undefined || input.data.privateEnabled !== undefined)
+      await publishOrgEvent(deps.adapters.pubsub, { type: "org.broadcast", orgId, event: { type: "github.access" } });
+    else await publishUserEvent(deps.adapters.pubsub, orgId, userId, { type: "github.access" });
+    return c.json(await status(orgId, userId));
+  });
+  app.delete("/organizations/:orgId/github-preview", async (c) => {
+    if (!OrgParams.safeParse(c.req.param()).success) return apiError(c, 400, "invalid_request", "Invalid organization");
+    await revokeGitHubPreview(deps.db, c.req.param("orgId"), c.get("user").id);
+    await publishUserEvent(deps.adapters.pubsub, c.req.param("orgId"), c.get("user").id, { type: "github.access" });
     return c.body(null, 204);
   });
   app.post("/organizations/:orgId/github-preview", async (c) => {
@@ -63,6 +149,7 @@ export function linkPreviewRoutes(deps: AppDeps) {
     if (
       !deps.config.LINK_PREVIEWS ||
       !clientId ||
+      !OrgParams.safeParse(c.req.param()).success ||
       !input.success ||
       !(await deps.adapters.rateLimiter.consume("github-preview:" + userId, LINK_PREVIEWS_PER_PERSON)).allowed
     )
@@ -79,7 +166,8 @@ export function linkPreviewRoutes(deps: AppDeps) {
       userId,
       url,
     ).catch(() => null);
-    return c.json({ preview: preview && (await eligibleGitHubMessage()) ? preview : null });
+    const extra = preview ? await extras(orgId, userId, url, true) : null;
+    return c.json({ preview: preview && extra && (await eligibleGitHubMessage()) ? { ...preview, ...extra } : null });
   });
   const ThumbnailParams = OrgParams.extend({ messageId: z.uuid(), imageId: z.uuid() });
   app.get("/organizations/:orgId/link-preview-thumbnail/:messageId/:imageId", async (c) => {
@@ -133,15 +221,29 @@ export function linkPreviewRoutes(deps: AppDeps) {
       }
       // An app from before `messageId` gets no card: only a message's own link is ever read.
       const allowed = messageId ? await mayPreviewLink(deps.db, user.id, orgId, messageId, url) : false;
+      const ref = githubRef(url);
+      if (allowed && ref && !(await githubCardsEnabled(deps.db, orgId, user.id))) return c.json({ preview: null }, 200);
       const preview =
         allowed && messageId
           ? ((await github({ orgId, connection: "public", viewer: user.id, grantVersion: "anonymous" }, url)) ??
-            (await previews.preview(orgId, url)))
+            (ref && ref.kind !== "discussion" ? null : await previews.preview(orgId, url)))
           : null;
       if (preview?.image && messageId) {
         preview.image = `/api/app/organizations/${orgId}/link-preview-thumbnail/${messageId}/${preview.image}`;
       }
       c.header("Cache-Control", "private, no-store");
+      if (preview && messageId && ref) {
+        const extra = await extras(orgId, user.id, url);
+        return c.json(
+          {
+            preview:
+              extra && (await mayPreviewLink(deps.db, user.id, orgId, messageId, url))
+                ? { ...preview, ...extra }
+                : null,
+          },
+          200,
+        );
+      }
       return c.json({ preview }, 200);
     },
   );

@@ -133,3 +133,26 @@ describe('"Depois de": a task that waits on another', () => {
     );
   });
 });
+
+test("all waits for distinct merges and manual never releases a dependent automatically", async () => {
+  f = await setup();
+  const owner = person(f.owner.id);
+  const { id: orgId } = f.org;
+  const a = "https://github.com/acme/App/pull/12",
+    b = "https://github.com/acme/web/pull/12";
+  for (const policy of ["all", "manual"] as const) {
+    const task = await createIssue(deps(), owner, orgId, { title: policy });
+    const first = await updateIssue(deps(), owner, orgId, task.id, { mergePolicy: policy, pullRequestUrl: a });
+    expect(first.status).toBe(policy === "manual" ? "todo" : "in_review");
+    await updateIssue(deps(), owner, orgId, task.id, { pullRequestUrl: b });
+    await queueAfterMerged(f.db, orgId, a);
+    await queueAfterMerged(f.db, orgId, a);
+    expect(await afterJobs(task.id)).toHaveLength(0);
+    await Promise.all([queueAfterMerged(f.db, orgId, b), queueAfterMerged(f.db, orgId, b)]);
+    expect(await afterJobs(task.id)).toHaveLength(policy === "all" ? 1 : 0);
+    const latest = await getIssue(f.db, owner, orgId, { id: task.id });
+    expect(latest.status).toBe(first.status);
+    expect(latest.pullRequests).toHaveLength(2);
+    expect(latest.pullRequests[0]).not.toHaveProperty("merged");
+  }
+});

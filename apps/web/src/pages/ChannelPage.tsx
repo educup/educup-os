@@ -6183,7 +6183,7 @@ export const TimelineMessage = memo(function TimelineMessage({
                 <ActionLinks message={m} />
               ) : null}
               {media && <ChatMedia media={media} />}
-              {bodyShown && !m.local && <LinkPreviews body={shownBody} messageId={m.id} />}
+              {bodyShown && !m.local && <LinkPreviews body={shownBody} message={m} />}
               {voice && <ChatVoice message={m} voice={voice} />}
               {callRecap && <RecapCard message={m} card={callRecap} />}
               {m.author.type === "agent" && meta.speedFallback === true && <SpeedFallbackLine agent={agent} />}

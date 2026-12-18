@@ -658,3 +658,34 @@ describe("Tarefas: moving a card", () => {
     expect((await api.issues.get(ORG_ID, 131)).priority).toBe("normal");
   });
 });
+
+test("GitHub filters pass the selected repository and state to the server even when results are empty", async () => {
+  const api = createFakeApi();
+  const list = api.issues.list;
+  const requests: string[] = [];
+  api.issues.list = async (orgId, filters) => {
+    requests.push(filters?.q ?? "");
+    return filters?.q
+      ? []
+      : (await list(orgId, filters)).map((i) => ({
+          ...i,
+          githubUrl: "https://github.com/acme/app/issues/5",
+          githubSync: { draft: false, state: "pending" as const, lastSuccess: null },
+        }));
+  };
+  await go(undefined, api);
+  const trigger = () => document.querySelector(".issues-github-filter .ac-filter__trigger") as HTMLButtonElement;
+  await click(trigger());
+  await settle(2);
+  await click(screen().getByRole("option", { name: "acme/app" }));
+  await settle(5);
+  expect(requests).toContain("repo:acme/app");
+  expect(trigger().textContent).toContain("acme/app");
+  await click(document.querySelector(".issues-github-filter .ac-filter__clear") as HTMLButtonElement);
+  await settle(5);
+  await click(trigger());
+  await settle(2);
+  await click(screen().getByRole("option", { name: "Sincronização pendente" }));
+  await settle(4);
+  expect(requests).toContain("sync:pending");
+});

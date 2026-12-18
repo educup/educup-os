@@ -36,6 +36,8 @@ export type ChatAgentList = (typeof CHAT_AGENT_LISTS)[number];
 
 /** Only what the person chose: a key not here follows the defaults below, so they can change for everyone else. */
 export interface ChatPrefs {
+  /** Personal pointers to original messages. Never retain a URL or GitHub metadata. */
+  githubBookmarks?: { messageId: string; channelId: string; threadId: string | null; savedAt: string }[];
   snoozeOptions?: string[];
   availability?: {
     scope: "mine" | "all" | "selected" | "none";

@@ -235,11 +235,13 @@ const APP_PERMISSIONS = {
 /**
  * What happens on GitHub that agents hear (`github-events.ts`), by GitHub's event names: comments, reviews and new
  * items that name the app, items being merged or closed, and checks that fail on an agent's own branch (a code
- * session's, ADR 0215; the Checks permission covers it). agentes.chat's own app subscribes to the same.
+ * session's, ADR 0215). Project events wake reconciliation. Other resource changes invalidate reader-scoped cards.
  */
 export const GITHUB_APP_EVENTS = [
   "issues",
   "issue_comment",
+  "projects_v2",
+  "projects_v2_item",
   "pull_request",
   "pull_request_review",
   "pull_request_review_comment",
@@ -247,6 +249,12 @@ export const GITHUB_APP_EVENTS = [
   "discussion",
   "discussion_comment",
   "check_run",
+  "check_suite",
+  "status",
+  "workflow_run",
+  "release",
+  "push",
+  "repository",
 ] as const;
 
 /** The app's settings page on GitHub, under the account that owns it (a person's, or an organization's). */
@@ -367,13 +375,13 @@ export function readManifestState(secret: string, state: string, now = Date.now(
 /** The `state` of linking a person's GitHub account through the app's own sign-in: who, and where they land. */
 export const issueGitHubLinkState = (
   secret: string,
-  claims: { userId: string; returnTo: string; previewOrg?: string | undefined },
+  claims: { userId: string; returnTo: string; previewOrg?: string | undefined; previewNonce?: string | undefined },
   now = Date.now(),
 ) =>
   issueState(
     secret,
     "github-account-link",
-    { u: claims.userId, r: claims.returnTo, p: claims.previewOrg },
+    { u: claims.userId, r: claims.returnTo, p: claims.previewOrg, n: claims.previewNonce },
     LINK_STATE_SECONDS,
     now,
   );
@@ -381,7 +389,12 @@ export const issueGitHubLinkState = (
 export function readGitHubLinkState(secret: string, state: string, now = Date.now()) {
   const c = readState(secret, "github-account-link", state, now);
   return c
-    ? { userId: c.u as string, returnTo: c.r as string, ...(typeof c.p === "string" ? { previewOrg: c.p } : {}) }
+    ? {
+        userId: c.u as string,
+        returnTo: c.r as string,
+        ...(typeof c.p === "string" ? { previewOrg: c.p } : {}),
+        ...(typeof c.n === "string" ? { previewNonce: c.n } : {}),
+      }
     : null;
 }
 

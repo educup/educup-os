@@ -1,0 +1,1 @@
+ALTER TABLE "issues" ADD COLUMN "merge_policy" text DEFAULT 'any' NOT NULL;

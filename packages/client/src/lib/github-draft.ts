@@ -45,9 +45,74 @@ export function useGithubDraft(scope: string) {
     [draft, scope],
   );
   function take(text: string) {
-    const removed = draft.scope === scope ? draft.removed.filter((url) => text.includes(url)) : [];
+    const final = new Set(draftReferences(text).map((ref) => ref.url));
+    const removed = draft.scope === scope ? draft.removed.filter((url) => final.has(url)) : [];
     update("");
     return removed.length ? { suppressedPreviews: removed } : {};
   }
   return { visible, update, remove, take };
+}
+
+/** Only forward the reference, never an access token, tracking query, or private preview fields. */
+export function githubTaskTarget(href: string) {
+  const ref = githubRef(href.split("#")[0] ?? "");
+  if (!ref || (ref.kind !== "issue" && ref.kind !== "pull")) return null;
+  return {
+    field:
+      ref.kind === "pull"
+        ? { pullRequestUrl: `https://github.com/${ref.repository}/pull/${ref.resource}` }
+        : { githubUrl: `https://github.com/${ref.repository}/issues/${ref.resource}` },
+    title: ref.repository + "#" + ref.resource,
+    url: "https://github.com/" + ref.repository + "/" + (ref.kind === "pull" ? "pull" : "issues") + "/" + ref.resource,
+  };
+}
+
+export function cardLinks(all: string[], expanded: boolean) {
+  const count = all.reduce((sum, url) => sum + Number(Boolean(githubRef(url))), 0);
+  return { compact: count > 1, grouped: count > 3, links: expanded ? all : all.slice(0, all.length - count + 3) };
+}
+
+export type GithubPlace = Pick<import("../api/types").Message, "channelId" | "threadId" | "id">;
+
+export function githubPrompt(href: string, prompt: string) {
+  const ref = githubRef(href);
+  if (!ref) return "";
+  const url = new URL(href);
+  url.search = "";
+  return prompt + "\n" + url.href;
+}
+
+const githubStates = [
+  "open",
+  "draft",
+  "closed",
+  "merged",
+  "success",
+  "failure",
+  "in_progress",
+  "pending",
+  "queued",
+  "completed",
+  "cancelled",
+  "skipped",
+  "changes_requested",
+  "timed_out",
+  "action_required",
+  "neutral",
+] as const;
+
+export function githubSummary(href: string, description: string | null) {
+  const ref = githubRef(href);
+  if (!ref) return null;
+  const [state, ...rest] = (description ?? "").split(" · ");
+  const shown = ["issue", "pull", "run", "release"].includes(ref.kind)
+    ? githubStates.find((s) => s === state?.toLowerCase())
+    : undefined;
+  return {
+    kind: ref.kind,
+    heading: githubTaskTarget(href)?.title ?? ref.repository,
+    state: shown ?? "",
+    stateKey: shown ? (`common.githubState_${shown}` as const) : null,
+    details: shown ? rest.join(" · ") : description,
+  };
 }

@@ -22,6 +22,10 @@ export const projectIntegrations = pgTable(
     version: integer().notNull().default(1),
     settings: jsonb().notNull(),
     cursor: text(),
+    lease: uuid(),
+    leaseUntil: timestamp({ withTimezone: true }),
+    nextSync: timestamp({ withTimezone: true }),
+    failures: integer().notNull().default(0),
     lastSuccess: timestamp({ withTimezone: true }),
   },
   (t) => [
@@ -62,6 +66,7 @@ export const projectSyncEvents = pgTable(
     resourceId: text().notNull(),
     actorId: text().notNull(),
     origin: text().notNull(),
+    conflict: jsonb(),
     checkpoint: text().notNull(),
     attempts: integer().notNull().default(0),
     retryAt: timestamp({ withTimezone: true }),

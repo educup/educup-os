@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { createHmac, generateKeyPairSync } from "node:crypto";
-import { createFakeErrorReporter } from "@agenteschat/adapters";
+import { createFakeErrorReporter, orgTopic } from "@agenteschat/adapters";
 import { eq, like, schema } from "@agenteschat/db";
 import { desktopBackLink } from "@agenteschat/engine";
 import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
@@ -223,6 +223,8 @@ test("what happens on the items is queued once per delivery; the owner is told w
   expect(info.setup.events).toEqual({
     missing: [
       "issue_comment",
+      "projects_v2",
+      "projects_v2_item",
       "pull_request",
       "pull_request_review",
       "pull_request_review_comment",
@@ -230,6 +232,12 @@ test("what happens on the items is queued once per delivery; the owner is told w
       "discussion",
       "discussion_comment",
       "check_run",
+      "check_suite",
+      "status",
+      "workflow_run",
+      "release",
+      "push",
+      "repository",
     ],
     url: "https://github.com/organizations/acme/settings/apps/agentes-chat/permissions",
   });
@@ -919,4 +927,81 @@ test("an app made at the server's old address: linking returns there while it le
   await madeAt(undefined);
   appHomepage = null;
   expect(await toGitHub()).toBe(callback);
+});
+
+test("only signed project events for an active installation make its sync due", async () => {
+  t = await createTestServer({ http, env });
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId } = await seedOrg(owner);
+  const projectId = Bun.randomUUIDv7();
+  await t.db.insert(schema.issueProjects).values({ id: projectId, orgId, name: "Ship" });
+  await t.db
+    .insert(schema.githubAppInstallations)
+    .values({ orgId, installationId: 7, accountLogin: "acme", accountType: "Organization" });
+  const configs = schema.projectIntegrations;
+  await t.db.insert(configs).values({
+    orgId,
+    projectId,
+    provider: "github",
+    connectionId: "7",
+    remoteProject: "demo",
+    mode: "inbound",
+    settings: {},
+    state: "active",
+    nextSync: new Date(Date.now() + 60000),
+  });
+  const announced: unknown[] = [];
+  t.adapters.pubsub.subscribe(orgTopic(orgId), (e) => {
+    if (e.type === "org.broadcast") announced.push(e.event);
+  });
+  const due = async () =>
+    (await t.db.select().from(configs).where(eq(configs.projectId, projectId)))[0]?.nextSync === null;
+  const send = async (id: number, secret: string) => {
+    const body = JSON.stringify({ installation: { id }, action: "edited" });
+    return t.app.request("/api/github-app/webhook", {
+      method: "POST",
+      headers: {
+        "x-github-event": "projects_v2_item",
+        "content-type": "application/json",
+        "x-hub-signature-256": signHook(body, secret),
+      },
+      body,
+    });
+  };
+  expect((await send(7, "wrong")).status).toBe(401);
+  expect((await send(8, "hook-secret")).status).toBe(202);
+  expect(await due()).toBe(false);
+  expect(announced).toEqual([]);
+  expect((await send(7, "hook-secret")).status).toBe(202);
+  expect(await due()).toBe(true);
+  expect(announced).toEqual([{ type: "github.invalidate" }]);
+});
+
+test("reader opt-in is single use and signed revocation stops future previews without unlinking sign-in", async () => {
+  t = await createTestServer({ http, env: { ...env, LINK_PREVIEWS: "true" } });
+  const ana = browser(t);
+  await signUp(ana, "ana@example.com");
+  const { orgId } = await seedOrg(ana);
+  expect(await linkAs(ana, ANA_GH)).toBe(LINKED);
+  const path = `/api/app/organizations/${orgId}/github-preview`;
+  const status = async () => (await (await ana(path)).json()) as { linked: boolean; expiresAt: string | null };
+  expect(await status()).toMatchObject({ linked: true, expiresAt: null });
+  const started = await ana("/api/app/github-app/link", { json: { returnTo: "/settings/account", previewOrg: orgId } });
+  const state = new URL(((await started.json()) as { startUrl: string }).startUrl).searchParams.get("state") ?? "";
+  const back = () => ana(`/api/app/github-app/callback?code=c&state=${encodeURIComponent(state)}`);
+  expect((await back()).headers.get("location")).toBe(LINKED);
+  expect((await status()).expiresAt).toBeString();
+  expect((await back()).headers.get("location")).toContain("github_link_error");
+  const body = JSON.stringify({ action: "revoked", sender: ANA_GH });
+  const revoke = (secret: string) =>
+    t.app.request("/api/github-app/webhook", {
+      method: "POST",
+      headers: { "x-github-event": "github_app_authorization", "x-hub-signature-256": signHook(body, secret) },
+      body,
+    });
+  expect((await revoke("bad")).status).toBe(401);
+  expect((await status()).expiresAt).toBeString();
+  expect((await revoke("hook-secret")).status).toBe(202);
+  expect(await status()).toMatchObject({ linked: true, expiresAt: null });
 });

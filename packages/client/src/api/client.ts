@@ -516,6 +516,28 @@ export type T3Action =
       channels: string[];
       acknowledged: true;
     };
+export type GitHubPreviewSettings = {
+  enabled: boolean;
+  privateEnabled: boolean;
+  mode: "auto" | "compact" | "off";
+  expiresAt: string | null;
+  linked: boolean;
+};
+export type ProjectDirection = "inbound" | "outbound" | "both" | "off";
+export type ProjectChoiceField = { id: string; direction: ProjectDirection; options: Record<string, string> };
+export type ProjectMappings = {
+  includeDrafts?: boolean;
+  description?: ProjectDirection;
+  dueDate?: { id: string; direction: ProjectDirection };
+  status?: ProjectChoiceField;
+  column?: ProjectChoiceField;
+  parent?: "inbound" | "off";
+  assignees?: "inbound" | "off";
+  labels?: { direction: ProjectDirection; byRepository: Record<string, Record<string, string>> };
+  repositoryPolicy?: "local" | "required" | "draft";
+  defaultDestination?: string;
+  priority?: ProjectChoiceField;
+};
 export interface ApiClient {
   system: {
     health(): Promise<Health>;
@@ -2056,6 +2078,70 @@ export interface ApiClient {
     ): Promise<SecretRequest>;
   };
   issues: {
+    manageProject?(
+      orgId: string,
+      projectId: string,
+      input: { installation: string } & (
+        | { action: "status" | "conflicts" | "pause" | "resume" | "disconnect" }
+        | { action: "resolve"; delivery: string; choices: Record<string, "local" | "remote"> }
+      ),
+    ): Promise<{
+      status?: {
+        mode: string;
+        state: string;
+        version: number;
+        lastSuccess: string | null;
+        failures: number;
+        pending: boolean;
+        remoteProject: string;
+        number: number;
+        draftTaskIds: string[];
+        mappings: ProjectMappings;
+        destinations: string[];
+        activity: { checkpoint: string; createdAt: string; origin: string }[];
+      } | null;
+      conflicts?: {
+        delivery: string;
+        taskId: string;
+        fields: { field: string; base?: string | null; local: string | null; remote: string | null }[];
+      }[];
+      resolved?: boolean;
+      state?: string;
+    }>;
+    privateProject?(
+      orgId: string,
+      projectId: string,
+      input: { installation: string; number?: number; remoteProject?: string; cursor?: string },
+    ): Promise<{
+      projects: { id: string; number: number; title: string }[];
+      items: { id: string; title: string; repository: string; url: string; status: string | null }[];
+      next?: string;
+    }>;
+    discoverProjects?(
+      orgId: string,
+      projectId: string,
+      input: { installation: string; number?: number; cursor?: string },
+    ): Promise<{
+      projects: { id: string; number: number; title: string }[];
+      labelsByRepository?: Record<string, { id: string; name: string }[]>;
+      grants?: { issues: string; organization_projects: string; events: string[] };
+      repositories: { id: string; name: string }[];
+      fields: { id: string; name: string; dataType: string; options: { id: string; name: string }[] }[];
+      next?: string;
+    }>;
+    publishProjectTask?(
+      orgId: string,
+      projectId: string,
+      input: {
+        installation: string;
+        taskId: string;
+        destination: string | null;
+        expectedTitle: string;
+        asDraft: boolean;
+        confirmPublish: true;
+        convertDraft?: boolean;
+      },
+    ): Promise<{ resourceId: string; itemId: string; url: string | null }>;
     projectTitles?(
       orgId: string,
       projectId: string,
@@ -2067,6 +2153,7 @@ export interface ApiClient {
         cursor?: string;
         mode?: "once" | "inbound" | "two-way";
         preview?: string;
+        mappings?: ProjectMappings;
         confirmImport?: true;
         publishTitles?: boolean;
       },
@@ -2921,11 +3008,27 @@ export interface ApiClient {
    * an agent made up.
    */
   links?: {
+    githubComments?(
+      orgId: string,
+      issueId: string,
+    ): Promise<{
+      url: string | null;
+      comments: { id: string; author: string; body: string; url: string; createdAt: string }[];
+    }>;
+    postGithubComment?(
+      orgId: string,
+      issueId: string,
+      input: { url: string; body: string; requestId: string },
+    ): Promise<{ ok: true }>;
     development?(
       orgId: string,
       issueId: string,
     ): Promise<{ items: { url: string; title: string; description: string | null }[] }>;
     privateGitHub?(orgId: string, url: string, messageId: string): Promise<{ preview: LinkPreview | null }>;
+    githubSettings?(
+      orgId: string,
+      change?: Partial<Pick<GitHubPreviewSettings, "enabled" | "privateEnabled" | "mode">>,
+    ): Promise<GitHubPreviewSettings>;
     revokeGitHub?(orgId: string): Promise<void>;
     preview(orgId: string, url: string, messageId: string): Promise<{ preview: LinkPreview | null }>;
   };

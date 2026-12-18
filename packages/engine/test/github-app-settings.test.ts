@@ -239,6 +239,8 @@ describe("GitHub's manifest flow", () => {
     expect(manifest.default_events).toEqual([
       "issues",
       "issue_comment",
+      "projects_v2",
+      "projects_v2_item",
       "pull_request",
       "pull_request_review",
       "pull_request_review_comment",
@@ -246,6 +248,12 @@ describe("GitHub's manifest flow", () => {
       "discussion",
       "discussion_comment",
       "check_run",
+      "check_suite",
+      "status",
+      "workflow_run",
+      "release",
+      "push",
+      "repository",
     ]);
     // GitHub can't deliver to plain http; a long host keeps the name within GitHub's 34 characters.
     expect(githubAppManifest("http://192.168.0.10:3000").hook_attributes.active).toBe(false);

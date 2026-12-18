@@ -37,7 +37,7 @@ jobs:
         (!inputs.recover_testflight_23 || github.ref == 'refs/heads/next')) ||
         (inputs.release_ref && github.event_name == 'workflow_run' && github.ref == 'refs/heads/next'))
     environment: ${{ (inputs.release_ref || inputs.recover_testflight_23) && 'release' || 'app-test' }}
-    runs-on: ${{ vars.EDUCUP_IOS_RUNNER || 'macos-latest' }}
+    runs-on: ${{ vars.EDUCUP_IOS_RUNNER || 'xcode-27' }}
     timeout-minutes: 90
     env:
       APP_PLATFORM: ios
@@ -67,11 +67,26 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      - name: Select Xcode and install the watchOS platform
+      - name: Verify the runner's default Xcode and iOS SDK
+        shell: bash
         run: |
-          xcode=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
-          sudo xcode-select -s "$xcode"
-          xcodebuild -version
+          # Numeric aliases can point at release candidates. Use the image default and resolve symlinks.
+          developer=$(realpath "$(xcode-select -p)")
+          export DEVELOPER_DIR="$developer"
+          version=$(xcodebuild -version | sed -n '1p')
+          sdk=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "$version ($developer), iOS SDK $sdk"
+          supported() {
+            [[ "$1" =~ ^([0-9]+)(\.[0-9]+)*$ ]] && (( BASH_REMATCH[1] >= 27 ))
+          }
+          if [[ ! "$developer" =~ /Xcode(_[0-9.]+)?\.app/Contents/Developer$ ]] ||
+             ! supported "${version#Xcode }" || ! supported "$sdk"; then
+            echo "::error::Use the xcode-27 runner or set EDUCUP_IOS_RUNNER to an image defaulting to stable Xcode 27+ and iOS SDK 27+."
+            exit 1
+          fi
+          echo "DEVELOPER_DIR=$developer" >> "$GITHUB_ENV"
+      - name: Install the watchOS platform
+        run: |
           if ! xcrun simctl list runtimes | grep -q '^watchOS'; then
             xcodebuild -downloadPlatform watchOS
           fi
@@ -138,6 +153,14 @@ jobs:
           env -u KEY_P8 xcodebuild archive -workspace "${workspace[0]}" -scheme "$scheme" -configuration Release \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/EducUp.xcarchive" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
             > "$RUNNER_TEMP/educup-archive.log" 2>&1 || { tail -200 "$RUNNER_TEMP/educup-archive.log"; exit 1; }
+
+          app=("$RUNNER_TEMP"/EducUp.xcarchive/Products/Applications/*.app)
+          sdk=$(plutil -extract DTSDKName raw -o - "${app[0]}/Info.plist")
+          echo "Archived iOS SDK: $sdk"
+          if [[ ! "$sdk" =~ ^iphoneos([0-9]+)(\.[0-9]+)*$ ]] || (( BASH_REMATCH[1] < 27 )); then
+            echo "::error::Archive must use iOS SDK 27+ before export. Check SDKROOT."
+            exit 1
+          fi
 
           printf '%s\n' "$KEY_P8" > "$key"
           unset KEY_P8

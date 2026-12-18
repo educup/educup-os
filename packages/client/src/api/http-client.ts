@@ -692,12 +692,16 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         }),
     },
     links: {
+      githubComments: (orgId, id) => request(`${org(orgId)}/issues/${id}/github-comments`),
+      postGithubComment: (orgId, id, input) => request(`${org(orgId)}/issues/${id}/github-comments`, { json: input }),
       development: (orgId, issueId) =>
         request<{ items: { url: string; title: string; description: string | null }[] }>(
           `${org(orgId)}/issues/${issueId}/development`,
         ),
       privateGitHub: (orgId, url, messageId) =>
         request<{ preview: LinkPreview | null }>(`${org(orgId)}/github-preview`, { json: { url, messageId } }),
+      githubSettings: (orgId, change) =>
+        request(`${org(orgId)}/github-preview`, change ? { method: "PATCH", json: change } : {}),
       revokeGitHub: (orgId) => request<void>(`${org(orgId)}/github-preview`, { method: "DELETE" }),
       preview: (orgId, url, messageId) =>
         request<{ preview: LinkPreview | null }>(`${org(orgId)}/link-preview`, { query: { url, messageId } }),
@@ -2157,6 +2161,14 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       purge: (orgId, id) => request<void>(`${org(orgId)}/artifacts-trash/${enc(id)}`, { method: "DELETE" }),
     },
     issues: {
+      manageProject: (orgId, projectId, json) =>
+        request(`${org(orgId)}/issue-projects/${enc(projectId)}/github-manage`, { json }),
+      privateProject: (orgId, projectId, json) =>
+        request(`${org(orgId)}/issue-projects/${enc(projectId)}/github-private`, { json }),
+      discoverProjects: (orgId, projectId, json) =>
+        request(`${org(orgId)}/issue-projects/${enc(projectId)}/github-discover`, { json }),
+      publishProjectTask: (orgId, projectId, json) =>
+        request(`${org(orgId)}/issue-projects/${enc(projectId)}/github-publish`, { json }),
       projectTitles: (orgId, projectId, input) =>
         request(`${org(orgId)}/issue-projects/${enc(projectId)}/github-${input.confirmImport ? "sync" : "preview"}`, {
           json: input,

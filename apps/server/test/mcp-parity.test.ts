@@ -605,6 +605,12 @@ const APP_ONLY: Record<string, string> = {
   "POST /api/app/push/live-activity": PHONE_ONLY,
   "POST /api/app/push/stale": PHONE_ONLY,
   // PREVIEW
+  "POST /issue-projects/:projectId/github-manage": "personal project synchronization and conflict choices",
+  "POST /issue-projects/:projectId/github-private": "viewer-only private GitHub Projects view with individual consent",
+  "POST /issue-projects/:projectId/github-discover": "installation picker for the person configuring the project",
+  "POST /issues/:issueId/github-comments": "the person confirms an external comment and its public audience",
+  "POST /issue-projects/:projectId/github-publish":
+    "requires personal confirmation of the exact public title and repository",
   "POST /issue-projects/:projectId/github-preview": "read-only page displayed before the person confirms the import",
   "POST /issue-projects/:projectId/github-sync":
     "the person confirms the exact page and separately consents to publishing titles",
@@ -621,6 +627,7 @@ const APP_ONLY: Record<string, string> = {
   "POST /connectors/oauth/relay-open": PROVIDER_CONSENT,
   "POST /connectors/oauth/relay-arm": PROVIDER_CONSENT,
   "POST /github-preview": "private card rendered for the signed-in reader of the original message",
+  "PATCH /github-preview": "the signed-in reader’s card preference and manager-controlled preview policy",
   "DELETE /github-preview": "only the reader can revoke their own GitHub preview grant",
   "POST /github-app/complete": PROVIDER_CONSENT,
   "POST /github-app/install": PROVIDER_CONSENT,

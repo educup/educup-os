@@ -2,17 +2,20 @@ import { randomBytes } from "node:crypto";
 import { isGitHubLogin } from "@agenteschat/client/lib/github-app";
 import { escapeHtml } from "@agenteschat/client/lib/text";
 import { connectorOAuthApps, githubAppConfig } from "@agenteschat/config";
-import { eq, schema } from "@agenteschat/db";
+import { and, eq, isNull, schema } from "@agenteschat/db";
 import {
   answerGitHubNotice,
   appOAuthRedirect,
   authorizeGitHubPreview,
+  beginGitHubPreview,
+  clearGitHubPreviews,
   completeGitHubAppInstall,
   convertGitHubAppManifest,
   desktopBackPage,
   desktopGitHubAppRedirect,
   desktopReturnPath,
   emailLocale,
+  GITHUB_APP_EVENTS,
   type GitHubAppInstallDeps,
   type GitHubAppSettings,
   githubAppCallbacks,
@@ -41,17 +44,22 @@ import {
   orgInPath,
   peekOAuthState,
   pinnedOwner,
+  publishOrgEvent,
+  publishPersonEvent,
+  publishUserEvent,
   queueGitHubAppEvent,
   queueGitHubAppRoutineEvent,
   readGitHubLinkState,
   readManifestState,
   reconcileGitHubAppInstallations,
+  recordGitHubCommentDelivery,
   removeGitHubAppInstallation,
   requirePermission,
   settleConnectCards,
   startGitHubAppInstall,
   undoGitHubLink,
   validGitHubAppSignature,
+  wakeProjectSync,
 } from "@agenteschat/engine";
 import { serverText } from "@agenteschat/i18n";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
@@ -730,7 +738,7 @@ export function githubAppRoutes(deps: AppDeps) {
 
   /** Where GitHub's return of a link lands: the same person, then that GitHub account is theirs here. */
   const finishLink = async (
-    claims: { userId: string; returnTo: string; previewOrg?: string },
+    claims: { userId: string; returnTo: string; previewOrg?: string; previewNonce?: string },
     q: { code?: string; error?: string },
     userId: string | null,
   ) => {
@@ -743,13 +751,16 @@ export function githubAppRoutes(deps: AppDeps) {
     const app = install.app;
     if (!q.code || !githubAppInstallable(app)) return back("github_link_error", "failed");
     if (claims.previewOrg) {
+      if (!claims.previewNonce) return back("github_link_error", "failed");
       const granted = await authorizeGitHubPreview(
         { db: deps.db, wrapper: deps.adapters.keyWrapper, http: install.http },
         app,
         claims.previewOrg,
         userId,
         q.code,
+        claims.previewNonce,
       ).catch(() => false);
+      if (granted) await publishUserEvent(deps.adapters.pubsub, claims.previewOrg, userId, { type: "github.access" });
       return granted ? back("github_link", "linked") : back("github_link_error", "failed");
     }
     try {
@@ -811,9 +822,18 @@ export function githubAppRoutes(deps: AppDeps) {
       const { returnTo, handover, previewOrg } = c.req.valid("json");
       // Always a page of the web app: the desktop app's window and the phone hand this flow to the system browser.
       const asked = oauthReturnTo(returnTo);
+      const previewNonce = previewOrg ? await beginGitHubPreview(deps.db, previewOrg, user.id) : null;
+      if (previewOrg && !previewNonce)
+        return apiError(
+          c,
+          400,
+          "github_preview.unavailable",
+          "Link your GitHub account and enable private GitHub access first",
+        );
       const state = issueGitHubLinkState(deps.config.AGENTES_SECRET, {
         userId: user.id,
         previewOrg,
+        previewNonce: previewNonce ?? undefined,
         returnTo: asked.startsWith("/") ? asked : "/",
       });
       const startUrl = `${base}/api/app/github-app/link/start?state=${encodeURIComponent(state)}`;
@@ -901,17 +921,61 @@ export function registerGitHubAppWebhook(api: OpenAPIHono, deps: AppDeps) {
     } catch {
       return c.json({ error: "invalid JSON" }, 400);
     }
+    if (!payload || typeof payload !== "object" || Array.isArray(payload))
+      return c.json({ error: "invalid payload" }, 400);
     const event = c.req.header("x-github-event") ?? null;
-    if (event === "installation" || event === "installation_repositories") {
+    if (event === "github_app_authorization" && payload.action === "revoked") {
+      const id = (payload.sender as { id?: unknown } | null)?.id;
+      if (typeof id === "number" && Number.isSafeInteger(id) && id > 0) {
+        const { accounts } = schema;
+        const readers = await deps.db
+          .select({ userId: accounts.userId })
+          .from(accounts)
+          .where(and(eq(accounts.providerId, "github"), eq(accounts.accountId, String(id))));
+        for (const { userId } of readers) {
+          await clearGitHubPreviews(deps.db, userId);
+          await publishPersonEvent(deps.adapters.pubsub, userId, { type: "github.access" });
+        }
+      }
+      return c.json({ ok: true, result: "acknowledged" }, 202);
+    }
+    // Notify only the installation's workspace, without sending even the repository name or a resource ID.
+    // Look up the binding before GitHub removes or suspends it, so visible cards can be cleared immediately.
+    const changingAccess = event === "installation" || event === "installation_repositories";
+    const id = (payload.installation as { id?: unknown } | null)?.id;
+    const bindings = schema.githubAppInstallations;
+    const [binding] =
+      typeof id === "number" && Number.isSafeInteger(id) && id > 0
+        ? await deps.db
+            .select({ orgId: bindings.orgId })
+            .from(bindings)
+            .where(and(eq(bindings.installationId, id), changingAccess ? undefined : isNull(bindings.suspendedAt)))
+        : [];
+    const invalidate = async (sync: boolean) => {
+      if (!binding) return;
+      const { orgId } = binding;
+      await publishOrgEvent(deps.adapters.pubsub, {
+        type: "org.broadcast",
+        orgId,
+        event: { type: changingAccess ? "github.access" : "github.invalidate" },
+      });
+      if (sync) await wakeProjectSync(deps.db, { orgId, installation: String(id) });
+    };
+    if (changingAccess) {
       const github = { app, http: githubAccess(deps).http };
       const result = await handleGitHubAppWebhook(deps.db, event, payload, { github });
+      await invalidate(result === "updated" || result === "unsuspended");
       return c.json({ ok: true, result }, 202);
+    }
+    if (event && GITHUB_APP_EVENTS.some((name) => name === event)) {
+      await invalidate(["projects_v2", "projects_v2_item", "issues", "pull_request"].includes(event));
     }
     // What happens on the items: queued once per delivery, so GitHub hears back at once and a redelivery adds nothing.
     const delivery = c.req.header("x-github-delivery") ?? null;
+    const comment = event === "issue_comment" && (await recordGitHubCommentDelivery(deps.db, payload, delivery));
     const notice = await queueGitHubAppEvent(deps.db, { event, delivery, payload, slug: app.slug });
     const routine = await queueGitHubAppRoutineEvent(deps.db, event, payload);
-    const queued = notice || routine;
+    const queued = notice || routine || comment;
     if (queued) deps.wakeWorkers?.();
     return c.json({ ok: true, result: queued ? "queued" : "ignored" }, 202);
   });

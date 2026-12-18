@@ -165,6 +165,15 @@ event-publisher	apps/server/src/realtime/ws.ts#sendFrameTicket/send(browser.fram
 event-publisher	apps/server/src/realtime/ws.ts#sendText/send(dynamic):1	not-personal-reachable	source:ef041526a344	Socket framing or protocol state is sent on an existing connection; authorization lives in the inventoried handshake and subscription.
 event-publisher	apps/server/src/realtime/ws.ts#settled/send(browser.unavailable):1	personal-safe	guard:liveSession	liveSession is called on this path.
 event-publisher	apps/server/src/routes/app/access.ts#accessRoutes/publishMachineAgentsChanged(dynamic):1	personal-safe	guard:canTalkTo	canTalkTo is called on this path.
+event-publisher	apps/server/src/routes/github-app.ts#finishLink/publishUserEvent(github.access):1	not-personal-reachable	source:565c3eee950b	GitHub authorization and resource invalidations carry only the refresh signal, without URLs, titles, identities or agent content.
+event-publisher	apps/server/src/routes/github-app.ts#registerGitHubAppWebhook/publishPersonEvent(github.access):1	not-personal-reachable	source:194fb7f5536d	GitHub authorization and resource invalidations carry only the refresh signal, without URLs, titles, identities or agent content.
+event-publisher	apps/server/src/routes/github-app.ts#invalidate/publishOrgEvent(org.broadcast):1	not-personal-reachable	source:e34106e65e61	GitHub authorization and resource invalidations carry only the refresh signal, without URLs, titles, identities or agent content.
+event-publisher	apps/server/src/routes/app/link-previews.ts#linkPreviewRoutes/publishOrgEvent(org.broadcast):1	not-personal-reachable	source:cab9ee58056f	GitHub authorization and resource invalidations carry only the refresh signal, without URLs, titles, identities or agent content.
+event-publisher	apps/server/src/routes/app/link-previews.ts#linkPreviewRoutes/publishUserEvent(github.access):1	not-personal-reachable	source:e3d3c16779af	GitHub authorization and resource invalidations carry only the refresh signal, without URLs, titles, identities or agent content.
+event-publisher	apps/server/src/routes/app/link-previews.ts#linkPreviewRoutes/publishUserEvent(github.access):2	not-personal-reachable	source:a5a26bb63976	GitHub authorization and resource invalidations carry only the refresh signal, without URLs, titles, identities or agent content.
+event-publisher	apps/server/src/routes/app/issues.ts#data/publishProjectTask(dynamic):1	personal-safe	guard:publishProjectTask	Checks the configuring manager, unrestricted task, confirmed title and selected destination before writing.
+event-publisher	apps/server/src/routes/app/github-comments.ts#registerGitHubComments/publishGitHubIssueComment(dynamic):1	personal-safe	guard:publishGitHubIssueComment	The configuring manager reads or explicitly posts a public issue comment. The local conversation is never copied.
+event-publisher	apps/server/src/routes/app/account.ts#accountRoutes/publishPersonEvent(github.access):1	not-personal-reachable	source:b818c43906dc	GitHub authorization and resource invalidations carry only the refresh signal, without URLs, titles, identities or agent content.
 event-publisher	apps/server/src/routes/app/agents.ts#afterSetupChange/publishAgentsChanged(dynamic):1	personal-safe	test:agent-directory-socket	Executed owner and other-recipient outputs are checked at this boundary.
 event-publisher	apps/server/src/routes/app/agents.ts#agentRoutes/publishAgentsChanged(dynamic):1	personal-safe	test:agent-directory-socket	Executed owner and other-recipient outputs are checked at this boundary.
 event-publisher	apps/server/src/routes/app/agents.ts#agentRoutes/publishAgentsChanged(dynamic):2	personal-safe	test:agent-directory-socket	Executed owner and other-recipient outputs are checked at this boundary.
@@ -1112,6 +1121,7 @@ event-publisher	packages/engine/src/videos.ts#failVideo/publishDelivery(dynamic)
 event-publisher	packages/engine/src/videos.ts#finishVideo/publishDelivery(dynamic):1	personal-safe	guard:channelActivityForViewers	Channel fanout projects shared replies and keeps run internals and private cards on the owner view.
 event-publisher	packages/engine/src/videos.ts#finishVideo/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	Channel fanout projects shared replies and keeps run internals and private cards on the owner view.
 event-type	`budget.${level}`	not-personal-reachable	source:643d54371042	Protocol name only. The payload is classified at each publisher site.
+event-type	github.access	not-personal-reachable	source:643d54371042	GitHub authorization and resource invalidations carry only the refresh signal, without URLs, titles, identities or agent content.
 event-type	account.failure	not-personal-reachable	source:643d54371042	Protocol name only. The payload is classified at each publisher site.
 event-type	ack	not-personal-reachable	source:643d54371042	Protocol name only. The payload is classified at each publisher site.
 event-type	action_card.updated	not-personal-reachable	source:643d54371042	Protocol name only. The payload is classified at each publisher site.
@@ -1616,7 +1626,7 @@ route	DELETE /api/app/feedback/files/{fileId}	not-personal-reachable	source:414d
 route	DELETE /api/app/gif-key	not-personal-reachable	source:461dd3ad7308	gif-key serves its own account, integration or system resource under its route permissions
 route	DELETE /api/app/github-app/settings	not-personal-reachable	source:bfc25128c523	github-app serves its own account, integration or system resource under its route permissions
 route	DELETE /api/app/jev	not-personal-reachable	source:02a001c46f1f	jev serves its own account, integration or system resource under its route permissions
-route	DELETE /api/app/me/sign-ins/{provider}	not-personal-reachable	source:3508023415f0	account serves its own account, integration or system resource under its route permissions
+route	DELETE /api/app/me/sign-ins/{provider}	not-personal-reachable	source:b17af260c252	account serves its own account, integration or system resource under its route permissions
 route	DELETE /api/app/me/surface-links/{id}	personal-safe	guard:requireSurface	requireSurface is called on this path.
 route	DELETE /api/app/organizations/{orgId}/agent-groups/{groupId}	personal-safe	guard:canTalkTo	canTalkTo is called on this path.
 route	DELETE /api/app/organizations/{orgId}/agent-proxies	not-personal-reachable	source:4315d5d2dc49	agent-proxies serves its own account, integration or system resource under its route permissions
@@ -1658,7 +1668,7 @@ route	DELETE /api/app/organizations/{orgId}/external-agents/{agentId}/connection
 route	DELETE /api/app/organizations/{orgId}/external-agents/{agentId}/token	personal-safe	test:personal-external-settings	Personal external agents (ADR 0283 §10): only the owner (workspace ones: who manages agents) makes, sees or changes one's token, webhook and connections; admins and other members get none of it.
 route	DELETE /api/app/organizations/{orgId}/first-agents/rest	personal-safe	guard:getMembership	getMembership is called on this path.
 route	DELETE /api/app/organizations/{orgId}/github-app/installations/{installationId}	not-personal-reachable	source:1f4de585d4a9	github-app serves its own account, integration or system resource under its route permissions
-route	DELETE /api/app/organizations/{orgId}/github-preview	not-personal-reachable	source:3287a7fa2fdb	Revokes only the signed-in reader’s preview grant in this workspace.
+route	DELETE /api/app/organizations/{orgId}/github-preview	not-personal-reachable	source:2695c4102bd8	Revokes only the signed-in reader’s preview grant in this workspace.
 route	DELETE /api/app/organizations/{orgId}/integration-apps/{appId}	not-personal-reachable	source:9e0809400b4b	integration-apps serves its own account, integration or system resource under its route permissions
 route	DELETE /api/app/organizations/{orgId}/integration-apps/{appId}/token	not-personal-reachable	source:06154151db3f	integration-apps serves its own account, integration or system resource under its route permissions
 route	DELETE /api/app/organizations/{orgId}/invitations/{invitationId}	not-personal-reachable	source:23e0e600d504	account serves its own account, integration or system resource under its route permissions
@@ -1869,6 +1879,7 @@ route	GET /api/app/organizations/{orgId}/former-agents	personal-safe	guard:seesP
 route	GET /api/app/organizations/{orgId}/gifs	not-personal-reachable	source:8673f95fe631	gifs serves its own account, integration or system resource under its route permissions
 route	GET /api/app/organizations/{orgId}/gifs/{gifId}/media	personal-safe	guard:getMembership	getMembership is called on this path.
 route	GET /api/app/organizations/{orgId}/github-app	not-personal-reachable	source:8fe46ad1ba83	github-app serves its own account, integration or system resource under its route permissions
+route	GET /api/app/organizations/{orgId}/github-preview	not-personal-reachable	source:de86b84b3641	Reads the signed-in viewer’s preference or changes it and manager-controlled workspace policy. No agent content.
 route	GET /api/app/organizations/{orgId}/github/access	not-personal-reachable	source:ec2a9bd4bbeb	github-app serves its own account, integration or system resource under its route permissions
 route	GET /api/app/organizations/{orgId}/github/repositories	not-personal-reachable	source:6f7f064d9124	github-app serves its own account, integration or system resource under its route permissions
 route	GET /api/app/organizations/{orgId}/images/models	personal-safe	guard:requireActiveMembership	requireActiveMembership is called on this path.
@@ -1883,6 +1894,7 @@ route	GET /api/app/organizations/{orgId}/issue-projects	personal-safe	guard:getM
 route	GET /api/app/organizations/{orgId}/issues	personal-safe	guard:getMembership	getMembership is called on this path.
 route	GET /api/app/organizations/{orgId}/issues/{issueId}	personal-safe	guard:getMembership	getMembership is called on this path.
 route	GET /api/app/organizations/{orgId}/issues/{issueId}/activity	personal-safe	guard:getMembership	getMembership is called on this path.
+route	GET /api/app/organizations/{orgId}/issues/{issueId}/github-comments	personal-safe	guard:githubIssueComments	The configuring manager reads or explicitly posts a public issue comment. The local conversation is never copied.
 route	GET /api/app/organizations/{orgId}/issues/by-number/{number}	personal-safe	guard:getMembership	getMembership is called on this path.
 route	GET /api/app/organizations/{orgId}/issues/{issueId}/development	personal-safe	guard:getIssue	Resolves the task for the signed-in reader before fetching public pull request details.
 route	GET /api/app/organizations/{orgId}/join-requests	not-personal-reachable	source:f865907f7610	invites serves its own account, integration or system resource under its route permissions
@@ -2070,6 +2082,7 @@ route	GET /mcp/	not-personal-reachable	source:d2646962938e	MCP entry point deleg
 route	GET /migrate.ps1	not-personal-reachable	source:76a110b69c08	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
 route	GET /migrate.sh	not-personal-reachable	source:cffda09a14d8	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
 route	PATCH /api/app/organizations/{orgId}/channels/{channelId}/forum/posts/{postId}	personal-safe	guard:requireChannelAccess	Normal channel membership, message visibility and posting permissions apply.
+route	PATCH /api/app/organizations/{orgId}/github-preview	not-personal-reachable	source:00bc518e6ea9	Reads the signed-in viewer’s preference or changes it and manager-controlled workspace policy. No agent content.
 route	PATCH /api/app/organizations/{orgId}/personal-agents/settings	personal-safe	guard:requirePersonalAgentsAdmin	Workspace administrators manage the personal agent switches.
 route	POST /api/app/organizations/{orgId}/agent-hub/{agentId}	personal-safe	guard:manageHub	Management requires access to this agent in the current workspace.
 route	POST /api/app/organizations/{orgId}/agent-hub/{agentId}/{action}	personal-safe	guard:manageHub	Management requires access to this agent in the current workspace.
@@ -2080,7 +2093,11 @@ route	POST /api/app/organizations/{orgId}/data-sharing/agents/{agentId}/{action}
 route	POST /api/app/organizations/{orgId}/data-sharing/pending	personal-safe	guard:pendingSharing	A session is required and policy sources and pending replies stay private to their owner.
 route	POST /api/app/organizations/{orgId}/data-sharing/pending/{id}	personal-safe	guard:decideSharing	A session is required and policy sources and pending replies stay private to their owner.
 route	POST /api/app/organizations/{orgId}/github-preview	personal-safe	guard:mayPreviewLink	Checks message visibility and exact URL before and after the independent reader grant check.
+route	POST /api/app/organizations/{orgId}/issue-projects/{projectId}/github-discover	personal-safe	guard:projectBinding	Only a posting connector manager can discover projects and repositories on a bound installation.
+route	POST /api/app/organizations/{orgId}/issue-projects/{projectId}/github-manage	personal-safe	guard:projectBinding	Rechecks the bound installation and manager before configuration or conflict operations.
 route	POST /api/app/organizations/{orgId}/issue-projects/{projectId}/github-preview	personal-safe	guard:previewProject	Rechecks the connector manager and posting permissions, active project and bound installation around a read of selected public issues.
+route	POST /api/app/organizations/{orgId}/issue-projects/{projectId}/github-publish	personal-safe	guard:publishProjectTask	Checks the configuring manager, unrestricted task, confirmed title and selected destination before writing.
+route	POST /api/app/organizations/{orgId}/issue-projects/{projectId}/github-private	personal-safe	guard:privateProjectView	Private reads require both the signed-in reader grant and installation access. Results never enter shared tasks.
 route	POST /api/app/organizations/{orgId}/issue-projects/{projectId}/github-sync	personal-safe	guard:reconcileTitles	Requires connector management, posting permission and a bound installation. Only unrestricted workspace tasks participate in confirmed title sync.
 route	POST /api/app/organizations/{orgId}/personal-keys	personal-safe	guard:requireKeyHolder	The new key belongs to the authenticated member.
 route	POST /api/app/organizations/{orgId}/personal-keys/{credentialId}/check	personal-safe	guard:checkPersonalKey	Tests a key after checking that the current person owns it.
@@ -2243,7 +2260,7 @@ route	POST /api/app/email-undo	not-personal-reachable	source:6d10cf70c903	accoun
 route	POST /api/app/feedback	not-personal-reachable	source:e7d0e3e74f0a	feedback serves its own account, integration or system resource under its route permissions
 route	POST /api/app/feedback/files	not-personal-reachable	source:4a00525f263d	feedback serves its own account, integration or system resource under its route permissions
 route	POST /api/app/feedback/offers/{messageId}	not-personal-reachable	source:de3c862914b1	feedback serves its own account, integration or system resource under its route permissions
-route	POST /api/app/github-app/link	not-personal-reachable	source:99cb510d231b	github-app serves its own account, integration or system resource under its route permissions
+route	POST /api/app/github-app/link	not-personal-reachable	source:69d82e0ca127	github-app serves its own account, integration or system resource under its route permissions
 route	POST /api/app/github-app/manifest	not-personal-reachable	source:fd77ae2c26b8	github-app serves its own account, integration or system resource under its route permissions
 route	POST /api/app/github-app/settings/callback	not-personal-reachable	source:af4eb99bf096	github-app serves its own account, integration or system resource under its route permissions
 route	POST /api/app/github-link-undo	not-personal-reachable	source:2df3514fd627	github-app serves its own account, integration or system resource under its route permissions
@@ -2407,6 +2424,7 @@ route	POST /api/app/organizations/{orgId}/issue-columns	personal-safe	guard:requ
 route	POST /api/app/organizations/{orgId}/issue-projects	personal-safe	guard:requirePoster	requirePoster is called on this path.
 route	POST /api/app/organizations/{orgId}/issues	personal-safe	guard:getMembership	getMembership is called on this path.
 route	POST /api/app/organizations/{orgId}/issues/{issueId}/ask-agent	personal-safe	guard:channelActivityForViewers	Channel fanout projects shared replies and keeps run internals and private cards on the owner view.
+route	POST /api/app/organizations/{orgId}/issues/{issueId}/github-comments	personal-safe	guard:publishGitHubIssueComment	The configuring manager reads or explicitly posts a public issue comment. The local conversation is never copied.
 route	POST /api/app/organizations/{orgId}/issues/{issueId}/comments	personal-safe	guard:personalApprovalOwner	personalApprovalOwner is called on this path.
 route	POST /api/app/organizations/{orgId}/issues/{issueId}/conversation	personal-safe	guard:getMembership	getMembership is called on this path.
 route	POST /api/app/organizations/{orgId}/issues/{issueId}/share	personal-safe	guard:getMembership	getMembership is called on this path.
@@ -2598,7 +2616,7 @@ route	POST /api/app/view/screen/done	personal-safe	guard:requireBrowserAccess	re
 route	POST /api/app/view/screen/takeover	personal-safe	guard:channelActivityForViewers	Channel fanout projects shared replies and keeps run internals and private cards on the owner view.
 route	POST /api/auth/*	not-personal-reachable	source:ec8926e7e1e6	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
 route	POST /api/git/{orgId}/{connectionId}/*	personal-safe	test:stable-git-identity	The Git receive-pack test verifies the stable personal branch namespace.
-route	POST /api/github-app/webhook	not-personal-reachable	source:edc589229419	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
+route	POST /api/github-app/webhook	not-personal-reachable	source:791bf212f6bf	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
 route	POST /api/hooks/{token}	personal-safe	guard:getMembership	getMembership is called on this path.
 route	POST /api/machines/device	personal-safe	guard:publishDevicesChanged	publishDevicesChanged is called on this path.
 route	POST /api/machines/device/token	not-personal-reachable	source:74ca1af797ea	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.

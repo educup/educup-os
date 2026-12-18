@@ -238,3 +238,46 @@ test("suppressing one pasted reference leaves its words and the next card intact
   expect(await get(second)).toMatchObject({ preview: { title: "Example" } });
   expect(asked).toEqual(["https://api.github.com/repos/example/demo/issues/12"]);
 });
+
+test("GitHub card mode is personal while permission to disable a workspace is restricted", async () => {
+  const url = "https://github.com/demo/repo/issues/2";
+  let requests = 0;
+  t = await createTestServer({
+    env: { ALLOW_SIGNUP: "true", LINK_PREVIEWS: "true" },
+    http: Object.assign(
+      async () => {
+        requests++;
+        return Response.json({ title: "Issue 2" });
+      },
+      { preconnect: fetch.preconnect },
+    ),
+  });
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId, channelId } = await seedOrg(owner);
+  const member = await joinByInvitation(t, owner, orgId, "member@example.com");
+  const base = `/api/app/organizations/${orgId}`;
+  const path = base + "/github-preview";
+  expect(await (await member(path)).json()).toMatchObject({
+    enabled: true,
+    mode: "auto",
+    linked: false,
+    expiresAt: null,
+  });
+  expect((await member(path, { method: "PATCH", json: { enabled: false } })).status).toBe(403);
+  expect(await (await owner(path, { method: "PATCH", json: { mode: "compact" } })).json()).toMatchObject({
+    mode: "compact",
+  });
+  expect(await (await member(path)).json()).toMatchObject({ mode: "auto" });
+  const sent = await owner(`${base}/channels/${channelId}/messages`, { method: "POST", json: { body: url } });
+  const { id: messageId } = (await sent.json()) as { id: string };
+  const get = () => owner(base + "/link-preview?" + new URLSearchParams({ url, messageId }));
+  const card = await get();
+  expect(card.headers.get("cache-control")).toBe("private, no-store");
+  expect(await card.json()).toMatchObject({ preview: { title: "Issue 2", compact: true, githubTasks: [] } });
+  const before = requests;
+  expect((await owner(path, { method: "PATCH", json: { enabled: false } })).status).toBe(200);
+  expect(await (await member(path)).json()).toMatchObject({ enabled: false });
+  expect(await (await get()).json()).toEqual({ preview: null });
+  expect(requests).toBe(before);
+});

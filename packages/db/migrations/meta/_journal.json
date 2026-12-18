@@ -3389,6 +3389,27 @@
       "when": 1797577737183,
       "tag": "0488_project_integrations",
       "breakpoints": true
+    },
+    {
+      "idx": 489,
+      "version": "7",
+      "when": 1797577851075,
+      "tag": "0489_github_preview_grants",
+      "breakpoints": true
+    },
+    {
+      "idx": 490,
+      "version": "7",
+      "when": 1797578091591,
+      "tag": "0490_project_sync_delivery",
+      "breakpoints": true
+    },
+    {
+      "idx": 491,
+      "version": "7",
+      "when": 1797578617140,
+      "tag": "0491_issue_merge_policy",
+      "breakpoints": true
     }
   ]
 }

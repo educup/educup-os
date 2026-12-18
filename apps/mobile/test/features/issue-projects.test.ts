@@ -54,7 +54,7 @@ describe("Tarefas' projects on the phone", () => {
   test("both views ask the server for the project's tasks, and say each task's project only among every task", () => {
     const screen = src("IssuesScreen.tsx");
     // Asked once for both views, so the header and its pull to refresh are one.
-    expect(screen.match(/useIssues\(orgId, "", shown, \{ mine: scope === "mine" \}\)/g)).toHaveLength(1);
+    expect(screen.match(/useIssues\(orgId, provider, shown, \{ mine: scope === "mine" \}\)/g)).toHaveLength(1);
     expect(screen).toMatch(/<BoardCard\s+issue=\{i\}\s+live=\{card <= LIVE_CARDS\}\s+project=\{project === ""\}/);
     expect(screen).toContain('{project && i.project ? <ProjectName project={i.project} variant="small" /> : null}');
     expect(src("parts.tsx")).toContain("{project && i.project ? <ProjectName project={i.project} /> : null}");

@@ -22,7 +22,7 @@ import { type RunAuthority, runAuthorityById, runPerson, UUID } from "./authorit
 import { requireChannelAccess } from "./channels";
 import { runOrigins } from "./consultations";
 import { personAgentDmKey } from "./dms";
-import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import {
   publishChannelEvent,
   publishListChanged,
@@ -31,6 +31,7 @@ import {
   publishUserEvent,
 } from "./events";
 import { cutText } from "./format";
+import { type GithubSync, githubSyncByTask, githubTaskFilter, guardGithubIssue } from "./github-task-matches";
 import {
   assignedSql,
   assigneesNotIn,
@@ -62,6 +63,7 @@ import {
   type PersonalScope,
   personalScopeOf,
 } from "./personal-agents/reach";
+import { queueTaskFields } from "./project-sync-outbox";
 import { queueTaskCheck, queueTaskEnd, tellTaskEnd } from "./right-hand-follow";
 import { fireRoutineEvent } from "./routines";
 import { agentSearchChannels, enqueueIndex, registerDocumentBuilder } from "./search";
@@ -100,6 +102,7 @@ const {
   organizationMembers,
 } = schema;
 
+type MergePolicy = "any" | "all" | "manual";
 export type IssueStatus = "todo" | "in_progress" | "in_review" | "done" | "canceled";
 export type IssuePriority = "low" | "normal" | "high";
 export interface WorkActor {
@@ -146,7 +149,9 @@ export interface IssueView {
   after: { id: string; number: number; title: string | null; status: IssueStatus } | null;
   pullRequests: { number: number; url: string; openedBy: WorkActor | null }[];
   /** The GitHub issue or pull request it is about: only a link, nothing syncs. */
+  githubSync?: GithubSync;
   githubUrl: string | null;
+  mergePolicy: MergePolicy;
   artifacts: { id: string; title: string; createdBy: WorkActor }[];
   /** An assigned agent's work on it, from its runs (null: only people have it, nobody, or it is closed). */
   work: IssueWork | null;
@@ -224,6 +229,7 @@ export interface IssueInput {
   dueDate?: string | null;
   labels?: string[];
   githubUrl?: string | null;
+  pullRequestUrl?: string;
   projectId?: string | null;
 }
 
@@ -243,6 +249,9 @@ export type IssuePatch = Partial<{
   projectId: string | null;
   /** Null removes it. */
   githubUrl: string | null;
+  mergePolicy: MergePolicy;
+  pullRequestUrl: string;
+  onlyIfUnlinked: true;
   /** "Depois de": the task this one waits on; null takes the order off. */
   afterIssueId: string | null;
   /**
@@ -800,7 +809,7 @@ async function views(db: Database, rows: IssueRow[], reader?: string): Promise<I
   const byId = new Map(files.map((f) => [f.id, f]));
   const orgId = rows[0]?.orgId;
   const afterIds = [...new Set(rows.flatMap((r) => (r.afterIssueId ? [r.afterIssueId] : [])))];
-  const [columns, tied, projects, waitedOn] = await Promise.all([
+  const [columns, tied, projects, waitedOn, sync] = await Promise.all([
     orgId ? boardColumns(db, orgId) : [],
     tiedPeople(db, rows),
     projectsById(
@@ -808,6 +817,13 @@ async function views(db: Database, rows: IssueRow[], reader?: string): Promise<I
       rows.map((r) => r.projectId),
     ),
     afterIds.length ? db.select().from(issues).where(inArray(issues.id, afterIds)) : [],
+    orgId && reader
+      ? githubSyncByTask(
+          db,
+          orgId,
+          rows.filter((r) => r.projectId || r.githubUrl || r.source.type === "webhook").map((r) => r.id),
+        )
+      : undefined,
   ]);
   const afterById = new Map(waitedOn.map((a) => [a.id, a]));
   return rows.map((r) => ({
@@ -830,7 +846,14 @@ async function views(db: Database, rows: IssueRow[], reader?: string): Promise<I
     audience: taskAudienceOf(r, tied),
     parentIssueId: r.parentIssueId,
     after: afterOf(r, afterById.get(r.afterIssueId ?? "")),
-    pullRequests: r.pullRequests as unknown as IssueView["pullRequests"],
+    // Merge evidence belongs to the workflow only. GitHub status is resolved for each reader.
+    pullRequests: r.pullRequests.map(({ number, url, openedBy }) => ({
+      number,
+      url,
+      openedBy,
+    })) as IssueView["pullRequests"],
+    mergePolicy: r.mergePolicy === "all" || r.mergePolicy === "manual" ? r.mergePolicy : "any",
+    ...(sync?.has(r.id) ? { githubSync: sync.get(r.id) } : {}),
     githubUrl: r.githubUrl,
     artifacts: r.artifactIds.flatMap((id) => {
       const f = byId.get(id);
@@ -1010,6 +1033,8 @@ function eventDetail(event: string | null, data: Record<string, unknown>) {
       return s(data.dueDate) ? out("due_date_set", { date: s(data.dueDate) as string }) : out("due_date_removed");
     case "pr_linked":
       return s(data.number) ? out(event, { number: s(data.number) as string }) : {};
+    case "merge_policy":
+      return out("merge_policy");
     case "github_link":
       return out(s(data.url) ? "github_linked" : "github_unlinked");
     case "after_set":
@@ -1140,7 +1165,10 @@ export async function createIssue(
   const author = actorOf(actor);
   const source: IssueSource =
     input.source ?? (actor.type === "agent" ? { type: "agent", agentId: actor.agentId } : { type: "manual" });
+  const githubUrl = checkGithubUrl(input.githubUrl);
+  const pull = input.pullRequestUrl ? checkedTaskPr(input.pullRequestUrl) : null;
   const row = await db.transaction(async (tx) => {
+    await guardGithubIssue(tx, orgId, githubUrl);
     const [counter] = await tx
       .insert(issueCounters)
       .values({ orgId, last: 1 })
@@ -1154,12 +1182,13 @@ export async function createIssue(
         title,
         description: (input.description ?? "").slice(0, 50_000),
         priority: input.priority ?? "normal",
-        ...(column ? { columnId: column.id, status: column.stage } : {}),
+        ...(column ? { columnId: column.id, status: column.stage } : pull ? { status: "in_review" as const } : {}),
         boardRank: topRank(),
         projectId: project?.id ?? null,
         labels: cleanLabels(input.labels) ?? [],
         dueDate: checkDate(input.dueDate) ?? null,
-        githubUrl: checkGithubUrl(input.githubUrl),
+        githubUrl,
+        ...(pull ? { pullRequests: [{ ...pull, openedBy: author }] } : {}),
         criteria,
         source: source as unknown as Record<string, unknown>,
         channelId: scope.channelId,
@@ -1181,6 +1210,14 @@ export async function createIssue(
       event: "created",
       ...(files.length ? { data: { attachments: files } } : {}),
     });
+    if (pull)
+      await addActivity(tx, issue, {
+        kind: "event",
+        author,
+        text: `linked PR #${pull.number}`,
+        event: "pr_linked",
+        data: pull,
+      });
     await enqueueIndex(tx, { orgId, kind: "issue", sourceId: issue.id });
     if (issue.description.includes("[[")) {
       await syncWikiLinks(tx, orgId, { type: "issue", id: issue.id, channelId: issue.channelId }, issue.description);
@@ -1364,7 +1401,7 @@ export async function listIssues(
   } = {},
 ): Promise<IssueView[]> {
   await requireOrgMember(db, actor, orgId);
-  const q = filters.q?.trim();
+  const { q, filter } = githubTaskFilter(orgId, filters.q?.trim() ?? "");
   const columns = filters.columnId ? await boardColumns(db, orgId) : [];
   const column = columns.find((c) => c.id === filters.columnId);
   if (filters.columnId && !column) throw new ValidationError("That column does not exist");
@@ -1379,6 +1416,7 @@ export async function listIssues(
         and(
           eq(issues.orgId, orgId),
           visible,
+          filter,
           filters.status ? eq(issues.status, filters.status) : undefined,
           column
             ? and(
@@ -1444,6 +1482,13 @@ function checkGithubUrl(value: string | null | undefined) {
   return url;
 }
 
+function checkedTaskPr(url: string) {
+  const match = /^https:\/\/github\.com\/([-\w]+\/[-.\w]+)\/pull\/([1-9]\d*)$/.exec(url);
+  const number = Number(match?.[2]);
+  if (!match?.[1] || !Number.isSafeInteger(number)) throw new ValidationError("Invalid GitHub pull request");
+  return { url: `https://github.com/${match[1].toLowerCase()}/pull/${number}`, number };
+}
+
 const isHttpsUrl = (value: string) => {
   try {
     return new URL(value).protocol === "https:";
@@ -1468,6 +1513,12 @@ export async function updateIssue(
 ): Promise<IssueView> {
   const { db } = deps;
   const current = await findVisible(db, actor, orgId, { id: issueId });
+  if (patch.pullRequestUrl) {
+    const member = await requireOrgMember(db, actor, orgId);
+    if (!member || !can(member, "post")) throw new ForbiddenError();
+    const { pullRequestUrl, ...rest } = patch;
+    patch = { ...rest, addPullRequest: checkedTaskPr(pullRequestUrl) };
+  }
   if (patch.status && !STATUSES.includes(patch.status)) throw new ValidationError("invalid status");
   if (patch.priority && !PRIORITIES.includes(patch.priority)) throw new ValidationError("invalid priority");
   const had = patch.assignees !== undefined ? await assigneesOfIssue(db, current.id) : [];
@@ -1529,8 +1580,26 @@ export async function updateIssue(
       data: { project: project?.name ?? null },
     });
   }
+  if (patch.mergePolicy !== undefined && patch.mergePolicy !== current.mergePolicy) {
+    if (!["any", "all", "manual"].includes(patch.mergePolicy)) throw new ValidationError("Invalid PR merge policy");
+    if (actor.type !== "person") throw new ForbiddenError();
+    const member = await requireOrgMember(db, actor, orgId);
+    if (!member || !can(member, "post")) throw new ForbiddenError();
+    set.mergePolicy = patch.mergePolicy;
+    events.push({
+      event: "merge_policy",
+      text: `changed the pull request policy to ${patch.mergePolicy}`,
+      data: { to: patch.mergePolicy },
+    });
+  }
   if (patch.githubUrl !== undefined) {
+    if (actor.type === "person") {
+      const member = await requireOrgMember(db, actor, orgId);
+      if (!member || !can(member, "post")) throw new ForbiddenError();
+    }
     const url = checkGithubUrl(patch.githubUrl);
+    if (patch.onlyIfUnlinked && current.githubUrl && url !== current.githubUrl)
+      throw new ConflictError("This GitHub link cannot be used for this task");
     if (url !== current.githubUrl) {
       set.githubUrl = url;
       events.push({
@@ -1571,6 +1640,7 @@ export async function updateIssue(
   // A linked PR moves open work to review on its own (unless the status is being set now).
   if (
     patch.addPullRequest &&
+    (patch.mergePolicy ?? current.mergePolicy) !== "manual" &&
     !patch.status &&
     !patch.columnId &&
     (current.status === "todo" || current.status === "in_progress")
@@ -1609,6 +1679,22 @@ export async function updateIssue(
   }
   const change = await db.transaction(async (tx) => {
     let before = current;
+    if (set.githubUrl !== undefined) {
+      await guardGithubIssue(tx, orgId, set.githubUrl, current.id);
+      const [locked] = await tx
+        .select({ url: issues.githubUrl })
+        .from(issues)
+        .where(and(eq(issues.orgId, orgId), eq(issues.id, current.id)))
+        .for("update");
+      if (!locked || locked.url !== current.githubUrl) throw new ConflictError("Task changed");
+      const links = schema.taskExternalLinks;
+      const [managed] = await tx
+        .select({ id: links.taskId })
+        .from(links)
+        .where(and(eq(links.orgId, orgId), eq(links.taskId, current.id)))
+        .limit(1);
+      if (managed) throw new ConflictError("This GitHub link cannot be changed");
+    }
     if (patch.addPullRequest) {
       const [latest] = await tx
         .select()
@@ -1617,14 +1703,16 @@ export async function updateIssue(
         .for("update");
       if (!latest) throw new NotFoundError("Issue not found");
       before = latest;
-      const duplicate = latest.pullRequests.some((pr) => pr.url === patch.addPullRequest?.url);
+      const duplicate = latest.pullRequests.some(
+        (pr) => String(pr.url).toLowerCase() === patch.addPullRequest?.url.toLowerCase(),
+      );
       if (duplicate && Object.values(patch).filter((value) => value !== undefined).length === 1) return null;
       if (duplicate) {
         const linked = events.findIndex((e) => e.event === "pr_linked");
         if (linked >= 0) events.splice(linked, 1);
       } else set.pullRequests = [...latest.pullRequests, { ...patch.addPullRequest, openedBy: author }];
       if (
-        (duplicate || latest.status !== current.status) &&
+        (duplicate || latest.status !== current.status || (patch.mergePolicy ?? latest.mergePolicy) === "manual") &&
         !patch.status &&
         !patch.columnId &&
         set.status === "in_review"
@@ -1638,6 +1726,7 @@ export async function updateIssue(
     }
     const [updated] = await tx.update(issues).set(set).where(eq(issues.id, current.id)).returning();
     if (!updated) throw new NotFoundError("Issue not found");
+    if (updated.projectId) await queueTaskFields(tx, updated, author, set);
     if (assignees && !sameAssignees(assignees, had)) await setAssignees(tx, updated, assignees);
     for (const e of events) await addActivity(tx, updated, { kind: "event", author, ...e });
     await enqueueIndex(tx, { orgId, kind: "issue", sourceId: updated.id });
@@ -2185,21 +2274,41 @@ export async function queueAfterDone(tx: Executor, issue: Pick<IssueRow, "id" | 
   });
 }
 
-/** A pull request merged: the tasks it is linked to count as done for the ones waiting on them. */
-export async function queueAfterMerged(tx: Executor, orgId: string, url: string) {
+/** Verified GitHub merges can release dependent work. They never mark a task
+ * done. Row locks serialize concurrent merges with PR additions and policy edits. */
+export async function queueAfterMerged(db: Database, orgId: string, url: string) {
   if (!url) return;
-  const linked = await tx
-    .select({ id: issues.id })
-    .from(issues)
-    .where(and(eq(issues.orgId, orgId), sql`${issues.pullRequests} @> ${JSON.stringify([{ url }])}::jsonb`));
-  for (const l of linked) {
-    await enqueue(tx, {
-      orgId,
-      kind: TASK_AFTER_JOB,
-      payload: { issueId: l.id },
-      dedupeKey: `${TASK_AFTER_JOB}:${l.id}:${url}`,
-    });
-  }
+  await db.transaction(async (tx) => {
+    const linked = await tx
+      .select()
+      .from(issues)
+      .where(
+        and(
+          eq(issues.orgId, orgId),
+          sql`exists (select 1 from jsonb_array_elements(${issues.pullRequests}) pr where lower(pr->>'url')=lower(${url}::text))`,
+        ),
+      )
+      .orderBy(asc(issues.id))
+      .for("update");
+    for (const task of linked) {
+      let changed = false;
+      const prs = task.pullRequests.map((pr) => {
+        if (String(pr.url).toLowerCase() !== url.toLowerCase() || pr.merged === true) return pr;
+        changed = true;
+        return { ...pr, merged: true };
+      });
+      if (!changed) continue;
+      await tx.update(issues).set({ pullRequests: prs }).where(eq(issues.id, task.id));
+      if (task.mergePolicy === "manual" || (task.mergePolicy === "all" && !prs.every((pr) => pr.merged === true)))
+        continue;
+      await enqueue(tx, {
+        orgId,
+        kind: TASK_AFTER_JOB,
+        payload: { issueId: task.id },
+        dedupeKey: `${TASK_AFTER_JOB}:${task.id}:merged`,
+      });
+    }
+  });
 }
 
 /**

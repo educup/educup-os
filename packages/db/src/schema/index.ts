@@ -15,6 +15,7 @@ export * from "./early-access";
 export * from "./external-agents";
 export * from "./feedback";
 export * from "./first-agents";
+export * from "./github-preview-grants";
 export * from "./hosts";
 export * from "./imports";
 export * from "./instance-secrets";

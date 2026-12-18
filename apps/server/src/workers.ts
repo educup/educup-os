@@ -80,6 +80,7 @@ import {
   releaseJobs,
   removeRoutineSearchInstructions,
   retryDelayMs,
+  runProjectSync,
   type SiteIcons,
   sweepBrowserDevices,
   sweepChatReceipts,
@@ -670,6 +671,9 @@ export function startWorkers(deps: WorkerDeps) {
   }
   const github = deps.github;
   if (github) {
+    every("githubProjects", WORKER_INTERVALS_MS.githubPoll, async () => {
+      await runProjectSync(db, github.github);
+    });
     every("githubPoll", WORKER_INTERVALS_MS.githubPoll, async () => {
       if ((await pollGitHub(github)) > 0) void ticks.get("outbox")?.();
     });

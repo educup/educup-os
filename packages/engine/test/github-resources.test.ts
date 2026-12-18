@@ -67,3 +67,63 @@ test("Development ignores reviews and checks on a previous head", async () => {
   const card = await read({ orgId: "a", connection: "public", viewer: "b", grantVersion: "1" }, base + "/pull/1");
   expect(card?.description).toBe("open · aaaaaaa · build failure · CHANGES_REQUESTED");
 });
+
+test("rich reads bind reviews and jobs to their parent, keep exact anchors and exclude file contents", async () => {
+  const scope = { orgId: "a", connection: "public", viewer: "u", grantVersion: "1" };
+  const review = base + "/pull/2#pullrequestreview-56";
+  const file = base + "/blob/feat/demo/src/app.ts#L2-L8";
+  const http = {
+    apiUrl: "https://example.com",
+    fetch: Object.assign(
+      async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+        const url = new URL(String(input));
+        if (url.pathname.endsWith("/pulls/2/reviews/56"))
+          return Response.json({ html_url: review, state: "APPROVED", user: { login: "ana" } });
+        if (url.pathname.endsWith("/actions/jobs/9"))
+          return Response.json({ run_id: 7, name: "build", conclusion: "failure" });
+        if (url.pathname.endsWith("/contents/src/app.ts") && url.searchParams.get("ref") === "feat/demo")
+          return Response.json({ type: "file", path: "src/app.ts", content: "never returned" });
+        if (url.pathname.endsWith("/issues/6")) return Response.json({ title: "Original", pull_request: {} });
+        if (url.pathname.endsWith("/pulls/6")) return Response.json({ title: "Converted", merged: true });
+        if (url.pathname.endsWith("/compare/main...head")) return Response.json({ total_commits: 4, status: "ahead" });
+        if (url.pathname === "/graphql") {
+          expect(init?.method).toBe("POST");
+          expect(new Headers(init?.headers).get("authorization")).toBe("Bearer fixture");
+          expect(JSON.parse(String(init?.body)).variables).toEqual({ name: "demo", owner: "example", number: 3 });
+          return Response.json({
+            data: {
+              repository: {
+                discussion: {
+                  title: "Discuss",
+                  category: { name: "Help" },
+                  answerChosenAt: "today",
+                  comments: { totalCount: 1 },
+                  answer: { bodyText: "Works!" },
+                },
+              },
+            },
+          });
+        }
+        return new Response(null, { status: 404 });
+      },
+      { preconnect: fetch.preconnect },
+    ),
+  };
+  const read = publicGitHubReads(http);
+  expect(await read(scope, review)).toMatchObject({ url: review, title: "APPROVED" });
+  expect(await read(scope, base + "/actions/runs/8/job/9")).toBeNull();
+  expect(await read(scope, base + "/actions/runs/7/job/9")).toMatchObject({ title: "build", description: "failure" });
+  const card = await read(scope, file);
+  expect(card).toMatchObject({ url: file, title: "src/app.ts", description: "feat/demo · #L2-L8" });
+  expect(JSON.stringify(card)).not.toContain("never returned");
+  expect(await read(scope, base + "/issues/6")).toMatchObject({ title: "Converted", description: "merged" });
+  expect(await read(scope, base + "/compare/main...head")).toMatchObject({
+    title: "main...head",
+    description: "ahead · commits 4",
+  });
+  expect(await read(scope, base + "/discussions/3")).toBeNull();
+  expect(await publicGitHubReads(http, "fixture")(scope, base + "/discussions/3")).toMatchObject({
+    title: "Discuss",
+    description: "Help · answered · 1 · Works!",
+  });
+});

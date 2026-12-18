@@ -8,6 +8,8 @@ import {
   useUnreadTasks,
 } from "@agenteschat/client";
 import { dueLabel } from "@agenteschat/client/lib/format";
+import { githubFilters, githubStateKey } from "@agenteschat/client/lib/github-filters";
+import { githubLinkLabel } from "@agenteschat/client/lib/github-link";
 import { dueToday } from "@agenteschat/client/lib/home";
 import { liveProjectFilter, NO_PROJECT } from "@agenteschat/client/lib/issue-projects";
 import { assigneeNames } from "@agenteschat/client/lib/issues";
@@ -44,6 +46,7 @@ import { mayCreate } from "../new/logic";
 import { Face } from "../shared/Face";
 import { FirstUse, LoadFailed, NoResults } from "../shared/FirstUse";
 import { useColors, useMeId, useOrgId, usePullRefresh } from "../shared/hooks";
+import { pickOne } from "../shared/PickerSheet";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
 import { type BoardColumn, issueBoard, taskListSections, taskTitleText } from "./logic";
 import {
@@ -97,7 +100,21 @@ export function IssuesScreen() {
   const shown = liveProjectFilter(projects, filter);
   const project = projects.find((p) => p.id === shown);
   const [scope, setScope] = useState("mine");
-  const issues = useIssues(orgId, "", shown, { mine: scope === "mine" });
+  const [provider, setProvider] = useState("");
+  const issues = useIssues(orgId, provider, shown, { mine: scope === "mine" });
+  const githubOptions = useMemo(() => githubFilters(all.data ?? [], provider, t), [all.data, provider, t]);
+  const pickGithub = async () => {
+    const value = await pickOne({
+      title: t("common.githubFilter"),
+      value: provider || "all",
+      search: true,
+      options: [
+        { key: "all", label: t("issues.projects.all") },
+        ...githubOptions.map((o) => ({ key: o.value, label: o.label })),
+      ],
+    });
+    if (value) setProvider(value === "all" ? "" : value);
+  };
   const columns = useIssueColumns(orgId);
   const pull = usePullRefresh(() => Promise.all([issues.refetch(), columns.refetch()]));
   const mayNew = mayCreate(useOrg().org, "task");
@@ -159,6 +176,16 @@ export function IssuesScreen() {
               </View>
             ) : null}
           </View>
+          {githubOptions.length > 0 && (
+            <View style={styles.project}>
+              <PropChip
+                label={t("issues.github.label")}
+                value={githubOptions.find((o) => o.value === provider)?.label ?? t("issues.projects.all")}
+                icon="link"
+                onPress={() => void pickGithub()}
+              />
+            </View>
+          )}
           {/* A project just picked loads under the views, which stay where they are. */}
           {issues.isLoading ? (
             <SkeletonList rows={4} />
@@ -275,6 +302,13 @@ const TaskRow = memo(function TaskRow({
   const done = i.status === "done";
   const running = state?.kind === "running";
   const title = taskTitleText(i.title);
+  const github = [
+    i.githubUrl ? githubLinkLabel(i.githubUrl) : null,
+    i.pullRequests.length ? t("issues.pr", { number: i.pullRequests.at(-1)?.number }) : null,
+    i.githubSync ? t(githubStateKey(i.githubSync.state)) : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const who =
     i.assignees.length > 0
       ? assigneeNames(
@@ -305,6 +339,7 @@ const TaskRow = memo(function TaskRow({
             ) : null}
             <Text variant="small" tone="muted" style={[LIST_PREVIEW, styles.shrink, { paddingTop: axis.words }]}>
               {who}
+              {github ? ` · ${github}` : ""}
               {!state && due ? ` · ${due}` : ""}
             </Text>
           </View>
@@ -313,7 +348,9 @@ const TaskRow = memo(function TaskRow({
         </View>
       }
       accessibilityRole="button"
-      accessibilityLabel={[title, who, project ? i.project?.name : null, words ?? due].filter(Boolean).join(", ")}
+      accessibilityLabel={[title, who, github, project ? i.project?.name : null, words ?? due]
+        .filter(Boolean)
+        .join(", ")}
       onPress={() => router.push(`/issues/${i.number}`)}
     />
   );

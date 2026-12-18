@@ -857,7 +857,7 @@ function RowBody({
               {lead}
               {body ? player : null}
               {body && !m.local && HTTPS_LINK_RE.test(body) ? (
-                <LinkPreviews body={body} messageId={m.id} align="end" />
+                <LinkPreviews body={body} message={m} align="end" />
               ) : null}
               {body && media ? (
                 <View style={styles.meFiles}>
@@ -1296,7 +1296,7 @@ function RowBody({
                   ) : null}
                   {media ? <ChatMedia media={media} liveId={m.id} /> : null}
                   {body && words && !m.local && HTTPS_LINK_RE.test(body) ? (
-                    <LinkPreviews body={body} messageId={m.id} />
+                    <LinkPreviews body={body} message={m} />
                   ) : null}
                   {voiceOf(meta) && !voiced ? <VoiceMessage message={m} /> : null}
                   {isAgent && meta?.speedFallback === true ? <SpeedFallbackLine message={m} /> : null}

@@ -1,5 +1,6 @@
 import type { Issue, IssueColumn, IssueProjectRef } from "@agenteschat/client";
 import { dueLabel, dueTone, joinNames } from "@agenteschat/client/lib/format";
+import { githubStateKey } from "@agenteschat/client/lib/github-filters";
 import { githubLinkLabel } from "@agenteschat/client/lib/github-link";
 import {
   type CardState,
@@ -326,6 +327,13 @@ function CardFacts({
           </Text>
         </View>
       ) : null}
+      {i.githubSync && (
+        <Text variant="caption" tone="muted">
+          {[i.githubSync.draft ? t("githubApp.draft") : null, t(githubStateKey(i.githubSync.state))]
+            .filter(Boolean)
+            .join(" · ")}
+        </Text>
+      )}
       {(talk > 0 || mentions > 0) && keeps.talk ? (
         <View style={styles.inline}>
           <Icon name="chat" size={12} color={c.faint} />

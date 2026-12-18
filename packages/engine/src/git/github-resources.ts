@@ -7,48 +7,57 @@ export interface ReaderScope {
   viewer: string;
   grantVersion: string;
 }
-function endpoint({ kind, resource: r }: GitHubRef) {
+function endpoint({ kind, resource: r, url }: GitHubRef) {
   switch (kind) {
     case "repository":
       return "";
     case "issue":
-      return "/issues/" + r;
+      return `/issues/${r}`;
     case "pull":
-      return "/pulls/" + r;
+      return `/pulls/${r}`;
     case "discussion":
     case "file":
       return null;
     case "release":
-      return "/releases/tags/" + encodeURIComponent(r);
+      return `/releases/tags/${encodeURIComponent(decodeURIComponent(r))}`;
     case "compare":
-      return "/compare/" + encodeURIComponent(r);
+      return `/compare/${encodeURIComponent(decodeURIComponent(r))}`;
     case "commit":
-      return "/commits/" + r;
+      return `/commits/${r}`;
     case "run":
-      return r.includes("/") ? "/actions/jobs/" + r.split("/").pop() : "/actions/runs/" + r;
-    case "comment":
+      return r.includes("/") ? `/actions/jobs/${r.split("/").pop()}` : `/actions/runs/${r}`;
+    case "comment": {
+      const pull = /^\/[^/]+\/[^/]+\/pull\/([1-9]\d*)$/.exec(new URL(url).pathname);
+      if (pull && r.startsWith("pullrequestreview-"))
+        return `/pulls/${pull[1]}/reviews/${r.slice("pullrequestreview-".length)}`;
       return r.startsWith("issuecomment-")
-        ? "/issues/comments/" + r.slice(13)
+        ? `/issues/comments/${r.slice(13)}`
         : r.startsWith("discussion_r")
-          ? "/pulls/comments/" + r.slice(12)
+          ? `/pulls/comments/${r.slice(12)}`
           : null;
+    }
   }
 }
 const clean = (v: unknown) => (typeof v === "string" ? v.replace(/\p{Cc}/gu, " ").slice(0, 180) : "");
 export function publicGitHubReads(http: GitHubHttp, readerToken?: string) {
   const pending = new Map<string, Promise<Awaited<ReturnType<typeof read>>>>();
   let resume = 0;
-  async function request(ref: GitHubRef, path: string) {
+  async function request(ref: GitHubRef, path: string, graphql?: string) {
     if (resume > Date.now()) return null;
-    const response = await http.fetch(http.apiUrl + "/repos/" + ref.repository + path, {
-      redirect: "error",
-      signal: AbortSignal.timeout(5000),
-      headers: {
-        ...(readerToken ? { authorization: "Bearer " + readerToken } : {}),
-        Accept: "application/vnd.github+json",
-        "User-Agent": "agenteschat",
+    const response = await http.fetch(
+      graphql ? `${http.apiUrl}/graphql` : `${http.apiUrl}/repos/${ref.repository}${path}`,
+      {
+        ...(graphql ? { method: "POST", body: graphql } : {}),
+        redirect: "error",
+        signal: AbortSignal.timeout(5000),
+        headers: {
+          ...(graphql ? { "Content-Type": "application/json" } : {}),
+          ...(readerToken ? { authorization: `Bearer ${readerToken}` } : {}),
+          Accept: "application/vnd.github+json",
+          "User-Agent": "agenteschat",
+        },
       },
-    });
+    );
     if (response.status === 429 || response.headers.get("x-ratelimit-remaining") === "0")
       resume = Date.now() + 1000 * Math.max(60, Number(response.headers.get("retry-after")) || 0);
     if (!response.ok || Number(response.headers.get("content-length")) > 524288) return null;
@@ -68,13 +77,79 @@ export function publicGitHubReads(http: GitHubHttp, readerToken?: string) {
     }
     return JSON.parse(new TextDecoder().decode(bytes.subarray(0, size)));
   }
-  async function read(ref: GitHubRef) {
+  async function read(ref: GitHubRef): Promise<{
+    url: string;
+    title: string;
+    siteName: string;
+    description: string | null;
+    image: null;
+    icon: null;
+  } | null> {
+    if (ref.kind === "discussion") {
+      // GitHub Discussions requires an authenticated GraphQL read. Public readers can use Open Graph instead.
+      if (!readerToken) return null;
+      const [owner, name] = ref.repository.split("/");
+      const graph = await request(
+        ref,
+        "",
+        JSON.stringify({
+          query: `query Discussion($owner:String!,$name:String!,$number:Int!){
+      repository(owner:$owner,name:$name){discussion(number:$number){title category{name} answerChosenAt comments{totalCount} answer{bodyText}}}}`,
+          variables: { owner, name, number: Number(ref.resource) },
+        }),
+      );
+      const discussion = graph?.data?.repository?.discussion;
+      if (graph?.errors?.length || !discussion?.title) return null;
+      return {
+        url: ref.url,
+        title: clean(discussion.title),
+        siteName: `GitHub · ${ref.repository}`,
+        description: [
+          clean(discussion.category?.name),
+          discussion.answerChosenAt ? "answered" : "",
+          String(discussion.comments?.totalCount ?? ""),
+          clean(discussion.answer?.bodyText),
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        image: null,
+        icon: null,
+      };
+    }
+    if (ref.kind === "file") {
+      // Prefer the longest matching branch. Never include file contents or a signed download URL.
+      const parts = ref.resource.split("/").map(decodeURIComponent);
+      if (parts.some((x) => !x || x === "." || x === ".." || /[/\\\p{Cc}]/u.test(x))) return null;
+      for (let split = Math.min(parts.length - 1, 5); split >= 1; split--) {
+        const revision = parts.slice(0, split).join("/");
+        const path = parts.slice(split);
+        const data = await request(
+          ref,
+          `/contents/${path.map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(revision)}`,
+        );
+        if (!data) continue;
+        if (data.type !== "file" || data.path !== path.join("/") || data.submodule_git_url) return null;
+        const hash = new URL(ref.url).hash;
+        return {
+          url: ref.url,
+          title: clean(data.path),
+          siteName: `GitHub · ${ref.repository}`,
+          description: clean(revision) + (/^#L\d+(-L\d+)?$/.test(hash) ? ` · ${clean(hash)}` : ""),
+          image: null,
+          icon: null,
+        };
+      }
+      return null;
+    }
     const path = endpoint(ref);
     if (path === null) return null;
     const data = await request(ref, path);
     if (!data) return null;
     if (!readerToken && (data.private || data.visibility === "private")) return null;
-    if (ref.kind === "comment" && data.html_url !== ref.url) return null;
+    if (ref.kind === "comment" && (!data.html_url || githubRef(data.html_url)?.key !== ref.key)) return null;
+    if (ref.kind === "issue" && data.pull_request) return read({ ...ref, kind: "pull" });
+    if (ref.kind === "run" && ref.resource.includes("/") && String(data.run_id) !== ref.resource.split("/")[0])
+      return null;
     const title = clean(
       data.title ??
         data.display_title ??
@@ -82,22 +157,67 @@ export function publicGitHubReads(http: GitHubHttp, readerToken?: string) {
         data.commit?.message ??
         data.tag_name ??
         data.body ??
-        data.status,
+        (ref.kind === "compare" ? decodeURIComponent(ref.resource) : (data.status ?? data.state)),
     );
     if (!title) return null;
     const state = data.merged ? "merged" : data.draft ? "draft" : clean(data.conclusion ?? data.state ?? data.status);
     const details: string[] = [];
+    const count = (value: unknown, label: string) => {
+      if (typeof value === "number" && Number.isFinite(value)) details.push(`${label} ${value}`);
+    };
+    switch (ref.kind) {
+      case "compare":
+        count(data.total_commits, "commits");
+        count(data.ahead_by, "↑");
+        count(data.behind_by, "↓");
+        break;
+      case "release":
+        details.push(clean(data.published_at), clean(data.body));
+        break;
+      case "issue": {
+        for (const label of (Array.isArray(data.labels) ? data.labels : []).slice(0, 5))
+          details.push(clean(label.name));
+        for (const person of (Array.isArray(data.assignees) ? data.assignees : []).slice(0, 5))
+          if (person.login) details.push(`@${clean(person.login)}`);
+        details.push(clean(data.milestone?.title));
+        count(data.comments, "💬");
+        break;
+      }
+      case "run":
+        count(data.run_number, "#");
+        details.push(clean(data.head_branch));
+        break;
+      case "pull":
+        details.push(clean(data.base?.ref));
+        count(data.changed_files, "files");
+        count(data.additions, "+");
+        count(data.deletions, "−");
+        break;
+      case "repository":
+        details.push(clean(data.visibility), clean(data.language));
+        count(data.stargazers_count, "★");
+        count(data.forks_count, "⑂");
+        break;
+      case "commit":
+        details.push(clean(data.sha).slice(0, 7), clean(data.commit?.author?.name), clean(data.commit?.author?.date));
+        count(data.stats?.additions, "+");
+        count(data.stats?.deletions, "−");
+        break;
+      case "comment":
+        details.push(clean(data.path));
+        break;
+    }
     const sha = clean(data.head?.sha);
     if (ref.kind === "pull" && /^[a-f0-9]{40}$/.test(sha)) {
       details.push(sha.slice(0, 7));
-      const checks = await request(ref, "/commits/" + sha + "/check-runs?per_page=20").catch(() => null);
+      const checks = await request(ref, `/commits/${sha}/check-runs?per_page=20`).catch(() => null);
       if (Array.isArray(checks?.check_runs)) {
         for (const check of checks.check_runs.slice(0, 5)) {
           if (check.head_sha === sha)
             details.push([clean(check.name), clean(check.conclusion ?? check.status)].join(" "));
         }
       }
-      const reviews = await request(ref, path + "/reviews?per_page=30").catch(() => null);
+      const reviews = await request(ref, `${path}/reviews?per_page=30`).catch(() => null);
       if (Array.isArray(reviews) && reviews.length < 30) {
         const decisions = new Map<number, string>();
         for (const review of reviews) {
@@ -110,7 +230,7 @@ export function publicGitHubReads(http: GitHubHttp, readerToken?: string) {
     return {
       url: ref.url,
       title,
-      siteName: "GitHub · " + ref.repository,
+      siteName: `GitHub · ${ref.repository}`,
       description:
         [
           state,
@@ -120,7 +240,8 @@ export function publicGitHubReads(http: GitHubHttp, readerToken?: string) {
           ...details,
         ]
           .filter(Boolean)
-          .join(" · ") || null,
+          .join(" · ")
+          .slice(0, 600) || null,
       image: null,
       icon: null,
     };

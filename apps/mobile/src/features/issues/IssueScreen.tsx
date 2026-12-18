@@ -17,7 +17,7 @@ import {
 } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { capitalize, dueLabel, relativeTime } from "@agenteschat/client/lib/format";
-import { isGithubLink } from "@agenteschat/client/lib/github-link";
+import { githubLinkLabel, isGithubLink } from "@agenteschat/client/lib/github-link";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { webUrl } from "@agenteschat/client/lib/guards";
 import {
@@ -85,6 +85,8 @@ import {
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { TextArea } from "../shared/TextArea";
 import { useWhoSeesLabel } from "../shared/WhoSees";
+import { GithubComments } from "./GithubComments";
+import { GithubHealth, GithubPolicy } from "./GithubPolicy";
 import { IssueActivityFeed } from "./IssueActivity";
 import {
   columnOfIssue,
@@ -185,6 +187,9 @@ function IssueView({ number, focusId }: { number: number; focusId: string | null
           <WorkCard issue={i} />
           <IssueWorkLine issue={i} style={styles.section} />
           <ConversationRow issue={i} onOpen={() => openConversation(i)} />
+          <GithubHealth key={i.id + "-health"} issue={i} />
+          <GithubPolicy key={i.id} issue={i} />
+          <GithubComments key={i.id} id={i.id} />
           <Description issue={i} />
           <Criteria issue={i} />
           <Linked issue={i} />
@@ -829,7 +834,7 @@ function Linked({ issue: i }: { issue: Issue }) {
   const { t } = useTranslation();
   const surface = useSurface();
   const orgId = useOrgId();
-  const development = useTaskDevelopment(orgId, i.id, i.pullRequests);
+  const development = useTaskDevelopment(orgId, i.id, i.pullRequests, i.githubUrl);
   const channels = useChannels(orgId);
   const removeFile = useRemoveFile(i);
   const rows: { key: string; icon: IconName; label: string; onPress: () => void; remove?: LinkRemove }[] = [];
@@ -869,16 +874,28 @@ function Linked({ issue: i }: { issue: Issue }) {
     rows.push({
       key: `pr:${pr.url}`,
       icon: "code",
-      label: development(pr.url, t("issues.pr", { number: pr.number })),
+      label: development.label(pr.url, t("issues.pr", { number: pr.number })),
       onPress: () => {
         // Only a web address opens; anything else the issue holds stays inert.
         const url = webUrl(pr.url);
         if (url) void Linking.openURL(url).catch(() => undefined);
       },
     });
+  if (i.githubUrl && !i.pullRequests.some((pr) => pr.url === i.githubUrl)) {
+    const url = webUrl(i.githubUrl);
+    if (url)
+      rows.push({
+        key: "github",
+        icon: "code",
+        label: development.label(i.githubUrl, githubLinkLabel(i.githubUrl)),
+        onPress: () => void Linking.openURL(url).catch(() => undefined),
+      });
+  }
+  if (development.enabled)
+    rows.push({ key: "refresh", icon: "code", label: t("common.reload"), onPress: development.refresh });
   if (rows.length === 0) return null;
   return (
-    <Group title={t("issues.links")}>
+    <Group title={t(development.enabled ? "common.githubDevelopment" : "issues.links")}>
       <View style={[styles.card, surface]}>
         {rows.map((r, k) => (
           <LinkRow key={r.key} icon={r.icon} label={r.label} onPress={r.onPress} first={k === 0} remove={r.remove} />
@@ -1123,12 +1140,16 @@ function useIssueMenu(i: Issue): HeaderMenuItem[] {
       sf: "person.crop.circle",
       onPress: pickers.pickAssignee,
     },
-    {
-      label: t("issues.github.label"),
-      icon: "link",
-      sf: "link",
-      onPress: () => sheet.open(<GithubLinkForm issue={i} />),
-    },
+    ...(i.githubSync
+      ? []
+      : [
+          {
+            label: t("issues.github.label"),
+            icon: "link" as const,
+            sf: "link" as const,
+            onPress: () => sheet.open(<GithubLinkForm issue={i} />),
+          },
+        ]),
     {
       label: t("whoSees.label"),
       icon: i.audience?.mode === "people" ? "lock" : "globe",

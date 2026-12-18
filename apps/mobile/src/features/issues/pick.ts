@@ -1,5 +1,5 @@
 import type { Actor, IssueColumn, IssueProjectRef } from "@agenteschat/client";
-import type { AudienceChoice } from "@agenteschat/client/lib/who-sees";
+import { type AudienceChoice, EVERYONE } from "@agenteschat/client/lib/who-sees";
 
 /**
  * A task's field picked on its own pushed screen (ADR 0135: screens, never a list opened in place in the form): what is
@@ -57,6 +57,11 @@ export const firstAgentAdded = (was: readonly Actor[], next: readonly Actor[]): 
   was.some((a) => a.type === "agent")
     ? null
     : (next.find((a) => a.type === "agent" && !was.some((w) => sameActor(w, a))) ?? null);
+
+/** A GitHub link may refer to a private repository. Never default to sharing it with the workspace. */
+export function initialTaskAudience(fromGitHub: boolean, meId: string | null | undefined): AudienceChoice {
+  return fromGitHub ? { mode: "people", userIds: meId ? [meId] : [] } : EVERYONE;
+}
 
 /** A list of people that names someone, or everyone: a task can be created with it. */
 export const audienceReady = (a: AudienceChoice) => a.mode === "everyone" || a.userIds.length > 0;

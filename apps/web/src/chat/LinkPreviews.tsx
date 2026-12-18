@@ -1,8 +1,14 @@
 import { useLinkPreview, useRefreshLinkPreview } from "@agenteschat/client";
+import { cardLinks, type GithubPlace, githubSummary } from "@agenteschat/client/lib/github-draft";
 import { previewLinks, previewThumbnailPath } from "@agenteschat/client/lib/preview-links";
 import { siteName } from "@agenteschat/client/lib/sites";
-import { githubRef } from "@agenteschat/live/github";
-import { Button } from "@agenteschat/ui";
+import { bodyTones } from "@agenteschat/ui/agent/engine";
+import { GitHubMark } from "@/components/GitHubMark";
+import { GithubActions } from "./GithubActions";
+
+type CardMessage = GithubPlace & { editedAt?: string; meta?: { suppressedPreviews?: unknown } };
+
+import { Button, Icon } from "@agenteschat/ui";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SiteIcon } from "@/components/browser/SiteIcon";
@@ -20,35 +26,57 @@ const hostOf = (href: string) => /^https:\/\/([^/?#:@]+)/i.exec(href)?.[1]?.toLo
  * title, a line or two of what it is and its picture. A link the server can't read, or one an agent made up, shows no
  * card (its words still link it).
  */
-export function LinkPreviews({ body, messageId }: { body: string; messageId: string }) {
+export function LinkPreviews({ body, message }: { body: string; message: CardMessage }) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState<string | null>(null);
-  const all = useMemo(() => previewLinks(body, ownOrigins(), true), [body]);
-  const links = expanded === messageId ? all : all.slice(0, all.filter((href) => !githubRef(href)).length + 3);
+  const suppressed = message.meta?.suppressedPreviews;
+  const all = useMemo(
+    () =>
+      previewLinks(body, ownOrigins(), true).filter((href) => !Array.isArray(suppressed) || !suppressed.includes(href)),
+    [body, suppressed],
+  );
+  const messageId = message.id;
+  const { links, compact, grouped } = cardLinks(all, expanded === messageId);
   if (links.length === 0) return null;
   return (
     <div className="link-previews">
       {links.map((href) => (
-        <LinkPreviewCard key={href} href={href} messageId={messageId} />
+        <LinkPreviewCard
+          key={messageId + href + (message.editedAt ?? "")}
+          href={href}
+          message={message}
+          compact={compact}
+        />
       ))}
-      {links.length < all.length && <Button onClick={() => setExpanded(messageId)}>{t("common.showAllLinks")}</Button>}
+      {grouped && (
+        <Button onClick={() => setExpanded(expanded === messageId ? null : messageId)}>
+          {t(expanded === messageId ? "common.githubLess" : "common.showAllLinks")}
+        </Button>
+      )}
     </div>
   );
 }
 
 /** One link's card: nothing until the server has read the page, and nothing when it couldn't. */
-function LinkPreviewCard({ href, messageId }: { href: string; messageId: string }) {
+function LinkPreviewCard({ href, message, compact }: { href: string; message: CardMessage; compact: boolean }) {
   const orgId = useOrgIfAny()?.org.id ?? null;
   const { t } = useTranslation();
+  const { id: messageId, editedAt } = message;
+  const [details, show] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [copied, setCopied] = useState(false);
-  const preview = useLinkPreview(hidden ? null : orgId, href, messageId);
-  const refresh = useRefreshLinkPreview(orgId, href, messageId);
+  const preview = useLinkPreview(hidden ? null : orgId, href, messageId, editedAt);
+  const refresh = useRefreshLinkPreview(orgId, href, messageId, editedAt);
   // Keyed by the picture it failed for: a card whose page changed its picture tries again.
   const [broken, setBroken] = useState<string | null>(null);
   const host = hostOf(href);
   if (hidden || !preview?.title || !host) return null;
-  const site = preview.siteName || siteName(host);
+  const github = githubSummary(href, preview.description);
+  const small = !details && (compact || preview.compact);
+  const site = github
+    ? [github.heading, github.stateKey ? t(github.stateKey) : null].filter(Boolean).join(" · ")
+    : preview.siteName || siteName(host);
+  const description = github ? github.details : preview.description;
   const local = previewThumbnailPath(preview.image);
   const image = local !== broken ? local : null;
   return (
@@ -56,11 +84,29 @@ function LinkPreviewCard({ href, messageId }: { href: string; messageId: string 
       <a className="link-preview" href={href} target="_blank" rel="noopener noreferrer" title={href}>
         <span className="link-preview__words">
           <span className="link-preview__site ac-iconline">
-            <SiteIcon host={host} />
-            <span className="link-preview__site-name">{site}</span>
+            {github ? (
+              github.kind === "pull" ? (
+                <Icon name="gitPull" size={14} />
+              ) : (
+                <GitHubMark />
+              )
+            ) : (
+              <SiteIcon host={host} />
+            )}
+            <span
+              className="link-preview__site-name"
+              data-state={github?.state}
+              style={github?.state === "merged" ? { color: bodyTones("violet")[2] } : undefined}
+            >
+              {site}
+            </span>
           </span>
           <span className="link-preview__title">{preview.title}</span>
-          {preview.description ? <span className="link-preview__text">{preview.description}</span> : null}
+          {description && !small ? (
+            <span className="link-preview__text" data-expanded={details}>
+              {description}
+            </span>
+          ) : null}
         </span>
         {image ? (
           <img
@@ -74,17 +120,25 @@ function LinkPreviewCard({ href, messageId }: { href: string; messageId: string 
           />
         ) : null}
       </a>
-      {githubRef(href) && (
-        <div>
-          <Button variant="ghost" onClick={() => void copyText(href, () => setCopied(true))}>
-            {t(copied ? "common.copied" : "contextMenu.copyLink")}
+      {github && (
+        <div className="github-links__actions">
+          <Button variant="ghost" aria-expanded={details} onClick={() => show(!details)}>
+            {t(details ? "common.githubLess" : "common.githubDetails")}
           </Button>
-          <Button variant="ghost" onClick={refresh}>
-            {t("common.reload")}
-          </Button>
-          <Button variant="ghost" onClick={() => setHidden(true)}>
-            {t("common.hideLinkPreview")}
-          </Button>
+          {details && (
+            <>
+              <GithubActions href={href} place={message} tasks={preview.githubTasks} refresh={refresh} />
+              <Button variant="ghost" onClick={() => void copyText(href, () => setCopied(true))}>
+                {t(copied ? "common.copied" : "contextMenu.copyLink")}
+              </Button>
+              <Button variant="ghost" onClick={refresh}>
+                {t("common.reload")}
+              </Button>
+              <Button variant="ghost" onClick={() => setHidden(true)}>
+                {t("common.hideLinkPreview")}
+              </Button>
+            </>
+          )}
         </div>
       )}
     </>

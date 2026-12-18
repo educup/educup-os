@@ -220,6 +220,7 @@ export function ProjectChip({
   const options = projects.length === 0 ? [] : projectFilterRows(projects).map(row);
   return (
     <FilterChip
+      className="issues-project-filter"
       label={t("issues.projects.label")}
       icon="layers"
       options={options}
@@ -253,26 +254,53 @@ export function useProjectOptions(current: IssueProjectRef | null | undefined, m
   ];
 }
 
-function ProjectTitles({ orgId, projectId }: { orgId: string; projectId: string }) {
+export function ProjectTitles({ orgId, projectId }: { orgId: string; projectId: string }) {
   const { t } = useTranslation();
-  const sync = useProjectTitles(orgId, projectId);
+  const sync = useProjectTitles(orgId, projectId, (key) => t(key as "githubApp.pickTask"));
   const prefix = useId();
   return (
     <Disclosure summary={t("githubApp.syncTitles.heading")}>
       <p>{t("githubApp.syncTitles.hint")}</p>
-      {sync.fields.map((f) => (
-        <Field key={f.name} label={t(`githubApp.syncTitles.${f.name}`)} id={"github-" + f.name}>
-          <Input value={f.value} disabled={sync.busy} onChange={(e) => f.change(e.target.value)} />
+      {sync.searchable && (
+        <Field id={prefix + "-filter"} label={t("githubApp.findProject")}>
+          <Input value={sync.filter} onChange={(e) => sync.search(e.target.value)} />
         </Field>
+      )}
+      {sync.groups.map((g) => (
+        <div key={g.id}>
+          <p>{g.label}</p>
+          {g.options.map((o) => (
+            <Button
+              key={o.id}
+              type="button"
+              variant={o.checked ? "primary" : "ghost"}
+              aria-pressed={o.checked}
+              disabled={sync.busy}
+              onClick={o.pick}
+            >
+              {o.label}
+            </Button>
+          ))}
+        </div>
       ))}
-      <RadioGroup aria-label={t("githubApp.syncTitles.hint")} value={sync.mode} onValueChange={sync.choose}>
-        {(["once", "inbound", "two-way"] as const).map((m) => (
-          <label key={m} htmlFor={`${prefix}-${m}`} style={{ display: "block" }}>
-            <Radio id={`${prefix}-${m}`} value={m} disabled={sync.busy} />
-            {t(`githubApp.syncTitles.${m}`)}
-          </label>
-        ))}
-      </RadioGroup>
+      {sync.liveItems.map((item) => (
+        <p key={item.id}>
+          <a href={item.url} target="_blank" rel="noopener noreferrer">
+            {item.title}
+          </a>{" "}
+          · {[item.repository, item.status].filter(Boolean).join(" · ")}
+        </p>
+      ))}
+      {!sync.privateMode && !sync.configured && (
+        <RadioGroup aria-label={t("githubApp.syncTitles.hint")} value={sync.mode} onValueChange={sync.choose}>
+          {(["once", "inbound", "two-way"] as const).map((m) => (
+            <label key={m} htmlFor={`${prefix}-${m}`} style={{ display: "block" }}>
+              <Radio id={`${prefix}-${m}`} value={m} disabled={sync.busy} />
+              {t(`githubApp.syncTitles.${m}`)}
+            </label>
+          ))}
+        </RadioGroup>
+      )}{" "}
       {sync.titles && <p style={{ whiteSpace: "pre-line" }}>{sync.titles.join("\n")}</p>}
       {sync.titles && sync.mode === "two-way" && (
         <label htmlFor={prefix}>

@@ -4286,6 +4286,8 @@ export interface GifPage {
  * reader's app never opens the page to show its card. Outside text: shown as words, never as markup.
  */
 export interface LinkPreview {
+  githubTasks?: { number: number; title: string; status: IssueStatus; project: string | null }[];
+  compact?: boolean;
   /** The address asked for. */
   url: string;
   title: string | null;
@@ -5319,7 +5321,13 @@ export interface Issue {
   audience?: { mode: "everyone" | "people"; userIds: string[]; channelId: string | null };
   pullRequests: { number: number; url: string; openedBy: Actor | null }[];
   /** The GitHub issue or pull request it is about: only a link, nothing syncs. */
+  githubSync?: {
+    state: "active" | "completed" | "paused" | "disconnected" | "conflict" | "pending" | "error";
+    draft: boolean;
+    lastSuccess: string | null;
+  };
   githubUrl: string | null;
+  mergePolicy?: "any" | "all" | "manual";
   artifacts: { id: string; title: string; createdBy: Actor }[];
   work?: IssueWork | null;
   /** Background work stopped on something (ADR 0121): a badge, the card stays in its stage. */
@@ -5386,6 +5394,7 @@ export interface IssueInput {
   labels?: string[];
   projectId?: string | null;
   githubUrl?: string | null;
+  pullRequestUrl?: string;
   /** Drive files uploaded from the new-issue box (only on create): linked to the issue. */
   attachmentIds?: string[];
   /** Who sees it (ADR 0151). Left out: the whole workspace. */
@@ -5395,9 +5404,20 @@ export interface IssueInput {
 export type IssuePatch = Partial<
   Pick<
     Issue,
-    "title" | "description" | "status" | "priority" | "assignees" | "dueDate" | "labels" | "boardRank" | "githubUrl"
+    | "title"
+    | "description"
+    | "status"
+    | "priority"
+    | "assignees"
+    | "dueDate"
+    | "labels"
+    | "boardRank"
+    | "githubUrl"
+    | "mergePolicy"
   >
 > & {
+  pullRequestUrl?: string;
+  onlyIfUnlinked?: true;
   /** Move to a board column: the issue takes that column's stage. */
   columnId?: string;
   /** Null takes it out of its project. */

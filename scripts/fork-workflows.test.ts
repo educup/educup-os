@@ -236,3 +236,33 @@ test("mobile recovery pins the original release and isolates each retry", async 
   expect(archive?.split("xcodebuild archive")[1]?.split(">")[0]).not.toContain("allowProvisioningUpdates");
   expect(exportStep).toContain("auth[@]");
 });
+
+test("iOS requires a stable runner default and a device SDK of at least 27 before export", async () => {
+  const { build } = (await workflow("fork-ios.yml")).jobs;
+  expect(build).toMatchObject({ "runs-on": expect.stringContaining("vars.EDUCUP_IOS_RUNNER || 'xcode-27'") });
+  const verify = build.steps?.find((step) => step.run?.includes("xcode-select"))?.run ?? "";
+  const archive = build.steps?.find((step) => step.run?.includes("xcodebuild archive"))?.run ?? "";
+  const check = archive.slice(archive.indexOf("app=("), archive.indexOf("printf"));
+  expect(check).toContain("DTSDKName");
+  expect(archive.indexOf("DTSDKName")).toBeLessThan(archive.indexOf("xcodebuild -exportArchive"));
+
+  const run = (script: string, env: Record<string, string>) =>
+    Bun.spawnSync(["bash", "-eo", "pipefail", "-c", script], { env: { ...process.env, ...env } }).exitCode;
+  const preflight = (app: string, version: string, sdk: string) =>
+    run(
+      `xcode-select() { echo /Applications/Xcode.app/Contents/Developer; }
+       realpath() { echo "/Applications/$APP.app/Contents/Developer"; }
+       xcodebuild() { echo "Xcode $VERSION"; }
+       xcrun() { echo "$SDK"; }
+       ${verify}`,
+      { APP: app, VERSION: version, SDK: sdk, GITHUB_ENV: "/dev/null" },
+    );
+  expect(preflight("Xcode_27.1", "27.1", "27.1")).toBe(0);
+  expect(preflight("Xcode_27.3_Release_Candidate", "27.3", "27.3")).toBe(1);
+  expect(preflight("Xcode_26.6", "26.6", "27")).toBe(1);
+  expect(preflight("Xcode_27", "27", "26.5")).toBe(1);
+  const archived = (sdk: string) => run(`plutil() { echo "$SDK"; }\n${check}`, { SDK: sdk });
+  expect(archived("iphoneos27.0")).toBe(0);
+  expect(archived("iphoneos26.5")).toBe(1);
+  expect(archived("iphonesimulator27.1")).toBe(1);
+});

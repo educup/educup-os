@@ -1,4 +1,349 @@
 {
+  "common.githubState_open": {
+    "value": "Open"
+  },
+  "common.githubState_draft": {
+    "value": "Draft"
+  },
+  "common.githubState_closed": {
+    "value": "Closed"
+  },
+  "common.githubState_merged": {
+    "value": "Merged"
+  },
+  "common.githubState_success": {
+    "value": "Passed"
+  },
+  "common.githubState_failure": {
+    "value": "Failed"
+  },
+  "common.githubState_in_progress": {
+    "value": "In progress"
+  },
+  "common.githubState_pending": {
+    "value": "Pending"
+  },
+  "common.githubState_queued": {
+    "value": "Queued"
+  },
+  "common.githubState_completed": {
+    "value": "Completed"
+  },
+  "common.githubState_cancelled": {
+    "value": "Cancelled"
+  },
+  "common.githubState_skipped": {
+    "value": "Skipped"
+  },
+  "common.githubState_changes_requested": {
+    "value": "Changes requested"
+  },
+  "common.githubState_timed_out": {
+    "value": "Timed out"
+  },
+  "common.githubState_action_required": {
+    "value": "Action required"
+  },
+  "common.githubState_neutral": {
+    "value": "Neutral"
+  },
+  "common.githubExplain": {
+    "value": "Explain these changes"
+  },
+  "common.githubChecks": {
+    "value": "Investigate failing checks"
+  },
+  "common.githubFeedback": {
+    "value": "Summarize review feedback"
+  },
+  "common.githubPropose": {
+    "value": "Propose a solution"
+  },
+  "common.githubImplement": {
+    "value": "Implement this issue"
+  },
+  "common.githubFilter": {
+    "value": "GitHub links"
+  },
+  "common.githubPrFilter": {
+    "value": "Linked pull request"
+  },
+  "common.githubSync_conflict": {
+    "value": "Sync conflict"
+  },
+  "common.githubSync_pending": {
+    "value": "Sync pending"
+  },
+  "common.githubSync_error": {
+    "value": "Sync error"
+  },
+  "common.githubManage": {
+    "value": "Manage GitHub sync"
+  },
+  "common.githubLastSuccess": {
+    "value": "Last successful project sync on {{date}}"
+  },
+  "common.githubSyncHint": {
+    "value": "Project managers can retry sync or resolve conflicts in project settings."
+  },
+  "githubApp.map_parent": {
+    "value": "Parent issue"
+  },
+  "issues.event.merge_policy": {
+    "value": "changed the pull request policy"
+  },
+  "common.githubPrAdd": {
+    "value": "Link pull request"
+  },
+  "common.githubPolicy": {
+    "value": "Start dependent tasks"
+  },
+  "common.githubPolicy_any": {
+    "value": "When any PR merges"
+  },
+  "common.githubPolicy_all": {
+    "value": "When all PRs merge"
+  },
+  "common.githubPolicy_manual": {
+    "value": "Only when the task is done"
+  },
+  "common.githubPolicyNote": {
+    "value": "Linking a PR moves open work to review unless you choose manual completion. Merging does not complete the task."
+  },
+  "common.githubPrInvalid": {
+    "value": "Enter a GitHub pull request URL."
+  },
+  "common.githubLinkFailed": {
+    "value": "Unable to link this task. Refresh and check its current links."
+  },
+  "githubApp.privateLive": {
+    "value": "Private projects · personal access"
+  },
+  "githubApp.privateDenied": {
+    "value": "Check your GitHub access and one-hour consent in Settings."
+  },
+  "githubApp.privateReadOnly": {
+    "value": "Only you see this live view. No tasks are imported."
+  },
+  "githubApp.closePrivate": {
+    "value": "Close private view"
+  },
+  "githubApp.includeDrafts": {
+    "value": "Include public project drafts"
+  },
+  "githubApp.map_column": {
+    "value": "Board column"
+  },
+  "githubApp.map_assignees": {
+    "value": "Assignees"
+  },
+  "githubApp.verified": {
+    "value": "Import verified GitHub members"
+  },
+  "githubApp.map_labels": {
+    "value": "Labels with matching names"
+  },
+  "githubApp.grants": {
+    "value": "GitHub App permissions"
+  },
+  "githubApp.policy": {
+    "value": "Without a repository"
+  },
+  "githubApp.policy_local": {
+    "value": "Keep local"
+  },
+  "githubApp.policy_draft": {
+    "value": "Offer draft"
+  },
+  "githubApp.policy_required": {
+    "value": "Require repository"
+  },
+  "githubApp.defaultRepo": {
+    "value": "Default repository"
+  },
+  "common.githubExternal": {
+    "value": "External comment"
+  },
+  "common.githubAudience": {
+    "value": "Anyone on the internet can read this comment on {{url}}. Internal discussion stays here."
+  },
+  "common.githubUnavailable": {
+    "value": "External comments require a public issue in a project with two-way sync and permission to publish."
+  },
+  "common.githubConfirm": {
+    "value": "Review public comment"
+  },
+  "common.githubPublish": {
+    "value": "Publish on GitHub"
+  },
+  "common.githubUnconfirmed": {
+    "value": "Publication could not be confirmed. Check GitHub before trying again."
+  },
+  "common.githubPublished": {
+    "value": "Published on GitHub"
+  },
+  "common.githubSavedLinks": {
+    "value": "Saved GitHub messages"
+  },
+  "common.githubDevelopment": {
+    "value": "Development"
+  },
+  "common.githubOpen": {
+    "value": "Open in GitHub"
+  },
+  "githubApp.pickOrg": {
+    "value": "GitHub organization"
+  },
+  "githubApp.pickProject": {
+    "value": "Choose a public project"
+  },
+  "githubApp.pickRepo": {
+    "value": "Choose repositories"
+  },
+  "githubApp.moreProjects": {
+    "value": "More projects"
+  },
+  "githubApp.findProject": {
+    "value": "Filter by name"
+  },
+  "githubApp.map_title": {
+    "value": "Title"
+  },
+  "githubApp.map_description": {
+    "value": "Description"
+  },
+  "githubApp.map_status": {
+    "value": "Status"
+  },
+  "githubApp.map_priority": {
+    "value": "Priority"
+  },
+  "githubApp.map_dueDate": {
+    "value": "Due date"
+  },
+  "githubApp.dir_off": {
+    "value": "Off"
+  },
+  "githubApp.dir_inbound": {
+    "value": "From GitHub"
+  },
+  "githubApp.dir_outbound": {
+    "value": "Publish to GitHub"
+  },
+  "githubApp.dir_both": {
+    "value": "Both ways"
+  },
+  "githubApp.cmd_status": {
+    "value": "Refresh status"
+  },
+  "githubApp.cmd_pause": {
+    "value": "Pause"
+  },
+  "githubApp.cmd_resume": {
+    "value": "Resume sync"
+  },
+  "githubApp.cmd_disconnect": {
+    "value": "Disconnect and keep tasks"
+  },
+  "githubApp.cmd_conflicts": {
+    "value": "Review conflicts"
+  },
+  "githubApp.cmd_resolve": {
+    "value": "Apply choices"
+  },
+  "githubApp.state_active": {
+    "value": "Active"
+  },
+  "githubApp.state_paused": {
+    "value": "Paused"
+  },
+  "githubApp.state_disconnected": {
+    "value": "Disconnected"
+  },
+  "githubApp.state_completed": {
+    "value": "Complete"
+  },
+  "githubApp.syncState": {
+    "value": "Project"
+  },
+  "githubApp.errors": {
+    "value": "Failures"
+  },
+  "githubApp.noConflicts": {
+    "value": "No conflicts"
+  },
+  "githubApp.local": {
+    "value": "Keep local"
+  },
+  "githubApp.remote": {
+    "value": "Use GitHub"
+  },
+  "githubApp.confirmChoices": {
+    "value": "Confirm conflict resolution"
+  },
+  "githubApp.publishTask": {
+    "value": "Publish a task title"
+  },
+  "githubApp.pickTask": {
+    "value": "Choose a task"
+  },
+  "githubApp.draft": {
+    "value": "Project draft"
+  },
+  "githubApp.confirmPublic": {
+    "value": "Publish this title publicly to GitHub"
+  },
+  "githubApp.published": {
+    "value": "Published to GitHub"
+  },
+  "githubApp.previewOn": {
+    "value": "Enable GitHub cards for this workspace"
+  },
+  "githubApp.previewOff": {
+    "value": "Disable GitHub cards for this workspace"
+  },
+  "githubApp.privateOn": {
+    "value": "Allow private GitHub previews and project reads with personal consent"
+  },
+  "githubApp.privateOff": {
+    "value": "Disable private GitHub previews and project reads for everyone"
+  },
+  "githubApp.auto": {
+    "value": "Automatic cards"
+  },
+  "githubApp.compact": {
+    "value": "Compact cards"
+  },
+  "githubApp.off": {
+    "value": "Links only"
+  },
+  "githubApp.previewFailed": {
+    "value": "Could not update GitHub cards. Try again."
+  },
+  "common.githubLinkTask": {
+    "value": "Link to existing task"
+  },
+  "common.githubAsk": {
+    "value": "Ask an agent"
+  },
+  "common.githubCreate": {
+    "value": "Create task"
+  },
+  "common.githubSaved": {
+    "value": "Save for later"
+  },
+  "common.githubDetails": {
+    "value": "Show details"
+  },
+  "common.githubLess": {
+    "value": "Show less"
+  },
+  "common.githubReview": {
+    "value": "Review this pull request"
+  },
+  "common.githubInvestigate": {
+    "value": "Investigate this issue"
+  },
   "inboxOptions.mine": {
     "value": "My computers and shared infrastructure"
   },
@@ -81,7 +426,7 @@
     "value": "Hide preview"
   },
   "githubApp.syncTitles.heading": {
-    "value": "Sync titles with GitHub Projects"
+    "value": "GitHub Projects"
   },
   "githubApp.syncTitles.installation": {
     "value": "GitHub installation ID"
@@ -105,10 +450,10 @@
     "value": "Sync both ways"
   },
   "githubApp.syncTitles.consent": {
-    "value": "Publish changed task titles to public GitHub issues"
+    "value": "Allow public updates to titles and selected fields, including descriptions if enabled"
   },
   "githubApp.syncTitles.preview": {
-    "value": "Preview public titles"
+    "value": "Preview changes"
   },
   "githubApp.syncTitles.apply": {
     "value": "Confirm this page"
@@ -123,10 +468,10 @@
     "value": "Created {{created}}, updated {{updated}}, published {{published}}, conflicts {{conflicts}}, skipped {{skipped}}"
   },
   "githubApp.syncTitles.hint": {
-    "value": "Manual sync of public issue titles only. Comments stay local. The first confirmation fixes the mode and repositories."
+    "value": "Choose a public project and fields. Confirmation saves the mode, repositories and mapping. Comments stay local unless explicitly published."
   },
   "githubApp.privatePreview": {
-    "value": "Allow private GitHub previews for one hour"
+    "value": "Allow reading private GitHub previews, projects and issues for one hour"
   },
   "githubApp.revokePreview": {
     "value": "Revoke private GitHub previews"

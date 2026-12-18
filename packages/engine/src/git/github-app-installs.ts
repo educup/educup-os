@@ -370,6 +370,17 @@ async function unbind(db: Database, row: GitHubAppInstallation, actor: AuditEntr
       .where(eq(githubAppInstallations.id, row.id))
       .returning({ id: githubAppInstallations.id });
     if (!gone) return;
+    const [remaining] = await tx
+      .select({ id: githubAppInstallations.id })
+      .from(githubAppInstallations)
+      .where(eq(githubAppInstallations.orgId, row.orgId))
+      .limit(1);
+    if (!remaining) {
+      await tx
+        .delete(oauthStates)
+        .where(and(eq(oauthStates.connector, "github_preview"), eq(oauthStates.orgId, row.orgId)));
+      await tx.delete(schema.githubPreviewGrants).where(eq(schema.githubPreviewGrants.orgId, row.orgId));
+    }
     await recordAudit(tx, {
       orgId: row.orgId,
       actor,

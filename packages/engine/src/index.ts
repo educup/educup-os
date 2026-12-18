@@ -226,7 +226,8 @@ export * from "./git/github-events";
 export * from "./git/github-link";
 export * from "./git/github-poll";
 export * from "./git/github-preview-grants";
-export { githubProjects } from "./git/github-projects";
+export * from "./git/github-project-comments";
+export { discoverGitHubProjects, githubProjects, privateProjectView, publishProjectTask } from "./git/github-projects";
 export { publicGitHubReads } from "./git/github-resources";
 export * from "./git/github-routines";
 export * from "./git/inflate";
@@ -237,6 +238,7 @@ export * from "./git/repo-listing";
 export * from "./git/repos";
 export * from "./git/signature";
 export * from "./git/tools";
+export { githubTaskMatches } from "./github-task-matches";
 export * from "./hand-off";
 export * from "./host-computer";
 export * from "./hosts";
@@ -388,6 +390,14 @@ export * from "./product-help";
 export * from "./profile";
 export { projectPageDigest, reconcileTitles } from "./project-reconcile";
 export { previewProject } from "./project-sync";
+export {
+  listProjectConflicts,
+  projectSyncStatus,
+  resolveProjectConflict,
+  runProjectSync,
+  setProjectSyncState,
+  wakeProjectSync,
+} from "./project-sync-worker";
 export * from "./proxy-card";
 export * from "./push";
 export * from "./push-messages";

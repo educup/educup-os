@@ -20,6 +20,7 @@ import {
   useTaskUnread,
 } from "@agenteschat/client";
 import { dueLabel, dueTone, joinNames, stoppedLine } from "@agenteschat/client/lib/format";
+import { githubFilters, githubStateKey } from "@agenteschat/client/lib/github-filters";
 import { githubLinkLabel } from "@agenteschat/client/lib/github-link";
 import { dueToday } from "@agenteschat/client/lib/home";
 import { NO_PROJECT, projectOfFilter } from "@agenteschat/client/lib/issue-projects";
@@ -44,6 +45,7 @@ import {
   DialogFooter,
   EmptyState,
   FactLine,
+  FilterChip,
   GroupHeading,
   Icon,
   type IconName,
@@ -71,6 +73,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -187,14 +190,17 @@ export function IssuesPage() {
     setProjectParam(undefined);
   });
   const mine = useRouterState({ select: (s) => (s.location.search as { scope?: string }).scope === "mine" });
-  const issues = useIssues(org.id, search, projectParam, { mine });
+  const [provider, setProvider] = useState("");
+  const query = [provider, search].filter(Boolean).join(" ");
+  const issues = useIssues(org.id, query, projectParam, { mine });
+  const githubOptions = useMemo(() => githubFilters(issues.data ?? [], provider, t), [issues.data, provider, t]);
   const columnsQuery = useIssueColumns(org.id);
   const columns = columnsQuery.data;
   const todayOnly = useRouterState({ select: (s) => (s.location.search as { due?: string }).due === "today" }) && mine;
   const all = todayOnly ? dueToday(issues.data ?? [], new Date()) : (issues.data ?? []);
   const filtered = all.filter((i) => issueInView(i, issueAssigneeKeys(i), view));
-  const noIssues = issues.isSuccess && all.length === 0 && !search && !projectParam;
-  const emptyProject = issues.isSuccess && all.length === 0 && !search && Boolean(projectParam);
+  const noIssues = issues.isSuccess && all.length === 0 && !query && !projectParam;
+  const emptyProject = issues.isSuccess && all.length === 0 && !query && Boolean(projectParam);
   // A new task on a project's board starts in it. An archived project takes none, so its board offers none.
   const presetProject = project && !project.archived ? project.id : null;
   const look = useRightHandLook();
@@ -334,6 +340,19 @@ export function IssuesPage() {
               onChange={setProjectParam}
               onNew={posts ? () => setProjectDialog("new") : undefined}
             />
+            {githubOptions.length > 0 && (
+              <FilterChip
+                className="issues-github-filter"
+                label={t("issues.github.label")}
+                icon="link"
+                options={githubOptions}
+                value={provider ? [provider] : []}
+                onChange={(values) => setProvider(values[0] ?? "")}
+                searchLabel={t("common.githubFilter")}
+                clearLabel={copy.clearOf(t("common.githubFilter"))}
+                valueText={(o) => o.label}
+              />
+            )}
             <IssueFilters view={view} issues={all} onChange={changeView} />
           </Toolbar>
           {(issues.isLoading || viewLoading || (!columns && columnsQuery.isLoading)) &&
@@ -392,13 +411,14 @@ export function IssuesPage() {
                 {t(projectParam === NO_PROJECT ? "issues.noResults" : "issues.projects.empty")}
               </EmptyState>
             )}
-            {issues.isSuccess && filtered.length === 0 && (all.length > 0 || search) && (
+            {issues.isSuccess && filtered.length === 0 && (all.length > 0 || query) && (
               <EmptyState
                 size="panel"
                 actions={
                   <Button
                     onClick={() => {
                       setQ("");
+                      setProvider("");
                       changeView({ assignees: [], priorities: [], labels: [], done: "all" });
                     }}
                   >
@@ -1048,6 +1068,14 @@ function CardFacts({
   if (pr) facts.push({ key: "pr", icon: <GitHubMark />, text: t("issues.pr", { number: pr.number }) });
   if (fields.pullRequest && i.githubUrl)
     facts.push({ key: "github", icon: <GitHubMark />, text: githubLinkLabel(i.githubUrl), title: i.githubUrl });
+  if (fields.pullRequest && i.githubSync)
+    facts.push({
+      key: "githubSync",
+      icon: <GitHubMark />,
+      text: [i.githubSync.draft ? t("githubApp.draft") : null, t(githubStateKey(i.githubSync.state))]
+        .filter(Boolean)
+        .join(" · "),
+    });
   const talk = i.conversation?.count ?? 0;
   if ((talk > 0 || mentions > 0) && keeps.talk)
     facts.push({

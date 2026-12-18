@@ -4,7 +4,6 @@ import { DRIVE_LINK_DEFAULT_MINUTES, type DriveLinkMinutes } from "@agenteschat/
 import { BoundedMap } from "@agenteschat/ui/bounded-map";
 import { redactQuotedPassages } from "@agenteschat/ui/markdown";
 import {
-  focusManager,
   hashKey,
   type InfiniteData,
   mutationOptions,
@@ -106,8 +105,9 @@ import type { WikiAccess } from "../lib/wiki";
 import { liveRefOf, type ResolvedMark } from "../live/types";
 import { type RealtimeConnection, realtimeOpen } from "../realtime/connection";
 import { readList, readUnknownMembers, setOrgDeletion } from "../realtime/machines";
-import type { ApiClient } from "./client";
+import type { ApiClient, ProjectDirection, ProjectMappings } from "./client";
 import { type AgentReactionEffect, useAgentReaction, useApi, useCardVia } from "./context";
+import { refreshGithubCards, useGithubReader } from "./github-reader";
 import { ApiError, type UploadOptions } from "./http";
 import { keys, ME_HASH } from "./keys";
 import { keepSending, outbox } from "./outbox";
@@ -10216,6 +10216,16 @@ export function readConversationListsNow(qc: QueryClient, orgId: string, message
  * notice about a live file's conversation (ADR 0199) refreshes the file's unread marks and its page's conversation.
  */
 export function applyIssueEvent(qc: QueryClient, orgId: string, event: { type: string }) {
+  if (event.type === "github.access") {
+    refreshGithubCards(orgId);
+    void qc.invalidateQueries({ queryKey: keys.githubApp(orgId) });
+    return;
+  }
+  if (event.type === "github.invalidate") {
+    readOncePerBurst(`${orgId}:github`, () => refreshGithubCards(orgId, undefined, true));
+    return;
+  }
+  if (event.type === "issue.deleted" || event.type === "issue.audience") refreshGithubCards(orgId);
   if (
     event.type === "issue.created" ||
     event.type === "issue.updated" ||
@@ -10641,49 +10651,23 @@ export const linkPreviewQuery = (api: ApiClient, orgId: string, url: string, mes
  * to show, and where this server has no previews. Kept for an hour, with two short retries if the thumbnail queue
  * is busy.
  */
-export function useLinkPreview(orgId: string | null | undefined, url: string, messageId: string): LinkPreview | null {
+export function useLinkPreview(
+  orgId: string | null | undefined,
+  url: string,
+  messageId: string,
+  version = "",
+): LinkPreview | null {
   const api = useApi();
-  const { data, dataUpdatedAt } = useQuery(linkPreviewQuery(api, orgId ?? "", url, messageId));
+  const github = !!githubRef(url);
+  const { data } = useQuery(linkPreviewQuery(api, github ? "" : (orgId ?? ""), github ? "" : url, messageId));
   const user = useMe().data?.user.id;
-  const key = JSON.stringify([orgId, user, messageId, url, dataUpdatedAt]);
-  const [card, setCard] = useState<{ key: string; preview: LinkPreview } | null>(null);
-  useEffect(() => {
-    const read = api.links?.privateGitHub;
-    if (!read || !orgId || !user || !githubRef(url) || !data || data.preview) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let version = 0;
-    const refresh = () => {
-      const mine = ++version;
-      setCard(null);
-      clearTimeout(timer);
-      if (!focusManager.isFocused() || !onlineManager.isOnline()) return;
-      void read(orgId, url, messageId)
-        .then(({ preview }) => {
-          if (mine === version && preview) {
-            setCard({ key, preview });
-            timer = setTimeout(refresh, 60000);
-          }
-        })
-        .catch(() => {});
-    };
-    const clear = () => {
-      clearTimeout(timer);
-      version++;
-      setCard(null);
-    };
-    const offFocus = focusManager.subscribe(refresh);
-    const offOnline = onlineManager.subscribe(refresh);
-    previewListeners.add(clear);
-    refresh();
-    return () => {
-      version++;
-      clearTimeout(timer);
-      offFocus();
-      offOnline();
-      previewListeners.delete(clear);
-    };
-  }, [api, data, key, messageId, orgId, url, user]);
-  return data?.preview ?? (card?.key === key ? card.preview : null);
+  const read = useCallback(async () => {
+    if (!orgId || !api.links) return null;
+    const { preview } = await api.links.preview(orgId, url, messageId);
+    return preview ?? (await api.links.privateGitHub?.(orgId, url, messageId))?.preview ?? null;
+  }, [api, orgId, url, messageId]);
+  const card = useGithubReader(orgId ?? "", user, github ? JSON.stringify([url, messageId, version]) : "", read);
+  return github ? card : (data?.preview ?? null);
 }
 
 // ── Databases (ADR 0039) ────────────────────────────────────────────────────
@@ -11136,33 +11120,79 @@ export function useWifiPairState(orgId: string, machineId: string | null, starte
   return started && state.data ? { ...state.data, qr: started.qr } : started;
 }
 
-export function useTaskDevelopment(orgId: string, id: string, prs: { url: string }[]) {
+export function useTaskDevelopment(orgId: string, id: string, prs: { url: string }[], githubUrl?: string | null) {
   const api = useApi();
-  const read = api.links?.development;
-  const result = useQuery({
-    queryKey: ["org", orgId, "task-development", id, prs.map((pr) => pr.url)],
-    enabled: !!read && prs.length > 0,
-    queryFn: () => read?.(orgId, id) ?? Promise.resolve({ items: [] }),
-    retry: false,
-    staleTime: 300000,
-    gcTime: 0,
-    meta: { quiet: true },
-  });
-  return (url: string, label: string) => {
-    const item = result.data?.items.find((p) => p.url === url);
-    return item ? [label, item.title, item.description].filter(Boolean).join(" · ") : label;
+  const user = useMe().data?.user.id;
+  const urls = [...new Set([...prs.map((p) => p.url), ...(githubUrl ? [githubUrl] : [])])].filter((url) =>
+    githubRef(url),
+  );
+  const key = urls.length ? JSON.stringify(["development", id, urls]) : "";
+  const read = useCallback(async () => api.links?.development?.(orgId, id) ?? null, [api, orgId, id]);
+  const result = useGithubReader(orgId, user, key, read);
+  return {
+    label: (url: string, label: string) => {
+      const item = result?.items.find((p) => p.url === url);
+      return item ? [label, item.title, item.description].filter(Boolean).join(" · ") : label;
+    },
+    refresh: () => refreshGithubCards(orgId, key),
+    enabled: !!key,
   };
 }
 
 /** Refetch just the authorized card. No write to the conversation or its read state. */
-export function useRefreshLinkPreview(orgId: string | null | undefined, url: string, messageId: string) {
+export function useRefreshLinkPreview(orgId: string | null | undefined, url: string, messageId: string, version = "") {
   const client = useQueryClient();
   return () => {
-    if (orgId) void client.invalidateQueries({ queryKey: keys.linkPreview(orgId, url, messageId), exact: true });
+    if (!orgId) return;
+    if (githubRef(url)) refreshGithubCards(orgId, JSON.stringify([url, messageId, version]));
+    else void client.invalidateQueries({ queryKey: keys.linkPreview(orgId, url, messageId), exact: true });
   };
 }
-// A protected card never enters QueryClient, persisted chat data or an optimistic message.
-const previewListeners = new Set<() => void>();
+export function useGitHubCardSettings(orgId: string, admin: boolean) {
+  const api = useApi(),
+    client = useQueryClient();
+  const queryKey = [...keys.githubApp(orgId), "card-settings"] as const;
+  const get = api.links?.githubSettings;
+  const query = useQuery({
+    queryKey,
+    enabled: !!get,
+    queryFn: () => (get ? get(orgId) : Promise.reject(Error("github.unavailable"))),
+    retry: false,
+  });
+  const change = useMutation({
+    mutationFn: (patch: NonNullable<Parameters<NonNullable<typeof get>>[1]>) =>
+      get ? get(orgId, patch) : Promise.reject(Error("github.unavailable")),
+    retry: false,
+    networkMode: "always",
+    onSuccess: async (data) => {
+      await client.cancelQueries({ queryKey, exact: true });
+      client.setQueryData(queryKey, data);
+      refreshGithubCards(orgId);
+      await client.invalidateQueries({ queryKey: ["org", orgId, "link-preview"] });
+    },
+  });
+  const data = query.data;
+  const actions =
+    data && admin
+      ? [
+          {
+            label: data.enabled ? ("githubApp.previewOff" as const) : ("githubApp.previewOn" as const),
+            run: () => change.mutate({ enabled: !data.enabled }),
+          },
+          {
+            label: data.privateEnabled ? ("githubApp.privateOff" as const) : ("githubApp.privateOn" as const),
+            run: () => change.mutate({ privateEnabled: !data.privateEnabled }),
+          },
+        ]
+      : [];
+  return {
+    data,
+    actions,
+    busy: change.isPending,
+    failed: change.isError,
+    choose: (mode: "auto" | "compact" | "off") => change.mutate({ mode }),
+  };
+}
 export function useRevokeGithubPreviews() {
   const api = useApi();
   return useMutation({
@@ -11170,74 +11200,639 @@ export function useRevokeGithubPreviews() {
       const revoke = api.links?.revokeGitHub;
       if (!revoke) throw new Error("github.unavailable");
       await revoke(orgId);
-      for (const clear of previewListeners) clear();
+      refreshGithubCards(orgId);
     },
   });
 }
 
-export function useProjectTitles(orgId: string, projectId: string) {
+type SyncAPI = ApiClient["issues"];
+type Catalog = Awaited<ReturnType<NonNullable<SyncAPI["discoverProjects"]>>>;
+type Managed = Awaited<ReturnType<NonNullable<SyncAPI["manageProject"]>>>;
+type Command = Parameters<NonNullable<SyncAPI["manageProject"]>>[2];
+type SyncMode = "once" | "inbound" | "two-way";
+type Choice = { label: string; checked?: boolean; pick: () => void };
+type Group = { label: string; options: Choice[] };
+
+export function useProjectTitles(orgId: string, projectId: string, text: (key: string) => string) {
   const api = useApi(),
     client = useQueryClient();
-  const [values, set] = useState({ installation: "", number: "", remoteProject: "", destinations: "" });
-  const [cursor, page] = useState<string | undefined>();
-  const [mode, choose] = useState<"once" | "inbound" | "two-way">("once");
+  const app = useGitHubApp(orgId);
+  const columns = useIssueColumns(orgId).data ?? [];
+  const [installation, install] = useState("");
+  const user = useMe().data?.user.id;
+  const [privatePage, view] = useState<Parameters<NonNullable<SyncAPI["privateProject"]>>[2]>();
+  const privateKey = privatePage ? JSON.stringify(["projects", projectId, privatePage]) : "";
+  const readPrivate = useCallback(async () => {
+    if (!privatePage || !api.issues.privateProject) return null;
+    try {
+      return await api.issues.privateProject(orgId, projectId, privatePage);
+    } catch {
+      return { denied: true as const };
+    }
+  }, [api, privatePage, orgId, projectId]);
+  const live = useGithubReader(orgId, user, privateKey, readPrivate);
+  const [catalog, show] = useState<Catalog>();
+  const [project, select] = useState<Catalog["projects"][number]>();
+  const [destinations, repos] = useState<string[]>([]);
+  const [mappings, map] = useState<ProjectMappings>({});
+  const [mode, choose] = useState<SyncMode>("once");
   const [consent, allow] = useState(false);
+  const [cursor, page] = useState<string>();
+  const [status, report] = useState<Managed["status"]>();
+  const [conflicts, review] = useState<Managed["conflicts"]>();
+  const [choices, decide] = useState<Record<string, Record<string, "local" | "remote">>>({});
+  const [tasks, list] = useState<Issue[]>([]);
+  const [task, pickTask] = useState<Issue>();
+  const [destination, target] = useState<string | null>();
+  const [published, done] = useState(false);
+  const [filter, search] = useState("");
   const request = useMutation({
     retry: false,
     networkMode: "always",
     gcTime: 0,
     mutationFn: async (apply: string | undefined) => {
       const call = api.issues.projectTitles;
-      if (!call || !onlineManager.isOnline() || (apply && mode === "two-way" && !consent))
-        throw new Error("project.denied");
-      const destinations = values.destinations
-        .split(",")
-        .map((v) => v.trim())
-        .filter(Boolean);
+      if (!call || !project || !onlineManager.isOnline() || (apply && mode === "two-way" && !consent))
+        throw Error("project.denied");
       return call(orgId, projectId, {
-        ...values,
-        number: Number(values.number),
+        installation,
+        number: project.number,
+        remoteProject: project.id,
         destinations,
+        mappings,
         ...(cursor ? { cursor } : {}),
-        ...(apply ? { preview: apply, mode, confirmImport: true as const, publishTitles: mode === "two-way" } : {}),
+        ...(apply ? { preview: apply, mode, confirmImport: true, publishTitles: mode === "two-way" } : {}),
       });
     },
-    onSuccess: (data) => {
-      if ("items" in data) page(data.cursor);
-      else {
-        void client.invalidateQueries({ queryKey: keys.issues(orgId) });
-        page(data.next);
-        allow(false);
-      }
+  });
+  function reset() {
+    request.reset();
+    page(undefined);
+    allow(false);
+    review(undefined);
+    decide({});
+    list([]);
+    pickTask(undefined);
+    target(undefined);
+    done(false);
+  }
+  const work = useMutation({
+    retry: false,
+    networkMode: "always",
+    gcTime: 0,
+    mutationFn: async (fn: () => Promise<void>) => {
+      if (!onlineManager.isOnline()) throw Error("project.denied");
+      await fn();
     },
   });
-  const fields = (Object.keys(values) as Array<keyof typeof values>).map((name) => ({
-    name,
-    value: values[name],
-    change: (v: string) => {
-      request.reset();
-      page(undefined);
-      set({ ...values, [name]: v });
-      allow(false);
-    },
-  }));
-  const titles = request.data && "items" in request.data ? request.data.items.map((i) => i.fields.title) : null;
-  const result = request.data && "created" in request.data ? request.data : null;
+  async function manage(input: Command) {
+    const call = api.issues.manageProject;
+    if (!call) throw Error("project.denied");
+    return call(orgId, projectId, input);
+  }
+  async function load(id: string, selected?: Catalog["projects"][number], next?: string) {
+    const call = api.issues.discoverProjects;
+    if (!call) throw Error("project.denied");
+    const info = await call(orgId, projectId, {
+      installation: id,
+      ...(selected ? { number: selected.number } : {}),
+      ...(next ? { cursor: next } : {}),
+    });
+    show(info);
+    select(selected);
+    repos(info.repositories.length === 1 ? info.repositories.map((r) => r.id) : []);
+    search("");
+  }
+  async function connect(id: string) {
+    reset();
+    view(undefined);
+    install(id);
+    report(undefined);
+    show(undefined);
+    select(undefined);
+    map({});
+    repos([]);
+    choose("once");
+    const { status: s } = await manage({ installation: id, action: "status" });
+    report(s);
+    if (s) {
+      await load(id, { id: s.remoteProject, number: s.number, title: "#" + s.number });
+      choose(s.mode as SyncMode);
+      map(s.mappings);
+      repos(s.destinations);
+    } else await load(id);
+  }
+  function command(input: Command) {
+    work.mutate(async () => {
+      const data = await manage(input);
+      if (input.action === "conflicts") {
+        review(data.conflicts);
+        decide({});
+        return;
+      }
+      if (input.action === "resolve") {
+        if (!data.resolved) throw Error("project.stale");
+        void client.invalidateQueries({ queryKey: keys.issues(orgId) });
+      }
+      await connect(installation);
+    });
+  }
+  const groups: Group[] = [];
+  function group(key: string, options: Choice[], extra = "") {
+    groups.push({ label: text("githubApp." + key) + extra, options });
+  }
+  const installations = app.data?.installations.filter((i) => i.accountType === "Organization" && !i.suspended) ?? [];
+  group(
+    "pickOrg",
+    installations.map((i) => ({
+      label: i.accountLogin,
+      checked: installation === String(i.installationId),
+      pick: () => work.mutate(() => connect(String(i.installationId))),
+    })),
+  );
+  if (installations.length && api.issues.privateProject)
+    group(
+      "privateLive",
+      installations.map((i) => ({
+        label: i.accountLogin,
+        checked: privatePage?.installation === String(i.installationId),
+        pick: () => {
+          reset();
+          select(undefined);
+          show(undefined);
+          report(undefined);
+          search("");
+          install("");
+          map({});
+          repos([]);
+          choose("once");
+          view({ installation: String(i.installationId) });
+        },
+      })),
+    );
+  if (privatePage) {
+    if (live && "denied" in live) group("privateDenied", []);
+    else if (live) {
+      group(
+        "privateReadOnly",
+        live.projects.map((p) => ({
+          label: p.title + " #" + p.number,
+          pick: () => view({ installation: privatePage.installation, number: p.number, remoteProject: p.id }),
+        })),
+      );
+      if (live.next)
+        group("moreProjects", [
+          { label: text("githubApp.moreProjects"), pick: () => view({ ...privatePage, cursor: live.next }) },
+        ]);
+    }
+    group("closePrivate", [{ label: text("githubApp.closePrivate"), pick: () => view(undefined) }]);
+  }
+  const matches = (s: string) => s.toLowerCase().includes(filter.trim().toLowerCase());
+  if (catalog?.grants)
+    group(
+      "grants",
+      [],
+      " · Projects " +
+        catalog.grants.organization_projects +
+        " · Issues " +
+        catalog.grants.issues +
+        " · " +
+        catalog.grants.events.join(", "),
+    );
+  if (catalog && !status) {
+    if (!project) {
+      const options: Choice[] = catalog.projects
+        .filter((p) => matches(p.title + " #" + p.number))
+        .map((p) => ({ label: p.title + " #" + p.number, pick: () => work.mutate(() => load(installation, p)) }));
+      if (catalog.next)
+        options.push({
+          label: text("githubApp.moreProjects"),
+          pick: () => work.mutate(() => load(installation, undefined, catalog.next)),
+        });
+      group("pickProject", options);
+    } else {
+      group(
+        "pickRepo",
+        catalog.repositories
+          .filter((r) => matches(r.name) || destinations.includes(r.id))
+          .map((r) => ({
+            label: r.name,
+            checked: destinations.includes(r.id),
+            pick: () => {
+              reset();
+              const { defaultDestination, labels, ...rest } = mappings;
+              map({
+                ...rest,
+                ...(defaultDestination && defaultDestination !== r.id ? { defaultDestination } : {}),
+                ...(labels
+                  ? {
+                      labels: {
+                        ...labels,
+                        byRepository: Object.fromEntries(
+                          Object.entries(labels.byRepository).filter(([id]) => id !== r.id),
+                        ),
+                      },
+                    }
+                  : {}),
+              });
+              repos(destinations.includes(r.id) ? destinations.filter((id) => id !== r.id) : [...destinations, r.id]);
+            },
+          })),
+        " · " + project.title,
+      );
+      const dirs: ProjectDirection[] = mode === "two-way" ? ["off", "inbound", "outbound", "both"] : ["off", "inbound"];
+      group("draft", [
+        {
+          label: text("githubApp.includeDrafts"),
+          checked: !!mappings.includeDrafts,
+          pick: () => {
+            reset();
+            map({ ...mappings, includeDrafts: !mappings.includeDrafts });
+          },
+        },
+      ]);
+      group("map_parent", [
+        {
+          label: text("githubApp.dir_inbound"),
+          checked: mappings.parent === "inbound",
+          pick: () => {
+            reset();
+            map({ ...mappings, parent: mappings.parent === "inbound" ? "off" : "inbound" });
+          },
+        },
+      ]);
+      group("map_assignees", [
+        {
+          label: text("githubApp.verified"),
+          checked: mappings.assignees === "inbound",
+          pick: () => {
+            reset();
+            map({ ...mappings, assignees: mappings.assignees === "inbound" ? "off" : "inbound" });
+          },
+        },
+      ]);
+      if (mode === "two-way") {
+        group(
+          "policy",
+          (["local", "required", "draft"] as const).map((policy) => ({
+            label: text("githubApp.policy_" + policy),
+            checked: (mappings.repositoryPolicy ?? "local") === policy,
+            pick: () => {
+              reset();
+              map({ ...mappings, repositoryPolicy: policy });
+            },
+          })),
+        );
+        if (destinations.length > 1)
+          group(
+            "defaultRepo",
+            catalog.repositories
+              .filter((r) => destinations.includes(r.id))
+              .map((r) => ({
+                label: r.name,
+                checked: mappings.defaultDestination === r.id,
+                pick: () => {
+                  reset();
+                  const { defaultDestination, ...other } = mappings;
+                  map(defaultDestination === r.id ? other : { ...other, defaultDestination: r.id });
+                },
+              })),
+          );
+      }
+      const labels = mappings.labels;
+      group(
+        "map_labels",
+        dirs.map((direction) => ({
+          label: text("githubApp.dir_" + direction),
+          checked: (labels?.direction ?? "off") === direction,
+          pick: () => {
+            reset();
+            map({ ...mappings, labels: { direction, byRepository: labels?.byRepository ?? {} } });
+          },
+        })),
+      );
+      if (labels && labels.direction !== "off")
+        for (const r of catalog.repositories.filter((r) => destinations.includes(r.id))) {
+          const selected = labels.byRepository[r.id] ?? {};
+          group(
+            "map_labels",
+            (catalog.labelsByRepository?.[r.id] ?? [])
+              .filter((l) => l.name.length <= 40 && matches(l.name))
+              .map((l) => ({
+                label: l.name,
+                checked: selected[l.name] === l.id,
+                pick: () => {
+                  reset();
+                  const next = { ...selected };
+                  if (next[l.name] === l.id) delete next[l.name];
+                  else if (Object.keys(next).length < 20) next[l.name] = l.id;
+                  map({ ...mappings, labels: { ...labels, byRepository: { ...labels.byRepository, [r.id]: next } } });
+                },
+              })),
+            " · " + r.name,
+          );
+        }
+      for (const key of ["description", "dueDate", "status", "priority", "column"] as const) {
+        const field = mappings[key];
+        const opts: Choice[] = [];
+        if (key !== "description") {
+          for (const f of catalog.fields.filter((f) => f.dataType === (key === "dueDate" ? "DATE" : "SINGLE_SELECT"))) {
+            opts.push({
+              label: f.name,
+              checked: typeof field === "object" && field.id === f.id,
+              pick: () => {
+                reset();
+                map({
+                  ...mappings,
+                  ...(key === "column" ? { status: undefined } : key === "status" ? { column: undefined } : {}),
+                  [key]: { id: f.id, direction: "inbound", ...(key === "dueDate" ? {} : { options: {} }) },
+                });
+              },
+            });
+          }
+        }
+        if (key === "description" || field) {
+          for (const d of dirs)
+            opts.push({
+              label: text("githubApp.dir_" + d),
+              checked: (typeof field === "object" ? field.direction : (field ?? "off")) === d,
+              pick: () => {
+                reset();
+                map({
+                  ...mappings,
+                  [key]: key === "description" ? d : { ...(typeof field === "object" ? field : {}), direction: d },
+                });
+              },
+            });
+        }
+        if (opts.length) group("map_" + key, opts);
+        if (key === "priority" || key === "status" || key === "column") {
+          const f = mappings[key];
+          if (!f || f.direction === "off") continue;
+          const remote = catalog.fields.find((c) => c.id === f.id);
+          for (const value of key === "column"
+            ? columns.map((c) => c.id)
+            : key === "priority"
+              ? ["low", "normal", "high"]
+              : ["todo", "in_progress", "in_review", "done", "canceled"]) {
+            const options = (remote?.options ?? []).map((o) => ({
+              label: o.name,
+              checked: f.options[value] === o.id,
+              pick: () => {
+                reset();
+                const next = { ...f.options };
+                for (const [k, id] of Object.entries(next)) if (id === o.id) delete next[k];
+                if (f.options[value] !== o.id) next[value] = o.id;
+                map({ ...mappings, [key]: { ...f, options: next } });
+              },
+            }));
+            groups.push({
+              label:
+                key === "column"
+                  ? (columns.find((c) => c.id === value)?.name ??
+                    text("issues.status." + columns.find((c) => c.id === value)?.stage))
+                  : text("issues." + key + "." + value),
+              options,
+            });
+          }
+        }
+      }
+    }
+  }
+  if (status) {
+    const options: Choice[] = [];
+    for (const action of ["status", "pause", "resume", "disconnect", "conflicts"] as const) {
+      if (
+        (action === "pause" && status.state !== "active") ||
+        (action === "resume" && !["paused", "disconnected"].includes(status.state)) ||
+        (action === "disconnect" && ["completed", "disconnected"].includes(status.state)) ||
+        (action === "conflicts" && status.state !== "active")
+      )
+        continue;
+      options.push({ label: text("githubApp.cmd_" + action), pick: () => command({ installation, action }) });
+    }
+    group(
+      "syncState",
+      options,
+      " #" +
+        status.number +
+        " · " +
+        text("githubApp.state_" + status.state) +
+        " · " +
+        (status.lastSuccess ?? "—") +
+        " · " +
+        text("githubApp.errors") +
+        " " +
+        status.failures,
+    );
+    if (conflicts?.length === 0) group("noConflicts", []);
+    for (const c of conflicts ?? []) {
+      const selected = choices[c.delivery] ?? {};
+      for (const f of c.fields) {
+        groups.push({
+          label: f.field.startsWith("label:")
+            ? f.field.slice(6)
+            : text("githubApp.map_" + f.field) + " · " + (f.base ?? "—"),
+          options: (["local", "remote"] as const).map((side) => ({
+            label: text("githubApp." + side) + " · " + (f[side] ?? "—"),
+            checked: selected[f.field] === side,
+            pick: () => decide({ ...choices, [c.delivery]: { ...selected, [f.field]: side } }),
+          })),
+        });
+      }
+      if (c.fields.every((f) => selected[f.field]))
+        group("confirmChoices", [
+          {
+            label: text("githubApp.cmd_resolve"),
+            pick: () => command({ installation, action: "resolve", delivery: c.delivery, choices: selected }),
+          },
+        ]);
+    }
+    if (status.state === "active" && status.mode === "two-way" && catalog) {
+      group("publishTask", [
+        {
+          label: text("githubApp.pickTask"),
+          pick: () =>
+            work.mutate(async () => {
+              reset();
+              list(
+                (await api.issues.list(orgId, { projectId })).filter(
+                  (i) => !i.githubUrl && !i.channelId && i.audience?.mode !== "people" && i.project?.id === projectId,
+                ),
+              );
+            }),
+        },
+        ...tasks
+          .filter((i) => matches(i.title))
+          .map((i) => ({
+            label: "#" + i.number + " " + i.title,
+            checked: task?.id === i.id,
+            pick: () => {
+              pickTask(i);
+              target(mappings.defaultDestination ?? (destinations.length === 1 ? destinations[0] : undefined));
+            },
+          })),
+      ]);
+      if (task) {
+        const convertDraft = status.draftTaskIds?.includes(task.id) ?? false;
+        const targets = catalog.repositories.filter((r) => destinations.includes(r.id));
+        const name = destination === null ? text("githubApp.draft") : targets.find((r) => r.id === destination)?.name;
+        group("pickRepo", [
+          ...(convertDraft || mappings.repositoryPolicy === "required"
+            ? []
+            : [{ label: text("githubApp.draft"), checked: destination === null, pick: () => target(null) }]),
+          ...targets.map((r) => ({ label: r.name, checked: r.id === destination, pick: () => target(r.id) })),
+        ]);
+        if (name && destination !== undefined)
+          group("confirmPublic", [
+            {
+              label: task.title + " → " + name,
+              pick: () =>
+                work.mutate(async () => {
+                  const call = api.issues.publishProjectTask;
+                  if (!call) throw Error("project.denied");
+                  await call(orgId, projectId, {
+                    installation,
+                    taskId: task.id,
+                    expectedTitle: task.title,
+                    destination,
+                    asDraft: destination === null,
+                    confirmPublish: true,
+                    convertDraft,
+                  });
+                  reset();
+                  done(true);
+                  void client.invalidateQueries({ queryKey: keys.issues(orgId) });
+                }),
+            },
+          ]);
+      }
+      if (published) group("published", []);
+    }
+  }
+  const data = request.data;
+  const titles =
+    data && "items" in data ? data.items.map((i) => Object.values(i.fields).filter(Boolean).join(" · ")) : null;
+  const result = data && "created" in data ? data : null;
   return {
-    fields,
+    groups: groups.map((g, index) => ({
+      ...g,
+      id: String(index),
+      options: g.options.map((o, i) => ({ ...o, id: String(i) })),
+    })),
+    filter,
+    search,
+    searchable: !!catalog && (!status || tasks.length > 0),
+    liveItems: live && "items" in live ? live.items : [],
+    privateMode: !!privatePage,
+    configured: !!status,
     titles,
     result,
     mode,
     consent,
     allow,
-    choose: (next: typeof mode) => {
+    choose: (next: SyncMode) => {
+      reset();
       choose(next);
-      allow(false);
-      request.reset();
+      map({});
     },
-    busy: request.isPending,
-    failed: request.isError,
-    ready: Object.values(values).every((v) => v.trim()) && (!titles || mode !== "two-way" || consent),
-    submit: () => request.mutate(request.data && "items" in request.data ? request.data.preview : undefined),
+    busy: request.isPending || work.isPending,
+    failed: request.isError || work.isError || app.isError,
+    ready:
+      !!project &&
+      destinations.length > 0 &&
+      destinations.length <= 100 &&
+      (!status || status.state === "active") &&
+      (!titles || mode !== "two-way" || consent),
+    submit: () =>
+      request.mutate(data && "items" in data ? data.preview : undefined, {
+        onSuccess: (r) => {
+          if ("items" in r) page(r.cursor);
+          else {
+            page(r.next);
+            allow(false);
+            void client.invalidateQueries({ queryKey: keys.issues(orgId) });
+            work.mutate(async () => {
+              const current = await manage({ installation, action: "status" });
+              report(current.status);
+            });
+          }
+        },
+      }),
+  };
+}
+
+/** A separate, empty composer. A task conversation, attachment or prompt is never an input.
+ * Bind confirmation to the exact reader, destination and text. An uncertain POST has no automatic retry. */
+export function useGithubComments(orgId: string, issueId: string, open: boolean) {
+  const api = useApi();
+  const user = useMe().data?.user.id;
+  const [body, setBody] = useState("");
+  const [approval, review] = useState<{ url: string; body: string; user: string; requestId: string } | null>(null);
+  const [state, status] = useState<"ready" | "sending" | "sent" | "uncertain">("ready");
+  const sending = useRef(false);
+  const pending = useRef<typeof approval>(null);
+  const key = open ? JSON.stringify(["comments", issueId]) : "";
+  const read = useCallback(async () => {
+    try {
+      return (await api.links?.githubComments?.(orgId, issueId)) ?? { url: null, comments: [] };
+    } catch {
+      return { url: null, comments: [] };
+    }
+  }, [api, orgId, issueId]);
+  const data = useGithubReader(orgId, user, key, read);
+  const url = data?.url && githubRef(data.url)?.kind === "issue" ? data.url : null;
+  const edit = (value: string) => {
+    if (sending.current) return;
+    review(null);
+    setBody(value);
+    status("ready");
+  };
+  const allowed =
+    !!user && !!url && !!body.trim() && body.length <= 8000 && !!api.links?.postGithubComment && state === "ready";
+  const confirm = () => {
+    if (!allowed || !user || !url) return;
+    const previous = pending.current;
+    review(
+      previous && previous.url === url && previous.user === user && previous.body === body.trim()
+        ? previous
+        : { user, url, body: body.trim(), requestId: newClientId() },
+    );
+  };
+  const confirmed = !!approval && user === approval.user && url === approval.url && approval.body === body.trim();
+  const publish = async () => {
+    const post = api.links?.postGithubComment;
+    if (!allowed || !confirmed || !approval || !post || sending.current || !onlineManager.isOnline()) return;
+    sending.current = true;
+    status("sending");
+    const { url, body, requestId } = approval;
+    try {
+      const result = await post(orgId, issueId, { url, body, requestId });
+      if (!result.ok) throw new Error("github_comment.unconfirmed");
+      pending.current = null;
+      setBody("");
+      status("sent");
+      refreshGithubCards(orgId, key);
+    } catch {
+      pending.current = approval;
+      status("uncertain");
+    } finally {
+      review(null);
+      sending.current = false;
+    }
+  };
+  return {
+    url,
+    body,
+    edit,
+    confirm,
+    confirmed,
+    publish,
+    state,
+    allowed,
+    loaded: !!data,
+    comments: url ? (data?.comments ?? []) : [],
+    refresh: () => refreshGithubCards(orgId, key),
+    cancel: () => review(null),
   };
 }

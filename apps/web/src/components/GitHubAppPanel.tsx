@@ -4,6 +4,7 @@ import {
   useAddGitHubAppCallback,
   useConnections,
   useGitHubApp,
+  useGitHubCardSettings,
   useInstallGitHubApp,
   useRemoveGitHubApp,
   useRemoveGitHubAppSettings,
@@ -39,6 +40,7 @@ import {
 } from "@agenteschat/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { SavedGithubLinks } from "@/chat/SavedGithubLinks";
 import { CommandBlock } from "@/components/machine-bits";
 import { useOrg } from "@/components/org-context";
 import { inDesktopApp, oauthReturnPath } from "@/lib/desktop";
@@ -183,6 +185,7 @@ export function GitHubAppPanel({ onConnectAccount }: { onConnectAccount: () => v
   const github = connections.data?.find((c) => c.connector === "github" && !c.revokedAt);
   const panel = githubAppPanel(info.data, admin, github);
   const link = useLinkGitHub();
+  const cards = useGitHubCardSettings(org.id, admin);
   const revoke = useRevokeGithubPreviews();
   if (!panel) return null;
   const me = info.data?.me;
@@ -262,12 +265,36 @@ export function GitHubAppPanel({ onConnectAccount }: { onConnectAccount: () => v
       {panel.polled && <p className="small muted">{t("githubApp.polled")}</p>}
       {/* Only a linked GitHub account's comments on GitHub wake agents. */}
       {meText && <p className="small muted">{meText}</p>}
+      {cards.data && (
+        <div className="ac-acts">
+          {cards.actions.map((a) => (
+            <Button key={a.label} variant="ghost" size="sm" disabled={cards.busy} onClick={a.run}>
+              {t(a.label)}
+            </Button>
+          ))}
+          {cards.data.enabled &&
+            (["auto", "compact", "off"] as const).map((mode) => (
+              <Button
+                key={mode}
+                variant="ghost"
+                size="sm"
+                aria-pressed={cards.data?.mode === mode}
+                disabled={cards.busy}
+                onClick={() => cards.choose(mode)}
+              >
+                {t(`githubApp.${mode}`)}
+              </Button>
+            ))}
+          {cards.failed && <p role="alert">{t("githubApp.previewFailed")}</p>}
+        </div>
+      )}
+      <SavedGithubLinks />
       {me?.linked && info.data?.installable && (
         <span className="ac-acts">
           <Button
             variant="ghost"
             size="sm"
-            disabled={link.pending}
+            disabled={link.pending || cards.data?.privateEnabled === false}
             onClick={() => link.run(connectorsPath(org.id, false), org.id)}
           >
             {t("githubApp.privatePreview")}
