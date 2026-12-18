@@ -19,7 +19,8 @@ export function watchChannelSync(
   const fallback = () => {
     clearTimeout(timer);
     // A live event received during the grace period takes precedence over the fallback.
-    const since = Date.now();
+    // Reconciliation uses a strict > comparison. Include events in the very same clock tick.
+    const since = Date.now() - 1;
     timer = setTimeout(() => snapshot(since), 200);
   };
   fallback();
