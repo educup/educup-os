@@ -1,5 +1,5 @@
 import { type CodeToken, codeLabel, formatJson, highlightCode, isJsonLang } from "@agenteschat/client/lib/code";
-import { BoundedMap, Button, Dialog, DialogBody, matchesNow, PHONE_QUERY } from "@agenteschat/ui";
+import { BoundedMap, Button, Dialog, DialogBody, matchesNow, PHONE_QUERY, useNearScreen } from "@agenteschat/ui";
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useGrowFrom } from "@/lib/grow";
@@ -45,7 +45,7 @@ export function CodeBlock({
   const [raw, setRaw] = useState(false);
   const pretty = formatted !== null && !raw;
   const shown = pretty ? formatted : text;
-  const lines = useMemo(() => highlightedCode(shown, lang), [shown, lang]);
+
   const label = codeLabel(lang) || t("common.code");
   const [open, setOpen] = useState(false);
   // A phone shows a long line whole: the sheet is too narrow to scroll one sideways and read it.
@@ -53,6 +53,11 @@ export function CodeBlock({
   const [code, setCode] = useState(false);
   const drawing = code ? null : preview;
   const card = useRef<HTMLDivElement>(null);
+  // Keep the full source searchable. Short snippets and wrapped JSON keep their immediate layout.
+  const immediate = shown.length < 1024 || pretty;
+  const near = useNearScreen(card, immediate);
+  const highlight = !drawing && (near || open || immediate);
+  const lines = useMemo(() => (highlight ? highlightedCode(shown, lang) : null), [highlight, shown, lang]);
   const remember = useGrowFrom(open, card, ".code-viewer");
   const expand = () => {
     remember();
@@ -91,9 +96,7 @@ export function CodeBlock({
         <div className="code-card__preview">{drawing}</div>
       ) : (
         <pre className="code-card__code" data-wrap={pretty || undefined}>
-          <code>
-            <CodeLines lines={lines} hang={pretty} />
-          </code>
+          <code>{lines ? <CodeLines lines={lines} hang={pretty} /> : shown}</code>
         </pre>
       )}
       <Dialog
@@ -119,9 +122,7 @@ export function CodeBlock({
             <div className="code-viewer__preview">{drawing}</div>
           ) : (
             <pre className="code-viewer__code" data-wrap={wrap}>
-              <code>
-                <CodeLines lines={lines} numbered />
-              </code>
+              <code>{lines && <CodeLines lines={lines} numbered />}</code>
             </pre>
           )}
         </DialogBody>

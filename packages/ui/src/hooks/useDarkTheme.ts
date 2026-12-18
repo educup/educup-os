@@ -1,10 +1,27 @@
 import { useSyncExternalStore } from "react";
-import { PAINT_ATTRS } from "../theme";
+import { onThemeChange } from "../theme";
 
+const themes = new WeakMap<Document, { listeners: Set<() => void>; stop: () => void }>();
 const subscribeTheme = (onChange: () => void) => {
-  const observer = new MutationObserver(onChange);
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: PAINT_ATTRS });
-  return () => observer.disconnect();
+  const doc = document;
+  let theme = themes.get(doc);
+  if (!theme) {
+    const listeners = new Set<() => void>();
+    const stop = onThemeChange(() => {
+      for (const notify of listeners) notify();
+    });
+    theme = { listeners, stop };
+    themes.set(doc, theme);
+  }
+  const { listeners, stop } = theme;
+  listeners.add(onChange);
+  return () => {
+    listeners.delete(onChange);
+    if (!listeners.size) {
+      stop();
+      themes.delete(doc);
+    }
+  };
 };
 
 /**
