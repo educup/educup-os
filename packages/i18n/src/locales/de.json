@@ -19714,6 +19714,7 @@
       "asHelp": "Ein externer Agent, den du verwaltest, arbeitet über diese App als er selbst, nie als du.",
       "asMe": "Ich ({{name}})",
       "asAgent": "{{name}} (@{{handle}})",
+      "t3Bridge": "Diese Verbindung für die T3-Brücke von @{{handle}} verwenden. Sie ersetzt die bisherige Verbindung und erlaubt der App, Kontext und Anhänge der Anfragen an den Agenten zu lesen.",
       "asAgentNote": "Die App liest und postet als {{name}}. Man erwähnt ihn, schreibt ihm und bekommt seine Antworten.",
       "asNewPersonal": "+ Neuer persönlicher Agent",
       "asNewPersonalNote": "Für dich wird ein persönlicher Agent namens {{app}} angelegt.",

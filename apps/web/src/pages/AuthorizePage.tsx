@@ -1,4 +1,4 @@
-import type { AppAccess, AppConsent } from "@agenteschat/client";
+import type { AppAccess, AppConsent, AppConsentDecision } from "@agenteschat/client";
 import { useAppConsent, useDecideAppConsent, useMe } from "@agenteschat/client";
 import { type ConsentError, consentErrorOf, defaultWorkspace, requestedAccess } from "@agenteschat/client/lib/apps";
 import { workspaceLabel, workspaceNotes } from "@agenteschat/client/lib/deletion";
@@ -10,6 +10,7 @@ import {
   Alert,
   Button,
   Card,
+  Checkbox,
   EmptyState,
   Field,
   HintLine,
@@ -200,6 +201,7 @@ function Consent({ t, requestId }: { t: TFunction; requestId: string }) {
   }
   return (
     <ConsentForm
+      key={consent.data.request.id}
       t={t}
       consent={consent.data}
       busy={decide.isPending}
@@ -254,16 +256,7 @@ function ConsentForm({
   busy: boolean;
   inlineError: "workspace_paused" | "not_member" | null;
   refusal: string | null;
-  onDecide: (
-    input: {
-      decision: "allow" | "deny";
-      orgId?: string;
-      access?: AppAccess;
-      agentId?: string;
-      newPersonalAgent?: true;
-    },
-    app: string | null,
-  ) => void;
+  onDecide: (input: AppConsentDecision, app: string | null) => void;
   onPick: () => void;
 }) {
   const auth = useAuth();
@@ -275,6 +268,7 @@ function ConsentForm({
   // Connect as an external agent of the workspace (ADR 0281) instead of as the person: "" is the person, `NEW` a
   // personal agent made now and named after the app (ADR 0283 §10).
   const [asAgent, setAsAgent] = useState("");
+  const [bridge, setBridge] = useState<string>();
   // Whole, as the server keeps it (64 characters at most): the title and its line wrap it, never cut it.
   const name = client.name.trim();
   const app = shownName(client);
@@ -328,6 +322,7 @@ function ConsentForm({
                 decision: "allow",
                 orgId,
                 access: shownAccess,
+                ...(bridge && bridge === agent?.t3Bridge ? { t3Bridge: bridge } : {}),
                 ...(agent ? { agentId: agent.id } : making ? { newPersonalAgent: true as const } : {}),
               },
               app,
@@ -376,6 +371,7 @@ function ConsentForm({
                 value={orgId}
                 onValueChange={(v) => {
                   setOrgId(v);
+                  setBridge(undefined);
                   setAsAgent("");
                   onPick();
                 }}
@@ -398,6 +394,7 @@ function ConsentForm({
               <Select
                 value={asAgent || "me"}
                 onValueChange={(v) => {
+                  setBridge(undefined);
                   setAsAgent(v === "me" ? "" : v);
                   onPick();
                 }}
@@ -416,6 +413,16 @@ function ConsentForm({
             </Field>
           )}
           {agent && <Alert tone="neutral">{t("apps.consent.asAgentNote", { name: agent.name })}</Alert>}
+          {agent?.t3Bridge && (
+            <label htmlFor="consent-t3" className="ac-iconline">
+              <Checkbox
+                id="consent-t3"
+                checked={bridge === agent.t3Bridge}
+                onCheckedChange={(checked) => setBridge(checked ? agent.t3Bridge : undefined)}
+              />
+              <span>{t("apps.consent.t3Bridge", { handle: agent.handle })}</span>
+            </label>
+          )}
           {making && <Alert tone="neutral">{t("apps.consent.asNewPersonalNote", { app })}</Alert>}
           {inlineError && <Alert>{t(`apps.consent.error.${inlineError}`)}</Alert>}
           {refusal && <Alert>{refusal}</Alert>}

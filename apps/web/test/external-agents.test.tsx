@@ -285,6 +285,64 @@ describe("/autorizar: connecting an app as an external agent", () => {
   });
   afterEach(() => assign.mockRestore());
 
+  for (const choice of ["allow", "skip", "deny"]) {
+    test(`T3 bridge consent is scoped to the selected agent: ${choice}`, async () => {
+      const state = seedState();
+      const api = createFakeApi(state);
+      const apps = fakeAppsOf.get(api) as FakeApps;
+      const t3Bridge = "a".repeat(64);
+      apps.addConsent(
+        REQ,
+        { name: "Example", host: "example.com", returnsTo: "example.com" },
+        {
+          workspaces: [
+            {
+              id: ORG_ID,
+              name: "Acme",
+              logo: null,
+              paused: false,
+              current: true,
+              externalAgents: [
+                { id: AGENT, name: "Atlas", handle: "atlas", t3Bridge },
+                { id: "other", name: "Dot", handle: "dot" },
+              ],
+            },
+          ],
+        },
+      );
+      await renderApp(`/autorizar?req=${REQ}`, { api });
+      await settle(6);
+      const page = within(document.querySelector(".consent-page") as HTMLElement);
+      const choose = (name: string) => pick(page.getByRole("combobox", { name: "Conectar como" }), name);
+      const link = () => page.getByRole("checkbox", { name: /ponte T3 de @atlas/ });
+      expect(page.queryByRole("checkbox")).toBeNull();
+      await choose("Atlas (@atlas)");
+      expect(link().getAttribute("aria-checked")).toBe("false");
+      await click(link());
+      await choose("Dot (@dot)");
+      expect(page.queryByRole("checkbox")).toBeNull();
+      await choose("Atlas (@atlas)");
+      expect(link().getAttribute("aria-checked")).toBe("false");
+      if (choice !== "skip") await click(link());
+      await click(page.getByRole("button", { name: choice === "deny" ? "Cancelar" : "Permitir" }));
+      const decisions = state.calls.filter((c) => c.method === "apps.decide").map((c) => c.args);
+      expect(decisions).toEqual([
+        [
+          REQ,
+          choice === "deny"
+            ? { decision: "deny" }
+            : {
+                decision: "allow",
+                orgId: ORG_ID,
+                access: "write",
+                agentId: AGENT,
+                ...(choice === "allow" ? { t3Bridge } : {}),
+              },
+        ],
+      ]);
+    });
+  }
+
   test("Conectar como picks the agent; Gerenciar is no longer offered and the decision names it", async () => {
     const state: FakeState = seedState();
     const api = createFakeApi(state);

@@ -10296,13 +10296,15 @@ export interface AppConsent {
      * The external agents here the person may connect as (ADR 0281): their own personal ones first (`personal`, ADR
      * 0283 §10), then the workspace's they manage. Absent: none.
      */
-    externalAgents?: { id: string; name: string; handle: string; personal?: true }[];
+    externalAgents?: { id: string; name: string; handle: string; personal?: true; t3Bridge?: string }[];
     /** They may make a personal external agent here and connect as it at once (ADR 0283 §10). Absent: no. */
     newPersonalAgent?: true;
   }[];
 }
 
 export interface AppConsentDecision {
+  /** The selected bridge fingerprint, only when its owner chose to link this specific connection. */
+  t3Bridge?: string;
   decision: "allow" | "deny";
   orgId?: string;
   access?: AppAccess;

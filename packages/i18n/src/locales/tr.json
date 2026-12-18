@@ -19637,6 +19637,7 @@
       "asHelp": "Yönettiğin bir harici ajan bu uygulama üzerinden kendisi olarak çalışır, asla sen olarak değil.",
       "asMe": "Ben ({{name}})",
       "asAgent": "{{name}} (@{{handle}})",
+      "t3Bridge": "@{{handle}} için T3 köprüsünde bu bağlantıyı kullan. Önceki bağlantının yerini alır ve bu uygulamanın ajana gönderilen isteklerin bağlamını ve eklerini okumasına izin verir.",
       "asAgentNote": "Uygulama {{name}} olarak okur ve gönderir. İnsanlar onu anar, ona yazar ve yanıtlarını alır.",
       "asNewPersonal": "+ Yeni kişisel ajan",
       "asNewPersonalNote": "Senin için {{app}} adlı kişisel bir ajan oluşturulur.",

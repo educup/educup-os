@@ -244,6 +244,7 @@ export const mcpEventSubscriptions = pgTable(
 
 /** One private OAuth grant and one ordered inbox cursor per T3 agent (ADR 0294). */
 export const t3Bindings = pgTable("t3_bindings", {
+  oauthRevision: uuid().notNull().defaultRandom(),
   reverseOAuth: jsonb().$type<{ code: string; link: string; verifiedAt: string | null }>(),
   projectId: text(),
   agentId: uuid()

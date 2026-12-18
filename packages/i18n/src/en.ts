@@ -21907,6 +21907,8 @@ export const en = {
       asHelp: "An external agent you manage works through this app as itself, never as you.",
       asMe: "Me ({{name}})",
       asAgent: "{{name}} (@{{handle}})",
+      t3Bridge:
+        "Use this connection for the T3 bridge of @{{handle}}. It replaces any previous connection and lets this app read the context and attachments of requests sent to the agent.",
       asAgentNote: "The app reads and posts as {{name}}. People mention it, write to it and get its answers.",
       /** Makes a personal external agent named after the app and connects as it. */
       asNewPersonal: "+ New personal agent",

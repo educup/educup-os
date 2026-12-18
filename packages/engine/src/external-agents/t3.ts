@@ -312,8 +312,11 @@ export async function configureT3(
     if (code && !(await t3Choices(d.db, r)).some((c) => c.value === code)) throw invalid();
     const [updated] = await d.db
       .update(b)
-      .set({ reverseOAuth: code ? { code, link: crypto.randomUUID(), verifiedAt: null } : null })
-      .where(bindingWhere(r))
+      .set({
+        oauthRevision: crypto.randomUUID(),
+        reverseOAuth: code ? { code, link: crypto.randomUUID(), verifiedAt: null } : null,
+      })
+      .where(and(bindingWhere(r), eq(b.oauthRevision, r.oauthRevision)))
       .returning({ state: b.state });
     if (!updated) throw invalid();
     return { state: updated.state };

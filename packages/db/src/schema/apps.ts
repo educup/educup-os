@@ -66,6 +66,7 @@ export const oauthAppRequests = pgTable(
      * §11), never mints on the connection made since. Null on decisions before the column.
      */
     grantGeneration: integer(),
+    t3Bridge: text(),
     expiresAt: timestamp({ withTimezone: true }).notNull(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },

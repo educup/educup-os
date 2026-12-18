@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
-import { and, type Database, type Executor, eq, gt, inArray, isNull, ne, schema, sql } from "@agenteschat/db";
+import { and, type Database, type Executor, eq, inArray, isNull, ne, schema, sql } from "@agenteschat/db";
 import { HANDLE_PATTERN } from "../agents";
 import { recordAudit } from "../audit";
 import { emailLocale, modeStamp, queueEmail } from "../email";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import { createExternalAgent, managesExternalAgent } from "../external-agents/manage";
+import { bridgeChoice, familyCode } from "../external-agents/t3-oauth";
 import { getMembership, listMemberships } from "../organizations";
 import { nextFreeHandle, personalTakenHandles } from "../personal-agents/handles";
 import { personalAgentSettings } from "../personal-agents/manage";
@@ -139,7 +140,7 @@ export interface ConsentView {
      * The external agents here the person may connect an app as (ADR 0281), instead of as the person: their own
      * personal ones first (`personal`, ADR 0283 §10), then the workspace's they manage. Absent when there are none.
      */
-    externalAgents?: { id: string; name: string; handle: string; personal?: true }[];
+    externalAgents?: { id: string; name: string; handle: string; personal?: true; t3Bridge?: string }[];
     /**
      * The person may make a personal external agent here and connect as it in one step ("+ new personal agent", ADR
      * 0283 §10): the workspace allows personal agents. Absent otherwise.
@@ -159,7 +160,7 @@ export async function consentView(deps: OauthDeps, userId: string, requestId: st
   const { cursor: _cursor, ...identity } = appIdentity(client, request.redirectUri, new URL(deps.publicUrl).hostname);
   const memberships = await listMemberships(deps.db, userId);
   const orgIds = memberships.map((m) => m.orgId);
-  const external = await managedExternalAgents(deps.db, userId, orgIds);
+  const external = await managedExternalAgents(deps.db, userId, orgIds, request.id);
   const allowsPersonal = new Map(
     await Promise.all(orgIds.map(async (id) => [id, (await personalAgentSettings(deps.db, id)).enabled] as const)),
   );
@@ -190,8 +191,8 @@ export async function consentView(deps: OauthDeps, userId: string, requestId: st
  * The external agents (ADR 0281) each of these workspaces has that the person may connect as, by workspace: their own
  * personal ones first (ADR 0283 §10), then the workspace's they manage. Never someone else's personal one.
  */
-async function managedExternalAgents(db: Database, userId: string, orgIds: string[]) {
-  const out = new Map<string, { id: string; name: string; handle: string; personal?: true }[]>();
+async function managedExternalAgents(db: Database, userId: string, orgIds: string[], requestId: string) {
+  const out = new Map<string, { id: string; name: string; handle: string; personal?: true; t3Bridge?: string }[]>();
   if (orgIds.length === 0) return out;
   const rows = await db
     .select()
@@ -204,6 +205,14 @@ async function managedExternalAgents(db: Database, userId: string, orgIds: strin
         isNull(agents.deletedAt),
       ),
     );
+  const bridges = new Map(
+    (
+      await db
+        .select()
+        .from(schema.t3Bindings)
+        .where(and(eq(schema.t3Bindings.owner, userId), inArray(schema.t3Bindings.orgId, orgIds)))
+    ).map((r) => [r.agentId, bridgeChoice(r, requestId)]),
+  );
   for (const orgId of new Set(rows.map((r) => r.orgId))) {
     const membership = await getMembership(db, userId, orgId);
     if (!membership) continue;
@@ -222,6 +231,7 @@ async function managedExternalAgents(db: Database, userId: string, orgIds: strin
           id: r.id,
           name: r.name,
           handle: r.handle,
+          ...(bridges.get(r.id) && !r.adminHoldAt && !r.operatorHoldAt ? { t3Bridge: bridges.get(r.id) } : {}),
           ...(r.scope === "personal" ? { personal: true as const } : {}),
         })),
     );
@@ -311,6 +321,7 @@ export async function decideConsent(
     access?: AppAccess;
     /** Connect as this external agent (ADR 0281), not as the person: its tools and events, at most `write`. */
     agentId?: string;
+    t3Bridge?: string;
     /**
      * Make a personal external agent named after the app and connect as it, in one step (ADR 0283 §10): the
      * consent page's "+ new personal agent". Not with `agentId`.
@@ -348,6 +359,20 @@ export async function decideConsent(
   // A code for a connection as an agent has its own prefix and hash: a server without external agents can't redeem it.
   const code = `${asAgent ? AGENT_CODE_PREFIX : ""}${randomBase62(43)}`;
   const result = await db.transaction(async (tx) => {
+    if (input.t3Bridge !== undefined) {
+      if (!named || !scopes.includes("read") || named.adminHoldAt || named.operatorHoldAt) throw new ForbiddenError();
+      const [binding] = await tx
+        .select()
+        .from(schema.t3Bindings)
+        .where(
+          and(
+            eq(schema.t3Bindings.owner, userId),
+            eq(schema.t3Bindings.orgId, named.orgId),
+            eq(schema.t3Bindings.agentId, named.id),
+          ),
+        );
+      if (!binding || bridgeChoice(binding, requestId) !== input.t3Bridge) throw new ForbiddenError();
+    }
     const [used] = await tx
       .update(oauthAppRequests)
       .set({
@@ -355,6 +380,7 @@ export async function decideConsent(
         userId,
         orgId: input.orgId,
         agentId: named?.id ?? null,
+        t3Bridge: input.t3Bridge,
         scopes,
         codeHash: codeOrTokenHash(code),
         codeExpiresAt: new Date(Date.now() + APP_LIMITS.codeMs),
@@ -613,6 +639,19 @@ export async function exchangeCode(deps: OauthDeps, form: Record<string, string 
           )
           .then((rows) => rows[0])
       : Promise.resolve(undefined);
+  function checkRequest(request: typeof oauthAppRequests.$inferSelect) {
+    if (request.clientId !== form.client_id)
+      return tokenError("invalid_grant", "The code was issued to another client");
+    if (s256(form.code_verifier ?? "") !== request.codeChallenge)
+      return tokenError("invalid_grant", "PKCE verification failed");
+    if (form.redirect_uri !== undefined && form.redirect_uri !== request.redirectUri)
+      return tokenError("invalid_grant", "redirect_uri does not match");
+    if (
+      form.resource !== undefined &&
+      normalizeResource(form.resource) !== normalizeResource(appsUrls(publicUrl).resource)
+    )
+      return tokenError("invalid_target", "unknown resource");
+  }
   // One redemption at a time per code (its row held): whether its connection is parked is decided before the code or
   // its tokens change, so a rollback's parking never turns a retry into a replay (ADR 0283 §11).
   const redeemed = await db.transaction(async (tx) => {
@@ -639,23 +678,83 @@ export async function exchangeCode(deps: OauthDeps, form: Record<string, string 
       .set({ codeUsedAt: new Date() })
       .where(eq(oauthAppRequests.id, found.id))
       .returning();
+    if (request?.t3Bridge) {
+      // Keep the one-shot request locked through mint and selection. A replay can then revoke the issued family.
+      const invalid = checkRequest(request);
+      if (invalid) return { linked: invalid };
+      const failed = { linked: tokenError("invalid_grant", "Authorize the app again") };
+      if (!held || !request.agentId || !request.scopes.includes("read")) return failed;
+      const b = schema.t3Bindings;
+      const [binding] = await tx
+        .select()
+        .from(b)
+        .where(and(eq(b.orgId, held.orgId), eq(b.agentId, request.agentId), eq(b.owner, held.userId)))
+        .for("update");
+      if (!binding || bridgeChoice(binding, request.id) !== request.t3Bridge) return failed;
+      const [grant] = await tx
+        .select()
+        .from(appGrants)
+        .where(and(eq(appGrants.id, held.id), isNull(appGrants.revokedAt)))
+        .for("share");
+      if (!grant || grant.generation !== request.grantGeneration) return failed;
+      const [agent] = await tx
+        .select()
+        .from(agents)
+        .where(and(eq(agents.id, request.agentId), eq(agents.orgId, grant.orgId)))
+        .for("share");
+      const membership = await getMembership(tx, grant.userId, grant.orgId, { fresh: true });
+      if (
+        !agent?.external ||
+        agent.deletedAt ||
+        agent.archivedAt ||
+        agent.adminHoldAt ||
+        agent.operatorHoldAt ||
+        !membership ||
+        workRefusalBeforePlan(membership.standing) ||
+        !managesExternalAgent(agent, grant.userId, membership) ||
+        (agent.scope === "personal" && !binding.allowedUsers.includes(grant.userId))
+      )
+        return failed;
+      const [client] = await tx.select().from(oauthAppClients).where(eq(oauthAppClients.id, request.clientId));
+      if (!client) return failed;
+      const familyId = Bun.randomUUIDv7();
+      const body = await mintPair(tx, grant, {
+        familyId,
+        requestId: request.id,
+        accessMs: appIdentity(client, request.redirectUri).cursor ? APP_LIMITS.cursorAccessMs : APP_LIMITS.accessMs,
+        scopes: request.scopes,
+      });
+      await tx
+        .update(b)
+        .set({
+          oauthRevision: crypto.randomUUID(),
+          reverseOAuth: {
+            code: familyCode(binding, {
+              client: grant.clientId,
+              id: grant.id,
+              generation: grant.generation,
+              family: familyId,
+            }),
+            link: crypto.randomUUID(),
+            verifiedAt: null,
+          },
+        })
+        .where(eq(b.agentId, binding.agentId));
+      await touchApp(tx, request.clientId);
+      return { linked: { ok: true as const, body } };
+    }
     return { request: request as typeof found, grant: held };
   });
+  if ("linked" in redeemed && redeemed.linked) {
+    return redeemed.linked;
+  }
   if ("error" in redeemed)
     return redeemed.error === "parked"
       ? parkedError()
       : tokenError("invalid_grant", "The code is invalid, used or expired");
   const { request, grant } = redeemed;
-  if (request.clientId !== form.client_id) return tokenError("invalid_grant", "The code was issued to another client");
-  if (s256(form.code_verifier) !== request.codeChallenge)
-    return tokenError("invalid_grant", "PKCE verification failed");
-  if (form.redirect_uri !== undefined && form.redirect_uri !== request.redirectUri)
-    return tokenError("invalid_grant", "redirect_uri does not match");
-  if (
-    form.resource !== undefined &&
-    normalizeResource(form.resource) !== normalizeResource(appsUrls(publicUrl).resource)
-  )
-    return tokenError("invalid_target", "unknown resource");
+  const invalid = checkRequest(request);
+  if (invalid) return invalid;
   if (!request.orgId || !request.userId) return tokenError("invalid_grant");
   if (!grant || !(await grantUsable(db, grant))) return tokenError("invalid_grant", "Authorize the app again");
   // A code redeems only on the connection it was decided for, never on one made or changed since.
