@@ -222,7 +222,7 @@ export async function projectSyncStatus(db: Database, input: Project & Identity)
   const current = await configuration(db, input);
   if (!current) return null;
   const { row, settings } = current;
-  const { mode, state, version, lastSuccess, failures, remoteProject } = row;
+  const { mode, state: syncState, version, lastSuccess, failures, remoteProject } = row;
   const { taskExternalLinks: links, issues } = schema;
   const drafts = await db
     .select({ taskId: links.taskId })
@@ -286,7 +286,7 @@ export async function projectSyncStatus(db: Database, input: Project & Identity)
   return {
     mode,
     draftTaskIds: drafts.map((d) => d.taskId),
-    state,
+    state: syncState,
     version,
     ...(row.cursor ? { cursor: row.cursor } : {}),
     lastSuccess: lastSuccess?.toISOString() ?? null,
@@ -295,7 +295,7 @@ export async function projectSyncStatus(db: Database, input: Project & Identity)
     number: settings.number,
     mappings: settings.mappings ?? {},
     destinations: settings.destinations,
-    queued: state === "active" && !row.nextSync,
+    queued: syncState === "active" && !row.nextSync,
     pending: !!row.cursor || !!(row.leaseUntil && row.leaseUntil > new Date()) || !!activity[0]?.pending,
     activity: activity.map(({ checkpoint, origin, createdAt }) => ({
       checkpoint,
