@@ -112,3 +112,12 @@ test("Quadro's columns are sized from the width its pager lays out in, not the w
   expect(board).toContain("const columnWidth = width - PEEK - SCREEN_X;");
   expect(board).not.toContain("useWindowDimensions()");
 });
+
+test("private title changes use the shared review step and show the exact GitHub destination", () => {
+  const screen = src("ProjectTitles.tsx");
+  expect(screen).toContain("sync.canEdit && item.editable");
+  expect(screen).toContain("sync.editor.review ?");
+  expect(screen).toContain('t("githubApp.confirmPrivateTitle", { url: item.url, title: sync.editor.title })');
+  expect(screen).toContain("onPress={sync.editor.submit}");
+  expect(screen).toContain("onPress={sync.editor.cancel}");
+});

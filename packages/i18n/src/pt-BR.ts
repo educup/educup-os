@@ -16279,6 +16279,13 @@ export const ptBR = {
     privateLive: "Projetos privados · acesso pessoal",
     privateDenied: "Verifique o acesso ao GitHub e o consentimento de uma hora nos ajustes.",
     privateReadOnly: "Só você vê estes dados ao vivo. Nenhuma tarefa é importada.",
+    editPrivateTitle: "Editar título da issue",
+    privateTitle: "Novo título",
+    reviewPrivateTitle: "Revisar alteração",
+    confirmPrivateTitle: "Alterar o título em {{url}} para “{{title}}”? Quem tem acesso à issue verá a alteração.",
+    savePrivateTitle: "Atualizar no GitHub",
+    privateTitleFailed:
+      "Não foi possível confirmar a alteração. Confira o título e seu acesso no GitHub antes de tentar de novo.",
     closePrivate: "Fechar visualização privada",
     includeDrafts: "Incluir rascunhos de projetos públicos",
     pickOrg: "Organização do GitHub",

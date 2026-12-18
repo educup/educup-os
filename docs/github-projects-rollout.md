@@ -7,7 +7,13 @@
 3. For chat cards, turn on link previews and choose automatic cards, compact cards or links only. Start with a public issue and a pull request. Check that viewing a card leaves the original URL, fragment, message timestamp and unread counts intact. A bookmark points back to the message and still requires access.
 4. For private resources, link a personal GitHub account and explicitly grant one hour of read access. The workspace must permit private reads. In the project editor, use the private section to open an organization and a project. The live view requires both personal and installation access. It does not copy private issue text into workspace tasks. Close the view, revoke consent, then verify that reopening it reveals no private details.
 
-## Enable one project
+## Verify a private title change
+
+Use a synthetic issue in a private repository on a private organization Project. The signed-in person needs posting rights in the workspace and issue editing rights on GitHub. The GitHub App needs read access to Projects and write access to issues. Keep the private view open, review the destination and title, and confirm the edit. Verify it on GitHub. Restore the original title there and check that the live view reflects the change. Reopen the view if a delivery was missed. Verify that no shared task was created. This path only edits existing issue titles.
+
+If the issue changed, the grant expired or the request timed out, check the current title directly on GitHub before considering another edit. A missing acknowledgement can mean the write succeeded. Revoking the grant prevents further edits and leaves completed edits in GitHub.
+
+## Enable one public project
 
 Open the existing project in Tasks on the web or desktop, or use the project picker on mobile. Choose the installation, a public organization project and the repositories to include. Review the repository destination policy. Map only the fields needed. Match each local option to one remote option, and choose either a board column or a status. Use inbound mappings for verified people and parents. Do not assume that a login string proves identity.
 

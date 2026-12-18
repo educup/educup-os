@@ -15,7 +15,7 @@ const query = `query PublicProject($owner:String!,$number:Int!,$cursor:String,$d
  projectV2(number:$number){
  id public items(first:25,after:$cursor){
  pageInfo{hasNextPage endCursor}
- nodes{id content{__typename ... on DraftIssue @include(if:$drafts){id title body @include(if:$description)} ... on Issue{id title url body @include(if:$description) repository{id visibility nameWithOwner labels(first:100) @include(if:$labels){nodes{id}}}
+ nodes{id content{__typename ... on DraftIssue @include(if:$drafts){id title body @include(if:$description)} ... on Issue{id title url viewerCanUpdate locked body @include(if:$description) repository{id visibility nameWithOwner labels(first:100) @include(if:$labels){nodes{id}}}
  labels(first:100) @include(if:$labels){nodes{id} pageInfo{hasNextPage}}
  parent @include(if:$parents){id repository{id visibility}}
  assignees(first:100) @include(if:$people){nodes{databaseId login}}
@@ -41,6 +41,8 @@ interface ProjectPage {
         __typename?: string;
         id?: string;
         title?: string;
+        viewerCanUpdate?: boolean;
+        locked?: boolean;
         body?: string;
         url?: string;
         repository?: { id: string; visibility: string; nameWithOwner?: string; labels?: { nodes: { id: string }[] } };
@@ -281,7 +283,7 @@ export { query as projectPageQuery };
 type PersonalRead = <T>(query: string, variables: Record<string, unknown>) => Promise<T>;
 type PrivateView = {
   projects: { id: string; number: number; title: string }[];
-  items: { id: string; title: string; repository: string; url: string; status: string | null }[];
+  items: { id: string; title: string; repository: string; url: string; status: string | null; editable?: boolean }[];
   next?: string;
 };
 
@@ -340,6 +342,7 @@ export async function privateProjectView(
     .filter((r) => user.items.nodes.some((n) => n?.content?.repository?.id === r.id))
     .map((r) => r.id);
   const repositories = new Map<string, string>();
+  const privateRepos = new Set<string>();
   if (ids.length) {
     const personal = await read<{ nodes: ({ id: string; nameWithOwner: string; visibility: string } | null)[] }>(
       projectQueries.PrivateRepositories,
@@ -351,8 +354,11 @@ export async function privateProjectView(
         ids.includes(repo.id) &&
         repo.nameWithOwner.toLowerCase().startsWith(`${binding.accountLogin.toLowerCase()}/`) &&
         installed.some((r) => r.id === repo.id && r.name.toLowerCase() === repo.nameWithOwner.toLowerCase())
-      )
+      ) {
         repositories.set(repo.id, repo.nameWithOwner);
+        if (repo.visibility === "PRIVATE" && installed.some((r) => r.id === repo.id && r.private))
+          privateRepos.add(repo.id);
+      }
   }
   const items: PrivateView["items"] = [];
   for (const row of user.items.nodes) {
@@ -366,14 +372,27 @@ export async function privateProjectView(
       !issue.url.startsWith(`https://github.com/${repository}/issues/`)
     )
       continue;
-    if (
-      !teamPage.items.nodes.some(
-        (n) => n?.id === row.id && n.content?.id === issue.id && n.content?.repository?.id === repo.id,
-      )
-    )
-      continue;
+    const shared = teamPage.items.nodes.find(
+      (n) => n?.id === row.id && n.content?.id === issue.id && n.content?.repository?.id === repo.id,
+    )?.content;
+    if (!shared) continue;
     const status = row.fieldValues?.nodes.find((v) => v?.field?.name === "Status")?.name ?? null;
-    items.push({ id: issue.id, title: issue.title, url: issue.url, repository, status });
+    const editable =
+      issue.viewerCanUpdate === true &&
+      issue.locked === false &&
+      repo.visibility === "PRIVATE" &&
+      privateRepos.has(repo.id) &&
+      shared.repository?.visibility === "PRIVATE" &&
+      shared.title === issue.title &&
+      shared.url === issue.url;
+    items.push({
+      id: issue.id,
+      title: issue.title,
+      url: issue.url,
+      repository,
+      status,
+      ...(editable ? { editable: true } : {}),
+    });
   }
   await projectBinding(db, input);
   const info = user.items.pageInfo;

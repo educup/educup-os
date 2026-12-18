@@ -283,13 +283,50 @@ export function ProjectTitles({ orgId, projectId }: { orgId: string; projectId: 
           ))}
         </div>
       ))}
+      {sync.writeFailed && <p role="alert">{t("githubApp.privateTitleFailed")}</p>}
       {sync.liveItems.map((item) => (
-        <p key={item.id}>
-          <a href={item.url} target="_blank" rel="noopener noreferrer">
-            {item.title}
-          </a>{" "}
-          · {[item.repository, item.status].filter(Boolean).join(" · ")}
-        </p>
+        <div key={item.id}>
+          <p>
+            <a href={item.url} target="_blank" rel="noopener noreferrer">
+              {item.title}
+            </a>{" "}
+            · {[item.repository, item.status].filter(Boolean).join(" · ")}
+          </p>
+          {sync.editor?.id === item.id ? (
+            <>
+              {sync.editor.review ? (
+                <p>{t("githubApp.confirmPrivateTitle", { url: item.url, title: sync.editor.title })}</p>
+              ) : (
+                <Field id={`${prefix}-private-title`} label={t("githubApp.privateTitle")}>
+                  <Input
+                    autoComplete="off"
+                    maxLength={256}
+                    value={sync.editor.title}
+                    onChange={(e) => sync.editor?.change(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") e.preventDefault();
+                    }}
+                  />
+                </Field>
+              )}
+              <Button
+                type="button"
+                disabled={!sync.editor.valid || sync.busy}
+                loading={sync.saving}
+                onClick={sync.editor.submit}
+              >
+                {t(sync.editor.review ? "githubApp.savePrivateTitle" : "githubApp.reviewPrivateTitle")}
+              </Button>
+              <Button type="button" variant="ghost" disabled={sync.busy} onClick={sync.editor.cancel}>
+                {t("common.cancel")}
+              </Button>
+            </>
+          ) : sync.canEdit && item.editable && !sync.editor ? (
+            <Button type="button" variant="ghost" disabled={sync.busy} onClick={() => sync.beginEdit(item)}>
+              {t("githubApp.editPrivateTitle")}
+            </Button>
+          ) : null}
+        </div>
       ))}
       {!sync.privateMode && !sync.configured && (
         <RadioGroup aria-label={t("githubApp.syncTitles.hint")} value={sync.mode} onValueChange={sync.choose}>
@@ -310,15 +347,17 @@ export function ProjectTitles({ orgId, projectId }: { orgId: string; projectId: 
       )}
       {sync.result && <p>{t("githubApp.syncTitles.result", sync.result)}</p>}
       {sync.failed && <p role="alert">{t("githubApp.syncTitles.failed")}</p>}
-      <Button type="button" disabled={!sync.ready || sync.busy} onClick={sync.submit}>
-        {t(
-          sync.titles
-            ? "githubApp.syncTitles.apply"
-            : sync.result?.next
-              ? "githubApp.syncTitles.next"
-              : "githubApp.syncTitles.preview",
-        )}
-      </Button>
+      {!sync.privateMode && (
+        <Button type="button" disabled={!sync.ready || sync.busy} onClick={sync.submit}>
+          {t(
+            sync.titles
+              ? "githubApp.syncTitles.apply"
+              : sync.result?.next
+                ? "githubApp.syncTitles.next"
+                : "githubApp.syncTitles.preview",
+          )}
+        </Button>
+      )}
     </Disclosure>
   );
 }

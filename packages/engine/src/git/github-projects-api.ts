@@ -74,7 +74,7 @@ export async function projectRepositories(db: Database, access: GitHubAppAccess,
     issues: "read",
   });
   if (!token) throw Error("project.denied");
-  const repositories: { id: string; name: string }[] = [];
+  const repositories: { id: string; name: string; private?: boolean }[] = [];
   for (let page = 1; page <= 10; page++) {
     const response = await access.http.fetch(
       new URL(`/installation/repositories?per_page=100&page=${page}`, access.http.apiUrl),
@@ -98,7 +98,11 @@ export async function projectRepositories(db: Database, access: GitHubAppAccess,
         !r.archived &&
         r.owner.login.toLowerCase() === binding.accountLogin.toLowerCase()
       )
-        repositories.push({ id: r.node_id, name: r.full_name });
+        repositories.push({
+          id: r.node_id,
+          name: r.full_name,
+          ...(privateView ? { private: r.visibility === "private" } : {}),
+        });
     }
     if (data.repositories.length < 100 || page * 100 >= data.total_count) {
       await projectBinding(db, ctx);

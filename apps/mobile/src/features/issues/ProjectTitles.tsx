@@ -36,13 +36,49 @@ export function ProjectTitles({ projectId }: { projectId: string }) {
           ))}
         </GroupedList>
       ))}
+      {sync.writeFailed && <GroupedFooter>{t("githubApp.privateTitleFailed")}</GroupedFooter>}
       {sync.liveItems.map((item) => (
-        <GroupedRow
-          key={item.id}
-          label={item.title}
-          value={[item.repository, item.status].filter(Boolean).join(" · ")}
-          onPress={() => void Linking.openURL(item.url)}
-        />
+        <GroupedList key={item.id}>
+          <GroupedRow
+            label={item.title}
+            labelLines={0}
+            value={[item.repository, item.status].filter(Boolean).join(" · ")}
+            onPress={() => void Linking.openURL(item.url)}
+          />
+          {sync.editor?.id === item.id ? (
+            <>
+              {sync.editor.review ? (
+                <GroupedFooter>
+                  {t("githubApp.confirmPrivateTitle", { url: item.url, title: sync.editor.title })}
+                </GroupedFooter>
+              ) : (
+                <TextInput
+                  accessibilityLabel={t("githubApp.privateTitle")}
+                  placeholder={t("githubApp.privateTitle")}
+                  placeholderTextColor={c.muted}
+                  autoComplete="off"
+                  autoCorrect={false}
+                  maxLength={256}
+                  style={{ color: c.ink, padding: 12 }}
+                  value={sync.editor.title}
+                  onChangeText={sync.editor.change}
+                />
+              )}
+              <GroupedRow
+                disabled={sync.busy || !sync.editor.valid}
+                label={t(sync.editor.review ? "githubApp.savePrivateTitle" : "githubApp.reviewPrivateTitle")}
+                onPress={sync.editor.submit}
+              />
+              <GroupedRow disabled={sync.busy} label={t("common.cancel")} onPress={sync.editor.cancel} />
+            </>
+          ) : sync.canEdit && item.editable && !sync.editor ? (
+            <GroupedRow
+              disabled={sync.busy}
+              label={t("githubApp.editPrivateTitle")}
+              onPress={() => sync.beginEdit(item)}
+            />
+          ) : null}
+        </GroupedList>
       ))}
       {!sync.privateMode && !sync.configured && (
         <GroupedList>
@@ -60,28 +96,30 @@ export function ProjectTitles({ projectId }: { projectId: string }) {
       {sync.titles && <GroupedFooter>{sync.titles.join("\n")}</GroupedFooter>}
       {sync.result && <GroupedFooter>{t("githubApp.syncTitles.result", sync.result)}</GroupedFooter>}
       {sync.failed && <GroupedFooter>{t("githubApp.syncTitles.failed")}</GroupedFooter>}
-      <GroupedList>
-        {sync.titles && sync.mode === "two-way" && (
-          <GroupedRow
-            label={t("githubApp.syncTitles.consent")}
-            labelLines={0}
-            checked={sync.consent}
-            disabled={sync.busy}
-            onPress={() => sync.allow(!sync.consent)}
-          />
-        )}
-        <GroupedRow
-          disabled={sync.busy || !sync.ready}
-          label={t(
-            sync.titles
-              ? "githubApp.syncTitles.apply"
-              : sync.result?.next
-                ? "githubApp.syncTitles.next"
-                : "githubApp.syncTitles.preview",
+      {!sync.privateMode && (
+        <GroupedList>
+          {sync.titles && sync.mode === "two-way" && (
+            <GroupedRow
+              label={t("githubApp.syncTitles.consent")}
+              labelLines={0}
+              checked={sync.consent}
+              disabled={sync.busy}
+              onPress={() => sync.allow(!sync.consent)}
+            />
           )}
-          onPress={sync.submit}
-        />
-      </GroupedList>
+          <GroupedRow
+            disabled={sync.busy || !sync.ready}
+            label={t(
+              sync.titles
+                ? "githubApp.syncTitles.apply"
+                : sync.result?.next
+                  ? "githubApp.syncTitles.next"
+                  : "githubApp.syncTitles.preview",
+            )}
+            onPress={sync.submit}
+          />
+        </GroupedList>
+      )}
     </>
   );
 }

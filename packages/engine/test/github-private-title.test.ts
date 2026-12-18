@@ -1,0 +1,191 @@
+import { expect, test } from "bun:test";
+import { generateKeyPairSync } from "node:crypto";
+import { schema } from "@agenteschat/db";
+import {
+  authorizeGitHubPreview,
+  beginGitHubPreview,
+  revokeGitHubPreview,
+  updatePrivateProjectTitle,
+} from "../src/git/github-preview-grants";
+import { projectQueries } from "../src/git/github-project-read-queries";
+import { projectPageQuery } from "../src/git/github-projects";
+import { setup } from "./fixtures";
+
+const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const app = () => ({
+  appId: "12",
+  clientId: "app",
+  privateKey: privateKey.export({ type: "pkcs1", format: "pem" }).toString(),
+});
+async function fixture() {
+  const f = await setup();
+  const {
+    db,
+    keyWrapper: wrapper,
+    org: { id: orgId },
+    owner: { id: actorId },
+  } = f;
+  await db.insert(schema.accounts).values({
+    id: crypto.randomUUID(),
+    accountId: "42",
+    providerId: "github",
+    userId: actorId,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  });
+  await db.insert(schema.githubAppInstallations).values({
+    orgId,
+    installationId: 11,
+    accountLogin: "educup",
+    accountType: "Organization",
+    createdByUserId: actorId,
+  });
+  const input = {
+    orgId,
+    actorId,
+    installation: "11",
+    number: 3,
+    remoteProject: "P",
+    issueId: "I",
+    url: "https://github.com/educup/repo/issues/1",
+    expectedTitle: "Private",
+    title: "New private title",
+    confirm: true as const,
+  };
+  const repo = { id: "R", nameWithOwner: "educup/repo", visibility: "PRIVATE", isArchived: false };
+  const issue = {
+    id: "I",
+    url: input.url,
+    title: input.expectedTitle,
+    __typename: "Issue",
+    repository: repo,
+    viewerCanUpdate: true,
+    locked: false,
+  };
+  const state = {
+    selected: true,
+    installedPrivate: true,
+    publicProject: false,
+    changed: false,
+    revoke: false,
+    lostResponse: false,
+  };
+  const writes: unknown[] = [];
+  const http = {
+    apiUrl: "https://api.github.test",
+    fetch: Object.assign(
+      async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
+        const path = String(url);
+        if (path.endsWith("/login/oauth/access_token")) return Response.json({ access_token: "reader" });
+        if (path.endsWith("/access_tokens"))
+          return Response.json({ token: "team", expires_at: new Date(Date.now() + 3600000).toISOString() });
+        const row = {
+          node_id: "R",
+          owner: { login: "educup" },
+          full_name: repo.nameWithOwner,
+          visibility: state.installedPrivate ? "private" : "public",
+          archived: false,
+          has_issues: true,
+        };
+        if (path.includes("/installation/repositories?")) return Response.json({ total_count: 1, repositories: [row] });
+        if (path.includes("/user/installations/11/repositories?"))
+          return Response.json({ repositories: state.selected ? [row] : [] });
+        if (path.endsWith("/user")) return Response.json({ id: 42, login: "test" });
+        const { query, variables } = JSON.parse(String(init?.body));
+        if (query === projectPageQuery)
+          return Response.json({
+            data: {
+              organization: {
+                projectV2: {
+                  id: "P",
+                  public: state.publicProject,
+                  items: { nodes: [{ id: "PI", content: issue }], pageInfo: { hasNextPage: false } },
+                },
+              },
+            },
+          });
+        if (query === projectQueries.PrivateRepositories) {
+          if (state.revoke) await revokeGitHubPreview(db, orgId, actorId);
+          return Response.json({ data: { nodes: [repo] } });
+        }
+        if (query.startsWith("query PrivateTitle("))
+          return Response.json({ data: { node: state.changed ? { ...issue, title: "Edited elsewhere" } : issue } });
+        if (query.startsWith("mutation EditPrivateTitle(")) {
+          writes.push({ token: new Headers(init?.headers).get("authorization"), variables, redirect: init?.redirect });
+          issue.title = variables.title;
+          if (state.lostResponse) throw Error("private detail");
+          return Response.json({ data: { updateIssue: { issue } } });
+        }
+        throw Error("Unexpected call");
+      },
+      { preconnect: fetch.preconnect },
+    ),
+  };
+  const nonce = await beginGitHubPreview(db, orgId, actorId);
+  expect(
+    await authorizeGitHubPreview(
+      { db, wrapper, http },
+      { clientId: "app", clientSecret: "secret" },
+      orgId,
+      actorId,
+      "code",
+      nonce ?? "",
+    ),
+  ).toBeTrue();
+  const edit = (overrides: Partial<typeof input> = {}) =>
+    updatePrivateProjectTitle(db, { app, http }, wrapper, { ...input, ...overrides });
+  return { f, edit, state, writes, issue, input };
+}
+test("private title edits require explicit confirmation, current personal access and a private target in both views", async () => {
+  const { f, edit, state, issue, writes } = await fixture();
+  try {
+    const denied = async (overrides?: Parameters<typeof edit>[0]) =>
+      expect(edit(overrides)).rejects.toThrow("project.denied");
+    await denied({ confirm: undefined });
+    await denied({ title: "bad\ntitle" });
+    await denied({ url: "https://github.com/educup/repo/issues/2" });
+    await denied({ remoteProject: "other" });
+    issue.viewerCanUpdate = false;
+    await denied();
+    issue.viewerCanUpdate = true;
+    issue.repository.visibility = "PUBLIC";
+    await denied();
+    issue.repository.visibility = "PRIVATE";
+    state.publicProject = true;
+    await denied();
+    state.publicProject = false;
+    state.installedPrivate = false;
+    await denied();
+    state.installedPrivate = true;
+    state.selected = false;
+    await denied();
+    state.selected = true;
+    state.revoke = true;
+    await denied();
+    await denied();
+    expect(writes).toHaveLength(0);
+  } finally {
+    await f.close();
+  }
+});
+test("private edits reject stale copies, write only as the viewer and never create a workspace task", async () => {
+  const { f, edit, state, issue, writes, input } = await fixture();
+  try {
+    state.changed = true;
+    await expect(edit()).rejects.toThrow("project.stale");
+    state.changed = false;
+    const results = await Promise.allSettled([edit(), edit()]);
+    expect(results.filter((r) => r.status === "fulfilled")).toEqual([
+      { status: "fulfilled", value: { updated: true } },
+    ]);
+    expect(issue.title).toBe(input.title);
+    await expect(edit()).rejects.toThrow("project.stale");
+    expect(writes).toEqual([{ token: "Bearer reader", variables: { id: "I", title: input.title }, redirect: "error" }]);
+    expect(await f.db.select().from(schema.issues)).toHaveLength(0);
+    state.lostResponse = true;
+    await expect(edit({ expectedTitle: input.title, title: "Again" })).rejects.toThrow("project.unconfirmed");
+    expect(writes).toHaveLength(2);
+  } finally {
+    await f.close();
+  }
+});

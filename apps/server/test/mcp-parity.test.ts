@@ -606,6 +606,8 @@ const APP_ONLY: Record<string, string> = {
   "POST /api/app/push/stale": PHONE_ONLY,
   // PREVIEW
   "POST /issue-projects/:projectId/github-manage": "personal project synchronization and conflict choices",
+  "POST /issue-projects/:projectId/github-private-title":
+    "explicit personal confirmation in the live private view only",
   "POST /issue-projects/:projectId/github-private": "viewer-only private GitHub Projects view with individual consent",
   "POST /issue-projects/:projectId/github-discover": "installation picker for the person configuring the project",
   "POST /issues/:issueId/github-comments": "the person confirms an external comment and its public audience",

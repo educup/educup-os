@@ -4,6 +4,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 setupDom();
 
 import { ISSUES_VIEW_DEFAULT } from "@agenteschat/client/lib/issues-view";
+import { focusManager } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
@@ -411,21 +412,31 @@ test("GitHub project picks use names, discard stale previews and isolate private
     if (input.confirmImport) writes++;
     return { items: [{ fields: { title: "Sample preview" } }], preview: "a".repeat(64) };
   };
-  api.issues.privateProject = async (_, __, input) => ({
-    projects: [],
-    items:
-      input.installation === "10"
-        ? [
-            {
-              id: "one",
-              title: "Private fixture",
-              repository: "fixture-org/hidden",
-              url: "https://github.com/fixture-org/hidden/issues/1",
-              status: null,
-            },
-          ]
-        : [],
-  });
+  let privateTitle = "Private fixture";
+  const url = "https://github.com/fixture-org/hidden/issues/1";
+  const updates: unknown[] = [];
+  let denied = false;
+  api.issues.privateProject = async (_, __, input) => {
+    if (denied) throw Error("private information");
+    if (!input.number) return { projects: [{ id: "secret", number: 8, title: "Secret" }], items: [] };
+    if (!input.cursor) return { projects: [], items: [], next: "second" };
+    return {
+      projects: [],
+      items: [
+        { id: "one", title: privateTitle, repository: "fixture-org/hidden", url, status: null, editable: true },
+        { id: "two", title: "Read only", repository: "fixture-org/hidden", url: url + "2", status: null },
+      ],
+    };
+  };
+  api.issues.updatePrivateProjectTitle = async (org, id, input) => {
+    updates.push([org, id, input]);
+    if (updates.length > 1) {
+      denied = true;
+      throw Error("private information");
+    }
+    privateTitle = input.title;
+    return { updated: true };
+  };
   await go(api, `?project=${clinic.id}`);
   await key(screen().getByRole("button", { name: "Mais opções" }), "Enter");
   await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: "Editar projeto" }));
@@ -445,8 +456,66 @@ test("GitHub project picks use names, discard stale previews and isolate private
   await choose("fixture-org/sample");
   expect(edit.queryByText("Sample preview")).toBeNull();
   await choose("fixture-org", 1);
+  await choose("Secret #8");
+  await choose("Mais projetos", 1);
   expect(edit.getByText("Private fixture")).toBeTruthy();
+  expect(edit.getAllByText("Editar título da issue")).toHaveLength(1);
+  await choose("Editar título da issue");
+  const field = () => edit.getByRole("textbox", { name: "Novo título" });
+  await type(field(), "  Changed title  ");
+  await choose("Revisar alteração");
+  expect(edit.getByText((text) => text.includes(url) && text.includes("“Changed title”"))).toBeTruthy();
+  expect(updates).toHaveLength(0);
+  await choose("Atualizar no GitHub");
+  expect(updates).toEqual([
+    [
+      ORG_ID,
+      clinic.id,
+      {
+        installation: "10",
+        remoteProject: "secret",
+        number: 8,
+        cursor: "second",
+        issueId: "one",
+        expectedTitle: "Private fixture",
+        title: "Changed title",
+        url,
+        confirm: true,
+      },
+    ],
+  ]);
+  expect(edit.getByText("Changed title")).toBeTruthy();
+  await choose("Editar título da issue");
+  await type(field(), "Stale");
+  await choose("Revisar alteração");
+  try {
+    await act(async () => {
+      focusManager.setFocused(false);
+    });
+    expect(edit.queryByText("Atualizar no GitHub")).toBeNull();
+    expect(edit.queryByText("Changed title")).toBeNull();
+  } finally {
+    await act(async () => {
+      focusManager.setFocused(undefined);
+    });
+  }
+  await settle(5);
+  expect(edit.queryByText("Atualizar no GitHub")).toBeNull();
+  await choose("Editar título da issue");
+  await type(field(), "discarded");
   await choose("Fechar visualização privada", 1);
-  expect(edit.queryByText("Private fixture")).toBeNull();
+  expect(edit.queryByText("Changed title")).toBeNull();
+  await choose("fixture-org", 1);
+  await choose("Secret #8");
+  await choose("Mais projetos", 1);
+  await choose("Editar título da issue");
+  expect((field() as HTMLInputElement).value).toBe("Changed title");
+  await type(field(), "Rejected");
+  await choose("Revisar alteração");
+  await choose("Atualizar no GitHub");
+  expect(updates).toHaveLength(2);
+  expect(edit.queryByText("Changed title")).toBeNull();
+  expect(edit.queryByText("private information")).toBeNull();
+  expect(edit.getByText(/Não foi possível confirmar a alteração/)).toBeTruthy();
   expect(writes).toBe(0);
 });

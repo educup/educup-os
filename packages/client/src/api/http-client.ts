@@ -2163,6 +2163,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     issues: {
       manageProject: (orgId, projectId, json) =>
         request(`${org(orgId)}/issue-projects/${enc(projectId)}/github-manage`, { json }),
+      updatePrivateProjectTitle: (orgId, projectId, json) =>
+        request(`${org(orgId)}/issue-projects/${enc(projectId)}/github-private-title`, { json }),
       privateProject: (orgId, projectId, json) =>
         request(`${org(orgId)}/issue-projects/${enc(projectId)}/github-private`, { json }),
       discoverProjects: (orgId, projectId, json) =>
