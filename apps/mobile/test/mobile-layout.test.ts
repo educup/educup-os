@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { initialPage, move, parsePreferences, sections, tabs } from "../src/features/workspace/layout";
+import { holdForStart, initialPage, move, parsePreferences, sections, tabs } from "../src/features/workspace/layout";
 
 test("mobile defaults, invalid preferences and stable reorder", () => {
   expect(parsePreferences(null)).toEqual({ tabs, sections, start: "chats", hidden: ["attention", "recent", "brief"] });
@@ -34,14 +33,13 @@ test("resolve the chosen tab before revealing the navigator, once per cold start
   }
 });
 
-test("the splash stays up through the initial routing decision, independently of Chats", () => {
-  const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
-  const gate = read("app/_layout.tsx");
-  expect(gate).toContain("const startReady = useOpenStart(");
-  expect(gate).toContain("ready={ready && startReady}");
-  expect(read("src/features/chats/ChatsScreen.tsx")).not.toContain("useOpenStart");
-  const routing = read("src/features/me/useStart.ts");
-  expect(routing).not.toContain("useLaunched");
-  expect(routing).toContain("if (!alive) return;");
-  expect(routing).toContain("clearTimeout(timeout)");
+test("only hold the splash until the chosen tab opens, preserving external navigation and later tab changes", () => {
+  expect(holdForStart("activity", null, "/", true, false, false)).toBe(true);
+  expect(holdForStart("last", "/activity", "/", true, false, false)).toBe(true);
+  expect(holdForStart("activity", null, "/activity", true, false, false)).toBe(false);
+  expect(holdForStart("activity", null, "/chat/abc", true, false, false)).toBe(false);
+  expect(holdForStart("activity", null, "/", true, true, false)).toBe(false);
+  expect(holdForStart("activity", null, "/", false, false, false)).toBe(false);
+  expect(holdForStart("activity", null, "/", true, false, true)).toBe(false);
+  expect(holdForStart("chats", null, "/", true, false, false)).toBe(false);
 });

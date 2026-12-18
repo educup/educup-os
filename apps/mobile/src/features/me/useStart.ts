@@ -22,7 +22,7 @@ import { usePathname } from "expo-router";
 import { Linking } from "react-native";
 import { readValueSync, writeValueSync } from "@/lib/storage";
 import { landsOnRoot } from "../links/landing";
-import { initialPage, sectionAt } from "../workspace/layout";
+import { holdForStart, initialPage, sectionAt } from "../workspace/layout";
 import { usePreferences } from "../workspace/preferences";
 
 const last = readValueSync(STORED.lastPage);
@@ -44,10 +44,10 @@ export function useOpenStart(ready: boolean, eligible: boolean, path: string) {
     }
   });
   const [done, setDone] = useState(false);
-  const skip = fromPush || !eligible || !initialPage(start, last, path, false);
+  const hold = holdForStart(start, last, path, eligible, fromPush, done);
   useEffect(() => {
     if (!ready || done) return;
-    if (skip) {
+    if (!hold) {
       setDone(true);
       return;
     }
@@ -73,6 +73,6 @@ export function useOpenStart(ready: boolean, eligible: boolean, path: string) {
       alive = false;
       clearTimeout(timeout);
     };
-  }, [ready, done, skip, path, start]);
-  return done || skip;
+  }, [ready, done, hold, path, start]);
+  return !hold;
 }

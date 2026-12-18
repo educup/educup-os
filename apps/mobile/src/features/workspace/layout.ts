@@ -71,6 +71,17 @@ export function initialPage(start: Preferences["start"], last: string | null, pa
   const route = destinations[start === "last" ? (sectionAt(last) ?? "chats") : start];
   return route === "/" ? null : route;
 }
+/** Hold only a plain cold launch until its chosen destination is active or the native lookup finishes. */
+export function holdForStart(
+  start: Preferences["start"],
+  last: string | null,
+  path: string,
+  eligible: boolean,
+  fromPush: boolean,
+  done: boolean,
+) {
+  return !done && eligible && initialPage(start, last, path, fromPush) !== null;
+}
 export function move<T>(items: T[], i: number, direction: number) {
   const result = items.slice();
   const item = result[i];
