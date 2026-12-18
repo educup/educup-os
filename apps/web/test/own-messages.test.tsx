@@ -87,6 +87,13 @@ describe("my own messages sit on the right", () => {
     expect(row("w3").querySelector(".ac-msg__own-time")?.getAttribute("aria-hidden")).toBe("true");
   });
 
+  test("an edit without receipts gets a separate label after the time", async () => {
+    await open([said("w1", "u-walter", "Atualizado", 9, { editedAt: NOW.toISOString() })]);
+    const time = row("w1").querySelector(".ac-msg__own-time");
+    expect(time?.textContent).toBeTruthy();
+    expect(time?.nextElementSibling?.textContent).toBe("Editada");
+  });
+
   test("the receipt follows the time under the turn's last bubble, and no time hangs in the far-left column", async () => {
     await open([
       said("w1", "u-walter", "Vi o alerta também", 9),
@@ -195,7 +202,6 @@ describe("own message styles", () => {
     // The check in the time's line, on the bubble's right edge: no line of its own, and no room while it's empty.
     expect(r.get(".ac-msg__own-foot")).toContain("justify-content: flex-end");
     expect(r.get(".ac-msg__own-foot > .ac-msg__aside")).toContain("height: 16px");
-    expect(r.get(".ac-msg__own-foot > .ac-msg__aside > .small")).toContain("margin-inline-start: var(--space-1)");
     expect(r.get(".ac-msg__own-foot .ac-receipt__check")).toContain("padding: 0");
     // No hover, focus or open menu hides it.
     const kit = (await Bun.file(`${ROOT}packages/ui/src/styles/components.css`).text()).replace(
