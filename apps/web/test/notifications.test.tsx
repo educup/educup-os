@@ -608,17 +608,38 @@ describe("Notificações", () => {
     const items = inbox();
     const n = items.find((item) => item.id === "n-thread");
     if (!n) throw Error("missing notification");
-    n.latest.text = "**Hello** @walter <script>evil()</script>";
+    const table = "| State | Status |\n| --- | --- |\n| Virginia | Ready |";
+    n.latest.text = "**Hello** @walter <script>evil()</script>\n\n" + table;
     const state = seed(items);
     state.messages.push({
       id: "m-format",
       channelId: ENG_ID,
       threadId: "m-1",
       author: { type: "person", id: "u-joao" },
-      body: "**Report** `**plain**`",
+      body: "**Report** `**plain**`\n\n" + table + "\n\n> Context\n\n- First",
       mentionedAgentIds: [],
       agentRunId: null,
       createdAt: ago(2),
+    });
+    state.messages.push({
+      id: "m-ask",
+      channelId: ENG_ID,
+      threadId: "m-1",
+      author: { type: "agent", id: ADA_ID },
+      body: "",
+      meta: {
+        question: {
+          ...question,
+          id: "q-format",
+          messageId: "m-ask",
+          threadId: "m-1",
+          status: "answered",
+          answer: "Yes",
+        },
+      },
+      mentionedAgentIds: [],
+      agentRunId: null,
+      createdAt: ago(1),
     });
     await go(state);
     const item = await open("n-thread");
@@ -626,6 +647,14 @@ describe("Notificações", () => {
     expect(item.querySelector(".ib-read__say .ac-mention")?.textContent).toBe("@walter");
     expect(item.querySelector(".ib-read__say script")).toBeNull();
     expect(item.querySelector(".nt-reps strong")?.textContent).toBe("Report");
+    for (const selector of [".ib-read__say", ".nt-timeline .ac-msg"]) {
+      expect(item.querySelector(selector + " th")?.textContent).toBe("State");
+      expect(item.querySelector(selector + " td")?.textContent).toBe("Virginia");
+    }
+    expect(item.querySelector(".nt-timeline blockquote")?.textContent).toContain("Context");
+    expect(item.querySelector(".nt-timeline li")?.textContent).toContain("First");
+    expect(item.querySelector(".nt-timeline .rq")?.textContent).toContain(question.text);
+    expect(item.closest(".ib-read--request")).toBeNull();
     expect(item.querySelector(".nt-reps code")?.textContent).toBe("**plain**");
   });
 

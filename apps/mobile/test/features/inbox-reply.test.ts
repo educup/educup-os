@@ -7,11 +7,11 @@ const target = { kind: "message", channelId: "room", threadId: "thread" } as con
 const file = { name: "notes.pdf", uri: "file:///notes.pdf", type: "application/pdf" };
 
 test("an inbox preview uses chat emphasis without making the row's content actionable", () => {
-  const spans = inboxInline("Ready **now** `**code**` [site](https://example.com) @ada #general");
+  const spans = inboxInline("Ready **now** `**code**` [site](https://example.com) @ada #general", String);
   expect(spans).toContainEqual({ kind: "bold", text: "now" });
   expect(spans).toContainEqual({ kind: "code", text: "**code**" });
   expect(spans.every((s) => ["code", "text", "bold", "italic"].includes(s.kind))).toBe(true);
-  expect(spans.map((s) => s.text).join("")).toBe("Ready now **code** site @ada #general");
+  expect(spans.map((s) => s.text).join("")).toBe("Ready now **code** site @ada #general", String);
 });
 
 test("a document by itself and a document with text keep the scope of the notification", async () => {
@@ -80,4 +80,19 @@ test("workspace deletion prevents a pending chat reply from uploading even with 
     throw new Error("must not upload");
   });
   expect(result).toBeNull();
+});
+
+test("compact previews summarize chat tables without exposing markup or active links", () => {
+  const spans = inboxInline(
+    "**Report**\n\n| State | [Status](https://example.org) |\n| --- | --- |\n| Virginia | Ready |\n| Oregon | Done |",
+    (count) => `${count} rows`,
+  );
+  expect(spans.map((s) => s.text).join("")).toBe("Report\nState · Status · 2 rows");
+  expect(spans.every((s) => s.kind === "text" || s.kind === "bold")).toBe(true);
+  expect(inboxInline("A | B", String)).toEqual([{ kind: "text", text: "A | B" }]);
+  expect(
+    inboxInline("1. Start\n2. Finish", String)
+      .map((s) => s.text)
+      .join(""),
+  ).toBe("1. Start\n2. Finish");
 });

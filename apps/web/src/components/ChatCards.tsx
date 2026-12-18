@@ -251,6 +251,12 @@ export function ProposalGroup({ proposalIds }: { proposalIds: string[] }) {
   return rows.length > 0 ? <ChangeInChat rows={rows} /> : null;
 }
 
+export function isQuestion(v: unknown): v is AgentQuestion {
+  if (!v || typeof v !== "object") return false;
+  const o = v as Record<string, unknown>;
+  return typeof o.id === "string" && typeof o.text === "string" && typeof o.agentId === "string";
+}
+
 /**
  * An agent's question (`meta.question`): one asked in words (`ask_user`), or one for the person's location
  * (`ask_location`, `kind: "location"`).

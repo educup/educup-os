@@ -30,10 +30,19 @@ import { approvalCardItems } from "@agenteschat/client/lib/approval-card";
 import { approvalOriginWords } from "@agenteschat/client/lib/approval-origin";
 import { appCreatedLine } from "@agenteschat/client/lib/apps";
 import { artifactRefs } from "@agenteschat/client/lib/artifacts";
+import { channelRefsOf } from "@agenteschat/client/lib/channel-refs";
 import { computerOutageLine, isComputerOutage } from "@agenteschat/client/lib/computer-outage";
 import { deviceNoticeOf } from "@agenteschat/client/lib/devices";
 import { errorText, restrictionLine } from "@agenteschat/client/lib/errors";
-import { dateFormat, daysBetween, formatShortDate, formatTime, namesText } from "@agenteschat/client/lib/format";
+import { mentionsReader } from "@agenteschat/client/lib/everyone";
+import {
+  dateFormat,
+  daysBetween,
+  formatClock,
+  formatShortDate,
+  formatTime,
+  namesText,
+} from "@agenteschat/client/lib/format";
 import { agentGrammar, isFeminineName } from "@agenteschat/client/lib/grammar";
 import { reminderDate, upcoming } from "@agenteschat/client/lib/inbox-options";
 import { plainLine } from "@agenteschat/client/lib/markdown";
@@ -67,10 +76,12 @@ import {
 } from "@agenteschat/client/lib/notifications";
 import { can } from "@agenteschat/client/lib/permissions";
 import { usageLimitLine } from "@agenteschat/client/lib/person-usage";
+import { postDisplay } from "@agenteschat/client/lib/post-display";
 import { proposerOf } from "@agenteschat/client/lib/proposals";
 import { routineNotificationWords } from "@agenteschat/client/lib/routine-view";
 import { secretNoticeLine } from "@agenteschat/client/lib/secret-requests";
 import { teamWatchLine } from "@agenteschat/client/lib/team-watch";
+import { groupsWith } from "@agenteschat/client/lib/timeline";
 import { delegatedWork, workingPollMs } from "@agenteschat/client/lib/working";
 import {
   Button,
@@ -88,6 +99,9 @@ import {
   MenuItem,
   MenuRadioGroup,
   MenuSeparator,
+  Message,
+  MessageLookContext,
+  MessageText,
   MoreMenu,
   mentionQuery,
   modKey,
@@ -106,12 +120,17 @@ import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ChoiceReply } from "@/chat/ChoiceReply";
+import { useConversationLook } from "@/chat/look";
+import { MessageBody } from "@/chat/MessageBody";
+import { messageMentions } from "@/chat/message-mentions";
 import { AdminAskActions } from "@/components/AdminAsk";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { ApprovalGroupAsk } from "@/components/ApprovalAsk";
 import { ApprovalRead } from "@/components/ApprovalRead";
 import { MessageFileCards } from "@/components/artifacts/MessageFileCards";
 import { useFilePicker } from "@/components/artifacts/Upload";
+import { isQuestion, QuestionCard } from "@/components/ChatCards";
 import { useConnectAi } from "@/components/connect-ai-context";
 import { DeviceNoticeActions, deviceNoticeLine } from "@/components/devices/DeviceNotice";
 import { useFilterCopy } from "@/components/filters";
@@ -126,6 +145,7 @@ import { RequestCard, RequestChoices, RequestKeys } from "@/components/RequestCa
 import { ChangeRequestCard } from "@/components/RightHandCards";
 import { CardSky, colorOf, prepareBurst } from "@/components/Sky";
 import { TalkRequestActions } from "@/components/TalkAsks";
+import { renderWikiLink } from "@/components/WikiLinks";
 import { WidgetNoticeActions, widgetNoticeLine } from "@/components/widgets/WidgetNotice";
 import { useComposerFiles } from "@/hooks/useComposerFiles";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -189,13 +209,38 @@ function Snippet({ text, mine }: { text: string; mine: string | null }) {
     "snippet",
     (handle, key) => {
       const label = `@${handle}`;
-      if (mine && handle.toLowerCase() === mine.toLowerCase()) return <Mention key={key}>{label}</Mention>;
+      if (mine && handle.toLowerCase() === mine.toLowerCase())
+        return (
+          <Mention key={key} className="ac-mention--me">
+            {label}
+          </Mention>
+        );
       return dir.mentionName(handle) ? <b key={key}>{label}</b> : label;
     },
     undefined,
     undefined,
     undefined,
     false,
+  );
+}
+
+/** Notification excerpts have no stored mention IDs. Only full thread messages can resolve profiles. */
+function InboxBody({ text, mine, dir }: { text: string; mine: string | null; dir: Dir }) {
+  return (
+    <MessageBody
+      body={text}
+      wikiLink={renderWikiLink}
+      renderMention={(handle, key) => {
+        const label = `@${handle}`;
+        if (mine && handle.toLowerCase() === mine.toLowerCase())
+          return (
+            <Mention key={key} className="ac-mention--me">
+              {label}
+            </Mention>
+          );
+        return dir.mentionName(handle) ? <Mention key={key}>{label}</Mention> : label;
+      }}
+    />
   );
 }
 
@@ -492,19 +537,10 @@ function Composer({
 }
 
 /** The replies of a grouped thread item (from the thread itself, or `at`: another thread). */
-function ThreadReplies({
-  n,
-  dir,
-  mine,
-  at,
-}: {
-  n: AppNotification;
-  dir: Dir;
-  mine: string | null;
-  at?: { channelId: string; rootId: string };
-}) {
+function ThreadReplies({ n, dir, at }: { n: AppNotification; dir: Dir; at?: { channelId: string; rootId: string } }) {
   const { t, i18n } = useTranslation();
-  const { org } = useOrg();
+  const { org, me } = useOrg();
+  const look = useConversationLook(false);
   const rootId = at ? at.rootId : (n.source.threadId ?? "");
   const panel = useRef<HTMLElement>(null);
   const positioned = useRef(false);
@@ -517,35 +553,67 @@ function ThreadReplies({
     positioned.current = true;
   }, [thread.data, thread.isPlaceholderData]);
   if (thread.isPending || thread.isPlaceholderData) return <LoadingCards count={1} className="nt-reps" />;
+  const questionOf = (m: NonNullable<typeof thread.data>[number]) =>
+    m.author.type === "agent" && isQuestion(m.meta?.question) ? m.meta.question : null;
   const messages = (thread.data ?? []).filter(
-    (m) => !m.local && (m.body.trim() || messageMediaOf(m.meta) || artifactRefs(m.meta).length),
+    (m) => !m.local && (m.body.trim() || questionOf(m) || messageMediaOf(m.meta) || artifactRefs(m.meta).length),
   );
   const replies = at ? messages.filter((m) => m.id !== rootId).slice(-n.count) : messages;
   if (!replies.length || thread.isError) return null;
   return (
-    <section className="nt-reps nt-timeline" ref={panel} aria-label={t("threads.title")}>
-      {replies.map((m) => {
-        const files = artifactRefs(m.meta);
-        const actor: NotificationActor = { type: m.author.type === "agent" ? "agent" : "user", id: m.author.id ?? "" };
-        return (
-          <div key={m.id} className="nt-rep" aria-current={m.id === n.source.messageId ? true : undefined}>
-            <Face actor={actor} dir={dir} size="sm" className="nt-av22" />
-            <div>
-              <div className="nt-rep__head">
-                <b>{dir.authorName(m.author, m.meta)}</b>
-                <small>{whenText(t, i18n.language, m.createdAt)}</small>
-              </div>
-              {(m.body.trim() || messageMediaOf(m.meta)) && (
-                <p>
-                  <Snippet text={textOrMedia(t, m.body, m.meta)} mine={mine} />
-                </p>
+    <MessageLookContext.Provider value={look}>
+      <section className="nt-reps nt-timeline" ref={panel} aria-label={t("threads.title")}>
+        {replies.map((m, index) => {
+          const files = artifactRefs(m.meta);
+          const question = questionOf(m);
+          const body = textOrMedia(t, m.body, m.meta);
+          const agent = m.author.type === "agent" && m.author.id ? dir.anyAgent(m.author.id) : undefined;
+          const actor: NotificationActor = {
+            type: m.author.type === "agent" ? "agent" : "user",
+            id: m.author.id ?? "",
+          };
+          const own = m.author.type === "person" && m.author.id === me.user.id;
+          const addressed =
+            !own &&
+            mentionsReader(m, dir.memberById.get(me.user.id)?.handle?.toLowerCase(), dir.mentionFind, me.user.id);
+          const showBody = Boolean(body.trim() && body.trim() !== question?.text.trim() && !m.meta?.choiceReply);
+          return (
+            <Message
+              key={m.id}
+              className={cx("nt-timeline__message", addressed && "ac-msg--mentions-me")}
+              aria-current={m.id === n.source.messageId ? true : undefined}
+              avatar={<Face actor={actor} dir={dir} />}
+              author={<b>{dir.authorName(m.author, m.meta)}</b>}
+              agent={m.author.type === "agent"}
+              own={own}
+              bare={!showBody}
+              grouped={groupsWith(replies[index - 1], m.author, m.createdAt)}
+              time={
+                <time dateTime={m.createdAt} title={whenText(t, i18n.language, m.createdAt)}>
+                  {formatTime(i18n.language, m.createdAt)}
+                </time>
+              }
+              gutterTime={<time dateTime={m.createdAt}>{formatClock(i18n.language, m.createdAt)}</time>}
+            >
+              {showBody && (
+                <MessageText>
+                  <MessageBody
+                    body={postDisplay(m, body)}
+                    renderMention={messageMentions(m, dir, me.user.id, i18n.language, t)}
+                    channelRefs={channelRefsOf(m.meta)}
+                    wikiLink={renderWikiLink}
+                    accent={agent ? colorOf(agent) : undefined}
+                  />
+                </MessageText>
               )}
+              {!!m.meta?.choiceReply && <ChoiceReply body={body} meta={m.meta} />}
+              {question && <QuestionCard question={question} />}
               {files.length > 0 && <MessageFileCards refs={files} />}
-            </div>
-          </div>
-        );
-      })}
-    </section>
+            </Message>
+          );
+        })}
+      </section>
+    </MessageLookContext.Provider>
   );
 }
 
@@ -582,12 +650,12 @@ function RunFailures({ n, dir, channelName }: { n: AppNotification; dir: Dir; ch
 }
 
 /** The comments of a grouped issue item: the replies in the task's conversation (ADR 0145). */
-function IssueComments({ n, dir, mine }: { n: AppNotification; dir: Dir; mine: string | null }) {
+function IssueComments({ n, dir }: { n: AppNotification; dir: Dir }) {
   const { org } = useOrg();
   const issueId = n.source.issueId ?? "";
   const at = useTaskConversation(org.id, { id: issueId, conversation: null }, Boolean(issueId));
   if (!at) return <LoadingCards count={1} className="nt-reps" />;
-  return <ThreadReplies n={n} dir={dir} mine={mine} at={at} />;
+  return <ThreadReplies n={n} dir={dir} at={at} />;
 }
 
 interface RowHandlers {
@@ -1147,9 +1215,9 @@ function InboxRead({
         body={
           <>
             {l.title && l.text && (
-              <p className="nt-ctx">
-                <Snippet text={l.text} mine={mine} />
-              </p>
+              <div className="nt-ctx">
+                <InboxBody text={l.text} mine={mine} dir={dir} />
+              </div>
             )}
             {resolving ? (
               <div className="nt-resolved ac-iconline">
@@ -1220,11 +1288,11 @@ function InboxRead({
         {n.kind === "reaction"
           ? l.quote && <p className="ib-read__say">{t("notifications.quote", { text: l.quote })}</p>
           : (say || words.lead) && (
-              <p className="ib-read__say">
+              <div className="ib-read__say">
                 {words.lead && <b>{t("notifications.lead", { text: words.lead })} </b>}
                 {speaker && <b>{t("notifications.speaker", { name: speaker })} </b>}
-                {say && <Snippet text={say} mine={mine} />}
-              </p>
+                {say && <InboxBody text={say} mine={mine} dir={dir} />}
+              </div>
             )}
         {/* A finished run says nothing extra: only a stopped one shows where it stopped. */}
         {steps && failed && (
@@ -1267,11 +1335,11 @@ function InboxRead({
         {(isExpandable(n) ||
           (n.source.threadId && channelOf(n) && (n.kind === "mention" || n.kind === "thread_reply"))) &&
           (n.kind === "issue_comment" ? (
-            <IssueComments n={n} dir={dir} mine={mine} />
+            <IssueComments n={n} dir={dir} />
           ) : n.kind === "run_failed" ? (
             <RunFailures n={n} dir={dir} channelName={channelName} />
           ) : (
-            <ThreadReplies n={n} dir={dir} mine={mine} />
+            <ThreadReplies n={n} dir={dir} />
           ))}
         {s.replied && (
           <div className="nt-replied ac-iconline">
@@ -1319,7 +1387,11 @@ function InboxRead({
   }
   return (
     <section
-      className={cx("ib-read", s.leaving && "is-leaving")}
+      className={cx(
+        "ib-read",
+        (approvalId || n.kind === "agent_question") && "ib-read--request",
+        s.leaving && "is-leaving",
+      )}
       data-scroll-restoration-id="inbox-item"
       aria-label={[first ? name : "", l.title ?? l.text].filter(Boolean).join(": ") || t("notifications.title")}
       data-burst=""

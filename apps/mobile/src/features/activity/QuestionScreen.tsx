@@ -17,6 +17,7 @@ import {
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
+import { MessageText } from "../chat/MessageText";
 import { notificationHref } from "../links/logic";
 import { LoadFailed } from "../shared/FirstUse";
 import { useDirectory, useOrgId, useWhen } from "../shared/hooks";
@@ -111,14 +112,14 @@ export function QuestionScreen({ id }: { id: string }) {
           <Text variant="footnote" tone="muted">
             {where}
           </Text>
-          <Text variant="title2">
-            <InboxText>{title}</InboxText>
-          </Text>
-          {context ? (
-            <Text variant="body" tone="muted">
-              <InboxText>{context}</InboxText>
+          {title.includes("\n") ? (
+            <MessageText body={title} />
+          ) : (
+            <Text variant="title2">
+              <InboxText>{title}</InboxText>
             </Text>
-          ) : null}
+          )}
+          {context ? <MessageText body={context} muted /> : null}
         </View>
         {readOnly ? (
           <Text variant="footnote" tone="muted">
