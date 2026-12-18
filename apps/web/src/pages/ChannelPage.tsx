@@ -6,7 +6,6 @@
 import "./channel-activity.css";
 import type {
   Agent,
-  AgentQuestion,
   Approval,
   Channel,
   HeldPlace,
@@ -140,12 +139,10 @@ import {
   opensAtLastRead,
   unreadThreadRootId,
 } from "@agenteschat/client/lib/chat-look";
-import { choiceReplyLine, choiceReplyRows } from "@agenteschat/client/lib/choices";
 import { draftKeyOf } from "@agenteschat/client/lib/composer-drafts";
 import { type ConsultPairItem, consultsForLine } from "@agenteschat/client/lib/consult-group";
 import { consultationsOf } from "@agenteschat/client/lib/consultations";
 import { deviceWaitOf, spilledText } from "@agenteschat/client/lib/devices";
-import { mentionChipIsReader } from "@agenteschat/client/lib/directory";
 import { clearDraft, peekDraft } from "@agenteschat/client/lib/drafts";
 import { ErrorBoundary } from "@agenteschat/client/lib/error-boundary";
 import {
@@ -159,7 +156,7 @@ import {
   sendFailureText,
   sendNeedsEdit,
 } from "@agenteschat/client/lib/errors";
-import { everyoneWord, isEveryoneMention, mentionsReader, offersEveryone } from "@agenteschat/client/lib/everyone";
+import { mentionsReader, offersEveryone } from "@agenteschat/client/lib/everyone";
 import { feedbackOfferFor } from "@agenteschat/client/lib/feedback-offer";
 import { fileIcon, fitsUpload, formatBytes, MAX_UPLOAD_MB, previewKind } from "@agenteschat/client/lib/files";
 import { dayLabel, formatClock, formatFullDate, formatTime } from "@agenteschat/client/lib/format";
@@ -245,7 +242,6 @@ import {
   Input,
   isIdHandle,
   Locked,
-  Mention,
   MenuCheckboxItem,
   MenuItem,
   MenuRadioGroup,
@@ -298,11 +294,13 @@ import { anchorShift, anchorsScroll, listMover, markDrawn, type RowResize, topIn
 import { tokenizeBody } from "@/chat/body";
 import { ChatMedia } from "@/chat/ChatMedia";
 import { ChatVoice } from "@/chat/ChatVoice";
+import { ChoiceReply } from "@/chat/ChoiceReply";
 import { ClippedBody } from "@/chat/ClippedBody";
 import { LinkPreviews } from "@/chat/LinkPreviews";
 import { LongDraftNotice } from "@/chat/LongDraftNotice";
 import { useConversationLook, useConversationWallpaper } from "@/chat/look";
 import { MessageBody } from "@/chat/MessageBody";
+import { messageMentions } from "@/chat/message-mentions";
 import { readingLanding } from "@/chat/reading";
 import {
   blockRowByRun,
@@ -335,7 +333,7 @@ import { ScreenPanelContext } from "@/components/browser/screen-panel";
 import { ChannelHeader } from "@/components/ChannelHeader";
 import { ChannelPermissions } from "@/components/ChannelPermissions";
 import { ChannelPinnedBar } from "@/components/ChannelPins";
-import { InlineProposal, MemoryChangeCard, QuestionCard, SecretCard } from "@/components/ChatCards";
+import { InlineProposal, isQuestion, MemoryChangeCard, QuestionCard, SecretCard } from "@/components/ChatCards";
 import {
   AppAuthorTags,
   AppViaTag,
@@ -4924,31 +4922,6 @@ function RunTail({ run, canStop = true }: { run: LiveRun; canStop?: boolean }) {
 }
 
 /**
- * The person's picks on a choice card (ADR 0124), sent as their message: the check on the first line, then a line per
- * question, the question quiet and the answer standing out. A reply that doesn't carry them apart is one line.
- */
-function ChoiceReply({ body, meta }: { body: string; meta: Record<string, unknown> | undefined }) {
-  const rows = choiceReplyRows(body, meta);
-  return (
-    <div className="choice-reply ac-iconline">
-      <Icon name="check" size={14} />
-      {rows ? (
-        <span className="choice-reply__rows">
-          {rows.map((r, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: the card's questions in their order, never reordered
-            <span key={i} className="choice-reply__row">
-              <span className="choice-reply__asked">{r.question}</span> <b>{r.answer}</b>
-            </span>
-          ))}
-        </span>
-      ) : (
-        <b>{choiceReplyLine(body)}</b>
-      )}
-    </div>
-  );
-}
-
-/**
  * Under a stopped answer: "Parado por você · Continuar", or "No limite de passos · Continuar" under the
  * reply of a run that reached its step limit, or just Continuar under the end of a long work its AI provider failed. Continuar starts a new run of the same agent from where it
  * stopped; it goes away for everyone once someone pressed it.
@@ -5631,43 +5604,7 @@ export const TimelineMessage = memo(function TimelineMessage({
       dir.mentionFind,
       me.user.id,
     );
-  const mentions = dir.mentionsOf(m);
-  const renderMention = (handle: string, key: string) => {
-    // The mention of everyone: the reader's own word, marked as a mention of them.
-    if (isEveryoneMention(m.meta, handle))
-      return (
-        <Mention key={key} className="ac-mention--me">
-          @{everyoneWord(i18n.language)}
-        </Mention>
-      );
-    // Token by token, by what the message stored (`mentionHit`): its agent by id (a personal agent named in its
-    // writer's namespace, or one archived since), else the shared namespace's, else a person (ADR 0283 §3, §4).
-    const hit = dir.mentionHit(handle, m);
-    const a = hit?.agent;
-    const p = hit?.person;
-    if (!a && !p) return `@${handle}`;
-    // Styled as the reader's own only when the message stored them (`mentionChipIsReader`); @todos is above.
-    const isMe = mentionChipIsReader(p, m, me.user.id);
-    const shown = (a ? dir.agentLabel(a) : p?.name) ?? handle;
-    const chip = (
-      <Mention tone={mentions.tone(handle)} className={isMe ? "ac-mention--me" : undefined}>
-        @{shown}
-      </Mention>
-    );
-    // An agent no longer in the team: its name, nothing to open.
-    if (a && !hit.live) return <Fragment key={key}>{chip}</Fragment>;
-    const actor = a ? { type: "agent" as const, id: a.id } : { type: "person" as const, id: p?.userId ?? "" };
-    return (
-      <ProfileTrigger
-        key={key}
-        actor={actor}
-        label={t("profile.of", { name: shown })}
-        className="profile-trigger--mention"
-      >
-        {chip}
-      </ProfileTrigger>
-    );
-  };
+  const renderMention = messageMentions(m, dir, me.user.id, i18n.language, t);
   const meta = m.meta ?? {};
   const standIn = modelStandInText(t, meta);
   const spilled = m.author.type === "agent" ? spilledText(t, meta, org) : null;
@@ -6153,8 +6090,6 @@ export const TimelineMessage = memo(function TimelineMessage({
                       <MessageBody
                         className={clip}
                         body={lead ?? postDisplay(m, shownBody)}
-                        resolveMention={mentions.name}
-                        mentionTone={mentions.tone}
                         renderMention={renderMention}
                         wikiLink={renderWikiLink}
                         channelRefs={channelRefsOf(m.meta)}
@@ -6404,12 +6339,6 @@ function isSecretRequest(v: unknown): v is SecretRequest {
   if (!v || typeof v !== "object") return false;
   const o = v as Record<string, unknown>;
   return typeof o.id === "string" && typeof o.name === "string" && typeof o.requestedForUserId === "string";
-}
-
-function isQuestion(v: unknown): v is AgentQuestion {
-  if (!v || typeof v !== "object") return false;
-  const o = v as Record<string, unknown>;
-  return typeof o.id === "string" && typeof o.text === "string" && typeof o.agentId === "string";
 }
 
 function isMemoryUpdate(v: unknown): v is MemoryUpdate {

@@ -1087,7 +1087,7 @@ html:not([data-pointer]) .ib-row:focus-visible {
 /* An approval and a question are the conversation's cards, drawn flat here: the page is their surface, their sky the
    open item's own, their title the page's. The inbox's own class leads each rule, so the card's rules never tie with them
    whichever sheet loads first. */
-.ib .ib-read .rq {
+.ib .ib-read--request .rq {
   max-width: none;
   margin: 0;
   padding: 0;
@@ -1095,25 +1095,25 @@ html:not([data-pointer]) .ib-row:focus-visible {
   background: none;
   box-shadow: none;
 }
-.ib .ib-read .rq > .ac-approval__sky {
+.ib .ib-read--request .rq > .ac-approval__sky {
   display: none;
 }
-.ib .ib-read .rq__kind {
+.ib .ib-read--request .rq__kind {
   font-size: 14px;
   font-weight: 400;
   color: var(--faint);
 }
-.ib .ib-read .rq__who {
+.ib .ib-read--request .rq__who {
   font-weight: 600;
   color: var(--ink);
 }
-.ib .ib-read .rq__lead {
+.ib .ib-read--request .rq__lead {
   margin-top: 8px;
   font-size: 17px;
   line-height: 26px;
   color: var(--ink2);
 }
-.ib .ib-read .rq[data-ask-kind="question"] .rq__lead {
+.ib .ib-read--request .rq[data-ask-kind="question"] .rq__lead {
   font-size: 26px;
   line-height: 1.2;
   font-weight: 600;
@@ -1121,34 +1121,34 @@ html:not([data-pointer]) .ib-row:focus-visible {
   color: var(--ink);
   text-wrap: balance;
 }
-.ib .ib-read .rq__well,
-.ib .ib-read .rq__preview,
-.ib .ib-read .rq__foot,
-.ib .ib-read .rq__items {
+.ib .ib-read--request .rq__well,
+.ib .ib-read--request .rq__preview,
+.ib .ib-read--request .rq__foot,
+.ib .ib-read--request .rq__items {
   margin-inline: 0;
   padding-inline: 0;
 }
-.ib .ib-read .rq__well {
+.ib .ib-read--request .rq__well {
   margin-top: 20px;
   padding-block: 16px;
 }
-.ib .ib-read .rq__wt b {
+.ib .ib-read--request .rq__wt b {
   font-size: 20px;
   line-height: 26px;
 }
 /* The mark stands on the larger title's line. */
-.ib .ib-read .rq__well > .rq__logo {
+.ib .ib-read--request .rq__well > .rq__logo {
   height: 25px;
 }
-.ib .ib-read .rq__wt small {
+.ib .ib-read--request .rq__wt small {
   font-size: 15px;
   line-height: 22px;
 }
-.ib .ib-read .rq__foot {
+.ib .ib-read--request .rq__foot {
   margin-top: 20px;
   padding-block: 16px 0;
 }
-.ib .ib-read .rq__choices {
+.ib .ib-read--request .rq__choices {
   margin-top: 24px;
 }
 
@@ -1201,7 +1201,7 @@ html:not([data-pointer]) .ib-row:focus-visible {
   }
   /* A narrow page: the title a size down, so a long name keeps to its words. */
   .ib-read__title,
-  .ib .ib-read .rq[data-ask-kind="question"] .rq__lead {
+  .ib .ib-read--request .rq[data-ask-kind="question"] .rq__lead {
     font-size: 20px;
     line-height: 26px;
   }
@@ -1328,15 +1328,12 @@ html:not([data-pointer]) .ib-row:focus-visible {
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
-.nt-timeline .nt-rep {
+.nt-timeline > .ac-msg {
   flex: none;
 }
-.nt-timeline .nt-rep[aria-current] {
+.nt-timeline > .ac-msg[aria-current] {
   background: var(--raised);
   box-shadow: inset 3px 0 var(--accent);
-}
-.nt-timeline .nt-rep p {
-  white-space: pre-wrap;
 }
 .nt-matches {
   max-height: 12rem;

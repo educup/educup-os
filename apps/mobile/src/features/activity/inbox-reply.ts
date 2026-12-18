@@ -1,10 +1,24 @@
 import type { ReplyTarget } from "@agenteschat/client/lib/notifications";
-import { type Inline, parseInline } from "../chat/logic";
+import { blocksOf, type Inline, parseInline } from "../chat/logic";
 import type { LocalFile } from "../files/upload-part";
 
+export const hasInboxFormatting = (text: string) => /[*_`[\n]/.test(text);
+
 /** The whole preview opens one conversation. No link, mention or phone number can take over the tap. */
-export function inboxInline(text: string): Inline[] {
-  return parseInline(text).map((span) =>
+export function inboxInline(text: string, rowCount: (count: number) => string): Inline[] {
+  const spans = text.includes("\n")
+    ? blocksOf(text).flatMap<Inline>((block, index) => {
+        const before: Inline[] = index ? [{ kind: "text", text: "\n" }] : [];
+        if (block.kind === "table") {
+          const columns = block.header.map((cell) => cell.map((span) => span.text).join("")).join(" · ");
+          return [...before, { kind: "text", text: `${columns} · ${rowCount(block.rows.length)}` }];
+        }
+        if (block.kind === "code") return [...before, { kind: "code", text: block.text }];
+        if (block.kind === "bullet") before.push({ kind: "text", text: block.ordinal ? `${block.ordinal}. ` : "• " });
+        return [...before, ...(block.kind === "details" ? block.summary : block.inline)];
+      })
+    : parseInline(text);
+  return spans.map((span) =>
     span.kind === "bold" || span.kind === "italic" || span.kind === "code" ? span : { kind: "text", text: span.text },
   );
 }

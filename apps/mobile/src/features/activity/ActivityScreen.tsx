@@ -101,6 +101,7 @@ import { useTabHeader } from "../shared/tabHeader";
 import { UsageLimitActions } from "../usage/people";
 import { InboxImprovements } from "./InboxImprovements";
 import { InboxText } from "./InboxText";
+import { hasInboxFormatting } from "./inbox-reply";
 import { indexWaiting } from "./indexWaiting";
 import {
   ACTIVITY_TABS,
@@ -1071,7 +1072,7 @@ export const ActivityRow = memo(function ActivityRow({
             titleLines={2}
             time={time}
             sub={
-              second && !restriction && /[*_`[]/.test(second) ? (
+              second && !restriction && hasInboxFormatting(second) ? (
                 <Text
                   variant="small"
                   tone={unread ? "ink2" : "muted"}
