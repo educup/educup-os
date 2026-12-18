@@ -435,18 +435,22 @@ describe("live row in the timeline", () => {
   });
 
   test("a run gone quiet is asked about unseen: no line, no button, and it goes once the server no longer runs it", async () => {
-    const { ev, state } = await open();
+    const { ev, state, sockets } = await open();
     state.activeRuns = { [ENG_ID]: [] };
-    setSystemTime(new Date(Date.now() - QUIET_AFTER_MS - 60_000));
+    // Finish the opening snapshot before simulating silence. Otherwise the HTTP
+    // fallback can race the run, and the opening read alone satisfies the assertion.
+    await act(async () => sockets.last().push({ type: "subscribed", channelId: ENG_ID }));
+    await settle(2);
     await ev({ type: "agent.run", ...ids, status: "running" });
     await ev({ type: "agent.typing", ...ids });
-    setSystemTime();
     await settle(2);
     expect(bar().dataset.active).toBe("true");
+    const beforeSweep = state.calls.length;
     // Its end never reached the tab: the next sweep (every 5 s) asks the server.
+    setSystemTime(new Date(Date.now() + QUIET_AFTER_MS + 60_000));
     await act(() => new Promise((r) => setTimeout(r, 5_200)));
     await settle(4);
-    expect(state.calls.some((c) => c.method === "agents.activeRuns")).toBe(true);
+    expect(state.calls.slice(beforeSweep).some((c) => c.method === "agents.activeRuns")).toBe(true);
     expect(row()).toBeNull();
     expect(bar().dataset.active).toBe("false");
     expect(document.body.textContent).not.toContain("sem notícias");
