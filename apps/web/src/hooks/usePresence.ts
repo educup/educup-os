@@ -98,12 +98,19 @@ export interface AgentShown {
 
 /** An agent's presence as the apps draw it and its line; null while the list loads. */
 export function useAgentPresence(agentId: string | null | undefined): AgentShown | null {
+  const workingIn = useStreams((s) => (agentId ? agentWorkingIn(s, agentId) : null));
+  return useAgentPresenceWithWork(agentId, workingIn);
+}
+
+/** A row that already reads the agent's live activity can reuse its channel. */
+export function useAgentPresenceWithWork(
+  agentId: string | null | undefined,
+  workingIn: string | null,
+): AgentShown | null {
   const { org, presence: queries } = useOrg();
   const id = org.id ? agentId : null;
   const status = usePresenceEntry(queries.agents, id);
   const ai = usePresenceEntry(queries.ai, id);
-  // A run of its this tab hears: at work before the list's next read says so.
-  const workingIn = useStreams((s) => (id ? agentWorkingIn(s, id) : null));
   if (!id || status === undefined) return null;
   const { presence, noAi } = agentFaceOf(status ?? undefined, ai, workingIn !== null);
   return {

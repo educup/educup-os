@@ -1037,3 +1037,70 @@ describe("receipt ticks: clock, one, two", () => {
     expect(receiptTicks(s.m1)).toBe("clock");
   });
 });
+
+describe("selective live subscriptions", () => {
+  test("unrelated updates skip stream selectors and only notify the changed entry", () => {
+    const store = createStreamsStore();
+    let streams = 0;
+    let all = 0;
+    let entries = 0;
+    store.subscribe(() => all++);
+    for (let i = 0; i < 1000; i++) {
+      store.subscribeStreams(() => streams++);
+      store.subscribeEntry("continued", String(i), () => entries++);
+    }
+    for (let i = 0; i < 100; i++) store.continued("7", String(i));
+    expect({ all, streams, entries }).toEqual({ all: 100, streams: 0, entries: 100 });
+    store.apply({ type: "agent.thinking", ...base });
+    expect(streams).toBe(1000);
+    expect(entries).toBe(100);
+  });
+
+  test("retargeting notifies both receipt IDs and old cleanups cannot remove new listeners", () => {
+    const store = createStreamsStore();
+    const calls: string[] = [];
+    const off = store.subscribeEntry("receipts", "local", () => calls.push("old"));
+    off();
+    store.subscribeEntry("receipts", "local", () => calls.push("local"));
+    off();
+    store.subscribeEntry("receipts", "saved", () => calls.push("saved"));
+    store.expect("c1", "local", ["ada"]);
+    store.retarget("local", "saved");
+    expect(calls).toEqual(["local", "local", "saved"]);
+  });
+
+  test("an immediate update flushes pending stream changes exactly once", () => {
+    const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const saved = ["IS_REACT_ACT_ENVIRONMENT", "requestAnimationFrame", "cancelAnimationFrame"].map(
+      (key) => [key, Object.getOwnPropertyDescriptor(globals, key)] as const,
+    );
+    try {
+      let pending = false;
+      globals.IS_REACT_ACT_ENVIRONMENT = false;
+      globals.requestAnimationFrame = () => {
+        pending = true;
+        return 1;
+      };
+      globals.cancelAnimationFrame = () => {
+        pending = false;
+      };
+      const store = createStreamsStore();
+      store.apply({ type: "agent.thinking", ...base });
+      let calls = 0;
+      store.subscribeStreams(() => calls++);
+      store.apply({ type: "agent.delta", ...base, seq: 1, text: "A" });
+      expect(pending).toBe(true);
+      expect(calls).toBe(0);
+      store.continued("r2", null);
+      expect(pending).toBe(false);
+      expect(calls).toBe(1);
+      store.continued("r3", null);
+      expect(calls).toBe(1);
+    } finally {
+      for (const [key, descriptor] of saved) {
+        if (descriptor) Object.defineProperty(globals, key, descriptor);
+        else Reflect.deleteProperty(globals, key);
+      }
+    }
+  });
+});

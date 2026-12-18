@@ -33,7 +33,7 @@ import { ReportProblem, useProblemReports } from "@/components/ReportProblem";
 import { useDirectory } from "@/hooks/useDirectory";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
-import { useLive } from "@/realtime/context";
+import { useLiveEntry } from "@/realtime/context";
 import { CallAgentMenu, useChannelActions } from "./channel-actions";
 import { useOrg } from "./org-context";
 
@@ -141,7 +141,7 @@ export function MessageReceipts({ message, part }: { message: Message; part: "ch
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const actions = useChannelActions();
-  const receipt = useLive((s) => s.receipts[message.id]);
+  const receipt = useLiveEntry("receipts", message.id);
   const steer = useSteerState(org.id, message.channelId, part === "check" ? message.id : "");
   // Waiting for the agent's next pause: no mark at all. It was sent, and a spinner or a clock beside its time reads as
   // a message that never arrived; the agent's row says when it reads it.

@@ -35,7 +35,7 @@ import { useTextLimit } from "@/hooks/useTextLimit";
 import { TYPED_VALUES } from "@/i18n";
 import { inPlaceClick } from "@/lib/navigate";
 import { useToast } from "@/lib/toast";
-import { useLive, useLiveStore } from "@/realtime/context";
+import { useLiveEntry, useLiveStore } from "@/realtime/context";
 import { useOpenAgentPanel } from "./agent-panel-context";
 import { SiteIcon } from "./browser/SiteIcon";
 import { ChangeInChat } from "./ChangeLine";
@@ -276,7 +276,7 @@ function WordsQuestionCard({ question, asker }: { question: AgentQuestion; asker
   const api = useApi();
   const dir = useDirectory(org.id);
   const live = useLiveStore();
-  const fresh = useLive((s) => s.questions[question.id]);
+  const fresh = useLiveEntry("questions", question.id);
   const current = fresh?.status === "open" && question.status !== "open" ? question : (fresh ?? question);
   const [error, setError] = useState<string | null>(null);
   const [writing, setWriting] = useState(false);
@@ -534,7 +534,7 @@ function LocationCard({ question, asker }: { question: AgentQuestion; asker?: st
   const api = useApi();
   const dir = useDirectory(org.id);
   const live = useLiveStore();
-  const fresh = useLive((s) => s.questions[question.id]);
+  const fresh = useLiveEntry("questions", question.id);
   const current = fresh?.status === "open" && question.status !== "open" ? question : (fresh ?? question);
   const [error, setError] = useState<string | null>(null);
   // Refused because it ended (shared on another device, its run stopped): the card closes here, even if no event came.
@@ -692,10 +692,7 @@ export function SecretCard({
   const toast = useToast();
   const dir = useDirectory(org.id);
   const live = useLiveStore();
-  const current = latestSecret(
-    useLive((s) => s.secrets[request.id]),
-    request,
-  );
+  const current = latestSecret(useLiveEntry("secrets", request.id), request);
   const navigate = useNavigate();
   const [value, setValue] = useState("");
   const [username, setUsername] = useState("");

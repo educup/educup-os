@@ -531,6 +531,7 @@ import {
   useDismissRun,
   useIntentSender,
   useLive,
+  useLiveEntry,
   useLiveStore,
   useOpenedConversation,
   useStreams,
@@ -4769,7 +4770,7 @@ function LiveNotices({ channelId }: { channelId: string }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  const notices = useLive((s) => s.notices[channelId]);
+  const notices = useLiveEntry("notices", channelId);
   // Its plan's: the line under my message says it, with the way out (`TalkAskLines`).
   const shown = notices?.filter(
     (n) => n.code !== "audience.plan_owner_only" || !planKeepsOut(dir.agentById.get(n.agentId)),
@@ -4794,7 +4795,7 @@ function LiveMemoryCards({ channelId }: { channelId: string }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  const cards = useLive((s) => s.memory[channelId]);
+  const cards = useLiveEntry("memory", channelId);
   return (
     <>
       {(cards ?? []).map((c) => {
@@ -5142,7 +5143,7 @@ function useWorkHere({ channelId, threadId, visible, pendingAsks, consultBlocks,
   const dir = useDirectory(org.id);
   const all = useStreams((s) => runsInChannel(s, channelId).filter((r) => visible?.current(r) ?? true), sameRuns);
   const runs = all.filter((r) => r.status !== "failed");
-  const typing = useLive((s) => s.typing[channelId]);
+  const typing = useLiveEntry("typing", channelId);
   // Ticks while someone is on it (a question out counts: seen on the last render).
   const asking = useRef(false);
   const now = useSecond(runs.length > 0 || Boolean(typing) || asking.current);

@@ -21,7 +21,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useDirectory } from "@/hooks/useDirectory";
-import { useLive, useLiveStore } from "@/realtime/context";
+import { useLiveEntry, useLiveStore } from "@/realtime/context";
 import { SiteIcon } from "./browser/SiteIcon";
 import { useOrg } from "./org-context";
 import { type RequestAnswer, RequestCard, RequestChoices, useExpired } from "./RequestCard";
@@ -39,10 +39,7 @@ export function SecretItemsCard({ request, runId = null }: { request: SecretRequ
   const api = useApi();
   const dir = useDirectory(org.id);
   const live = useLiveStore();
-  const current = latestSecret(
-    useLive((s) => s.secrets[request.id]),
-    request,
-  );
+  const current = latestSecret(useLiveEntry("secrets", request.id), request);
   const agent = dir.anyAgent(request.agentId);
   const agentName = agent?.name ?? t("channel.unknownAgent");
   const mine = current.requestedForUserId === me.user.id;

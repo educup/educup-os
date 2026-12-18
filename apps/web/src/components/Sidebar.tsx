@@ -145,6 +145,7 @@ import {
   personLine,
   presenceLine,
   useAgentPresence,
+  useAgentPresenceWithWork,
   usePersonPresence,
 } from "@/hooks/usePresence";
 import { useServerPlace } from "@/hooks/useServerPlace";
@@ -2128,11 +2129,13 @@ function AgentRow({
 }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
-  const state = useStreams((st) => agentStateIn(st, a.id));
-  const workingIn = useStreams((st) => agentWorkingIn(st, a.id));
+  const { state, workingIn } = useStreams((st) => ({
+    state: agentStateIn(st, a.id),
+    workingIn: agentWorkingIn(st, a.id),
+  }));
   // Its presence from its work and its line (ADR 0084): the badge on its face, both in the row's title (no emoji in
   // the list: the line shows where the agent is opened).
-  const shown = useAgentPresence(a.id);
+  const shown = useAgentPresenceWithWork(a.id, workingIn);
   const work = workForConversation(shown?.work, dm?.channelId);
   // At work: a run this tab hears, or its work for me anywhere (work handed off in two agents' DM too).
   const busy = !waitingFor && ((state !== "idle" && !noInternet) || work?.state === "working");
@@ -2204,7 +2207,7 @@ function AgentRow({
       presence={presence}
       presenceLabel={word ?? undefined}
       badge={count.badge}
-      asleep={isOutOfOffice(shown?.line)}
+      state={state !== "idle" ? state : working ? "thinking" : isOutOfOffice(shown?.line) ? "sleeping" : "idle"}
       {...(waitingFor || noInternet ? { state: "idle" as const, expression: "closed" as const } : {})}
     />
   );

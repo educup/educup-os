@@ -65,7 +65,7 @@ import {
   useBiggerSeen,
   writeBiggerSeen,
 } from "@/lib/bigger-computer";
-import { useLive } from "@/realtime/context";
+import { useLive, useLiveEntry } from "@/realtime/context";
 import "./computer-queue.css";
 
 /**
@@ -500,7 +500,7 @@ export function FanOutStrip({ message, otherwise = null }: { message: Message; o
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  const receipt = useLive((s) => s.receipts[message.id]);
+  const receipt = useLiveEntry("receipts", message.id);
   const plain = fanOutOf(receipt);
   const open = plain?.agents.filter((a) => a.state === "working" || a.state === "inLine") ?? [];
   const machineId = useAgentMachineId(open[0]?.agentId);

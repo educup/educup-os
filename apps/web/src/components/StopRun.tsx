@@ -13,7 +13,7 @@ import { useApi } from "@/api/context";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
-import { useLive, useLiveStore } from "@/realtime/context";
+import { useLiveEntry, useLiveStore } from "@/realtime/context";
 
 /**
  * External providers opt into cooperative cancellation by naming the requester.
@@ -101,7 +101,7 @@ export function useContinueRun() {
 
 /** This stopped run was already continued (here, by someone else, or before a reload). */
 export function useWasContinued(runId: string | null | undefined, message?: Pick<Message, "id" | "meta">) {
-  const here = useLive((s) => (runId ? s.continued[runId] : undefined));
+  const here = useLiveEntry("continued", runId ?? undefined);
   const heard = useContinuedRun(message?.id ?? "");
   return here !== undefined || Boolean(heard) || Boolean(message && continuedRunIdOf(message));
 }
