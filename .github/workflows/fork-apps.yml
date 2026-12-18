@@ -118,6 +118,7 @@ jobs:
         env:
           PLATFORM: ${{ matrix.platform }}
           EDUCUP_DESKTOP_PREBUILT_NATIVE: 1
+          BUN_RUNNER_COMPILER: aot
           EDUCUP_UPDATER_PUBLIC_KEY: ${{ inputs.updater_key }}
         run: |
           rm -rf apps/desktop/src-tauri/target/{release,universal-apple-darwin/release}/bundle
