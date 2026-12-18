@@ -301,7 +301,17 @@ export function seedReceipt(state: ReceiptsState, message: Message, fresh = fals
  */
 export function seedReceipts(state: ReceiptsState, messages: readonly Message[], before?: ReceiptsState) {
   let next = state;
-  for (const m of messages) next = seedReceipt(next, m, before !== undefined && next[m.id] === before[m.id]);
+  // A seed only reads and writes its own message. Keep its intermediate copies local:
+  // cloning all preceding receipts for each phase of each message makes history loads quadratic.
+  for (const m of messages) {
+    const current = next[m.id];
+    if (current && (!m.receipts || current.server === m.receipts) && !m.mentionedAgentIds?.length) continue;
+    const one = current ? { [m.id]: current } : {};
+    const updated = seedReceipt(one, m, before !== undefined && current === before[m.id])[m.id];
+    if (!updated || updated === current) continue;
+    if (next === state) next = { ...state };
+    next[m.id] = updated;
+  }
   return next;
 }
 

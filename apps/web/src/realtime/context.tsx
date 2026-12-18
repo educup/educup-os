@@ -97,6 +97,7 @@ import {
   type SocketFactory,
   type StreamsState,
   seedReceipt,
+  seedReceipts,
   staleProvisional,
   startThreadCache,
   type TypingKind,
@@ -335,10 +336,9 @@ export function createStreamsStore(
      * read as it is.
      */
     seed: (messages: Message[], before?: ReceiptsState) => {
-      let receipts = state.receipts;
+      const receipts = seedReceipts(state.receipts, messages, before);
       let memory = state.memory;
       for (const m of messages) {
-        receipts = seedReceipt(receipts, m, before !== undefined && receipts[m.id] === before[m.id]);
         memory = dropMemoryCards(memory, m.channelId, m);
       }
       set({ ...state, receipts, memory }, true);
