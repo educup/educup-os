@@ -1,8 +1,9 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
+import { setWindowSeen, watchSight } from "@agenteschat/ui";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { island } from "@/lib/island";
 import { builtCss, declarations, topLevel } from "./built-css";
@@ -122,4 +123,37 @@ test("in a conversation the island sits under its header, never over the header'
   const css = topLevel(await builtCss("src/styles.css", "src/components/notice-island.css"));
   const tops = declarations(css, ".ni-wrap").filter(([p]) => p === "top");
   expect(tops.at(-1)?.[1]).toBe("calc(var(--ni-head,2px) + var(--space-2))");
+});
+
+test("only visible notices count down, including in a covered desktop window", async () => {
+  const focus = spyOn(document, "hasFocus").mockReturnValue(false);
+  const stop = watchSight();
+  const tick = spyOn(island, "tick");
+  const wait = () => act(() => new Promise<void>((r) => setTimeout(r, 300)));
+  try {
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(seedState()) });
+    await wait();
+    expect(tick).not.toHaveBeenCalled();
+    act(() => {
+      island.arrive(reply);
+    });
+    await wait();
+    expect(tick).toHaveBeenCalled();
+    act(() => setWindowSeen(false));
+    tick.mockClear();
+    await wait();
+    expect(tick).not.toHaveBeenCalled();
+    act(() => setWindowSeen(true));
+    await wait();
+    expect(tick).toHaveBeenCalled();
+    act(() => island.clear());
+    tick.mockClear();
+    await wait();
+    expect(tick).not.toHaveBeenCalled();
+  } finally {
+    tick.mockRestore();
+    setWindowSeen(true);
+    stop();
+    focus.mockRestore();
+  }
 });

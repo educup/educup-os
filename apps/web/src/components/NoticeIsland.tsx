@@ -30,6 +30,7 @@ import { useNotificationOpener } from "@/components/NotificationOpen";
 import { type Dir, Face, Headline, SystemFace } from "@/components/NotificationParts";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
+import { usePageVisible } from "@/hooks/useWindowActive";
 import { isVisibleInActivity } from "@/lib/activity-dom";
 import { island } from "@/lib/island";
 import "./notice-island.css";
@@ -55,43 +56,46 @@ const ESC = "Esc";
  * answer right there; a notice leaves after a few seconds, and one waiting on me shrinks and stays until I decide.
  */
 export function NoticeIsland() {
+  const snap = useSyncExternalStore(island.subscribe, island.get, island.get);
+  // Keep the body through its exit animation, then release its directory, router and channel subscriptions.
+  const [last, setLast] = useState(snap.items);
+  useEffect(() => {
+    if (snap.items.length) {
+      setLast(snap.items);
+      return;
+    }
+    if (!last.length) return;
+    const timer = setTimeout(() => setLast([]), LEAVE_MS);
+    return () => clearTimeout(timer);
+  }, [snap.items, last]);
+  if (!snap.items.length && !last.length) return null;
+  return <NoticeBody snap={snap} leaving={last} />;
+}
+
+function NoticeBody({ snap, leaving }: { snap: ReturnType<typeof island.get>; leaving: IslandItem[] }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const opener = useOpenNotice();
   const channels = useChannels(org.id);
   const channelName = useCallback((id: string) => channels.data?.find((c) => c.id === id)?.name ?? "", [channels.data]);
-  const snap = useSyncExternalStore(island.subscribe, island.get, island.get);
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const hover = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  // The same island folds away when the last notice leaves.
-  const [leaving, setLeaving] = useState<IslandItem[] | null>(null);
-  const last = useRef<IslandItem[]>([]);
   useEffect(() => {
-    if (snap.items.length) {
-      last.current = snap.items;
-      setLeaving(null);
-      return;
-    }
+    if (snap.items.length) return;
     setOpen(false);
-    // It may leave under the pointer: no leave event comes then.
     island.pause("hover", false);
-    if (!last.current.length) return;
-    setLeaving(last.current);
-    last.current = [];
-    const timer = setTimeout(() => setLeaving(null), LEAVE_MS);
-    return () => clearTimeout(timer);
-  }, [snap.items]);
-
+  }, [snap.items.length]);
+  const visible = usePageVisible();
   // Under the conversation's header, never over its name and glyphs: its bottom, measured while the island shows.
   const href = useRouterState({ select: (s) => s.location.href });
-  const showing = snap.items.length > 0 || Boolean(leaving?.length);
+
   const [headBottom, setHeadBottom] = useState<number | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: another page brings other headers to measure
   useLayoutEffect(() => {
-    if (!showing) return;
+    if (!visible) return;
     const heads = () =>
       [...document.querySelectorAll<HTMLElement>(".channel__header")].filter((el) => isVisibleInActivity(el));
     const measure = () => {
@@ -107,23 +111,21 @@ export function NoticeIsland() {
       ro.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [showing, href]);
+  }, [visible, href]);
 
-  // Time runs while nobody looks: stopped open, typing, with the pointer on it or the tab hidden.
+  const counting = visible && !open && snap.items.some((item) => !item.small);
   useEffect(() => {
+    if (!counting) return;
     const timer = setInterval(() => island.tick(TICK_MS), TICK_MS);
-    const hidden = () => island.pause("hidden", document.visibilityState !== "visible");
-    hidden();
-    document.addEventListener("visibilitychange", hidden);
-    return () => {
-      clearInterval(timer);
+    return () => clearInterval(timer);
+  }, [counting]);
+  useEffect(
+    () => () => {
       clearTimeout(hover.current);
-      document.removeEventListener("visibilitychange", hidden);
-      island.pause("hidden", false);
       island.pause("hover", false);
-    };
-  }, []);
-  useEffect(() => island.pause("open", open), [open]);
+    },
+    [],
+  );
 
   // A new notice on an island already showing: a short pulse, so it isn't missed.
   const seen = useRef(snap.seq);

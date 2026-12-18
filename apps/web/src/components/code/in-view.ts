@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { pageShown, subscribePage } from "@/hooks/useWindowActive";
 
 /**
  * Whether `el` is in view in `root` (the overview's scroller) while the page is shown, for a screen's stream (ADR 0215
@@ -15,7 +16,7 @@ export function useInView(
   useEffect(() => {
     if (!el || typeof IntersectionObserver === "undefined") return;
     let crossing = true;
-    let shown = document.visibilityState !== "hidden";
+    let shown = pageShown();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const update = () => {
       clearTimeout(timer);
@@ -32,14 +33,17 @@ export function useInView(
     );
     watch.observe(el);
     const onVisibility = () => {
-      shown = document.visibilityState !== "hidden";
+      const next = pageShown();
+      if (shown === next) return;
+      shown = next;
       update();
     };
-    document.addEventListener("visibilitychange", onVisibility);
+    const off = subscribePage(onVisibility);
+    if (!shown) update();
     return () => {
       clearTimeout(timer);
       watch.disconnect();
-      document.removeEventListener("visibilitychange", onVisibility);
+      off();
     };
   }, [el, root, graceMs]);
   return seen || hold;

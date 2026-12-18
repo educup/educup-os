@@ -1,8 +1,9 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
+import { setWindowSeen, watchSight } from "@agenteschat/ui";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { useInView, useScreenHeld } from "@/components/code/in-view";
 
@@ -170,4 +171,29 @@ describe("useScreenHeld", () => {
     expect(renderHook(() => useScreenHeld(null, true)).result.current).toBe(true);
     expect(renderHook(() => useScreenHeld(null)).result.current).toBe(false);
   });
+});
+
+test("a covered desktop hides passive screens after grace but keeps a held screen", async () => {
+  const focus = spyOn(document, "hasFocus").mockReturnValue(false);
+  const stop = watchSight();
+  try {
+    const el = document.createElement("div");
+    const { result, rerender } = renderHook((hold: boolean) => useInView(el, null, { graceMs: GRACE, hold }), {
+      initialProps: false,
+    });
+    act(() => setWindowSeen(false));
+    expect(result.current).toBe(true);
+    await wait(GRACE * 2);
+    expect(result.current).toBe(false);
+    rerender(true);
+    expect(result.current).toBe(true);
+    rerender(false);
+    expect(result.current).toBe(false);
+    act(() => setWindowSeen(true));
+    expect(result.current).toBe(true);
+  } finally {
+    setWindowSeen(true);
+    stop();
+    focus.mockRestore();
+  }
 });
