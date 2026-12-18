@@ -23,6 +23,7 @@ import { useDirectory, useOrgId, useWhen } from "../shared/hooks";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
 import { goBack, successHaptic } from "../shared/parts";
 import { TextArea } from "../shared/TextArea";
+import { InboxText } from "./InboxText";
 import { placeOf } from "./logic";
 import { OpenItemHead } from "./OpenItem";
 
@@ -110,10 +111,12 @@ export function QuestionScreen({ id }: { id: string }) {
           <Text variant="footnote" tone="muted">
             {where}
           </Text>
-          <Text variant="title2">{title}</Text>
+          <Text variant="title2">
+            <InboxText>{title}</InboxText>
+          </Text>
           {context ? (
             <Text variant="body" tone="muted">
-              {context}
+              <InboxText>{context}</InboxText>
             </Text>
           ) : null}
         </View>

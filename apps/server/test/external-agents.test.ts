@@ -1701,3 +1701,118 @@ test("claim skips confidential and deleted roots, returning fresh roles for a DM
   });
   expect(result.role_ids).toContain(role.id);
 });
+test("T3 OAuth selects only the approved family at redemption and preserves the old link on failure", async () => {
+  const { orgId, agentId, b, channelId } = await setup();
+  const owner = ((await (await b("/api/app/me")).json()) as { user: { id: string } }).user.id;
+  await t.db.insert(schema.t3Bindings).values({
+    orgId,
+    agentId,
+    owner,
+    origin: "https://t3.example.com",
+    projectId: "project",
+    threadId: "target",
+    allowedUsers: [owner],
+    allowedChannels: [channelId],
+    state: "running",
+    expires: new Date(Date.now() + 120000),
+    credential: { ciphertext: "fixture", wrappedDataKey: "fixture", kekId: "fixture" },
+  });
+  const redirectUri = "https://chatgpt.com/connector_platform_oauth_redirect";
+  const reg = await registerClient(t, { client_name: "ChatGPT", redirect_uris: [redirectUri] });
+  const client_id = ((await reg.json()) as { client_id: string }).client_id;
+  async function prepare(mode: "allow" | "deny" | "stale" | "ordinary" = "allow") {
+    const { verifier, challenge } = pkce();
+    const { location } = await authorize(t, {
+      client_id,
+      redirect_uri: redirectUri,
+      response_type: "code",
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+      state: "s",
+      resource: ORIGIN + "/mcp",
+    });
+    const path = "/api/app/authorize/" + requestIdOf(location);
+    const view = (await (await b(path)).json()) as {
+      workspaces: { externalAgents?: { id: string; t3Bridge?: string }[] }[];
+    };
+    const choice = view.workspaces.flatMap((w) => w.externalAgents ?? []).find((a) => a.id === agentId)?.t3Bridge;
+    expect(choice).toHaveLength(64);
+    const response =
+      mode === "deny"
+        ? await b(path, { json: { decision: "deny" } })
+        : await b(path + "/agent", {
+            json: {
+              orgId,
+              agentId,
+              access: "write",
+              t3Bridge: mode === "ordinary" ? undefined : mode === "stale" ? "0".repeat(64) : choice,
+            },
+          });
+    if (mode === "stale") {
+      expect(response.status).toBe(403);
+      return "";
+    }
+    expect(response.status).toBe(200);
+    const params = new URL(((await response.json()) as { redirectTo: string }).redirectTo).searchParams;
+    if (mode === "deny") {
+      expect(params.get("error")).toBe("access_denied");
+      return "";
+    }
+    return async (bad = false) =>
+      (
+        await token(t, {
+          grant_type: "authorization_code",
+          client_id,
+          redirect_uri: redirectUri,
+          code: params.get("code") ?? "",
+          code_verifier: bad ? "x".repeat(50) : verifier,
+        })
+      ).json;
+  }
+  const allow = async (mode: "allow" | "ordinary" = "allow") => {
+    const redeem = await prepare(mode);
+    if (!redeem) throw Error("Missing code");
+    return redeem;
+  };
+  const usable = async (access: unknown) =>
+    (await call(String(access), "get_identity")).data.capabilities.invocation_context;
+  const first = await (await allow())();
+  expect(await usable(first.access_token)).toBe(true);
+  const rotated = await token(t, {
+    grant_type: "refresh_token",
+    refresh_token: String(first.refresh_token),
+    client_id,
+  });
+  const old = rotated.json.access_token;
+  expect(await usable(old)).toBe(true);
+  await prepare("deny");
+  await prepare("stale");
+  expect((await (await allow())(true)).error).toBe("invalid_grant");
+  expect(await usable((await (await allow("ordinary"))()).access_token)).toBe(false);
+  expect(await usable(old)).toBe(true);
+  const a = await allow(),
+    c = await allow();
+  const winner = await a();
+  expect((await c()).error).toBe("invalid_grant");
+  expect(await usable(winner.access_token)).toBe(true);
+  expect(await usable(old)).toBe(false);
+  const pending = await allow();
+  await t.db
+    .update(schema.t3Bindings)
+    .set({ generation: crypto.randomUUID() })
+    .where(eq(schema.t3Bindings.agentId, agentId));
+  expect((await pending()).error).toBe("invalid_grant");
+  expect(await usable(winner.access_token)).toBe(false);
+  const replacement = await (await allow())();
+  expect(await usable(replacement.access_token)).toBe(true);
+  const revoked = await t.app.request("/api/oauth/revoke", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ token: String(replacement.refresh_token) }).toString(),
+  });
+  expect(revoked.status).toBe(200);
+  expect((await mcp(t, String(replacement.access_token), { jsonrpc: "2.0", id: 1, method: "tools/list" })).status).toBe(
+    401,
+  );
+  expect(await usable(old)).toBe(false);
+}, 30000);

@@ -1,8 +1,11 @@
 import type { AppNotification } from "@agenteschat/client";
-import { useNotificationAction, useNotificationReply } from "@agenteschat/client";
+import { useApi, useChannels, useNotificationAction, useNotificationReply } from "@agenteschat/client";
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_MB } from "@agenteschat/client/lib/files";
 import { type IslandItem, islandLead, noticeLine } from "@agenteschat/client/lib/island";
 import { mediaWord } from "@agenteschat/client/lib/media";
-import { quickReply, waitingCardOf } from "@agenteschat/client/lib/notifications";
+import { quickReply, replyTarget, waitingCardOf } from "@agenteschat/client/lib/notifications";
+import { can } from "@agenteschat/client/lib/permissions";
+import * as DocumentPicker from "expo-document-picker";
 import { StatusBar } from "expo-status-bar";
 import {
   Fragment,
@@ -43,11 +46,15 @@ import { setIslandLive } from "@/lib/push";
 import { useAppActive } from "@/lib/useAppActive";
 import { useOrg } from "@/providers/org";
 import { useRealtime } from "@/providers/realtime";
-import { haptics, Icon, type IconName, LineIcon, Text, useFoldRoom, useTheme } from "@/ui";
+import { haptics, Icon, type IconName, LineIcon, Text, useFoldRoom, useTheme, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { variantStyle } from "@/ui/Text";
+import { InboxText } from "../activity/InboxText";
+import { inboxAccess, prepareReply, type ReplyFile } from "../activity/inbox-reply";
 import { useNoticeTitle } from "../activity/noticeTitle";
+import { MAX_PENDING } from "../chat/AttachmentStrip";
 import { isDashboardNotice } from "../dashboards/logic";
+import { uploadPart } from "../files/upload-part";
 import { notificationHref, notificationWebPath } from "../links/logic";
 import { openWebPath } from "../links/open-web";
 import { Face } from "../shared/Face";
@@ -100,6 +107,7 @@ function rubberband(overshoot: number, dimension: number, constant = 0.55) {
  * on me shrinks beside the camera until I decide. While it is up, the system's banner stays away.
  */
 export function NoticeIsland() {
+  const orgId = useOrgId();
   const { t } = useTranslation();
   const { reducedMotion } = useTheme();
   const insets = useSafeAreaInsets();
@@ -282,7 +290,12 @@ export function NoticeIsland() {
                       {snap.items.slice(0, OPEN_MAX).map((i, k) => (
                         <Fragment key={i.n.id}>
                           {k > 0 ? <View style={styles.rule} /> : null}
-                          <IslandRow n={i.n} onOpened={() => setOpen(false)} onReplying={setReplyEnd} />
+                          <IslandRow
+                            key={JSON.stringify([orgId, replyTarget(i.n)])}
+                            n={i.n}
+                            onOpened={() => setOpen(false)}
+                            onReplying={setReplyEnd}
+                          />
                         </Fragment>
                       ))}
                       {snap.items.length > OPEN_MAX ? (
@@ -427,7 +440,7 @@ function Pill({
         <Title n={item.n} lines={1} />
         {line ? (
           <Text variant="subhead" numberOfLines={1} style={{ color: WHITE }}>
-            {line}
+            <InboxText>{line}</InboxText>
           </Text>
         ) : null}
       </View>
@@ -513,6 +526,14 @@ function IslandRow({
   const act = useNotificationAction(orgId);
   const reply = useNotificationReply(orgId);
   const line = useLine(n);
+  const api = useApi();
+  const toast = useToast();
+  // IslandRow remounts for a new workspace or destination. Never reuse a file across threads.
+  const [uploaded] = useState(() => new WeakMap<ReplyFile, string>());
+  const [files, setFiles] = useState<ReplyFile[]>([]);
+  const [working, setWorking] = useState(false);
+  const pending = useRef(false);
+  const busy = working || reply.isPending;
   const [typing, setTyping] = useState(false);
   const [draft, setDraft] = useState("");
   const [done, setDone] = useState<string | null>(null);
@@ -531,32 +552,86 @@ function IslandRow({
     return () => onReplying(null);
   }, [typing, end, onReplying]);
 
-  const { target, suggestions, readOnly } = quickReply(n, Boolean(useOrg().org?.deletion));
+  const { org } = useOrg();
+  const { target, suggestions, readOnly } = quickReply(n, Boolean(org?.deletion));
+  const access = inboxAccess(target, useChannels(orgId).data, !!org && can(org, "upload_files"));
+  const allowed = useRef(false);
+  useEffect(() => {
+    allowed.current = access.canAttach;
+    return () => {
+      allowed.current = false;
+    };
+  }, [access.canAttach]);
   const waiting = n.waiting ? waitingCardOf(n) : null;
   const { canOpen, open } = useOpenNotice(n, onOpened);
 
   const read = () => {
     if (!n.readAt || n.source.messageId) act.mutate({ type: "read", item: n, read: true });
   };
-  const answer = (text: string, choice = false) => {
-    if (!target || !text.trim()) return;
+  const attach = async () => {
+    if (!access.canAttach || pending.current || busy) return;
+    pending.current = true;
+    setWorking(true);
+    try {
+      const pick = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: true });
+      if (pick.canceled) return;
+      if (pick.assets.length + files.length > MAX_PENDING) {
+        toast({ title: t("mobile.chat.attach.tooMany", { count: MAX_PENDING }), icon: "file" });
+        return;
+      }
+      if (pick.assets.some((asset) => (asset.size ?? 0) > MAX_UPLOAD_BYTES)) {
+        toast({ title: t("errors.artifact.fileTooLarge", { max: MAX_UPLOAD_MB }), icon: "x" });
+        return;
+      }
+      const next = new Map(files.map((file) => [file.uri, file]));
+      for (const { uri, name, mimeType } of pick.assets) {
+        if (!next.has(uri)) next.set(uri, { uri, name, type: mimeType ?? "application/octet-stream" });
+      }
+      setFiles([...next.values()]);
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    } finally {
+      pending.current = false;
+      setWorking(false);
+    }
+  };
+  const answer = async (text: string, choice = false) => {
+    if (!target || access.readOnly || (files.length && !access.canAttach) || pending.current || busy) return;
+    pending.current = true;
+    setWorking(true);
     setFailed(false);
-    reply.mutate(
-      { target, text: text.trim(), choice },
-      {
-        onSuccess: () => {
-          read();
-          setTyping(false);
-          haptics.success();
-          setDone(choice ? t("island.answered", { choice: text.trim() }) : t("island.sent"));
-          setTimeout(() => island.settle(n.id), SENT_MS);
+    try {
+      const payload = await prepareReply(
+        target,
+        text,
+        files,
+        (file, scope) => {
+          if (!allowed.current) throw new Error("reply target unavailable");
+          return api.artifacts.upload(orgId, uploadPart(file), scope);
         },
-        onError: () => {
-          haptics.error();
-          setFailed(true);
+        uploaded,
+      );
+      if (!payload || (files.length && !allowed.current)) return;
+      await reply.mutateAsync(
+        { ...payload, choice },
+        {
+          onSuccess: () => {
+            read();
+            setTyping(false);
+            haptics.success();
+            setDone(choice ? t("island.answered", { choice: text.trim() }) : t("island.sent"));
+            setTimeout(() => island.settle(n.id), SENT_MS);
+          },
         },
-      },
-    );
+      );
+    } catch {
+      haptics.error();
+      setFailed(true);
+    } finally {
+      pending.current = false;
+      setWorking(false);
+    }
   };
   const primary = waiting && (waiting.action !== "answer" || isDashboardNotice(n.kind)) && canOpen;
 
@@ -570,7 +645,7 @@ function IslandRow({
         <Title n={n} lines={2} />
         {line ? (
           <Text variant="callout" numberOfLines={4} style={styles.text}>
-            {line}
+            <InboxText>{line}</InboxText>
           </Text>
         ) : null}
         {done ? (
@@ -580,37 +655,57 @@ function IslandRow({
               {done}
             </Text>
           </View>
-        ) : typing && target ? (
-          <View style={styles.reply}>
-            <TextInput
-              value={draft}
-              onChangeText={setDraft}
-              autoFocus
-              placeholder={t("island.placeholder")}
-              placeholderTextColor={MUTED}
-              accessibilityLabel={t("island.reply")}
-              returnKeyType="send"
-              onSubmitEditing={() => answer(draft)}
-              editable={!reply.isPending}
-              style={[styles.input, { ...variantStyle("callout"), lineHeight: undefined }]}
-              keyboardAppearance="dark"
-            />
-            <Chip
-              icon="send"
-              label={t("island.send")}
-              iconOnly
-              primary
-              disabled={!draft.trim() || reply.isPending}
-              onPress={() => answer(draft)}
-            />
-          </View>
+        ) : typing && target && !access.readOnly ? (
+          <>
+            {files.map((file) => (
+              <Chip
+                key={file.uri}
+                label={t("mobile.chat.attach.remove", { name: file.name })}
+                icon="x"
+                disabled={busy}
+                onPress={() => setFiles(files.filter((f) => f !== file))}
+              />
+            ))}
+            <View style={styles.reply}>
+              {access.canAttach && files.length < MAX_PENDING ? (
+                <Chip
+                  icon="plus"
+                  label={t("messageHistory.attach")}
+                  iconOnly
+                  disabled={busy}
+                  onPress={() => void attach()}
+                />
+              ) : null}
+              <TextInput
+                value={draft}
+                onChangeText={setDraft}
+                autoFocus
+                placeholder={t("island.placeholder")}
+                placeholderTextColor={MUTED}
+                accessibilityLabel={t("island.reply")}
+                returnKeyType="send"
+                onSubmitEditing={() => answer(draft)}
+                editable={!busy}
+                style={[styles.input, { ...variantStyle("callout"), lineHeight: undefined }]}
+                keyboardAppearance="dark"
+              />
+              <Chip
+                icon="send"
+                label={t("island.send")}
+                iconOnly
+                primary
+                disabled={(!draft.trim() && !files.length) || (!!files.length && !access.canAttach) || busy}
+                onPress={() => answer(draft)}
+              />
+            </View>
+          </>
         ) : (
           <>
-            {readOnly ? (
+            {readOnly || access.readOnly ? (
               <View style={styles.done}>
                 <LineIcon name="lock" size={13} color={MUTED} variant="footnote" />
                 <Text variant="footnote" style={[styles.readonly, styles.grow]}>
-                  {t("deleting.composer")}
+                  {readOnly ? t("deleting.composer") : t("channel.perms.readOnlyComposer")}
                 </Text>
               </View>
             ) : null}
@@ -625,7 +720,7 @@ function IslandRow({
                   onPress={open}
                 />
               ) : null}
-              {target ? (
+              {target && !access.readOnly ? (
                 <Chip
                   icon="reply"
                   label={suggestions.length ? t("island.otherAnswer") : t("island.reply")}

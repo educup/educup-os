@@ -1,5 +1,5 @@
 import { isIP } from "node:net";
-import { and, type Database, eq, schema, sql } from "@agenteschat/db";
+import { and, type Database, type Executor, eq, schema, sql } from "@agenteschat/db";
 import { fetchPublicDocument, type PublicDocument } from "../net-guard";
 import { APP_LIMITS, DCR_CLIENT_PREFIX, randomBase62 } from "./urls";
 
@@ -341,7 +341,7 @@ export function appIdentity(
 }
 
 /** Marks an app as used (a token was issued to it): a registration with no connection goes 90 days after its last use. */
-export async function touchApp(db: Database, clientId: string) {
+export async function touchApp(db: Executor, clientId: string) {
   await db
     .update(oauthAppClients)
     .set({ lastUsedAt: new Date() })

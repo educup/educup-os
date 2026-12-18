@@ -22,6 +22,20 @@ describe("apps.decide", () => {
     ]);
   });
 
+  test("a T3 bridge selection is sent only when allowing an existing agent", async () => {
+    const { fetch, calls } = fakeFetch();
+    const api = createHttpApi({ fetch });
+    const t3Bridge = "a".repeat(64);
+    await api.apps.decide("r1", { decision: "allow", orgId: "o1", agentId: "a1", t3Bridge });
+    await api.apps.decide("r2", { decision: "deny", agentId: "a1", t3Bridge });
+    await api.apps.decide("r3", { decision: "allow", orgId: "o1", newPersonalAgent: true, t3Bridge });
+    expect(calls).toEqual([
+      { url: "/api/app/authorize/r1/agent", body: { orgId: "o1", agentId: "a1", t3Bridge } },
+      { url: "/api/app/authorize/r2", body: { decision: "deny" } },
+      { url: "/api/app/authorize/r3/agent", body: { orgId: "o1", newPersonalAgent: true } },
+    ]);
+  });
+
   test("as an external agent: its own route, which a server without external agents doesn't have", async () => {
     const { fetch, calls } = fakeFetch();
     const api = createHttpApi({ fetch });

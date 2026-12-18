@@ -41,19 +41,7 @@ async function connections(db: Database, r: Binding, tokenId?: string, lock = fa
   const rows = await (lock ? query.for("share") : query);
   return rows.map((row) => ({
     ...row,
-    code: sha256(
-      JSON.stringify([
-        "t3-context",
-        r.generation,
-        r.orgId,
-        r.agentId,
-        r.owner,
-        row.client,
-        row.id,
-        row.generation,
-        row.family,
-      ]),
-    ).slice(0, 24),
+    code: familyCode(r, row),
   }));
 }
 
@@ -115,4 +103,28 @@ export async function requireT3Delivery(db: Database, r: Binding, proof: T3Acces
       .for("share");
     if (!row?.hash || tokenPrincipal(r.agentId, row.hash) !== proof.principal) throw new ForbiddenError();
   }
+}
+
+// A consent screen authorizes exactly the bridge it showed, even across unlink and relink.
+export function bridgeChoice(r: Binding, requestId: string) {
+  if (!r.threadId || !r.projectId || !r.credential || !r.expires || r.expires.getTime() <= Date.now()) return undefined;
+  return sha256(
+    JSON.stringify([requestId, r.orgId, r.owner, r.agentId, r.generation, r.projectId, r.threadId, r.oauthRevision]),
+  );
+}
+
+export function familyCode(r: Binding, row: { client: string | null; id: string; generation: number; family: string }) {
+  return sha256(
+    JSON.stringify([
+      "t3-context",
+      r.generation,
+      r.orgId,
+      r.agentId,
+      r.owner,
+      row.client,
+      row.id,
+      row.generation,
+      row.family,
+    ]),
+  ).slice(0, 24);
 }

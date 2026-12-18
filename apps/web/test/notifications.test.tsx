@@ -604,6 +604,104 @@ describe("Notificações", () => {
     await type(input, "2020-01-01T12:00");
     expect(within(d).getByRole("alert")).toBeTruthy();
   });
+  test("message and thread previews format bold and code without interpreting HTML", async () => {
+    const items = inbox();
+    const n = items.find((item) => item.id === "n-thread");
+    if (!n) throw Error("missing notification");
+    n.latest.text = "**Hello** @walter <script>evil()</script>";
+    const state = seed(items);
+    state.messages.push({
+      id: "m-format",
+      channelId: ENG_ID,
+      threadId: "m-1",
+      author: { type: "person", id: "u-joao" },
+      body: "**Report** `**plain**`",
+      mentionedAgentIds: [],
+      agentRunId: null,
+      createdAt: ago(2),
+    });
+    await go(state);
+    const item = await open("n-thread");
+    expect(item.querySelector(".ib-read__say strong")?.textContent).toBe("Hello");
+    expect(item.querySelector(".ib-read__say .ac-mention")?.textContent).toBe("@walter");
+    expect(item.querySelector(".ib-read__say script")).toBeNull();
+    expect(item.querySelector(".nt-reps strong")?.textContent).toBe("Report");
+    expect(item.querySelector(".nt-reps code")?.textContent).toBe("**plain**");
+  });
+
+  const attach = async () => {
+    const input = read().querySelector("input[type=file]");
+    if (!input) throw Error("no file picker");
+    await act(async () =>
+      fireEvent.change(input, { target: { files: [new File(["test"], "report.pdf", { type: "application/pdf" })] } }),
+    );
+    await settle(8);
+  };
+  for (const text of ["", "See report"])
+    test("a thread reply sends a document " + (text ? "with text" : "alone"), async () => {
+      const { state } = await go();
+      const item = await open("n-thread");
+      await click(within(item).getByRole("button", { name: "Responder" }));
+      const box = within(read()).getByRole("textbox", { name: "Responder na thread" });
+      if (text) await type(box, text);
+      await attach();
+      expect(state.calls.find((c) => c.method === "artifacts.upload")?.args).toEqual([
+        ORG_ID,
+        "report.pdf",
+        { channelId: ENG_ID, threadId: "m-1" },
+      ]);
+      await key(box, "Enter", { metaKey: true });
+      await settle(6);
+      expect(state.calls.find((c) => c.method === "chat.post")?.args).toEqual([
+        ORG_ID,
+        ENG_ID,
+        expect.objectContaining({ body: text, threadId: "m-1", attachments: [expect.any(String)] }),
+      ]);
+      expect(read().textContent).toContain("Você respondeu: " + (text || "report.pdf"));
+    });
+
+  test("a failed upload blocks even keyboard send until removed", async () => {
+    const { api, state } = await go();
+    api.artifacts.upload = async () => {
+      throw Error("offline");
+    };
+    const item = await open("n-thread");
+    await click(within(item).getByRole("button", { name: "Responder" }));
+    const box = within(read()).getByRole("textbox", { name: "Responder na thread" });
+    await type(box, "Keep this draft");
+    await attach();
+    await key(box, "Enter", { metaKey: true });
+    expect(state.calls.some((c) => c.method === "chat.post")).toBe(false);
+    await click(within(read()).getByRole("button", { name: "Remover report.pdf" }));
+    await key(box, "Enter", { metaKey: true });
+    await settle(4);
+    expect(state.calls.find((c) => c.method === "chat.post")?.args[2]).toMatchObject({ body: "Keep this draft" });
+  });
+
+  test("without file permission a person can still reply with text", async () => {
+    const state = seed(inbox());
+    const org = state.me?.organizations[0];
+    if (!org) throw Error("missing workspace");
+    Object.assign(org, { role: "member", permissions: ["read", "post"] });
+    await go(state);
+    const item = await open("n-thread");
+    await click(within(item).getByRole("button", { name: "Responder" }));
+    expect(read().querySelector("input[type=file]")).toBeNull();
+    expect(within(read()).getByRole("textbox", { name: "Responder na thread" })).toBeTruthy();
+  });
+
+  test("a read-only channel does not expose the reply uploader", async () => {
+    const state = seed(inbox());
+    const channel = state.channels.find((c) => c.id === ENG_ID);
+    if (!channel) throw Error("missing channel");
+    channel.can = { callAgents: false, manage: false, post: false };
+    await go(state);
+    const item = await open("n-thread");
+    await click(within(item).getByRole("button", { name: "Responder" }));
+    expect(read().querySelector("input[type=file]")).toBeNull();
+    expect(read().textContent).toContain("Você não pode enviar mensagens neste canal");
+  });
+
   test("grouped replies read right in the open item; a reply from there goes to the thread", async () => {
     const { state } = await go();
     const item = await open("n-thread");

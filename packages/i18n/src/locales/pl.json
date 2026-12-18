@@ -20953,6 +20953,7 @@
       "asHelp": "Agent zewnętrzny, którym zarządzasz, działa przez tę aplikację jako on sam, nigdy jako ty.",
       "asMe": "Ja ({{name}})",
       "asAgent": "{{name}} (@{{handle}})",
+      "t3Bridge": "Użyj tego połączenia dla mostu T3 agenta @{{handle}}. Zastąpi ono poprzednie połączenie i pozwoli aplikacji odczytywać kontekst i załączniki próśb wysłanych do agenta.",
       "asAgentNote": "Aplikacja czyta i publikuje jako {{name}}. Można go wspomnieć, napisać do niego i dostać jego odpowiedzi.",
       "asNewPersonal": "+ Nowy agent osobisty",
       "asNewPersonalNote": "Powstaje dla ciebie agent osobisty o nazwie {{app}}.",

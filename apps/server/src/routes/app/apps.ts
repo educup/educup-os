@@ -34,6 +34,15 @@ const Access = z.enum(APP_SCOPES).openapi({
 const DisplayKind = z.enum(["verified", "https", "loopback", "app_scheme"]);
 const Person = z.object({ id: z.string(), name: z.string() });
 
+const T3Bridge = z
+  .string()
+  .regex(/^[0-9a-f]{64}$/)
+  .optional()
+  .openapi({
+    description:
+      "Opaque bridge selection from this consent. Return only for an explicit choice to connect or replace this agent's T3 connection.",
+  });
+
 const ConsentView = z.object({
   request: z.object({
     id: z.string(),
@@ -69,6 +78,7 @@ const ConsentView = z.object({
             id: z.uuid(),
             name: z.string(),
             handle: z.string(),
+            t3Bridge: T3Bridge,
             personal: z.literal(true).optional().openapi({ description: "The person's own (ADR 0283 §10)." }),
           }),
         )
@@ -219,9 +229,11 @@ export function appRoutes(deps: AppDeps) {
             .strictObject({
               orgId: z.uuid(),
               agentId: z.uuid().optional(),
+              t3Bridge: T3Bridge,
               newPersonalAgent: z.literal(true).optional(),
               access: Access.optional(),
             })
+            .refine((b) => !b.t3Bridge || !!b.agentId, { message: "A bridge requires an existing agent" })
             .refine((b) => (b.agentId ? 1 : 0) + (b.newPersonalAgent ? 1 : 0) === 1, {
               message: "Name the agent (agentId) or ask for a new personal one (newPersonalAgent)",
             }),

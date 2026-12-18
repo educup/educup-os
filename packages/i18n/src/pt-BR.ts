@@ -21386,6 +21386,8 @@ export const ptBR = {
       asHelp: "Um agente externo que você gerencia trabalha por este app como ele mesmo, nunca como você.",
       asMe: "Eu ({{name}})",
       asAgent: "{{name}} (@{{handle}})",
+      t3Bridge:
+        "Usar esta conexão para a ponte T3 de @{{handle}}. Ela substitui a conexão anterior e permite que o app leia o contexto e os anexos dos pedidos enviados ao agente.",
       asAgentNote: "O app lê e posta como {{name}}. As pessoas mencionam, escrevem e recebem as respostas dele.",
       asNewPersonal: "+ Novo agente pessoal",
       asNewPersonalNote: "Um agente pessoal chamado {{app}} é criado para você.",

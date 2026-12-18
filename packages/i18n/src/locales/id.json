@@ -19107,6 +19107,7 @@
       "asHelp": "Agen eksternal yang kamu kelola bekerja lewat aplikasi ini sebagai dirinya sendiri, bukan sebagai kamu.",
       "asMe": "Saya ({{name}})",
       "asAgent": "{{name}} (@{{handle}})",
+      "t3Bridge": "Gunakan koneksi ini untuk penghubung T3 milik @{{handle}}. Koneksi ini menggantikan koneksi sebelumnya dan mengizinkan aplikasi membaca konteks dan lampiran permintaan yang dikirim ke agen.",
       "asAgentNote": "Aplikasi membaca dan memposting sebagai {{name}}. Orang menyebutnya, mengirim pesan, dan mendapat jawabannya.",
       "asNewPersonal": "+ Agen pribadi baru",
       "asNewPersonalNote": "Agen pribadi bernama {{app}} dibuat untukmu.",

@@ -30,7 +30,7 @@ export interface PendingFile {
  * to the Drive right away (in `channelId`, or the org's Drive), sending waits
  * for them. Gives the composer its `attachments` and `onFiles`.
  */
-export function useComposerFiles(channelId: string | null, focus?: () => void) {
+export function useComposerFiles(channelId: string | null, focus?: () => void, threadId?: string | null) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const api = useApi();
@@ -71,7 +71,9 @@ export function useComposerFiles(channelId: string | null, focus?: () => void) {
         { key, name: file.name, icon: fileIcon(file.name, file.type), size: file.size, preview, status: "uploading" },
       ]);
       api.artifacts
-        .upload(org.id, file, channelId ? { channelId } : {}, { onProgress: (progress) => update({ progress }) })
+        .upload(org.id, file, channelId ? { channelId, ...(threadId ? { threadId } : {}) } : {}, {
+          onProgress: (progress) => update({ progress }),
+        })
         .then((saved) => update({ status: "done", ref: { id: saved.id, version: saved.version, title: saved.title } }))
         .catch((error) => {
           update({ status: "failed" });
