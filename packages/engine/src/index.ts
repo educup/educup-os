@@ -234,7 +234,7 @@ export {
   privateProjectView,
   publishProjectTask,
 } from "./git/github-projects";
-export { publicGitHubReads } from "./git/github-resources";
+export { invalidateGitHubReads, publicGitHubReads } from "./git/github-resources";
 export * from "./git/github-routines";
 export * from "./git/inflate";
 export * from "./git/machine";

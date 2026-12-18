@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { githubRef } from "@agenteschat/live/github";
-import { publicGitHubReads } from "../src/git/github-resources";
+import { invalidateGitHubReads, publicGitHubReads } from "../src/git/github-resources";
 
 const base = "https://github.com/example/demo";
 test("route families preserve the original address", () => {
@@ -195,4 +195,40 @@ test("missing review pages and a failing combined status never give the all-clea
   });
   const card = await read({ orgId: "a", connection: "public", viewer: "u", grantVersion: "1" }, base + "/pull/3");
   expect(card?.description).toBe("open · ddddddd · ⚠ … · CI ×");
+});
+
+test("a webhook discards only the affected workspace's in-flight cards and allows an immediate fresh read", async () => {
+  const owner = {};
+  const scope = { orgId: "a", connection: "public", viewer: "u", grantVersion: "anonymous" };
+  const url = base + "/issues/2";
+  const start = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let calls = 0;
+  const read = publicGitHubReads(
+    {
+      apiUrl: "https://example.com",
+      fetch: Object.assign(
+        async () => {
+          const n = ++calls;
+          if (n === 1) {
+            start.resolve();
+            await release.promise;
+          }
+          return Response.json({ title: `result ${n}` });
+        },
+        { preconnect: fetch.preconnect },
+      ),
+    },
+    undefined,
+    owner,
+  );
+  const previous = read(scope, url);
+  await start.promise;
+  const other = read({ ...scope, orgId: "b" }, url);
+  invalidateGitHubReads(owner, "a");
+  const fresh = read(scope, url);
+  release.resolve();
+  expect(await previous).toBeNull();
+  expect((await other)?.title).toBe("result 2");
+  expect((await fresh)?.title).toBe("result 3");
 });

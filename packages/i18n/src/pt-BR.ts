@@ -16355,6 +16355,8 @@ export const ptBR = {
     dir_inbound: "Do GitHub",
     dir_outbound: "Publicar no GitHub",
     dir_both: "Nos dois sentidos",
+    cmd_sync: "Solicitar sincronização",
+    syncPending: "Sincronização pendente",
     cmd_status: "Atualizar estado",
     cmd_pause: "Pausar",
     cmd_resume: "Retomar sincronização",

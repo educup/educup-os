@@ -332,6 +332,12 @@
   "githubApp.dir_both": {
     "value": "Both ways"
   },
+  "githubApp.cmd_sync": {
+    "value": "Request sync"
+  },
+  "githubApp.syncPending": {
+    "value": "Sync pending"
+  },
   "githubApp.cmd_status": {
     "value": "Refresh status"
   },

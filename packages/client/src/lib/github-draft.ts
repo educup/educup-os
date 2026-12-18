@@ -68,8 +68,9 @@ export function githubTaskTarget(href: string) {
 }
 
 export function cardLinks(all: string[], expanded: boolean) {
-  const count = all.reduce((sum, url) => sum + Number(Boolean(githubRef(url))), 0);
-  return { compact: count > 1, grouped: count > 3, links: expanded ? all : all.slice(0, all.length - count + 3) };
+  let count = 0;
+  const visible = all.filter((url) => !githubRef(url) || ++count <= 3);
+  return { compact: count > 1, grouped: count > 3, links: expanded ? all : visible };
 }
 
 export type GithubPlace = Pick<import("../api/types").Message, "channelId" | "threadId" | "id"> & {

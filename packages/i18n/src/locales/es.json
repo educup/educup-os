@@ -15873,6 +15873,8 @@
     "dir_inbound": "Desde GitHub",
     "dir_outbound": "Publicar en GitHub",
     "dir_both": "En ambos sentidos",
+    "cmd_sync": "Solicitar sincronización",
+    "syncPending": "Sincronización pendiente",
     "cmd_status": "Actualizar estado",
     "cmd_pause": "Pausar",
     "cmd_resume": "Reanudar sincronización",

@@ -70,6 +70,7 @@ async function fixture(publishIssueState = false) {
   await db.insert(schema.issueProjects).values({ orgId, id: projectId, name: "Local" });
   const records: string[] = [];
   const state = {
+    onPage: undefined as (() => Promise<void>) | undefined,
     showDraft: false,
     assigned: true,
     issueState: "OPEN",
@@ -128,6 +129,7 @@ async function fixture(publishIssueState = false) {
             },
           });
         case "PublicProject":
+          await state.onPage?.();
           return result({
             organization: {
               projectV2: {
@@ -411,7 +413,8 @@ test("two replicas, wakeups, conflict resolution, stale choices and revocation",
   const { f, db, access, records, state, input, sync } = await fixture();
   try {
     await sync();
-    const action = (action: "pause" | "resume" | "disconnect") => setProjectSyncState(db, { ...input, action });
+    const action = (action: "sync" | "pause" | "resume" | "disconnect") =>
+      setProjectSyncState(db, { ...input, action });
     const run = () => runProjectSync(db, access, input);
     const field = () => listProjectConflicts(db, access, input);
     const row = async () =>
@@ -434,14 +437,18 @@ test("two replicas, wakeups, conflict resolution, stale choices and revocation",
       resolveProjectConflict(db, access, { ...input, delivery, choices: { description: "remote" } });
     state.body = "Newer edit";
     await expect(resolve(conflict.delivery)).rejects.toThrow("project.stale");
-    await wakeProjectSync(db, input);
+    await action("sync");
+    await action("sync");
+    expect((await projectSyncStatus(db, input))?.queued).toBe(true);
     expect((await run()).completed).toBe(1);
+    expect((await run()).completed).toBe(0);
     const [latest] = await field();
     if (!latest) throw Error("missing conflict");
     expect((await resolve(latest.delivery)).resolved).toBe(true);
     expect((await row())?.description).toBe(state.body);
     expect(await field()).toEqual([]);
     expect(await action("pause")).toEqual({ state: "paused" });
+    await expect(action("sync")).rejects.toThrow("project.denied");
     expect((await run()).completed).toBe(0);
     await action("resume");
     expect((await run()).completed).toBe(1);
@@ -611,6 +618,123 @@ test("a parent imported later on the page links once and a cycle cannot reverse 
     await db.update(schema.issues).set({ parentIssueId: null }).where(eq(schema.issues.projectId, input.projectId));
     await sync();
     expect((await db.select().from(schema.issues)).every((row) => row.parentIssueId === null)).toBe(true);
+  } finally {
+    await f.close();
+  }
+});
+
+test("a webhook during reconciliation schedules one immediate follow-up", async () => {
+  const { f, db, access, state, input, sync } = await fixture();
+  try {
+    await sync();
+    state.onPage = async () => {
+      await wakeProjectSync(db, input);
+      await wakeProjectSync(db, input);
+    };
+    const run = () => runProjectSync(db, access, input);
+    expect(await run()).toEqual({ completed: 1, failed: 0 });
+    state.onPage = undefined;
+    expect(await run()).toEqual({ completed: 1, failed: 0 });
+    expect(await run()).toEqual({ completed: 0, failed: 0 });
+  } finally {
+    await f.close();
+  }
+});
+
+test("pending work is visible even after 25 newer completed events", async () => {
+  const { f, db, input, sync } = await fixture();
+  try {
+    await sync();
+    await db.insert(schema.projectSyncEvents).values(
+      Array.from({ length: 26 }, (_, i) => ({
+        orgId: input.orgId,
+        provider: "github",
+        connectionId: input.installation,
+        actorId: input.actorId,
+        resourceId: issue.id,
+        delivery: `event-${i}`,
+        origin: "local",
+        checkpoint: i === 0 ? "queued" : "done",
+        createdAt: new Date(i * 1000),
+      })),
+    );
+    const status = await projectSyncStatus(db, input);
+    expect(status?.activity).toHaveLength(25);
+    expect(status?.activity.every((event) => event.checkpoint === "done")).toBe(true);
+    expect(status?.pending).toBe(true);
+  } finally {
+    await f.close();
+  }
+});
+
+test("reverting a queued edit settles it without publishing or assuming omitted fields agree", async () => {
+  const { f, db, input, sync, records, state } = await fixture();
+  try {
+    await sync();
+    const [task] = await db.select().from(schema.issues);
+    if (!task) throw Error("missing task");
+    const edit = (description: string) =>
+      updateIssue({ db, pubsub: f.pubsub }, { type: "person", userId: input.actorId }, input.orgId, task.id, {
+        description,
+      });
+    await edit("changed");
+    await edit(task.description);
+    state.status = "unknown";
+    await sync();
+    expect((await projectSyncStatus(db, input))?.pending).toBe(true);
+    state.status = "2";
+    expect(await sync()).toMatchObject({ updated: 0, published: 0, conflicts: 0 });
+    expect((await projectSyncStatus(db, input))?.pending).toBe(false);
+    expect(records).not.toContain("PublishIssue");
+  } finally {
+    await f.close();
+  }
+});
+
+test("an edit with identical content during authorization cannot inherit an earlier approval", async () => {
+  const { f, db, input, sync, records, provider } = await fixture();
+  try {
+    await sync();
+    const [task] = await db.select().from(schema.issues);
+    if (!task) throw Error("missing task");
+    await updateIssue({ db, pubsub: f.pubsub }, { type: "person", userId: input.actorId }, input.orgId, task.id, {
+      description: "changed",
+    });
+    const authorize = provider.authorize.bind(provider);
+    let writes = 0;
+    provider.authorize = async (ctx, op) => {
+      if (op === "write" && ++writes === 2)
+        await db
+          .update(schema.issues)
+          .set({ updatedAt: new Date(Date.now() + 10000) })
+          .where(eq(schema.issues.id, task.id));
+      return authorize(ctx, op);
+    };
+    await expect(sync()).rejects.toThrow("project.denied");
+    expect(records).not.toContain("PublishIssue");
+    expect(
+      await db.select().from(schema.projectSyncEvents).where(eq(schema.projectSyncEvents.checkpoint, "sending")),
+    ).toHaveLength(0);
+  } finally {
+    await f.close();
+  }
+});
+
+test("manual sync and reconnect honor an outstanding provider backoff", async () => {
+  const { f, db, input, sync, access } = await fixture();
+  try {
+    await sync();
+    const configs = schema.projectIntegrations;
+    await db
+      .update(configs)
+      .set({ failures: 1, nextSync: new Date(Date.now() + 600000) })
+      .where(eq(configs.projectId, input.projectId));
+    const request = () => setProjectSyncState(db, { ...input, action: "sync" });
+    await expect(request()).rejects.toThrow("project.denied");
+    await setProjectSyncState(db, { ...input, action: "pause" });
+    await setProjectSyncState(db, { ...input, action: "resume" });
+    await expect(request()).rejects.toThrow("project.denied");
+    expect(await runProjectSync(db, access, input)).toEqual({ completed: 0, failed: 0 });
   } finally {
     await f.close();
   }

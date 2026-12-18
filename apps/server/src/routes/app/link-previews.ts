@@ -59,7 +59,11 @@ const readers = new WeakMap<AppDeps, ReturnType<typeof publicGitHubReads>>();
 function publicReader(deps: AppDeps) {
   let reader = readers.get(deps);
   if (!reader) {
-    reader = publicGitHubReads({ fetch: deps.extras?.http ?? fetch, apiUrl: "https://api.github.com" });
+    reader = publicGitHubReads(
+      { fetch: deps.extras?.http ?? fetch, apiUrl: "https://api.github.com" },
+      undefined,
+      deps.db,
+    );
     readers.set(deps, reader);
   }
   return reader;
@@ -99,11 +103,23 @@ export function linkPreviewRoutes(deps: AppDeps) {
     if (!opts.enabled || opts.mode === "off" || (privateRead && !opts.privateEnabled)) return null;
     return { compact: opts.mode === "compact", githubTasks: await githubTaskMatches(deps.db, orgId, userId, url) };
   }
-  const previews = createLinkPreviews({
-    http: deps.extras?.http,
-    resolveHost: deps.extras?.resolveHost,
-    proxyImages: true,
-  });
+  const web = { http: deps.extras?.http, resolveHost: deps.extras?.resolveHost };
+  const previews = createLinkPreviews({ ...web, proxyImages: true });
+  // A public discussion can become private. Keep the same outbound guard but
+  // never reuse yesterday's Open Graph text or its thumbnail after a permissions change.
+  async function discussion(orgId: string, url: string) {
+    const page = await createLinkPreviews(web).preview(orgId, url);
+    return page?.title
+      ? {
+          url,
+          title: page.title,
+          description: page.description,
+          siteName: page.siteName ?? "GitHub",
+          image: null,
+          icon: null,
+        }
+      : null;
+  }
 
   const status = async (orgId: string, userId: string) => {
     const result = await githubPreviewStatus(deps.db, orgId, userId, githubAppOf(deps)?.clientId);
@@ -251,8 +267,11 @@ export function linkPreviewRoutes(deps: AppDeps) {
       if (allowed && ref && !(await githubCardsEnabled(deps.db, orgId, user.id))) return c.json({ preview: null }, 200);
       const preview =
         allowed && messageId
-          ? ((await github({ orgId, connection: "public", viewer: user.id, grantVersion: "anonymous" }, url)) ??
-            (ref && ref.kind !== "discussion" ? null : await previews.preview(orgId, url)))
+          ? ref
+            ? await github({ orgId, connection: "public", viewer: user.id, grantVersion: "anonymous" }, url, () =>
+                discussion(orgId, url),
+              )
+            : await previews.preview(orgId, url)
           : null;
       if (preview?.image && messageId) {
         preview.image = `/api/app/organizations/${orgId}/link-preview-thumbnail/${messageId}/${preview.image}`;

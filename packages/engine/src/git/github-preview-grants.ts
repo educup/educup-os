@@ -12,7 +12,7 @@ import { matchesPrivateChange, privateMutation, type Result } from "./github-pri
 import { projectQueries } from "./github-project-read-queries";
 import { privateProjectDetails, privateProjectView, projectPageQuery } from "./github-projects";
 import { type Identity, projectBinding } from "./github-projects-api";
-import { publicGitHubReads } from "./github-resources";
+import { publicGitHubReads, sharedGitHubRead } from "./github-resources";
 
 const {
   githubPreviewGrants: grants,
@@ -213,9 +213,21 @@ async function githubReader(
 ) {
   const grant = await current(db, orgId, userId, clientId);
   if (!grant) return null;
-  const active = async () => (await current(db, orgId, userId, clientId))?.version === grant.version;
   const binding = (await boundInstallations(db, orgId)).find((i) => matches(i));
   if (!binding) return null;
+  return openReader(db, wrapper, http, grant, binding, matches);
+}
+type Installation = Awaited<ReturnType<typeof boundInstallations>>[number];
+async function openReader(
+  db: Database,
+  wrapper: KeyWrapper,
+  http: GitHubHttp,
+  grant: Grant,
+  binding: Installation,
+  matches: (i: Installation) => boolean,
+) {
+  const { orgId, userId, app: clientId } = grant;
+  const active = async () => (await current(db, orgId, userId, clientId))?.version === grant.version;
   const token = await openSecret([wrapper], grant.sealed, aad(grant));
   const read = async (path: string, body?: string) => {
     const res = await http.fetch(http.apiUrl + path, {
@@ -256,35 +268,35 @@ export async function privateGitHubPreview(
 ) {
   const ref = githubRef(url);
   if (!ref || !(await githubCardsEnabled(db, orgId, userId, true))) return null;
-  const credential = await githubReader(
-    db,
-    wrapper,
-    http,
-    clientId,
-    orgId,
-    userId,
-    (i) => i.accountLogin.toLowerCase() === ref.repository.split("/")[0],
-  );
-  if (!credential) return null;
-  const { grant, token, read, binding, active } = credential;
-  let allowed = false;
-  for (let page = 1; page <= 5; page++) {
-    const data = (await read(
-      "/user/installations/" + binding.installationId + "/repositories?per_page=100&page=" + page,
-    )) as { repositories?: { full_name: string; private: boolean }[] } | null;
-    if (!Array.isArray(data?.repositories)) return null;
-    if (data.repositories.some((r) => r.private && r.full_name.toLowerCase() === ref.repository)) {
-      allowed = true;
-      break;
+  const grant = await current(db, orgId, userId, clientId);
+  if (!grant) return null;
+  const matches = (i: Installation) => i.accountLogin.toLowerCase() === ref.repository.split("/")[0];
+  const binding = (await boundInstallations(db, orgId)).find(matches);
+  if (!binding) return null;
+  const key = JSON.stringify(["private", http.apiUrl, clientId, userId, grant.version, binding.installationId, url]);
+  return sharedGitHubRead(db, orgId, key, async () => {
+    const credential = await openReader(db, wrapper, http, grant, binding, matches);
+    if (!credential) return null;
+    const { token, read, active } = credential;
+    let allowed = false;
+    for (let page = 1; page <= 5; page++) {
+      const data = (await read(
+        "/user/installations/" + binding.installationId + "/repositories?per_page=100&page=" + page,
+      )) as { repositories?: { full_name: string; private: boolean }[] } | null;
+      if (!Array.isArray(data?.repositories)) return null;
+      if (data.repositories.some((r) => r.private && r.full_name.toLowerCase() === ref.repository)) {
+        allowed = true;
+        break;
+      }
+      if (data.repositories.length < 100) break;
     }
-    if (data.repositories.length < 100) break;
-  }
-  if (!allowed || !(await active())) return null;
-  const result = await publicGitHubReads(http, token)(
-    { orgId, connection: String(binding.installationId), viewer: userId, grantVersion: grant.version },
-    url,
-  );
-  return result && (await active()) && (await githubCardsEnabled(db, orgId, userId, true)) ? result : null;
+    if (!allowed || !(await active())) return null;
+    const result = await publicGitHubReads(http, token)(
+      { orgId, connection: String(binding.installationId), viewer: userId, grantVersion: grant.version },
+      url,
+    );
+    return result && (await active()) && (await githubCardsEnabled(db, orgId, userId, true)) ? result : null;
+  });
 }
 
 // A personal token can access several installations. Project permission alone

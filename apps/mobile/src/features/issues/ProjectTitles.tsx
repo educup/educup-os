@@ -1,12 +1,22 @@
 import { useProjectTitles } from "@agenteschat/client";
+import { useIsFocused } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Linking, TextInput } from "react-native";
 import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow } from "@/ui";
-import { useColors, useOrgId } from "../shared/hooks";
+import { useColors, useMeId, useOrgId } from "../shared/hooks";
 import { PrivateIssue } from "./PrivateIssue";
 export function ProjectTitles({ projectId }: { projectId: string }) {
+  const orgId = useOrgId();
+  const viewer = useMeId();
+  const focused = useIsFocused();
+  // Keep installation choices, reviewed writes and conflicts local to this viewer and route.
+  if (!viewer || !focused) return null;
+  return <ProjectSession key={JSON.stringify([orgId, viewer, projectId])} orgId={orgId} projectId={projectId} />;
+}
+
+function ProjectSession({ orgId, projectId }: { orgId: string; projectId: string }) {
   const { t } = useTranslation();
-  const sync = useProjectTitles(useOrgId(), projectId, (key) => t(key as "githubApp.pickTask"));
+  const sync = useProjectTitles(orgId, projectId, (key) => t(key as "githubApp.pickTask"));
   const a = sync.privateActions;
   const c = useColors();
   return (

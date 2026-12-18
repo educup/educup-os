@@ -28,6 +28,7 @@ import {
   githubOrgAccess,
   githubPolls,
   handleGitHubAppWebhook,
+  invalidateGitHubReads,
   isAgentesCloud,
   isAppReturn,
   isDesktopReturn,
@@ -954,6 +955,7 @@ export function registerGitHubAppWebhook(api: OpenAPIHono, deps: AppDeps) {
     const invalidate = async (sync: boolean) => {
       if (!binding) return;
       const { orgId } = binding;
+      invalidateGitHubReads(deps.db, orgId);
       await publishOrgEvent(deps.adapters.pubsub, {
         type: "org.broadcast",
         orgId,

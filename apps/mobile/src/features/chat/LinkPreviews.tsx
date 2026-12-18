@@ -1,12 +1,12 @@
 import { useLinkPreview, useRefreshLinkPreview } from "@agenteschat/client";
 import { useHiddenGithubLink } from "@agenteschat/client/lib/github-bookmarks";
-import { cardLinks, type GithubPlace, githubSummary } from "@agenteschat/client/lib/github-draft";
+import { type GithubPlace, githubSummary } from "@agenteschat/client/lib/github-draft";
 import { previewLinks, previewThumbnailPath } from "@agenteschat/client/lib/preview-links";
 import { siteName } from "@agenteschat/client/lib/sites";
-import { githubRef } from "@agenteschat/live/github";
 import { bodyTones } from "@agenteschat/ui/agent/engine";
 import { useIsFocused } from "expo-router";
 import { GithubActions } from "./GithubActions";
+import { messageLinks } from "./github-links";
 
 type CardMessage = GithubPlace & { editedAt?: string; meta?: { suppressedPreviews?: unknown } };
 
@@ -58,19 +58,16 @@ export function LinkPreviews({
     [body, suppressed],
   );
   const messageId = message.id;
-  const near = useIsFocused();
-  const githubLinks = all.filter((href) => githubRef(href));
-  const { links, compact, grouped } = cardLinks(all, expanded === messageId);
-  if (links.length === 0) return null;
+  const { cards, compact, grouped } = messageLinks(all, expanded === messageId, useIsFocused());
+  if (cards.length === 0) return null;
   return (
     <>
-      {links.map((href) => (
+      {cards.map(({ href, link }) => (
         <LinkPreviewCard
           key={messageId + href + (message.editedAt ?? "")}
           href={href}
           message={message}
-          link={githubLinks.indexOf(href) + 1}
-          near={near}
+          link={link}
           compact={compact}
           align={align}
         />
@@ -94,14 +91,12 @@ function LinkPreviewCard({
   message,
   compact,
   link,
-  near,
   align,
 }: {
   href: string;
   message: CardMessage;
   compact: boolean;
   link: number;
-  near: boolean;
   align: "start" | "end";
 }) {
   const orgId = useOrgIdMaybe();
@@ -110,7 +105,7 @@ function LinkPreviewCard({
   const [details, show] = useState(false);
   const place = { id: message.id, channelId: message.channelId, threadId: message.threadId, link, revision: editedAt };
   const [hidden, hide] = useHiddenGithubLink(orgId, place);
-  const preview = useLinkPreview(hidden ? null : orgId, href, messageId, editedAt, near);
+  const preview = useLinkPreview(hidden ? null : orgId, href, messageId, editedAt);
   const refresh = useRefreshLinkPreview(orgId, href, messageId, editedAt);
   const frame = useMessageCardFrame();
   const c = useColors();

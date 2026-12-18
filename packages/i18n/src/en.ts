@@ -16623,6 +16623,8 @@ export const en = {
     dir_inbound: "From GitHub",
     dir_outbound: "Publish to GitHub",
     dir_both: "Both ways",
+    cmd_sync: "Request sync",
+    syncPending: "Sync pending",
     cmd_status: "Refresh status",
     cmd_pause: "Pause",
     cmd_resume: "Resume sync",

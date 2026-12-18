@@ -2104,7 +2104,7 @@ export interface ApiClient {
       orgId: string,
       projectId: string,
       input: { installation: string } & (
-        | { action: "status" | "conflicts" | "pause" | "resume" | "disconnect" }
+        | { action: "status" | "conflicts" | "sync" | "pause" | "resume" | "disconnect" }
         | { action: "resolve"; delivery: string; choices: Record<string, "local" | "remote"> }
       ),
     ): Promise<{
@@ -2115,6 +2115,7 @@ export interface ApiClient {
         lastSuccess: string | null;
         failures: number;
         pending: boolean;
+        queued?: boolean;
         remoteProject: string;
         number: number;
         draftTaskIds: string[];

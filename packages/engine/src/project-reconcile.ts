@@ -308,6 +308,26 @@ export async function reconcileTitles(
   const current = async () => match((await db.select().from(configs).where(config))[0]);
   if (!(await current())) return denied();
   const result = { created: 0, updated: 0, published: 0, conflicts: 0, skipped: 0, next: page.next };
+  // Reverted edits can converge without a field diff. Settle their outstanding events
+  // through the same locked path as a changed task, but never infer agreement from missing fields.
+  const unsettled = new Set(
+    (mode === "two-way" && !review && page.items.length
+      ? await db
+          .selectDistinct({ id: events.resourceId })
+          .from(events)
+          .where(
+            and(
+              bound(events),
+              inArray(
+                events.resourceId,
+                page.items.map((item) => item.id),
+              ),
+              inArray(events.checkpoint, ["queued", "conflict"]),
+            ),
+          )
+      : []
+    ).map((row) => row.id),
+  );
   for (const { id: resourceId, fields } of page.items) {
     const { title, itemId } = fields;
     const draft = fields.draft === "true" && mappings.includeDrafts && fields.destination === null;
@@ -429,7 +449,8 @@ export async function reconcileTitles(
       !outgoing &&
       !plan.conflicts.length &&
       !Object.keys(plan.inbound).length &&
-      Object.entries(remote).every(([k, v]) => base[k] === v)
+      Object.entries(remote).every(([k, v]) => base[k] === v) &&
+      !(unsettled.has(resourceId) && Object.entries(local).every(([k, v]) => remote[k] === v))
     )
       continue;
     const event = and(bound(events), eq(events.delivery, delivery));
@@ -472,7 +493,18 @@ export async function reconcileTitles(
         .returning();
       if (!claim) throw new Error("project.pending");
       const [fresh] = await db.select().from(issues).where(taskWhere);
-      if (!fresh || digest(mappedTask(fresh, mappings, destination)) !== digest(local)) return denied();
+      if (
+        !fresh ||
+        fresh.updatedAt.getTime() !== task?.updatedAt.getTime() ||
+        digest(mappedTask(fresh, mappings, destination)) !== digest(local)
+      ) {
+        // No request was sent. This delivery is tied to the previous local revision.
+        await db
+          .update(events)
+          .set({ checkpoint: "superseded", retryAt: null })
+          .where(and(event, eq(events.checkpoint, "sending"), eq(events.attempts, claim.attempts)));
+        return denied();
+      }
       const change = { resource: resourceId, itemId, destination, delivery, ...(cursor ? { cursor } : {}) };
       if (provider.setFields) await provider.setFields(ctx, { ...change, expected: remote, values: plan.outbound });
       else if (provider.setTitle && plan.outbound.title && Object.keys(plan.outbound).length === 1)
@@ -524,7 +556,12 @@ export async function reconcileTitles(
         result.created++;
       } else {
         const [row] = await tx.select().from(issues).where(taskWhere).for("update");
-        if (!row || digest(mappedTask(row, mappings, destination)) !== digest(local)) throw new Error("project.stale");
+        if (
+          !row ||
+          row.updatedAt.getTime() !== task?.updatedAt.getTime() ||
+          digest(mappedTask(row, mappings, destination)) !== digest(local)
+        )
+          throw new Error("project.stale");
         if (Object.keys(plan.inbound).length) {
           await tx
             .update(issues)
