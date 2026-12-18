@@ -87,6 +87,13 @@ describe("my own messages sit on the right", () => {
     expect(row("w3").querySelector(".ac-msg__own-time")?.getAttribute("aria-hidden")).toBe("true");
   });
 
+  test("an edit without receipts gets a separate label after the time", async () => {
+    await open([said("w1", "u-walter", "Atualizado", 9, { editedAt: NOW.toISOString() })]);
+    const time = row("w1").querySelector(".ac-msg__own-time");
+    expect(time?.textContent).toBeTruthy();
+    expect(time?.nextElementSibling?.textContent).toBe("Editada");
+  });
+
   test("the receipt follows the time under the turn's last bubble, and no time hangs in the far-left column", async () => {
     await open([
       said("w1", "u-walter", "Vi o alerta também", 9),
