@@ -60,7 +60,31 @@ export function QuoteSelection({
   }, []);
 
   useEffect(() => {
-    const read = () => setPicked(pickedIn(scope.current));
+    let frame: number | null = null;
+    const read = () => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      frame = null;
+      const next = pickedIn(scope.current);
+      setPicked((prev) =>
+        prev &&
+        next &&
+        prev.text === next.text &&
+        prev.messageId === next.messageId &&
+        prev.x === next.x &&
+        prev.y === next.y &&
+        prev.below === next.below
+          ? prev
+          : next,
+      );
+    };
+    // Selection changes stay synchronous for Q. Scroll and resize only move an existing button.
+    const move = () => {
+      if (frame !== null || !latest.current.picked) return;
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        read();
+      });
+    };
     // Before the conversation's own keys (a printable key outside a field goes into the composer).
     const onKey = (e: KeyboardEvent) => {
       const now = latest.current.picked;
@@ -70,13 +94,14 @@ export function QuoteSelection({
       quote(now);
     };
     document.addEventListener("selectionchange", read);
-    window.addEventListener("scroll", read, true);
-    window.addEventListener("resize", read);
+    window.addEventListener("scroll", move, true);
+    window.addEventListener("resize", move);
     window.addEventListener("keydown", onKey, true);
     return () => {
+      if (frame !== null) cancelAnimationFrame(frame);
       document.removeEventListener("selectionchange", read);
-      window.removeEventListener("scroll", read, true);
-      window.removeEventListener("resize", read);
+      window.removeEventListener("scroll", move, true);
+      window.removeEventListener("resize", move);
       window.removeEventListener("keydown", onKey, true);
     };
   }, [scope, quote]);

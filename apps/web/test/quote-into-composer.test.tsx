@@ -44,9 +44,11 @@ const select = async (words: string) => {
   range.setStart(node, start);
   range.setEnd(node, start + words.length);
   const selection = window.getSelection();
-  selection?.removeAllRanges();
-  selection?.addRange(range);
-  await act(async () => void document.dispatchEvent(new Event("selectionchange")));
+  await act(async () => {
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    document.dispatchEvent(new Event("selectionchange"));
+  });
 };
 
 describe("Citar: several passages in one message", () => {
@@ -56,6 +58,19 @@ describe("Citar: several passages in one message", () => {
     await settle(8);
 
     await select("na sexta de manhã");
+    const range = window.getSelection()?.getRangeAt(0);
+    if (!range) throw new Error("missing selection");
+    let measures = 0;
+    const rect = range.getBoundingClientRect.bind(range);
+    range.getBoundingClientRect = () => {
+      measures++;
+      return rect();
+    };
+    await act(async () => {
+      for (let i = 0; i < 20; i++) fireEvent.scroll(window);
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    });
+    expect(measures).toBe(1);
     const button = screen().getByRole("button", { name: /Citar/ });
     await act(async () => fireEvent.click(button));
     await settle(2);

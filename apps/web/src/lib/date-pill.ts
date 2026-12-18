@@ -7,11 +7,18 @@ export const DATE_PILL_IDLE_MS = 1200;
  * there would float over them), and with none.
  */
 export function dayAtTop(list: HTMLElement): string | null {
-  const edge = list.getBoundingClientRect().top;
-  let day: string | null = null;
-  for (const divider of list.querySelectorAll<HTMLElement>("[data-day]")) {
-    if (divider.getBoundingClientRect().top > edge + 1) return day;
-    day = divider.dataset.day ?? day;
+  // DayDivider rows stay in visual order. The live collection follows prepends and trims
+  // without matching nested calendar cells or querying the entire log on each frame.
+  const days = list.getElementsByClassName("ac-divider");
+  let low = 0;
+  let high = days.length;
+  if (!high) return null;
+  const edge = list.getBoundingClientRect().top + 1;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    const row = days.item(mid);
+    if (row && row.getBoundingClientRect().top <= edge) low = mid + 1;
+    else high = mid;
   }
-  return day;
+  return low ? (days.item(low - 1)?.getAttribute("data-day") ?? null) : null;
 }

@@ -10,7 +10,7 @@ import { renderApp, screen, settle } from "./render";
 
 afterEach(cleanup);
 
-/** How many times a day line's place was read (`dayAtTop` reads each line above the top edge once a pass). */
+/** How many times a day line's place was read. */
 let reads = 0;
 const at = (el: Element, top: number) => {
   (el as HTMLElement).getBoundingClientRect = () => {
@@ -27,12 +27,39 @@ describe("the day at the top of the list", () => {
     at(el, listTop);
     for (const [day, top] of tops) {
       const divider = document.createElement("div");
+      divider.className = "ac-divider";
       divider.dataset.day = day;
       at(divider, top);
       el.append(divider);
     }
     return el;
   };
+
+  test("deep scrolling needs at most nine divider measurements across 300 days", () => {
+    const log = list(Array.from({ length: 300 }, (_, i) => [String(i), i * 100 - 29800]));
+    reads = 0;
+    expect(dayAtTop(log)).toBe("299");
+    expect(reads).toBeLessThanOrEqual(9);
+    for (let i = 0; i < 300; i++) {
+      at(log, i * 100 - 29800 - 1);
+      expect(dayAtTop(log)).toBe(String(i));
+    }
+  });
+
+  test("follows prepends and trims and ignores dates inside message widgets", () => {
+    const log = list([["today", 150]]);
+    const widget = document.createElement("button");
+    widget.dataset.day = "widget";
+    at(widget, 10);
+    log.prepend(widget);
+    expect(dayAtTop(log)).toBeNull();
+    const first = list([["yesterday", 0]]).firstElementChild;
+    if (!first) throw Error("missing divider");
+    log.prepend(first);
+    expect(dayAtTop(log)).toBe("yesterday");
+    first.remove();
+    expect(dayAtTop(log)).toBeNull();
+  });
 
   test("the last day line at or above the top edge; none above the first one (the greeting and its cards) or with none", () => {
     expect(
@@ -93,7 +120,7 @@ describe("the floating date while scrolling", () => {
       for (let i = 0; i < 5; i++) fireEvent.scroll(log);
     });
     await frame();
-    expect(reads).toBe(dividers.length);
+    expect(reads).toBe(Math.floor(Math.log2(dividers.length + 1)));
     const pill = document.querySelector(".channel__date") as HTMLElement;
     expect(pill.getAttribute("aria-hidden")).toBe("true");
     expect(pill.hasAttribute("data-shown")).toBe(true);
