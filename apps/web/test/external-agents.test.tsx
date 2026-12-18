@@ -409,6 +409,21 @@ describe("/autorizar: connecting an app as an external agent", () => {
   });
 });
 
+test("a connected T3 destination shares the flexible details area with its status, leaving the menu on the name line", async () => {
+  const api = createFakeApi(seedState());
+  await api.externalAgents.create(ORG_ID, { name: "Atlas", handle: "atlas", scope: "personal" });
+  const threadId = "00000000-0000-4000-8000-000000000001";
+  api.externalAgents.t3 = async () => ({ integration: "t3", state: "connected", threadId });
+  await renderApp(`/org/${ORG_ID}/settings/external`, { api });
+  await settle(6);
+  const button = section().getByRole("button", { name: "T3 Code" });
+  const details = button.closest(".ac-mediarow__body");
+  expect(details?.textContent).toContain(threadId);
+  expect(section().getByRole("button", { name: "Ações de Atlas" }).closest(".ac-mediarow__end")).toBeTruthy();
+  await click(button);
+  expect(byId("t3-url")).toBeTruthy();
+});
+
 test("T3 Code starts with a personal agent and opens connection settings", async () => {
   const state = seedState();
   const api = createFakeApi(state);
