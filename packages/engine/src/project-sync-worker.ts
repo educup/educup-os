@@ -300,7 +300,8 @@ export async function setProjectSyncState(
   const { row } = current;
   const state = input.action === "pause" ? "paused" : input.action === "resume" ? "active" : "disconnected";
   if (state === row.state) return { state };
-  if (row.state === "completed" || (row.state === "disconnected" && state !== "active")) throw Error("project.denied");
+  if (row.state === "completed" || (row.state === "disconnected" && input.action !== "resume"))
+    throw Error("project.denied");
   const [updated] = await db
     .update(configs)
     .set({ state, nextSync: null, lease: null, leaseUntil: null, failures: 0 })
