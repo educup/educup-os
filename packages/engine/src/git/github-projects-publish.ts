@@ -53,9 +53,10 @@ export async function publishProjectTask(db: Database, access: GitHubAppAccess, 
     actorId: string;
     destinations: string[];
     number: number;
-    mappings?: { repositoryPolicy?: string };
+    mappings?: { repositoryPolicy?: string; includeDrafts?: boolean };
   };
-  if (asDraft && settings.mappings?.repositoryPolicy === "required") throw Error("project.denied");
+  if (asDraft && (settings.mappings?.repositoryPolicy !== "draft" || !settings.mappings.includeDrafts))
+    throw Error("project.denied");
   if (actorId !== settings.actorId || (destination && !settings.destinations.includes(destination)))
     throw Error("project.denied");
   const binding = await projectBinding(db, input);

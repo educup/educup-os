@@ -1,4 +1,4 @@
-import { and, type Database, eq, isNull, schema, sql } from "@agenteschat/db";
+import { and, type Database, eq, inArray, isNull, schema, sql } from "@agenteschat/db";
 import { guardGithubIssue } from "./github-task-matches";
 import {
   compareFields,
@@ -15,7 +15,9 @@ import {
   issueChanges,
   mappedTask,
   mappingKey,
+  ownedProjectPeople,
   type ProjectMappings,
+  verifiedProjectPeople,
 } from "./project-sync-fields";
 import { importProjectHierarchy } from "./project-sync-hierarchy";
 import { queuedTaskFields } from "./project-sync-outbox";
@@ -73,6 +75,176 @@ const digest = (s: unknown) => new Bun.CryptoHasher("sha256").update(JSON.string
 export function projectPageDigest(items: unknown) {
   return digest(items);
 }
+async function fieldPlan(
+  db: Database,
+  ctx: ProjectContext,
+  mode: Mode,
+  mappings: ProjectMappings,
+  fields: Fields,
+  task: typeof issues.$inferSelect | null | undefined,
+  prior?: typeof links.$inferSelect,
+) {
+  const { actorId } = ctx;
+  const base = (prior?.base ?? {}) as Fields;
+  const destination = fields.destination ?? "";
+  const policy = directions(mappings, destination);
+  const remote: Fields = {};
+  for (const [key, direction] of Object.entries(policy)) {
+    const value = fields[key];
+    if (direction === "off" || value === undefined || (!task && direction === "outbound")) continue;
+    remote[key] = value;
+  }
+  const local = task ? mappedTask(task, mappings, destination) : remote;
+  const plan = compareFields(mode, policy, base, local, remote);
+  if (task && prior && ctx.provider === "github") {
+    const allowed = await queuedTaskFields(db, task, prior, actorId, plan.outbound);
+    for (const [field, value] of Object.entries(plan.outbound)) {
+      if (allowed.has(field)) continue;
+      delete plan.outbound[field];
+      // Closing an issue is independent of moving a card. Only a confirmed human transition can publish it.
+      if (field === "issueState") continue;
+      const providerValue = remote[field];
+      if (providerValue !== undefined)
+        plan.conflicts.push({ field, local: value, remote: providerValue, base: base[field] });
+    }
+  }
+  return { remote, local, plan };
+}
+
+/** Bind the displayed plan to its exact viewer, scope and page, including any local edits since preview. */
+export async function projectConfirmation(
+  db: Database,
+  ctx: ProjectContext,
+  selection: SyncSelection,
+  page: Awaited<ReturnType<typeof previewProject>>,
+) {
+  const { orgId, provider, connectionId, actorId, version, remoteProject } = ctx;
+  const { projectId, number, mode, cursor, mappings = {} } = selection;
+  const destinations = [...new Set(selection.destinations)].sort();
+  const rows = page.items.length
+    ? await db
+        .select({ link: links, task: issues })
+        .from(links)
+        .leftJoin(
+          issues,
+          and(
+            eq(issues.orgId, orgId),
+            eq(issues.id, links.taskId),
+            eq(issues.projectId, projectId),
+            eq(issues.restricted, false),
+            isNull(issues.channelId),
+          ),
+        )
+        .where(
+          and(
+            eq(links.orgId, orgId),
+            eq(links.provider, provider),
+            eq(links.connectionId, connectionId),
+            inArray(
+              links.resourceId,
+              page.items.map((i) => i.id),
+            ),
+          ),
+        )
+    : [];
+  const byResource = new Map(rows.map((row) => [row.link.resourceId, row]));
+  const cardIds = page.items.flatMap(({ fields }) => (fields.itemId ? [fields.itemId] : []));
+  const cards = cardIds.length
+    ? await db
+        .select({ item: items.itemId, resource: items.resourceId })
+        .from(items)
+        .where(
+          and(
+            eq(items.orgId, orgId),
+            eq(items.provider, provider),
+            eq(items.connectionId, connectionId),
+            eq(items.remoteProject, remoteProject),
+            inArray(items.itemId, cardIds),
+          ),
+        )
+    : [];
+  const byCard = new Map(cards.map((c) => [c.item, c.resource]));
+  const people = page.items.map(({ fields }): string[] =>
+    mappings.assignees === "inbound" && fields.assigneeIds ? JSON.parse(fields.assigneeIds) : [],
+  );
+  const verified = await verifiedProjectPeople(db, orgId, [...new Set(people.flat())]);
+  const accounts = new Map(verified.map((v) => [v.external, v.id]));
+  const unresolved = people.map((list) => list.filter((account) => !accounts.has(account)).length);
+  const a = schema.issueAssignees;
+  const tasks = rows.flatMap(({ task }) => (task ? [task.id] : []));
+  const assigned =
+    tasks.length && mappings.assignees === "inbound"
+      ? await db
+          .select({ id: a.id, person: a.assigneeId, issueId: a.issueId })
+          .from(a)
+          .where(and(eq(a.orgId, orgId), eq(a.assigneeType, "person"), inArray(a.issueId, tasks)))
+          .orderBy(a.id)
+      : [];
+  const stateChanges = page.items.map((): string | null => null);
+  const changes = await Promise.all(
+    page.items.map(async ({ id, fields }, index) => {
+      const row = byResource.get(id);
+      const draft = fields.draft === "true" && mappings.includeDrafts && fields.destination === null;
+      if (
+        !fields.title?.trim() ||
+        fields.title.length > 256 ||
+        !fields.itemId ||
+        (!draft && (!fields.destination || !destinations.includes(fields.destination)))
+      )
+        return "skip";
+      const previous = byCard.get(fields.itemId);
+      if (previous && previous !== id) return "review";
+      if (!row) return "create";
+      if (!row.task || row.link.destination !== fields.destination) return "review";
+      if (mode === "once") return "skip";
+      const { plan } = await fieldPlan(db, ctx, mode, mappings, fields, row.task, row.link);
+      if (plan.conflicts.length) return "conflict";
+      stateChanges[index] = plan.outbound.issueState ?? null;
+      const current = assigned.filter((person) => person.issueId === row.link.taskId);
+      const ids = people[index] ?? [];
+      const add = ids.some(
+        (external) => accounts.has(external) && !current.some((person) => person.person === accounts.get(external)),
+      );
+      const remove =
+        fields.peopleComplete === "true" &&
+        mappings.assignees === "inbound" &&
+        ownedProjectPeople((row.link.base as Fields).ownedPeople).some(
+          (owned) => !ids.includes(owned.external) && current.some((person) => person.id === owned.id),
+        );
+      const push = Object.keys(plan.outbound).length > 0,
+        pull = Object.keys(plan.inbound).length > 0 || add || remove;
+      return push ? (pull ? "both" : "publish") : pull ? "update" : "linked";
+    }),
+  );
+  const preview = digest([
+    orgId,
+    provider,
+    connectionId,
+    actorId,
+    version,
+    remoteProject,
+    projectId,
+    number,
+    mode,
+    cursor ?? null,
+    destinations,
+    mappingKey(mappings),
+    page.next,
+    page.excluded,
+    assigned,
+    people.map((list) => list.map((id) => accounts.get(id))),
+    page.items.map(({ fields }) => fields.itemId && byCard.get(fields.itemId)),
+    page.items,
+    changes,
+    stateChanges,
+    page.items.map(({ id }) => {
+      const entry = byResource.get(id);
+      return entry && [entry.link.revision, entry.task?.updatedAt];
+    }),
+  ]);
+  return { changes, preview, unresolved, stateChanges };
+}
+
 const denied = () => {
   throw new Error("project.denied");
 };
@@ -93,6 +265,7 @@ export async function reconcileTitles(
   const config = and(bound(configs), eq(configs.projectId, projectId), eq(configs.state, "active"));
   const mappings = selection.mappings ?? {};
   if (
+    (mappings.publishIssueState && mode !== "two-way") ||
     (mappings.column && mappings.status) ||
     (mappings.defaultDestination && !selection.destinations.includes(mappings.defaultDestination))
   )
@@ -104,7 +277,11 @@ export async function reconcileTitles(
     destinations: [...new Set(selection.destinations)].sort(),
   };
   const page = await previewProject(provider, ctx, cursor);
-  if (selection.preview !== undefined && selection.preview !== digest(page.items)) throw new Error("project.stale");
+  if (
+    selection.preview !== undefined &&
+    selection.preview !== (await projectConfirmation(db, ctx, selection, page)).preview
+  )
+    throw new Error("project.stale");
   if (mode === "two-way" && ((!provider.setTitle && !provider.setFields) || !(await provider.authorize(ctx, "write"))))
     return denied();
   const match = (row: typeof configs.$inferSelect | undefined) =>
@@ -191,33 +368,37 @@ export async function reconcileTitles(
       continue;
     }
     const base = (prior?.base ?? {}) as Fields;
-    const policy = directions(mappings, destination);
-    const remote: Fields = {};
-    for (const [key, direction] of Object.entries(policy)) {
-      const value = fields[key];
-      if (direction === "off" || value === undefined || (!task && direction === "outbound")) continue;
-      remote[key] = value;
-    }
-    const local = task ? mappedTask(task, mappings, destination) : remote;
-    const people: string[] =
-      mappings.assignees === "inbound" && fields.assigneeIds ? JSON.parse(fields.assigneeIds) : [];
-    if (prior && task && people.length && !review)
+    const { remote, local, plan } = await fieldPlan(db, ctx, mode, mappings, fields, task, prior);
+    const people: string[] | undefined =
+      mappings.assignees === "inbound" && fields.assigneeIds ? JSON.parse(fields.assigneeIds) : undefined;
+    let assignmentsChanged = false;
+    if (prior && task && people && !review)
       await db.transaction(async (tx) => {
         if (!match((await tx.select().from(configs).where(config).for("update"))[0])) return denied();
-        if ((await tx.select().from(issues).where(taskWhere).for("update"))[0])
-          await importProjectPeople(tx, orgId, prior.taskId, people);
+        const [lockedLink] = await tx.select().from(links).where(link).for("update");
+        if (lockedLink?.revision !== prior.revision || lockedLink.taskId !== prior.taskId) throw Error("project.stale");
+        if (!(await tx.select().from(issues).where(taskWhere).for("update"))[0]) return denied();
+        const lockedBase = lockedLink.base as Fields;
+        const { owned, changed } = await importProjectPeople(
+          tx,
+          orgId,
+          prior.taskId,
+          people,
+          fields.peopleComplete === "true",
+          lockedBase.ownedPeople,
+        );
+        if (owned !== lockedBase.ownedPeople)
+          await tx
+            .update(links)
+            .set({ base: { ...lockedBase, ownedPeople: owned } })
+            .where(link);
+        base.ownedPeople = owned;
+        if (changed) {
+          assignmentsChanged = true;
+          result.updated++;
+          await enqueueIndex(tx, { orgId, kind: "issue", sourceId: prior.taskId });
+        }
       });
-    const plan = compareFields(mode, policy, base, local, remote);
-    if (task && prior && ctx.provider === "github") {
-      const allowed = await queuedTaskFields(db, task, prior, actorId, plan.outbound);
-      for (const [field, value] of Object.entries(plan.outbound)) {
-        if (allowed.has(field)) continue;
-        delete plan.outbound[field];
-        const providerValue = remote[field];
-        if (providerValue !== undefined)
-          plan.conflicts.push({ field, local: value, remote: providerValue, base: base[field] });
-      }
-    }
     let outgoing = Object.keys(plan.outbound).length > 0;
     const delivery = digest([
       projectId,
@@ -328,6 +509,10 @@ export async function reconcileTitles(
           createdByType: "person",
           createdById: actorId,
         });
+        if (people)
+          resolved.ownedPeople = (
+            await importProjectPeople(tx, orgId, taskId, people, fields.peopleComplete === "true")
+          ).owned;
         await tx.insert(links).values({
           ...scope,
           resourceId,
@@ -336,7 +521,6 @@ export async function reconcileTitles(
           base: resolved,
           revision: delivery,
         });
-        await importProjectPeople(tx, orgId, taskId, people);
         result.created++;
       } else {
         const [row] = await tx.select().from(issues).where(taskWhere).for("update");
@@ -346,20 +530,24 @@ export async function reconcileTitles(
             .update(issues)
             .set({ ...(await issueChanges(tx, orgId, plan.inbound, row.labels)), updatedAt: new Date() })
             .where(taskWhere);
-          result.updated++;
+          if (!assignmentsChanged) result.updated++;
         }
         if (outgoing) result.published++;
+        const tracked = (existing?.base as Fields | undefined)?.ownedPeople;
+        if (tracked) resolved.ownedPeople = tracked;
         if (Object.entries(resolved).some(([k, v]) => base[k] !== v))
           await tx.update(links).set({ base: resolved, revision: delivery }).where(link);
       }
       if (!prior || Object.keys(plan.inbound).length)
         await enqueueIndex(tx, { orgId, kind: "issue", sourceId: taskId });
+      const itemFields = { ...resolved };
+      delete itemFields.ownedPeople;
       await tx
         .insert(items)
-        .values({ ...scope, remoteProject, itemId, resourceId, fields: resolved })
+        .values({ ...scope, remoteProject, itemId, resourceId, fields: itemFields })
         .onConflictDoUpdate({
           target: [items.orgId, items.provider, items.connectionId, items.remoteProject, items.itemId],
-          set: { fields: resolved, resourceId },
+          set: { fields: itemFields, resourceId },
         });
       await tx.update(events).set({ checkpoint: "done", retryAt: null }).where(event);
       if (prior)

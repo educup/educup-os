@@ -410,7 +410,13 @@ test("GitHub project picks use names, discard stale previews and isolate private
     expect(input.destinations).toEqual(["a"]);
     expect(input.remoteProject).toBe("project");
     if (input.confirmImport) writes++;
-    return { items: [{ fields: { title: "Sample preview" } }], preview: "a".repeat(64) };
+    expect(input.mode).toBe("once");
+    return {
+      items: [{ fields: { title: "Sample preview" } }],
+      changes: ["create"],
+      excluded: 2,
+      preview: "a".repeat(64),
+    };
   };
   let privateTitle = "Private fixture";
   const url = "https://github.com/fixture-org/hidden/issues/1";
@@ -452,9 +458,10 @@ test("GitHub project picks use names, discard stale previews and isolate private
   await choose("fixture-org");
   await choose("Board #5");
   await choose("Ver alterações");
-  expect(edit.getByText("Sample preview")).toBeTruthy();
+  expect(edit.getByText(/Criar tarefa no espaço × 1 · Ignorados × 2/)).toBeTruthy();
+  expect(edit.getByText(/Criar tarefa no espaço · Sample preview/)).toBeTruthy();
   await choose("fixture-org/sample");
-  expect(edit.queryByText("Sample preview")).toBeNull();
+  expect(edit.queryByText(/Sample preview/)).toBeNull();
   await choose("fixture-org", 1);
   await choose("Secret #8");
   await choose("Mais projetos", 1);

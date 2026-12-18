@@ -29,6 +29,7 @@ import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFilterCopy } from "@/components/filters";
 import { useOrg } from "@/components/org-context";
+import { PrivateIssue } from "./PrivateIssue";
 import "@/components/roles/roles.css";
 
 /** The first color no project wears yet, so a new one stands apart without a choice. */
@@ -257,6 +258,7 @@ export function useProjectOptions(current: IssueProjectRef | null | undefined, m
 export function ProjectTitles({ orgId, projectId }: { orgId: string; projectId: string }) {
   const { t } = useTranslation();
   const sync = useProjectTitles(orgId, projectId, (key) => t(key as "githubApp.pickTask"));
+  const a = sync.privateActions;
   const prefix = useId();
   return (
     <Disclosure summary={t("githubApp.syncTitles.heading")}>
@@ -284,6 +286,21 @@ export function ProjectTitles({ orgId, projectId }: { orgId: string; projectId: 
         </div>
       ))}
       {sync.writeFailed && <p role="alert">{t("githubApp.privateTitleFailed")}</p>}
+      {a.outcome !== undefined && (
+        <p role={a.outcome ? "status" : "alert"}>
+          {t(a.outcome ? "githubApp.privateDone" : "githubApp.privateFailed")}
+        </p>
+      )}
+      {a.canCreate &&
+        !sync.editor &&
+        !a.itemId &&
+        (a.active ? (
+          <PrivateIssue actions={a} />
+        ) : (
+          <Button type="button" onClick={() => a.open()}>
+            {t("githubApp.private_create")}
+          </Button>
+        ))}
       {sync.liveItems.map((item) => (
         <div key={item.id}>
           <p>
@@ -292,6 +309,13 @@ export function ProjectTitles({ orgId, projectId }: { orgId: string; projectId: 
             </a>{" "}
             · {[item.repository, item.status].filter(Boolean).join(" · ")}
           </p>
+          {a.itemId === item.id ? (
+            <PrivateIssue actions={a} />
+          ) : !a.active && !sync.editor && a.canRead(item) ? (
+            <Button type="button" variant="ghost" onClick={() => a.open(item)}>
+              {t("githubApp.privateDetails")}
+            </Button>
+          ) : null}
           {sync.editor?.id === item.id ? (
             <>
               {sync.editor.review ? (
@@ -346,7 +370,7 @@ export function ProjectTitles({ orgId, projectId }: { orgId: string; projectId: 
         </label>
       )}
       {sync.result && <p>{t("githubApp.syncTitles.result", sync.result)}</p>}
-      {sync.failed && <p role="alert">{t("githubApp.syncTitles.failed")}</p>}
+      {sync.failed && <p role="alert">{t(sync.stale ? "githubApp.preview_stale" : "githubApp.syncTitles.failed")}</p>}
       {!sync.privateMode && (
         <Button type="button" disabled={!sync.ready || sync.busy} onClick={sync.submit}>
           {t(

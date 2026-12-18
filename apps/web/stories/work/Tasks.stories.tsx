@@ -112,3 +112,57 @@ export const StalledOpen: StoryObj = screen(path, {
     await expect(await page().findByRole("dialog", {}, { timeout: 5000 })).toBeVisible();
   },
 });
+
+const privateBoard = "00000000-0000-7000-8000-000000000001";
+export const PrivateIssueReview: StoryObj = {
+  ...screen(`${path}?project=${privateBoard}`, {
+    prepare(api) {
+      api.issues.projects = async () => ({
+        projects: [{ id: privateBoard, name: "Support", archived: false, color: "teal", open: 0 }],
+        unfiled: 0,
+      });
+      api.githubApp.info = async () => ({
+        installable: true,
+        installations: [
+          {
+            id: "app",
+            installationId: 10,
+            accountLogin: "sample-org",
+            accountType: "Organization",
+            repositorySelection: "selected",
+            suspended: false,
+            createdAt: NOW.toISOString(),
+          },
+        ],
+      });
+      api.issues.privateProject = async (_, __, input) =>
+        input.number
+          ? { projects: [], items: [], destinations: [{ id: "repo", name: "sample-org/support" }] }
+          : { projects: [{ id: "P", title: "Triage", number: 8 }], items: [] };
+      api.issues.privateWrite = async () => ({ updated: true });
+    },
+    play: async () => {
+      const [more] = await page().findAllByRole("button", { name: "More options" }, { timeout: 5000 });
+      await userEvent.click(more as HTMLElement);
+      await userEvent.click(await page().findByRole("menuitem", { name: "Edit project" }));
+      const dialog = within(await page().findByRole("dialog", { name: "Edit project" }));
+      await userEvent.click(await dialog.findByText("GitHub Projects"));
+      const installs = await dialog.findAllByText("sample-org");
+      await userEvent.click(installs[1] as HTMLElement);
+      await userEvent.click(await dialog.findByText("Triage #8"));
+      await userEvent.click(await dialog.findByText("Create a private issue"));
+      await userEvent.type(await dialog.findByRole("textbox", { name: "New title" }), "Review the welcome email");
+      await userEvent.type(
+        await dialog.findByRole("textbox", { name: "Issue description" }),
+        "Check the support link on phones.",
+      );
+      await userEvent.click(await dialog.findByText("sample-org/support"));
+      await userEvent.click(await dialog.findByText("Review change"));
+      await expect(await dialog.findByText(/https:\/\/github.com\/sample-org\/support/)).toBeVisible();
+    },
+  }),
+  parameters: {
+    layout: "fullscreen",
+    covers: { route: "/org/$orgId/issues/", files: ["pages/IssueProjects.tsx", "pages/PrivateIssue.tsx"] },
+  },
+};

@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { brotliDecompressSync, gunzipSync } from "node:zlib";
+import { brotliDecompressSync, gunzipSync, gzipSync } from "node:zlib";
 import { compressDist } from "../scripts/compress-dist";
 
 test("each script and stylesheet of the build gets its Brotli and gzip copies; pages and tiny files stay plain", () => {
@@ -19,4 +19,22 @@ test("each script and stylesheet of the build gets its Brotli and gzip copies; p
   expect(existsSync(join(dist, "assets", "main-b.css.br"))).toBe(true);
   expect(existsSync(join(dist, "assets", "tiny-c.js.br"))).toBe(false);
   expect(existsSync(join(dist, "index.html.br"))).toBe(false);
+});
+
+test("large language bundles ship the smaller gzip stream and preserve every byte", () => {
+  const dist = mkdtempSync(join(tmpdir(), "locale-dist-"));
+  try {
+    const file = join(dist, "es.js");
+    const words = JSON.parse(readFileSync(join(import.meta.dir, "../../../packages/i18n/src/locales/es.json"), "utf8"));
+    const source = Buffer.from(`export default ${JSON.stringify(words)};`);
+    writeFileSync(file, source);
+    compressDist(dist);
+    const gzip = readFileSync(`${file}.gz`);
+    expect(gunzipSync(gzip).equals(source)).toBeTrue();
+    expect(gzip.byteLength).toBe(
+      Math.min(gzipSync(source, { level: 9 }).byteLength, gzipSync(source, { level: 8, memLevel: 9 }).byteLength),
+    );
+  } finally {
+    rmSync(dist, { recursive: true, force: true });
+  }
 });

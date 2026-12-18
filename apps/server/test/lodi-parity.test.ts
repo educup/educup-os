@@ -334,8 +334,12 @@ const LODI_APP_ONLY: Record<string, string> = {
   "DELETE /drive/public-link/:id": PUBLIC_LINK,
   "POST /api/app/client-vitals": PLUMBING,
   "POST /routines/chat-preview": PLUMBING,
+  "POST /github-preview/bookmark": "Only the signed-in reader checks the revision of a saved message",
   "POST /github-preview": PLUMBING,
   "POST /issue-projects/:projectId/github-manage": "personal project synchronization and conflict choices",
+  "POST /issue-projects/:projectId/github-private-details": "Private issue details require the current viewer’s grant",
+  "POST /issue-projects/:projectId/github-private-write":
+    "A person confirms the exact private GitHub destination and change",
   "POST /issue-projects/:projectId/github-private-title":
     "explicit personal confirmation in the live private view only",
   "POST /issue-projects/:projectId/github-private": "viewer-only private GitHub Projects view with individual consent",

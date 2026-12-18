@@ -111,6 +111,7 @@ import { refreshGithubCards, useGithubReader } from "./github-reader";
 import { ApiError, type UploadOptions } from "./http";
 import { keys, ME_HASH } from "./keys";
 import { keepSending, outbox } from "./outbox";
+import { usePrivateActions } from "./private-project-actions";
 import type {
   AccountOrderGroup,
   Actor,
@@ -10656,17 +10657,24 @@ export function useLinkPreview(
   url: string,
   messageId: string,
   version = "",
+  near = true,
 ): LinkPreview | null {
   const api = useApi();
   const github = !!githubRef(url);
   const { data } = useQuery(linkPreviewQuery(api, github ? "" : (orgId ?? ""), github ? "" : url, messageId));
   const user = useMe().data?.user.id;
-  const read = useCallback(async () => {
-    if (!orgId || !api.links) return null;
-    const { preview } = await api.links.preview(orgId, url, messageId);
-    return preview ?? (await api.links.privateGitHub?.(orgId, url, messageId))?.preview ?? null;
-  }, [api, orgId, url, messageId]);
-  const card = useGithubReader(orgId ?? "", user, github ? JSON.stringify([url, messageId, version]) : "", read);
+  const read = useCallback(
+    async (current: () => boolean) => {
+      if (!orgId || !api.links) return null;
+      const { preview } = await api.links.preview(orgId, url, messageId);
+      if (!current()) return null;
+      if (preview) return preview;
+      const personal = (await api.links.privateGitHub?.(orgId, url, messageId))?.preview;
+      return personal ? { ...personal, personalGithub: true } : null;
+    },
+    [api, orgId, url, messageId],
+  );
+  const card = useGithubReader(orgId ?? "", user, github ? JSON.stringify([url, messageId, version]) : "", read, near);
   return github ? card : (data?.preview ?? null);
 }
 
@@ -11322,7 +11330,8 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
         destinations,
         mappings,
         ...(cursor ? { cursor } : {}),
-        ...(apply ? { preview: apply, mode, confirmImport: true, publishTitles: mode === "two-way" } : {}),
+        mode,
+        ...(apply ? { preview: apply, confirmImport: true, publishTitles: mode === "two-way" } : {}),
       });
     },
   });
@@ -11403,6 +11412,17 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
     groups.push({ label: text("githubApp." + key) + extra, options });
   }
   const installations = app.data?.installations.filter((i) => i.accountType === "Organization" && !i.suspended) ?? [];
+  const privateActions = usePrivateActions(
+    api.issues,
+    orgId,
+    projectId,
+    user,
+    privatePage,
+    live && "items" in live ? live : undefined,
+    installations.find((i) => String(i.installationId) === privatePage?.installation)?.accountLogin,
+    newClientId,
+    text,
+  );
   group(
     "pickOrg",
     installations.map((i) => ({
@@ -11516,7 +11536,11 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
           checked: !!mappings.includeDrafts,
           pick: () => {
             reset();
-            map({ ...mappings, includeDrafts: !mappings.includeDrafts });
+            map({
+              ...mappings,
+              includeDrafts: !mappings.includeDrafts,
+              ...(mappings.includeDrafts && mappings.repositoryPolicy === "draft" ? { repositoryPolicy: "local" } : {}),
+            });
           },
         },
       ]);
@@ -11540,7 +11564,30 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
           },
         },
       ]);
+      const iterations = catalog.fields.filter((f) => f.dataType === "ITERATION");
+      if (iterations.length)
+        group(
+          "map_iteration",
+          iterations.map((f) => ({
+            label: f.name,
+            checked: mappings.iteration === f.id,
+            pick: () => {
+              reset();
+              map({ ...mappings, iteration: mappings.iteration === f.id ? undefined : f.id });
+            },
+          })),
+        );
       if (mode === "two-way") {
+        group("map_issueState", [
+          {
+            label: text("githubApp.publishIssueState"),
+            checked: !!mappings.publishIssueState,
+            pick: () => {
+              reset();
+              map({ ...mappings, publishIssueState: !mappings.publishIssueState });
+            },
+          },
+        ]);
         group(
           "policy",
           (["local", "required", "draft"] as const).map((policy) => ({
@@ -11548,7 +11595,7 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
             checked: (mappings.repositoryPolicy ?? "local") === policy,
             pick: () => {
               reset();
-              map({ ...mappings, repositoryPolicy: policy });
+              map({ ...mappings, repositoryPolicy: policy, ...(policy === "draft" ? { includeDrafts: true } : {}) });
             },
           })),
         );
@@ -11747,7 +11794,7 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
         const targets = catalog.repositories.filter((r) => destinations.includes(r.id));
         const name = destination === null ? text("githubApp.draft") : targets.find((r) => r.id === destination)?.name;
         group("pickRepo", [
-          ...(convertDraft || mappings.repositoryPolicy === "required"
+          ...(convertDraft || mappings.repositoryPolicy !== "draft" || !mappings.includeDrafts
             ? []
             : [{ label: text("githubApp.draft"), checked: destination === null, pick: () => target(null) }]),
           ...targets.map((r) => ({ label: r.name, checked: r.id === destination, pick: () => target(r.id) })),
@@ -11781,7 +11828,37 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
   }
   const data = request.data;
   const titles =
-    data && "items" in data ? data.items.map((i) => Object.values(i.fields).filter(Boolean).join(" · ")) : null;
+    data && "items" in data
+      ? data.items.map(({ fields }, index) => {
+          const change = data.changes?.[index];
+          return [
+            change && text("githubApp.preview_" + change),
+            fields.draft && text("githubApp.draft"),
+            fields.unmapped && text("githubApp.preview_unmapped"),
+            data.unresolved?.[index]
+              ? text("githubApp.map_assignees") +
+                " · " +
+                text("githubApp.preview_unmapped") +
+                " × " +
+                data.unresolved[index]
+              : "",
+            fields.title,
+            fields.iteration,
+            data.stateChanges?.[index] ? fields.issueState + " → " + data.stateChanges[index] : fields.issueState,
+            fields.url,
+          ]
+            .filter(Boolean)
+            .join(" · ");
+        })
+      : null;
+  if (data && "items" in data && titles && data.changes) {
+    const counts = new Map<string, number>();
+    for (const change of data.changes) counts.set(change, (counts.get(change) ?? 0) + 1);
+    if (data.excluded) counts.set("skip", (counts.get("skip") ?? 0) + data.excluded);
+    const drafts = data.items.filter((item) => item.fields.draft).length;
+    if (drafts) titles.unshift(text("githubApp.draft") + " × " + drafts);
+    titles.unshift([...counts].map(([key, n]) => text("githubApp.preview_" + key) + " × " + n).join(" · "));
+  }
   const result = data && "created" in data ? data : null;
   return {
     groups: groups.map((g, index) => ({
@@ -11793,7 +11870,8 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
     search,
     searchable: !!catalog && (!status || tasks.length > 0),
     liveItems,
-    canEdit,
+    privateActions,
+    canEdit: canEdit && !privateActions.active,
     saving,
     writeFailed: !!privatePage && writeFailed,
     beginEdit: (item: (typeof liveItems)[number]) => {
@@ -11825,7 +11903,8 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
       choose(next);
       map({});
     },
-    busy: saving || request.isPending || work.isPending,
+    busy: saving || privateActions.saving || request.isPending || work.isPending,
+    stale: request.error instanceof ApiError && request.error.code === "project.stale",
     failed: request.isError || work.isError || app.isError,
     ready:
       !!project &&

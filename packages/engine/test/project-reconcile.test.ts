@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { eq, schema } from "@agenteschat/db";
-import { reconcileTitles, type TitleProvider } from "../src/project-reconcile";
+import { projectConfirmation, reconcileTitles, type TitleProvider } from "../src/project-reconcile";
+import { previewProject } from "../src/project-sync";
 import { setup } from "./fixtures";
 
 for (const mode of ["once", "inbound", "two-way"] as const)
@@ -43,7 +44,36 @@ for (const mode of ["once", "inbound", "two-way"] as const)
         "project.stale",
       );
       expect(await db.select().from(schema.projectIntegrations)).toHaveLength(0);
-      expect((await apply()).created).toBe(1);
+      const page = await previewProject(provider, ctx);
+      const { preview, changes } = await projectConfirmation(db, ctx, selection, page);
+      expect(changes).toEqual(["create"]);
+      for (const modified of [
+        { destinations: ["d", "another"] },
+        { projectId: Bun.randomUUIDv7() },
+        { mode: mode === "once" ? ("inbound" as const) : ("once" as const) },
+        { mappings: { includeDrafts: true } },
+        { number: 5 },
+        { cursor: "next" },
+      ]) {
+        await expect(reconcileTitles(db, provider, ctx, { ...selection, ...modified, preview })).rejects.toThrow(
+          "project.stale",
+        );
+      }
+      for (const change of [
+        { actorId: "other" },
+        { orgId: Bun.randomUUIDv7() },
+        { remoteProject: "other" },
+        { connectionId: "other" },
+        { version: 2 },
+      ])
+        await expect(reconcileTitles(db, provider, { ...ctx, ...change }, { ...selection, preview })).rejects.toThrow(
+          "project.stale",
+        );
+      expect(await db.select().from(schema.projectIntegrations)).toHaveLength(0);
+      expect((await reconcileTitles(db, provider, ctx, { ...selection, preview })).created).toBe(1);
+      expect((await projectConfirmation(db, ctx, selection, page)).changes).toEqual([
+        mode === "once" ? "skip" : "linked",
+      ]);
       const task = async () => (await db.select().from(schema.issues).where(eq(schema.issues.projectId, projectId)))[0];
       const id = (await task())?.id;
       if (!id) throw Error("missing task");
@@ -58,7 +88,25 @@ for (const mode of ["once", "inbound", "two-way"] as const)
       expect((await apply()).updated).toBe(1);
       expect((await apply()).created).toBe(0);
       expect((await task())?.title).toBe("remote");
+      const linkedPreview = (await projectConfirmation(db, ctx, selection, await previewProject(provider, ctx)))
+        .preview;
       await change("local");
+      await expect(reconcileTitles(db, provider, ctx, { ...selection, preview: linkedPreview })).rejects.toThrow(
+        "project.stale",
+      );
+      expect(writes).toBe(0);
+      const currentPage = await previewProject(provider, ctx);
+      expect((await projectConfirmation(db, ctx, selection, currentPage)).changes).toEqual([
+        mode === "two-way" ? "publish" : "update",
+      ]);
+      expect(
+        (
+          await projectConfirmation(db, ctx, selection, {
+            ...currentPage,
+            items: [{ id: "moved", fields: { title: "moved", itemId: "item", destination: "d" } }],
+          })
+        ).changes,
+      ).toEqual(["review"]);
       if (mode === "inbound") {
         expect((await apply()).updated).toBe(1);
         expect(writes).toBe(0);
@@ -77,6 +125,9 @@ for (const mode of ["once", "inbound", "two-way"] as const)
       expect(writes).toBe(2);
       await change("different");
       title = "another";
+      expect((await projectConfirmation(db, ctx, selection, await previewProject(provider, ctx))).changes).toEqual([
+        "conflict",
+      ]);
       expect((await apply()).conflicts).toBe(1);
       expect((await task())?.title).toBe("different");
       expect(title).toBe("another");

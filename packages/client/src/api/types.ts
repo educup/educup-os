@@ -4286,6 +4286,8 @@ export interface GifPage {
  * reader's app never opens the page to show its card. Outside text: shown as words, never as markup.
  */
 export interface LinkPreview {
+  /** Client-only provenance. A personal read never authorizes redistribution. */
+  personalGithub?: boolean;
   githubTasks?: { number: number; title: string; status: IssueStatus; project: string | null }[];
   compact?: boolean;
   /** The address asked for. */

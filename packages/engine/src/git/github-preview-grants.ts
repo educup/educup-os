@@ -1,5 +1,6 @@
 import type { KeyWrapper } from "@agenteschat/adapters";
-import { and, type Database, eq, gt, lt, rowsOf, schema, sql } from "@agenteschat/db";
+import { and, type Database, eq, gt, isNull, lt, rowsOf, schema, sql } from "@agenteschat/db";
+import type { PrivateWrite } from "@agenteschat/live/github";
 import { githubRef } from "@agenteschat/live/github";
 import { openSecret, randomToken, sealSecret, sha256 } from "../crypto";
 import { can, getMembership, requireChangePermission, requirePermission } from "../organizations";
@@ -7,8 +8,9 @@ import { readRefusal } from "../standing";
 import { boundInstallations, type GitHubHttp } from "./github-app";
 import { type GitHubAppInstallDeps, githubAppUserToken, githubUserOf } from "./github-app-installs";
 import type { GitHubAppAccess } from "./github-call";
+import { privateMutation, type Result } from "./github-private-changes";
 import { projectQueries } from "./github-project-read-queries";
-import { privateProjectView, projectPageQuery } from "./github-projects";
+import { privateProjectDetails, privateProjectView, projectPageQuery } from "./github-projects";
 import { type Identity, projectBinding } from "./github-projects-api";
 import { publicGitHubReads } from "./github-resources";
 
@@ -296,8 +298,10 @@ export function privateProjectReader(
   userId: string,
   installation: string,
 ) {
+  let version: string | undefined;
   return async function request<T>(query: string, variables: Record<string, unknown>): Promise<T> {
     if (
+      query !== projectQueries.PrivateDetails &&
       query !== projectQueries.Projects &&
       query !== projectQueries.PrivateRepositories &&
       query !== projectPageQuery &&
@@ -313,9 +317,13 @@ export function privateProjectReader(
       userId,
       (i) => String(i.installationId) === installation && i.accountType === "Organization",
     );
-    if (!auth) throw Error("project.denied");
+    if (!auth || (version && version !== auth.grant.version)) throw Error("project.denied");
+    version = auth.grant.version;
     const selected = new Set<string>();
-    const needsRepos = query === projectPageQuery || query === projectQueries.PrivateRepositories;
+    const needsRepos =
+      query === projectQueries.PrivateDetails ||
+      query === projectPageQuery ||
+      query === projectQueries.PrivateRepositories;
     for (let page = 1; page <= 10; page++) {
       const data = (await auth.read(`/user/installations/${installation}/repositories?per_page=100&page=${page}`)) as {
         repositories?: { node_id: string; owner: { login: string } }[];
@@ -327,6 +335,11 @@ export function privateProjectReader(
       if (!needsRepos || data.repositories.length < 100) break;
       if (page === 10) throw Error("project.cursor");
     }
+    if (
+      query === projectQueries.PrivateDetails &&
+      (typeof variables.repositoryId !== "string" || !selected.has(variables.repositoryId))
+    )
+      throw Error("project.denied");
     const args = { ...variables, owner: auth.binding.accountLogin };
     if (query === projectPageQuery)
       Object.assign(args, { description: false, people: false, drafts: false, labels: false });
@@ -341,6 +354,22 @@ export function privateProjectReader(
       data?: T;
     } | null;
     if (!response?.data || response.errors?.length || !(await auth.active())) throw Error("project.denied");
+    if (query === projectQueries.PrivateDetails) {
+      const result = response.data as {
+        item?: { content?: { repository?: { id: string } } };
+        repository?: { id: string };
+      };
+      if (
+        result.item?.content?.repository?.id !== variables.repositoryId ||
+        result.repository?.id !== variables.repositoryId
+      )
+        throw Error("project.denied");
+    }
+    if (query === projectQueries.PrivateRepositories) {
+      const result = response.data as { nodes?: ({ id: string } | null)[] };
+      if (!Array.isArray(result.nodes)) throw Error("project.denied");
+      result.nodes = result.nodes.filter((repo) => repo && selected.has(repo.id));
+    }
     if (query === projectPageQuery) {
       const page = response.data as {
         organization?: {
@@ -457,6 +486,209 @@ export async function updatePrivateProjectTitle(
     const updated = result?.data?.updateIssue?.issue;
     if (!updated || result?.errors?.length || !sameTarget(updated) || updated.title !== title || !(await auth.active()))
       throw Error("project.unconfirmed");
+    return { updated: true as const };
+  });
+}
+
+type Destination = { repositoryId: string; repository: string; issueId?: string; url?: string };
+const destinationQuery = `query WriteDestination($owner:String!,$number:Int!,$repo:ID!,$issue:ID!, $existing:Boolean!){
+ organization(login:$owner){projectV2(number:$number){id public}}
+ repository:node(id:$repo){...on Repository{id nameWithOwner visibility isArchived hasIssuesEnabled}}
+ issue:node(id:$issue) @include(if:$existing){...on Issue{id url locked viewerCanUpdate repository{id}}}
+}`;
+type DestinationResponse = {
+  errors?: unknown[];
+  data?: {
+    organization?: { projectV2?: { id: string; public: boolean } };
+    repository?: {
+      id: string;
+      nameWithOwner: string;
+      visibility: string;
+      isArchived: boolean;
+      hasIssuesEnabled: boolean;
+    };
+    issue?: { id: string; url: string; locked: boolean; viewerCanUpdate: boolean; repository: { id: string } };
+  };
+};
+async function checkDestination(
+  db: Database,
+  auth: NonNullable<Awaited<ReturnType<typeof githubReader>>>,
+  input: Identity & PrivateWrite & { projectId: string },
+  dest: Destination,
+) {
+  const variables = {
+    owner: auth.binding.accountLogin,
+    number: input.number,
+    repo: dest.repositoryId,
+    issue: dest.issueId ?? dest.repositoryId,
+    existing: !!dest.issueId,
+  };
+  const result = (await auth.read(
+    "/graphql",
+    JSON.stringify({ query: destinationQuery, variables }),
+  )) as DestinationResponse | null;
+  const project = result?.data?.organization?.projectV2,
+    repo = result?.data?.repository,
+    issue = result?.data?.issue;
+  if (
+    result?.errors?.length ||
+    project?.id !== input.remoteProject ||
+    project.public !== false ||
+    repo?.id !== dest.repositoryId ||
+    repo.nameWithOwner !== dest.repository ||
+    repo.visibility !== "PRIVATE" ||
+    repo.isArchived !== false ||
+    repo.hasIssuesEnabled !== true ||
+    (dest.issueId &&
+      (issue?.id !== dest.issueId ||
+        issue.url !== dest.url ||
+        issue.repository.id !== dest.repositoryId ||
+        issue.locked !== false ||
+        issue.viewerCanUpdate !== true))
+  )
+    throw Error("project.denied");
+  const projects = schema.issueProjects;
+  const [local] = await db
+    .select({ id: projects.id })
+    .from(projects)
+    .where(and(eq(projects.orgId, input.orgId), eq(projects.id, input.projectId), isNull(projects.archivedAt)));
+  if (!local || !(await auth.active())) throw Error("project.denied");
+  await projectBinding(db, input);
+}
+
+// Record delivery before contacting GitHub. No private text, URLs, grant or issue ID
+// goes to the worker; a lost response must never cause a second create/comment.
+export async function writePrivateProject(
+  db: Database,
+  access: GitHubAppAccess,
+  wrapper: KeyWrapper,
+  input: Identity & PrivateWrite & { projectId: string },
+) {
+  const { orgId, actorId, installation, remoteProject, change } = input;
+  const operationId = input.operationId.toLowerCase();
+  const clientId = access.app()?.clientId;
+  if (!clientId || input.confirm !== true || !operationId) throw Error("project.denied");
+  await requireChangePermission(db, actorId, orgId, "post");
+  const auth = await githubReader(
+    db,
+    wrapper,
+    access.http,
+    clientId,
+    orgId,
+    actorId,
+    (i) => String(i.installationId) === installation && i.accountType === "Organization",
+  );
+  if (!auth) throw Error("project.denied");
+
+  const events = schema.projectSyncEvents;
+  const delivery = sha256(JSON.stringify(["private", actorId, operationId]));
+  const resourceId = sha256(
+    JSON.stringify([
+      operationId,
+      auth.grant.account,
+      input.number,
+      remoteProject,
+      "issueId" in input ? [input.issueId, input.url] : null,
+      change,
+    ]),
+  );
+  const key = { orgId, provider: "github", connectionId: installation, delivery };
+  const where = and(
+    eq(events.orgId, orgId),
+    eq(events.provider, key.provider),
+    eq(events.connectionId, installation),
+    eq(events.delivery, delivery),
+  );
+  const reserve = async () => {
+    if (!(await auth.active())) throw Error("project.denied");
+    const [row] = await db
+      .insert(events)
+      .values({ ...key, resourceId, actorId, origin: "private", checkpoint: "private-sending", attempts: 1 })
+      .onConflictDoNothing()
+      .returning({ id: events.delivery });
+    if (row) return true;
+    const [old] = await db.select().from(events).where(where);
+    if (old?.resourceId !== resourceId || old.checkpoint !== "private-sent") throw Error("project.unconfirmed");
+    return false;
+  };
+  const first = await reserve();
+  return db.transaction(async (tx) => {
+    const scoped = tx as Database;
+    const read = privateProjectReader(scoped, wrapper, access.http, clientId, orgId, actorId, installation);
+    const lockKey = "issueId" in input ? "private-title:" + input.issueId : "private-create:" + remoteProject;
+    const [lock] = rowsOf<{ ok: boolean }>(
+      await tx.execute(sql`select pg_try_advisory_xact_lock(hashtextextended(${lockKey},0)) as ok`),
+    );
+    if (!lock?.ok) throw Error("project.stale");
+    const send = async (dest: Destination, query: string, args: object) => {
+      await projectBinding(scoped, input);
+      const fresh = await githubReader(
+        scoped,
+        wrapper,
+        access.http,
+        clientId,
+        orgId,
+        actorId,
+        (i) => String(i.installationId) === installation && i.accountType === "Organization",
+      );
+      if (
+        access.app()?.clientId !== clientId ||
+        !fresh ||
+        fresh.grant.version !== auth.grant.version ||
+        !(await fresh.active())
+      )
+        throw Error("project.denied");
+      await checkDestination(scoped, fresh, input, dest);
+      const response = (await fresh
+        .read("/graphql", JSON.stringify({ query, variables: { input: { ...args, clientMutationId: delivery } } }))
+        .catch(() => null)) as { data?: Result; errors?: unknown[] } | null;
+      if (!response?.data || response.errors?.length || !(await fresh.active())) throw Error("project.unconfirmed");
+      return response.data;
+    };
+    if ("issueId" in input) {
+      const detail = await privateProjectDetails(scoped, access, read, input);
+      if (!first) return { updated: true as const };
+      const mutation = privateMutation(remoteProject, detail, input.change);
+      const data = await send(detail, mutation.query, mutation.input);
+      if (!mutation.verify(data)) throw Error("project.unconfirmed");
+    } else {
+      const { repositoryId, repository, title, body } = input.change;
+      const page = await privateProjectView(scoped, access, read, input);
+      if (
+        !page.destinations?.some((r) => r.id === repositoryId && r.name === repository) ||
+        !title.trim() ||
+        title !== title.trim() ||
+        title.length > 256 ||
+        body.length > 65536
+      )
+        throw Error("project.denied");
+      if (!first) return { updated: true as const };
+      const created = await send(
+        { repository, repositoryId },
+        "mutation CreatePrivateIssue($input:CreateIssueInput!){createIssue(input:$input){issue{id url repository{id visibility}}}}",
+        { repositoryId, title, body },
+      );
+      const issue = created.createIssue?.issue;
+      if (
+        !issue?.id ||
+        issue.repository.id !== repositoryId ||
+        issue.repository.visibility !== "PRIVATE" ||
+        !issue.url.startsWith("https://github.com/" + repository + "/issues/")
+      )
+        throw Error("project.unconfirmed");
+      const current = await privateProjectView(scoped, access, read, input);
+      if (!current.destinations?.some((r) => r.id === repositoryId && r.name === repository))
+        throw Error("project.unconfirmed");
+      const attached = await send(
+        { repository, repositoryId, issueId: issue.id, url: issue.url },
+        "mutation AttachPrivateIssue($input:AddProjectV2ItemByIdInput!){addProjectV2ItemById(input:$input){item{project{id public} content{... on Issue{id}}}}}",
+        { projectId: remoteProject, contentId: issue.id },
+      );
+      const item = attached.addProjectV2ItemById?.item;
+      if (item?.project.id !== remoteProject || item.project.public !== false || item.content?.id !== issue.id)
+        throw Error("project.unconfirmed");
+    }
+    await tx.update(events).set({ checkpoint: "private-sent" }).where(where);
     return { updated: true as const };
   });
 }

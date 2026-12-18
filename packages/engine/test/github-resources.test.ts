@@ -54,6 +54,7 @@ test("Development ignores reviews and checks on a previous head", async () => {
               { head_sha: sha, name: "build", conclusion: "failure" },
             ],
           });
+        if (path.includes("/status?")) return Response.json({ sha, statuses: [] });
         if (path.includes("reviews"))
           return Response.json([
             { commit_id: "old", user: { id: 1 }, state: "APPROVED" },
@@ -65,7 +66,7 @@ test("Development ignores reviews and checks on a previous head", async () => {
     ),
   });
   const card = await read({ orgId: "a", connection: "public", viewer: "b", grantVersion: "1" }, base + "/pull/1");
-  expect(card?.description).toBe("open · aaaaaaa · build failure · CHANGES_REQUESTED");
+  expect(card?.description).toBe("open · aaaaaaa · CI × 1 · CHANGES_REQUESTED 1 · build failure");
 });
 
 test("rich reads bind reviews and jobs to their parent, keep exact anchors and exclude file contents", async () => {
@@ -126,4 +127,72 @@ test("rich reads bind reviews and jobs to their parent, keep exact anchors and e
     title: "Discuss",
     description: "Help · answered · 1 · Works!",
   });
+});
+
+test("Development counts late failures, commit statuses and the last review on the head before long text", async () => {
+  const sha = "b".repeat(40);
+  const read = publicGitHubReads({
+    apiUrl: "https://example.com",
+    fetch: Object.assign(
+      async (input: Parameters<typeof fetch>[0]) => {
+        const path = String(input);
+        const second = path.includes("&page=2");
+        if (path.includes("check-runs"))
+          return Response.json({
+            total_count: 51,
+            check_runs: second
+              ? [{ head_sha: sha, name: "late", conclusion: "failure" }]
+              : Array(50).fill({ head_sha: sha, name: "build", conclusion: "success" }),
+          });
+        if (path.includes("/status?"))
+          return Response.json({
+            sha,
+            statuses: [
+              { context: "legacy", state: "error" },
+              { context: "deploy", state: "pending" },
+            ],
+          });
+        if (path.includes("/reviews?"))
+          return Response.json(
+            second
+              ? [{ commit_id: sha, user: { id: 1 }, state: "CHANGES_REQUESTED" }]
+              : Array(50).fill({ commit_id: sha, user: { id: 1 }, state: "APPROVED" }),
+          );
+        return Response.json({
+          title: "PR",
+          state: "open",
+          head: { sha, ref: "x".repeat(180) },
+          description: "y".repeat(180),
+          user: { login: "z".repeat(180) },
+        });
+      },
+      { preconnect: fetch.preconnect },
+    ),
+  });
+  const card = await read({ orgId: "a", connection: "public", viewer: "u", grantVersion: "1" }, base + "/pull/2");
+  expect(card?.description).toContain("CI × 2 · CHANGES_REQUESTED 1 · CI … 1 · CI ✓ 50 · late failure · legacy error");
+  expect(card?.description).not.toContain("APPROVED");
+});
+
+test("missing review pages and a failing combined status never give the all-clear", async () => {
+  const sha = "d".repeat(40);
+  const read = publicGitHubReads({
+    apiUrl: "https://example.com",
+    fetch: Object.assign(
+      async (input: Parameters<typeof fetch>[0]) => {
+        const path = String(input);
+        if (path.includes("check-runs"))
+          return Response.json({
+            total_count: 1,
+            check_runs: [{ head_sha: sha, name: "build", conclusion: "success" }],
+          });
+        if (path.includes("/status?")) return Response.json({ sha, state: "failure", total_count: 42, statuses: [] });
+        if (path.includes("/reviews?")) return new Response(null, { status: 403 });
+        return Response.json({ title: "PR", state: "open", head: { sha } });
+      },
+      { preconnect: fetch.preconnect },
+    ),
+  });
+  const card = await read({ orgId: "a", connection: "public", viewer: "u", grantVersion: "1" }, base + "/pull/3");
+  expect(card?.description).toBe("open · ddddddd · ⚠ … · CI ×");
 });

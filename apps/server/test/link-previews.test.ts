@@ -152,6 +152,11 @@ test("a suspended workspace or a reader who lost channel access cannot reuse a p
   const sent = await owner(`/api/app/organizations/${orgId}/channels/${channelId}/messages`, { json: { body: PAGE } });
   const { id: messageId } = (await sent.json()) as { id: string };
   const path = `/api/app/organizations/${orgId}/link-preview?${new URLSearchParams({ url: PAGE, messageId })}`;
+  const bookmark = () =>
+    reader(`/api/app/organizations/${orgId}/github-preview/bookmark`, {
+      json: { messageId, channelId, threadId: null },
+    });
+  expect(await (await bookmark()).json()).toEqual({ current: true });
   const response = await reader(path);
   const { preview } = (await response.json()) as { preview: LinkPreview & { image: string } };
   expect(response.headers.get("cache-control")).toBe("private, no-store");
@@ -164,6 +169,7 @@ test("a suspended workspace or a reader who lost channel access cannot reuse a p
   expect((await reader(preview.image)).status).toBe(200);
 
   await t.db.delete(schema.channelMembers).where(membership);
+  expect((await bookmark()).status).toBe(403);
   expect(await (await reader(path)).json()).toEqual({ preview: null });
   expect((await reader(preview.image)).status).toBe(404);
   expect(web.asked.filter((url) => url === PAGE)).toHaveLength(1);
@@ -197,6 +203,10 @@ provePrivacy(import.meta.path)("personal card previews and their thumbnails are 
     body: PAGE,
     meta: { approvalId: crypto.randomUUID() },
   });
+  const bookmarkPath = path + "/github-preview/bookmark";
+  const json = { messageId, channelId, threadId: null };
+  expect(await (await owner(bookmarkPath, { json })).json()).toEqual({ current: true });
+  expect((await reader(bookmarkPath, { json })).status).toBe(404);
   const previewPath = `${path}/link-preview?${new URLSearchParams({ messageId, url: PAGE })}`;
   const mine = (await (await owner(previewPath)).json()) as { preview: LinkPreview };
   const theirs = await (await reader(previewPath)).json();
@@ -235,6 +245,7 @@ test("suppressing one pasted reference leaves its words and the next card intact
   const get = async (url: string) =>
     (await owner(root + "/link-preview?" + new URLSearchParams({ url, messageId: message.id }))).json();
   expect(await get(first)).toEqual({ preview: null });
+  expect(await get(second + "#issuecomment-33")).toEqual({ preview: null });
   expect(await get(second)).toMatchObject({ preview: { title: "Example" } });
   expect(asked).toEqual(["https://api.github.com/repos/example/demo/issues/12"]);
 });
@@ -280,4 +291,30 @@ test("GitHub card mode is personal while permission to disable a workspace is re
   expect(await (await member(path)).json()).toMatchObject({ enabled: false });
   expect(await (await get()).json()).toEqual({ preview: null });
   expect(requests).toBe(before);
+});
+
+test("a saved reference never follows a replacement link or a deleted message", async () => {
+  t = await createTestServer({});
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId, channelId } = await seedOrg(owner);
+  const base = `/api/app/organizations/${orgId}`;
+  const sent = await owner(`${base}/channels/${channelId}/messages`, {
+    json: { body: "https://github.com/acme/app/issues/1" },
+  });
+  const { id: messageId } = (await sent.json()) as { id: string };
+  const bookmark = async (revision?: string) =>
+    (
+      await owner(base + "/github-preview/bookmark", { json: { messageId, channelId, threadId: null, revision } })
+    ).json();
+  expect(await bookmark()).toEqual({ current: true });
+  const editedAt = new Date();
+  await t.db
+    .update(schema.messages)
+    .set({ editedAt, body: "https://github.com/acme/app/issues/2" })
+    .where(eq(schema.messages.id, messageId));
+  expect(await bookmark()).toEqual({ current: false });
+  expect(await bookmark(editedAt.toISOString())).toEqual({ current: true });
+  await t.db.update(schema.messages).set({ deletedAt: new Date() }).where(eq(schema.messages.id, messageId));
+  expect(await bookmark(editedAt.toISOString())).toEqual({ current: false });
 });

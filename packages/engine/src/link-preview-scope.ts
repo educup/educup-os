@@ -1,5 +1,6 @@
 import { writtenUrls } from "@agenteschat/adapters";
 import { and, type Database, desc, eq, inArray, isNull, or, type SQL, schema, sql } from "@agenteschat/db";
+import { githubRef } from "@agenteschat/live/github";
 import { requireChannelAccess } from "./channels";
 import { isConfidential } from "./confidential";
 import { personalDmSql } from "./dms";
@@ -7,11 +8,18 @@ import { ForbiddenError, NotFoundError } from "./errors";
 import { linkPreviewKey } from "./link-previews";
 import { ownTyped } from "./message-origin";
 import { postedBySql } from "./message-place";
-import { getMessage, type Message } from "./messages";
+import { getMessage, getMessageFor, type Message } from "./messages";
 import { personalAgentOwners, privateAgentFor, requirePersonalCardRead } from "./personal-agents/activity";
 import { WEB_FETCH_TOOL, WEB_SEARCH_TOOL } from "./web-tools";
 
 const { agentRunSteps, channels, messages } = schema;
+
+// GitHub fragments select different comments, reviews and line ranges. A message
+// containing only the base URL does not authorize querying arbitrary child IDs.
+function sourceKey(raw: string) {
+  const key = linkPreviewKey(raw);
+  return key && githubRef(raw) ? key + new URL(raw).hash : key;
+}
 
 /** Messages before an agent's where a person may have written its link: its thread's, the channel's top-level ones. */
 const THREAD_LIMIT = 200;
@@ -43,14 +51,14 @@ export async function mayPreviewLink(
   messageId: string,
   url: string,
 ): Promise<boolean> {
-  const key = linkPreviewKey(url);
+  const key = sourceKey(url);
   if (!key) return false;
-  const m = await getMessage(db, orgId, messageId);
-  const includes = (body: string) => writtenUrls(body).some((href) => linkPreviewKey(href) === key);
+  const m = await getMessageFor(db, orgId, messageId, userId);
+  const includes = (body: string) => writtenUrls(body).some((href) => sourceKey(href) === key);
   if (!m || m.deletedAt || !includes(m.body)) return false;
   if (Array.isArray(m.meta.suppressedPreviews) && m.meta.suppressedPreviews.includes(url)) return false;
   try {
-    await requireChannelAccess(db, userId, orgId, m.channelId);
+    await requireChannelAccess(db, userId, orgId, m.channelId, { fresh: true });
     await requirePersonalCardRead(db, orgId, m, userId);
   } catch (error) {
     if (error instanceof ForbiddenError || error instanceof NotFoundError) return false;
@@ -81,8 +89,8 @@ export async function messageSites(db: Database, orgId: string, messageId: strin
     .from(channels)
     .where(and(eq(channels.id, m.channelId), eq(channels.orgId, orgId), personalDmSql));
   if (personalDm) return [];
-  const keys = new Set(writtenUrls(typedWords(m)).flatMap((u) => linkPreviewKey(u) ?? []));
-  const written = new Set(writtenUrls(m.body).flatMap((u) => linkPreviewKey(u) ?? []));
+  const keys = new Set(writtenUrls(typedWords(m)).flatMap((u) => sourceKey(u) ?? []));
+  const written = new Set(writtenUrls(m.body).flatMap((u) => sourceKey(u) ?? []));
   if (m.authorType === "agent" && (written.size > 0 || m.meta.browser)) {
     for (const { key, page } of await reachedByRun(db, m)) if (page || written.has(key)) keys.add(key);
   }
@@ -113,7 +121,7 @@ async function reachedByRun(db: Database, m: Message): Promise<{ key: string; pa
     const urls: unknown = page ? [data?.url] : data?.urls;
     if (!Array.isArray(urls)) return [];
     return urls.flatMap((u) => {
-      const key = typeof u === "string" ? linkPreviewKey(u) : null;
+      const key = typeof u === "string" ? sourceKey(u) : null;
       return key ? [{ key, page }] : [];
     });
   });
@@ -139,5 +147,5 @@ async function typedBefore(db: Database, m: Message, key: string): Promise<boole
     m.threadId ? before(or(eq(messages.id, m.threadId), eq(messages.threadId, m.threadId)), THREAD_LIMIT) : [],
     before(isNull(messages.threadId), CHANNEL_LIMIT),
   ]);
-  return found.flat().some((b) => writtenUrls(typedWords(b)).some((u) => linkPreviewKey(u) === key));
+  return found.flat().some((b) => writtenUrls(typedWords(b)).some((u) => sourceKey(u) === key));
 }

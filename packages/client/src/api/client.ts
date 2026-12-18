@@ -527,6 +527,8 @@ export type ProjectDirection = "inbound" | "outbound" | "both" | "off";
 export type ProjectChoiceField = { id: string; direction: ProjectDirection; options: Record<string, string> };
 export type ProjectMappings = {
   includeDrafts?: boolean;
+  publishIssueState?: boolean;
+  iteration?: string;
   description?: ProjectDirection;
   dueDate?: { id: string; direction: ProjectDirection };
   status?: ProjectChoiceField;
@@ -2128,6 +2130,16 @@ export interface ApiClient {
       resolved?: boolean;
       state?: string;
     }>;
+    privateDetails?(
+      orgId: string,
+      projectId: string,
+      input: import("@agenteschat/live/github").PrivateTarget,
+    ): Promise<import("@agenteschat/live/github").PrivateDetails>;
+    privateWrite?(
+      orgId: string,
+      projectId: string,
+      input: import("@agenteschat/live/github").PrivateWrite,
+    ): Promise<{ updated: true }>;
     updatePrivateProjectTitle?(
       orgId: string,
       projectId: string,
@@ -2148,6 +2160,7 @@ export interface ApiClient {
       projectId: string,
       input: { installation: string; number?: number; remoteProject?: string; cursor?: string },
     ): Promise<{
+      destinations?: { id: string; name: string }[];
       projects: { id: string; number: number; title: string }[];
       items: {
         id: string;
@@ -2200,7 +2213,25 @@ export interface ApiClient {
         publishTitles?: boolean;
       },
     ): Promise<
-      | { items: { fields: { title: string } }[]; next?: string; preview: string; cursor?: string }
+      | {
+          items: {
+            fields: {
+              title: string;
+              draft?: string;
+              url?: string;
+              unmapped?: string;
+              iteration?: string;
+              issueState?: string;
+            };
+          }[];
+          changes?: string[];
+          unresolved?: number[];
+          stateChanges?: (string | null)[];
+          excluded?: number;
+          next?: string;
+          preview: string;
+          cursor?: string;
+        }
       | { created: number; updated: number; published: number; conflicts: number; skipped: number; next?: string }
     >;
     /** `projectId`: only that project's tasks, or `none` for the ones with no project. */
@@ -3066,6 +3097,10 @@ export interface ApiClient {
       orgId: string,
       issueId: string,
     ): Promise<{ items: { url: string; title: string; description: string | null }[] }>;
+    verifyGithubBookmark?(
+      orgId: string,
+      input: { messageId: string; channelId: string; threadId: string | null; revision?: string },
+    ): Promise<{ current: boolean }>;
     privateGitHub?(orgId: string, url: string, messageId: string): Promise<{ preview: LinkPreview | null }>;
     githubSettings?(
       orgId: string,

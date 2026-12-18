@@ -25,7 +25,14 @@ export function compressDist(dir: string) {
         params: { [constants.BROTLI_PARAM_QUALITY]: 10, [constants.BROTLI_PARAM_SIZE_HINT]: bytes.byteLength },
       }),
     );
-    writeFileSync(`${path}.gz`, gzipSync(bytes, { level: 9 }));
+    // A longer match search can produce a larger stream on large dictionaries.
+    // Compare both encodings for large assets and ship only the smaller one.
+    let gzip = gzipSync(bytes, { level: 9 });
+    if (bytes.byteLength >= 1024 * 1024) {
+      const alternative = gzipSync(bytes, { level: 8, memLevel: 9 });
+      if (alternative.byteLength < gzip.byteLength) gzip = alternative;
+    }
+    writeFileSync(`${path}.gz`, gzip);
     files++;
   }
   return files;

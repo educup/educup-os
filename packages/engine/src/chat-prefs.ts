@@ -25,7 +25,14 @@ export type ChatAgentList = (typeof CHAT_AGENT_LISTS)[number];
 /** Only what the person chose: a key not here keeps the app's default. */
 export interface ChatPrefs {
   /** Personal pointers to original messages. Never retain a URL or GitHub metadata. */
-  githubBookmarks?: { messageId: string; channelId: string; threadId: string | null; savedAt: string }[];
+  githubBookmarks?: {
+    messageId: string;
+    channelId: string;
+    threadId: string | null;
+    savedAt: string;
+    link?: number;
+    revision?: string;
+  }[];
   snoozeOptions?: string[];
   availability?: {
     scope: "mine" | "all" | "selected" | "none";
@@ -176,7 +183,11 @@ export function chatPrefsOf(stored: unknown): ChatPrefs {
             !Number.isFinite(Date.parse(savedAt))
           )
             return [];
-          return [{ messageId, channelId, threadId, savedAt }];
+          const { link, revision } = item;
+          if (link !== undefined && (!Number.isInteger(link) || link < 1 || link > 32)) return [];
+          if (revision !== undefined && (typeof revision !== "string" || !Number.isFinite(Date.parse(revision))))
+            return [];
+          return [{ messageId, channelId, threadId, savedAt, ...(link ? { link, revision } : {}) }];
         })
       : undefined,
     snoozeOptions: Array.isArray(o.snoozeOptions)

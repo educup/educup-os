@@ -51,3 +51,42 @@ export function githubRef(url: string): GitHubRef | null {
   if (/^compare\/.+\.\.\..+/.test(path)) return make("compare", path.slice(8));
   return null;
 }
+
+// Private Project values are scoped to a foreground reader. Never persist in Tasks or the offline queue.
+export type PrivatePage = { installation: string; number: number; remoteProject: string; cursor?: string };
+export type PrivateTarget = PrivatePage & { issueId: string; url: string };
+export type PrivateDetails = {
+  issueId: string;
+  itemId: string;
+  repositoryId: string;
+  repository: string;
+  url: string;
+  title: string;
+  body: string;
+  updatedAt: string;
+  editable: boolean;
+  labels: { id: string; name: string }[];
+  availableLabels: { id: string; name: string }[];
+  assignees: { id: string; login: string }[];
+  assignableUsers: { id: string; login: string }[];
+  fields: {
+    id: string;
+    name: string;
+    type: "SINGLE_SELECT" | "DATE" | "TEXT" | "NUMBER";
+    options: { id: string; name: string }[];
+    value: string | number | null;
+  }[];
+  comments: { id: string; author: string | null; body: string; createdAt: string; url: string }[];
+  hasOlderComments: boolean;
+};
+export type PrivateChange =
+  | { kind: "body"; before: string; value: string }
+  | { kind: "labels" | "assignees"; before: string[]; value: string[] }
+  | { kind: "field"; fieldId: string; before: string | number | null; value: string | number | null }
+  | { kind: "comment"; value: string };
+export type PrivateWrite = { confirm: true; operationId: string } & (
+  | (PrivateTarget & { change: PrivateChange })
+  | (PrivatePage & {
+      change: { kind: "create"; repositoryId: string; repository: string; title: string; body: string };
+    })
+);

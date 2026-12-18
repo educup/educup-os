@@ -6,6 +6,8 @@ type Field = { id: string; direction: Direction };
 type Select = Field & { options: Record<string, string> };
 export interface ProjectMappings {
   includeDrafts?: boolean;
+  publishIssueState?: boolean;
+  iteration?: string;
   description?: Direction;
   dueDate?: Field;
   priority?: Select;
@@ -27,6 +29,7 @@ export const validOption = (key: (typeof selects)[number], value: string) =>
     : (key === "priority" ? priorities : (statuses as string[])).includes(value);
 
 export type Fields = Record<string, string | null>;
+export const issueStateFor = (status: string) => (status === "done" || status === "canceled" ? "CLOSED" : "OPEN");
 export function mappedTask(
   task: {
     title: string;
@@ -41,6 +44,7 @@ export function mappedTask(
   destination: string,
 ) {
   const fields: Fields = { title: task.title };
+  if (destination && m.publishIssueState) fields.issueState = issueStateFor(task.status);
   if (m.description && m.description !== "off") fields.description = task.description;
   if (m.dueDate && m.dueDate.direction !== "off") fields.dueDate = task.dueDate;
   if (m.labels && m.labels.direction !== "off")
@@ -99,6 +103,7 @@ export function directions(m: ProjectMappings, destination: string): Record<stri
       labels[`label:${label}`] = m.labels.direction;
   return {
     title: "both",
+    issueState: destination && m.publishIssueState ? "outbound" : "off",
     column: m.column?.direction ?? "off",
     ...labels,
     description: m.description ?? "off",
@@ -111,6 +116,8 @@ export function directions(m: ProjectMappings, destination: string): Record<stri
 export function mappingKey(m: ProjectMappings) {
   return JSON.stringify([
     m.description,
+    m.publishIssueState,
+    m.iteration,
     m.includeDrafts,
     m.parent,
     m.assignees,
@@ -134,9 +141,9 @@ export function mappingKey(m: ProjectMappings) {
 }
 
 /** Only exact, verified provider IDs are eligible. Never remove a local person or agent as a side effect. */
-export async function importProjectPeople(tx: Executor, orgId: string, issueId: string, people: string[]) {
-  if (!people.length) return;
-  const { accounts, organizationMembers, issueAssignees } = schema;
+export async function verifiedProjectPeople(tx: Executor, orgId: string, people: string[]) {
+  if (!people.length) return [];
+  const { accounts, organizationMembers } = schema;
   const matches = await tx
     .select({ id: accounts.userId, external: accounts.accountId })
     .from(accounts)
@@ -145,10 +152,67 @@ export async function importProjectPeople(tx: Executor, orgId: string, issueId: 
       and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, accounts.userId)),
     )
     .where(and(eq(accounts.providerId, "github"), inArray(accounts.accountId, people)));
-  const unique = matches.filter((m) => matches.filter((n) => n.external === m.external).length === 1);
-  if (!unique.length) return;
-  await tx
-    .insert(issueAssignees)
-    .values(unique.map((m, i) => ({ orgId, issueId, assigneeType: "person", assigneeId: m.id, position: i + 100 })))
-    .onConflictDoNothing();
+  const seen = new Set<string>();
+  const duplicate = new Set<string>();
+  for (const { external } of matches) {
+    if (seen.has(external)) duplicate.add(external);
+    seen.add(external);
+  }
+  return matches.filter((m) => !duplicate.has(m.external));
+}
+
+export function ownedProjectPeople(prior?: string | null): { id: string; external: string; person: string }[] {
+  return prior ? JSON.parse(prior) : [];
+}
+
+/** Track only rows created by this connector. Replacing an assignee locally gives the row
+ * a new UUID and permanently releases the replacement from remote removal. */
+export async function importProjectPeople(
+  tx: Executor,
+  orgId: string,
+  issueId: string,
+  people: string[],
+  complete: boolean,
+  prior?: string | null,
+) {
+  const { issueAssignees: a } = schema;
+  const unique = await verifiedProjectPeople(tx, orgId, people);
+  const owned = ownedProjectPeople(prior);
+  const next: typeof owned = [];
+  let changed = false;
+  for (const row of owned) {
+    if (complete && !people.includes(row.external)) {
+      const removed = await tx
+        .delete(a)
+        .where(
+          and(
+            eq(a.orgId, orgId),
+            eq(a.issueId, issueId),
+            eq(a.assigneeType, "person"),
+            eq(a.assigneeId, row.person),
+            eq(a.id, row.id),
+          ),
+        )
+        .returning({ id: a.id });
+      if (removed.length) changed = true;
+    } else next.push(row);
+  }
+  if (unique.length) {
+    const added = await tx
+      .insert(a)
+      .values(unique.map((m, i) => ({ orgId, issueId, assigneeType: "person", assigneeId: m.id, position: i + 100 })))
+      .onConflictDoNothing()
+      .returning({ id: a.id, person: a.assigneeId });
+    if (added.length) changed = true;
+    for (const row of added) {
+      const identities = unique.filter((m) => m.id === row.person);
+      if (identities.length === 1 && identities[0]) {
+        // A new row for the same person proves the previous UUID can no longer be live.
+        const previous = next.findIndex((entry) => entry.person === row.person);
+        if (previous >= 0) next.splice(previous, 1);
+        next.push({ ...row, external: identities[0].external });
+      }
+    }
+  }
+  return { owned: JSON.stringify(next), changed };
 }

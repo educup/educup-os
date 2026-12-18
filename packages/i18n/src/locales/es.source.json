@@ -128,6 +128,45 @@
   "githubApp.editPrivateTitle": {
     "value": "Edit issue title"
   },
+  "githubApp.privateDetails": {
+    "value": "Issue details"
+  },
+  "githubApp.private_create": {
+    "value": "Create a private issue"
+  },
+  "githubApp.private_body": {
+    "value": "Issue description"
+  },
+  "githubApp.private_comment": {
+    "value": "Post a comment on GitHub"
+  },
+  "githubApp.private_labels": {
+    "value": "Issue labels"
+  },
+  "githubApp.private_assignees": {
+    "value": "Assignees"
+  },
+  "githubApp.privateEmpty": {
+    "value": "No value"
+  },
+  "githubApp.privateConfirm": {
+    "value": "Check the destination and changes. People with access on GitHub will see them."
+  },
+  "githubApp.privateOlder": {
+    "value": "Only the latest 20 comments are shown. Open the issue on GitHub to read earlier comments."
+  },
+  "githubApp.privateFailed": {
+    "value": "Could not confirm the change. Check GitHub before trying again."
+  },
+  "githubApp.privateDone": {
+    "value": "Change confirmed on GitHub"
+  },
+  "githubApp.privateUnavailable": {
+    "value": "Could not load complete issue details. Check your GitHub access or open the issue on GitHub."
+  },
+  "githubApp.privateMore": {
+    "value": "Show more choices"
+  },
   "githubApp.privateTitle": {
     "value": "New title"
   },
@@ -167,6 +206,45 @@
   "githubApp.policy": {
     "value": "Without a repository"
   },
+  "githubApp.preview_create": {
+    "value": "Create workspace task"
+  },
+  "githubApp.preview_update": {
+    "value": "Update from GitHub"
+  },
+  "githubApp.preview_publish": {
+    "value": "Publish publicly"
+  },
+  "githubApp.preview_both": {
+    "value": "Update and publish publicly"
+  },
+  "githubApp.preview_conflict": {
+    "value": "Conflict"
+  },
+  "githubApp.preview_review": {
+    "value": "Check project or repository link"
+  },
+  "githubApp.preview_linked": {
+    "value": "Already linked"
+  },
+  "githubApp.preview_skip": {
+    "value": "Skipped"
+  },
+  "githubApp.preview_unmapped": {
+    "value": "Unmapped values"
+  },
+  "githubApp.map_iteration": {
+    "value": "Iteration (preview only)"
+  },
+  "githubApp.map_issueState": {
+    "value": "GitHub issue state"
+  },
+  "githubApp.publishIssueState": {
+    "value": "Close on completion or cancellation and reopen when returning to work"
+  },
+  "githubApp.preview_stale": {
+    "value": "This preview changed. Review the current page again."
+  },
   "githubApp.policy_local": {
     "value": "Keep local"
   },
@@ -199,6 +277,9 @@
   },
   "common.githubPublished": {
     "value": "Published on GitHub"
+  },
+  "common.githubBookmarkUnavailable": {
+    "value": "This saved message changed or is no longer available."
   },
   "common.githubSavedLinks": {
     "value": "Saved GitHub messages"

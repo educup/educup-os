@@ -1,4 +1,4 @@
-import { useGithubBookmarks } from "@agenteschat/client/lib/github-bookmarks";
+import { useGithubBookmarks, useOpenGithubBookmark } from "@agenteschat/client/lib/github-bookmarks";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { Button, Text } from "@/ui";
@@ -8,25 +8,33 @@ import { useOrgId } from "../shared/hooks";
 
 export function SavedGithubLinks() {
   const { t, i18n } = useTranslation();
-  const { saved, remove, busy } = useGithubBookmarks(useOrgId());
+  const orgId = useOrgId();
+  const { saved, remove, busy } = useGithubBookmarks(orgId);
+  const bookmark = useOpenGithubBookmark(orgId);
   if (!saved.length) return null;
   return (
     <View>
       <Text>{t("common.githubSavedLinks")}</Text>
+      {bookmark.state === "unavailable" && <Text>{t("common.githubBookmarkUnavailable")}</Text>}
       {saved.map((item) => {
-        const name = new Date(item.savedAt).toLocaleString(i18n.language);
+        const name = new Date(item.savedAt).toLocaleString(i18n.language) + (item.link ? ` · #${item.link}` : "");
         return (
-          <View key={item.messageId}>
+          <View key={JSON.stringify([item.messageId, item.link, item.revision])}>
             <Button
               variant="text"
               label={name}
-              onPress={() => router.push(chatHref(item.channelId, item.threadId, item.messageId))}
+              disabled={bookmark.state === "checking"}
+              onPress={() =>
+                void bookmark.open(item, (savedItem) =>
+                  router.push(chatHref(savedItem.channelId, savedItem.threadId, savedItem.messageId)),
+                )
+              }
             />
             <Button
               variant="text"
               label={t("common.removeName", { name })}
               disabled={busy}
-              onPress={() => remove(item.messageId)}
+              onPress={() => remove(item)}
             />
           </View>
         );

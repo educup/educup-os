@@ -53,11 +53,13 @@ export function GithubActions({
   href,
   place,
   tasks,
+  personal,
   refresh,
 }: {
   href: string;
   place: GithubPlace;
   tasks: LinkPreview["githubTasks"];
+  personal?: boolean;
   refresh: () => void;
 }) {
   const { t } = useTranslation();
@@ -65,8 +67,8 @@ export function GithubActions({
   const dir = useDirectory();
   const dm = useOpenDm();
   const bookmarks = useGithubBookmarks(orgId);
-  const saved = bookmarks.saved.some((item) => item.messageId === place.id);
-  const target = githubTaskTarget(href);
+  const saved = bookmarks.includes(place);
+  const target = personal ? null : githubTaskTarget(href);
   const eligible = org ? dir.agents.filter((agent) => mayAsk(org, agent) && writesDm(org, agent)) : [];
   const prompts =
     githubRef(target?.url ?? href)?.kind === "pull"

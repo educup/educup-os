@@ -2,6 +2,7 @@ import {
   changeGitHubPreviews,
   createLinkPreviews,
   getMembership,
+  getMessageFor,
   githubCardPreferences,
   githubCardsEnabled,
   githubPreviewStatus,
@@ -12,6 +13,8 @@ import {
   publicGitHubReads,
   publishOrgEvent,
   publishUserEvent,
+  requireChannelAccess,
+  requirePersonalCardRead,
   revokeGitHubPreview,
 } from "@agenteschat/engine";
 import { githubRef } from "@agenteschat/live/github";
@@ -137,6 +140,29 @@ export function linkPreviewRoutes(deps: AppDeps) {
     await revokeGitHubPreview(deps.db, c.req.param("orgId"), c.get("user").id);
     await publishUserEvent(deps.adapters.pubsub, c.req.param("orgId"), c.get("user").id, { type: "github.access" });
     return c.body(null, 204);
+  });
+  // A bookmark is a pointer, not authorization to read a message or a replacement at the same position.
+  app.post("/organizations/:orgId/github-preview/bookmark", async (c) => {
+    c.header("Cache-Control", "private, no-store");
+    const orgId = c.req.param("orgId");
+    const userId = c.get("user").id;
+    const input = z
+      .object({
+        messageId: z.uuid(),
+        channelId: z.uuid(),
+        threadId: z.uuid().nullable(),
+        revision: z.iso.datetime().optional(),
+      })
+      .strict()
+      .safeParse(await c.req.json().catch(() => null));
+    if (!input.success || !OrgParams.safeParse(c.req.param()).success) return c.json({ current: false });
+    const { messageId, channelId, threadId, revision } = input.data;
+    await requireChannelAccess(deps.db, userId, orgId, channelId, { fresh: true });
+    const row = await getMessageFor(deps.db, orgId, messageId, userId);
+    if (!row || row.deletedAt || row.channelId !== channelId || row.threadId !== threadId)
+      return c.json({ current: false });
+    await requirePersonalCardRead(deps.db, orgId, row, userId);
+    return c.json({ current: row.editedAt?.toISOString() === revision });
   });
   app.post("/organizations/:orgId/github-preview", async (c) => {
     c.header("Cache-Control", "private, no-store");

@@ -1726,7 +1726,8 @@ export async function updateIssue(
     }
     const [updated] = await tx.update(issues).set(set).where(eq(issues.id, current.id)).returning();
     if (!updated) throw new NotFoundError("Issue not found");
-    if (updated.projectId) await queueTaskFields(tx, updated, author, set);
+    if (updated.projectId)
+      await queueTaskFields(tx, updated, author, set, patch.status || patch.columnId ? before.status : undefined);
     if (assignees && !sameAssignees(assignees, had)) await setAssignees(tx, updated, assignees);
     for (const e of events) await addActivity(tx, updated, { kind: "event", author, ...e });
     await enqueueIndex(tx, { orgId, kind: "issue", sourceId: updated.id });
