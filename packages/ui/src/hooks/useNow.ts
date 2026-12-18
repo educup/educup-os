@@ -1,5 +1,42 @@
 import { useEffect, useState } from "react";
 
+import { onSight, outOfSight } from "../sight";
+
+type Reader = (now: number) => void;
+// Clocks in one window share their cadence. Hidden WebViews may still run JS timers.
+function makeClock(ms: number) {
+  const readers = new Set<Reader>();
+  let timer: ReturnType<typeof setInterval> | undefined;
+  const tick = () => {
+    if (outOfSight()) return;
+    const now = Date.now();
+    for (const read of readers) read(now);
+  };
+  const stop = () => {
+    clearInterval(timer);
+    timer = undefined;
+  };
+  const sync = () => {
+    if (outOfSight()) stop();
+    else if (timer === undefined) {
+      timer = setInterval(tick, ms);
+      tick();
+    }
+  };
+  const unsubscribe = onSight(sync);
+  document.addEventListener("visibilitychange", sync);
+  sync();
+  return {
+    readers,
+    dispose() {
+      stop();
+      unsubscribe();
+      document.removeEventListener("visibilitychange", sync);
+    },
+  };
+}
+const clocks = new Map<number, ReturnType<typeof makeClock>>();
+
 /**
  * The time now, moving on every `every` ms (a countdown, the minutes a request has left); `false`: still. A
  * function picks the pace from the time it last read (a countdown repaints faster near its end). While the page is
@@ -10,15 +47,16 @@ export function useNow(every: number | false | ((now: number) => number | false)
   const ms = typeof every === "function" ? every(now) : every;
   useEffect(() => {
     if (ms === false) return;
-    const tick = () => {
-      if (!document.hidden) setNow(Date.now());
-    };
-    tick();
-    const id = setInterval(tick, ms);
-    document.addEventListener("visibilitychange", tick);
+    const clock = clocks.get(ms) ?? makeClock(ms);
+    clocks.set(ms, clock);
+    clock.readers.add(setNow);
+    if (!outOfSight()) setNow(Date.now());
     return () => {
-      clearInterval(id);
-      document.removeEventListener("visibilitychange", tick);
+      clock.readers.delete(setNow);
+      if (!clock.readers.size) {
+        clock.dispose();
+        clocks.delete(ms);
+      }
     };
   }, [ms]);
   return now;
