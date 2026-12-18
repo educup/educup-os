@@ -42,7 +42,7 @@ export const BUDGET = {
 } as const;
 
 const kib = (bytes: number) => Math.round(bytes / 1024);
-// compress-dist.ts produces the level-9 gzip served by the app. Check its contents
+// compress-dist.ts produces the gzip served by the app. Check its contents
 // before counting it, so a stale asset can never hide growth in a changed script.
 function gzip(file: string) {
   const source = readFileSync(file);
