@@ -1,8 +1,8 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useRef } from "react";
 import { AGENT_GRADIENTS, bodyTones, gradientOf, mixHex, spriteGrid } from "../agent/engine.js";
+import { canvasLoop } from "../canvas-loop";
 import { cx } from "../cx";
-import { outOfSight } from "../sight";
-import { PAINT_ATTRS } from "../theme";
+import { onThemeChange } from "../theme";
 import type { AgentColor, AgentEyes } from "./AgentLook";
 import { Tip } from "./Tip";
 
@@ -106,6 +106,27 @@ function drawWorking(ctx: CanvasRenderingContext2D, x0: number, w: number, rows:
     }
 }
 
+type Artwork = { canvas: HTMLCanvasElement; paint: (time: number) => void };
+const artwork = canvasLoop<Artwork>((item, seconds) => item.paint(artwork.reduced() ? 0 : seconds), 80, true);
+const stills = new Set<Artwork>();
+let stopTheme: (() => void) | undefined;
+
+function registerStill(item: Artwork) {
+  stills.add(item);
+  stopTheme ??= onThemeChange(() => {
+    const now = artTime();
+    for (const entry of stills) entry.paint(now);
+  });
+  item.paint(artTime());
+  return () => {
+    stills.delete(item);
+    if (!stills.size) {
+      stopTheme?.();
+      stopTheme = undefined;
+    }
+  };
+}
+
 /**
  * Runs a draw function: once (reduced motion, nothing moving) or about 12 times a second while mounted, and again as
  * the theme changes: what it draws reads the theme's colors, and a still one would keep the old ones.
@@ -116,28 +137,29 @@ export function useCanvas(
 ) {
   const ref = useRef<HTMLCanvasElement>(null);
   const fn = useRef(draw);
-  fn.current = draw;
+  const current = useRef<Artwork | null>(null);
+  // Refresh the committed props without restarting the clock. Registration paints its own first frame.
   useEffect(() => {
-    const canvas = ref.current;
-    const ctx = canvas?.getContext?.("2d");
-    if (!canvas || !ctx) return;
-    const still = reduced();
-    const paint = () => fn.current(ctx, canvas, artTime(still));
-    paint();
-    if (!moving || still) return;
-    const timer = setInterval(() => {
-      if (!outOfSight() && canvas.isConnected) paint();
-    }, 80);
-    return () => clearInterval(timer);
+    fn.current = draw;
+    current.current?.paint(artTime());
   });
   useEffect(() => {
     const canvas = ref.current;
     const ctx = canvas?.getContext?.("2d");
-    if (!canvas || !ctx || typeof MutationObserver === "undefined") return;
-    const theme = new MutationObserver(() => fn.current(ctx, canvas, artTime()));
-    theme.observe(document.documentElement, { attributes: true, attributeFilter: PAINT_ATTRS });
-    return () => theme.disconnect();
-  }, []);
+    if (!canvas || !ctx) return;
+    const item = {
+      canvas,
+      paint: (time: number) => {
+        if (canvas.isConnected) fn.current(ctx, canvas, time);
+      },
+    };
+    current.current = item;
+    const remove = moving ? artwork.add(item) : registerStill(item);
+    return () => {
+      current.current = null;
+      remove();
+    };
+  }, [moving]);
   return ref;
 }
 

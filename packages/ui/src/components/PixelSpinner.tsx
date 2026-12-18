@@ -1,7 +1,7 @@
 import { type CSSProperties, useEffect, useRef } from "react";
 import { bodyTones } from "../agent/engine.js";
+import { canvasLoop } from "../canvas-loop";
 import { cx } from "../cx";
-import { outOfSight } from "../sight";
 import type { AgentColor } from "./AgentLook";
 
 /**
@@ -45,31 +45,14 @@ export function orbitShades(head: number): number[] {
   return ORBIT_RING.map((_, i) => Math.min(3, (((head - i) % n) + n) % n));
 }
 
-const reduced = () =>
-  typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches === true;
-
-// One clock for every spinner on the page (not one timer each).
-const draws = new Set<(head: number) => void>();
-let timer: ReturnType<typeof setInterval> | null = null;
-let head = 0;
-function join(draw: (head: number) => void) {
-  draws.add(draw);
-  draw(head);
-  if (!timer && !reduced()) {
-    timer = setInterval(() => {
-      if (outOfSight()) return;
-      head = (head + 1) % ORBIT_RING.length;
-      for (const d of draws) d(head);
-    }, ORBIT_STEP_MS);
-  }
-  return () => {
-    draws.delete(draw);
-    if (draws.size === 0 && timer) {
-      clearInterval(timer);
-      timer = null;
-    }
-  };
-}
+const orbit = canvasLoop<{ canvas: HTMLCanvasElement; color: AgentColor | undefined }>(
+  ({ canvas, color }, seconds) => {
+    const step = orbit.reduced() ? 0 : Math.floor((seconds * 1000) / ORBIT_STEP_MS);
+    paint(canvas, color, step % ORBIT_RING.length);
+  },
+  ORBIT_STEP_MS,
+  true,
+);
 
 function paint(canvas: HTMLCanvasElement, color: AgentColor | undefined, at: number) {
   const ctx = canvas.getContext?.("2d");
@@ -104,7 +87,7 @@ export function PixelSpinner({ size = 16, color, label, className }: PixelSpinne
     const dpr = typeof devicePixelRatio === "number" && devicePixelRatio > 0 ? devicePixelRatio : 1;
     canvas.width = Math.round(size * dpr);
     canvas.height = Math.round(size * dpr);
-    return join((at) => paint(canvas, color, at));
+    return orbit.add({ canvas, color });
   }, [size, color]);
   return (
     <canvas
