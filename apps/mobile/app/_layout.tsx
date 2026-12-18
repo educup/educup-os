@@ -24,6 +24,7 @@ import { LaunchSplash } from "@/features/launch/LaunchSplash";
 import { markLaunched } from "@/features/launch/launched";
 import { isStill, stillHref } from "@/features/links/landing";
 import { takeLink } from "@/features/links/pending";
+import { useOpenStart } from "@/features/me/useStart";
 import {
   endOnboarding,
   isRootPage,
@@ -183,6 +184,11 @@ function Gate() {
     setTimeout(() => setWelcoming(false), 1400);
   }, [signedIn, session.pending]);
   const accepting = useAcceptPendingInvite(signedIn && !session.pending);
+  const startReady = useOpenStart(
+    ready,
+    signedIn && !!org.state && !accepting && !asking && !suspended && !accountDeletion,
+    pathname,
+  );
   const entering = enteringShown({ signedIn, launching, welcoming, ready, accepting });
   useResumeAsk(!signedIn && !session.pending, pathname);
   // An invitation's own screen stays in front of the first run: someone with no workspace yet may be joining one.
@@ -308,7 +314,7 @@ function Gate() {
       </AfterLaunch>
       {launching ? (
         <LaunchSplash
-          ready={ready}
+          ready={ready && startReady}
           onShown={hideNative}
           onDone={launched}
           waiting={down ? <ServerDownPanel down={down} /> : null}

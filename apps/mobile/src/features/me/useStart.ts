@@ -1,9 +1,9 @@
 import { useFocusEffect } from "expo-router";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { readValue, STORED, writeValue } from "@/lib/storage";
 import { useOrg } from "@/providers/org";
 import { router } from "@/ui/navigation";
-import { useLaunched } from "../launch/launched";
+
 import { stillHref } from "../links/landing";
 import { withPlace } from "./logic";
 
@@ -25,7 +25,6 @@ import { landsOnRoot } from "../links/landing";
 import { initialPage, sectionAt } from "../workspace/layout";
 import { usePreferences } from "../workspace/preferences";
 
-let started = false;
 const last = readValueSync(STORED.lastPage);
 export function useLastPage() {
   const path = usePathname();
@@ -33,28 +32,47 @@ export function useLastPage() {
     if (sectionAt(path)) writeValueSync(STORED.lastPage, path);
   }, [path]);
 }
-export function useOpenStart(focused: boolean) {
-  const launched = useLaunched();
-  const path = usePathname();
+/** Resolve the first route under the launch cover. A new path always wins over a pending lookup. */
+export function useOpenStart(ready: boolean, eligible: boolean, path: string) {
   const { start } = usePreferences();
+  // Push delivery consumes and clears this response as soon as the workspace is ready.
+  const [fromPush] = useState(() => {
+    try {
+      return Boolean(getLastNotificationResponse());
+    } catch {
+      return false;
+    }
+  });
+  const [done, setDone] = useState(false);
+  const skip = fromPush || !eligible || !initialPage(start, last, path, false);
   useEffect(() => {
-    if (started || !launched) return;
-    started = true;
-    if (!focused || start === "chats") return;
+    if (!ready || done) return;
+    if (skip) {
+      setDone(true);
+      return;
+    }
     let alive = true;
-    const pending = getLastNotificationResponse();
-    void Linking.getInitialURL()
-      .then((url) => {
-        if (!alive) return;
-        const route = initialPage(start, last, path, Boolean(pending || url));
-        if (route) {
-          if (landsOnRoot(route)) router.navigate(route);
-          else router.push(stillHref(route) as never);
-        }
-      })
-      .catch(() => {});
-    return () => {
+    // Never strand the user on the splash if a native intent or navigation fails.
+    const finish = () => {
+      if (alive) setDone(true);
       alive = false;
     };
-  }, [focused, launched, path, start]);
+    const timeout = setTimeout(finish, 1500);
+    const open = async () => {
+      const url = await Linking.getInitialURL();
+      if (!alive) return;
+      const pending = getLastNotificationResponse();
+      const route = initialPage(start, last, path, Boolean(pending || url));
+      if (!route) return finish();
+      // Keep the cover until usePathname observes navigation, not merely until we dispatch it.
+      if (landsOnRoot(route)) router.navigate(route);
+      else router.push(stillHref(route) as never);
+    };
+    void open().catch(finish);
+    return () => {
+      alive = false;
+      clearTimeout(timeout);
+    };
+  }, [ready, done, skip, path, start]);
+  return done || skip;
 }

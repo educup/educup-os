@@ -96,7 +96,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AdminAskActions } from "@/components/AdminAsk";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -121,6 +121,8 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { useInboxWaiting } from "@/hooks/useInboxWaiting";
 import { matchesNow } from "@/hooks/useMatchMedia";
 import { useMentionSearch } from "@/hooks/useMentionSearch";
+import { useRowAction } from "@/hooks/useRowAction";
+import { useRowPaint } from "@/hooks/useRowPaint";
 import { useDocumentTitle } from "@/lib/desktop";
 import { lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
@@ -786,22 +788,33 @@ function threadSubject(n: AppNotification) {
     ? n.source.label
     : undefined;
 }
-function InboxRow({
+const InboxRow = memo(function InboxRow({
   n,
-  s,
-  h,
+  cur,
+  fresh,
+  pulse,
+  leaving,
+  onOpenNew,
+  onOpen,
+  onSelect,
   dir,
   channelName,
   clock = false,
 }: {
   n: AppNotification;
-  s: RowState;
-  h: RowHandlers;
+  cur: boolean;
+  fresh: boolean;
+  pulse: boolean;
+  leaving: boolean;
+  onOpenNew: RowHandlers["onOpenNew"];
+  onOpen: RowHandlers["onOpen"];
+  onSelect: RowHandlers["onSelect"];
   dir: Dir;
   channelName: (id: string) => string;
   clock?: boolean;
 }) {
   const { t, i18n } = useTranslation();
+  const { ref, skipped } = useRowPaint();
   const unread = n.readAt === null;
   const name = nameOf(t, dir, n.actors[0]);
   const own = workspaceHeadline(n);
@@ -830,13 +843,14 @@ function InboxRow({
       className={cx(
         "ib-row",
         unread && "is-unread",
-        s.cur && "is-on",
-        s.fresh && "is-new",
-        s.pulse && "is-pulse",
-        s.leaving && "is-leaving",
+        cur && "is-on",
+        fresh && "is-new",
+        pulse && "is-pulse",
+        leaving && "is-leaving",
       )}
+      ref={ref}
       data-n={n.id}
-      aria-current={s.cur || undefined}
+      aria-current={cur || undefined}
       aria-label={
         subject
           ? [subject, label, unread ? t("notifications.filter.unread") : null].filter(Boolean).join(" · ")
@@ -845,17 +859,17 @@ function InboxRow({
             : label
       }
       onClick={(e) => {
-        if (e.metaKey || e.ctrlKey) h.onOpenNew(n);
-        else h.onSelect(n);
+        if (e.metaKey || e.ctrlKey) onOpenNew(n);
+        else onSelect(n);
       }}
-      onDoubleClick={() => h.onOpen(n)}
+      onDoubleClick={() => onOpen(n)}
       // A middle click opens where it happened in a new tab, as Cmd/Ctrl-click does.
       onAuxClick={(e) => {
-        if (e.button === 1) h.onOpenNew(n);
+        if (e.button === 1) onOpenNew(n);
       }}
     >
       <span className="ib-row__face">
-        <ItemFace n={n} dir={dir} state={n.waiting ? "waiting" : undefined} />
+        {(!skipped || cur || leaving) && <ItemFace n={n} dir={dir} state={n.waiting ? "waiting" : undefined} />}
       </span>
       <span className="ib-row__text">
         <span className="ib-row__line nt-what">
@@ -876,7 +890,7 @@ function InboxRow({
       </span>
     </button>
   );
-}
+});
 
 /**
  * One inbox item as Não lidas lists it (ADR 0260): the inbox's face, headline and line, and when it came; a click
@@ -1561,9 +1575,13 @@ export function NotificationsPage({
   // "Concluídas": by when each was marked done, waiting or not.
   const doneView = filter === "done";
   // An older notice that proposals wait on me: agents apply their improvements themselves now (ADR 0219).
-  const waiting = doneView ? [] : sortWaiting(summaries.filter((n) => n.waiting && n.kind !== "proposal_waiting"));
-  const rest = doneView ? items : summaries.filter((n) => !n.waiting);
-  const days = groupByDay(rest, undefined, doneView ? (n) => n.doneAt ?? n.updatedAt : undefined);
+  const today = new Date().setHours(0, 0, 0, 0);
+  const { waiting, days } = useMemo(() => {
+    const waiting = doneView ? [] : sortWaiting(summaries.filter((n) => n.waiting && n.kind !== "proposal_waiting"));
+    const rest = doneView ? items : summaries.filter((n) => !n.waiting);
+    const days = groupByDay(rest, new Date(today), doneView ? (n) => n.doneAt ?? n.updatedAt : undefined);
+    return { waiting, days };
+  }, [items, summaries, doneView, today]);
   const unreadTotal = counts?.unread ?? badge.data?.unread ?? 0;
   const waitingTotal = useInboxWaiting(org.id, counts?.waiting);
   const narrow = useMatchMedia(NARROW);
@@ -1855,6 +1873,9 @@ export function NotificationsPage({
     onDraft: (n, text) => setDrafts((d) => ({ ...d, [n.id]: text })),
   };
 
+  const openNewRow = useRowAction(handlers.onOpenNew);
+  const openRow = useRowAction(handlers.onOpen);
+  const selectRow = useRowAction(handlers.onSelect);
   const conversationRow = (n: AppNotification, clock = false) => {
     const more = grouped ? related.get(n.id) : undefined;
     const key = conversationKey(n);
@@ -1863,8 +1884,13 @@ export function NotificationsPage({
       <InboxRow
         key={item.id}
         n={item}
-        s={stateOf(item)}
-        h={handlers}
+        cur={cur === item.id}
+        fresh={fresh.has(item.id)}
+        pulse={pulse.has(item.id)}
+        leaving={leaving.has(item.id)}
+        onOpenNew={openNewRow}
+        onOpen={openRow}
+        onSelect={selectRow}
         dir={dir}
         channelName={channelName}
         clock={clock}

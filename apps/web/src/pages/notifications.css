@@ -867,6 +867,18 @@ html:not([data-pointer]) .nt-fails .nt-rep:focus-visible {
   margin-bottom: var(--space-1h);
   padding: 0 12px;
 }
+/* Keep rows searchable and focusable. Remember measured heights and let scroll anchoring handle
+   wrapped titles on first layout. Interactive rows must not clip their controls. */
+@supports (overflow-anchor: auto) {
+  .ib-list .ib-row {
+    flex-shrink: 0;
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 64px;
+  }
+  .ib-list .ib-row:is(:hover, :focus-within, [aria-current="true"], .is-leaving) {
+    content-visibility: visible;
+  }
+}
 .ib-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;

@@ -49,7 +49,6 @@ import { useRowEnv } from "../chat/row-env";
 import { whenIdle } from "../chat/screen/reach";
 import { SetupNotice } from "../computer/SetupWait";
 import { chatHref } from "../links/logic";
-import { useOpenStart } from "../me/useStart";
 import { useOpenDm } from "../new/useOpenDm";
 import { OutageNotices } from "../outages/OutageNotice";
 import { useMachineOutages } from "../outages/queries";
@@ -252,8 +251,6 @@ function HomeFocus({ onFresh, recent }: { onFresh: (keys: ReadonlySet<string>) =
       cancel();
     };
   }, [focused, recent, orgId, qc, t, language, myHandle, names]);
-  // What the person chose to open when the app starts goes over Conversas, once (ADR 0108).
-  useOpenStart(focused);
   // A team just made from Lodi's card: its conversations come in once, the next time Conversas shows.
   useEffect(() => {
     if (!focused) return;

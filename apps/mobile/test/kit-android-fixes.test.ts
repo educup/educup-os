@@ -122,7 +122,7 @@ describe("the kit on Android and iOS alike", () => {
 
   test("a tab root's pull on Android comes down under the clear bar, in the theme's colors", () => {
     const screen = src("ui/LargeTitleScreen.tsx");
-    const drawn = screen.slice(screen.indexOf("function DrawnTitleScreen("));
+    const drawn = screen.slice(screen.indexOf("function DrawnTitleScreen(")).replace(/\s+/g, " ").replace(/, }/g, " }");
     expect(drawn).toContain(
       "{ progressViewOffset: headerHeight, colors: [colors.ink], progressBackgroundColor: colors.raised }",
     );

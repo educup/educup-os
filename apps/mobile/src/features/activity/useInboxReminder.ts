@@ -13,7 +13,7 @@ const numbers = (title: string, count: number, start = 0) =>
     title,
     options: Array.from({ length: count }, (_, i) => ({ key: pad(i + start), label: pad(i + start) })),
   });
-export function useInboxReminder(n: AppNotification) {
+export function useInboxReminder() {
   const { t, i18n } = useTranslation();
   const { orgId, org } = useOrg();
   const action = useNotificationAction(orgId);
@@ -26,15 +26,15 @@ export function useInboxReminder(n: AppNotification) {
     const hour = await numbers(t("mobile.remind.hour"), 24);
     if (!hour) return;
     const minute = await numbers(t("mobile.remind.minute"), 60);
-    if (minute) return hour + ":" + minute;
+    if (minute) return `${hour}:${minute}`;
   };
-  const weekday = new Intl.DateTimeFormat(i18n.language, { weekday: "long" });
-  const days = [
-    { key: "today", label: t("inboxOptions.today") },
-    { key: "tomorrow", label: t("inboxOptions.tomorrow") },
-    ...Array.from({ length: 7 }, (_, i) => ({ key: String(i), label: weekday.format(new Date(2024, 0, 7 + i)) })),
-  ];
   const configure = async () => {
+    const weekday = new Intl.DateTimeFormat(i18n.language, { weekday: "long" });
+    const days = [
+      { key: "today", label: t("inboxOptions.today") },
+      { key: "tomorrow", label: t("inboxOptions.tomorrow") },
+      ...Array.from({ length: 7 }, (_, i) => ({ key: String(i), label: weekday.format(new Date(2024, 0, 7 + i)) })),
+    ];
     const key = await pickOne({
       title: t("inboxOptions.options"),
       options: [
@@ -48,7 +48,7 @@ export function useInboxReminder(n: AppNotification) {
                   unitDisplay: "long",
                 }).format(Number(s.slice(3))),
               })
-            : days.find((d) => s.startsWith(d.key + ":"))?.label + " " + s.slice(-5),
+            : `${days.find((d) => s.startsWith(`${d.key}:`))?.label} ${s.slice(-5)}`,
         })),
         ...(options.length < 8 ? [{ key: "add", label: t("inboxOptions.add") }] : []),
         { key: "reset", label: t("inboxOptions.reset") },
@@ -71,10 +71,10 @@ export function useInboxReminder(n: AppNotification) {
     const relative = kind === "minutes" || kind === "hours";
     const time = relative ? await numbers(t(`inboxOptions.${kind}`), kind === "hours" ? 72 : 120, 1) : await clock();
     if (!time) return;
-    const row = relative ? "in:" + Number(time) * (kind === "hours" ? 60 : 1) : kind + ":" + time;
+    const row = relative ? `in:${Number(time) * (kind === "hours" ? 60 : 1)}` : `${kind}:${time}`;
     put(key === "add" ? [...options, row] : options.map((s, i) => (i === Number(key) ? row : s)));
   };
-  return async () => {
+  return async (n: AppNotification) => {
     const times = upcoming(options);
     const key = await pickOne({
       title: t("notifications.snoozeMenu.heading"),

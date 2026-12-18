@@ -26,6 +26,7 @@ import { closeWaitingRows } from "./SwipeRow";
 import { pullWhileSearching } from "./search-swap";
 import { SearchSlot, type SearchSlotBar, type SearchSlotValue } from "./searchSlot";
 import { os, Text } from "./Text";
+import { type TitleRow, TitleRows } from "./TitleRows";
 import { ToolbarFade } from "./ToolbarFade";
 import { useTheme } from "./theme";
 import { titleFold } from "./title-snap";
@@ -64,6 +65,7 @@ export interface LargeTitleScreenProps {
   /** Art behind the clear bar, the large title and `below`, with `drawnTitle` (Conversas: the sky). */
   backdrop?: ReactNode;
   children?: ReactNode;
+  rows?: TitleRow[];
   /**
    * Pull to refresh. Under the system's large title, the system's wheel (as on the pushed screens); where the title is
    * drawn, the pixel orbit in the gap a pull-down opens, the wheel hidden on iOS (`PullOrbit`). While a search at the
@@ -196,6 +198,7 @@ function SystemTitleScreen({
   leftActions,
   below,
   children,
+  rows,
   pull,
   bottomInset = 24,
   onScrollBeginDrag,
@@ -243,8 +246,31 @@ function SystemTitleScreen({
       {below}
       {/* On a large screen the content keeps to the readable column (ADR 0212). */}
       <ReadableColumn>{children}</ReadableColumn>
+      {/* SearchSwap measures both bodies against one persistent scroll view. */}
+      {slot && rows?.map((row) => <ReadableColumn key={row.key}>{row.render()}</ReadableColumn>)}
     </>
   );
+  if (rows && !slot)
+    return (
+      <>
+        <Stack.Screen options={options} />
+        <LivePause paused={!focused}>
+          <TitleRows
+            rows={rows}
+            contentInsetAdjustmentBehavior="automatic"
+            style={[styles.screen, { backgroundColor: grouped ? colors.grouped : colors.bg }]}
+            {...still}
+            tabPull={pull}
+            keyboardShouldPersistTaps={inSheet ? "always" : "handled"}
+            automaticallyAdjustKeyboardInsets={inSheet}
+            contentContainerStyle={{ paddingBottom: bottomInset + (foot?.height ?? 0) }}
+          >
+            {content()}
+          </TitleRows>
+        </LivePause>
+        {foot?.node}
+      </>
+    );
   return (
     <>
       <Stack.Screen options={options} />
@@ -278,6 +304,7 @@ function SystemTitleScreen({
           )}
         </Animated.ScrollView>
       </LivePause>
+
       {slot ? <ToolbarFade color={grouped ? colors.grouped : colors.bg} /> : null}
       {searching ? null : foot?.node}
     </>
@@ -300,6 +327,7 @@ function DrawnTitleScreen({
   below,
   backdrop,
   children,
+  rows,
   pull,
   bottomInset = 24,
   onScrollBeginDrag,
@@ -378,77 +406,107 @@ function DrawnTitleScreen({
         {below}
       </View>
       <ReadableColumn>{children}</ReadableColumn>
+      {/* SearchSwap measures both bodies against one persistent scroll view. */}
+      {slot && rows?.map((row) => <ReadableColumn key={row.key}>{row.render()}</ReadableColumn>)}
     </>
   );
+  if (!rows || slot) {
+    return (
+      <View style={[styles.screen, { backgroundColor: grouped ? colors.grouped : colors.bg }]}>
+        {pane ? null : <Stack.Screen options={options} />}
+        <TitleFocus>
+          <Animated.ScrollView
+            ref={scroll.ref}
+            onScroll={scroll.onScroll}
+            onScrollBeginDrag={scroll.onScrollBeginDrag}
+            onScrollEndDrag={scroll.onScrollEndDrag}
+            onMomentumScrollBegin={scroll.onMomentumScrollBegin}
+            onMomentumScrollEnd={scroll.onMomentumScrollEnd}
+            scrollEventThrottle={16}
+            // The pixel orbit stands in for the wheel, hidden on iOS (Android keeps its own over the content). Android's
+            // comes down under the clear bar (the list starts under it, at the top of the screen: from there it stopped
+            // under the status bar, behind the bar's buttons), in the theme's colors (its white disc stayed in dark).
+            refreshControl={
+              pull ? (
+                <RefreshControl
+                  refreshing={pull.refreshing}
+                  onRefresh={pull.onRefresh}
+                  tintColor={PULL_TINT}
+                  {...(IOS
+                    ? {}
+                    : {
+                        progressViewOffset: headerHeight,
+                        colors: [colors.ink],
+                        progressBackgroundColor: colors.raised,
+                      })}
+                />
+              ) : undefined
+            }
+            contentInsetAdjustmentBehavior="never"
+            {...(IOS
+              ? {
+                  contentInset: { top: headerHeight, bottom: safe.bottom + tabBar + footRoom },
+                  scrollIndicatorInsets: { top: headerHeight, bottom: safe.bottom + tabBar + footRoom },
+                  contentOffset: { x: 0, y: -headerHeight },
+                }
+              : {})}
+            keyboardDismissMode="on-drag"
+            keyboardShouldPersistTaps="handled"
+            // The search's way back takes the list to where the root was, past what the search's content holds then
+            // (React Native measures a scroll against the content it has; the root's own comes back in the same frame).
+            scrollToOverflowEnabled={slot !== null}
+            contentContainerStyle={{
+              paddingTop: IOS ? 0 : headerHeight,
+              paddingBottom: bottomInset + (IOS ? 0 : footRoom),
+            }}
+          >
+            {slot ? (
+              // Its top under the clear bar, where the inset of the bar's height rests it (only the iPhone's toolbar has a
+              // slot, so only iOS).
+              <SearchSwap active={searching} body={slot.body} scroll={scroll.ref} rest={-headerHeight} y={y}>
+                {root}
+              </SearchSwap>
+            ) : (
+              root(y)
+            )}
+            {IOS ? null : <KeyboardRoom />}
+            {pull ? (
+              // On iOS the content starts under the bar's inset: the gap opens above that.
+              <View pointerEvents="none" style={[styles.pullMark, { top: -PULL_MARK - (IOS ? headerHeight : 0) }]}>
+                <PullOrbit refreshing={pull.refreshing} />
+              </View>
+            ) : null}
+          </Animated.ScrollView>
+        </TitleFocus>
+        {/* Over the list's rows, under the team standing past its end: the rows soften under the toolbar, the agents
+          standing at the foot stay whole. */}
+        {slot ? <ToolbarFade color={grouped ? colors.grouped : colors.bg} /> : null}
+        {pastEnd?.(scroll.ref)}
+        <CoverBarBackdrop y={y} from={0} to={12} height={headerHeight} />
+        {searching ? null : foot?.node}
+      </View>
+    );
+  }
   return (
     <View style={[styles.screen, { backgroundColor: grouped ? colors.grouped : colors.bg }]}>
       {pane ? null : <Stack.Screen options={options} />}
       <TitleFocus>
-        <Animated.ScrollView
-          ref={scroll.ref}
+        <TitleRows
+          rows={rows}
           onScroll={scroll.onScroll}
-          onScrollBeginDrag={scroll.onScrollBeginDrag}
-          onScrollEndDrag={scroll.onScrollEndDrag}
-          onMomentumScrollBegin={scroll.onMomentumScrollBegin}
-          onMomentumScrollEnd={scroll.onMomentumScrollEnd}
+          {...still}
           scrollEventThrottle={16}
-          // The pixel orbit stands in for the wheel, hidden on iOS (Android keeps its own over the content). Android's
-          // comes down under the clear bar (the list starts under it, at the top of the screen: from there it stopped
-          // under the status bar, behind the bar's buttons), in the theme's colors (its white disc stayed in dark).
-          refreshControl={
-            pull ? (
-              <RefreshControl
-                refreshing={pull.refreshing}
-                onRefresh={pull.onRefresh}
-                tintColor={PULL_TINT}
-                {...(IOS
-                  ? {}
-                  : { progressViewOffset: headerHeight, colors: [colors.ink], progressBackgroundColor: colors.raised })}
-              />
-            ) : undefined
-          }
+          tabPull={pull}
+          offset={headerHeight}
           contentInsetAdjustmentBehavior="never"
-          {...(IOS
-            ? {
-                contentInset: { top: headerHeight, bottom: safe.bottom + tabBar + footRoom },
-                scrollIndicatorInsets: { top: headerHeight, bottom: safe.bottom + tabBar + footRoom },
-                contentOffset: { x: 0, y: -headerHeight },
-              }
-            : {})}
-          keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
-          // The search's way back takes the list to where the root was, past what the search's content holds then
-          // (React Native measures a scroll against the content it has; the root's own comes back in the same frame).
-          scrollToOverflowEnabled={slot !== null}
-          contentContainerStyle={{
-            paddingTop: IOS ? 0 : headerHeight,
-            paddingBottom: bottomInset + (IOS ? 0 : footRoom),
-          }}
+          contentContainerStyle={{ paddingTop: headerHeight, paddingBottom: bottomInset + footRoom }}
         >
-          {slot ? (
-            // Its top under the clear bar, where the inset of the bar's height rests it (only the iPhone's toolbar has a
-            // slot, so only iOS).
-            <SearchSwap active={searching} body={slot.body} scroll={scroll.ref} rest={-headerHeight} y={y}>
-              {root}
-            </SearchSwap>
-          ) : (
-            root(y)
-          )}
-          {IOS ? null : <KeyboardRoom />}
-          {pull ? (
-            // On iOS the content starts under the bar's inset: the gap opens above that.
-            <View pointerEvents="none" style={[styles.pullMark, { top: -PULL_MARK - (IOS ? headerHeight : 0) }]}>
-              <PullOrbit refreshing={pull.refreshing} />
-            </View>
-          ) : null}
-        </Animated.ScrollView>
+          {root(y)}
+        </TitleRows>
       </TitleFocus>
-      {/* Over the list's rows, under the team standing past its end: the rows soften under the toolbar, the agents
-          standing at the foot stay whole. */}
-      {slot ? <ToolbarFade color={grouped ? colors.grouped : colors.bg} /> : null}
-      {pastEnd?.(scroll.ref)}
       <CoverBarBackdrop y={y} from={0} to={12} height={headerHeight} />
-      {searching ? null : foot?.node}
+      {foot?.node}
     </View>
   );
 }

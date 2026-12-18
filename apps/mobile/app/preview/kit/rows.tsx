@@ -214,7 +214,16 @@ function Inbox() {
     <>
       <SectionHeader title="Caixa de entrada · Hoje" />
       {PREVIEW_INBOX.map((n, i) => (
-        <ActivityRow key={n.id} item={n} divider={i > 0} href={null} busy={false} act={act} warm={() => {}} />
+        <ActivityRow
+          track={() => {}}
+          key={n.id}
+          item={n}
+          divider={i > 0}
+          href={null}
+          busy={false}
+          act={act}
+          warm={() => {}}
+        />
       ))}
     </>
   );

@@ -57,6 +57,18 @@
 .threads-group__head [aria-expanded="false"] .threads-group__chev {
   transform: rotate(-90deg);
 }
+/* Keep rows searchable and focusable. Remember measured heights and let scroll anchoring handle
+   wrapped titles on first layout. Interactive rows must not clip their controls. */
+@supports (overflow-anchor: auto) {
+  .threads-groups .thread-row {
+    flex-shrink: 0;
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 56px;
+  }
+  .threads-groups .thread-row:is(:hover, :focus-within, .is-open, :has([aria-expanded="true"])) {
+    content-visibility: visible;
+  }
+}
 .thread-row {
   position: relative;
   display: grid;

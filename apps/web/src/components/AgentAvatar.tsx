@@ -154,18 +154,26 @@ function PresentAgentAvatar(props: AgentAvatarProps & { agentId: string }) {
   );
 }
 
-function LiveAgentAvatar({
+type KnownAvatar = Omit<AgentAvatarProps, "presence"> & { agentId: string; presence: AgentFace | null };
+function LiveAgentAvatar(props: KnownAvatar) {
+  return props.state ? <KnownAgentAvatar {...props} live="idle" /> : <StreamingAvatar {...props} />;
+}
+function StreamingAvatar(props: KnownAvatar) {
+  const live = useStreams((s) => agentStateIn(s, props.agentId, props.channelId));
+  return <KnownAgentAvatar {...props} live={live} />;
+}
+function KnownAgentAvatar({
+  live,
   agentId,
   agent,
   appearance,
-  channelId,
+  channelId: _channelId,
   state,
   running,
   presence,
   asleep,
   ...rest
-}: Omit<AgentAvatarProps, "presence"> & { agentId: string; presence: AgentFace | null }) {
-  const live = useStreams((s) => (state ? "idle" : agentStateIn(s, agentId, channelId)));
+}: KnownAvatar & { live: AgentState }) {
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const known = dir.anyAgent(agentId);

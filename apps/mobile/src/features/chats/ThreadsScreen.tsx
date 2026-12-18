@@ -12,7 +12,7 @@ import {
 import { errorText } from "@agenteschat/client/lib/errors";
 import { stopThreadWork } from "@agenteschat/client/lib/threads";
 import { useLocalSearchParams } from "expo-router";
-import { Fragment, type ReactNode, useCallback, useDeferredValue, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useDeferredValue, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { STORED } from "@/lib/storage";
@@ -30,6 +30,7 @@ import {
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
+import type { TitleRow } from "@/ui/TitleRows";
 import { LoadFailed } from "../shared/FirstUse";
 import { useOrgId, usePullRefresh } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
@@ -98,12 +99,16 @@ export function ThreadsScreen({
     loading: result.isLoading,
     failed: result.isError,
     refetch: result.refetch,
-    rows: buildConversations({
-      dms: dms.data ?? [],
-      channels: [],
-      threads: threadData?.pages.flatMap((x) => x.threads) ?? [],
-      includeAllThreads: true,
-    }),
+    rows: useMemo(
+      () =>
+        buildConversations({
+          dms: dms.data ?? [],
+          channels: [],
+          threads: threadData?.pages.flatMap((x) => x.threads) ?? [],
+          includeAllThreads: true,
+        }),
+      [threadData, dms.data],
+    ),
   };
   const filter = (title: string, options: { id: string; name: string }[], value: string, apply: (v: string) => void) =>
     void pickOne({
@@ -119,7 +124,7 @@ export function ThreadsScreen({
     });
   const factsOf = useRowFacts();
   const { collapsed, toggle } = useCollapsedSections(STORED.threadsCollapsed, THREAD_SECTIONS);
-  const rows = threadRows(list.rows);
+  const rows = useMemo(() => threadRows(list.rows), [list.rows]);
   const pull = usePullRefresh(() => list.refetch());
   const bulk = useBulkClose();
   // The rows' threads as the server sent them: who may close each, and whether work runs there.
@@ -129,11 +134,16 @@ export function ThreadsScreen({
     [threadData],
   );
   const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
-  const closable = rows.filter(
-    (r): r is Extract<ConversationRow, { kind: "thread" | "mission" }> =>
-      r.kind === "thread" && !r.closed && infos.get(r.threadId)?.canManage === true,
+  const closable = useMemo(
+    () =>
+      rows.filter(
+        (r): r is Extract<ConversationRow, { kind: "thread" | "mission" }> =>
+          r.kind === "thread" && !r.closed && infos.get(r.threadId)?.canManage === true,
+      ),
+    [rows, infos],
   );
-  const sections = threadSections(picked ? closable : rows);
+  const visible = picked ? closable : rows;
+  const sections = useMemo(() => threadSections(visible), [visible]);
   const onPick = useCallback(
     (r: ConversationRow) =>
       r.kind === "thread" &&
@@ -175,6 +185,52 @@ export function ThreadsScreen({
           : []),
       ];
   let live = 0;
+  const cells: TitleRow[] = [];
+  if (!list.loading)
+    for (const section of sections) {
+      const off = sections.length > 1 && collapsed.includes(section.key);
+      if (sections.length > 1)
+        cells.push({
+          key: `section:${section.key}`,
+          render: () => (
+            <CollapsibleSection
+              title={t(`mobile.threads.section.${section.key}`)}
+              collapsed={off}
+              onToggle={() => toggle(section.key)}
+            >
+              {null}
+            </CollapsibleSection>
+          ),
+        });
+      if (off) continue;
+      section.rows.forEach((r, i) => {
+        const active = live++ < LIVE_ROWS;
+        cells.push({
+          key: r.key,
+          render: () => (
+            <ConversationItem
+              row={r}
+              facts={factsOf(r)}
+              divider={i > 0}
+              live={active}
+              {...(picked ? { onPick, picked: picked.has(r.threadId) } : {})}
+            />
+          ),
+        });
+      });
+    }
+  if (result.hasNextPage)
+    cells.push({
+      key: "more",
+      render: () => (
+        <Button
+          variant="text"
+          label={t("mobile.proposals.more")}
+          disabled={result.isFetchingNextPage}
+          onPress={() => void result.fetchNextPage()}
+        />
+      ),
+    });
   const content = (
     <>
       {inbox?.tabs}
@@ -268,75 +324,36 @@ export function ThreadsScreen({
             />
           }
         />
-      ) : (
-        <>
-          {picked ? (
-            <View style={styles.strip}>
-              <Text variant="subhead" tone="muted" numberOfLines={1}>
-                {t("threads.selected", { count: chosen.length })}
-              </Text>
-              <View style={styles.buttons}>
-                {chosen.length < closable.length ? (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    label={t("threads.selectAll", { count: closable.length })}
-                    onPress={() => setPicked(new Set(closable.map((r) => r.threadId)))}
-                  />
-                ) : null}
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  label={t("threads.actions.close")}
-                  disabled={chosen.length === 0}
-                  onPress={() => bulk(chosen, () => setPicked(null))}
-                />
-              </View>
-            </View>
-          ) : null}
-          {sections.map((s) => {
-            // One kind alone needs no heading: "Threads" under the title "Threads" said it twice, and a heading
-            // folded away would hide the whole list.
-            const alone = sections.length === 1;
-            const off = !alone && collapsed.includes(s.key);
-            const items = s.rows.map((r, i) => (
-              <ConversationItem
-                key={r.key}
-                row={r}
-                facts={factsOf(r)}
-                divider={i > 0}
-                live={!off && live++ < LIVE_ROWS}
-                {...(picked ? { onPick, picked: picked.has(r.threadId) } : {})}
+      ) : picked ? (
+        <View style={styles.strip}>
+          <Text variant="subhead" tone="muted" numberOfLines={1}>
+            {t("threads.selected", { count: chosen.length })}
+          </Text>
+          <View style={styles.buttons}>
+            {chosen.length < closable.length ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                label={t("threads.selectAll", { count: closable.length })}
+                onPress={() => setPicked(new Set(closable.map((r) => r.threadId)))}
               />
-            ));
-            return alone ? (
-              <Fragment key={s.key}>{items}</Fragment>
-            ) : (
-              <CollapsibleSection
-                key={s.key}
-                title={t(`mobile.threads.section.${s.key}`)}
-                collapsed={off}
-                onToggle={() => toggle(s.key)}
-              >
-                {items}
-              </CollapsibleSection>
-            );
-          })}
-        </>
-      )}
-      {result.hasNextPage && (
-        <Button
-          variant="text"
-          label={t("mobile.proposals.more")}
-          disabled={result.isFetchingNextPage}
-          onPress={() => void result.fetchNextPage()}
-        />
-      )}
+            ) : null}
+            <Button
+              variant="secondary"
+              size="sm"
+              label={t("threads.actions.close")}
+              disabled={chosen.length === 0}
+              onPress={() => bulk(chosen, () => setPicked(null))}
+            />
+          </View>
+        </View>
+      ) : null}
     </>
   );
   if (inbox)
     return (
       <LargeTitleScreen
+        rows={cells}
         title={t("mobile.activity.title")}
         collapsed
         left={inbox.left}
@@ -348,6 +365,7 @@ export function ThreadsScreen({
     );
   return (
     <PushedLargeTitle
+      rows={cells}
       title={t("mobile.threads.title")}
       {...(actions.length > 0 ? { actions } : {})}
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}

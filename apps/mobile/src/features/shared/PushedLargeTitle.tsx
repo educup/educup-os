@@ -6,10 +6,12 @@ import type { HeaderAction } from "@/ui";
 import { InSectionSheet } from "@/ui/inSectionSheet";
 import { NavBarScrim, useScrolledBar } from "@/ui/navigation";
 import { ReadableColumn, usePane } from "@/ui/pane";
+import { type TitleRow, TitleRows } from "@/ui/TitleRows";
 import { useColors } from "./hooks";
 import { FocusLive, type HeaderWordAction, PushedHeader } from "./parts";
 
 type PushedLargeTitleProps = {
+  rows?: TitleRow[];
   title: string;
   right?: ReactNode;
   /** The bar's buttons as the system's own ("+", a "…" menu): `PushedHeader`'s `actions`, in place of `right`. */
@@ -64,6 +66,7 @@ function SystemLargeTitle({
   grouped = false,
   keyboard = false,
   dock,
+  rows,
   children,
 }: PushedLargeTitleProps) {
   const c = useColors();
@@ -85,6 +88,7 @@ function SystemLargeTitle({
       />
       <FocusLive>
         <PageScroll
+          rows={rows}
           aware={keyboard && !IOS}
           contentInsetAdjustmentBehavior="automatic"
           style={[styles.screen, { backgroundColor: page }]}
@@ -114,7 +118,8 @@ function SystemLargeTitle({
  * for the keyboard and that inset doesn't exist: a page with a field (`aware`) takes the library's scroll view, which
  * makes the room and scrolls the focused field clear. Android's bar has no large title to follow it.
  */
-function PageScroll({ aware, ...props }: ScrollViewProps & { aware: boolean }) {
+function PageScroll({ aware, rows, ...props }: ScrollViewProps & { aware: boolean; rows: TitleRow[] | undefined }) {
+  if (rows) return <TitleRows rows={rows} {...props} />;
   return aware ? <KeyboardAwareScrollView {...props} bottomOffset={FIELD_ROOM} /> : <ScrollView {...props} />;
 }
 

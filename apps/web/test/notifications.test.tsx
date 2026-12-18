@@ -200,6 +200,25 @@ const go = async (state: FakeState = seed(inbox())) => {
 };
 
 describe("Notificações", () => {
+  test("skipping paint releases faces without losing keyboard targets or labels", async () => {
+    await go();
+    const target = document.querySelector<HTMLElement>(".ib-list [data-n]:not([aria-current])");
+    if (!target?.dataset.n) throw new Error("Expected a second Inbox row");
+    const id = target.dataset.n;
+    const label = target.getAttribute("aria-label");
+    const face = () => target.querySelector(".ib-row__face")?.firstElementChild;
+    const skip = (skipped: boolean) =>
+      act(() => {
+        target.dispatchEvent(Object.assign(new Event("contentvisibilityautostatechange"), { skipped }));
+      });
+    expect(face()).toBeTruthy();
+    await skip(true);
+    expect(face()).toBeNull();
+    expect(row(id)).toBe(target);
+    expect(target.getAttribute("aria-label")).toBe(label);
+    await skip(false);
+    expect(face()).toBeTruthy();
+  });
   test("how many are unread is under the title from the first paint, before the list arrives", async () => {
     const state = seed([notification({ id: "n-a", kind: "mention" }), notification({ id: "n-b", kind: "mention" })]);
     const api = createFakeApi(state);
