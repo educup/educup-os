@@ -73,6 +73,10 @@ async function fixture() {
     changed: false,
     revoke: false,
     lostResponse: false,
+    assigned: false,
+    applyThenDrop: false,
+    removeAccess: false,
+    loseAttachment: false,
   };
   const writes: unknown[] = [];
   const http = {
@@ -127,7 +131,7 @@ async function fixture() {
           return Response.json({
             data: {
               organization: { projectV2: project },
-              repository: { ...repo, labels: page, assignableUsers: page },
+              repository: { ...repo, labels: page, assignableUsers: { ...page, nodes: [{ id: "U", login: "test" }] } },
               item: {
                 id: "PI",
                 project,
@@ -138,7 +142,7 @@ async function fixture() {
                   updatedAt: "2026-01-01",
                   body: "before",
                   labels: page,
-                  assignees: page,
+                  assignees: { ...page, nodes: state.assigned ? [{ id: "U", login: "test" }] : [] },
                   comments: page,
                 },
               },
@@ -147,6 +151,12 @@ async function fixture() {
         }
         if (query.startsWith("mutation ") && !query.startsWith("mutation EditPrivateTitle")) {
           writes.push({ token: new Headers(init?.headers).get("authorization"), variables });
+          if (state.loseAttachment && query.includes("AttachPrivateIssue")) throw Error("lost");
+          if (state.applyThenDrop) {
+            state.assigned = true;
+            if (state.removeAccess) state.selected = false;
+            throw Error("lost after commit");
+          }
           if (state.lostResponse) throw Error("lost");
           if (query.includes("CreatePrivateIssue")) return Response.json({ data: { createIssue: { issue } } });
           if (query.includes("AttachPrivateIssue"))
@@ -236,7 +246,7 @@ test("private edits reject stale copies, write only as the viewer and never crea
     expect(writes).toEqual([{ token: "Bearer reader", variables: { id: "I", title: input.title }, redirect: "error" }]);
     expect(await f.db.select().from(schema.issues)).toHaveLength(0);
     state.lostResponse = true;
-    await expect(edit({ expectedTitle: input.title, title: "Again" })).rejects.toThrow("project.unconfirmed");
+    await expect(edit({ expectedTitle: input.title, title: "Again" })).resolves.toEqual({ updated: true });
     expect(writes).toHaveLength(2);
   } finally {
     await f.close();
@@ -303,6 +313,7 @@ test("private creation checks the selected repository and binds only the returne
     await expect(write({ ...create, operationId: crypto.randomUUID() })).rejects.toThrow("project.denied");
     expect(writes).toHaveLength(0);
     state.switchedPublic = false;
+    state.loseAttachment = true;
     await write(create);
     await write({ ...create, operationId: create.operationId.toUpperCase() });
     expect(writes).toHaveLength(2);
@@ -315,6 +326,30 @@ test("private creation checks the selected repository and binds only the returne
       variables: { input: { projectId: "P", contentId: "I" } },
     });
     expect(await f.db.select().from(schema.issues)).toHaveLength(0);
+  } finally {
+    await f.close();
+  }
+});
+
+test("a lost assignment reply requires fresh proof of the exact change without repeating the mutation", async () => {
+  const { f, write, state, writes, input } = await fixture();
+  try {
+    const assignment = {
+      ...input,
+      operationId: crypto.randomUUID(),
+      change: { kind: "assignees" as const, before: [], value: ["U"] },
+    };
+    state.lostResponse = true;
+    await expect(write({ ...assignment, operationId: crypto.randomUUID() })).rejects.toThrow("project.unconfirmed");
+    state.applyThenDrop = true;
+    await expect(write(assignment)).resolves.toEqual({ updated: true });
+    await expect(write(assignment)).resolves.toEqual({ updated: true });
+    expect(writes).toHaveLength(2);
+    expect(writes[1]).toMatchObject({ variables: { input: { id: "I", assigneeIds: ["U"] } } });
+    state.assigned = false;
+    state.removeAccess = true;
+    await expect(write({ ...assignment, operationId: crypto.randomUUID() })).rejects.toThrow("project.denied");
+    expect(writes).toHaveLength(3);
   } finally {
     await f.close();
   }

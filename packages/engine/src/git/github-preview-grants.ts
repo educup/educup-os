@@ -8,7 +8,7 @@ import { readRefusal } from "../standing";
 import { boundInstallations, type GitHubHttp } from "./github-app";
 import { type GitHubAppInstallDeps, githubAppUserToken, githubUserOf } from "./github-app-installs";
 import type { GitHubAppAccess } from "./github-call";
-import { privateMutation, type Result } from "./github-private-changes";
+import { matchesPrivateChange, privateMutation, type Result } from "./github-private-changes";
 import { projectQueries } from "./github-project-read-queries";
 import { privateProjectDetails, privateProjectView, projectPageQuery } from "./github-projects";
 import { type Identity, projectBinding } from "./github-projects-api";
@@ -484,8 +484,14 @@ export async function updatePrivateProjectTitle(
       .read("/graphql", JSON.stringify({ query: editTitle, variables: { id: issueId, title } }))
       .catch(() => null)) as { errors?: unknown[]; data?: { updateIssue?: { issue?: PrivateIssue } } } | null;
     const updated = result?.data?.updateIssue?.issue;
-    if (!updated || result?.errors?.length || !sameTarget(updated) || updated.title !== title || !(await auth.active()))
-      throw Error("project.unconfirmed");
+    if (!(await auth.active())) throw Error("project.denied");
+    if (!updated || result?.errors?.length || !sameTarget(updated) || updated.title !== title) {
+      const reread = privateProjectReader(scoped, wrapper, access.http, clientId, orgId, actorId, installation);
+      const refreshed = await privateProjectView(scoped, access, reread, input);
+      if (access.app()?.clientId !== clientId || !(await auth.active())) throw Error("project.denied");
+      if (!refreshed.items.some((i) => i.editable && i.id === issueId && i.url === input.url && i.title === title))
+        throw Error("project.unconfirmed");
+    }
     return { updated: true as const };
   });
 }
@@ -620,6 +626,13 @@ export async function writePrivateProject(
       await tx.execute(sql`select pg_try_advisory_xact_lock(hashtextextended(${lockKey},0)) as ok`),
     );
     if (!lock?.ok) throw Error("project.stale");
+    const verifyGrant = async () => {
+      if (
+        access.app()?.clientId !== clientId ||
+        (await current(scoped, orgId, actorId, clientId))?.version !== auth.grant.version
+      )
+        throw Error("project.denied");
+    };
     const send = async (dest: Destination, query: string, args: object) => {
       await projectBinding(scoped, input);
       const fresh = await githubReader(
@@ -642,15 +655,22 @@ export async function writePrivateProject(
       const response = (await fresh
         .read("/graphql", JSON.stringify({ query, variables: { input: { ...args, clientMutationId: delivery } } }))
         .catch(() => null)) as { data?: Result; errors?: unknown[] } | null;
-      if (!response?.data || response.errors?.length || !(await fresh.active())) throw Error("project.unconfirmed");
-      return response.data;
+      if (!(await fresh.active())) throw Error("project.denied");
+      return response?.errors?.length ? undefined : response?.data;
     };
     if ("issueId" in input) {
       const detail = await privateProjectDetails(scoped, access, read, input);
       if (!first) return { updated: true as const };
       const mutation = privateMutation(remoteProject, detail, input.change);
       const data = await send(detail, mutation.query, mutation.input);
-      if (!mutation.verify(data)) throw Error("project.unconfirmed");
+      if (!data || !mutation.verify(data)) {
+        if (input.change.kind === "comment") throw Error("project.unconfirmed");
+        // Never resubmit a mutation on a timeout. Reuse the grant-bound reader and
+        // the installation checks, including the original project page and URL.
+        const current = await privateProjectDetails(scoped, access, read, input);
+        await verifyGrant();
+        if (!matchesPrivateChange(current, detail, input.change)) throw Error("project.unconfirmed");
+      }
     } else {
       const { repositoryId, repository, title, body } = input.change;
       const page = await privateProjectView(scoped, access, read, input);
@@ -668,7 +688,7 @@ export async function writePrivateProject(
         "mutation CreatePrivateIssue($input:CreateIssueInput!){createIssue(input:$input){issue{id url repository{id visibility}}}}",
         { repositoryId, title, body },
       );
-      const issue = created.createIssue?.issue;
+      const issue = created?.createIssue?.issue;
       if (
         !issue?.id ||
         issue.repository.id !== repositoryId ||
@@ -684,9 +704,14 @@ export async function writePrivateProject(
         "mutation AttachPrivateIssue($input:AddProjectV2ItemByIdInput!){addProjectV2ItemById(input:$input){item{project{id public} content{... on Issue{id}}}}}",
         { projectId: remoteProject, contentId: issue.id },
       );
-      const item = attached.addProjectV2ItemById?.item;
-      if (item?.project.id !== remoteProject || item.project.public !== false || item.content?.id !== issue.id)
-        throw Error("project.unconfirmed");
+      const item = attached?.addProjectV2ItemById?.item;
+      if (item?.project.id !== remoteProject || item.project.public !== false || item.content?.id !== issue.id) {
+        // Only reconcile attachment when creation returned the immutable issue ID.
+        const refreshed = await privateProjectView(scoped, access, read, input);
+        await verifyGrant();
+        if (!refreshed.items.some((i) => i.id === issue.id && i.url === issue.url && i.repository === repository))
+          throw Error("project.unconfirmed");
+      }
     }
     await tx.update(events).set({ checkpoint: "private-sent" }).where(where);
     return { updated: true as const };
