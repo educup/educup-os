@@ -126,8 +126,8 @@ export function IssuesScreen() {
     openTaskPick({ what: "projectFilter", value: shown, apply: setFilter });
     router.push("/issues/pick");
   };
-  // Nothing at all in the workspace (whatever the filter): its first use, without the views.
-  const empty = all.isSuccess && (all.data ?? []).length === 0;
+  // Existing projects still need the project picker for private GitHub access before the first task.
+  const empty = all.isSuccess && (all.data ?? []).length === 0 && projects.length === 0;
   const todayOnly = useLocalSearchParams<{ due?: string }>().due === "today" && scope === "mine";
   const list = todayOnly ? dueToday(issues.data ?? [], new Date()) : (issues.data ?? []);
   return (

@@ -40,6 +40,8 @@ describe("Tarefas' projects on the phone", () => {
     expect(pick).toContain('{ key: "", label: t("issues.projects.all")');
     expect(pick).toContain("...projectFilterRows(projects).map(");
     expect(pick).toContain('...(p.archived ? { sub: t("issues.projects.archivedMark") } : {}),');
+    // Even with no local tasks, the project filter is the entry point to private GitHub issues.
+    expect(screen).toContain("const empty = all.isSuccess && (all.data ?? []).length === 0 && projects.length === 0;");
     // No project in the workspace: no chip, the screen as it was.
     expect(screen).toContain("{projects.length > 0 ? (");
   });
