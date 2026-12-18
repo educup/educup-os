@@ -212,7 +212,10 @@ export function ExternalAgentsSection({
           ) : (
             <List aria-label={t("settings.section.external")}>
               {agents.map((x) => (
-                <div key={x.agent.id} className="ac-list__row app-row ac-mediarow ac-mediarow--row">
+                <div
+                  key={x.agent.id}
+                  className="ac-list__row app-row ac-mediarow ac-mediarow--row ac-mediarow--control"
+                >
                   <span className="ac-mediarow__face">
                     <AgentAvatar agentId={x.agent.id} name={x.agent.name} size="sm" />
                   </span>
@@ -223,17 +226,17 @@ export function ExternalAgentsSection({
                       {x.agent.scope === "personal" && <Chip>{t("externalAgents.personal")}</Chip>}
                     </span>
                   </span>
-                  <span className="ac-mediarow__end">
+                  <RowMenu
+                    x={x}
+                    onWebhook={() => setWebhookOf(x)}
+                    onConfirm={setConfirm}
+                    onTest={() => sendTest(x)}
+                    onQuota={() => setQuotaOf(x)}
+                  />
+                  <div className="ac-mediarow__body">
+                    <span className="small muted">{externalAgentFacts(t, i18n.language, x)}</span>
                     <T3Destination x={x} open={() => setT3(x)} />
-                    <RowMenu
-                      x={x}
-                      onWebhook={() => setWebhookOf(x)}
-                      onConfirm={setConfirm}
-                      onTest={() => sendTest(x)}
-                      onQuota={() => setQuotaOf(x)}
-                    />
-                  </span>
-                  <span className="ac-mediarow__body small muted">{externalAgentFacts(t, i18n.language, x)}</span>
+                  </div>
                 </div>
               ))}
             </List>
@@ -349,7 +352,7 @@ function RowMenu({
   const { t } = useTranslation();
   const can = externalAgentActions(x);
   return (
-    <span className="ac-captail ac-captop">
+    <span className="ac-mediarow__end">
       <MoreMenu label={t("externalAgents.actions", { name: x.agent.name })}>
         <MenuItem icon="link" onSelect={onWebhook}>
           {t("externalAgents.webhook")}
@@ -1062,8 +1065,8 @@ function T3Destination({ x, open }: { x: ExternalAgent; open: () => void }) {
   const data = status.data;
   if (!data?.state || (data.state === "disconnected" && data.integration !== "t3")) return null;
   return (
-    <div className="hub-stack">
-      <Button variant="ghost" onClick={open}>
+    <div className="app-row__destination">
+      <Button size="sm" onClick={open}>
         {t("externalAgents.t3.name")}
       </Button>
       <span className="small muted">

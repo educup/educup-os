@@ -50,6 +50,14 @@
   overflow-wrap: anywhere;
 }
 
+.app-row__destination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
 /* "Conectar um app": the apps two by two (one column on a phone), each a button with its mark, name and where it runs. */
 .apps-clients {
   display: grid;
