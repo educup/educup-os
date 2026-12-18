@@ -12,7 +12,7 @@ import { githubTaskTarget } from "@agenteschat/client/lib/github-draft";
 import { pickableProjects } from "@agenteschat/client/lib/issue-projects";
 import { assigneeNames, PRIORITIES } from "@agenteschat/client/lib/issues";
 import { aiStateOf } from "@agenteschat/client/lib/no-ai";
-import { type AudienceChoice, EVERYONE } from "@agenteschat/client/lib/who-sees";
+import type { AudienceChoice } from "@agenteschat/client/lib/who-sees";
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -27,7 +27,7 @@ import { overLimit, TextArea } from "../shared/TextArea";
 import { useWhoSeesLabel } from "../shared/WhoSees";
 import { columnOfIssue, DUE_CHOICES, type DueChoice, dueDateOf } from "./logic";
 import { ProjectDot, useColumnLabel } from "./parts";
-import { audienceReady, openTaskPick, type TaskPick } from "./pick";
+import { audienceReady, initialTaskAudience, openTaskPick, type TaskPick } from "./pick";
 import { useStartAgent } from "./useStartAgent";
 
 const DESCRIPTION_LIMIT = { max: FIELD_LIMITS.issueDescription };
@@ -66,9 +66,7 @@ export function NewIssueForm() {
   const [who, setWho] = useState<Actor[]>([]);
   const [priority, setPriority] = useState<IssuePriority>("normal");
   const [due, setDue] = useState<DueChoice>("none");
-  const [audience, setAudience] = useState<AudienceChoice>(
-    target ? { mode: "people", userIds: meId ? [meId] : [] } : EVERYONE,
-  );
+  const [audience, setAudience] = useState<AudienceChoice>(() => initialTaskAudience(!!target, meId));
   const seesLabel = useWhoSeesLabel();
   const ready =
     title.trim().length > 0 && !overLimit(text, DESCRIPTION_LIMIT) && !action.isPending && audienceReady(audience);
