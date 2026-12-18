@@ -149,10 +149,10 @@ event-publisher	apps/server/src/realtime/ws.ts#message/send(error):3	personal-sa
 event-publisher	apps/server/src/realtime/ws.ts#message/send(error):4	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies; private cards stay on the owner's view
 event-publisher	apps/server/src/realtime/ws.ts#message/send(error):5	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies; private cards stay on the owner's view
 event-publisher	apps/server/src/realtime/ws.ts#message/send(pong):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies; private cards stay on the owner's view
-event-publisher	apps/server/src/realtime/ws.ts#message/send(subscribed):1	not-personal-reachable	source:244ad4b52454	Acknowledges the channel ID supplied by this session, without conversation or agent data.
-event-publisher	apps/server/src/realtime/ws.ts#message/send(subscribed):2	not-personal-reachable	source:244ad4b52454	Acknowledges the channel ID supplied by this session, without conversation or agent data.
-event-publisher	apps/server/src/realtime/ws.ts#message/send(subscribed):3	not-personal-reachable	source:244ad4b52454	Acknowledges the channel ID supplied by this session, without conversation or agent data.
-event-publisher	apps/server/src/realtime/ws.ts#message/send(unsubscribed):1	not-personal-reachable	source:0e24ecf9a862	Acknowledges the channel ID supplied by this session, without conversation or agent data.
+event-publisher	apps/server/src/realtime/ws.ts#message/send(subscribed):1	not-personal-reachable	source:6c78eb312ac5	Acknowledges the channel ID supplied by this session, without conversation or agent data.
+event-publisher	apps/server/src/realtime/ws.ts#message/send(subscribed):2	not-personal-reachable	source:6c78eb312ac5	Acknowledges the channel ID supplied by this session, without conversation or agent data.
+event-publisher	apps/server/src/realtime/ws.ts#message/send(subscribed):3	not-personal-reachable	source:6c78eb312ac5	Acknowledges the channel ID supplied by this session, without conversation or agent data.
+event-publisher	apps/server/src/realtime/ws.ts#message/send(unsubscribed):1	not-personal-reachable	source:0cfebfca4364	Acknowledges the channel ID supplied by this session, without conversation or agent data.
 event-publisher	apps/server/src/realtime/ws.ts#off/sendEvent(dynamic):1	personal-safe	test:live-work-details	The tested output boundary applies the owner and other-viewer privacy rules.
 event-publisher	apps/server/src/realtime/ws.ts#open/send(error):1	not-personal-reachable	source:350bb0a2e1b0	Socket-open error contains only the fixed server code.
 event-publisher	apps/server/src/realtime/ws.ts#open/send(ready):1	personal-safe	guard:liveSession	liveSession is called on this path.
@@ -840,6 +840,7 @@ event-publisher	packages/engine/src/missions.ts#stopMission/publishMissionEvent(
 event-publisher	packages/engine/src/missions.ts#transferMission/publishMissionEvent(dynamic):1	personal-safe	guard:channelActivityForViewers	Channel fanout projects shared replies and keeps run internals and private cards on the owner view.
 event-publisher	packages/engine/src/missions.ts#updatePlan/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers projects replies, cards and routing receipts per recipient
 event-publisher	packages/engine/src/missions.ts#updatePlan/publishMissionEvent(dynamic):1	personal-safe	guard:channelActivityForViewers	Channel fanout projects shared replies and keeps run internals and private cards on the owner view.
+event-publisher	packages/engine/src/moderation.ts#resolveAbuse/publishOrgEvent(membership.revoked):1	not-personal-reachable	source:ba8b3c91f048	Revokes access by workspace and user ID only, without report, conversation or agent data.
 event-publisher	packages/engine/src/no-ai.ts#postNoAiCard/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers projects replies, cards and routing receipts per recipient
 event-publisher	packages/engine/src/no-ai.ts#postStandInLine/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers projects replies, cards and routing receipts per recipient
 event-publisher	packages/engine/src/no-ai.ts#rerouteNoAiMessage/publishRouted(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers projects replies, cards and routing receipts per recipient
@@ -1550,7 +1551,7 @@ route	ALL /.well-known/oauth-protected-resource/mcp	not-personal-reachable	sourc
 route	ALL /.well-known/openid-configuration	not-personal-reachable	source:50401f19db47	Publishes service metadata, protocol discovery or a health response.
 route	ALL /*	not-personal-reachable	source:2e02823e1ace	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/*	not-personal-reachable	source:925e4a1effe3	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/*	not-personal-reachable	source:fc472f2068e4	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/*	not-personal-reachable	source:5525fec3f29a	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/account	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/account/*	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/agent-images/*	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
@@ -1597,7 +1598,7 @@ route	ALL /api/app/organizations/{orgId}/tokens	not-personal-reachable	source:e7
 route	ALL /api/app/organizations/{orgId}/tokens/*	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/organizations/{orgId}/vault/import	not-personal-reachable	source:ff08273614a3	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/organizations/{orgId}/vault/keys	not-personal-reachable	source:ff08273614a3	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/organizations/*	not-personal-reachable	source:dc01c8628e9d	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/organizations/*	not-personal-reachable	source:83ce03bb470e	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/phone-sign-in	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/plugins/x-api/callback	not-personal-reachable	source:a23778d071ee	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
 route	ALL /api/app/problem-reports/*	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
@@ -1942,6 +1943,8 @@ route	GET /api/app/organizations/{orgId}/missions/{missionId}/settings	personal-
 route	GET /api/app/organizations/{orgId}/missions/{missionId}/summary	personal-safe	guard:requireChannelAccess	requireChannelAccess is called on this path.
 route	GET /api/app/organizations/{orgId}/missions/eligible-agents	personal-safe	guard:ownsAgentSql	ownsAgentSql is called on this path.
 route	GET /api/app/organizations/{orgId}/models	personal-safe	guard:getMembership	getMembership is called on this path.
+route	GET /api/app/organizations/{orgId}/moderation/blocks	personal-safe	guard:requirePermission	Returns only the caller’s blocked user IDs in this workspace.
+route	GET /api/app/organizations/{orgId}/moderation/queue	personal-safe	guard:requirePersonalCardRead	Administrator previews require fresh channel access and personal card visibility. Inaccessible messages omit body and message ID.
 route	GET /api/app/organizations/{orgId}/notification-prefs	personal-safe	guard:getMembership	getMembership is called on this path.
 route	GET /api/app/organizations/{orgId}/notifications	personal-safe	guard:getMembership	getMembership is called on this path.
 route	GET /api/app/organizations/{orgId}/notifications/count	personal-safe	guard:getMembership	getMembership is called on this path.
@@ -2100,6 +2103,10 @@ route	POST /api/app/organizations/{orgId}/issue-projects/{projectId}/github-publ
 route	POST /api/app/organizations/{orgId}/issue-projects/{projectId}/github-private-title	personal-safe	guard:updatePrivateProjectTitle	Requires explicit confirmation and current personal and installation access. No task or private content is returned.
 route	POST /api/app/organizations/{orgId}/issue-projects/{projectId}/github-private	personal-safe	guard:privateProjectView	Private reads require both the signed-in reader grant and installation access. Results never enter shared tasks.
 route	POST /api/app/organizations/{orgId}/issue-projects/{projectId}/github-sync	personal-safe	guard:reconcileTitles	Requires connector management, posting permission and a bound installation. Only unrestricted workspace tasks participate in confirmed title sync.
+route	POST /api/app/organizations/{orgId}/moderation/block	personal-safe	guard:requirePermission	Members change only their own contact restrictions, without reading messages or agents.
+route	POST /api/app/organizations/{orgId}/moderation/report	personal-safe	guard:requirePersonalCardRead	Message reports require the reporter to have current channel and personal card access.
+route	POST /api/app/organizations/{orgId}/moderation/resolve	personal-safe	guard:requirePersonalCardRead	Deleting reported content requires a visible preview and the normal message deletion checks.
+route	POST /api/app/organizations/{orgId}/moderation/restore	personal-safe	guard:requirePermission	Administrators restore workspace membership access without returning conversation or agent data.
 route	POST /api/app/organizations/{orgId}/personal-keys	personal-safe	guard:requireKeyHolder	The new key belongs to the authenticated member.
 route	POST /api/app/organizations/{orgId}/personal-keys/{credentialId}/check	personal-safe	guard:checkPersonalKey	Tests a key after checking that the current person owns it.
 route	POST /api/external-agents/v1/me/manifest	personal-safe	guard:authenticate	The credential identifies the external agent and workspace.

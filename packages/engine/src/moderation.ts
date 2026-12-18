@@ -66,7 +66,7 @@ export async function setPersonBlock(db: Database, actor: string, orgId: string,
 }
 
 // A report never grants the reviewer access to a private conversation.
-async function preview(db: Database, actor: string, orgId: string, id: string) {
+async function moderationMessagePreview(db: Database, actor: string, orgId: string, id: string) {
   const m = await getMessageFor(db, orgId, id, actor);
   if (!m || m.deletedAt || isConfidential(m.meta)) return null;
   try {
@@ -111,7 +111,7 @@ export async function moderationQueue(db: Database, actor: string, orgId: string
         !!target && target.role !== "owner" && !can(target, "administrator") && r.userId !== actor,
       );
     }
-    const body = r.messageId ? await preview(db, actor, orgId, r.messageId) : null;
+    const body = r.messageId ? await moderationMessagePreview(db, actor, orgId, r.messageId) : null;
     rows.push({
       id: r.id,
       canDelete: body !== null,
@@ -141,7 +141,7 @@ export async function resolveAbuse(
   const [r] = await db.select().from(reports).where(where);
   if (!r) throw new NotFoundError("Report not found");
   if (action === "delete") {
-    if (!r.messageId || (await preview(db, actor, orgId, r.messageId)) === null)
+    if (!r.messageId || (await moderationMessagePreview(db, actor, orgId, r.messageId)) === null)
       throw new ValidationError("Not a message report");
     await deleteMessage(deps, actor, orgId, r.messageId, async (tx) => {
       const [claimed] = await tx.delete(reports).where(where).returning({ id: reports.id });
