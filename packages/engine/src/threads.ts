@@ -1242,31 +1242,38 @@ async function queryThreads(
       .limit(1);
     if (!match) return { rows: [], nextCursor: null };
   }
+  // Activity determines the page. Collapse consultation updates into a single reply only for its rows.
+  const visibleReply = sql`m.org_id = ${orgId}::uuid and m.channel_id in (select id from visible)
+    and m.thread_id is not null and m.deleted_at is null
+    and not ${quietNoticeSql(sql`m.meta`)}
+    -- An agent's sticker or GIF after its own reply (ADR 0091) is part of that reply: no reply, no activity.
+    and m.meta->>'mediaAfter' is null`;
+  // Only stored roots can be closed or archived. Restrict aggregation to those roots
+  // while retaining context-only threads with no replies. Other tabs need implicit roots too.
   const rows = rowsOf<ThreadSqlRow>(
     await db.execute(sql`with visible as (
         select c.id, c.name, c.kind, cm.created_at as joined_at from ${channels} c
         left join ${channelMembers} cm on cm.org_id = c.org_id and cm.channel_id = c.id and cm.user_id = ${userId}
         where c.org_id = ${orgId}::uuid and c.archived_at is null and c.kind in ('channel', 'dm') and ${inList}
-      ), replies as (
-        select m.thread_id as root_id, ${repliesCountSql(sql`m.meta`)} as reply_count, max(m.created_at) as last_at
-        from ${messages} m
-        where m.org_id = ${orgId}::uuid and m.channel_id in (select id from visible)
-          and m.thread_id is not null and m.deleted_at is null
-          and not ${quietNoticeSql(sql`m.meta`)}
-          -- An agent's sticker or GIF after its own reply (ADR 0091) is part of that reply: no reply, no activity.
-          and m.meta->>'mediaAfter' is null
-          ${input.rootId ? sql`and m.thread_id = ${input.rootId}::uuid` : sql``}
-        group by m.thread_id
-      ), candidates as (
-        select root_id from replies
-        union
+      ), stored(root_id) as (
         select t.root_message_id from ${threads} t
         where t.org_id = ${orgId}::uuid and t.channel_id in (select id from visible)
           ${input.rootId ? sql`and t.root_message_id = ${input.rootId}::uuid` : sql``}
+          ${explicit ? sql`and t.state = ${explicit}` : sql``}
+      ), replies as (
+        select m.thread_id as root_id, max(m.created_at) as last_at
+        from ${messages} m
+        where ${visibleReply}
+          ${explicit ? sql`and m.thread_id in (select root_id from stored)` : sql``}
+          ${input.rootId ? sql`and m.thread_id = ${input.rootId}::uuid` : sql``}
+        group by m.thread_id
+      ), candidates as (
+        select root_id from stored
+        ${explicit ? sql`` : sql`union select root_id from replies`}
       ), listed as (
         select root.id, root.channel_id, v.name as channel_name, v.kind as channel_kind, v.joined_at, root.created_at,
           root.body, root.meta as root_meta, root.author_type, root.author_user_id, root.author_agent_id,
-          coalesce(r.reply_count, 0) as reply_count, coalesce(r.last_at, root.created_at) as last_at,
+          coalesce(r.last_at, root.created_at) as last_at,
           t.title, coalesce(t.state, 'open') as state, t.opened_by_reply_at, t.created_by, t.closed_by, t.closed_at,
           t.archived_by, t.archived_at, t.context_channel_id, t.context_first_message_id,
           t.context_last_message_id, t.context_excluded_message_ids, t.context_moved,
@@ -1329,7 +1336,9 @@ async function queryThreads(
         order by l.last_at desc, l.id desc
         limit ${limit + 1}
       )
-      select l.*, l.needs_you_since is not null as needs_you, ${threadWorkRunsSql(orgId)} as work_runs,
+      select l.*, (select ${repliesCountSql(sql`m.meta`)} from ${messages} m
+          where m.thread_id = l.id and ${visibleReply}) as reply_count,
+        l.needs_you_since is not null as needs_you, ${threadWorkRunsSql(orgId)} as work_runs,
         to_char(l.last_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_at,
         case when l.following then activity.n else 0 end as unread,
         activity.first_unread_id,

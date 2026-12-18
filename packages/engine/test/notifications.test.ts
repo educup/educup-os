@@ -513,6 +513,10 @@ test("one-off notifications are idempotent; done, undo, read-all and the cursor"
   const page1 = await listNotifications(deps(), bia.id, f.org.id, { limit: 4 });
   expect(page1.items.map((n) => n.latest.text ?? n.kind)).toEqual(["approval", "n4", "n3", "n2"]);
   expect(page1.counts).toMatchObject({ all: 6, waiting: 1, unread: 6 });
+  const waiting = await listNotifications(deps(), bia.id, f.org.id, { limit: 1 });
+  const next = await listNotifications(deps(), bia.id, f.org.id, { limit: 1, cursor: waiting.nextCursor });
+  expect(next.items[0]?.id).toBe(page1.items[1]?.id);
+  expect(next.counts).toEqual(page1.counts);
   const page2 = await listNotifications(deps(), bia.id, f.org.id, { limit: 4, cursor: page1.nextCursor });
   expect(page2.items.map((n) => n.latest.text)).toEqual(["n1", "n0"]);
   expect(page2.nextCursor).toBeNull();

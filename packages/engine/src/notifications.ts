@@ -1589,7 +1589,7 @@ export async function listNotifications(
               subset,
               filterSql(filter),
               after
-                ? sql`(${notifications.waiting}::int, ${notifications.updatedAt}, ${notifications.id}) < (${after[0]}::int, ${after[1].toISOString()}::timestamptz, ${after[2]}::uuid)`
+                ? sql`(${notifications.waiting}, ${notifications.updatedAt}, ${notifications.id}) < (${after[0] === 1}::boolean, ${after[1].toISOString()}::timestamptz, ${after[2]}::uuid)`
                 : undefined,
             ),
           )

@@ -3368,6 +3368,13 @@
       "when": 1797542587988,
       "tag": "0485_inbox_message_reads",
       "breakpoints": true
+    },
+    {
+      "idx": 486,
+      "version": "7",
+      "when": 1797565266743,
+      "tag": "0486_inbox_page",
+      "breakpoints": true
     }
   ]
 }

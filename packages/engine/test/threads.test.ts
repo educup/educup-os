@@ -557,3 +557,20 @@ test("channel state tabs preserve reply counts, cursor order and empty results",
   expect(second.nextCursor).toBeNull();
   expect(await listed(f.owner.id, { channelId: f.general.id, tab: "closed" })).toEqual([]);
 });
+
+test("archived range threads without replies survive workspace filtering", async () => {
+  const first = await post(f.owner.id, f.general.id, "start");
+  const last = await post(f.owner.id, f.general.id, "end");
+  const thread = await createThreadFromRange(deps(), f.owner.id, {
+    orgId: f.org.id,
+    channelId: f.general.id,
+    firstMessageId: first.id,
+    lastMessageId: last.id,
+  });
+  await archiveThread(deps(), f.owner.id, f.org.id, thread.id);
+  const open = await post(f.owner.id, f.general.id, "open");
+  await post(f.owner.id, f.general.id, "reply", open.id);
+  const page = await listThreads(f.db, f.owner.id, { orgId: f.org.id, tab: "archived" });
+  expect(page.threads).toMatchObject([{ id: thread.id, replyCount: 0, state: "archived" }]);
+  expect(await listed(f.owner.id)).toEqual([open.id]);
+});

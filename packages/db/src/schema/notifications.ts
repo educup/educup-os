@@ -47,6 +47,10 @@ export const notifications = pgTable(
   (t) => [
     // The inbox: a person's open notifications, newest first.
     index("notifications_inbox").on(t.orgId, t.userId, t.updatedAt).where(sql`${t.doneAt} is null`),
+    // A backward scan matches the waiting-first inbox cursor, including timestamp ties.
+    index("notifications_inbox_page")
+      .on(t.orgId, t.userId, t.waiting, t.updatedAt, t.id)
+      .where(sql`${t.doneAt} is null`),
     // "Concluídas": what the person marked done, the latest first.
     index("notifications_done").on(t.orgId, t.userId, t.doneAt).where(sql`${t.doneByUser} and ${t.doneAt} is not null`),
     // At most one open, unread row per group: new events merge into it.

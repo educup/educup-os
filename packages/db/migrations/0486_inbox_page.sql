@@ -1,0 +1,1 @@
+CREATE INDEX "notifications_inbox_page" ON "notifications" USING btree ("org_id","user_id","waiting","updated_at","id") WHERE "notifications"."done_at" is null;
