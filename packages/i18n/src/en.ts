@@ -16547,6 +16547,13 @@ export const en = {
     privateLive: "Private projects · personal access",
     privateDenied: "Check your GitHub access and one-hour consent in Settings.",
     privateReadOnly: "Only you see this live view. No tasks are imported.",
+    editPrivateTitle: "Edit issue title",
+    privateTitle: "New title",
+    reviewPrivateTitle: "Review change",
+    confirmPrivateTitle:
+      "Update the title at {{url}} to “{{title}}”? Everyone with access to this issue will see the change.",
+    savePrivateTitle: "Update on GitHub",
+    privateTitleFailed: "Could not confirm the update. Check the title and your access on GitHub before trying again.",
     closePrivate: "Close private view",
     includeDrafts: "Include public project drafts",
     pickOrg: "GitHub organization",

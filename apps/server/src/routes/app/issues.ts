@@ -37,8 +37,10 @@ import {
   updateIssue,
   updateIssueColumn,
   updateIssueProject,
+  updatePrivateProjectTitle,
 } from "@agenteschat/engine";
 import { createRoute, z } from "@hono/zod-openapi";
+import { apiError } from "../../http/errors";
 import { githubAccess } from "../github-app";
 import {
   type AppDeps,
@@ -419,6 +421,7 @@ export function issueRoutes(deps: AppDeps) {
                 id: z.string(),
                 title: z.string(),
                 repository: z.string(),
+                editable: z.boolean().optional(),
                 url: z.string(),
                 status: z.string().nullable(),
               }),
@@ -460,6 +463,63 @@ export function issueRoutes(deps: AppDeps) {
       const data = await privateProjectView(db, access, read, { orgId, actorId, ...input }).catch(() => null);
       if (!data) throw new ForbiddenError();
       return c.json(data, 200);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/issue-projects/{projectId}/github-private-title",
+      tags,
+      security,
+      summary: "Confirm one private GitHub issue title change as the signed-in viewer",
+      request: {
+        params: ProjectParams,
+        body: body(
+          z
+            .object({
+              installation,
+              number: z.number().int().positive(),
+              remoteProject: nodeId,
+              cursor: z.string().max(512).optional(),
+              issueId: nodeId,
+              url: z.string().max(500),
+              expectedTitle: z.string().min(1).max(1024),
+              title: z.string().min(1).max(256),
+              confirm: z.literal(true),
+            })
+            .strict(),
+        ),
+      },
+      responses: { 200: json(z.object({ updated: z.literal(true) })), ...errors },
+    }),
+    async (c) => {
+      c.header("Cache-Control", "private, no-store");
+      const { orgId, projectId } = c.req.valid("param");
+      const actorId = c.get("user").id;
+      const projects = schema.issueProjects;
+      if (!(await adapters.rateLimiter.consume("private-title:" + actorId, { limit: 5, windowMs: 60000 })).allowed)
+        throw new ForbiddenError();
+      const [active] = await db
+        .select({ id: projects.id })
+        .from(projects)
+        .where(and(eq(projects.orgId, orgId), eq(projects.id, projectId), isNull(projects.archivedAt)));
+      if (!active) throw new ForbiddenError();
+      try {
+        const result = await updatePrivateProjectTitle(db, projectAccess(), adapters.keyWrapper, {
+          orgId,
+          actorId,
+          ...c.req.valid("json"),
+        });
+        return c.json(result, 200);
+      } catch (error) {
+        if (error instanceof Error && error.message === "project.denied") throw new ForbiddenError();
+        return apiError(
+          c,
+          409,
+          "project.unconfirmed",
+          "Refresh the private view and verify the title on GitHub before retrying.",
+        );
+      }
     },
   );
   const syncScope = z.object({ installation });

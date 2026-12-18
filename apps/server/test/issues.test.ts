@@ -439,3 +439,33 @@ test("GitHub issue and multiple PRs stay separate, with an explicit workflow and
     pullRequests: [{ url: pullRequestUrl }, { url: other }],
   });
 });
+
+test("private GitHub titles require explicit viewer consent and never return the supplied text on denial", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId } = await seedOrg(owner);
+  const base = `/api/app/organizations/${orgId}/issue-projects`;
+  const project = (await (await owner(base, { json: { name: "Scoped" } })).json()) as { id: string };
+  const path = `${base}/${project.id}/github-private-title`;
+  const edit = {
+    installation: "123",
+    number: 2,
+    remoteProject: "PVT_a",
+    issueId: "I_a",
+    url: "https://github.com/example/repo/issues/1",
+    expectedTitle: "Earlier private title",
+    title: "Proposed private title",
+  };
+  for (const json of [
+    edit,
+    { ...edit, confirm: false },
+    { ...edit, confirm: true, actorId: "other" },
+    { ...edit, confirm: true, title: "x".repeat(257) },
+  ]) {
+    expect((await owner(path, { json })).status).toBe(400);
+  }
+  const denied = await owner(path, { json: { ...edit, confirm: true } });
+  expect(denied.status).toBe(403);
+  expect(denied.headers.get("cache-control")).toContain("no-store");
+  expect(await denied.text()).not.toContain("private title");
+});

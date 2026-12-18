@@ -2108,13 +2108,35 @@ export interface ApiClient {
       resolved?: boolean;
       state?: string;
     }>;
+    updatePrivateProjectTitle?(
+      orgId: string,
+      projectId: string,
+      input: {
+        installation: string;
+        number: number;
+        remoteProject: string;
+        cursor?: string;
+        issueId: string;
+        url: string;
+        expectedTitle: string;
+        title: string;
+        confirm: true;
+      },
+    ): Promise<{ updated: true }>;
     privateProject?(
       orgId: string,
       projectId: string,
       input: { installation: string; number?: number; remoteProject?: string; cursor?: string },
     ): Promise<{
       projects: { id: string; number: number; title: string }[];
-      items: { id: string; title: string; repository: string; url: string; status: string | null }[];
+      items: {
+        id: string;
+        title: string;
+        repository: string;
+        url: string;
+        status: string | null;
+        editable?: boolean;
+      }[];
       next?: string;
     }>;
     discoverProjects?(

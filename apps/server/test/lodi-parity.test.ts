@@ -332,6 +332,8 @@ const LODI_APP_ONLY: Record<string, string> = {
   "POST /routines/chat-preview": PLUMBING,
   "POST /github-preview": PLUMBING,
   "POST /issue-projects/:projectId/github-manage": "personal project synchronization and conflict choices",
+  "POST /issue-projects/:projectId/github-private-title":
+    "explicit personal confirmation in the live private view only",
   "POST /issue-projects/:projectId/github-private": "viewer-only private GitHub Projects view with individual consent",
   "POST /issue-projects/:projectId/github-discover": PLUMBING,
   "POST /issues/:issueId/github-comments": "the person confirms an external comment and its public audience",

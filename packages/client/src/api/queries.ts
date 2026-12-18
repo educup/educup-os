@@ -11231,6 +11231,67 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
     }
   }, [api, privatePage, orgId, projectId]);
   const live = useGithubReader(orgId, user, privateKey, readPrivate);
+  // Private titles never enter the offline mutation queue or query cache. A
+  // refresh may revoke access or replace the issue while a draft is open.
+  const liveItems = live && "items" in live ? live.items : [];
+  const [draft, edit] = useState<{
+    id: string;
+    url: string;
+    before: string;
+    title: string;
+    review: boolean;
+    scope: string;
+  }>();
+  const [saving, setSaving] = useState(false);
+  const [writeFailed, setWriteFailed] = useState(false);
+  const writing = useRef(false);
+  const scope = JSON.stringify([orgId, user, privateKey]);
+  const current =
+    draft?.scope === scope &&
+    liveItems.find((i) => i.editable && i.id === draft.id && i.title === draft.before && i.url === draft.url);
+  useEffect(() => {
+    if (draft && !current) edit(undefined);
+  }, [draft, current]);
+  const updateTitle = api.issues.updatePrivateProjectTitle;
+  const canEdit = !!(updateTitle && privatePage?.remoteProject && privatePage.number);
+  const changed = draft?.title.trim() ?? "";
+  const valid =
+    !!changed && changed.length <= 256 && changed !== draft?.before && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(changed);
+  async function savePrivateTitle() {
+    if (
+      !updateTitle ||
+      !privatePage?.number ||
+      !privatePage.remoteProject ||
+      !draft?.review ||
+      !current ||
+      !valid ||
+      writing.current ||
+      !onlineManager.isOnline()
+    )
+      return;
+    writing.current = true;
+    setSaving(true);
+    try {
+      await updateTitle(orgId, projectId, {
+        ...privatePage,
+        number: privatePage.number,
+        remoteProject: privatePage.remoteProject,
+        issueId: current.id,
+        url: current.url,
+        expectedTitle: current.title,
+        title: changed,
+        confirm: true,
+      });
+    } catch {
+      // A timed-out update may have reached GitHub. Never replay it.
+      setWriteFailed(true);
+    } finally {
+      writing.current = false;
+      setSaving(false);
+      edit(undefined);
+      refreshGithubCards(orgId);
+    }
+  }
   const [catalog, show] = useState<Catalog>();
   const [project, select] = useState<Catalog["projects"][number]>();
   const [destinations, repos] = useState<string[]>([]);
@@ -11385,7 +11446,15 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
           { label: text("githubApp.moreProjects"), pick: () => view({ ...privatePage, cursor: live.next }) },
         ]);
     }
-    group("closePrivate", [{ label: text("githubApp.closePrivate"), pick: () => view(undefined) }]);
+    group("closePrivate", [
+      {
+        label: text("githubApp.closePrivate"),
+        pick: () => {
+          setWriteFailed(false);
+          view(undefined);
+        },
+      },
+    ]);
   }
   const matches = (s: string) => s.toLowerCase().includes(filter.trim().toLowerCase());
   if (catalog?.grants)
@@ -11723,7 +11792,27 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
     filter,
     search,
     searchable: !!catalog && (!status || tasks.length > 0),
-    liveItems: live && "items" in live ? live.items : [],
+    liveItems,
+    canEdit,
+    saving,
+    writeFailed: !!privatePage && writeFailed,
+    beginEdit: (item: (typeof liveItems)[number]) => {
+      if (!canEdit || !item.editable || writing.current) return;
+      setWriteFailed(false);
+      edit({ id: item.id, before: item.title, title: item.title, url: item.url, review: false, scope });
+    },
+    editor:
+      current && draft
+        ? {
+            id: draft.id,
+            title: draft.review ? changed : draft.title,
+            review: draft.review,
+            valid,
+            change: (title: string) => edit({ ...draft, title, review: false }),
+            cancel: () => edit(undefined),
+            submit: draft.review ? savePrivateTitle : () => edit({ ...draft, review: true }),
+          }
+        : null,
     privateMode: !!privatePage,
     configured: !!status,
     titles,
@@ -11736,7 +11825,7 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
       choose(next);
       map({});
     },
-    busy: request.isPending || work.isPending,
+    busy: saving || request.isPending || work.isPending,
     failed: request.isError || work.isError || app.isError,
     ready:
       !!project &&

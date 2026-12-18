@@ -40,6 +40,8 @@ describe("Tarefas' projects on the phone", () => {
     expect(pick).toContain('{ key: "", label: t("issues.projects.all")');
     expect(pick).toContain("...projectFilterRows(projects).map(");
     expect(pick).toContain('...(p.archived ? { sub: t("issues.projects.archivedMark") } : {}),');
+    // Even with no local tasks, the project filter is the entry point to private GitHub issues.
+    expect(screen).toContain("const empty = all.isSuccess && (all.data ?? []).length === 0 && projects.length === 0;");
     // No project in the workspace: no chip, the screen as it was.
     expect(screen).toContain("{projects.length > 0 ? (");
   });
@@ -111,4 +113,13 @@ test("Quadro's columns are sized from the width its pager lays out in, not the w
   expect(board).toContain("const width = useContentWidth() - 2 * useReadableSide();");
   expect(board).toContain("const columnWidth = width - PEEK - SCREEN_X;");
   expect(board).not.toContain("useWindowDimensions()");
+});
+
+test("private title changes use the shared review step and show the exact GitHub destination", () => {
+  const screen = src("ProjectTitles.tsx");
+  expect(screen).toContain("sync.canEdit && item.editable");
+  expect(screen).toContain("sync.editor.review ?");
+  expect(screen).toContain('t("githubApp.confirmPrivateTitle", { url: item.url, title: sync.editor.title })');
+  expect(screen).toContain("onPress={sync.editor.submit}");
+  expect(screen).toContain("onPress={sync.editor.cancel}");
 });

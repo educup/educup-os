@@ -1,13 +1,15 @@
 import type { KeyWrapper } from "@agenteschat/adapters";
-import { and, type Database, eq, gt, lt, schema } from "@agenteschat/db";
+import { and, type Database, eq, gt, lt, rowsOf, schema, sql } from "@agenteschat/db";
 import { githubRef } from "@agenteschat/live/github";
 import { openSecret, randomToken, sealSecret, sha256 } from "../crypto";
 import { can, getMembership, requireChangePermission, requirePermission } from "../organizations";
 import { readRefusal } from "../standing";
 import { boundInstallations, type GitHubHttp } from "./github-app";
 import { type GitHubAppInstallDeps, githubAppUserToken, githubUserOf } from "./github-app-installs";
+import type { GitHubAppAccess } from "./github-call";
 import { projectQueries } from "./github-project-read-queries";
-import { projectPageQuery } from "./github-projects";
+import { privateProjectView, projectPageQuery } from "./github-projects";
+import { type Identity, projectBinding } from "./github-projects-api";
 import { publicGitHubReads } from "./github-resources";
 
 const {
@@ -356,4 +358,105 @@ export function privateProjectReader(
     }
     return response.data;
   };
+}
+
+// An interactive, title-only command. Never enqueue it or fall back to an installation
+// token. A reader grant on its own authorizes no change, even to the author's own issue.
+type PrivateEdit = Identity & {
+  number: number;
+  remoteProject: string;
+  cursor?: string;
+  issueId: string;
+  url: string;
+  expectedTitle: string;
+  title: string;
+  confirm: true;
+};
+const fields = "id title url viewerCanUpdate locked repository { visibility isArchived nameWithOwner }";
+const checkTitle = `query PrivateTitle($id:ID!) { node(id:$id){ ... on Issue { ${fields} } } }`;
+const editTitle = `mutation EditPrivateTitle($id:ID!, $title:String!) {
+  updateIssue(input:{id:$id,title:$title}) { issue { ${fields} } }
+}`;
+type PrivateIssue = {
+  id: string;
+  title: string;
+  url: string;
+  viewerCanUpdate: boolean;
+  locked: boolean;
+  repository: { visibility: string; isArchived: boolean; nameWithOwner: string };
+};
+
+export async function updatePrivateProjectTitle(
+  db: Database,
+  access: GitHubAppAccess,
+  wrapper: KeyWrapper,
+  input: PrivateEdit,
+) {
+  const { orgId, actorId, installation, title, issueId } = input;
+  const clientId = access.app()?.clientId;
+  if (
+    !clientId ||
+    input.confirm !== true ||
+    !title ||
+    title !== title.trim() ||
+    title.length > 256 ||
+    /[\p{Cc}\p{Zl}\p{Zp}]/u.test(title) ||
+    title === input.expectedTitle ||
+    !input.number ||
+    !input.remoteProject
+  )
+    throw Error("project.denied");
+  await requireChangePermission(db, actorId, orgId, "post");
+  const grant = await current(db, orgId, actorId, clientId);
+  if (!grant) throw Error("project.denied");
+  const read = privateProjectReader(db, wrapper, access.http, clientId, orgId, actorId, installation);
+  const page = await privateProjectView(db, access, read, input);
+  const item = page.items.find((i) => i.id === issueId && i.url === input.url);
+  if (!item?.editable) throw Error("project.denied");
+  if (item.title !== input.expectedTitle) throw Error("project.stale");
+  const sameTarget = (issue?: PrivateIssue) =>
+    issue?.id === issueId &&
+    issue.url === input.url &&
+    issue.viewerCanUpdate === true &&
+    issue.locked === false &&
+    issue.repository?.visibility === "PRIVATE" &&
+    issue.repository.isArchived === false &&
+    issue.repository.nameWithOwner === item.repository;
+
+  // Serialize the final compare and write across replicas. GitHub updateIssue has
+  // no expected-title parameter, so an independent external edit can still race it.
+  return db.transaction(async (tx) => {
+    const key = `private-title:${issueId}`;
+    const [lock] = rowsOf<{ ok: boolean }>(
+      await tx.execute(sql`select pg_try_advisory_xact_lock(hashtextextended(${key}, 0)) as ok`),
+    );
+    if (!lock?.ok) throw Error("project.stale");
+    const scoped = tx as Database;
+    const auth = await githubReader(
+      scoped,
+      wrapper,
+      access.http,
+      clientId,
+      orgId,
+      actorId,
+      (i) => String(i.installationId) === installation && i.accountType === "Organization",
+    );
+    if (!auth || auth.grant.version !== grant.version) throw Error("project.denied");
+    const fresh = (await auth.read("/graphql", JSON.stringify({ query: checkTitle, variables: { id: issueId } }))) as {
+      errors?: unknown[];
+      data?: { node?: PrivateIssue };
+    } | null;
+    const issue = fresh?.data?.node;
+    if (!issue || fresh?.errors?.length || !sameTarget(issue)) throw Error("project.denied");
+    if (issue.title !== input.expectedTitle) throw Error("project.stale");
+    await projectBinding(scoped, input);
+    if (access.app()?.clientId !== clientId || !(await auth.active())) throw Error("project.denied");
+    const result = (await auth
+      .read("/graphql", JSON.stringify({ query: editTitle, variables: { id: issueId, title } }))
+      .catch(() => null)) as { errors?: unknown[]; data?: { updateIssue?: { issue?: PrivateIssue } } } | null;
+    const updated = result?.data?.updateIssue?.issue;
+    if (!updated || result?.errors?.length || !sameTarget(updated) || updated.title !== title || !(await auth.active()))
+      throw Error("project.unconfirmed");
+    return { updated: true as const };
+  });
 }

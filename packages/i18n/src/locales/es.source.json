@@ -125,6 +125,24 @@
   "githubApp.privateReadOnly": {
     "value": "Only you see this live view. No tasks are imported."
   },
+  "githubApp.editPrivateTitle": {
+    "value": "Edit issue title"
+  },
+  "githubApp.privateTitle": {
+    "value": "New title"
+  },
+  "githubApp.reviewPrivateTitle": {
+    "value": "Review change"
+  },
+  "githubApp.confirmPrivateTitle": {
+    "value": "Update the title at {{url}} to “{{title}}”? Everyone with access to this issue will see the change."
+  },
+  "githubApp.savePrivateTitle": {
+    "value": "Update on GitHub"
+  },
+  "githubApp.privateTitleFailed": {
+    "value": "Could not confirm the update. Check the title and your access on GitHub before trying again."
+  },
   "githubApp.closePrivate": {
     "value": "Close private view"
   },
