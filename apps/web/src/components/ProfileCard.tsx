@@ -392,7 +392,7 @@ function PersonCard({
           presenceLabel={shown ? t(`presence.${shown.presence}`) : undefined}
         />
       }
-      more={[...(member ? personEntries(member) : []), ...safetyEntries]}
+      more={member ? personEntries(member, undefined, safetyEntries) : safetyEntries}
       onDone={onDone}
     >
       <div className="list-col mcard__names">

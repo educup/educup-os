@@ -175,7 +175,7 @@ describe("a person's card", () => {
     ).toBeTruthy();
   });
 
-  test("⋯ lists the right click's entries, Copiar ID last", async () => {
+  test("⋯ adds report and block to the person menu, Copiar ID last", async () => {
     await go(seedState());
     const c = await openCard("João");
     await press(within(c).getByRole("button", { name: "Mais" }));
@@ -188,6 +188,8 @@ describe("a person's card", () => {
       "Mencionar",
       "Copiar @joao",
       "Remover do workspace",
+      "Denunciar pessoa",
+      "Bloquear",
       "Copiar ID",
     ]);
     await click(within(screen().getByRole("menu", { name: "Mais" })).getByRole("menuitem", { name: "Copiar ID" }));
