@@ -274,7 +274,12 @@ export async function projectSyncStatus(db: Database, input: Project & Identity)
       ),
     )
     .where(
-      and(eq(events.orgId, input.orgId), eq(events.provider, "github"), eq(events.connectionId, input.installation)),
+      and(
+        eq(events.orgId, input.orgId),
+        eq(events.provider, "github"),
+        eq(events.connectionId, input.installation),
+        sql`${events.origin} in ('local','remote')`,
+      ),
     )
     .orderBy(sql`${events.createdAt} desc`)
     .limit(25);

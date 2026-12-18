@@ -11240,6 +11240,7 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
   const columns = useIssueColumns(orgId).data ?? [];
   const [installation, install] = useState("");
   const user = useMe().data?.user.id;
+  const [activityOpen, toggleActivity] = useState(false);
   const [privatePage, view] = useState<Parameters<NonNullable<SyncAPI["privateProject"]>>[2]>();
   const privateKey = privatePage ? JSON.stringify(["projects", projectId, privatePage]) : "";
   const readPrivate = useCallback(async () => {
@@ -11388,6 +11389,7 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
   async function connect(id: string) {
     reset();
     view(undefined);
+    if (id !== installation) toggleActivity(false);
     install(id);
     report(undefined);
     show(undefined);
@@ -11755,6 +11757,33 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
         status.failures +
         (status.pending || status.queued ? " · " + text("githubApp.syncPending") : ""),
     );
+    const activity = status.activity?.filter((event) => event.origin === "local" || event.origin === "remote") ?? [];
+    if (activity.length) {
+      options.push({
+        label: text("githubApp.syncActivity"),
+        checked: activityOpen,
+        pick: () => toggleActivity(!activityOpen),
+      });
+      if (activityOpen)
+        for (const event of activity) {
+          const label =
+            event.checkpoint === "conflict"
+              ? "preview_conflict"
+              : ["done", "comment-sent", "comment-observed"].includes(event.checkpoint)
+                ? "state_completed"
+                : event.checkpoint === "superseded"
+                  ? "syncSuperseded"
+                  : "syncPending";
+          groups.push({
+            label: [
+              new Date(event.createdAt).toLocaleString(),
+              event.origin === "remote" ? "GitHub" : text("githubApp.syncLocal"),
+              text("githubApp." + label),
+            ].join(" · "),
+            options: [],
+          });
+        }
+    }
     if (conflicts?.length === 0) group("noConflicts", []);
     for (const c of conflicts ?? []) {
       const selected = choices[c.delivery] ?? {};

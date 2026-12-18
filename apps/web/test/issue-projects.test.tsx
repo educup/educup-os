@@ -542,7 +542,7 @@ test("GitHub project picks use names, discard stale previews and isolate private
         draftTaskIds: [],
         mappings: {},
         destinations: ["a"],
-        activity: [],
+        activity: [{ origin: "remote", checkpoint: "done", createdAt: "2026-01-01T00:00:00Z" }],
       },
     };
   };
@@ -550,5 +550,8 @@ test("GitHub project picks use names, discard stale previews and isolate private
   await choose("Solicitar sincronização");
   expect(commands).toEqual(["status", "sync", "status"]);
   expect(edit.getByText(/Sincronização pendente/)).toBeTruthy();
+  expect(edit.queryByText(/ · GitHub · /)).toBeNull();
+  await choose("Atividade de sincronização");
+  expect(edit.getByText(/ · GitHub · /)).toBeTruthy();
   expect(writes).toBe(0);
 });

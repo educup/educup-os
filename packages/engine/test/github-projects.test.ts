@@ -646,15 +646,15 @@ test("pending work is visible even after 25 newer completed events", async () =>
   try {
     await sync();
     await db.insert(schema.projectSyncEvents).values(
-      Array.from({ length: 26 }, (_, i) => ({
+      Array.from({ length: 27 }, (_, i) => ({
         orgId: input.orgId,
         provider: "github",
         connectionId: input.installation,
         actorId: input.actorId,
         resourceId: issue.id,
         delivery: `event-${i}`,
-        origin: "local",
-        checkpoint: i === 0 ? "queued" : "done",
+        origin: i === 26 ? "private" : "local",
+        checkpoint: i === 26 ? "private-sent" : i === 0 ? "queued" : "done",
         createdAt: new Date(i * 1000),
       })),
     );

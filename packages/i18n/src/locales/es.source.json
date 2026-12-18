@@ -332,6 +332,15 @@
   "githubApp.dir_both": {
     "value": "Both ways"
   },
+  "githubApp.syncActivity": {
+    "value": "Sync activity"
+  },
+  "githubApp.syncLocal": {
+    "value": "Workspace"
+  },
+  "githubApp.syncSuperseded": {
+    "value": "Superseded"
+  },
   "githubApp.cmd_sync": {
     "value": "Request sync"
   },
