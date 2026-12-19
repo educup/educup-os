@@ -370,7 +370,17 @@ export function ProjectTitles({ orgId, projectId }: { orgId: string; projectId: 
         </label>
       )}
       {sync.result && <p>{t("githubApp.syncTitles.result", sync.result)}</p>}
-      {sync.failed && <p role="alert">{t(sync.stale ? "githubApp.preview_stale" : "githubApp.syncTitles.failed")}</p>}
+      {sync.failed && (
+        <p role="alert">
+          {t(
+            sync.elsewhere
+              ? "githubApp.connectedElsewhere"
+              : sync.stale
+                ? "githubApp.preview_stale"
+                : "githubApp.syncTitles.failed",
+          )}
+        </p>
+      )}
       {!sync.privateMode && (
         <Button type="button" disabled={!sync.ready || sync.busy} onClick={sync.submit}>
           {t(

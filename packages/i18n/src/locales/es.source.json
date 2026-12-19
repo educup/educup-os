@@ -1,595 +1,4 @@
 {
-  "common.githubState_open": {
-    "value": "Open"
-  },
-  "common.githubState_draft": {
-    "value": "Draft"
-  },
-  "common.githubState_closed": {
-    "value": "Closed"
-  },
-  "common.githubState_merged": {
-    "value": "Merged"
-  },
-  "common.githubState_success": {
-    "value": "Passed"
-  },
-  "common.githubState_failure": {
-    "value": "Failed"
-  },
-  "common.githubState_in_progress": {
-    "value": "In progress"
-  },
-  "common.githubState_pending": {
-    "value": "Pending"
-  },
-  "common.githubState_queued": {
-    "value": "Queued"
-  },
-  "common.githubState_completed": {
-    "value": "Completed"
-  },
-  "common.githubState_cancelled": {
-    "value": "Cancelled"
-  },
-  "common.githubState_skipped": {
-    "value": "Skipped"
-  },
-  "common.githubState_changes_requested": {
-    "value": "Changes requested"
-  },
-  "common.githubState_timed_out": {
-    "value": "Timed out"
-  },
-  "common.githubState_action_required": {
-    "value": "Action required"
-  },
-  "common.githubState_neutral": {
-    "value": "Neutral"
-  },
-  "common.githubExplain": {
-    "value": "Explain these changes"
-  },
-  "common.githubChecks": {
-    "value": "Investigate failing checks"
-  },
-  "common.githubFeedback": {
-    "value": "Summarize review feedback"
-  },
-  "common.githubPropose": {
-    "value": "Propose a solution"
-  },
-  "common.githubImplement": {
-    "value": "Implement this issue"
-  },
-  "common.githubFilter": {
-    "value": "GitHub links"
-  },
-  "common.githubPrFilter": {
-    "value": "Linked pull request"
-  },
-  "common.githubSync_conflict": {
-    "value": "Sync conflict"
-  },
-  "common.githubSync_pending": {
-    "value": "Sync pending"
-  },
-  "common.githubSync_error": {
-    "value": "Sync error"
-  },
-  "common.githubManage": {
-    "value": "Manage GitHub sync"
-  },
-  "common.githubLastSuccess": {
-    "value": "Last successful project sync on {{date}}"
-  },
-  "common.githubSyncHint": {
-    "value": "Project managers can retry sync or resolve conflicts in project settings."
-  },
-  "githubApp.map_parent": {
-    "value": "Parent issue"
-  },
-  "issues.event.merge_policy": {
-    "value": "changed the pull request policy"
-  },
-  "common.githubPrAdd": {
-    "value": "Link pull request"
-  },
-  "common.githubPolicy": {
-    "value": "Start dependent tasks"
-  },
-  "common.githubPolicy_any": {
-    "value": "When any PR merges"
-  },
-  "common.githubPolicy_all": {
-    "value": "When all PRs merge"
-  },
-  "common.githubPolicy_manual": {
-    "value": "Only when the task is done"
-  },
-  "common.githubPolicyNote": {
-    "value": "Linking a PR moves open work to review unless you choose manual completion. Merging does not complete the task."
-  },
-  "common.githubPrInvalid": {
-    "value": "Enter a GitHub pull request URL."
-  },
-  "common.githubLinkFailed": {
-    "value": "Unable to link this task. Refresh and check its current links."
-  },
-  "githubApp.privateLive": {
-    "value": "Private projects · personal access"
-  },
-  "githubApp.privateDenied": {
-    "value": "Check your GitHub access and one-hour consent in Settings."
-  },
-  "githubApp.privateReadOnly": {
-    "value": "Only you see this live view. No tasks are imported."
-  },
-  "githubApp.editPrivateTitle": {
-    "value": "Edit issue title"
-  },
-  "githubApp.privateDetails": {
-    "value": "Issue details"
-  },
-  "githubApp.private_create": {
-    "value": "Create a private issue"
-  },
-  "githubApp.private_body": {
-    "value": "Issue description"
-  },
-  "githubApp.private_comment": {
-    "value": "Post a comment on GitHub"
-  },
-  "githubApp.private_labels": {
-    "value": "Issue labels"
-  },
-  "githubApp.private_assignees": {
-    "value": "Assignees"
-  },
-  "githubApp.privateEmpty": {
-    "value": "No value"
-  },
-  "githubApp.privateConfirm": {
-    "value": "Check the destination and changes. People with access on GitHub will see them."
-  },
-  "githubApp.privateOlder": {
-    "value": "Only the latest 20 comments are shown. Open the issue on GitHub to read earlier comments."
-  },
-  "githubApp.privateFailed": {
-    "value": "Could not confirm the change. Check GitHub before trying again."
-  },
-  "githubApp.privateDone": {
-    "value": "Change confirmed on GitHub"
-  },
-  "githubApp.privateUnavailable": {
-    "value": "Could not load complete issue details. Check your GitHub access or open the issue on GitHub."
-  },
-  "githubApp.privateMore": {
-    "value": "Show more choices"
-  },
-  "githubApp.privateTitle": {
-    "value": "New title"
-  },
-  "githubApp.reviewPrivateTitle": {
-    "value": "Review change"
-  },
-  "githubApp.confirmPrivateTitle": {
-    "value": "Update the title at {{url}} to “{{title}}”? Everyone with access to this issue will see the change."
-  },
-  "githubApp.savePrivateTitle": {
-    "value": "Update on GitHub"
-  },
-  "githubApp.privateTitleFailed": {
-    "value": "Could not confirm the update. Check the title and your access on GitHub before trying again."
-  },
-  "githubApp.closePrivate": {
-    "value": "Close private view"
-  },
-  "githubApp.includeDrafts": {
-    "value": "Include public project drafts"
-  },
-  "githubApp.map_column": {
-    "value": "Board column"
-  },
-  "githubApp.map_assignees": {
-    "value": "Assignees"
-  },
-  "githubApp.verified": {
-    "value": "Import verified GitHub members"
-  },
-  "githubApp.map_labels": {
-    "value": "Labels with matching names"
-  },
-  "githubApp.grants": {
-    "value": "GitHub App permissions"
-  },
-  "githubApp.policy": {
-    "value": "Without a repository"
-  },
-  "githubApp.preview_create": {
-    "value": "Create workspace task"
-  },
-  "githubApp.preview_update": {
-    "value": "Update from GitHub"
-  },
-  "githubApp.preview_publish": {
-    "value": "Publish publicly"
-  },
-  "githubApp.preview_both": {
-    "value": "Update and publish publicly"
-  },
-  "githubApp.preview_conflict": {
-    "value": "Conflict"
-  },
-  "githubApp.preview_review": {
-    "value": "Check project or repository link"
-  },
-  "githubApp.preview_linked": {
-    "value": "Already linked"
-  },
-  "githubApp.preview_skip": {
-    "value": "Skipped"
-  },
-  "githubApp.preview_unmapped": {
-    "value": "Unmapped values"
-  },
-  "githubApp.map_iteration": {
-    "value": "Iteration (preview only)"
-  },
-  "githubApp.map_issueState": {
-    "value": "GitHub issue state"
-  },
-  "githubApp.publishIssueState": {
-    "value": "Close on completion or cancellation and reopen when returning to work"
-  },
-  "githubApp.preview_stale": {
-    "value": "This preview changed. Review the current page again."
-  },
-  "githubApp.policy_local": {
-    "value": "Keep local"
-  },
-  "githubApp.policy_draft": {
-    "value": "Offer draft"
-  },
-  "githubApp.policy_required": {
-    "value": "Require repository"
-  },
-  "githubApp.defaultRepo": {
-    "value": "Default repository"
-  },
-  "common.githubExternal": {
-    "value": "External comment"
-  },
-  "common.githubAudience": {
-    "value": "Anyone on the internet can read this comment on {{url}}. Internal discussion stays here."
-  },
-  "common.githubUnavailable": {
-    "value": "External comments require a public issue in a project with two-way sync and permission to publish."
-  },
-  "common.githubConfirm": {
-    "value": "Review public comment"
-  },
-  "common.githubPublish": {
-    "value": "Publish on GitHub"
-  },
-  "common.githubUnconfirmed": {
-    "value": "Publication could not be confirmed. Check GitHub before trying again."
-  },
-  "common.githubPublished": {
-    "value": "Published on GitHub"
-  },
-  "common.githubBookmarkUnavailable": {
-    "value": "This saved message changed or is no longer available."
-  },
-  "common.githubSavedLinks": {
-    "value": "Saved GitHub messages"
-  },
-  "common.githubDevelopment": {
-    "value": "Development"
-  },
-  "common.githubOpen": {
-    "value": "Open in GitHub"
-  },
-  "githubApp.pickOrg": {
-    "value": "GitHub organization"
-  },
-  "githubApp.pickProject": {
-    "value": "Choose a public project"
-  },
-  "githubApp.pickRepo": {
-    "value": "Choose repositories"
-  },
-  "githubApp.moreProjects": {
-    "value": "More projects"
-  },
-  "githubApp.findProject": {
-    "value": "Filter by name"
-  },
-  "githubApp.map_title": {
-    "value": "Title"
-  },
-  "githubApp.map_description": {
-    "value": "Description"
-  },
-  "githubApp.map_status": {
-    "value": "Status"
-  },
-  "githubApp.map_priority": {
-    "value": "Priority"
-  },
-  "githubApp.map_dueDate": {
-    "value": "Due date"
-  },
-  "githubApp.dir_off": {
-    "value": "Off"
-  },
-  "githubApp.dir_inbound": {
-    "value": "From GitHub"
-  },
-  "githubApp.dir_outbound": {
-    "value": "Publish to GitHub"
-  },
-  "githubApp.dir_both": {
-    "value": "Both ways"
-  },
-  "githubApp.syncActivity": {
-    "value": "Sync activity"
-  },
-  "githubApp.syncLocal": {
-    "value": "Workspace"
-  },
-  "githubApp.syncSuperseded": {
-    "value": "Superseded"
-  },
-  "githubApp.cmd_sync": {
-    "value": "Request sync"
-  },
-  "githubApp.syncPending": {
-    "value": "Sync pending"
-  },
-  "githubApp.cmd_status": {
-    "value": "Refresh status"
-  },
-  "githubApp.cmd_pause": {
-    "value": "Pause"
-  },
-  "githubApp.cmd_resume": {
-    "value": "Resume sync"
-  },
-  "githubApp.cmd_disconnect": {
-    "value": "Disconnect and keep tasks"
-  },
-  "githubApp.cmd_conflicts": {
-    "value": "Review conflicts"
-  },
-  "githubApp.cmd_resolve": {
-    "value": "Apply choices"
-  },
-  "githubApp.state_active": {
-    "value": "Active"
-  },
-  "githubApp.state_paused": {
-    "value": "Paused"
-  },
-  "githubApp.state_disconnected": {
-    "value": "Disconnected"
-  },
-  "githubApp.state_completed": {
-    "value": "Complete"
-  },
-  "githubApp.syncState": {
-    "value": "Project"
-  },
-  "githubApp.errors": {
-    "value": "Failures"
-  },
-  "githubApp.noConflicts": {
-    "value": "No conflicts"
-  },
-  "githubApp.local": {
-    "value": "Keep local"
-  },
-  "githubApp.remote": {
-    "value": "Use GitHub"
-  },
-  "githubApp.confirmChoices": {
-    "value": "Confirm conflict resolution"
-  },
-  "githubApp.publishTask": {
-    "value": "Publish a task title"
-  },
-  "githubApp.pickTask": {
-    "value": "Choose a task"
-  },
-  "githubApp.draft": {
-    "value": "Project draft"
-  },
-  "githubApp.confirmPublic": {
-    "value": "Publish this title publicly to GitHub"
-  },
-  "githubApp.published": {
-    "value": "Published to GitHub"
-  },
-  "githubApp.previewOn": {
-    "value": "Enable GitHub cards for this workspace"
-  },
-  "githubApp.previewOff": {
-    "value": "Disable GitHub cards for this workspace"
-  },
-  "githubApp.privateOn": {
-    "value": "Allow private GitHub previews and project reads with personal consent"
-  },
-  "githubApp.privateOff": {
-    "value": "Disable private GitHub previews and project reads for everyone"
-  },
-  "githubApp.auto": {
-    "value": "Automatic cards"
-  },
-  "githubApp.compact": {
-    "value": "Compact cards"
-  },
-  "githubApp.off": {
-    "value": "Links only"
-  },
-  "githubApp.previewFailed": {
-    "value": "Could not update GitHub cards. Try again."
-  },
-  "common.githubLinkTask": {
-    "value": "Link to existing task"
-  },
-  "common.githubAsk": {
-    "value": "Ask an agent"
-  },
-  "common.githubCreate": {
-    "value": "Create task"
-  },
-  "common.githubSaved": {
-    "value": "Save for later"
-  },
-  "common.githubDetails": {
-    "value": "Show details"
-  },
-  "common.githubLess": {
-    "value": "Show less"
-  },
-  "common.githubReview": {
-    "value": "Review this pull request"
-  },
-  "common.githubInvestigate": {
-    "value": "Investigate this issue"
-  },
-  "inboxOptions.mine": {
-    "value": "My computers and shared infrastructure"
-  },
-  "inboxOptions.all": {
-    "value": "All computers"
-  },
-  "inboxOptions.none": {
-    "value": "None"
-  },
-  "inboxOptions.selected": {
-    "value": "Selected computers"
-  },
-  "inboxOptions.down": {
-    "value": "Disconnections"
-  },
-  "inboxOptions.back": {
-    "value": "Reconnections"
-  },
-  "inboxOptions.off": {
-    "value": "Off"
-  },
-  "inboxOptions.inbox": {
-    "value": "Inbox only"
-  },
-  "inboxOptions.alert": {
-    "value": "Inbox and device alerts"
-  },
-  "inboxOptions.scope": {
-    "value": "Computer availability"
-  },
-  "inboxOptions.hint": {
-    "value": "Includes blocked work on your agents. Device alerts also require Computers notifications."
-  },
-  "inboxOptions.custom": {
-    "value": "Custom date and time"
-  },
-  "inboxOptions.options": {
-    "value": "Snooze options"
-  },
-  "inboxOptions.add": {
-    "value": "Add option"
-  },
-  "inboxOptions.reset": {
-    "value": "Restore defaults"
-  },
-  "inboxOptions.today": {
-    "value": "Today"
-  },
-  "inboxOptions.tomorrow": {
-    "value": "Tomorrow"
-  },
-  "inboxOptions.minutes": {
-    "value": "In minutes"
-  },
-  "inboxOptions.hours": {
-    "value": "In hours"
-  },
-  "inboxOptions.remove": {
-    "value": "Remove option"
-  },
-  "inboxOptions.time": {
-    "value": "Time"
-  },
-  "inboxOptions.when": {
-    "value": "When"
-  },
-  "inboxOptions.past": {
-    "value": "Choose a future time within 365 days"
-  },
-  "inboxOptions.later": {
-    "value": "In {{duration}}"
-  },
-  "inboxOptions.skip": {
-    "value": "Past times are skipped today. Weekdays refer to the next occurrence after today."
-  },
-  "common.showAllLinks": {
-    "value": "Show all links"
-  },
-  "common.hideLinkPreview": {
-    "value": "Hide preview"
-  },
-  "githubApp.syncTitles.heading": {
-    "value": "GitHub Projects"
-  },
-  "githubApp.syncTitles.installation": {
-    "value": "GitHub installation ID"
-  },
-  "githubApp.syncTitles.number": {
-    "value": "Project number"
-  },
-  "githubApp.syncTitles.remoteProject": {
-    "value": "Project node ID"
-  },
-  "githubApp.syncTitles.destinations": {
-    "value": "Repository node IDs, separated by commas"
-  },
-  "githubApp.syncTitles.once": {
-    "value": "Import once"
-  },
-  "githubApp.syncTitles.inbound": {
-    "value": "Update from GitHub"
-  },
-  "githubApp.syncTitles.two-way": {
-    "value": "Sync both ways"
-  },
-  "githubApp.syncTitles.consent": {
-    "value": "Allow public updates to titles and selected fields, including descriptions if enabled"
-  },
-  "githubApp.syncTitles.preview": {
-    "value": "Preview changes"
-  },
-  "githubApp.syncTitles.apply": {
-    "value": "Confirm this page"
-  },
-  "githubApp.syncTitles.next": {
-    "value": "Preview next page"
-  },
-  "githubApp.syncTitles.failed": {
-    "value": "Check project access and configuration before retrying."
-  },
-  "githubApp.syncTitles.result": {
-    "value": "Created {{created}}, updated {{updated}}, published {{published}}, conflicts {{conflicts}}, skipped {{skipped}}"
-  },
-  "githubApp.syncTitles.hint": {
-    "value": "Choose a public project and fields. Confirmation saves the mode, repositories and mapping. Comments stay local unless explicitly published."
-  },
-  "githubApp.privatePreview": {
-    "value": "Allow reading private GitHub previews, projects and issues for one hour"
-  },
-  "githubApp.revokePreview": {
-    "value": "Revoke private GitHub previews"
-  },
   "agentHubWeb.approveByRole": {
     "value": "Approval by {{role}}"
   },
@@ -1369,6 +778,180 @@
   },
   "app.tabTitle": {
     "value": "agentes.chat · Your team and your agents, in the same conversation"
+  },
+  "common.githubLinkTask": {
+    "value": "Link to existing task"
+  },
+  "common.githubAsk": {
+    "value": "Ask an agent"
+  },
+  "common.githubCreate": {
+    "value": "Create task"
+  },
+  "common.githubSaved": {
+    "value": "Save for later"
+  },
+  "common.githubDetails": {
+    "value": "Show details"
+  },
+  "common.githubLess": {
+    "value": "Show less"
+  },
+  "common.githubReview": {
+    "value": "Review this pull request"
+  },
+  "common.githubInvestigate": {
+    "value": "Investigate this issue"
+  },
+  "common.githubExternal": {
+    "value": "External comment"
+  },
+  "common.githubAudience": {
+    "value": "Anyone on the internet can read this comment on {{url}}. Internal discussion stays here."
+  },
+  "common.githubUnavailable": {
+    "value": "External comments require a public issue in a project with two-way sync and permission to publish."
+  },
+  "common.githubConfirm": {
+    "value": "Review public comment"
+  },
+  "common.githubPublish": {
+    "value": "Publish on GitHub"
+  },
+  "common.githubUnconfirmed": {
+    "value": "Publication could not be confirmed. Check GitHub before trying again."
+  },
+  "common.githubPublished": {
+    "value": "Published on GitHub"
+  },
+  "common.githubBookmarkUnavailable": {
+    "value": "This saved message changed or is no longer available."
+  },
+  "common.githubSavedLinks": {
+    "value": "Saved GitHub messages"
+  },
+  "common.githubDevelopment": {
+    "value": "Development"
+  },
+  "common.githubOpen": {
+    "value": "Open in GitHub"
+  },
+  "common.githubPrAdd": {
+    "value": "Link pull request"
+  },
+  "common.githubPolicy": {
+    "value": "Start dependent tasks"
+  },
+  "common.githubPolicy_any": {
+    "value": "When any PR merges"
+  },
+  "common.githubPolicy_all": {
+    "value": "When all PRs merge"
+  },
+  "common.githubPolicy_manual": {
+    "value": "Only when the task is done"
+  },
+  "common.githubPolicyNote": {
+    "value": "Linking a PR moves open work to review unless you choose manual completion. Merging does not complete the task."
+  },
+  "common.githubPrInvalid": {
+    "value": "Enter a GitHub pull request URL."
+  },
+  "common.githubLinkFailed": {
+    "value": "Unable to link this task. Refresh and check its current links."
+  },
+  "common.githubExplain": {
+    "value": "Explain these changes"
+  },
+  "common.githubChecks": {
+    "value": "Investigate failing checks"
+  },
+  "common.githubFeedback": {
+    "value": "Summarize review feedback"
+  },
+  "common.githubPropose": {
+    "value": "Propose a solution"
+  },
+  "common.githubImplement": {
+    "value": "Implement this issue"
+  },
+  "common.githubFilter": {
+    "value": "GitHub links"
+  },
+  "common.githubPrFilter": {
+    "value": "Linked pull request"
+  },
+  "common.githubSync_conflict": {
+    "value": "Sync conflict"
+  },
+  "common.githubSync_pending": {
+    "value": "Sync pending"
+  },
+  "common.githubSync_error": {
+    "value": "Sync error"
+  },
+  "common.githubManage": {
+    "value": "Manage GitHub sync"
+  },
+  "common.githubLastSuccess": {
+    "value": "Last successful project sync on {{date}}"
+  },
+  "common.githubSyncHint": {
+    "value": "Project managers can retry sync or resolve conflicts in project settings."
+  },
+  "common.githubState_open": {
+    "value": "Open"
+  },
+  "common.githubState_draft": {
+    "value": "Draft"
+  },
+  "common.githubState_closed": {
+    "value": "Closed"
+  },
+  "common.githubState_merged": {
+    "value": "Merged"
+  },
+  "common.githubState_success": {
+    "value": "Passed"
+  },
+  "common.githubState_failure": {
+    "value": "Failed"
+  },
+  "common.githubState_in_progress": {
+    "value": "In progress"
+  },
+  "common.githubState_pending": {
+    "value": "Pending"
+  },
+  "common.githubState_queued": {
+    "value": "Queued"
+  },
+  "common.githubState_completed": {
+    "value": "Completed"
+  },
+  "common.githubState_cancelled": {
+    "value": "Cancelled"
+  },
+  "common.githubState_skipped": {
+    "value": "Skipped"
+  },
+  "common.githubState_changes_requested": {
+    "value": "Changes requested"
+  },
+  "common.githubState_timed_out": {
+    "value": "Timed out"
+  },
+  "common.githubState_action_required": {
+    "value": "Action required"
+  },
+  "common.githubState_neutral": {
+    "value": "Neutral"
+  },
+  "common.showAllLinks": {
+    "value": "Show all links"
+  },
+  "common.hideLinkPreview": {
+    "value": "Hide preview"
   },
   "common.close": {
     "value": "Close"
@@ -6794,6 +6377,81 @@
   "rightHandApprovals.card.undoSettings": {
     "value": "Undo puts the settings back. It lasts until {{until}}."
   },
+  "inboxOptions.mine": {
+    "value": "My computers and shared infrastructure"
+  },
+  "inboxOptions.all": {
+    "value": "All computers"
+  },
+  "inboxOptions.none": {
+    "value": "None"
+  },
+  "inboxOptions.selected": {
+    "value": "Selected computers"
+  },
+  "inboxOptions.down": {
+    "value": "Disconnections"
+  },
+  "inboxOptions.back": {
+    "value": "Reconnections"
+  },
+  "inboxOptions.off": {
+    "value": "Off"
+  },
+  "inboxOptions.inbox": {
+    "value": "Inbox only"
+  },
+  "inboxOptions.alert": {
+    "value": "Inbox and device alerts"
+  },
+  "inboxOptions.scope": {
+    "value": "Computer availability"
+  },
+  "inboxOptions.hint": {
+    "value": "Includes blocked work on your agents. Device alerts also require Computers notifications."
+  },
+  "inboxOptions.custom": {
+    "value": "Custom date and time"
+  },
+  "inboxOptions.options": {
+    "value": "Snooze options"
+  },
+  "inboxOptions.add": {
+    "value": "Add option"
+  },
+  "inboxOptions.reset": {
+    "value": "Restore defaults"
+  },
+  "inboxOptions.today": {
+    "value": "Today"
+  },
+  "inboxOptions.tomorrow": {
+    "value": "Tomorrow"
+  },
+  "inboxOptions.minutes": {
+    "value": "In minutes"
+  },
+  "inboxOptions.hours": {
+    "value": "In hours"
+  },
+  "inboxOptions.remove": {
+    "value": "Remove option"
+  },
+  "inboxOptions.time": {
+    "value": "Time"
+  },
+  "inboxOptions.when": {
+    "value": "When"
+  },
+  "inboxOptions.past": {
+    "value": "Choose a future time within 365 days"
+  },
+  "inboxOptions.later": {
+    "value": "In {{duration}}"
+  },
+  "inboxOptions.skip": {
+    "value": "Past times are skipped today. Weekdays refer to the next occurrence after today."
+  },
   "noticePrefs.mentionsAndRequestsOnly": {
     "value": "Only mentions and requests"
   },
@@ -7033,6 +6691,30 @@
   },
   "shell.sidebarSetup.moveTool": {
     "value": "Drag to move {{name}}"
+  },
+  "shell.sidebarSetup.toolsMode": {
+    "value": "How the tools show"
+  },
+  "shell.sidebarSetup.toolsModes.list": {
+    "value": "List"
+  },
+  "shell.sidebarSetup.toolsModes.compact": {
+    "value": "Compact"
+  },
+  "shell.sidebarSetup.toolsModes.section": {
+    "value": "Section"
+  },
+  "shell.sidebarSetup.toolsModeHints.list": {
+    "value": "Icon and name, one row each, like the conversations."
+  },
+  "shell.sidebarSetup.toolsModeHints.compact": {
+    "value": "Icons in a row at the top. The names show on hover."
+  },
+  "shell.sidebarSetup.toolsModeHints.section": {
+    "value": "A Tools block you can close, like the others."
+  },
+  "shell.sidebarSetup.blocksHint": {
+    "value": "Move a block up or down with the arrows. The tools are on top by default."
   },
   "shell.profileHint": {
     "value": "Name, photo and @"
@@ -9400,6 +9082,135 @@
   },
   "channel.mentionSuggestions": {
     "value": "Mention suggestions"
+  },
+  "channelsAdmin.list": {
+    "value": "Channels"
+  },
+  "channelsAdmin.search": {
+    "value": "Search channels"
+  },
+  "channelsAdmin.new": {
+    "value": "New channel"
+  },
+  "channelsAdmin.type": {
+    "value": "Type"
+  },
+  "channelsAdmin.anyType": {
+    "value": "Any type"
+  },
+  "channelsAdmin.types.chat": {
+    "value": "Chat"
+  },
+  "channelsAdmin.types.forum": {
+    "value": "Forum"
+  },
+  "channelsAdmin.types.alerts": {
+    "value": "Alerts"
+  },
+  "channelsAdmin.types.voice": {
+    "value": "Voice"
+  },
+  "channelsAdmin.visibility": {
+    "value": "Who can join"
+  },
+  "channelsAdmin.anyVisibility": {
+    "value": "Public and private"
+  },
+  "channelsAdmin.state": {
+    "value": "State"
+  },
+  "channelsAdmin.states.active": {
+    "value": "Active"
+  },
+  "channelsAdmin.states.archived": {
+    "value": "Archived"
+  },
+  "channelsAdmin.states.all": {
+    "value": "Active and archived"
+  },
+  "channelsAdmin.people": {
+    "value": {
+      "one": "{{count}} person",
+      "other": "{{count}} people"
+    }
+  },
+  "channelsAdmin.agents": {
+    "value": {
+      "one": "{{count}} agent",
+      "other": "{{count}} agents"
+    }
+  },
+  "channelsAdmin.apps": {
+    "value": "Apps: {{names}}"
+  },
+  "channelsAdmin.lastActivity": {
+    "value": "Active {{when}}"
+  },
+  "channelsAdmin.noActivity": {
+    "value": "No messages yet"
+  },
+  "channelsAdmin.notInside": {
+    "value": "Private, you're not in it"
+  },
+  "channelsAdmin.privacyNote": {
+    "value": "Private channels you're not in show only their name and settings. Administrators read every channel."
+  },
+  "channelsAdmin.actions": {
+    "value": "Actions for #{{name}}"
+  },
+  "channelsAdmin.open": {
+    "value": "Open channel"
+  },
+  "channelsAdmin.edit": {
+    "value": "Edit name and topic"
+  },
+  "channelsAdmin.layout": {
+    "value": "Layout"
+  },
+  "channelsAdmin.members": {
+    "value": "Manage members"
+  },
+  "channelsAdmin.makePublic": {
+    "value": "Make public"
+  },
+  "channelsAdmin.makePrivate": {
+    "value": "Make private"
+  },
+  "channelsAdmin.editTitle": {
+    "value": "Edit #{{name}}"
+  },
+  "channelsAdmin.generalName": {
+    "value": "#general keeps its name."
+  },
+  "channelsAdmin.archiveTitle": {
+    "value": "Archive #{{name}}?"
+  },
+  "channelsAdmin.archiveText": {
+    "value": "It leaves everyone's sidebar. Its messages are kept, and you can restore it here."
+  },
+  "channelsAdmin.privateTitle": {
+    "value": "Make #{{name}} private?"
+  },
+  "channelsAdmin.privateText": {
+    "value": "People already in it stay. Others can no longer find it or join it."
+  },
+  "channelsAdmin.publicTitle": {
+    "value": "Make #{{name}} public?"
+  },
+  "channelsAdmin.publicText": {
+    "value": "Everyone in the workspace can find it, join it and read it."
+  },
+  "channelsAdmin.saved": {
+    "value": "#{{name}} saved"
+  },
+  "channelsAdmin.emptyTitle": {
+    "value": "No channels match"
+  },
+  "channelsAdmin.empty": {
+    "value": "Try other words or clear the filters."
+  },
+  "channelsAdmin.clear": {
+    "value": "Clear filters"
   },
   "receipts.picked": {
     "value": {
@@ -16309,6 +16120,51 @@
   "approval.titles.github.delete_repository": {
     "value": "Delete the repository {{repo}}"
   },
+  "home.layout.overview": {
+    "value": "Today"
+  },
+  "home.layout.dueToday": {
+    "value": "Due today"
+  },
+  "home.layout.remaining": {
+    "value": "Remaining events"
+  },
+  "home.layout.customize": {
+    "value": "Customize"
+  },
+  "home.layout.ask": {
+    "value": "Ask an agent"
+  },
+  "home.layout.waiting": {
+    "value": "Needs your attention"
+  },
+  "home.layout.working": {
+    "value": "Agents working"
+  },
+  "home.layout.tasks": {
+    "value": "My tasks"
+  },
+  "home.layout.events": {
+    "value": "Upcoming events"
+  },
+  "home.layout.widgets": {
+    "value": "Pinned widgets"
+  },
+  "home.layout.recent": {
+    "value": "Recent activity"
+  },
+  "home.layout.results": {
+    "value": "Results"
+  },
+  "home.layout.routines": {
+    "value": "Scheduled routines"
+  },
+  "home.layout.up": {
+    "value": "Move {{title}} up"
+  },
+  "home.layout.down": {
+    "value": "Move {{title}} down"
+  },
   "home.greeting.morning": {
     "value": "Good morning, {{name}}"
   },
@@ -16359,51 +16215,6 @@
   },
   "home.ask.send": {
     "value": "Send"
-  },
-  "home.layout.overview": {
-    "value": "Today"
-  },
-  "home.layout.dueToday": {
-    "value": "Due today"
-  },
-  "home.layout.remaining": {
-    "value": "Remaining events"
-  },
-  "home.layout.customize": {
-    "value": "Customize"
-  },
-  "home.layout.ask": {
-    "value": "Ask an agent"
-  },
-  "home.layout.waiting": {
-    "value": "Needs your attention"
-  },
-  "home.layout.working": {
-    "value": "Agents working"
-  },
-  "home.layout.tasks": {
-    "value": "My tasks"
-  },
-  "home.layout.events": {
-    "value": "Upcoming events"
-  },
-  "home.layout.widgets": {
-    "value": "Pinned widgets"
-  },
-  "home.layout.recent": {
-    "value": "Recent activity"
-  },
-  "home.layout.results": {
-    "value": "Results"
-  },
-  "home.layout.routines": {
-    "value": "Scheduled routines"
-  },
-  "home.layout.up": {
-    "value": "Move {{title}} up"
-  },
-  "home.layout.down": {
-    "value": "Move {{title}} down"
   },
   "home.waiting.title": {
     "value": "Waiting on you"
@@ -16579,6 +16390,15 @@
   "notifications.filters": {
     "value": "Filter notifications"
   },
+  "notifications.filter.all": {
+    "value": "All"
+  },
+  "notifications.filter.mentions": {
+    "value": "Mentions"
+  },
+  "notifications.filter.updates": {
+    "value": "Updates"
+  },
   "notifications.filter.scope": {
     "value": "Filter by source"
   },
@@ -16633,17 +16453,8 @@
   "notifications.filter.snoozed": {
     "value": "Snoozed"
   },
-  "notifications.filter.all": {
-    "value": "All"
-  },
   "notifications.filter.needsAction": {
     "value": "Needs action"
-  },
-  "notifications.filter.updates": {
-    "value": "Updates"
-  },
-  "notifications.filter.mentions": {
-    "value": "Mentions"
   },
   "notifications.filter.waiting": {
     "value": "Waiting on you"
@@ -23657,6 +23468,15 @@
   "scopes.tiktok_videos_write.description": {
     "value": "Send a Drive video to the creator's TikTok drafts, where they finish the post. Each upload asks for approval."
   },
+  "issues.views.mine": {
+    "value": "My tasks"
+  },
+  "issues.views.team": {
+    "value": "Team tasks"
+  },
+  "issues.views.missions": {
+    "value": "Agent missions"
+  },
   "issues.handedBy": {
     "value": "handed by <0/>{{name}}"
   },
@@ -23719,15 +23539,6 @@
   },
   "issues.fold.column": {
     "value": "Fold column"
-  },
-  "issues.views.mine": {
-    "value": "My tasks"
-  },
-  "issues.views.team": {
-    "value": "Team tasks"
-  },
-  "issues.views.missions": {
-    "value": "Agent missions"
   },
   "issues.title": {
     "value": "Tasks"
@@ -24684,6 +24495,9 @@
   },
   "issues.event.pr_linked": {
     "value": "linked PR #{{number}}"
+  },
+  "issues.event.merge_policy": {
+    "value": "changed the pull request policy"
   },
   "issues.event.github_linked": {
     "value": "linked it to GitHub"
@@ -37537,6 +37351,348 @@
   },
   "storage.connect.awsRegion.ap-southeast-7": {
     "value": "Asia Pacific (Thailand)"
+  },
+  "githubApp.syncTitles.heading": {
+    "value": "GitHub Projects"
+  },
+  "githubApp.syncTitles.installation": {
+    "value": "GitHub installation ID"
+  },
+  "githubApp.syncTitles.number": {
+    "value": "Project number"
+  },
+  "githubApp.syncTitles.remoteProject": {
+    "value": "Project node ID"
+  },
+  "githubApp.syncTitles.destinations": {
+    "value": "Repository node IDs, separated by commas"
+  },
+  "githubApp.syncTitles.once": {
+    "value": "Import once"
+  },
+  "githubApp.syncTitles.inbound": {
+    "value": "Update from GitHub"
+  },
+  "githubApp.syncTitles.two-way": {
+    "value": "Sync both ways"
+  },
+  "githubApp.syncTitles.consent": {
+    "value": "Allow public updates to titles and selected fields, including descriptions if enabled"
+  },
+  "githubApp.syncTitles.preview": {
+    "value": "Preview changes"
+  },
+  "githubApp.syncTitles.apply": {
+    "value": "Confirm this page"
+  },
+  "githubApp.syncTitles.next": {
+    "value": "Preview next page"
+  },
+  "githubApp.syncTitles.failed": {
+    "value": "Check project access and configuration before retrying."
+  },
+  "githubApp.syncTitles.result": {
+    "value": "Created {{created}}, updated {{updated}}, published {{published}}, conflicts {{conflicts}}, skipped {{skipped}}"
+  },
+  "githubApp.syncTitles.hint": {
+    "value": "Choose a public project and fields. Confirmation saves the mode, repositories and mapping. Comments stay local unless explicitly published."
+  },
+  "githubApp.map_column": {
+    "value": "Board column"
+  },
+  "githubApp.map_parent": {
+    "value": "Parent issue"
+  },
+  "githubApp.map_assignees": {
+    "value": "Assignees"
+  },
+  "githubApp.verified": {
+    "value": "Import verified GitHub members"
+  },
+  "githubApp.map_labels": {
+    "value": "Labels with matching names"
+  },
+  "githubApp.grants": {
+    "value": "GitHub App permissions"
+  },
+  "githubApp.policy": {
+    "value": "Without a repository"
+  },
+  "githubApp.preview_create": {
+    "value": "Create workspace task"
+  },
+  "githubApp.preview_update": {
+    "value": "Update from GitHub"
+  },
+  "githubApp.preview_publish": {
+    "value": "Publish publicly"
+  },
+  "githubApp.preview_both": {
+    "value": "Update and publish publicly"
+  },
+  "githubApp.preview_conflict": {
+    "value": "Conflict"
+  },
+  "githubApp.preview_review": {
+    "value": "Check project or repository link"
+  },
+  "githubApp.preview_linked": {
+    "value": "Already linked"
+  },
+  "githubApp.preview_skip": {
+    "value": "Skipped"
+  },
+  "githubApp.preview_unmapped": {
+    "value": "Unmapped values"
+  },
+  "githubApp.map_iteration": {
+    "value": "Iteration (preview only)"
+  },
+  "githubApp.map_issueState": {
+    "value": "GitHub issue state"
+  },
+  "githubApp.publishIssueState": {
+    "value": "Close on completion or cancellation and reopen when returning to work"
+  },
+  "githubApp.preview_stale": {
+    "value": "This preview changed. Review the current page again."
+  },
+  "githubApp.connectedElsewhere": {
+    "value": "This GitHub project is already connected to another project. Disconnect it there first."
+  },
+  "githubApp.policy_local": {
+    "value": "Keep local"
+  },
+  "githubApp.policy_draft": {
+    "value": "Offer draft"
+  },
+  "githubApp.policy_required": {
+    "value": "Require repository"
+  },
+  "githubApp.defaultRepo": {
+    "value": "Default repository"
+  },
+  "githubApp.privateLive": {
+    "value": "Private projects · personal access"
+  },
+  "githubApp.privateDenied": {
+    "value": "Check your GitHub access and one-hour consent in Settings."
+  },
+  "githubApp.privateReadOnly": {
+    "value": "Only you see this live view. No tasks are imported."
+  },
+  "githubApp.editPrivateTitle": {
+    "value": "Edit issue title"
+  },
+  "githubApp.privateDetails": {
+    "value": "Issue details"
+  },
+  "githubApp.private_create": {
+    "value": "Create a private issue"
+  },
+  "githubApp.private_body": {
+    "value": "Issue description"
+  },
+  "githubApp.private_comment": {
+    "value": "Post a comment on GitHub"
+  },
+  "githubApp.private_labels": {
+    "value": "Issue labels"
+  },
+  "githubApp.private_assignees": {
+    "value": "Assignees"
+  },
+  "githubApp.privateEmpty": {
+    "value": "No value"
+  },
+  "githubApp.privateConfirm": {
+    "value": "Check the destination and changes. People with access on GitHub will see them."
+  },
+  "githubApp.privateOlder": {
+    "value": "Only the latest 20 comments are shown. Open the issue on GitHub to read earlier comments."
+  },
+  "githubApp.privateFailed": {
+    "value": "Could not confirm the change. Check GitHub before trying again."
+  },
+  "githubApp.privateDone": {
+    "value": "Change confirmed on GitHub"
+  },
+  "githubApp.privateUnavailable": {
+    "value": "Could not load complete issue details. Check your GitHub access or open the issue on GitHub."
+  },
+  "githubApp.privateMore": {
+    "value": "Show more choices"
+  },
+  "githubApp.privateTitle": {
+    "value": "New title"
+  },
+  "githubApp.reviewPrivateTitle": {
+    "value": "Review change"
+  },
+  "githubApp.confirmPrivateTitle": {
+    "value": "Update the title at {{url}} to “{{title}}”? Everyone with access to this issue will see the change."
+  },
+  "githubApp.savePrivateTitle": {
+    "value": "Update on GitHub"
+  },
+  "githubApp.privateTitleFailed": {
+    "value": "Could not confirm the update. Check the title and your access on GitHub before trying again."
+  },
+  "githubApp.closePrivate": {
+    "value": "Close private view"
+  },
+  "githubApp.includeDrafts": {
+    "value": "Include public project drafts"
+  },
+  "githubApp.pickOrg": {
+    "value": "GitHub organization"
+  },
+  "githubApp.pickProject": {
+    "value": "Choose a public project"
+  },
+  "githubApp.pickRepo": {
+    "value": "Choose repositories"
+  },
+  "githubApp.moreProjects": {
+    "value": "More projects"
+  },
+  "githubApp.findProject": {
+    "value": "Filter by name"
+  },
+  "githubApp.map_title": {
+    "value": "Title"
+  },
+  "githubApp.map_description": {
+    "value": "Description"
+  },
+  "githubApp.map_status": {
+    "value": "Status"
+  },
+  "githubApp.map_priority": {
+    "value": "Priority"
+  },
+  "githubApp.map_dueDate": {
+    "value": "Due date"
+  },
+  "githubApp.dir_off": {
+    "value": "Off"
+  },
+  "githubApp.dir_inbound": {
+    "value": "From GitHub"
+  },
+  "githubApp.dir_outbound": {
+    "value": "Publish to GitHub"
+  },
+  "githubApp.dir_both": {
+    "value": "Both ways"
+  },
+  "githubApp.syncActivity": {
+    "value": "Sync activity"
+  },
+  "githubApp.syncLocal": {
+    "value": "Workspace"
+  },
+  "githubApp.syncSuperseded": {
+    "value": "Superseded"
+  },
+  "githubApp.cmd_sync": {
+    "value": "Request sync"
+  },
+  "githubApp.syncPending": {
+    "value": "Sync pending"
+  },
+  "githubApp.cmd_status": {
+    "value": "Refresh status"
+  },
+  "githubApp.cmd_pause": {
+    "value": "Pause"
+  },
+  "githubApp.cmd_resume": {
+    "value": "Resume sync"
+  },
+  "githubApp.cmd_disconnect": {
+    "value": "Disconnect and keep tasks"
+  },
+  "githubApp.cmd_conflicts": {
+    "value": "Review conflicts"
+  },
+  "githubApp.cmd_resolve": {
+    "value": "Apply choices"
+  },
+  "githubApp.state_active": {
+    "value": "Active"
+  },
+  "githubApp.state_paused": {
+    "value": "Paused"
+  },
+  "githubApp.state_disconnected": {
+    "value": "Disconnected"
+  },
+  "githubApp.state_completed": {
+    "value": "Complete"
+  },
+  "githubApp.syncState": {
+    "value": "Project"
+  },
+  "githubApp.errors": {
+    "value": "Failures"
+  },
+  "githubApp.noConflicts": {
+    "value": "No conflicts"
+  },
+  "githubApp.local": {
+    "value": "Keep local"
+  },
+  "githubApp.remote": {
+    "value": "Use GitHub"
+  },
+  "githubApp.confirmChoices": {
+    "value": "Confirm conflict resolution"
+  },
+  "githubApp.publishTask": {
+    "value": "Publish a task title"
+  },
+  "githubApp.pickTask": {
+    "value": "Choose a task"
+  },
+  "githubApp.draft": {
+    "value": "Project draft"
+  },
+  "githubApp.confirmPublic": {
+    "value": "Publish this title publicly to GitHub"
+  },
+  "githubApp.published": {
+    "value": "Published to GitHub"
+  },
+  "githubApp.previewOn": {
+    "value": "Enable GitHub cards for this workspace"
+  },
+  "githubApp.previewOff": {
+    "value": "Disable GitHub cards for this workspace"
+  },
+  "githubApp.privateOn": {
+    "value": "Allow private GitHub previews and project reads with personal consent"
+  },
+  "githubApp.privateOff": {
+    "value": "Disable private GitHub previews and project reads for everyone"
+  },
+  "githubApp.auto": {
+    "value": "Automatic cards"
+  },
+  "githubApp.compact": {
+    "value": "Compact cards"
+  },
+  "githubApp.off": {
+    "value": "Links only"
+  },
+  "githubApp.previewFailed": {
+    "value": "Could not update GitHub cards. Try again."
+  },
+  "githubApp.privatePreview": {
+    "value": "Allow reading private GitHub previews, projects and issues for one hour"
+  },
+  "githubApp.revokePreview": {
+    "value": "Revoke private GitHub previews"
   },
   "githubApp.title": {
     "value": "GitHub repositories"
@@ -50969,6 +51125,9 @@
   "settings.section.personal_agents": {
     "value": "Personal agent limits"
   },
+  "settings.section.channels": {
+    "value": "Channels"
+  },
   "settings.section.apps": {
     "value": "AI apps"
   },
@@ -51055,6 +51214,9 @@
   },
   "settings.sectionText.integrations": {
     "value": "Apps that post in channels as themselves, like a support bot."
+  },
+  "settings.sectionText.channels": {
+    "value": "Every channel of the workspace: its layout, who can join, who is in it and when it was last active."
   },
   "settings.sectionText.external": {
     "value": "Agents whose brain lives elsewhere, like a ChatGPT dot or a Grok Bot."
@@ -59589,6 +59751,54 @@
   "agentPicker.more": {
     "value": "+{{count}}"
   },
+  "dashboards.reuse.everywhere": {
+    "value": "Deleting the original removes it from every dashboard, including Home."
+  },
+  "dashboards.reuse.selected": {
+    "value": "Selected people and roles"
+  },
+  "dashboards.reuse.include": {
+    "value": "Include {{name}} directly"
+  },
+  "dashboards.reuse.alert": {
+    "value": "Configure alert"
+  },
+  "dashboards.reuse.copy": {
+    "value": "Duplicate"
+  },
+  "dashboards.reuse.refresh": {
+    "value": "Refresh all original widgets"
+  },
+  "dashboards.reuse.full": {
+    "value": "Full screen"
+  },
+  "dashboards.reuse.ai": {
+    "value": "Create with AI"
+  },
+  "dashboards.reuse.existing": {
+    "value": "Existing widget"
+  },
+  "dashboards.reuse.chat": {
+    "value": "From a conversation"
+  },
+  "dashboards.reuse.add": {
+    "value": "Add to dashboard"
+  },
+  "dashboards.reuse.explain": {
+    "value": "The data updates once. Only people with access to both dashboards can see this widget."
+  },
+  "dashboards.reuse.source": {
+    "value": "Source dashboard"
+  },
+  "dashboards.reuse.already": {
+    "value": "Already on this dashboard."
+  },
+  "dashboards.reuse.none": {
+    "value": "No other widgets or dashboards available."
+  },
+  "dashboards.reuse.unlink": {
+    "value": "Remove from this dashboard"
+  },
   "dashboards.title": {
     "value": "Dashboards"
   },
@@ -59837,54 +60047,6 @@
   },
   "dashboards.create.created": {
     "value": "“{{title}}” created"
-  },
-  "dashboards.reuse.ai": {
-    "value": "Create with AI"
-  },
-  "dashboards.reuse.existing": {
-    "value": "Existing widget"
-  },
-  "dashboards.reuse.chat": {
-    "value": "From a conversation"
-  },
-  "dashboards.reuse.add": {
-    "value": "Add to dashboard"
-  },
-  "dashboards.reuse.explain": {
-    "value": "The data updates once. Only people with access to both dashboards can see this widget."
-  },
-  "dashboards.reuse.source": {
-    "value": "Source dashboard"
-  },
-  "dashboards.reuse.already": {
-    "value": "Already on this dashboard."
-  },
-  "dashboards.reuse.none": {
-    "value": "No other widgets or dashboards available."
-  },
-  "dashboards.reuse.unlink": {
-    "value": "Remove from this dashboard"
-  },
-  "dashboards.reuse.alert": {
-    "value": "Configure alert"
-  },
-  "dashboards.reuse.copy": {
-    "value": "Duplicate"
-  },
-  "dashboards.reuse.refresh": {
-    "value": "Refresh all original widgets"
-  },
-  "dashboards.reuse.full": {
-    "value": "Full screen"
-  },
-  "dashboards.reuse.selected": {
-    "value": "Selected people and roles"
-  },
-  "dashboards.reuse.include": {
-    "value": "Include {{name}} directly"
-  },
-  "dashboards.reuse.everywhere": {
-    "value": "Deleting the original removes it from every dashboard, including Home."
   },
   "dashboards.newWidget.title": {
     "value": "New widget"
@@ -66741,164 +66903,5 @@
   },
   "callRecap.due": {
     "value": "Due {{date}}"
-  },
-  "channelsAdmin.list": {
-    "value": "Channels"
-  },
-  "channelsAdmin.search": {
-    "value": "Search channels"
-  },
-  "channelsAdmin.new": {
-    "value": "New channel"
-  },
-  "channelsAdmin.type": {
-    "value": "Type"
-  },
-  "channelsAdmin.anyType": {
-    "value": "Any type"
-  },
-  "channelsAdmin.types.chat": {
-    "value": "Chat"
-  },
-  "channelsAdmin.types.forum": {
-    "value": "Forum"
-  },
-  "channelsAdmin.types.alerts": {
-    "value": "Alerts"
-  },
-  "channelsAdmin.types.voice": {
-    "value": "Voice"
-  },
-  "channelsAdmin.visibility": {
-    "value": "Who can join"
-  },
-  "channelsAdmin.anyVisibility": {
-    "value": "Public and private"
-  },
-  "channelsAdmin.state": {
-    "value": "State"
-  },
-  "channelsAdmin.states.active": {
-    "value": "Active"
-  },
-  "channelsAdmin.states.archived": {
-    "value": "Archived"
-  },
-  "channelsAdmin.states.all": {
-    "value": "Active and archived"
-  },
-  "channelsAdmin.people": {
-    "value": {
-      "one": "{{count}} person",
-      "other": "{{count}} people"
-    }
-  },
-  "channelsAdmin.agents": {
-    "value": {
-      "one": "{{count}} agent",
-      "other": "{{count}} agents"
-    }
-  },
-  "channelsAdmin.apps": {
-    "value": "Apps: {{names}}"
-  },
-  "channelsAdmin.lastActivity": {
-    "value": "Active {{when}}"
-  },
-  "channelsAdmin.noActivity": {
-    "value": "No messages yet"
-  },
-  "channelsAdmin.notInside": {
-    "value": "Private, you're not in it"
-  },
-  "channelsAdmin.privacyNote": {
-    "value": "Private channels you're not in show only their name and settings. Administrators read every channel."
-  },
-  "channelsAdmin.actions": {
-    "value": "Actions for #{{name}}"
-  },
-  "channelsAdmin.open": {
-    "value": "Open channel"
-  },
-  "channelsAdmin.edit": {
-    "value": "Edit name and topic"
-  },
-  "channelsAdmin.layout": {
-    "value": "Layout"
-  },
-  "channelsAdmin.members": {
-    "value": "Manage members"
-  },
-  "channelsAdmin.makePublic": {
-    "value": "Make public"
-  },
-  "channelsAdmin.makePrivate": {
-    "value": "Make private"
-  },
-  "channelsAdmin.editTitle": {
-    "value": "Edit #{{name}}"
-  },
-  "channelsAdmin.generalName": {
-    "value": "#general keeps its name."
-  },
-  "channelsAdmin.archiveTitle": {
-    "value": "Archive #{{name}}?"
-  },
-  "channelsAdmin.archiveText": {
-    "value": "It leaves everyone's sidebar. Its messages are kept, and you can restore it here."
-  },
-  "channelsAdmin.privateTitle": {
-    "value": "Make #{{name}} private?"
-  },
-  "channelsAdmin.privateText": {
-    "value": "People already in it stay. Others can no longer find it or join it."
-  },
-  "channelsAdmin.publicTitle": {
-    "value": "Make #{{name}} public?"
-  },
-  "channelsAdmin.publicText": {
-    "value": "Everyone in the workspace can find it, join it and read it."
-  },
-  "channelsAdmin.saved": {
-    "value": "#{{name}} saved"
-  },
-  "channelsAdmin.emptyTitle": {
-    "value": "No channels match"
-  },
-  "channelsAdmin.empty": {
-    "value": "Try other words or clear the filters."
-  },
-  "channelsAdmin.clear": {
-    "value": "Clear filters"
-  },
-  "settings.section.channels": {
-    "value": "Channels"
-  },
-  "settings.sectionText.channels": {
-    "value": "Every channel of the workspace: its layout, who can join, who is in it and when it was last active."
-  },
-  "shell.sidebarSetup.toolsMode": {
-    "value": "How the tools show"
-  },
-  "shell.sidebarSetup.toolsModes.list": {
-    "value": "List"
-  },
-  "shell.sidebarSetup.toolsModes.compact": {
-    "value": "Compact"
-  },
-  "shell.sidebarSetup.toolsModes.section": {
-    "value": "Section"
-  },
-  "shell.sidebarSetup.toolsModeHints.list": {
-    "value": "Icon and name, one row each, like the conversations."
-  },
-  "shell.sidebarSetup.toolsModeHints.compact": {
-    "value": "Icons in a row at the top. The names show on hover."
-  },
-  "shell.sidebarSetup.toolsModeHints.section": {
-    "value": "A Tools block you can close, like the others."
-  },
-  "shell.sidebarSetup.blocksHint": {
-    "value": "Move a block up or down with the arrows. The tools are on top by default."
   }
 }

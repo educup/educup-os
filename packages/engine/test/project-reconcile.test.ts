@@ -1,6 +1,11 @@
 import { expect, test } from "bun:test";
 import { eq, schema } from "@agenteschat/db";
-import { projectConfirmation, reconcileTitles, type TitleProvider } from "../src/project-reconcile";
+import {
+  projectConfirmation,
+  projectHeldElsewhere,
+  reconcileTitles,
+  type TitleProvider,
+} from "../src/project-reconcile";
 import { previewProject } from "../src/project-sync";
 import { setup } from "./fixtures";
 
@@ -81,8 +86,11 @@ for (const mode of ["once", "inbound", "two-way"] as const)
         db.update(schema.issues).set({ title, updatedAt: new Date() }).where(eq(schema.issues.id, id));
       title = "remote";
       if (mode === "once") {
-        await expect(apply()).rejects.toThrow("project.denied");
+        // A finished import can be confirmed again: its linked task is skipped, never duplicated or overwritten.
+        expect((await db.select().from(schema.projectIntegrations))[0]?.state).toBe("completed");
+        expect(await apply()).toMatchObject({ created: 0, updated: 0, skipped: 1 });
         expect((await task())?.title).toBe("initial");
+        expect(await db.select().from(schema.issues).where(eq(schema.issues.projectId, projectId))).toHaveLength(1);
         return;
       }
       expect((await apply()).updated).toBe(1);
@@ -140,3 +148,71 @@ for (const mode of ["once", "inbound", "two-way"] as const)
       await f.close();
     }
   });
+
+test("an ended connection gives its project up: set up again here, or taken by another project", async () => {
+  const f = await setup();
+  try {
+    const { db } = f;
+    const ctx = {
+      orgId: f.org.id,
+      actorId: f.owner.id,
+      provider: "sample",
+      connectionId: "c",
+      version: 1,
+      remoteProject: "p",
+    };
+    const scope = { orgId: ctx.orgId, provider: ctx.provider, connectionId: ctx.connectionId };
+    const first = Bun.randomUUIDv7(),
+      second = Bun.randomUUIDv7();
+    await db.insert(schema.issueProjects).values([
+      { orgId: f.org.id, id: first, name: "First" },
+      { orgId: f.org.id, id: second, name: "Second" },
+    ]);
+    let title = "initial";
+    const provider: TitleProvider = {
+      id: "sample",
+      capabilities: { destination: true, webhooks: false, drafts: false, comments: false },
+      authorize: async () => true,
+      items: async () => ({ items: [{ id: "i", fields: { destination: "d", title, itemId: "item" } }] }),
+      setTitle: async (_, change) => {
+        title = change.title;
+      },
+    };
+    const config = async (projectId: string) =>
+      (
+        await db.select().from(schema.projectIntegrations).where(eq(schema.projectIntegrations.projectId, projectId))
+      )[0];
+    const tasks = async (projectId: string) =>
+      db.select().from(schema.issues).where(eq(schema.issues.projectId, projectId));
+    const run = (projectId: string, mode: "once" | "inbound" | "two-way") =>
+      reconcileTitles(db, provider, ctx, { projectId, number: 4, mode, destinations: ["d"] });
+
+    expect((await run(first, "once")).created).toBe(1);
+    expect((await config(first))?.state).toBe("completed");
+    expect(await projectHeldElsewhere(db, scope, "p", second)).toBe(false);
+
+    // The same project switches its finished import to updates from GitHub: the linked task follows, once.
+    title = "remote";
+    expect(await run(first, "inbound")).toMatchObject({ created: 0, updated: 1 });
+    expect(await config(first)).toMatchObject({ mode: "inbound", state: "active", cursor: null });
+    expect((await tasks(first)).map((t) => t.title)).toEqual(["remote"]);
+
+    // While it is live, another project is told, and nothing of its own is written.
+    expect(await projectHeldElsewhere(db, scope, "p", second)).toBe(true);
+    await expect(run(second, "two-way")).rejects.toThrow("project.connected_elsewhere");
+    expect(await config(second)).toBeUndefined();
+
+    // Disconnected, it gives the project up. The first project's task is never moved: it is skipped as a link to check.
+    await db
+      .update(schema.projectIntegrations)
+      .set({ state: "disconnected" })
+      .where(eq(schema.projectIntegrations.projectId, first));
+    expect(await run(second, "inbound")).toMatchObject({ created: 0, updated: 0, skipped: 1 });
+    expect(await config(first)).toBeUndefined();
+    expect(await config(second)).toMatchObject({ mode: "inbound", state: "active" });
+    expect(await tasks(second)).toHaveLength(0);
+    expect((await tasks(first)).map((t) => t.title)).toEqual(["remote"]);
+  } finally {
+    await f.close();
+  }
+});

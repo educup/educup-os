@@ -16312,6 +16312,7 @@ export const ptBR = {
     map_issueState: "Estado da issue do GitHub",
     publishIssueState: "Fechar ao concluir ou cancelar e reabrir ao retomar o trabalho",
     preview_stale: "A prévia mudou. Confira a página novamente.",
+    connectedElsewhere: "Este projeto do GitHub já está conectado a outro projeto. Desconecte-o lá primeiro.",
     policy_local: "Manter local",
     policy_draft: "Oferecer rascunho",
     policy_required: "Exigir repositório",

@@ -23,6 +23,13 @@ const {
 } = schema;
 
 /** Explicitly release a title only. Reserve before creating so an ambiguous response cannot create a second issue. */
+/**
+ * What GitHub holds right after a task is published: its title and an empty body (neither mutation sends one). A mapped
+ * description then differs only locally, so the next pass publishes it under the connection's consent instead of
+ * reading the task's own text as a conflict with GitHub's empty body.
+ */
+const publishedBase = (title: string) => ({ title, description: "" });
+
 export async function publishProjectTask(db: Database, access: GitHubAppAccess, input: Publication) {
   const { orgId, actorId, projectId, taskId, destination, expectedTitle, asDraft } = input;
   if (!expectedTitle.trim() || asDraft !== (destination === null)) throw Error("project.denied");
@@ -235,7 +242,7 @@ export async function publishProjectTask(db: Database, access: GitHubAppAccess, 
       await db.transaction(async (tx) => {
         await tx
           .insert(links)
-          .values({ ...scope, resourceId, taskId, destination, base: { title: expectedTitle }, revision });
+          .values({ ...scope, resourceId, taskId, destination, base: publishedBase(expectedTitle), revision });
         await tx.update(events).set({ checkpoint: "attach", resourceId }).where(event);
       });
     }
@@ -259,7 +266,7 @@ export async function publishProjectTask(db: Database, access: GitHubAppAccess, 
     if (asDraft)
       await tx
         .insert(links)
-        .values({ ...scope, resourceId, taskId, destination, base: { title: expectedTitle }, revision });
+        .values({ ...scope, resourceId, taskId, destination, base: publishedBase(expectedTitle), revision });
     if (url) await tx.update(issues).set({ githubUrl: url, updatedAt: new Date() }).where(task);
     await tx.insert(items).values({ ...scope, remoteProject, itemId, resourceId, fields: { title: expectedTitle } });
     await tx.update(events).set({ checkpoint: "done", resourceId }).where(event);

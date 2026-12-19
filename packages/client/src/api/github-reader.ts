@@ -32,8 +32,9 @@ let stop: (() => void) | undefined;
 function watch(reader: Reader) {
   readers.add(reader);
   if (!stop) {
+    // Coming back to the window or the network revalidates what is shown instead of blanking it while GitHub answers.
     const wake = () => {
-      for (const r of readers) r.refresh();
+      for (const r of readers) r.refresh(true);
     };
     const focus = focusManager.subscribe(wake);
     const online = onlineManager.subscribe(wake);
@@ -90,10 +91,11 @@ export function useGithubReader<T>(
         const mine = ++generation;
         reader.expires = Infinity;
         const active = focusManager.isFocused() && onlineManager.isOnline();
-        if (!background || !active) set(null);
+        if (!background) set(null);
         waiting.delete(reader);
         if (!active || !near) {
-          if (!near && active && background) discardAt = Math.min(discardAt, Date.now() + 60000);
+          // Away from the window, offline or off screen: keep what is shown for a minute at most, never refreshed.
+          if (background) discardAt = Math.min(discardAt, Date.now() + 60000);
           return;
         }
         waiting.set(reader, async () => {

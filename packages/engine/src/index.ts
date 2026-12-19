@@ -395,7 +395,7 @@ export * from "./process-vitals";
 export * from "./product-events";
 export * from "./product-help";
 export * from "./profile";
-export { projectConfirmation, projectPageDigest, reconcileTitles } from "./project-reconcile";
+export { projectConfirmation, projectHeldElsewhere, projectPageDigest, reconcileTitles } from "./project-reconcile";
 export { previewProject } from "./project-sync";
 export {
   listProjectConflicts,

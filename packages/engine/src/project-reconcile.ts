@@ -1,4 +1,4 @@
-import { and, type Database, eq, inArray, isNull, schema, sql } from "@agenteschat/db";
+import { and, type Database, type Executor, eq, inArray, isNull, or, schema, sql } from "@agenteschat/db";
 import { guardGithubIssue } from "./github-task-matches";
 import {
   compareFields,
@@ -249,6 +249,85 @@ const denied = () => {
   throw new Error("project.denied");
 };
 
+/** A connection that ended, a finished one-time import or a disconnected one, no longer holds its GitHub Project. */
+const ENDED_STATES = ["completed", "disconnected"];
+
+/**
+ * Whether another Tasks project holds this GitHub Project through a connection that has not ended (active or paused).
+ * One GitHub Project feeds one Tasks project at a time; an ended connection gives it up, so it can be imported again
+ * or synchronized from here or from another project.
+ */
+export async function projectHeldElsewhere(
+  db: Executor,
+  scope: { orgId: string; provider: string; connectionId: string },
+  remoteProject: string,
+  projectId: string,
+) {
+  const [held] = await db
+    .select({ projectId: configs.projectId, state: configs.state })
+    .from(configs)
+    .where(
+      and(
+        eq(configs.orgId, scope.orgId),
+        eq(configs.provider, scope.provider),
+        eq(configs.connectionId, scope.connectionId),
+        eq(configs.remoteProject, remoteProject),
+      ),
+    );
+  return !!held && held.projectId !== projectId && !ENDED_STATES.includes(held.state);
+}
+
+/**
+ * Start (or start again) this project's connection on a confirmed first page. A connection here that ended is replaced
+ * by the new mode, project and mapping; one elsewhere that ended gives the GitHub Project up. Its links stay: a task
+ * another project holds is never moved, it is skipped as a link to check (`reconcileTitles`). A live connection here
+ * stays as it is, and one elsewhere refuses (`project.connected_elsewhere`).
+ */
+async function claimConnection(
+  db: Database,
+  scope: { orgId: string; provider: string; connectionId: string },
+  row: { projectId: string; remoteProject: string; mode: Mode; settings: unknown },
+) {
+  const bound = and(
+    eq(configs.orgId, scope.orgId),
+    eq(configs.provider, scope.provider),
+    eq(configs.connectionId, scope.connectionId),
+  );
+  await db.transaction(async (tx) => {
+    const held = await tx
+      .select()
+      .from(configs)
+      .where(and(bound, or(eq(configs.projectId, row.projectId), eq(configs.remoteProject, row.remoteProject))))
+      .for("update");
+    for (const other of held) {
+      if (other.projectId === row.projectId) continue;
+      if (!ENDED_STATES.includes(other.state)) throw new Error("project.connected_elsewhere");
+      await tx.delete(configs).where(and(bound, eq(configs.projectId, other.projectId)));
+    }
+    const own = held.find((r) => r.projectId === row.projectId);
+    if (own && ENDED_STATES.includes(own.state))
+      await tx
+        .update(configs)
+        .set({
+          remoteProject: row.remoteProject,
+          mode: row.mode,
+          settings: row.settings,
+          state: "active",
+          cursor: null,
+          lease: null,
+          leaseUntil: null,
+          nextSync: null,
+          failures: 0,
+        })
+        .where(and(bound, eq(configs.projectId, row.projectId), eq(configs.state, own.state)));
+    else if (!own)
+      await tx
+        .insert(configs)
+        .values({ ...scope, ...row, state: "active" })
+        .onConflictDoNothing();
+  });
+}
+
 /** Apply one explicitly selected page. Never use task notes, comments or conversation text as provider inputs. */
 export async function reconcileTitles(
   db: Database,
@@ -300,11 +379,7 @@ export async function reconcileTitles(
     isNull(issueProjects.archivedAt),
   );
   if (!(await db.select().from(issueProjects).where(activeProject))[0]) return denied();
-  if (!cursor && !review)
-    await db
-      .insert(configs)
-      .values({ ...scope, remoteProject, projectId, mode, settings, state: "active" })
-      .onConflictDoNothing();
+  if (!cursor && !review) await claimConnection(db, scope, { projectId, remoteProject, mode, settings });
   const current = async () => match((await db.select().from(configs).where(config))[0]);
   if (!(await current())) return denied();
   const result = { created: 0, updated: 0, published: 0, conflicts: 0, skipped: 0, next: page.next };

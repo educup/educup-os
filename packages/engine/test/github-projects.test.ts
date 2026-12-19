@@ -9,6 +9,7 @@ import {
 } from "../src/git/github-projects";
 import { updateIssue } from "../src/issues";
 import { reconcileTitles } from "../src/project-reconcile";
+import { compareFields } from "../src/project-sync";
 import { queueTaskFields } from "../src/project-sync-outbox";
 import {
   listProjectConflicts,
@@ -370,6 +371,16 @@ test("explicit export checks scope and retries attachment without recreating the
     await expect(run()).rejects.toThrow("project.unavailable");
     state.failAttach = false;
     expect((await run()).resourceId).toBe("new");
+    // GitHub got the title and an empty body: the task's own description is published next, never a conflict.
+    const [published] = await db
+      .select()
+      .from(schema.taskExternalLinks)
+      .where(eq(schema.taskExternalLinks.taskId, taskId));
+    expect(published?.base).toEqual({ title: "Selected", description: "" });
+    const base = published?.base as Record<string, string>;
+    expect(
+      compareFields("two-way", { description: "both" }, base, { description: task.description }, { description: "" }),
+    ).toEqual({ inbound: {}, outbound: { description: task.description }, conflicts: [] });
     expect(records.filter((x) => x === "Create")).toHaveLength(1);
     expect(records.filter((x) => x === "Attach")).toHaveLength(2);
     const draftId = Bun.randomUUIDv7();

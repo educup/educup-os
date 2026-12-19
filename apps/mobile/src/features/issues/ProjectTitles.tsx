@@ -125,7 +125,15 @@ function ProjectSession({ orgId, projectId }: { orgId: string; projectId: string
       {sync.titles && <GroupedFooter>{sync.titles.join("\n")}</GroupedFooter>}
       {sync.result && <GroupedFooter>{t("githubApp.syncTitles.result", sync.result)}</GroupedFooter>}
       {sync.failed && (
-        <GroupedFooter>{t(sync.stale ? "githubApp.preview_stale" : "githubApp.syncTitles.failed")}</GroupedFooter>
+        <GroupedFooter>
+          {t(
+            sync.elsewhere
+              ? "githubApp.connectedElsewhere"
+              : sync.stale
+                ? "githubApp.preview_stale"
+                : "githubApp.syncTitles.failed",
+          )}
+        </GroupedFooter>
       )}
       {!sync.privateMode && (
         <GroupedList>
