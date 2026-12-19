@@ -91,6 +91,8 @@ test("private GitHub writes require a scoped review, never queue a retry and dis
   await choose("fixture-org", 1);
   await choose("Protected #8");
   const details = async () => choose("Detalhes da issue");
+  // After a change the issue stays open, ready for the next one, its details read again in the background.
+  const stillOpen = () => expect(edit.getByText("Descrição da issue")).toBeTruthy();
   const field = (name: string) => edit.getByRole("textbox", { name });
   async function confirm(expected: string) {
     const count = writes.length;
@@ -109,28 +111,30 @@ test("private GitHub writes require a scoped review, never queue a retry and dis
   await choose("Descrição da issue");
   await type(field("Descrição da issue"), "New body");
   await confirm("New body");
-  await details();
+  stillOpen();
   await choose("Etiquetas da issue");
   await choose("Other label");
   await confirm("Other label");
-  await details();
+  stillOpen();
   await choose("Responsáveis");
   await choose("@guest");
   await confirm("@guest");
-  await details();
+  stillOpen();
   await choose("Points");
   await type(field("Points"), "3.5");
   await confirm("3.5");
-  await details();
+  stillOpen();
   await choose("State");
   await choose("Blue");
   await confirm("Sem valor");
-  await details();
+  stillOpen();
   await choose("Date");
   await type(field("Date (YYYY-MM-DD)"), "2026-02-29");
   expect(edit.getByRole("button", { name: "Revisar alteração" }).hasAttribute("disabled")).toBe(true);
   await type(field("Date (YYYY-MM-DD)"), "2026-02-28");
   await confirm("2026-02-28");
+  stillOpen();
+  await choose("Fechar");
   await choose("Criar issue privada");
   await type(field("Novo título"), " New private issue ");
   await type(field("Descrição da issue"), "New private body");
@@ -160,7 +164,7 @@ test("private GitHub writes require a scoped review, never queue a retry and dis
   denied = true;
   await confirm("New comment");
   expect(edit.getByText(/Não foi possível confirmar a mudança/)).toBeTruthy();
-  await details();
+  // Still on the issue: its details read again, now refused, show nothing private.
   expect(edit.queryByText("Secret body")).toBeNull();
   expect(edit.queryByText(/secret error/)).toBeNull();
   expect(edit.getByText(/Não foi possível carregar todos os detalhes/)).toBeTruthy();
