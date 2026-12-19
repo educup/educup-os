@@ -1357,10 +1357,11 @@ event-type	wake	not-personal-reachable	source:643d54371042	Protocol name only. T
 event-type	wiki.page.updated	not-personal-reachable	source:643d54371042	Protocol name only. The payload is classified at each publisher site.
 mcp	external-agent.claim_approval	personal-safe	guard:claimApproval	The source must be a readable human message with current membership and permissions.
 mcp	external-agent.download_attachment	personal-safe	guard:externalContextSql	Revalidates the exact invocation and each source before returning visible context.
+mcp	external-agent.get_attachment_link	personal-safe	guard:externalContextSql	Runs the same pinned read as download_attachment, then returns a ten-minute signed link naming ids only; the bytes are served by the link route after the read runs again.
 mcp	external-agent.finish_approval	personal-safe	guard:finishApproval	Only the claiming agent can record the result.
 mcp	external-agent.get_attachment	personal-safe	guard:externalContextSql	Revalidates the exact invocation and each source before returning visible context.
 mcp	external-agent.get_channel_info	personal-safe	guard:externalContextSql	Revalidates the exact invocation and each source before returning visible context.
-mcp	external-agent.get_identity	not-personal-reachable	source:cce4b0805d1c	Returns the credential’s own agent identity, capabilities and last-posted time. T3 verifies its own token or the exact OAuth family selected by the bridge owner. Follow-up capability requires a verified personal binding with write scope.
+mcp	external-agent.get_identity	not-personal-reachable	source:7c736780c811	Returns the credential’s own agent identity, capabilities and last-posted time. T3 verifies its own token or the exact OAuth family selected by the bridge owner. Follow-up capability requires a verified personal binding with write scope.
 mcp	external-agent.get_invocation_context	personal-safe	guard:externalContextSql	Revalidates the exact invocation and each source before returning visible context.
 mcp	external-agent.get_message	personal-safe	guard:externalContextSql	Revalidates the exact invocation and each source before returning visible context.
 mcp	external-agent.get_request_access	personal-safe	guard:getRequestAccess	The source must be a readable human message with current membership and permissions.
@@ -2039,6 +2040,7 @@ route	GET /api/app/watch	personal-safe	guard:approvalDecisionSql	approvalDecisio
 route	GET /api/app/watch/chats/{orgId}/{channelId}	personal-safe	guard:visibleMessageSql	visibleMessageSql is called on this path.
 route	GET /api/auth/*	not-personal-reachable	source:ec8926e7e1e6	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
 route	GET /api/connector-media/{token}	personal-safe	guard:respondConnectorMedia	respondConnectorMedia is called on this path: the held decision and the response share one transaction under the file's locks.
+route	GET /api/external-agent-files/{token}	personal-safe	guard:externalContextSql	linkPrincipal rebuilds the principal the link was minted as, and contextRead repeats the pinned attachment read under externalContextSql before any byte is served; every download is audited.
 route	GET /api/desktop/download/{version}/{file}	not-personal-reachable	source:ce8b9163c7b0	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
 route	GET /api/desktop/latest	not-personal-reachable	source:4185d132398b	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
 route	GET /api/desktop/update	not-personal-reachable	source:fda0f73352b5	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.

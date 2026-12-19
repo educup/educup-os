@@ -79,7 +79,7 @@ function invocation(r: Binding, wake: Wake, input: NonNullable<Awaited<ReturnTyp
     ...((input.token || r.reverseOAuth) && r.projectId
       ? [
           "For EducUp OS reads, use only this agent's EducUp OS MCP connection. Verify get_identity matches workspace_id and agent_id and returns capabilities.invocation_context=true before reading. If verification fails, stop EducUp OS access and report the limitation. Never use another agent's connection.",
-          "Use get_invocation_context with request_message_id set to message_id. Pass request_message_id for scoped reads, including after handoff. wake_id is optional. Use message_id for read_thread and conversation_id for channel history. Fetch attachments only on demand. Server permissions apply on every call.",
+          "Use get_invocation_context with request_message_id set to message_id. Pass request_message_id for scoped reads, including after handoff. wake_id is optional. Use message_id for read_thread and conversation_id for channel history. Fetch attachments only on demand. For a whole file, use get_attachment_link and download its URL with curl instead of download_attachment chunks; never share that URL. Server permissions apply on every call.",
           "EducUp OS MCP tools (not a list of your other tools): " +
             [
               "get_identity",

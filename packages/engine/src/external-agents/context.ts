@@ -3,6 +3,7 @@ import { and, type Database, desc, eq, inArray, isNull, lt, or, schema, sql } fr
 import { NotFoundError } from "../errors";
 import { filesAdmissible, heldMessageSql } from "../personal-agents/admit";
 import { attachedFileSql } from "./context-files";
+import { mintExternalFileLink } from "./file-links";
 import type { ExternalAgentPrincipal } from "./principal";
 import { externalAccessMode, externalContextSql, externalReadable, rememberExternalContext } from "./reach";
 import { activeT3Access, activeT3Wake } from "./t3";
@@ -19,9 +20,11 @@ export const EXTERNAL_CONTEXT_TOOLS = [
   "list_attachments",
   "get_attachment",
   "download_attachment",
+  "get_attachment_link",
 ] as const;
 const missing = () => new NotFoundError("Conversation not found", "external_agent.channel");
-type Deps = { db: Database; blobs?: BlobStoreResolver };
+/** `link`: the server's secret and address, to mint `get_attachment_link`'s links; absent, that tool refuses. */
+type Deps = { db: Database; blobs?: BlobStoreResolver; link?: { secret: string; publicUrl: string } };
 type Filters = {
   wake_id?: string;
   request_message_id?: string;
@@ -53,7 +56,8 @@ async function invocationView(db: Database, p: ExternalAgentPrincipal, id: strin
 export async function contextRead(
   deps: Deps,
   p: ExternalAgentPrincipal,
-  tool: (typeof EXTERNAL_CONTEXT_TOOLS)[number] | "read_thread" | "read_conversation",
+  /** `attachment_file`: what a download link opens (`openExternalFileLink`), never a tool of its own. */
+  tool: (typeof EXTERNAL_CONTEXT_TOOLS)[number] | "read_thread" | "read_conversation" | "attachment_file",
   q: Filters,
 ) {
   if (!p.scopes.includes("read")) throw missing();
@@ -260,6 +264,21 @@ export async function contextRead(
   if (tool === "get_attachment") {
     await remember([file.messageId], [file]);
     return { attachment: summary(file) };
+  }
+  if (tool === "get_attachment_link" || tool === "attachment_file") {
+    // Pinned like a download: the exact message and version, so a link never follows the file to a newer revision.
+    if (!q.message_id || !q.version || !deps.blobs) throw missing();
+    await remember([file.messageId], [file]);
+    if (tool === "attachment_file") return { file };
+    if (!deps.link) throw missing();
+    const link = mintExternalFileLink(deps.link, p, {
+      attachment_id: file.id,
+      message_id: file.messageId,
+      version: file.version,
+      ...(request ? { request_message_id: request } : {}),
+      ...(q.wake_id ? { wake_id: q.wake_id } : {}),
+    });
+    return { attachment: summary(file), download_url: link.url, expires_at: link.expires_at };
   }
   const start = q.offset ?? 0,
     end = Math.min(file.size, start + (q.length ?? 32768));

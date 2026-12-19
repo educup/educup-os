@@ -30,7 +30,8 @@ export type KeyPurpose =
   | "browser-device-calls"
   | "connector-media"
   | "drive-public-link"
-  | "surface-sign-up";
+  | "surface-sign-up"
+  | "external-agent-files";
 
 function deriveKey(masterSecret: string, purpose: KeyPurpose): Buffer {
   return Buffer.from(hkdfSync("sha256", masterSecret, "agentes.chat", `agentes.chat/${purpose}/v1`, 32));
@@ -151,6 +152,11 @@ export function driveLinkToken(masterSecret: string, linkId: string): string {
 /** The signature of a link a vendor fetches a Drive file from for an hour (ADR 0170: Threads' and TikTok's media). */
 export function connectorMediaSignature(masterSecret: string, payload: string): string {
   return createHmac("sha256", deriveKey(masterSecret, "connector-media")).update(payload).digest("base64url");
+}
+
+/** The signature of a short-lived link an external agent downloads an attachment from (ADR 0281, addendum 2026-12-19). */
+export function externalFileLinkSignature(masterSecret: string, payload: string): string {
+  return createHmac("sha256", deriveKey(masterSecret, "external-agent-files")).update(payload).digest("base64url");
 }
 
 /**

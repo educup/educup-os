@@ -3,6 +3,7 @@ export { agentManifest, checkPrincipal } from "../agent-hub/catalog";
 export { availableForWake } from "../agent-hub/core";
 export { hubLimit } from "../agent-hub/manifest";
 export * from "./events";
+export * from "./file-links";
 export * from "./manage";
 export * from "./mcp";
 export * from "./principal";
