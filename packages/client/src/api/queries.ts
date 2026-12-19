@@ -11399,7 +11399,7 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
     choose("once");
     const { status: s } = await manage({ installation: id, action: "status" });
     report(s);
-    if (s) {
+    if (s && s.state !== "completed" && s.state !== "disconnected") {
       await load(id, { id: s.remoteProject, number: s.number, title: "#" + s.number });
       choose(s.mode as SyncMode);
       map(s.mappings);
@@ -11502,7 +11502,9 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
         " · " +
         catalog.grants.events.join(", "),
     );
-  if (catalog && !status) {
+  // A finished one-time import or a disconnected connection is set up again from scratch (any project, mode, mapping).
+  const ended = status?.state === "completed" || status?.state === "disconnected";
+  if (catalog && (!status || ended)) {
     if (!project) {
       const options: Choice[] = catalog.projects
         .filter((p) => matches(p.title + " #" + p.number))
@@ -11750,7 +11752,7 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
         " · " +
         text("githubApp.state_" + status.state) +
         " · " +
-        (status.lastSuccess ?? "—") +
+        (status.lastSuccess ? new Date(status.lastSuccess).toLocaleString() : "—") +
         " · " +
         text("githubApp.errors") +
         " " +
@@ -11911,7 +11913,7 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
     })),
     filter,
     search,
-    searchable: !!catalog && (!status || tasks.length > 0),
+    searchable: !!catalog && (!status || ended || tasks.length > 0),
     liveItems,
     privateActions,
     canEdit: canEdit && !privateActions.active,
@@ -11935,7 +11937,7 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
           }
         : null,
     privateMode: !!privatePage,
-    configured: !!status,
+    configured: !!status && !ended,
     titles,
     result,
     mode,
@@ -11948,12 +11950,16 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
     },
     busy: saving || privateActions.saving || request.isPending || work.isPending,
     stale: request.error instanceof ApiError && request.error.code === "project.stale",
+    /** The GitHub Project feeds another Tasks project through a live connection. */
+    elsewhere: [request.error, work.error].some(
+      (e) => e instanceof ApiError && e.code === "project.connected_elsewhere",
+    ),
     failed: request.isError || work.isError || app.isError,
     ready:
       !!project &&
       destinations.length > 0 &&
       destinations.length <= 100 &&
-      (!status || status.state === "active") &&
+      (!status || ended || status.state === "active") &&
       (!titles || mode !== "two-way" || consent),
     submit: () =>
       request.mutate(data && "items" in data ? data.preview : undefined, {

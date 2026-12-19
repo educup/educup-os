@@ -156,8 +156,10 @@ export function usePrivateActions(
     } finally {
       pending.current = false;
       save(false);
-      set(undefined);
-      refreshGithubCards(orgId);
+      // Stay on the issue just changed, without its draft, so the next change starts from its details. The views
+      // revalidate in the background: blanking them would drop this issue from the list and close its panel.
+      set(active.item ? { scope, item: active.item } : undefined);
+      refreshGithubCards(orgId, undefined, true);
     }
   }
   function start(d: Draft) {

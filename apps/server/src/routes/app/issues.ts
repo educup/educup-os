@@ -27,6 +27,7 @@ import {
   privateProjectReader,
   privateProjectView,
   projectConfirmation,
+  projectHeldElsewhere,
   projectSyncStatus,
   publishProjectTask,
   ROLE_COLORS,
@@ -42,6 +43,7 @@ import {
   writePrivateProject,
 } from "@agenteschat/engine";
 import { createRoute, z } from "@hono/zod-openapi";
+import type { Context } from "hono";
 import { apiError } from "../../http/errors";
 import { githubAccess } from "../github-app";
 import {
@@ -234,6 +236,15 @@ const Columns = z.object({
 const ColumnParams = OrgParams.extend({ columnId: z.uuid() });
 
 /** Native issues: numbers per org, acceptance criteria, activity, "ask an agent to implement". */
+/** A GitHub Project that a live connection of another Tasks project holds: say so, never a bare permission error. */
+const connectedElsewhere = (c: Context) =>
+  apiError(
+    c,
+    409,
+    "project.connected_elsewhere",
+    "This GitHub project is already connected to another project. Disconnect it there first.",
+  );
+
 export function issueRoutes(deps: AppDeps) {
   const { db, adapters } = deps;
   const app = createAppRouter(deps);
@@ -870,8 +881,10 @@ export function issueRoutes(deps: AppDeps) {
       ).catch((err: unknown) => {
         if (err instanceof Error && err.message === "project.denied") throw new ForbiddenError();
         if (err instanceof Error && err.message === "project.stale") return null;
+        if (err instanceof Error && err.message === "project.connected_elsewhere") return "elsewhere" as const;
         throw err;
       });
+      if (result === "elsewhere") return connectedElsewhere(c);
       if (!result) return apiError(c, 409, "project.stale", "Preview the current page again before confirming.");
       return c.json(result, 200);
     },
@@ -941,6 +954,10 @@ export function issueRoutes(deps: AppDeps) {
       };
       const result = await previewProject(provider, ctx, cursor).catch(() => null);
       if (!result) throw new ForbiddenError();
+      // Only to who may read it, and before a mapping is confirmed: a GitHub Project another project's live connection
+      // holds is not offered here.
+      const scope = { orgId, provider: "github", connectionId: input.installation };
+      if (await projectHeldElsewhere(db, scope, input.remoteProject, projectId)) return connectedElsewhere(c);
       const confirmation = await projectConfirmation(db, ctx, { ...input, projectId, cursor }, result);
       return c.json({ ...result, ...confirmation, ...(cursor ? { cursor } : {}) }, 200);
     },

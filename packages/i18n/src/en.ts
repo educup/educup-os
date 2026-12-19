@@ -16580,6 +16580,7 @@ export const en = {
     map_issueState: "GitHub issue state",
     publishIssueState: "Close on completion or cancellation and reopen when returning to work",
     preview_stale: "This preview changed. Review the current page again.",
+    connectedElsewhere: "This GitHub project is already connected to another project. Disconnect it there first.",
     policy_local: "Keep local",
     policy_draft: "Offer draft",
     policy_required: "Require repository",
