@@ -2,6 +2,7 @@ import { and, type Database, eq, isNull, schema } from "@agenteschat/db";
 import { guardGithubIssue } from "../github-task-matches";
 import { projectPageDigest } from "../project-reconcile";
 import { enqueueProjectChange } from "../project-sync";
+import { queueTaskFields } from "../project-sync-outbox";
 import type { GitHubAppAccess } from "./github-call";
 import { type Identity, projectApi, projectBinding, projectRepositories } from "./github-projects-api";
 
@@ -25,8 +26,8 @@ const {
 /** Explicitly release a title only. Reserve before creating so an ambiguous response cannot create a second issue. */
 /**
  * What GitHub holds right after a task is published: its title and an empty body (neither mutation sends one). A mapped
- * description then differs only locally, so the next pass publishes it under the connection's consent instead of
- * reading the task's own text as a conflict with GitHub's empty body.
+ * description then differs only locally, and its queued edit (below) lets the next pass publish it instead of reading
+ * the task's own text as a conflict with GitHub's empty body.
  */
 const publishedBase = (title: string) => ({ title, description: "" });
 
@@ -270,6 +271,14 @@ export async function publishProjectTask(db: Database, access: GitHubAppAccess, 
     if (url) await tx.update(issues).set({ githubUrl: url, updatedAt: new Date() }).where(task);
     await tx.insert(items).values({ ...scope, remoteProject, itemId, resourceId, fields: { title: expectedTitle } });
     await tx.update(events).set({ checkpoint: "done", resourceId }).where(event);
+    // The person who published it also sends its description when the connection publishes descriptions: queued as
+    // their own edit, the one path a pass may write a field by, so the next pass sends it (`queuedTaskFields`).
+    const [published] = await tx
+      .select()
+      .from(issues)
+      .where(and(eq(issues.orgId, orgId), eq(issues.id, taskId)));
+    if (published?.description)
+      await queueTaskFields(tx, published, { type: "person", id: actorId }, { description: published.description });
   });
   return { resourceId, itemId, url };
 }

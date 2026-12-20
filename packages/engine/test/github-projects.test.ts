@@ -10,7 +10,7 @@ import {
 import { updateIssue } from "../src/issues";
 import { reconcileTitles } from "../src/project-reconcile";
 import { compareFields } from "../src/project-sync";
-import { queueTaskFields } from "../src/project-sync-outbox";
+import { queuedTaskFields, queueTaskFields } from "../src/project-sync-outbox";
 import {
   listProjectConflicts,
   projectSyncStatus,
@@ -381,6 +381,12 @@ test("explicit export checks scope and retries attachment without recreating the
     expect(
       compareFields("two-way", { description: "both" }, base, { description: task.description }, { description: "" }),
     ).toEqual({ inbound: {}, outbound: { description: task.description }, conflicts: [] });
+    // Publishing is the person's own act: their description is queued as their edit, the one path a pass may write by.
+    const [row] = await db.select().from(schema.issues).where(eq(schema.issues.id, taskId));
+    if (!row || !published) throw Error("missing published task");
+    expect(await queuedTaskFields(db, row, published, input.actorId, { description: task.description })).toEqual(
+      new Set(["description"]),
+    );
     expect(records.filter((x) => x === "Create")).toHaveLength(1);
     expect(records.filter((x) => x === "Attach")).toHaveLength(2);
     const draftId = Bun.randomUUIDv7();
