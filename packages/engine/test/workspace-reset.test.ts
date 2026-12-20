@@ -101,6 +101,14 @@ describe("workspace reset", () => {
     await f.db
       .insert(schema.projectIntegrations)
       .values({ ...scope, projectId, remoteProject, mode: "import", settings: {} });
+    await f.db.insert(schema.githubProjectCreations).values({
+      ...scope,
+      provider: "github",
+      projectId,
+      actorId: f.owner.id,
+      title: "Fixture",
+      visibility: "private",
+    });
     await f.db.insert(schema.taskExternalLinks).values({ ...scope, taskId, resourceId, base: {}, revision: "1" });
     await f.db
       .insert(schema.projectItemLinks)
@@ -118,6 +126,7 @@ describe("workspace reset", () => {
       "project_item_links",
       "task_external_links",
       "project_integrations",
+      "github_project_creations",
     ] as const;
     for (const table of tables) {
       expect(await count(table)).toBe(1);

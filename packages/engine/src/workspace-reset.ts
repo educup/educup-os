@@ -248,6 +248,7 @@ export const RESET_ERASES = [
   "project_item_links",
   "task_external_links",
   "project_integrations",
+  "github_project_creations",
   "issue_projects",
   "issues",
   "live_assets",
