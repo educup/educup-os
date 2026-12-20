@@ -1,4 +1,4 @@
-import { afterEach, expect, jest, test } from "bun:test";
+import { afterEach, expect, jest, spyOn, test } from "bun:test";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
@@ -14,6 +14,10 @@ afterEach(() => {
 
 test("idle loading respects data saver and only warms opted-in dialogs, once", async () => {
   jest.useFakeTimers();
+  const schedule = spyOn(window, "setTimeout").mockImplementation(globalThis.setTimeout as typeof window.setTimeout);
+  const cancel = spyOn(window, "clearTimeout").mockImplementation(
+    globalThis.clearTimeout as typeof window.clearTimeout,
+  );
   let idle = 0;
   let opens = 0;
   lazyDialog(async () => {
@@ -49,6 +53,8 @@ test("idle loading respects data saver and only warms opted-in dialogs, once", a
     expect(opens).toBe(1);
     expect(document.body.textContent).toContain("Loaded");
   } finally {
+    schedule.mockRestore();
+    cancel.mockRestore();
     if (original) Object.defineProperty(navigator, "connection", original);
     else Reflect.deleteProperty(navigator, "connection");
   }

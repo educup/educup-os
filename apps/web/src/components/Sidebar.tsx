@@ -2748,7 +2748,7 @@ function AccountMenu({ personal = false, rail = false }: { personal?: boolean; r
             {t("supportChat.open")}
           </MenuItem>
         )}
-        {import.meta.env.DEV && (
+        {import.meta.env.DEV && import.meta.env.MODE !== "test" && (
           <MenuItem icon="grid" onSelect={() => void navigate({ to: "/dev/gallery" })}>
             {t("shell.gallery")}
           </MenuItem>
