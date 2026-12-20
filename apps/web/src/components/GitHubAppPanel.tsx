@@ -26,6 +26,8 @@ import {
 import { can } from "@agenteschat/client/lib/permissions";
 import {
   Button,
+  Card,
+  CardHeader,
   Chip,
   Dialog,
   DialogBody,
@@ -37,6 +39,9 @@ import {
   List,
   Locked,
   Segmented,
+  SettingRow,
+  SettingRows,
+  Switch,
 } from "@agenteschat/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -263,68 +268,102 @@ export function GitHubAppPanel({ onConnectAccount }: { onConnectAccount: () => v
         </p>
       )}
       {panel.polled && <p className="small muted">{t("githubApp.polled")}</p>}
-      {/* Only a linked GitHub account's comments on GitHub wake agents. */}
-      {meText && <p className="small muted">{meText}</p>}
-      {cards.data && (
-        <div className="ac-acts">
-          {cards.actions.map((a) => (
-            <Button key={a.label} variant="ghost" size="sm" disabled={cards.busy} onClick={a.run}>
-              {t(a.label)}
-            </Button>
-          ))}
-          {cards.data.enabled &&
-            (["auto", "compact", "off"] as const).map((mode) => (
-              <Button
-                key={mode}
-                variant="ghost"
-                size="sm"
-                aria-pressed={cards.data?.mode === mode}
-                disabled={cards.busy}
-                onClick={() => cards.choose(mode)}
-              >
-                {t(`githubApp.${mode}`)}
-              </Button>
-            ))}
-          {cards.failed && <p role="alert">{t("githubApp.previewFailed")}</p>}
-        </div>
-      )}
+      <div className="gh-app__settings">
+        {cards.actions.length > 0 && (
+          <Card aria-labelledby="gh-workspace">
+            <CardHeader id="gh-workspace" icon="settings" title={t("githubApp.workspaceTitle")} />
+            <SettingRows>
+              {cards.actions.map((a) => (
+                <SettingRow key={a.label} title={t(a.label)} sub={t(a.detail)}>
+                  <Switch checked={a.checked} disabled={cards.busy} onCheckedChange={a.run} />
+                </SettingRow>
+              ))}
+            </SettingRows>
+            {cards.failed && <p role="alert">{t("githubApp.previewFailed")}</p>}
+          </Card>
+        )}
+        {(meText || panel.connectAccount || cards.data?.enabled || (me?.linked && info.data?.installable)) && (
+          <Card aria-labelledby="gh-personal">
+            <CardHeader
+              id="gh-personal"
+              icon="person"
+              title={t("githubApp.personalTitle")}
+              subtitle={meText}
+              action={
+                meText && me?.linked === false && info.data?.installable ? (
+                  <Button
+                    size="sm"
+                    icon="link"
+                    loading={link.pending}
+                    disabled={link.pending}
+                    onClick={() => link.run(connectorsPath(org.id, false))}
+                  >
+                    {t("githubApp.me.link")}
+                  </Button>
+                ) : undefined
+              }
+            />
+            <SettingRows>
+              {me?.linked && info.data?.installable && (
+                <SettingRow
+                  title={t(cards.granted ? "githubApp.accessGranted" : "githubApp.accessTitle")}
+                  sub={t(cards.data?.privateEnabled === false ? "githubApp.blockedHelp" : "githubApp.accessHelp")}
+                  status={revoke.isError ? <span role="alert">{errorText(t, revoke.error)}</span> : undefined}
+                >
+                  {!cards.granted && cards.data?.privateEnabled !== false && (
+                    <Button
+                      size="sm"
+                      loading={link.pending}
+                      disabled={link.pending || revoke.isPending}
+                      onClick={() => link.run(connectorsPath(org.id, false), org.id)}
+                    >
+                      {t("githubApp.grant")}
+                    </Button>
+                  )}
+                  {(cards.granted || !cards.data?.privateEnabled) && (
+                    <Button
+                      size="sm"
+                      loading={revoke.isPending}
+                      disabled={link.pending || revoke.isPending}
+                      onClick={() => revoke.mutate(org.id)}
+                    >
+                      {t("githubApp.revoke")}
+                    </Button>
+                  )}
+                </SettingRow>
+              )}
+              {cards.data?.enabled && (
+                <SettingRow
+                  title={t("githubApp.displayTitle")}
+                  under={
+                    <Segmented
+                      size="sm"
+                      block
+                      label={t("githubApp.displayTitle")}
+                      value={cards.data.mode}
+                      disabled={cards.busy}
+                      onValueChange={cards.choose}
+                      options={(["auto", "compact", "off"] as const).map((value) => ({
+                        value,
+                        label: t(`githubApp.${value}`),
+                      }))}
+                    />
+                  }
+                />
+              )}
+              {panel.connectAccount && (
+                <SettingRow title={t("githubApp.connectorTitle")} sub={t("githubApp.connectorHelp")}>
+                  <Button size="sm" icon="plus" onClick={onConnectAccount}>
+                    {t("githubApp.connectAccount")}
+                  </Button>
+                </SettingRow>
+              )}
+            </SettingRows>
+            {cards.failed && !admin && <p role="alert">{t("githubApp.previewFailed")}</p>}
+          </Card>
+        )}
+      </div>
       <SavedGithubLinks />
-      {me?.linked && info.data?.installable && (
-        <span className="ac-acts">
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={link.pending || cards.data?.privateEnabled === false}
-            onClick={() => link.run(connectorsPath(org.id, false), org.id)}
-          >
-            {t("githubApp.privatePreview")}
-          </Button>
-          <Button variant="ghost" size="sm" disabled={revoke.isPending} onClick={() => revoke.mutate(org.id)}>
-            {t("githubApp.revokePreview")}
-          </Button>
-        </span>
-      )}
-      {meText && me?.linked === false && info.data?.installable && (
-        <span className="ac-acts">
-          <Button
-            size="sm"
-            variant="ghost"
-            icon="link"
-            loading={link.pending}
-            disabled={link.pending}
-            onClick={() => link.run(connectorsPath(org.id, false))}
-          >
-            {t("githubApp.me.link")}
-          </Button>
-        </span>
-      )}
-      {panel.connectAccount && (
-        <span className="ac-acts">
-          <Button size="sm" variant="ghost" icon="plus" onClick={onConnectAccount}>
-            {t("githubApp.connectAccount")}
-          </Button>
-        </span>
-      )}
       <RemoveInstallationDialog installation={removing} alone={alone} onClose={() => setRemoving(null)} />
       {link.dialog}
     </section>

@@ -5121,6 +5121,15 @@ html:not([data-pointer]) .settings__link:focus-visible {
   gap: var(--space-2);
   margin-block-start: var(--space-3);
 }
+.gh-app__settings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr));
+  gap: var(--space-4);
+  margin-block-start: var(--space-2);
+}
+.gh-app__settings:empty {
+  display: none;
+}
 .gh-app__head {
   display: flex;
   flex-wrap: wrap;

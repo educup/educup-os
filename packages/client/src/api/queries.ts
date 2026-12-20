@@ -11219,34 +11219,42 @@ export function useGitHubCardSettings(orgId: string, admin: boolean) {
     data && admin
       ? [
           {
-            label: data.enabled ? ("githubApp.previewOff" as const) : ("githubApp.previewOn" as const),
+            label: "githubApp.cardsTitle" as const,
+            detail: "githubApp.cardsTitleHelp" as const,
+            checked: data.enabled,
             run: () => change.mutate({ enabled: !data.enabled }),
           },
           {
-            label: data.privateEnabled ? ("githubApp.privateOff" as const) : ("githubApp.privateOn" as const),
+            label: "githubApp.readsTitle" as const,
+            detail: "githubApp.readsTitleHelp" as const,
+            checked: data.privateEnabled,
             run: () => change.mutate({ privateEnabled: !data.privateEnabled }),
           },
           {
-            label: data.privateSyncEnabled
-              ? ("githubApp.syncPrivateOff" as const)
-              : ("githubApp.syncPrivateOn" as const),
-            run: () => change.mutate({ privateSyncEnabled: !data.privateSyncEnabled }),
+            label: "githubApp.syncTitle" as const,
+            detail: "githubApp.syncTitleHelp" as const,
+            checked: data.privateSyncEnabled ?? true,
+            run: () => change.mutate({ privateSyncEnabled: !(data.privateSyncEnabled ?? true) }),
           },
           {
-            label: data.privateAgentsEnabled ? ("githubApp.agentsOff" as const) : ("githubApp.agentsOn" as const),
-            run: () => change.mutate({ privateAgentsEnabled: !data.privateAgentsEnabled }),
+            label: "githubApp.agentsTitle" as const,
+            detail: "githubApp.agentsTitleHelp" as const,
+            checked: data.privateAgentsEnabled ?? false,
+            run: () => change.mutate({ privateAgentsEnabled: !(data.privateAgentsEnabled ?? false) }),
           },
         ]
       : [];
   return {
     data,
     actions,
+    granted: !!data?.expiresAt && Date.parse(data.expiresAt) > Date.now(),
     busy: change.isPending,
     failed: change.isError,
     choose: (mode: "auto" | "compact" | "off") => change.mutate({ mode }),
   };
 }
 export function useRevokeGithubPreviews() {
+  const client = useQueryClient();
   const api = useApi();
   return useMutation({
     mutationFn: async (orgId: string) => {
@@ -11254,6 +11262,7 @@ export function useRevokeGithubPreviews() {
       if (!revoke) throw new Error("github.unavailable");
       await revoke(orgId);
       refreshGithubCards(orgId);
+      await client.invalidateQueries({ queryKey: [...keys.githubApp(orgId), "card-settings"] });
     },
   });
 }

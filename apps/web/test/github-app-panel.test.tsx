@@ -657,3 +657,50 @@ describe("worst case (break-ui)", () => {
     expect(panel().textContent).toContain(`Hoje os agentes aparecem no GitHub como ${long}.`);
   });
 });
+
+test("workspace switches and personal GitHub access change independently", async () => {
+  const state = seedState({
+    githubApp: { installable: true, installations: [ACME], me: { linked: true, login: "ana-gh" } },
+  });
+  const api = createFakeApi(state);
+  const prefs = {
+    enabled: false,
+    privateEnabled: true,
+    privateSyncEnabled: true,
+    privateAgentsEnabled: false,
+    mode: "compact" as const,
+    linked: true,
+    expiresAt: new Date(Date.now() + 3600000).toISOString() as string | null,
+  };
+  const changes: unknown[] = [];
+  if (!api.links) throw Error("Missing links API");
+  api.links.githubSettings = async (_, patch) => {
+    if (patch) {
+      changes.push(patch);
+      Object.assign(prefs, patch);
+    }
+    return { ...prefs };
+  };
+  api.links.revokeGitHub = async () => {
+    prefs.expiresAt = null;
+  };
+  await renderApp(CONNECTORS, { api });
+  await settle(8);
+  const ui = within(panel());
+  expect(ui.getAllByRole("switch").map((el) => el.getAttribute("aria-checked"))).toEqual([
+    "false",
+    "true",
+    "true",
+    "false",
+  ]);
+  expect(ui.queryByRole("radiogroup")).toBeNull();
+  await click(ui.getByRole("switch", { name: "Prévia de links" }));
+  await settle(5);
+  expect(changes).toEqual([{ enabled: true }]);
+  expect(ui.getByRole("radiogroup", { name: "Exibição de links" })).toBeTruthy();
+  expect(ui.queryByRole("button", { name: "Permitir acesso" })).toBeNull();
+  await click(ui.getByRole("button", { name: "Revogar acesso" }));
+  await settle(6);
+  expect(ui.getByRole("button", { name: "Permitir acesso" })).toBeTruthy();
+  expect(changes).toHaveLength(1);
+});
