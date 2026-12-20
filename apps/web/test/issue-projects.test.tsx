@@ -462,8 +462,8 @@ test("GitHub project picks use names, discard stale previews and isolate private
   expect(edit.getByText(/Criar tarefa no espaço · Sample preview/)).toBeTruthy();
   await choose("fixture-org/sample");
   expect(edit.queryByText(/Sample preview/)).toBeNull();
-  await choose("fixture-org", 1);
-  await choose("Secret #8");
+  await choose("fixture-org");
+  await choose("🔒 Secret #8");
   await choose("Mais projetos", 1);
   expect(edit.getByText("Private fixture")).toBeTruthy();
   expect(edit.getAllByText("Editar título da issue")).toHaveLength(1);
@@ -499,21 +499,18 @@ test("GitHub project picks use names, discard stale previews and isolate private
     await act(async () => {
       focusManager.setFocused(false);
     });
-    expect(edit.queryByText("Atualizar no GitHub")).toBeNull();
-    expect(edit.queryByText("Changed title")).toBeNull();
+    expect(edit.getByText("Atualizar no GitHub")).toBeTruthy();
   } finally {
     await act(async () => {
       focusManager.setFocused(undefined);
     });
   }
   await settle(5);
-  expect(edit.queryByText("Atualizar no GitHub")).toBeNull();
-  await choose("Editar título da issue");
-  await type(field(), "discarded");
+  expect(edit.getByText("Atualizar no GitHub")).toBeTruthy();
   await choose("Fechar visualização privada", 1);
   expect(edit.queryByText("Changed title")).toBeNull();
-  await choose("fixture-org", 1);
-  await choose("Secret #8");
+  await choose("fixture-org");
+  await choose("🔒 Secret #8");
   await choose("Mais projetos", 1);
   await choose("Editar título da issue");
   expect((field() as HTMLInputElement).value).toBe("Changed title");
@@ -554,4 +551,81 @@ test("GitHub project picks use names, discard stale previews and isolate private
   await choose("Atividade de sincronização");
   expect(edit.getByText(/ · GitHub · /)).toBeTruthy();
   expect(writes).toBe(0);
+});
+
+test("private project setup defaults to GitHub access and exposes the verified board outside settings", async () => {
+  const { api, clinic } = await withProjects();
+  api.githubApp.info = async () => ({
+    installable: true,
+    installations: [
+      {
+        id: "app",
+        installationId: 10,
+        accountLogin: "sample",
+        accountType: "Organization",
+        repositorySelection: "selected",
+        suspended: false,
+        createdAt: "2026-01-01",
+      },
+    ],
+  });
+  api.issues.manageProject = async () => ({ status: null });
+  api.issues.discoverProjects = async () => ({ projects: [], repositories: [], fields: [] });
+  api.issues.privateProject = async (_, __, input) =>
+    input.number
+      ? { projects: [], items: [], destinations: [{ id: "R", name: "sample/repo" }] }
+      : { projects: [{ id: "P", title: "Protected", number: 4 }], items: [] };
+  const changes: unknown[] = [];
+  api.issues.privateBoard = async (_, __, input) => {
+    if ("read" in input)
+      return {
+        board: changes.length
+          ? {
+              mode: "once",
+              audience: "github",
+              agents: "inherit",
+              items: [
+                {
+                  id: "I",
+                  title: "Verified title",
+                  url: "https://github.com/sample/repo/issues/1",
+                  repository: "sample/repo",
+                  status: null,
+                },
+              ],
+            }
+          : null,
+      };
+    if ("confirm" in input) changes.push(input);
+    return { board: null };
+  };
+  await go(api, `?project=${clinic.id}`);
+  await key(screen().getByRole("button", { name: "Mais opções" }), "Enter");
+  await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: "Editar projeto" }));
+  await settle(4);
+  const dialog = within(screen().getByRole("dialog", { name: "Editar projeto" }));
+  for (const label of [
+    "Conectar ao GitHub Projects",
+    "sample",
+    "🔒 Protected #4",
+    "sample/repo",
+    "Confirmar todas as páginas e os repositórios selecionados",
+  ]) {
+    await click(dialog.getByText(label));
+    await settle(5);
+  }
+  expect(changes).toEqual([
+    {
+      installation: "10",
+      number: 4,
+      remoteProject: "P",
+      mode: "once",
+      audience: "github",
+      members: [],
+      repositories: ["R"],
+      agents: "inherit",
+      confirm: true,
+    },
+  ]);
+  expect(screen().getByText("Verified title")).toBeTruthy();
 });

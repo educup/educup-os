@@ -167,6 +167,7 @@ event-publisher	apps/server/src/realtime/ws.ts#settled/send(browser.unavailable)
 event-publisher	apps/server/src/routes/app/access.ts#accessRoutes/publishMachineAgentsChanged(dynamic):1	personal-safe	guard:canTalkTo	canTalkTo is called on this path.
 event-publisher	apps/server/src/routes/github-app.ts#finishLink/publishUserEvent(github.access):1	not-personal-reachable	source:565c3eee950b	GitHub authorization and resource invalidations carry only the refresh signal, without URLs, titles, identities or agent content.
 event-publisher	apps/server/src/routes/github-app.ts#registerGitHubAppWebhook/publishPersonEvent(github.access):1	not-personal-reachable	source:194fb7f5536d	GitHub authorization and resource invalidations carry only the refresh signal, without URLs, titles, identities or agent content.
+event-publisher	apps/server/src/routes/app/issues.ts#issueRoutes/publishOrgEvent(org.broadcast):1	not-personal-reachable	source:6817847978c8	Broadcasts only a GitHub access refresh signal without issue data or identities.
 event-publisher	apps/server/src/routes/github-app.ts#invalidate/publishOrgEvent(org.broadcast):1	not-personal-reachable	source:30bb17e35788	GitHub authorization and resource invalidations carry only the refresh signal, without URLs, titles, identities or agent content.
 event-publisher	apps/server/src/routes/app/link-previews.ts#linkPreviewRoutes/publishOrgEvent(org.broadcast):1	not-personal-reachable	source:8b2d534cf8d3	GitHub authorization and resource invalidations carry only the refresh signal, without URLs, titles, identities or agent content.
 event-publisher	apps/server/src/routes/app/link-previews.ts#linkPreviewRoutes/publishUserEvent(github.access):1	not-personal-reachable	source:53fa46da44f7	GitHub authorization and resource invalidations carry only the refresh signal, without URLs, titles, identities or agent content.
@@ -2087,7 +2088,7 @@ route	GET /mcp/	not-personal-reachable	source:d2646962938e	MCP entry point deleg
 route	GET /migrate.ps1	not-personal-reachable	source:76a110b69c08	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
 route	GET /migrate.sh	not-personal-reachable	source:cffda09a14d8	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
 route	PATCH /api/app/organizations/{orgId}/channels/{channelId}/forum/posts/{postId}	personal-safe	guard:requireChannelAccess	Normal channel membership, message visibility and posting permissions apply.
-route	PATCH /api/app/organizations/{orgId}/github-preview	not-personal-reachable	source:00bc518e6ea9	Reads the signed-in viewer’s preference or changes it and manager-controlled workspace policy. No agent content.
+route	PATCH /api/app/organizations/{orgId}/github-preview	not-personal-reachable	source:ad0dd0d772de	Reads the signed-in viewer’s preference or changes it and manager-controlled workspace policy. No agent content.
 route	PATCH /api/app/organizations/{orgId}/personal-agents/settings	personal-safe	guard:requirePersonalAgentsAdmin	Workspace administrators manage the personal agent switches.
 route	POST /api/app/organizations/{orgId}/agent-hub/{agentId}	personal-safe	guard:manageHub	Management requires access to this agent in the current workspace.
 route	POST /api/app/organizations/{orgId}/agent-hub/{agentId}/{action}	personal-safe	guard:manageHub	Management requires access to this agent in the current workspace.
@@ -2101,6 +2102,7 @@ route	POST /api/app/organizations/{orgId}/github-preview	personal-safe	guard:may
 route	POST /api/app/organizations/{orgId}/github-preview/bookmark	personal-safe	guard:requirePersonalCardRead	Checks current channel membership and personal card access before confirming the saved message revision.
 route	POST /api/app/organizations/{orgId}/issue-projects/{projectId}/github-discover	personal-safe	guard:projectBinding	Only a posting connector manager can discover projects and repositories on a bound installation.
 route	POST /api/app/organizations/{orgId}/issue-projects/{projectId}/github-manage	personal-safe	guard:projectBinding	Rechecks the bound installation and manager before configuration or conflict operations.
+route	POST /api/app/organizations/{orgId}/issue-projects/{projectId}/github-board	personal-safe	guard:privateBoard	Checks current reader access or explicit team membership. Configuration and management separately require connector permissions.
 route	POST /api/app/organizations/{orgId}/issue-projects/{projectId}/github-preview	personal-safe	guard:previewProject	Rechecks the connector manager and posting permissions, active project and bound installation around a read of selected public issues.
 route	POST /api/app/organizations/{orgId}/issue-projects/{projectId}/github-publish	personal-safe	guard:publishProjectTask	Checks the configuring manager, unrestricted task, confirmed title and selected destination before writing.
 route	POST /api/app/organizations/{orgId}/issue-projects/{projectId}/github-private-details	personal-safe	guard:privateProjectDetails	Only project issues accessible to the current personal grant and installation. No shared task data.
@@ -2273,7 +2275,7 @@ route	POST /api/app/email-undo	not-personal-reachable	source:6d10cf70c903	accoun
 route	POST /api/app/feedback	not-personal-reachable	source:e7d0e3e74f0a	feedback serves its own account, integration or system resource under its route permissions
 route	POST /api/app/feedback/files	not-personal-reachable	source:4a00525f263d	feedback serves its own account, integration or system resource under its route permissions
 route	POST /api/app/feedback/offers/{messageId}	not-personal-reachable	source:de3c862914b1	feedback serves its own account, integration or system resource under its route permissions
-route	POST /api/app/github-app/link	not-personal-reachable	source:69d82e0ca127	github-app serves its own account, integration or system resource under its route permissions
+route	POST /api/app/github-app/link	not-personal-reachable	source:006efc719f3b	github-app serves its own account, integration or system resource under its route permissions
 route	POST /api/app/github-app/manifest	not-personal-reachable	source:fd77ae2c26b8	github-app serves its own account, integration or system resource under its route permissions
 route	POST /api/app/github-app/settings/callback	not-personal-reachable	source:af4eb99bf096	github-app serves its own account, integration or system resource under its route permissions
 route	POST /api/app/github-link-undo	not-personal-reachable	source:2df3514fd627	github-app serves its own account, integration or system resource under its route permissions

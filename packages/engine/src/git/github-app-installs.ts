@@ -174,13 +174,28 @@ export async function githubAppUserToken(
   app: { clientId: string; clientSecret: string },
   code: string,
 ): Promise<string> {
+  return (await githubUserCredentials(deps, app, { code })).access_token;
+}
+export async function githubUserCredentials(
+  deps: Pick<GitHubAppInstallDeps, "http">,
+  app: { clientId: string; clientSecret: string },
+  input: { code: string } | { grant_type: "refresh_token"; refresh_token: string },
+) {
   const h = http(deps);
   const res = await h.fetch(`${h.webUrl}/login/oauth/access_token`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
-    body: new URLSearchParams({ client_id: app.clientId, client_secret: app.clientSecret, code }).toString(),
+    body: new URLSearchParams({ client_id: app.clientId, client_secret: app.clientSecret, ...input }).toString(),
+    redirect: "error",
+    signal: AbortSignal.timeout(8000),
   });
-  const token = (await res.json().catch(() => ({}))) as { access_token?: string; error?: string };
+  const token = (await res.json().catch(() => ({}))) as {
+    access_token?: string;
+    error?: string;
+    expires_in?: number;
+    refresh_token?: string;
+    refresh_token_expires_in?: number;
+  };
   if (clientRefused(token.error)) {
     throw new MisconfiguredError(
       `GitHub refused this server's GitHub App (a wrong client id or secret): ${token.error}`,
@@ -190,7 +205,7 @@ export async function githubAppUserToken(
   if (!res.ok || !token.access_token) {
     throw new ValidationError(`GitHub refused the authorization: ${token.error ?? res.status}`);
   }
-  return token.access_token;
+  return { ...token, access_token: token.access_token };
 }
 
 /** The GitHub account behind a user token (`GET /user`): its id and login. */

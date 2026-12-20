@@ -5,6 +5,7 @@ import {
   useIssueColumns,
   useIssueProjects,
   useIssues,
+  usePrivateBoard,
   useUnreadTasks,
 } from "@agenteschat/client";
 import { dueLabel } from "@agenteschat/client/lib/format";
@@ -22,6 +23,7 @@ import { useOrg } from "@/providers/org";
 import {
   EmptyState,
   Filters,
+  GroupedRow,
   Icon,
   LIST_PREVIEW,
   ListRow,
@@ -49,6 +51,7 @@ import { useColors, useMeId, useOrgId, usePullRefresh } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
 import { type BoardColumn, issueBoard, taskListSections, taskTitleText } from "./logic";
+import { PrivateIssue } from "./PrivateIssue";
 import {
   AssigneeFace,
   BoardCard,
@@ -98,6 +101,9 @@ export function IssuesScreen() {
   const [filter, setFilter] = useState("");
   // A project deleted while it was picked: every task again.
   const shown = liveProjectFilter(projects, filter);
+  const privateBoard = usePrivateBoard(orgId, projects.find((p) => p.id === shown)?.id, (key) =>
+    t(key as "githubApp.pickTask"),
+  );
   const project = projects.find((p) => p.id === shown);
   const [scope, setScope] = useState("mine");
   const [provider, setProvider] = useState("");
@@ -185,6 +191,46 @@ export function IssuesScreen() {
                 onPress={() => void pickGithub()}
               />
             </View>
+          )}
+          {privateBoard?.actions.canCreate && !privateBoard.actions.active && (
+            <GroupedRow label={t("githubApp.private_create")} onPress={() => privateBoard.actions.open()} />
+          )}
+          {privateBoard?.actions.active && (
+            <ScrollView>
+              <PrivateIssue actions={privateBoard.actions} />
+            </ScrollView>
+          )}
+          {privateBoard?.actions.outcome !== undefined && (
+            <Text>{t(privateBoard.actions.outcome ? "githubApp.privateDone" : "githubApp.privateFailed")}</Text>
+          )}
+          {privateBoard && (
+            <ScrollView horizontal>
+              {privateBoard.items.map((i) => (
+                <View key={i.id} style={styles.project}>
+                  <Text>{i.title}</Text>
+                  {privateBoard.actions.canRead(i) &&
+                    !privateBoard.actions.active &&
+                    privateBoard.statuses
+                      ?.filter((o) => o.name !== i.status)
+                      .map((o) => {
+                        const column = columns.data?.find((c) => c.id === o.column);
+                        return (
+                          <GroupedRow
+                            key={o.id}
+                            label={column ? (column.name ?? t(`issues.status.${column.stage}`)) : o.name}
+                            onPress={() => privateBoard.actions.move(i, o.id)}
+                          />
+                        );
+                      })}
+                  {privateBoard.actions.canRead(i) && !privateBoard.actions.active && (
+                    <GroupedRow label={t("githubApp.privateDetails")} onPress={() => privateBoard.actions.open(i)} />
+                  )}
+                  <Text>
+                    {i.repository} {i.status}
+                  </Text>
+                </View>
+              ))}
+            </ScrollView>
           )}
           {/* A project just picked loads under the views, which stay where they are. */}
           {issues.isLoading ? (

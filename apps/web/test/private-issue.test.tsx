@@ -3,7 +3,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
-import { focusManager } from "@tanstack/react-query";
+import { focusManager, onlineManager } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
@@ -20,7 +20,7 @@ const key = async (el: HTMLElement, k: string) => {
   });
   await settle(3);
 };
-test("private GitHub writes require a scoped review, never queue a retry and discard drafts on blur", async () => {
+test("private GitHub writes require a scoped review, never queue a retry and keep drafts across focus changes and discard them offline", async () => {
   const api = createFakeApi(seedState());
   const clinic = await api.issues.createProject(ORG_ID, { name: "Board", color: "teal" });
   api.githubApp.info = async () => ({
@@ -88,8 +88,8 @@ test("private GitHub writes require a scoped review, never queue a retry and dis
     await settle(5);
   }
   await choose("Conectar ao GitHub Projects");
-  await choose("fixture-org", 1);
-  await choose("Protected #8");
+  await choose("fixture-org");
+  await choose("🔒 Protected #8");
   const details = async () => choose("Detalhes da issue");
   // After a change the issue stays open, ready for the next one, its details read again in the background.
   const stillOpen = () => expect(edit.getByText("Descrição da issue")).toBeTruthy();
@@ -98,9 +98,9 @@ test("private GitHub writes require a scoped review, never queue a retry and dis
     const count = writes.length;
     await choose("Revisar alteração");
     expect(writes).toHaveLength(count);
-    expect(
-      edit.getByText((s) => s.includes(expected) && s.includes("https://github.com/orgs/fixture-org/projects/8")),
-    ).toBeTruthy();
+    const project = edit.getByRole("link", { name: "fixture-org/projects/8" });
+    expect(project.getAttribute("href")).toBe("https://github.com/orgs/fixture-org/projects/8");
+    expect(project.closest("p")?.textContent).toContain(expected);
     await choose("Atualizar no GitHub");
     expect(writes).toHaveLength(count + 1);
   }
@@ -139,7 +139,7 @@ test("private GitHub writes require a scoped review, never queue a retry and dis
   await type(field("Novo título"), " New private issue ");
   await type(field("Descrição da issue"), "New private body");
   await choose("fixture-org/empty");
-  await confirm("https://github.com/fixture-org/empty");
+  await confirm("fixture-org/empty");
   await details();
   await choose("Comentar no GitHub");
   await type(field("Comentar no GitHub"), "discard me");
@@ -148,10 +148,15 @@ test("private GitHub writes require a scoped review, never queue a retry and dis
     await act(async () => {
       focusManager.setFocused(false);
     });
+    expect(edit.queryByText(/discard me/)).toBeTruthy();
+    await act(async () => {
+      onlineManager.setOnline(false);
+    });
     expect(edit.queryByText(/discard me/)).toBeNull();
     expect(edit.queryByText(/Secret issue/)).toBeNull();
   } finally {
     await act(async () => {
+      onlineManager.setOnline(true);
       focusManager.setFocused(undefined);
     });
   }
@@ -200,3 +205,65 @@ test("private GitHub writes require a scoped review, never queue a retry and dis
     ]),
   ).not.toMatch(/Secret body|New private body|New comment|discard me/);
 }, 20000);
+
+test("moving a private card stages the live GitHub status and requires confirmation", async () => {
+  const api = createFakeApi(seedState());
+  const p = await api.issues.createProject(ORG_ID, { name: "Private board", color: "teal" });
+  const statuses = [
+    { id: "todo", name: "Waiting", column: null },
+    { id: "done", name: "Finished", column: null },
+  ];
+  const item = {
+    id: "I",
+    title: "Private card",
+    url: "https://github.com/example/sample/issues/1",
+    repository: "example/sample",
+    status: "Waiting",
+  };
+  const editor = {
+    installation: "1",
+    number: 1,
+    remoteProject: "P",
+    destinations: [{ id: "R", name: item.repository }],
+  };
+  api.issues.privateBoard = async () => ({
+    board: { mode: "two-way", agents: "inherit", audience: "github", items: [item], statuses, editor },
+  });
+  api.issues.privateDetails = async (_, __, input) => ({
+    ...input,
+    itemId: "PI",
+    repositoryId: "R",
+    repository: item.repository,
+    title: item.title,
+    body: "",
+    updatedAt: "now",
+    editable: true,
+    labels: [],
+    availableLabels: [],
+    assignees: [],
+    assignableUsers: [],
+    fields: [{ id: "S", name: "Status", type: "SINGLE_SELECT", value: "todo", options: statuses }],
+    comments: [],
+    hasOlderComments: false,
+  });
+  const writes: unknown[] = [];
+  api.issues.privateWrite = async (_, __, input) => {
+    writes.push(input.change);
+    return { updated: true };
+  };
+  await renderApp(`/org/${ORG_ID}/issues?project=${p.id}`, { api });
+  await settle(8);
+  const card = screen().getByText(item.title).closest("article");
+  const target = screen().getByText("Finished").closest("fieldset");
+  if (!card || !target) throw Error("Missing private board");
+  await act(async () => {
+    fireEvent.dragStart(card, { dataTransfer: { setData() {} } });
+    fireEvent.drop(target);
+  });
+  await settle(6);
+  expect(writes).toHaveLength(0);
+  expect(screen().getByRole("link", { name: "example/sample#1" }).getAttribute("href")).toBe(item.url);
+  await click(screen().getByText("Atualizar no GitHub"));
+  await settle(4);
+  expect(writes).toEqual([{ kind: "field", fieldId: "S", before: "todo", value: "done" }]);
+});

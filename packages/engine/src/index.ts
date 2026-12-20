@@ -226,6 +226,7 @@ export * from "./git/github-events";
 export * from "./git/github-link";
 export * from "./git/github-poll";
 export * from "./git/github-preview-grants";
+export * from "./git/github-private-sync";
 export * from "./git/github-project-comments";
 export {
   discoverGitHubProjects,

@@ -81,7 +81,11 @@ export async function githubDevelopment(deps: AppDeps, orgId: string, userId: st
   return privateGitHubPreview(
     deps.db,
     deps.adapters.keyWrapper,
-    { apiUrl: "https://api.github.com", fetch: deps.extras?.http ?? fetch },
+    {
+      apiUrl: "https://api.github.com",
+      fetch: deps.extras?.http ?? fetch,
+      clientSecret: githubAppOf(deps)?.clientSecret,
+    },
     clientId,
     orgId,
     userId,
@@ -138,6 +142,8 @@ export function linkPreviewRoutes(deps: AppDeps) {
       .object({
         enabled: z.boolean().optional(),
         privateEnabled: z.boolean().optional(),
+        privateSyncEnabled: z.boolean().optional(),
+        privateAgentsEnabled: z.boolean().optional(),
         mode: z.enum(["off", "compact", "auto"]).optional(),
       })
       .strict()
@@ -146,7 +152,12 @@ export function linkPreviewRoutes(deps: AppDeps) {
     const userId = c.get("user").id;
     await changeGitHubPreviews(deps.db, params.data.orgId, userId, input.data);
     const orgId = params.data.orgId;
-    if (input.data.enabled !== undefined || input.data.privateEnabled !== undefined)
+    if (
+      input.data.enabled !== undefined ||
+      input.data.privateEnabled !== undefined ||
+      input.data.privateSyncEnabled !== undefined ||
+      input.data.privateAgentsEnabled !== undefined
+    )
       await publishOrgEvent(deps.adapters.pubsub, { type: "org.broadcast", orgId, event: { type: "github.access" } });
     else await publishUserEvent(deps.adapters.pubsub, orgId, userId, { type: "github.access" });
     return c.json(await status(orgId, userId));
@@ -202,7 +213,11 @@ export function linkPreviewRoutes(deps: AppDeps) {
     const preview = await privateGitHubPreview(
       deps.db,
       deps.adapters.keyWrapper,
-      { apiUrl: "https://api.github.com", fetch: deps.extras?.http ?? fetch },
+      {
+        apiUrl: "https://api.github.com",
+        fetch: deps.extras?.http ?? fetch,
+        clientSecret: githubAppOf(deps)?.clientSecret,
+      },
       clientId,
       orgId,
       userId,

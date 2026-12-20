@@ -8,6 +8,7 @@ import { UUID } from "./authority";
 import { callableAgents, notCallableText } from "./brakes";
 import { NotFoundError } from "./errors";
 import { cutText } from "./format";
+import { agentPrivateBoard, PrivateReplyRequired } from "./git/github-private-sync";
 import { boardColumns, type IssueColumnView } from "./issue-columns";
 import { projectByName } from "./issue-projects";
 import {
@@ -39,6 +40,7 @@ import { type Audience, audienceOfConversation } from "./task-access";
 import { ensureTaskConversation } from "./task-conversation";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { untrustedBlock } from "./untrusted";
+import { RESTRICTED_HERE, sendHeldToDm } from "./wiki-dm";
 
 export const UPDATE_ISSUE_TOOL = "update_issue";
 
@@ -510,7 +512,10 @@ function whoSees(i: IssueView, nameable: boolean) {
  * `comment_issue` and link their PR with `update_issue`. Each writer attaches
  * files (`files`, `bringFiles`); a new task takes the request's own.
  */
-export function createIssueToolSource(deps: ArtifactDeps): ToolSource {
+export function createIssueToolSource(
+  deps: ArtifactDeps,
+  github?: Parameters<typeof agentPrivateBoard>[0],
+): ToolSource {
   const issueRef = { type: "string", minLength: 1, maxLength: 64, description: "Issue id or number (#131)" };
   const tools: ToolDefinition[] = [
     {
@@ -533,6 +538,13 @@ export function createIssueToolSource(deps: ArtifactDeps): ToolSource {
       inputSchema: {
         type: "object",
         properties: {
+          private_github_project: {
+            type: "string",
+            minLength: 1,
+            maxLength: 80,
+            description:
+              "Local project name for private GitHub issues. Writes go directly to GitHub, require two-way sync and explicit destination or expected title.",
+          },
           query: { type: "string", maxLength: 200 },
           status: { enum: STATUSES },
           column: columnField,
@@ -554,6 +566,21 @@ export function createIssueToolSource(deps: ArtifactDeps): ToolSource {
       async execute(input, ctx) {
         try {
           if (await rightHandAway(ctx)) return ONLY_IN_DM;
+          if (input.private_github_project !== undefined) {
+            try {
+              if (!github) throw Error();
+              const project = await projectByName(deps, ctx.orgId, str(input.private_github_project), "list");
+              const result = await agentPrivateBoard(github, ctx, project.id);
+              return { content: untrustedBlock("github", JSON.stringify(result)) };
+            } catch (error) {
+              if (error instanceof PrivateReplyRequired && (await sendHeldToDm(deps, ctx, "GitHub")))
+                return { content: RESTRICTED_HERE };
+              return {
+                content: "Private GitHub operation unavailable. Check permissions and GitHub before retrying.",
+                isError: true,
+              };
+            }
+          }
           if (str(input.issue))
             return {
               content: await describeIssue(
@@ -598,6 +625,14 @@ export function createIssueToolSource(deps: ArtifactDeps): ToolSource {
       inputSchema: {
         type: "object",
         properties: {
+          private_github_project: {
+            type: "string",
+            minLength: 1,
+            maxLength: 80,
+            description:
+              "Local project name for private GitHub issues. Writes go directly to GitHub, require two-way sync and explicit destination or expected title.",
+          },
+          private_repository: { type: "string", maxLength: 256 },
           title: { type: "string", minLength: 1, maxLength: 300 },
           column: columnField,
           description: { type: "string", maxLength: 20000 },
@@ -625,6 +660,24 @@ export function createIssueToolSource(deps: ArtifactDeps): ToolSource {
       async execute(input, ctx) {
         try {
           if (await rightHandAway(ctx)) return ONLY_IN_DM;
+          if (input.private_github_project !== undefined) {
+            try {
+              if (!github) throw Error();
+              const project = await projectByName(deps, ctx.orgId, str(input.private_github_project), "list");
+              const result = await agentPrivateBoard(github, ctx, project.id, {
+                kind: "create",
+                repository: str(input.private_repository),
+                title: str(input.title),
+                body: str(input.description),
+              });
+              return { content: untrustedBlock("github", JSON.stringify(result)) };
+            } catch {
+              return {
+                content: "Private GitHub operation unavailable. Check permissions and GitHub before retrying.",
+                isError: true,
+              };
+            }
+          }
           const assignees = await assigneesFrom(deps, ctx, input.assignees);
           const people = (assignees ?? []).filter((a) => a.type === "person").map((a) => a.id);
           const reader = await rightHandReader(ctx);
@@ -723,6 +776,19 @@ export function createIssueToolSource(deps: ArtifactDeps): ToolSource {
       inputSchema: {
         type: "object",
         properties: {
+          private_github_project: {
+            type: "string",
+            minLength: 1,
+            maxLength: 80,
+            description:
+              "Local project name for private GitHub issues. Writes go directly to GitHub, require two-way sync and explicit destination or expected title.",
+          },
+          expected_title: { type: "string", maxLength: 256 },
+          private_issue_state: {
+            enum: ["OPEN", "CLOSED"],
+            description:
+              "For a private GitHub issue, close or reopen using the exact expected_title. Send separately from a title edit.",
+          },
           issue: issueRef,
           status: { enum: STATUSES },
           column: columnField,
@@ -767,6 +833,37 @@ export function createIssueToolSource(deps: ArtifactDeps): ToolSource {
         try {
           // The right hand changes a task for the person in their DM, one they see, as they could (ADR 0137 §13).
           if (await rightHandAway(ctx)) return ONLY_IN_DM;
+          if (input.private_github_project !== undefined) {
+            try {
+              if (!github) throw Error();
+              const project = await projectByName(deps, ctx.orgId, str(input.private_github_project), "list");
+              if (input.private_issue_state && input.title) throw Error();
+              const result = await agentPrivateBoard(
+                github,
+                ctx,
+                project.id,
+                input.private_issue_state === "OPEN" || input.private_issue_state === "CLOSED"
+                  ? {
+                      kind: "state",
+                      id: str(input.issue),
+                      before: str(input.expected_title),
+                      state: input.private_issue_state,
+                    }
+                  : {
+                      kind: "title",
+                      id: str(input.issue),
+                      before: str(input.expected_title),
+                      title: str(input.title),
+                    },
+              );
+              return { content: untrustedBlock("github", JSON.stringify(result)) };
+            } catch {
+              return {
+                content: "Private GitHub operation unavailable. Check permissions and GitHub before retrying.",
+                isError: true,
+              };
+            }
+          }
           const reader = await rightHandReader(ctx);
           const url = str(input.pull_request_url);
           const number = typeof input.pull_request_number === "number" ? input.pull_request_number : undefined;
