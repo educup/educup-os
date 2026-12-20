@@ -8,6 +8,8 @@ export const githubPreviewSettings = pgTable("github_preview_settings", {
     .references(() => organizations.id, { onDelete: "cascade" }),
   enabled: boolean().notNull().default(true),
   privateEnabled: boolean().notNull().default(true),
+  privateSyncEnabled: boolean().notNull().default(true),
+  privateAgentsEnabled: boolean().notNull().default(false),
 });
 
 export const githubPreviewPreferences = pgTable(

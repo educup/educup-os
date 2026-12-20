@@ -14,7 +14,7 @@ export { publishProjectTask } from "./github-projects-publish";
 const query = `query PublicProject($owner:String!,$number:Int!,$cursor:String,$description:Boolean!,$mapped:Boolean!,$labels:Boolean!,$people:Boolean!,$drafts:Boolean!,$parents:Boolean=false){
  organization(login:$owner){
  projectV2(number:$number){
- id public fields(first:100) @include(if:$mapped){nodes{... on ProjectV2Field{id dataType}}}
+ id public fields(first:100) @include(if:$mapped){nodes{... on ProjectV2Field{id dataType} ... on ProjectV2SingleSelectField{id name options{id name}}}}
  items(first:25,after:$cursor){
  pageInfo{hasNextPage endCursor}
  nodes{id content{__typename ... on DraftIssue @include(if:$drafts){id title body @include(if:$description)} ... on Issue{id title url state viewerCanUpdate locked body @include(if:$description) repository{id visibility nameWithOwner labels(first:100) @include(if:$labels){nodes{id}}}
@@ -36,7 +36,9 @@ const query = `query PublicProject($owner:String!,$number:Int!,$cursor:String,$d
 interface ProjectPage {
   id: string;
   public: boolean;
-  fields?: { nodes: Array<{ id?: string; dataType?: string } | null> };
+  fields?: {
+    nodes: Array<{ id?: string; dataType?: string; name?: string; options?: { id: string; name: string }[] } | null>;
+  };
   items: {
     pageInfo: { hasNextPage: boolean; endCursor: string | null };
     nodes: Array<{
@@ -337,6 +339,7 @@ export { query as projectPageQuery };
 
 type PersonalRead = <T>(query: string, variables: Record<string, unknown>) => Promise<T>;
 type PrivateView = {
+  statuses?: { id: string; name: string }[];
   destinations?: { id: string; name: string }[];
   projects: { id: string; number: number; title: string }[];
   items: { id: string; title: string; repository: string; url: string; status: string | null; editable?: boolean }[];
@@ -468,7 +471,18 @@ async function readPrivatePage(
   }
   await projectBinding(db, input);
   const info = user.items.pageInfo;
-  return { projects: [], destinations, items, ...(info.hasNextPage && info.endCursor ? { next: info.endCursor } : {}) };
+  const statusField = user.fields?.nodes.find((f) => f?.name === "Status");
+  const sharedStatus = teamPage.fields?.nodes.find((f) => f?.id === statusField?.id && f?.name === "Status");
+  const statuses = statusField?.options?.filter((o) =>
+    sharedStatus?.options?.some((x) => x.id === o.id && x.name === o.name),
+  );
+  return {
+    projects: [],
+    ...(statuses?.length ? { statuses } : {}),
+    destinations,
+    items,
+    ...(info.hasNextPage && info.endCursor ? { next: info.endCursor } : {}),
+  };
 }
 
 type Choice = { id: string; name: string };

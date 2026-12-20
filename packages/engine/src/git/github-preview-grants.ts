@@ -6,7 +6,7 @@ import { openSecret, randomToken, sealSecret, sha256 } from "../crypto";
 import { can, getMembership, requireChangePermission, requirePermission } from "../organizations";
 import { readRefusal } from "../standing";
 import { boundInstallations, type GitHubHttp } from "./github-app";
-import { type GitHubAppInstallDeps, githubAppUserToken, githubUserOf } from "./github-app-installs";
+import { type GitHubAppInstallDeps, githubUserCredentials, githubUserOf } from "./github-app-installs";
 import type { GitHubAppAccess } from "./github-call";
 import { matchesPrivateChange, privateMutation, type Result } from "./github-private-changes";
 import { projectQueries } from "./github-project-read-queries";
@@ -46,6 +46,8 @@ export async function githubCardPreferences(db: Database, orgId: string, userId:
   return {
     enabled: workspace?.enabled ?? true,
     privateEnabled: workspace?.privateEnabled ?? true,
+    privateSyncEnabled: workspace?.privateSyncEnabled ?? true,
+    privateAgentsEnabled: workspace?.privateAgentsEnabled ?? false,
     mode: person?.mode ?? "auto",
   };
 }
@@ -89,17 +91,25 @@ export async function changeGitHubPreviews(
   patch: {
     enabled?: boolean | undefined;
     privateEnabled?: boolean | undefined;
+    privateSyncEnabled?: boolean | undefined;
+    privateAgentsEnabled?: boolean | undefined;
     mode?: "auto" | "compact" | "off" | undefined;
   },
 ) {
-  const { mode, enabled, privateEnabled } = patch;
-  const admin = enabled !== undefined || privateEnabled !== undefined;
+  const { mode, enabled, privateEnabled, privateSyncEnabled, privateAgentsEnabled } = patch;
+  const admin =
+    enabled !== undefined ||
+    privateEnabled !== undefined ||
+    privateSyncEnabled !== undefined ||
+    privateAgentsEnabled !== undefined;
   await requireChangePermission(db, userId, orgId, admin ? "manage_connectors" : "read");
   await db.transaction(async (tx) => {
     if (admin) {
       const changes = {
         ...(enabled !== undefined ? { enabled } : {}),
         ...(privateEnabled !== undefined ? { privateEnabled } : {}),
+        ...(privateSyncEnabled !== undefined ? { privateSyncEnabled } : {}),
+        ...(privateAgentsEnabled !== undefined ? { privateAgentsEnabled } : {}),
       };
       await tx
         .insert(settings)
@@ -130,11 +140,11 @@ export async function clearGitHubPreviews(db: Database, userId: string) {
     await tx.delete(grants).where(eq(grants.userId, userId));
   });
 }
-export async function beginGitHubPreview(db: Database, orgId: string, userId: string) {
+export async function beginGitHubPreview(db: Database, orgId: string, userId: string, persistent = false) {
   await requirePermission(db, userId, orgId, "read");
   const row = await linked(db, userId);
   if (!row || !(await githubCardPreferences(db, orgId, userId)).privateEnabled) return null;
-  const nonce = randomToken(32);
+  const nonce = (persistent ? "renew." : "") + randomToken(32);
   await db.transaction(async (tx) => {
     await tx.delete(oauthStates).where(pending(orgId, userId));
     await tx.insert(oauthStates).values({
@@ -176,7 +186,8 @@ export async function authorizeGitHubPreview(
     );
   const [attempt] = await db.select({ id: oauthStates.id }).from(oauthStates).where(valid());
   if (!attempt) return false;
-  const token = await githubAppUserToken(deps, app, code);
+  const credentials = await githubUserCredentials(deps, app, { code });
+  const token = credentials.access_token;
   const person = await githubUserOf(deps, token);
   if (String(person.id) !== row.account) return false;
   const grant = {
@@ -187,9 +198,9 @@ export async function authorizeGitHubPreview(
     account: row.account,
     app: app.clientId,
     version: crypto.randomUUID(),
-    expiresAt: new Date(Date.now() + 3600000),
+    expiresAt: nonce.startsWith("renew.") ? grantEnd(credentials) : new Date(Date.now() + 3600000),
   };
-  const sealed = await sealSecret(wrapper, token, aad(grant));
+  const sealed = await sealSecret(wrapper, nonce.startsWith("renew.") ? pack(credentials) : token, aad(grant));
   return db.transaction(async (tx) => {
     const [consumed] = await tx.delete(oauthStates).where(valid()).returning({ id: oauthStates.id });
     if (!consumed) return false;
@@ -202,10 +213,61 @@ export async function authorizeGitHubPreview(
     return true;
   });
 }
+type ReaderHttp = GitHubHttp & { clientSecret?: string | undefined; webUrl?: string };
+type Credentials = Awaited<ReturnType<typeof githubUserCredentials>>;
+function grantEnd(c: Credentials) {
+  const seconds = (c.refresh_token && c.refresh_token_expires_in) || c.expires_in;
+  return seconds ? new Date(Date.now() + seconds * 1000) : new Date("9999-01-01T00:00:00Z");
+}
+function pack(c: Credentials) {
+  return JSON.stringify({
+    access: c.access_token,
+    refresh: c.refresh_token,
+    until: c.expires_in ? Date.now() + 1000 * c.expires_in : null,
+  });
+}
+// Legacy grants contain just a token and retain their original one-hour deadline.
+async function accessToken(db: Database, wrapper: KeyWrapper, http: ReaderHttp, g: Grant) {
+  const unpack = async (row: Grant) => {
+    const plain = await openSecret([wrapper], row.sealed, aad(row));
+    return plain.startsWith("{")
+      ? (JSON.parse(plain) as { access: string; refresh?: string; until: number | null })
+      : { access: plain, until: null, refresh: undefined };
+  };
+  const due = (c: Awaited<ReturnType<typeof unpack>>) => c.refresh && c.until && c.until <= Date.now() + 60000;
+  const saved = await unpack(g);
+  if (!due(saved)) return saved.access;
+  const clientSecret = http.clientSecret;
+  if (!clientSecret) return null;
+  // GitHub rotates the refresh token. Serialize exchanges across server processes without resurrecting a revoked grant.
+  return db.transaction(async (tx) => {
+    const where = and(reader(g.orgId, g.userId), eq(grants.version, g.version), gt(grants.expiresAt, new Date()));
+    const [locked] = await tx.select().from(grants).where(where).for("update");
+    if (!locked) return null;
+    const c = await unpack(locked);
+    if (!due(c) || !c.refresh) return c.access;
+    const next = await githubUserCredentials(
+      { http },
+      { clientId: g.app, clientSecret },
+      { grant_type: "refresh_token", refresh_token: c.refresh },
+    ).catch((e: unknown) => {
+      if (e instanceof Error && e.message.endsWith("bad_refresh_token")) return null;
+      throw e;
+    });
+    if (!next) {
+      await tx.delete(grants).where(where);
+      return null;
+    }
+    const expiresAt = grantEnd(next);
+    const sealed = await sealSecret(wrapper, pack(next), aad({ ...locked, expiresAt }));
+    await tx.update(grants).set({ sealed, expiresAt }).where(where);
+    return next.access_token;
+  });
+}
 async function githubReader(
   db: Database,
   wrapper: KeyWrapper,
-  http: GitHubHttp,
+  http: ReaderHttp,
   clientId: string,
   orgId: string,
   userId: string,
@@ -221,14 +283,15 @@ type Installation = Awaited<ReturnType<typeof boundInstallations>>[number];
 async function openReader(
   db: Database,
   wrapper: KeyWrapper,
-  http: GitHubHttp,
+  http: ReaderHttp,
   grant: Grant,
   binding: Installation,
   matches: (i: Installation) => boolean,
 ) {
   const { orgId, userId, app: clientId } = grant;
   const active = async () => (await current(db, orgId, userId, clientId))?.version === grant.version;
-  const token = await openSecret([wrapper], grant.sealed, aad(grant));
+  const token = await accessToken(db, wrapper, http, grant);
+  if (!token) return null;
   const read = async (path: string, body?: string) => {
     const res = await http.fetch(http.apiUrl + path, {
       ...(body ? { method: "POST", body } : {}),
@@ -242,7 +305,9 @@ async function openReader(
       signal: AbortSignal.timeout(5000),
     });
     if (res.status === 401)
-      await db.delete(grants).where(and(reader(orgId, userId), eq(grants.version, grant.version)));
+      await db
+        .delete(grants)
+        .where(and(reader(orgId, userId), eq(grants.version, grant.version), eq(grants.sealed, grant.sealed)));
     return res.ok ? res.json() : null;
   };
   const viewer = (await read("/user")) as { id?: number } | null;
@@ -260,7 +325,7 @@ async function openReader(
 export async function privateGitHubPreview(
   db: Database,
   wrapper: KeyWrapper,
-  http: GitHubHttp,
+  http: ReaderHttp,
   clientId: string,
   orgId: string,
   userId: string,
@@ -304,7 +369,7 @@ export async function privateGitHubPreview(
 export function privateProjectReader(
   db: Database,
   wrapper: KeyWrapper,
-  http: GitHubHttp,
+  http: ReaderHttp,
   clientId: string,
   orgId: string,
   userId: string,
@@ -404,6 +469,7 @@ export function privateProjectReader(
 // An interactive, title-only command. Never enqueue it or fall back to an installation
 // token. A reader grant on its own authorizes no change, even to the author's own issue.
 type PrivateEdit = Identity & {
+  issueState?: "OPEN" | "CLOSED";
   number: number;
   remoteProject: string;
   cursor?: string;
@@ -413,12 +479,14 @@ type PrivateEdit = Identity & {
   title: string;
   confirm: true;
 };
-const fields = "id title url viewerCanUpdate locked repository { visibility isArchived nameWithOwner }";
+const fields = "id title url state viewerCanUpdate locked repository { visibility isArchived nameWithOwner }";
 const checkTitle = `query PrivateTitle($id:ID!) { node(id:$id){ ... on Issue { ${fields} } } }`;
 const editTitle = `mutation EditPrivateTitle($id:ID!, $title:String!) {
   updateIssue(input:{id:$id,title:$title}) { issue { ${fields} } }
 }`;
+const editState = `mutation EditPrivateState($input:UpdateIssueInput!){updateIssue(input:$input){issue{${fields}}}}`;
 type PrivateIssue = {
+  state?: "OPEN" | "CLOSED";
   id: string;
   title: string;
   url: string;
@@ -442,7 +510,7 @@ export async function updatePrivateProjectTitle(
     title !== title.trim() ||
     title.length > 256 ||
     /[\p{Cc}\p{Zl}\p{Zp}]/u.test(title) ||
-    title === input.expectedTitle ||
+    (!input.issueState && title === input.expectedTitle) ||
     !input.number ||
     !input.remoteProject
   )
@@ -492,11 +560,21 @@ export async function updatePrivateProjectTitle(
     if (issue.title !== input.expectedTitle) throw Error("project.stale");
     await projectBinding(scoped, input);
     if (access.app()?.clientId !== clientId || !(await auth.active())) throw Error("project.denied");
-    const result = (await auth
-      .read("/graphql", JSON.stringify({ query: editTitle, variables: { id: issueId, title } }))
-      .catch(() => null)) as { errors?: unknown[]; data?: { updateIssue?: { issue?: PrivateIssue } } } | null;
+    if (input.issueState && issue.state === input.issueState) return { updated: true as const };
+    const mutation = input.issueState
+      ? { query: editState, variables: { input: { id: issueId, state: input.issueState } } }
+      : { query: editTitle, variables: { id: issueId, title } };
+    const result = (await auth.read("/graphql", JSON.stringify(mutation)).catch(() => null)) as {
+      errors?: unknown[];
+      data?: { updateIssue?: { issue?: PrivateIssue } };
+    } | null;
     const updated = result?.data?.updateIssue?.issue;
     if (!(await auth.active())) throw Error("project.denied");
+    if (input.issueState) {
+      if (!updated || result?.errors?.length || !sameTarget(updated) || updated.state !== input.issueState)
+        throw Error("project.unconfirmed");
+      return { updated: true as const };
+    }
     if (!updated || result?.errors?.length || !sameTarget(updated) || updated.title !== title) {
       const reread = privateProjectReader(scoped, wrapper, access.http, clientId, orgId, actorId, installation);
       const refreshed = await privateProjectView(scoped, access, reread, input);

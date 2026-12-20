@@ -1,0 +1,2 @@
+ALTER TABLE "github_preview_settings" ADD COLUMN "private_sync_enabled" boolean DEFAULT true NOT NULL;--> statement-breakpoint
+ALTER TABLE "github_preview_settings" ADD COLUMN "private_agents_enabled" boolean DEFAULT false NOT NULL;

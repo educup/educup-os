@@ -11203,6 +11203,16 @@ export function useGitHubCardSettings(orgId: string, admin: boolean) {
             label: data.privateEnabled ? ("githubApp.privateOff" as const) : ("githubApp.privateOn" as const),
             run: () => change.mutate({ privateEnabled: !data.privateEnabled }),
           },
+          {
+            label: data.privateSyncEnabled
+              ? ("githubApp.syncPrivateOff" as const)
+              : ("githubApp.syncPrivateOn" as const),
+            run: () => change.mutate({ privateSyncEnabled: !data.privateSyncEnabled }),
+          },
+          {
+            label: data.privateAgentsEnabled ? ("githubApp.agentsOff" as const) : ("githubApp.agentsOn" as const),
+            run: () => change.mutate({ privateAgentsEnabled: !data.privateAgentsEnabled }),
+          },
         ]
       : [];
   return {
@@ -11233,6 +11243,36 @@ type SyncMode = "once" | "inbound" | "two-way";
 type Choice = { label: string; checked?: boolean; pick: () => void };
 type Group = { label: string; options: Choice[] };
 
+export function usePrivateBoard(orgId: string, projectId: string | undefined, text: (key: string) => string) {
+  const api = useApi(),
+    user = useMe().data?.user.id;
+  const read = useCallback(
+    async () =>
+      projectId && api.issues.privateBoard
+        ? (await api.issues.privateBoard(orgId, projectId, { read: true })).board
+        : null,
+    [api, orgId, projectId],
+  );
+  const board = useGithubReader(orgId, user, projectId && api.issues.privateBoard ? "board/" + projectId : "", read);
+  const editor = board?.editor;
+  const { installation, number, remoteProject } = editor ?? {};
+  const page = useMemo(
+    () => (installation && number && remoteProject ? { installation, number, remoteProject } : undefined),
+    [installation, number, remoteProject],
+  );
+  const actions = usePrivateActions(
+    api.issues,
+    orgId,
+    projectId ?? "",
+    user,
+    page,
+    board && editor ? { items: board.items, projects: [], destinations: editor.destinations } : undefined,
+    editor?.destinations[0]?.name.split("/")[0],
+    newClientId,
+    text,
+  );
+  return board ? { ...board, actions } : null;
+}
 export function useProjectTitles(orgId: string, projectId: string, text: (key: string) => string) {
   const api = useApi(),
     client = useQueryClient();
@@ -11242,6 +11282,24 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
   const user = useMe().data?.user.id;
   const [activityOpen, toggleActivity] = useState(false);
   const [privatePage, view] = useState<Parameters<NonNullable<SyncAPI["privateProject"]>>[2]>();
+  const [audience, setAudience] = useState<"github" | "team">("github");
+  const [agents, setAgents] = useState<"inherit" | "disabled" | "read">("inherit");
+  const [members, setMembers] = useState<string[]>([]);
+  const [boardColumns, setBoardColumns] = useState<Record<string, string>>({});
+  const [sources, setSources] = useState<string[]>([]);
+  const [saved, setSaved] = useState(false);
+  const people = useQuery({ ...membersQuery(api, orgId), enabled: audience === "team" });
+  const connectionKey = JSON.stringify([orgId, user, projectId, privatePage?.remoteProject]);
+  useEffect(() => {
+    if (connectionKey) {
+      setMembers([]);
+      setSources([]);
+      setBoardColumns({});
+      setAudience("github");
+      setAgents("inherit");
+      setSaved(false);
+    }
+  }, [connectionKey]);
   const privateKey = privatePage ? JSON.stringify(["projects", projectId, privatePage]) : "";
   const readPrivate = useCallback(async () => {
     if (!privatePage || !api.issues.privateProject) return null;
@@ -11389,6 +11447,7 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
   async function connect(id: string) {
     reset();
     view(undefined);
+    morePrivate(undefined);
     if (id !== installation) toggleActivity(false);
     install(id);
     report(undefined);
@@ -11397,6 +11456,7 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
     map({});
     repos([]);
     choose("once");
+    if (!api.issues.manageProject) return;
     const { status: s } = await manage({ installation: id, action: "status" });
     report(s);
     if (s && s.state !== "completed" && s.state !== "disconnected") {
@@ -11445,36 +11505,193 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
       pick: () => work.mutate(() => connect(String(i.installationId))),
     })),
   );
-  if (installations.length && api.issues.privateProject)
-    group(
-      "privateLive",
-      installations.map((i) => ({
-        label: i.accountLogin,
-        checked: privatePage?.installation === String(i.installationId),
+  const [privateCursor, morePrivate] = useState<string>();
+  const readCatalog = useCallback(
+    async () =>
+      installation && api.issues.privateProject
+        ? api.issues.privateProject(orgId, projectId, {
+            installation,
+            ...(privateCursor ? { cursor: privateCursor } : {}),
+          })
+        : null,
+    [api, orgId, projectId, installation, privateCursor],
+  );
+  const hidden = useGithubReader(
+    orgId,
+    user,
+    installation && !privatePage && !project
+      ? JSON.stringify(["private-catalog", projectId, installation, privateCursor])
+      : "",
+    readCatalog,
+  );
+  if (hidden?.projects.length) {
+    const options: Choice[] = hidden.projects
+      .filter((p) => p.title.toLowerCase().includes(filter.trim().toLowerCase()))
+      .map((p) => ({
+        label: "🔒 " + p.title + " #" + p.number,
         pick: () => {
           reset();
-          select(undefined);
           show(undefined);
+          select(undefined);
           report(undefined);
-          search("");
-          install("");
           map({});
           repos([]);
           choose("once");
-          view({ installation: String(i.installationId) });
+          view({ installation, number: p.number, remoteProject: p.id });
         },
+      }));
+    group("privateLive", options);
+  }
+  if (hidden?.next)
+    group("moreProjects", [{ label: text("githubApp.moreProjects"), pick: () => morePrivate(hidden.next) }]);
+  const workspace = useMe().data?.organizations.find((o) => o.id === orgId);
+  const boardApi = workspace?.permissions?.includes("manage_connectors") ? api.issues.privateBoard : undefined;
+  const statusKey = "board-status/" + projectId;
+  const readBoardStatus = useCallback(
+    async () => (boardApi ? ((await boardApi(orgId, projectId, { action: "status" })).connection ?? null) : null),
+    [boardApi, orgId, projectId],
+  );
+  const connection = useGithubReader(orgId, user, boardApi ? statusKey : "", readBoardStatus);
+  if (boardApi && !connection && privatePage?.remoteProject && privatePage.number && live && "items" in live) {
+    const { installation, remoteProject, number } = privatePage;
+    function toggle(list: string[], id: string) {
+      return list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
+    }
+    group(
+      "pickRepo",
+      (live.destinations ?? []).map((r) => ({
+        label: r.name,
+        checked: sources.includes(r.id),
+        pick: () => setSources(toggle(sources, r.id)),
       })),
     );
+    group(
+      "boardAudience",
+      (["github", "team"] as const)
+        .filter((x) => x === "github" || workspace?.permissions?.includes("administrator"))
+        .map((x) => ({
+          label: text("githubApp.board_" + x),
+          checked: audience === x,
+          pick: () => setAudience(x),
+        })),
+    );
+    if (audience === "team")
+      group(
+        "boardWarning",
+        (people.data ?? []).map((m) => ({
+          label: m.name,
+          checked: members.includes(m.userId),
+          pick: () => setMembers(toggle(members, m.userId)),
+        })),
+      );
+    group(
+      "boardAgents",
+      (["inherit", "read", "disabled"] as const).map((x) => ({
+        label: text("githubApp.agent_" + x),
+        checked: agents === x,
+        pick: () => setAgents(x),
+      })),
+    );
+    group(
+      "boardMode",
+      (["once", "inbound", "two-way"] as const).map((x) => ({
+        label: text("githubApp.syncTitles." + x),
+        checked: mode === x,
+        pick: () => choose(x),
+      })),
+    );
+    for (const option of live.statuses ?? [])
+      group(
+        "map_status",
+        columns.map((col) => ({
+          label: col.name ?? text("issues.status." + col.stage),
+          checked: boardColumns[option.id] === col.id,
+          pick: () => {
+            const next = { ...boardColumns };
+            if (next[option.id] === col.id) delete next[option.id];
+            else next[option.id] = col.id;
+            setBoardColumns(next);
+          },
+        })),
+        " · " + option.name,
+      );
+    const preview = live.items.filter((i) =>
+      live.destinations?.some((d) => sources.includes(d.id) && d.name === i.repository),
+    );
+    if (sources.length && (audience === "github" || members.length))
+      group(
+        "boardConfirm",
+        [
+          {
+            label: text("githubApp.boardSave"),
+            pick: () =>
+              work.mutate(async () => {
+                await boardApi(orgId, projectId, {
+                  installation,
+                  number,
+                  remoteProject,
+                  mode,
+                  audience,
+                  members,
+                  repositories: sources,
+                  ...(Object.keys(boardColumns).length ? { columns: boardColumns } : {}),
+                  agents,
+                  confirm: true,
+                });
+                setSaved(true);
+                refreshGithubCards(orgId, statusKey);
+                refreshGithubCards(orgId, "board/" + projectId);
+              }),
+          },
+        ],
+        " · " + preview.length,
+      );
+  }
+  if (boardApi && connection) {
+    const run = (action: "disconnect" | "sync" | "pause" | "resume") =>
+      work.mutate(async () => {
+        await boardApi(orgId, projectId, { action, revision: connection.revision });
+        setSaved(false);
+        refreshGithubCards(orgId, statusKey);
+        refreshGithubCards(orgId, "board/" + projectId);
+      });
+    const controls: Choice[] = [
+      { label: text("githubApp.cmd_status"), pick: () => refreshGithubCards(orgId, statusKey) },
+    ];
+    if (connection.state === "active")
+      controls.push(
+        { label: text("githubApp.cmd_sync"), pick: () => run("sync") },
+        { label: text("githubApp.cmd_pause"), pick: () => run("pause") },
+      );
+    if (connection.state === "paused")
+      controls.push({ label: text("githubApp.cmd_resume"), pick: () => run("resume") });
+    controls.push({ label: text("githubApp.boardRemove"), pick: () => run("disconnect") });
+    group(
+      saved ? "boardSaved" : "boardManage",
+      controls,
+      " · " +
+        [
+          text("githubApp.state_" + connection.state),
+          text("githubApp.syncTitles." + connection.mode),
+          text("githubApp.board_" + connection.audience),
+          text("githubApp.agent_" + connection.agents),
+          connection.failed ? text("githubApp.syncTitles.failed") : "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+    );
+  }
   if (privatePage) {
     if (live && "denied" in live) group("privateDenied", []);
     else if (live) {
-      group(
-        "privateReadOnly",
-        live.projects.map((p) => ({
-          label: p.title + " #" + p.number,
-          pick: () => view({ installation: privatePage.installation, number: p.number, remoteProject: p.id }),
-        })),
-      );
+      if (live.projects.length)
+        group(
+          "privateReadOnly",
+          live.projects.map((p) => ({
+            label: p.title + " #" + p.number,
+            pick: () => view({ installation: privatePage.installation, number: p.number, remoteProject: p.id }),
+          })),
+        );
       if (live.next)
         group("moreProjects", [
           { label: text("githubApp.moreProjects"), pick: () => view({ ...privatePage, cursor: live.next }) },

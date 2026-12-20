@@ -3424,6 +3424,13 @@
       "when": 1797624024689,
       "tag": "0493_t3_consent",
       "breakpoints": true
+    },
+    {
+      "idx": 494,
+      "version": "7",
+      "when": 1797747599921,
+      "tag": "0494_private_project_controls",
+      "breakpoints": true
     }
   ]
 }

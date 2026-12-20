@@ -40,12 +40,23 @@ test("reader consent is bound to verified identity, workspace, installation, sel
       deny = false,
       revoke = false,
       calls = 0;
+    let rotations = 0;
     const http = {
+      clientSecret: "fixture",
       apiUrl: "https://example.com",
       fetch: Object.assign(
         async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
           const path = String(input);
-          if (path.endsWith("/login/oauth/access_token")) return Response.json({ access_token: "fixture" });
+          if (path.endsWith("/login/oauth/access_token")) {
+            const refresh = String(init?.body).includes("grant_type=refresh_token");
+            if (refresh) rotations++;
+            return Response.json({
+              access_token: refresh ? "new-fixture" : "fixture",
+              expires_in: refresh ? 28800 : 10,
+              refresh_token: refresh ? "rotated" : "initial",
+              refresh_token_expires_in: 15552000,
+            });
+          }
           expect(new Headers(init?.headers).get("authorization")?.endsWith("fixture")).toBe(true);
           if (path.endsWith("/user")) return Response.json({ id: who, login: "sample-user" });
           if (path.includes("/user/installations/11/repositories?"))
@@ -110,9 +121,17 @@ test("reader consent is bound to verified identity, workspace, installation, sel
     await revokeGitHubPreview(db, org, user);
     expect(await consent(cancelled ?? "")).toBe(false);
     expect(await consent()).toBe(true);
+    expect(Date.parse((await status()).expiresAt ?? "") - Date.now()).toBeLessThanOrEqual(3600000);
+    revoke = false;
+    expect(await consent((await beginGitHubPreview(db, org, user, true)) ?? "")).toBe(true);
+    expect(Date.parse((await status()).expiresAt ?? "") - Date.now()).toBeGreaterThan(86400000);
+    expect((await Promise.all([read(), read()])).every((x) => x?.title === "Synthetic issue")).toBe(true);
+    expect((await read())?.title).toBe("Synthetic issue");
+    expect(rotations).toBe(1);
+    const beforeDelete = calls;
     await db.delete(schema.accounts).where(eq(schema.accounts.id, account.id));
     expect(await read()).toBeNull();
-    expect(calls).toBe(3);
+    expect(calls).toBe(beforeDelete);
   } finally {
     await f.close();
   }

@@ -1572,8 +1572,11 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
           })
         ).startUrl,
       startLink: async (returnTo, handover, previewOrg) =>
-        (await request<{ startUrl: string }>("/api/app/github-app/link", { json: { returnTo, handover, previewOrg } }))
-          .startUrl,
+        (
+          await request<{ startUrl: string }>("/api/app/github-app/link", {
+            json: { returnTo, handover, previewOrg, persistent: previewOrg ? true : undefined },
+          })
+        ).startUrl,
       undoLink: (token) =>
         request<{ unlinked: boolean; login: string }>("/api/app/github-link-undo", { json: { token } }),
       removeSettings: () => request<GitHubAppSetup>("/api/app/github-app/settings", { method: "DELETE" }),
@@ -2180,6 +2183,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request(`${org(orgId)}/issue-projects/${enc(projectId)}/github-private-write`, { json }),
       updatePrivateProjectTitle: (orgId, projectId, json) =>
         request(`${org(orgId)}/issue-projects/${enc(projectId)}/github-private-title`, { json }),
+      privateBoard: (orgId, projectId, json) =>
+        request(`${org(orgId)}/issue-projects/${enc(projectId)}/github-board`, { json }),
       privateProject: (orgId, projectId, json) =>
         request(`${org(orgId)}/issue-projects/${enc(projectId)}/github-private`, { json }),
       discoverProjects: (orgId, projectId, json) =>

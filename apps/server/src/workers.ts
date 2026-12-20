@@ -77,6 +77,7 @@ import {
   recoverStaleRuns,
   refreshNativeTokens,
   refreshPlanModels,
+  refreshPrivateSync,
   releaseJobs,
   removeRoutineSearchInstructions,
   retryDelayMs,
@@ -673,6 +674,8 @@ export function startWorkers(deps: WorkerDeps) {
   if (github) {
     every("githubProjects", WORKER_INTERVALS_MS.githubPoll, async () => {
       await runProjectSync(db, github.github);
+      const wrapper = github.connectors?.keyWrappers[0];
+      if (wrapper) await refreshPrivateSync({ db, access: github.github, wrapper });
     });
     every("githubPoll", WORKER_INTERVALS_MS.githubPoll, async () => {
       if ((await pollGitHub(github)) > 0) void ticks.get("outbox")?.();

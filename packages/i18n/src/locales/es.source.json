@@ -37472,11 +37472,68 @@
   "githubApp.defaultRepo": {
     "value": "Default repository"
   },
+  "githubApp.boardHeading": {
+    "value": "Private GitHub issues"
+  },
+  "githubApp.boardAudience": {
+    "value": "Who can see synced tasks"
+  },
+  "githubApp.board_github": {
+    "value": "Respect GitHub permissions"
+  },
+  "githubApp.board_team": {
+    "value": "Selected workspace members"
+  },
+  "githubApp.boardWarning": {
+    "value": "These people can read private issues without GitHub access"
+  },
+  "githubApp.boardAgents": {
+    "value": "Agent access"
+  },
+  "githubApp.agent_inherit": {
+    "value": "Inherit user permissions"
+  },
+  "githubApp.agent_disabled": {
+    "value": "Disabled"
+  },
+  "githubApp.agent_read": {
+    "value": "Read only"
+  },
+  "githubApp.boardMode": {
+    "value": "Synchronization"
+  },
+  "githubApp.boardConfirm": {
+    "value": "Matching issues on this page"
+  },
+  "githubApp.boardSave": {
+    "value": "Confirm all pages and selected repositories"
+  },
+  "githubApp.boardSaved": {
+    "value": "Connected"
+  },
+  "githubApp.boardManage": {
+    "value": "Private connection"
+  },
+  "githubApp.boardRemove": {
+    "value": "Disconnect and delete the private copy"
+  },
+  "githubApp.syncPrivateOn": {
+    "value": "Allow private GitHub project sync"
+  },
+  "githubApp.syncPrivateOff": {
+    "value": "Disable private GitHub project sync"
+  },
+  "githubApp.agentsOn": {
+    "value": "Allow agents to use private GitHub projects under each project’s permissions"
+  },
+  "githubApp.agentsOff": {
+    "value": "Disable agent access to private GitHub projects"
+  },
   "githubApp.privateLive": {
-    "value": "Private projects · personal access"
+    "value": "Private projects"
   },
   "githubApp.privateDenied": {
-    "value": "Check your GitHub access and one-hour consent in Settings."
+    "value": "Check your GitHub access and private access consent in Settings."
   },
   "githubApp.privateReadOnly": {
     "value": "Only you see this live view. No tasks are imported."
@@ -37689,10 +37746,10 @@
     "value": "Could not update GitHub cards. Try again."
   },
   "githubApp.privatePreview": {
-    "value": "Allow reading private GitHub previews, projects and issues for one hour"
+    "value": "Allow ongoing access to private GitHub previews, projects and issues until revoked"
   },
   "githubApp.revokePreview": {
-    "value": "Revoke private GitHub previews"
+    "value": "Revoke private GitHub access"
   },
   "githubApp.title": {
     "value": "GitHub repositories"
