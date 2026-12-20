@@ -134,8 +134,7 @@ const card = (title: string) => {
 };
 const openCard = async (title: string) => {
   await click(screen().getByRole("button", { name: `Abrir ${title}` }));
-  await settle(6);
-  return screen().getByRole("dialog", { name: title });
+  return screen().findByRole("dialog", { name: title });
 };
 
 describe("artifact cards in the chat", () => {
@@ -322,13 +321,12 @@ describe("an HTML file", () => {
 
     // Opened, it runs as an agent's page does.
     const dialog = await openCard("painel.html");
-    await settle(3);
+    const frame = await within(dialog).findByTitle("Página: painel.html");
     expect(within(dialog).queryByText("Sem prévia para este tipo de arquivo. Baixe para abrir.")).toBeNull();
-    const frame = dialog.querySelector("iframe.artifact-html") as HTMLIFrameElement;
     expect(frame.getAttribute("sandbox")).toBe("allow-scripts allow-forms");
     expect(frame.getAttribute("sandbox")).not.toContain("allow-same-origin");
     expect(frame.getAttribute("src")).toMatch(/^(blob:|data:text\/html)/);
-    expect(frame.getAttribute("title")).toBe("Página: painel.html");
+    expect(frame.matches("iframe.artifact-html")).toBe(true);
     // The page is never inlined into our DOM.
     expect(document.getElementById("hero")).toBeNull();
   });
