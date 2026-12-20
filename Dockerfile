@@ -8,7 +8,7 @@ RUN pip install --no-cache-dir --root-user-action=ignore "fonttools[woff]==4.60.
 COPY scripts/fonts /fonts-src
 RUN python -I /fonts-src/build.py /fonts-src/fonts.lock.json /fonts
 
-FROM oven/bun:1.4.4
+FROM oven/bun:1.5.0
 WORKDIR /app
 ENV DO_NOT_TRACK=1 BUN_ENABLE_CRASH_REPORTING=0 BUN_CRASH_REPORT_URL=""
 # A named volume mounted on an empty image directory takes its owner: FILES_DIR in docker-compose.yml.
