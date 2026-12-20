@@ -2190,6 +2190,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request(`${org(orgId)}/issue-projects/${enc(projectId)}/github-board`, { json }),
       privateProject: (orgId, projectId, json) =>
         request(`${org(orgId)}/issue-projects/${enc(projectId)}/github-private`, { json }),
+      createGitHubProject: (orgId, projectId, json) =>
+        request(`${org(orgId)}/issue-projects/${enc(projectId)}/github-create`, { json }),
       discoverProjects: (orgId, projectId, json) =>
         request(`${org(orgId)}/issue-projects/${enc(projectId)}/github-discover`, { json }),
       publishProjectTask: (orgId, projectId, json) =>

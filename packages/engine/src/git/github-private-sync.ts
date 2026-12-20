@@ -260,6 +260,8 @@ export async function privateBoard(deps: Dependencies, c: Context) {
     row.mode === "two-way" && current.get(i.id)?.url === i.url ? (current.get(i.id) ?? i) : i,
   );
   return {
+    repositories: destinations.map((d) => d.name),
+    state: row.state,
     statuses: ((latest.settings as Config).statuses ?? []).map((o) => ({ ...o, column: cfg.columns?.[o.id] ?? null })),
     items: items.map(({ id, title, status, repository, url }) => {
       const cursor = current.has(id) && row.mode === "two-way" ? cursors.get(id) : undefined;

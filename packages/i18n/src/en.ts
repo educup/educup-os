@@ -16542,6 +16542,27 @@ export const en = {
     },
   },
   githubApp: {
+    setup: {
+      empty: "Create empty project",
+      emptyHint: "Start with a name and color. Tasks stay here.",
+      connect: "Connect GitHub Project",
+      connectHint: "Save a local project, then choose a public or private board and repositories.",
+      create: "Create GitHub Project",
+      createHint:
+        "Create both projects with the same name, then configure sync. The local name is visible to the workspace.",
+      unavailable: "Connect a GitHub organization in Settings first.",
+      visibility: "Visibility on GitHub",
+      private: "Private",
+      public: "Public · visible to everyone",
+      saving: "Creating on GitHub…",
+      configure: "Local project saved. Choose repositories and confirm sync below.",
+      check: "Local project saved. Check GitHub and connect the existing board. Creation will not be repeated.",
+      publishFailed: "The board was created. Public visibility could not be confirmed. Check GitHub before retrying.",
+      failed: "Local project saved. Check the app’s Projects write permission and retry.",
+      next: "Save and connect",
+      settings: "Configure GitHub sync",
+      finish: "Done",
+    },
     syncTitles: {
       heading: "GitHub Projects",
       installation: "GitHub installation ID",

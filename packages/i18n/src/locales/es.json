@@ -15794,6 +15794,26 @@
     }
   },
   "githubApp": {
+    "setup": {
+      "empty": "Crear proyecto vacío",
+      "emptyHint": "Elige nombre y color. Las tareas se quedan aquí.",
+      "connect": "Conectar un proyecto de GitHub",
+      "connectHint": "Guarda un proyecto local y elige un tablero público o privado y sus repositorios.",
+      "create": "Crear proyecto en GitHub",
+      "createHint": "Crea ambos proyectos con el mismo nombre y configura la sincronización. El espacio verá el nombre local.",
+      "unavailable": "Conecta primero una organización de GitHub en Ajustes.",
+      "visibility": "Visibilidad en GitHub",
+      "private": "Privado",
+      "public": "Público · visible para todos",
+      "saving": "Creando en GitHub…",
+      "configure": "Proyecto local guardado. Elige los repositorios y confirma la sincronización.",
+      "check": "Proyecto local guardado. Revisa GitHub y conecta el tablero existente. No se repetirá la creación.",
+      "publishFailed": "Se creó el tablero. No se pudo confirmar la visibilidad pública. Revisa GitHub antes de reintentar.",
+      "failed": "Proyecto local guardado. Revisa el permiso de escritura de Projects de la app y reintenta.",
+      "next": "Guardar y conectar",
+      "settings": "Configurar sincronización con GitHub",
+      "finish": "Listo"
+    },
     "syncTitles": {
       "heading": "Conectar con GitHub Projects",
       "installation": "ID de instalación de GitHub",

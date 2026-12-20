@@ -4,6 +4,7 @@ import {
   boardAuthority,
   commentIssue,
   configurePrivateSync,
+  createGitHubProject,
   createIssue,
   createIssueColumn,
   createIssueProject,
@@ -352,6 +353,8 @@ export function issueRoutes(deps: AppDeps) {
               .optional(),
             board: z
               .object({
+                repositories: z.array(z.string()),
+                state: z.string(),
                 statuses: z.array(z.object({ id: nodeId, name: z.string(), column: z.string().nullable() })),
                 items: z.array(
                   z.object({
@@ -403,6 +406,52 @@ export function issueRoutes(deps: AppDeps) {
       } catch {
         throw new ForbiddenError();
       }
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/issue-projects/{projectId}/github-create",
+      tags,
+      security,
+      summary: "Create a GitHub organization Project after confirming its title and visibility",
+      request: {
+        params: ProjectParams,
+        body: body(
+          z
+            .object({
+              installation,
+              owner: z.string().min(1).max(100),
+              title: z.string().trim().min(1).max(PROJECT_NAME_MAX),
+              visibility: z.enum(["public", "private"]),
+              confirm: z.literal(true),
+            })
+            .strict(),
+        ),
+      },
+      responses: {
+        200: json(
+          z.object({
+            stage: z.enum(["ready", "check", "private"]),
+            id: z.string().optional(),
+            number: z.number().optional(),
+          }),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      c.header("Cache-Control", "private, no-store");
+      const actorId = c.get("user").id;
+      if (!(await adapters.rateLimiter.consume("project-create:" + actorId, { limit: 6, windowMs: 60000 })).allowed)
+        throw new ForbiddenError();
+      const result = await createGitHubProject(db, projectAccess(), {
+        ...c.req.valid("param"),
+        actorId,
+        ...c.req.valid("json"),
+      }).catch(() => null);
+      if (!result) throw new ForbiddenError();
+      return c.json(result, 200);
     },
   );
   app.openapi(

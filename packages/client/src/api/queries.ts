@@ -11305,7 +11305,117 @@ export function usePrivateBoard(orgId: string, projectId: string | undefined, te
   );
   return board ? { ...board, actions } : null;
 }
-export function useProjectTitles(orgId: string, projectId: string, text: (key: string) => string) {
+export type ProjectStart = {
+  installation: string;
+  id: string;
+  number: number;
+  title: string;
+  visibility: "private" | "public";
+};
+export const projectPaths = ["empty", "connect", "create"] as const;
+export function useProjectSetup(orgId: string, manager: boolean) {
+  const api = useApi();
+  const [path, choose] = useState<(typeof projectPaths)[number]>("empty");
+  const app = useGitHubApp(orgId, manager && path !== "empty");
+  const organizations = app.data?.installations.filter((i) => i.accountType === "Organization" && !i.suspended) ?? [];
+  const [installation, install] = useState("");
+  const owner = organizations.find((i) => String(i.installationId) === installation)?.accountLogin;
+  const [visibility, publish] = useState<"private" | "public">("private");
+  const [local, save] = useState<IssueProjectRef>();
+  const [initial, start] = useState<ProjectStart>();
+  const [stage, step] = useState<"setup" | "saving" | "configure" | "check" | "private" | "failed">("setup");
+  const running = useRef(false);
+  async function begin(project: IssueProjectRef) {
+    if (running.current) return;
+    save(project);
+    if (path === "connect") {
+      step("configure");
+      return;
+    }
+    if (!manager || !owner || !api.issues.createGitHubProject) {
+      step("failed");
+      return;
+    }
+    running.current = true;
+    step("saving");
+    try {
+      const title = project.name;
+      const result = await api.issues.createGitHubProject(orgId, project.id, {
+        installation,
+        owner,
+        title,
+        visibility,
+        confirm: true,
+      });
+      if (result.stage !== "ready") return step(result.stage);
+      if (!result.id || !result.number) return step("check");
+      start({ installation, id: result.id, number: result.number, title, visibility });
+      step("configure");
+    } catch {
+      step("failed");
+    } finally {
+      running.current = false;
+    }
+  }
+  return {
+    path,
+    choose,
+    organizations,
+    installation,
+    install,
+    visibility,
+    publish,
+    owner,
+    stage,
+    local,
+    initial,
+    begin,
+    fallback: () => step("configure"),
+    allowed: path === "empty" || (manager && (path === "connect" ? organizations.length > 0 : !!owner)),
+    unavailable: manager && path !== "empty" && !app.isLoading && !organizations.length,
+  };
+}
+
+export function useProjectIndicator(orgId: string, projectId: string | undefined, manager: boolean) {
+  const api = useApi(),
+    user = useMe().data?.user.id;
+  const app = useGitHubApp(orgId, !!projectId && manager);
+  const installations = app.data?.installations;
+  const read = useCallback(
+    async (current: () => boolean) => {
+      if (!projectId || !manager) return null;
+      const board = await api.issues.privateBoard?.(orgId, projectId, { action: "status" }).catch(() => null);
+      if (board?.connection) return { ...board.connection, repositories: [] as string[] };
+      for (const i of installations ?? []) {
+        if (!current() || i.suspended || i.accountType !== "Organization") continue;
+        const installation = String(i.installationId);
+        const data = await api.issues
+          .manageProject?.(orgId, projectId, { action: "status", installation })
+          .catch(() => null);
+        const s = data?.status;
+        if (!s || s.state === "disconnected") continue;
+        const catalog = await api.issues
+          .discoverProjects?.(orgId, projectId, { installation, number: s.number })
+          .catch(() => null);
+        return {
+          state: s.state,
+          mode: s.mode,
+          failed: s.failures > 0,
+          repositories: catalog?.repositories.filter((r) => s.destinations.includes(r.id)).map((r) => r.name) ?? [],
+        };
+      }
+      return null;
+    },
+    [api, orgId, projectId, manager, installations],
+  );
+  return useGithubReader(orgId, user, projectId && manager ? "indicator/" + projectId : "", read);
+}
+export function useProjectTitles(
+  orgId: string,
+  projectId: string,
+  text: (key: string) => string,
+  initial?: ProjectStart,
+) {
   const api = useApi(),
     client = useQueryClient();
   const app = useGitHubApp(orgId);
@@ -11498,6 +11608,15 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
       repos(s.destinations);
     } else await load(id);
   }
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!initial || opened.current) return;
+    opened.current = true;
+    install(initial.installation);
+    if (initial.visibility === "private")
+      view({ installation: initial.installation, number: initial.number, remoteProject: initial.id });
+    else work.mutate(() => load(initial.installation, initial));
+  });
   function command(input: Command) {
     work.mutate(async () => {
       const data = await manage(input);
@@ -11511,6 +11630,7 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
         void client.invalidateQueries({ queryKey: keys.issues(orgId) });
       }
       await connect(installation);
+      refreshGithubCards(orgId, "indicator/" + projectId);
     });
   }
   const groups: Group[] = [];
@@ -11672,6 +11792,7 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
                 });
                 setSaved(true);
                 refreshGithubCards(orgId, statusKey);
+                refreshGithubCards(orgId, "indicator/" + projectId);
                 refreshGithubCards(orgId, "board/" + projectId);
               }),
           },
@@ -11685,6 +11806,7 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
         await boardApi(orgId, projectId, { action, revision: connection.revision });
         setSaved(false);
         refreshGithubCards(orgId, statusKey);
+        refreshGithubCards(orgId, "indicator/" + projectId);
         refreshGithubCards(orgId, "board/" + projectId);
       });
     const controls: Choice[] = [
@@ -12221,6 +12343,7 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
             work.mutate(async () => {
               const current = await manage({ installation, action: "status" });
               report(current.status);
+              refreshGithubCards(orgId, "indicator/" + projectId);
             });
           }
         },

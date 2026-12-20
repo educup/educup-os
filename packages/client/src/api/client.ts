@@ -2188,6 +2188,8 @@ export interface ApiClient {
         failed: boolean;
       };
       board: null | {
+        repositories?: string[];
+        state?: string;
         statuses?: { id: string; name: string; column: string | null }[];
         editor?: {
           installation: string;
@@ -2220,6 +2222,11 @@ export interface ApiClient {
       }[];
       next?: string;
     }>;
+    createGitHubProject?(
+      orgId: string,
+      projectId: string,
+      input: { installation: string; owner: string; title: string; visibility: "private" | "public"; confirm: true },
+    ): Promise<{ stage: "ready" | "check" | "private"; id?: string; number?: number }>;
     discoverProjects?(
       orgId: string,
       projectId: string,

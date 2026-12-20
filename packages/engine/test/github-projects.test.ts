@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
 import { eq, schema } from "@agenteschat/db";
+import { createGitHubProject } from "../src/git/github-project-create";
 import {
   discoverGitHubProjects,
   githubProjects,
@@ -71,6 +72,8 @@ async function fixture(publishIssueState = false) {
   await db.insert(schema.issueProjects).values({ orgId, id: projectId, name: "Local" });
   const records: string[] = [];
   const state = {
+    creationTimeout: false,
+    publishTimeout: false,
     onPage: undefined as (() => Promise<void>) | undefined,
     showDraft: false,
     assigned: true,
@@ -111,6 +114,20 @@ async function fixture(publishIssueState = false) {
       records.push(op);
       const result = (data: unknown) => Response.json({ data });
       switch (op) {
+        case "ProjectOwner":
+          return result({ organization: { id: "O", login: "educup" } });
+        case "NewBoard":
+          if (state.creationTimeout) throw Error("timeout");
+          return result({ createProjectV2: { projectV2: { id: "NEW", title: "Local", number: 44, public: false } } });
+        case "CheckBoard":
+          return result({
+            organization: {
+              projectV2: { id: "NEW", title: "Local", number: 44, public: false, items: { totalCount: 0 } },
+            },
+          });
+        case "PublishBoard":
+          if (state.publishTimeout) throw Error("timeout");
+          return result({ updateProjectV2: { projectV2: { id: "NEW", title: "Local", number: 44, public: true } } });
         case "Labels":
           return result({ nodes: [{ id: "R", labels: { nodes: [{ id: "L", name: "Task" }] } }] });
         case "Projects":
@@ -754,5 +771,41 @@ test("manual sync and reconnect honor an outstanding provider backoff", async ()
     expect(await runProjectSync(db, access, input)).toEqual({ completed: 0, failed: 0 });
   } finally {
     await f.close();
+  }
+});
+
+test("creation binds the manager, title, organization and explicit visibility; concurrent retries reserve once", async () => {
+  const { f, db, access, input, records } = await fixture();
+  try {
+    const c = { ...input, title: "Local", visibility: "private", owner: "educup", confirm: true } as const;
+    const member = await addMember(db, input.orgId, "member");
+    for (const override of [{ owner: "another" }, { title: "Wrong" }, { actorId: member.id }, { installation: "77" }]) {
+      await expect(createGitHubProject(db, access, { ...c, ...override })).rejects.toThrow("project.denied");
+    }
+    expect(records).toEqual([]);
+    await Promise.all([createGitHubProject(db, access, c), createGitHubProject(db, access, c)]);
+    expect(await createGitHubProject(db, access, c)).toEqual({ stage: "ready", id: "NEW", number: 44 });
+    expect(records.filter((x) => x === "NewBoard")).toHaveLength(1);
+    expect(records).not.toContain("PublishBoard");
+    await expect(createGitHubProject(db, access, { ...c, visibility: "public" })).rejects.toThrow("project.denied");
+  } finally {
+    await f.close();
+  }
+});
+test("unknown GitHub creation result never replays; a failed publication resumes the same board", async () => {
+  for (const ambiguous of [true, false]) {
+    const { f, db, access, input, state, records } = await fixture();
+    try {
+      const c = { ...input, title: "Local", visibility: "public", owner: "educup", confirm: true } as const;
+      state.creationTimeout = ambiguous;
+      state.publishTimeout = true;
+      expect((await createGitHubProject(db, access, c)).stage).toBe(ambiguous ? "check" : "private");
+      state.creationTimeout = false;
+      state.publishTimeout = false;
+      expect((await createGitHubProject(db, access, c)).stage).toBe(ambiguous ? "check" : "ready");
+      expect(records.filter((x) => x === "NewBoard")).toHaveLength(1);
+    } finally {
+      await f.close();
+    }
   }
 });

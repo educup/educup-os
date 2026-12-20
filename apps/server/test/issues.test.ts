@@ -151,6 +151,10 @@ test("projects API: create, list with counts, filter the tasks, rename, archive,
   const made = await api("/issue-projects", { json: { name: "Clínica Teo", color: "teal" } });
   expect(made.status).toBe(201);
   const clinic = (await made.json()) as Project;
+  const createBoard = `/issue-projects/${clinic.id}/github-create`;
+  const board = { installation: "123", owner: "other", title: clinic.name, visibility: "public", confirm: true };
+  expect((await api(createBoard, { json: { ...board, confirm: false } })).status).toBe(400);
+  expect((await api(createBoard, { json: board })).status).toBe(403);
   expect(clinic).toMatchObject({ name: "Clínica Teo", color: "teal", archived: false, open: 0 });
   // The same name in other capitals, a colour outside the list, an empty and a too long name.
   const taken = await api("/issue-projects", { json: { name: "clínica teo" } });

@@ -37352,6 +37352,60 @@
   "storage.connect.awsRegion.ap-southeast-7": {
     "value": "Asia Pacific (Thailand)"
   },
+  "githubApp.setup.empty": {
+    "value": "Create empty project"
+  },
+  "githubApp.setup.emptyHint": {
+    "value": "Start with a name and color. Tasks stay here."
+  },
+  "githubApp.setup.connect": {
+    "value": "Connect GitHub Project"
+  },
+  "githubApp.setup.connectHint": {
+    "value": "Save a local project, then choose a public or private board and repositories."
+  },
+  "githubApp.setup.create": {
+    "value": "Create GitHub Project"
+  },
+  "githubApp.setup.createHint": {
+    "value": "Create both projects with the same name, then configure sync. The local name is visible to the workspace."
+  },
+  "githubApp.setup.unavailable": {
+    "value": "Connect a GitHub organization in Settings first."
+  },
+  "githubApp.setup.visibility": {
+    "value": "Visibility on GitHub"
+  },
+  "githubApp.setup.private": {
+    "value": "Private"
+  },
+  "githubApp.setup.public": {
+    "value": "Public · visible to everyone"
+  },
+  "githubApp.setup.saving": {
+    "value": "Creating on GitHub…"
+  },
+  "githubApp.setup.configure": {
+    "value": "Local project saved. Choose repositories and confirm sync below."
+  },
+  "githubApp.setup.check": {
+    "value": "Local project saved. Check GitHub and connect the existing board. Creation will not be repeated."
+  },
+  "githubApp.setup.publishFailed": {
+    "value": "The board was created. Public visibility could not be confirmed. Check GitHub before retrying."
+  },
+  "githubApp.setup.failed": {
+    "value": "Local project saved. Check the app’s Projects write permission and retry."
+  },
+  "githubApp.setup.next": {
+    "value": "Save and connect"
+  },
+  "githubApp.setup.settings": {
+    "value": "Configure GitHub sync"
+  },
+  "githubApp.setup.finish": {
+    "value": "Done"
+  },
   "githubApp.syncTitles.heading": {
     "value": "GitHub Projects"
   },

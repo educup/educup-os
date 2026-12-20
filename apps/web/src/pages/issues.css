@@ -2344,3 +2344,43 @@ html:not([data-pointer]) .task-talk__summary:focus-visible {
     flex: 1;
   }
 }
+
+.project-paths {
+  display: grid;
+  gap: var(--space-2);
+}
+.project-paths label,
+.project-sync {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: var(--space-3);
+  overflow-wrap: anywhere;
+}
+.project-paths label {
+  cursor: pointer;
+}
+.project-paths label:has(input:checked) {
+  border-color: var(--ink);
+}
+.project-paths small {
+  display: block;
+  color: var(--ink-muted);
+}
+.project-paths select {
+  min-width: 0;
+  max-width: 65%;
+  margin-inline-start: auto;
+  font: inherit;
+  color: inherit;
+  background: inherit;
+}
+.project-sync {
+  flex-wrap: wrap;
+  font-size: var(--text-sm);
+}
+.project-sync button {
+  margin-inline-start: auto;
+}

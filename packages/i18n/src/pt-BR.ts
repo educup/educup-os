@@ -16274,6 +16274,27 @@ export const ptBR = {
     },
   },
   githubApp: {
+    setup: {
+      empty: "Criar projeto vazio",
+      emptyHint: "Escolha nome e cor. As tarefas ficam aqui.",
+      connect: "Conectar projeto do GitHub",
+      connectHint: "Salve um projeto local e escolha um quadro público ou privado e seus repositórios.",
+      create: "Criar projeto no GitHub",
+      createHint: "Crie ambos com o mesmo nome e configure a sincronização. O nome local fica visível no espaço.",
+      unavailable: "Conecte uma organização do GitHub nos ajustes primeiro.",
+      visibility: "Visibilidade no GitHub",
+      private: "Privado",
+      public: "Público · visível para todos",
+      saving: "Criando no GitHub…",
+      configure: "Projeto local salvo. Escolha os repositórios e confirme a sincronização.",
+      check: "Projeto local salvo. Confira o GitHub e conecte o quadro existente. A criação não será repetida.",
+      publishFailed:
+        "Quadro criado. Não foi possível confirmar a visibilidade pública. Confira o GitHub antes de tentar de novo.",
+      failed: "Projeto local salvo. Confira a permissão de escrita em Projects e tente novamente.",
+      next: "Salvar e conectar",
+      settings: "Configurar sincronização com GitHub",
+      finish: "Concluir",
+    },
     syncTitles: {
       heading: "Conectar ao GitHub Projects",
       installation: "ID da instalação do GitHub",

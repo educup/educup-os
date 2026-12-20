@@ -345,6 +345,7 @@ const LODI_APP_ONLY: Record<string, string> = {
   "POST /machines/:machineId/runner-update": "Only a signed-in person manages installation of runner software",
   "POST /issue-projects/:projectId/github-board": "Private board configuration and reads require the signed-in viewer",
   "POST /issue-projects/:projectId/github-private": "viewer-only private GitHub Projects view with individual consent",
+  "POST /issue-projects/:projectId/github-create": "A person confirms the GitHub organization, title and visibility",
   "POST /issue-projects/:projectId/github-discover": PLUMBING,
   "POST /issues/:issueId/github-comments": "the person confirms an external comment and its public audience",
   "POST /issue-projects/:projectId/github-publish": "requires the person to confirm publication to GitHub",
