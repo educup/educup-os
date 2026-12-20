@@ -1,5 +1,5 @@
 import type { ComputerDevice, PersonalBrowser } from "@agenteschat/client";
-import { useComputerSetup, useMachines } from "@agenteschat/client";
+import { useComputerSetup, useMachines, useRunnerUpdates } from "@agenteschat/client";
 import { computerName, setupPending, setupView } from "@agenteschat/client/lib/computer";
 import { settingsFrozen } from "@agenteschat/client/lib/deletion";
 import { browserStatus } from "@agenteschat/client/lib/devices";
@@ -10,7 +10,7 @@ import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { useTranslation } from "react-i18next";
 import { Platform, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { EmptyState, GroupedHeader, GroupedList, GroupedRow, Locked, useToast } from "@/ui";
+import { Button, EmptyState, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, Locked, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { openPage } from "../ai/parts";
 import { SetupWait } from "../computer/SetupWait";
@@ -45,6 +45,7 @@ export function DevicesScreen() {
   // Being deleted, what would change the workspace is greyed out, as on the web; each device still opens its page.
   const frozen = settingsFrozen(org, "devices");
   const list = useDevices("browsers");
+  const updates = useRunnerUpdates(orgId);
   const setup = useComputerSetup(orgId);
   const view = setupView(setup.data, setup.dataUpdatedAt);
   const managed = useMachines(orgId).data?.find((m) => m.kind === "managed");
@@ -82,6 +83,16 @@ export function DevicesScreen() {
         </Loaded>
       ) : null}
       <Gap />
+      {updates.count > 0 && (
+        <Button
+          variant="secondary"
+          size="sm"
+          loading={updates.pending}
+          label={t("machines.runnerControl.all", { total: updates.count })}
+          onPress={updates.all}
+        />
+      )}
+      {updates.error && <GroupedFooter>{t("machines.runnerControl.error")}</GroupedFooter>}
       {list.isLoading ? (
         // The rows' shape while they load: nothing jumps when they come.
         <GroupedList>

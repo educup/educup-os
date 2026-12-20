@@ -8266,6 +8266,29 @@ export const useDesktopLatest = (target: string, arch: string, enabled = true) =
   });
 };
 
+export function useRunnerUpdates(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const machines = useMachines(orgId, true, 15000);
+  const mutation = useMutation({
+    mutationFn: async ({ ids, action }: { ids: string[]; action: "update" | "enable" | "disable" }) => {
+      const results = await Promise.allSettled(ids.map((id) => api.machines.runnerUpdate(orgId, id, action)));
+      const failed = results.find((r) => r.status === "rejected");
+      if (failed) throw failed.reason;
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.machines(orgId) }),
+  });
+  const ids =
+    machines.data?.filter((m) => m.canManage && m.runner?.available && !m.runner.pending).map((m) => m.id) ?? [];
+  return {
+    count: ids.length,
+    pending: mutation.isPending,
+    error: mutation.isError,
+    all: () => mutation.mutate({ ids, action: "update" }),
+    one: (id: string, action: "update" | "enable" | "disable") => mutation.mutate({ ids: [id], action }),
+  };
+}
+
 /** Pauses a computer from the apps (`until` null: until resumed) or resumes it; the list follows at once. */
 export function useMachinePause(orgId: string) {
   const api = useApi();

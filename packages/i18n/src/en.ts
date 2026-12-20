@@ -20290,6 +20290,20 @@ export const en = {
       paused: "{{name}} is paused",
       resumed: "{{name}} is back to work",
     },
+    runnerControl: {
+      version: "Runner {{version}}",
+      update: "Update runner to {{version}}",
+      all: "Update all compatible computers ({{total}})",
+      enable: "Enable automatic updates when idle",
+      disable: "Disable automatic updates",
+      waiting: "Waiting for the computer to be online and idle",
+      downloading: "Downloading and verifying the update",
+      failed: "Update failed. Try again.",
+      rolledBack: "The previous runner was restored. Try again.",
+      idle: "Up to date",
+      error: "Could not save all changes. Check the computers and try again.",
+      bootstrap: "Run this command on the computer to enable signed updates.",
+    },
     runnerBehind: {
       command:
         "The agentes.chat program on {{computer}} is out of date, so some things don't work there. To update it, run this there:",

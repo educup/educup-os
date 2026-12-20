@@ -209,6 +209,9 @@ export function openDataSocket(opts: {
  * pairing it was opened under.
  */
 export class DataSockets {
+  get busy() {
+    return this.open.size > 0;
+  }
   private readonly open = new Set<DataSocket>();
   /** Goes up with every `closeAll`. */
   private turn = 0;

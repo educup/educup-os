@@ -46593,6 +46593,42 @@
   "machines.remotePause.resumed": {
     "value": "{{name}} is back to work"
   },
+  "machines.runnerControl.version": {
+    "value": "Runner {{version}}"
+  },
+  "machines.runnerControl.update": {
+    "value": "Update runner to {{version}}"
+  },
+  "machines.runnerControl.all": {
+    "value": "Update all compatible computers ({{total}})"
+  },
+  "machines.runnerControl.enable": {
+    "value": "Enable automatic updates when idle"
+  },
+  "machines.runnerControl.disable": {
+    "value": "Disable automatic updates"
+  },
+  "machines.runnerControl.waiting": {
+    "value": "Waiting for the computer to be online and idle"
+  },
+  "machines.runnerControl.downloading": {
+    "value": "Downloading and verifying the update"
+  },
+  "machines.runnerControl.failed": {
+    "value": "Update failed. Try again."
+  },
+  "machines.runnerControl.rolledBack": {
+    "value": "The previous runner was restored. Try again."
+  },
+  "machines.runnerControl.idle": {
+    "value": "Up to date"
+  },
+  "machines.runnerControl.error": {
+    "value": "Could not save all changes. Check the computers and try again."
+  },
+  "machines.runnerControl.bootstrap": {
+    "value": "Run this command on the computer to enable signed updates."
+  },
   "machines.runnerBehind.command": {
     "value": "The agentes.chat program on {{computer}} is out of date, so some things don't work there. To update it, run this there:"
   },

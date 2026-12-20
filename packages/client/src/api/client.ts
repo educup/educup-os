@@ -1744,6 +1744,7 @@ export interface ApiClient {
     /** Anyone else: asks whoever paired it to install `tool` (an inbox row with the install button). */
     askCliInstall(orgId: string, machineId: string, tool: InstallableCli): Promise<void>;
     /** Pauses it (`until` null: until resumed) or resumes it (`resume`); the pause as it stands then. */
+    runnerUpdate(orgId: string, machineId: string, action: "update" | "enable" | "disable"): Promise<void>;
     setPause(
       orgId: string,
       machineId: string,

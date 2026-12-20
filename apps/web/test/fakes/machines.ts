@@ -336,6 +336,7 @@ export function createFakeMachines(ctx: MockContext, log: (method: string, ...ar
       askCliInstall: async (orgId, machineId, tool) => {
         log("machines.askCliInstall", orgId, machineId, tool);
       },
+      runnerUpdate: async () => {},
       setPause: async (orgId, machineId, input) => {
         log("machines.setPause", orgId, machineId, input);
         const m = find(machineId);

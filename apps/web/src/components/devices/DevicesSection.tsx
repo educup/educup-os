@@ -1,5 +1,5 @@
 import type { ComputerDevice, DeviceJoinRequest, PhoneDevice } from "@agenteschat/client";
-import { useComputerSetup } from "@agenteschat/client";
+import { useComputerSetup, useRunnerUpdates } from "@agenteschat/client";
 import { setupView } from "@agenteschat/client/lib/computer";
 import {
   browserRows,
@@ -74,6 +74,7 @@ type Target = { kind: "computer"; device: ComputerDevice } | { kind: "phone"; de
 export function DevicesSection({ start }: { start?: ConnectStart | null }) {
   const { t } = useTranslation();
   const { org } = useOrg();
+  const updates = useRunnerUpdates(org.id);
   const edition = useComputerEdition(org.id);
   const setup = useComputerSetup(org.id);
   const view = setupView(setup.data, setup.dataUpdatedAt);
@@ -120,6 +121,12 @@ export function DevicesSection({ start }: { start?: ConnectStart | null }) {
           )
         }
       >
+        {updates.count > 0 && (
+          <Button size="sm" loading={updates.pending} onClick={updates.all}>
+            {t("machines.runnerControl.all", { total: updates.count })}
+          </Button>
+        )}
+        {updates.error && <span className="small muted">{t("machines.runnerControl.error")}</span>}
         <Segmented
           label={t("devices.filter.label")}
           value={filter}

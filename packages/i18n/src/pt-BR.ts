@@ -19873,6 +19873,20 @@ export const ptBR = {
       paused: "{{name}} está pausado",
       resumed: "{{name}} voltou a trabalhar",
     },
+    runnerControl: {
+      version: "Runner {{version}}",
+      update: "Atualizar runner para {{version}}",
+      all: "Atualizar todos os computadores compatíveis ({{total}})",
+      enable: "Ativar atualizações automáticas quando o computador estiver livre",
+      disable: "Desativar atualizações automáticas",
+      waiting: "Aguardando o computador ficar online e livre",
+      downloading: "Baixando e verificando a atualização",
+      failed: "A atualização falhou. Tente novamente.",
+      rolledBack: "O runner anterior foi restaurado. Tente novamente.",
+      idle: "Atualizado",
+      error: "Não foi possível salvar todas as alterações. Confira os computadores e tente novamente.",
+      bootstrap: "Execute este comando no computador para ativar as atualizações assinadas.",
+    },
     runnerBehind: {
       command:
         "O programa do agentes.chat em {{computer}} está desatualizado, então algumas coisas não funcionam lá. Para atualizar, rode isto lá:",

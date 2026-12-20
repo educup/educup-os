@@ -1761,6 +1761,9 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       askCliInstall: async (orgId, machineId, tool) => {
         await request<unknown>(`${org(orgId)}/machines/${enc(machineId)}/cli-install/ask`, { json: { tool } });
       },
+      runnerUpdate: async (orgId, machineId, action) => {
+        await request<unknown>(`${org(orgId)}/machines/${enc(machineId)}/runner-update`, { json: { action } });
+      },
       setPause: async (orgId, machineId, input) =>
         (
           await request<{ paused: MachinePause | null }>(

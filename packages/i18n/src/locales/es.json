@@ -19599,6 +19599,20 @@
       "paused": "{{name}} está en pausa",
       "resumed": "{{name}} vuelve a trabajar"
     },
+    "runnerControl": {
+      "version": "Runner {{version}}",
+      "update": "Actualizar runner a {{version}}",
+      "all": "Actualizar todos los equipos compatibles ({{total}})",
+      "enable": "Activar actualizaciones automáticas cuando el equipo esté libre",
+      "disable": "Desactivar actualizaciones automáticas",
+      "waiting": "Esperando a que el equipo esté conectado y libre",
+      "downloading": "Descargando y verificando la actualización",
+      "failed": "Falló la actualización. Vuelve a intentarlo.",
+      "rolledBack": "Se restauró el runner anterior. Vuelve a intentarlo.",
+      "idle": "Al día",
+      "error": "No se guardaron todos los cambios. Revisa los equipos y vuelve a intentarlo.",
+      "bootstrap": "Ejecuta este comando en el equipo para habilitar las actualizaciones firmadas."
+    },
     "runnerBehind": {
       "command": "El programa de agentes.chat en {{computer}} está desactualizado, así que algunas cosas no funcionan allí. Para actualizarlo, ejecuta esto allí:",
       "installer": "El programa de agentes.chat en {{computer}} está desactualizado, así que algunas cosas no funcionan allí. Para actualizarlo, vuelve a ejecutar allí el comando de instalación, como root."

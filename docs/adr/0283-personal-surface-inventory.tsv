@@ -2461,6 +2461,7 @@ route	POST /api/app/organizations/{orgId}/machines/{machineId}/cli-install/ask	p
 route	POST /api/app/organizations/{orgId}/machines/{machineId}/clis/{cli}/fetch	personal-safe	guard:channelActivityForViewers	Channel fanout projects shared replies and keeps run internals and private cards on the owner view.
 route	POST /api/app/organizations/{orgId}/machines/{machineId}/clis/check	personal-safe	guard:getMembership	getMembership is called on this path.
 route	POST /api/app/organizations/{orgId}/machines/{machineId}/move-agents	personal-safe	guard:personalApprovalOwner	personalApprovalOwner is called on this path.
+route	POST /api/app/organizations/{orgId}/machines/{machineId}/runner-update	personal-safe	guard:getMembership	Only the pairer or an administrator can request a runner update.
 route	POST /api/app/organizations/{orgId}/machines/{machineId}/pause	personal-safe	guard:getMembership	getMembership is called on this path.
 route	POST /api/app/organizations/{orgId}/machines/{machineId}/resume	personal-safe	guard:getMembership	getMembership is called on this path.
 route	POST /api/app/organizations/{orgId}/machines/device/{userCode}/confirm	personal-safe	guard:ownsAgentSql	ownsAgentSql is called on this path.
@@ -2746,6 +2747,7 @@ route	PUT /api/app/speech-key	not-personal-reachable	source:ab9f10dd3c28	voice s
 route	PUT /api/app/speech-local	not-personal-reachable	source:fcdfa5fdafa3	voice serves its own account, integration or system resource under its route permissions
 route	PUT /api/app/telemetry	not-personal-reachable	source:b4e1596acf76	telemetry serves its own account, integration or system resource under its route permissions
 route	PUT /api/hooks/{token}	personal-safe	guard:getMembership	getMembership is called on this path.
+route	POST /api/machines/runner-update	not-personal-reachable	source:22662a929cb1	Authenticated computer reports software metadata and receives only its own release request.
 route	PUT /api/machines/uploads/{uploadId}	personal-safe	guard:channelActivityForViewers	Channel fanout projects shared replies and keeps run internals and private cards on the owner view.
 route	PUT /mcp	not-personal-reachable	source:d2646962938e	MCP entry point delegates to a principal-specific tool registry inventoried independently.
 route	PUT /mcp/	not-personal-reachable	source:d2646962938e	MCP entry point delegates to a principal-specific tool registry inventoried independently.

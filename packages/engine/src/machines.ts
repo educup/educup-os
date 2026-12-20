@@ -13,7 +13,9 @@ import {
   MIN_RUNNER_PROTOCOL,
   type PubSub,
   REMOTE_PAUSE_PROTOCOL,
+  RUNNER_RELEASE,
   RUNNER_STOPPED_CLOSE,
+  RUNNER_TARGETS,
   type TaskRoomReport,
 } from "@agenteschat/adapters";
 import {
@@ -994,6 +996,7 @@ async function machineViews(db: Database, actorId: string, orgId: string, only?:
       arch: managed ? "" : m.arch,
       /** `system`: each agent works as its own OS user (ADR 0057); `single`: all as the runner's user. */
       mode: m.executors?.mode === "system" ? ("system" as const) : ("single" as const),
+      runner: admin || mine ? runnerView(m) : null,
       runnerVersion: m.runnerVersion,
       /** The runner's machine protocol (9+: pause; 10+: access on the machine). */
       protocol: m.protocol,
@@ -1384,6 +1387,95 @@ const seatListed = (a: RightHandRow, seat: Awaited<ReturnType<typeof seatPlaces>
  */
 export async function publishMachineAgentsChanged(pubsub: PubSub | undefined, orgId: string) {
   await pubsub?.publish(MACHINE_CONTROL_TOPIC, { type: "machine.agents", orgId }).catch(() => undefined);
+}
+
+type Report = NonNullable<MachineRow["runnerReport"]>;
+
+export function runnerView(
+  m: Pick<
+    MachineRow,
+    | "os"
+    | "arch"
+    | "protocol"
+    | "executors"
+    | "kind"
+    | "runnerVersion"
+    | "runnerReport"
+    | "runnerAuto"
+    | "runnerRequest"
+  >,
+) {
+  const r = m.runnerReport;
+  if (!r || r.version !== m.runnerVersion) return null;
+  const target = (m.os === "windows" ? "win32" : m.os) + "-" + m.arch;
+  const capable =
+    r.capable &&
+    m.kind === "connected" &&
+    !runByApp(m) &&
+    m.executors?.mode !== "system" &&
+    RUNNER_TARGETS.some((t) => t === target);
+  const available =
+    capable &&
+    ((r.build === "JIT" && r.version === RUNNER_RELEASE) ||
+      (/^\d+\.\d+\.\d+$/.test(r.version) && r.version.localeCompare(RUNNER_RELEASE, "en", { numeric: true }) < 0));
+  return {
+    ...r,
+    capable,
+    available,
+    auto: m.runnerAuto,
+    pending: available && !!m.runnerRequest,
+    latest: RUNNER_RELEASE,
+  };
+}
+
+export async function requestRunnerUpdate(
+  db: Database,
+  actorId: string,
+  orgId: string,
+  machineId: string,
+  action: "update" | "enable" | "disable",
+) {
+  const m = await requireMachineManager(db, actorId, orgId, machineId);
+  const view = runnerView(m);
+  if (!view?.capable || (action === "update" && !view.available))
+    throw new ValidationError("Runner update unavailable", "machine.update_unavailable");
+  await db
+    .update(machines)
+    .set(action === "update" ? { runnerRequest: randomBytes(16).toString("hex") } : { runnerAuto: action === "enable" })
+    .where(and(eq(machines.id, m.id), isNull(machines.deletedAt), eq(machines.orgId, orgId)));
+  await recordAudit(db, {
+    orgId,
+    actor: { type: "person", id: actorId },
+    action: "machine.runner_update",
+    target: { type: "machine", id: m.id },
+    details: { action, version: RUNNER_RELEASE },
+  });
+  return { ok: true };
+}
+
+export async function reportRunner(db: Database, m: MachineRow, r: Report) {
+  if (m.runnerVersion !== r.version || !m.tokenHash) return null;
+  const view = runnerView({ ...m, runnerReport: r });
+  const done = view?.capable && r.build === "AOT" && r.version === RUNNER_RELEASE;
+  if (
+    !m.runnerReport ||
+    Object.entries(r).some(([k, v]) => m.runnerReport?.[k as keyof Report] !== v) ||
+    (done && m.runnerRequest)
+  ) {
+    await db
+      .update(machines)
+      .set({ runnerReport: r, ...(done ? { runnerRequest: null } : {}) })
+      .where(
+        and(
+          eq(machines.id, m.id),
+          eq(machines.tokenHash, m.tokenHash),
+          eq(machines.runnerVersion, r.version),
+          isNull(machines.deletedAt),
+        ),
+      );
+  }
+  const id = view?.available && (m.runnerRequest || (m.runnerAuto && "auto"));
+  return id ? { id, version: RUNNER_RELEASE } : null;
 }
 
 /** The person who paired it, or an admin (`configure`). */
