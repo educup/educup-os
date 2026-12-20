@@ -16,6 +16,7 @@ import {
   useIssueProjects,
   useIssues,
   useIssuesView,
+  usePrivateBoard,
   useSetIssuesView,
   useTaskUnread,
 } from "@agenteschat/client";
@@ -126,6 +127,7 @@ import { DeleteProjectDialog, ProjectChip, ProjectDialog } from "./IssueProjects
 import { DisplayButton, IssueFilters, PRIORITY_ICON } from "./IssuesToolbar";
 import { type CardHandlers, type CardMove, type DropResult, type IssueDrag, useIssueDrag } from "./issue-drag";
 import { NewIssueDialog } from "./NewIssueDialog";
+import { PrivateIssue } from "./PrivateIssue";
 import { TaskViews } from "./TaskViews";
 import "./issues.css";
 
@@ -202,6 +204,8 @@ export function IssuesPage() {
   const noIssues = issues.isSuccess && all.length === 0 && !query && !projectParam;
   const emptyProject = issues.isSuccess && all.length === 0 && !query && Boolean(projectParam);
   // A new task on a project's board starts in it. An archived project takes none, so its board offers none.
+  const privateDrag = useRef<string | null>(null);
+  const privateBoard = usePrivateBoard(org.id, project?.id, (key) => t(key as "githubApp.pickTask"));
   const presetProject = project && !project.archived ? project.id : null;
   const look = useRightHandLook();
   const posts = can(org, "post");
@@ -355,6 +359,87 @@ export function IssuesPage() {
             )}
             <IssueFilters view={view} issues={all} onChange={changeView} />
           </Toolbar>
+          {privateBoard && (
+            <section>
+              <h3>{t("githubApp.boardHeading")}</h3>
+              {privateBoard.actions.canCreate && !privateBoard.actions.active && (
+                <Button type="button" onClick={() => privateBoard.actions.open()}>
+                  {t("githubApp.private_create")}
+                </Button>
+              )}
+              {privateBoard.actions.active && <PrivateIssue actions={privateBoard.actions} />}
+              {privateBoard.actions.outcome !== undefined && (
+                <p>{t(privateBoard.actions.outcome ? "githubApp.privateDone" : "githubApp.privateFailed")}</p>
+              )}
+              <div className="issues-boardwrap">
+                <div className="issues-board">
+                  {[...(privateBoard.statuses ?? []), { id: "", name: t("githubApp.privateEmpty"), column: null }].map(
+                    (status) => {
+                      const col = columns?.find((c) => c.id === status.column);
+                      const cards = privateBoard.items.filter((i) =>
+                        status.id ? i.status === status.name : !privateBoard.statuses?.some((o) => o.name === i.status),
+                      );
+                      if (!status.id && !cards.length) return null;
+                      return (
+                        <fieldset
+                          aria-label={status.name}
+                          className="issues-col"
+                          key={status.id}
+                          onDragOver={(e) => {
+                            if (status.id && privateDrag.current) e.preventDefault();
+                          }}
+                          onDrop={(e) => {
+                            const item = privateBoard.items.find((i) => i.id === privateDrag.current);
+                            privateDrag.current = null;
+                            if (
+                              !status.id ||
+                              !item ||
+                              item.status === status.name ||
+                              !privateBoard.actions.canRead(item)
+                            )
+                              return;
+                            e.preventDefault();
+                            privateBoard.actions.move(item, status.id);
+                          }}
+                        >
+                          <div className="issues-col__head">
+                            <h2>{col ? (col.name ?? t(`issues.status.${col.stage}`)) : status.name}</h2>
+                          </div>
+                          {cards.map((i) => (
+                            <article
+                              key={i.id}
+                              className="issue-card"
+                              draggable={privateBoard.actions.canRead(i) && !privateBoard.actions.active}
+                              onDragStart={(e) => {
+                                privateDrag.current = i.id;
+                                e.dataTransfer.effectAllowed = "move";
+                                e.dataTransfer.setData("application/x-private-issue", "move");
+                              }}
+                              onDragEnd={() => {
+                                privateDrag.current = null;
+                              }}
+                            >
+                              <a href={i.url} target="_blank" rel="noreferrer" draggable={false}>
+                                {i.title}
+                              </a>
+                              <p>
+                                {i.repository} {i.status}
+                              </p>
+                              {privateBoard.actions.canRead(i) && !privateBoard.actions.active && (
+                                <Button type="button" variant="ghost" onClick={() => privateBoard.actions.open(i)}>
+                                  {t("githubApp.privateDetails")}
+                                </Button>
+                              )}
+                            </article>
+                          ))}
+                        </fieldset>
+                      );
+                    },
+                  )}
+                </div>
+              </div>
+            </section>
+          )}
           {(issues.isLoading || viewLoading || (!columns && columnsQuery.isLoading)) &&
             (view.layout === "board" ? (
               // In the board's own frame and sideways scroller, so it loads where it will stay.

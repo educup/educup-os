@@ -23,7 +23,11 @@ export interface HeldRun {
  * the channel's run never holds the text. Only for a person's own message, so a chain of agents or a routine doesn't
  * open a DM nobody asked for, and once per run. Reports whether the person will get a DM.
  */
-export async function sendHeldToDm(deps: { db: Database; pubsub?: PubSub }, run: HeldRun): Promise<boolean> {
+export async function sendHeldToDm(
+  deps: { db: Database; pubsub?: PubSub },
+  run: HeldRun,
+  source: "wiki" | "GitHub" = "wiki",
+): Promise<boolean> {
   const { db } = deps;
   const [asked] = await db
     .select({
@@ -67,7 +71,7 @@ export async function sendHeldToDm(deps: { db: Database; pubsub?: PubSub }, run:
       notice: {
         kind: "agent_note",
         from: "the person in this DM",
-        text: `They asked this in ${asked.where ? `#${asked.where}` : "a conversation"}: "${asked.body}"\nThe answer uses restricted wiki content that not everyone there may see, so it comes here, where only you two read. Answer them in full.`,
+        text: `They asked this in ${asked.where ? `#${asked.where}` : "a conversation"}: "${asked.body}"\nThe answer uses restricted ${source} content that not everyone there may see, so it comes here, where only you two read. Answer them in full.`,
         refs: { runId: run.runId, heldFrom: run.runId },
       },
     });

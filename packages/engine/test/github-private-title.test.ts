@@ -1,16 +1,25 @@
+import { managePrivateSync } from "../src/git/github-private-sync";
+
+async function disconnect(deps: Parameters<typeof managePrivateSync>[0], ctx: Parameters<typeof managePrivateSync>[1]) {
+  const status = await managePrivateSync(deps, ctx, { action: "status" });
+  if (!status) throw Error("no connection");
+  await managePrivateSync(deps, ctx, { action: "disconnect", revision: status.revision });
+}
+
 import { expect, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
 import { schema } from "@agenteschat/db";
 import {
   authorizeGitHubPreview,
   beginGitHubPreview,
+  changeGitHubPreviews,
   revokeGitHubPreview,
   updatePrivateProjectTitle,
   writePrivateProject,
 } from "../src/git/github-preview-grants";
 import { projectQueries } from "../src/git/github-project-read-queries";
 import { projectPageQuery } from "../src/git/github-projects";
-import { setup } from "./fixtures";
+import { addMember, setup } from "./fixtures";
 
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const app = () => ({
@@ -55,12 +64,19 @@ async function fixture() {
     title: "New private title",
     confirm: true as const,
   };
-  const repo = { id: "R", nameWithOwner: "educup/repo", visibility: "PRIVATE", isArchived: false };
+  const repo = {
+    id: "R",
+    viewerPermission: "WRITE",
+    nameWithOwner: "educup/repo",
+    visibility: "PRIVATE",
+    isArchived: false,
+  };
   const issue = {
     id: "I",
     url: input.url,
     title: input.expectedTitle,
     __typename: "Issue",
+    state: "OPEN",
     repository: repo,
     viewerCanUpdate: true,
     locked: false,
@@ -69,6 +85,7 @@ async function fixture() {
     selected: true,
     installedPrivate: true,
     switchedPublic: false,
+    secondPage: false,
     publicProject: false,
     changed: false,
     revoke: false,
@@ -107,7 +124,10 @@ async function fixture() {
                 projectV2: {
                   id: "P",
                   public: state.publicProject,
-                  items: { nodes: [{ id: "PI", content: issue }], pageInfo: { hasNextPage: false } },
+                  items:
+                    state.secondPage && !variables.cursor
+                      ? { nodes: [], pageInfo: { hasNextPage: true, endCursor: "page2" } }
+                      : { nodes: [{ id: "PI", content: issue }], pageInfo: { hasNextPage: false } },
                 },
               },
             },
@@ -151,6 +171,7 @@ async function fixture() {
         }
         if (query.startsWith("mutation ") && !query.startsWith("mutation EditPrivateTitle")) {
           writes.push({ token: new Headers(init?.headers).get("authorization"), variables });
+          if (query.includes("EditPrivateState")) issue.state = variables.input.state;
           if (state.loseAttachment && query.includes("AttachPrivateIssue")) throw Error("lost");
           if (state.applyThenDrop) {
             state.assigned = true;
@@ -197,7 +218,7 @@ async function fixture() {
     updatePrivateProjectTitle(db, { app, http }, wrapper, { ...input, ...overrides });
   const write = (data: import("@agenteschat/live/github").PrivateWrite) =>
     writePrivateProject(db, { app, http }, wrapper, { orgId, actorId, projectId, ...data });
-  return { f, edit, state, writes, issue, input, write };
+  return { f, edit, state, writes, issue, input, write, projectId, deps: { db, access: { app, http }, wrapper } };
 }
 test("private title edits require explicit confirmation, current personal access and a private target in both views", async () => {
   const { f, edit, state, issue, writes } = await fixture();
@@ -350,6 +371,155 @@ test("a lost assignment reply requires fresh proof of the exact change without r
     state.removeAccess = true;
     await expect(write({ ...assignment, operationId: crypto.randomUUID() })).rejects.toThrow("project.denied");
     expect(writes).toHaveLength(3);
+  } finally {
+    await f.close();
+  }
+});
+
+test("private board keeps snapshots outside workspace tasks, filters revoked access and syncs only configured repositories", async () => {
+  const { configurePrivateSync, privateBoard, refreshPrivateSync } = await import("../src/git/github-private-sync");
+  const { f, state, issue, input, projectId, deps } = await fixture();
+  const ctx = { orgId: input.orgId, actorId: input.actorId, projectId };
+  const bind = {
+    installation: input.installation,
+    number: input.number,
+    remoteProject: input.remoteProject,
+    mode: "inbound",
+    agents: "inherit",
+    audience: "github",
+    members: [],
+    repositories: ["R"],
+  } as const;
+  try {
+    const connect = () => configurePrivateSync(deps, ctx, { ...bind, members: [], repositories: ["R"] });
+    await connect();
+    await expect(connect()).rejects.toThrow();
+    expect((await privateBoard(deps, ctx))?.items[0]?.title).toBe("Private");
+    expect(await f.db.select().from(schema.issues)).toHaveLength(0);
+    await changeGitHubPreviews(f.db, ctx.orgId, ctx.actorId, { privateSyncEnabled: false });
+    await expect(privateBoard(deps, ctx)).rejects.toThrow();
+    await changeGitHubPreviews(f.db, ctx.orgId, ctx.actorId, { privateSyncEnabled: true });
+    const status = await managePrivateSync(f.db, ctx, { action: "status" });
+    if (!status) throw Error("no connection");
+    await managePrivateSync(f.db, ctx, { action: "pause", revision: status.revision });
+    expect((await managePrivateSync(f.db, ctx, { action: "status" }))?.state).toBe("paused");
+    await expect(
+      managePrivateSync(f.db, ctx, { action: "disconnect", revision: crypto.randomUUID() }),
+    ).rejects.toThrow();
+    await managePrivateSync(f.db, ctx, { action: "resume", revision: status.revision });
+    issue.title = "Remote update";
+    await f.db.update(schema.projectIntegrations).set({ nextSync: new Date(0) });
+    await refreshPrivateSync(deps);
+    expect((await privateBoard(deps, ctx))?.items[0]?.title).toBe(issue.title);
+    state.selected = false;
+    expect((await privateBoard(deps, ctx))?.items).toEqual([]);
+    state.selected = true;
+    await disconnect(deps.db, ctx);
+    expect(await privateBoard(deps, ctx)).toBeNull();
+    await configurePrivateSync(deps, ctx, { ...bind, audience: "team", members: [ctx.actorId], repositories: ["R"] });
+    expect((await privateBoard(deps, ctx))?.items.length).toBe(1);
+    const other = await addMember(f.db, f.org.id, "member", "Reader");
+    const guest = { ...ctx, actorId: other.id };
+    expect(await privateBoard(deps, guest)).toBeNull();
+    await disconnect(deps.db, ctx);
+    const team = { ...bind, audience: "team" as const, members: [other.id], repositories: ["R"] };
+    await expect(configurePrivateSync(deps, guest, team)).rejects.toThrow();
+    await configurePrivateSync(deps, ctx, team);
+    expect((await privateBoard(deps, guest))?.items[0]?.title).toBe(issue.title);
+    expect(await privateBoard(deps, ctx)).toBeNull();
+    await disconnect(deps.db, ctx);
+    await connect();
+    await expect(privateBoard(deps, guest)).rejects.toThrow();
+  } finally {
+    await f.close();
+  }
+});
+
+test("agent access follows the run owner, project mode and current repository access", async () => {
+  const { configurePrivateSync, agentPrivateBoard } = await import("../src/git/github-private-sync");
+  const { runContext } = await import("./mail-fixtures");
+  const { f, state, input, projectId, deps, writes } = await fixture();
+  try {
+    const c = { orgId: f.org.id, actorId: f.owner.id, projectId };
+    const ctx = await runContext(f);
+    await f.db.update(schema.agents).set({ ownerUserId: f.owner.id });
+    const bind = {
+      installation: input.installation,
+      number: input.number,
+      remoteProject: input.remoteProject,
+      mode: "two-way" as const,
+      audience: "github" as const,
+      members: [],
+      repositories: ["R"],
+    };
+    const change = { kind: "title" as const, id: "I", before: "Private", title: "Reviewed" };
+    state.secondPage = true;
+    await configurePrivateSync(deps, c, { ...bind, agents: "read" });
+    await expect(agentPrivateBoard(deps, ctx, projectId)).rejects.toThrow();
+    await changeGitHubPreviews(f.db, c.orgId, c.actorId, { privateAgentsEnabled: true });
+    expect((await agentPrivateBoard(deps, ctx, projectId))[0]?.title).toBe("Private");
+    await expect(agentPrivateBoard(deps, ctx, projectId, change)).rejects.toThrow();
+    await disconnect(deps.db, c);
+    await configurePrivateSync(deps, c, { ...bind, agents: "disabled" });
+    await expect(agentPrivateBoard(deps, ctx, projectId)).rejects.toThrow();
+    await disconnect(deps.db, c);
+    await configurePrivateSync(deps, c, { ...bind, agents: "inherit" });
+    state.selected = false;
+    await expect(agentPrivateBoard(deps, ctx, projectId, change)).rejects.toThrow();
+    expect(writes).toHaveLength(0);
+    state.selected = true;
+    await agentPrivateBoard(deps, ctx, projectId, change);
+    expect(writes).toHaveLength(1);
+    const create = { kind: "create" as const, repository: "educup/repo", title: "Synthetic", body: "Testing" };
+    await agentPrivateBoard(deps, ctx, projectId, create);
+    await agentPrivateBoard(deps, ctx, projectId, create);
+    expect(writes).toHaveLength(3);
+    await agentPrivateBoard(deps, ctx, projectId, { kind: "state", id: "I", before: "Reviewed", state: "CLOSED" });
+    expect(writes).toHaveLength(4);
+    const other = await addMember(f.db, f.org.id, "member", "No access");
+    await f.db.update(schema.agents).set({ ownerUserId: other.id });
+    await expect(agentPrivateBoard(deps, ctx, projectId)).rejects.toThrow();
+    await expect(agentPrivateBoard(deps, ctx, projectId, create)).rejects.toThrow();
+    expect(writes).toHaveLength(4);
+  } finally {
+    await f.close();
+  }
+});
+
+test("an agent keeps private issue titles out of a channel with an unauthorized reader", async () => {
+  const { configurePrivateSync } = await import("../src/git/github-private-sync");
+  const { runContext } = await import("./mail-fixtures");
+  const { createIssueToolSource, addChannelMember } = await import("../src");
+  const { RESTRICTED_HERE } = await import("../src/wiki-dm");
+  const { f, input, projectId, deps } = await fixture();
+  try {
+    const c = { orgId: f.org.id, actorId: f.owner.id, projectId };
+    const other = await addMember(f.db, f.org.id, "member", "Reader");
+    await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: other.id });
+    const ctx = await runContext(f);
+    await f.db.update(schema.agents).set({ ownerUserId: f.owner.id });
+    await configurePrivateSync(deps, c, {
+      installation: input.installation,
+      number: input.number,
+      remoteProject: input.remoteProject,
+      mode: "inbound",
+      audience: "github",
+      members: [],
+      repositories: ["R"],
+      agents: "inherit",
+    });
+    await changeGitHubPreviews(f.db, c.orgId, c.actorId, { privateAgentsEnabled: true });
+    const tools = await createIssueToolSource(f.artifactDeps, deps).tools(ctx);
+    const list = tools.find((t) => t.name === "list_issues");
+    if (!list) throw Error("missing list tool");
+    const answer = await list.execute({ private_github_project: "Pilot" }, ctx);
+    expect(answer.content).toBe(RESTRICTED_HERE);
+    expect(JSON.stringify(answer)).not.toContain(input.url);
+    const notices = (await f.db.select().from(schema.messages)).filter((m) =>
+      JSON.stringify(m.meta).includes("heldFrom"),
+    );
+    expect(notices).toHaveLength(1);
+    expect(notices[0]?.channelId).not.toBe(f.general.id);
   } finally {
     await f.close();
   }

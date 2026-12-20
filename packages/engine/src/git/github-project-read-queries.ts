@@ -48,5 +48,5 @@ export const projectQueries = {
     }
   }`,
   PrivateRepositories:
-    "query PrivateRepositories($ids:[ID!]!){nodes(ids:$ids){... on Repository{id nameWithOwner visibility}}}",
+    "query PrivateRepositories($ids:[ID!]!){nodes(ids:$ids){... on Repository{id nameWithOwner visibility viewerPermission}}}",
 } as const;

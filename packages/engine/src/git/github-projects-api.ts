@@ -5,13 +5,17 @@ import { type AppPermissions, boundInstallations, installationProjectGrants, ins
 import type { GitHubAppAccess } from "./github-call";
 import { projectQueries } from "./github-project-read-queries";
 
+export const installationManager = Symbol("installation manager");
 export interface Identity {
+  [installationManager]?: { actorId: string; verify: (db: Database) => Promise<void> };
   orgId: string;
   actorId: string;
   installation: string;
 }
 export async function projectBinding(db: Database, ctx: Identity) {
-  const actor = await getMembership(db, ctx.actorId, ctx.orgId, { fresh: true });
+  const delegated = ctx[installationManager];
+  if (delegated) await delegated.verify(db);
+  const actor = await getMembership(db, delegated?.actorId ?? ctx.actorId, ctx.orgId, { fresh: true });
   if (!actor || closedRefusal(actor.standing) || !can(actor, "manage_connectors") || !can(actor, "post"))
     throw Error("project.denied");
   const binding = (await boundInstallations(db, ctx.orgId)).find(

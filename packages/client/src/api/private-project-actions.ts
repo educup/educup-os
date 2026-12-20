@@ -23,7 +23,7 @@ export function usePrivateActions(
   text: (key: string) => string,
 ) {
   const scope = JSON.stringify([orgId, user, projectId, owner, page]);
-  const [session, set] = useState<{ scope: string; item?: Item; draft?: Draft }>();
+  const [session, set] = useState<{ scope: string; item?: Item; draft?: Draft; move?: string }>();
   const [saving, save] = useState(false);
   const [outcome, report] = useState<{ scope: string; ok: boolean }>();
   const pending = useRef(false);
@@ -59,6 +59,7 @@ export function usePrivateActions(
     try {
       const result = await api.privateDetails(orgId, projectId, {
         ...page,
+        ...(item.cursor ? { cursor: item.cursor } : {}),
         number: page.number,
         remoteProject: page.remoteProject,
         issueId: item.id,
@@ -77,6 +78,18 @@ export function usePrivateActions(
   const key = item ? JSON.stringify(["private-details", scope, item.id]) : "";
   const liveDetails = useGithubReader(orgId, user, key, read);
   const details = liveDetails && "issueId" in liveDetails ? liveDetails : undefined;
+  useEffect(() => {
+    if (!active?.move || !details || !item) return;
+    const field = details.fields.find((f) => f.name === "Status" && f.type === "SINGLE_SELECT");
+    const target = field?.options.find((o) => o.id === active.move);
+    const before = field?.options.find((o) => o.id === field.value)?.name ?? null;
+    if (!field || !target || !details.editable || before !== item.status || field.value === target.id) {
+      set({ scope, item });
+      report({ scope, ok: false });
+      return;
+    }
+    set({ scope, item, draft: { ...blank, kind: "field", field, value: target.id, review: true, source: details } });
+  }, [active, details, item, scope]);
   const prior = active?.draft;
   const draft =
     prior?.source &&
@@ -97,7 +110,8 @@ export function usePrivateActions(
   const change = draft ? proposal(draft, destinations) : undefined;
   const options = draft ? choices(draft, destinations) : [];
   const none = text("githubApp.privateEmpty");
-  const label = (d: Draft) => d.field?.name ?? text(`githubApp.private_${d.kind}`);
+  const label = (d: Draft) =>
+    d.kind === "title" ? text("githubApp.privateTitle") : (d.field?.name ?? text(`githubApp.private_${d.kind}`));
   const selectedText = (ids: string[]) =>
     options
       .filter((o) => ids.includes(o.id))
@@ -115,7 +129,7 @@ export function usePrivateActions(
     if (!item) return [];
     lines.push(item.url);
     if (change.kind === "comment") return [...lines, change.value];
-    if (change.kind === "body") return [...lines, change.value || none];
+    if (change.kind === "title" || change.kind === "body") return [...lines, change.value || none];
     if (change.kind === "field" && draft.field) return [...lines, describe(draft.field, change.value)];
     return [...lines, Array.isArray(change.value) ? selectedText(change.value) : none];
   }
@@ -138,18 +152,36 @@ export function usePrivateActions(
       patch({ review: true });
       return;
     }
-    const base = { ...pageInfo, confirm: true as const, operationId: newId() };
+    const base = {
+      ...pageInfo,
+      ...(item?.cursor ? { cursor: item.cursor } : {}),
+      confirm: true as const,
+      operationId: newId(),
+    };
     const input: PrivateWrite | undefined =
-      change.kind === "create"
-        ? { ...base, change }
-        : item
-          ? { ...base, issueId: item.id, url: item.url, change }
-          : undefined;
-    if (!input) return;
+      change.kind === "title"
+        ? undefined
+        : change.kind === "create"
+          ? { ...base, change }
+          : item
+            ? { ...base, issueId: item.id, url: item.url, change }
+            : undefined;
+    if (!input && change.kind !== "title") return;
     pending.current = true;
     save(true);
     try {
-      await api.privateWrite(orgId, projectId, input);
+      if (change.kind === "title" && item && api.updatePrivateProjectTitle) {
+        await api.updatePrivateProjectTitle(orgId, projectId, {
+          ...pageInfo,
+          ...(item.cursor ? { cursor: item.cursor } : {}),
+          issueId: item.id,
+          url: item.url,
+          expectedTitle: change.before,
+          title: change.value,
+          confirm: true,
+        });
+      } else if (input) await api.privateWrite(orgId, projectId, input);
+      else return;
       report({ scope, ok: true });
     } catch {
       report({ scope, ok: false });
@@ -167,6 +199,16 @@ export function usePrivateActions(
   }
   const actions = details
     ? [
+        ...(api.updatePrivateProjectTitle
+          ? [
+              {
+                id: "title",
+                label: text("githubApp.editPrivateTitle"),
+                value: details.title,
+                pick: () => start({ ...blank, kind: "title", value: details.title }),
+              },
+            ]
+          : []),
         ...(["body", "labels", "assignees", "comment"] as const).map((kind) => ({
           id: kind,
           label: text(`githubApp.private_${kind}`),
@@ -204,6 +246,12 @@ export function usePrivateActions(
     canRead: (row: Item) =>
       !!api.privateDetails && !!pageInfo && (!!row.editable || destinations.some((r) => r.name === row.repository)),
     outcome: page && outcome?.scope === scope ? outcome.ok : undefined,
+    move: (item: Item, move: string) => {
+      if (!pending.current) {
+        report(undefined);
+        set({ scope, item, move });
+      }
+    },
     open: (row?: Item) => {
       report(undefined);
       set(row ? { scope, item: row } : { scope, draft: { ...blank, kind: "create" } });
@@ -254,8 +302,8 @@ export function usePrivateActions(
                         ? text("githubApp.private_body")
                         : label(draft) + (draft.field?.type === "DATE" ? " (YYYY-MM-DD)" : ""),
                     value: draft.value,
-                    max: draft.field ? 1024 : 65536,
-                    multi: !draft.field || draft.field.type === "TEXT",
+                    max: draft.kind === "title" ? 256 : draft.field ? 1024 : 65536,
+                    multi: draft.kind !== "title" && (!draft.field || draft.field.type === "TEXT"),
                     change: (value: string) => patch({ value }),
                   },
                 ]

@@ -519,6 +519,8 @@ export type T3Action =
 export type GitHubPreviewSettings = {
   enabled: boolean;
   privateEnabled: boolean;
+  privateSyncEnabled?: boolean;
+  privateAgentsEnabled?: boolean;
   mode: "auto" | "compact" | "off";
   expiresAt: string | null;
   linked: boolean;
@@ -2156,11 +2158,54 @@ export interface ApiClient {
         confirm: true;
       },
     ): Promise<{ updated: true }>;
+    privateBoard?(
+      orgId: string,
+      projectId: string,
+      input:
+        | { read: true }
+        | { action: "status" }
+        | { action: "disconnect" | "pause" | "resume" | "sync"; revision: string }
+        | {
+            confirm: true;
+            installation: string;
+            number: number;
+            remoteProject: string;
+            mode: "once" | "inbound" | "two-way";
+            audience: "github" | "team";
+            members: string[];
+            repositories: string[];
+            agents: "disabled" | "read" | "inherit";
+            columns?: Record<string, string>;
+          },
+    ): Promise<{
+      connection?: null | {
+        revision: string;
+        state: string;
+        mode: string;
+        audience: string;
+        agents: string;
+        failed: boolean;
+      };
+      board: null | {
+        statuses?: { id: string; name: string; column: string | null }[];
+        editor?: {
+          installation: string;
+          remoteProject: string;
+          number: number;
+          destinations: { id: string; name: string }[];
+        };
+        items: { cursor?: string; id: string; title: string; repository: string; status: string | null; url: string }[];
+        mode: string;
+        audience: string;
+        agents: string;
+      };
+    }>;
     privateProject?(
       orgId: string,
       projectId: string,
       input: { installation: string; number?: number; remoteProject?: string; cursor?: string },
     ): Promise<{
+      statuses?: { id: string; name: string }[];
       destinations?: { id: string; name: string }[];
       projects: { id: string; number: number; title: string }[];
       items: {
@@ -2170,6 +2215,7 @@ export interface ApiClient {
         url: string;
         status: string | null;
         editable?: boolean;
+        cursor?: string;
       }[];
       next?: string;
     }>;
@@ -3105,7 +3151,12 @@ export interface ApiClient {
     privateGitHub?(orgId: string, url: string, messageId: string): Promise<{ preview: LinkPreview | null }>;
     githubSettings?(
       orgId: string,
-      change?: Partial<Pick<GitHubPreviewSettings, "enabled" | "privateEnabled" | "mode">>,
+      change?: Partial<
+        Pick<
+          GitHubPreviewSettings,
+          "enabled" | "privateEnabled" | "mode" | "privateAgentsEnabled" | "privateSyncEnabled"
+        >
+      >,
     ): Promise<GitHubPreviewSettings>;
     revokeGitHub?(orgId: string): Promise<void>;
     preview(orgId: string, url: string, messageId: string): Promise<{ preview: LinkPreview | null }>;

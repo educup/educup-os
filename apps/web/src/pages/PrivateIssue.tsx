@@ -3,6 +3,19 @@ import { Button, Field, Input, Locked, Textarea } from "@agenteschat/ui";
 import { useTranslation } from "react-i18next";
 
 type Actions = ReturnType<typeof useProjectTitles>["privateActions"];
+function githubTarget(url: string | undefined) {
+  if (!url?.startsWith("https://github.com/")) return url;
+  const label = url
+    .slice("https://github.com/".length)
+    .replace(/^orgs\//, "")
+    .replace(/\/issues\/(\d+)$/, "#$1");
+  return (
+    <a href={url} target="_blank" rel="noreferrer">
+      {label}
+    </a>
+  );
+}
+
 export function PrivateIssue({ actions: a }: { actions: Actions }) {
   const { t } = useTranslation();
   const f = a.form;
@@ -23,7 +36,15 @@ export function PrivateIssue({ actions: a }: { actions: Actions }) {
             {f.review ? (
               <>
                 <p>{t("githubApp.privateConfirm")}</p>
-                <p dir="auto">{f.preview.join("\n\n")}</p>
+                <p dir="auto">
+                  {f.preview[0]}
+                  {"\n\n"}
+                  {githubTarget(f.preview[1])}
+                  {"\n\n"}
+                  {githubTarget(f.preview[2])}
+                  {"\n\n"}
+                  {f.preview.slice(3).join("\n\n")}
+                </p>
               </>
             ) : (
               <>

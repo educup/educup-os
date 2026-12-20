@@ -274,6 +274,7 @@ export function ProjectTitles({ orgId, projectId }: { orgId: string; projectId: 
           {g.options.map((o) => (
             <Button
               key={o.id}
+              wrap
               type="button"
               variant={o.checked ? "primary" : "ghost"}
               aria-pressed={o.checked}

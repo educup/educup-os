@@ -615,6 +615,7 @@ const APP_ONLY: Record<string, string> = {
     "A person confirms the exact private GitHub destination and change",
   "POST /issue-projects/:projectId/github-private-title":
     "explicit personal confirmation in the live private view only",
+  "POST /issue-projects/:projectId/github-board": "Private board configuration and reads require the signed-in viewer",
   "POST /issue-projects/:projectId/github-private": "viewer-only private GitHub Projects view with individual consent",
   "POST /issue-projects/:projectId/github-discover": "installation picker for the person configuring the project",
   "POST /issues/:issueId/github-comments": "the person confirms an external comment and its public audience",

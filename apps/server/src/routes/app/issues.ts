@@ -1,7 +1,9 @@
 import { and, eq, isNull, schema } from "@agenteschat/db";
 import {
   askAgentToImplement,
+  boardAuthority,
   commentIssue,
+  configurePrivateSync,
   createIssue,
   createIssueColumn,
   createIssueProject,
@@ -20,15 +22,18 @@ import {
   listIssueProjects,
   listIssues,
   listProjectConflicts,
+  managePrivateSync,
   openTaskConversation,
   PROJECT_NAME_MAX,
   previewProject,
+  privateBoard,
   privateProjectDetails,
   privateProjectReader,
   privateProjectView,
   projectConfirmation,
   projectHeldElsewhere,
   projectSyncStatus,
+  publishOrgEvent,
   publishProjectTask,
   ROLE_COLORS,
   reconcileTitles,
@@ -298,8 +303,108 @@ export function issueRoutes(deps: AppDeps) {
     );
   const projectAccess = () => {
     const gh = githubAccess(deps);
-    return { app: () => gh.app, http: gh.http };
+    return { app: () => gh.app, http: { ...gh.http, clientSecret: gh.app?.clientSecret } };
   };
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/issue-projects/{projectId}/github-board",
+      tags,
+      security,
+      summary: "Read or configure a private project board",
+      request: {
+        params: ProjectParams,
+        body: body(
+          z.union([
+            z.object({ read: z.literal(true) }).strict(),
+            z.object({ action: z.literal("status") }).strict(),
+            z.object({ action: z.enum(["sync", "pause", "resume", "disconnect"]), revision: z.uuid() }).strict(),
+            z
+              .object({
+                installation,
+                number: z.number().int().positive(),
+                remoteProject: nodeId,
+                mode: z.enum(["once", "inbound", "two-way"]),
+                audience: z.enum(["github", "team"]),
+                members: z.array(z.string().min(1).max(128)).max(200),
+                repositories: z.array(nodeId).min(1).max(100),
+                agents: z.enum(["disabled", "read", "inherit"]),
+                columns: z.record(nodeId, z.uuid()).optional(),
+                confirm: z.literal(true),
+              })
+              .strict(),
+          ]),
+        ),
+      },
+      responses: {
+        200: json(
+          z.object({
+            connection: z
+              .object({
+                revision: z.string(),
+                state: z.string(),
+                mode: z.string(),
+                audience: z.string(),
+                agents: z.string(),
+                failed: z.boolean(),
+              })
+              .nullable()
+              .optional(),
+            board: z
+              .object({
+                statuses: z.array(z.object({ id: nodeId, name: z.string(), column: z.string().nullable() })),
+                items: z.array(
+                  z.object({
+                    id: z.string(),
+                    title: z.string(),
+                    status: z.string().nullable(),
+                    cursor: z.string().optional(),
+                    repository: z.string(),
+                    url: z.string(),
+                  }),
+                ),
+                editor: z
+                  .object({
+                    installation,
+                    remoteProject: nodeId,
+                    number: z.number(),
+                    destinations: z.array(z.object({ id: z.string(), name: z.string() })),
+                  })
+                  .optional(),
+                mode: z.string(),
+                audience: z.string(),
+                agents: z.string(),
+              })
+              .nullable(),
+          }),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      c.header("Cache-Control", "private, no-store");
+      const ctx = { ...c.req.valid("param"), actorId: c.get("user").id },
+        input = c.req.valid("json");
+      if (!(await adapters.rateLimiter.consume(`private-board:${ctx.actorId}`, { limit: 30, windowMs: 60000 })).allowed)
+        throw new ForbiddenError();
+      const deps = { db, wrapper: adapters.keyWrapper, access: projectAccess() };
+      try {
+        if ("read" in input) return c.json({ board: await privateBoard(deps, ctx) }, 200);
+        if ("action" in input) {
+          const connection = await managePrivateSync(db, ctx, input);
+          if (input.action === "status") return c.json({ board: null, connection }, 200);
+        } else await configurePrivateSync(deps, ctx, input);
+        await publishOrgEvent(adapters.pubsub, {
+          type: "org.broadcast",
+          orgId: ctx.orgId,
+          event: { type: "github.access" },
+        });
+        return c.json({ board: null }, 200);
+      } catch {
+        throw new ForbiddenError();
+      }
+    },
+  );
   app.openapi(
     createRoute({
       method: "post",
@@ -431,6 +536,7 @@ export function issueRoutes(deps: AppDeps) {
       responses: {
         200: json(
           z.object({
+            statuses: z.array(z.object({ id: nodeId, name: z.string() })).optional(),
             destinations: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
             projects: z.array(z.object({ id: z.string(), number: z.number(), title: z.string() })),
             items: z.array(
@@ -594,7 +700,12 @@ export function issueRoutes(deps: AppDeps) {
         actorId,
         input.installation,
       );
-      const result = await privateProjectDetails(db, access, read, { orgId, actorId, ...input }).catch(() => null);
+      const authority = await boardAuthority(db, { orgId, actorId, projectId }, input, false).catch(() => {
+        throw new ForbiddenError();
+      });
+      const result = await privateProjectDetails(db, access, read, { orgId, actorId, ...input, ...authority }).catch(
+        () => null,
+      );
       if (!result) throw new ForbiddenError();
       return c.json(result, 200);
     },
@@ -619,6 +730,7 @@ export function issueRoutes(deps: AppDeps) {
       try {
         return c.json(
           await writePrivateProject(db, projectAccess(), adapters.keyWrapper, {
+            ...(await boardAuthority(db, { orgId, actorId, projectId }, c.req.valid("json"), true)),
             projectId,
             orgId,
             actorId,
@@ -673,6 +785,7 @@ export function issueRoutes(deps: AppDeps) {
       if (!active) throw new ForbiddenError();
       try {
         const result = await updatePrivateProjectTitle(db, projectAccess(), adapters.keyWrapper, {
+          ...(await boardAuthority(db, { orgId, actorId, projectId }, c.req.valid("json"), true)),
           orgId,
           actorId,
           ...c.req.valid("json"),

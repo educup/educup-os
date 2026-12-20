@@ -3,7 +3,7 @@ import type { PrivateDetails, PrivateWrite } from "@agenteschat/live/github";
 export type Field = PrivateDetails["fields"][number];
 type Option = { id: string; name: string };
 export type Draft = {
-  kind: PrivateWrite["change"]["kind"];
+  kind: PrivateWrite["change"]["kind"] | "title";
   field?: Field;
   destination?: Option;
   title: string;
@@ -29,7 +29,10 @@ function fieldValue(field: Field, raw: string) {
   return raw.length <= 1024 ? raw : undefined;
 }
 
-export function proposal(d: Draft, destinations: Option[]): PrivateWrite["change"] | undefined {
+export function proposal(
+  d: Draft,
+  destinations: Option[],
+): PrivateWrite["change"] | { kind: "title"; before: string; value: string } | undefined {
   const { kind, source, field, value, selected } = d;
   if (kind === "create") {
     const repo = destinations.find((r) => r.id === d.destination?.id && r.name === d.destination.name);
@@ -39,6 +42,13 @@ export function proposal(d: Draft, destinations: Option[]): PrivateWrite["change
     return;
   }
   if (!source?.editable) return;
+  if (kind === "title")
+    return value.trim() &&
+      value.trim() !== source.title &&
+      value.trim().length <= 256 &&
+      !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value.trim())
+      ? { kind, before: source.title, value: value.trim() }
+      : undefined;
   if (kind === "comment") return value.trim() && value.length <= 65536 ? { kind, value: value.trim() } : undefined;
   if (kind === "body")
     return value !== source.body && value.length <= 65536 ? { kind, before: source.body, value } : undefined;

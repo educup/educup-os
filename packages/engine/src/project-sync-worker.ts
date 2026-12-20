@@ -71,6 +71,18 @@ function syncContext(db: Database, access: GitHubAppAccess, row: Config, actorId
 export async function wakeProjectSync(db: Database, { orgId, installation }: Scope) {
   await db
     .update(configs)
+    .set({ nextSync: new Date() })
+    .where(
+      and(
+        eq(configs.provider, "github-private"),
+        eq(configs.orgId, orgId),
+        eq(configs.connectionId, installation),
+        eq(configs.state, "active"),
+        isNull(configs.lease),
+      ),
+    );
+  await db
+    .update(configs)
     .set({ nextSync: null })
     .where(
       and(

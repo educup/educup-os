@@ -791,6 +791,7 @@ export function githubAppRoutes(deps: AppDeps) {
         body: body(
           z.object({
             previewOrg: z.uuid().optional(),
+            persistent: z.boolean().optional(),
             returnTo: z.string().max(500).optional().openapi({ description: "A path of the web app to land on." }),
             handover: z.boolean().optional().openapi({ description: "Sign the system browser in on the way." }),
           }),
@@ -823,7 +824,9 @@ export function githubAppRoutes(deps: AppDeps) {
       const { returnTo, handover, previewOrg } = c.req.valid("json");
       // Always a page of the web app: the desktop app's window and the phone hand this flow to the system browser.
       const asked = oauthReturnTo(returnTo);
-      const previewNonce = previewOrg ? await beginGitHubPreview(deps.db, previewOrg, user.id) : null;
+      const previewNonce = previewOrg
+        ? await beginGitHubPreview(deps.db, previewOrg, user.id, c.req.valid("json").persistent)
+        : null;
       if (previewOrg && !previewNonce)
         return apiError(
           c,

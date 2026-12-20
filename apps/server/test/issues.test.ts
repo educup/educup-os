@@ -462,6 +462,26 @@ test("private GitHub titles require explicit viewer consent and never return the
   const base = `/api/app/organizations/${orgId}/issue-projects`;
   const project = (await (await owner(base, { json: { name: "Scoped" } })).json()) as { id: string };
   const path = `${base}/${project.id}/github-private-title`;
+  const board = `${base}/${project.id}/github-board`;
+  expect((await owner(board, { json: { read: true, actorId: "other" } })).status).toBe(400);
+  expect(await (await owner(board, { json: { read: true } })).json()).toEqual({ board: null });
+  expect(
+    (
+      await owner(board, {
+        json: {
+          installation: "11",
+          number: 1,
+          remoteProject: "P",
+          mode: "inbound",
+          audience: "team",
+          members: [],
+          repositories: ["R"],
+          agents: "inherit",
+          confirm: true,
+        },
+      })
+    ).status,
+  ).toBe(403);
   const edit = {
     installation: "123",
     number: 2,
