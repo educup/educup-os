@@ -37406,6 +37406,63 @@
   "githubApp.setup.finish": {
     "value": "Done"
   },
+  "githubApp.range.heading": {
+    "value": "What to sync"
+  },
+  "githubApp.range.active": {
+    "value": "Active issues · open, including backlog"
+  },
+  "githubApp.range.current": {
+    "value": "Current sprint"
+  },
+  "githubApp.range.future": {
+    "value": "Current and future sprints"
+  },
+  "githubApp.range.since": {
+    "value": "Since a date · issue creation"
+  },
+  "githubApp.range.all": {
+    "value": "Everything · include closed issues"
+  },
+  "githubApp.range.custom": {
+    "value": "Custom · combine filters"
+  },
+  "githubApp.range.statesField": {
+    "value": "States or statuses, comma separated"
+  },
+  "githubApp.range.sprintsField": {
+    "value": "Sprint names, comma separated"
+  },
+  "githubApp.range.labelsField": {
+    "value": "Labels, comma separated"
+  },
+  "githubApp.range.sinceField": {
+    "value": "Created from (YYYY-MM-DD, UTC)"
+  },
+  "githubApp.range.preview": {
+    "value": "Count matching issues"
+  },
+  "githubApp.range.hint": {
+    "value": "Choose repositories below, then count issues before confirming."
+  },
+  "githubApp.range.total": {
+    "value": "Found"
+  },
+  "githubApp.range.included": {
+    "value": "To sync"
+  },
+  "githubApp.range.excluded": {
+    "value": "Excluded"
+  },
+  "githubApp.range.past": {
+    "value": "Past sprints skipped"
+  },
+  "githubApp.range.loading": {
+    "value": "Counting all pages…"
+  },
+  "githubApp.range.failed": {
+    "value": "Could not count every page. Check access and retry."
+  },
   "githubApp.syncTitles.heading": {
     "value": "GitHub Projects"
   },

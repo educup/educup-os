@@ -11516,6 +11516,21 @@ export function useProjectTitles(
   const [catalog, show] = useState<Catalog>();
   const [project, select] = useState<Catalog["projects"][number]>();
   const [destinations, repos] = useState<string[]>([]);
+  type Scope = import("@agenteschat/live/github").ProjectScope;
+  const [kind, setKind] = useState<Scope["kind"]>("active");
+  const [terms, setTerms] = useState({ since: "", states: "", sprints: "", labels: "" });
+  const split = (s: string) =>
+    s
+      .split(",")
+      .map((v) => v.trim())
+      .filter(Boolean);
+  const syncScope: Scope =
+    kind === "since"
+      ? { kind, since: terms.since }
+      : kind === "custom"
+        ? { kind, states: split(terms.states), sprints: split(terms.sprints), labels: split(terms.labels) }
+        : { kind };
+  const [requested, ask] = useState("");
   const [mappings, map] = useState<ProjectMappings>({});
   const [mode, choose] = useState<SyncMode>("once");
   const [consent, allow] = useState(false);
@@ -11540,6 +11555,7 @@ export function useProjectTitles(
         installation,
         number: project.number,
         remoteProject: project.id,
+        scope: status && status.state !== "completed" && status.state !== "disconnected" ? status.scope : syncScope,
         destinations,
         mappings,
         ...(cursor ? { cursor } : {}),
@@ -11590,6 +11606,9 @@ export function useProjectTitles(
     reset();
     view(undefined);
     morePrivate(undefined);
+    setKind("active");
+    setTerms({ since: "", states: "", sprints: "", labels: "" });
+    ask("");
     if (id !== installation) toggleActivity(false);
     install(id);
     report(undefined);
@@ -11704,6 +11723,81 @@ export function useProjectTitles(
     [boardApi, orgId, projectId],
   );
   const connection = useGithubReader(orgId, user, boardApi ? statusKey : "", readBoardStatus);
+  const selectingPrivate = !!(
+    boardApi &&
+    !connection &&
+    privatePage?.remoteProject &&
+    privatePage.number &&
+    live &&
+    "items" in live
+  );
+  const selectingPublic = !!(project && (!status || status.state === "completed" || status.state === "disconnected"));
+  const range = selectingPrivate
+    ? { private: true, number: privatePage?.number, remoteProject: privatePage?.remoteProject, destinations: sources }
+    : selectingPublic
+      ? { private: false, number: project?.number, remoteProject: project?.id, destinations }
+      : null;
+  const key =
+    range?.destinations.length && range.number && range.remoteProject
+      ? JSON.stringify({ installation, scope: syncScope, ...range })
+      : "";
+  const count = api.issues.projectCounts;
+  const fetchCounts = useCallback(async () => {
+    if (!count || !key) return null;
+    try {
+      return await count(orgId, projectId, JSON.parse(key));
+    } catch {
+      return { failed: true as const };
+    }
+  }, [count, orgId, projectId, key]);
+  const counts = useGithubReader(
+    orgId,
+    user,
+    key && requested === key ? "scope/" + projectId + "/" + key : "",
+    fetchCounts,
+  );
+  const validCounts = counts && !("failed" in counts) ? counts : null;
+  const needsPreview = !!count && !!range && !cursor;
+  const fields =
+    kind === "custom" ? (["states", "sprints", "labels"] as const) : kind === "since" ? (["since"] as const) : [];
+  const scopeControls = needsPreview
+    ? {
+        inputs: fields.map((field) => ({
+          field,
+          value: terms[field],
+          label: text("githubApp.range." + field + "Field"),
+          change: (v: string) => {
+            reset();
+            ask("");
+            setTerms({ ...terms, [field]: v });
+          },
+        })),
+        options: (["active", "current", "future", "since", "all", "custom"] as const).map((value) => ({
+          value,
+          label: text("githubApp.range." + value),
+          checked: value === kind,
+          pick: () => {
+            reset();
+            ask("");
+            setKind(value);
+          },
+        })),
+        enabled: !!key && (kind !== "since" || /^\d{4}-\d{2}-\d{2}$/.test(terms.since)),
+        preview: () => {
+          if (requested === key) refreshGithubCards(orgId, "scope/" + projectId + "/" + key);
+          else ask(key);
+        },
+        summary: validCounts
+          ? (["total", "included", "excluded", "past"] as const)
+              .map((field) => text("githubApp.range." + field) + " · " + validCounts[field])
+              .join("  /  ")
+          : counts
+            ? text("githubApp.range.failed")
+            : requested && requested === key
+              ? text("githubApp.range.loading")
+              : null,
+      }
+    : null;
   if (boardApi && !connection && privatePage?.remoteProject && privatePage.number && live && "items" in live) {
     const { installation, remoteProject, number } = privatePage;
     function toggle(list: string[], id: string) {
@@ -11770,7 +11864,7 @@ export function useProjectTitles(
     const preview = live.items.filter((i) =>
       live.destinations?.some((d) => sources.includes(d.id) && d.name === i.repository),
     );
-    if (sources.length && (audience === "github" || members.length))
+    if ((!needsPreview || validCounts) && sources.length && (audience === "github" || members.length))
       group(
         "boardConfirm",
         [
@@ -11785,6 +11879,7 @@ export function useProjectTitles(
                   mode,
                   audience,
                   members,
+                  scope: syncScope,
                   repositories: sources,
                   ...(Object.keys(boardColumns).length ? { columns: boardColumns } : {}),
                   agents,
@@ -11797,7 +11892,7 @@ export function useProjectTitles(
               }),
           },
         ],
-        " · " + preview.length,
+        " · " + (validCounts?.included ?? preview.length),
       );
   }
   if (boardApi && connection) {
@@ -12277,6 +12372,7 @@ export function useProjectTitles(
   }
   const result = data && "created" in data ? data : null;
   return {
+    scopeControls,
     groups: groups.map((g, index) => ({
       ...g,
       id: String(index),
@@ -12327,6 +12423,7 @@ export function useProjectTitles(
     ),
     failed: request.isError || work.isError || app.isError,
     ready:
+      (!needsPreview || !!validCounts) &&
       !!project &&
       destinations.length > 0 &&
       destinations.length <= 100 &&

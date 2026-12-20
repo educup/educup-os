@@ -40,6 +40,41 @@ function ProjectSession({ orgId, projectId, initial }: { orgId: string; projectI
           onChangeText={sync.search}
         />
       )}
+      {sync.scopeControls && (
+        <>
+          <GroupedHeader>{t("githubApp.range.heading")}</GroupedHeader>
+          <GroupedList>
+            {sync.scopeControls.options.map((o) => (
+              <GroupedRow
+                key={o.value}
+                label={o.label}
+                checked={o.checked}
+                labelLines={0}
+                disabled={sync.busy}
+                onPress={o.pick}
+              />
+            ))}
+          </GroupedList>
+          {sync.scopeControls.inputs.map((f) => (
+            <TextInput
+              key={f.field}
+              accessibilityLabel={f.label}
+              placeholder={f.label}
+              placeholderTextColor={c.muted}
+              style={{ color: c.ink, padding: 12 }}
+              value={f.value}
+              editable={!sync.busy}
+              onChangeText={f.change}
+            />
+          ))}
+          <GroupedRow
+            label={t("githubApp.range.preview")}
+            disabled={sync.busy || !sync.scopeControls.enabled}
+            onPress={sync.scopeControls.preview}
+          />
+          <GroupedFooter>{sync.scopeControls.summary ?? t("githubApp.range.hint")}</GroupedFooter>
+        </>
+      )}
       {sync.groups.map((g) => (
         <GroupedList key={g.id}>
           <GroupedHeader>{g.label}</GroupedHeader>

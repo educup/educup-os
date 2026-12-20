@@ -18,7 +18,9 @@ const target = ({ orgId, installation, projectId }: Project) =>
   );
 function syncContext(db: Database, access: GitHubAppAccess, row: Config, actorId?: string, lease?: string) {
   const { orgId, connectionId: installation, projectId, version, remoteProject, mode } = row;
-  const settings = row.settings as Pick<SyncSelection, "number" | "mappings" | "destinations"> & { actorId: string };
+  const settings = row.settings as Pick<SyncSelection, "number" | "mappings" | "destinations" | "scope"> & {
+    actorId: string;
+  };
   if ((mode !== "two-way" && mode !== "inbound") || !settings.actorId || (actorId && actorId !== settings.actorId))
     throw Error("project.denied");
   const ctx = {
@@ -31,6 +33,7 @@ function syncContext(db: Database, access: GitHubAppAccess, row: Config, actorId
   };
   const selection: SyncSelection = {
     projectId,
+    scope: settings.scope,
     number: settings.number,
     mappings: settings.mappings,
     destinations: settings.destinations,
@@ -45,6 +48,7 @@ function syncContext(db: Database, access: GitHubAppAccess, row: Config, actorId
     lease ? eq(configs.lease, lease) : undefined,
   );
   const provider = githubProjects(db, access, {
+    scope: settings.scope,
     number: settings.number,
     destinations: new Set(settings.destinations),
     mappings: settings.mappings,
@@ -226,7 +230,9 @@ async function configuration(db: Database, input: Project & Identity) {
       ),
     );
   if (!row) return null;
-  const settings = row.settings as Pick<SyncSelection, "number" | "mappings" | "destinations"> & { actorId: string };
+  const settings = row.settings as Pick<SyncSelection, "number" | "mappings" | "destinations" | "scope"> & {
+    actorId: string;
+  };
   if (settings.actorId !== input.actorId) throw Error("project.denied");
   return { row, settings };
 }
@@ -304,6 +310,7 @@ export async function projectSyncStatus(db: Database, input: Project & Identity)
     lastSuccess: lastSuccess?.toISOString() ?? null,
     failures,
     remoteProject,
+    scope: settings.scope,
     number: settings.number,
     mappings: settings.mappings ?? {},
     destinations: settings.destinations,

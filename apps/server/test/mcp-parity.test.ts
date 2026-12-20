@@ -624,6 +624,7 @@ const APP_ONLY: Record<string, string> = {
   "POST /issue-projects/:projectId/github-publish":
     "requires personal confirmation of the exact public title and repository",
   "POST /issue-projects/:projectId/github-preview": "read-only page displayed before the person confirms the import",
+  "POST /issue-projects/:projectId/github-scope": "Human-only preview of a new project connection",
   "POST /issue-projects/:projectId/github-sync":
     "the person confirms the exact page and separately consents to publishing titles",
   "POST /routines/chat-preview": "read-only count shown in the routine editor before saving",

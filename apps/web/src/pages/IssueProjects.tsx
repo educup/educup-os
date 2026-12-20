@@ -30,6 +30,7 @@ import {
   Input,
   Locked,
   Radio,
+  RadioCard,
   RadioGroup,
 } from "@agenteschat/ui";
 import { useId, useState } from "react";
@@ -60,6 +61,7 @@ export function ProjectDialog({
   const { t } = useTranslation();
   const { org } = useOrg();
   const manager = can(org, "manage_connectors") && can(org, "post");
+  const pathId = useId();
   const setup = useProjectSetup(org.id, manager);
   const savedProject = setup.local;
   const finish = () => {
@@ -138,20 +140,18 @@ export function ProjectDialog({
           <DialogBody>
             {!project && manager && (
               <div className="project-paths">
-                {projectPaths.map((path) => (
-                  <label key={path}>
-                    <input
-                      type="radio"
-                      name="setup"
-                      checked={path === setup.path}
-                      onChange={() => setup.choose(path)}
+                <RadioGroup aria-label={t("issues.projects.new")} value={setup.path} onValueChange={setup.choose}>
+                  {projectPaths.map((path) => (
+                    <RadioCard
+                      key={path}
+                      id={pathId + path}
+                      value={path}
+                      checked={setup.path === path}
+                      title={t(`githubApp.setup.${path}`)}
+                      description={t(`githubApp.setup.${path}Hint`)}
                     />
-                    <span>
-                      <strong>{t(`githubApp.setup.${path}`)}</strong>
-                      <small>{t(`githubApp.setup.${path}Hint`)}</small>
-                    </span>
-                  </label>
-                ))}
+                  ))}
+                </RadioGroup>
                 {setup.unavailable && <p>{t("githubApp.setup.unavailable")}</p>}
                 {setup.path === "create" && (
                   <>
@@ -375,6 +375,40 @@ export function ProjectTitles({
         <Field id={prefix + "-filter"} label={t("githubApp.findProject")}>
           <Input value={sync.filter} onChange={(e) => sync.search(e.target.value)} />
         </Field>
+      )}
+      {sync.scopeControls && (
+        <div className="project-paths">
+          <strong>{t("githubApp.range.heading")}</strong>
+          <RadioGroup
+            aria-label={t("githubApp.range.heading")}
+            value={sync.scopeControls.options.find((o) => o.checked)?.value ?? "active"}
+            onValueChange={(value) => sync.scopeControls?.options.find((o) => o.value === value)?.pick()}
+          >
+            {sync.scopeControls.options.map((o) => (
+              <RadioCard
+                key={o.value}
+                id={prefix + o.value}
+                value={o.value}
+                checked={o.checked}
+                disabled={sync.busy}
+                title={o.label}
+              />
+            ))}
+          </RadioGroup>
+          {sync.scopeControls.inputs.map((f) => (
+            <Field key={f.field} id={prefix + f.field} label={f.label}>
+              <Input value={f.value} disabled={sync.busy} onChange={(e) => f.change(e.target.value)} />
+            </Field>
+          ))}
+          <Button
+            type="button"
+            disabled={sync.busy || !sync.scopeControls.enabled}
+            onClick={sync.scopeControls.preview}
+          >
+            {t("githubApp.range.preview")}
+          </Button>
+          <p role="status">{sync.scopeControls.summary ?? t("githubApp.range.hint")}</p>
+        </div>
       )}
       {sync.groups.map((g) => (
         <div key={g.id}>

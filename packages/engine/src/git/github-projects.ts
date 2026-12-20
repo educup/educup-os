@@ -1,23 +1,25 @@
-import type { Database } from "@agenteschat/db";
-import type { PrivateDetails } from "@agenteschat/live/github";
+import { and, type Database, eq, inArray, schema } from "@agenteschat/db";
+import type { PrivateDetails, ProjectScope } from "@agenteschat/live/github";
 import type { TitleProvider } from "../project-reconcile";
 import type { ProjectContext } from "../project-sync";
 import { type Fields, type ProjectMappings, selects, validOption } from "../project-sync-fields";
 import { installationToken } from "./github-app";
 import type { GitHubAppAccess } from "./github-call";
 import { projectQueries } from "./github-project-read-queries";
+import { matchesScope, type ScopeIssue } from "./github-project-scope";
 import { type Identity, projectApi, projectBinding, projectRepositories } from "./github-projects-api";
 
 export { discoverGitHubProjects } from "./github-projects-api";
 export { publishProjectTask } from "./github-projects-publish";
 
-const query = `query PublicProject($owner:String!,$number:Int!,$cursor:String,$description:Boolean!,$mapped:Boolean!,$labels:Boolean!,$people:Boolean!,$drafts:Boolean!,$parents:Boolean=false){
+const query = `query PublicProject($owner:String!,$number:Int!,$cursor:String,$description:Boolean!,$mapped:Boolean!,$labels:Boolean!,$people:Boolean!,$drafts:Boolean!,$parents:Boolean=false,$scopeLabels:Boolean=false,$size:Int=25){
  organization(login:$owner){
  projectV2(number:$number){
  id public fields(first:100) @include(if:$mapped){nodes{... on ProjectV2Field{id dataType} ... on ProjectV2SingleSelectField{id name options{id name}}}}
- items(first:25,after:$cursor){
+ items(first:$size,after:$cursor){
  pageInfo{hasNextPage endCursor}
- nodes{id content{__typename ... on DraftIssue @include(if:$drafts){id title body @include(if:$description)} ... on Issue{id title url state viewerCanUpdate locked body @include(if:$description) repository{id visibility nameWithOwner labels(first:100) @include(if:$labels){nodes{id}}}
+ nodes{id content{__typename ... on DraftIssue @include(if:$drafts){id title body @include(if:$description)} ... on Issue{id title url state createdAt viewerCanUpdate locked body @include(if:$description) repository{id visibility nameWithOwner labels(first:100) @include(if:$labels){nodes{id}}}
+ scopeLabels:labels(first:100) @include(if:$scopeLabels){nodes{name} pageInfo{hasNextPage}}
  labels(first:100) @include(if:$labels){nodes{id} pageInfo{hasNextPage}}
  parent @include(if:$parents){id repository{id visibility}}
  assignees(first:100) @include(if:$people){nodes{databaseId login} pageInfo{hasNextPage}}
@@ -25,7 +27,7 @@ const query = `query PublicProject($owner:String!,$number:Int!,$cursor:String,$d
  fieldValues(first:100) @include(if:$mapped){pageInfo{hasNextPage} nodes{__typename
  ... on ProjectV2ItemFieldSingleSelectValue {optionId name field{...on ProjectV2FieldCommon{id name}}}
  ... on ProjectV2ItemFieldDateValue {date field{...on ProjectV2FieldCommon{id}}}
- ... on ProjectV2ItemFieldIterationValue {iterationId title field{...on ProjectV2FieldCommon{id}}}
+ ... on ProjectV2ItemFieldIterationValue {iterationId title startDate duration field{...on ProjectV2FieldCommon{id}}}
  }}
  }
  }
@@ -48,6 +50,8 @@ interface ProjectPage {
         id?: string;
         title?: string;
         viewerCanUpdate?: boolean;
+        createdAt?: string;
+        scopeLabels?: { nodes: { name: string }[]; pageInfo: { hasNextPage: boolean } };
         state?: string;
         locked?: boolean;
         body?: string;
@@ -65,11 +69,30 @@ interface ProjectPage {
           date?: string;
           optionId?: string;
           title?: string;
+          startDate?: string;
+          duration?: number;
           iterationId?: string;
         } | null>;
         pageInfo: { hasNextPage: boolean };
       };
     }>;
+  };
+}
+
+function scopeIssue(row: ProjectPage["items"]["nodes"][number]): ScopeIssue {
+  const issue = row.content;
+  if (!issue?.id || issue.scopeLabels?.pageInfo.hasNextPage || row.fieldValues?.pageInfo.hasNextPage)
+    throw Error("project.incomplete");
+  const values = row.fieldValues?.nodes ?? [];
+  return {
+    id: issue.id,
+    state: issue.state,
+    createdAt: issue.createdAt,
+    status: values.find((v) => v?.field?.name === "Status")?.name,
+    labels: issue.scopeLabels?.nodes.map((l) => l.name),
+    sprints: values.flatMap((v) =>
+      v?.iterationId ? [{ title: v.title ?? "", startDate: v.startDate ?? "", duration: v.duration ?? 0 }] : [],
+    ),
   };
 }
 
@@ -171,6 +194,8 @@ export function githubProjects(
   db: Database,
   access: GitHubAppAccess,
   selection: {
+    scope?: ProjectScope;
+    count?: (issue: ScopeIssue, linked: boolean) => void;
     allowTitleWrites?: boolean;
     number: number;
     destinations: ReadonlySet<string>;
@@ -319,7 +344,9 @@ export function githubProjects(
         number: selection.number,
         cursor: cursor ?? null,
         description: !!m.description && m.description !== "off",
-        mapped: !!(m.priority || m.status || m.column || m.dueDate || m.iteration),
+        scopeLabels: !!selection.scope?.labels?.length,
+        size: selection.count ? 100 : 25,
+        mapped: !!(selection.scope || m.priority || m.status || m.column || m.dueDate || m.iteration),
         labels: !!m.labels && m.labels.direction !== "off",
         drafts: !!m.includeDrafts,
         people: m.assignees === "inbound",
@@ -330,7 +357,37 @@ export function githubProjects(
       const allowed = await projectRepositories(db, access, identity(ctx));
       const selected = new Set(allowed.filter((r) => selection.destinations.has(r.id)).map((r) => r.id));
       if (!selected.size) throw Error("project.denied");
-      return publicProjectPage(page, ctx.remoteProject, selected, m);
+      const visible = publicProjectPage(page, ctx.remoteProject, selected, m);
+      const filter = selection.scope;
+      if (!filter) return visible;
+      const table = schema.projectItemLinks;
+      const prior = visible.items.length
+        ? await db
+            .select({ id: table.resourceId })
+            .from(table)
+            .where(
+              and(
+                eq(table.orgId, ctx.orgId),
+                eq(table.provider, ctx.provider),
+                eq(table.connectionId, ctx.connectionId),
+                eq(table.remoteProject, ctx.remoteProject),
+                inArray(
+                  table.resourceId,
+                  visible.items.map((i) => i.id),
+                ),
+              ),
+            )
+        : [];
+      const linked = new Set(prior.map((r) => r.id));
+      const byItem = new Map(page.items.nodes.map((n) => [n.id, n]));
+      const items = visible.items.filter((i) => {
+        const row = byItem.get(i.fields.itemId ?? "");
+        if (!row || row.content?.__typename === "DraftIssue") return filter.kind === "all";
+        const issue = scopeIssue(row);
+        selection.count?.(issue, linked.has(i.id));
+        return linked.has(i.id) || matchesScope(issue, filter, Date.now());
+      });
+      return { ...visible, items, excluded: page.items.nodes.length - items.length };
     },
   };
 }
@@ -359,6 +416,17 @@ export async function privateProjectView(
   return readPrivatePage(db, access, read, input);
 }
 
+export function scopedPrivatePage(
+  db: Database,
+  access: GitHubAppAccess,
+  read: PersonalRead,
+  input: Identity & { number: number; remoteProject: string; cursor?: string },
+  filter: ProjectScope | undefined,
+  visit: (issue: ScopeIssue, repository: string) => void,
+) {
+  return readPrivatePage(db, access, read, input, undefined, { filter, visit });
+}
+
 type PrivateTarget = { issueId: string; url: string; repositoryId: string; itemId: string; repository: string };
 
 async function readPrivatePage(
@@ -367,6 +435,7 @@ async function readPrivatePage(
   read: PersonalRead,
   input: Identity & { number?: number; remoteProject?: string; cursor?: string },
   onPrivate?: (target: PrivateTarget) => void,
+  scan?: { filter?: ProjectScope; visit: (issue: ScopeIssue, repository: string) => void },
 ): Promise<PrivateView> {
   const binding = await projectBinding(db, input);
   if (!!input.number !== !!input.remoteProject) throw Error("project.denied");
@@ -395,6 +464,8 @@ async function readPrivatePage(
     };
   }
   const args = {
+    size: scan || onPrivate ? 100 : 25,
+    scopeLabels: !!scan?.filter?.labels?.length,
     number: input.number,
     cursor,
     description: false,
@@ -459,6 +530,7 @@ async function readPrivatePage(
       shared.url === issue.url;
     if (isPrivate)
       onPrivate?.({ issueId: issue.id, url: issue.url, repositoryId: repo.id, itemId: row.id, repository });
+    if (scan && isPrivate) scan.visit(scopeIssue(row), repo.id);
     const editable = isPrivate && issue.viewerCanUpdate === true && issue.locked === false;
     items.push({
       id: issue.id,
@@ -470,6 +542,7 @@ async function readPrivatePage(
     });
   }
   await projectBinding(db, input);
+  if (user.items.pageInfo.hasNextPage && !user.items.pageInfo.endCursor) throw Error("project.cursor");
   const info = user.items.pageInfo;
   const statusField = user.fields?.nodes.find((f) => f?.name === "Status");
   const sharedStatus = teamPage.fields?.nodes.find((f) => f?.id === statusField?.id && f?.name === "Status");

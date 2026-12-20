@@ -39,6 +39,8 @@ import {
   ROLE_COLORS,
   reconcileTitles,
   resolveProjectConflict,
+  scanProject,
+  scopeCounter,
   setCriterion,
   setIssueAudience,
   setProjectSyncState,
@@ -259,6 +261,17 @@ export function issueRoutes(deps: AppDeps) {
   const issues: IssueDeps = { db, pubsub: adapters.pubsub };
   const person = (userId: string) => ({ type: "person" as const, userId });
   const installation = z.string().regex(/^[1-9][0-9]{0,18}$/);
+  const terms = z.array(z.string().trim().min(1).max(256)).max(100).optional();
+  const scopeSchema = z
+    .object({
+      kind: z.enum(["active", "current", "future", "since", "all", "custom"]),
+      since: z.iso.date().optional(),
+      states: terms,
+      sprints: terms,
+      labels: terms,
+    })
+    .strict()
+    .refine((s) => s.kind !== "since" || !!s.since);
   const nodeId = z.string().min(1).max(128);
   const direction = z.enum(["inbound", "outbound", "both", "off"]);
   const field = z.object({ id: nodeId, direction }).strict();
@@ -328,6 +341,7 @@ export function issueRoutes(deps: AppDeps) {
                 mode: z.enum(["once", "inbound", "two-way"]),
                 audience: z.enum(["github", "team"]),
                 members: z.array(z.string().min(1).max(128)).max(200),
+                scope: scopeSchema.optional(),
                 repositories: z.array(nodeId).min(1).max(100),
                 agents: z.enum(["disabled", "read", "inherit"]),
                 columns: z.record(nodeId, z.uuid()).optional(),
@@ -904,6 +918,7 @@ export function issueRoutes(deps: AppDeps) {
                   pending: z.boolean(),
                   remoteProject: z.string(),
                   number: z.number(),
+                  scope: scopeSchema.optional(),
                   mappings,
                   destinations: z.array(z.string()),
                   draftTaskIds: z.array(z.string()),
@@ -945,6 +960,7 @@ export function issueRoutes(deps: AppDeps) {
   );
   const ProjectPageInput = z.object({
     installation,
+    scope: scopeSchema.optional(),
     mappings: mappings.optional(),
     number: z.number().int().positive(),
     remoteProject: z.string().min(1).max(128),
@@ -956,6 +972,7 @@ export function issueRoutes(deps: AppDeps) {
     projectId: string,
     input: z.infer<typeof ProjectPageInput>,
     allowTitleWrites: boolean,
+    count?: ReturnType<typeof scopeCounter>["add"],
   ) {
     const github = githubAccess(deps);
     const projects = schema.issueProjects;
@@ -963,6 +980,8 @@ export function issueRoutes(deps: AppDeps) {
       db,
       { app: () => github.app, http: github.http },
       {
+        scope: input.scope,
+        count,
         allowTitleWrites,
         mappings: input.mappings,
         destinations: new Set(input.destinations),
@@ -977,6 +996,69 @@ export function issueRoutes(deps: AppDeps) {
       },
     );
   }
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/issue-projects/{projectId}/github-scope",
+      tags,
+      security,
+      summary: "Count authorized issues across the entire project before connecting",
+      request: {
+        params: ProjectParams,
+        body: body(
+          ProjectPageInput.pick({ installation: true, number: true, remoteProject: true, destinations: true })
+            .extend({ scope: scopeSchema, private: z.boolean() })
+            .strict(),
+        ),
+      },
+      responses: {
+        200: json(z.object({ total: z.number(), included: z.number(), excluded: z.number(), past: z.number() })),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      c.header("Cache-Control", "private, no-store");
+      const ctx = { ...c.req.valid("param"), actorId: c.get("user").id };
+      const input = c.req.valid("json");
+      if (!(await adapters.rateLimiter.consume(`github-scope:${ctx.actorId}`, { limit: 6, windowMs: 60000 })).allowed)
+        throw new ForbiddenError();
+      try {
+        if (input.private) {
+          const counts = await configurePrivateSync(
+            { db, wrapper: adapters.keyWrapper, access: projectAccess() },
+            ctx,
+            {
+              ...input,
+              repositories: input.destinations,
+              mode: "once",
+              audience: "github",
+              members: [],
+              agents: "disabled",
+            },
+            true,
+          );
+          if (!counts) throw new ForbiddenError();
+          return c.json(counts, 200);
+        }
+        const counter = scopeCounter(input.scope);
+        const provider = projectReader(ctx.orgId, ctx.projectId, input, false, counter.add);
+        const identity = {
+          ...ctx,
+          connectionId: input.installation,
+          remoteProject: input.remoteProject,
+          provider: "github",
+          version: 1,
+        };
+        await scanProject(
+          (cursor) => provider.items(identity, cursor),
+          () => {},
+        );
+        return c.json(counter.result(), 200);
+      } catch {
+        throw new ForbiddenError();
+      }
+    },
+  );
   app.openapi(
     createRoute({
       method: "post",
@@ -1034,6 +1116,7 @@ export function issueRoutes(deps: AppDeps) {
         {
           projectId,
           mode: input.mode,
+          scope: input.scope,
           mappings: input.mappings,
           preview: input.preview,
           destinations: input.destinations,

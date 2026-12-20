@@ -90,3 +90,12 @@ export type PrivateWrite = { confirm: true; operationId: string } & (
       change: { kind: "create"; repositoryId: string; repository: string; title: string; body: string };
     })
 );
+
+export type ProjectScope = {
+  kind: "active" | "current" | "future" | "since" | "all" | "custom";
+  since?: string;
+  states?: string[];
+  sprints?: string[];
+  labels?: string[];
+};
+export type ProjectCounts = { total: number; included: number; excluded: number; past: number };

@@ -2349,7 +2349,7 @@ html:not([data-pointer]) .task-talk__summary:focus-visible {
   display: grid;
   gap: var(--space-2);
 }
-.project-paths label,
+.project-paths > label,
 .project-sync {
   display: flex;
   align-items: center;
@@ -2358,16 +2358,6 @@ html:not([data-pointer]) .task-talk__summary:focus-visible {
   border-radius: 12px;
   padding: var(--space-3);
   overflow-wrap: anywhere;
-}
-.project-paths label {
-  cursor: pointer;
-}
-.project-paths label:has(input:checked) {
-  border-color: var(--ink);
-}
-.project-paths small {
-  display: block;
-  color: var(--ink-muted);
 }
 .project-paths select {
   min-width: 0;

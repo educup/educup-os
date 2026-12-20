@@ -15814,6 +15814,27 @@
       "settings": "Configurar sincronización con GitHub",
       "finish": "Listo"
     },
+    "range": {
+      "heading": "Qué sincronizar",
+      "active": "Issues abiertos, incluido el backlog",
+      "current": "Sprint actual",
+      "future": "Sprint actual y futuros",
+      "since": "Desde una fecha de creación",
+      "all": "Todo el historial, incluidos los cerrados",
+      "custom": "Personalizado · combinar filtros",
+      "statesField": "Estados separados por comas",
+      "sprintsField": "Sprints separados por comas",
+      "labelsField": "Etiquetas separadas por comas",
+      "sinceField": "Creado desde (AAAA-MM-DD, UTC)",
+      "preview": "Contar issues",
+      "hint": "Elige los repositorios abajo y cuenta los issues antes de confirmar.",
+      "total": "Encontrados",
+      "included": "A sincronizar",
+      "excluded": "Excluidos",
+      "past": "Sprints anteriores omitidos",
+      "loading": "Contando todas las páginas…",
+      "failed": "No se pudieron contar todas las páginas. Verifica el acceso y reintenta."
+    },
     "syncTitles": {
       "heading": "Conectar con GitHub Projects",
       "installation": "ID de instalación de GitHub",

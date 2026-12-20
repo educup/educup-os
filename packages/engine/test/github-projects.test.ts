@@ -72,6 +72,7 @@ async function fixture(publishIssueState = false) {
   await db.insert(schema.issueProjects).values({ orgId, id: projectId, name: "Local" });
   const records: string[] = [];
   const state = {
+    large: false,
     creationTimeout: false,
     publishTimeout: false,
     onPage: undefined as (() => Promise<void>) | undefined,
@@ -147,6 +148,26 @@ async function fixture(publishIssueState = false) {
             },
           });
         case "PublicProject":
+          if (state.large) {
+            const page = Number(variables.cursor ?? 0);
+            return result({
+              organization: {
+                projectV2: {
+                  ...project,
+                  items: {
+                    pageInfo: { hasNextPage: page < 41, endCursor: String(page + 1) },
+                    nodes: Array.from({ length: 25 }, (_, n) => {
+                      const id = n === 0 ? "shared" : String(25 * page + n);
+                      return {
+                        id: "card" + id,
+                        content: { ...issue, __typename: "Issue", id, state: id === "1049" ? "OPEN" : "CLOSED" },
+                      };
+                    }),
+                  },
+                },
+              },
+            });
+          }
           await state.onPage?.();
           return result({
             organization: {
@@ -184,7 +205,13 @@ async function fixture(publishIssueState = false) {
                         nodes: [
                           { field: { id: "S" }, optionId: state.status },
                           { field: { id: "D" }, date: state.date },
-                          { field: { id: "F" }, title: "Sprint 4", iterationId: "s4" },
+                          {
+                            field: { id: "F" },
+                            title: "Sprint 4",
+                            iterationId: "s4",
+                            startDate: "2025-11-03",
+                            duration: 14,
+                          },
                         ],
                         pageInfo: info,
                       },
@@ -809,3 +836,43 @@ test("unknown GitHub creation result never replays; a failed publication resumes
     }
   }
 });
+
+test("public scan counts each issue once past page 40 and retains an imported issue after closure", async () => {
+  const { scanProject, scopeCounter } = await import("../src/git/github-project-scope");
+  const { f, db, input, ctx, access, state } = await fixture();
+  try {
+    const scope = { kind: "active" } as const;
+    const counter = scopeCounter(scope);
+    const provider = githubProjects(db, access, {
+      number: 3,
+      destinations: new Set(["R"]),
+      active: async () => true,
+      scope,
+      count: counter.add,
+    });
+    state.large = true;
+    await scanProject(
+      (cursor) => provider.items(ctx, cursor),
+      () => {},
+    );
+    expect(counter.result()).toEqual({ total: 1009, included: 1, excluded: 1008, past: 0 });
+    state.large = false;
+    state.issueState = "CLOSED";
+    expect((await provider.items(ctx)).items).toHaveLength(0);
+    state.issueState = "OPEN";
+    const sync = () =>
+      reconcileTitles(db, provider, ctx, {
+        projectId: input.projectId,
+        number: 3,
+        mode: "inbound",
+        destinations: ["R"],
+        scope,
+      });
+    expect((await sync()).created).toBe(1);
+    state.issueState = "CLOSED";
+    expect((await provider.items(ctx)).items).toHaveLength(1);
+    expect((await sync()).created).toBe(0);
+  } finally {
+    await f.close();
+  }
+}, 30000);

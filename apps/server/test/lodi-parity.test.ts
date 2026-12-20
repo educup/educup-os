@@ -505,6 +505,7 @@ const LODI_GAPS: Record<string, string> = {
   "PATCH /issue-columns/:columnId": ISSUES,
   "DELETE /issue-columns/:columnId": ISSUES,
   "POST /issue-projects": ISSUES,
+  "POST /issue-projects/:projectId/github-scope": "Human-only preview of a new project connection",
   "POST /issue-projects/:projectId/github-sync": ISSUES,
   "PATCH /issue-projects/:projectId": ISSUES,
   "DELETE /issue-projects/:projectId": ISSUES,

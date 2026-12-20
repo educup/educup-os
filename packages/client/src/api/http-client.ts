@@ -2196,6 +2196,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request(`${org(orgId)}/issue-projects/${enc(projectId)}/github-discover`, { json }),
       publishProjectTask: (orgId, projectId, json) =>
         request(`${org(orgId)}/issue-projects/${enc(projectId)}/github-publish`, { json }),
+      projectCounts: (orgId, projectId, json) =>
+        request(`${org(orgId)}/issue-projects/${enc(projectId)}/github-scope`, { json }),
       projectTitles: (orgId, projectId, input) =>
         request(`${org(orgId)}/issue-projects/${enc(projectId)}/github-${input.confirmImport ? "sync" : "preview"}`, {
           json: input,
