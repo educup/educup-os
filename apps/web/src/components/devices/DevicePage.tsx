@@ -533,7 +533,7 @@ function ComputerPage({ machineId }: { machineId: string }) {
                 >
                   {t(machine.runner.auto ? "machines.runnerControl.disable" : "machines.runnerControl.enable")}
                 </Button>
-                {updates.error && <span className="small muted">{t("machines.runnerControl.error")}</span>}
+                {updates.error && <span className="small muted">{errorText(t, updates.error)}</span>}
               </>
             ) : !machine.runner &&
               !machine.update &&

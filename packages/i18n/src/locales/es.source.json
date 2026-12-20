@@ -45819,6 +45819,9 @@
   "errors.machine.nameRequired": {
     "value": "Give the computer a name."
   },
+  "errors.machine.updateUnavailable": {
+    "value": "Runner updates are unavailable on this computer. Refresh the device list and check its installation."
+  },
   "errors.machine.pairingInvalid": {
     "value": "Invalid, used or expired code. Generate another one."
   },

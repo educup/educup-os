@@ -19289,6 +19289,7 @@
       "forbidden": "Solo un admin, o quien conectó la computadora, puede hacer eso.",
       "notFound": "Esta computadora ya no está conectada.",
       "nameRequired": "Dale un nombre a la computadora.",
+      "updateUnavailable": "No se puede actualizar el runner en este equipo. Actualiza la lista de dispositivos y revisa la instalación.",
       "pairingInvalid": "Código no válido, usado o vencido. Genera otro.",
       "pairingOff": "Este espacio de trabajo tiene su propia computadora: no se le pueden conectar otras.",
       "targetOffline": "Esa computadora se desconectó. Elige otra.",

@@ -385,7 +385,7 @@ function MachinePage({ machineId }: { machineId: string }) {
                 label={t(m.runner.auto ? "machines.runnerControl.disable" : "machines.runnerControl.enable")}
                 onPress={() => updates.one(m.id, m.runner?.auto ? "disable" : "enable")}
               />
-              {updates.error && <GroupedFooter>{t("machines.runnerControl.error")}</GroupedFooter>}
+              {updates.error && <GroupedFooter>{errorText(t, updates.error)}</GroupedFooter>}
             </>
           ) : !m.runner && !m.update && !m.app && m.kind === "connected" && m.mode !== "system" ? (
             <>

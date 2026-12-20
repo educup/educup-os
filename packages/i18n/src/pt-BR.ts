@@ -19541,6 +19541,8 @@ export const ptBR = {
       forbidden: "Só um admin, ou quem conectou o computador, pode fazer isso.",
       notFound: "Este computador não está mais conectado.",
       nameRequired: "Dê um nome ao computador.",
+      updateUnavailable:
+        "Não é possível atualizar o runner neste computador. Atualize a lista de dispositivos e verifique a instalação.",
       pairingInvalid: "Código inválido, já usado ou vencido. Gere outro.",
       pairingOff: "Este workspace tem um computador próprio: outros computadores não podem ser conectados a ele.",
       targetOffline: "Esse computador desconectou. Escolha outro.",

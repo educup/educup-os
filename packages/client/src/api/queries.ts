@@ -8283,7 +8283,7 @@ export function useRunnerUpdates(orgId: string) {
   return {
     count: ids.length,
     pending: mutation.isPending,
-    error: mutation.isError,
+    error: mutation.error,
     all: () => mutation.mutate({ ids, action: "update" }),
     one: (id: string, action: "update" | "enable" | "disable") => mutation.mutate({ ids: [id], action }),
   };
