@@ -19876,7 +19876,7 @@ export const ptBR = {
       resumed: "{{name}} voltou a trabalhar",
     },
     runnerControl: {
-      version: "Runner {{version}}",
+      version: "Versão do runner {{version}}",
       update: "Atualizar runner para {{version}}",
       all: "Atualizar todos os computadores compatíveis ({{total}})",
       enable: "Ativar atualizações automáticas quando o computador estiver livre",

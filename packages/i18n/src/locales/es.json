@@ -19601,7 +19601,7 @@
       "resumed": "{{name}} vuelve a trabajar"
     },
     "runnerControl": {
-      "version": "Runner {{version}}",
+      "version": "Versión del runner {{version}}",
       "update": "Actualizar runner a {{version}}",
       "all": "Actualizar todos los equipos compatibles ({{total}})",
       "enable": "Activar actualizaciones automáticas cuando el equipo esté libre",
