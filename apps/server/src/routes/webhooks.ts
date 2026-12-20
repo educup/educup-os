@@ -1,4 +1,4 @@
-import { ComposioSignatureError, type RateLimiter } from "@agenteschat/adapters";
+import { attachmentDisposition, ComposioSignatureError, type RateLimiter } from "@agenteschat/adapters";
 import { connectorOAuthApps } from "@agenteschat/config";
 import {
   addGitHubRepoHook,
@@ -11,6 +11,7 @@ import {
   handleTelegramWebhook,
   handleWebhook,
   NotFoundError,
+  openExternalFileLink,
   receiveRoutineHook,
   respondConnectorMedia,
   setWebhookSecret,
@@ -111,6 +112,29 @@ export function registerWebhookReceiver(api: OpenAPIHono, deps: AppDeps) {
       }
     });
   }
+  // An attachment an external agent downloads whole (ADR 0281, addendum 2026-12-19): a link `get_attachment_link`
+  // signed for ten minutes, checked again as the agent on every GET and audited. Never cached, never run as a page.
+  api.get("/external-agent-files/:token", async (c) => {
+    const ip = requestLimitIp(c.req.raw.headers, deps.config.TRUSTED_PROXIES);
+    const limited = await deps.adapters.rateLimiter.consume(`external-file:${ip}`, { limit: 120, windowMs: 60_000 });
+    if (!limited.allowed) {
+      c.header("retry-after", "60");
+      return c.json({ error: "rate limited" }, 429);
+    }
+    const file = await openExternalFileLink(
+      { db: deps.db, blobs: deps.extras?.artifacts?.blobs, secret: deps.config.AGENTES_SECRET },
+      c.req.param("token"),
+    );
+    if (!file) return c.json({ error: "not found" }, 404);
+    return storedResponse(file, c.req.header("range"), {
+      "content-type": file.contentType,
+      "content-disposition": attachmentDisposition(file.filename),
+      "cache-control": "private, no-store",
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "sandbox",
+      "referrer-policy": "no-referrer",
+    });
+  });
   // A Drive file a vendor fetches for a post (Threads, TikTok): signed by this server for an hour (ADR 0170 §4).
   api.get("/connector-media/:token", async (c) => {
     const files = deps.extras?.artifacts;

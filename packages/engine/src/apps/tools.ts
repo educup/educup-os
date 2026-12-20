@@ -1122,7 +1122,11 @@ export function createAppsMcpHandler(deps: AppsToolDeps, options: { version: str
     if (isIntegrationPrincipal(principal)) return buildIntegrationMcpServer(deps, principal, options.version);
     // An external agent (ADR 0281) gets its own tools and events, as itself.
     if (isExternalAgentPrincipal(principal))
-      return buildExternalAgentMcpServer({ ...deps, events: deps.externalEvents }, principal, options.version);
+      return buildExternalAgentMcpServer(
+        { ...deps, events: deps.externalEvents, secret: deps.services?.secret },
+        principal,
+        options.version,
+      );
     return buildAppsMcpServer(deps, principal, options.version);
   };
   const modern = createMcpHandler(({ authInfo }) => build(authInfo), {

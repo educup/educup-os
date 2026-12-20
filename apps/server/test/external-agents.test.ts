@@ -378,6 +378,31 @@ describe("/mcp as the agent", () => {
     expect((await invoke("get_message", { ...ref, message_id: other.id })).isError).toBe(true);
     const download = { ...ref, message_id: root.id, attachment_id: file.id, version: 1 };
     expect((await invoke("download_attachment", download)).data.next_offset).toBeNull();
+    // The whole file in one GET (ADR 0281, addendum 2026-12-19): checked again as the agent and audited.
+    const linked = await invoke("get_attachment_link", download);
+    expect(linked.isError, linked.text).toBe(false);
+    expect(Date.parse(linked.data.expires_at) - Date.now()).toBeLessThanOrEqual(600_000);
+    const path = new URL(linked.data.download_url).pathname;
+    expect(path.startsWith("/api/external-agent-files/")).toBe(true);
+    const got1 = await t.app.request(path);
+    expect(got1.status).toBe(200);
+    expect(await got1.text()).toBe("a,b\n1,2\n");
+    expect(got1.headers.get("content-disposition")).toContain("sample.csv");
+    expect(got1.headers.get("cache-control")).toBe("private, no-store");
+    const ranged = await t.app.request(path, { headers: { range: "bytes=0-2" } });
+    expect(await ranged.text()).toBe("a,b");
+    const audited = await t.db
+      .select()
+      .from(schema.auditLog)
+      .where(eq(schema.auditLog.action, "external_agent.attachment_downloaded"));
+    expect(audited).toHaveLength(2);
+    expect(audited[0]).toMatchObject({ actorType: "agent", actorId: agentId, targetId: file.id });
+    const [payload, signature] = path.slice("/api/external-agent-files/".length).split(".");
+    const forged = Buffer.from(
+      JSON.stringify({ ...JSON.parse(Buffer.from(payload ?? "", "base64url").toString()), version: 2 }),
+    ).toString("base64url");
+    expect((await t.app.request(`/api/external-agent-files/${forged}.${signature}`)).status).toBe(404);
+    expect((await invoke("get_attachment_link", { ...download, version: 2 })).isError).toBe(true);
     const report = {
       message_id: ask.id,
       text: "Report",
@@ -400,6 +425,7 @@ describe("/mcp as the agent", () => {
     expect(answered?.agentId).toBe(agentId);
     await t.db.update(schema.artifacts).set({ agentBase: "none" }).where(eq(schema.artifacts.id, file.id));
     expect((await invoke("download_attachment", download)).isError).toBe(true);
+    expect((await t.app.request(path)).status).toBe(404);
     expect((await invoke("reply_to_message", { ...report, idempotency_key: "late" })).isError).toBe(true);
   }, 30000);
   test("personal context follows the invoked thread and only its own mention's attachment when narrowed", async () => {
@@ -557,6 +583,10 @@ describe("/mcp as the agent", () => {
       const { attachment_id, message_id, version } = page.data.attachments[0];
       const ref = { attachment_id, message_id, version };
       expect((await query("get_attachment", ref)).data.attachment.size).toBe(bytes.length);
+      const link = new URL((await query("get_attachment_link", ref)).data.download_url).pathname;
+      const whole = await t.app.request(link);
+      expect(whole.status).toBe(200);
+      expect(new Uint8Array(await whole.arrayBuffer())).toEqual(bytes);
       const chunk = await query("download_attachment", { ...ref, offset: 65536, length: 32 });
       expect(chunk.data.next_offset).toBe(65568);
       const end = await query("download_attachment", { ...ref, offset: bytes.length - 9, length: 49152 });
@@ -573,6 +603,7 @@ describe("/mcp as the agent", () => {
         .delete(schema.channelMembers)
         .where(and(eq(schema.channelMembers.agentId, agentId), eq(schema.channelMembers.channelId, channelId)));
       for (const name of ["get_attachment", "download_attachment"]) expect((await query(name, ref)).isError).toBe(true);
+      expect((await t.app.request(link)).status).toBe(404);
       expect((await query("get_invocation_context")).isError).toBe(true);
     },
     30000,
@@ -595,6 +626,7 @@ describe("/mcp as the agent", () => {
         "list_attachments",
         "get_attachment",
         "download_attachment",
+        "get_attachment_link",
 
         "list_channels",
         "post_message",

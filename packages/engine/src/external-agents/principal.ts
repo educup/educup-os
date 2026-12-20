@@ -184,3 +184,47 @@ export async function grantAgent(
   if (!(await personalOwnerActive(db, agent))) return null;
   return agent;
 }
+
+/**
+ * Who a download link minted on `/mcp` downloads as (ADR 0281, addendum 2026-12-19): the same principal, rebuilt from
+ * what the link names, while the credential it was minted with still stands. Its own token: the agent's stored token
+ * still the one it was minted with (a rotated or revoked token ends its links). An OAuth connection: not revoked, the
+ * same generation, still made as this agent by someone who manages it. Null otherwise.
+ */
+export async function linkPrincipal(
+  db: Database,
+  link: {
+    orgId: string;
+    agentId: string;
+    principal: string;
+    grantId: string | null;
+    grantGeneration: number | null;
+    tokenId: string | null;
+  },
+): Promise<ExternalAgentPrincipal | null> {
+  if (link.grantId) {
+    const [grant] = await db
+      .select()
+      .from(schema.appGrants)
+      .where(and(eq(schema.appGrants.id, link.grantId), isNull(schema.appGrants.revokedAt)));
+    if (!grant || grant.orgId !== link.orgId || grant.agentId !== link.agentId) return null;
+    if (grant.generation !== link.grantGeneration || link.principal !== `grant:${grant.id}`) return null;
+    const p = await grantAgentPrincipal(db, grant, grant.scopes, link.tokenId ?? "");
+    return p?.principal === link.principal ? p : null;
+  }
+  const [found] = await db
+    .select({ agent: agents, tokenHash: externalAgents.tokenHash })
+    .from(externalAgents)
+    .innerJoin(agents, eq(agents.id, externalAgents.agentId))
+    .where(and(eq(externalAgents.agentId, link.agentId), eq(agents.orgId, link.orgId)));
+  if (!found?.tokenHash || !usable(found.agent)) return null;
+  if (tokenPrincipal(found.agent.id, found.tokenHash) !== link.principal) return null;
+  if (!(await personalOwnerActive(db, found.agent))) return null;
+  return principalOf(db, found.agent, {
+    principal: link.principal,
+    grantId: null,
+    grantGeneration: null,
+    tokenId: null,
+    scopes: ["read", "write"],
+  });
+}
