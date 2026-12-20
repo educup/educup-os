@@ -1933,7 +1933,7 @@ describe("the new agent's dialog", () => {
       within(document.querySelector(".ac-pagehead") as HTMLElement).getByRole("button", { name: "Criar agente" }),
     );
     await click(screen().getByRole("button", { name: /^Criar em / }));
-    const dialog = screen().getByRole("dialog", { name: "Criar agente" });
+    const dialog = await screen().findByRole("dialog", { name: "Criar agente" });
     // Novo agente comes picked: its AI and apps, then its card.
     await click(within(dialog).getByRole("button", { name: /^Continuar/ }));
     await click(within(dialog).getByRole("button", { name: /^Continuar/ }));

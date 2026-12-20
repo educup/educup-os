@@ -444,7 +444,7 @@ describe("no AI connected: above the composer", () => {
     await settle(4);
     await click(within(box).getByRole("button", { name: "Criar um agente com este plano" }), 8);
     expect(dialog("Conectar uma IA")).toBeNull();
-    const card = screen().getByRole("dialog", { name: "Criar agente" });
+    const card = await screen().findByRole("dialog", { name: "Criar agente" });
     // A starting point of the list, then its AI and apps, then its card.
     await click(within(card).getAllByRole("option")[1] as HTMLElement, 4);
     await click(within(card).getByRole("button", { name: /^Continuar/ }), 4);
