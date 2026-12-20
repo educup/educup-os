@@ -359,6 +359,15 @@ export const machines = pgTable(
     /** `linux`, `darwin`, `windows` or `other`. */
     os: text().notNull().default("other"),
     arch: text().notNull().default(""),
+    runnerReport: jsonb().$type<{
+      version: string;
+      runtime: string;
+      build: "AOT" | "JIT";
+      capable: boolean;
+      state: "idle" | "waiting" | "downloading" | "failed" | "rolledBack";
+    }>(),
+    runnerAuto: boolean().notNull().default(false),
+    runnerRequest: text(),
     runnerVersion: text().notNull().default(""),
     protocol: integer().notNull().default(1),
     /** Absolute path of the workspace on the machine (admins and the pairer only). */

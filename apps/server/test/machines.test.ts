@@ -925,3 +925,39 @@ test("the right hand's place: your own connected computer or the workspace's, ne
     applyBootSwitches(testConfig());
   }
 });
+
+test("signed runner updates are opt-in, machine authenticated and manager only", async () => {
+  const { owner, orgId } = await start();
+  const api = (b: typeof owner) => (path: string, init?: Parameters<typeof owner>[1]) =>
+    b(`/api/app/organizations/${orgId}${path}`, init);
+  const other = await joinByInvitation(t, owner, orgId, "other@example.com");
+  const { machineId, token } = await pairComputer(t, api(owner), {
+    ...RUNNER,
+    protocol: MACHINE_PROTOCOL_VERSION,
+    exec: true,
+  });
+  const request = (b: typeof owner, action: string) =>
+    api(b)(`/machines/${machineId}/runner-update`, { json: { action } });
+  const report = (auth: string) =>
+    runnerCall("/api/machines/runner-update", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${auth}` },
+      body: JSON.stringify({
+        runtime: "Bun 1.5.0",
+        version: RUNNER.version,
+        build: "JIT",
+        capable: true,
+        state: "idle",
+      }),
+    });
+  expect((await report("invalid")).status).toBe(401);
+  expect((await request(owner, "update")).status).toBe(400);
+  expect(await (await report(token)).json()).toEqual({ update: null });
+  expect((await request(other, "enable")).status).toBe(403);
+  expect((await request(owner, "enable")).status).toBe(200);
+  expect(await (await report(token)).json()).toMatchObject({ update: { id: "auto" } });
+  expect((await request(owner, "disable")).status).toBe(200);
+  expect(await (await report(token)).json()).toEqual({ update: null });
+  expect((await request(owner, "update")).status).toBe(200);
+  expect(await (await report(token)).json()).toMatchObject({ update: { id: expect.stringMatching(/^[a-f0-9]{32}$/) } });
+});

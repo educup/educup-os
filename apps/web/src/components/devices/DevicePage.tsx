@@ -6,7 +6,7 @@ import type {
   PermissionNeed,
   PhoneDevice,
 } from "@agenteschat/client";
-import { useAuthConfig, useMachineOutages, useMachinePause, useMachines } from "@agenteschat/client";
+import { useAuthConfig, useMachineOutages, useMachinePause, useMachines, useRunnerUpdates } from "@agenteschat/client";
 import {
   deviceName,
   doctorShown,
@@ -367,6 +367,7 @@ function ComputerPage({ machineId }: { machineId: string }) {
   const { org, me } = useOrg();
   const toast = useToast();
   const devices = useDevices(org.id);
+  const updates = useRunnerUpdates(org.id);
   const machines = useMachines(org.id);
   const outage = useMachineOutages(org.id).data?.outages.find((o) => o.machineId === machineId);
   const auth = useAuthConfig();
@@ -500,6 +501,52 @@ function ComputerPage({ machineId }: { machineId: string }) {
           <PermissionWait key={need.permission} need={need} computer={d.name} />
         ))}
         {pausable && !pausable.remotePause && <span className="small muted">{t("machines.remotePause.outdated")}</span>}
+        {machine?.canManage && machine.runnerVersion && (
+          <>
+            <span className="small muted">
+              {t("machines.runnerControl.version", { version: machine.runnerVersion })}
+              {machine.runner && ` · ${machine.runner.runtime} · ${machine.runner.build}`}
+            </span>
+            {machine.runner?.capable ? (
+              <>
+                <span className="small muted">
+                  {machine.runner.state !== "idle"
+                    ? t(`machines.runnerControl.${machine.runner.state}`)
+                    : machine.runner.pending
+                      ? t("machines.runnerControl.waiting")
+                      : !machine.runner.available
+                        ? t("machines.runnerControl.idle")
+                        : null}
+                </span>
+                {machine.runner.available &&
+                  (!machine.runner.pending ||
+                    machine.runner.state === "failed" ||
+                    machine.runner.state === "rolledBack") && (
+                    <Button size="sm" loading={updates.pending} onClick={() => updates.one(machine.id, "update")}>
+                      {t("machines.runnerControl.update", { version: machine.runner.latest })}
+                    </Button>
+                  )}
+                <Button
+                  size="sm"
+                  loading={updates.pending}
+                  onClick={() => updates.one(machine.id, machine.runner?.auto ? "disable" : "enable")}
+                >
+                  {t(machine.runner.auto ? "machines.runnerControl.disable" : "machines.runnerControl.enable")}
+                </Button>
+                {updates.error && <span className="small muted">{errorText(t, updates.error)}</span>}
+              </>
+            ) : !machine.runner &&
+              !machine.update &&
+              !machine.app &&
+              machine.kind === "connected" &&
+              machine.mode !== "system" ? (
+              <>
+                <span className="small muted">{t("machines.runnerControl.bootstrap")}</span>
+                <CommandBlock command={RUNNER_UPDATE_COMMAND} />
+              </>
+            ) : null}
+          </>
+        )}
         {machine?.canManage && machine.update && (
           <>
             <span className="small muted">{t(`machines.runnerBehind.${machine.update}`, { computer: d.name })}</span>

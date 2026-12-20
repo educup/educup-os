@@ -167,6 +167,7 @@ import { LocalToolsSeen } from "./local-mcp";
 import { tailLines } from "./logfile";
 import { addUsualDirs, adoptLoginPath } from "./login-path";
 import { LoopbackGuard, loopbackEndpoints, runnerEndpoints } from "./loopback-guard";
+import { updateMonitor } from "./managed-update";
 import { McpBridge, type McpTaskInfo, mcpSocketPath } from "./mcp";
 import { machineModel } from "./model";
 import {
@@ -410,6 +411,7 @@ const firstLine = (s: string, max = 120) => {
 };
 
 interface Session {
+  updates: ReturnType<typeof updateMonitor>;
   config: RunnerConfig;
   network: NetworkConfig;
   changeNetwork(value: NetworkConfig): boolean;
@@ -435,6 +437,7 @@ interface Session {
 }
 
 export interface DaemonOptions {
+  updateChild?: string;
   home: string;
   mode: "start" | "app";
   log: (line: string) => void;
@@ -531,6 +534,7 @@ export class RunnerDaemon implements RequestObserver {
   private reconciling: Promise<void> = Promise.resolve();
   /** A session that ended on its own, still closing (its MCP socket must be gone before the next listens). */
   private closing: Promise<void> = Promise.resolve();
+  restarting = false;
   private connState: ControlStatus["connection"] = "unpaired";
   private refused: { token: string; reason: ConnectionOutcome["reason"] } | null = null;
   private agents: MachineAgent[] = [];
@@ -1991,6 +1995,27 @@ export class RunnerDaemon implements RequestObserver {
     this.accounts.refresh(true).catch(() => undefined);
     /** The accounts and usage the last `hello` carried (JSON). */
     let told: string | undefined;
+    const updates = updateMonitor(
+      home,
+      config,
+      this.opts.updateChild,
+      () => {
+        const s = this.session;
+        return (
+          !this.stopped &&
+          !this.stopping &&
+          s?.config === config &&
+          s.connection.online &&
+          !s.connection.busy &&
+          !s.streams.busy &&
+          this.jobList().length === 0
+        );
+      },
+      () => {
+        this.restarting = true;
+        void this.stop();
+      },
+    );
     const connection = new RunnerConnection({
       url: connectUrl(config.server),
       token: config.token,
@@ -2044,6 +2069,7 @@ export class RunnerDaemon implements RequestObserver {
         this.setConnState(state);
       },
       onWelcome: (welcome) => {
+        updates.welcome();
         // Renamed in the apps (or given its default name there): the app on this computer says the new one.
         if (welcome.name && this.stored && this.stored.name !== welcome.name)
           this.write({ ...this.stored, name: welcome.name });
@@ -2083,6 +2109,7 @@ export class RunnerDaemon implements RequestObserver {
     });
     live = connection;
     const session: Session = {
+      updates,
       config,
       network,
       changeNetwork: (value) => {
@@ -2436,6 +2463,7 @@ export class RunnerDaemon implements RequestObserver {
   }
 
   private async closeSession(s: Session) {
+    s.updates.stop();
     this.egressRelay?.close();
     this.egressRelay = null;
     this.egressGeneration++;

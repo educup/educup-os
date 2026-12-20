@@ -5,6 +5,7 @@
  * or compiled to one executable for the desktop app (ADR 0036), no runtime needed:
  *   bun build --compile --target=bun-darwin-arm64 apps/server/runner/main.ts --outfile agentes-runner
  */
+
 import { spawnSync } from "node:child_process";
 import { mkdirSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -81,6 +82,7 @@ import { acquireLock, lockedMessage, pidAlive, readLock } from "./lock";
 import { RotatingFile } from "./logfile";
 import { addUsualDirs, adoptLoginPath } from "./login-path";
 import { LoopbackGuard, loopbackEndpoints, runnerEndpoints } from "./loopback-guard";
+import { personal, RESTART, supervise } from "./managed-update";
 import { MCP_TOKEN_FILE, mcpSocketPath, runMcpRelay, runMcpServer } from "./mcp";
 import { runMigrate } from "./migrate";
 import { machineModel } from "./model";
@@ -488,6 +490,9 @@ async function start(): Promise<number> {
     console.error(`This runtime has no WebSocket client (${process.version}). Use Node.js 22 or newer, or Bun.`);
     return 1;
   }
+  const updateChild = process.env.AGENTES_UPDATE_CHILD;
+  delete process.env.AGENTES_UPDATE_CHILD;
+  if (!updateChild && personal(config) && thisRunner()[1]?.endsWith(".mjs")) return supervise(home);
   const lock = acquireLock(home, "start", { version: RUNNER_VERSION, protocol: MACHINE_PROTOCOL_VERSION });
   if (!lock.ok) {
     console.error(lockedMessage(home, lock.holder));
@@ -500,6 +505,7 @@ async function start(): Promise<number> {
   const daemon = new RunnerDaemon({
     home,
     mode: "start",
+    updateChild,
     log,
     print: (line) => console.log(line),
     cliCopies: true,
@@ -510,6 +516,7 @@ async function start(): Promise<number> {
   process.once("SIGTERM", stop);
   try {
     const outcome = await daemon.runStart();
+    if (daemon.restarting) return RESTART;
     switch (outcome.reason) {
       case "stopped":
         log("stopped");

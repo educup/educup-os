@@ -6483,6 +6483,17 @@ export interface Machine {
   arch: string;
   /** `system`: each agent works as its own OS user, in its own folder (ADR 0057). Absent on older servers: `single`. */
   mode?: "system" | "single";
+  runner?: {
+    runtime: string;
+    build: "AOT" | "JIT";
+    version: string;
+    state: "idle" | "waiting" | "downloading" | "failed" | "rolledBack";
+    capable: boolean;
+    available: boolean;
+    auto: boolean;
+    pending: boolean;
+    latest: string;
+  } | null;
   runnerVersion: string;
   /** Its runner's machine protocol (`MACHINE_PROTOCOL_VERSION` of the runner it runs). Absent on older servers. */
   protocol?: number;

@@ -207,6 +207,7 @@ const KNOWN = {
   "device.not_home": "errors.device.notHome",
   "machine.not_found": "errors.machine.notFound",
   "machine.name_required": "errors.machine.nameRequired",
+  "machine.update_unavailable": "errors.machine.updateUnavailable",
   "account.method_unsupported": "errors.machine.accountMethodUnsupported",
   "account.claude_login_starting": "agentPage.work.brain.add.notReady",
   "account.claude_login_off": "agentPage.work.brain.add.loginOff",

@@ -19289,6 +19289,7 @@
       "forbidden": "Solo un admin, o quien conectó la computadora, puede hacer eso.",
       "notFound": "Esta computadora ya no está conectada.",
       "nameRequired": "Dale un nombre a la computadora.",
+      "updateUnavailable": "No se puede actualizar el runner en este equipo. Actualiza la lista de dispositivos y revisa la instalación.",
       "pairingInvalid": "Código no válido, usado o vencido. Genera otro.",
       "pairingOff": "Este espacio de trabajo tiene su propia computadora: no se le pueden conectar otras.",
       "targetOffline": "Esa computadora se desconectó. Elige otra.",
@@ -19598,6 +19599,20 @@
       "outdated": "Actualiza la app de agentes.chat en esta computadora para pausarla desde aquí.",
       "paused": "{{name}} está en pausa",
       "resumed": "{{name}} vuelve a trabajar"
+    },
+    "runnerControl": {
+      "version": "Versión del runner {{version}}",
+      "update": "Actualizar runner a {{version}}",
+      "all": "Actualizar todos los equipos compatibles ({{total}})",
+      "enable": "Activar actualizaciones automáticas cuando el equipo esté libre",
+      "disable": "Desactivar actualizaciones automáticas",
+      "waiting": "Esperando a que el equipo esté conectado y libre",
+      "downloading": "Descargando y verificando la actualización",
+      "failed": "Falló la actualización. Vuelve a intentarlo.",
+      "rolledBack": "Se restauró el runner anterior. Vuelve a intentarlo.",
+      "idle": "Al día",
+      "error": "No se guardaron todos los cambios. Revisa los equipos y vuelve a intentarlo.",
+      "bootstrap": "Ejecuta este comando en el equipo para habilitar las actualizaciones firmadas."
     },
     "runnerBehind": {
       "command": "El programa de agentes.chat en {{computer}} está desactualizado, así que algunas cosas no funcionan allí. Para actualizarlo, ejecuta esto allí:",

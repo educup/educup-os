@@ -7,6 +7,10 @@ import type { PageLayout, PageLayoutRequest, PageSnapshot } from "./page-layout"
  * this file imports nothing.
  */
 
+export const RUNNER_RELEASE = "0.14.0";
+export const RUNNER_TARGETS = ["linux-x64", "darwin-arm64", "darwin-x64", "win32-x64"] as const;
+export const RUNNER_STATES = ["idle", "waiting", "downloading", "failed", "rolledBack"] as const;
+
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
 export const MACHINE_PROTOCOL_VERSION = 114;
 export const MIN_RUNNER_PROTOCOL = 1;

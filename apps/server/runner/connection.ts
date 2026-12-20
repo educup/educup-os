@@ -182,6 +182,10 @@ interface SessionEnd {
  * server refuses the runner or `stop()` is called.
  */
 export class RunnerConnection {
+  private requests?: RequestRunner;
+  get busy() {
+    return !!this.requests?.size || this.turns > 0;
+  }
   private stopped = false;
   /** `reconnect()` was asked: the next dial goes out at once (no backoff). */
   private redial = false;
@@ -344,6 +348,7 @@ export class RunnerConnection {
         opts.observer,
         this.held,
       );
+      this.requests = runner;
       const tasks = opts.tasks ?? opts.context.tasks;
 
       const end = () => {

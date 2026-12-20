@@ -18,6 +18,7 @@ import {
   useMachinePause,
   useMachines,
   useReduceMachineAccess,
+  useRunnerUpdates,
 } from "@agenteschat/client";
 import { computerName, setupView } from "@agenteschat/client/lib/computer";
 import {
@@ -149,6 +150,7 @@ function MachinePage({ machineId }: { machineId: string }) {
   const toast = useToast();
   const when = useWhen();
   const { orgId, org } = useOrg();
+  const updates = useRunnerUpdates(orgId);
   const machines = useMachines(orgId);
   const outage = useMachineOutages().data?.outages.find((o) => o.machineId === machineId);
   const action = useMachineAction(orgId);
@@ -348,6 +350,51 @@ function MachinePage({ machineId }: { machineId: string }) {
         </>
       ) : null}
 
+      {m?.canManage && m.runnerVersion && (
+        <>
+          <Gap />
+          <GroupedFooter>
+            {t("machines.runnerControl.version", { version: m.runnerVersion })}
+            {m.runner && ` · ${m.runner.runtime} · ${m.runner.build}`}
+          </GroupedFooter>
+          {m.runner?.capable ? (
+            <>
+              <GroupedFooter>
+                {m.runner.state !== "idle"
+                  ? t(`machines.runnerControl.${m.runner.state}`)
+                  : m.runner.pending
+                    ? t("machines.runnerControl.waiting")
+                    : !m.runner.available
+                      ? t("machines.runnerControl.idle")
+                      : null}
+              </GroupedFooter>
+              {m.runner.available &&
+                (!m.runner.pending || m.runner.state === "failed" || m.runner.state === "rolledBack") && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    loading={updates.pending}
+                    label={t("machines.runnerControl.update", { version: m.runner.latest })}
+                    onPress={() => updates.one(m.id, "update")}
+                  />
+                )}
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={updates.pending}
+                label={t(m.runner.auto ? "machines.runnerControl.disable" : "machines.runnerControl.enable")}
+                onPress={() => updates.one(m.id, m.runner?.auto ? "disable" : "enable")}
+              />
+              {updates.error && <GroupedFooter>{errorText(t, updates.error)}</GroupedFooter>}
+            </>
+          ) : !m.runner && !m.update && !m.app && m.kind === "connected" && m.mode !== "system" ? (
+            <>
+              <GroupedFooter>{t("machines.runnerControl.bootstrap")}</GroupedFooter>
+              <CommandBlock command={RUNNER_UPDATE_COMMAND} />
+            </>
+          ) : null}
+        </>
+      )}
       {m.canManage && m.update ? (
         <>
           <Gap />

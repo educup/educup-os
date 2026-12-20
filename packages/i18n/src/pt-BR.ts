@@ -19541,6 +19541,8 @@ export const ptBR = {
       forbidden: "Só um admin, ou quem conectou o computador, pode fazer isso.",
       notFound: "Este computador não está mais conectado.",
       nameRequired: "Dê um nome ao computador.",
+      updateUnavailable:
+        "Não é possível atualizar o runner neste computador. Atualize a lista de dispositivos e verifique a instalação.",
       pairingInvalid: "Código inválido, já usado ou vencido. Gere outro.",
       pairingOff: "Este workspace tem um computador próprio: outros computadores não podem ser conectados a ele.",
       targetOffline: "Esse computador desconectou. Escolha outro.",
@@ -19872,6 +19874,20 @@ export const ptBR = {
       outdated: "Atualize o app agentes.chat neste computador para pausá-lo daqui.",
       paused: "{{name}} está pausado",
       resumed: "{{name}} voltou a trabalhar",
+    },
+    runnerControl: {
+      version: "Versão do runner {{version}}",
+      update: "Atualizar runner para {{version}}",
+      all: "Atualizar todos os computadores compatíveis ({{total}})",
+      enable: "Ativar atualizações automáticas quando o computador estiver livre",
+      disable: "Desativar atualizações automáticas",
+      waiting: "Aguardando o computador ficar online e livre",
+      downloading: "Baixando e verificando a atualização",
+      failed: "A atualização falhou. Tente novamente.",
+      rolledBack: "O runner anterior foi restaurado. Tente novamente.",
+      idle: "Atualizado",
+      error: "Não foi possível salvar todas as alterações. Confira os computadores e tente novamente.",
+      bootstrap: "Execute este comando no computador para ativar as atualizações assinadas.",
     },
     runnerBehind: {
       command:

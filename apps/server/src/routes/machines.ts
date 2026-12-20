@@ -6,6 +6,7 @@ import {
   FETCH_NAMES,
   INSTALLABLE_CLIS,
   limitIp,
+  RUNNER_STATES,
 } from "@agenteschat/adapters";
 import {
   ARTIFACT_LIMITS,
@@ -40,6 +41,8 @@ import {
   reduceMachineAccess,
   refuseFolderRequest,
   renameMachine,
+  reportRunner,
+  requestRunnerUpdate,
   restoreHostComputer,
   retryCliFetch,
   rightHandPlaceView,
@@ -136,6 +139,15 @@ export const MachineAccess = z
   })
   .openapi("MachineAccess");
 
+const RunnerReport = z
+  .object({
+    version: z.string().max(40),
+    runtime: z.string().regex(/^(Bun|Node) [0-9.]{1,30}$/),
+    build: z.enum(["JIT", "AOT"]),
+    capable: z.boolean(),
+    state: z.enum(RUNNER_STATES),
+  })
+  .strict();
 export const Machine = z
   .object({
     id: z.uuid(),
@@ -168,6 +180,9 @@ export const Machine = z
       description:
         "`system`: each agent works as its own OS user, in its own folder (ADR 0057); `single`: every agent as the runner's user.",
     }),
+    runner: RunnerReport.extend({ available: z.boolean(), pending: z.boolean(), auto: z.boolean(), latest: z.string() })
+      .nullable()
+      .optional(),
     runnerVersion: z.string(),
     protocol: z.number().int().openapi({ description: "The runner's machine protocol (9+: pause; 10+: access)." }),
     update: z.enum(["command", "installer"]).nullable().openapi({
@@ -1047,6 +1062,25 @@ export function machineAppRoutes(deps: AppDeps) {
     },
   );
 
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/machines/{machineId}/runner-update",
+      tags,
+      security,
+      summary: "Request a signed runner update when idle or change automatic updates",
+      request: {
+        params: MachineParams,
+        body: body(z.object({ action: z.enum(["update", "enable", "disable"]) }).strict()),
+      },
+      responses: { 200: json(z.object({ ok: z.boolean() })), ...errors },
+    }),
+    async (c) => {
+      const { orgId, machineId } = c.req.valid("param");
+      return c.json(await requestRunnerUpdate(db, c.get("user").id, orgId, machineId, c.req.valid("json").action), 200);
+    },
+  );
+
   const pauseResponses = {
     200: json(z.object({ paused: MachinePause.nullable() })),
     ...errors,
@@ -1593,6 +1627,15 @@ export function registerMachinePublicRoutes(api: OpenAPIHono, deps: AppDeps) {
       return c.json(result, 200);
     },
   );
+
+  api.post("/machines/runner-update", async (c) => {
+    const auth = c.req.header("authorization") ?? "";
+    const machine = auth.startsWith("Bearer ") ? await authenticateMachine(db, auth.slice(7)) : null;
+    if (!machine) return apiError(c, 401, "machine.unauthorized", "Invalid computer token");
+    const report = RunnerReport.safeParse(await c.req.json().catch(() => null));
+    if (!report.success) return apiError(c, 400, "machine.invalid_report", "Invalid runner report");
+    return c.json({ update: await reportRunner(db, machine, report.data) });
+  });
 
   api.put("/machines/uploads/:uploadId", async (c) => {
     const auth = c.req.header("authorization") ?? "";

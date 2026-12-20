@@ -59,7 +59,8 @@ export async function compiler(dir: string, target: string) {
 }
 
 export function compileArgs(root: string, component: string, output: string) {
-  if (component === "runner") return ["apps/server/runner/main.ts", "--outfile", output];
+  if (component === "runner")
+    return ["apps/server/runner/main.ts", "--define", "AGENTES_AOT:true", "--outfile", output];
   if (component !== "server") throw Error("Expected server or runner");
   // The watchdog must be an additional entrypoint so it runs on its own thread.
   return [
