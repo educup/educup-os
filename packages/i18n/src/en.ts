@@ -16582,6 +16582,7 @@ export const en = {
       excluded: "Excluded",
       past: "Past sprints skipped",
       loading: "Counting all pages…",
+      limited: "Too many counts in a row. Wait a minute and try again.",
       failed: "Could not count every page. Check access and retry.",
     },
     syncTitles: {

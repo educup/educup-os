@@ -11531,6 +11531,7 @@ export function useProjectTitles(
         ? { kind, states: split(terms.states), sprints: split(terms.sprints), labels: split(terms.labels) }
         : { kind };
   const [requested, ask] = useState("");
+  const clearCount = useCallback(() => ask(""), []);
   const [mappings, map] = useState<ProjectMappings>({});
   const [mode, choose] = useState<SyncMode>("once");
   const [consent, allow] = useState(false);
@@ -11741,13 +11742,17 @@ export function useProjectTitles(
     range?.destinations.length && range.number && range.remoteProject
       ? JSON.stringify({ installation, scope: syncScope, ...range })
       : "";
+  // Returning to a previously selected repository must not replay its scan.
+  useEffect(() => {
+    if (requested && requested !== key) clearCount();
+  }, [requested, key, clearCount]);
   const count = api.issues.projectCounts;
   const fetchCounts = useCallback(async () => {
     if (!count || !key) return null;
     try {
       return await count(orgId, projectId, JSON.parse(key));
-    } catch {
-      return { failed: true as const };
+    } catch (error) {
+      return { failed: true as const, limited: error instanceof ApiError && error.status === 429 };
     }
   }, [count, orgId, projectId, key]);
   const counts = useGithubReader(
@@ -11755,6 +11760,8 @@ export function useProjectTitles(
     user,
     key && requested === key ? "scope/" + projectId + "/" + key : "",
     fetchCounts,
+    true,
+    clearCount,
   );
   const validCounts = counts && !("failed" in counts) ? counts : null;
   const needsPreview = !!count && !!range && !cursor;
@@ -11782,7 +11789,8 @@ export function useProjectTitles(
             setKind(value);
           },
         })),
-        enabled: !!key && (kind !== "since" || /^\d{4}-\d{2}-\d{2}$/.test(terms.since)),
+        enabled:
+          !!key && (requested !== key || !!counts) && (kind !== "since" || /^\d{4}-\d{2}-\d{2}$/.test(terms.since)),
         preview: () => {
           if (requested === key) refreshGithubCards(orgId, "scope/" + projectId + "/" + key);
           else ask(key);
@@ -11792,7 +11800,7 @@ export function useProjectTitles(
               .map((field) => text("githubApp.range." + field) + " · " + validCounts[field])
               .join("  /  ")
           : counts
-            ? text("githubApp.range.failed")
+            ? text("failed" in counts && counts.limited ? "githubApp.range.limited" : "githubApp.range.failed")
             : requested && requested === key
               ? text("githubApp.range.loading")
               : null,

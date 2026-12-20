@@ -15833,6 +15833,7 @@
       "excluded": "Excluidos",
       "past": "Sprints anteriores omitidos",
       "loading": "Contando todas las páginas…",
+      "limited": "Demasiados recuentos seguidos. Espera un minuto y vuelve a intentarlo.",
       "failed": "No se pudieron contar todas las páginas. Verifica el acceso y reintenta."
     },
     "syncTitles": {

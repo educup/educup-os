@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 type Reader = {
   orgId: string;
   key: string;
-  refresh: (background?: boolean) => void;
+  refresh: (background?: boolean, explicit?: boolean) => void;
   expires: number;
   discard: () => void;
 };
@@ -59,7 +59,7 @@ function watch(reader: Reader) {
   };
 }
 export function refreshGithubCards(orgId: string, key?: string, background = false) {
-  for (const r of readers) if (r.orgId === orgId && (!key || key === r.key)) r.refresh(background);
+  for (const r of readers) if (r.orgId === orgId && (!key || key === r.key)) r.refresh(background, key !== undefined);
 }
 export function useGithubReader<T>(
   orgId: string,
@@ -67,6 +67,9 @@ export function useGithubReader<T>(
   key: string,
   read: (current: () => boolean) => Promise<T | null>,
   near = true,
+  // Full-project counts are explicit actions. Invalidate them like other private reads,
+  // but never start another scan on focus, a broadcast or the expiry sweep.
+  onInvalidate?: () => void,
 ) {
   const id = JSON.stringify([orgId, user, key]);
   const [card, set] = useState<{ id: string; value: T } | null>(null);
@@ -86,13 +89,20 @@ export function useGithubReader<T>(
         if (Date.now() < discardAt) return;
         discardAt = Infinity;
         set(null);
+        onInvalidate?.();
       },
-      refresh(background = false) {
+      refresh(background = false, explicit = false) {
         const mine = ++generation;
         reader.expires = Infinity;
         const active = focusManager.isFocused() && onlineManager.isOnline();
         if (!background || !onlineManager.isOnline() || Date.now() >= discardAt) set(null);
         waiting.delete(reader);
+        if (onInvalidate && (!explicit || !active)) {
+          set(null);
+          discardAt = Infinity;
+          onInvalidate();
+          return;
+        }
         if (!active || !near) {
           if (!near && active && background) discardAt = Math.min(discardAt, Date.now() + 60000);
           return;
@@ -111,11 +121,11 @@ export function useGithubReader<T>(
       },
     };
     const cleanup = watch(reader);
-    reader.refresh(!near);
+    reader.refresh(!near, true);
     return () => {
       generation++;
       cleanup();
     };
-  }, [id, key, orgId, user, read, near]);
+  }, [id, key, orgId, user, read, near, onInvalidate]);
   return card?.id === id ? card.value : null;
 }
