@@ -395,7 +395,8 @@ html:not([data-pointer]) .thread-row__resolved:focus-visible {
     }
   }
 }
-.threads__main {
+/* Agent missions shares the full task width. Only inbox threads use a reading column. */
+.threads__main--inbox {
   width: min(100%, 1280px);
   margin-inline: auto;
 }

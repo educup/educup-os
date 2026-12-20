@@ -200,7 +200,7 @@ export function ThreadsPage({
 
   return (
     <div className="page page--list threads">
-      <div className="threads__main ac-bulkbar-room">
+      <div className={cx("threads__main ac-bulkbar-room", !missions && "threads__main--inbox")}>
         <PageHeader
           title={missions ? t("missions.title") : t("notifications.title")}
           meta={
