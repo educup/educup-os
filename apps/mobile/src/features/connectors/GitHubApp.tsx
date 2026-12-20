@@ -373,7 +373,15 @@ export function GitHubAppGroup({ onConnectAccount }: { onConnectAccount: () => v
           {cards.data && (
             <GroupedList>
               {cards.actions.map((a) => (
-                <GroupedRow key={a.label} label={t(a.label)} labelLines={0} disabled={cards.busy} onPress={a.run} />
+                <GroupedRow
+                  key={a.label}
+                  label={t(a.label)}
+                  sub={t(a.detail)}
+                  toggle={a.checked}
+                  labelLines={0}
+                  disabled={cards.busy}
+                  onPress={a.run}
+                />
               ))}
               {cards.data.enabled &&
                 (["auto", "compact", "off"] as const).map((mode) => (
@@ -413,20 +421,31 @@ export function GitHubAppGroup({ onConnectAccount }: { onConnectAccount: () => v
               <SavedGithubLinks />
               {me?.linked && info.data?.installable ? (
                 <>
-                  <GroupedRow
-                    icon="globe"
-                    label={t("githubApp.privatePreview")}
-                    labelLines={0}
-                    onPress={link.preview}
-                    disabled={link.busy || cards.data?.privateEnabled === false}
-                  />
-                  <GroupedRow
-                    icon="globe"
-                    label={t("githubApp.revokePreview")}
-                    labelLines={0}
-                    onPress={() => revoke.mutate(orgId)}
-                    disabled={revoke.isPending}
-                  />
+                  {!cards.granted && cards.data?.privateEnabled !== false ? (
+                    <GroupedRow
+                      icon="globe"
+                      label={t("githubApp.privatePreview")}
+                      labelLines={0}
+                      onPress={link.preview}
+                      disabled={link.busy || revoke.isPending}
+                    />
+                  ) : null}
+                  {cards.granted || !cards.data?.privateEnabled ? (
+                    <GroupedRow
+                      icon="globe"
+                      label={t("githubApp.revokePreview")}
+                      sub={
+                        cards.data?.privateEnabled === false
+                          ? t("githubApp.blockedHelp")
+                          : cards.granted
+                            ? t("githubApp.accessGranted")
+                            : undefined
+                      }
+                      labelLines={0}
+                      onPress={() => revoke.mutate(orgId)}
+                      disabled={link.busy || revoke.isPending}
+                    />
+                  ) : null}
                 </>
               ) : null}
               {canLink ? (

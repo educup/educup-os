@@ -37721,6 +37721,63 @@
   "githubApp.published": {
     "value": "Published to GitHub"
   },
+  "githubApp.workspaceTitle": {
+    "value": "Workspace permissions"
+  },
+  "githubApp.personalTitle": {
+    "value": "Your GitHub account"
+  },
+  "githubApp.cardsTitle": {
+    "value": "Link previews"
+  },
+  "githubApp.cardsTitleHelp": {
+    "value": "Show GitHub cards in conversations."
+  },
+  "githubApp.readsTitle": {
+    "value": "Private repositories"
+  },
+  "githubApp.readsTitleHelp": {
+    "value": "Let members read private previews and projects with their own GitHub permissions."
+  },
+  "githubApp.syncTitle": {
+    "value": "Private project sync"
+  },
+  "githubApp.syncTitleHelp": {
+    "value": "Sync private GitHub Projects with Tasks."
+  },
+  "githubApp.agentsTitle": {
+    "value": "Agent access"
+  },
+  "githubApp.agentsTitleHelp": {
+    "value": "Let agents use private projects when the project allows it."
+  },
+  "githubApp.accessGranted": {
+    "value": "Private access granted"
+  },
+  "githubApp.accessTitle": {
+    "value": "Private access"
+  },
+  "githubApp.accessHelp": {
+    "value": "Read private previews, projects and issues until you revoke access."
+  },
+  "githubApp.blockedHelp": {
+    "value": "Private access is disabled for this workspace."
+  },
+  "githubApp.grant": {
+    "value": "Allow access"
+  },
+  "githubApp.revoke": {
+    "value": "Revoke access"
+  },
+  "githubApp.displayTitle": {
+    "value": "Link display"
+  },
+  "githubApp.connectorTitle": {
+    "value": "GitHub connector"
+  },
+  "githubApp.connectorHelp": {
+    "value": "Connect an account for agents to use on GitHub."
+  },
   "githubApp.previewOn": {
     "value": "Enable GitHub cards for this workspace"
   },
