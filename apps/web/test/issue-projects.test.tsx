@@ -3,6 +3,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
+import { ApiError } from "@agenteschat/client";
 import { ISSUES_VIEW_DEFAULT } from "@agenteschat/client/lib/issues-view";
 import { focusManager } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
@@ -664,7 +665,11 @@ for (const path of ["connect", "create", "local only"] as const)
       fields: [],
     });
     const calls: unknown[] = [];
+    let scans = 0;
+    const first = Promise.withResolvers<void>();
     api.issues.projectCounts = async (_, __, input) => {
+      if (++scans === 1) await first.promise;
+      if (scans === 2) throw new ApiError(429, "rate_limited", "slow down");
       expect(input.private).toBe(false);
       expect(input.destinations).toEqual(["R"]);
       return { total: 1009, included: 1, excluded: 1008, past: 17 };
@@ -722,8 +727,28 @@ for (const path of ["connect", "create", "local only"] as const)
     const board = within(screen().getByRole("dialog"));
     expect(board.getByRole("radio", { name: /Issues abertas/ }).getAttribute("aria-checked")).toBe("true");
     await click(board.getByText("Contar issues"));
+    expect(board.getByRole("button", { name: "Contar issues" }).hasAttribute("disabled")).toBe(true);
+    await act(async () => first.resolve());
     await settle(5);
     expect(board.getByText(/Encontradas · 1009/)).toBeTruthy();
+    await act(async () => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(undefined);
+    });
+    await settle(4);
+    expect(scans).toBe(1);
+    expect(board.queryByText(/Encontradas · 1009/)).toBeNull();
+    await click(board.getByText("Contar issues"));
+    await settle(4);
+    expect(board.getByText(/Muitas contagens seguidas/)).toBeTruthy();
+    await click(board.getByText("Contar issues"));
+    await settle(4);
+    expect(board.getByText(/Encontradas · 1009/)).toBeTruthy();
+    await click(board.getByText("sample/demo"));
+    await click(board.getByText("sample/demo"));
+    await settle(3);
+    expect(scans).toBe(3);
+    expect(board.queryByText(/Encontradas · 1009/)).toBeNull();
     await click(board.getByRole("radio", { name: /Personalizado/ }));
     await settle(3);
     expect(board.queryByText(/Encontradas · 1009/)).toBeNull();

@@ -16314,6 +16314,7 @@ export const ptBR = {
       excluded: "Excluídas",
       past: "Sprints anteriores ignorados",
       loading: "Contando todas as páginas…",
+      limited: "Muitas contagens seguidas. Aguarde um minuto e tente novamente.",
       failed: "Não foi possível contar todas as páginas. Confira o acesso e tente de novo.",
     },
     syncTitles: {

@@ -52,7 +52,7 @@ import {
 } from "@agenteschat/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
-import { apiError } from "../../http/errors";
+import { apiError, errorResponse } from "../../http/errors";
 import { githubAccess } from "../github-app";
 import {
   type AppDeps,
@@ -1013,6 +1013,7 @@ export function issueRoutes(deps: AppDeps) {
       },
       responses: {
         200: json(z.object({ total: z.number(), included: z.number(), excluded: z.number(), past: z.number() })),
+        429: errorResponse("Too many project counts. Retry after the indicated wait."),
         ...errors,
       },
     }),
@@ -1020,8 +1021,12 @@ export function issueRoutes(deps: AppDeps) {
       c.header("Cache-Control", "private, no-store");
       const ctx = { ...c.req.valid("param"), actorId: c.get("user").id };
       const input = c.req.valid("json");
-      if (!(await adapters.rateLimiter.consume(`github-scope:${ctx.actorId}`, { limit: 6, windowMs: 60000 })).allowed)
-        throw new ForbiddenError();
+      const quota = await adapters.rateLimiter.consume(`github-scope:${ctx.actorId}`, { limit: 30, windowMs: 60000 });
+      if (!quota.allowed) {
+        const retryAfterS = Math.max(1, Math.ceil((quota.resetAt.getTime() - Date.now()) / 1000));
+        c.header("Retry-After", String(retryAfterS));
+        return apiError(c, 429, "rate_limited", "Too many project counts. Try again shortly.", { retryAfterS });
+      }
       try {
         if (input.private) {
           const counts = await configurePrivateSync(

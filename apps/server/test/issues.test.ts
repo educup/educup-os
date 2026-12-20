@@ -151,6 +151,24 @@ test("projects API: create, list with counts, filter the tasks, rename, archive,
   const made = await api("/issue-projects", { json: { name: "Clínica Teo", color: "teal" } });
   expect(made.status).toBe(201);
   const clinic = (await made.json()) as Project;
+  // No installation is bound here. The first thirty attempts reach the real permission check.
+  const countScope = () =>
+    api(`/issue-projects/${clinic.id}/github-scope`, {
+      json: {
+        installation: "123",
+        number: 1,
+        remoteProject: "P",
+        destinations: ["R"],
+        scope: { kind: "active" },
+        private: false,
+      },
+    });
+  for (let n = 0; n < 30; n++) expect((await countScope()).status).toBe(403);
+  const limited = await countScope();
+  expect(limited.status).toBe(429);
+  const retryAfterS = Number(limited.headers.get("retry-after"));
+  expect(retryAfterS).toBeGreaterThan(0);
+  expect(await limited.json()).toMatchObject({ error: { code: "rate_limited", params: { retryAfterS } } });
   const createBoard = `/issue-projects/${clinic.id}/github-create`;
   const board = { installation: "123", owner: "other", title: clinic.name, visibility: "public", confirm: true };
   expect((await api(createBoard, { json: { ...board, confirm: false } })).status).toBe(400);

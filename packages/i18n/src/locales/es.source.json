@@ -37460,6 +37460,9 @@
   "githubApp.range.loading": {
     "value": "Counting all pages…"
   },
+  "githubApp.range.limited": {
+    "value": "Too many counts in a row. Wait a minute and try again."
+  },
   "githubApp.range.failed": {
     "value": "Could not count every page. Check access and retry."
   },
