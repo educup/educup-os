@@ -389,8 +389,7 @@ describe("a message with many files", () => {
     const { ids } = await withFiles(Array.from({ length: 9 }, (_, i) => [`notas-${i + 1}.txt`, "text/plain"]));
     expect(tiles()).toBe(6);
     await click(within(row("m-files")).getByRole("button", { name: "+ 4 arquivos" }));
-    await settle(6);
-    const viewer = screen().getByRole("dialog", { name: /notas-6\.txt/ });
+    const viewer = await screen().findByRole("dialog", { name: /notas-6\.txt/ });
     expect(within(viewer).getByText("6 de 9")).toBeTruthy();
     // The message itself keeps its fold.
     expect(tiles()).toBe(6);

@@ -4,7 +4,7 @@ import { LOCALES } from "@agenteschat/i18n/locale";
 import i18next, { type TFunction } from "i18next";
 import { delegateUndoLine } from "../src/lib/approval-words";
 import { nthText } from "../src/lib/computer-queue";
-import { dueLabel, ordinalForm, relativeDay, relativeTime, toYmd } from "../src/lib/format";
+import { dueLabel, ordinalText, relativeDay, relativeTime, toYmd } from "../src/lib/format";
 
 const tFor = (lng: string) => {
   const instance = i18next.createInstance();
@@ -15,7 +15,6 @@ const tFor = (lng: string) => {
 const NativeRtf = Intl.RelativeTimeFormat;
 const NativePlural = Intl.PluralRules;
 const native = LOCALES.map((l) => [-1, 0, 1].map((n) => new NativeRtf(l.intl, { numeric: "auto" }).format(n, "day")));
-const nativeOrdinal = (locale: string, n: number) => new NativePlural(locale, { type: "ordinal" }).select(n);
 
 // The phone's Hermes has only Collator, DateTimeFormat and NumberFormat.
 beforeAll(() => {
@@ -44,13 +43,24 @@ test("the board's due label, relative time and the undo line still read without 
 });
 
 test("without Intl.PluralRules, ordinals follow each language's rule", () => {
-  for (const l of LOCALES)
-    for (const n of [1, 2, 3, 4, 8, 11, 12, 13, 21, 22, 23, 101, 111])
-      expect([l.code, n, ordinalForm(l.intl, n)]).toEqual([
-        l.code,
-        n,
-        // Italian's "many" (8°, 11°) is written as "other" in the strings.
-        l.code === "it" ? "other" : nativeOrdinal(l.intl, n),
-      ]);
+  expect(typeof Intl.PluralRules).toBe("undefined");
+  // ICU versions can select different categories for identical text (Spanish 1.º).
+  const positions = [1, 2, 3, 4, 8, 11, 12, 13, 21, 22, 23, 101, 111, 113];
+  for (const { code, intl } of LOCALES) {
+    const t = tFor(code);
+    const rules = new NativePlural(intl, { type: "ordinal" });
+    for (const key of ["queue.nth", "recurrence.nth"] as const) {
+      const expected = positions.map((n) => {
+        const form = rules.select(n);
+        return t(`${key}.${form === "many" || form === "zero" ? "other" : form}`, { n });
+      });
+      expect(
+        positions.map((n) => ordinalText(t, intl, key, n)),
+        `${code} ${key}`,
+      ).toEqual(expected);
+    }
+  }
+  const es = tFor("es");
+  expect([1, 3, 11, 13, 21].map((n) => nthText(es, "es", n))).toEqual(["1.º", "3.º", "11.º", "13.º", "21.º"]);
   expect([1, 2, 3, 11, 22].map((n) => nthText(tFor("en"), "en", n))).toEqual(["1st", "2nd", "3rd", "11th", "22nd"]);
 });

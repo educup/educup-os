@@ -49,7 +49,6 @@ const PRELOAD_GAP_MS = 350;
  * conversation switches never compete with dozens of modal chunks; a failure is left for the dialog's own open.
  */
 export function preloadDialogs() {
-  if (import.meta.env?.MODE === "test") return;
   const { connection } = navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } };
   if (connection?.saveData || ["slow-2g", "2g", "3g"].includes(connection?.effectiveType ?? "")) return;
   let cancelled = false;

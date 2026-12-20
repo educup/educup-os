@@ -90,8 +90,7 @@ describe("Criar agente", () => {
     await act(async () => window.dispatchEvent(new CustomEvent(NEW_AGENT_EVENT)));
     await settle(8);
     await act(async () => fireEvent.click(screen().getByRole("button", { name: /^Criar em / })));
-    await settle(8);
-    const dialog = screen().getByRole("dialog", { name: "Criar agente" });
+    const dialog = await screen().findByRole("dialog", { name: "Criar agente" });
     expect(within(dialog).getByRole("radio", { name: /Para mim/ })).toBeTruthy();
     await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Continuar" })));
     await settle(4);
@@ -120,8 +119,8 @@ describe("Criar agente", () => {
     await act(async () => window.dispatchEvent(new CustomEvent(NEW_AGENT_EVENT)));
     await settle(8);
     await act(async () => fireEvent.click(screen().getByRole("button", { name: /^Criar em / })));
-    await settle(8);
-    expect(screen().queryByRole("radio", { name: /Para mim/ })).toBeNull();
+    const dialog = await screen().findByRole("dialog", { name: "Criar agente" });
+    expect(within(dialog).queryByRole("radio", { name: /Para mim/ })).toBeNull();
   });
 });
 
@@ -278,10 +277,8 @@ describe("phase 3 review", () => {
     await act(async () => window.dispatchEvent(new CustomEvent(NEW_AGENT_EVENT)));
     await settle(8);
     await act(async () => fireEvent.click(screen().getByRole("button", { name: /^Criar em / })));
-    await settle(8);
-    await act(async () =>
-      fireEvent.click(within(screen().getByRole("dialog")).getByRole("button", { name: "Continuar" })),
-    );
+    const dialog = await screen().findByRole("dialog", { name: "Criar agente" });
+    await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Continuar" })));
     await settle(4);
     const form = screen().getByRole("dialog", { name: "Para mim" });
     await act(async () => fireEvent.change(within(form).getByLabelText("Nome"), { target: { value: "Rita" } }));

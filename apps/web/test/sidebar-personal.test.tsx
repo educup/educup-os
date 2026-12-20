@@ -59,7 +59,7 @@ const blocks = () => [...nav().querySelectorAll<HTMLElement>(".sidebar__block")]
 const channelRows = () =>
   [...nav().querySelectorAll('.sidebar__item[data-kind="channel"] .sidebar__item-label')].map((l) => l.textContent);
 /** The new agent's dialog (ADR 0164), and the step it says it is on ("Passo 2 de 3 · IA e apps"). */
-const newAgent = () => screen().getByRole("dialog", { name: "Criar agente" });
+const newAgent = () => screen().findByRole("dialog", { name: "Criar agente" });
 const stepOf = (dialog: HTMLElement) => dialog.querySelector(".ac-dialog__sub")?.textContent;
 /** New agent, the last row under the agents. */
 const openNewAgent = async () => {
@@ -202,7 +202,7 @@ describe("a personal workspace's sidebar", () => {
     expect(last.textContent).toBe("Novo agente");
     await click(last);
     await click(screen().getByRole("button", { name: /^Criar em / }));
-    const dialog = newAgent();
+    const dialog = await newAgent();
     // How it starts: a new agent of one's own first, the whole width and picked, then the personal starters.
     expect(stepOf(dialog)).toBe("Passo 1 de 3 · Como começar");
     const options = within(dialog).getAllByRole("option");
@@ -381,7 +381,7 @@ describe("a personal workspace's sidebar", () => {
     expect(window.location.pathname).toBe(here);
     await click(within(bring).getByRole("button", { name: "Fechar" }));
     // A row leads to its AI and apps, then to its card.
-    await click(within(newAgent()).getByRole("option", { name: /Gabi/ }));
+    await click(within(await newAgent()).getByRole("option", { name: /Gabi/ }));
     expect(within(dialog).queryAllByRole("option")).toHaveLength(0);
     expect(within(dialog).getByRole("region", { name: "Vai usar" })).toBeTruthy();
     await continueIn(dialog);
@@ -440,7 +440,7 @@ describe("a personal workspace's sidebar", () => {
       `/org/${ORG_ID}/c/${ENG_ID}?newAgent=resume&connected=notion&outcome=connected`,
     );
     await go(state);
-    const dialog = newAgent();
+    const dialog = await newAgent();
     // The step it was connected from.
     expect(stepOf(dialog)).toBe("Passo 2 de 3 · IA e apps");
     const uses = within(dialog).getByRole("region", { name: "Vai usar" });

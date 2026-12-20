@@ -137,7 +137,7 @@ describe("an agent's proposal of a new agent, in the chat", () => {
     expect(card.querySelector(".waitcard__lines")?.textContent).toContain("Pensa pela API");
     // Review: the new agent's dialog over the conversation, its card filled in, the proposal beside it.
     await click(within(card).getByRole("button", { name: "Revisar" }), 10);
-    const dialog = screen().getByRole("dialog", { name: "Criar agente" });
+    const dialog = await screen().findByRole("dialog", { name: "Criar agente" });
     expect(within(dialog).getByRole("region", { name: "A proposta" }).textContent).toContain(
       "Você pediu alguém para o design.",
     );
@@ -433,7 +433,7 @@ describe("one request, one card: what it gets, created in one click", () => {
     const [card] = cardOf("Nina");
     if (!card) throw new Error("no card");
     await click(within(card).getByRole("button", { name: "Revisar" }), 10);
-    const dialog = screen().getByRole("dialog", { name: "Criar agente" });
+    const dialog = await screen().findByRole("dialog", { name: "Criar agente" });
     // The routine is on the card, to keep or take out; my own mailbox comes at its level, João's is his to give.
     const body = dialog.querySelector(".nac__body")?.textContent ?? "";
     expect(body).toContain("E-mails do dia");
