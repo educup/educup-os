@@ -11305,7 +11305,117 @@ export function usePrivateBoard(orgId: string, projectId: string | undefined, te
   );
   return board ? { ...board, actions } : null;
 }
-export function useProjectTitles(orgId: string, projectId: string, text: (key: string) => string) {
+export type ProjectStart = {
+  installation: string;
+  id: string;
+  number: number;
+  title: string;
+  visibility: "private" | "public";
+};
+export const projectPaths = ["empty", "connect", "create"] as const;
+export function useProjectSetup(orgId: string, manager: boolean) {
+  const api = useApi();
+  const [path, choose] = useState<(typeof projectPaths)[number]>("empty");
+  const app = useGitHubApp(orgId, manager && path !== "empty");
+  const organizations = app.data?.installations.filter((i) => i.accountType === "Organization" && !i.suspended) ?? [];
+  const [installation, install] = useState("");
+  const owner = organizations.find((i) => String(i.installationId) === installation)?.accountLogin;
+  const [visibility, publish] = useState<"private" | "public">("private");
+  const [local, save] = useState<IssueProjectRef>();
+  const [initial, start] = useState<ProjectStart>();
+  const [stage, step] = useState<"setup" | "saving" | "configure" | "check" | "private" | "failed">("setup");
+  const running = useRef(false);
+  async function begin(project: IssueProjectRef) {
+    if (running.current) return;
+    save(project);
+    if (path === "connect") {
+      step("configure");
+      return;
+    }
+    if (!manager || !owner || !api.issues.createGitHubProject) {
+      step("failed");
+      return;
+    }
+    running.current = true;
+    step("saving");
+    try {
+      const title = project.name;
+      const result = await api.issues.createGitHubProject(orgId, project.id, {
+        installation,
+        owner,
+        title,
+        visibility,
+        confirm: true,
+      });
+      if (result.stage !== "ready") return step(result.stage);
+      if (!result.id || !result.number) return step("check");
+      start({ installation, id: result.id, number: result.number, title, visibility });
+      step("configure");
+    } catch {
+      step("failed");
+    } finally {
+      running.current = false;
+    }
+  }
+  return {
+    path,
+    choose,
+    organizations,
+    installation,
+    install,
+    visibility,
+    publish,
+    owner,
+    stage,
+    local,
+    initial,
+    begin,
+    fallback: () => step("configure"),
+    allowed: path === "empty" || (manager && (path === "connect" ? organizations.length > 0 : !!owner)),
+    unavailable: manager && path !== "empty" && !app.isLoading && !organizations.length,
+  };
+}
+
+export function useProjectIndicator(orgId: string, projectId: string | undefined, manager: boolean) {
+  const api = useApi(),
+    user = useMe().data?.user.id;
+  const app = useGitHubApp(orgId, !!projectId && manager);
+  const installations = app.data?.installations;
+  const read = useCallback(
+    async (current: () => boolean) => {
+      if (!projectId || !manager) return null;
+      const board = await api.issues.privateBoard?.(orgId, projectId, { action: "status" }).catch(() => null);
+      if (board?.connection) return { ...board.connection, repositories: [] as string[] };
+      for (const i of installations ?? []) {
+        if (!current() || i.suspended || i.accountType !== "Organization") continue;
+        const installation = String(i.installationId);
+        const data = await api.issues
+          .manageProject?.(orgId, projectId, { action: "status", installation })
+          .catch(() => null);
+        const s = data?.status;
+        if (!s || s.state === "disconnected") continue;
+        const catalog = await api.issues
+          .discoverProjects?.(orgId, projectId, { installation, number: s.number })
+          .catch(() => null);
+        return {
+          state: s.state,
+          mode: s.mode,
+          failed: s.failures > 0,
+          repositories: catalog?.repositories.filter((r) => s.destinations.includes(r.id)).map((r) => r.name) ?? [],
+        };
+      }
+      return null;
+    },
+    [api, orgId, projectId, manager, installations],
+  );
+  return useGithubReader(orgId, user, projectId && manager ? "indicator/" + projectId : "", read);
+}
+export function useProjectTitles(
+  orgId: string,
+  projectId: string,
+  text: (key: string) => string,
+  initial?: ProjectStart,
+) {
   const api = useApi(),
     client = useQueryClient();
   const app = useGitHubApp(orgId);
@@ -11406,6 +11516,21 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
   const [catalog, show] = useState<Catalog>();
   const [project, select] = useState<Catalog["projects"][number]>();
   const [destinations, repos] = useState<string[]>([]);
+  type Scope = import("@agenteschat/live/github").ProjectScope;
+  const [kind, setKind] = useState<Scope["kind"]>("active");
+  const [terms, setTerms] = useState({ since: "", states: "", sprints: "", labels: "" });
+  const split = (s: string) =>
+    s
+      .split(",")
+      .map((v) => v.trim())
+      .filter(Boolean);
+  const syncScope: Scope =
+    kind === "since"
+      ? { kind, since: terms.since }
+      : kind === "custom"
+        ? { kind, states: split(terms.states), sprints: split(terms.sprints), labels: split(terms.labels) }
+        : { kind };
+  const [requested, ask] = useState("");
   const [mappings, map] = useState<ProjectMappings>({});
   const [mode, choose] = useState<SyncMode>("once");
   const [consent, allow] = useState(false);
@@ -11430,6 +11555,7 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
         installation,
         number: project.number,
         remoteProject: project.id,
+        scope: status && status.state !== "completed" && status.state !== "disconnected" ? status.scope : syncScope,
         destinations,
         mappings,
         ...(cursor ? { cursor } : {}),
@@ -11480,6 +11606,9 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
     reset();
     view(undefined);
     morePrivate(undefined);
+    setKind("active");
+    setTerms({ since: "", states: "", sprints: "", labels: "" });
+    ask("");
     if (id !== installation) toggleActivity(false);
     install(id);
     report(undefined);
@@ -11498,6 +11627,15 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
       repos(s.destinations);
     } else await load(id);
   }
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!initial || opened.current) return;
+    opened.current = true;
+    install(initial.installation);
+    if (initial.visibility === "private")
+      view({ installation: initial.installation, number: initial.number, remoteProject: initial.id });
+    else work.mutate(() => load(initial.installation, initial));
+  });
   function command(input: Command) {
     work.mutate(async () => {
       const data = await manage(input);
@@ -11511,6 +11649,7 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
         void client.invalidateQueries({ queryKey: keys.issues(orgId) });
       }
       await connect(installation);
+      refreshGithubCards(orgId, "indicator/" + projectId);
     });
   }
   const groups: Group[] = [];
@@ -11584,6 +11723,81 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
     [boardApi, orgId, projectId],
   );
   const connection = useGithubReader(orgId, user, boardApi ? statusKey : "", readBoardStatus);
+  const selectingPrivate = !!(
+    boardApi &&
+    !connection &&
+    privatePage?.remoteProject &&
+    privatePage.number &&
+    live &&
+    "items" in live
+  );
+  const selectingPublic = !!(project && (!status || status.state === "completed" || status.state === "disconnected"));
+  const range = selectingPrivate
+    ? { private: true, number: privatePage?.number, remoteProject: privatePage?.remoteProject, destinations: sources }
+    : selectingPublic
+      ? { private: false, number: project?.number, remoteProject: project?.id, destinations }
+      : null;
+  const key =
+    range?.destinations.length && range.number && range.remoteProject
+      ? JSON.stringify({ installation, scope: syncScope, ...range })
+      : "";
+  const count = api.issues.projectCounts;
+  const fetchCounts = useCallback(async () => {
+    if (!count || !key) return null;
+    try {
+      return await count(orgId, projectId, JSON.parse(key));
+    } catch {
+      return { failed: true as const };
+    }
+  }, [count, orgId, projectId, key]);
+  const counts = useGithubReader(
+    orgId,
+    user,
+    key && requested === key ? "scope/" + projectId + "/" + key : "",
+    fetchCounts,
+  );
+  const validCounts = counts && !("failed" in counts) ? counts : null;
+  const needsPreview = !!count && !!range && !cursor;
+  const fields =
+    kind === "custom" ? (["states", "sprints", "labels"] as const) : kind === "since" ? (["since"] as const) : [];
+  const scopeControls = needsPreview
+    ? {
+        inputs: fields.map((field) => ({
+          field,
+          value: terms[field],
+          label: text("githubApp.range." + field + "Field"),
+          change: (v: string) => {
+            reset();
+            ask("");
+            setTerms({ ...terms, [field]: v });
+          },
+        })),
+        options: (["active", "current", "future", "since", "all", "custom"] as const).map((value) => ({
+          value,
+          label: text("githubApp.range." + value),
+          checked: value === kind,
+          pick: () => {
+            reset();
+            ask("");
+            setKind(value);
+          },
+        })),
+        enabled: !!key && (kind !== "since" || /^\d{4}-\d{2}-\d{2}$/.test(terms.since)),
+        preview: () => {
+          if (requested === key) refreshGithubCards(orgId, "scope/" + projectId + "/" + key);
+          else ask(key);
+        },
+        summary: validCounts
+          ? (["total", "included", "excluded", "past"] as const)
+              .map((field) => text("githubApp.range." + field) + " · " + validCounts[field])
+              .join("  /  ")
+          : counts
+            ? text("githubApp.range.failed")
+            : requested && requested === key
+              ? text("githubApp.range.loading")
+              : null,
+      }
+    : null;
   if (boardApi && !connection && privatePage?.remoteProject && privatePage.number && live && "items" in live) {
     const { installation, remoteProject, number } = privatePage;
     function toggle(list: string[], id: string) {
@@ -11650,7 +11864,7 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
     const preview = live.items.filter((i) =>
       live.destinations?.some((d) => sources.includes(d.id) && d.name === i.repository),
     );
-    if (sources.length && (audience === "github" || members.length))
+    if ((!needsPreview || validCounts) && sources.length && (audience === "github" || members.length))
       group(
         "boardConfirm",
         [
@@ -11665,6 +11879,7 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
                   mode,
                   audience,
                   members,
+                  scope: syncScope,
                   repositories: sources,
                   ...(Object.keys(boardColumns).length ? { columns: boardColumns } : {}),
                   agents,
@@ -11672,11 +11887,12 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
                 });
                 setSaved(true);
                 refreshGithubCards(orgId, statusKey);
+                refreshGithubCards(orgId, "indicator/" + projectId);
                 refreshGithubCards(orgId, "board/" + projectId);
               }),
           },
         ],
-        " · " + preview.length,
+        " · " + (validCounts?.included ?? preview.length),
       );
   }
   if (boardApi && connection) {
@@ -11685,6 +11901,7 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
         await boardApi(orgId, projectId, { action, revision: connection.revision });
         setSaved(false);
         refreshGithubCards(orgId, statusKey);
+        refreshGithubCards(orgId, "indicator/" + projectId);
         refreshGithubCards(orgId, "board/" + projectId);
       });
     const controls: Choice[] = [
@@ -12155,6 +12372,7 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
   }
   const result = data && "created" in data ? data : null;
   return {
+    scopeControls,
     groups: groups.map((g, index) => ({
       ...g,
       id: String(index),
@@ -12205,6 +12423,7 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
     ),
     failed: request.isError || work.isError || app.isError,
     ready:
+      (!needsPreview || !!validCounts) &&
       !!project &&
       destinations.length > 0 &&
       destinations.length <= 100 &&
@@ -12221,6 +12440,7 @@ export function useProjectTitles(orgId: string, projectId: string, text: (key: s
             work.mutate(async () => {
               const current = await manage({ installation, action: "status" });
               report(current.status);
+              refreshGithubCards(orgId, "indicator/" + projectId);
             });
           }
         },

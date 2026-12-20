@@ -618,11 +618,13 @@ const APP_ONLY: Record<string, string> = {
   "POST /machines/:machineId/runner-update": "Only a signed-in person manages installation of runner software",
   "POST /issue-projects/:projectId/github-board": "Private board configuration and reads require the signed-in viewer",
   "POST /issue-projects/:projectId/github-private": "viewer-only private GitHub Projects view with individual consent",
+  "POST /issue-projects/:projectId/github-create": "A person confirms the GitHub organization, title and visibility",
   "POST /issue-projects/:projectId/github-discover": "installation picker for the person configuring the project",
   "POST /issues/:issueId/github-comments": "the person confirms an external comment and its public audience",
   "POST /issue-projects/:projectId/github-publish":
     "requires personal confirmation of the exact public title and repository",
   "POST /issue-projects/:projectId/github-preview": "read-only page displayed before the person confirms the import",
+  "POST /issue-projects/:projectId/github-scope": "Human-only preview of a new project connection",
   "POST /issue-projects/:projectId/github-sync":
     "the person confirms the exact page and separately consents to publishing titles",
   "POST /routines/chat-preview": "read-only count shown in the routine editor before saving",

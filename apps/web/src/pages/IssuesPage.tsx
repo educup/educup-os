@@ -17,6 +17,7 @@ import {
   useIssues,
   useIssuesView,
   usePrivateBoard,
+  useProjectIndicator,
   useSetIssuesView,
   useTaskUnread,
 } from "@agenteschat/client";
@@ -43,6 +44,7 @@ import {
   codeAndBold,
   cx,
   Dialog,
+  DialogBody,
   DialogFooter,
   EmptyState,
   FactLine,
@@ -123,7 +125,7 @@ import { AssigneeFaces } from "./IssueAssignees";
 import { AddColumnDialog, Board, type CardState, type IssueGroup, useMoveIssue, usePatchIssue } from "./IssueBoard";
 import { IssueDeleteProvider, useIssueDeleting } from "./IssueDelete";
 import { IssueDialog } from "./IssuePage";
-import { DeleteProjectDialog, ProjectChip, ProjectDialog } from "./IssueProjects";
+import { DeleteProjectDialog, ProjectChip, ProjectDialog, ProjectTitles } from "./IssueProjects";
 import { DisplayButton, IssueFilters, PRIORITY_ICON } from "./IssuesToolbar";
 import { type CardHandlers, type CardMove, type DropResult, type IssueDrag, useIssueDrag } from "./issue-drag";
 import { NewIssueDialog } from "./NewIssueDialog";
@@ -181,7 +183,7 @@ export function IssuesPage() {
   const project = projectOfFilter(projectsQuery.data?.projects, projectParam);
   const projectAction = useIssueProjectAction(org.id);
   // "Novo projeto", "Editar projeto" and "Excluir projeto", one at a time.
-  const [projectDialog, setProjectDialog] = useState<"new" | "edit" | "delete" | null>(null);
+  const [projectDialog, setProjectDialog] = useState<"new" | "edit" | "delete" | "sync" | null>(null);
   // A project deleted elsewhere, or a link to one that is gone: back to every task.
   const projectGone = Boolean(
     projectParam && projectParam !== NO_PROJECT && projectsQuery.isSuccess && !projectsQuery.isFetching && !project,
@@ -208,6 +210,13 @@ export function IssuesPage() {
   const privateBoard = usePrivateBoard(org.id, project?.id, (key) => t(key as "githubApp.pickTask"));
   const presetProject = project && !project.archived ? project.id : null;
   const look = useRightHandLook();
+  const manager = can(org, "manage_connectors") && can(org, "post") && !project?.archived;
+  const indicator = useProjectIndicator(org.id, project?.id, manager && !projectDialog);
+  const repositories = privateBoard
+    ? privateBoard.repositories?.length
+      ? privateBoard.repositories
+      : Array.from(new Set(privateBoard.items.map((i) => i.repository)))
+    : indicator?.repositories;
   const posts = can(org, "post");
   const adds = posts && !project?.archived;
   const open = all.filter(isOpen);
@@ -289,6 +298,27 @@ export function IssuesPage() {
           <div>
             <TaskViews value={mine ? "mine" : "team"} />
           </div>
+          {project && (manager || privateBoard) && (
+            <div className="project-sync">
+              {indicator || privateBoard ? (
+                <span>
+                  GitHub ·{" "}
+                  {indicator?.failed
+                    ? t("githubApp.syncTitles.failed")
+                    : t(
+                        ("githubApp.state_" +
+                          (indicator?.state ?? privateBoard?.state ?? "active")) as "githubApp.state_active",
+                      )}{" "}
+                  ·{" "}
+                  {t(
+                    ("githubApp.syncTitles." + (indicator?.mode ?? privateBoard?.mode)) as "githubApp.syncTitles.once",
+                  )}
+                </span>
+              ) : null}
+              {!!repositories?.length && <span>{repositories.join(" · ")}</span>}
+              {manager && <Button onClick={() => setProjectDialog("sync")}>{t("githubApp.setup.settings")}</Button>}
+            </div>
+          )}
           <Toolbar
             label={t("issues.filters")}
             search={
@@ -544,6 +574,20 @@ export function IssuesPage() {
         />
         {projectDialog === "new" && (
           <ProjectDialog onClose={() => setProjectDialog(null)} onDone={(p) => setProjectParam(p.id)} />
+        )}
+        {projectDialog === "sync" && project && manager && (
+          <Dialog
+            open
+            onOpenChange={(open) => {
+              if (!open) setProjectDialog(null);
+            }}
+            title={project.name}
+            closeLabel={t("common.close")}
+          >
+            <DialogBody>
+              <ProjectTitles expanded orgId={org.id} projectId={project.id} />
+            </DialogBody>
+          </Dialog>
         )}
         {projectDialog === "edit" && project && (
           <ProjectDialog project={project} onClose={() => setProjectDialog(null)} />

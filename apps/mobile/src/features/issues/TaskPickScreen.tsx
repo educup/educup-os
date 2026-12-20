@@ -1,10 +1,24 @@
-import { type Actor, type IssueColumn, useIssueColumns, useIssueProjects } from "@agenteschat/client";
-import { NO_PROJECT, pickableProjects, projectFilterRows } from "@agenteschat/client/lib/issue-projects";
+import {
+  type Actor,
+  type IssueColumn,
+  projectPaths,
+  useIssueColumns,
+  useIssueProjectAction,
+  useIssueProjects,
+  useProjectSetup,
+} from "@agenteschat/client";
+import {
+  NO_PROJECT,
+  PROJECT_COLORS,
+  PROJECT_NAME_MAX,
+  pickableProjects,
+  projectFilterRows,
+} from "@agenteschat/client/lib/issue-projects";
 import { can } from "@agenteschat/client/lib/permissions";
 import { audienceOfKind } from "@agenteschat/client/lib/who-sees";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import { GROUPED_ROW, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, Icon, SearchField } from "@/ui";
 import { AGENT_SEARCH_FROM, agentsMatching } from "../dashboards/logic";
@@ -135,6 +149,9 @@ function ProjectPick({ pick }: { pick: Extract<TaskPick, { what: "project" | "pr
   const c = useColors();
   const { org } = useOrg();
   const projects = useIssueProjects(useOrgId()).data?.projects ?? [];
+  const [creating, setCreating] = useState(false);
+  if (creating && pick.what === "projectFilter" && can(org, "post"))
+    return <NewProject done={(id) => chose(() => pick.apply(id))} />;
   const rows: ProjectRow[] =
     pick.what === "project"
       ? [
@@ -170,6 +187,9 @@ function ProjectPick({ pick }: { pick: Extract<TaskPick, { what: "project" | "pr
     <SettingsPage title={t("issues.projects.label")}>
       <Gap />
       <GroupedList>
+        {pick.what === "projectFilter" && can(org, "post") && (
+          <GroupedRow label={t("issues.projects.new")} onPress={() => setCreating(true)} />
+        )}
         {rows.map((r) => (
           <GroupedRow
             key={r.key || "all"}
@@ -257,3 +277,136 @@ const styles = StyleSheet.create({
   search: { paddingTop: 8, paddingBottom: 12 },
   sees: { gap: 12 },
 });
+
+function NewProject({ done }: { done: (id: string) => void }) {
+  const { org } = useOrg();
+  const { t } = useTranslation();
+  const c = useColors();
+  const manager = can(org, "manage_connectors") && can(org, "post");
+  const setup = useProjectSetup(useOrgId(), manager);
+  const action = useIssueProjectAction(useOrgId());
+  const [name, rename] = useState("");
+  const [color, pick] = useState<string>(PROJECT_COLORS[0] ?? "blue");
+  const local = setup.local;
+  if (local)
+    return (
+      <SettingsPage title={local.name}>
+        <GroupedFooter>
+          {t(
+            `githubApp.setup.${setup.stage === "private" ? "publishFailed" : setup.stage === "setup" ? "saving" : setup.stage}`,
+          )}
+        </GroupedFooter>
+        {setup.stage === "configure" && manager && <ProjectTitles projectId={local.id} initial={setup.initial} />}
+        {["check", "private", "failed"].includes(setup.stage) && (
+          <GroupedRow label={t("githubApp.setup.connect")} onPress={setup.fallback} />
+        )}
+        {["failed", "private"].includes(setup.stage) && (
+          <GroupedRow label={t("common.retry")} onPress={() => void setup.begin(local)} />
+        )}
+        <GroupedRow
+          disabled={setup.stage === "saving"}
+          label={t("githubApp.setup.finish")}
+          onPress={() => done(local.id)}
+        />
+      </SettingsPage>
+    );
+  return (
+    <SettingsPage title={t("issues.projects.new")}>
+      {manager && (
+        <GroupedList>
+          {projectPaths.map((path) => (
+            <GroupedRow
+              key={path}
+              label={t(`githubApp.setup.${path}`)}
+              sub={t(`githubApp.setup.${path}Hint`)}
+              checked={path === setup.path}
+              disabled={action.isPending}
+              onPress={() => setup.choose(path)}
+            />
+          ))}
+        </GroupedList>
+      )}
+      {setup.unavailable && <GroupedFooter>{t("githubApp.setup.unavailable")}</GroupedFooter>}
+      {setup.path === "create" && (
+        <>
+          <GroupedHeader>{t("githubApp.pickOrg")}</GroupedHeader>
+          {setup.organizations.map((i) => (
+            <GroupedRow
+              key={i.installationId}
+              label={i.accountLogin}
+              checked={setup.installation === String(i.installationId)}
+              disabled={action.isPending}
+              onPress={() => setup.install(String(i.installationId))}
+            />
+          ))}
+          <GroupedHeader>{t("githubApp.setup.visibility")}</GroupedHeader>
+          {(["private", "public"] as const).map((v) => (
+            <GroupedRow
+              key={v}
+              label={t(`githubApp.setup.${v}`)}
+              checked={setup.visibility === v}
+              disabled={action.isPending}
+              onPress={() => setup.publish(v)}
+            />
+          ))}
+        </>
+      )}
+      <GroupedHeader>{t("rolesPage.name")}</GroupedHeader>
+      <TextInput
+        accessibilityLabel={t("rolesPage.name")}
+        style={{ color: c.ink, padding: 12 }}
+        editable={!action.isPending}
+        value={name}
+        maxLength={PROJECT_NAME_MAX}
+        onChangeText={rename}
+      />
+      <GroupedHeader>{t("rolesPage.color")}</GroupedHeader>
+      <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+        {PROJECT_COLORS.map((v) => (
+          <Pressable
+            key={v}
+            disabled={action.isPending}
+            accessibilityLabel={t("rolesPage.colorOf", { color: v })}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: color === v }}
+            style={{
+              width: 44,
+              height: 44,
+              alignItems: "center",
+              justifyContent: "center",
+              borderRadius: 22,
+              borderWidth: v === color ? 1 : 0,
+              borderColor: c.ink,
+            }}
+            onPress={() => pick(v)}
+          >
+            <ProjectDot color={v} />
+          </Pressable>
+        ))}
+      </View>
+      <GroupedRow
+        label={
+          setup.path === "create"
+            ? t("githubApp.setup.create")
+            : setup.path === "connect"
+              ? t("githubApp.setup.next")
+              : t("issues.projects.create")
+        }
+        disabled={!name.trim() || !setup.allowed || action.isPending}
+        onPress={() =>
+          action.mutate(
+            { type: "create", name: name.trim(), color },
+            {
+              onSuccess: (saved) => {
+                if (saved) {
+                  if (setup.path === "empty") done(saved.id);
+                  else void setup.begin(saved);
+                }
+              },
+            },
+          )
+        }
+      />
+    </SettingsPage>
+  );
+}

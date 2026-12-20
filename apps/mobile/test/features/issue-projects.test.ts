@@ -42,8 +42,10 @@ describe("Tarefas' projects on the phone", () => {
     expect(pick).toContain('...(p.archived ? { sub: t("issues.projects.archivedMark") } : {}),');
     // Even with no local tasks, the project filter is the entry point to private GitHub issues.
     expect(screen).toContain("const empty = all.isSuccess && (all.data ?? []).length === 0 && projects.length === 0;");
-    // No project in the workspace: no chip, the screen as it was.
-    expect(screen).toContain("{projects.length > 0 ? (");
+    // People who can post can create the first project from the filter.
+    expect(screen).toContain('{projects.length > 0 || can(org, "post") ? (');
+    expect(pick).toContain('pick.what === "projectFilter" && can(org, "post")');
+    expect(pick).toContain("setup.begin(saved)");
   });
 
   test("a deleted project's filter falls back to every task; none and an archived one stay", () => {

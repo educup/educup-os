@@ -2122,6 +2122,7 @@ export interface ApiClient {
         remoteProject: string;
         number: number;
         draftTaskIds: string[];
+        scope?: import("@agenteschat/live/github").ProjectScope;
         mappings: ProjectMappings;
         destinations: string[];
         activity: { checkpoint: string; createdAt: string; origin: string }[];
@@ -2172,6 +2173,7 @@ export interface ApiClient {
             number: number;
             remoteProject: string;
             mode: "once" | "inbound" | "two-way";
+            scope?: import("@agenteschat/live/github").ProjectScope;
             audience: "github" | "team";
             members: string[];
             repositories: string[];
@@ -2188,6 +2190,8 @@ export interface ApiClient {
         failed: boolean;
       };
       board: null | {
+        repositories?: string[];
+        state?: string;
         statuses?: { id: string; name: string; column: string | null }[];
         editor?: {
           installation: string;
@@ -2220,6 +2224,11 @@ export interface ApiClient {
       }[];
       next?: string;
     }>;
+    createGitHubProject?(
+      orgId: string,
+      projectId: string,
+      input: { installation: string; owner: string; title: string; visibility: "private" | "public"; confirm: true },
+    ): Promise<{ stage: "ready" | "check" | "private"; id?: string; number?: number }>;
     discoverProjects?(
       orgId: string,
       projectId: string,
@@ -2245,6 +2254,18 @@ export interface ApiClient {
         convertDraft?: boolean;
       },
     ): Promise<{ resourceId: string; itemId: string; url: string | null }>;
+    projectCounts?(
+      orgId: string,
+      projectId: string,
+      input: {
+        installation: string;
+        number: number;
+        remoteProject: string;
+        destinations: string[];
+        scope: import("@agenteschat/live/github").ProjectScope;
+        private: boolean;
+      },
+    ): Promise<import("@agenteschat/live/github").ProjectCounts>;
     projectTitles?(
       orgId: string,
       projectId: string,
@@ -2256,6 +2277,7 @@ export interface ApiClient {
         cursor?: string;
         mode?: "once" | "inbound" | "two-way";
         preview?: string;
+        scope?: import("@agenteschat/live/github").ProjectScope;
         mappings?: ProjectMappings;
         confirmImport?: true;
         publishTitles?: boolean;

@@ -32,7 +32,11 @@ const {
   issueCounters,
   issueProjects,
 } = schema;
+function scopeKey(scope?: import("@agenteschat/live/github").ProjectScope) {
+  return scope ? [scope.kind, scope.since, scope.states, scope.sprints, scope.labels] : null;
+}
 export interface SyncSelection {
+  scope?: import("@agenteschat/live/github").ProjectScope;
   projectId: string;
   mode: Mode;
   mappings?: ProjectMappings;
@@ -228,6 +232,7 @@ export async function projectConfirmation(
     mode,
     cursor ?? null,
     destinations,
+    scopeKey(selection.scope),
     mappingKey(mappings),
     page.next,
     page.excluded,
@@ -350,6 +355,7 @@ export async function reconcileTitles(
   )
     return denied();
   const settings = {
+    scope: selection.scope,
     mappings,
     actorId,
     number: selection.number,
@@ -372,6 +378,7 @@ export async function reconcileTitles(
     JSON.stringify((row.settings as typeof settings).destinations) === JSON.stringify(settings.destinations) &&
     (row.settings as typeof settings).actorId === actorId &&
     (row.settings as typeof settings).number === settings.number &&
+    JSON.stringify(scopeKey((row.settings as typeof settings).scope)) === JSON.stringify(scopeKey(settings.scope)) &&
     mappingKey((row.settings as typeof settings).mappings ?? {}) === mappingKey(mappings);
   const activeProject = and(
     eq(issueProjects.orgId, orgId),

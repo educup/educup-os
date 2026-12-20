@@ -1,5 +1,12 @@
 import type { IssueProject, IssueProjectRef, IssueProjects } from "@agenteschat/client";
-import { useIssueProjectAction, useIssueProjects, useProjectTitles } from "@agenteschat/client";
+import {
+  type ProjectStart,
+  projectPaths,
+  useIssueProjectAction,
+  useIssueProjects,
+  useProjectSetup,
+  useProjectTitles,
+} from "@agenteschat/client";
 import {
   NO_PROJECT,
   PROJECT_COLORS,
@@ -23,6 +30,7 @@ import {
   Input,
   Locked,
   Radio,
+  RadioCard,
   RadioGroup,
 } from "@agenteschat/ui";
 import { useId, useState } from "react";
@@ -52,19 +60,61 @@ export function ProjectDialog({
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
+  const manager = can(org, "manage_connectors") && can(org, "post");
+  const pathId = useId();
+  const setup = useProjectSetup(org.id, manager);
+  const savedProject = setup.local;
+  const finish = () => {
+    if (savedProject) onDone?.(savedProject);
+    onClose();
+  };
   const action = useIssueProjectAction(org.id);
   const projects = useIssueProjects(org.id).data?.projects ?? [];
   const [name, setName] = useState(project?.name ?? "");
   const [picked, setPicked] = useState<string | null>(project?.color ?? null);
+  if (savedProject)
+    return (
+      <Dialog
+        open
+        onOpenChange={(open) => {
+          if (!open && setup.stage !== "saving") finish();
+        }}
+        title={savedProject.name}
+        closeLabel={t("common.close")}
+      >
+        <DialogBody>
+          <p role="status">
+            {t(
+              `githubApp.setup.${setup.stage === "private" ? "publishFailed" : setup.stage === "setup" ? "saving" : setup.stage}`,
+            )}
+          </p>
+          {setup.stage === "configure" && manager && (
+            <ProjectTitles orgId={org.id} projectId={savedProject.id} initial={setup.initial} expanded />
+          )}
+        </DialogBody>
+        <DialogFooter>
+          {["failed", "check", "private"].includes(setup.stage) && (
+            <Button onClick={setup.fallback}>{t("githubApp.setup.connect")}</Button>
+          )}
+          {["failed", "private"].includes(setup.stage) && (
+            <Button onClick={() => void setup.begin(savedProject)}>{t("common.retry")}</Button>
+          )}
+          <Button onClick={finish} disabled={setup.stage === "saving"}>
+            {t("githubApp.setup.finish")}
+          </Button>
+        </DialogFooter>
+      </Dialog>
+    );
   const color = picked ?? freeColor(projects);
   const save = () => {
     const value = name.trim();
-    if (!value || action.isPending) return;
+    if (!value || action.isPending || !setup.allowed) return;
     if (project && value === project.name && color === project.color) return onClose();
     action.mutate(
       project ? { type: "update", projectId: project.id, name: value, color } : { type: "create", name: value, color },
       {
         onSuccess: (saved) => {
+          if (saved && !project && setup.path !== "empty") return void setup.begin(saved);
           if (saved) onDone?.(saved);
           onClose();
         },
@@ -88,6 +138,48 @@ export function ProjectDialog({
       >
         <Locked when={action.isPending}>
           <DialogBody>
+            {!project && manager && (
+              <div className="project-paths">
+                <RadioGroup aria-label={t("issues.projects.new")} value={setup.path} onValueChange={setup.choose}>
+                  {projectPaths.map((path) => (
+                    <RadioCard
+                      key={path}
+                      id={pathId + path}
+                      value={path}
+                      checked={setup.path === path}
+                      title={t(`githubApp.setup.${path}`)}
+                      description={t(`githubApp.setup.${path}Hint`)}
+                    />
+                  ))}
+                </RadioGroup>
+                {setup.unavailable && <p>{t("githubApp.setup.unavailable")}</p>}
+                {setup.path === "create" && (
+                  <>
+                    <label>
+                      {t("githubApp.pickOrg")}
+                      <select value={setup.installation} onChange={(e) => setup.install(e.target.value)}>
+                        <option value="">—</option>
+                        {setup.organizations.map((i) => (
+                          <option key={i.installationId} value={i.installationId}>
+                            {i.accountLogin}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      {t("githubApp.setup.visibility")}
+                      <select
+                        value={setup.visibility}
+                        onChange={(e) => setup.publish(e.target.value === "public" ? "public" : "private")}
+                      >
+                        <option value="private">{t("githubApp.setup.private")}</option>
+                        <option value="public">{t("githubApp.setup.public")}</option>
+                      </select>
+                    </label>
+                  </>
+                )}
+              </div>
+            )}
             <Field label={t("rolesPage.name")} id="issue-project-name">
               <Input
                 value={name}
@@ -124,10 +216,16 @@ export function ProjectDialog({
           <Button
             type="submit"
             variant="primary"
-            disabled={!name.trim() || action.isPending}
+            disabled={!name.trim() || action.isPending || !setup.allowed}
             loading={action.isPending}
           >
-            {project ? t("common.save") : t("issues.projects.create")}
+            {project
+              ? t("common.save")
+              : setup.path === "create"
+                ? t("githubApp.setup.create")
+                : setup.path === "connect"
+                  ? t("githubApp.setup.next")
+                  : t("issues.projects.create")}
           </Button>
         </DialogFooter>
       </form>
@@ -255,18 +353,62 @@ export function useProjectOptions(current: IssueProjectRef | null | undefined, m
   ];
 }
 
-export function ProjectTitles({ orgId, projectId }: { orgId: string; projectId: string }) {
+export function ProjectTitles({
+  orgId,
+  projectId,
+  initial,
+  expanded,
+}: {
+  orgId: string;
+  projectId: string;
+  initial?: ProjectStart;
+  expanded?: boolean;
+}) {
   const { t } = useTranslation();
-  const sync = useProjectTitles(orgId, projectId, (key) => t(key as "githubApp.pickTask"));
+  const sync = useProjectTitles(orgId, projectId, (key) => t(key as "githubApp.pickTask"), initial);
   const a = sync.privateActions;
   const prefix = useId();
   return (
-    <Disclosure summary={t("githubApp.syncTitles.heading")}>
+    <Disclosure defaultOpen={expanded} summary={t("githubApp.syncTitles.heading")}>
       <p>{t("githubApp.syncTitles.hint")}</p>
       {sync.searchable && (
         <Field id={prefix + "-filter"} label={t("githubApp.findProject")}>
           <Input value={sync.filter} onChange={(e) => sync.search(e.target.value)} />
         </Field>
+      )}
+      {sync.scopeControls && (
+        <div className="project-paths">
+          <strong>{t("githubApp.range.heading")}</strong>
+          <RadioGroup
+            aria-label={t("githubApp.range.heading")}
+            value={sync.scopeControls.options.find((o) => o.checked)?.value ?? "active"}
+            onValueChange={(value) => sync.scopeControls?.options.find((o) => o.value === value)?.pick()}
+          >
+            {sync.scopeControls.options.map((o) => (
+              <RadioCard
+                key={o.value}
+                id={prefix + o.value}
+                value={o.value}
+                checked={o.checked}
+                disabled={sync.busy}
+                title={o.label}
+              />
+            ))}
+          </RadioGroup>
+          {sync.scopeControls.inputs.map((f) => (
+            <Field key={f.field} id={prefix + f.field} label={f.label}>
+              <Input value={f.value} disabled={sync.busy} onChange={(e) => f.change(e.target.value)} />
+            </Field>
+          ))}
+          <Button
+            type="button"
+            disabled={sync.busy || !sync.scopeControls.enabled}
+            onClick={sync.scopeControls.preview}
+          >
+            {t("githubApp.range.preview")}
+          </Button>
+          <p role="status">{sync.scopeControls.summary ?? t("githubApp.range.hint")}</p>
+        </div>
       )}
       {sync.groups.map((g) => (
         <div key={g.id}>

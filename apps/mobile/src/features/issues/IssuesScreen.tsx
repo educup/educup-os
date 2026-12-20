@@ -6,6 +6,7 @@ import {
   useIssueProjects,
   useIssues,
   usePrivateBoard,
+  useProjectIndicator,
   useUnreadTasks,
 } from "@agenteschat/client";
 import { dueLabel } from "@agenteschat/client/lib/format";
@@ -14,6 +15,7 @@ import { githubLinkLabel } from "@agenteschat/client/lib/github-link";
 import { dueToday } from "@agenteschat/client/lib/home";
 import { liveProjectFilter, NO_PROJECT } from "@agenteschat/client/lib/issue-projects";
 import { assigneeNames } from "@agenteschat/client/lib/issues";
+import { can } from "@agenteschat/client/lib/permissions";
 import { useLocalSearchParams } from "expo-router";
 import { Fragment, memo, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -123,7 +125,27 @@ export function IssuesScreen() {
   };
   const columns = useIssueColumns(orgId);
   const pull = usePullRefresh(() => Promise.all([issues.refetch(), columns.refetch()]));
-  const mayNew = mayCreate(useOrg().org, "task");
+  const { org } = useOrg();
+  const mayNew = mayCreate(org, "task");
+  const manager = can(org, "manage_connectors") && can(org, "post") && !project?.archived;
+  const indicator = useProjectIndicator(orgId, project?.id, manager);
+  const repositories = privateBoard
+    ? privateBoard.repositories?.length
+      ? privateBoard.repositories
+      : Array.from(new Set(privateBoard.items.map((i) => i.repository)))
+    : indicator?.repositories;
+  const mode = indicator?.mode ?? privateBoard?.mode;
+  const summary = mode
+    ? [
+        "GitHub",
+        indicator?.failed
+          ? t("githubApp.syncTitles.failed")
+          : t(("githubApp.state_" + (indicator?.state ?? privateBoard?.state ?? "active")) as "githubApp.state_active"),
+        t(("githubApp.syncTitles." + mode) as "githubApp.syncTitles.once"),
+        ...(repositories ?? []),
+      ].join(" · ")
+    : undefined;
+
   const openNew = () =>
     project && !project.archived
       ? router.push({ pathname: "/issues/new", params: { project: project.id } })
@@ -157,7 +179,10 @@ export function IssuesScreen() {
       ) : all.isError && !all.data ? (
         <LoadFailed onRetry={() => void all.refetch()} size="page" />
       ) : empty ? (
-        <FirstUse place="tasks" acts={mayNew} label={t("mobile.issues.new")} onPress={openNew} />
+        <>
+          {can(org, "post") && <GroupedRow label={t("issues.projects.label")} onPress={pickProject} />}
+          <FirstUse place="tasks" acts={mayNew} label={t("mobile.issues.new")} onPress={openNew} />
+        </>
       ) : (
         <>
           <View style={styles.views}>
@@ -171,7 +196,7 @@ export function IssuesScreen() {
               value={view}
               onChange={(k) => setView(k as TaskView)}
             />
-            {projects.length > 0 ? (
+            {projects.length > 0 || can(org, "post") ? (
               <View style={styles.project}>
                 <PropChip
                   label={t("issues.projects.label")}
@@ -182,6 +207,13 @@ export function IssuesScreen() {
               </View>
             ) : null}
           </View>
+          {project && (manager || summary) && (
+            <GroupedRow
+              label={summary ?? t("githubApp.setup.settings")}
+              labelLines={0}
+              {...(manager ? { onPress: pickProject, ...(summary ? { sub: t("githubApp.setup.settings") } : {}) } : {})}
+            />
+          )}
           {githubOptions.length > 0 && (
             <View style={styles.project}>
               <PropChip

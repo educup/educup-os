@@ -74,3 +74,17 @@ export const projectSyncEvents = pgTable(
   },
   (t) => [primaryKey({ columns: [t.orgId, t.provider, t.connectionId, t.delivery] })],
 );
+
+// Reserve before the GitHub call. An ambiguous transport failure must not create a second board.
+export const githubProjectCreations = pgTable("github_project_creations", {
+  ...scope(),
+  projectId: uuid()
+    .primaryKey()
+    .references(() => issueProjects.id, { onDelete: "cascade" }),
+  actorId: text().notNull(),
+  title: text().notNull(),
+  visibility: text().notNull(),
+  remoteId: text(),
+  number: integer(),
+  ready: integer().notNull().default(0),
+});

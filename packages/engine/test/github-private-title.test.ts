@@ -85,6 +85,7 @@ async function fixture() {
     selected: true,
     installedPrivate: true,
     switchedPublic: false,
+    large: false,
     secondPage: false,
     publicProject: false,
     changed: false,
@@ -117,6 +118,29 @@ async function fixture() {
           return Response.json({ repositories: state.selected ? [row] : [] });
         if (path.endsWith("/user")) return Response.json({ id: 42, login: "test" });
         const { query, variables } = JSON.parse(String(init?.body));
+        if (query === projectPageQuery && state.large) {
+          const page = Number(variables.cursor ?? 0);
+          return Response.json({
+            data: {
+              organization: {
+                projectV2: {
+                  id: "P",
+                  public: false,
+                  items: {
+                    pageInfo: { hasNextPage: page < 41, endCursor: String(page + 1) },
+                    nodes: Array.from({ length: 25 }, (_, n) => {
+                      const id = n === 0 ? "shared" : String(25 * page + n);
+                      return {
+                        id: "card" + id,
+                        content: { ...issue, id, url: issue.url + id, state: id === "1049" ? issue.state : "CLOSED" },
+                      };
+                    }),
+                  },
+                },
+              },
+            },
+          });
+        }
         if (query === projectPageQuery)
           return Response.json({
             data: {
@@ -524,3 +548,35 @@ test("an agent keeps private issue titles out of a channel with an unauthorized 
     await f.close();
   }
 });
+
+test("private preview exceeds 1000 cards without truncating or double counting and keeps later closures", async () => {
+  const { configurePrivateSync, privateBoard } = await import("../src/git/github-private-sync");
+  const { f, state, issue, input, projectId, deps } = await fixture();
+  const ctx = { orgId: input.orgId, actorId: input.actorId, projectId };
+  const bind = {
+    installation: input.installation,
+    number: input.number,
+    remoteProject: input.remoteProject,
+    mode: "inbound" as const,
+    agents: "inherit" as const,
+    audience: "github" as const,
+    members: [],
+    repositories: ["R"],
+    scope: { kind: "active" as const },
+  };
+  try {
+    state.large = true;
+    expect(await configurePrivateSync(deps, ctx, bind, true)).toEqual({
+      total: 1009,
+      included: 1,
+      excluded: 1008,
+      past: 0,
+    });
+    await configurePrivateSync(deps, ctx, bind);
+    issue.state = "CLOSED";
+    expect((await privateBoard(deps, ctx))?.items.map((i) => i.id)).toEqual(["1049"]);
+    expect(await f.db.select().from(schema.issues)).toHaveLength(0);
+  } finally {
+    await f.close();
+  }
+}, 60000);

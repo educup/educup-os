@@ -85,7 +85,7 @@ describe("Tarefas: projects", () => {
     const create = within(dialog).getByRole("button", { name: "Criar projeto" });
     expect(create.hasAttribute("disabled")).toBe(true);
     // Seven colours, the first one no project wears already chosen.
-    const swatches = within(dialog).getAllByRole("radio");
+    const swatches = within(within(dialog).getByRole("radiogroup", { name: "Cor" })).getAllByRole("radio");
     expect(swatches).toHaveLength(7);
     expect(swatches.map((s) => s.getAttribute("aria-checked"))).toEqual(["true", ...Array(6).fill("false")]);
     await click(swatches[5] as HTMLElement);
@@ -575,6 +575,11 @@ test("private project setup defaults to GitHub access and exposes the verified b
     input.number
       ? { projects: [], items: [], destinations: [{ id: "R", name: "sample/repo" }] }
       : { projects: [{ id: "P", title: "Protected", number: 4 }], items: [] };
+  api.issues.projectCounts = async (_, __, input) => {
+    expect(input.scope).toEqual({ kind: "active" });
+    expect(input.private).toBe(true);
+    return { total: 1024, included: 1, excluded: 1023, past: 15 };
+  };
   const changes: unknown[] = [];
   api.issues.privateBoard = async (_, __, input) => {
     if ("read" in input)
@@ -609,6 +614,7 @@ test("private project setup defaults to GitHub access and exposes the verified b
     "sample",
     "🔒 Protected #4",
     "sample/repo",
+    "Contar issues",
     "Confirmar todas as páginas e os repositórios selecionados",
   ]) {
     await click(dialog.getByText(label));
@@ -622,6 +628,7 @@ test("private project setup defaults to GitHub access and exposes the verified b
       mode: "once",
       audience: "github",
       members: [],
+      scope: { kind: "active" },
       repositories: ["R"],
       agents: "inherit",
       confirm: true,
@@ -629,3 +636,97 @@ test("private project setup defaults to GitHub access and exposes the verified b
   ]);
   expect(screen().getByText("Verified title")).toBeTruthy();
 });
+
+for (const path of ["connect", "create", "local only"] as const)
+  test("New project · " + path, async () => {
+    const state = seedState();
+    const org = state.me?.organizations[0];
+    if (path === "local only" && org) org.permissions = ["read", "post"];
+    const api = createFakeApi(state);
+    api.githubApp.info = async () => ({
+      installable: true,
+      installations: [
+        {
+          id: "app",
+          installationId: 10,
+          accountLogin: "sample",
+          accountType: "Organization",
+          repositorySelection: "selected",
+          suspended: false,
+          createdAt: "2026-01-01",
+        },
+      ],
+    });
+    api.issues.manageProject = async () => ({ status: null });
+    api.issues.discoverProjects = async () => ({
+      projects: [{ id: "P", title: "Board", number: 5 }],
+      repositories: [{ id: "R", name: "sample/demo" }],
+      fields: [],
+    });
+    const calls: unknown[] = [];
+    api.issues.projectCounts = async (_, __, input) => {
+      expect(input.private).toBe(false);
+      expect(input.destinations).toEqual(["R"]);
+      return { total: 1009, included: 1, excluded: 1008, past: 17 };
+    };
+    api.issues.createGitHubProject = async (_, id, input) => {
+      calls.push([id, input]);
+      if (calls.length === 1) throw Error("offline");
+      return { stage: "ready", id: "P", number: 5 };
+    };
+    await go(api);
+    await click(within(await openChip()).getByRole("button", { name: "Novo projeto" }));
+    await settle(4);
+    const dialog = within(screen().getByRole("dialog"));
+    if (path === "local only") {
+      expect(dialog.queryByText("Criar projeto no GitHub")).toBeNull();
+      expect(dialog.queryByText("Conectar projeto do GitHub")).toBeNull();
+      expect(dialog.getByLabelText("Nome")).toBeTruthy();
+      return;
+    }
+    await click(
+      dialog.getByRole("radio", { name: path === "create" ? /Criar projeto no GitHub/ : /Conectar projeto do GitHub/ }),
+    );
+    await settle(5);
+    await type(dialog.getByLabelText("Nome"), "Pilot");
+    if (path === "create") {
+      const [owner, visibility] = dialog.getAllByRole("combobox") as HTMLSelectElement[];
+      expect(visibility?.value).toBe("private");
+      expect(dialog.getByRole("button", { name: "Criar projeto no GitHub" }).hasAttribute("disabled")).toBe(true);
+      if (!owner || !visibility) throw Error("Missing destination controls");
+      await type(owner, "10");
+      await type(visibility, "public");
+    }
+    await click(
+      dialog.getByRole("button", { name: path === "create" ? "Criar projeto no GitHub" : "Salvar e conectar" }),
+    );
+    await settle(8);
+    if (path === "create") {
+      const retry = within(screen().getByRole("dialog")).getByRole("button", { name: /tentar/i });
+      await click(retry);
+      await settle(8);
+      expect(calls).toHaveLength(2);
+      expect(calls[0]).toEqual(calls[1]);
+      expect(calls[0]).toEqual([
+        expect.any(String),
+        { owner: "sample", title: "Pilot", installation: "10", visibility: "public", confirm: true },
+      ]);
+    } else {
+      await click(within(screen().getByRole("dialog")).getByText("sample"));
+      await settle(6);
+      await click(within(screen().getByRole("dialog")).getByText("Board #5"));
+      await settle(6);
+      expect(calls).toHaveLength(0);
+    }
+    expect((await api.issues.projects(ORG_ID)).projects).toHaveLength(1);
+    const board = within(screen().getByRole("dialog"));
+    expect(board.getByRole("radio", { name: /Issues abertas/ }).getAttribute("aria-checked")).toBe("true");
+    await click(board.getByText("Contar issues"));
+    await settle(5);
+    expect(board.getByText(/Encontradas · 1009/)).toBeTruthy();
+    await click(board.getByRole("radio", { name: /Personalizado/ }));
+    await settle(3);
+    expect(board.queryByText(/Encontradas · 1009/)).toBeNull();
+    expect(board.getByLabelText("Sprints separados por vírgulas")).toBeTruthy();
+    expect(within(screen().getByRole("dialog")).getByText("sample/demo")).toBeTruthy();
+  });

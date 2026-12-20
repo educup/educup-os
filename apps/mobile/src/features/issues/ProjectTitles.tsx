@@ -1,22 +1,29 @@
-import { useProjectTitles } from "@agenteschat/client";
+import { type ProjectStart, useProjectTitles } from "@agenteschat/client";
 import { useIsFocused } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Linking, TextInput } from "react-native";
 import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow } from "@/ui";
 import { useColors, useMeId, useOrgId } from "../shared/hooks";
 import { PrivateIssue } from "./PrivateIssue";
-export function ProjectTitles({ projectId }: { projectId: string }) {
+export function ProjectTitles({ projectId, initial }: { projectId: string; initial?: ProjectStart }) {
   const orgId = useOrgId();
   const viewer = useMeId();
   const focused = useIsFocused();
   // Keep installation choices, reviewed writes and conflicts local to this viewer and route.
   if (!viewer || !focused) return null;
-  return <ProjectSession key={JSON.stringify([orgId, viewer, projectId])} orgId={orgId} projectId={projectId} />;
+  return (
+    <ProjectSession
+      key={JSON.stringify([orgId, viewer, projectId])}
+      orgId={orgId}
+      projectId={projectId}
+      initial={initial}
+    />
+  );
 }
 
-function ProjectSession({ orgId, projectId }: { orgId: string; projectId: string }) {
+function ProjectSession({ orgId, projectId, initial }: { orgId: string; projectId: string; initial?: ProjectStart }) {
   const { t } = useTranslation();
-  const sync = useProjectTitles(orgId, projectId, (key) => t(key as "githubApp.pickTask"));
+  const sync = useProjectTitles(orgId, projectId, (key) => t(key as "githubApp.pickTask"), initial);
   const a = sync.privateActions;
   const c = useColors();
   return (
@@ -32,6 +39,41 @@ function ProjectSession({ orgId, projectId }: { orgId: string; projectId: string
           value={sync.filter}
           onChangeText={sync.search}
         />
+      )}
+      {sync.scopeControls && (
+        <>
+          <GroupedHeader>{t("githubApp.range.heading")}</GroupedHeader>
+          <GroupedList>
+            {sync.scopeControls.options.map((o) => (
+              <GroupedRow
+                key={o.value}
+                label={o.label}
+                checked={o.checked}
+                labelLines={0}
+                disabled={sync.busy}
+                onPress={o.pick}
+              />
+            ))}
+          </GroupedList>
+          {sync.scopeControls.inputs.map((f) => (
+            <TextInput
+              key={f.field}
+              accessibilityLabel={f.label}
+              placeholder={f.label}
+              placeholderTextColor={c.muted}
+              style={{ color: c.ink, padding: 12 }}
+              value={f.value}
+              editable={!sync.busy}
+              onChangeText={f.change}
+            />
+          ))}
+          <GroupedRow
+            label={t("githubApp.range.preview")}
+            disabled={sync.busy || !sync.scopeControls.enabled}
+            onPress={sync.scopeControls.preview}
+          />
+          <GroupedFooter>{sync.scopeControls.summary ?? t("githubApp.range.hint")}</GroupedFooter>
+        </>
       )}
       {sync.groups.map((g) => (
         <GroupedList key={g.id}>

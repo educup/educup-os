@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
 import { eq, schema } from "@agenteschat/db";
+import { createGitHubProject } from "../src/git/github-project-create";
 import {
   discoverGitHubProjects,
   githubProjects,
@@ -71,6 +72,9 @@ async function fixture(publishIssueState = false) {
   await db.insert(schema.issueProjects).values({ orgId, id: projectId, name: "Local" });
   const records: string[] = [];
   const state = {
+    large: false,
+    creationTimeout: false,
+    publishTimeout: false,
     onPage: undefined as (() => Promise<void>) | undefined,
     showDraft: false,
     assigned: true,
@@ -111,6 +115,20 @@ async function fixture(publishIssueState = false) {
       records.push(op);
       const result = (data: unknown) => Response.json({ data });
       switch (op) {
+        case "ProjectOwner":
+          return result({ organization: { id: "O", login: "educup" } });
+        case "NewBoard":
+          if (state.creationTimeout) throw Error("timeout");
+          return result({ createProjectV2: { projectV2: { id: "NEW", title: "Local", number: 44, public: false } } });
+        case "CheckBoard":
+          return result({
+            organization: {
+              projectV2: { id: "NEW", title: "Local", number: 44, public: false, items: { totalCount: 0 } },
+            },
+          });
+        case "PublishBoard":
+          if (state.publishTimeout) throw Error("timeout");
+          return result({ updateProjectV2: { projectV2: { id: "NEW", title: "Local", number: 44, public: true } } });
         case "Labels":
           return result({ nodes: [{ id: "R", labels: { nodes: [{ id: "L", name: "Task" }] } }] });
         case "Projects":
@@ -130,6 +148,26 @@ async function fixture(publishIssueState = false) {
             },
           });
         case "PublicProject":
+          if (state.large) {
+            const page = Number(variables.cursor ?? 0);
+            return result({
+              organization: {
+                projectV2: {
+                  ...project,
+                  items: {
+                    pageInfo: { hasNextPage: page < 41, endCursor: String(page + 1) },
+                    nodes: Array.from({ length: 25 }, (_, n) => {
+                      const id = n === 0 ? "shared" : String(25 * page + n);
+                      return {
+                        id: "card" + id,
+                        content: { ...issue, __typename: "Issue", id, state: id === "1049" ? "OPEN" : "CLOSED" },
+                      };
+                    }),
+                  },
+                },
+              },
+            });
+          }
           await state.onPage?.();
           return result({
             organization: {
@@ -167,7 +205,13 @@ async function fixture(publishIssueState = false) {
                         nodes: [
                           { field: { id: "S" }, optionId: state.status },
                           { field: { id: "D" }, date: state.date },
-                          { field: { id: "F" }, title: "Sprint 4", iterationId: "s4" },
+                          {
+                            field: { id: "F" },
+                            title: "Sprint 4",
+                            iterationId: "s4",
+                            startDate: "2025-11-03",
+                            duration: 14,
+                          },
                         ],
                         pageInfo: info,
                       },
@@ -756,3 +800,79 @@ test("manual sync and reconnect honor an outstanding provider backoff", async ()
     await f.close();
   }
 });
+
+test("creation binds the manager, title, organization and explicit visibility; concurrent retries reserve once", async () => {
+  const { f, db, access, input, records } = await fixture();
+  try {
+    const c = { ...input, title: "Local", visibility: "private", owner: "educup", confirm: true } as const;
+    const member = await addMember(db, input.orgId, "member");
+    for (const override of [{ owner: "another" }, { title: "Wrong" }, { actorId: member.id }, { installation: "77" }]) {
+      await expect(createGitHubProject(db, access, { ...c, ...override })).rejects.toThrow("project.denied");
+    }
+    expect(records).toEqual([]);
+    await Promise.all([createGitHubProject(db, access, c), createGitHubProject(db, access, c)]);
+    expect(await createGitHubProject(db, access, c)).toEqual({ stage: "ready", id: "NEW", number: 44 });
+    expect(records.filter((x) => x === "NewBoard")).toHaveLength(1);
+    expect(records).not.toContain("PublishBoard");
+    await expect(createGitHubProject(db, access, { ...c, visibility: "public" })).rejects.toThrow("project.denied");
+  } finally {
+    await f.close();
+  }
+});
+test("unknown GitHub creation result never replays; a failed publication resumes the same board", async () => {
+  for (const ambiguous of [true, false]) {
+    const { f, db, access, input, state, records } = await fixture();
+    try {
+      const c = { ...input, title: "Local", visibility: "public", owner: "educup", confirm: true } as const;
+      state.creationTimeout = ambiguous;
+      state.publishTimeout = true;
+      expect((await createGitHubProject(db, access, c)).stage).toBe(ambiguous ? "check" : "private");
+      state.creationTimeout = false;
+      state.publishTimeout = false;
+      expect((await createGitHubProject(db, access, c)).stage).toBe(ambiguous ? "check" : "ready");
+      expect(records.filter((x) => x === "NewBoard")).toHaveLength(1);
+    } finally {
+      await f.close();
+    }
+  }
+});
+
+test("public scan counts each issue once past page 40 and retains an imported issue after closure", async () => {
+  const { scanProject, scopeCounter } = await import("../src/git/github-project-scope");
+  const { f, db, input, ctx, access, state } = await fixture();
+  try {
+    const scope = { kind: "active" } as const;
+    const counter = scopeCounter(scope);
+    const provider = githubProjects(db, access, {
+      number: 3,
+      destinations: new Set(["R"]),
+      active: async () => true,
+      scope,
+      count: counter.add,
+    });
+    state.large = true;
+    await scanProject(
+      (cursor) => provider.items(ctx, cursor),
+      () => {},
+    );
+    expect(counter.result()).toEqual({ total: 1009, included: 1, excluded: 1008, past: 0 });
+    state.large = false;
+    state.issueState = "CLOSED";
+    expect((await provider.items(ctx)).items).toHaveLength(0);
+    state.issueState = "OPEN";
+    const sync = () =>
+      reconcileTitles(db, provider, ctx, {
+        projectId: input.projectId,
+        number: 3,
+        mode: "inbound",
+        destinations: ["R"],
+        scope,
+      });
+    expect((await sync()).created).toBe(1);
+    state.issueState = "CLOSED";
+    expect((await provider.items(ctx)).items).toHaveLength(1);
+    expect((await sync()).created).toBe(0);
+  } finally {
+    await f.close();
+  }
+}, 30000);

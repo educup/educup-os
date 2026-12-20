@@ -228,6 +228,8 @@ export * from "./git/github-poll";
 export * from "./git/github-preview-grants";
 export * from "./git/github-private-sync";
 export * from "./git/github-project-comments";
+export { createGitHubProject } from "./git/github-project-create";
+export { scanProject, scopeCounter } from "./git/github-project-scope";
 export {
   discoverGitHubProjects,
   githubProjects,

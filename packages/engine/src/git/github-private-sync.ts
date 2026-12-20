@@ -1,5 +1,6 @@
 import type { KeyWrapper } from "@agenteschat/adapters";
 import { and, asc, type Database, eq, isNull, lte, schema, sql } from "@agenteschat/db";
+import type { ProjectScope } from "@agenteschat/live/github";
 import { sha256 } from "../crypto";
 import { can, getMembership, requireChangePermission } from "../organizations";
 import { absorb } from "../personal-agents/provenance";
@@ -14,7 +15,8 @@ import {
   writePrivateProject,
 } from "./github-preview-grants";
 import { projectQueries } from "./github-project-read-queries";
-import { privateProjectView } from "./github-projects";
+import { matchesScope, scanProject, scopeCounter } from "./github-project-scope";
+import { type privateProjectView, scopedPrivatePage } from "./github-projects";
 import { installationManager, projectBinding } from "./github-projects-api";
 
 const table = schema.projectIntegrations;
@@ -28,6 +30,7 @@ export type PrivatePolicy = {
   audience: "github" | "team";
   members: string[];
   agents: "disabled" | "read" | "inherit";
+  scope?: ProjectScope;
   repositories: string[];
   columns?: Record<string, string> | undefined;
 };
@@ -71,6 +74,7 @@ async function collect(
   user: string,
   destinations?: { id: string; name: string }[],
   statuses?: { id: string; name: string }[],
+  counter?: ReturnType<typeof scopeCounter>,
   cursors?: Map<string, string>,
 ) {
   const settings = row.settings as Config;
@@ -85,31 +89,46 @@ async function collect(
     user,
     row.connectionId,
   );
-  const items: Item[] = [];
-  let cursor: string | undefined;
-  for (let page = 0; page < 40; page++) {
-    const view = await privateProjectView(db, access, read, {
-      orgId: row.orgId,
-      actorId: settings.manager,
-      installation: row.connectionId,
-      number: settings.number,
-      remoteProject: row.remoteProject,
-      ...(cursor ? { cursor } : {}),
-    });
-    if (!page) destinations?.push(...(view.destinations ?? []).filter((r) => settings.repositories.includes(r.id)));
-    if (!page) statuses?.push(...(view.statuses ?? []));
-    const names = new Set(view.destinations?.filter((r) => settings.repositories.includes(r.id)).map((r) => r.name));
-    for (const item of view.items)
-      if (names.has(item.repository)) {
-        items.push(item);
-        if (cursor) cursors?.set(item.id, cursor);
+  const items = new Map<string, Item>();
+  const prior = new Set(settings.items.map((i) => i.id));
+  const now = Date.now();
+  await scanProject(
+    async (cursor) => {
+      const allowed = new Set<string>();
+      const view = await scopedPrivatePage(
+        db,
+        access,
+        read,
+        {
+          orgId: row.orgId,
+          actorId: settings.manager,
+          installation: row.connectionId,
+          number: settings.number,
+          remoteProject: row.remoteProject,
+          ...(cursor ? { cursor } : {}),
+        },
+        settings.scope,
+        (issue, repository) => {
+          if (!settings.repositories.includes(repository)) return;
+          counter?.add(issue, prior.has(issue.id));
+          if (!settings.scope || prior.has(issue.id) || matchesScope(issue, settings.scope, now)) allowed.add(issue.id);
+        },
+      );
+      if (!cursor) {
+        destinations?.push(...(view.destinations ?? []).filter((r) => settings.repositories.includes(r.id)));
+        statuses?.push(...(view.statuses ?? []));
       }
-    if (!view.next) return items;
-    cursor = view.next;
-  }
-  return denied();
+      return { items: view.items.filter((i) => allowed.has(i.id)), next: view.next };
+    },
+    (item, cursor) => {
+      if (items.has(item.id)) return;
+      items.set(item.id, item);
+      if (cursor) cursors?.set(item.id, cursor);
+    },
+  );
+  return [...items.values()];
 }
-export async function configurePrivateSync(deps: Dependencies, c: Context, input: Bind) {
+export async function configurePrivateSync(deps: Dependencies, c: Context, input: Bind, previewOnly = false) {
   const { db } = deps;
   await requireChangePermission(db, c.actorId, c.orgId, "manage_connectors");
   await check(db, c);
@@ -119,6 +138,7 @@ export async function configurePrivateSync(deps: Dependencies, c: Context, input
     for (const id of input.members) if (!(await getMembership(db, id, c.orgId, { fresh: true }))) denied();
   }
   const settings: Config = {
+    scope: input.scope,
     manager: c.actorId,
     number: input.number,
     agents: input.agents,
@@ -148,9 +168,11 @@ export async function configurePrivateSync(deps: Dependencies, c: Context, input
     failures: 0,
   };
   const available: { id: string; name: string }[] = [];
-  settings.items = await collect(deps, row, c.actorId, available, settings.statuses);
+  const counter = previewOnly ? scopeCounter(input.scope ?? { kind: "active" }) : undefined;
+  settings.items = await collect(deps, row, c.actorId, available, settings.statuses, counter);
   if (Object.keys(input.columns ?? {}).some((id) => !settings.statuses?.some((o) => o.id === id))) denied();
   if (!input.repositories.every((id) => available.some((r) => r.id === id))) denied();
+  if (counter) return counter.result();
   row.lastSuccess = new Date();
   if (row.state === activeSync) row.nextSync = new Date(Date.now() + 60000);
   await db.transaction(async (tx) => {
@@ -244,12 +266,12 @@ export async function privateBoard(deps: Dependencies, c: Context) {
   const cursors = new Map<string, string>();
   const verified = team
     ? row.mode === "two-way"
-      ? await collect(deps, row, c.actorId, destinations, undefined, cursors).catch(() => {
+      ? await collect(deps, row, c.actorId, destinations, undefined, undefined, cursors).catch(() => {
           destinations.length = 0;
           return [];
         })
       : []
-    : await collect(deps, row, c.actorId, destinations, undefined, cursors);
+    : await collect(deps, row, c.actorId, destinations, undefined, undefined, cursors);
   await check(db, c);
   const [latest] = await db.select().from(table).where(same(row));
   if (!latest || latest.version !== row.version || latest.failures || !latest.lastSuccess) return null;
@@ -260,6 +282,8 @@ export async function privateBoard(deps: Dependencies, c: Context) {
     row.mode === "two-way" && current.get(i.id)?.url === i.url ? (current.get(i.id) ?? i) : i,
   );
   return {
+    repositories: destinations.map((d) => d.name),
+    state: row.state,
     statuses: ((latest.settings as Config).statuses ?? []).map((o) => ({ ...o, column: cfg.columns?.[o.id] ?? null })),
     items: items.map(({ id, title, status, repository, url }) => {
       const cursor = current.has(id) && row.mode === "two-way" ? cursors.get(id) : undefined;
@@ -414,7 +438,15 @@ export async function agentPrivateBoard(
       destination = repo.id;
     } else if (
       !(
-        await collect(deps, row, actorId, undefined, undefined, actorId === requester ? requesterPages : undefined)
+        await collect(
+          deps,
+          row,
+          actorId,
+          undefined,
+          undefined,
+          undefined,
+          actorId === requester ? requesterPages : undefined,
+        )
       ).some((i) => i.id === change.id && i.editable && i.title === change.before)
     )
       denied();

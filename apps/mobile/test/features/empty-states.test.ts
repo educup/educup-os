@@ -52,7 +52,7 @@ describe("who gets the first step", () => {
     ["agents/AgentsScreen.tsx", 'place="agents"', "acts={creates}"],
     ["chats/Greeting.tsx", 'place="agents"', 'if (!mayCreate(org, "agent"))'],
     ["drive/DriveScreen.tsx", 'place="drive"', 'const mayUpload = can(org, "upload_files")'],
-    ["issues/IssuesScreen.tsx", 'place="tasks"', 'mayCreate(useOrg().org, "task")'],
+    ["issues/IssuesScreen.tsx", 'place="tasks"', 'mayCreate(org, "task")'],
     ["routines/RoutinesScreen.tsx", 'place="routines"', 'mayCreate(useOrg().org, "routine", { createsRoutines })'],
     ["wiki/WikiScreen.tsx", 'place="wiki"', 'can(org, "edit_wiki")'],
     ["new/ChatTargets.tsx", 'place="people"', 'mayCreate(org, "invite")'],
