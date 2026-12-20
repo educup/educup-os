@@ -98,9 +98,9 @@ test("private GitHub writes require a scoped review, never queue a retry and kee
     const count = writes.length;
     await choose("Revisar alteração");
     expect(writes).toHaveLength(count);
-    expect(
-      edit.getByText((s) => s.includes(expected) && s.includes("https://github.com/orgs/fixture-org/projects/8")),
-    ).toBeTruthy();
+    const project = edit.getByRole("link", { name: "fixture-org/projects/8" });
+    expect(project.getAttribute("href")).toBe("https://github.com/orgs/fixture-org/projects/8");
+    expect(project.closest("p")?.textContent).toContain(expected);
     await choose("Atualizar no GitHub");
     expect(writes).toHaveLength(count + 1);
   }
@@ -139,7 +139,7 @@ test("private GitHub writes require a scoped review, never queue a retry and kee
   await type(field("Novo título"), " New private issue ");
   await type(field("Descrição da issue"), "New private body");
   await choose("fixture-org/empty");
-  await confirm("https://github.com/fixture-org/empty");
+  await confirm("fixture-org/empty");
   await details();
   await choose("Comentar no GitHub");
   await type(field("Comentar no GitHub"), "discard me");
@@ -262,6 +262,7 @@ test("moving a private card stages the live GitHub status and requires confirmat
   });
   await settle(6);
   expect(writes).toHaveLength(0);
+  expect(screen().getByRole("link", { name: "example/sample#1" }).getAttribute("href")).toBe(item.url);
   await click(screen().getByText("Atualizar no GitHub"));
   await settle(4);
   expect(writes).toEqual([{ kind: "field", fieldId: "S", before: "todo", value: "done" }]);

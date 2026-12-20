@@ -19,6 +19,7 @@ import { installationManager, projectBinding } from "./github-projects-api";
 
 const table = schema.projectIntegrations;
 const provider = "github-private";
+const activeSync = "active";
 type Row = typeof table.$inferSelect;
 type Context = { orgId: string; projectId: string; actorId: string };
 type Dependencies = { db: Database; access: GitHubAppAccess; wrapper: KeyWrapper };
@@ -137,7 +138,7 @@ export async function configurePrivateSync(deps: Dependencies, c: Context, input
     remoteProject: input.remoteProject,
     mode: input.mode,
     settings,
-    state: input.mode === "once" ? "completed" : "active",
+    state: input.mode === "once" ? "completed" : activeSync,
     version: 1,
     lease: null,
     leaseUntil: null,
@@ -151,7 +152,7 @@ export async function configurePrivateSync(deps: Dependencies, c: Context, input
   if (Object.keys(input.columns ?? {}).some((id) => !settings.statuses?.some((o) => o.id === id))) denied();
   if (!input.repositories.every((id) => available.some((r) => r.id === id))) denied();
   row.lastSuccess = new Date();
-  if (row.state === "active") row.nextSync = new Date(Date.now() + 60000);
+  if (row.state === activeSync) row.nextSync = new Date(Date.now() + 60000);
   await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${c.projectId}))`);
     if ((await tx.select({ id: table.projectId }).from(table).where(scope(c)))[0]) denied();
@@ -188,7 +189,7 @@ function delegation(row: Row) {
 }
 export async function refreshPrivateSync(deps: Dependencies) {
   const { db } = deps;
-  const due = and(eq(table.provider, provider), eq(table.state, "active"), lte(table.nextSync, new Date()));
+  const due = and(eq(table.provider, provider), eq(table.state, activeSync), lte(table.nextSync, new Date()));
   const [row] = await db.select().from(table).where(due).orderBy(asc(table.nextSync)).limit(1);
   if (!row) return;
   const lease = crypto.randomUUID();
@@ -264,7 +265,7 @@ export async function privateBoard(deps: Dependencies, c: Context) {
       const cursor = current.has(id) && row.mode === "two-way" ? cursors.get(id) : undefined;
       return { id, title, status, repository, url, ...(cursor ? { cursor } : {}) };
     }),
-    ...(row.state === "active" && row.mode === "two-way" && destinations.length
+    ...(row.state === activeSync && row.mode === "two-way" && destinations.length
       ? {
           editor: {
             installation: row.connectionId,
@@ -318,7 +319,7 @@ export async function agentPrivateBoard(
   const cfg = row.settings as Config;
   if (
     cfg.agents === "disabled" ||
-    (change && (cfg.agents !== "inherit" || row.mode !== "two-way" || row.state !== "active"))
+    (change && (cfg.agents !== "inherit" || row.mode !== "two-way" || row.state !== activeSync))
   )
     denied();
   const audience = await audienceOfAnchors(db, orgId, [channelId]);
@@ -466,7 +467,7 @@ export async function boardAuthority(
   if (
     cfg.number !== target.number ||
     row.failures ||
-    (write && (row.mode !== "two-way" || row.state !== "active")) ||
+    (write && (row.mode !== "two-way" || row.state !== activeSync)) ||
     (cfg.audience === "team" && !cfg.members.includes(c.actorId))
   )
     denied();
@@ -499,11 +500,11 @@ export async function managePrivateSync(
     await db.delete(table).where(same(row));
     return null;
   }
-  if (row.mode === "once" || (input.action === "resume" ? row.state !== "paused" : row.state !== "active")) denied();
-  const state = input.action === "pause" ? "paused" : "active";
+  if (row.mode === "once" || (input.action === "resume" ? row.state !== "paused" : row.state !== activeSync)) denied();
+  const state = input.action === "pause" ? "paused" : activeSync;
   const changed = await db
     .update(table)
-    .set({ state, nextSync: state === "active" ? new Date() : null, lease: null, version: row.version + 1 })
+    .set({ state, nextSync: state === activeSync ? new Date() : null, lease: null, version: row.version + 1 })
     .where(and(same(row), eq(table.version, row.version)))
     .returning({ id: table.projectId });
   if (!changed.length) denied();
