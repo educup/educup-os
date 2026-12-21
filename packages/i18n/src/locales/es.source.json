@@ -8651,6 +8651,9 @@
   "channel.reply": {
     "value": "Reply"
   },
+  "channel.replyInThread": {
+    "value": "Reply in thread"
+  },
   "channel.quoteOf": {
     "value": "Reply to {{name}}: {{excerpt}}. See the message"
   },
@@ -28161,7 +28164,7 @@
     "value": "Every topic in its own conversation"
   },
   "threads.empty.all": {
-    "value": "Reply to a message to open a thread, and the channel stays clear."
+    "value": "Choose “Reply in thread” on a message to open one, and the channel stays clear."
   },
   "threads.empty.followingTitle": {
     "value": "No conversations followed yet"

@@ -246,7 +246,7 @@ describe("GIFs and stickers in the conversation", () => {
   });
 });
 
-describe("Responder on a media-only message that just arrived", () => {
+describe("Responder em thread on a media-only message that just arrived", () => {
   // The live echo starts the message's thread list: it holds the message, so the panel never opens empty.
   const kinds = [
     ["a GIF", { media: GIF_MEDIA }, ".ac-gif"],
@@ -293,7 +293,9 @@ describe("Responder on a media-only message that just arrived", () => {
       );
       await settle(4);
       await act(async () => fireEvent.mouseEnter(row("m-live")));
-      await click(within(within(row("m-live")).getByRole("toolbar")).getByRole("button", { name: "Responder" }));
+      await click(
+        within(within(row("m-live")).getByRole("toolbar")).getByRole("button", { name: "Responder em thread" }),
+      );
       await settle(8);
       const panel = screen().getByRole("complementary", { name: "Thread" });
       const root = panel.querySelector('article[data-message-id="m-live"]');

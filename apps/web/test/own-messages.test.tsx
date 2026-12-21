@@ -194,7 +194,7 @@ describe("own message styles", () => {
         (sel) => sel.includes(".ac-msg__actions") && sel.includes(":has(> .ac-msg__body .ac-msg__aside"),
       ),
     ).toEqual([]);
-    // Three 28px square icons fit the row's 96px left padding beside a full-width bubble.
+    // Four 28px square icons fit the row's 124px left padding beside a full-width bubble.
     expect(mouse).toMatch(/\.ac-msg__actions \.ac-btn--sm \{\s*min-width: 28px;\s*width: 28px;\s*height: 28px;/);
     // The bubble's padding and line, which the bar's top is computed from.
     expect(r.get(".ac-msg--own .ac-msg__text")).toContain("padding: 7px 14px");
@@ -223,8 +223,8 @@ describe("own message styles", () => {
         .getAllByRole("button")
         .filter((b) => b.closest(".ac-msg__actions"))
         .map((b) => b.getAttribute("aria-label"));
-    expect(names("w1")).toEqual(["Reagir", "Responder", "Mais ações da mensagem"]);
-    expect(names("j1")).toEqual(["Reagir", "Responder", "Mais ações da mensagem"]);
+    expect(names("w1")).toEqual(["Reagir", "Responder", "Responder em thread", "Mais ações da mensagem"]);
+    expect(names("j1")).toEqual(["Reagir", "Responder", "Responder em thread", "Mais ações da mensagem"]);
     const css = await Bun.file(`${ROOT}packages/ui/src/styles/components.css`).text();
     const blocks = css.split(/\n@media /).map((b) => b.split("\n}\n")[0] ?? "");
     const reversing = blocks.filter((b) => /\.ac-msg--own[^{]*\.ac-msg__actions \{[^}]*row-reverse/.test(b));
@@ -243,10 +243,9 @@ describe("own message styles", () => {
   });
 
   test("a narrow window keeps room for the bar left of the bubble; a touch screen's bar sits over its top edge", async () => {
-    const r = await rules();
-    // Beside a full-width bubble, at any width with a mouse, the 96px padding holds it (82px) left of the bubble.
-    expect(r.get(".ac-msg--own")).toContain("padding-left: 96px");
     const css = await Bun.file(`${ROOT}packages/ui/src/styles/components.css`).text();
+    // Beside a full-width bubble, at any width with a mouse, the 124px padding holds it (114px) left of the bubble.
+    expect(css).toContain("  .ac-msg--own {\n    --own-lead: 124px;");
     // Any bubble may take a narrow row, so wrapped words, code, a table and a file share one left edge; a phone
     // keeps 64px of it.
     expect(css).toContain("@media (max-width: 600px) {\n  .ac-msg--own > .ac-msg__body {\n    --own-max: 100%;");

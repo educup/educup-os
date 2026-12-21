@@ -3996,6 +3996,8 @@ export const en = {
     copyLink: "Copy link",
     linkCopied: "Link copied.",
     reply: "Reply",
+    /** A message's second way to answer: in a thread under it, where "Reply" answers in the conversation itself. */
+    replyInThread: "Reply in thread",
     quoteOf: "Reply to {{name}}: {{excerpt}}. See the message",
     quoteGone: "Original message deleted",
     quoteNoWords: "Message with no text",
@@ -12629,7 +12631,7 @@ export const en = {
       missionsTitle: "No missions yet",
       missions: "A mission is a thread with a plan, decisions and an agent's work on its computer.",
       allTitle: "Every topic in its own conversation",
-      all: "Reply to a message to open a thread, and the channel stays clear.",
+      all: "Choose “Reply in thread” on a message to open one, and the channel stays clear.",
       followingTitle: "No conversations followed yet",
       workingTitle: "No agent working right now",
       closedTitle: "Nothing closed here",

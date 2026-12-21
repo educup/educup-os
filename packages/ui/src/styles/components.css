@@ -8213,8 +8213,9 @@ html:not([data-pointer]) .ac-msg:focus-within .ac-msg__actions,
   --own-bubble: color-mix(in srgb, var(--ink) 11%, var(--bg));
 }
 .ac-msg--own {
+  --own-lead: 96px;
   justify-content: flex-end;
-  padding-left: 96px;
+  padding-left: var(--own-lead);
 }
 .ac-msg--own:hover,
 .ac-msg--own[data-menu-open="true"],
@@ -8222,8 +8223,8 @@ html:not([data-pointer]) .ac-msg:focus-within .ac-msg__actions,
 .ac-msg[data-own][data-menu-open="true"] {
   background: none;
 }
-/* 70% of the row where it is wide; in a narrow column (a thread or a task's conversation beside the chat, ~250px
-   after the 96px) that left the bubble ~170px, so up to 400px it may take the row, as on a narrow window (below). */
+/* 70% of the row where it is wide; in a narrow column (a thread or a task's conversation beside the chat, ~220px
+   after the bar's room) that left the bubble ~170px, so up to 400px it may take the row, as on a narrow window (below). */
 .ac-msg--own > .ac-msg__body {
   --own-max: max(min(70%, 640px), min(100%, 400px));
   position: relative;
@@ -8242,7 +8243,7 @@ html:not([data-pointer]) .ac-msg:focus-within .ac-msg__actions,
 }
 /*
  * A narrow window: any bubble may take the row, so long words, code, a table and a file all share one left edge. With
- * a mouse the 96px stays (the bar stands in it, left of the bubble); a phone keeps 64px.
+ * a mouse the row keeps 124px (the bar stands in them, left of the bubble); a phone keeps 64px.
  */
 @media (max-width: 600px) {
   .ac-msg--own > .ac-msg__body {
@@ -8382,12 +8383,12 @@ html:not([data-pointer]) .ac-msg:focus-within .ac-msg__actions,
   height: 14px;
 }
 /*
- * Off touch (the exact opposite of the touch block below, so no pointer setup falls between them), on hover: three
+ * Off touch (the exact opposite of the touch block below, so no pointer setup falls between them), on hover: up to four
  * flat icons 2px left of the bubble, on its first line, reversed on screen so Reagir is nearest it, as
  * Messenger and Instagram do. No plate, so they read as the bubble's; inside the row, so they never cover the one
  * above. Their middle on the first line's capitals, as an `.ac-iconline` lead: the bubble's 7px padding, half its
- * words' line, minus half a 28px button (square, as every icon button). 84px wide, so the row's 96px left padding
- * holds them at any width.
+ * words' line, minus half a 28px button (square, as every icon button). 112px wide at most, so the row's 124px left
+ * padding holds them at any width.
  */
 @media not ((hover: none) or (pointer: coarse)) {
   .ac-msg--own > .ac-msg__body > .ac-msg__actions {
@@ -8409,6 +8410,13 @@ html:not([data-pointer]) .ac-msg:focus-within .ac-msg__actions,
   .ac-msg--own > .ac-msg__body > .ac-msg__actions .ac-btn--sm:is(:hover, [aria-expanded="true"]) {
     color: var(--ink);
     background: var(--plate);
+  }
+  .ac-msg--own {
+    --own-lead: 124px;
+  }
+  /* A look with less padding says what the bar still needs of the row (`--bar-room`): the bubble leaves it. */
+  .ac-msg--own > .ac-msg__body {
+    max-width: min(var(--own-max), calc(100% - var(--bar-room, 0px)));
   }
 }
 /*

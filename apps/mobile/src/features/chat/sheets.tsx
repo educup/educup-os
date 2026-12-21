@@ -34,6 +34,8 @@ import { formatInt } from "@agenteschat/client/lib/format";
 import { textOrMedia } from "@agenteschat/client/lib/media";
 import { messagePath } from "@agenteschat/client/lib/message-links";
 import { summaryParts } from "@agenteschat/client/lib/missions";
+import { threadReplyTarget } from "@agenteschat/client/lib/reply";
+import { replyDraftKey, setReplyDraft } from "@agenteschat/client/lib/reply-draft";
 import { sectionOfChannel } from "@agenteschat/client/lib/sidebar-view";
 import { stopThreadWork } from "@agenteschat/client/lib/threads";
 import { listedText } from "@agenteschat/client/lib/voice";
@@ -111,7 +113,7 @@ export interface MessageActionHands {
   t: TFunction;
   orgId: string;
   meId: string | null;
-  dir: Pick<Directory, "nameOf">;
+  dir: Pick<Directory, "nameOf" | "agentById">;
   toast: ReturnType<typeof useToast>;
   qc: QueryClient;
   /** Adds or takes back a reaction of mine (`useToggleReaction`). */
@@ -274,6 +276,9 @@ export function messageActionsOf(
             label: thread ? t("mobile.chat.openThread") : t("mobile.chat.replyInThread"),
             onPress: () => {
               close();
+              // The thread opens already answering an agent that direct replies wake (ADR 0311), as on the web.
+              const target = onReply ? threadReplyTarget(m, (id) => dir.agentById.get(id)) : null;
+              if (target && meId) setReplyDraft(replyDraftKey(meId, m.channelId, rootId), target);
               router.push(chatHref(m.channelId, rootId));
             },
           },

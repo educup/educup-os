@@ -708,7 +708,7 @@ describe("Canal", () => {
       within(bar)
         .getAllByRole("button")
         .map((b) => b.getAttribute("aria-label")),
-    ).toEqual(["Reagir", "Responder", "Mais ações da mensagem"]);
+    ).toEqual(["Reagir", "Responder", "Responder em thread", "Mais ações da mensagem"]);
   });
 
   test("admins edit the channel topic from the details", async () => {
