@@ -112,7 +112,7 @@ describe("the composer's picker: Emojis, GIFs and Figurinhas (ADR 0091)", () => 
   test("a thread's composer has its own, which writes in the thread's text", async () => {
     await open();
     const bar = within(row("m-1")).getByRole("toolbar", { name: "Ações da mensagem de João" });
-    await click(within(bar).getByRole("button", { name: "Responder" }));
+    await click(within(bar).getByRole("button", { name: "Responder em thread" }));
     await settle(6);
     const reply = screen().getByRole("combobox", { name: "Responder na thread" }) as HTMLTextAreaElement;
     const card = reply.closest(".ac-composer") as HTMLElement;
