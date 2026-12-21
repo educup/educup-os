@@ -3,7 +3,13 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
-import { ApiError, applyIssueEvent, UNREAD_REFRESH_MS, UNREAD_SPREAD_MS } from "@agenteschat/client";
+import {
+  ApiError,
+  applyIssueEvent,
+  refreshGithubCards,
+  UNREAD_REFRESH_MS,
+  UNREAD_SPREAD_MS,
+} from "@agenteschat/client";
 import { ISSUES_VIEW_DEFAULT } from "@agenteschat/client/lib/issues-view";
 import { focusManager, QueryClient } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
@@ -640,16 +646,17 @@ test("private project setup defaults to GitHub access and exposes the verified b
   await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: "Editar projeto" }));
   await settle(4);
   const dialog = within(screen().getByRole("dialog", { name: "Editar projeto" }));
-  for (const label of [
-    "Conectar ao GitHub Projects",
-    "🔒 Protected #4",
-    "sample/repo",
-    "Contar issues",
-    "Confirmar todas as páginas e os repositórios selecionados",
-  ]) {
+  for (const label of ["Conectar ao GitHub Projects", "🔒 Protected #4", "sample/repo", "Contar issues"]) {
     await click(dialog.getByText(label));
     await settle(5);
   }
+  // The board's live view is read again (each minute it stays open), briefly absent meanwhile: the count and the
+  // confirmation stay.
+  const live = JSON.stringify(["projects", clinic.id, { installation: "10", number: 4, remoteProject: "P" }]);
+  await act(async () => refreshGithubCards(ORG_ID, live));
+  await settle(5);
+  await click(dialog.getByText("Confirmar todas as páginas e os repositórios selecionados"));
+  await settle(5);
   expect(changes).toEqual([
     {
       installation: "10",

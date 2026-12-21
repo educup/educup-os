@@ -418,6 +418,12 @@ test("private board keeps snapshots outside workspace tasks, filters revoked acc
     const connect = () => configurePrivateSync(deps, ctx, { ...bind, members: [], repositories: ["R"] });
     await connect();
     await expect(connect()).rejects.toThrow();
+    // The same GitHub project for a second Tasks project: refused by name, the first keeps its copy.
+    const second = crypto.randomUUID();
+    await f.db.insert(schema.issueProjects).values({ orgId: ctx.orgId, id: second, name: "Second" });
+    await expect(
+      configurePrivateSync(deps, { ...ctx, projectId: second }, { ...bind, members: [], repositories: ["R"] }),
+    ).rejects.toThrow("project.connected_elsewhere");
     expect((await privateBoard(deps, ctx))?.items[0]?.title).toBe("Private");
     expect(await f.db.select().from(schema.issues)).toHaveLength(0);
     await changeGitHubPreviews(f.db, ctx.orgId, ctx.actorId, { privateSyncEnabled: false });

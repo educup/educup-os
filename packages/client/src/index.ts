@@ -21,6 +21,7 @@ export * from "./api/ai-hub";
 export * from "./api/client";
 export * from "./api/context";
 export * from "./api/data-sharing";
+export * from "./api/github-reader";
 export * from "./api/http";
 export * from "./api/http-client";
 export * from "./api/keys";

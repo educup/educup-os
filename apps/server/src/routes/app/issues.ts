@@ -417,7 +417,8 @@ export function issueRoutes(deps: AppDeps) {
           event: { type: "github.access" },
         });
         return c.json({ board: null }, 200);
-      } catch {
+      } catch (err) {
+        if (err instanceof Error && err.message === "project.connected_elsewhere") return connectedElsewhere(c);
         throw new ForbiddenError();
       }
     },
