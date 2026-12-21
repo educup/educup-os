@@ -2737,11 +2737,10 @@ function ChannelView({
     !chrome?.locked &&
     channel.can?.post !== false;
   const fileDrop = useFileDrop(addFiles, canAttach);
-  // The composer's "+": its tip names what its menu holds here ("Anexar, emoji, agente ou comando").
+  // The composer's "+": its tip names what its menu holds here ("Anexar, agente ou comando").
   const addTip = useMemo(() => {
     const words = [
       canAttach && t("composer.add.tipAttach"),
-      t("composer.add.tipEmoji"),
       t("composer.add.tipAgent"),
       commands.length > 0 && t("composer.add.tipCommand"),
     ].filter((w): w is string => Boolean(w));

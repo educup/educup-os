@@ -127,26 +127,19 @@ describe("the photo grid", () => {
 
 describe("the menu", () => {
   test("what goes in the message first, then the conversation's own actions; Paste and GIFs only when there", () => {
-    expect(menuRows({ paste: false, media: false }).map((r) => r.pick)).toEqual([
-      "camera",
-      "photos",
-      "file",
-      "summary",
-      "remind",
-    ]);
-    expect(menuRows({ paste: true, media: true }).map((r) => r.pick)).toEqual([
+    expect(menuRows({ paste: false }).map((r) => r.pick)).toEqual(["camera", "photos", "file", "summary", "remind"]);
+    expect(menuRows({ paste: true }).map((r) => r.pick)).toEqual([
       "camera",
       "photos",
       "file",
       "paste",
-      "media",
       "summary",
       "remind",
     ]);
   });
 
   test("only the camera and the photos open in the panel; every other pick closes it first", () => {
-    const picks = ["camera", "photos", "file", "paste", "media", "summary", "remind"] as const;
+    const picks = ["camera", "photos", "file", "paste", "summary", "remind"] as const;
     expect(picks.filter((p) => opensInPanel(p))).toEqual(["camera", "photos"]);
   });
 });

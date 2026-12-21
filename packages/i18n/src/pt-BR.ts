@@ -13753,9 +13753,8 @@ export const ptBR = {
     /** The round "+" at the start of the message box and its menu (each item's name comes from elsewhere). */
     add: {
       button: "Adicionar",
-      /** Its tip, a list of these words ("Anexar, emoji, agente ou comando"). */
+      /** Its tip, a list of these words ("Anexar, agente ou comando"). */
       tipAttach: "anexar",
-      tipEmoji: "emoji",
       tipAgent: "agente",
       tipCommand: "comando",
       mention: "Chamar um agente",
@@ -13998,8 +13997,6 @@ export const ptBR = {
     picker: {
       /** The composer's button and the picker it opens. */
       button: "Emojis, GIFs e figurinhas",
-      /** The phone composer's button (emojis stay on the system keyboard there). */
-      send: "Mandar GIF ou figurinha",
       tabs: "O que mandar",
       gifs: "GIFs",
       stickers: "Figurinhas",

@@ -8,9 +8,7 @@ const src = (file: string) => readFileSync(join(import.meta.dir, "../../src", fi
 describe('the composer\'s "+"', () => {
   test("offers what goes with a message and two things to start; starting a mission isn't one of them", () => {
     const sheets = src("features/chat/sheets.tsx");
-    expect(sheets).toContain(
-      'export type PlusPick = "camera" | "photos" | "file" | "paste" | "media" | "summary" | "remind";',
-    );
+    expect(sheets).toContain('export type PlusPick = "camera" | "photos" | "file" | "paste" | "summary" | "remind";');
     expect(sheets).not.toContain("mobile.plus.mission");
     expect(src("features/i18n/keys.en.ts")).not.toContain("missionHint");
   });
@@ -22,13 +20,16 @@ describe('the composer\'s "+"', () => {
     expect(body).not.toContain("insets");
   });
 
-  test("GIFs and stickers sit beside the mic in the empty field too, where they can be sent", () => {
+  test("emojis, GIFs and stickers have one button beside the mic or send, whatever the field holds", () => {
     const chat = chatScreenSource();
     expect(chat).toContain("const mediaFromField = useLatest(openMedia);");
-    expect(chat).toContain('(canSendMedia ? { label: t("media.picker.send"), onPress: mediaFromField } : null)');
+    expect(chat).toContain('label: t(canSendMedia ? "media.picker.button" : "channel.emoji"), onPress: mediaFromField');
     expect(chat).toContain("media={composerMedia}");
-    // The field draws it only while empty, beside the mic.
-    expect(src("ui/Composer.tsx")).toContain("const mediaButton = media && !has ? media : null;");
+    const field = src("ui/Composer.tsx");
+    const at = field.indexOf("{media ? <MediaButton label={media.label} onPress={media.onPress} /> : null}");
+    expect(at).toBeGreaterThan(0);
+    expect(field.indexOf("{button ? (")).toBeGreaterThan(at);
+    expect(field.indexOf("{mic ? (")).toBeGreaterThan(at);
   });
 });
 

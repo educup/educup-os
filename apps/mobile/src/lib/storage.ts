@@ -47,6 +47,8 @@ export const STORED = {
    * "location"): each is asked once, whatever the answer (features/arrival).
    */
   permissionPages: "permission-pages",
+  /** The emoji last picked in the composer's picker (JSON list, newest first). */
+  emojiRecent: "emoji-recent",
   /** Conversas' sections the person collapsed (JSON list). */
   homeCollapsed: "home-collapsed",
   /** How Conversas lists a team's conversations: "recent" (by latest activity) or "sectors" (by the agents' sectors). */

@@ -1,6 +1,6 @@
 # 0091. GIFs and stickers in chat, and agents that send them
 
-- Status: Proposed (built on the server, the web and the phone app). Addendum 2026-10-31: the GIPHY key from Settings, off agentes.chat's own servers. Addendum 2026-11-09: a routine's message with a GIF
+- Status: Proposed (built on the server, the web and the phone app). Addendum 2026-10-31: the GIPHY key from Settings, off agentes.chat's own servers. Addendum 2026-11-09: a routine's message with a GIF. Addendum 2026-12-21: the picker has its own button again, and emojis on the phone
 - Date: 2026-10-31
 - Code: `packages/engine/src/media.ts`, `packages/engine/src/agent-media.ts`, `packages/engine/src/media-tools.ts`, `packages/adapters/src/gifs.ts`, `apps/server/src/routes/app/gifs.ts`, `packages/ui` (`AgentSticker`, the composer's picker, `media-grid.ts`), `packages/client/src/lib/media.ts`, `apps/mobile/src/features/chat/MediaPickerSheet.tsx`, `apps/mobile/src/agent/StickerCanvas.tsx`, `apps/mobile/src/features/settings/MediaSettingsScreen.tsx`
 
@@ -13,7 +13,7 @@ People wanted to answer with a GIF, and agents had no light way to show they wer
 ### 1. One picker, three tabs
 
 - The composer's emoji button opens one picker: Emojis (unchanged), GIFs and Stickers. One click sends. The reaction picker stays emoji-only.
-- On the phone, emojis stay on the system keyboard: a button at the empty field's end opens a short sheet with the two other tabs, each only where it can work, and no button where neither can. One tap sends, through the same optimistic path as any message. A person's DM or a channel with no agents offers the whole team's stickers; elsewhere, the conversation's agents'.
+- *(Amended 2026-12-21, addendum below: the phone's sheet has emojis too, from a button that is always there.)* On the phone, emojis stay on the system keyboard: a button at the empty field's end opens a short sheet with the two other tabs, each only where it can work, and no button where neither can. One tap sends, through the same optimistic path as any message. A person's DM or a channel with no agents offers the whole team's stickers; elsewhere, the conversation's agents'.
 - A message may have media and no text. `messages.meta.media` is `{ kind: "gif", provider: "giphy", id, title, width, height }` or `{ kind: "sticker", agentId, mood }` (`mediaOf`). A GIF is stored without a URL.
 - A GIF or a sticker alone is like a reaction: it routes to nobody, starts no run, doesn't reach a run in progress (nor answers its question) and reopens no thread; agents read it in the conversation later.
 - `POST …/channels/{channelId}/messages` takes `media: { kind: "gif", id } | { kind: "sticker", agentId, mood }`. The server looks a GIF up again (`gifs.get` at the workspace's rating) and stores what the provider says, never what the app sent; a sticker's agent must be the workspace's.
@@ -105,3 +105,14 @@ Asked in a DM to message another person with a GIF, an agent sent the text with 
 
 - **The same rules as `post_message`'s:** listed where the agent may send a GIF (`AgentGifPoster.offered`), the call checks again; for a person's request, or a routine writing to its creator (the only DM a routine sends); found before any file is copied or anything is sent, skipping the GIFs posted lately in that DM; stored as §1 says without a URL; the answer says "with a GIF", never its title (§6).
 - **One message:** the GIF goes in `meta.media` of the DM's message, with its text or alone, next to `meta.agentDm`; `send_dm`'s own checks (who the routine may write to, the DMs per run) are unchanged. `send_gif`'s description points to `send_dm` for a person's DM.
+
+## Addendum (2026-12-21): one press to the emojis
+
+The picker had moved into the composer's "+" menu, two presses away, and on the phone the button beside the mic had no emojis and went away with the first word typed. Now every composer that has emojis has a button for the picker of its own, immediately before the microphone, or before send where there is no microphone. Code: `packages/ui/src/components/Composer.tsx` and `EmojiPicker.tsx`, `apps/mobile/src/ui/Composer.tsx`, `apps/mobile/src/features/chat/EmojiTab.tsx` and `emoji.ts`.
+
+- **Always there:** in an empty box and with text, files or a recording under way. It is off with the box.
+- **One way in:** the "+" menu no longer has emojis (web) nor GIFs (phone). Typing ":name" is unchanged.
+- **Always on Emojis:** the picker no longer opens on the tab last used, since the button shows a smile and its first press must give what it shows. GIFs and stickers are one more press, and one click on them still sends.
+- **Several in a row, on the web:** a pick with the mouse or a finger goes in at the caret and leaves the picker open, over the text and never on it. Writing on, sending, Esc, the button again or a press elsewhere closes it, the caret after the last emoji. Deleting or undoing one leaves it open. A pick with the keys (Enter on a search or a cell) closes it, as the focus has to go back to the text. In a phone's browser neither the search nor the text takes the focus while picking, so the on-screen keyboard doesn't cover the picker.
+- **Several in a row, on the phone:** the sheet covers the field, so the emoji picked line up at its foot, with Undo for the last one and Done, and go in at the caret together when the sheet closes, however it closes. A keyboard that was up comes back after the sheet; one that was down stays down. The last emoji used are kept on the device, as the web keeps them in the browser.
+- **The reaction picker** still closes on the first pick.

@@ -8,15 +8,13 @@ const src = (path: string) => readFileSync(join(import.meta.dir, "../../src", pa
 test("the '+' at the capsule's start and the quiet buttons inside it on the neutral fill, on both systems", () => {
   const composer = src("ui/Composer.tsx");
   // In the capsule, before the words, the field's start inset as at its end; no circle beside the field on Android.
-  const field = composer.slice(composer.indexOf("styles.field,"), composer.indexOf("{mediaButton ? ("));
+  const field = composer.slice(composer.indexOf("styles.field,"), composer.indexOf("{media ? <MediaButton"));
   expect(field).toContain("{stacked ? null : plus}");
-  expect(field).toContain(
-    "{ paddingLeft: onPlus ? INSET : 16, paddingRight: button || mediaButton || mic ? INSET : 14 },",
-  );
+  expect(field).toContain("{ paddingLeft: onPlus ? INSET : 16, paddingRight: button || media || mic ? INSET : 14 },");
   expect(field).toContain("fieldSurface(colors),");
   expect(composer).not.toContain("styles.row");
   expect(composer).not.toContain("plus: {");
-  // The "+" and the stickers: the send button's size on the neutral fill, their glyphs quiet.
+  // The "+" and the emojis': the send button's size on the neutral fill, their glyphs quiet.
   expect(composer.match(/style=\{\[styles\.media, \{ backgroundColor: colors\.chip \}\]\}/g)).toHaveLength(2);
   expect(composer).toContain("media: { width: SEND, height: SEND, borderRadius: SEND / 2 },");
   // One line: the words and the buttons on one center line, the capsule as round as it is tall.
@@ -43,11 +41,11 @@ test("the capsule is 50 tall on iOS around 34-point buttons, 52 on Android aroun
 
 test("on Android the capsule is Material's outlined text field and its buttons Material's icon buttons", () => {
   const composer = src("ui/Composer.tsx");
-  // 24dp glyphs in the 40dp buttons: send, the stickers, the "+" and the formatting bar's.
+  // 24dp glyphs in the 40dp buttons: send, the emojis', the "+" and the formatting bar's.
   expect(composer).toContain("const ANDROID_GLYPH = 24;");
   // The send glyph is Google's paper plane there (the icon table's `send`).
   expect(composer).toContain('<Icon name="send" size={ANDROID ? ANDROID_GLYPH : 18} color={onFill} />');
-  expect(composer).toContain('<Icon name="sticker" size={ANDROID ? ANDROID_GLYPH : 20} color={colors.muted} />');
+  expect(composer).toContain('<Icon name="smile" size={ANDROID ? ANDROID_GLYPH : 20} color={colors.ink2} />');
   expect(composer).toContain('<Icon name="plus" size={ANDROID ? ANDROID_GLYPH : 20} color={colors.ink2} />');
   expect(composer).toContain("<Icon name={kind} size={ANDROID ? ANDROID_GLYPH : 20} color={colors.ink2} />");
   // The send button's press: Material's state layer in its glyph's color, kept in the circle.
@@ -62,7 +60,7 @@ test("on Android the capsule is Material's outlined text field and its buttons M
 
 test("on Android each control's own box holds its slop: a touch outside a view's box never reaches inside it there", () => {
   const composer = src("ui/Composer.tsx");
-  // The send button's, the stickers' and the mic's boxes in the field; the "+" reaches the field's edge with its own.
+  // The send button's, the emojis' and the mic's boxes in the field; the "+" reaches the field's edge with its own.
   expect(composer).toContain("const BOX_SLOP = ANDROID ? INSET : undefined;");
   expect(composer.match(/hitSlop=\{BOX_SLOP\}/g)).toHaveLength(3);
   const plus = composer.slice(composer.indexOf("const PlusButton = memo("), composer.indexOf("function HoldRing("));

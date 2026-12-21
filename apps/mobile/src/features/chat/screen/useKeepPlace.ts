@@ -13,7 +13,7 @@ const GLIDE_MS = 700;
 /** How long the conversation is held in place after something opens over it and after it closes (ms). */
 const HOLD_MS = 900;
 /** How long the list keeps ignoring the keyboard after what covered it closed (its closing animation, ms). */
-const FREEZE_AFTER_MS = 450;
+export const FREEZE_AFTER_MS = 450;
 
 /**
  * Keeping the conversation's place while something covers it (a sheet, a screen pushed over it, the agent's computer),

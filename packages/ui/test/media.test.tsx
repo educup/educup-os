@@ -262,7 +262,7 @@ describe("one picker with tabs", () => {
     </button>
   );
 
-  test("Emojis first, the tabs given after; a tab's pick closes it; it opens again on the tab last used", async () => {
+  test("Emojis first, the tabs given after; a tab's pick closes it; it always opens on Emojis", async () => {
     sent.length = 0;
     render(
       <EmojiPickerPopover
@@ -289,12 +289,12 @@ describe("one picker with tabs", () => {
     await tick();
     expect(sent).toEqual(["gif"]);
     expect(body().queryByRole("dialog")).toBeNull();
-    // Opened again: on GIFs.
+    // Opened again: on Emojis, whatever tab was last.
     await act(async () => fireEvent.click(body().getByRole("button", { name: "Emojis, GIFs e figurinhas" })));
     await tick();
     const again = body().getByRole("dialog", { name: "Emojis, GIFs e figurinhas" });
-    expect(within(again).getByRole("tab", { name: "GIFs" }).getAttribute("aria-selected")).toBe("true");
-    expect(within(again).getByRole("button", { name: "gif-1" })).toBeTruthy();
+    expect(within(again).getByRole("tab", { name: "Emojis" }).getAttribute("aria-selected")).toBe("true");
+    expect(within(again).queryByRole("button", { name: "gif-1" })).toBeNull();
   });
 
   test("without tabs it is the emoji picker it always was (reactions)", async () => {

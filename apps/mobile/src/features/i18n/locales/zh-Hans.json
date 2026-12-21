@@ -563,7 +563,6 @@
     "file": "文件",
     "paste": "粘贴",
     "pasteGone": "无法读取复制的图片。请重新复制，然后点按粘贴。",
-    "media": "GIF",
     "noCamera": "无法访问相机。请在手机的设置中允许。",
     "summary": "总结聊天",
     "summaryHint": "你不在时发生了什么",

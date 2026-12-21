@@ -154,9 +154,14 @@ export interface ComposerProps {
   prefill?: { text: string; at: number; join?: boolean } | null;
   /**
    * An edit at the caret from outside the field ("Citar" puts a quote there): `apply` gets the words and the caret and
-   * returns the new words and caret (null: nothing changes), once per request (`at`), and the field is focused.
+   * returns the new words and caret (null: nothing changes), once per request (`at`), and the field is focused, unless
+   * `focus` is false (emojis just picked: the keyboard stays as it is).
    */
-  insert?: { at: number; apply: (text: string, caret: number) => { text: string; caret: number } | null } | null;
+  insert?: {
+    at: number;
+    focus?: boolean;
+    apply: (text: string, caret: number) => { text: string; caret: number } | null;
+  } | null;
   /** A change here brings the keyboard up ("Responder" on a message). */
   focusAt?: number;
   /** Right above the field ("Respondendo a Ana"). */
@@ -184,7 +189,10 @@ export interface ComposerProps {
    * when the person returns, until sent or erased. Kept while the app runs.
    */
   draftKey?: string;
-  /** The button in the empty field that opens the GIFs and stickers (null where neither can be sent). */
+  /**
+   * The button that opens the emojis, GIFs and stickers, right before the mic or send, whatever the field holds; left
+   * out where there are none (the agent's computer).
+   */
   media?: { label: string; onPress: () => void } | null;
   /**
    * Voice messages (null where they are off): `mic` in a field with no words (files may wait); while the mic is held,
@@ -218,7 +226,7 @@ const FIELD = ANDROID ? 52 : 50;
  */
 export const COMPOSER_FIELD = FIELD;
 /**
- * The round buttons in the capsule (the "+", the stickers, send, stop, the mic): 34 on iOS; on Android Material's icon
+ * The round buttons in the capsule (the "+", the emojis', send, stop, the mic): 34 on iOS; on Android Material's icon
  * button, a 40dp container (IconButtonSmallTokens).
  */
 const SEND = ANDROID ? 40 : 34;
@@ -236,7 +244,7 @@ const PLUS_SLIDE = 12;
  * takes a button to the capsule's height under the finger, up to its own edges.
  */
 const INSET = (FIELD - SEND) / 2;
-/** Between the capsule's parts: the "+", the words, the stickers and the button at its end. */
+/** Between the capsule's parts: the "+", the words, the emojis' button and the one at its end. */
 const FIELD_GAP = 8;
 /**
  * The capsule's columns, for what lines up with it over the field (the working line, `WorkingLine`): its inset, the
@@ -311,7 +319,7 @@ const SEND_OUT: EntryExitAnimationFunction = () => {
 };
 const SEND_FADE_IN = FadeIn.duration(SEND_MS);
 const SEND_FADE_OUT = FadeOut.duration(SEND_MS);
-/** The formatting bar and the sticker button fade in and out; built once, never while the field redraws. */
+/** The formatting bar fades in and out; built once, never while the field redraws. */
 const BAR_IN = FadeIn.duration(140);
 const BAR_OUT = FadeOut.duration(100);
 /**
@@ -389,12 +397,10 @@ function useShake(count: number, reduced: boolean) {
 
 /**
  * The center of the app: one raised capsule that holds everything, the "+" for attachments and actions at its start,
- * the words, then its round buttons at the end: the quiet one (stickers) on a neutral fill, the one that acts (the
- * mic, send, stop) in ink, or in the agent's color in a conversation with one (`accent`), the only filled circle. One
- * line keeps them all on the same center line; longer text grows the capsule upward and everything stays at the
+ * the words, then its round buttons at the end: the quiet one (emojis, `media`) on a neutral fill, the one that acts
+ * (the mic, send, stop) in ink, or in the agent's color in a conversation with one (`accent`), the only filled circle.
+ * One line keeps them all on the same center line; longer text grows the capsule upward and everything stays at the
  * bottom.
- * GIFs and stickers (`media`) have their button at the empty field's end: they go as a message of their own, never
- * with words.
  * Formatting has no button in the row: while words are selected in the field, a bar of them (bold, italic, lists…)
  * shows right over it and writes Markdown around the selection, which stays selected.
  *
@@ -502,14 +508,17 @@ export function Composer({
     const next = insert?.apply(textRef.current, caret.current);
     if (!next) return;
     put(next.text, next.caret);
-    input.current?.focus();
+    // Unfocused, the field reports no selection, so one set here would stay and pull the caret back on the first key
+    // typed after: the caret is only remembered, for the next insert.
+    if (insert?.focus === false) setSelection(undefined);
+    else input.current?.focus();
   }, [insertAt]);
   useEffect(() => {
     if (focusAt) input.current?.focus();
   }, [focusAt]);
   const typed = text.trim().length > 0;
   const [wraps, setWraps] = useState(false);
-  const { stacked, left, right } = composerLayout(text, wraps, Boolean(onPlus), INSET, SEND, FIELD_GAP);
+  const { stacked, left, right } = composerLayout(text, wraps, Boolean(onPlus), INSET, SEND, FIELD_GAP, Boolean(media));
   const plus = onPlus ? <PlusButton label={t("mobile.a11y.attach")} onPress={onPlus} anchor={plusAnchor} /> : null;
   const take = voice?.send ?? null;
   const has = typed || sendEmpty || Boolean(take);
@@ -518,7 +527,6 @@ export function Composer({
   const shownToken = focused && mention ? token : null;
   const stopMode = Boolean(working?.stop) && !has && !voice?.active;
   const button = has || stopMode;
-  const mediaButton = media && !has ? media : null;
   // Files waiting don't take it away: a take started then goes with them.
   const mic = voice && !typed ? voice.mic : null;
   // The mic that comes back for the send button (the words sent or erased) comes in as the button does; the one the
@@ -743,7 +751,7 @@ export function Composer({
         style={[
           styles.field,
           fieldSurface(colors),
-          { paddingLeft: onPlus ? INSET : 16, paddingRight: button || mediaButton || mic ? INSET : 14 },
+          { paddingLeft: onPlus ? INSET : 16, paddingRight: button || media || mic ? INSET : 14 },
           shakeStyle,
         ]}
       >
@@ -820,29 +828,7 @@ export function Composer({
             <View style={styles.spacer} />
           </>
         ) : null}
-        {mediaButton ? (
-          <Animated.View
-            entering={reducedMotion ? undefined : BAR_IN}
-            exiting={reducedMotion ? undefined : BAR_OUT}
-            hitSlop={BOX_SLOP}
-            style={styles.sendBox}
-          >
-            {/* A quiet round button: the neutral fill, the "+"'s at the capsule's other end. */}
-            <PressScale
-              to={0.9}
-              unstable_pressDelay={0}
-              onPress={mediaButton.onPress}
-              accessibilityRole="button"
-              accessibilityLabel={mediaButton.label}
-              hitSlop={INSET}
-              style={[styles.media, { backgroundColor: colors.chip }]}
-            >
-              <View style={styles.center}>
-                <Icon name="sticker" size={ANDROID ? ANDROID_GLYPH : 20} color={colors.muted} />
-              </View>
-            </PressScale>
-          </Animated.View>
-        ) : null}
+        {media ? <MediaButton label={media.label} onPress={media.onPress} /> : null}
         {button ? (
           <SendButton
             stop={stopMode}
@@ -869,7 +855,7 @@ export function Composer({
 }
 
 /**
- * The "+", in the capsule at its start: a quiet round button on the neutral fill, as the stickers are at its end, so
+ * The "+", in the capsule at its start: a quiet round button on the neutral fill, as the emojis' is at its end, so
  * the field reads as one shape and only the button at its end is filled. On Android Material's 40dp icon button with
  * its 24dp glyph. A piece of its own, so the keys typed in the field never draw it again.
  */
@@ -910,6 +896,31 @@ const PlusButton = memo(function PlusButton({
         </Animated.View>
       </View>
     </PressScale>
+  );
+});
+
+/**
+ * The emojis' button, in the capsule before the one that acts: a quiet round button on the neutral fill, the "+"'s at
+ * the other end. It stays as words come and go, so it is never drawn again for them.
+ */
+const MediaButton = memo(function MediaButton({ label, onPress }: { label: string; onPress: () => void }) {
+  const { colors } = useTheme();
+  return (
+    <View hitSlop={BOX_SLOP} style={styles.sendBox}>
+      <PressScale
+        to={0.9}
+        unstable_pressDelay={0}
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        hitSlop={INSET}
+        style={[styles.media, { backgroundColor: colors.chip }]}
+      >
+        <View style={styles.center}>
+          <Icon name="smile" size={ANDROID ? ANDROID_GLYPH : 20} color={colors.ink2} />
+        </View>
+      </PressScale>
+    </View>
   );
 });
 

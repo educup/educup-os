@@ -1,6 +1,7 @@
 import { Popover as RPopover, Tabs as RTabs } from "radix-ui";
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useMemo, useRef, useState } from "react";
 import { cx } from "../cx";
+import { onScreenKeyboard } from "../device";
 import {
   EMOJI_CATEGORIES,
   EMOJIS,
@@ -74,7 +75,8 @@ export function EmojiPicker({
   className,
 }: {
   labels: EmojiPickerLabels;
-  onPick: (emoji: string) => void;
+  /** `pointer`: picked with a mouse or a finger, not with the keys. */
+  onPick: (emoji: string, pointer: boolean) => void;
   /** The search box takes the focus as it shows (not when its tab was chosen with the keyboard). */
   autoFocus?: boolean;
   className?: string;
@@ -121,9 +123,9 @@ export function EmojiPicker({
     grid.current?.querySelector<HTMLElement>(`[data-index="${index}"]`)?.scrollIntoView?.({ block: "nearest" });
   };
 
-  const pick = (emoji: string) => {
+  const pick = (emoji: string, pointer: boolean) => {
     rememberEmoji(emoji);
-    onPick(emoji);
+    onPick(emoji, pointer);
   };
 
   const onGridKey = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -186,7 +188,7 @@ export function EmojiPicker({
             } else if (e.key === "Enter" && query.trim()) {
               e.preventDefault();
               const first = layout.rows[0]?.cells[0]?.entry;
-              if (first) pick(first.emoji);
+              if (first) pick(first.emoji, false);
             }
           }}
         />
@@ -245,7 +247,11 @@ export function EmojiPicker({
                               aria-label={entry.name}
                               title={entry.name}
                               onFocus={() => setActive(index)}
-                              onClick={() => pick(entry.emoji)}
+                              // A press leaves the focus where it is (a text box being written in): only the keys bring
+                              // it to a cell.
+                              onMouseDown={(e) => e.preventDefault()}
+                              // Enter and Space click with no presses counted.
+                              onClick={(e) => pick(entry.emoji, e.detail > 0)}
                             >
                               {entry.emoji}
                             </button>
@@ -273,29 +279,9 @@ export interface PickerTab {
   render: (ctx: { close: () => void; autoFocus: boolean }) => ReactNode;
 }
 
-const TAB_KEY = "agentes:picker-tab";
-
-/** The picker's tab last used in this browser, when it is still one of `ids` (else Emojis). */
-function readPickerTab(ids: string[]): string {
-  try {
-    const saved = globalThis.localStorage?.getItem(TAB_KEY);
-    return saved && ids.includes(saved) ? saved : "emoji";
-  } catch {
-    return "emoji";
-  }
-}
-
-function rememberPickerTab(id: string) {
-  try {
-    globalThis.localStorage?.setItem(TAB_KEY, id);
-  } catch {
-    // Private mode or storage blocked: it opens on Emojis.
-  }
-}
-
 /**
- * One picker with tabs: Emojis first (today's picker), then `tabs`. It opens on the tab last used here. Only the
- * panel it opens on takes the focus; a tab chosen with the arrows keeps it on the tabs.
+ * One picker with tabs: Emojis first (today's picker), then `tabs`. It always opens on Emojis, what its button shows.
+ * Only the panel it opens on takes the focus; a tab chosen with the arrows keeps it on the tabs.
  */
 function TabbedPicker({
   labels,
@@ -303,38 +289,30 @@ function TabbedPicker({
   tabsLabel,
   onPick,
   close,
+  autoFocus: first,
 }: {
   labels: EmojiPickerLabels;
   tabs: PickerTab[];
   tabsLabel: string;
-  onPick: (emoji: string) => void;
+  onPick: (emoji: string, pointer: boolean) => void;
   close: () => void;
+  /** The panel it opens on takes the focus. */
+  autoFocus: boolean;
 }) {
-  const ids = ["emoji", ...tabs.map((t) => t.id)];
-  const [tab, setTab] = useState(() => readPickerTab(ids));
-  // True while the first panel mounts: the panel of a tab chosen later leaves the focus on the tabs.
-  const [autoFocus, setAutoFocus] = useState(true);
+  const [tab, setTab] = useState("emoji");
+  // Only while the first panel mounts: the panel of a tab chosen later leaves the focus on the tabs.
+  const [autoFocus, setAutoFocus] = useState(first);
   useEffect(() => setAutoFocus(false), []);
   return (
     <Tabs
       value={tab}
-      onValueChange={(next) => {
-        setTab(next);
-        rememberPickerTab(next);
-      }}
+      onValueChange={setTab}
       items={[{ value: "emoji", label: labels.dialog }, ...tabs.map((t) => ({ value: t.id, label: t.label }))]}
       label={tabsLabel}
       variant="segmented"
     >
       <RTabs.Content value="emoji" className="ac-picker__panel">
-        <EmojiPicker
-          labels={labels}
-          autoFocus={autoFocus}
-          onPick={(emoji) => {
-            onPick(emoji);
-            close();
-          }}
-        />
+        <EmojiPicker labels={labels} autoFocus={autoFocus} onPick={onPick} />
       </RTabs.Content>
       {tabs.map((t) => (
         <RTabs.Content key={t.id} value={t.id} className="ac-picker__panel">
@@ -345,11 +323,16 @@ function TabbedPicker({
   );
 }
 
+/** The least room over a text box for the picker to stand over all of it (its tabs, search and a few rows). */
+const PICKER_LEAST = 320;
+
 /**
  * The picker in a glass popover from `trigger` (Radix: Esc closes, focus
  * returns to the trigger unless `onCloseAutoFocus` takes it elsewhere).
- * Closes after a pick. With `tabs` it is one picker with tabs (Emojis first)
- * and `tabLabels` name it; without, the emoji picker alone (reactions).
+ * Closes after a pick, unless it writes in a `field`. With `tabs` it is one
+ * picker with tabs (Emojis first) and `tabLabels` name it; without, the emoji
+ * picker alone (reactions). On a phone's browser it opens without the on-screen
+ * keyboard: a tap on the search brings it.
  */
 export function EmojiPickerPopover({
   trigger,
@@ -362,11 +345,12 @@ export function EmojiPickerPopover({
   onCloseAutoFocus,
   tabs,
   tabLabels,
+  field,
 }: {
   /** A focusable element with an accessible name ("Reagir"). */
   trigger: ReactNode;
   labels: EmojiPickerLabels;
-  onPick: (emoji: string) => void;
+  onPick: (emoji: string, pointer: boolean) => void;
   side?: "top" | "bottom" | "left" | "right";
   align?: "start" | "center" | "end";
   open?: boolean;
@@ -376,6 +360,12 @@ export function EmojiPickerPopover({
   tabs?: PickerTab[];
   /** With `tabs`: the picker's name ("Emojis, GIFs e figurinhas") and its tab list's. */
   tabLabels?: { dialog: string; tabs: string };
+  /**
+   * The text box the emoji go into: a mouse or a finger picks as many as it wants, the picker open beside the text,
+   * whose focus doesn't close it. A pick with the keys closes it, back to the text. The picker stays over the box's
+   * top too, where the box is higher than its button (a text of several lines), so what is picked shows.
+   */
+  field?: RefObject<HTMLElement | null>;
 }) {
   const [own, setOwn] = useState(false);
   const open = controlled ?? own;
@@ -384,9 +374,31 @@ export function EmojiPickerPopover({
     onOpenChange?.(o);
   };
   const tabbed = Boolean(tabs?.length);
+  const pick = (emoji: string, pointer: boolean) => {
+    onPick(emoji, pointer);
+    if (!field || !pointer) setOpen(false);
+  };
+  const autoFocus = !onScreenKeyboard();
+  const button = useRef<HTMLButtonElement>(null);
+  const place = useRef({
+    getBoundingClientRect: () => {
+      const at = button.current?.getBoundingClientRect() ?? new DOMRect();
+      const text = field?.current?.getBoundingClientRect().top ?? at.top;
+      // A draft that leaves no room over it: from the button after all.
+      const top = text >= PICKER_LEAST ? Math.min(text, at.top) : at.top;
+      return new DOMRect(at.left, top, at.width, at.bottom - top);
+    },
+    // What it follows as it grows and moves.
+    get contextElement() {
+      return field?.current ?? undefined;
+    },
+  });
   return (
     <RPopover.Root open={open} onOpenChange={setOpen}>
-      <RPopover.Trigger asChild>{trigger}</RPopover.Trigger>
+      {field && <RPopover.Anchor virtualRef={place} />}
+      <RPopover.Trigger asChild ref={button}>
+        {trigger}
+      </RPopover.Trigger>
       <RPopover.Portal>
         <RPopover.Content
           className={cx("ac-menu ac-emoji-popover", tabbed && "ac-picker")}
@@ -396,6 +408,15 @@ export function EmojiPickerPopover({
           collisionPadding={16}
           role="dialog"
           aria-label={tabbed ? (tabLabels?.dialog ?? labels.dialog) : labels.dialog}
+          onOpenAutoFocus={(e) => {
+            if (autoFocus) return;
+            // The picker itself, not its search: the on-screen keyboard would cover half of it.
+            e.preventDefault();
+            if (e.currentTarget instanceof HTMLElement) e.currentTarget.focus({ preventScroll: true });
+          }}
+          onFocusOutside={(e) => {
+            if (e.target instanceof Node && field?.current?.contains(e.target)) e.preventDefault();
+          }}
           onCloseAutoFocus={onCloseAutoFocus}
         >
           {open &&
@@ -404,17 +425,12 @@ export function EmojiPickerPopover({
                 labels={labels}
                 tabs={tabs}
                 tabsLabel={tabLabels?.tabs ?? labels.dialog}
-                onPick={onPick}
+                onPick={pick}
                 close={() => setOpen(false)}
+                autoFocus={autoFocus}
               />
             ) : (
-              <EmojiPicker
-                labels={labels}
-                onPick={(emoji) => {
-                  onPick(emoji);
-                  setOpen(false);
-                }}
-              />
+              <EmojiPicker labels={labels} onPick={pick} autoFocus={autoFocus} />
             ))}
         </RPopover.Content>
       </RPopover.Portal>

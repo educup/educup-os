@@ -12326,7 +12326,6 @@
     "add": {
       "button": "Hinzufügen",
       "tipAttach": "anhängen",
-      "tipEmoji": "Emoji",
       "tipAgent": "Agent",
       "tipCommand": "Befehl",
       "mention": "Einen Agenten rufen"
@@ -12556,7 +12555,6 @@
     },
     "picker": {
       "button": "Emojis, GIFs und Sticker",
-      "send": "GIF oder Sticker senden",
       "tabs": "Was senden",
       "gifs": "GIFs",
       "stickers": "Sticker"

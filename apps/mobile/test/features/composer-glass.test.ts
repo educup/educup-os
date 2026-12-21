@@ -27,7 +27,7 @@ describe("the message field is one white capsule on every system, never the syst
   test("the quiet buttons sit on the neutral fill, and the one filled circle is the mic, send or stop", () => {
     const composer = src("ui/Composer.tsx");
     const voice = src("features/voice/useVoiceComposer.tsx");
-    // The "+" and the stickers.
+    // The "+" and the emojis'.
     expect(composer.match(/style=\{\[styles\.media, \{ backgroundColor: colors\.chip \}\]\}/g)).toHaveLength(2);
     // Send and stop, and the mic at rest in their place: in ink, or in a conversation with an agent its action tone.
     expect(composer).toContain("const fill = accent ?? colors.ink;");
@@ -35,9 +35,9 @@ describe("the message field is one white capsule on every system, never the syst
     expect(voice).toContain("const micFill = accent ?? c.ink;");
     expect(voice).toContain("style={[styles.button, { backgroundColor: micFill }, micStyle]}");
     // Each keeps its finger's target and its label.
-    const media = composer.slice(composer.indexOf("{mediaButton ? ("), composer.indexOf("{button ? ("));
+    const media = composer.slice(composer.indexOf("const MediaButton = memo("), composer.indexOf("const RING_R"));
     expect(media).toContain("hitSlop={INSET}");
-    expect(media).toContain("accessibilityLabel={mediaButton.label}");
+    expect(media).toContain("accessibilityLabel={label}");
     expect(voice).toContain("hitSlop={MIC_SLOP}");
     expect(voice).toContain('accessibilityLabel={t("voice.holdToRecord")}');
   });

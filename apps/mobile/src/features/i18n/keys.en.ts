@@ -772,8 +772,6 @@ export const featureKeysEn = {
     /** The tile shown while a picture is on the clipboard: it adds that picture to the message. */
     paste: "Paste",
     pasteGone: "The copied picture couldn't be read. Copy it again, then tap Paste.",
-    /** The fourth tile: the GIFs and stickers (also beside the mic in the empty field). */
-    media: "GIFs",
     noCamera: "No camera access. Allow it in the phone's Settings.",
     summary: "Sum up the chat",
     summaryHint: "What happened while you were away",

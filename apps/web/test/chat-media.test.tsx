@@ -29,20 +29,9 @@ const click = (el: Element) => act(async () => fireEvent.click(el));
 const row = (id: string) => document.querySelector(`article[data-message-id="${id}"]`) as HTMLElement;
 const minutesAgo = (m: number) => new Date(NOW.getTime() - m * 60_000).toISOString();
 
-/** The composer's "+" menu, opened with the keys as a person would. */
-const openAdd = async () => {
-  const plus = screen().getByRole("button", { name: "Adicionar" });
-  plus.focus();
-  await act(async () => {
-    fireEvent.keyDown(plus, { key: "Enter" });
-    fireEvent.keyUp(plus, { key: "Enter" });
-  });
-  await settle(1);
-  return screen().getByRole("menu", { name: "Adicionar" });
-};
-/** The composer's one picker (ADR 0091), opened from its "+" menu. */
+/** The composer's one picker (ADR 0091), opened by its button. */
 const openPicker = async () => {
-  await click(within(await openAdd()).getByRole("menuitem", { name: /^Emojis, GIFs e figurinhas/ }));
+  await click(screen().getByRole("button", { name: "Emojis, GIFs e figurinhas" }));
   await settle(3);
   return screen().getByRole("dialog", { name: "Emojis, GIFs e figurinhas" });
 };
@@ -113,36 +102,26 @@ describe("the composer's picker: Emojis, GIFs and Figurinhas (ADR 0091)", () => 
     const empty = seedState({ media: { gifs: false } });
     empty.agents = [];
     await open(empty);
-    await click(within(await openAdd()).getByRole("menuitem", { name: /^Emoji/ }));
+    await click(screen().getByRole("button", { name: /^Emoji/ }));
     await settle(3);
     const plain = screen().getByRole("dialog", { name: "Emojis" });
     expect(within(plain).queryByRole("tablist")).toBeNull();
     expect(within(plain).getByRole("searchbox", { name: "Buscar emoji" })).toBeTruthy();
   });
 
-  test("the picker opens once the menu is gone, and takes the focus", async () => {
-    // Opened while the menu still faded out, it landed under the pointer on top of the menu; the menu's item got a
-    // pointer leave, the menu took the focus back and the picker closed at once, so the item seemed to do nothing.
+  test("a thread's composer has its own, which writes in the thread's text", async () => {
     await open();
-    // In the order things entered and left the page: was the menu still there when the picker came in?
-    const has = (n: Node, role: string) =>
-      n instanceof Element && (n.matches(`[role="${role}"]`) || n.querySelector(`[role="${role}"]`) !== null);
-    let menuOpen = false;
-    const seen: { menuUnder?: boolean } = {};
-    const watch = new MutationObserver((records) => {
-      for (const r of records) {
-        for (const n of r.removedNodes) if (has(n, "menu")) menuOpen = false;
-        for (const n of r.addedNodes) {
-          if (has(n, "menu")) menuOpen = true;
-          if (seen.menuUnder === undefined && has(n, "dialog")) seen.menuUnder = menuOpen;
-        }
-      }
-    });
-    watch.observe(document.body, { childList: true, subtree: true });
-    const dialog = await openPicker();
-    watch.disconnect();
-    expect(seen.menuUnder).toBe(false);
-    expect(dialog.contains(document.activeElement)).toBe(true);
+    const bar = within(row("m-1")).getByRole("toolbar", { name: "Ações da mensagem de João" });
+    await click(within(bar).getByRole("button", { name: "Responder" }));
+    await settle(6);
+    const reply = screen().getByRole("combobox", { name: "Responder na thread" }) as HTMLTextAreaElement;
+    const card = reply.closest(".ac-composer") as HTMLElement;
+    await click(within(card).getByRole("button", { name: "Emojis, GIFs e figurinhas" }));
+    await settle(2);
+    const dialog = screen().getByRole("dialog", { name: "Emojis, GIFs e figurinhas" });
+    await click(within(dialog).getByRole("button", { name: "rocket" }));
+    await settle(1);
+    expect(reply.value).toBe("🚀");
   });
 
   test("the reaction picker stays emoji only", async () => {

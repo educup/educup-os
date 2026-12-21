@@ -240,12 +240,13 @@ describe("sheets that open the next thing", () => {
     expect(chat).toContain(
       'else sheet.close(() => router.setParams({ channelId: id, thread: "", handoff: "", m: "" }));',
     );
-    // The "+": the GIFs, a reminder and a mission's summary stack over it at once (a flick down goes back to it); the
+    // The "+": a reminder and a mission's summary stack over it at once (a flick down goes back to it); the
     // camera, the library and the files picker wait for it to be gone.
     const plus = between(chat, "const onPlus = async (pick: PlusPick) => {", 'case "camera": {');
-    expect(plus).toMatch(/case "media":\s*openMedia\(\);\s*return;\s*case "remind":\s*openRemind\(\);\s*return;/);
+    expect(plus).toMatch(/case "remind":\s*openRemind\(\);\s*return;/);
     expect(plus).toContain("await new Promise<void>((done) => sheet.close(done));");
-    expect(chat).toContain("const openMedia = () =>\n    sheet.push(");
+    // The emojis picked go into the field once their sheet is gone too.
+    expect(chat).toContain("sheet.close(() => gone(keyboard));");
   });
 });
 

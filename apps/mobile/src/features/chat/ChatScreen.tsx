@@ -408,7 +408,7 @@ function Chat({
     plusAnchor,
     plusFromField,
     quote,
-    quoteInsert,
+    fieldInsert,
     quoteText,
     replyAt,
     sendFromField,
@@ -1326,7 +1326,7 @@ function Chat({
                       channelId={channelId}
                       prefill={prefill}
                       captionBack={captionBack}
-                      quoteInsert={quoteInsert}
+                      fieldInsert={fieldInsert}
                       replyAt={replyAt}
                       composerBanner={
                         callStrip ? (

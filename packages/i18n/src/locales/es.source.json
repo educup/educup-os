@@ -31389,9 +31389,6 @@
   "composer.add.tipAttach": {
     "value": "attach"
   },
-  "composer.add.tipEmoji": {
-    "value": "emoji"
-  },
   "composer.add.tipAgent": {
     "value": "agent"
   },
@@ -31967,9 +31964,6 @@
   },
   "media.picker.button": {
     "value": "Emoji, GIFs and stickers"
-  },
-  "media.picker.send": {
-    "value": "Send a GIF or a sticker"
   },
   "media.picker.tabs": {
     "value": "What to send"

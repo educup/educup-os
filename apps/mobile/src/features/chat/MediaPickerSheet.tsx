@@ -41,6 +41,7 @@ import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory, useOrgId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { gifImageSource } from "./ChatMedia";
+import { EmojiTab } from "./EmojiTab";
 import {
   GIF_GAP,
   type GifPlace,
@@ -78,42 +79,61 @@ function useKeyboardRoom() {
 }
 
 /**
- * The composer's GIFs and stickers (ADR 0091), a short sheet: two tabs (emojis stay on the system keyboard), each only
- * where it can work (`tabs`, `mediaTabsOf`). One tap sends, as a message of its own, and the screen closes the sheet.
- * `dmAgentId` and `isDm` say whose stickers come first.
+ * The composer's emojis, GIFs and stickers (ADR 0091), a short sheet: it opens on the emojis, which go into the text
+ * as many as were picked (`EmojiTab`), and the two other tabs are each only where it can work (`tabs`, `mediaTabsOf`):
+ * there one tap sends, as a message of its own, and the screen closes the sheet. `dmAgentId` and `isDm` say whose
+ * stickers come first.
  */
 export function MediaPickerSheet({
   tabs,
   channelId,
   isDm,
   dmAgentId,
+  onPicked,
+  onDone,
   onSend,
 }: {
   tabs: readonly MediaTab[];
   channelId: string;
   isDm: boolean;
   dmAgentId: string | null;
+  /** The emoji picked so far, each time they change: the opener puts them in the text as the sheet closes. */
+  onPicked: (emoji: readonly string[]) => void;
+  onDone: () => void;
   onSend: (media: MessageMedia) => void;
 }) {
   const { t } = useTranslation();
-  const [tab, setTab] = useState<MediaTab>(tabs[0] ?? "gifs");
+  const [tab, setTab] = useState<"emoji" | MediaTab>("emoji");
+  const picked = useRef<readonly string[]>([]);
+  const keepPicked = useCallback(
+    (next: readonly string[]) => {
+      picked.current = next;
+      onPicked(next);
+    },
+    [onPicked],
+  );
   const { height: windowHeight } = useWindowDimensions();
   const keyboard = useKeyboardRoom();
   return (
     <View style={[styles.picker, { height: pickerHeight(windowHeight, keyboard, os) }]}>
-      {tabs.length > 1 ? (
+      {tabs.length > 0 ? (
         <View style={styles.tabs} accessibilityLabel={t("media.picker.tabs")}>
           <Segmented
-            items={tabs.map((key) => ({
-              key,
-              label: t(key === "gifs" ? "media.picker.gifs" : "media.picker.stickers"),
-            }))}
+            items={[
+              { key: "emoji", label: t("emoji.dialog") },
+              ...tabs.map((key) => ({
+                key,
+                label: t(key === "gifs" ? "media.picker.gifs" : "media.picker.stickers"),
+              })),
+            ]}
             value={tab}
-            onChange={(key) => setTab(key === "stickers" ? "stickers" : "gifs")}
+            onChange={(key) => setTab(tabs.find((x) => x === key) ?? "emoji")}
           />
         </View>
       ) : null}
-      {tab === "gifs" ? (
+      {tab === "emoji" ? (
+        <EmojiTab start={picked.current} onPicked={keepPicked} onDone={onDone} />
+      ) : tab === "gifs" ? (
         <GifTab onSend={onSend} />
       ) : (
         <StickerTab channelId={channelId} isDm={isDm} dmAgentId={dmAgentId} onSend={onSend} />
