@@ -412,7 +412,7 @@ function SyncStep({ g, busy }: { g: SyncGroup; busy: boolean }) {
     return (
       <Row gap={3} wrap align="center" justify="end">
         <span className="project-flow__note">{g.label}</span>
-        <Button type="button" variant="primary" disabled={busy} onClick={only.pick}>
+        <Button type="button" variant="primary" wrap disabled={busy} onClick={only.pick}>
           {only.label}
         </Button>
       </Row>
