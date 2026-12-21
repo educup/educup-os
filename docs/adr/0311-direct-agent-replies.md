@@ -19,3 +19,16 @@ The same dispatch and inbox paths handle both explicit mentions and direct repli
 ## Verification
 
 Exercise both opt-in states, direct replies inside threads, a concurrent explicit mention, a different recipient, deleted targets and channel removal in `packages/engine/test/external-agents.test.ts`. The mobile draft tests verify who can change the setting.
+
+## Addendum (2026-12-21): Reply answers in the conversation, Reply in thread is the second option
+
+On the web and the desktop, **Reply** in a channel's main timeline always opened the message's thread, while the phone answered in the timeline. Both now offer the same two actions:
+
+1. **Reply** is the default. The next message from that conversation's composer quotes the original (`replyTo`) and posts where the original is read: the main timeline of a channel or direct message, or the thread already open. It carries text, files, GIFs, stickers and voice messages.
+2. **Reply in thread** opens the message's thread at its composer. A message whose thread already holds replies, a mission or a range says **Open thread** instead (`threadStarted`). It isn't offered inside a thread.
+
+Both reach the same agent. In the timeline the quote addresses it. The thread opens already quoting the message when its author is an agent with **Respond to direct replies** on (`threadReplyTarget`), on the phone too, so the first words there wake it; the person can cancel that quote. Opening a thread from its line or a link still quotes nothing.
+
+What a composer answers is kept beside its unsent words for the app's life (`reply-draft.ts` in the client package). It goes when the message is sent, when it is cancelled, when the composer is left empty and when the original is deleted. A failed send keeps it for the retry.
+
+Where the agent answers doesn't change: a channel's `reply_in_threads` (ADR 0214) decides it for a reply in the main timeline as for any other message there.

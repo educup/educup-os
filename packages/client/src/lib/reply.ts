@@ -33,6 +33,17 @@ export function replyOf(meta: Record<string, unknown> | undefined): ReplyRef | n
   };
 }
 
+/**
+ * What "Reply in thread" already answers as the thread opens: an agent's message, when direct replies wake that agent
+ * (ADR 0311), so the first words there reach it. Null for anyone else's: the thread opens with a plain composer.
+ */
+export function threadReplyTarget(
+  message: Message,
+  agentOf: (id: string) => { wakeOnReply?: boolean } | undefined,
+): Message | null {
+  return message.author.type === "agent" && agentOf(message.author.id ?? "")?.wakeOnReply ? message : null;
+}
+
 /** The optimistic `meta` of a message being sent (the server writes the real one). */
 export function localMeta(quote: Message | null, authorName: string, files: ArtifactRef[]): Record<string, unknown> {
   const meta: Record<string, unknown> = {};

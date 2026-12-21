@@ -131,13 +131,13 @@ describe("a thread opening in the panel", () => {
     return () => act(async () => info.resolve());
   };
 
-  test("Responder: the header, the message and the composer are real at once, with no skeleton", async () => {
+  test("Responder em thread: the header, the message and the composer are real at once, with no skeleton", async () => {
     const api = createFakeApi(seedState());
     const release = holdThread(api);
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
     await settle(8);
     const bar = screen().getByRole("toolbar", { name: "Ações da mensagem de João" });
-    await click(within(bar).getByRole("button", { name: "Responder" }));
+    await click(within(bar).getByRole("button", { name: "Responder em thread" }));
     await settle(2);
     const panel = screen().getByRole("complementary", { name: "Thread" });
     expect(within(panel).getByRole("button", { name: "Fechar painel" })).toBeTruthy();

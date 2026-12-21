@@ -54,7 +54,7 @@ in the thread under the message that made it, as bots do in other chat apps (iss
    and the ones that answer under their trigger are told apart everywhere. Where the question is whether a message
    reaches a run, not where the run answers, the joining rule below applies (`joinsRun`).
 4. **The first post opens the thread.** What such a run first posts under its trigger sets
-   `threads.opened_by_reply_at`, as "Responder" does, in the same statement as the message. The channel shows the
+   `threads.opened_by_reply_at`, as "Responder em thread" does, in the same statement as the message. The channel shows the
    thread's one line: the web reads its thread lists again on any reply in a thread (`refreshRepliedThread`), and by
    then the row is there.
 5. **Joining** (`joinsRun`, `run-scope.ts`). One SQL predicate says which run a message may join, from where it

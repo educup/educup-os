@@ -99,7 +99,7 @@ test("a click on the scrim closes it, and so does Esc, the focus back where it w
   expect(thread()).toBeNull();
 
   const reply = within(document.querySelector(".channel__col") as HTMLElement).getAllByRole("button", {
-    name: "Responder",
+    name: /^(Responder em|Abrir) thread$/,
   })[0] as HTMLElement;
   reply.focus();
   await click(reply);
@@ -167,7 +167,7 @@ test("Ver perfil from a thread, then closed: the focus goes back to what opened 
   await click(document.querySelector(".thread-panel__scrim") as HTMLElement);
   await settle(3);
   const reply = within(document.querySelector(".channel__col") as HTMLElement).getAllByRole("button", {
-    name: "Responder",
+    name: /^(Responder em|Abrir) thread$/,
   })[0] as HTMLElement;
   reply.focus();
   await click(reply);

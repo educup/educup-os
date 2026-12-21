@@ -433,11 +433,11 @@ describe("my own presence", () => {
 });
 
 describe("a conversation shown again after another page", () => {
-  /** "Reply" on a message of the open channel: its thread in the panel. */
+  /** "Reply in thread" on a message of the open channel: its thread in the panel. */
   const openThread = async (rootId: string) => {
     const row = document.querySelector(`article[data-message-id="${rootId}"]`) as HTMLElement;
     await act(async () => fireEvent.mouseEnter(row));
-    await click(within(within(row).getByRole("toolbar")).getByRole("button", { name: "Reply" }));
+    await click(within(within(row).getByRole("toolbar")).getByRole("button", { name: /^(Reply in|Open) thread$/ }));
     return document.querySelector("aside.thread-panel") as HTMLElement;
   };
 

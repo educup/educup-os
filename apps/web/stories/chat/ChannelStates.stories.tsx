@@ -85,6 +85,15 @@ export const AnsweredQuestionWithLongAnswer: StoryObj = {
   tags: ["long-text"],
 };
 
+/** "Reply" on João's message: the bar on the channel's own composer, naming who it answers. */
+export const ReplyingInChannel: StoryObj = screen(ENG, {
+  play: async () => {
+    const bar = await page().findByRole("toolbar", { name: "Actions on João's message" }, { timeout: 5000 });
+    within(bar).getByRole("button", { name: "Reply" }).click();
+    await expect(await page().findByText("Replying to João")).toBeVisible();
+  },
+});
+
 /** Many messages: the timeline opens at the newest. */
 export const ManyMessages: StoryObj = {
   ...screen(ENG, {

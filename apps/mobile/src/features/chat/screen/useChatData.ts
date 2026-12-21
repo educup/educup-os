@@ -30,6 +30,7 @@ import { CHAT_RHYTHM } from "@agenteschat/client/lib/chat-look";
 import { can } from "@agenteschat/client/lib/permissions";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { seenMessageId } from "@agenteschat/client/lib/seen";
+import { threadStarted } from "@agenteschat/client/lib/threads";
 import { makingImage } from "@agenteschat/client/lib/work";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useIsFocused, useIsPreview } from "expo-router";
@@ -150,12 +151,7 @@ export function useChatData({
   // Every thread with replies is a link under its root (as on the web): agents asked in the
   // channel answer in the channel, so a thread is always a conversation of its own.
   const linkThreads = useMemo(
-    () =>
-      new Map(
-        (channelThreads.data?.threads ?? [])
-          .filter((x) => x.state !== "archived" && (x.replyCount > 0 || x.mission || x.context))
-          .map((x) => [x.id, x]),
-      ),
+    () => new Map((channelThreads.data?.threads ?? []).filter(threadStarted).map((x) => [x.id, x])),
     [channelThreads.data],
   );
   // Older pages, or the page around a message gone to: joined to the latest page, or apart from it (`gap`), newer

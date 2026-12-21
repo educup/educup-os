@@ -95,6 +95,7 @@ describe("message action bars", () => {
       "❤️",
       "Adicionar reação",
       "Responder",
+      "Responder em thread",
       "Dados da mensagem",
       "Copiar texto",
       "Copiar link da mensagem",
@@ -131,6 +132,7 @@ describe("message action bars", () => {
     expect(within(bar).getByRole("button", { name: "Corrigir resposta" })).toBeTruthy();
     expect(within(bar).getByRole("button", { name: "Reagir" })).toBeTruthy();
     expect(within(bar).getByRole("button", { name: "Responder" })).toBeTruthy();
+    expect(within(bar).getByRole("button", { name: "Responder em thread" })).toBeTruthy();
     const menu = await openMenu(within(bar).getByRole("button", { name: "Mais ações da mensagem" }));
     // Não ajudou and Corrigir stay on the bar: the "…" is the right click's list.
     expect(within(menu).queryByRole("menuitem", { name: "Não ajudou" })).toBeNull();
@@ -153,12 +155,12 @@ describe("message action bars", () => {
     expect(document.body.textContent).toContain("Link copiado.");
   });
 
-  test("Responder opens the message's thread in the panel; the reply there takes the rest out of the channel", async () => {
+  test("Responder em thread opens the message's thread in the panel; the reply there takes the rest out of the channel", async () => {
     const state = seedState();
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(8);
     const bar = screen().getByRole("toolbar", { name: "Ações da mensagem de João" });
-    await click(within(bar).getByRole("button", { name: "Responder" }));
+    await click(within(bar).getByRole("button", { name: "Responder em thread" }));
     await settle(6);
     // The thread beside the channel: João's message on top. Ada answered in the channel, so her
     // reply stays there and is not repeated in the new thread.
@@ -321,6 +323,7 @@ describe("message action bars", () => {
       // What the bar and its "…" have, as the desktop app's right click lists it.
       expect(items(menu)).toEqual([
         "Responder",
+        "Responder em thread",
         "Dados da mensagem",
         "Copiar texto",
         "Copiar link da mensagem",
@@ -342,6 +345,7 @@ describe("message action bars", () => {
       // No words: nothing to copy or to save, as on the phone app.
       expect(items(screen().getByRole("menu", { name: "Ações da mensagem de João" }))).toEqual([
         "Responder",
+        "Responder em thread",
         "Dados da mensagem",
         "Copiar link da mensagem",
         "Fixar mensagem",
@@ -354,6 +358,7 @@ describe("message action bars", () => {
       const agent = screen().getByRole("menu", { name: "Ações da mensagem de Ada" });
       expect(items(agent)).toEqual([
         "Responder",
+        "Responder em thread",
         "Dados da mensagem",
         "Não ajudou",
         "Corrigir resposta",

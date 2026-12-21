@@ -1,4 +1,5 @@
 import { type ComposerDraft, readDraftBook, withDraft } from "@agenteschat/client/lib/composer-drafts";
+import { forgetReplyDrafts } from "@agenteschat/client/lib/reply-draft";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { AuthClient } from "@/auth/client";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
@@ -32,13 +33,14 @@ export function forgetComposerDrafts() {
   }
 }
 
-/** Signing out forgets every unsent text (and waiting file) in this browser too (it may be someone else's next). */
+/** Signing out forgets every unsent text (and waiting file, and what each answered) in this browser too (it may be someone else's next). */
 export function withComposerDraftsSignOut(auth: AuthClient): AuthClient {
   return {
     ...auth,
     signOut: async () => {
       forgetComposerDrafts();
       forgetFileDrafts();
+      forgetReplyDrafts();
       await auth.signOut();
     },
   };

@@ -52,7 +52,7 @@ describe("the thread in the URL", () => {
     const r = await renderApp(URL_OF(), { api: createFakeApi(seeded()) });
     await settle(8);
     const bar = screen().getByRole("toolbar", { name: "Ações da mensagem de João" });
-    await click(within(bar).getByRole("button", { name: "Responder" }));
+    await click(within(bar).getByRole("button", { name: "Responder em thread" }));
     await settle(6);
     expect(searchOf(r)).toMatchObject({ thread: "m-1", reply: true });
     await click(within(panel()).getByRole("button", { name: "Fechar painel" }));

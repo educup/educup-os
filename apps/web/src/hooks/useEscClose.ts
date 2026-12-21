@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { queryVisible } from "@/lib/activity-dom";
+import { isVisibleInActivity, queryVisible } from "@/lib/activity-dom";
 import { holdsText } from "@/lib/keys";
 
 /** What takes Esc before any panel. */
@@ -11,7 +11,9 @@ const LAYERS = '[role="dialog"], [role="menu"], [role="listbox"], dialog[open], 
  * inside itself (a live file's conversation beside the file, ADR 0199) asks this too.
  */
 export function nearerEsc(e: KeyboardEvent): boolean {
-  if (queryVisible(LAYERS)) return true;
+  // One under an open side panel (inert) is out of reach: the reply or the files its composer holds are safe there.
+  for (const el of document.querySelectorAll<HTMLElement>(LAYERS))
+    if (!el.closest("[inert]") && isVisibleInActivity(el)) return true;
   const from = e.target instanceof Element ? e.target : null;
   return Boolean(from?.closest("[data-esc-own]") || (holdsText(from) && !from?.closest("[data-esc-free]")));
 }

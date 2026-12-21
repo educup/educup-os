@@ -40,7 +40,9 @@ async function openChannel(state: ReturnType<typeof seedState>, api = createFake
 async function openPanel(rootId = "m-1") {
   await act(async () => fireEvent.mouseEnter(row(rootId)));
   await act(async () =>
-    fireEvent.click(within(within(row(rootId)).getByRole("toolbar")).getByRole("button", { name: "Responder" })),
+    fireEvent.click(
+      within(within(row(rootId)).getByRole("toolbar")).getByRole("button", { name: /^(Responder em|Abrir) thread$/ }),
+    ),
   );
   await settle(8);
   return screen().getByRole("complementary", { name: "Thread" });
@@ -293,7 +295,9 @@ test("a reply heard during the panel's first read: root, earlier replies and it,
   const { socket } = await openChannel(state, api);
   await act(async () => fireEvent.mouseEnter(row("m-1")));
   await act(async () =>
-    fireEvent.click(within(within(row("m-1")).getByRole("toolbar")).getByRole("button", { name: "Responder" })),
+    fireEvent.click(
+      within(within(row("m-1")).getByRole("toolbar")).getByRole("button", { name: /^(Responder em|Abrir) thread$/ }),
+    ),
   );
   await settle(3);
   const m = reply("r-new", "resposta nova");

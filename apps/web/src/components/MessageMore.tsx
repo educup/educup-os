@@ -2,6 +2,7 @@ import { type Message, mayDeleteMessage, mayReviseMessage, useDeleteMessage, use
 import { errorText } from "@agenteschat/client/lib/errors";
 import { messagePath } from "@agenteschat/client/lib/message-links";
 import { can } from "@agenteschat/client/lib/permissions";
+import { threadStarted } from "@agenteschat/client/lib/threads";
 import { listedText } from "@agenteschat/client/lib/voice";
 import { Button, Dialog, DialogFooter, EmojiPickerPopover, MoreMenu } from "@agenteschat/ui";
 import { chartBlocksOf, chartBlockToWidgetSpec } from "@agenteschat/ui/widgets/spec";
@@ -12,6 +13,7 @@ import { useChannelActions } from "@/components/channel-actions";
 import { MenuEntries } from "@/components/DesktopMenus";
 import { ResolveButton } from "@/components/live/media/ResolveBits";
 import { useOrg } from "@/components/org-context";
+import { useChannelThread } from "@/components/threads/ThreadLines";
 import { PinToDashboard } from "@/components/widgets/PinToDashboard";
 import {
   contextMenuHandler,
@@ -47,25 +49,58 @@ export function MessageMoreMenu({ entries }: { entries: MenuEntry[] }) {
   );
 }
 
-/** "Responder" on the hover bar: the message's thread in the panel (a thread view: the composer). */
-export function ReplyButton({ message }: { message: Message }) {
+/**
+ * The second way to answer a message, in its thread: "Responder em thread", or "Abrir thread" once it holds something.
+ * Null in a thread view, and where nothing can be written under a message with no thread to read.
+ */
+function useThreadReply(message: Message) {
   const { t } = useTranslation();
   const actions = useChannelActions();
-  if (!actions?.reply || message.local) return null;
+  const started = useChannelThread((view) => {
+    const thread = view?.byId.get(message.threadId ?? message.id);
+    return thread !== undefined && threadStarted(thread);
+  });
+  if (!actions?.replyInThread || message.local || !(actions.reply || started)) return null;
+  return {
+    label: t(started ? "threads.open" : "channel.replyInThread"),
+    run: () => actions.replyInThread?.(message),
+  };
+}
+
+/** The hover bar's two answers: "Responder" (here, quoting it) and "Responder em thread" (the panel). */
+export function ReplyButtons({ message }: { message: Message }) {
+  const { t } = useTranslation();
+  const actions = useChannelActions();
+  const inThread = useThreadReply(message);
   return (
-    <Button
-      variant="ghost"
-      size="sm"
-      iconOnly
-      icon="reply"
-      aria-label={t("channel.reply")}
-      title={t("channel.reply")}
-      onClick={() => actions.reply?.(message)}
-    />
+    <>
+      {actions?.reply && !message.local && (
+        <Button
+          variant="ghost"
+          size="sm"
+          iconOnly
+          icon="reply"
+          aria-label={t("channel.reply")}
+          title={t("channel.reply")}
+          onClick={() => actions.reply?.(message)}
+        />
+      )}
+      {inThread && (
+        <Button
+          variant="ghost"
+          size="sm"
+          iconOnly
+          icon="thread"
+          aria-label={inThread.label}
+          title={inThread.label}
+          onClick={inThread.run}
+        />
+      )}
+    </>
   );
 }
 
-/** People's messages: the same glass bar as agents': Reagir, Responder and "…". */
+/** People's messages: the same glass bar as agents': Reagir, Responder, Responder em thread and "…". */
 export function PersonMessageActions({
   message,
   authorName,
@@ -81,7 +116,7 @@ export function PersonMessageActions({
   return (
     <div className="ac-msg__actions" role="toolbar" aria-label={t("channel.actions", { name: authorName })}>
       <ReactButton reactions={reactions} />
-      <ReplyButton message={message} />
+      <ReplyButtons message={message} />
       <ResolveButton message={message} />
       <MessageMoreMenu entries={more} />
     </div>
@@ -120,7 +155,7 @@ function DeleteMessageDialog({ orgId, messageId, close }: { orgId: string; messa
 
 /**
  * A message's menu (lib/context-menu.ts), one list for its right click and its "…" (`more`): reactions with every
- * emoji, Responder, Copiar texto, Copiar link, Fixar mensagem, Salvar na wiki. With text selected in it, the
+ * emoji, Responder, Responder em thread, Copiar texto, Copiar link, Fixar mensagem, Salvar na wiki. With text selected in it, the
  * selection's own menu (Copiar, Citar, Responder; Salvar na wiki saves the selection). `touch` is the same menu for a long press on
  * touch, where it stands in for the bar, so an agent's reply (`feedback`) also has the bar's Não ajudou and Corrigir
  * resposta. `dialog` goes with the message. Fixar needs `post` (the server's rule) and a conversation that isn't
@@ -136,6 +171,7 @@ export function useMessageMenu(
   const qc = useQueryClient();
   const toast = useToast();
   const actions = useChannelActions();
+  const inThread = useThreadReply(message);
   const { reactions } = options;
   // What Salvar na wiki saves: the selection when it was asked, else the whole message.
   const [saving, setSaving] = useState<string | null>(null);
@@ -173,17 +209,30 @@ export function useMessageMenu(
       icon: "copy",
       run: () => void copyText(text, () => toast.show(t("contextMenu.textCopied"))),
     });
-    const reply: MenuEntry[] = actions?.reply
-      ? [
-          {
-            kind: "item",
-            id: "reply",
-            label: t("contextMenu.reply"),
-            icon: "reply",
-            run: () => actions.reply?.(message),
-          },
-        ]
-      : [];
+    const reply: MenuEntry[] = [
+      ...(actions?.reply
+        ? [
+            {
+              kind: "item" as const,
+              id: "reply",
+              label: t("contextMenu.reply"),
+              icon: "reply" as const,
+              run: () => actions.reply?.(message),
+            },
+          ]
+        : []),
+      ...(inThread
+        ? [
+            {
+              kind: "item" as const,
+              id: "reply-in-thread",
+              label: inThread.label,
+              icon: "thread" as const,
+              run: inThread.run,
+            },
+          ]
+        : []),
+    ];
     const copyLink: MenuEntry = {
       kind: "item",
       id: "copy-link",

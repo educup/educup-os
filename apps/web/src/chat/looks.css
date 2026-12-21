@@ -182,6 +182,8 @@
 .ac-msg--own[data-look="bubbles"] {
   padding-inline: var(--msg-inline);
   --face-base: var(--own-bubble);
+  /* What the bar left of my bubble needs past the row's own padding (112px of buttons, 2px off the bubble). */
+  --bar-room: calc(114px - var(--msg-inline));
 }
 .ac-msg--own[data-look="bubbles"] > .ac-msg__body,
 .ac-msg--own.ac-msg--wide[data-look="bubbles"] > .ac-msg__body {
@@ -445,6 +447,7 @@
   }
   .ac-msg--own[data-look="bubbles"] {
     padding-left: 64px;
+    --bar-room: 50px;
   }
   .ac-msg--own[data-look="bubbles"] > .ac-msg__body,
   .ac-msg--own.ac-msg--wide[data-look="bubbles"] > .ac-msg__body {
