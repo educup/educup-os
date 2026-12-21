@@ -674,6 +674,51 @@ test("private project setup defaults to GitHub access and exposes the verified b
   expect(screen().getByText("Verified title")).toBeTruthy();
 });
 
+test("a project holding a private board shows its connection, not boards to pick", async () => {
+  const { api, clinic } = await withProjects();
+  api.githubApp.info = async () => ({
+    installable: true,
+    installations: [
+      {
+        id: "app",
+        installationId: 10,
+        accountLogin: "sample",
+        accountType: "Organization",
+        repositorySelection: "selected",
+        suspended: false,
+        createdAt: "2026-01-01",
+      },
+    ],
+  });
+  api.issues.manageProject = async () => ({ status: null });
+  api.issues.discoverProjects = async () => ({ projects: [], repositories: [], fields: [] });
+  api.issues.privateProject = async () => ({ projects: [{ id: "P", title: "Protected", number: 4 }], items: [] });
+  api.issues.privateBoard = async (_, __, input) =>
+    "action" in input && input.action === "status"
+      ? {
+          board: null,
+          connection: {
+            revision: crypto.randomUUID(),
+            state: "completed",
+            mode: "once",
+            audience: "github",
+            agents: "inherit",
+            failed: false,
+          },
+        }
+      : { board: null };
+  await go(api, `?project=${clinic.id}`);
+  await key(screen().getByRole("button", { name: "Mais opções" }), "Enter");
+  await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: "Editar projeto" }));
+  await settle(4);
+  const dialog = within(screen().getByRole("dialog", { name: "Editar projeto" }));
+  await click(dialog.getByText("Conectar ao GitHub Projects"));
+  await settle(8);
+  expect(dialog.getByText("Desconectar e excluir a cópia privada")).toBeTruthy();
+  expect(dialog.queryByText("Projetos privados")).toBeNull();
+  expect(dialog.queryByText("🔒 Protected #4")).toBeNull();
+});
+
 for (const path of ["connect", "create", "local only"] as const)
   test("New project · " + path, async () => {
     const state = seedState();
