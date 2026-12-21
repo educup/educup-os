@@ -166,3 +166,68 @@ export const PrivateIssueReview: StoryObj = {
     covers: { route: "/org/$orgId/issues/", files: ["pages/IssueProjects.tsx", "pages/PrivateIssue.tsx"] },
   },
 };
+
+/** One GitHub organization with two boards, a public one and a private one, and two repositories. */
+const githubProjects: Parameters<typeof screen>[1] = {
+  prepare(api) {
+    api.githubApp.info = async () => ({
+      installable: true,
+      installations: [
+        {
+          id: "app",
+          installationId: 10,
+          accountLogin: "sample-org",
+          accountType: "Organization",
+          repositorySelection: "selected",
+          suspended: false,
+          createdAt: NOW.toISOString(),
+        },
+      ],
+    });
+    api.issues.manageProject = async () => ({ status: null });
+    api.issues.discoverProjects = async (_, __, input) => ({
+      projects: [{ id: "P", title: "Roadmap", number: 5 }],
+      repositories: [
+        { id: "R1", name: "sample-org/web" },
+        { id: "R2", name: "sample-org/api" },
+      ],
+      fields: input.number ? [{ id: "S", name: "Status", dataType: "SINGLE_SELECT", options: [] }] : [],
+    });
+    api.issues.privateProject = async () => ({ projects: [{ id: "Q", title: "Support", number: 8 }], items: [] });
+    api.issues.projectCounts = async () => ({ total: 214, included: 37, excluded: 177, past: 3 });
+  },
+};
+
+const openNewProject = async () => {
+  const [chip] = await page().findAllByRole("button", { name: /^Project/ }, { timeout: 5000 });
+  await userEvent.click(chip as HTMLElement);
+  await userEvent.click(await page().findByText("New project", {}, { timeout: 5000 }));
+  return within(await page().findByRole("dialog", { name: "New project" }, { timeout: 5000 }));
+};
+
+/** "New project" with "Create GitHub Project" chosen: its destination under it, the one organization already in. */
+export const NewGitHubProject: StoryObj = screen(path, {
+  ...githubProjects,
+  play: async () => {
+    const dialog = await openNewProject();
+    await userEvent.click(await dialog.findByRole("radio", { name: /Create GitHub Project/ }));
+    await expect(await dialog.findByRole("combobox", { name: "GitHub organization" })).toHaveTextContent("sample-org");
+  },
+});
+
+/** After "Save and connect": the board picked, then its repositories, what to sync and how, the mapping folded. */
+export const ConnectGitHubProject: StoryObj = screen(path, {
+  ...githubProjects,
+  play: async () => {
+    const dialog = await openNewProject();
+    await userEvent.click(await dialog.findByRole("radio", { name: /Connect GitHub Project/ }));
+    await userEvent.type(dialog.getByLabelText("Name"), "Roadmap");
+    await userEvent.click(dialog.getByRole("button", { name: "Save and connect" }));
+    const saved = await page().findByText(/Project saved/, {}, { timeout: 5000 });
+    const step = within(saved.closest<HTMLElement>('[role="dialog"]') ?? document.body);
+    await userEvent.click(await step.findByText("Roadmap #5", {}, { timeout: 5000 }));
+    await userEvent.click(await step.findByRole("checkbox", { name: "sample-org/web" }, { timeout: 5000 }));
+    await userEvent.click(await step.findByRole("button", { name: "Count matching issues" }));
+    await expect(await step.findByText("How to sync")).toBeVisible();
+  },
+});

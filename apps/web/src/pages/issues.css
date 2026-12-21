@@ -2345,27 +2345,54 @@ html:not([data-pointer]) .task-talk__summary:focus-visible {
   }
 }
 
-.project-paths {
-  display: grid;
-  gap: var(--space-2);
+/* The GitHub Projects flow: steps stand apart by space, each a quiet label over its choices. */
+.project-flow__label {
+  font-weight: 600;
+  font-size: var(--text-sm);
+  color: var(--ink);
 }
-.project-paths > label,
+.project-flow__note {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.project-flow__check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+.project-flow__checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: var(--space-2) var(--space-4);
+  overflow-wrap: anywhere;
+}
+.project-flow__place {
+  justify-content: flex-start;
+  text-align: start;
+}
+.project-flow__item {
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+.project-flow__preview {
+  margin: 0;
+  padding-inline-start: var(--space-4);
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
 .project-sync {
   display: flex;
   align-items: center;
   gap: var(--space-3);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   padding: var(--space-3);
   overflow-wrap: anywhere;
-}
-.project-paths select {
-  min-width: 0;
-  max-width: 65%;
-  margin-inline-start: auto;
-  font: inherit;
-  color: inherit;
-  background: inherit;
 }
 .project-sync {
   flex-wrap: wrap;

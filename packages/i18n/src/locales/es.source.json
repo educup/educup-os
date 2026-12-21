@@ -37362,13 +37362,13 @@
     "value": "Connect GitHub Project"
   },
   "githubApp.setup.connectHint": {
-    "value": "Save a local project, then choose a public or private board and repositories."
+    "value": "Link a board that already exists on GitHub, public or private."
   },
   "githubApp.setup.create": {
     "value": "Create GitHub Project"
   },
   "githubApp.setup.createHint": {
-    "value": "Create both projects with the same name, then configure sync. The local name is visible to the workspace."
+    "value": "Make a new board on GitHub with this name and link it here."
   },
   "githubApp.setup.unavailable": {
     "value": "Connect a GitHub organization in Settings first."
@@ -37386,7 +37386,7 @@
     "value": "Creating on GitHub…"
   },
   "githubApp.setup.configure": {
-    "value": "Local project saved. Choose repositories and confirm sync below."
+    "value": "Project saved. Now choose what to bring from GitHub."
   },
   "githubApp.setup.check": {
     "value": "Local project saved. Check GitHub and connect the existing board. Creation will not be repeated."
@@ -37443,7 +37443,7 @@
     "value": "Count matching issues"
   },
   "githubApp.range.hint": {
-    "value": "Choose repositories below, then count issues before confirming."
+    "value": "Choose repositories, then count issues before confirming."
   },
   "githubApp.range.total": {
     "value": "Found"
@@ -37490,6 +37490,18 @@
   "githubApp.syncTitles.two-way": {
     "value": "Sync both ways"
   },
+  "githubApp.syncTitles.onceHint": {
+    "value": "Copy matching issues as tasks one time. Later changes stay apart."
+  },
+  "githubApp.syncTitles.inboundHint": {
+    "value": "Keep tasks updated when their issues change on GitHub."
+  },
+  "githubApp.syncTitles.twoWayHint": {
+    "value": "Changes in either place update the other."
+  },
+  "githubApp.syncTitles.modeHeading": {
+    "value": "How to sync"
+  },
   "githubApp.syncTitles.consent": {
     "value": "Allow public updates to titles and selected fields, including descriptions if enabled"
   },
@@ -37509,7 +37521,7 @@
     "value": "Created {{created}}, updated {{updated}}, published {{published}}, conflicts {{conflicts}}, skipped {{skipped}}"
   },
   "githubApp.syncTitles.hint": {
-    "value": "Choose a public project and fields. Confirmation saves the mode, repositories and mapping. Comments stay local unless explicitly published."
+    "value": "Pick a project, its repositories and what to sync. Nothing changes until you confirm. Comments stay local unless you publish them."
   },
   "githubApp.map_column": {
     "value": "Board column"
@@ -37528,6 +37540,18 @@
   },
   "githubApp.grants": {
     "value": "GitHub App permissions"
+  },
+  "githubApp.grantsMissing": {
+    "value": "The GitHub App can’t write to Projects or Issues in this organization. Update its permissions on GitHub, then try again."
+  },
+  "githubApp.noProjects": {
+    "value": "No public projects in this organization yet."
+  },
+  "githubApp.mappingHeading": {
+    "value": "Field mapping"
+  },
+  "githubApp.boardIssues": {
+    "value": "Issues on this board"
   },
   "githubApp.policy": {
     "value": "Without a repository"
@@ -37708,6 +37732,12 @@
   },
   "githubApp.privateTitleFailed": {
     "value": "Could not confirm the update. Check the title and your access on GitHub before trying again."
+  },
+  "githubApp.notConnected": {
+    "value": "Not connected to GitHub"
+  },
+  "githubApp.changeProject": {
+    "value": "Choose another project"
   },
   "githubApp.closePrivate": {
     "value": "Close private view"

@@ -314,7 +314,9 @@ export function IssuesPage() {
                     ("githubApp.syncTitles." + (indicator?.mode ?? privateBoard?.mode)) as "githubApp.syncTitles.once",
                   )}
                 </span>
-              ) : null}
+              ) : (
+                <span className="project-flow__note">{t("githubApp.notConnected")}</span>
+              )}
               {!!repositories?.length && <span>{repositories.join(" · ")}</span>}
               {manager && <Button onClick={() => setProjectDialog("sync")}>{t("githubApp.setup.settings")}</Button>}
             </div>

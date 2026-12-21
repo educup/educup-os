@@ -12,6 +12,11 @@ type Reader = {
   discard: () => void;
 };
 const readers = new Set<Reader>();
+/**
+ * How long an explicit count stays on screen. A person reads it, picks the rest and confirms: it must not vanish under
+ * them while the organization's other GitHub activity, a focus change or the expiry sweep goes by.
+ */
+const HELD_FOR = 10 * 60_000;
 // One queued request per mounted reader. Bursts and invalidations replace obsolete
 // work instead of competing with navigation or using a per-message polling timer.
 const waiting = new Map<Reader, () => Promise<void>>();
@@ -67,8 +72,8 @@ export function useGithubReader<T>(
   key: string,
   read: (current: () => boolean) => Promise<T | null>,
   near = true,
-  // Full-project counts are explicit actions. Invalidate them like other private reads,
-  // but never start another scan on focus, a broadcast or the expiry sweep.
+  // Full-project counts are explicit actions: never another scan on focus, a broadcast or the expiry sweep, and the
+  // last one held for HELD_FOR. A foreground invalidation (access revoked, an audience changed) still clears it.
   onInvalidate?: () => void,
 ) {
   const id = JSON.stringify([orgId, user, key]);
@@ -95,6 +100,7 @@ export function useGithubReader<T>(
         const mine = ++generation;
         reader.expires = Infinity;
         const active = focusManager.isFocused() && onlineManager.isOnline();
+        if (onInvalidate && background) return;
         if (!background || !onlineManager.isOnline() || Date.now() >= discardAt) set(null);
         waiting.delete(reader);
         if (onInvalidate && (!explicit || !active)) {
@@ -114,7 +120,7 @@ export function useGithubReader<T>(
           const value = await read(current).catch(() => null);
           if (mine !== generation) return;
           set(value && current() ? { id, value } : null);
-          discardAt = until + 15000;
+          discardAt = onInvalidate ? Date.now() + HELD_FOR : until + 15000;
           reader.expires = Date.now() + 60000;
         });
         drain();
