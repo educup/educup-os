@@ -37736,6 +37736,9 @@
   "githubApp.notConnected": {
     "value": "Not connected to GitHub"
   },
+  "githubApp.chosenProject": {
+    "value": "GitHub project"
+  },
   "githubApp.changeProject": {
     "value": "Choose another project"
   },
@@ -37753,6 +37756,9 @@
   },
   "githubApp.pickRepo": {
     "value": "Choose repositories"
+  },
+  "githubApp.moreIssues": {
+    "value": "More issues"
   },
   "githubApp.moreProjects": {
     "value": "More projects"

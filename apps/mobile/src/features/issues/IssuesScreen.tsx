@@ -211,7 +211,18 @@ export function IssuesScreen() {
             <GroupedRow
               label={summary ?? t("githubApp.setup.settings")}
               labelLines={0}
-              sub={summary ? (manager ? t("githubApp.setup.settings") : undefined) : t("githubApp.notConnected")}
+              sub={
+                summary
+                  ? manager
+                    ? t("githubApp.setup.settings")
+                    : undefined
+                  : // GitHub answers in seconds: until then the project isn't "not connected".
+                    t(
+                      indicator === undefined || privateBoard === undefined
+                        ? "common.loading"
+                        : "githubApp.notConnected",
+                    )
+              }
               {...(manager ? { onPress: pickProject } : {})}
             />
           )}

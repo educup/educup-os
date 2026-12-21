@@ -391,6 +391,28 @@ describe("Tarefas: projects", () => {
   });
 });
 
+test("a project's GitHub line and empty board wait for GitHub's answer", async () => {
+  const { api } = await withProjects();
+  const empty = await api.issues.createProject(ORG_ID, { name: "Sem tarefas", color: "teal" });
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  api.issues.privateBoard = async () => {
+    await answered;
+    return { board: null, connection: null };
+  };
+  await go(api, `?project=${empty.id}`);
+  // Not "not connected" nor "no tasks" before GitHub says so.
+  expect(screen().queryByText("Não conectado ao GitHub")).toBeNull();
+  expect(screen().queryByText("Nenhuma tarefa neste projeto ainda.")).toBeNull();
+  expect(document.querySelector(".project-sync")?.textContent).toContain("Carregando…");
+  await act(async () => answer());
+  await settle(6);
+  expect(screen().getByText("Não conectado ao GitHub")).toBeTruthy();
+  expect(screen().getByText("Nenhuma tarefa neste projeto ainda.")).toBeTruthy();
+});
+
 test("GitHub project picks use names, discard stale previews and isolate private views", async () => {
   const { api, clinic } = await withProjects();
   api.githubApp.info = async () => ({
@@ -473,7 +495,7 @@ test("GitHub project picks use names, discard stale previews and isolate private
   expect(edit.queryByText(/Sample preview/)).toBeNull();
   await choose("Escolher outro projeto");
   await choose("🔒 Secret #8");
-  await choose("Mais projetos");
+  await choose("Mais issues");
   expect(edit.getByText("Private fixture")).toBeTruthy();
   expect(edit.getAllByText("Editar título da issue")).toHaveLength(1);
   await choose("Editar título da issue");
@@ -516,10 +538,10 @@ test("GitHub project picks use names, discard stale previews and isolate private
   }
   await settle(5);
   expect(edit.getByText("Atualizar no GitHub")).toBeTruthy();
-  await choose("Fechar visualização privada");
+  await choose("Escolher outro projeto");
   expect(edit.queryByText("Changed title")).toBeNull();
   await choose("🔒 Secret #8");
-  await choose("Mais projetos");
+  await choose("Mais issues");
   await choose("Editar título da issue");
   expect((field() as HTMLInputElement).value).toBe("Changed title");
   await type(field(), "Rejected");
@@ -551,8 +573,8 @@ test("GitHub project picks use names, discard stale previews and isolate private
       },
     };
   };
-  // Closing the private view reads the organization again: its running connection shows.
-  await choose("Fechar visualização privada");
+  // Leaving the private board reads the organization again: its running connection shows.
+  await choose("Escolher outro projeto");
   await choose("Solicitar sincronização");
   expect(commands).toEqual(["status", "sync", "status"]);
   expect(edit.getByText(/Sincronização pendente/)).toBeTruthy();

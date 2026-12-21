@@ -84,13 +84,20 @@ export function ProjectDialog({
         closeLabel={t("common.close")}
       >
         <DialogBody>
-          <p role="status" className="project-flow__note">
-            {t(
-              `githubApp.setup.${setup.stage === "private" ? "publishFailed" : setup.stage === "setup" ? "saving" : setup.stage}`,
-            )}
-          </p>
-          {setup.stage === "configure" && manager && (
-            <ProjectTitles orgId={org.id} projectId={savedProject.id} initial={setup.initial} expanded />
+          {setup.stage === "configure" && manager ? (
+            <ProjectTitles
+              orgId={org.id}
+              projectId={savedProject.id}
+              initial={setup.initial}
+              intro={t("githubApp.setup.configure")}
+              expanded
+            />
+          ) : (
+            <p role="status" className="project-flow__note">
+              {t(
+                `githubApp.setup.${setup.stage === "private" ? "publishFailed" : setup.stage === "setup" ? "saving" : setup.stage}`,
+              )}
+            </p>
           )}
         </DialogBody>
         <DialogFooter>
@@ -376,16 +383,19 @@ export function ProjectTitles({
   orgId,
   projectId,
   initial,
+  intro,
   expanded,
 }: {
   orgId: string;
   projectId: string;
   initial?: ProjectStart;
+  /** The line that leads the step after "Save and connect", until the project is connected. */
+  intro?: string;
   expanded?: boolean;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(!!expanded);
-  if (expanded) return <ProjectSync orgId={orgId} projectId={projectId} initial={initial} />;
+  if (expanded) return <ProjectSync orgId={orgId} projectId={projectId} initial={initial} intro={intro} />;
   return (
     <Disclosure open={open} onOpenChange={setOpen} summary={t("githubApp.syncTitles.heading")}>
       {open && <ProjectSync orgId={orgId} projectId={projectId} initial={initial} />}
@@ -397,6 +407,16 @@ export function ProjectTitles({
 function SyncStep({ g, busy }: { g: SyncGroup; busy: boolean }) {
   const checkId = useId();
   const only = g.options.length === 1 ? g.options[0] : undefined;
+  // The step that writes: the flow's one primary action, at its end, with what it will bring.
+  if (g.section === "confirm" && only)
+    return (
+      <Row gap={3} wrap align="center" justify="end">
+        <span className="project-flow__note">{g.label}</span>
+        <Button type="button" variant="primary" disabled={busy} onClick={only.pick}>
+          {only.label}
+        </Button>
+      </Row>
+    );
   if (!g.options.length)
     return (
       <p className="project-flow__note" role={g.key === "grantsMissing" ? "alert" : undefined}>
@@ -491,24 +511,55 @@ function SyncStep({ g, busy }: { g: SyncGroup; busy: boolean }) {
   );
 }
 
-function ProjectSync({ orgId, projectId, initial }: { orgId: string; projectId: string; initial?: ProjectStart }) {
+function ProjectSync({
+  orgId,
+  projectId,
+  initial,
+  intro,
+}: {
+  orgId: string;
+  projectId: string;
+  initial?: ProjectStart;
+  intro?: string;
+}) {
   const { t } = useTranslation();
   const sync = useProjectTitles(orgId, projectId, (key) => t(key as "githubApp.pickTask"), initial);
   const a = sync.privateActions;
   const prefix = useId();
   const steps = (section: SyncGroup["section"]) =>
     sync.groups.filter((g) => g.section === section).map((g) => <SyncStep key={g.id} g={g} busy={sync.busy} />);
-  const places = sync.groups.filter((g) => LIST_GROUPS.has(g.key)).reduce((n, g) => n + g.options.length, 0);
+  const count = (pick: (g: SyncGroup) => boolean) => sync.groups.filter(pick).reduce((n, g) => n + g.options.length, 0);
+  const places = count((g) => LIST_GROUPS.has(g.key));
+  const repos = count((g) => g.section === "repos");
   const mapping = sync.groups.filter((g) => g.section === "mapping");
+  // One filter, over the long list on screen: the boards to pick from, then the repositories of the one picked.
+  const filter = (shown: number) =>
+    sync.searchable &&
+    (shown > FILTER_FROM || !!sync.filter) && (
+      <Field id={prefix + "-filter"} label={t("githubApp.findProject")}>
+        <Input value={sync.filter} onChange={(e) => sync.search(e.target.value)} />
+      </Field>
+    );
   return (
     <Stack gap={6} className="project-flow">
-      <p className="project-flow__note">{t("githubApp.syncTitles.hint")}</p>
+      {!sync.connected && (
+        <Stack gap={2}>
+          {intro && (
+            <p role="status" className="project-flow__note">
+              {intro}
+            </p>
+          )}
+          <p className="project-flow__note">{t("githubApp.syncTitles.hint")}</p>
+        </Stack>
+      )}
       <Stack gap={4}>
-        {sync.searchable && (places > FILTER_FROM || !!sync.filter) && (
-          <Field id={prefix + "-filter"} label={t("githubApp.findProject")}>
-            <Input value={sync.filter} onChange={(e) => sync.search(e.target.value)} />
-          </Field>
+        {sync.chosen && (
+          <Stack gap={1}>
+            <span className="project-flow__label">{t("githubApp.chosenProject")}</span>
+            <span className="project-flow__chosen">{sync.chosen}</span>
+          </Stack>
         )}
+        {!sync.chosen && filter(places)}
         {steps("source")}
         {sync.loading && (
           <p role="status" className="project-flow__note">
@@ -517,13 +568,19 @@ function ProjectSync({ orgId, projectId, initial }: { orgId: string; projectId: 
         )}
       </Stack>
       {steps("manage")}
-      {steps("repos")}
+      {repos > 0 && (
+        <Stack gap={4}>
+          {filter(repos)}
+          {steps("repos")}
+        </Stack>
+      )}
       {sync.scopeControls && (
         <Stack gap={3}>
           <span className="project-flow__label" id={prefix + "-range"}>
             {t("githubApp.range.heading")}
           </span>
           <OptionList
+            layout="list"
             aria-labelledby={prefix + "-range"}
             value={sync.scopeControls.options.find((o) => o.checked)?.value ?? "active"}
             onValueChange={(value) => sync.scopeControls?.options.find((o) => o.value === value)?.pick()}
@@ -545,6 +602,7 @@ function ProjectSync({ orgId, projectId, initial }: { orgId: string; projectId: 
               type="button"
               size="sm"
               icon="refresh"
+              loading={sync.scopeControls.counting}
               disabled={sync.busy || !sync.scopeControls.enabled}
               onClick={sync.scopeControls.preview}
             >
@@ -562,6 +620,7 @@ function ProjectSync({ orgId, projectId, initial }: { orgId: string; projectId: 
             {t("githubApp.syncTitles.modeHeading")}
           </span>
           <OptionList
+            layout="list"
             aria-labelledby={prefix + "-mode"}
             value={sync.mode}
             onValueChange={sync.choose}
@@ -674,6 +733,13 @@ function ProjectSync({ orgId, projectId, initial }: { orgId: string; projectId: 
             ))}
           </Stack>
         </Disclosure>
+      )}
+      {sync.moreItems && (
+        <Row>
+          <Button type="button" size="sm" variant="ghost" disabled={sync.busy} onClick={sync.moreItems}>
+            {t("githubApp.moreIssues")}
+          </Button>
+        </Row>
       )}
       {sync.titles && (
         <ul className="project-flow__preview">

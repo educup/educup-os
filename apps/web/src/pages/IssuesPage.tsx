@@ -212,6 +212,8 @@ export function IssuesPage() {
   const look = useRightHandLook();
   const manager = can(org, "manage_connectors") && can(org, "post") && !project?.archived;
   const indicator = useProjectIndicator(org.id, project?.id, manager && !projectDialog);
+  // GitHub answers in seconds: until it has, the project is neither "not connected" nor empty.
+  const githubPending = indicator === undefined || privateBoard === undefined;
   const repositories = privateBoard
     ? privateBoard.repositories?.length
       ? privateBoard.repositories
@@ -315,7 +317,9 @@ export function IssuesPage() {
                   )}
                 </span>
               ) : (
-                <span className="project-flow__note">{t("githubApp.notConnected")}</span>
+                <span role="status" className="project-flow__note">
+                  {t(githubPending ? "common.loading" : "githubApp.notConnected")}
+                </span>
               )}
               {!!repositories?.length && <span>{repositories.join(" · ")}</span>}
               {manager && <Button onClick={() => setProjectDialog("sync")}>{t("githubApp.setup.settings")}</Button>}
@@ -513,7 +517,8 @@ export function IssuesPage() {
                 {t(posts ? "issues.empty" : "issues.emptyViewer")}
               </EmptyState>
             )}
-            {emptyProject && (
+            {emptyProject && privateBoard === undefined && <LoadingList count={3} avatar={false} />}
+            {emptyProject && privateBoard === null && (
               <EmptyState
                 size="panel"
                 actions={
