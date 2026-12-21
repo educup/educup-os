@@ -11748,6 +11748,22 @@ export function useProjectTitles(
         pick: () => work.mutate(() => connect(String(i.installationId))),
       })),
     );
+  const workspace = useMe().data?.organizations.find((o) => o.id === orgId);
+  const boardApi = workspace?.permissions?.includes("manage_connectors") ? api.issues.privateBoard : undefined;
+  const statusKey = "board-status/" + projectId;
+  const readBoardStatus = useCallback(
+    async () => (boardApi ? ((await boardApi(orgId, projectId, { action: "status" })).connection ?? null) : null),
+    [boardApi, orgId, projectId],
+  );
+  const { value: connection, settled: connectionKnown } = useGithubRead(
+    orgId,
+    user,
+    boardApi ? statusKey : "",
+    readBoardStatus,
+  );
+  // A project already holding a private board shows that connection's controls, not boards to pick: picking is for a
+  // project with none, and only once that is known (a list that comes and goes moves what a click lands on).
+  const choosing = connectionKnown && !connection;
   const [privateCursor, morePrivate] = useState<string>();
   const readCatalog = useCallback(
     async () =>
@@ -11762,7 +11778,7 @@ export function useProjectTitles(
   const hidden = useGithubReader(
     orgId,
     user,
-    installation && !privatePage && !project
+    installation && !privatePage && !project && choosing
       ? JSON.stringify(["private-catalog", projectId, installation, privateCursor])
       : "",
     readCatalog,
@@ -11789,14 +11805,6 @@ export function useProjectTitles(
   }
   if (hidden?.next)
     group("moreProjects", [{ label: text("githubApp.moreProjects"), pick: () => morePrivate(hidden.next) }]);
-  const workspace = useMe().data?.organizations.find((o) => o.id === orgId);
-  const boardApi = workspace?.permissions?.includes("manage_connectors") ? api.issues.privateBoard : undefined;
-  const statusKey = "board-status/" + projectId;
-  const readBoardStatus = useCallback(
-    async () => (boardApi ? ((await boardApi(orgId, projectId, { action: "status" })).connection ?? null) : null),
-    [boardApi, orgId, projectId],
-  );
-  const connection = useGithubReader(orgId, user, boardApi ? statusKey : "", readBoardStatus);
   const selectingPrivate = !!(
     boardApi &&
     !connection &&
@@ -12060,7 +12068,7 @@ export function useProjectTitles(
     group("grantsMissing", []);
   // A finished one-time import or a disconnected connection is set up again from scratch (any project, mode, mapping).
   const ended = status?.state === "completed" || status?.state === "disconnected";
-  if (catalog && (!status || ended)) {
+  if (catalog && (!status || ended) && (choosing || !!project)) {
     if (!project) {
       const options: Choice[] = catalog.projects
         .filter((p) => matches(p.title + " #" + p.number))
@@ -12490,7 +12498,7 @@ export function useProjectTitles(
     /** A private board picked and not yet connected: its issues are context, the choices come first. */
     choosingPrivate: selectingPrivate,
     /** GitHub is being read for the next step: say so instead of an empty step. */
-    loading: work.isPending || (!!privatePage && !live && !connection),
+    loading: work.isPending || (!!privatePage && !live && !connection) || !connectionKnown,
     /** The GitHub project being set up, by name: every step below is about it. */
     chosen: privatePage?.number
       ? privateTitle || "#" + privatePage.number
