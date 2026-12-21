@@ -741,8 +741,6 @@ export const featureKeysPtBR = {
     file: "Arquivo",
     paste: "Colar",
     pasteGone: "Não deu para ler a imagem copiada. Copie de novo e toque em Colar.",
-    /** The fourth tile: the GIFs and stickers (also beside the mic in the empty field). */
-    media: "GIFs",
     noCamera: "Sem acesso à câmera. Libere nos Ajustes do celular.",
     summary: "Resumir a conversa",
     summaryHint: "O que aconteceu enquanto você estava fora",

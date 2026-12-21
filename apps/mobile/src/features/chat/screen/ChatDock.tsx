@@ -118,7 +118,7 @@ export function ChatDock({
   channelId,
   prefill,
   captionBack,
-  quoteInsert,
+  fieldInsert,
   replyAt,
   composerBanner,
   composerAttachments,
@@ -173,7 +173,7 @@ export function ChatDock({
     | "plusAnchor"
     | "composerMedia"
     | "captionBack"
-    | "quoteInsert"
+    | "fieldInsert"
     | "replyAt"
     | "composerBanner"
     | "composerAttachments"
@@ -334,7 +334,7 @@ export function ChatDock({
               compactPlaceholder={t(threadId ? "mobile.chat.reply" : "messageRefs.message")}
               onSend={sendFromField}
               working={working}
-              // GIFs and stickers in the "+", with the photos, and beside the mic in the empty field.
+              // Emojis, GIFs and stickers beside the mic or send, never in the "+" too.
               onPlus={plusFromField}
               plusAnchor={plusAnchor}
               accent={sendTone}
@@ -345,7 +345,7 @@ export function ChatDock({
               mentionAt={refQuery}
               insertMention={insertRef}
               prefill={prefill ?? captionBack}
-              insert={quoteInsert}
+              insert={fieldInsert}
               focusAt={replyAt}
               banner={composerBanner}
               attachments={composerAttachments}

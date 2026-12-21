@@ -220,7 +220,7 @@ function Dock({ dm, step: stepMs, only }: { dm: boolean; step: number; only: str
       : t("mobile.chat.messageIn", { channel: "#produto" }),
     onSend: noop,
     onPlus: noop,
-    media: { label: t("media.picker.send"), onPress: noop },
+    media: { label: t("media.picker.button"), onPress: noop },
     float,
     mentionAt: refQuery,
     insertMention: insertRef,

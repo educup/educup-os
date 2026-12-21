@@ -43,7 +43,7 @@ const EMOJI = {
 };
 const ADD: ComposerAddLabels = {
   button: "Add",
-  tip: "Attach, emoji, agent or command",
+  tip: "Attach, agent or command",
   mention: "Call an agent",
 };
 const PEOPLE = [
@@ -277,6 +277,22 @@ export const AddMenuOpen: Story = {
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Add" }));
     await expect(await within(document.body).findByRole("menu")).toBeVisible();
+  },
+};
+/** One press on the smile: the picker over its button, the text beside it. */
+export const EmojiPickerOpen: Story = {
+  name: "Emoji picker open",
+  args: { value: "Deploy done", add: ADD, emoji: EMOJI, onFiles: fn(), attachLabel: "Attach file" },
+  decorators: [
+    (Story) => (
+      <div style={{ paddingTop: 380 }}>
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Emoji" }));
+    await expect(await within(document.body).findByRole("dialog", { name: "Emojis" })).toBeVisible();
   },
 };
 export const FormatBarOpen: Story = {

@@ -11901,7 +11901,6 @@
     "add": {
       "button": "添加",
       "tipAttach": "附件",
-      "tipEmoji": "表情",
       "tipAgent": "智能体",
       "tipCommand": "命令",
       "mention": "呼叫智能体"
@@ -12130,7 +12129,6 @@
     },
     "picker": {
       "button": "表情、动图和贴纸",
-      "send": "发送动图或贴纸",
       "tabs": "要发送什么",
       "gifs": "动图",
       "stickers": "贴纸"

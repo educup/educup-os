@@ -12395,7 +12395,6 @@
     "add": {
       "button": "Toevoegen",
       "tipAttach": "bijvoegen",
-      "tipEmoji": "emoji",
       "tipAgent": "agent",
       "tipCommand": "opdracht",
       "mention": "Een agent roepen"
@@ -12625,7 +12624,6 @@
     },
     "picker": {
       "button": "Emoji, GIF's en stickers",
-      "send": "Een GIF of sticker sturen",
       "tabs": "Wat je stuurt",
       "gifs": "GIF's",
       "stickers": "Stickers"

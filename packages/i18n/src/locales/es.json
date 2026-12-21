@@ -13359,7 +13359,6 @@
     "add": {
       "button": "Añadir",
       "tipAttach": "adjuntar",
-      "tipEmoji": "emoji",
       "tipAgent": "agente",
       "tipCommand": "comando",
       "mention": "Llamar a un agente"
@@ -13588,7 +13587,6 @@
     },
     "picker": {
       "button": "Emojis, GIFs y stickers",
-      "send": "Enviar un GIF o un sticker",
       "tabs": "Qué enviar",
       "gifs": "GIFs",
       "stickers": "Stickers"

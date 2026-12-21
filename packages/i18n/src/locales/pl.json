@@ -13233,7 +13233,6 @@
     "add": {
       "button": "Dodaj",
       "tipAttach": "załącz",
-      "tipEmoji": "emoji",
       "tipAgent": "agent",
       "tipCommand": "polecenie",
       "mention": "Zawołaj agenta"
@@ -13462,7 +13461,6 @@
     },
     "picker": {
       "button": "Emoji, GIF-y i naklejki",
-      "send": "Wyślij GIF-a lub naklejkę",
       "tabs": "Co wysłać",
       "gifs": "GIF-y",
       "stickers": "Naklejki"

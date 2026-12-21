@@ -73,17 +73,17 @@ const select = (start: number, end: number) =>
   });
 
 describe("the composer's row", () => {
-  test("the + button, the text, send, in that order, and no formatting button without a selection", () => {
+  test("the + button, the text, the emoji button, send, in that order, and no formatting button without a selection", () => {
     render(<Box />);
     const card = box().closest(".ac-composer") as HTMLElement;
     const row = card.querySelector(".ac-composer__row") as HTMLElement;
     const names = Array.from(row.querySelectorAll("button, textarea")).map((el) => el.getAttribute("aria-label"));
-    expect(names).toEqual(["Adicionar", "Mensagem para #eng", "Enviar"]);
+    expect(names).toEqual(["Adicionar", "Mensagem para #eng", "Emoji", "Enviar"]);
     expect(bar()).toBeNull();
     for (const kind of FORMAT_KINDS) expect(body().queryByRole("button", { name: FORMAT[kind] })).toBeNull();
   });
 
-  test("the microphone sits before send where the browser records", () => {
+  test("the microphone sits between the emoji button and send where the browser records", () => {
     const had = {
       recorder: Object.getOwnPropertyDescriptor(window, "MediaRecorder"),
       audio: Object.getOwnPropertyDescriptor(window, "AudioContext"),
@@ -115,7 +115,7 @@ describe("the composer's row", () => {
       render(<Box voice={{ scope: "c", onTake: () => {}, onNotice: () => {}, labels }} />);
       const row = document.querySelector(".ac-composer__row") as HTMLElement;
       const names = Array.from(row.querySelectorAll("button, textarea")).map((el) => el.getAttribute("aria-label"));
-      expect(names).toEqual(["Adicionar", "Mensagem para #eng", "Gravar áudio", "Enviar"]);
+      expect(names).toEqual(["Adicionar", "Mensagem para #eng", "Emoji", "Gravar áudio", "Enviar"]);
     } finally {
       const back = (on: object, name: string, was?: PropertyDescriptor) =>
         was ? Object.defineProperty(on, name, was) : Reflect.deleteProperty(on, name);

@@ -6,11 +6,13 @@ export function composerLayout(
   inset: number,
   button: number,
   gap: number,
+  media: boolean,
 ) {
   const end = inset + button + gap;
   return {
     stacked: text.trim().length > 0 && (wraps || text.includes("\n")),
     left: plus ? end : 16,
-    right: end,
+    // The emojis' button before the one at the end.
+    right: media ? end + button + gap : end,
   };
 }

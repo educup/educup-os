@@ -12256,7 +12256,6 @@
     "add": {
       "button": "Ekle",
       "tipAttach": "dosya ekle",
-      "tipEmoji": "emoji",
       "tipAgent": "ajan",
       "tipCommand": "komut",
       "mention": "Bir ajan çağır"
@@ -12485,7 +12484,6 @@
     },
     "picker": {
       "button": "Emoji, GIF ve çıkartmalar",
-      "send": "GIF veya çıkartma gönder",
       "tabs": "Ne gönderilsin",
       "gifs": "GIF'ler",
       "stickers": "Çıkartmalar"

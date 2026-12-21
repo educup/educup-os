@@ -264,15 +264,7 @@ describe("Composer toolbar", () => {
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Itálico");
     box.focus();
     box.setSelectionRange(box.value.length, box.value.length);
-    // The emoji picker opens from the "+" menu.
-    const plus = body().getByRole("button", { name: "Adicionar" });
-    plus.focus();
-    await act(async () => {
-      fireEvent.keyDown(plus, { key: "Enter" });
-      fireEvent.keyUp(plus, { key: "Enter" });
-    });
-    await tick();
-    await act(async () => fireEvent.click(within(body().getByRole("menu")).getByRole("menuitem", { name: "Emoji" })));
+    await act(async () => fireEvent.click(body().getByRole("button", { name: "Emoji" })));
     await tick();
     await act(async () =>
       fireEvent.click(within(body().getByRole("dialog", { name: "Emojis" })).getByRole("button", { name: "rocket" })),

@@ -10,7 +10,6 @@ export interface MenuRow {
     | "mobile.plus.photos"
     | "mobile.plus.file"
     | "mobile.plus.paste"
-    | "mobile.plus.media"
     | "mobile.plus.summary"
     | "mobile.plus.remind";
 }
@@ -19,21 +18,18 @@ export interface MenuRow {
 export interface MenuOffer {
   /** A picture is on the clipboard. */
   paste: boolean;
-  /** The workspace has GIFs and stickers. */
-  media: boolean;
 }
 
 /**
  * The "+"'s menu, in the order of its sheet on Android (`PlusActions`): what goes in the message first, Paste only
- * while a picture is copied, GIFs where the workspace has them, then the conversation's own actions.
+ * while a picture is copied, then the conversation's own actions. Emojis, GIFs and stickers have a button in the field.
  */
-export function menuRows({ paste, media }: MenuOffer): MenuRow[] {
+export function menuRows({ paste }: MenuOffer): MenuRow[] {
   return [
     { pick: "camera", icon: "camera", label: "mobile.plus.camera" },
     { pick: "photos", icon: "image", label: "mobile.plus.photos" },
     { pick: "file", icon: "file", label: "mobile.plus.file" },
     ...(paste ? [{ pick: "paste", icon: "paste", label: "mobile.plus.paste" } as const] : []),
-    ...(media ? [{ pick: "media", icon: "sticker", label: "mobile.plus.media" } as const] : []),
     { pick: "summary", icon: "sparkle", label: "mobile.plus.summary" },
     { pick: "remind", icon: "clock", label: "mobile.plus.remind" },
   ];

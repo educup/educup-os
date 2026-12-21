@@ -165,7 +165,7 @@ export function useAttachPanel(link: AttachLink): AttachPanel {
   const launching = useRef(false);
   const keyboardWasUp = useRef(false);
   const afterClose = useRef<(() => void) | null>(null);
-  const lastOffer = useRef<MenuOffer>({ paste: false, media: false });
+  const lastOffer = useRef<MenuOffer>({ paste: false });
   const alive = useRef(true);
   const focused = useIsFocused();
   const focusedRef = useRef(focused);

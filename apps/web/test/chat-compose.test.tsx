@@ -43,6 +43,8 @@ const pickEmoji = async (trigger: HTMLElement, name: string) => {
   await settle(3);
 };
 
+/** The emoji button, right before the microphone or send (its picker has the GIFs and stickers too, ADR 0091). */
+const PICKER = "Emojis, GIFs e figurinhas";
 /** The buttons and the text box of a composer's one row, by name, in the order they are drawn. */
 const rowOf = (box: HTMLElement) =>
   Array.from((box.closest(".ac-composer__row") as HTMLElement).querySelectorAll("button, textarea")).map((el) =>
@@ -52,7 +54,7 @@ const rowOf = (box: HTMLElement) =>
 describe("composer row and formatting", () => {
   test("a channel, a thread and a DM: the +, the text and send, and no formatting bar at rest", async () => {
     await open();
-    expect(rowOf(composer())).toEqual(["Adicionar", "Mensagem para #eng", "Enviar"]);
+    expect(rowOf(composer())).toEqual(["Adicionar", "Mensagem para #eng", PICKER, "Enviar"]);
     expect(screen().queryByRole("toolbar", { name: "Formatação" })).toBeNull();
     // A draft that calls an agent grows no chip over the text: the @ picker and the sent message say who.
     await act(async () => fireEvent.change(composer(), { target: { value: "@ada olha isso" } }));
@@ -62,12 +64,12 @@ describe("composer row and formatting", () => {
     await act(async () => fireEvent.click(within(bar).getByRole("button", { name: "Responder em thread" })));
     await settle(6);
     const reply = screen().getByRole("combobox", { name: "Responder na thread" });
-    expect(rowOf(reply)).toEqual(["Adicionar", "Responder na thread", "Enviar"]);
+    expect(rowOf(reply)).toEqual(["Adicionar", "Responder na thread", PICKER, "Enviar"]);
     cleanup();
     await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api: createFakeApi(seedState()) });
     await settle(8);
     const dm = screen().getByRole("combobox", { name: "Mensagem para Ada" });
-    expect(rowOf(dm)).toEqual(["Adicionar", "Mensagem para Ada", "Enviar"]);
+    expect(rowOf(dm)).toEqual(["Adicionar", "Mensagem para Ada", PICKER, "Enviar"]);
     // No chip for the DM's agent: the header and the placeholder already say who.
     expect(dm.closest(".ac-composer")?.querySelector(".ac-composer__pills")).toBeNull();
     expect(screen().queryByRole("toolbar", { name: "Formatação" })).toBeNull();
@@ -77,7 +79,7 @@ describe("composer row and formatting", () => {
     await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api: createFakeApi(seedState()) });
     await settle(8);
     const plus = screen().getByRole("button", { name: "Adicionar" });
-    expect(plus.getAttribute("title")).toBe("Anexar, emoji, agente ou comando");
+    expect(plus.getAttribute("title")).toBe("Anexar, agente ou comando");
     plus.focus();
     await act(async () => {
       fireEvent.keyDown(plus, { key: "Enter" });
@@ -89,7 +91,7 @@ describe("composer row and formatting", () => {
       within(menu)
         .getAllByRole("menuitem")
         .map((i) => i.textContent),
-    ).toEqual(["Anexar arquivo", "Emojis, GIFs e figurinhas:", "Chamar um agente@", "Comandos/"]);
+    ).toEqual(["Anexar arquivo", "Chamar um agente@", "Comandos/"]);
     await act(async () => fireEvent.click(within(menu).getByRole("menuitem", { name: /Chamar um agente/ })));
     await settle(2);
     const dm = screen().getByRole("combobox", { name: "Mensagem para Ada" }) as HTMLTextAreaElement;

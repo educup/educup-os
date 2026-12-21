@@ -1,12 +1,14 @@
 import type { Agent, ArtifactDetail, FileMediaKind, LiveSelection } from "@agenteschat/client";
-import { keys, useApi, useFileConversation, useThreadMessages } from "@agenteschat/client";
+import { keys, useApi, useFileConversation, useSettings, useThreadMessages } from "@agenteschat/client";
 import { mayAsk } from "@agenteschat/client/lib/audience";
 import { MAX_PREVIEW_BYTES } from "@agenteschat/client/lib/files";
 import { formatPercent } from "@agenteschat/client/lib/format";
+import { micShown } from "@agenteschat/client/lib/voice";
 import { Button, ComposerStart, cx } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { type MouseEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useInCall } from "@/calls/CallProvider";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { FileView, usePageText, usePreviewUrl } from "@/components/artifacts/FileView";
 import { ImageZoom } from "@/components/artifacts/ImageZoom";
@@ -657,6 +659,9 @@ function NoComments({
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
+  // The composer that takes the field's place has a microphone then (`ChannelPage`'s `voice`).
+  const settings = useSettings(org.id).data;
+  const inCall = useInCall();
   const askable = dir.agents.filter((a) => !a.former && mayAsk(org, a) && a.id !== fileAgent?.id);
   const agents = [...(fileAgent ? [fileAgent] : []), ...askable].slice(0, NO_COMMENTS_FACES);
   const others = (fileAgent ? 1 : 0) + askable.length;
@@ -691,6 +696,7 @@ function NoComments({
       <div className="channel__composer viewer-talk__startbar">
         <ComposerStart
           placeholder={t(`files.comments.write.${media}` as "files.comments.write.image")}
+          voice={micShown(settings) && !inCall}
           onStart={onStart}
         />
       </div>

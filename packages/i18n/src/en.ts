@@ -13989,9 +13989,8 @@ export const en = {
     /** The round "+" at the start of the message box and its menu (each item's name comes from elsewhere). */
     add: {
       button: "Add",
-      /** Its tip, a list of these words ("Attach, emoji, agent, or command"). */
+      /** Its tip, a list of these words ("Attach, agent, or command"). */
       tipAttach: "attach",
-      tipEmoji: "emoji",
       tipAgent: "agent",
       tipCommand: "command",
       mention: "Call an agent",
@@ -14247,8 +14246,6 @@ export const en = {
     },
     picker: {
       button: "Emoji, GIFs and stickers",
-      /** The phone composer's button (emojis stay on the system keyboard there). */
-      send: "Send a GIF or a sticker",
       tabs: "What to send",
       gifs: "GIFs",
       stickers: "Stickers",

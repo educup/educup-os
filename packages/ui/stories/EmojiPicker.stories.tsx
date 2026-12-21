@@ -24,7 +24,6 @@ const labels: EmojiPickerLabels = {
 // Fixed recents, set before the picker mounts (it reads them once).
 const seedRecent = (emojis: string[]) => {
   globalThis.localStorage?.setItem("agentes:emoji-recent", JSON.stringify(emojis));
-  globalThis.localStorage?.removeItem("agentes:picker-tab");
 };
 
 const meta = {

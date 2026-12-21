@@ -11822,7 +11822,6 @@
     "add": {
       "button": "추가",
       "tipAttach": "첨부",
-      "tipEmoji": "이모지",
       "tipAgent": "에이전트",
       "tipCommand": "명령",
       "mention": "에이전트 부르기"
@@ -12051,7 +12050,6 @@
     },
     "picker": {
       "button": "이모지, GIF, 스티커",
-      "send": "GIF 또는 스티커 보내기",
       "tabs": "보낼 항목",
       "gifs": "GIF",
       "stickers": "스티커"

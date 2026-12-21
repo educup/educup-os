@@ -11828,7 +11828,6 @@
     "add": {
       "button": "追加",
       "tipAttach": "添付",
-      "tipEmoji": "絵文字",
       "tipAgent": "エージェント",
       "tipCommand": "コマンド",
       "mention": "エージェントを呼ぶ"
@@ -12057,7 +12056,6 @@
     },
     "picker": {
       "button": "絵文字、GIF、スタンプ",
-      "send": "GIFまたはスタンプを送信",
       "tabs": "送るもの",
       "gifs": "GIF",
       "stickers": "スタンプ"

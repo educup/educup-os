@@ -1324,9 +1324,6 @@
   "plus.pasteGone": {
     "value": "The copied picture couldn't be read. Copy it again, then tap Paste."
   },
-  "plus.media": {
-    "value": "GIFs"
-  },
   "plus.noCamera": {
     "value": "No camera access. Allow it in the phone's Settings."
   },

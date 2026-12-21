@@ -8719,7 +8719,7 @@ html:not([data-pointer]) .ac-react:focus-visible {
   background: var(--sunken);
   box-shadow: var(--e1);
 }
-/* One row: the "+", the text, the microphone and send, `--space-2` from the card on every side so the circles are
+/* One row: the "+", the text, the emoji button, the microphone and send, `--space-2` from the card on every side so the circles are
    concentric with the card's corners. One line of text is a button tall. */
 .ac-composer__row {
   display: flex;
@@ -8732,7 +8732,7 @@ html:not([data-pointer]) .ac-react:focus-visible {
   align-items: center;
   gap: 6px;
 }
-/* The "+" and the microphone: circles with a soft face (send has its own, below). */
+/* The "+", the emoji button and the microphone: circles with a soft face (send has its own, below). */
 .ac-composer__tools .ac-btn--icon:not(.ac-composer__send) {
   width: var(--composer-btn);
   height: var(--composer-btn);
@@ -8748,16 +8748,6 @@ html:not([data-pointer]) .ac-react:focus-visible {
 }
 .ac-composer__tools .ac-btn--ghost:disabled {
   color: var(--faint);
-}
-/* The "+" and, while its menu sends there, the emoji picker's place (`trigger` of the popover, never clicked). */
-.ac-composer__add {
-  position: relative;
-  display: inline-flex;
-}
-.ac-composer__anchor {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
 }
 .ac-composer__tools .ac-btn--icon .ac-icon {
   width: var(--composer-icon);

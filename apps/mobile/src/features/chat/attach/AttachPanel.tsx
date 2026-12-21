@@ -66,7 +66,7 @@ export interface AttachPanelProps {
   room: number;
   /** Puts what was picked in the field: answers their entries there, in order (fewer past the limit). */
   onAdd: (files: NewFile[]) => PendingFile[];
-  /** A pick that isn't the panel's own, once the panel is gone: a file, Paste, GIFs, a summary, a reminder, or the
+  /** A pick that isn't the panel's own, once the panel is gone: a file, Paste, a summary, a reminder, or the
    * whole library ("All photos") in the system's picker. */
   onPick: (pick: PlusPick) => void;
 }

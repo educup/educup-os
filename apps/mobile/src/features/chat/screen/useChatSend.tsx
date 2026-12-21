@@ -43,6 +43,7 @@ import * as ImagePicker from "expo-image-picker";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { useTranslation } from "react-i18next";
 import { Linking, Platform } from "react-native";
+import { KeyboardController } from "react-native-keyboard-controller";
 import { reportError } from "@/lib/error-reports";
 import { voiceSetupSeen } from "@/lib/storage";
 import type { ComposerProps, SendHow, useToast } from "@/ui";
@@ -70,6 +71,7 @@ import { AttachmentStrip, MAX_PENDING, type PendingFile } from "../AttachmentStr
 import { readyToUpload, sentCopyOf } from "../attach/library-photo";
 import { useAttachLink } from "../attach/useAttachPanel";
 import { ChannelPicker } from "../ChannelPicker";
+import { insertEmoji } from "../emoji";
 import { KeyGuardSheet } from "../KeyGuardSheet";
 import { handKeyToVault } from "../key-guard";
 import { parseSlash, runInConversation } from "../logic";
@@ -82,6 +84,7 @@ import { MissionSummaryView, PlusActions, type PlusPick } from "../sheets";
 import { lockedIn, TalkComposerHint } from "../TalkAsks";
 import { useLatest } from "./hooks";
 import type { ChatData } from "./useChatData";
+import { FREEZE_AFTER_MS } from "./useKeepPlace";
 
 /** How long a photo or file picker takes to cover the screen as it opens (ms). */
 const PICKER_COVERS_MS = 500;
@@ -255,12 +258,12 @@ export function useChatSend({
     remove: removePreview,
     take: takePreviews,
   } = useGithubDraft(orgId + ":" + quoteKey);
-  const [quoteInsert, setQuoteInsert] = useState<ComposerProps["insert"]>(null);
+  const [fieldInsert, setFieldInsert] = useState<ComposerProps["insert"]>(null);
   const quoteText = useCallback(
     (passage: string, messageId: string) => {
       // Once: a field mounted again (its conversation's rights changed) gets the same request and must not quote twice.
       let done = false;
-      setQuoteInsert({
+      setFieldInsert({
         at: Date.now(),
         apply: (draft: string, caret: number) => {
           if (done) return null;
@@ -507,7 +510,7 @@ export function useChatSend({
     }
   };
 
-  // GIFs and stickers (ADR 0091): the button only where one can go; one tap in the sheet sends it like any message of
+  // GIFs and stickers (ADR 0091): their tabs only where one can go; one tap in the sheet sends it like any message of
   // mine. The list is aimed at the end before the sheet closes: the place it held under the sheet doesn't come back.
   const settings = useSettings(orgId).data;
   const mediaTabs = mediaTabsOf(settings, dir.agents.length, Boolean(api.gifs));
@@ -579,22 +582,68 @@ export function useChatSend({
     const timer = setInterval(() => sendTyping(threadId, undefined, "voice", true), 1000);
     return () => clearInterval(timer);
   }, [uploading, sendTyping, threadId]);
-  const sendMedia = (media: MessageMedia) => {
-    sendText("", { ...takeQuote(), media });
-    toEnd();
-    sheet.close();
+  // The emojis, GIFs and stickers, from the field's button. The emoji picked go in at the caret once the sheet, which
+  // covers the field, is gone. A keyboard that was up comes back, its caret after them, only once the list heeds the
+  // keyboard again (`FREEZE_AFTER_MS`): raised sooner, it covered the last messages and the list snapped up after.
+  const keyboardBack = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    const forget = () => {
+      if (keyboardBack.current !== null) clearTimeout(keyboardBack.current);
+      keyboardBack.current = null;
+    };
+    const off = sheet.subscribe((open) => {
+      if (open) forget();
+    });
+    return () => {
+      off();
+      forget();
+    };
+  }, [sheet]);
+  const intoField = (emoji: string, focus: boolean) => {
+    // Once: a field mounted again gets the same request and must not add them twice.
+    let done = false;
+    setFieldInsert({
+      at: Date.now(),
+      focus,
+      apply: (draft: string, caret: number) => {
+        if (done) return null;
+        done = true;
+        return insertEmoji(draft, caret, emoji);
+      },
+    });
   };
-  // Over the "+" when it opens from there (a step back to it), on its own from the field's button.
-  const openMedia = () =>
-    sheet.push(
+  const openMedia = () => {
+    const typing = KeyboardController.isVisible();
+    let picked = "";
+    let leaving = false;
+    const gone = (keyboard: boolean) => {
+      if (picked) intoField(picked, false);
+      if (keyboard) keyboardBack.current = setTimeout(() => intoField("", true), FREEZE_AFTER_MS);
+    };
+    const leave = (keyboard: boolean) => {
+      leaving = true;
+      sheet.close(() => gone(keyboard));
+    };
+    sheet.open(
       <MediaPickerSheet
         tabs={mediaTabs}
         channelId={channelId}
         isDm={Boolean(dm)}
         dmAgentId={dmAgentId}
-        onSend={sendMedia}
+        onPicked={(emoji) => {
+          picked = emoji.join("");
+        }}
+        onDone={() => leave(typing)}
+        onSend={(media) => {
+          sendText("", { ...takeQuote(), media });
+          toEnd();
+          leave(false);
+        }}
       />,
+      // Flicked away: it is gone already.
+      { onClose: () => (leaving ? undefined : gone(typing)) },
     );
+  };
 
   // ── Photos and files ──
   // Picked, they wait in the field (`AttachmentStrip`): × takes one out, the words typed are their caption, and
@@ -811,19 +860,16 @@ export function useChatSend({
     // what makes iOS ask, at the tap on Paste.
     const paste = await Clipboard.hasImageAsync().catch(() => false);
     if (ATTACH_PANEL) {
-      attachLink.open({ paste, media: mediaTabs.length > 0 });
+      attachLink.open({ paste });
       return;
     }
-    sheet.open(<PlusActions media={mediaTabs.length > 0} paste={paste} onPick={(p) => void onPlus(p)} />);
+    sheet.open(<PlusActions paste={paste} onPick={(p) => void onPlus(p)} />);
   };
   const onPlus = async (pick: PlusPick) => {
-    // A next step of the "+" stacks over it at once (the GIFs, a reminder, a mission's summary): a flick down goes back
+    // A next step of the "+" stacks over it at once (a reminder, a mission's summary): a flick down goes back
     // to the "+". What the system presents (the camera, the library, the files picker) waits for the sheet to be gone:
     // presented over it while it slid out, iOS took it away with it, and the app waited for an answer that never came.
     switch (pick) {
-      case "media":
-        openMedia();
-        return;
       case "remind":
         openRemind();
         return;
@@ -926,11 +972,11 @@ export function useChatSend({
   // What the panel hands back: the photos it picked or took, and the picks that go on as the sheet's do.
   const attachFromPanel = useLatest(addPending);
   const pickFromPanel = useLatest((pick: PlusPick) => void onPlus(pick));
-  // GIFs and stickers also beside the mic while the field is empty, where they can be sent: one tap from the field.
+  // Emojis, GIFs and stickers beside the mic or send: one tap from the field, whatever it holds.
   const mediaFromField = useLatest(openMedia);
   const canSendMedia = mediaTabs.length > 0;
   const composerMedia = useMemo(
-    () => (canSendMedia ? { label: t("media.picker.send"), onPress: mediaFromField } : null),
+    () => ({ label: t(canSendMedia ? "media.picker.button" : "channel.emoji"), onPress: mediaFromField }),
     [canSendMedia, t, mediaFromField],
   );
   const longFromField = useLatest(longAsFile);
@@ -1031,7 +1077,7 @@ export function useChatSend({
     plusAnchor: attachLink.plusAnchor,
     plusFromField,
     quote,
-    quoteInsert,
+    fieldInsert,
     quoteText,
     replyAt,
     sendFromField,

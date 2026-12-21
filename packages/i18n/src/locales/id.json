@@ -11886,7 +11886,6 @@
     "add": {
       "button": "Tambah",
       "tipAttach": "lampirkan",
-      "tipEmoji": "emoji",
       "tipAgent": "agen",
       "tipCommand": "perintah",
       "mention": "Panggil agen"
@@ -12116,7 +12115,6 @@
     },
     "picker": {
       "button": "Emoji, GIF, dan stiker",
-      "send": "Kirim GIF atau stiker",
       "tabs": "Yang akan dikirim",
       "gifs": "GIF",
       "stickers": "Stiker"

@@ -11,7 +11,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { flushSync } from "react-dom";
 import { channelQuery, insertChannelRef } from "../channel-refs";
 import { cx } from "../cx";
 import { composes, onScreenKeyboard } from "../device";
@@ -204,7 +203,10 @@ export interface ComposerProps {
   sendText?: string;
   /** Formatting (bold, italic, lists…) in a bar that floats over selected text, and its ⌘/Ctrl shortcuts, writing Markdown. */
   format?: ComposerFormatLabels;
-  /** The emoji button: the picker inserts at the caret. `button` names it ("Emoji"). */
+  /**
+   * The emoji button, right before the microphone (or before send, without one): one press opens the picker, which
+   * writes at the caret and stays open while a mouse or a finger picks. `button` names it ("Emoji").
+   */
   emoji?: EmojiPickerLabels & { button: string };
   /**
    * More tabs in the emoji button's picker, after Emojis (GIFs and stickers, ADR 0091): one picker with tabs, named
@@ -241,20 +243,20 @@ export interface ComposerProps {
   voice?: ComposerVoice;
   /**
    * The round "+" at the start of the row: one menu for what can go in the message, each item named and told in a
-   * line (attach, emoji, call an agent, a command). Without it the row has no "+": the box still takes typed "@", ":"
+   * line (attach, call an agent, a command). Without it the row has no "+": the box still takes typed "@", ":"
    * and "/", and files dropped or pasted.
    */
   add?: ComposerAddLabels;
 }
 
 /**
- * The "+" and its menu's words. An item shows only where the box has what it does (`onFiles`, `emoji`, …), one line
- * each: the key that does the same in the text (":", "@", "/") ends its line as a key chip, never a sentence under it.
+ * The "+" and its menu's words. An item shows only where the box has what it does (`onFiles`, `mentions`, …), one line
+ * each: the key that does the same in the text ("@", "/") ends its line as a key chip, never a sentence under it.
  */
 export interface ComposerAddLabels {
   /** The button's name ("Adicionar"). */
   button: string;
-  /** Its hover tip, what is in the menu ("Anexar, emoji, agente ou comando"); the name when absent. */
+  /** Its hover tip, what is in the menu ("Anexar, agente ou comando"); the name when absent. */
   tip?: string;
   /** With `mentions`: the item that puts an "@" at the caret ("Chamar um agente"). */
   mention?: string;
@@ -269,16 +271,19 @@ const thumbnailSrc = (url: string | undefined) => (url?.startsWith("blob:") ? en
 
 /**
  * A composer before its conversation exists (a file's comments with none yet): the card and its row as `Composer`
- * draws them, the "+" and send as circles at rest around the placeholder. One button: the press starts the
- * conversation, and the real composer takes its place with nothing in view moving.
+ * draws them, the "+", the emoji button, the microphone (`voice`) and send as circles at rest around the placeholder.
+ * One button: the press starts the conversation, and the real composer takes its place with nothing in view moving.
  */
 export function ComposerStart({
   placeholder,
+  voice = false,
   onStart,
   className,
 }: {
   /** The words the composer will show while empty ("Escrever sobre a imagem…"); the button's name too. */
   placeholder: string;
+  /** The composer will have a microphone. */
+  voice?: boolean;
   onStart: () => void;
   className?: string;
 }) {
@@ -292,6 +297,14 @@ export function ComposerStart({
         </span>
         <span className="ac-composer__start-words">{placeholder}</span>
         <span className="ac-composer__tools" aria-hidden="true">
+          <span className="ac-composer__key">
+            <Icon name="smile" />
+          </span>
+          {voice && voiceRecordingSupported() && (
+            <span className="ac-composer__key">
+              <Icon name="mic" />
+            </span>
+          )}
           <span className="ac-composer__key ac-composer__key--send">
             <Icon name="send" />
           </span>
@@ -670,9 +683,9 @@ function useWideText(ref: RefObject<HTMLTextAreaElement | null>, value: string):
 }
 
 /**
- * The chat message box: a capsule with one row of round buttons, the "+" (its menu: attach, emoji, call an agent,
- * commands), the text, the microphone and send (primary, icon only). Past one line the text takes the card's width and
- * the buttons a band under it. Formatting floats over selected text. Focus on the whole box.
+ * The chat message box: a capsule with one row of round buttons, the "+" (its menu: attach, call an agent, commands),
+ * the text, the emoji button, the microphone and send (primary, icon only). Past one line the text takes the card's
+ * width and the buttons a band under it. Formatting floats over selected text. Focus on the whole box.
  */
 export function Composer({
   value,
@@ -750,12 +763,11 @@ export function Composer({
   const [dismissed, setDismissed] = useState<number | null>(null);
   const [active, setActive] = useState(0);
   const [dragging, setDragging] = useState(false);
-  // The emoji picker, opened from the "+" menu and placed on the "+".
+  // The emoji picker, open on its button. Off meanwhile (the box locked), it doesn't come back by itself.
   const [picking, setPicking] = useState(false);
-  // The menu's emoji item was chosen: the picker opens once the menu is gone. Opened while the menu fades out, it lands
-  // under the pointer on top of the menu, the item gets a pointer leave and the menu takes the focus back, which
-  // closes the picker (a non-modal popover closes when the focus leaves it) before it was ever seen.
-  const toPicker = useRef(false);
+  if (picking && disabled) setPicking(false);
+  // The change under way is the picker's own, not the person writing.
+  const byPicker = useRef(false);
   const caretAfter = useRef<number | null>(null);
   // A selection to restore after the text changes (formatting, an emoji).
   const selectAfter = useRef<[number, number] | null>(null);
@@ -808,9 +820,19 @@ export function Composer({
     const { start, end } = selection();
     edit(applyFormat(value, start, end, kind, { link: format?.linkText }));
   };
-  const insertEmoji = (e: string) => {
+  const insertEmoji = (e: string, pointer: boolean) => {
     const { start, end } = selection();
-    edit(insertText(value, start, end, e));
+    const next = insertText(value, start, end, e);
+    if (!pointer || !onScreenKeyboard()) {
+      byPicker.current = true;
+      edit(next);
+      byPicker.current = false;
+      return;
+    }
+    // A finger picking: focused, the box would bring the on-screen keyboard over the picker. It gets the focus, its
+    // caret after the last emoji, once the picker closes.
+    caretAfter.current = next.end;
+    onChange(next.value);
   };
   /** "Chamar um agente": an "@" at the caret (a space before it after a word), which opens the list as typing it does. */
   const callAgent = () => {
@@ -969,6 +991,7 @@ export function Composer({
     working.onStop();
   };
   const send = (alt = false) => {
+    setPicking(false);
     if (recording) {
       if (!sendBlocked) void rec.send();
       return;
@@ -1074,6 +1097,8 @@ export function Composer({
   };
   keyOwner.current = (e) => {
     const target = e.target instanceof Element ? e.target : null;
+    // The open picker closes on it first.
+    if (picking && e.key === "Escape") return true;
     if (asking) {
       if (e.key === "Escape" || (e.key === "Enter" && !target?.closest(".ac-composer__voice-ask button"))) {
         e.preventDefault();
@@ -1198,6 +1223,9 @@ export function Composer({
       disabled={disabled}
       onChange={(e) => {
         if (dismissed === -1 && !e.target.value.startsWith("/")) setDismissed(null);
+        // Writing on after the emoji picked: their picker goes. Deleting or undoing one leaves it for another pick.
+        if (picking && !byPicker.current && !/^(delete|history)/.test((e.nativeEvent as InputEvent).inputType ?? ""))
+          setPicking(false);
         onChange(e.target.value);
         track(e.target.value, e.target.selectionStart ?? e.target.value.length);
         notePicked(e.target.selectionStart ?? 0, e.target.selectionEnd ?? 0);
@@ -1262,85 +1290,45 @@ export function Composer({
   const canCall = Boolean(mentions && add?.mention);
   // A command starts the message: offered while the box is empty, where a "/" opens their list.
   const canCommand = Boolean(commands && commands.list.length > 0 && !value);
-  const addMenu = add && (canAttach || emoji || canCall || canCommand) && (
-    <span className="ac-composer__add">
-      <Menu
-        side="top"
-        align="start"
-        label={add.button}
-        // Back to the text box, or into the picker when the emoji item was chosen: rendered now, so the picker has
-        // the focus before the menu would give it back to the "+".
-        onClosed={() => {
-          if (!toPicker.current) {
-            ref.current?.focus();
-            return;
-          }
-          toPicker.current = false;
-          if (!disabled) flushSync(() => setPicking(true));
-        }}
-        trigger={
-          <Button
-            variant="ghost"
-            iconOnly
-            size="sm"
-            icon="plus"
-            className="ac-composer__plus"
-            aria-label={add.button}
-            title={add.tip ?? add.button}
-            disabled={disabled}
-          />
-        }
-      >
-        {canAttach && (
-          <MenuItem icon="attach" onSelect={onAttach ?? (() => fileInput.current?.click())}>
-            {attachLabel}
-          </MenuItem>
-        )}
-        {emoji && (
-          <MenuItem
-            icon="smile"
-            hint={<Kbd aria-hidden="true">:</Kbd>}
-            onSelect={() => {
-              toPicker.current = true;
-            }}
-          >
-            {emoji.button}
-          </MenuItem>
-        )}
-        {canCall && (
-          <MenuItem icon="at" hint={<Kbd aria-hidden="true">@</Kbd>} onSelect={callAgent}>
-            {add?.mention}
-          </MenuItem>
-        )}
-        {canCommand && (
-          <MenuItem
-            icon="bolt"
-            hint={<Kbd aria-hidden="true">/</Kbd>}
-            onSelect={() => edit(insertText(value, 0, 0, "/"))}
-          >
-            {commands?.listLabel}
-          </MenuItem>
-        )}
-      </Menu>
-      {emoji && picking && !disabled && (
-        <EmojiPickerPopover
-          open
-          onOpenChange={setPicking}
-          labels={emoji}
-          onPick={insertEmoji}
-          tabs={pickerTabs}
-          tabLabels={pickerLabels}
-          align="start"
-          // Back to the text box (the caret after the emoji), not to the "+".
-          onCloseAutoFocus={(e) => {
-            e.preventDefault();
-            ref.current?.focus();
-          }}
-          // Placed on the "+", which opened it through its menu.
-          trigger={<span className="ac-composer__anchor" aria-hidden="true" />}
+  const addMenu = add && (canAttach || canCall || canCommand) && (
+    <Menu
+      side="top"
+      align="start"
+      label={add.button}
+      onClosed={() => ref.current?.focus()}
+      trigger={
+        <Button
+          variant="ghost"
+          iconOnly
+          size="sm"
+          icon="plus"
+          className="ac-composer__plus"
+          aria-label={add.button}
+          title={add.tip ?? add.button}
+          disabled={disabled}
         />
+      }
+    >
+      {canAttach && (
+        <MenuItem icon="attach" onSelect={onAttach ?? (() => fileInput.current?.click())}>
+          {attachLabel}
+        </MenuItem>
       )}
-    </span>
+      {canCall && (
+        <MenuItem icon="at" hint={<Kbd aria-hidden="true">@</Kbd>} onSelect={callAgent}>
+          {add?.mention}
+        </MenuItem>
+      )}
+      {canCommand && (
+        <MenuItem
+          icon="bolt"
+          hint={<Kbd aria-hidden="true">/</Kbd>}
+          onSelect={() => edit(insertText(value, 0, 0, "/"))}
+        >
+          {commands?.listLabel}
+        </MenuItem>
+      )}
+    </Menu>
   );
 
   return (
@@ -1361,6 +1349,8 @@ export function Composer({
           data-voice={recording ? rec.phase : undefined}
           data-esc-layer={recording || attachments ? "" : undefined}
           onMouseDown={(e) => {
+            // The menu's and the picker's own presses come here through React, not from inside the card.
+            if (!e.currentTarget.contains(e.target as Node)) return;
             if ((e.target as HTMLElement).closest(COMPOSER_CONTROLS)) return;
             // Keeps the caret where it was.
             e.preventDefault();
@@ -1448,6 +1438,35 @@ export function Composer({
               )}
             </div>
             <div className="ac-composer__tools">
+              {emoji && (
+                <EmojiPickerPopover
+                  open={picking}
+                  onOpenChange={setPicking}
+                  labels={emoji}
+                  onPick={insertEmoji}
+                  field={ref}
+                  tabs={pickerTabs}
+                  tabLabels={pickerLabels}
+                  // Back to the text box, its caret after the emoji, unless the person went on to something else.
+                  onCloseAutoFocus={(e) => {
+                    e.preventDefault();
+                    const at = document.activeElement;
+                    if (!at || at === document.body || at.closest(".ac-composer__emoji")) ref.current?.focus();
+                  }}
+                  trigger={
+                    <Button
+                      variant="ghost"
+                      iconOnly
+                      size="sm"
+                      icon="smile"
+                      className="ac-composer__emoji"
+                      aria-label={emoji.button}
+                      title={emoji.button}
+                      disabled={disabled}
+                    />
+                  }
+                />
+              )}
               {hasMic && (
                 <Button
                   variant="ghost"

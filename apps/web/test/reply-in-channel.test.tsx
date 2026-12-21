@@ -113,14 +113,7 @@ describe("Responder in the channel", () => {
     };
     await open(state, api);
     await press("m-1", "Responder");
-    const plus = within(channel()).getByRole("button", { name: "Adicionar" });
-    plus.focus();
-    await act(async () => {
-      fireEvent.keyDown(plus, { key: "Enter" });
-      fireEvent.keyUp(plus, { key: "Enter" });
-    });
-    await settle(1);
-    await click(screen().getByRole("menuitem", { name: /^Emojis, GIFs e figurinhas/ }));
+    await click(within(channel()).getByRole("button", { name: "Emojis, GIFs e figurinhas" }));
     await settle(3);
     const picker = screen().getByRole("dialog", { name: "Emojis, GIFs e figurinhas" });
     await act(async () => fireEvent.mouseDown(within(picker).getByRole("tab", { name: "Figurinhas" }), { button: 0 }));
