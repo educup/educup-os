@@ -29,9 +29,10 @@ import {
   type FilterOption,
   Input,
   Locked,
-  Radio,
-  RadioCard,
-  RadioGroup,
+  OptionList,
+  Row,
+  Select,
+  Stack,
 } from "@agenteschat/ui";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -83,7 +84,7 @@ export function ProjectDialog({
         closeLabel={t("common.close")}
       >
         <DialogBody>
-          <p role="status">
+          <p role="status" className="project-flow__note">
             {t(
               `githubApp.setup.${setup.stage === "private" ? "publishFailed" : setup.stage === "setup" ? "saving" : setup.stage}`,
             )}
@@ -139,46 +140,44 @@ export function ProjectDialog({
         <Locked when={action.isPending}>
           <DialogBody>
             {!project && manager && (
-              <div className="project-paths">
-                <RadioGroup aria-label={t("issues.projects.new")} value={setup.path} onValueChange={setup.choose}>
-                  {projectPaths.map((path) => (
-                    <RadioCard
-                      key={path}
-                      id={pathId + path}
-                      value={path}
-                      checked={setup.path === path}
-                      title={t(`githubApp.setup.${path}`)}
-                      description={t(`githubApp.setup.${path}Hint`)}
-                    />
-                  ))}
-                </RadioGroup>
-                {setup.unavailable && <p>{t("githubApp.setup.unavailable")}</p>}
-                {setup.path === "create" && (
-                  <>
-                    <label>
-                      {t("githubApp.pickOrg")}
-                      <select value={setup.installation} onChange={(e) => setup.install(e.target.value)}>
-                        <option value="">—</option>
-                        {setup.organizations.map((i) => (
-                          <option key={i.installationId} value={i.installationId}>
-                            {i.accountLogin}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      {t("githubApp.setup.visibility")}
-                      <select
-                        value={setup.visibility}
-                        onChange={(e) => setup.publish(e.target.value === "public" ? "public" : "private")}
-                      >
-                        <option value="private">{t("githubApp.setup.private")}</option>
-                        <option value="public">{t("githubApp.setup.public")}</option>
-                      </select>
-                    </label>
-                  </>
-                )}
-              </div>
+              <OptionList
+                aria-label={t("issues.projects.new")}
+                value={setup.path}
+                onValueChange={setup.choose}
+                attached
+                options={projectPaths.map((path) => ({
+                  value: path,
+                  title: t(`githubApp.setup.${path}`),
+                  description: t(`githubApp.setup.${path}Hint`),
+                  children:
+                    path === "empty" ? undefined : setup.unavailable ? (
+                      <p className="project-flow__note">{t("githubApp.setup.unavailable")}</p>
+                    ) : path === "create" ? (
+                      <Stack gap="form">
+                        <Field label={t("githubApp.pickOrg")} id={pathId + "org"}>
+                          <Select
+                            value={setup.installation || undefined}
+                            onValueChange={setup.install}
+                            options={setup.organizations.map((i) => ({
+                              value: String(i.installationId),
+                              label: i.accountLogin,
+                            }))}
+                          />
+                        </Field>
+                        <Field label={t("githubApp.setup.visibility")} id={pathId + "visibility"}>
+                          <Select
+                            value={setup.visibility}
+                            onValueChange={setup.publish}
+                            options={(["private", "public"] as const).map((v) => ({
+                              value: v,
+                              label: t(`githubApp.setup.${v}`),
+                            }))}
+                          />
+                        </Field>
+                      </Stack>
+                    ) : undefined,
+                }))}
+              />
             )}
             <Field label={t("rolesPage.name")} id="issue-project-name">
               <Input
@@ -189,6 +188,9 @@ export function ProjectDialog({
                 autoFocus
               />
             </Field>
+            <span className="project-flow__label" aria-hidden="true">
+              {t("rolesPage.color")}
+            </span>
             <div className="roles-colors" role="radiogroup" aria-label={t("rolesPage.color")}>
               {PROJECT_COLORS.map((c) => (
                 // biome-ignore lint/a11y/useSemanticElements: a swatch button in a radio group
@@ -353,6 +355,23 @@ export function useProjectOptions(current: IssueProjectRef | null | undefined, m
   ];
 }
 
+/** The groups whose choices are places to go (a board to open), drawn as a list rather than as toggles. */
+const LIST_GROUPS = new Set(["pickProject", "privateLive", "privateReadOnly"]);
+const MODE_HINT = {
+  once: "githubApp.syncTitles.onceHint",
+  inbound: "githubApp.syncTitles.inboundHint",
+  "two-way": "githubApp.syncTitles.twoWayHint",
+} as const;
+/** Past this many boards, a filter helps more than it costs. */
+const FILTER_FROM = 6;
+
+type SyncFlow = ReturnType<typeof useProjectTitles>;
+type SyncGroup = SyncFlow["groups"][number];
+
+/**
+ * "GitHub Projects" in a project's dialog: a fold in "Edit project" (its GitHub reads start only once it opens), the
+ * whole step after "Save and connect".
+ */
 export function ProjectTitles({
   orgId,
   projectId,
@@ -365,69 +384,207 @@ export function ProjectTitles({
   expanded?: boolean;
 }) {
   const { t } = useTranslation();
-  const sync = useProjectTitles(orgId, projectId, (key) => t(key as "githubApp.pickTask"), initial);
-  const a = sync.privateActions;
-  const prefix = useId();
+  const [open, setOpen] = useState(!!expanded);
+  if (expanded) return <ProjectSync orgId={orgId} projectId={projectId} initial={initial} />;
   return (
-    <Disclosure defaultOpen={expanded} summary={t("githubApp.syncTitles.heading")}>
-      <p>{t("githubApp.syncTitles.hint")}</p>
-      {sync.searchable && (
-        <Field id={prefix + "-filter"} label={t("githubApp.findProject")}>
-          <Input value={sync.filter} onChange={(e) => sync.search(e.target.value)} />
-        </Field>
-      )}
-      {sync.scopeControls && (
-        <div className="project-paths">
-          <strong>{t("githubApp.range.heading")}</strong>
-          <RadioGroup
-            aria-label={t("githubApp.range.heading")}
-            value={sync.scopeControls.options.find((o) => o.checked)?.value ?? "active"}
-            onValueChange={(value) => sync.scopeControls?.options.find((o) => o.value === value)?.pick()}
-          >
-            {sync.scopeControls.options.map((o) => (
-              <RadioCard
-                key={o.value}
-                id={prefix + o.value}
-                value={o.value}
-                checked={o.checked}
-                disabled={sync.busy}
-                title={o.label}
-              />
-            ))}
-          </RadioGroup>
-          {sync.scopeControls.inputs.map((f) => (
-            <Field key={f.field} id={prefix + f.field} label={f.label}>
-              <Input value={f.value} disabled={sync.busy} onChange={(e) => f.change(e.target.value)} />
-            </Field>
+    <Disclosure open={open} onOpenChange={setOpen} summary={t("githubApp.syncTitles.heading")}>
+      {open && <ProjectSync orgId={orgId} projectId={projectId} initial={initial} />}
+    </Disclosure>
+  );
+}
+
+/** One step: its heading, then its choices as toggles, a list of places, one checkbox, or a line when it has none. */
+function SyncStep({ g, busy }: { g: SyncGroup; busy: boolean }) {
+  const checkId = useId();
+  const only = g.options.length === 1 ? g.options[0] : undefined;
+  if (!g.options.length)
+    return (
+      <p className="project-flow__note" role={g.key === "grantsMissing" ? "alert" : undefined}>
+        {g.label}
+      </p>
+    );
+  if (only && only.checked !== undefined)
+    return (
+      <Stack gap={1}>
+        <span className="project-flow__label">{g.label}</span>
+        <label htmlFor={checkId} className="project-flow__check">
+          <Checkbox id={checkId} checked={only.checked} disabled={busy} onCheckedChange={only.pick} />
+          {only.label}
+        </label>
+      </Stack>
+    );
+  const list = LIST_GROUPS.has(g.key);
+  // A lone action names itself: no heading over it.
+  if (only && !list)
+    return (
+      <Row>
+        <Button type="button" size="sm" variant="ghost" wrap disabled={busy} onClick={only.pick}>
+          {only.label}
+        </Button>
+      </Row>
+    );
+  const chosen = g.options.filter((o) => o.checked);
+  // One of a few, one already on: a radio list. Any number: checkboxes. Else (a choice that clears when picked again,
+  // or actions): buttons, the chosen one filled.
+  const single = !g.multi && !list && chosen.length === 1 && g.options.every((o) => o.checked !== undefined);
+  return (
+    <Stack gap={2} role="group" aria-labelledby={checkId}>
+      <span className="project-flow__label" id={checkId}>
+        {g.label}
+      </span>
+      {single ? (
+        <OptionList
+          layout="list"
+          aria-labelledby={checkId}
+          value={chosen[0]?.id ?? ""}
+          onValueChange={(id) => g.options.find((o) => o.id === id && !o.checked)?.pick()}
+          disabled={busy}
+          options={g.options.map((o) => ({ value: o.id, title: o.label }))}
+        />
+      ) : g.multi ? (
+        <div className="project-flow__checks">
+          {g.options.map((o) => (
+            <label key={o.id} htmlFor={checkId + o.id} className="project-flow__check">
+              <Checkbox id={checkId + o.id} checked={!!o.checked} disabled={busy} onCheckedChange={o.pick} />
+              {o.label}
+            </label>
           ))}
-          <Button
-            type="button"
-            disabled={sync.busy || !sync.scopeControls.enabled}
-            onClick={sync.scopeControls.preview}
-          >
-            {t("githubApp.range.preview")}
-          </Button>
-          <p role="status">{sync.scopeControls.summary ?? t("githubApp.range.hint")}</p>
         </div>
-      )}
-      {sync.groups.map((g) => (
-        <div key={g.id}>
-          <p>{g.label}</p>
+      ) : list ? (
+        <Stack gap={1}>
           {g.options.map((o) => (
             <Button
               key={o.id}
               wrap
+              block
               type="button"
-              variant={o.checked ? "primary" : "ghost"}
-              aria-pressed={o.checked}
-              disabled={sync.busy}
+              variant="ghost"
+              icon="chevronRight"
+              className="project-flow__place"
+              disabled={busy}
               onClick={o.pick}
             >
               {o.label}
             </Button>
           ))}
-        </div>
-      ))}
+        </Stack>
+      ) : (
+        <Row gap={2} wrap>
+          {g.options.map((o) => (
+            <Button
+              key={o.id}
+              wrap
+              type="button"
+              size="sm"
+              variant={o.checked ? "primary" : "default"}
+              icon={o.checked ? "check" : undefined}
+              aria-pressed={o.checked}
+              disabled={busy}
+              onClick={o.pick}
+            >
+              {o.label}
+            </Button>
+          ))}
+        </Row>
+      )}
+    </Stack>
+  );
+}
+
+function ProjectSync({ orgId, projectId, initial }: { orgId: string; projectId: string; initial?: ProjectStart }) {
+  const { t } = useTranslation();
+  const sync = useProjectTitles(orgId, projectId, (key) => t(key as "githubApp.pickTask"), initial);
+  const a = sync.privateActions;
+  const prefix = useId();
+  const steps = (section: SyncGroup["section"]) =>
+    sync.groups.filter((g) => g.section === section).map((g) => <SyncStep key={g.id} g={g} busy={sync.busy} />);
+  const places = sync.groups.filter((g) => LIST_GROUPS.has(g.key)).reduce((n, g) => n + g.options.length, 0);
+  const mapping = sync.groups.filter((g) => g.section === "mapping");
+  return (
+    <Stack gap={6} className="project-flow">
+      <p className="project-flow__note">{t("githubApp.syncTitles.hint")}</p>
+      <Stack gap={4}>
+        {sync.searchable && (places > FILTER_FROM || !!sync.filter) && (
+          <Field id={prefix + "-filter"} label={t("githubApp.findProject")}>
+            <Input value={sync.filter} onChange={(e) => sync.search(e.target.value)} />
+          </Field>
+        )}
+        {steps("source")}
+        {sync.loading && (
+          <p role="status" className="project-flow__note">
+            {t("common.loading")}
+          </p>
+        )}
+      </Stack>
+      {steps("manage")}
+      {steps("repos")}
+      {sync.scopeControls && (
+        <Stack gap={3}>
+          <span className="project-flow__label" id={prefix + "-range"}>
+            {t("githubApp.range.heading")}
+          </span>
+          <OptionList
+            aria-labelledby={prefix + "-range"}
+            value={sync.scopeControls.options.find((o) => o.checked)?.value ?? "active"}
+            onValueChange={(value) => sync.scopeControls?.options.find((o) => o.value === value)?.pick()}
+            disabled={sync.busy}
+            options={sync.scopeControls.options.map((o) => ({ value: o.value, title: o.label }))}
+          />
+          {sync.scopeControls.inputs.map((f) => (
+            <Field key={f.field} id={prefix + f.field} label={f.label}>
+              <Input
+                type={f.field === "since" ? "date" : undefined}
+                value={f.value}
+                disabled={sync.busy}
+                onChange={(e) => f.change(e.target.value)}
+              />
+            </Field>
+          ))}
+          <Row gap={3} wrap align="center">
+            <Button
+              type="button"
+              size="sm"
+              icon="refresh"
+              disabled={sync.busy || !sync.scopeControls.enabled}
+              onClick={sync.scopeControls.preview}
+            >
+              {t("githubApp.range.preview")}
+            </Button>
+            <span role="status" className="project-flow__note">
+              {sync.scopeControls.summary ?? t("githubApp.range.hint")}
+            </span>
+          </Row>
+        </Stack>
+      )}
+      {sync.picking && !sync.privateMode && (
+        <Stack gap={3}>
+          <span className="project-flow__label" id={prefix + "-mode"}>
+            {t("githubApp.syncTitles.modeHeading")}
+          </span>
+          <OptionList
+            aria-labelledby={prefix + "-mode"}
+            value={sync.mode}
+            onValueChange={sync.choose}
+            disabled={sync.busy}
+            options={(["once", "inbound", "two-way"] as const).map((m) => ({
+              value: m,
+              title: t(`githubApp.syncTitles.${m}`),
+              description: t(MODE_HINT[m]),
+            }))}
+          />
+        </Stack>
+      )}
+      {steps("access")}
+      {mapping.length > 0 && (
+        <Disclosure summary={t("githubApp.mappingHeading")}>
+          <Stack gap={4}>
+            {mapping.map((g) => (
+              <SyncStep key={g.id} g={g} busy={sync.busy} />
+            ))}
+          </Stack>
+        </Disclosure>
+      )}
+      {steps("confirm")}
       {sync.writeFailed && <p role="alert">{t("githubApp.privateTitleFailed")}</p>}
       {a.outcome !== undefined && (
         <p role={a.outcome ? "status" : "alert"}>
@@ -440,79 +597,99 @@ export function ProjectTitles({
         (a.active ? (
           <PrivateIssue actions={a} />
         ) : (
-          <Button type="button" onClick={() => a.open()}>
-            {t("githubApp.private_create")}
-          </Button>
+          <Row>
+            <Button type="button" icon="plus" onClick={() => a.open()}>
+              {t("githubApp.private_create")}
+            </Button>
+          </Row>
         ))}
-      {sync.liveItems.map((item) => (
-        <div key={item.id}>
-          <p>
-            <a href={item.url} target="_blank" rel="noopener noreferrer">
-              {item.title}
-            </a>{" "}
-            · {[item.repository, item.status].filter(Boolean).join(" · ")}
-          </p>
-          {a.itemId === item.id ? (
-            <PrivateIssue actions={a} />
-          ) : !a.active && !sync.editor && a.canRead(item) ? (
-            <Button type="button" variant="ghost" onClick={() => a.open(item)}>
-              {t("githubApp.privateDetails")}
-            </Button>
-          ) : null}
-          {sync.editor?.id === item.id ? (
-            <>
-              {sync.editor.review ? (
-                <p>{t("githubApp.confirmPrivateTitle", { url: item.url, title: sync.editor.title })}</p>
-              ) : (
-                <Field id={`${prefix}-private-title`} label={t("githubApp.privateTitle")}>
-                  <Input
-                    autoComplete="off"
-                    maxLength={256}
-                    value={sync.editor.title}
-                    onChange={(e) => sync.editor?.change(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") e.preventDefault();
-                    }}
-                  />
-                </Field>
-              )}
-              <Button
-                type="button"
-                disabled={!sync.editor.valid || sync.busy}
-                loading={sync.saving}
-                onClick={sync.editor.submit}
-              >
-                {t(sync.editor.review ? "githubApp.savePrivateTitle" : "githubApp.reviewPrivateTitle")}
-              </Button>
-              <Button type="button" variant="ghost" disabled={sync.busy} onClick={sync.editor.cancel}>
-                {t("common.cancel")}
-              </Button>
-            </>
-          ) : sync.canEdit && item.editable && !sync.editor ? (
-            <Button type="button" variant="ghost" disabled={sync.busy} onClick={() => sync.beginEdit(item)}>
-              {t("githubApp.editPrivateTitle")}
-            </Button>
-          ) : null}
-        </div>
-      ))}
-      {!sync.privateMode && !sync.configured && (
-        <RadioGroup aria-label={t("githubApp.syncTitles.hint")} value={sync.mode} onValueChange={sync.choose}>
-          {(["once", "inbound", "two-way"] as const).map((m) => (
-            <label key={m} htmlFor={`${prefix}-${m}`} style={{ display: "block" }}>
-              <Radio id={`${prefix}-${m}`} value={m} disabled={sync.busy} />
-              {t(`githubApp.syncTitles.${m}`)}
-            </label>
+      {sync.liveItems.length > 0 && (
+        <Disclosure
+          defaultOpen={!sync.choosingPrivate}
+          summary={`${t("githubApp.boardIssues")} · ${sync.liveItems.length}`}
+        >
+          <Stack gap={3}>
+            {sync.liveItems.map((item) => (
+              <Stack key={item.id} gap={2} className="project-flow__item">
+                <span>
+                  <a href={item.url} target="_blank" rel="noopener noreferrer">
+                    {item.title}
+                  </a>
+                  <span className="project-flow__note">
+                    {" · "}
+                    {[item.repository, item.status].filter(Boolean).join(" · ")}
+                  </span>
+                </span>
+                {a.itemId === item.id && <PrivateIssue actions={a} />}
+                {sync.editor?.id === item.id &&
+                  (sync.editor.review ? (
+                    <p>{t("githubApp.confirmPrivateTitle", { url: item.url, title: sync.editor.title })}</p>
+                  ) : (
+                    <Field id={`${prefix}-private-title`} label={t("githubApp.privateTitle")}>
+                      <Input
+                        autoComplete="off"
+                        maxLength={256}
+                        value={sync.editor.title}
+                        onChange={(e) => sync.editor?.change(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") e.preventDefault();
+                        }}
+                      />
+                    </Field>
+                  ))}
+                <Row gap={2} wrap>
+                  {a.itemId !== item.id && !a.active && !sync.editor && a.canRead(item) && (
+                    <Button type="button" size="sm" variant="ghost" onClick={() => a.open(item)}>
+                      {t("githubApp.privateDetails")}
+                    </Button>
+                  )}
+                  {sync.editor?.id === item.id ? (
+                    <>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={!sync.editor.valid || sync.busy}
+                        loading={sync.saving}
+                        onClick={sync.editor.submit}
+                      >
+                        {t(sync.editor.review ? "githubApp.savePrivateTitle" : "githubApp.reviewPrivateTitle")}
+                      </Button>
+                      <Button type="button" size="sm" variant="ghost" disabled={sync.busy} onClick={sync.editor.cancel}>
+                        {t("common.cancel")}
+                      </Button>
+                    </>
+                  ) : sync.canEdit && item.editable && !sync.editor ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      disabled={sync.busy}
+                      onClick={() => sync.beginEdit(item)}
+                    >
+                      {t("githubApp.editPrivateTitle")}
+                    </Button>
+                  ) : null}
+                </Row>
+              </Stack>
+            ))}
+          </Stack>
+        </Disclosure>
+      )}
+      {sync.titles && (
+        <ul className="project-flow__preview">
+          {sync.titles.map((line, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: one preview page, its lines in GitHub's order
+            <li key={i}>{line}</li>
           ))}
-        </RadioGroup>
-      )}{" "}
-      {sync.titles && <p style={{ whiteSpace: "pre-line" }}>{sync.titles.join("\n")}</p>}
+        </ul>
+      )}
       {sync.titles && sync.mode === "two-way" && (
-        <label htmlFor={prefix}>
+        <label htmlFor={prefix} className="project-flow__check">
           <Checkbox id={prefix} checked={sync.consent} disabled={sync.busy} onCheckedChange={sync.allow} />
           {t("githubApp.syncTitles.consent")}
         </label>
       )}
-      {sync.result && <p>{t("githubApp.syncTitles.result", sync.result)}</p>}
+      {sync.result && <p role="status">{t("githubApp.syncTitles.result", sync.result)}</p>}
       {sync.failed && (
         <p role="alert">
           {t(
@@ -524,17 +701,25 @@ export function ProjectTitles({
           )}
         </p>
       )}
-      {!sync.privateMode && (
-        <Button type="button" disabled={!sync.ready || sync.busy} onClick={sync.submit}>
-          {t(
-            sync.titles
-              ? "githubApp.syncTitles.apply"
-              : sync.result?.next
-                ? "githubApp.syncTitles.next"
-                : "githubApp.syncTitles.preview",
-          )}
-        </Button>
+      {!sync.privateMode && (sync.picking || sync.configured || sync.titles || sync.result) && (
+        <Row justify="end">
+          <Button
+            type="button"
+            variant="primary"
+            disabled={!sync.ready || sync.busy}
+            loading={sync.busy && !!sync.titles}
+            onClick={sync.submit}
+          >
+            {t(
+              sync.titles
+                ? "githubApp.syncTitles.apply"
+                : sync.result?.next
+                  ? "githubApp.syncTitles.next"
+                  : "githubApp.syncTitles.preview",
+            )}
+          </Button>
+        </Row>
       )}
-    </Disclosure>
+    </Stack>
   );
 }

@@ -87,8 +87,8 @@ test("private GitHub writes require a scoped review, never queue a retry and kee
     await click(button);
     await settle(5);
   }
+  // The only organization opens by itself.
   await choose("Conectar ao GitHub Projects");
-  await choose("fixture-org");
   await choose("🔒 Protected #8");
   const details = async () => choose("Detalhes da issue");
   // After a change the issue stays open, ready for the next one, its details read again in the background.

@@ -3,12 +3,20 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
-import { ApiError } from "@agenteschat/client";
+import { ApiError, applyIssueEvent, UNREAD_REFRESH_MS, UNREAD_SPREAD_MS } from "@agenteschat/client";
 import { ISSUES_VIEW_DEFAULT } from "@agenteschat/client/lib/issues-view";
-import { focusManager } from "@tanstack/react-query";
+import { focusManager, QueryClient } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
+
+/** A kit Select (Radix): open it from the keyboard, then pick the option. */
+async function pickOption(combobox: HTMLElement, option: RegExp | string) {
+  combobox.focus();
+  await act(async () => fireEvent.keyDown(combobox, { key: "Enter" }));
+  await act(async () => fireEvent.click(screen().getByRole("option", { name: option })));
+  await settle();
+}
 
 afterEach(() => cleanup());
 
@@ -456,16 +464,16 @@ test("GitHub project picks use names, discard stale previews and isolate private
     await settle(5);
   }
   await choose("Conectar ao GitHub Projects");
-  await choose("fixture-org");
+  // The only organization opens by itself.
   await choose("Board #5");
   await choose("Ver alterações");
   expect(edit.getByText(/Criar tarefa no espaço × 1 · Ignorados × 2/)).toBeTruthy();
   expect(edit.getByText(/Criar tarefa no espaço · Sample preview/)).toBeTruthy();
   await choose("fixture-org/sample");
   expect(edit.queryByText(/Sample preview/)).toBeNull();
-  await choose("fixture-org");
+  await choose("Escolher outro projeto");
   await choose("🔒 Secret #8");
-  await choose("Mais projetos", 1);
+  await choose("Mais projetos");
   expect(edit.getByText("Private fixture")).toBeTruthy();
   expect(edit.getAllByText("Editar título da issue")).toHaveLength(1);
   await choose("Editar título da issue");
@@ -508,11 +516,10 @@ test("GitHub project picks use names, discard stale previews and isolate private
   }
   await settle(5);
   expect(edit.getByText("Atualizar no GitHub")).toBeTruthy();
-  await choose("Fechar visualização privada", 1);
+  await choose("Fechar visualização privada");
   expect(edit.queryByText("Changed title")).toBeNull();
-  await choose("fixture-org");
   await choose("🔒 Secret #8");
-  await choose("Mais projetos", 1);
+  await choose("Mais projetos");
   await choose("Editar título da issue");
   expect((field() as HTMLInputElement).value).toBe("Changed title");
   await type(field(), "Rejected");
@@ -544,7 +551,8 @@ test("GitHub project picks use names, discard stale previews and isolate private
       },
     };
   };
-  await choose("fixture-org");
+  // Closing the private view reads the organization again: its running connection shows.
+  await choose("Fechar visualização privada");
   await choose("Solicitar sincronização");
   expect(commands).toEqual(["status", "sync", "status"]);
   expect(edit.getByText(/Sincronização pendente/)).toBeTruthy();
@@ -612,7 +620,6 @@ test("private project setup defaults to GitHub access and exposes the verified b
   const dialog = within(screen().getByRole("dialog", { name: "Editar projeto" }));
   for (const label of [
     "Conectar ao GitHub Projects",
-    "sample",
     "🔒 Protected #4",
     "sample/repo",
     "Contar issues",
@@ -695,12 +702,12 @@ for (const path of ["connect", "create", "local only"] as const)
     await settle(5);
     await type(dialog.getByLabelText("Nome"), "Pilot");
     if (path === "create") {
-      const [owner, visibility] = dialog.getAllByRole("combobox") as HTMLSelectElement[];
-      expect(visibility?.value).toBe("private");
-      expect(dialog.getByRole("button", { name: "Criar projeto no GitHub" }).hasAttribute("disabled")).toBe(true);
-      if (!owner || !visibility) throw Error("Missing destination controls");
-      await type(owner, "10");
-      await type(visibility, "public");
+      // The only organization is already the destination: nothing to pick but the visibility.
+      expect(dialog.getByRole("combobox", { name: "Organização do GitHub" }).textContent).toContain("sample");
+      const visibility = dialog.getByRole("combobox", { name: "Visibilidade no GitHub" });
+      expect(visibility.textContent).toContain("Privado");
+      expect(dialog.getByRole("button", { name: "Criar projeto no GitHub" }).hasAttribute("disabled")).toBe(false);
+      await pickOption(visibility, /^Público/);
     }
     await click(
       dialog.getByRole("button", { name: path === "create" ? "Criar projeto no GitHub" : "Salvar e conectar" }),
@@ -717,7 +724,7 @@ for (const path of ["connect", "create", "local only"] as const)
         { owner: "sample", title: "Pilot", installation: "10", visibility: "public", confirm: true },
       ]);
     } else {
-      await click(within(screen().getByRole("dialog")).getByText("sample"));
+      // One organization opens by itself: its boards are the first choice.
       await settle(6);
       await click(within(screen().getByRole("dialog")).getByText("Board #5"));
       await settle(6);
@@ -736,8 +743,18 @@ for (const path of ["connect", "create", "local only"] as const)
       focusManager.setFocused(undefined);
     });
     await settle(4);
+    // A focus change neither scans again nor takes the count away from the person reading it.
     expect(scans).toBe(1);
-    expect(board.queryByText(/Encontradas · 1009/)).toBeNull();
+    expect(board.getByText(/Encontradas · 1009/)).toBeTruthy();
+    // Nor does the organization's other GitHub activity, which refreshes every reader in the background.
+    await act(async () => {
+      applyIssueEvent(new QueryClient(), ORG_ID, { type: "github.invalidate" });
+      // The broadcast reads once per burst, after its spread.
+      await new Promise((done) => setTimeout(done, UNREAD_REFRESH_MS + UNREAD_SPREAD_MS + 50));
+    });
+    await settle(6);
+    expect(scans).toBe(1);
+    expect(board.getByText(/Encontradas · 1009/)).toBeTruthy();
     await click(board.getByText("Contar issues"));
     await settle(4);
     expect(board.getByText(/Muitas contagens seguidas/)).toBeTruthy();

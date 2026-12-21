@@ -11273,7 +11273,48 @@ type Managed = Awaited<ReturnType<NonNullable<SyncAPI["manageProject"]>>>;
 type Command = Parameters<NonNullable<SyncAPI["manageProject"]>>[2];
 type SyncMode = "once" | "inbound" | "two-way";
 type Choice = { label: string; checked?: boolean; pick: () => void };
-type Group = { label: string; options: Choice[] };
+/**
+ * Where a step of the GitHub Projects flow sits, so both apps lay it out in the same order: where the board comes from,
+ * the repositories, who sees a private copy, field mapping (folded), the private copy's confirmation, then managing a
+ * connection that already runs.
+ */
+export type ProjectGroupSection = "source" | "repos" | "access" | "mapping" | "confirm" | "manage";
+type Group = {
+  key: string;
+  label: string;
+  options: Choice[];
+  section: ProjectGroupSection;
+  /** Any number of its choices at once (repositories, people, labels); otherwise one at most. */
+  multi?: boolean;
+};
+const GROUP_SECTION: Record<string, ProjectGroupSection> = {
+  pickOrg: "source",
+  privateLive: "source",
+  moreProjects: "source",
+  pickProject: "source",
+  noProjects: "source",
+  grantsMissing: "source",
+  closePrivate: "source",
+  changeProject: "source",
+  privateDenied: "source",
+  privateReadOnly: "source",
+  pickRepo: "repos",
+  boardAudience: "access",
+  boardWarning: "access",
+  boardAgents: "access",
+  boardMode: "access",
+  boardConfirm: "confirm",
+  syncState: "manage",
+  activity: "manage",
+  boardSaved: "manage",
+  boardManage: "manage",
+  noConflicts: "manage",
+  conflict: "manage",
+  confirmChoices: "manage",
+  publishTask: "manage",
+  confirmPublic: "manage",
+  published: "manage",
+};
 
 export function usePrivateBoard(orgId: string, projectId: string | undefined, text: (key: string) => string) {
   const api = useApi(),
@@ -11318,7 +11359,9 @@ export function useProjectSetup(orgId: string, manager: boolean) {
   const [path, choose] = useState<(typeof projectPaths)[number]>("empty");
   const app = useGitHubApp(orgId, manager && path !== "empty");
   const organizations = app.data?.installations.filter((i) => i.accountType === "Organization" && !i.suspended) ?? [];
-  const [installation, install] = useState("");
+  const [picked, install] = useState("");
+  // One organization is no choice: it is the one, until a person picks another.
+  const installation = picked || (organizations.length === 1 ? String(organizations[0]?.installationId) : "");
   const owner = organizations.find((i) => String(i.installationId) === installation)?.accountLogin;
   const [visibility, publish] = useState<"private" | "public">("private");
   const [local, save] = useState<IssueProjectRef>();
@@ -11544,6 +11587,7 @@ export function useProjectTitles(
   const [destination, target] = useState<string | null>();
   const [published, done] = useState(false);
   const [filter, search] = useState("");
+  const matches = (s: string) => s.toLowerCase().includes(filter.trim().toLowerCase());
   const request = useMutation({
     retry: false,
     networkMode: "always",
@@ -11654,10 +11698,25 @@ export function useProjectTitles(
     });
   }
   const groups: Group[] = [];
-  function group(key: string, options: Choice[], extra = "") {
-    groups.push({ label: text("githubApp." + key) + extra, options });
+  function group(key: string, options: Choice[], extra = "", section?: ProjectGroupSection, multi = false) {
+    const where = section ?? GROUP_SECTION[key] ?? "mapping";
+    groups.push({
+      key,
+      label: text("githubApp." + key) + extra,
+      options,
+      section: where,
+      multi: multi || (key === "pickRepo" && where === "repos") || key === "boardWarning",
+    });
   }
   const installations = app.data?.installations.filter((i) => i.accountType === "Organization" && !i.suspended) ?? [];
+  // One organization is no choice: open it as soon as the flow shows, as picking it would.
+  const only = installations.length === 1 ? String(installations[0]?.installationId) : "";
+  const autoPicked = useRef(false);
+  useEffect(() => {
+    if (autoPicked.current || !only || initial || installation || privatePage) return;
+    autoPicked.current = true;
+    work.mutate(() => connect(only));
+  });
   const privateActions = usePrivateActions(
     api.issues,
     orgId,
@@ -11669,14 +11728,15 @@ export function useProjectTitles(
     newClientId,
     text,
   );
-  group(
-    "pickOrg",
-    installations.map((i) => ({
-      label: i.accountLogin,
-      checked: installation === String(i.installationId),
-      pick: () => work.mutate(() => connect(String(i.installationId))),
-    })),
-  );
+  if (installations.length > 1)
+    group(
+      "pickOrg",
+      installations.map((i) => ({
+        label: i.accountLogin,
+        checked: installation === String(i.installationId),
+        pick: () => work.mutate(() => connect(String(i.installationId))),
+      })),
+    );
   const [privateCursor, morePrivate] = useState<string>();
   const readCatalog = useCallback(
     async () =>
@@ -11813,11 +11873,13 @@ export function useProjectTitles(
     }
     group(
       "pickRepo",
-      (live.destinations ?? []).map((r) => ({
-        label: r.name,
-        checked: sources.includes(r.id),
-        pick: () => setSources(toggle(sources, r.id)),
-      })),
+      (live.destinations ?? [])
+        .filter((r) => matches(r.name) || sources.includes(r.id))
+        .map((r) => ({
+          label: r.name,
+          checked: sources.includes(r.id),
+          pick: () => setSources(toggle(sources, r.id)),
+        })),
     );
     group(
       "boardAudience",
@@ -11960,22 +12022,15 @@ export function useProjectTitles(
         pick: () => {
           setWriteFailed(false);
           view(undefined);
+          // Back to the organization's boards, public and private, as they are now.
+          if (installation) work.mutate(() => connect(installation));
         },
       },
     ]);
   }
-  const matches = (s: string) => s.toLowerCase().includes(filter.trim().toLowerCase());
-  if (catalog?.grants)
-    group(
-      "grants",
-      [],
-      " · Projects " +
-        catalog.grants.organization_projects +
-        " · Issues " +
-        catalog.grants.issues +
-        " · " +
-        catalog.grants.events.join(", "),
-    );
+  // The app's grants matter only when one the flow writes with is missing.
+  if (catalog?.grants && (catalog.grants.organization_projects !== "write" || catalog.grants.issues !== "write"))
+    group("grantsMissing", []);
   // A finished one-time import or a disconnected connection is set up again from scratch (any project, mode, mapping).
   const ended = status?.state === "completed" || status?.state === "disconnected";
   if (catalog && (!status || ended)) {
@@ -11988,8 +12043,12 @@ export function useProjectTitles(
           label: text("githubApp.moreProjects"),
           pick: () => work.mutate(() => load(installation, undefined, catalog.next)),
         });
-      group("pickProject", options);
+      if (options.length) group("pickProject", options);
+      else if (!filter.trim()) group("noProjects", []);
     } else {
+      group("changeProject", [
+        { label: text("githubApp.changeProject"), pick: () => work.mutate(() => connect(installation)) },
+      ]);
       group(
         "pickRepo",
         catalog.repositories
@@ -12136,6 +12195,8 @@ export function useProjectTitles(
                 },
               })),
             " · " + r.name,
+            "mapping",
+            true,
           );
         }
       for (const key of ["description", "dueDate", "status", "priority", "column"] as const) {
@@ -12193,6 +12254,8 @@ export function useProjectTitles(
               },
             }));
             groups.push({
+              key: "map_value",
+              section: "mapping",
               label:
                 key === "column"
                   ? (columns.find((c) => c.id === value)?.name ??
@@ -12251,6 +12314,8 @@ export function useProjectTitles(
                   ? "syncSuperseded"
                   : "syncPending";
           groups.push({
+            key: "activity",
+            section: "manage",
             label: [
               new Date(event.createdAt).toLocaleString(),
               event.origin === "remote" ? "GitHub" : text("githubApp.syncLocal"),
@@ -12265,6 +12330,8 @@ export function useProjectTitles(
       const selected = choices[c.delivery] ?? {};
       for (const f of c.fields) {
         groups.push({
+          key: "conflict",
+          section: "manage",
           label: f.field.startsWith("label:")
             ? f.field.slice(6)
             : text("githubApp.map_" + f.field) + " · " + (f.base ?? "—"),
@@ -12312,12 +12379,17 @@ export function useProjectTitles(
         const convertDraft = status.draftTaskIds?.includes(task.id) ?? false;
         const targets = catalog.repositories.filter((r) => destinations.includes(r.id));
         const name = destination === null ? text("githubApp.draft") : targets.find((r) => r.id === destination)?.name;
-        group("pickRepo", [
-          ...(convertDraft || mappings.repositoryPolicy !== "draft" || !mappings.includeDrafts
-            ? []
-            : [{ label: text("githubApp.draft"), checked: destination === null, pick: () => target(null) }]),
-          ...targets.map((r) => ({ label: r.name, checked: r.id === destination, pick: () => target(r.id) })),
-        ]);
+        group(
+          "pickRepo",
+          [
+            ...(convertDraft || mappings.repositoryPolicy !== "draft" || !mappings.includeDrafts
+              ? []
+              : [{ label: text("githubApp.draft"), checked: destination === null, pick: () => target(null) }]),
+            ...targets.map((r) => ({ label: r.name, checked: r.id === destination, pick: () => target(r.id) })),
+          ],
+          "",
+          "manage",
+        );
         if (name && destination !== undefined)
           group("confirmPublic", [
             {
@@ -12388,7 +12460,11 @@ export function useProjectTitles(
     })),
     filter,
     search,
-    searchable: !!catalog && (!status || ended || tasks.length > 0),
+    searchable: (!!catalog && (!status || ended || tasks.length > 0)) || selectingPrivate,
+    /** A private board picked and not yet connected: its issues are context, the choices come first. */
+    choosingPrivate: selectingPrivate,
+    /** GitHub is being read for the next step: say so instead of an empty step. */
+    loading: work.isPending || (!!privatePage && !live),
     liveItems,
     privateActions,
     canEdit: canEdit && !privateActions.active,
@@ -12412,6 +12488,8 @@ export function useProjectTitles(
           }
         : null,
     privateMode: !!privatePage,
+    /** A public project is picked and not yet connected: how it syncs is the next choice. */
+    picking: !!project && (!status || ended),
     configured: !!status && !ended,
     titles,
     result,

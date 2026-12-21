@@ -1,5 +1,6 @@
-import { type ProjectStart, useProjectTitles } from "@agenteschat/client";
+import { type ProjectGroupSection, type ProjectStart, useProjectTitles } from "@agenteschat/client";
 import { useIsFocused } from "expo-router";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, TextInput } from "react-native";
 import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow } from "@/ui";
@@ -21,16 +22,53 @@ export function ProjectTitles({ projectId, initial }: { projectId: string; initi
   );
 }
 
+/** The groups whose choices are places to go (a board to open). */
+const LIST_GROUPS = new Set(["pickProject", "privateLive", "privateReadOnly"]);
+/** Past this many boards, a filter helps more than it costs. */
+const FILTER_FROM = 6;
+const MODE_HINT = {
+  once: "githubApp.syncTitles.onceHint",
+  inbound: "githubApp.syncTitles.inboundHint",
+  "two-way": "githubApp.syncTitles.twoWayHint",
+} as const;
+
 function ProjectSession({ orgId, projectId, initial }: { orgId: string; projectId: string; initial?: ProjectStart }) {
   const { t } = useTranslation();
   const sync = useProjectTitles(orgId, projectId, (key) => t(key as "githubApp.pickTask"), initial);
   const a = sync.privateActions;
   const c = useColors();
+  const [mappingOpen, openMapping] = useState(false);
+  const places = sync.groups.filter((g) => LIST_GROUPS.has(g.key)).reduce((n, g) => n + g.options.length, 0);
+  const mapping = sync.groups.filter((g) => g.section === "mapping");
+  // The same order as the web: where the board comes from, managing it, repositories, what and how to sync, who sees
+  // it, the mapping (folded), the confirmation.
+  const steps = (section: ProjectGroupSection) =>
+    sync.groups
+      .filter((g) => g.section === section)
+      .map((g) =>
+        g.options.length ? (
+          <GroupedList key={g.id}>
+            <GroupedHeader>{g.label}</GroupedHeader>
+            {g.options.map((o) => (
+              <GroupedRow
+                key={o.id}
+                label={o.label}
+                labelLines={0}
+                checked={o.checked}
+                disabled={sync.busy}
+                onPress={o.pick}
+              />
+            ))}
+          </GroupedList>
+        ) : (
+          <GroupedFooter key={g.id}>{g.label}</GroupedFooter>
+        ),
+      );
   return (
     <>
       <GroupedHeader>{t("githubApp.syncTitles.heading")}</GroupedHeader>
       <GroupedFooter>{t("githubApp.syncTitles.hint")}</GroupedFooter>
-      {sync.searchable && (
+      {sync.searchable && (places > FILTER_FROM || !!sync.filter) && (
         <TextInput
           accessibilityLabel={t("githubApp.findProject")}
           placeholder={t("githubApp.findProject")}
@@ -40,6 +78,10 @@ function ProjectSession({ orgId, projectId, initial }: { orgId: string; projectI
           onChangeText={sync.search}
         />
       )}
+      {steps("source")}
+      {sync.loading && <GroupedFooter>{t("common.loading")}</GroupedFooter>}
+      {steps("manage")}
+      {steps("repos")}
       {sync.scopeControls && (
         <>
           <GroupedHeader>{t("githubApp.range.heading")}</GroupedHeader>
@@ -75,21 +117,33 @@ function ProjectSession({ orgId, projectId, initial }: { orgId: string; projectI
           <GroupedFooter>{sync.scopeControls.summary ?? t("githubApp.range.hint")}</GroupedFooter>
         </>
       )}
-      {sync.groups.map((g) => (
-        <GroupedList key={g.id}>
-          <GroupedHeader>{g.label}</GroupedHeader>
-          {g.options.map((o) => (
+      {sync.picking && !sync.privateMode && (
+        <GroupedList>
+          <GroupedHeader>{t("githubApp.syncTitles.modeHeading")}</GroupedHeader>
+          {(["once", "inbound", "two-way"] as const).map((m) => (
             <GroupedRow
-              key={o.id}
-              label={o.label}
-              labelLines={0}
-              checked={o.checked}
+              key={m}
+              label={t(`githubApp.syncTitles.${m}`)}
+              sub={t(MODE_HINT[m])}
+              checked={m === sync.mode}
               disabled={sync.busy}
-              onPress={o.pick}
+              onPress={() => sync.choose(m)}
             />
           ))}
         </GroupedList>
-      ))}
+      )}
+      {steps("access")}
+      {mapping.length > 0 && (
+        <GroupedList>
+          <GroupedRow
+            label={t("githubApp.mappingHeading")}
+            checked={mappingOpen}
+            onPress={() => openMapping(!mappingOpen)}
+          />
+        </GroupedList>
+      )}
+      {mappingOpen && steps("mapping")}
+      {steps("confirm")}
       {sync.writeFailed && <GroupedFooter>{t("githubApp.privateTitleFailed")}</GroupedFooter>}
       {a.outcome !== undefined && (
         <GroupedFooter>{t(a.outcome ? "githubApp.privateDone" : "githubApp.privateFailed")}</GroupedFooter>
@@ -151,19 +205,6 @@ function ProjectSession({ orgId, projectId, initial }: { orgId: string; projectI
           ) : null}
         </GroupedList>
       ))}
-      {!sync.privateMode && !sync.configured && (
-        <GroupedList>
-          {(["once", "inbound", "two-way"] as const).map((m) => (
-            <GroupedRow
-              key={m}
-              label={t(`githubApp.syncTitles.${m}`)}
-              checked={m === sync.mode}
-              disabled={sync.busy}
-              onPress={() => sync.choose(m)}
-            />
-          ))}
-        </GroupedList>
-      )}
       {sync.titles && <GroupedFooter>{sync.titles.join("\n")}</GroupedFooter>}
       {sync.result && <GroupedFooter>{t("githubApp.syncTitles.result", sync.result)}</GroupedFooter>}
       {sync.failed && (
@@ -177,7 +218,7 @@ function ProjectSession({ orgId, projectId, initial }: { orgId: string; projectI
           )}
         </GroupedFooter>
       )}
-      {!sync.privateMode && (
+      {!sync.privateMode && (sync.picking || sync.configured || sync.titles || sync.result) && (
         <GroupedList>
           {sync.titles && sync.mode === "two-way" && (
             <GroupedRow

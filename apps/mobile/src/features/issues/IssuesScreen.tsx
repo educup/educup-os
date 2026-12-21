@@ -211,7 +211,8 @@ export function IssuesScreen() {
             <GroupedRow
               label={summary ?? t("githubApp.setup.settings")}
               labelLines={0}
-              {...(manager ? { onPress: pickProject, ...(summary ? { sub: t("githubApp.setup.settings") } : {}) } : {})}
+              sub={summary ? (manager ? t("githubApp.setup.settings") : undefined) : t("githubApp.notConnected")}
+              {...(manager ? { onPress: pickProject } : {})}
             />
           )}
           {githubOptions.length > 0 && (
