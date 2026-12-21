@@ -312,7 +312,7 @@ describe("the header search (Discord's)", () => {
     await enter();
     expect(results()).toBeTruthy();
     const message = row("m-2");
-    await act(async () => fireEvent.click(within(message).getByRole("button", { name: "Responder" })));
+    await act(async () => fireEvent.click(within(message).getByRole("button", { name: "Responder em thread" })));
     await settle(6);
     expect(results()).toBeNull();
     expect(screen().getByRole("complementary", { name: "Thread" })).toBeTruthy();

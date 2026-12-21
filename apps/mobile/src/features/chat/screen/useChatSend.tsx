@@ -29,7 +29,8 @@ import {
   insertRememberedQuote,
   MAX_QUOTES,
 } from "@agenteschat/client/lib/quotes";
-import { localMeta } from "@agenteschat/client/lib/reply";
+import { localMeta, replyOf } from "@agenteschat/client/lib/reply";
+import { replyDraftKey, useReplyDraft } from "@agenteschat/client/lib/reply-draft";
 import { retryAnswer } from "@agenteschat/client/lib/retry-answer";
 import { upsertMessage } from "@agenteschat/client/lib/timeline";
 import { micShown, voiceOf, voiceSetupAsk } from "@agenteschat/client/lib/voice";
@@ -215,13 +216,36 @@ export function useChatSend({
       if (filesAhead.current === turn) filesAhead.current = null;
     });
   }, []);
-  // "Responder" in a thread: the next message answers this one (`meta.replyTo`).
-  const [quote, setQuote] = useState<Message | null>(null);
+  // "Responder", here or in a thread: the next message answers this one (`meta.replyTo`), kept beside the draft.
+  const [quote, setQuote] = useReplyDraft(replyDraftKey(meId ?? "", channelId, threadId));
   const [replyAt, setReplyAt] = useState(0);
-  const onReply = useCallback((m: Message) => {
-    setQuote(m);
-    setReplyAt(Date.now());
-  }, []);
+  const onReply = useCallback(
+    (m: Message) => {
+      setQuote(m);
+      setReplyAt(Date.now());
+    },
+    [setQuote],
+  );
+  // It stays with unsent words; leaving an empty field lets go of it.
+  const wordsNow = useRef("");
+  useEffect(
+    () => () => {
+      if (!wordsNow.current.trim()) setQuote(null);
+    },
+    [setQuote],
+  );
+  // The message being answered was deleted meanwhile: the server would refuse the reply, so the bar goes and says why.
+  const quoteGone = quote !== null && list.some((m) => m.id === quote.id && m.deletedAt);
+  useEffect(() => {
+    if (!quoteGone) return;
+    setQuote(null);
+    toast({ title: t("errors.replyGone"), icon: "x" });
+  }, [quoteGone, setQuote, toast, t]);
+  // Words back in the field after a refused send: what they answered comes back with them.
+  const answerAgain = useLatest((messageId: string | null | undefined) => {
+    const original = messageId ? list.find((m) => m.id === messageId) : undefined;
+    if (original && !original.deletedAt) setQuote(original);
+  });
   // "Citar" on a passage of a message (its "Selecionar texto"): a quote at the field's caret, its source kept beside the
   // draft (`rememberQuote`) and sent with the words that still hold it (`takeQuotes`). The field's draft key.
   const quoteKey = draftKeyOf(channelId, threadId);
@@ -290,9 +314,10 @@ export function useChatSend({
       else if (sendNeedsEdit(m.sendFailure)) {
         qc.setQueryData<Message[]>(keys.messages(orgId, channelId), (list) => list?.filter((x) => x.id !== m.id));
         setCaptionBack({ text: m.body, at: Date.now(), join: true });
+        answerAgain(replyOf(m.meta)?.messageId);
       } else retryRef.current(m);
     },
-    [qc, voiceRefused, orgId, channelId, behindFiles],
+    [qc, voiceRefused, orgId, channelId, behindFiles, answerAgain],
   );
   // "Try again" under a message no agent could answer: the agent answers that same message again; only when it
   // can't, the same words go again, here (the web's `resend`).
@@ -509,7 +534,7 @@ export function useChatSend({
   const afterVoice = useCallback(() => {
     setQuote(null);
     toEnd();
-  }, [toEnd]);
+  }, [toEnd, setQuote]);
   // A take goes with the words typed beside it and the files waiting above the field, in one message. The files that
   // can't upload keep the take, paused, and the words in the field (the composer puts them back).
   const withVoice = async (typed: string) => {
@@ -607,8 +632,9 @@ export function useChatSend({
     (m: Message) => {
       const item = discardVoice(qc, m.clientId);
       if (item) voiceTakeBack({ text: item.text ?? "", artifacts: item.artifacts ?? [] });
+      answerAgain(item?.replyTo);
     },
-    [qc, voiceTakeBack],
+    [qc, voiceTakeBack, answerAgain],
   );
   /** Puts files above the field; answers the ones that went in (none past the size limit, none past `MAX_PENDING`). */
   const addPending = (all: Omit<PendingFile, "id" | "state">[]): PendingFile[] => {
@@ -909,7 +935,7 @@ export function useChatSend({
   );
   const longFromField = useLatest(longAsFile);
   const removeFromStrip = useLatest(removePending);
-  const cancelQuote = useCallback(() => setQuote(null), []);
+  const cancelQuote = useCallback(() => setQuote(null), [setQuote]);
   const quoteName = quote ? dir.nameOf(quote.author) : null;
   const canAttach = pending.length < MAX_PENDING;
   const dropAbout = useCallback(() => dropTalkAbout(channelId), [channelId]);
@@ -919,6 +945,7 @@ export function useChatSend({
   const talks = can(org, "talk_to_agents");
   const onText = useCallback(
     (text: string) => {
+      wordsNow.current = text;
       previewText(text);
       const next = lockedIn(text, dir.agents, talks);
       setLocked((before) =>

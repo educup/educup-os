@@ -189,7 +189,8 @@ import { modelStandInText } from "@agenteschat/client/lib/plan-usage";
 import { postDisplay } from "@agenteschat/client/lib/post-display";
 import { draftQuotes, forgetQuotes, insertRememberedQuote, MAX_QUOTES } from "@agenteschat/client/lib/quotes";
 import { reachOf } from "@agenteschat/client/lib/reach";
-import { localMeta, replyOf } from "@agenteschat/client/lib/reply";
+import { localMeta, replyOf, threadReplyTarget } from "@agenteschat/client/lib/reply";
+import { replyDraftKey, useReplyDraft } from "@agenteschat/client/lib/reply-draft";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import {
   isReminderMessage,
@@ -405,7 +406,7 @@ import { useMediaTabs } from "@/components/MediaPicker";
 import { MemberPickerRows, memberOf, type PickKey, useMemberRows } from "@/components/MemberPicker";
 import { MessageFeedback } from "@/components/MessageFeedback";
 import { MessageExposure } from "@/components/MessageHistory";
-import { MessageMoreMenu, PersonMessageActions, ReplyButton, useMessageMenu } from "@/components/MessageMore";
+import { MessageMoreMenu, PersonMessageActions, ReplyButtons, useMessageMenu } from "@/components/MessageMore";
 import { MessageReceipts, SeenMark } from "@/components/MessageReceipts";
 import { MembersColumn, MembersSheet } from "@/components/members/MembersColumn";
 import { MissionPanelProvider } from "@/components/missions/MissionBits";
@@ -1159,14 +1160,14 @@ function ChannelView({
   });
   // The thread open in the panel beside the channel ("Responder", a thread's line); `reply`: to its composer.
   const [panel, setPanel] = useThreadPanel(!thread);
-  // "Responder" in a thread view: the next message from here answers this one (`meta.replyTo`).
-  const [panelTarget, setPanelTarget] = useState<MessageType | null>(null);
-  const [quote, setQuote] = useState<MessageType | null>(null);
-  // Reply from the timeline opens a panel. Carry the exact target once, including inline thread replies.
+  // "Responder": the next message from here answers this one (`meta.replyTo`), kept beside the draft.
+  const [quote, setQuote] = useReplyDraft(replyDraftKey(me.user.id, channel.id, thread?.id));
+  // "Responder em thread" opens a panel. Carry the exact target once, including inline thread replies.
   // A shared panel URL or opening the thread itself never implies addressing an agent.
+  const [panelTarget, setPanelTarget] = useState<MessageType | null>(null);
   useEffect(() => {
     if (chrome?.directReply) setQuote(chrome.directReply);
-  }, [chrome?.directReply]);
+  }, [chrome?.directReply, setQuote]);
   // Before the panel's Esc, whose close the bar holds back (`data-esc-layer`), and before the composer's, which stops
   // an agent: spent here, they see it taken.
   useEffect(() => {
@@ -1174,14 +1175,16 @@ function ChannelView({
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       if (document.querySelector(OPEN_LAYER)) return;
+      // Under an open side panel this conversation is out of reach: the Esc is the panel's.
+      if (composer.current?.closest("[inert]")) return;
       // The composer's Esc lets go of the reply first; another field's (the search, a card's answer) is that field's.
-      if (typingInField(e.target) && !(e.target as Element).closest('[id^="composer-"]')) return;
+      if (typingInField(e.target) && e.target !== composer.current) return;
       e.preventDefault();
       setQuote(null);
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [quote]);
+  }, [quote, setQuote]);
   // The header search's results, in the same panel (one panel at a time; a thread a hit opened goes over them).
   const [searchOpen, setSearchOpen] = useState(Boolean(carried));
   // The thread a hit opened: it goes over the results, where any other thread takes their place.
@@ -2784,6 +2787,23 @@ function ChannelView({
     setDraft("");
   };
   const attached = files.flatMap((f) => (f.status === "done" && f.ref ? [f.ref] : []));
+  // What it answers stays with an unsent draft; leaving an empty box lets go of it.
+  const boxEmpty = useRef<() => boolean>(() => true);
+  boxEmpty.current = () => !draft.get().trim() && files.length === 0;
+  useEffect(
+    () => () => {
+      if (boxEmpty.current()) setQuote(null);
+    },
+    [setQuote],
+  );
+  // The message being answered was deleted meanwhile: the server would refuse the reply, so the bar goes and says why.
+  const quoteGone =
+    quote !== null && timeline.some((i) => i.kind === "message" && i.message.id === quote.id && i.message.deletedAt);
+  useEffect(() => {
+    if (!quoteGone) return;
+    setQuote(null);
+    toast.show(t("errors.replyGone"), "error");
+  }, [quoteGone, setQuote, toast, t]);
   const uploading = files.some((f) => f.status === "uploading");
 
   // A key pasted in the message: nothing goes out until the person chooses (`KeyGuardDialog`).
@@ -3182,6 +3202,10 @@ function ChannelView({
         dropLocalVoice(qc, org.id, channel.id, local.clientId ?? "");
         for (const ref of refs) sentWithVoice.current.delete(ref.id);
       }
+      // What it answered comes back with its text.
+      const answered = replyOf(local.meta)?.messageId;
+      const original = timeline.find((i) => i.kind === "message" && i.message.id === answered);
+      if (original?.kind === "message" && !original.message.deletedAt) setQuote(original.message);
       qc.setQueryData<MessageType[]>(keys.messages(org.id, channel.id), (list) =>
         list?.filter((m) => m.id !== local.id),
       );
@@ -3200,21 +3224,21 @@ function ChannelView({
     letGo,
     channelAgents,
     channelName: channel.name,
-    // "Responder": in a thread view the next message answers this one (there are no threads in a thread); in a
-    // channel, the message's thread opens in the panel (a reply there starts it).
-    reply: thread
-      ? (message) => {
-          setMissionReply(null);
-          setQuote(message);
-          composer.current?.focus();
-        }
-      : (message) => {
-          if (profileKeeps()) return;
-          setSearchOpen(false);
-          const target = message.author.type === "agent" && dir.agentById.get(message.author.id ?? "")?.wakeOnReply;
-          setPanelTarget(target ? { ...message } : null);
-          setPanel({ id: message.threadId ?? message.id, reply: true });
-        },
+    // "Responder": the next message from this composer answers this one, in the channel's timeline or in the thread.
+    reply: (message) => {
+      setMissionReply(null);
+      setQuote(message);
+      composer.current?.focus();
+    },
+    // "Responder em thread": the message's thread opens in the panel at its composer (a reply there starts it), already
+    // answering an agent that direct replies wake (ADR 0311). Read only, it just opens.
+    replyInThread: (message) => {
+      if (profileKeeps()) return;
+      setSearchOpen(false);
+      const target = canAttach ? threadReplyTarget(message, (id) => dir.agentById.get(id)) : null;
+      setPanelTarget(target && { ...target });
+      setPanel({ id: message.threadId ?? message.id, reply: canAttach });
+    },
     openThread: (id, focus) => {
       if (profileKeeps()) return;
       setSearchOpen(false);
@@ -3239,9 +3263,6 @@ function ChannelView({
     },
   };
   const inThread = Boolean(thread);
-  // A thread with no composer (archived, read only here) has nothing for "Responder" to do.
-  const replies =
-    !thread || !(chrome?.composerReplacement || chrome?.locked || channel.can?.post === false || org.deletion);
   const actions = useMemo<ChannelActions>(() => {
     const now = () => latestActions.current;
     return {
@@ -3256,7 +3277,9 @@ function ChannelView({
       letGo: () => now().letGo(),
       channelAgents,
       channelName: channel.name,
-      reply: replies ? (message) => now().reply(message) : undefined,
+      // With no composer (archived, read only here, not joined) there is nothing for "Responder" to do.
+      reply: canAttach ? (message) => now().reply(message) : undefined,
+      replyInThread: inThread ? undefined : (message) => now().replyInThread(message),
       // A thread view has no panel: its links go to the thread's page.
       openThread: inThread ? undefined : (id, focus) => now().openThread(id, focus),
       openConsultation: (id, group) => now().openConsultation(id, group),
@@ -3265,7 +3288,7 @@ function ChannelView({
       jumpTo: (messageId) => now().jumpTo(messageId),
       replyToMission: (missionId, label) => now().replyToMission(missionId, label),
     };
-  }, [channelAgents, channel.name, inThread, replies, canAttach]);
+  }, [channelAgents, channel.name, inThread, canAttach]);
 
   // A DM with an agent (not one of its threads): its side column.
   const agentDm = Boolean(chrome?.dmAgentId) && !thread;
@@ -6303,7 +6326,7 @@ export const TimelineMessage = memo(function TimelineMessage({
                   reactions={reactions}
                   quick={
                     <>
-                      <ReplyButton message={m} />
+                      <ReplyButtons message={m} />
                       <ResolveButton message={m} />
                     </>
                   }

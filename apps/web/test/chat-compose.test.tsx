@@ -59,7 +59,7 @@ describe("composer row and formatting", () => {
     expect(composer().closest(".ac-composer")?.querySelector(".ac-composer__pills")).toBeNull();
     await act(async () => fireEvent.change(composer(), { target: { value: "" } }));
     const bar = within(article("o login está devolvendo 401")).getByRole("toolbar");
-    await act(async () => fireEvent.click(within(bar).getByRole("button", { name: "Responder" })));
+    await act(async () => fireEvent.click(within(bar).getByRole("button", { name: "Responder em thread" })));
     await settle(6);
     const reply = screen().getByRole("combobox", { name: "Responder na thread" });
     expect(rowOf(reply)).toEqual(["Adicionar", "Responder na thread", "Enviar"]);
@@ -245,8 +245,6 @@ describe("reactions on any message", () => {
   });
 });
 
-// "Responder" opens the thread panel now (message-actions.test.tsx); a quote stays only for
-// "Pedir correção" (agent-reactions.test.tsx) and the messages that already carry one.
 describe("quotes", () => {
   test("quote helpers: one-line excerpt, meta read back safely", () => {
     expect(quoteExcerpt("a\n\nb   c")).toBe("a b c");

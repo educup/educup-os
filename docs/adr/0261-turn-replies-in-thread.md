@@ -82,7 +82,7 @@ nothing ever closed them, so the Threads tile only grew.
    open request to another agent and no return (`follow_up`) still to come (`closeDoneTurnThread`, from the
    executor's `finished`). The row says `closed` with `closed_by` null, and `thread.updated` tells the apps. A person's
    reply reopens it as before, and so does an agent's reply in a thread that closed by itself. A thread a person
-   started with "Responder" is never closed this way: runs there answer in it without `reply_in_thread`. A failed or
+   started with "Responder em thread" is never closed this way: runs there answer in it without `reply_in_thread`. A failed or
    stopped run leaves its thread open, since a retry or Continuar may follow.
 4. **The apps.** On the web a thread that closed by itself keeps its first message in the channel, with the existing
    "Thread fechada" line under it in place of its replies' line (`closedByItself`, client `lib/threads.ts`); one a

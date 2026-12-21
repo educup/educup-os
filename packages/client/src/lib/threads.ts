@@ -99,6 +99,10 @@ export const threadTitle = (
   return nameOf ? namedMentions(title, nameOf) : title;
 };
 
+/** The thread under a message holds something to open: replies, a mission or a range (a menu says "Open thread"). */
+export const threadStarted = (t: Pick<ThreadInfo, "state" | "replyCount" | "mission" | "context">) =>
+  t.state !== "archived" && Boolean(t.replyCount > 0 || t.mission || t.context);
+
 // ── "Ajustar trecho": the selection on the channel ───────────────────────────
 
 /** Start (`a`), end (`b`) and what is left out in between. */
