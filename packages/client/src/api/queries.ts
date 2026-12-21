@@ -108,7 +108,7 @@ import { type RealtimeConnection, realtimeOpen } from "../realtime/connection";
 import { readList, readUnknownMembers, setOrgDeletion } from "../realtime/machines";
 import type { ApiClient, ProjectDirection, ProjectMappings } from "./client";
 import { type AgentReactionEffect, useAgentReaction, useApi, useCardVia } from "./context";
-import { refreshGithubCards, useGithubReader } from "./github-reader";
+import { refreshGithubCards, useGithubRead, useGithubReader } from "./github-reader";
 import { ApiError, type UploadOptions } from "./http";
 import { keys, ME_HASH } from "./keys";
 import { keepSending, outbox } from "./outbox";
@@ -11326,7 +11326,12 @@ export function usePrivateBoard(orgId: string, projectId: string | undefined, te
         : null,
     [api, orgId, projectId],
   );
-  const board = useGithubReader(orgId, user, projectId && api.issues.privateBoard ? "board/" + projectId : "", read);
+  const { value: board, settled } = useGithubRead(
+    orgId,
+    user,
+    projectId && api.issues.privateBoard ? "board/" + projectId : "",
+    read,
+  );
   const editor = board?.editor;
   const { installation, number, remoteProject } = editor ?? {};
   const page = useMemo(
@@ -11344,7 +11349,8 @@ export function usePrivateBoard(orgId: string, projectId: string | undefined, te
     newClientId,
     text,
   );
-  return board ? { ...board, actions } : null;
+  // undefined while GitHub is still answering: a screen says so instead of "no board".
+  return board ? { ...board, actions } : settled ? null : undefined;
 }
 export type ProjectStart = {
   installation: string;
@@ -11451,7 +11457,9 @@ export function useProjectIndicator(orgId: string, projectId: string | undefined
     },
     [api, orgId, projectId, manager, installations],
   );
-  return useGithubReader(orgId, user, projectId && manager ? "indicator/" + projectId : "", read);
+  const { value, settled } = useGithubRead(orgId, user, projectId && manager ? "indicator/" + projectId : "", read);
+  // undefined while GitHub is still answering, null when nothing is connected.
+  return settled ? value : undefined;
 }
 export function useProjectTitles(
   orgId: string,
@@ -11467,6 +11475,8 @@ export function useProjectTitles(
   const user = useMe().data?.user.id;
   const [activityOpen, toggleActivity] = useState(false);
   const [privatePage, view] = useState<Parameters<NonNullable<SyncAPI["privateProject"]>>[2]>();
+  // The private board's name, kept from the list it was picked in (its page read carries none).
+  const [privateTitle, nameBoard] = useState("");
   const [audience, setAudience] = useState<"github" | "team">("github");
   const [agents, setAgents] = useState<"inherit" | "disabled" | "read">("inherit");
   const [members, setMembers] = useState<string[]>([]);
@@ -11677,9 +11687,10 @@ export function useProjectTitles(
     if (!initial || opened.current) return;
     opened.current = true;
     install(initial.installation);
-    if (initial.visibility === "private")
+    if (initial.visibility === "private") {
+      nameBoard(initial.title + " #" + initial.number);
       view({ installation: initial.installation, number: initial.number, remoteProject: initial.id });
-    else work.mutate(() => load(initial.installation, initial));
+    } else work.mutate(() => load(initial.installation, initial));
   });
   function command(input: Command) {
     work.mutate(async () => {
@@ -11769,6 +11780,8 @@ export function useProjectTitles(
           map({});
           repos([]);
           choose("once");
+          search("");
+          nameBoard(p.title + " #" + p.number);
           view({ installation, number: p.number, remoteProject: p.id });
         },
       }));
@@ -11851,6 +11864,8 @@ export function useProjectTitles(
         })),
         enabled:
           !!key && (requested !== key || !!counts) && (kind !== "since" || /^\d{4}-\d{2}-\d{2}$/.test(terms.since)),
+        /** The count asked for is on its way. */
+        counting: !!key && requested === key && !counts,
         preview: () => {
           if (requested === key) refreshGithubCards(orgId, "scope/" + projectId + "/" + key);
           else ask(key);
@@ -12001,14 +12016,21 @@ export function useProjectTitles(
     );
   }
   if (privatePage) {
+    // A board picked: the list it came from is behind it (its next page of issues is `moreItems`). Once connected, the
+    // connection's own controls take over.
+    const picked = !!privatePage.number;
     if (live && "denied" in live) group("privateDenied", []);
-    else if (live) {
+    else if (live && !picked) {
       if (live.projects.length)
         group(
           "privateReadOnly",
           live.projects.map((p) => ({
             label: p.title + " #" + p.number,
-            pick: () => view({ installation: privatePage.installation, number: p.number, remoteProject: p.id }),
+            pick: () => {
+              search("");
+              nameBoard(p.title + " #" + p.number);
+              view({ installation: privatePage.installation, number: p.number, remoteProject: p.id });
+            },
           })),
         );
       if (live.next)
@@ -12016,17 +12038,19 @@ export function useProjectTitles(
           { label: text("githubApp.moreProjects"), pick: () => view({ ...privatePage, cursor: live.next }) },
         ]);
     }
-    group("closePrivate", [
-      {
-        label: text("githubApp.closePrivate"),
-        pick: () => {
-          setWriteFailed(false);
-          view(undefined);
-          // Back to the organization's boards, public and private, as they are now.
-          if (installation) work.mutate(() => connect(installation));
+    if (!connection)
+      group(picked ? "changeProject" : "closePrivate", [
+        {
+          label: text(picked ? "githubApp.changeProject" : "githubApp.closePrivate"),
+          pick: () => {
+            setWriteFailed(false);
+            view(undefined);
+            nameBoard("");
+            // Back to the organization's boards, public and private, as they are now.
+            if (installation) work.mutate(() => connect(installation));
+          },
         },
-      },
-    ]);
+      ]);
   }
   // The app's grants matter only when one the flow writes with is missing.
   if (catalog?.grants && (catalog.grants.organization_projects !== "write" || catalog.grants.issues !== "write"))
@@ -12076,7 +12100,6 @@ export function useProjectTitles(
               repos(destinations.includes(r.id) ? destinations.filter((id) => id !== r.id) : [...destinations, r.id]);
             },
           })),
-        " · " + project.title,
       );
       const dirs: ProjectDirection[] = mode === "two-way" ? ["off", "inbound", "outbound", "both"] : ["off", "inbound"];
       group("draft", [
@@ -12464,8 +12487,21 @@ export function useProjectTitles(
     /** A private board picked and not yet connected: its issues are context, the choices come first. */
     choosingPrivate: selectingPrivate,
     /** GitHub is being read for the next step: say so instead of an empty step. */
-    loading: work.isPending || (!!privatePage && !live),
+    loading: work.isPending || (!!privatePage && !live && !connection),
+    /** The GitHub project being set up, by name: every step below is about it. */
+    chosen: privatePage?.number
+      ? privateTitle || "#" + privatePage.number
+      : project
+        ? project.title.startsWith("#")
+          ? project.title
+          : project.title + " #" + project.number
+        : undefined,
     liveItems,
+    /** The picked private board's next page of issues. */
+    moreItems:
+      privatePage?.number && live && "items" in live && live.next
+        ? () => view({ ...privatePage, cursor: live.next })
+        : undefined,
     privateActions,
     canEdit: canEdit && !privateActions.active,
     saving,
@@ -12491,6 +12527,8 @@ export function useProjectTitles(
     /** A public project is picked and not yet connected: how it syncs is the next choice. */
     picking: !!project && (!status || ended),
     configured: !!status && !ended,
+    /** Set up already, public or private: the flow's lead-in no longer applies. */
+    connected: (!!status && !ended) || !!connection,
     titles,
     result,
     mode,

@@ -2356,6 +2356,13 @@ html:not([data-pointer]) .task-talk__summary:focus-visible {
   font-size: var(--text-sm);
   color: var(--muted);
 }
+/* The GitHub project the steps below are about. */
+.project-flow__chosen {
+  font-weight: 600;
+  font-size: var(--text-md);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
 .project-flow__check {
   display: flex;
   align-items: flex-start;

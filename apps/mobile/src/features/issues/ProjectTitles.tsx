@@ -3,7 +3,7 @@ import { useIsFocused } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, TextInput } from "react-native";
-import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow } from "@/ui";
+import { Button, GroupedFooter, GroupedHeader, GroupedList, GroupedRow } from "@/ui";
 import { useColors, useMeId, useOrgId } from "../shared/hooks";
 import { PrivateIssue } from "./PrivateIssue";
 export function ProjectTitles({ projectId, initial }: { projectId: string; initial?: ProjectStart }) {
@@ -38,7 +38,10 @@ function ProjectSession({ orgId, projectId, initial }: { orgId: string; projectI
   const a = sync.privateActions;
   const c = useColors();
   const [mappingOpen, openMapping] = useState(false);
-  const places = sync.groups.filter((g) => LIST_GROUPS.has(g.key)).reduce((n, g) => n + g.options.length, 0);
+  const count = (pick: (g: (typeof sync.groups)[number]) => boolean) =>
+    sync.groups.filter(pick).reduce((n, g) => n + g.options.length, 0);
+  const places = count((g) => LIST_GROUPS.has(g.key));
+  const repos = count((g) => g.section === "repos");
   const mapping = sync.groups.filter((g) => g.section === "mapping");
   // The same order as the web: where the board comes from, managing it, repositories, what and how to sync, who sees
   // it, the mapping (folded), the confirmation.
@@ -46,7 +49,19 @@ function ProjectSession({ orgId, projectId, initial }: { orgId: string; projectI
     sync.groups
       .filter((g) => g.section === section)
       .map((g) =>
-        g.options.length ? (
+        // The step that writes: the flow's one primary action, with what it will bring.
+        g.section === "confirm" && g.options.length === 1 && g.options[0] ? (
+          <GroupedList key={g.id}>
+            <GroupedFooter>{g.label}</GroupedFooter>
+            <Button
+              variant="primary"
+              wide
+              label={g.options[0].label}
+              disabled={sync.busy}
+              onPress={g.options[0].pick}
+            />
+          </GroupedList>
+        ) : g.options.length ? (
           <GroupedList key={g.id}>
             <GroupedHeader>{g.label}</GroupedHeader>
             {g.options.map((o) => (
@@ -64,23 +79,34 @@ function ProjectSession({ orgId, projectId, initial }: { orgId: string; projectI
           <GroupedFooter key={g.id}>{g.label}</GroupedFooter>
         ),
       );
+  // One filter, over the long list on screen: the boards to pick from, then the repositories of the one picked.
+  const filter = (shown: number) =>
+    sync.searchable &&
+    (shown > FILTER_FROM || !!sync.filter) && (
+      <TextInput
+        accessibilityLabel={t("githubApp.findProject")}
+        placeholder={t("githubApp.findProject")}
+        placeholderTextColor={c.muted}
+        style={{ color: c.ink, padding: 12 }}
+        value={sync.filter}
+        onChangeText={sync.search}
+      />
+    );
   return (
     <>
       <GroupedHeader>{t("githubApp.syncTitles.heading")}</GroupedHeader>
-      <GroupedFooter>{t("githubApp.syncTitles.hint")}</GroupedFooter>
-      {sync.searchable && (places > FILTER_FROM || !!sync.filter) && (
-        <TextInput
-          accessibilityLabel={t("githubApp.findProject")}
-          placeholder={t("githubApp.findProject")}
-          placeholderTextColor={c.muted}
-          style={{ color: c.ink, padding: 12 }}
-          value={sync.filter}
-          onChangeText={sync.search}
-        />
+      {!sync.connected && <GroupedFooter>{t("githubApp.syncTitles.hint")}</GroupedFooter>}
+      {sync.chosen && (
+        <GroupedList>
+          <GroupedHeader>{t("githubApp.chosenProject")}</GroupedHeader>
+          <GroupedRow label={sync.chosen} labelLines={0} />
+        </GroupedList>
       )}
+      {!sync.chosen && filter(places)}
       {steps("source")}
       {sync.loading && <GroupedFooter>{t("common.loading")}</GroupedFooter>}
       {steps("manage")}
+      {repos > 0 && filter(repos)}
       {steps("repos")}
       {sync.scopeControls && (
         <>
@@ -111,7 +137,7 @@ function ProjectSession({ orgId, projectId, initial }: { orgId: string; projectI
           ))}
           <GroupedRow
             label={t("githubApp.range.preview")}
-            disabled={sync.busy || !sync.scopeControls.enabled}
+            disabled={sync.busy || !sync.scopeControls.enabled || sync.scopeControls.counting}
             onPress={sync.scopeControls.preview}
           />
           <GroupedFooter>{sync.scopeControls.summary ?? t("githubApp.range.hint")}</GroupedFooter>
@@ -205,6 +231,11 @@ function ProjectSession({ orgId, projectId, initial }: { orgId: string; projectI
           ) : null}
         </GroupedList>
       ))}
+      {sync.moreItems && (
+        <GroupedList>
+          <GroupedRow label={t("githubApp.moreIssues")} disabled={sync.busy} onPress={sync.moreItems} />
+        </GroupedList>
+      )}
       {sync.titles && <GroupedFooter>{sync.titles.join("\n")}</GroupedFooter>}
       {sync.result && <GroupedFooter>{t("githubApp.syncTitles.result", sync.result)}</GroupedFooter>}
       {sync.failed && (

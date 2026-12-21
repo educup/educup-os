@@ -72,12 +72,27 @@ export function useGithubReader<T>(
   key: string,
   read: (current: () => boolean) => Promise<T | null>,
   near = true,
+  onInvalidate?: () => void,
+) {
+  return useGithubRead(orgId, user, key, read, near, onInvalidate).value;
+}
+/**
+ * The reader with whether it has answered: `settled` is false while the first read (or one a person asked for) is on
+ * its way, so a screen says "loading" instead of "nothing there". An empty key has nothing to read and is settled.
+ */
+export function useGithubRead<T>(
+  orgId: string,
+  user: string | undefined,
+  key: string,
+  read: (current: () => boolean) => Promise<T | null>,
+  near = true,
   // Full-project counts are explicit actions: never another scan on focus, a broadcast or the expiry sweep, and the
   // last one held for HELD_FOR. A foreground invalidation (access revoked, an audience changed) still clears it.
   onInvalidate?: () => void,
 ) {
   const id = JSON.stringify([orgId, user, key]);
-  const [card, set] = useState<{ id: string; value: T } | null>(null);
+  // null: not answered (or dropped). `value: null`: answered, nothing there.
+  const [card, set] = useState<{ id: string; value: T | null } | null>(null);
   useEffect(() => {
     if (!orgId || !user || !key) {
       set(null);
@@ -119,7 +134,7 @@ export function useGithubReader<T>(
           const current = () => mine === generation && Date.now() < until;
           const value = await read(current).catch(() => null);
           if (mine !== generation) return;
-          set(value && current() ? { id, value } : null);
+          set({ id, value: value && current() ? value : null });
           discardAt = onInvalidate ? Date.now() + HELD_FOR : until + 15000;
           reader.expires = Date.now() + 60000;
         });
@@ -133,5 +148,6 @@ export function useGithubReader<T>(
       cleanup();
     };
   }, [id, key, orgId, user, read, near, onInvalidate]);
-  return card?.id === id ? card.value : null;
+  const answered = card?.id === id;
+  return { value: answered ? card.value : null, settled: !key || answered };
 }
