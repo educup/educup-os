@@ -52,6 +52,24 @@ const scope = (c: Context) =>
 function denied(): never {
   throw Error("project.denied");
 }
+/**
+ * One GitHub project feeds one Tasks project (the table's unique key). Held by another, the choice is refused by name,
+ * never as a bare permission error, and never by taking it: that project keeps its private copy.
+ */
+async function heldElsewhere(db: Pick<Database, "select">, c: Context, input: Bind) {
+  const [other] = await db
+    .select({ projectId: table.projectId })
+    .from(table)
+    .where(
+      and(
+        eq(table.orgId, c.orgId),
+        eq(table.provider, provider),
+        eq(table.connectionId, input.installation),
+        eq(table.remoteProject, input.remoteProject),
+      ),
+    );
+  if (other && other.projectId !== c.projectId) throw Error("project.connected_elsewhere");
+}
 async function check(db: Database, c: Context) {
   if (!can(await getMembership(db, c.actorId, c.orgId, { fresh: true }), "read")) denied();
   const prefs = await githubCardPreferences(db, c.orgId, c.actorId);
@@ -133,6 +151,8 @@ export async function configurePrivateSync(deps: Dependencies, c: Context, input
   await requireChangePermission(db, c.actorId, c.orgId, "manage_connectors");
   await check(db, c);
   if (!input.repositories.length || (input.audience === "team" && !input.members.length)) denied();
+  // Before reading GitHub's pages: a board taken elsewhere fails at once, with its reason.
+  if (!previewOnly) await heldElsewhere(db, c, input);
   if (input.audience === "team") {
     await requireChangePermission(db, c.actorId, c.orgId, "administrator");
     for (const id of input.members) if (!(await getMembership(db, id, c.orgId, { fresh: true }))) denied();
@@ -178,6 +198,7 @@ export async function configurePrivateSync(deps: Dependencies, c: Context, input
   await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${c.projectId}))`);
     if ((await tx.select({ id: table.projectId }).from(table).where(scope(c)))[0]) denied();
+    await heldElsewhere(tx, c, input);
     await tx.insert(table).values(row);
   });
 }

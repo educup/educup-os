@@ -11815,27 +11815,30 @@ export function useProjectTitles(
     range?.destinations.length && range.number && range.remoteProject
       ? JSON.stringify({ installation, scope: syncScope, ...range })
       : "";
-  // Returning to a previously selected repository must not replay its scan.
+  // Returning to a previously selected repository must not replay its scan. A private board's live view is read again
+  // every minute and is briefly absent meanwhile (no range): a gap, not another choice, so the count stays.
+  const choice = range ? key : null;
   useEffect(() => {
-    if (requested && requested !== key) clearCount();
-  }, [requested, key, clearCount]);
+    if (requested && choice !== null && requested !== choice) clearCount();
+  }, [requested, choice, clearCount]);
   const count = api.issues.projectCounts;
   const fetchCounts = useCallback(async () => {
-    if (!count || !key) return null;
+    if (!count || !requested) return null;
     try {
-      return await count(orgId, projectId, JSON.parse(key));
+      return await count(orgId, projectId, JSON.parse(requested));
     } catch (error) {
       return { failed: true as const, limited: error instanceof ApiError && error.status === 429 };
     }
-  }, [count, orgId, projectId, key]);
-  const counts = useGithubReader(
+  }, [count, orgId, projectId, requested]);
+  const held = useGithubReader(
     orgId,
     user,
-    key && requested === key ? "scope/" + projectId + "/" + key : "",
+    requested ? "scope/" + projectId + "/" + requested : "",
     fetchCounts,
     true,
     clearCount,
   );
+  const counts = key && requested === key ? held : null;
   const validCounts = counts && !("failed" in counts) ? counts : null;
   const needsPreview = !!count && !!range && !cursor;
   const fields =
