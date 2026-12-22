@@ -24266,6 +24266,10 @@ export const en = {
       /** The right hand's recap of a call with an agent (ADR 0298): the card under it holds the action items and summary. */
       call_recap: "Call recap: {{name}}",
       /** The right hand, once per call, when the workspace used its voice time for the month (ADR 0298). */
+      t3_answer_lost:
+        "I finished this in T3 Code, but my answer couldn't be brought here. Open the thread there to read it.",
+      t3_send_lost:
+        "I couldn't confirm that this message reached T3 Code. Look for it in the thread there, and send it again if it isn't.",
       call_voice_capped:
         "Voice time for this month is used up. Agents in this call still listen, take notes and answer here in the chat. Voice comes back on {{date}}.",
       /** Lodi, once, when its daily summary slows down because the person left several unread or unused. */

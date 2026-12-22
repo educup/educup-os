@@ -23676,6 +23676,10 @@ export const ptBR = {
       no_reply_not_needed:
         "Suas mensagens em #{{channel}} ficaram sem resposta hoje. Pareceram não precisar de um agente, então {{agent}} não respondeu. Mencione {{agent}} para ter uma resposta.",
       call_recap: "Resumo da chamada: {{name}}",
+      t3_answer_lost:
+        "Terminei isto no T3 Code, mas não foi possível trazer minha resposta. Abra a conversa lá para ler.",
+      t3_send_lost:
+        "Não consegui confirmar se esta mensagem chegou ao T3 Code. Procure por ela na conversa lá e envie de novo se não estiver.",
       call_voice_capped:
         "O tempo de voz deste mês acabou. Os agentes nesta chamada continuam ouvindo, anotando e respondendo aqui no chat. A voz volta em {{date}}.",
       lodi_slowed:
