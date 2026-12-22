@@ -128,6 +128,8 @@ const UPLOADS = [
  * server hold as much as the HTTP server accepts. Uploads then wait for room (`withUploadRoom`).
  */
 export const apiBodyLimit = createMiddleware((c, next) => {
+  // A read sends none: nothing to look up for its path.
+  if ((c.req.method === "GET" || c.req.method === "HEAD") && !c.req.raw.body) return next();
   const max = apiBodyMax(c.req.path);
   const route = () => withUploadRoom(c, next);
   return max === null ? route() : limiter(max)(c, route);
