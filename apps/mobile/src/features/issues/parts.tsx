@@ -593,7 +593,7 @@ const styles = StyleSheet.create({
   // The approval card's sky at the top, fading into the card (the web's 64px).
   sky: { position: "absolute", top: 0, left: 0, right: 0, height: 64 },
   // A narrow card wraps between the facts, never inside one.
-  chips: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, width: "100%", paddingTop: 4 },
+  chips: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4, width: "100%", paddingTop: 4 },
   facts: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, rowGap: 2 },
   // The face with the name, then the state; a state that doesn't fit goes to the next line whole.
   who: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 4 },
