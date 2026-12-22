@@ -488,6 +488,7 @@ fn build(app: &AppHandle, page: Option<Url>) -> Result<(), String> {
         let _ = built.with_webview(move |view| {
             use webkit2gtk::{SettingsExt, WebViewExt};
             preserve_view_visibility(&view.inner());
+            draw_from_the_first_page(&view.inner());
             crate::paste::install(&view.inner(), app.clone());
             // WebKitGTK keeps getUserMedia and WebRTC off unless asked: a call's microphone, camera and media
             // (allowed per origin by `media_permission`). A system without the WebRTC plugins still has no
@@ -533,6 +534,51 @@ fn build(app: &AppHandle, page: Option<Url>) -> Result<(), String> {
     follow_lights(app);
     fit_page(app);
     Ok(())
+}
+
+/// How long the web view stays undrawn at most when no page arrives (its server never answers).
+#[cfg(target_os = "linux")]
+const UNDRAWN_AT_MOST: Duration = Duration::from_secs(3);
+
+/// The web view isn't drawn before its first page arrives: the window shows its own background, as it did.
+/// Drawing on the CPU, WebKitGTK stops the main thread at the web view's first draw, for up to 500 ms, until the page's
+/// process sends a picture. That process is asking the main thread something at that moment, so the wait always ran out,
+/// and the page wasn't even asked of its server before it did: half a second of every opening.
+#[cfg(target_os = "linux")]
+fn draw_from_the_first_page(view: &webkit2gtk::WebView) {
+    use gtk::glib;
+    use gtk::prelude::ObjectExt;
+    use webkit2gtk::{LoadEvent, WebViewExt};
+
+    let draw = hold_drawing(view);
+    let (late, held) = (draw.clone(), view.downgrade());
+    glib::timeout_add_local_once(UNDRAWN_AT_MOST, move || {
+        if let Some(view) = held.upgrade() {
+            late(&view);
+        }
+    });
+    view.connect_load_changed(move |view, event| {
+        if matches!(event, LoadEvent::Committed | LoadEvent::Finished) {
+            draw(view);
+        }
+    });
+}
+
+/// Keeps `widget` from drawing until what this returns is called with it (more calls do nothing).
+#[cfg(target_os = "linux")]
+fn hold_drawing<W: gtk::prelude::IsA<gtk::Widget>>(widget: &W) -> impl Fn(&W) + Clone + 'static {
+    use gtk::prelude::*;
+    use std::{cell::RefCell, rc::Rc};
+
+    let held = Rc::new(RefCell::new(Some(widget.connect_draw(|_, _| gtk::glib::Propagation::Stop))));
+    move |widget| {
+        // Taken before it is disconnected, so nothing here can find it borrowed.
+        let handler = held.borrow_mut().take();
+        if let Some(handler) = handler {
+            widget.disconnect(handler);
+            widget.queue_draw();
+        }
+    }
 }
 
 /// The main frame's renderer ended: logged with its exit code (`0x80000003` is the `STATUS_BREAKPOINT` WebView2's page
@@ -1909,6 +1955,40 @@ mod tests {
             window.show_all();
             assert!(site.is_mapped() && !settings.is_visible() && !cover.is_visible());
         }
+        window.close();
+        a_held_view_draws_only_once_let_go();
+    }
+
+    /// Called by the test above: GTK runs on one thread, and each test has its own.
+    #[cfg(target_os = "linux")]
+    fn a_held_view_draws_only_once_let_go() {
+        use gtk::prelude::*;
+        use std::{cell::Cell, rc::Rc};
+        let window = gtk::Window::new(gtk::WindowType::Toplevel);
+        let view = gtk::DrawingArea::new();
+        window.add(&view);
+        let draw = hold_drawing(&view);
+        let drawn = Rc::new(Cell::new(0));
+        let counted = drawn.clone();
+        view.connect_draw(move |_, _| {
+            counted.set(counted.get() + 1);
+            gtk::glib::Propagation::Proceed
+        });
+        let run_for = |ms| {
+            let until = Instant::now() + Duration::from_millis(ms);
+            while Instant::now() < until && drawn.get() == 0 {
+                gtk::main_iteration_do(false);
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        };
+        window.show_all();
+        run_for(300);
+        assert!(view.is_mapped());
+        assert_eq!(drawn.get(), 0, "held");
+        draw(&view);
+        run_for(3_000);
+        assert!(drawn.get() > 0, "it draws by itself once let go");
+        draw(&view);
         window.close();
     }
 
