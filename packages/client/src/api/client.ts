@@ -1451,6 +1451,8 @@ export interface ApiClient {
         openThread?: boolean;
         /** "Parar e mandar": an agent working here stops its current step and reads this now. */
         suppressedPreviews?: string[];
+        /** In a task's conversation: also a comment of its GitHub issue (ADR 0328). */
+        github?: { confirmPublic?: boolean };
         steer?: "now";
         /**
          * A GIF or a sticker (ADR 0091): `body` may then be empty. The server stores `meta.media`. 422

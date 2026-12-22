@@ -24544,6 +24544,27 @@
   "issues.commentPlaceholder": {
     "value": "Comment on the task · use @ to call an agent"
   },
+  "issues.githubComment.also": {
+    "value": "Also on GitHub"
+  },
+  "issues.githubComment.where": {
+    "value": "As a comment in {{repository}}"
+  },
+  "issues.githubComment.public": {
+    "value": "{{repository}} is public: anyone can read it"
+  },
+  "issues.githubComment.sent": {
+    "value": "Also a comment on GitHub"
+  },
+  "issues.githubComment.from": {
+    "value": "Written on GitHub by {{login}}"
+  },
+  "issues.githubComment.sending": {
+    "value": "On its way to GitHub"
+  },
+  "issues.githubComment.failed": {
+    "value": "Didn't reach GitHub"
+  },
   "issues.send": {
     "value": "Comment"
   },
@@ -45593,6 +45614,12 @@
   },
   "errors.issue.boardPublic": {
     "value": "That repository is public. Confirm that anyone can read the issue."
+  },
+  "errors.issue.commentUnavailable": {
+    "value": "This conversation can't send comments to GitHub now."
+  },
+  "errors.issue.commentEmpty": {
+    "value": "GitHub takes only text and files."
   },
   "errors.issue.boardRepository": {
     "value": "That repository is no longer in this project. Choose another."

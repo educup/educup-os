@@ -18,6 +18,7 @@ import {
   type TeamRepository,
   teamAudience,
 } from "./team-board";
+import { followComments, sendComments } from "./team-board-comments";
 import { deadlineField, planPriorities, priorityField } from "./team-board-connect";
 import {
   assigneesToWrite,
@@ -32,6 +33,7 @@ import {
   joined,
   labelsToWrite,
   mergeValues,
+  NO_COMMENTS,
   PARENT,
   valuesOfIssue,
   valuesOfTask,
@@ -56,7 +58,7 @@ type Column = Awaited<ReturnType<typeof boardColumns>>[number];
 export interface TeamBoardDeps {
   db: Database;
   access: GitHubAppAccess;
-  pubsub?: PubSub;
+  pubsub: PubSub;
   /**
    * How long GitHub's own project workflows get to react ("Item added → Todo") before the status chosen here is
    * written over theirs.
@@ -225,6 +227,7 @@ async function syncTeamBoard(deps: TeamBoardDeps, row: Row, lease: string) {
     const planned = await followSprints(pass, fields);
     await followFields(pass, fields);
     await makeRequestedIssues(pass);
+    await sendComments(pass);
     const seen = new Set<string>();
     // The open work, and what the sprint going on and the one before it already finished: a sprint is read whole.
     for (const filter of ["is:issue is:open", ...(planned ? [`is:issue is:closed ${planned}`] : [])]) {
@@ -423,6 +426,8 @@ async function reconcile(pass: Pass, page: BoardIssue[], importing: boolean) {
     try {
       if (at0?.task) await reconcileOne(pass, issue, at0.link, at0.task, assignees.get(at0.task.id) ?? []);
       else await importIssue(pass, issue, at);
+      const task = at0?.task?.id ?? pass.followed.issues.get(issue.id);
+      if (task) await followComments(pass, issue, task);
       await settled(pass, issue.id);
     } catch (error) {
       if (!(error instanceof IssueRefused)) throw error;
@@ -908,6 +913,8 @@ async function makeIssue(pass: Pass, task: Task, request: PublishRequest, event:
         destination: repository.id,
         base,
         revision: Bun.randomUUIDv7(),
+        // Made just now: whatever is said there from here on is news.
+        comments: NO_COMMENTS,
       });
       // Its last change stays when it was: someone may be editing it right now.
       await tx

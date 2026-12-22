@@ -1,4 +1,4 @@
-import { integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { organizations } from "./tenancy";
 import { issueProjects, issues } from "./work";
 
@@ -44,8 +44,39 @@ export const taskExternalLinks = pgTable(
     destination: text(),
     base: jsonb().notNull(),
     revision: text().notNull(),
+    /** How many comments it had and when the newest changed, as last read (ADR 0328). Null: never read. */
+    comments: text(),
   },
   (t) => [primaryKey({ columns: [t.orgId, t.provider, t.connectionId, t.resourceId] }), unique().on(t.orgId, t.taskId)],
+);
+/**
+ * A message of a task's conversation and the comment it is on GitHub (ADR 0328). No foreign key to the message
+ * (`messages` is partitioned). `origin` `local`: written here by someone who chose to send it too.
+ */
+export const taskExternalComments = pgTable(
+  "task_external_comments",
+  {
+    ...scope(),
+    messageId: uuid().notNull(),
+    taskId: uuid()
+      .notNull()
+      .references(() => issues.id, { onDelete: "cascade" }),
+    /** Null until GitHub answered. */
+    commentId: text(),
+    origin: text().$type<"local" | "remote">().notNull(),
+    /** `queued`, `sending` (asked, not answered yet), `done`, `delete` (to be deleted there), `gone`, `failed`. */
+    state: text().$type<"queued" | "sending" | "done" | "delete" | "gone" | "failed">().notNull(),
+    /** When the comment last changed on GitHub, as read. */
+    revision: text(),
+    attempts: integer().notNull().default(0),
+    retryAt: timestamp({ withTimezone: true }),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.orgId, t.messageId] }),
+    unique().on(t.orgId, t.provider, t.connectionId, t.commentId),
+    index().on(t.taskId),
+  ],
 );
 export const projectItemLinks = pgTable(
   "project_item_links",

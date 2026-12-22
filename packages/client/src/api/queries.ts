@@ -60,6 +60,7 @@ import {
   sessionEnded,
   voiceSendRetries,
 } from "../lib/errors";
+import { postedGithubComment } from "../lib/github-comment";
 import { withFields } from "../lib/issue-fields";
 import { ISSUES_VIEW_DEFAULT, type IssuesViewChange, withIssuesView } from "../lib/issues-view";
 import { CLI_INSTALL_POLL_MS, LoginReadError, loginReadPasses } from "../lib/machines";
@@ -3299,6 +3300,7 @@ function postBody({ body, clientId, threadId, meta, steer }: PostInput) {
     ...(attachments.length > 0 ? { attachments } : {}),
     ...(threadId && meta?.[OPEN_THREAD] === true ? { openThread: true } : {}),
     ...(Array.isArray(meta?.suppressedPreviews) ? { suppressedPreviews: meta.suppressedPreviews } : {}),
+    ...postedGithubComment(meta),
     ...(steer ? { steer } : {}),
     ...(media ? { media: postedMedia(media) } : {}),
     ...(quotes.length > 0 ? { quotes } : {}),

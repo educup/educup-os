@@ -135,7 +135,11 @@ export interface BoardIssue {
   parent: string | null;
   /** When it was closed. */
   closedAt: string | null;
+  /** How many comments it has and when the newest of them changed: another one, there is something to read. */
+  comments: string;
 }
+/** `BoardIssue.comments` of an issue without any. */
+export const NO_COMMENTS = "0:";
 
 const OPEN = "<!-- criteria -->";
 const CLOSE = "<!-- /criteria -->";

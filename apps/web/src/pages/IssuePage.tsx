@@ -401,7 +401,7 @@ export function IssueDetails({
         <TabPanel value="files">
           <GithubHealth key={i.id + "-health"} issue={i} />
           <GithubPolicy key={i.id} issue={i} />
-          <GithubComments key={i.id} id={i.id} />
+          <GithubComments key={i.id} id={i.id} projectId={i.project?.id} />
           <IssueFiles issue={i} activity={list} adding={adding} />
         </TabPanel>
         <TabPanel value="history">

@@ -46,6 +46,7 @@ const issue = (over: Partial<BoardIssue> = {}): BoardIssue => ({
   dates: {},
   parent: null,
   closedAt: null,
+  comments: "0:",
   ...over,
 });
 const values = (over: Partial<BoardValues> = {}): BoardValues => ({

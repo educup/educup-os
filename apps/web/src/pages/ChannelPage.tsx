@@ -339,6 +339,8 @@ import {
   AppAuthorTags,
   AppViaTag,
   AskedByTag,
+  GithubCommentSwitch,
+  GithubCommentTag,
   MessageHead,
   NoticeLine,
   RoutineReport,
@@ -710,6 +712,7 @@ function highlightMessage(scroller: HTMLElement | null, messageId: string) {
  * The composer with its text (`DraftStore`): a key typed draws this box and what depends on the text (the hint to
  * finish a handed task, the too-long notice, the send button's hold), never the conversation around it.
  */
+import { githubCommentOf, useGithubComment } from "@agenteschat/client/lib/github-comment";
 import { useGithubDraft } from "@agenteschat/client/lib/github-draft";
 
 function DraftComposer({
@@ -1115,6 +1118,7 @@ function ChannelView({
   const setDraft = draft.set;
   const quoteKey = draftKeyOf(channel.id, thread?.id);
   const githubDraft = useGithubDraft(org.id + ":" + quoteKey);
+  const githubComment = useGithubComment(channel.id, thread?.github);
   // A first task handed with a blank at its end ("…para este cliente:"): a hint to finish it, gone at the first key.
   const [handed, setHanded] = useState(() => (draftKey ? peekDraft(draftKey) : undefined));
   // Stopping is immediate, nothing asked (what it did stays, "Continuar" picks it up): the composer's
@@ -2835,7 +2839,7 @@ function ChannelView({
     toBottom(true);
     setDraft("");
     const meta = localMeta(quote, quote ? dir.authorName(quote.author, quote.meta) : "", attached);
-    Object.assign(meta, githubDraft.take(text));
+    Object.assign(meta, githubDraft.take(text), githubComment.take());
     setQuote(null);
     // "Citar": the passages still quoted in the words, each with where it came from.
     const quotes = draftQuotes(quoteKey, text);
@@ -4103,6 +4107,7 @@ function ChannelView({
                                   composer.current?.focus();
                                 }}
                               />
+                              <GithubCommentSwitch comment={githubComment} />
                               {chrome?.composerNote && !chrome.locked && (
                                 <p className="ac-composer__hint">{chrome.composerNote}</p>
                               )}
@@ -5610,6 +5615,7 @@ export const TimelineMessage = memo(function TimelineMessage({
   const reminder = isReminderMessage(m.meta);
   const via = m.author.type === "person" ? appVia(m.meta) : null;
   const viaSurface = m.author.type === "person" ? surfaceVia(m.meta) : null;
+  const onGithub = m.author.type === "agent" ? null : githubCommentOf(m.meta);
   const askerId = m.author.type === "agent" ? askedBy(m.meta) : null;
   const asker = askerId ? dir.memberById.get(askerId)?.name : undefined;
   const myHandle = dir.memberById.get(me.user.id)?.handle?.toLowerCase();
@@ -5991,7 +5997,13 @@ export const TimelineMessage = memo(function TimelineMessage({
         gutterTime={live ? undefined : <time dateTime={m.createdAt}>{formatClock(i18n.language, m.createdAt)}</time>}
         meta={m.local || live ? undefined : details}
         note={joinedTip ? { label: t("chat.joined.label"), tip: joinedTip } : undefined}
-        mark={viaSurface ? <SurfaceViaMark via={viaSurface} person={name} /> : undefined}
+        mark={
+          viaSurface ? (
+            <SurfaceViaMark via={viaSurface} person={name} />
+          ) : onGithub ? (
+            <GithubCommentTag mark={onGithub} />
+          ) : undefined
+        }
         // Its words arriving: its time and its stop after the time it started (the bar no longer says them).
         status={
           liveWaiting

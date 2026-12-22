@@ -143,6 +143,7 @@ const EXPECTED: Record<string, Counts> = {
     ],
   },
   "talker.ts": { unlinked: ["the quick line: never for a personal agent's run"] },
+  "team-board-comments.ts": { unlinked: ["a GitHub comment: its author's words there, posted as a person or an app"] },
   "team-map.ts": { unlinked: ["a person's reason for a move"] },
   "team-proposals.ts": { run: 1, stamped: 1, unlinked: ["a template's text (runs pass their own id)"] },
   "team-templates.ts": { unlinked: ["a template's greeting"] },

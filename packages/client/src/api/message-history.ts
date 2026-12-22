@@ -1,4 +1,5 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { githubCommentOf } from "../lib/github-comment";
 import type { ApiClient } from "./client";
 import { useApi } from "./context";
 import { keys } from "./keys";
@@ -66,6 +67,7 @@ export function mayReviseMessage(m: Message, meId: string | null) {
     !m.local &&
     !m.meta?.voice &&
     !m.meta?.app &&
+    githubCommentOf(m.meta)?.way !== "in" &&
     !m.meta?.integration
   );
 }

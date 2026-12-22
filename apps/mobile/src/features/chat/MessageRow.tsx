@@ -44,6 +44,7 @@ import {
   sendNeedsEdit,
 } from "@agenteschat/client/lib/errors";
 import { feedbackOfferOf } from "@agenteschat/client/lib/feedback-offer";
+import { githubCommentOf } from "@agenteschat/client/lib/github-comment";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { handedTasksOf, issueWorkOf } from "@agenteschat/client/lib/issues";
 import { workContinuable, workIsOver } from "@agenteschat/client/lib/long-work";
@@ -130,6 +131,7 @@ import { WaitToolOffAction } from "../devices/ToolOneClick";
 import { localFilesOf } from "../files/local-files";
 import { LocalFiles, MessageFiles } from "../files/MessageFiles";
 import { consultationHref, routineHref } from "../links/logic";
+import { openLink } from "../links/open-link";
 import { MessageAbout, ResolvedLine } from "../live-files/talk/AboutLine";
 import { surfaceTagText } from "../me/surface";
 import { DecisionCard, MissionCard, PlanCard, ReviewCard, SetupFailedCard } from "../missions/cards";
@@ -160,6 +162,7 @@ import { ClippedMessage, OpenedMessagesContext } from "./ClippedMessage";
 import { ConsultPairRow, useRunConsults } from "./ConsultGroup";
 import { ApprovalInline, QuestionCard, ThreadLink, ThreadReplyingLink } from "./cards";
 import { FeedbackOfferRow } from "./FeedbackOffer";
+import { githubCommentLabel } from "./GithubComment";
 import { HandedTaskChips, IssueWorkCard, ViewChips } from "./issue-work";
 import { keepOpen, keptOpen } from "./kept-sizes";
 import { LinkPreviews } from "./LinkPreviews";
@@ -423,6 +426,10 @@ function RowBody({
           language,
         )
       : null;
+  // Also a comment of the task's GitHub issue (ADR 0328), written here or there.
+  const onGithub = isAgent ? null : githubCommentOf(meta);
+  const commentUrl = onGithub?.url;
+  const openComment = commentUrl ? () => openLink(commentUrl) : undefined;
   // The words it shows, in the person's language, worked out once for the message (`rowWordsOf`): where a task ran is
   // said only where the workspace has more than one computer.
   const names = useRowNamesComputers();
@@ -673,7 +680,8 @@ function RowBody({
   const missionDecision = decision ? <DecisionCard missionId={decision.missionId} decisionId={decision.id} /> : null;
   // Under everything: who resolved it (a comment on a file), the thread it started, its reactions and whether it went
   // out.
-  const caption = deliveryCaption(m, showDelivery && mine, t);
+  const there = onRight && onGithub ? githubCommentLabel(t, onGithub) : null;
+  const caption = [deliveryCaption(m, showDelivery && mine, t), there].filter(Boolean).join(" · ");
   // Keep delivery and edit state on the row's own inset rail, moving with swipe-to-reply.
   // Use the time line when visible. Changing a receipt must not resize the bubble.
 
@@ -933,6 +941,7 @@ function RowBody({
           icon="person"
           label={t("integrations.sender", { sender: app.sender })}
           hint={t("integrations.senderTip", { sender: app.sender, name })}
+          onPress={openComment}
         />
       ) : null}
       {reminder && !headed ? <Tag icon="bell" label={t("channel.reminder")} /> : null}
@@ -958,6 +967,15 @@ function RowBody({
           label={surfaceTag.label}
           hint={surfaceTag.hint}
           wrap
+        />
+      ) : null}
+      {onGithub && !app ? (
+        <Tag
+          icon="chat"
+          lead={<ProviderLogo id="github" size="xs" />}
+          label="GitHub"
+          hint={githubCommentLabel(t, onGithub)}
+          onPress={openComment}
         />
       ) : null}
       {routine && !headed ? (
@@ -1099,7 +1117,15 @@ function RowBody({
   // a bubble or not; on compact's one line, and on a card alone, it stays a tag on the name line.
   const headed = Boolean(routine || reminding) && !compact && Boolean(inBubble || words);
   const tagged = Boolean(
-    app || via || asker || surfaceTag || ((reminder || routine) && !headed) || talker || helping || m.pinned,
+    app ||
+      via ||
+      asker ||
+      surfaceTag ||
+      onGithub ||
+      ((reminder || routine) && !headed) ||
+      talker ||
+      helping ||
+      m.pinned,
   );
   // Whom a reminder is for: me, or someone the workspace names (else the handle its words opened with).
   const remindsMe = reminding?.forUserId ? reminding.forUserId === meId : mentionsMe;

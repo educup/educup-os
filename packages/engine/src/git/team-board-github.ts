@@ -11,7 +11,7 @@ import { type Identity, projectApi, projectBinding, projectFailure } from "./git
 
 const ITEM = `id isArchived project{id}
  fieldValues(first:50){pageInfo{hasNextPage} nodes{... on ProjectV2ItemFieldSingleSelectValue{optionId field{... on ProjectV2FieldCommon{id}}} ... on ProjectV2ItemFieldIterationValue{iterationId field{... on ProjectV2FieldCommon{id}}} ... on ProjectV2ItemFieldDateValue{date field{... on ProjectV2FieldCommon{id}}}}}
- content{__typename ... on Issue{id number url title body state stateReason closedAt parent{id} author{... on User{id}} repository{id nameWithOwner}
+ content{__typename ... on Issue{id number url title body state stateReason closedAt parent{id} comments(last:20){totalCount nodes{updatedAt}} author{... on User{id}} repository{id nameWithOwner}
   labels(first:50){pageInfo{hasNextPage} nodes{name}} assignees(first:20){pageInfo{hasNextPage} nodes{id login}}}}`;
 
 export const teamBoardQueries = {
@@ -27,6 +27,10 @@ export const teamBoardQueries = {
   Labels: `query TeamLabels($ids:[ID!]!){nodes(ids:$ids){... on Repository{labels(first:100,orderBy:{field:NAME,direction:ASC}){nodes{name color}}}}}`,
   AddSub: `mutation TeamAddSub($parent:ID!,$child:ID!){addSubIssue(input:{issueId:$parent,subIssueId:$child,replaceParent:true}){subIssue{id}}}`,
   RemoveSub: `mutation TeamRemoveSub($parent:ID!,$child:ID!){removeSubIssue(input:{issueId:$parent,subIssueId:$child}){subIssue{id}}}`,
+  Comments: `query TeamComments($id:ID!){node(id:$id){... on Issue{id comments(last:100){totalCount nodes{id url body createdAt updatedAt author{__typename login ... on User{id}}}}}}}`,
+  Comment: `mutation TeamComment($issue:ID!,$body:String!){addComment(input:{subjectId:$issue,body:$body}){commentEdge{node{id url updatedAt}}}}`,
+  EditComment: `mutation TeamEditComment($id:ID!,$body:String!){updateIssueComment(input:{id:$id,body:$body}){issueComment{id url updatedAt}}}`,
+  DeleteComment: `mutation TeamDeleteComment($id:ID!){deleteIssueComment(input:{id:$id}){clientMutationId}}`,
   Clear: `mutation TeamClear($input:ClearProjectV2ItemFieldValueInput!){clearProjectV2ItemFieldValue(input:$input){projectV2Item{id}}}`,
 } as const;
 
@@ -54,6 +58,7 @@ type RawItem = {
     stateReason: string | null;
     closedAt?: string | null;
     parent?: { id: string } | null;
+    comments?: { totalCount: number; nodes: ({ updatedAt: string } | null)[] };
     author: { id?: string } | null;
     repository: { id: string; nameWithOwner: string };
     labels: { pageInfo: { hasNextPage: boolean }; nodes: { name: string }[] };
@@ -88,6 +93,12 @@ function issueOf(raw: RawItem, remoteProject: string): BoardIssue | null {
     dates: chosen("date"),
     parent: c.parent?.id ?? null,
     closedAt: c.closedAt ?? null,
+    comments: `${c.comments?.totalCount ?? 0}:${
+      c.comments?.nodes
+        .map((n) => n?.updatedAt ?? "")
+        .sort()
+        .at(-1) ?? ""
+    }`,
   };
 }
 
@@ -124,6 +135,17 @@ export type BoardField = {
   iterations: { id: string; title: string; startDate: string; duration: number }[];
 };
 
+export interface BoardComment {
+  id: string;
+  url: string;
+  body: string;
+  createdAt: string;
+  updatedAt: string;
+  /** Null: a deleted account. `id` is a person's, `app` GitHub's own mark of a bot. */
+  author: { login: string; id: string | null; app: boolean } | null;
+}
+type WrittenComment = { id: string; url: string; updatedAt: string };
+
 const READ: AppPermissions = { organization_projects: "read", issues: "read" };
 const WRITE: AppPermissions = { organization_projects: "write", issues: "read" };
 
@@ -154,6 +176,19 @@ export function teamGithub(db: Database, access: GitHubAppAccess, who: Identity)
     if (!res.ok) throw projectFailure(res);
     return (await res.json()) as T;
   }
+
+  /** GitHub's own rule for one comment (locked, gone, blocked) skips that comment, never the board. */
+  const comment = async <T>(query: string, variables: Record<string, unknown>) => {
+    try {
+      return await call<T>(query, variables, { issues: "write" });
+    } catch (error) {
+      throw error instanceof Error && error.message === "project.unconfirmed" ? new IssueRefused(422) : error;
+    }
+  };
+  const written = (value: WrittenComment | null | undefined) => {
+    if (!value?.id) throw new IssueRefused(422);
+    return value;
+  };
 
   const issues = (repo: string) => {
     if (!/^[-\w]+\/[-.\w]+$/.test(repo)) throw Error("project.denied");
@@ -309,6 +344,54 @@ export function teamGithub(db: Database, access: GitHubAppAccess, who: Identity)
         throw error instanceof Error && error.message === "project.unconfirmed" ? new IssueRefused(422) : error;
       });
       if (data[parent ? "addSubIssue" : "removeSubIssue"]?.subIssue?.id !== issueId) throw new IssueRefused(422);
+    },
+    /** The newest hundred comments of an issue, oldest first. `complete`: there are no older ones. */
+    async comments(issueId: string) {
+      const data = await call<{
+        node: {
+          comments: {
+            totalCount: number;
+            nodes: (
+              | (Omit<BoardComment, "author"> & { author: { __typename: string; login: string; id?: string } | null })
+              | null
+            )[];
+          };
+        } | null;
+      }>(teamBoardQueries.Comments, { id: issueId }, READ);
+      const list = data.node?.comments;
+      if (!list) throw new IssueRefused(404);
+      const found = list.nodes.flatMap((n): BoardComment[] =>
+        n?.id
+          ? [
+              {
+                ...n,
+                author: n.author && {
+                  login: n.author.login,
+                  id: n.author.id ?? null,
+                  app: n.author.__typename === "Bot",
+                },
+              },
+            ]
+          : [],
+      );
+      return { comments: found, complete: list.totalCount <= found.length };
+    },
+    async addComment(issue: string, body: string) {
+      const data = await comment<{ addComment: { commentEdge: { node: WrittenComment } } }>(teamBoardQueries.Comment, {
+        issue,
+        body,
+      });
+      return written(data.addComment?.commentEdge?.node);
+    },
+    async editComment(id: string, body: string) {
+      const data = await comment<{ updateIssueComment: { issueComment: WrittenComment } }>(
+        teamBoardQueries.EditComment,
+        { id, body },
+      );
+      return written(data.updateIssueComment?.issueComment);
+    },
+    async deleteComment(id: string) {
+      await comment(teamBoardQueries.DeleteComment, { id });
     },
     async clearField(remoteProject: string, itemId: string, fieldId: string) {
       const data = await call<{ clearProjectV2ItemFieldValue: { projectV2Item: { id: string } } }>(

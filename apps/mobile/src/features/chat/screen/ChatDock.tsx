@@ -19,6 +19,7 @@ import { type useAwayAsk, WaitingHereBar } from "../asks";
 import { ChatPeek } from "../ChatPeek";
 import { DOCK_FADE, WallpaperUnder } from "../ChatWallpaper";
 import type { useComposerRequest } from "../composer-request";
+import { GithubCommentRow } from "../GithubComment";
 import type { KeyboardValues } from "../list-end";
 import { insertRef, refQuery } from "../mentions";
 import { NoAiBanner } from "../NoAiBanner";
@@ -122,6 +123,7 @@ export function ChatDock({
   replyAt,
   composerBanner,
   composerAttachments,
+  githubComment,
   pending,
   canAttach,
   longFromField,
@@ -177,6 +179,7 @@ export function ChatDock({
     | "replyAt"
     | "composerBanner"
     | "composerAttachments"
+    | "githubComment"
     | "pending"
     | "canAttach"
     | "longFromField"
@@ -329,6 +332,7 @@ export function ChatDock({
           </Text>
         ) : member ? (
           <Animated.View style={capsuleRest}>
+            <GithubCommentRow comment={githubComment} />
             <ChatComposer
               placeholder={placeholder}
               compactPlaceholder={t(threadId ? "mobile.chat.reply" : "messageRefs.message")}

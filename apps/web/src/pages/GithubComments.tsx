@@ -1,11 +1,13 @@
-import { useGithubComments } from "@agenteschat/client";
+import { useGithubComments, useTaskRepository } from "@agenteschat/client";
 import { Button, Textarea } from "@agenteschat/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 
-export function GithubComments({ id }: { id: string }) {
+/** The panel of a public project's issue. In a project shared as tasks its comments are in the conversation (ADR 0328). */
+export function GithubComments({ id, projectId }: { id: string; projectId?: string }) {
   const { org, me } = useOrg();
+  if (useTaskRepository(org.id, projectId).shared) return null;
   return <External key={JSON.stringify([id, org.id, me.user.id])} orgId={org.id} id={id} />;
 }
 

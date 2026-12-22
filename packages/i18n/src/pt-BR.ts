@@ -10866,6 +10866,15 @@ export const ptBR = {
     },
     comment: "Comentar na tarefa",
     commentPlaceholder: "Comentar na tarefa · use @ para chamar um agente",
+    githubComment: {
+      also: "Também no GitHub",
+      where: "Como comentário em {{repository}}",
+      public: "{{repository}} é público: qualquer pessoa pode ler",
+      sent: "Também é um comentário no GitHub",
+      from: "Escrito no GitHub por {{login}}",
+      sending: "A caminho do GitHub",
+      failed: "Não chegou ao GitHub",
+    },
     send: "Comentar",
     details: "Detalhes da tarefa",
     due: "Prazo",
@@ -19393,6 +19402,8 @@ export const ptBR = {
     },
     issue: {
       boardPublic: "Esse repositório é público. Confirme que qualquer pessoa pode ler a issue.",
+      commentUnavailable: "Esta conversa não pode enviar comentários ao GitHub agora.",
+      commentEmpty: "O GitHub só recebe texto e arquivos.",
       boardRepository: "Esse repositório não está mais neste projeto. Escolha outro.",
       boardForbidden: "Este projeto é compartilhado com outras pessoas. Peça a um administrador para incluir você.",
       boardPeopleOnly:

@@ -246,6 +246,7 @@ export const RESET_ERASES = [
   "issue_counters",
   "project_sync_events",
   "project_item_links",
+  "task_external_comments",
   "task_external_links",
   "project_integrations",
   "github_project_creations",
