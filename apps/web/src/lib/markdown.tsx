@@ -14,6 +14,7 @@ import {
 import { parseFileLink, parseMessageLink } from "@agenteschat/client/lib/message-links";
 import { splitPhones } from "@agenteschat/client/lib/phones";
 import { CLOSE_QUOTE, OPEN_QUOTE, splitQuoted, wholeQuote } from "@agenteschat/client/lib/quoted-words";
+import { t3Thread } from "@agenteschat/client/lib/t3-links";
 import { BoundedMap } from "@agenteschat/ui";
 import { type ReactNode, useMemo } from "react";
 import { AppLink } from "@/chat/AppLink";
@@ -24,6 +25,7 @@ import { MermaidOrCode } from "@/components/artifacts/Mermaid";
 import { ChartOrCode } from "@/components/ChartBlock";
 import { CodeBlock } from "@/components/CodeBlock";
 import { TableCard } from "@/components/TableCard";
+import { t3ThreadHref } from "@/lib/desktop";
 import { ownOrigins } from "@/lib/public-origin";
 import { inAppPath } from "@/lib/web-push";
 
@@ -31,7 +33,7 @@ import { inAppPath } from "@/lib/web-push";
  * A small, safe Markdown renderer for chat messages and artifact documents
  * (the parser is shared: `@agenteschat/client/lib/markdown`). It builds React
  * elements only: raw HTML in the source is shown as text, never interpreted.
- * Links allow http(s) and mailto. In messages, line breaks are kept and
+ * Links allow http(s), mailto and a T3 Code thread (`t3Thread`). In messages, line breaks are kept and
  * @mentions become our mention chips.
  */
 export * from "@agenteschat/client/lib/markdown";
@@ -260,7 +262,21 @@ export function renderInline(
       const href = parts?.[2] ?? "";
       const label = parts?.[1] ?? "";
       const own = renderInline(label, k, undefined, wiki, undefined, undefined, false);
-      out.push(SAFE_URL.test(href) ? link(href, k, own, pills && label === href) : tok);
+      const t3 = t3Thread(href);
+      if (t3) {
+        const open = t3ThreadHref(t3);
+        out.push(
+          <a
+            key={k}
+            href={open}
+            className="ac-link"
+            // An app's address opens the app; in a new tab it would leave that tab blank.
+            {...(open === t3.web ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+          >
+            {own}
+          </a>,
+        );
+      } else out.push(SAFE_URL.test(href) ? link(href, k, own, pills && label === href) : tok);
     } else if (m[6]) {
       const { title, label } = parseWikiToken(tok);
       out.push(

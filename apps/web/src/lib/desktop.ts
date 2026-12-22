@@ -8,6 +8,7 @@ import { openTarget, targetPath } from "@agenteschat/client/lib/notifications";
 import { setWindowSeen } from "@agenteschat/ui";
 import type { i18n as I18n, TFunction } from "i18next";
 import { useEffect } from "react";
+import { detectPhone } from "./phone-apps";
 import type { DesktopServerWorkspaces } from "./workspaces";
 
 /**
@@ -574,6 +575,16 @@ export const desktopListsWorkspaces = () =>
 /** The app takes `otherServer` (`servers` in `window.__agentesDesktop`); older apps refuse it. */
 export const desktopPicksServer = () =>
   inDesktopApp() && (window as { __agentesDesktop?: { servers?: unknown } }).__agentesDesktop?.servers === true;
+
+/**
+ * Where a T3 Code thread's link goes here (ADR 0294): its app on a computer, its page on a phone (whose T3 Code app
+ * takes it) and in a desktop app from before `t3Threads`, which drops any other app's address.
+ */
+export const t3ThreadHref = ({ app, web }: { app: string; web: string }) => {
+  const shell = (window as { __agentesDesktop?: { t3Threads?: unknown } }).__agentesDesktop;
+  if (inDesktopApp()) return shell?.t3Threads === true ? app : web;
+  return detectPhone(navigator.userAgent, navigator.maxTouchPoints ?? 0) ? web : app;
+};
 
 /** The app keeps the person's app icon (`appIcon` in `window.__agentesDesktop`, ADR 0179); older apps refuse it. */
 export const desktopPicksAppIcon = () =>

@@ -98,11 +98,28 @@ enum Route {
     Drop,
 }
 
+/// `t3code://threads/<environment>/<thread>`: a thread in the T3 Code app (ADR 0294), the one address of another app a
+/// link someone wrote may open. It only shows the thread: nothing else of that app's, and no query (a prompt).
+fn t3_thread(url: &Url) -> bool {
+    url.scheme() == "t3code"
+        && url.host_str() == Some("threads")
+        && url.port().is_none()
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.query().is_none()
+        && url.fragment().is_none()
+        && url.path_segments().is_some_and(|parts| {
+            let parts: Vec<_> = parts.collect();
+            parts.len() == 2 && parts.iter().all(|part| !part.is_empty())
+        })
+}
+
 /// Schemes the system may open for the window: the web, mail, and this app's own links (`deep_link.rs`
 /// checks those again when they come back).
 fn outside_or_drop(url: &Url) -> Route {
     match url.scheme() {
         "http" | "https" | "mailto" | crate::deep_link::SCHEME => Route::Outside,
+        _ if t3_thread(url) => Route::Outside,
         _ => Route::Drop,
     }
 }
@@ -369,7 +386,7 @@ fn build(app: &AppHandle, page: Option<Url>) -> Result<(), String> {
         // that the window has no title bar of the system's and its page draws the window's buttons (`windowButtons`,
         // Windows: title_bar.rs); nothing else.
         .initialization_script(format!(
-            "window.__agentesDesktop = Object.freeze({{ version: {version:?}, platform: {PLATFORM:?}, servers: true, files: true, connectorReturn: true, signedInLink: true, workspaces: true, appIcon: true, settings: 1, connectorRelay: true, cache: true, renderer: {renderer:?}, system: {system}, osVersion: {os_version}, arch: {arch:?}, seen: {seen}, windowButtons: {window_buttons} }});\n{cache_preload}",
+            "window.__agentesDesktop = Object.freeze({{ version: {version:?}, platform: {PLATFORM:?}, servers: true, files: true, connectorReturn: true, signedInLink: true, workspaces: true, appIcon: true, settings: 1, connectorRelay: true, t3Threads: true, cache: true, renderer: {renderer:?}, system: {system}, osVersion: {os_version}, arch: {arch:?}, seen: {seen}, windowButtons: {window_buttons} }});\n{cache_preload}",
             renderer = crate::graphics::renderer(),
             system = serde_json::to_string(&crate::graphics::system()).unwrap_or_else(|_| "null".into()),
             os_version = serde_json::to_string(&crate::prepare::system_version()).unwrap_or_else(|_| "null".into()),
@@ -2019,7 +2036,22 @@ mod tests {
         assert_eq!(r("http://127.0.0.1:4311/", "http://127.0.0.1:4310"), Route::Outside);
         assert_eq!(r("mailto:a@b.c", own), Route::Outside);
         assert_eq!(r("agenteschat://desktop/sign-in?code=x", own), Route::Outside);
-        for other in ["file:///etc/passwd", "smb://host/share", "tel:+5511", "vscode://file/x", "javascript:alert(1)"] {
+        assert_eq!(r("t3code://threads/env-1/mcp%3Alaunch%3A2", own), Route::Outside);
+        for other in [
+            "file:///etc/passwd",
+            "smb://host/share",
+            "tel:+5511",
+            "vscode://file/x",
+            "javascript:alert(1)",
+            "t3code://new?prompt=x",
+            "t3code://pair?pairingUrl=x",
+            "t3code://threads/env-1/t?prompt=x",
+            "t3code://threads/env-1/t#x",
+            "t3code://threads/env-1",
+            "t3code://threads/env-1/",
+            "t3code://threads/env-1/t/x",
+            "t3code://a@threads/env-1/t",
+        ] {
             assert_eq!(r(other, own), Route::Drop, "{other}");
         }
         let cloud = "https://app.agentes.chat";
