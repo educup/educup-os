@@ -80,7 +80,7 @@
   font-size: 13px;
   line-height: 22px;
 }
-.dsk-line > .ac-btn ~ * {
+.dsk-line > .ac-btn ~ :where([class], div, p, span) {
   margin-top: calc((var(--control-h-sm) - 22px) / 2);
 }
 /*

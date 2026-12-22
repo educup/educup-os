@@ -4343,7 +4343,7 @@ html:not([data-pointer]) .ac-row:focus-visible {
   color: var(--muted);
 }
 /* What ends the row (a status chip) keeps its whole word: the title wraps instead. */
-.ac-row__text ~ * {
+.ac-row__text ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong) {
   flex: none;
 }
 .ac-row__text {
@@ -4481,7 +4481,11 @@ html:not([data-pointer]) .ac-row:focus-visible {
 .ac-notice.ac-actline {
   align-items: center;
 }
-.ac-notice.ac-actline > .ac-iconline ~ :not(:first-child) {
+.ac-notice.ac-actline
+  > .ac-iconline
+  ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong):not(
+    :first-child
+  ) {
   margin-inline-start: calc(var(--control-icon-sm) + var(--icon-gap));
 }
 /* The notice's end keeps 8 for a button beside the words: wrapped, they end 12 from it, as they start. */
@@ -4530,7 +4534,11 @@ html:not([data-pointer]) .ac-row:focus-visible {
   .ac-notice.ac-actline > :first-child {
     flex-basis: 100%;
   }
-  .ac-notice.ac-actline > .ac-iconline ~ :not(:first-child) {
+  .ac-notice.ac-actline
+    > .ac-iconline
+    ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong):not(
+      :first-child
+    ) {
     margin-inline-start: 0;
   }
   /* Two plated ways out share the line, or take one each once they wrap: never two widths under each other. Grown,
@@ -12523,20 +12531,29 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
   :is(.ac-dialog, .ac-details)
     :is(.ac-dialog__foot, .ac-dialog__foot-acts, .ac-details__foot, .ac-discard__acts)
     > .ac-btn
-    ~ :has(~ .ac-btn),
+    ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong):has(~ .ac-btn),
   :is(.ac-dialog, .ac-details)
     :is(.ac-dialog__foot, .ac-dialog__foot-acts, .ac-details__foot, .ac-discard__acts)
     > .ac-btn
     ~ .ac-btn
-    ~ *,
+    ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong),
   :is(.ac-dialog, .ac-details)
     :is(.ac-dialog__foot, .ac-dialog__foot-acts, .ac-details__foot, .ac-discard__acts)
     > :has(~ .ac-btn ~ .ac-btn) {
     margin-inline: 0;
     max-width: none;
   }
-  :is(.ac-dialog, .ac-details) :is(.ac-dialog__foot, .ac-details__foot) > .ac-btn ~ :not(.ac-btn):has(~ .ac-btn),
-  :is(.ac-dialog, .ac-details) :is(.ac-dialog__foot, .ac-details__foot) > .ac-btn ~ .ac-btn ~ :not(.ac-btn),
+  :is(.ac-dialog, .ac-details)
+    :is(.ac-dialog__foot, .ac-details__foot)
+    > .ac-btn
+    ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong):not(
+      .ac-btn
+    ):has(~ .ac-btn),
+  :is(.ac-dialog, .ac-details)
+    :is(.ac-dialog__foot, .ac-details__foot)
+    > .ac-btn
+    ~ .ac-btn
+    ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong):not(.ac-btn),
   :is(.ac-dialog, .ac-details) :is(.ac-dialog__foot, .ac-details__foot) > :not(.ac-btn):has(~ .ac-btn ~ .ac-btn) {
     order: 1;
   }
@@ -15149,7 +15166,9 @@ html:not([data-pointer]) .ac-carousel__arrow:focus-visible {
   order: 2;
   margin-inline-start: 0;
 }
-.ac-tailrow > .ac-tail ~ * {
+.ac-tailrow
+  > .ac-tail
+  ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong) {
   order: 3;
 }
 /* Nothing in it is wider than the row: what comes before the tail and is wider (a name longer than a narrow popover's

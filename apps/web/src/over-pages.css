@@ -167,7 +167,7 @@
   margin-block: var(--row-gap) 0;
 }
 .channel__messages > :first-child,
-.channel__messages > .channel__spacer + * {
+.channel__messages > .channel__spacer + :where([class], article, div, section, p) {
   --row-gap: 0px;
 }
 .channel__messages > .ac-msg + .ac-msg--grouped,
