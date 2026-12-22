@@ -384,6 +384,8 @@ export interface ExternalPostInput {
    * goes on (it starts or gets its time again) and the receipt doesn't read answered.
    */
   interim?: boolean;
+  /** The server's own words posted for it (`text`, in English): the apps say them in the reader's language. */
+  bodyCode?: string;
 }
 
 async function consumePost(limiter: RateLimiter, agentId: string) {
@@ -596,6 +598,7 @@ export async function postAsExternalAgent(
             ...(key ? { key } : {}),
             ...(input.interim ? { interim: true } : {}),
           },
+          ...(input.bodyCode ? { bodyCode: input.bodyCode } : {}),
           ...(input.replyTo && input.actions?.length ? { actions: input.actions } : {}),
           // An answer to a question names the run here that handed it over (ADR 0283 §13, R19): a personal external
           // agent's answer that goes on marks that run reached (`takeExternalReach`), and whoever reads this post

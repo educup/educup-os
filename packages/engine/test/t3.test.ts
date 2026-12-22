@@ -162,7 +162,12 @@ async function fixture(scope: "personal" | "workspace", token = false) {
   const r = await binding();
   if (!r) throw new Error("Missing binding");
   expect(JSON.stringify(r)).not.toContain("opaque-test-grant");
-  const tick = () => deliverT3(d, orgId, agentId, r.generation, crypto.randomUUID());
+  /** The queued poll, as its worker runs it: with what the one before it left. */
+  const tick = async () => {
+    const jobs = await db.select().from(schema.outbox).where(eq(schema.outbox.kind, T3_JOB));
+    const last = jobs.sort((a, b) => a.id.localeCompare(b.id)).at(-1);
+    await deliverT3(d, orgId, agentId, r.generation, crypto.randomUUID(), Number(last?.payload.stuck ?? 0));
+  };
   const wake = async (body: string) => {
     const message = await postPersonMessage({ db, pubsub }, owner, orgId, channelId, { body });
     const input = {
@@ -285,7 +290,6 @@ test("T3 never substitutes progress for an incomplete or ambiguous final answer"
   const progress = { ...answer, position: 8, text: "Checking" };
   for (const last of [
     { ...answer, position: 10, textTruncated: true },
-    { ...answer, position: 10, text: "  " },
     { ...answer, position: 10, status: "running" },
     { ...answer, position: 8 },
     answer,
@@ -300,6 +304,52 @@ test("T3 never substitutes progress for an incomplete or ambiguous final answer"
   await x.tick();
   expect(await x.replies()).toMatchObject([{ threadId: first.id, body: answer.text }]);
   expect(x.calls.filter((c) => c.name === "t3_thread_send")).toHaveLength(1);
+});
+
+test("an empty final answer is one: nothing is posted and the next message goes", async () => {
+  const x = await fixture("personal");
+  await x.wake("Start it there, don't answer me");
+  await x.wake("Now list the courses");
+  await x.tick();
+  x.items.splice(
+    0,
+    x.items.length,
+    { ...answer, position: 8, text: "Checking" },
+    { ...answer, position: 10, text: "" },
+  );
+  await x.tick();
+  expect(await x.replies()).toHaveLength(0);
+  await x.tick();
+  const sent = x.calls.filter((c) => c.name === "t3_thread_send");
+  expect(sent).toHaveLength(2);
+  expect(String(sent[1]?.args.message)).toContain("Now list the courses");
+});
+
+test("an answer or a send T3 can't tell about is said in the conversation, and the next message goes", async () => {
+  const x = await fixture("personal");
+  await x.wake("First");
+  await x.wake("Second");
+  await x.tick();
+  x.items.splice(0, x.items.length, { ...answer, position: 10, textTruncated: true });
+  for (let i = 0; i < 9; i++) await x.tick();
+  expect(await x.replies()).toHaveLength(0);
+  // Unreachable, it counts for nothing.
+  x.flags.offline = true;
+  for (let i = 0; i < 12; i++) await x.tick();
+  expect(await x.replies()).toHaveLength(0);
+  x.flags.offline = false;
+  await x.tick();
+  expect(await x.replies()).toMatchObject([{ meta: { bodyCode: "t3_answer_lost" } }]);
+  x.flags.lost = true;
+  await x.tick();
+  x.flags.lost = false;
+  x.items.splice(0, x.items.length);
+  for (let i = 0; i < 10; i++) await x.tick();
+  const codes = (await x.replies()).map((m) => m.meta.bodyCode);
+  expect(codes.sort()).toEqual(["t3_answer_lost", "t3_send_lost"]);
+  expect(x.calls.filter((c) => c.name === "t3_thread_send")).toHaveLength(2);
+  await x.tick();
+  expect((await x.binding())?.state).toBe("ready");
 });
 
 test("workspace serializes mentions, rechecks access and drops disconnected work", async () => {

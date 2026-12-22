@@ -1145,6 +1145,7 @@ export function buildEngine(o: EngineOptions) {
         String(job.payload.agentId),
         String(job.payload.generation),
         job.id,
+        Number(job.payload.stuck ?? 0),
       );
   };
   handlers[EXTERNAL_WEBHOOK_JOB] = async (job) => {

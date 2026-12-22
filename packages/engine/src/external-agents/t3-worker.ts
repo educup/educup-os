@@ -20,6 +20,21 @@ import { EXTERNAL_TEXT_MAX, type ExternalTrafficDeps, postAsExternalAgent } from
 const { t3Bindings: b, externalAgentWakes: w } = schema;
 type Wake = typeof w.$inferSelect;
 type Deps = T3Deps & ExternalTrafficDeps;
+/**
+ * How many times in a row T3 may be asked, 30 s apart, about a message whose delivery or answer it can't tell (5
+ * minutes). Then the conversation is told and the queue goes on: one message never holds back the ones after it.
+ */
+const STUCK_MAX = 10;
+const LOST = {
+  unresolved: {
+    code: "t3_answer_lost",
+    text: "I finished this in T3 Code, but my answer couldn't be brought here. Open the thread there to read it.",
+  },
+  uncertain: {
+    code: "t3_send_lost",
+    text: "I couldn't confirm that this message reached T3 Code. Look for it in the thread there, and send it again if it isn't.",
+  },
+} as const;
 const target = (r: Binding) => ({
   threadId: r.threadId,
   ...(r.environmentId ? { environmentId: r.environmentId } : {}),
@@ -215,7 +230,16 @@ async function step(d: Deps, r: Binding, wake: Wake, s: McpSession, personal: bo
     if (answers[0]?.position === answers[1]?.position) return "unresolved";
   }
   const answer = answers[0];
-  if (answer?.status !== "completed" || !answer.text?.trim() || answer.textTruncated) return "unresolved";
+  if (answer?.status !== "completed" || answer.textTruncated) return "unresolved";
+  // It ended with nothing to say (asked not to answer, or it answered with its own tools): that is its answer.
+  if (answer.text !== null && !answer.text.trim()) return "done";
+  if (!answer.text) return "unresolved";
+  return post(d, r, wake, answer.text);
+}
+
+/** Answers the message in its conversation, once. */
+async function post(d: Deps, r: Binding, wake: Wake, text: string, bodyCode?: string) {
+  const { orgId, agentId } = r;
   const source = await current(d.db, r, wake);
   if (!source) return "done";
   await postAsExternalAgent(
@@ -233,7 +257,7 @@ async function step(d: Deps, r: Binding, wake: Wake, s: McpSession, personal: bo
       tokenId: null,
       scopes: ["write"],
     },
-    { replyTo: wake.messageId, idempotencyKey: wake.id, text: answer.text },
+    { replyTo: wake.messageId, idempotencyKey: wake.id, text, bodyCode },
     async (tx) => {
       const [binding] = await tx.select().from(b).where(bindingWhere(r)).for("update");
       if (!binding || binding.activeWake !== wake.id) throw new ForbiddenError();
@@ -250,8 +274,11 @@ async function step(d: Deps, r: Binding, wake: Wake, s: McpSession, personal: bo
   return "done";
 }
 
-// Only the transition out of ready starts a pump. Successors commit with their cursor, including delayed polls.
-export async function deliverT3(d: Deps, orgId: string, agentId: string, generation: string, jobId: string) {
+/**
+ * Only the transition out of ready starts a pump. Successors commit with their cursor, including delayed polls.
+ * `stuck`: how many polls in a row T3 answered without telling what became of the message.
+ */
+export async function deliverT3(d: Deps, orgId: string, agentId: string, generation: string, jobId: string, stuck = 0) {
   const where = and(eq(b.orgId, orgId), eq(b.agentId, agentId), eq(b.generation, generation));
   const work = await d.db.transaction(async (tx) => {
     const [r] = await tx.select().from(b).where(where).for("update");
@@ -261,7 +288,7 @@ export async function deliverT3(d: Deps, orgId: string, agentId: string, generat
       await enqueue(tx, {
         orgId,
         kind: T3_JOB,
-        payload: { agentId, generation },
+        payload: { agentId, generation, stuck },
         dedupeKey: `${T3_JOB}:${jobId}`,
         runAt: new Date(Date.now() + 60000),
         maxAttempts: 20,
@@ -289,6 +316,8 @@ export async function deliverT3(d: Deps, orgId: string, agentId: string, generat
   if (!work) return;
   const { r, wake } = work;
   let state: string;
+  // An unreachable T3 (`offline`) says nothing of this message: it is waited for as long as it takes.
+  let next = stuck;
   try {
     const source = r.state === "posted" ? null : await current(d.db, r, wake);
     if (!source) state = "done";
@@ -296,6 +325,9 @@ export async function deliverT3(d: Deps, orgId: string, agentId: string, generat
       const s = await t3Session(d, r);
       try {
         state = await step(d, r, wake, s, source.agent.scope === "personal");
+        const lost = state === "unresolved" || state === "uncertain" ? LOST[state] : null;
+        next = lost ? stuck + 1 : 0;
+        if (lost && next >= STUCK_MAX) state = await post(d, r, wake, lost.text, lost.code);
       } finally {
         await s.close().catch(() => {});
       }
@@ -323,7 +355,7 @@ export async function deliverT3(d: Deps, orgId: string, agentId: string, generat
     await enqueue(tx, {
       orgId,
       kind: T3_JOB,
-      payload: { agentId, generation },
+      payload: { agentId, generation, stuck: done ? 0 : next },
       dedupeKey: `${T3_JOB}:${jobId}`,
       maxAttempts: 20,
       runAt: new Date(Date.now() + (done ? 0 : state === "running" ? 2000 : 30000)),
