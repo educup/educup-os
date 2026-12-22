@@ -159,8 +159,8 @@ export const mobileEn = {
       settings: "The phone is blocking them. Allow notifications for this app in its settings.",
     },
     ask: {
-      title: "Know when an agent needs you",
-      text: "We'll tell you when an agent needs your ok, finishes or calls you.",
+      title: "Don't miss what's for you",
+      text: "We'll tell you when someone writes to you, mentions you or calls, and when an agent needs your ok or finishes.",
       on: "Turn on notifications",
       later: "Not now",
       done: "Notifications on",

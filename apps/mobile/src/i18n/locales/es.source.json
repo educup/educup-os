@@ -300,10 +300,10 @@
     "value": "The phone is blocking them. Allow notifications for this app in its settings."
   },
   "push.ask.title": {
-    "value": "Know when an agent needs you"
+    "value": "Don't miss what's for you"
   },
   "push.ask.text": {
-    "value": "We'll tell you when an agent needs your ok, finishes or calls you."
+    "value": "We'll tell you when someone writes to you, mentions you or calls, and when an agent needs your ok or finishes."
   },
   "push.ask.on": {
     "value": "Turn on notifications"

@@ -1,3 +1,4 @@
+import { usePathname } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, StyleSheet, View } from "react-native";
@@ -18,7 +19,9 @@ export function PushNotice() {
   const surface = useSurface();
   const { notice, dismissNotice, ask } = usePush();
   const [asking, setAsking] = useState(false);
-  if (!notice) return null;
+  // Our sheet says it already while it is up.
+  const asked = usePathname() === "/push-ask";
+  if (!notice || asked) return null;
   const fix = async () => {
     if (notice === "settings") return void Linking.openSettings();
     setAsking(true);

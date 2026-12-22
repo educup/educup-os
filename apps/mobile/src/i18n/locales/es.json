@@ -133,8 +133,8 @@
       "settings": "El teléfono los bloquea. Permite las notificaciones de esta app en sus ajustes."
     },
     "ask": {
-      "title": "Entérate cuando un agente te necesite",
-      "text": "Te avisamos cuando un agente necesite tu aprobación, termine o te llame.",
+      "title": "No te pierdas lo que es para ti",
+      "text": "Te avisamos cuando alguien te escriba, te mencione o te llame, y cuando un agente necesite tu aprobación o termine.",
       "on": "Activar notificaciones",
       "later": "Ahora no",
       "done": "Notificaciones activadas",
