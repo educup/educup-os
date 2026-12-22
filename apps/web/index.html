@@ -88,6 +88,26 @@
           link.href = file;
           document.head.append(link);
         }
+        // What a workspace and a conversation open with, asked for now instead of once the app has started and read its
+        // address (vite-opening-chunks.ts). The app's own address opens the last workspace.
+        const opening = /* OPENING_FILES */ {};
+        const place = location.pathname || "";
+        let files = [];
+        try {
+          if (place.startsWith("/org/") || (place === "/" && localStorage.getItem("agentes.lastOrg"))) files = opening.shell || [];
+        } catch {}
+        if (/^\/org\/[^/]+\/(c|dm)\//.test(place)) files = files.concat(opening.chat || []);
+        for (const file of files) {
+          const link = document.createElement("link");
+          const css = file.endsWith(".css");
+          link.rel = css ? "preload" : "modulepreload";
+          if (css) link.as = "style";
+          link.crossOrigin = "";
+          // After the app's own files and the boot sky's mark, which show first.
+          link.fetchPriority = "low";
+          link.href = file;
+          document.head.append(link);
+        }
         const failed = () => {
           const boot = document.querySelector("#root > .boot");
           if (!boot || reloaded()) return;

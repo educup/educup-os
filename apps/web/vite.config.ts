@@ -4,6 +4,7 @@ import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { preloadLocale } from "./vite-locale-preload.ts";
+import { chunkFileNames, openingChunks, preloadOpening } from "./vite-opening-chunks.ts";
 import { scopedReactCompiler } from "./vite-react-compiler.ts";
 
 // In development the web app runs on Vite (port 5173) and proxies /api,
@@ -20,6 +21,7 @@ export default defineConfig({
     react(),
     ...scopedReactCompiler(),
     preloadLocale(),
+    preloadOpening(),
     { name: "educup-brand", transformIndexHtml: brandHtml },
     // When this build was made, on its pages: a later build's `agentes-oldest-good` (index.html) is compared with it.
     {
@@ -51,6 +53,7 @@ export default defineConfig({
         terminal: fileURLToPath(new URL("./terminal.html", import.meta.url)),
       },
       output: {
+        chunkFileNames,
         codeSplitting: {
           // Share one preload list across the conversation routes. The split page components
           // have a query suffix and stay lazy, along with their dependencies.
@@ -60,6 +63,7 @@ export default defineConfig({
               test: /\/src\/routes\/org\.\$orgId\.(?:c|dm|threads)\.[^/?]+\.tsx$/,
               includeDependenciesRecursively: false,
             },
+            ...openingChunks(fileURLToPath(new URL(".", import.meta.url)).replace(/[\\/]$/, "")),
           ],
         },
       },
