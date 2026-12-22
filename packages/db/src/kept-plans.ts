@@ -1,15 +1,15 @@
 import type postgres from "postgres";
 
 /**
- * Reads whose plan Postgres keeps. Drizzle sends every statement unnamed, so Postgres plans it from scratch on every
- * call, and most of what the apps read is a long statement full of permission checks over few rows: planning was 95%
- * of the database's time on a busy workspace's screens (22 ms to plan the threads list, 4 to run it).
+ * Reads whose plan Postgres keeps (ADR 0329). Drizzle sends every statement unnamed, so Postgres plans it from scratch
+ * on every call, and most of what the apps read is a long statement full of permission checks over few rows: planning
+ * was 95% of the database's time on a busy workspace's screens (22 ms to plan the threads list, 4 to run it).
  *
  * A named statement's plan stays with its connection, so on the whole pool each one would be planned anew on every
- * connection, six times each before Postgres trusts a general plan, and kept on all of them, in memory. So the
- * reads this process keeps sending go through a few connections of their own (the lanes), as named statements, and
- * everything else through the pool as before. Postgres still chooses by itself between the general plan and one made
- * for the values (`plan_cache_mode` stays `auto`), and plans again when a table or its statistics change.
+ * connection, six times each before Postgres trusts a general plan, and kept on all of them, in memory. So the reads
+ * this process keeps sending go through a few connections of their own (the lanes), as named statements, and everything
+ * else through the pool as before. Postgres still chooses by itself between the general plan and one made for the
+ * values (`plan_cache_mode` stays `auto`), and plans again when a table or its statistics change.
  */
 
 /** Connections for reads whose plan is kept, out of the pool's own maximum. */
