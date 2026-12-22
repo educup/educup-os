@@ -167,8 +167,8 @@ event-publisher	apps/server/src/realtime/ws.ts#settled/send(browser.unavailable)
 event-publisher	apps/server/src/routes/app/access.ts#accessRoutes/publishMachineAgentsChanged(dynamic):1	personal-safe	guard:canTalkTo	canTalkTo is called on this path.
 event-publisher	apps/server/src/routes/github-app.ts#finishLink/publishUserEvent(github.access):1	not-personal-reachable	source:565c3eee950b	GitHub authorization and resource invalidations carry only the refresh signal, without URLs, titles, identities or agent content.
 event-publisher	apps/server/src/routes/github-app.ts#registerGitHubAppWebhook/publishPersonEvent(github.access):1	not-personal-reachable	source:194fb7f5536d	GitHub authorization and resource invalidations carry only the refresh signal, without URLs, titles, identities or agent content.
-event-publisher	apps/server/src/routes/app/issues.ts#issueRoutes/publishOrgEvent(org.broadcast):1	not-personal-reachable	source:7858070148f9	Broadcasts only a GitHub access refresh signal without issue data or identities.
-event-publisher	apps/server/src/routes/app/issues.ts#issueRoutes/publishOrgEvent(org.broadcast):2	not-personal-reachable	source:d7397e933ce3	Broadcasts only a GitHub access refresh signal without issue data or identities.
+event-publisher	apps/server/src/routes/app/issues.ts#issueRoutes/publishOrgEvent(org.broadcast):1	not-personal-reachable	source:2c0e4dbdd25f	Broadcasts only a GitHub access refresh signal without issue data or identities.
+event-publisher	apps/server/src/routes/app/issues.ts#issueRoutes/publishOrgEvent(org.broadcast):2	not-personal-reachable	source:cc5905dfa58f	Broadcasts only a GitHub access refresh signal without issue data or identities.
 event-publisher	apps/server/src/routes/github-app.ts#invalidate/publishOrgEvent(org.broadcast):1	not-personal-reachable	source:30bb17e35788	GitHub authorization and resource invalidations carry only the refresh signal, without URLs, titles, identities or agent content.
 event-publisher	apps/server/src/routes/app/link-previews.ts#linkPreviewRoutes/publishOrgEvent(org.broadcast):1	not-personal-reachable	source:8b2d534cf8d3	GitHub authorization and resource invalidations carry only the refresh signal, without URLs, titles, identities or agent content.
 event-publisher	apps/server/src/routes/app/link-previews.ts#linkPreviewRoutes/publishUserEvent(github.access):1	not-personal-reachable	source:53fa46da44f7	GitHub authorization and resource invalidations carry only the refresh signal, without URLs, titles, identities or agent content.
@@ -600,6 +600,7 @@ event-publisher	packages/engine/src/intent-line.ts#announceIntent/publishChannel
 event-publisher	packages/engine/src/issue-columns.ts#announce/publishOrgEvent(org.broadcast):1	not-personal-reachable	source:4c516337f7cc	Workspace routing signal or workspace configuration change; personal work is sent separately to its owner.
 event-publisher	packages/engine/src/issue-deletion.ts#deleteIssue/publishToTaskReaders(issue.deleted):1	personal-safe	guard:personalApprovalOwner	personalApprovalOwner is called on this path.
 event-publisher	packages/engine/src/issue-projects.ts#announce/publishOrgEvent(org.broadcast):1	not-personal-reachable	source:a303ea0f8e01	Workspace routing signal or workspace configuration change; personal work is sent separately to its owner.
+event-publisher	packages/engine/src/issue-sprints.ts#saveIssueSprints/publishOrgEvent(org.broadcast):1	not-personal-reachable	source:1c9b2d894a9c	Says only that the projects changed, with no sprint, task or identity.
 event-publisher	packages/engine/src/issues.ts#announce/publishToTaskReaders(dynamic):1	personal-safe	guard:channelActivityForViewers	Channel fanout projects shared replies and keeps run internals and private cards on the owner view.
 event-publisher	packages/engine/src/issues.ts#announceTaken/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers projects replies, cards and routing receipts per recipient
 event-publisher	packages/engine/src/issues.ts#askAgentToImplement/publishChannelEvent(agent.thinking):1	personal-safe	test:live-work-details	The tested output boundary applies the owner and other-viewer privacy rules.
@@ -1897,6 +1898,7 @@ route	GET /api/app/organizations/{orgId}/invitations/all	personal-safe	guard:get
 route	GET /api/app/organizations/{orgId}/invite-links	not-personal-reachable	source:6da5e90dd533	invites serves its own account, integration or system resource under its route permissions
 route	GET /api/app/organizations/{orgId}/issue-columns	personal-safe	guard:getMembership	getMembership is called on this path.
 route	GET /api/app/organizations/{orgId}/issue-projects	personal-safe	guard:getMembership	getMembership is called on this path.
+route	GET /api/app/organizations/{orgId}/issue-sprints	personal-safe	guard:getMembership	Members read the projects' sprints. Those of a project shared from GitHub go only to administrators and the people it is shared with.
 route	GET /api/app/organizations/{orgId}/issues	personal-safe	guard:getMembership	getMembership is called on this path.
 route	GET /api/app/organizations/{orgId}/issues/{issueId}	personal-safe	guard:getMembership	getMembership is called on this path.
 route	GET /api/app/organizations/{orgId}/issues/{issueId}/activity	personal-safe	guard:getMembership	getMembership is called on this path.
@@ -2128,6 +2130,7 @@ route	POST /api/external-agents/v1/me/operations/{id}	personal-safe	guard:authen
 route	POST /api/external-agents/v1/me/operations/{id}/{action}	personal-safe	guard:authenticate	The credential identifies the external agent and workspace.
 route	POST /api/external-agents/v1/me/tools/available	personal-safe	guard:authenticate	The credential identifies the external agent and workspace.
 route	POST /api/v1/channels/{channelId}/forum/posts/{externalId}/replies	personal-safe	guard:importForum	Only app-owned roots in granted channels are writable. Returns identifiers only.
+route	PUT /api/app/organizations/{orgId}/issue-projects/{projectId}/sprints	personal-safe	guard:getMembership	Only members who may create tasks, and never a project shared from GitHub.
 route	PUT /api/app/organizations/{orgId}/channels/{channelId}/forum/settings	personal-safe	guard:setForumSettings	Only a channel manager can read or replace the rule list. AI targets are workspace agents in this channel.
 route	PUT /api/app/organizations/{orgId}/personal-keys/{credentialId}	personal-safe	guard:ownKey	Resolves and rotates keys scoped to their owner.
 route	PUT /api/external-agents/v1/me/manifest	personal-safe	guard:authenticate	The credential identifies the external agent and workspace.
@@ -2940,7 +2943,8 @@ event-publisher	packages/engine/src/external-agents/working.ts#announceWorking/p
 event-publisher	packages/engine/src/external-agents/working.ts#announceWorking/publishChannelEvent(message.claimed):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies; private cards stay on the owner's view
 event-publisher	packages/engine/src/message-history.ts#acknowledgeMessages/publishChannelEvent(message.receipts):1	personal-safe	guard:visibleMessageSql	Only original readers with current access can acknowledge visible unrestricted messages. The event carries only the channel ID.
 event-publisher	packages/engine/src/message-history.ts#reviseMessage/publishChannelEvent(message.revised):1	personal-safe	guard:requireChannelAccess	Only the human author may revise an unrestricted message after fresh channel access checks. The event carries only the channel ID.
-event-publisher	packages/engine/src/team-board-sync.ts#syncTeamBoard/publishOrgEvent(org.broadcast):1	not-personal-reachable	source:8c4f08b05d40	Broadcasts one task id so boards read again under each reader's own access.
+event-publisher	packages/engine/src/team-board-sync.ts#syncTeamBoard/publishOrgEvent(org.broadcast):1	not-personal-reachable	source:06df3ab5efd6	Broadcasts one task id so boards read again under each reader's own access.
+event-publisher	packages/engine/src/team-board-sync.ts#followSprints/publishOrgEvent(org.broadcast):1	not-personal-reachable	source:5170d3735a51	Says only that the projects changed, with no sprint, task or identity.
 mcp	integration.upsert_alert	personal-safe	guard:upsertAlert	Only app-owned alerts in granted alerts channels are writable. Returns identifiers and counts only.
 route	GET /api/app/organizations/{orgId}/channels/{channelId}/alerts/settings	personal-safe	guard:getAlertSettings	Only a channel manager reads the rules. Targets are channel members, roles and workspace agents in this channel.
 route	GET /api/app/organizations/{orgId}/message-receipts	personal-safe	guard:requireActiveMembership	Active members may read the workspace setting without receiving message or reader data.

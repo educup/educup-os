@@ -262,6 +262,16 @@ export * from "./issue-assignees";
 export * from "./issue-columns";
 export * from "./issue-deletion";
 export * from "./issue-projects";
+export {
+  type IssueSprintRef,
+  listIssueSprints,
+  type ProjectSprints,
+  SPRINT_DAYS_MAX,
+  SPRINT_NAME_MAX,
+  SPRINTS_MAX,
+  type SprintInput,
+  saveIssueSprints,
+} from "./issue-sprints";
 export * from "./issue-tools";
 export * from "./issue-work";
 export * from "./issues";

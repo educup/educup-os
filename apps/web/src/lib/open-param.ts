@@ -60,7 +60,7 @@ export function taskSearch(search: Record<string, unknown>): { open?: string | n
 /** `validateSearch` for the board: a task's, and `project`, the project whose board it is (`none`: tasks with none). */
 export function boardSearch(
   search: Record<string, unknown>,
-): ReturnType<typeof taskSearch> & { project?: string; scope?: "mine"; due?: "today" } {
+): ReturnType<typeof taskSearch> & { project?: string; scope?: "mine"; due?: "today"; slice?: string } {
   const project = projectFilterOf(search.project);
   return {
     ...taskSearch(search),
@@ -68,6 +68,8 @@ export function boardSearch(
       ? { scope: "mine" as const, ...(search.due === "today" ? { due: "today" as const } : {}) }
       : {}),
     ...(project ? { project } : {}),
+    // The value picked in the panel that splits the tasks, after its field (`assignee.person:…`).
+    ...(typeof search.slice === "string" && /^[a-z]+\..{1,130}$/.test(search.slice) ? { slice: search.slice } : {}),
   };
 }
 

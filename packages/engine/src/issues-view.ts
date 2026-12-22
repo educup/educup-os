@@ -5,22 +5,28 @@ const { organizationMembers } = schema;
 
 /**
  * How a person looks at Tarefas in a workspace (`organization_members.issues_view`): a board or a list, grouped by
- * stage, assignee or priority, the order inside each group, what the cards show, the assignee, priority and label
- * filters, which finished tasks show (and whether canceled ones do), whether empty groups show, the groups
+ * stage, assignee, priority or sprint, what the panel beside them splits them by (`slice`), the order inside each
+ * group, what the cards show, the assignee, priority, label and sprint filters, which finished tasks show (and whether canceled ones do), whether empty groups show, the groups
  * folded shut, and the widths the person gave the list's columns. It lives on the server so the web, the desktop app and the phone open the screen
  * the same way; the search text is never kept. Mirrors `ISSUES_VIEW_DEFAULT` in packages/client/src/lib/issues-view.ts.
  */
 export const ISSUES_LAYOUTS = ["board", "list"] as const;
 export type IssuesLayout = (typeof ISSUES_LAYOUTS)[number];
-export const ISSUES_GROUPS = ["stage", "assignee", "priority"] as const;
+export const ISSUES_GROUPS = ["stage", "assignee", "priority", "sprint"] as const;
 export type IssuesGroup = (typeof ISSUES_GROUPS)[number];
-export const ISSUES_SORTS = ["manual", "priority", "due", "updated"] as const;
+/** What the panel beside the tasks lists, one value to look at a time, as GitHub's "Slice by". */
+export const ISSUES_SLICES = ["none", "assignee", "stage", "priority", "sprint", "label", "project"] as const;
+export type IssuesSlice = (typeof ISSUES_SLICES)[number];
+/** `stage`: by the board's columns, the most urgent first in each. */
+export const ISSUES_SORTS = ["manual", "stage", "priority", "due", "updated"] as const;
 export type IssuesSort = (typeof ISSUES_SORTS)[number];
 /** What a card can show besides its number and title. */
 export const ISSUE_CARD_FIELDS = [
   "project",
+  "stage",
   "assignee",
   "priority",
+  "sprint",
   "due",
   "criteria",
   "pullRequest",
@@ -32,13 +38,16 @@ export const ISSUES_VIEW_PRIORITIES = ["high", "normal", "low"] as const;
 export const ISSUES_VIEW_ASSIGNEE = /^(none|agent:[A-Za-z0-9_-]{1,100}|person:[A-Za-z0-9_-]{1,100})$/;
 /** More than anyone picks by hand: a row never grows past this. */
 export const ISSUES_VIEW_MAX_ASSIGNEES = 50;
+/** A sprint filter: by where it is from today, `none` (no sprint), or one sprint's id. */
+export const ISSUES_VIEW_SPRINT = /^(previous|current|next|none|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
+export const ISSUES_VIEW_MAX_SPRINTS = 30;
 /** Which finished tasks show: every one, the ones touched in the last days (the apps count them), or none. */
 export const ISSUES_DONE = ["all", "recent", "hidden"] as const;
 export type IssuesDone = (typeof ISSUES_DONE)[number];
 /** A label filter is a label as tasks hold them; a view keeps a few. */
 export const ISSUES_VIEW_LABEL_MAX = 60;
 export const ISSUES_VIEW_MAX_LABELS = 20;
-/** A folded group: a board column's id, an assignee filter's key or a priority, whatever the view is grouped by. */
+/** A folded group: a board column's id, an assignee filter's key, a priority or a sprint's id, whatever the view is grouped by. */
 export const ISSUES_VIEW_GROUP = /^[A-Za-z0-9:_-]{1,120}$/;
 export const ISSUES_VIEW_MAX_COLLAPSED = 100;
 /**
@@ -55,6 +64,8 @@ export const ISSUE_COLUMN_WIDTHS = {
   criteria: { base: 88, min: 72, max: 220 },
   pullRequest: { base: 116, min: 80, max: 320 },
   assignee: { base: 160, min: 120, max: 360 },
+  stage: { base: 116, min: 80, max: 320 },
+  sprint: { base: 112, min: 80, max: 320 },
 } as const satisfies Record<"title" | IssueCardField, { base: number; min: number; max: number }>;
 export type IssueListColumn = keyof typeof ISSUE_COLUMN_WIDTHS;
 export const ISSUE_LIST_COLUMNS = Object.keys(ISSUE_COLUMN_WIDTHS) as IssueListColumn[];
@@ -63,6 +74,7 @@ export const ISSUE_LIST_COLUMNS = Object.keys(ISSUE_COLUMN_WIDTHS) as IssueListC
 export type IssuesView = {
   layout: IssuesLayout;
   group: IssuesGroup;
+  slice: IssuesSlice;
   sort: IssuesSort;
   fields: Record<IssueCardField, boolean>;
   /** Only tasks with one of these assignees (empty: every task). */
@@ -71,6 +83,8 @@ export type IssuesView = {
   priorities: (typeof ISSUES_VIEW_PRIORITIES)[number][];
   /** Only tasks with one of these labels (empty: every task). */
   labels: string[];
+  /** Only tasks in one of these sprints (empty: every task). */
+  sprints: string[];
   done: IssuesDone;
   showCanceled: boolean;
   /** Groups with no task on screen take no room. */
@@ -85,11 +99,23 @@ export type IssuesView = {
 export const ISSUES_VIEW_DEFAULT: IssuesView = {
   layout: "board",
   group: "stage",
+  slice: "none",
   sort: "manual",
-  fields: { project: true, assignee: true, priority: true, due: true, criteria: true, pullRequest: true, label: true },
+  fields: {
+    project: true,
+    assignee: true,
+    priority: true,
+    due: true,
+    criteria: true,
+    pullRequest: true,
+    label: true,
+    stage: true,
+    sprint: true,
+  },
   assignees: [],
   priorities: [],
   labels: [],
+  sprints: [],
   done: "all",
   showCanceled: false,
   hideEmpty: false,
@@ -129,10 +155,12 @@ export function issuesViewOf(raw: unknown): IssuesView {
   const assignees = Array.isArray(v.assignees) ? v.assignees : [];
   const priorities = Array.isArray(v.priorities) ? v.priorities : [];
   const labels = Array.isArray(v.labels) ? v.labels : [];
+  const sprints = Array.isArray(v.sprints) ? v.sprints : [];
   const collapsed = Array.isArray(v.collapsed) ? v.collapsed : [];
   return {
     layout: pick(ISSUES_LAYOUTS, v.layout, ISSUES_VIEW_DEFAULT.layout),
     group: pick(ISSUES_GROUPS, v.group, ISSUES_VIEW_DEFAULT.group),
+    slice: pick(ISSUES_SLICES, v.slice, ISSUES_VIEW_DEFAULT.slice),
     sort: pick(ISSUES_SORTS, v.sort, ISSUES_VIEW_DEFAULT.sort),
     fields: Object.fromEntries(
       ISSUE_CARD_FIELDS.map((f) => [f, typeof fields[f] === "boolean" ? fields[f] : ISSUES_VIEW_DEFAULT.fields[f]]),
@@ -149,6 +177,9 @@ export function issuesViewOf(raw: unknown): IssuesView {
           .filter((l) => l.length > 0 && l.length <= ISSUES_VIEW_LABEL_MAX),
       ),
     ].slice(0, ISSUES_VIEW_MAX_LABELS),
+    sprints: [
+      ...new Set(sprints.filter((s): s is string => typeof s === "string" && ISSUES_VIEW_SPRINT.test(s))),
+    ].slice(0, ISSUES_VIEW_MAX_SPRINTS),
     done: pick(ISSUES_DONE, v.done, ISSUES_VIEW_DEFAULT.done),
     showCanceled: typeof v.showCanceled === "boolean" ? v.showCanceled : ISSUES_VIEW_DEFAULT.showCanceled,
     hideEmpty: typeof v.hideEmpty === "boolean" ? v.hideEmpty : ISSUES_VIEW_DEFAULT.hideEmpty,

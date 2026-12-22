@@ -257,6 +257,7 @@ import type {
   IssueProject,
   IssueProjectRef,
   IssueProjects,
+  IssueSprintRef,
   IssueStatus,
   IssuesView,
   JevDecisionModel,
@@ -350,6 +351,7 @@ import type {
   ProblemReportPreview,
   ProblemReportPreviewInput,
   ProblemReportSendInput,
+  ProjectSprints,
   Proposal,
   PushDeviceInput,
   ReactionCount,
@@ -2349,6 +2351,14 @@ export interface ApiClient {
     ): Promise<IssueProjectRef>;
     /** Its tasks stay, with no project. */
     deleteProject(orgId: string, projectId: string): Promise<void>;
+    /** The sprints of each project that has them. */
+    sprints(orgId: string): Promise<ProjectSprints[]>;
+    /** A project's own sprints, the whole list: an `id` keeps one, one left out goes. */
+    saveSprints(
+      orgId: string,
+      projectId: string,
+      sprints: (Omit<IssueSprintRef, "id"> & { id?: string })[],
+    ): Promise<IssueSprintRef[]>;
   };
   /** Threads (ADR 0029): the Threads page, a thread from a range, moving it, closing and archiving. */
   threads: {

@@ -102,6 +102,7 @@ import { GithubHealth, GithubPolicy } from "./GithubPolicy";
 import { AssigneeFaces, AssigneesField } from "./IssueAssignees";
 import { IssueDeleteButton, IssueDeleteProvider, useIssueDeleting } from "./IssueDelete";
 import { NEW_PROJECT, ProjectDialog, useProjectOptions } from "./IssueProjects";
+import { SprintSelect } from "./IssueSprints";
 import { PRIORITY_ICON } from "./IssuesToolbar";
 import "./issues.css";
 
@@ -1098,7 +1099,7 @@ function useWhoSeesShown(i: Issue) {
 }
 
 /**
- * The task's fields as one strip under who made it, at every width: Projeto, Coluna, Responsável, Prioridade, Prazo and Quem
+ * The task's fields as one strip under who made it, at every width: Projeto, Sprint, Coluna, Responsável, Prioridade, Prazo and Quem
  * vê, each its icon or face and its value (its name on hover and to a screen reader), then on a line of their own its
  * pull requests, labels and GitHub link. With no link yet, "GitHub" opens the field to paste one.
  */
@@ -1132,6 +1133,10 @@ function PropsLine({ issue: i }: { issue: Issue }) {
           options={projectOptions}
         />,
       )}
+      <SprintSelect
+        issue={i}
+        onChange={(sprintId) => action.mutate({ type: "update", id: i.id, patch: { sprintId } })}
+      />
       {newProject && <ProjectDialog onClose={() => setNewProject(false)} onDone={(p) => setProject(p.id)} />}
       {prop(
         t("issues.column"),

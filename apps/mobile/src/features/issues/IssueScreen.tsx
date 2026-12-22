@@ -12,6 +12,7 @@ import {
   useIssue,
   useIssueAction,
   useIssueColumns,
+  useIssueSprints,
   useTaskDevelopment,
   useTaskUnread,
 } from "@agenteschat/client";
@@ -31,6 +32,7 @@ import {
   withoutOwnNumber,
 } from "@agenteschat/client/lib/issues";
 import { aiStateOf } from "@agenteschat/client/lib/no-ai";
+import { pickableSprints, sprintMarks } from "@agenteschat/client/lib/sprints";
 import { shownSteps } from "@agenteschat/client/lib/work";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
@@ -100,6 +102,7 @@ import {
 } from "./logic";
 import { AssigneeFace, GithubChip, ProjectDot, PropChip, useColumnLabel, useStepText } from "./parts";
 import { firstAgentAdded, openTaskPick, type TaskPick } from "./pick";
+import { pickSprintOf } from "./pick-sprint";
 import { useStartAgent } from "./useStartAgent";
 
 /**
@@ -341,6 +344,14 @@ function Head({ issue: i }: { issue: Issue }) {
           leading={<ProjectDot color={i.project?.color} />}
           onPress={pickers.pickProject}
         />
+        {pickers.sprints.length > 0 ? (
+          <PropChip
+            label={t("issues.sprints.label")}
+            value={i.sprint?.name ?? t("issues.sprints.none")}
+            icon="calendar"
+            onPress={pickers.pickSprint}
+          />
+        ) : null}
         <PropChip
           label={t("issues.column")}
           value={pickers.column ? pickers.columnLabel(pickers.column) : t(`issues.status.${i.status}`)}
@@ -1007,7 +1018,7 @@ const whoText = (t: TFunction, dir: { nameOf: (who: Actor) => string }, i: Pick<
  * share them.
  */
 function useIssuePickers(i: Issue) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const orgId = useOrgId();
   const action = useIssueAction(orgId);
   const start = useStartAgent();
@@ -1039,7 +1050,16 @@ function useIssuePickers(i: Issue) {
   const choose = (title: string, options: ActionChoice[]) => chooseAction(title, options, t("common.cancel"));
   const board = columns.data ?? [];
   const column = columnOfIssue(i, board);
+  const planned = useIssueSprints(orgId).data ?? [];
+  const sprints = pickableSprints(planned.find((p) => p.projectId === i.project?.id)?.sprints ?? [], i.sprint);
   return {
+    /** Its project's sprints around today; none for a project without them. */
+    sprints,
+    pickSprint: async () => {
+      const next = await pickSprintOf(t, i18n.language, sprints, sprintMarks(planned), i.sprint?.id ?? null);
+      if (next !== undefined && next !== (i.sprint?.id ?? null))
+        update({ type: "update", id: i.id, patch: { sprintId: next } });
+    },
     column,
     columnLabel,
     // Columns not loaded (or failed): the stages, as before the board had columns.

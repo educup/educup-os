@@ -5,6 +5,7 @@ import type { GitHubAppAccess } from "./git/github-call";
 import { IssueRefused, type TeamGithub, teamGithub, type WrittenIssue } from "./git/team-board-github";
 import { type Assignee, assigneesOf, setAssignees } from "./issue-assignees";
 import { boardColumns, columnOf, topRank } from "./issue-columns";
+import { sprintsAround, takeRemoteSprints, today } from "./issue-sprints";
 import { alignTaskAudience, type IssueStatus, queueAfterDone } from "./issues";
 import { enqueueIndex } from "./search";
 import {
@@ -43,6 +44,7 @@ const {
 type Row = typeof configs.$inferSelect;
 type Task = typeof issues.$inferSelect;
 type Link = typeof links.$inferSelect;
+type Sprint = typeof schema.issueSprints.$inferSelect;
 type Column = Awaited<ReturnType<typeof boardColumns>>[number];
 
 export interface TeamBoardDeps {
@@ -74,6 +76,8 @@ interface Pass {
   s: TeamBoardSettings;
   gh: TeamGithub;
   columns: Column[];
+  /** The project's sprints by GitHub's id of each; empty while its iteration field can't be read. */
+  sprints: Map<string, Sprint>;
   /** GitHub account → person, only the ones who may see these tasks or see every task. */
   people: Map<string, string>;
   audience: string[];
@@ -167,7 +171,9 @@ export async function runTeamBoards(deps: TeamBoardDeps, limit = 4) {
 async function syncTeamBoard(deps: TeamBoardDeps, row: Row, lease: string) {
   const { db } = deps;
   const { orgId, projectId, connectionId, remoteProject } = row;
-  const s = row.settings as TeamBoardSettings;
+  const saved = row.settings as TeamBoardSettings;
+  // Without its iteration field (deleted on GitHub since) a board follows everything but sprints.
+  const s: TeamBoardSettings = { ...saved };
   const audience = await teamAudience(db, orgId, s.audience);
   // Nobody left to share it with is not "everyone": the board waits for someone to be named.
   if (!audience.length) return denied();
@@ -179,6 +185,7 @@ async function syncTeamBoard(deps: TeamBoardDeps, row: Row, lease: string) {
     s,
     gh: teamGithub(db, deps.access, { orgId, actorId: s.actorId, installation: connectionId }),
     columns: await boardColumns(db, orgId),
+    sprints: new Map(),
     people: new Map(Object.entries(s.people).flatMap(([id, p]) => (mayHold.has(id) ? [[p.id, id]] : []))),
     audience,
     repositories: new Map(s.repositories.map((r) => [r.id, r])),
@@ -202,16 +209,20 @@ async function syncTeamBoard(deps: TeamBoardDeps, row: Row, lease: string) {
   try {
     // Who sees it first: nothing is read into a task before the right people, and only they, can open it.
     await alignTaskAudience(deps, orgId, projectId, audience);
+    const planned = await followSprints(pass);
     await makeRequestedIssues(pass);
     const seen = new Set<string>();
-    let cursor: string | undefined;
-    for (let page = 0; page < PAGES_MAX; page++) {
-      const { issues: found, next } = await pass.gh.open(s.number, remoteProject, cursor);
-      await reconcile(pass, found, true);
-      for (const i of found) seen.add(i.id);
-      if (!next) break;
-      if (page === PAGES_MAX - 1) throw Error("project.cursor");
-      cursor = next;
+    // The open work, and what the sprint going on and the one before it already finished: a sprint is read whole.
+    for (const filter of ["is:issue is:open", ...(planned ? [`is:issue is:closed ${planned}`] : [])]) {
+      let cursor: string | undefined;
+      for (let page = 0; page < PAGES_MAX; page++) {
+        const { issues: found, next } = await pass.gh.find(filter, s.number, remoteProject, cursor);
+        await reconcile(pass, found, true);
+        for (const i of found) seen.add(i.id);
+        if (!next) break;
+        if (page === PAGES_MAX - 1) throw Error("project.cursor");
+        cursor = next;
+      }
     }
     await reconcileLinked(pass, seen);
   } finally {
@@ -223,6 +234,41 @@ async function syncTeamBoard(deps: TeamBoardDeps, row: Row, lease: string) {
       }).catch(() => {});
   }
   return pass.counts.failed;
+}
+
+/**
+ * The project's sprints as GitHub has them now, before any task is compared by them. Answers GitHub's filter for the
+ * cards of the current sprint and the one before it.
+ */
+async function followSprints(pass: Pass) {
+  const { deps, row, s } = pass;
+  if (!s.sprint) return null;
+  const field = (await pass.gh.board(s.number)).fields.find((f) => f.id === s.sprint?.id);
+  if (field?.dataType !== "ITERATION") {
+    s.sprint = undefined;
+    return null;
+  }
+  await pass.held();
+  const { byRemote, changed } = await deps.db.transaction(async (tx) => {
+    const taken = await takeRemoteSprints(tx, row.orgId, row.projectId, field.iterations);
+    // Its tasks have none now, as their cards there: nothing was taken off here, so nothing is to be written.
+    if (taken.gone.length)
+      await tx
+        .update(links)
+        .set({ base: sql`${links.base} - 'sprint'` })
+        .where(and(bound(row, links), inArray(sql`${links.base}->>'sprint'`, taken.gone)));
+    return taken;
+  });
+  pass.sprints = byRemote;
+  if (changed)
+    await publishOrgEvent(deps.pubsub, {
+      type: "org.broadcast",
+      orgId: row.orgId,
+      event: { type: "issue.projects" },
+    }).catch(() => {});
+  // GitHub's filter names a field by its name in small letters, its spaces as hyphens.
+  const name = field.name.trim().toLowerCase().replace(/\s+/g, "-");
+  return /^[\p{L}\p{N}_-]+$/u.test(name) ? `${name}:@current,@previous` : null;
 }
 
 async function administratorsOf(db: Database, orgId: string) {
@@ -277,7 +323,7 @@ async function reconcile(pass: Pass, page: BoardIssue[], importing: boolean) {
   for (const [at, issue] of found.entries()) {
     const at0 = byIssue.get(issue.id);
     // Deleted here, its card is still remembered: an issue doesn't bring its task back.
-    if (!at0 && (met.has(issue.id) || !importing || issue.closed || issue.archived)) continue;
+    if (!at0 && (met.has(issue.id) || !importing || issue.archived)) continue;
     // Moved to another project, or shared wider by hand: no longer this board's.
     if (at0 && (at0.task?.projectId !== row.projectId || !at0.task.restricted || at0.task.channelId)) continue;
     await pass.held();
@@ -316,6 +362,7 @@ async function settled({ deps, row }: Pass, resourceId: string) {
 }
 
 function taskValues(pass: Pass, task: Task, assignees: Assignee[]): BoardTask {
+  const sprint = remoteSprintOf(pass, task.sprintId);
   return {
     title: task.title,
     description: task.description,
@@ -323,8 +370,19 @@ function taskValues(pass: Pass, task: Task, assignees: Assignee[]): BoardTask {
     column: columnOf(pass.columns, task)?.id ?? "",
     priority: task.priority,
     labels: task.labels,
+    ...(sprint !== undefined ? { sprint } : {}),
     people: assignees.filter((a) => a.type === "person").map((a) => a.id),
   };
+}
+/** GitHub's id of a task's sprint, "" for none; undefined for one GitHub doesn't have. */
+const remoteSprintOf = ({ sprints }: Pass, id: string | null) =>
+  id ? [...sprints].find(([, sprint]) => sprint.id === id)?.[0] : "";
+/** An issue read as a task would say it, without what isn't here: a column deleted since, a sprint made since. */
+function remoteValues(pass: Pass, issue: BoardIssue, base?: BoardBase) {
+  const values = valuesOfIssue(issue, pass.s, pass.people, base);
+  if (values.column && !pass.columns.some((c) => c.id === values.column)) delete values.column;
+  if (values.sprint && !pass.sprints.has(values.sprint)) delete values.sprint;
+  return values;
 }
 
 const optionOf = (s: TeamBoardSettings, column: string) =>
@@ -338,9 +396,8 @@ async function reconcileOne(pass: Pass, issue: BoardIssue, link: Link, task: Tas
   const unassignable = base.unassignable?.filter((id) => !issue.assignees?.some((a) => people.get(a.id) === id));
   const from: BoardBase = { ...base, ...(unassignable?.length ? { unassignable } : { unassignable: undefined }) };
   const local = valuesOfTask(taskValues(pass, task, assignees), s, people, from);
-  const remote = valuesOfIssue(issue, s, people, from);
   // A column deleted here since: its cards are wherever the board put them, never moved back.
-  if (remote.column && !pass.columns.some((c) => c.id === remote.column)) delete remote.column;
+  const remote = remoteValues(pass, issue, from);
   const plan = mergeValues(from, local, remote, (c) => c === s.status.notPlanned || !!optionOf(s, c));
   let next: BoardBase = plan.agreed;
   if (Object.keys(plan.outbound).length) {
@@ -400,8 +457,14 @@ async function write(pass: Pass, issue: BoardIssue, out: Partial<BoardValues>, l
     await gh.setField(row.remoteProject, issue.itemId, s.priority.id, {
       singleSelectOptionId: s.priority.options[out.priority],
     });
+  if (out.sprint !== undefined && s.sprint) await writeSprint(pass, issue.itemId, s.sprint.id, out.sprint);
   return refused;
 }
+
+const writeSprint = ({ gh, row }: Pass, itemId: string, fieldId: string, iterationId: string) =>
+  iterationId
+    ? gh.setField(row.remoteProject, itemId, fieldId, { iterationId })
+    : gh.clearField(row.remoteProject, itemId, fieldId);
 
 /** An assignee without access to the repository can make GitHub refuse the whole change: the rest still goes. */
 async function sendChange(pass: Pass, issue: BoardIssue, change: Parameters<TeamGithub["update"]>[2]) {
@@ -429,6 +492,7 @@ function taskChanges(pass: Pass, values: Partial<BoardValues>, current?: Task) {
   if (values.description !== undefined) set.description = values.description;
   if (values.criteria !== undefined) set.criteria = criteriaOf(values.criteria, current?.criteria ?? []) as never;
   if (values.priority) set.priority = values.priority;
+  if (values.sprint !== undefined) set.sprintId = pass.sprints.get(values.sprint)?.id ?? null;
   const column = values.column && pass.columns.find((c) => c.id === values.column);
   if (column) {
     set.columnId = column.id;
@@ -501,9 +565,10 @@ async function nextNumber(tx: Parameters<Parameters<Database["transaction"]>[0]>
 async function importIssue(pass: Pass, issue: BoardIssue, at: number) {
   const { deps, row, s, people, audience } = pass;
   const { orgId, projectId, remoteProject } = row;
-  const values = valuesOfIssue(issue, s, people);
+  const values = remoteValues(pass, issue);
   if (!values.title) return;
-  if (values.column && !pass.columns.some((c) => c.id === values.column)) delete values.column;
+  // Closed, and its card never moved to a finished column: it would come in as open work.
+  if (issue.closed && !finished(pass.columns.find((c) => c.id === values.column)?.stage)) return;
   await deps.db.transaction(async (tx) => {
     // A task someone linked to this issue by hand keeps it: two tasks never follow one issue.
     const [taken] = await tx
@@ -531,6 +596,8 @@ async function importIssue(pass: Pass, issue: BoardIssue, at: number) {
         source: { type: "webhook", provider: "github" },
         createdByType: "person",
         createdById: author ?? s.actorId,
+        // Finished when it was, not on the day it came in.
+        ...(issue.closed && issue.closedAt ? { updatedAt: new Date(issue.closedAt) } : {}),
       })
       .returning();
     if (!task) throw Error("project.insert");
@@ -708,8 +775,19 @@ async function makeIssue(pass: Pass, task: Task, request: PublishRequest, event:
     await gh.setField(remoteProject, itemId, s.priority.id, {
       singleSelectOptionId: s.priority.options[values.priority],
     });
-  const sprint = s.sprint && !s.sprint.skip.includes(values.column ?? "") ? await currentSprint(pass) : undefined;
-  if (s.sprint && sprint) await gh.setField(remoteProject, itemId, s.sprint.id, { iterationId: sprint });
+  let { sprint } = values;
+  if (sprint === "" && !request.unplanned && !s.sprint?.skip.includes(values.column ?? "")) {
+    const current = sprintsAround([...pass.sprints.values()], today()).current;
+    // Unless someone planned it meanwhile: the next pass takes that to GitHub.
+    if (current?.externalId) {
+      sprint = current.externalId;
+      await db
+        .update(issues)
+        .set({ sprintId: current.id })
+        .where(and(eq(issues.orgId, orgId), eq(issues.id, task.id), isNull(issues.sprintId)));
+    }
+  }
+  if (s.sprint && sprint) await writeSprint(pass, itemId, s.sprint.id, sprint);
   await db
     .update(links)
     .set({
@@ -717,17 +795,9 @@ async function makeIssue(pass: Pass, task: Task, request: PublishRequest, event:
         ...base,
         ...(option ? { column: values.column } : {}),
         ...(s.priority ? { priority: values.priority } : {}),
+        ...(sprint !== undefined ? { sprint } : {}),
       },
     })
     .where(and(bound(row, links), eq(links.resourceId, issueId)));
   await db.update(events).set({ checkpoint: "done", retryAt: null }).where(event);
-}
-
-async function currentSprint({ gh, s }: Pass) {
-  const field = (await gh.board(s.number)).fields.find((f) => f.id === s.sprint?.id);
-  const now = Date.now();
-  return field?.iterations.find((i) => {
-    const start = Date.parse(i.startDate);
-    return start <= now && now < start + i.duration * 86_400_000;
-  })?.id;
 }

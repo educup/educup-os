@@ -42,6 +42,43 @@
   .shell__main :has(.page-split) > :is(:has(.page-split), .page-split) {
     flex: 1 1 auto;
   }
+  /* The panel that splits the tasks ("Slice by") and the tasks stand side by side, each scrolling on its own. */
+  .shell__main .issues-sliced,
+  .shell__main .issues-sliced:has(.page-split) {
+    flex-direction: row;
+  }
+  .shell__main .issues-sliced > :not(.issue-slice) {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .shell__main .issues-sliced > .issue-slice {
+    flex: none;
+    flex-direction: column;
+    align-items: stretch;
+    width: 224px;
+    min-height: 0;
+  }
+  .shell__main .issue-slice__field {
+    align-self: flex-start;
+    margin-inline-start: 0;
+  }
+  .shell__main .issue-slice__values {
+    flex-direction: column;
+    gap: 0;
+    padding: var(--space-1);
+    overflow: hidden auto;
+  }
+  .shell__main .issue-slice__value {
+    width: 100%;
+  }
+  .shell__main .issue-slice__more {
+    align-self: flex-start;
+  }
+  /* The tasks start at the panel, not under it. */
+  .shell__main .issues-sliced :is(.issues-boardwrap, .issue-tablewrap) {
+    margin-inline-start: 0;
+    padding-inline-start: var(--space-1);
+  }
   /* The columns reach the work area's foot; a list under the split (Aprovações' missions) keeps the page's room
      there, or its edge is cut by the sheet's. */
   .shell__main .page-split ~ :last-child:not(:empty) {

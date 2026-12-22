@@ -19,6 +19,8 @@ export interface BoardValues {
   /** A board column's id. */
   column?: string;
   priority?: IssuePriority;
+  /** GitHub's id of its iteration, "" for none. Absent: the project has no sprints, or one not known here yet. */
+  sprint?: string;
   labels?: string[];
   /** The ids of the workspace's people. */
   people?: string[];
@@ -27,7 +29,7 @@ export interface BoardValues {
 /** Kept with the link beside the values. `unassignable`: people GitHub refused as assignees of this issue. */
 export type BoardBase = Partial<BoardValues> & { unassignable?: string[] };
 
-const SCALARS = ["title", "description", "criteria", "column", "priority"] as const;
+const SCALARS = ["title", "description", "criteria", "column", "priority", "sprint"] as const;
 const LISTS = ["labels", "people"] as const;
 export const DESCRIPTION_MAX = 50_000;
 const LABEL_MAX = 40;
@@ -65,6 +67,8 @@ export function mergeValues(
     if (l === undefined || r === undefined) continue;
     if (l === r) set(agreed, key, r);
     else if (l === base[key]) set(inbound, key, r);
+    // Never compared before (a board connected before sprints were followed): a task with none says nothing of it yet.
+    else if (key === "sprint" && base.sprint === undefined && l === "") set(inbound, key, r);
     else if (key === "column" && !writable(l)) {
       if (r !== base[key]) set(inbound, key, r);
     } else set(outbound, key, l);
@@ -99,6 +103,10 @@ export interface BoardIssue {
   assignees: { id: string; login: string }[] | null;
   /** The chosen option of each single-select field by the field's id; null when the card's values came cut short. */
   options: Record<string, string> | null;
+  /** The iteration of each iteration field by the field's id; null as `options`. */
+  iterations: Record<string, string> | null;
+  /** When it was closed. */
+  closedAt: string | null;
 }
 
 const OPEN = "<!-- criteria -->";
@@ -171,6 +179,7 @@ export function valuesOfIssue(
     const priority = option ? (known ?? s.priority.aliases[option]) : "normal";
     if (priority) values.priority = priority;
   }
+  if (issue.iterations && s.sprint) values.sprint = issue.iterations[s.sprint.id] ?? "";
   if (issue.labels) values.labels = sharedLabels(issue.labels);
   if (issue.assignees)
     values.people = issue.assignees
@@ -188,6 +197,8 @@ export interface BoardTask {
   criteria: Criterion[];
   column: string;
   priority: IssuePriority;
+  /** Absent: its sprint isn't one GitHub knows, or none are followed now. */
+  sprint?: string;
   labels: string[];
   people: string[];
 }
@@ -206,6 +217,7 @@ export function valuesOfTask(
     criteria: criteriaKey(task.criteria.map((c) => ({ text: oneLine(c.text), done: c.done }))),
     column: task.column,
     ...(s.priority ? { priority: task.priority } : {}),
+    ...(s.sprint && task.sprint !== undefined ? { sprint: task.sprint } : {}),
     labels: sharedLabels(task.labels),
     people: task.people.filter((id) => known.has(id) && !base.unassignable?.includes(id)).sort(),
   };

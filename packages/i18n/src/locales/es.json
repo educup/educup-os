@@ -5535,6 +5535,7 @@
       "assignee": "el responsable",
       "labels": "las etiquetas",
       "project": "el proyecto",
+      "sprint": "el sprint",
       "dueDate": "la fecha de entrega",
       "githubUrl": "el enlace de GitHub",
       "after": "el orden",
@@ -10048,15 +10049,27 @@
       "layout": "Diseño",
       "group": "Agrupar por",
       "sort": "Ordenar por",
+      "slice": "Dividir por",
+      "slices": {
+        "none": "Sin dividir",
+        "assignee": "Responsable",
+        "stage": "Etapa",
+        "priority": "Prioridad",
+        "sprint": "Sprint",
+        "label": "Etiqueta",
+        "project": "Proyecto"
+      },
       "fields": "En las tarjetas",
       "reset": "Volver a lo predeterminado",
       "by": {
         "stage": "Etapa",
         "assignee": "Responsable",
-        "priority": "Prioridad"
+        "priority": "Prioridad",
+        "sprint": "Sprint"
       },
       "order": {
         "manual": "Manual",
+        "stage": "Etapa",
         "priority": "Prioridad",
         "due": "Fecha límite",
         "updated": "Recientes"
@@ -10075,10 +10088,50 @@
         "due": "Fecha límite",
         "criteria": "Criterios",
         "pullRequest": "Pull request",
-        "label": "Etiqueta"
+        "label": "Etiqueta",
+        "stage": "Etapa",
+        "sprint": "Sprint"
       }
     },
+    "slice": {
+      "label": "Tareas por {{field}}",
+      "stop": "Dejar de dividir",
+      "showEmpty": "Mostrar valores vacíos",
+      "hideEmpty": "Ocultar valores vacíos",
+      "noLabel": "Sin etiqueta"
+    },
+    "sprints": {
+      "label": "Sprint",
+      "none": "Sin sprint",
+      "previous": "Anterior",
+      "current": "Actual",
+      "next": "Siguiente",
+      "manage": "Sprints",
+      "title": "Sprints de {{project}}",
+      "github": "Estos sprints vienen de GitHub. Cámbialos allí y aquí se actualizan.",
+      "openGithub": "Abrir los ajustes del proyecto",
+      "empty": "Aún no hay sprints.",
+      "add": "Añadir sprint",
+      "name": "Nombre",
+      "start": "Primer día",
+      "days": "Días",
+      "remove": "Quitar {{name}}",
+      "showFinished": "Mostrar sprints terminados ({{count}})",
+      "hideFinished": "Ocultar sprints terminados",
+      "options": "Opciones de {{name}}",
+      "move_one": "Mover {{count}} tarea sin terminar a",
+      "move_many": "Mover {{count}} tareas sin terminar a",
+      "move_other": "Mover {{count}} tareas sin terminar a",
+      "moved_one": "{{count}} tarea movida a {{name}}.",
+      "moved_many": "{{count}} tareas movidas a {{name}}.",
+      "moved_other": "{{count}} tareas movidas a {{name}}.",
+      "planned": "La #{{number}} ahora está en {{name}}.",
+      "unplanned": "La #{{number}} ahora no tiene sprint.",
+      "otherProject": "{{name}} es un sprint de otro proyecto."
+    },
     "drop": {
+      "sprint": "Suelta para planificarla en {{name}}",
+      "noSprint": "Suelta para sacarla de su sprint",
       "stage": "Suelta en {{name}}",
       "assignee": "Suelta para dársela a {{name}}",
       "unassign": "Suelta para quitar el responsable",
@@ -10423,6 +10476,8 @@
       "after_cleared": "quitó el orden",
       "project_set": "la movió al proyecto {{project}}",
       "project_removed": "la quitó del proyecto",
+      "sprint_set": "la planificó en {{sprint}}",
+      "sprint_removed": "la sacó de su sprint",
       "artifact_linked": "adjuntó un archivo",
       "files_attached": "adjuntó {{names}}",
       "files_removed": "quitó {{names}} de los adjuntos",
@@ -19104,6 +19159,10 @@
       "projectNameTaken": "Ya existe un proyecto con ese nombre.",
       "projectArchived": "Este proyecto está archivado y no recibe tareas nuevas.",
       "projectsFull": "Un workspace tiene como máximo {{max}} proyectos. Elimina uno antes.",
+      "sprintsFull": "Un proyecto tiene como máximo {{max}} sprints. Quita uno antes.",
+      "sprintsOverlap": "{{name}} empieza antes de que termine {{before}}. Cambia una de las fechas.",
+      "sprintsGithub": "Los sprints de este proyecto vienen de GitHub. Cámbialos allí.",
+      "sprintNotFound": "Ese sprint ya no es de este proyecto. Recarga y elige de nuevo.",
       "stageFull": "Una etapa tiene como máximo {{max}} columnas. Elimina una de sus columnas antes.",
       "deleteForbidden": "Solo quien creó esta tarea o un administrador puede eliminarla.",
       "audienceEmpty": "Elige quién lo ve."

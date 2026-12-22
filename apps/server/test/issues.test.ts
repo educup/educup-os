@@ -593,3 +593,36 @@ test("structured GitHub links require anonymous access even for the owner, while
     pullRequests: [],
   });
 });
+
+test("issues API: a project's sprints are read by members, saved whole, and carried by its tasks", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId } = await seedOrg(owner);
+  const at = (path: string, init?: Parameters<typeof owner>[1]) =>
+    owner(`/api/app/organizations/${orgId}${path}`, init);
+  const project = (await (await at("/issue-projects", { json: { name: "Shop" } })).json()) as { id: string };
+  expect(await (await at("/issue-sprints")).json()).toEqual({ projects: [] });
+  const save = (sprints: object[]) => at(`/issue-projects/${project.id}/sprints`, { method: "PUT", json: { sprints } });
+  const week = { name: "Sprint 1", startDate: "2026-01-05", days: 7 };
+  const saved = await save([week]);
+  expect(saved.status).toBe(200);
+  const [sprint] = ((await saved.json()) as { sprints: { id: string }[] }).sprints;
+  expect(await (await at("/issue-sprints")).json()).toEqual({
+    projects: [{ projectId: project.id, github: null, unplannedColumns: [], sprints: [{ ...week, id: sprint?.id }] }],
+  });
+  for (const bad of [
+    { ...week, days: 0 },
+    { ...week, startDate: "5 Jan" },
+    { ...week, name: "" },
+  ])
+    expect((await save([bad])).status).toBe(400);
+  const overlap = await save([week, { ...week, name: "Sprint 2", startDate: "2026-01-08" }]);
+  expect(await overlap.json()).toMatchObject({ error: { code: "issue_sprint.overlap" } });
+  const made = await at("/issues", { json: { title: "Plan", projectId: project.id, sprintId: sprint?.id } });
+  expect(made.status).toBe(201);
+  const task = (await made.json()) as { id: string; sprint: object };
+  expect(task.sprint).toEqual({ ...week, id: sprint?.id });
+  const out = await at(`/issues/${task.id}`, { method: "PATCH", json: { sprintId: null } });
+  expect(await out.json()).toMatchObject({ sprint: null });
+  expect((await browser(t)(`/api/app/organizations/${orgId}/issue-sprints`)).status).toBe(401);
+});

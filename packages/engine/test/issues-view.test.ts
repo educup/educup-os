@@ -24,6 +24,7 @@ afterEach(async () => {
 const full = {
   layout: "list",
   group: "assignee",
+  slice: "sprint",
   sort: "due",
   fields: {
     project: false,
@@ -33,10 +34,13 @@ const full = {
     criteria: false,
     pullRequest: true,
     label: false,
+    stage: true,
+    sprint: false,
   },
   assignees: ["agent:3f0c2a9e-1b7d-4c55-9e0a-2d4b6f8a1c3e", "person:u_ana", "none"],
   priorities: ["high", "low"],
   labels: ["bug", "produto"],
+  sprints: ["current", "none", "3f0c2a9e-1b7d-4c55-9e0a-2d4b6f8a1c3e"],
   done: "recent",
   showCanceled: true,
   hideEmpty: true,
@@ -76,6 +80,11 @@ test("only known keys and values stay; each unknown one is its default, filters 
       collapsed: ["high", "high", "agent:a1", "a b", 7, ""],
     }),
   ).toEqual({ ...ISSUES_VIEW_DEFAULT, labels: ["bug", "produto"], collapsed: ["high", "agent:a1"] });
+  expect(issuesViewOf({ slice: "color", group: "sprint", sprints: ["next", "next", "@current", 3, "3f0c"] })).toEqual({
+    ...ISSUES_VIEW_DEFAULT,
+    group: "sprint",
+    sprints: ["next"],
+  });
   expect(issuesViewOf({ sort: "updated", done: "hidden", hideEmpty: true })).toEqual({
     ...ISSUES_VIEW_DEFAULT,
     sort: "updated",

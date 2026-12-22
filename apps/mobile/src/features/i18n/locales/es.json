@@ -1530,6 +1530,8 @@
     "viewList": "Lista",
     "viewBoard": "Tablero",
     "search": "Buscar tareas",
+    "everyone": "Todos",
+    "allSprints": "Todos",
     "noMatch": "No hay ninguna tarea con ese nombre.",
     "list": {
       "mine": "Para ti",

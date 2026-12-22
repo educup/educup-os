@@ -4,11 +4,13 @@ import {
   ISSUE_CARD_FIELDS,
   ISSUES_DONE,
   ISSUES_GROUPS,
+  ISSUES_SLICES,
   ISSUES_SORTS,
   type IssuesViewChange,
   isDefaultIssuesView,
   issueAssigneeKeys,
   PRIORITY_ORDER,
+  SPRINT_FILTERS,
 } from "@agenteschat/client/lib/issues-view";
 import {
   Button,
@@ -19,6 +21,7 @@ import {
   MenuHeading,
   MenuSeparator,
   Segmented,
+  Select,
   Switch,
 } from "@agenteschat/ui";
 import { useId } from "react";
@@ -37,16 +40,19 @@ const toggled = <V extends string>(list: V[], value: V) =>
 
 /**
  * "Filtro" and the filters in use. One menu filters by assignee (me, each agent and person with a task here, nobody),
- * by priority and by label (the ones the tasks here have); each filter in use shows as a chip that opens the same menu, with a × to take it off.
+ * by priority, by sprint and by label (the ones the tasks here have); each filter in use shows as a chip that opens the same menu, with a × to take it off.
  */
 export function IssueFilters({
   view,
   issues,
+  sprints,
   onChange,
 }: {
   view: IssuesView;
   /** The tasks loaded: who has one is who the menu offers. */
   issues: Issue[];
+  /** Some project has sprints: they can be filtered by. */
+  sprints: boolean;
   onChange: (change: IssuesViewChange) => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -102,6 +108,22 @@ export function IssueFilters({
           {t(`issues.priority.${p}`)}
         </MenuCheckboxItem>
       ))}
+      {(sprints || view.sprints.length > 0) && (
+        <>
+          <MenuSeparator />
+          <MenuHeading>{t("issues.sprints.label")}</MenuHeading>
+          {SPRINT_FILTERS.map((s) => (
+            <MenuCheckboxItem
+              key={s}
+              icon={s === "none" ? "dash" : "repeat"}
+              checked={view.sprints.includes(s)}
+              onCheckedChange={() => onChange({ sprints: toggled(view.sprints, s) })}
+            >
+              {t(`issues.sprints.${s}`)}
+            </MenuCheckboxItem>
+          ))}
+        </>
+      )}
       {labels.length > 0 && (
         <>
           <MenuSeparator />
@@ -134,6 +156,13 @@ export function IssueFilters({
       value: t(`issues.priority.${p}`),
       clear: () => onChange({ priorities: view.priorities.filter((x) => x !== p) }),
     })),
+    ...SPRINT_FILTERS.filter((s) => view.sprints.includes(s)).map((s) => ({
+      key: `sprint:${s}`,
+      icon: "repeat" as const,
+      filter: t("issues.sprints.label"),
+      value: t(`issues.sprints.${s}`),
+      clear: () => onChange({ sprints: view.sprints.filter((x) => x !== s) }),
+    })),
     ...view.labels.map((l) => ({
       key: `label:${l}`,
       icon: "pin" as const,
@@ -161,16 +190,19 @@ export function IssueFilters({
 
 /**
  * "Exibição": the button reads the layout and the grouping ("Quadro · Etapa") and opens the choices: board or list,
- * group by stage, assignee or priority, the order inside each group, what the cards show, which finished tasks show,
+ * group by stage, assignee, priority or sprint, the panel that splits them ("Slice by"), the order inside each group, what the cards show, which finished tasks show,
  * canceled tasks, groups with no task. Every
  * change is kept for the person in this workspace at once, as a person expects, so nothing says it; "Voltar ao padrão"
  * when it differs from the default.
  */
 export function DisplayButton({
   view,
+  sprints,
   onChange,
 }: {
   view: IssuesView;
+  /** Some project has sprints: the tasks can be grouped and split by them. */
+  sprints: boolean;
   /** `null`: back to the default. */
   onChange: (change: IssuesViewChange | null) => void;
 }) {
@@ -203,7 +235,23 @@ export function DisplayButton({
           label={t("issues.display.group")}
           value={view.group}
           onValueChange={(group) => onChange({ group })}
-          options={ISSUES_GROUPS.map((g) => ({ value: g, label: t(`issues.display.by.${g}`) }))}
+          options={ISSUES_GROUPS.filter((g) => g !== "sprint" || sprints || view.group === g).map((g) => ({
+            value: g,
+            label: t(`issues.display.by.${g}`),
+          }))}
+        />
+      </div>
+      <div className="view-options__row">
+        <span className="view-options__label">{t("issues.display.slice")}</span>
+        <Select
+          size="sm"
+          aria-label={t("issues.display.slice")}
+          value={view.slice}
+          onValueChange={(slice) => onChange({ slice })}
+          options={ISSUES_SLICES.filter((s) => s !== "sprint" || sprints || view.slice === s).map((s) => ({
+            value: s,
+            label: t(`issues.display.slices.${s}`),
+          }))}
         />
       </div>
       <div className="view-options__row view-options__row--col">
@@ -222,7 +270,7 @@ export function DisplayButton({
         </span>
         {/* biome-ignore lint/a11y/useSemanticElements: toggles that read their group's name, not a fieldset */}
         <div className="view-options__fields" role="group" aria-labelledby={`${id}-fields`}>
-          {ISSUE_CARD_FIELDS.map((f) => (
+          {ISSUE_CARD_FIELDS.filter((f) => f !== "sprint" || sprints).map((f) => (
             <Button
               key={f}
               size="sm"

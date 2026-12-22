@@ -28,6 +28,7 @@ import {
   listState,
   minutesSince,
   passesFilter,
+  sprintSections,
   taskConversationHref,
   taskListSections,
   taskTitleText,
@@ -677,7 +678,7 @@ describe("a task's number and title on one row; its conversation on the card", (
     const views = screen.indexOf("<Segmented");
     expect(views).toBeGreaterThan(-1);
     expect(views).toBeLessThan(screen.indexOf("<Board issues={list}"));
-    expect(views).toBeLessThan(screen.indexOf("<TaskList issues={list}"));
+    expect(views).toBeLessThan(screen.indexOf("<TaskList\n                  issues={list}"));
     const list = screen.slice(screen.indexOf("function TaskList("), screen.indexOf("function TaskRow("));
     expect(list).toContain("<SearchField");
     const board = screen.slice(screen.indexOf("function Board("), screen.indexOf("function Column("));
@@ -688,7 +689,7 @@ describe("a task's number and title on one row; its conversation on the card", (
     expect(column).not.toContain("RefreshControl");
     // A search or a project with nothing says so, with the way to clear it; a failed load offers to try again.
     expect(list.replace(/\s+/g, " ")).toContain('label={t("filters.clearSearch")} onPress={() => setQ("")}');
-    expect(list.replace(/\s+/g, " ")).toContain('label={t("filters.clearAll")} onPress={onAllProjects}');
+    expect(list.replace(/\s+/g, " ")).toContain('label={t("filters.clearAll")} onPress={onAll}');
     expect(screen).toContain('<LoadFailed onRetry={() => void issues.refetch()} size="panel" />');
     // A project just picked loads under the views: the control stays where it is.
     expect(screen.indexOf("{issues.isLoading ? (")).toBeGreaterThan(screen.indexOf("<Segmented"));
@@ -731,6 +732,7 @@ describe("a task's number and title on one row; its conversation on the card", (
     );
     expect(fields).toEqual([
       ["issues.projects.label", "pickProject"],
+      ["issues.sprints.label", "pickSprint"],
       ["issues.column", "pickColumn"],
       ["issues.form.assignee", "pickAssignee"],
       ["issues.form.priority", "pickPriority"],
@@ -852,6 +854,26 @@ describe("Tarefas as one list", () => {
     const doneOnly = [issue({ number: 9, status: "done", updatedAt: at(30, NOW) })];
     expect(taskListSections(doneOnly, null, NOW).map((s) => s.key)).toEqual(["doneToday"]);
     expect(taskListSections([], "me", NOW)).toEqual([]);
+  });
+});
+
+describe("Tarefas by sprint", () => {
+  test("each sprint a section in its order, what is left to do first in it, the tasks in none last", () => {
+    const sprint = (id: string, startDate: string) => ({ id, name: id, startDate, days: 7 });
+    const [one, two] = [sprint("s1", "2026-10-05"), sprint("s2", "2026-10-12")];
+    const list = [
+      issue({ number: 1, status: "done", sprint: two }),
+      issue({ number: 2, status: "todo", sprint: two }),
+      issue({ number: 3, status: "todo", priority: "high", sprint: two }),
+      issue({ number: 4, status: "todo" }),
+      issue({ number: 5, status: "in_progress", sprint: one }),
+      issue({ number: 6, status: "canceled", sprint: one }),
+    ];
+    expect(sprintSections(list).map((s) => [s.sprint?.name ?? null, s.items.map((i) => i.number)])).toEqual([
+      ["s1", [5]],
+      ["s2", [3, 2, 1]],
+      [null, [4]],
+    ]);
   });
 });
 

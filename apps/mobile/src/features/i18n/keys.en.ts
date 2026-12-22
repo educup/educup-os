@@ -1595,6 +1595,9 @@ export const featureKeysEn = {
     viewList: "List",
     viewBoard: "Board",
     search: "Search tasks",
+    /** Whose tasks to look at, and which sprints: every one. */
+    everyone: "Everyone",
+    allSprints: "All",
     noMatch: "No task by that name.",
     /** The list's sections, in order. */
     list: {

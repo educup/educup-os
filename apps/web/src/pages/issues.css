@@ -145,6 +145,105 @@ html:not([data-pointer]) .issues-stalled__title:focus-visible {
   gap: var(--space-2);
 }
 
+/* ── The panel that splits the tasks ("Slice by") ────────────────────────── */
+/* Beside the tasks where the page fills the window (over-pages.css); narrower, over them as one row that slides. */
+.issues-sliced {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.issue-slice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.issue-slice__field {
+  flex: none;
+  /* Its word starts on the page's line. */
+  margin-inline-start: calc(-1 * var(--space-3));
+}
+.issue-slice__values {
+  display: flex;
+  flex: 1 1 auto;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow-x: auto;
+}
+.issue-slice__values > * {
+  flex: none;
+  width: auto;
+}
+.issue-slice__value > .tabular {
+  color: var(--muted);
+}
+.issue-slice__value[aria-pressed="true"] {
+  background: var(--chosen-bg);
+  box-shadow: var(--chosen-shadow);
+}
+
+/* ── Sprints ─────────────────────────────────────────────────────────────── */
+.issue-sprints {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.issue-sprints__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+.issue-sprints__dates {
+  margin-inline-start: auto;
+  color: var(--muted);
+}
+.issue-sprints__edit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 10rem) 5.5rem auto;
+  align-items: end;
+  gap: var(--space-2);
+}
+.issue-sprints__add {
+  align-self: flex-start;
+  justify-self: start;
+}
+/* A sprint's days, its mark and its menu after its name: the menu's plate never makes its band taller. */
+.issues-sprintnote {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+.issues-sprintnote > button {
+  margin-block: calc(-1 * var(--space-2));
+}
+/* On the board they take a line of their own under the name. */
+.issues-col__head.has-note {
+  flex-wrap: wrap;
+}
+.issues-col__note {
+  flex: 1 0 100%;
+}
+.issue-sprints__error {
+  margin: 0;
+  color: var(--danger);
+}
+@media (max-width: 640px) {
+  .issue-sprints__edit {
+    grid-template-columns: minmax(0, 1fr) 5.5rem auto;
+  }
+  .issue-sprints__edit > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
 /* ── Board ──────────────────────────────────────────────────────────────── */
 /*
  * The board scrolls sideways in its own box, with the kit's scrollbar always drawn along its bottom (no fade, no
@@ -670,9 +769,10 @@ html:not([data-pointer]) .issue-list__row:focus-visible {
     isolation: isolate;
     display: grid;
     grid-template-columns:
-      [num] minmax(52px, auto) [title] var(--col-title) [assignee] var(--col-assignee) [project] var(--col-project)
-      [label] var(--col-label) [priority] var(--col-priority) [due] var(--col-due) [criteria] var(--col-criteria)
-      [pullRequest] var(--col-pullRequest) [fill] var(--col-fill) [end];
+      [num] minmax(52px, auto) [title] var(--col-title) [stage] var(--col-stage) [assignee] var(--col-assignee)
+      [project] var(--col-project) [label] var(--col-label) [priority] var(--col-priority) [sprint] var(--col-sprint)
+      [due] var(--col-due) [criteria] var(--col-criteria) [pullRequest] var(--col-pullRequest)
+      [fill] var(--col-fill) [end];
     gap: 0;
     /* As wide as its columns, the title at its least, or as the page when that is wider. */
     width: max-content;
@@ -746,6 +846,12 @@ html:not([data-pointer]) .issue-list__row:focus-visible {
     grid-column: title;
     padding-inline-start: 0;
     border-inline-start: 0;
+  }
+  .issue-table__head > [data-column="stage"] {
+    grid-column: stage;
+  }
+  .issue-table__head > [data-column="sprint"] {
+    grid-column: sprint;
   }
   .issue-table__head > [data-column="project"] {
     grid-column: project;
@@ -849,6 +955,12 @@ html:not([data-pointer]) .issue-list__row:focus-visible {
     justify-self: end;
     max-width: 52px;
     margin-inline: 0 12px;
+  }
+  .issue-table .issue-card__facts > [data-fact="stage"] {
+    grid-column: stage;
+  }
+  .issue-table .issue-card__facts > [data-fact="sprint"] {
+    grid-column: sprint;
   }
   .issue-table .issue-card__facts > [data-fact="project"] {
     grid-column: project;

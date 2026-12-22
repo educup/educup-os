@@ -28,6 +28,7 @@ import {
   ISSUES_DONE,
   ISSUES_GROUPS,
   ISSUES_LAYOUTS,
+  ISSUES_SLICES,
   ISSUES_SORTS,
   ISSUES_VIEW_ASSIGNEE,
   ISSUES_VIEW_GROUP,
@@ -35,7 +36,9 @@ import {
   ISSUES_VIEW_MAX_ASSIGNEES,
   ISSUES_VIEW_MAX_COLLAPSED,
   ISSUES_VIEW_MAX_LABELS,
+  ISSUES_VIEW_MAX_SPRINTS,
   ISSUES_VIEW_PRIORITIES,
+  ISSUES_VIEW_SPRINT,
   inviteMany,
   isAgentesCloud,
   listAgentChannels,
@@ -170,6 +173,9 @@ const IssueCardFields = z.object({
   criteria: z.boolean(),
   pullRequest: z.boolean(),
   label: z.boolean(),
+  // Nor one from before sprints without these two.
+  stage: z.boolean().default(true),
+  sprint: z.boolean().default(true),
 });
 
 const columnWidth = (column: (typeof ISSUE_LIST_COLUMNS)[number]) =>
@@ -183,18 +189,22 @@ const IssueColumnWidths = {
   criteria: columnWidth("criteria"),
   pullRequest: columnWidth("pullRequest"),
   assignee: columnWidth("assignee"),
+  stage: columnWidth("stage"),
+  sprint: columnWidth("sprint"),
 } satisfies Record<(typeof ISSUE_LIST_COLUMNS)[number], unknown>;
 
 const IssuesView = z
   .object({
     layout: z.enum(ISSUES_LAYOUTS),
     group: z.enum(ISSUES_GROUPS),
+    slice: z.enum(ISSUES_SLICES).default("none"),
     sort: z.enum(ISSUES_SORTS),
     fields: IssueCardFields,
     assignees: z.array(z.string().regex(ISSUES_VIEW_ASSIGNEE)).max(ISSUES_VIEW_MAX_ASSIGNEES),
     priorities: z.array(z.enum(ISSUES_VIEW_PRIORITIES)).max(ISSUES_VIEW_PRIORITIES.length),
     // Absent from an app of before them: each at its default.
     labels: z.array(z.string().trim().min(1).max(ISSUES_VIEW_LABEL_MAX)).max(ISSUES_VIEW_MAX_LABELS).default([]),
+    sprints: z.array(z.string().regex(ISSUES_VIEW_SPRINT)).max(ISSUES_VIEW_MAX_SPRINTS).default([]),
     done: z.enum(ISSUES_DONE).default("all"),
     showCanceled: z.boolean(),
     hideEmpty: z.boolean().default(false),
@@ -204,7 +214,7 @@ const IssuesView = z
   })
   .openapi("IssuesView", {
     description:
-      "How you look at Tarefas in one workspace: `board` or `list`, grouped by `stage`, `assignee` or `priority`, in `manual` order (the board's), by `priority`, by `due` date or by the last change (`updated`), what the cards show (`fields`), the assignee filter (`agent:<id>`, `person:<id>`, `none`), the priority filter and the label filter (empty: every task), which finished tasks show (`all`, `recent`: changed in the last 7 days, `hidden`), whether canceled tasks show, whether groups with no task show (`hideEmpty`), the groups folded shut (`collapsed`: column ids, assignee keys or priorities), and the widths given to the list's columns in pixels (`widths`: `title` and the card fields; only the ones changed, each between its column's least and most).",
+      "How you look at Tarefas in one workspace: `board` or `list`, grouped by `stage`, `assignee`, `priority` or `sprint`, the field the panel beside them splits them by (`slice`), in `manual` order (the board's), by `stage` (then the most urgent), by `priority`, by `due` date or by the last change (`updated`), what the cards show (`fields`), the assignee filter (`agent:<id>`, `person:<id>`, `none`), the priority filter, the label filter and the sprint filter (`previous`, `current`, `next`, `none` or a sprint's id) (empty: every task), which finished tasks show (`all`, `recent`: changed in the last 7 days, `hidden`), whether canceled tasks show, whether groups with no task show (`hideEmpty`), the groups folded shut (`collapsed`: column ids, assignee keys, priorities or sprint ids), and the widths given to the list's columns in pixels (`widths`: `title` and the card fields; only the ones changed, each between its column's least and most).",
   });
 
 const Settings = z

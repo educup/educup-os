@@ -280,7 +280,7 @@ describe("Tarefas: projects", () => {
       within(screen().getByRole("menu"))
         .getAllByRole("menuitem")
         .map((m) => m.textContent),
-    ).toEqual(["Adicionar coluna", "Editar projeto", "Arquivar projeto", "Excluir projeto"]);
+    ).toEqual(["Adicionar coluna", "Editar projeto", "Sprints", "Arquivar projeto", "Excluir projeto"]);
     await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: "Editar projeto" }));
     await settle(3);
     const edit = screen().getByRole("dialog", { name: "Editar projeto" });

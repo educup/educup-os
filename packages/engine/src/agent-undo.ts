@@ -64,6 +64,7 @@ export function issueSnapshot(i: IssueView): Record<string, unknown> {
     assignees: i.assignees.map((a) => ({ type: a.type, id: a.id })),
     labels: i.labels,
     project: i.project?.id ?? null,
+    sprint: i.sprint?.id ?? null,
     dueDate: i.dueDate,
     githubUrl: i.githubUrl,
     after: i.after?.id ?? null,
@@ -107,6 +108,7 @@ async function applyIssueFields(
   if ("assignees" in values) patch.assignees = (values.assignees as WorkActor[] | null) ?? [];
   if ("labels" in values) patch.labels = (values.labels as string[]) ?? [];
   if ("project" in values) patch.projectId = (values.project as string | null) ?? null;
+  if ("sprint" in values) patch.sprintId = (values.sprint as string | null) ?? null;
   if ("dueDate" in values) patch.dueDate = (values.dueDate as string | null) ?? null;
   if ("githubUrl" in values) patch.githubUrl = (values.githubUrl as string | null) ?? null;
   if ("after" in values) patch.afterIssueId = (values.after as string | null) ?? null;

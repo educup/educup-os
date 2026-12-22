@@ -26,6 +26,7 @@ import type {
   IssuePatch,
   IssueProjectRef,
   IssueStatus,
+  ProjectSprints,
   Routine,
   RoutineHook,
   RoutineRun,
@@ -217,6 +218,8 @@ interface Store {
   columns: IssueColumn[];
   /** None until a test makes one, as a workspace that never used projects. */
   projects: IssueProjectRef[];
+  /** None until a test saves some. */
+  sprints: ProjectSprints[];
   activity: Map<string, IssueActivity[]>;
   routines: Routine[];
   runs: Map<string, RoutineRun[]>;
@@ -240,6 +243,7 @@ export function createMockPlanning(
       issues: [],
       columns: defaultColumns(),
       projects: [],
+      sprints: [],
       activity: new Map(),
       routines: [],
       runs: new Map(),
@@ -565,6 +569,7 @@ export function createMockPlanning(
           boardRank: -ctx.now().getTime(),
           priority: input.priority ?? "normal",
           project: s.projects.find((p) => p.id === input.projectId) ?? null,
+          sprint: s.sprints.flatMap((p) => p.sprints).find((x) => x.id === input.sprintId) ?? null,
           assignees: input.assignees ?? [],
           labels: input.labels ?? [],
           dueDate: input.dueDate ?? null,
@@ -594,9 +599,16 @@ export function createMockPlanning(
         const i = await findIssue(orgId, id);
         const author = await me();
         const s = await columnsOf(orgId);
-        const { columnId, criteria, projectId, removeFiles, afterIssueId, ...rest } = patch;
-        let change: Omit<IssuePatch, "columnId" | "criteria" | "projectId" | "removeFiles" | "afterIssueId"> = rest;
+        const { columnId, criteria, projectId, sprintId, removeFiles, afterIssueId, ...rest } = patch;
+        let change: Omit<
+          IssuePatch,
+          "columnId" | "criteria" | "projectId" | "sprintId" | "removeFiles" | "afterIssueId"
+        > = rest;
         if (projectId !== undefined) i.project = (await store(orgId)).projects.find((p) => p.id === projectId) ?? null;
+        // A sprint is its project's: it stays behind.
+        if (projectId !== undefined) i.sprint = null;
+        if (sprintId !== undefined)
+          i.sprint = s.sprints.flatMap((p) => p.sprints).find((x) => x.id === sprintId) ?? null;
         // "Depois de": the server names the task it waits on.
         if (afterIssueId !== undefined) {
           const a = afterIssueId ? (await store(orgId)).issues.find((x) => x.id === afterIssueId) : undefined;
@@ -800,6 +812,16 @@ export function createMockPlanning(
           s.columns = boardOrder(s.columns);
         }
         return clone(s.columns);
+      },
+      sprints: async (orgId) => clone((await store(orgId)).sprints),
+      saveSprints: async (orgId, projectId, list) => {
+        const s = await store(orgId);
+        const sprints = list.map((x) => ({ ...x, id: x.id ?? mockId("sprint") }));
+        s.sprints = [
+          ...s.sprints.filter((p) => p.projectId !== projectId),
+          { projectId, github: null, unplannedColumns: [], sprints },
+        ];
+        return clone(sprints);
       },
       projects: async (orgId) => {
         const s = await store(orgId);

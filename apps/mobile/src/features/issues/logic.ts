@@ -1,7 +1,15 @@
-import type { Issue, IssueColumn, IssueConversationRef, IssueStatus, IssueWork } from "@agenteschat/client";
+import type {
+  Issue,
+  IssueColumn,
+  IssueConversationRef,
+  IssueSprintRef,
+  IssueStatus,
+  IssueWork,
+} from "@agenteschat/client";
 import { toYmd } from "@agenteschat/client/lib/format";
 import { BOARD, isAssignee, isOpen, STATUSES } from "@agenteschat/client/lib/issues";
 import { codeAndBoldParts } from "@agenteschat/client/lib/markdown";
+import { bySprintStart } from "@agenteschat/client/lib/sprints";
 import { foldSteps, stepPhrase } from "@agenteschat/client/lib/work";
 import type { TFunction } from "i18next";
 import { chatHref } from "../links/logic";
@@ -168,6 +176,26 @@ export function taskListSections(
     { key: "doneToday", items: doneToday },
   ];
   return out.filter((s) => s.items.length > 0);
+}
+
+/**
+ * Tarefas by sprint, each one a section in their order, the tasks in none last. In one, the board's stages in order and
+ * the most urgent first in each, finished ones at its end: what is left to do reads first.
+ */
+export function sprintSections(list: Issue[]): { key: string; sprint: IssueSprintRef | null; items: Issue[] }[] {
+  const sprints = new Map(list.flatMap((i) => (i.sprint ? [[i.sprint.id, i.sprint]] : [])));
+  const priority = { high: 0, normal: 1, low: 2 };
+  const rank = (a: Issue, b: Issue) =>
+    STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status) ||
+    priority[a.priority] - priority[b.priority] ||
+    byBoard(a, b);
+  return [...[...sprints.values()].sort(bySprintStart), null]
+    .map((sprint) => ({
+      key: sprint?.id ?? "none",
+      sprint,
+      items: list.filter((i) => i.status !== "canceled" && (i.sprint?.id ?? null) === (sprint?.id ?? null)).sort(rank),
+    }))
+    .filter((s) => s.items.length > 0);
 }
 
 /** The board's columns on the phone, always these four in the web's order (`BOARD`), so a swipe lands in the same place. */

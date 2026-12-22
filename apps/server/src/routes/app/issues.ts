@@ -22,6 +22,7 @@ import {
   listIssueActivity,
   listIssueColumns,
   listIssueProjects,
+  listIssueSprints,
   listIssues,
   listProjectConflicts,
   managePrivateSync,
@@ -43,6 +44,10 @@ import {
   ROLE_COLORS,
   reconcileTitles,
   resolveProjectConflict,
+  SPRINT_DAYS_MAX,
+  SPRINT_NAME_MAX,
+  SPRINTS_MAX,
+  saveIssueSprints,
   scanProject,
   scopeCounter,
   setCriterion,
@@ -118,6 +123,18 @@ const ProjectId = z
   .uuid()
   .nullable()
   .openapi({ description: "The task's one project (`null`: none). An archived project takes no new task." });
+const SprintRef = z
+  .object({
+    id: z.uuid(),
+    name: z.string(),
+    startDate: z.string().openapi({ description: "Its first day, `YYYY-MM-DD`." }),
+    days: z.number().int().openapi({ description: "How many days it lasts." }),
+  })
+  .openapi("IssueSprintRef");
+const SprintId = z
+  .uuid()
+  .nullable()
+  .openapi({ description: "The task's sprint, one of its project's (`null`: none). Another project takes it out." });
 const ProjectParams = OrgParams.extend({ projectId: z.uuid() });
 
 const ConversationRef = z.object({
@@ -142,6 +159,7 @@ const Issue = z
     boardRank: z.number().openapi({ description: "Order inside the column, lowest first." }),
     priority: Priority,
     project: ProjectRef.nullable(),
+    sprint: SprintRef.nullable(),
     assignees: z.array(Actor).openapi({
       description:
         "Who has it, in order: people and agents; empty: nobody. The first agent answers what names nobody in its conversation.",
@@ -1475,6 +1493,7 @@ export function issueRoutes(deps: AppDeps) {
             dueDate: DueDate.optional(),
             labels: z.array(z.string().max(40)).max(20).optional(),
             projectId: ProjectId.optional(),
+            sprintId: SprintId.optional(),
             githubUrl: GithubUrl.optional(),
             pullRequestUrl: z.string().max(500).optional(),
             parentIssueId: z.uuid().nullable().optional(),
@@ -1531,6 +1550,7 @@ export function issueRoutes(deps: AppDeps) {
             dueDate: DueDate.optional(),
             labels: z.array(z.string().max(40)).max(20).optional(),
             projectId: ProjectId.optional(),
+            sprintId: SprintId.optional(),
             githubRepository: GithubRepository.optional(),
             githubUrl: GithubUrl.optional(),
             pullRequestUrl: z.string().max(500).optional(),
@@ -1747,6 +1767,73 @@ export function issueRoutes(deps: AppDeps) {
       const { orgId, projectId } = c.req.valid("param");
       await deleteIssueProject(issues, c.get("user").id, orgId, projectId);
       return c.body(null, 204);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/issue-sprints",
+      tags,
+      security,
+      summary: "The sprints of each project that has them, by their first day",
+      request: { params: OrgParams },
+      responses: {
+        200: json(
+          z.object({
+            projects: z.array(
+              z.object({
+                projectId: z.uuid(),
+                github: z
+                  .object({ url: z.string().nullable() })
+                  .nullable()
+                  .openapi({ description: "They are a GitHub project's iterations: only changed there, at `url`." }),
+                unplannedColumns: z
+                  .array(z.string())
+                  .openapi({ description: "The board columns whose new tasks start in no sprint." }),
+                sprints: z.array(SprintRef),
+              }),
+            ),
+          }),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => c.json({ projects: await listIssueSprints(db, c.get("user").id, c.req.valid("param").orgId) }, 200),
+  );
+
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/organizations/{orgId}/issue-projects/{projectId}/sprints",
+      tags,
+      security,
+      summary: "Set a project's own sprints, the whole list",
+      description:
+        "An `id` keeps that sprint and its tasks, one without is new, one left out goes and its tasks stay with none. `issue_sprint.overlap`: one starts before another ends. `issue_sprint.github`: the project's sprints are GitHub's.",
+      request: {
+        params: ProjectParams,
+        body: body(
+          z.object({
+            sprints: z
+              .array(
+                z.object({
+                  id: z.uuid().optional(),
+                  name: z.string().min(1).max(SPRINT_NAME_MAX),
+                  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+                  days: z.number().int().min(1).max(SPRINT_DAYS_MAX),
+                }),
+              )
+              .max(SPRINTS_MAX),
+          }),
+        ),
+      },
+      responses: { 200: json(z.object({ sprints: z.array(SprintRef) })), ...errors },
+    }),
+    async (c) => {
+      const { orgId, projectId } = c.req.valid("param");
+      const { sprints } = c.req.valid("json");
+      return c.json({ sprints: await saveIssueSprints(issues, c.get("user").id, orgId, projectId, sprints) }, 200);
     },
   );
 

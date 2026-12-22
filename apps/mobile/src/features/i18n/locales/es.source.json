@@ -3494,6 +3494,12 @@
   "issues.search": {
     "value": "Search tasks"
   },
+  "issues.everyone": {
+    "value": "Everyone"
+  },
+  "issues.allSprints": {
+    "value": "All"
+  },
   "issues.noMatch": {
     "value": "No task by that name."
   },
