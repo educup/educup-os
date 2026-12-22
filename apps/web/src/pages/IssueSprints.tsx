@@ -23,7 +23,6 @@ import {
   DialogFooter,
   EmptyState,
   Field,
-  Icon,
   Input,
   Locked,
   Menu,
@@ -82,7 +81,7 @@ export function SprintSelect({ issue, onChange }: { issue: Issue; onChange: (spr
         value={issue.sprint?.id ?? NO_SPRINT}
         onValueChange={(v) => onChange(v === NO_SPRINT ? null : v)}
         options={[
-          { value: NO_SPRINT, label: t("issues.sprints.none"), leading: <Icon name="repeat" size={16} /> },
+          { value: NO_SPRINT, label: t("issues.sprints.none") },
           ...sprints.map((s) => {
             const mark = marks.get(s.id);
             return {
@@ -91,7 +90,6 @@ export function SprintSelect({ issue, onChange }: { issue: Issue; onChange: (spr
               description: [mark && t(`issues.sprints.${mark}`), sprintDates(s, i18n.language)]
                 .filter(Boolean)
                 .join(" · "),
-              leading: <Icon name="repeat" size={16} />,
             };
           }),
         ]}

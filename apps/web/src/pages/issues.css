@@ -169,7 +169,11 @@ html:not([data-pointer]) .issues-stalled__title:focus-visible {
   flex: 1 1 auto;
   gap: var(--space-1);
   min-width: 0;
+  /* It slides under the work area's edge, with room for a value's focus ring. */
+  margin-inline-end: calc(-1 * var(--page-x));
+  padding: var(--space-1) var(--page-x) var(--space-1) var(--space-1);
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: none;
 }
 .issue-slice__values::-webkit-scrollbar {

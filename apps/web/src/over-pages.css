@@ -65,6 +65,7 @@
   .shell__main .issue-slice__values {
     flex-direction: column;
     gap: 0;
+    margin-inline-end: 0;
     padding: var(--space-1);
     overflow: hidden auto;
   }
