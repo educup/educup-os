@@ -68,6 +68,7 @@ const META_WRITES: Record<string, string> = {
   codeSession: "no live event (who was told)",
   codeSuggestion: "code.suggestion: the message's stored audience",
   feedbackOffer: "feedback_offer.updated: the message's stored audience",
+  githubComment: "message.revised: names the conversation alone; a person's own message, never one held to an audience",
   heldAsks: "no live event (bookkeeping)",
   missionSuggestion: "mission.updated: the mission's thread, never the suggestion's words",
   noInternet:
