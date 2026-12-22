@@ -106,6 +106,37 @@ export const issueSprints = pgTable(
 );
 
 /**
+ * The fields a project shared from GitHub brings with it (ADR 0327): `priority`, its own scale in place of low, normal
+ * and high (each option's `level` is which of them it reads as); `select`, any other single choice ("Area"); `labels`,
+ * the labels its repositories have, to pick from. Only GitHub changes them.
+ */
+export const issueFields = pgTable(
+  "issue_fields",
+  {
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    projectId: uuid()
+      .notNull()
+      .references(() => issueProjects.id, { onDelete: "cascade" }),
+    kind: text().$type<"priority" | "select" | "labels">().notNull(),
+    name: text().notNull(),
+    options: jsonb()
+      .$type<{ id: string; name: string; color: string; level?: "low" | "normal" | "high" }[]>()
+      .notNull()
+      .default([]),
+    position: integer().notNull().default(0),
+    /** The field's id on GitHub. */
+    externalId: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index().on(t.orgId, t.projectId), unique().on(t.projectId, t.externalId)],
+);
+
+/**
  * Native issues. Visible to the whole org, or like the conversation they came from (`channel_id`: a DM or a private
  * channel, set by "Transformar em issue" and by an agent's `create_issue` there). Acceptance criteria are a checklist;
  * who has it is in `issue_assignees`.
@@ -132,6 +163,8 @@ export const issues = pgTable(
     projectId: uuid().references(() => issueProjects.id, { onDelete: "set null" }),
     /** Its sprint, always one of its project's: it leaves with the project. */
     sprintId: uuid().references(() => issueSprints.id, { onDelete: "set null" }),
+    /** What it has in its project's fields: the chosen option's id by the field's (`issue_fields`). */
+    fieldValues: jsonb().$type<Record<string, string>>().notNull().default({}),
     labels: text().array().notNull().default(sql`'{}'::text[]`),
     dueDate: date({ mode: "string" }),
     /** `[{ id, text, done }]`. */

@@ -2,9 +2,10 @@ import type { PubSub } from "@agenteschat/adapters";
 import { and, asc, type Database, eq, inArray, isNull, schema, sql } from "@agenteschat/db";
 import { publishOrgEvent } from "./events";
 import type { GitHubAppAccess } from "./git/github-call";
-import { IssueRefused, type TeamGithub, teamGithub, type WrittenIssue } from "./git/team-board-github";
+import { type BoardField, IssueRefused, type TeamGithub, teamGithub, type WrittenIssue } from "./git/team-board-github";
 import { type Assignee, assigneesOf, setAssignees } from "./issue-assignees";
 import { boardColumns, columnOf, topRank } from "./issue-columns";
+import { type IssueFieldRow, optionOfLevel, type RemoteField, takeRemoteFields } from "./issue-fields";
 import { sprintsAround, takeRemoteSprints, today } from "./issue-sprints";
 import { alignTaskAudience, type IssueStatus, queueAfterDone } from "./issues";
 import { enqueueIndex } from "./search";
@@ -17,6 +18,7 @@ import {
   type TeamRepository,
   teamAudience,
 } from "./team-board";
+import { deadlineField, planPriorities, priorityField } from "./team-board-connect";
 import {
   assigneesToWrite,
   type BoardBase,
@@ -24,9 +26,13 @@ import {
   type BoardTask,
   type BoardValues,
   criteriaOf,
+  DUE,
+  type Followed,
   issueBody,
+  joined,
   labelsToWrite,
   mergeValues,
+  PARENT,
   valuesOfIssue,
   valuesOfTask,
 } from "./team-board-merge";
@@ -78,6 +84,10 @@ interface Pass {
   columns: Column[];
   /** The project's sprints by GitHub's id of each; empty while its iteration field can't be read. */
   sprints: Map<string, Sprint>;
+  /** The project's own fields by GitHub's id of each. */
+  fields: Map<string, IssueFieldRow>;
+  /** What of a card is compared besides its status and sprint; `issues` are the tasks here by their issue. */
+  followed: Followed & { issues: Map<string, string> };
   /** GitHub account → person, only the ones who may see these tasks or see every task. */
   people: Map<string, string>;
   audience: string[];
@@ -186,6 +196,8 @@ async function syncTeamBoard(deps: TeamBoardDeps, row: Row, lease: string) {
     gh: teamGithub(db, deps.access, { orgId, actorId: s.actorId, installation: connectionId }),
     columns: await boardColumns(db, orgId),
     sprints: new Map(),
+    fields: new Map(),
+    followed: { options: new Map(), deadline: null, issues: new Map() },
     people: new Map(Object.entries(s.people).flatMap(([id, p]) => (mayHold.has(id) ? [[p.id, id]] : []))),
     audience,
     repositories: new Map(s.repositories.map((r) => [r.id, r])),
@@ -209,7 +221,9 @@ async function syncTeamBoard(deps: TeamBoardDeps, row: Row, lease: string) {
   try {
     // Who sees it first: nothing is read into a task before the right people, and only they, can open it.
     await alignTaskAudience(deps, orgId, projectId, audience);
-    const planned = await followSprints(pass);
+    const { fields } = await pass.gh.board(s.number);
+    const planned = await followSprints(pass, fields);
+    await followFields(pass, fields);
     await makeRequestedIssues(pass);
     const seen = new Set<string>();
     // The open work, and what the sprint going on and the one before it already finished: a sprint is read whole.
@@ -240,10 +254,10 @@ async function syncTeamBoard(deps: TeamBoardDeps, row: Row, lease: string) {
  * The project's sprints as GitHub has them now, before any task is compared by them. Answers GitHub's filter for the
  * cards of the current sprint and the one before it.
  */
-async function followSprints(pass: Pass) {
+async function followSprints(pass: Pass, fields: BoardField[]) {
   const { deps, row, s } = pass;
   if (!s.sprint) return null;
-  const field = (await pass.gh.board(s.number)).fields.find((f) => f.id === s.sprint?.id);
+  const field = fields.find((f) => f.id === s.sprint?.id);
   if (field?.dataType !== "ITERATION") {
     s.sprint = undefined;
     return null;
@@ -260,15 +274,94 @@ async function followSprints(pass: Pass) {
     return taken;
   });
   pass.sprints = byRemote;
-  if (changed)
-    await publishOrgEvent(deps.pubsub, {
-      type: "org.broadcast",
-      orgId: row.orgId,
-      event: { type: "issue.projects" },
-    }).catch(() => {});
+  if (changed) await projectsChanged(pass);
   // GitHub's filter names a field by its name in small letters, its spaces as hyphens.
   const name = field.name.trim().toLowerCase().replace(/\s+/g, "-");
   return /^[\p{L}\p{N}_-]+$/u.test(name) ? `${name}:@current,@previous` : null;
+}
+
+const projectsChanged = ({ deps, row }: Pass) =>
+  publishOrgEvent(deps.pubsub, {
+    type: "org.broadcast",
+    orgId: row.orgId,
+    event: { type: "issue.projects" },
+  }).catch(() => {});
+
+/** GitHub's names of a color as ours. */
+const COLORS: Record<string, string> = {
+  GRAY: "graphite",
+  BLUE: "indigo",
+  GREEN: "green",
+  YELLOW: "amber",
+  ORANGE: "#e8730c",
+  RED: "rose",
+  PINK: "#d6409f",
+  PURPLE: "violet",
+};
+
+/**
+ * The project's own fields as GitHub has them now: its priority scale, every other single choice but the status, and
+ * the labels of its repositories. Which date is the due date and which issues are tasks here go with them.
+ */
+async function followFields(pass: Pass, fields: BoardField[]) {
+  const { deps, row, s, followed } = pass;
+  const priority = fields.find((f) => f.id === s.priority?.id) ?? priorityField(fields);
+  const chosen = new Map([
+    ...Object.entries(s.priority?.options ?? {}).map(([level, id]) => [id, level] as const),
+    ...Object.entries(s.priority?.aliases ?? {}),
+  ]);
+  const wanted = fields.filter((f) => f.dataType === "SINGLE_SELECT" && f.id !== s.status.id);
+  const colored = (o: BoardField["options"][number]) => ({
+    id: o.id,
+    name: o.name,
+    color: COLORS[o.color ?? ""] ?? "graphite",
+  });
+  const labels = await pass.gh.labels(s.repositories.map((r) => r.id));
+  const remote: RemoteField[] = [
+    ...wanted.map(
+      (f): RemoteField =>
+        f.id === priority?.id
+          ? {
+              id: f.id,
+              kind: "priority",
+              name: f.name,
+              options: planPriorities(f.options).map((o) => ({
+                ...colored(o),
+                level: (chosen.get(o.id) as typeof o.priority | undefined) ?? o.priority,
+              })),
+            }
+          : { id: f.id, kind: "select", name: f.name, options: f.options.map(colored) },
+    ),
+    {
+      id: "labels",
+      kind: "labels",
+      name: "Labels",
+      options: labels.map((l) => ({ id: l.name.toLowerCase(), name: l.name, color: `#${l.color.toLowerCase()}` })),
+    },
+  ];
+  await pass.held();
+  const { byRemote, changed } = await deps.db.transaction(async (tx) => {
+    const taken = await takeRemoteFields(tx, row.orgId, row.projectId, remote);
+    // As with a sprint that is gone: nobody took it off here, so nothing is to be written if it comes back.
+    for (const id of taken.gone)
+      await tx
+        .update(links)
+        .set({ base: sql`${links.base} #- ${`{fields,${id}}`}::text[]` })
+        .where(bound(row, links));
+    return taken;
+  });
+  pass.fields = byRemote;
+  if (changed) await projectsChanged(pass);
+  followed.options = new Map(
+    [...byRemote].flatMap(([id, f]) => (f.kind === "labels" ? [] : [[id, new Set(f.options.map((o) => o.id))]])),
+  );
+  followed.deadline = deadlineField(fields)?.id ?? null;
+  const known = await deps.db
+    .select({ issue: links.resourceId, task: links.taskId })
+    .from(links)
+    .innerJoin(issues, and(eq(issues.id, links.taskId), eq(issues.projectId, row.projectId)))
+    .where(bound(row, links));
+  followed.issues = new Map(known.map((k) => [k.issue, k.task]));
 }
 
 async function administratorsOf(db: Database, orgId: string) {
@@ -368,18 +461,31 @@ function taskValues(pass: Pass, task: Task, assignees: Assignee[]): BoardTask {
     description: task.description,
     criteria: task.criteria,
     column: columnOf(pass.columns, task)?.id ?? "",
-    priority: task.priority,
+    fields: fieldsOfTask(pass, task),
     labels: task.labels,
     ...(sprint !== undefined ? { sprint } : {}),
     people: assignees.filter((a) => a.type === "person").map((a) => a.id),
   };
+}
+/** What a task has in the followed fields, as `valuesOfIssue` says a card's. */
+function fieldsOfTask({ fields, followed }: Pass, task: Task) {
+  const values: Record<string, string> = {};
+  for (const [id, options] of followed.options) {
+    const option = task.fieldValues[fields.get(id)?.id ?? ""] ?? "";
+    values[id] = options.has(option) ? option : "";
+  }
+  if (followed.deadline) values[DUE] = task.dueDate ?? "";
+  // A parent with no issue yet waits for it.
+  const parent = task.parentIssueId ? [...followed.issues].find(([, id]) => id === task.parentIssueId)?.[0] : "";
+  if (parent !== undefined) values[PARENT] = parent;
+  return values;
 }
 /** GitHub's id of a task's sprint, "" for none; undefined for one GitHub doesn't have. */
 const remoteSprintOf = ({ sprints }: Pass, id: string | null) =>
   id ? [...sprints].find(([, sprint]) => sprint.id === id)?.[0] : "";
 /** An issue read as a task would say it, without what isn't here: a column deleted since, a sprint made since. */
 function remoteValues(pass: Pass, issue: BoardIssue, base?: BoardBase) {
-  const values = valuesOfIssue(issue, pass.s, pass.people, base);
+  const values = valuesOfIssue(issue, pass.s, pass.people, base, pass.followed);
   if (values.column && !pass.columns.some((c) => c.id === values.column)) delete values.column;
   if (values.sprint && !pass.sprints.has(values.sprint)) delete values.sprint;
   return values;
@@ -402,7 +508,7 @@ async function reconcileOne(pass: Pass, issue: BoardIssue, link: Link, task: Tas
   let next: BoardBase = plan.agreed;
   if (Object.keys(plan.outbound).length) {
     const refused = await write(pass, issue, plan.outbound, local);
-    next = { ...next, ...plan.outbound };
+    next = joined(next, plan.outbound);
     if (refused.length) {
       next.unassignable = [...new Set([...(next.unassignable ?? []), ...refused])];
       next.people = (next.people ?? []).filter((id) => !refused.includes(id));
@@ -453,12 +559,35 @@ async function write(pass: Pass, issue: BoardIssue, out: Partial<BoardValues>, l
     await pass.held();
     await gh.setField(row.remoteProject, issue.itemId, s.status.id, { singleSelectOptionId: option });
   }
-  if (out.priority && s.priority)
-    await gh.setField(row.remoteProject, issue.itemId, s.priority.id, {
-      singleSelectOptionId: s.priority.options[out.priority],
-    });
+  await writeFields(pass, issue.itemId, issue.id, out.fields ?? {}, issue.parent);
   if (out.sprint !== undefined && s.sprint) await writeSprint(pass, issue.itemId, s.sprint.id, out.sprint);
   return refused;
+}
+
+/** The card's own fields, its due date and what it is a sub-issue of. */
+async function writeFields(
+  { gh, row, followed }: Pass,
+  itemId: string,
+  issueId: string,
+  fields: Record<string, string>,
+  parent: string | null,
+) {
+  for (const [key, value] of Object.entries(fields)) {
+    if (key === PARENT) {
+      await gh.setParent(issueId, value || null, parent);
+      continue;
+    }
+    const field = key === DUE ? followed.deadline : key;
+    if (!field) continue;
+    if (!value) await gh.clearField(row.remoteProject, itemId, field);
+    else
+      await gh.setField(
+        row.remoteProject,
+        itemId,
+        field,
+        key === DUE ? { date: value } : { singleSelectOptionId: value },
+      );
+  }
 }
 
 const writeSprint = ({ gh, row }: Pass, itemId: string, fieldId: string, iterationId: string) =>
@@ -491,7 +620,19 @@ function taskChanges(pass: Pass, values: Partial<BoardValues>, current?: Task) {
   if (values.title) set.title = values.title;
   if (values.description !== undefined) set.description = values.description;
   if (values.criteria !== undefined) set.criteria = criteriaOf(values.criteria, current?.criteria ?? []) as never;
-  if (values.priority) set.priority = values.priority;
+  if (values.fields) {
+    const chosen = { ...current?.fieldValues };
+    for (const [key, value] of Object.entries(values.fields)) {
+      if (key === DUE) set.dueDate = value || null;
+      if (key === PARENT) set.parentIssueId = pass.followed.issues.get(value) ?? null;
+      const field = pass.fields.get(key);
+      if (!field) continue;
+      if (value) chosen[field.id] = value;
+      else delete chosen[field.id];
+      if (field.kind === "priority") set.priority = field.options.find((o) => o.id === value)?.level ?? "normal";
+    }
+    set.fieldValues = chosen;
+  }
   if (values.sprint !== undefined) set.sprintId = pass.sprints.get(values.sprint)?.id ?? null;
   const column = values.column && pass.columns.find((c) => c.id === values.column);
   if (column) {
@@ -547,7 +688,7 @@ async function applyInbound(
     }
     if (updated.status !== now.status) await queueAfterDone(tx, updated);
     await enqueueIndex(tx, { orgId: row.orgId, kind: "issue", sourceId: task.id });
-    await save({ ...next, ...inbound });
+    await save(joined(next, inbound));
     return true;
   });
 }
@@ -616,6 +757,7 @@ async function importIssue(pass: Pass, issue: BoardIssue, at: number) {
     });
     await rememberCard(tx, row, issue.itemId, issue.id, remoteProject);
     await enqueueIndex(tx, { orgId, kind: "issue", sourceId: id });
+    pass.followed.issues.set(issue.id, id);
     pass.changed.add(id);
     pass.counts.created++;
   });
@@ -700,6 +842,16 @@ async function makeIssue(pass: Pass, task: Task, request: PublishRequest, event:
   const { orgId, remoteProject } = row;
   const repository = pass.repositories.get(request.repository);
   if (!repository) throw new IssueRefused(404);
+  // Made before the project's own scale was known here: the option its priority reads as.
+  const scale = [...pass.fields.values()].find((f) => f.kind === "priority");
+  const option = scale && task.createdAt < scale.createdAt && optionOfLevel(scale, task.priority);
+  if (option && !task.fieldValues[scale.id]) {
+    task.fieldValues = { ...task.fieldValues, [scale.id]: option.id };
+    await db
+      .update(issues)
+      .set({ fieldValues: task.fieldValues })
+      .where(and(eq(issues.orgId, orgId), eq(issues.id, task.id)));
+  }
   const assignees = (await assigneesOf(db, [task.id])).get(task.id) ?? [];
   const values = valuesOfTask(taskValues(pass, task, assignees), s, people);
   const [prior] = await db
@@ -769,12 +921,23 @@ async function makeIssue(pass: Pass, task: Task, request: PublishRequest, event:
   await rememberCard(db, row, itemId, issueId, remoteProject);
   // "Item added" workflows set a status of their own first.
   await settle(pass);
-  const option = optionOf(s, values.column ?? "");
-  if (option) await gh.setField(remoteProject, itemId, s.status.id, { singleSelectOptionId: option });
-  if (s.priority && values.priority)
-    await gh.setField(remoteProject, itemId, s.priority.id, {
-      singleSelectOptionId: s.priority.options[values.priority],
-    });
+  const status = optionOf(s, values.column ?? "");
+  if (status) await gh.setField(remoteProject, itemId, s.status.id, { singleSelectOptionId: status });
+  const { [PARENT]: parent, ...others } = values.fields ?? {};
+  const own = Object.fromEntries(Object.entries(others).filter(([, value]) => value));
+  await writeFields(pass, itemId, issueId, own, null);
+  if (parent) {
+    // Refused (too deep a tree): the issue is made all the same, and the next pass says so on the task.
+    const under = await gh.setParent(issueId, parent, null).then(
+      () => true,
+      (error) => {
+        if (error instanceof IssueRefused) return false;
+        throw error;
+      },
+    );
+    if (under) own[PARENT] = parent;
+  }
+  pass.followed.issues.set(issueId, task.id);
   let { sprint } = values;
   if (sprint === "" && !request.unplanned && !s.sprint?.skip.includes(values.column ?? "")) {
     const current = sprintsAround([...pass.sprints.values()], today()).current;
@@ -793,8 +956,8 @@ async function makeIssue(pass: Pass, task: Task, request: PublishRequest, event:
     .set({
       base: {
         ...base,
-        ...(option ? { column: values.column } : {}),
-        ...(s.priority ? { priority: values.priority } : {}),
+        ...(status ? { column: values.column } : {}),
+        fields: own,
         ...(sprint !== undefined ? { sprint } : {}),
       },
     })

@@ -94,6 +94,7 @@ import type {
   PersonUsage,
   PlanAccountUsage,
   ProblemReportPreview,
+  ProjectField,
   Proposal,
   ReactionCount,
   RecentPlace,
@@ -782,6 +783,8 @@ export interface FakeState {
   sidebarOrder?: SidebarSection[];
   /** How I look at Tarefas (`orgs.issuesView`); unset = never changed (the default). */
   issuesView?: IssuesView;
+  /** The fields a project shared from GitHub brings, by project. */
+  projectFields?: Record<string, ProjectField[]>;
   /** What ids written in texts name (`chat.idRef`); an id not here is a 404. */
   idRefs?: Record<string, IdRef>;
   /** The sidebar's tools in my order (`orgs.sidebarToolOrder`); unset = the default. */
@@ -6052,7 +6055,11 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
       () => state.storageUsage,
     ),
     artifacts,
-    ...createMockPlanning(ctx, (method, ...args) => state.calls.push({ method, args })),
+    ...createMockPlanning(
+      ctx,
+      (method, ...args) => state.calls.push({ method, args }),
+      (id) => state.projectFields?.[id ?? ""],
+    ),
     mail: mail.client,
     databases: databases.client,
     dashboards: dashboards.client,

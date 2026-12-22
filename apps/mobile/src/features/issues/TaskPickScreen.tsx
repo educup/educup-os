@@ -5,8 +5,11 @@ import {
   useIssueColumns,
   useIssueProjectAction,
   useIssueProjects,
+  useIssueSprints,
+  useIssues,
   useProjectSetup,
 } from "@agenteschat/client";
+import { labelChoices, labelOf } from "@agenteschat/client/lib/issue-fields";
 import {
   NO_PROJECT,
   PROJECT_COLORS,
@@ -55,6 +58,7 @@ export function TaskPickScreen() {
   if (pick.what === "project" || pick.what === "projectFilter") return <ProjectPick pick={pick} />;
   if (pick.what === "column") return <ColumnPick pick={pick} />;
   if (pick.what === "repository") return <RepositoryPick pick={pick} />;
+  if (pick.what === "labels") return <LabelsPick pick={pick} />;
   return <SeesPick pick={pick} />;
 }
 
@@ -235,6 +239,61 @@ function RepositoryPick({ pick }: { pick: Extract<TaskPick, { what: "repository"
             {...(r.private ? {} : { sub: t("githubApp.repoPublic") })}
             checked={r.id === pick.value}
             onPress={() => chose(() => pick.apply(r.id))}
+          />
+        ))}
+      </GroupedList>
+    </SettingsPage>
+  );
+}
+
+/** As many as a task holds (mirror of `cleanLabels`, packages/engine/src/issues.ts). */
+const LABELS_MAX = 20;
+
+/**
+ * A task's labels: the ones its GitHub repositories and the workspace's tasks have, the task's own first, and a new one
+ * as it is typed in the search. A tap adds one or takes one off and is written back at once.
+ */
+function LabelsPick({ pick }: { pick: Extract<TaskPick, { what: "labels" }> }) {
+  const { t } = useTranslation();
+  const orgId = useOrgId();
+  const tasks = useIssues(orgId).data ?? [];
+  const fields = useIssueSprints(orgId).data?.find((p) => p.projectId === pick.projectId)?.fields;
+  const [query, setQuery] = useState("");
+  const [list, setList] = useState<string[]>(() => [...pick.value]);
+  const choices = labelChoices(fields, [...tasks, { labels: [...pick.value, ...list] }]);
+  const typed = labelOf(query);
+  const shown = choices
+    .filter((l) => l.id.includes(query.trim().toLowerCase()))
+    .sort((a, b) => Number(pick.value.includes(b.id)) - Number(pick.value.includes(a.id)));
+  const toggle = (id: string) => {
+    const next = list.includes(id) ? list.filter((l) => l !== id) : [...list, id].slice(0, LABELS_MAX);
+    setList(next);
+    setQuery("");
+    pick.apply(next);
+  };
+  return (
+    <SettingsPage title={t("issues.labels.title")} action={{ label: t("mobile.common.done"), onPress: () => goBack() }}>
+      <SearchField
+        value={query}
+        onChangeText={setQuery}
+        placeholder={t("issues.labels.placeholder")}
+        accessibilityLabel={t("issues.labels.placeholder")}
+        returnKeyType="done"
+      />
+      <Gap />
+      <GroupedList>
+        {typed && !choices.some((l) => l.id === typed) ? (
+          <GroupedRow icon="plus" label={t("issues.labels.create", { label: typed })} onPress={() => toggle(typed)} />
+        ) : null}
+        {shown.map((l) => (
+          <GroupedRow
+            key={l.id}
+            leading={<ProjectDot color={l.color} />}
+            label={l.name}
+            labelLines={0}
+            checked={list.includes(l.id)}
+            many
+            onPress={() => toggle(l.id)}
           />
         ))}
       </GroupedList>

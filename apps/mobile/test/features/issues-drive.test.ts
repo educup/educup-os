@@ -736,6 +736,7 @@ describe("a task's number and title on one row; its conversation on the card", (
       ["issues.column", "pickColumn"],
       ["issues.form.assignee", "pickAssignee"],
       ["issues.form.priority", "pickPriority"],
+      ["issues.labels.title", "pickLabels"],
       ["issues.due", "pickDue"],
       ["whoSees.label", "pickWhoSees"],
     ]);

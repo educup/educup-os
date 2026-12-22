@@ -23732,6 +23732,9 @@
   "issues.display.field.sprint": {
     "value": "Sprint"
   },
+  "issues.display.field.fields": {
+    "value": "Project fields"
+  },
   "issues.slice.label": {
     "value": "Tasks by {{field}}"
   },
@@ -23821,6 +23824,63 @@
   },
   "issues.sprints.otherProject": {
     "value": "{{name}} is another project's sprint."
+  },
+  "issues.fields.none": {
+    "value": "No {{field}}"
+  },
+  "issues.fields.nothing": {
+    "value": "none"
+  },
+  "issues.fields.set": {
+    "value": "#{{number}}: {{field}} is now {{value}}."
+  },
+  "issues.fields.otherProject": {
+    "value": "This task's project has no {{field}} field."
+  },
+  "issues.labels.title": {
+    "value": "Labels"
+  },
+  "issues.labels.count": {
+    "value": {
+      "one": "{{count}} label",
+      "other": "{{count}} labels"
+    }
+  },
+  "issues.labels.placeholder": {
+    "value": "Find or create a label"
+  },
+  "issues.labels.create": {
+    "value": "Create “{{label}}”"
+  },
+  "issues.labels.remove": {
+    "value": "Remove the label {{label}}"
+  },
+  "issues.parent.label": {
+    "value": "Parent task"
+  },
+  "issues.parent.value": {
+    "value": "Under #{{number}}"
+  },
+  "issues.parent.none": {
+    "value": "No parent task"
+  },
+  "issues.parent.clear": {
+    "value": "Take it out of its parent task"
+  },
+  "issues.parent.add": {
+    "value": "Title of a new subtask"
+  },
+  "issues.parent.create": {
+    "value": "Add"
+  },
+  "issues.parent.remove": {
+    "value": "Take #{{number}} out of this task"
+  },
+  "issues.drop.field": {
+    "value": "Drop for {{field}} {{value}}"
+  },
+  "issues.drop.noField": {
+    "value": "Drop to clear {{field}}"
   },
   "issues.drop.sprint": {
     "value": "Drop to plan it in {{name}}"
@@ -24669,6 +24729,18 @@
   },
   "issues.event.sprint_removed": {
     "value": "took it out of its sprint"
+  },
+  "issues.event.field_set": {
+    "value": "set {{field}} to {{value}}"
+  },
+  "issues.event.field_removed": {
+    "value": "cleared {{field}}"
+  },
+  "issues.event.parent_set": {
+    "value": "made it a subtask of #{{number}}"
+  },
+  "issues.event.parent_removed": {
+    "value": "took it out of its parent task"
   },
   "issues.event.artifact_linked": {
     "value": "attached a file"
@@ -45560,6 +45632,18 @@
   },
   "errors.issue.projectsFull": {
     "value": "A workspace holds at most {{max}} projects. Delete one first."
+  },
+  "errors.issue.fieldNotFound": {
+    "value": "That option isn't one of this project's anymore. Reload and choose again."
+  },
+  "errors.issue.parentProject": {
+    "value": "A subtask must be in the same project as its parent task."
+  },
+  "errors.issue.parentAudience": {
+    "value": "A subtask must be seen by the same people as its parent task."
+  },
+  "errors.issue.parentLoop": {
+    "value": "A task can't go under one of its own subtasks."
   },
   "errors.issue.sprintsFull": {
     "value": "A project holds at most {{max}} sprints. Remove one first."

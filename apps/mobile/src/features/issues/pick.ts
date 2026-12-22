@@ -22,6 +22,8 @@ export type TaskPick =
   | { what: "column"; value: string | null; apply: (column: IssueColumn) => void }
   /** The repository a new task's issue is made in, when its project is shared from GitHub (ADR 0325). */
   | { what: "repository"; value: string; repositories: readonly TeamRepository[]; apply: (id: string) => void }
+  /** A task's labels, several at once: each tap is written back at once. */
+  | { what: "labels"; value: readonly string[]; projectId: string | null; apply: (labels: string[]) => void }
   /** Who sees a task being written: written back as each option is tapped. */
   | { what: "sees"; value: AudienceChoice; apply: (choice: AudienceChoice) => void };
 

@@ -36,6 +36,7 @@ const full = {
     label: false,
     stage: true,
     sprint: false,
+    fields: true,
   },
   assignees: ["agent:3f0c2a9e-1b7d-4c55-9e0a-2d4b6f8a1c3e", "person:u_ana", "none"],
   priorities: ["high", "low"],
@@ -80,7 +81,9 @@ test("only known keys and values stay; each unknown one is its default, filters 
       collapsed: ["high", "high", "agent:a1", "a b", 7, ""],
     }),
   ).toEqual({ ...ISSUES_VIEW_DEFAULT, labels: ["bug", "produto"], collapsed: ["high", "agent:a1"] });
-  expect(issuesViewOf({ slice: "color", group: "sprint", sprints: ["next", "next", "@current", 3, "3f0c"] })).toEqual({
+  expect(
+    issuesViewOf({ slice: "field:color", group: "sprint", sprints: ["next", "next", "@current", 3, "3f0c"] }),
+  ).toEqual({
     ...ISSUES_VIEW_DEFAULT,
     group: "sprint",
     sprints: ["next"],

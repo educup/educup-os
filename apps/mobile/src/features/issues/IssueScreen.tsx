@@ -5,6 +5,7 @@ import {
   type IssuePriority,
   type IssueStatus,
   keys,
+  type ProjectField,
   useAiStatus,
   useApi,
   useChannels,
@@ -13,6 +14,7 @@ import {
   useIssueAction,
   useIssueColumns,
   useIssueSprints,
+  useIssues,
   useTaskDevelopment,
   useTaskUnread,
 } from "@agenteschat/client";
@@ -21,6 +23,7 @@ import { capitalize, dueLabel, relativeTime } from "@agenteschat/client/lib/form
 import { githubLinkLabel, isGithubLink } from "@agenteschat/client/lib/github-link";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { webUrl } from "@agenteschat/client/lib/guards";
+import { ownPriority, priorityScale, selectFields } from "@agenteschat/client/lib/issue-fields";
 import {
   assigneeNames,
   canDeleteIssue,
@@ -32,6 +35,7 @@ import {
   withoutOwnNumber,
 } from "@agenteschat/client/lib/issues";
 import { aiStateOf } from "@agenteschat/client/lib/no-ai";
+import { can } from "@agenteschat/client/lib/permissions";
 import { pickableSprints, sprintMarks } from "@agenteschat/client/lib/sprints";
 import { shownSteps } from "@agenteschat/client/lib/work";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -73,7 +77,7 @@ import { Face } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useDirectory, useMeId, useNow, useOrgId, usePullRefresh } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
-import { SheetTitle } from "../shared/PromptForm";
+import { PromptForm, SheetTitle } from "../shared/PromptForm";
 import {
   errorHaptic,
   FocusLive,
@@ -102,6 +106,7 @@ import {
 } from "./logic";
 import { AssigneeFace, GithubChip, ProjectDot, PropChip, useColumnLabel, useStepText } from "./parts";
 import { firstAgentAdded, openTaskPick, type TaskPick } from "./pick";
+import { pickFieldOf, pickParentOf } from "./pick-fields";
 import { pickSprintOf } from "./pick-sprint";
 import { useStartAgent } from "./useStartAgent";
 
@@ -326,6 +331,7 @@ function Head({ issue: i }: { issue: Issue }) {
   );
   const whoSees = useWhoSeesLabel();
   const pickers = useIssuePickers(i);
+  const parent = pickers.tasks.find((x) => x.id === i.parentIssueId);
   const audience = i.audience ?? { mode: "everyone" as const };
   return (
     <View style={styles.head}>
@@ -370,9 +376,27 @@ function Head({ issue: i }: { issue: Issue }) {
         />
         <PropChip
           label={t("issues.form.priority")}
-          value={t(`issues.priority.${i.priority}`)}
-          icon="flag"
+          value={ownPriority(i)?.name ?? t(`issues.priority.${i.priority}`)}
+          {...(ownPriority(i) ? { leading: <ProjectDot color={ownPriority(i)?.color} /> } : { icon: "flag" as const })}
           onPress={pickers.pickPriority}
+        />
+        {pickers.fields.map((f) => {
+          const value = i.fields?.find((v) => v.id === f.id)?.value;
+          return (
+            <PropChip
+              key={f.id}
+              label={f.name}
+              value={value?.name ?? t("issues.fields.none", { field: f.name })}
+              leading={<ProjectDot color={value?.color} />}
+              onPress={() => void pickers.pickField(f)}
+            />
+          );
+        })}
+        <PropChip
+          label={t("issues.labels.title")}
+          value={i.labels.length ? i.labels.join(", ") : t("issues.labels.title")}
+          icon="pin"
+          onPress={pickers.pickLabels}
         />
         <PropChip
           label={t("issues.due")}
@@ -385,6 +409,12 @@ function Head({ issue: i }: { issue: Issue }) {
           value={whoSees(audience)}
           icon={audience.mode === "people" ? "lock" : "globe"}
           onPress={pickers.pickWhoSees}
+        />
+        <PropChip
+          label={t("issues.parent.label")}
+          value={parent ? t("issues.parent.value", { number: parent.number }) : t("issues.parent.none")}
+          icon="issue"
+          onPress={() => void pickers.pickParent()}
         />
         {i.after ? (
           <PropChip
@@ -919,8 +949,21 @@ function Linked({ issue: i }: { issue: Issue }) {
 function SubIssues({ issue: i }: { issue: Issue }) {
   const { t } = useTranslation();
   const surface = useSurface();
+  const { org } = useOrg();
+  const sheet = useSheet();
+  const action = useIssueAction(useOrgId());
+  const toast = useToast();
   const subs = i.subIssues ?? [];
-  if (subs.length === 0) return null;
+  const edits = can(org, "post");
+  if (subs.length === 0 && !edits) return null;
+  const add = (title: string) =>
+    action
+      .mutateAsync({
+        type: "create",
+        input: { title, parentIssueId: i.id, ...(i.project ? { projectId: i.project.id } : {}) },
+      })
+      .then(() => sheet.close())
+      .catch(() => toast({ title: t("mobile.app.failed"), icon: "x" }));
   return (
     <Group title={t("mobile.issues.subIssues")}>
       <View style={[styles.card, surface]}>
@@ -933,6 +976,23 @@ function SubIssues({ issue: i }: { issue: Issue }) {
             first={k === 0}
           />
         ))}
+        {edits ? (
+          <LinkRow
+            icon="plus"
+            label={t("mobile.issues.addSubtask")}
+            first={subs.length === 0}
+            onPress={() =>
+              sheet.open(
+                <PromptForm
+                  title={t("mobile.issues.addSubtask")}
+                  placeholder={t("issues.parent.add")}
+                  submitLabel={t("issues.parent.create")}
+                  onSubmit={add}
+                />,
+              )
+            }
+          />
+        ) : null}
       </View>
     </Group>
   );
@@ -1051,7 +1111,17 @@ function useIssuePickers(i: Issue) {
   const board = columns.data ?? [];
   const column = columnOfIssue(i, board);
   const planned = useIssueSprints(orgId).data ?? [];
-  const sprints = pickableSprints(planned.find((p) => p.projectId === i.project?.id)?.sprints ?? [], i.sprint);
+  const project = planned.find((p) => p.projectId === i.project?.id);
+  const sprints = pickableSprints(project?.sprints ?? [], i.sprint);
+  const own = project?.fields;
+  const scale = priorityScale(own);
+  const tasks = useIssues(orgId, "", i.project?.id ?? "none").data ?? [];
+  const pickField = async (field: ProjectField) => {
+    const was = i.fields?.find((f) => f.id === field.id)?.value.id ?? null;
+    const next = await pickFieldOf(t, field, was);
+    if (next !== undefined && next !== was)
+      update({ type: "update", id: i.id, patch: { fields: { [field.id]: next } } });
+  };
   return {
     /** Its project's sprints around today; none for a project without them. */
     sprints,
@@ -1093,15 +1163,33 @@ function useIssuePickers(i: Issue) {
           if (projectId !== (i.project?.id ?? null)) update({ type: "update", id: i.id, patch: { projectId } });
         },
       }),
+    /** Its project's own fields besides its priority scale (ADR 0327). */
+    fields: selectFields(own),
+    pickField,
+    pickLabels: () =>
+      pickOn({
+        what: "labels",
+        value: i.labels,
+        projectId: i.project?.id ?? null,
+        apply: (labels) => action.mutate({ type: "update", id: i.id, patch: { labels } }, { onError: failed }),
+      }),
+    tasks,
+    pickParent: async () => {
+      const next = await pickParentOf(t, i, tasks);
+      if (next !== undefined && next !== (i.parentIssueId ?? null))
+        update({ type: "update", id: i.id, patch: { parentIssueId: next } });
+    },
     pickPriority: () =>
-      choose(
-        t("issues.form.priority"),
-        PRIORITIES.map((p: IssuePriority) => ({
-          label: t(`issues.priority.${p}`),
-          checked: p === i.priority,
-          onPress: () => update({ type: "update", id: i.id, patch: { priority: p } }),
-        })),
-      ),
+      scale
+        ? void pickField(scale)
+        : choose(
+            t("issues.form.priority"),
+            PRIORITIES.map((p: IssuePriority) => ({
+              label: t(`issues.priority.${p}`),
+              checked: p === i.priority,
+              onPress: () => update({ type: "update", id: i.id, patch: { priority: p } }),
+            })),
+          ),
     pickDue: () =>
       choose(
         t("issues.due"),

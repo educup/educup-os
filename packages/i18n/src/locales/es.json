@@ -10090,7 +10090,8 @@
         "pullRequest": "Pull request",
         "label": "Etiqueta",
         "stage": "Etapa",
-        "sprint": "Sprint"
+        "sprint": "Sprint",
+        "fields": "Campos del proyecto"
       }
     },
     "slice": {
@@ -10129,7 +10130,33 @@
       "unplanned": "La #{{number}} ahora no tiene sprint.",
       "otherProject": "{{name}} es un sprint de otro proyecto."
     },
+    "fields": {
+      "none": "Sin {{field}}",
+      "nothing": "ninguno",
+      "set": "#{{number}}: {{field}} ahora es {{value}}.",
+      "otherProject": "El proyecto de esta tarea no tiene el campo {{field}}."
+    },
+    "labels": {
+      "title": "Etiquetas",
+      "count_one": "{{count}} etiqueta",
+      "count_many": "{{count}} etiquetas",
+      "count_other": "{{count}} etiquetas",
+      "placeholder": "Busca o crea una etiqueta",
+      "create": "Crear “{{label}}”",
+      "remove": "Quitar la etiqueta {{label}}"
+    },
+    "parent": {
+      "label": "Tarea principal",
+      "value": "Dentro de la #{{number}}",
+      "none": "Sin tarea principal",
+      "clear": "Sacarla de su tarea principal",
+      "add": "Título de una subtarea nueva",
+      "create": "Añadir",
+      "remove": "Sacar la #{{number}} de esta tarea"
+    },
     "drop": {
+      "field": "Suelta para {{field}} {{value}}",
+      "noField": "Suelta para vaciar {{field}}",
       "sprint": "Suelta para planificarla en {{name}}",
       "noSprint": "Suelta para sacarla de su sprint",
       "stage": "Suelta en {{name}}",
@@ -10478,6 +10505,10 @@
       "project_removed": "la quitó del proyecto",
       "sprint_set": "la planificó en {{sprint}}",
       "sprint_removed": "la sacó de su sprint",
+      "field_set": "cambió {{field}} a {{value}}",
+      "field_removed": "vació {{field}}",
+      "parent_set": "la hizo subtarea de la #{{number}}",
+      "parent_removed": "la sacó de su tarea principal",
       "artifact_linked": "adjuntó un archivo",
       "files_attached": "adjuntó {{names}}",
       "files_removed": "quitó {{names}} de los adjuntos",
@@ -19159,6 +19190,10 @@
       "projectNameTaken": "Ya existe un proyecto con ese nombre.",
       "projectArchived": "Este proyecto está archivado y no recibe tareas nuevas.",
       "projectsFull": "Un workspace tiene como máximo {{max}} proyectos. Elimina uno antes.",
+      "fieldNotFound": "Esa opción ya no es de este proyecto. Recarga y elige de nuevo.",
+      "parentProject": "Una subtarea debe estar en el mismo proyecto que su tarea principal.",
+      "parentAudience": "Una subtarea la deben ver las mismas personas que su tarea principal.",
+      "parentLoop": "Una tarea no puede ir dentro de una de sus propias subtareas.",
       "sprintsFull": "Un proyecto tiene como máximo {{max}} sprints. Quita uno antes.",
       "sprintsOverlap": "{{name}} empieza antes de que termine {{before}}. Cambia una de las fechas.",
       "sprintsGithub": "Los sprints de este proyecto vienen de GitHub. Cámbialos allí.",

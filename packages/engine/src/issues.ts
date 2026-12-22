@@ -44,6 +44,7 @@ import {
   setAssignees,
 } from "./issue-assignees";
 import { boardColumns, columnForMove, columnOf, topRank } from "./issue-columns";
+import { fieldChange, fieldsByProject, fieldsForTask, fieldValuesOf, type IssueFieldValue } from "./issue-fields";
 import { type IssueProjectRef, projectForTask, projectsById } from "./issue-projects";
 import { type IssueSprintRef, sprintForTask, sprintsById } from "./issue-sprints";
 import type { IssueWorkMeta } from "./issue-work";
@@ -141,6 +142,8 @@ export interface IssueView {
   project: IssueProjectRef | null;
   /** Its sprint (ADR 0326), one of its project's, or none. */
   sprint: IssueSprintRef | null;
+  /** What it has in the fields its GitHub project brings (ADR 0327), its own priority scale among them. */
+  fields: IssueFieldValue[];
   /** Who has it (ADR 0188), in order: people and agents. The first agent answers what names nobody in its conversation. */
   assignees: WorkActor[];
   labels: string[];
@@ -245,6 +248,8 @@ export interface IssueInput {
   projectId?: string | null;
   /** One of its project's sprints; null: none. Left out in a project shared from GitHub: the current one. */
   sprintId?: string | null;
+  /** The option chosen in each of its project's fields, by the field's id. */
+  fields?: Record<string, string | null>;
 }
 
 export type IssuePatch = Partial<{
@@ -265,6 +270,10 @@ export type IssuePatch = Partial<{
   projectId: string | null;
   /** One of its project's sprints. Null takes it out of its sprint, as another project does. */
   sprintId: string | null;
+  /** The option chosen in each of its project's fields, by the field's id; null clears it. The others stay. */
+  fields: Record<string, string | null>;
+  /** The task it becomes a sub-task of; null: none. */
+  parentIssueId: string | null;
   /** Null removes it. */
   githubUrl: string | null;
   mergePolicy: MergePolicy;
@@ -827,10 +836,14 @@ async function views(db: Database, rows: IssueRow[], reader?: string): Promise<I
   const byId = new Map(files.map((f) => [f.id, f]));
   const orgId = rows[0]?.orgId;
   const afterIds = [...new Set(rows.flatMap((r) => (r.afterIssueId ? [r.afterIssueId] : [])))];
-  const [columns, tied, projects, sprints, waitedOn, sync] = await Promise.all([
+  const [columns, tied, projects, fields, sprints, waitedOn, sync] = await Promise.all([
     orgId ? boardColumns(db, orgId) : [],
     tiedPeople(db, rows),
     projectsById(
+      db,
+      rows.map((r) => r.projectId),
+    ),
+    fieldsByProject(
       db,
       rows.map((r) => r.projectId),
     ),
@@ -859,6 +872,7 @@ async function views(db: Database, rows: IssueRow[], reader?: string): Promise<I
     priority: r.priority,
     project: (r.projectId && projects.get(r.projectId)) || null,
     sprint: (r.sprintId && sprints.get(r.sprintId)) || null,
+    fields: fieldValuesOf(fields.get(r.projectId ?? "") ?? [], r.fieldValues),
     assignees: assignees.get(r.id) ?? [],
     labels: r.labels,
     dueDate: r.dueDate,
@@ -1066,6 +1080,12 @@ function eventDetail(event: string | null, data: Record<string, unknown>) {
       return out(event);
     case "project_changed":
       return s(data.project) ? out("project_set", { project: s(data.project) as string }) : out("project_removed");
+    case "field_changed":
+      return s(data.value)
+        ? out("field_set", { field: s(data.field) ?? "", value: s(data.value) as string })
+        : out("field_removed", { field: s(data.field) ?? "" });
+    case "parent_changed":
+      return s(data.number) ? out("parent_set", { number: s(data.number) as string }) : out("parent_removed");
     case "sprint_changed":
       return s(data.sprint) ? out("sprint_set", { sprint: s(data.sprint) as string }) : out("sprint_removed");
     case "criterion_checked":
@@ -1196,6 +1216,12 @@ export async function createIssue(
   await checkAssignees(db, orgId, assignees, scope);
   const project = input.projectId ? await projectForTask(db, orgId, input.projectId) : null;
   const sprint = input.sprintId ? await sprintForTask(db, orgId, project?.id ?? null, input.sprintId) : null;
+  const own = fieldChange(
+    await fieldsForTask(db, orgId, project?.id ?? null),
+    { values: {}, priority: "normal" },
+    input.fields,
+    input.priority ?? "normal",
+  );
   const author = actorOf(actor);
   const source: IssueSource =
     input.source ?? (actor.type === "agent" ? { type: "agent", agentId: actor.agentId } : { type: "manual" });
@@ -1215,7 +1241,8 @@ export async function createIssue(
         number: counter?.last ?? 1,
         title,
         description: (input.description ?? "").slice(0, 50_000),
-        priority: input.priority ?? "normal",
+        priority: own.priority,
+        fieldValues: own.values,
         ...(column ? { columnId: column.id, status: column.stage } : pull ? { status: "in_review" as const } : {}),
         boardRank: topRank(),
         projectId: project?.id ?? null,
@@ -1315,6 +1342,9 @@ const BOARD_FIELDS = [
   "status",
   "columnId",
   "priority",
+  "fields",
+  "dueDate",
+  "parentIssueId",
   "assignees",
   "labels",
   "criteria",
@@ -1636,9 +1666,36 @@ export async function updateIssue(
   }
   if (patch.boardRank !== undefined && Number.isFinite(patch.boardRank)) set.boardRank = patch.boardRank;
   else if (set.columnId !== undefined) set.boardRank = topRank();
-  if (patch.priority && patch.priority !== current.priority) {
-    set.priority = patch.priority;
-    events.push({ text: "changed the priority", event: "priority_changed", data: { to: patch.priority } });
+  // The fields are its project's: they stay behind.
+  const moves = patch.projectId !== undefined && patch.projectId !== current.projectId;
+  if (patch.priority || patch.fields || moves) {
+    const fields = await fieldsForTask(db, orgId, moves ? (patch.projectId as string | null) : current.projectId);
+    const before = { values: moves ? {} : current.fieldValues, priority: current.priority };
+    const next = fieldChange(fields, before, patch.fields, patch.priority ?? (moves ? current.priority : undefined));
+    set.fieldValues = next.values;
+    set.priority = next.priority;
+    if (!moves)
+      for (const { field, value } of next.changed)
+        events.push({
+          text: value ? `set ${field.name} to ${value.name}` : `cleared ${field.name}`,
+          event: "field_changed",
+          data: { field: field.name, value: value?.name ?? null },
+        });
+    // On the project's own scale the change above says it by its name.
+    if (next.priority !== current.priority && !next.changed.some((c) => c.field.kind === "priority"))
+      events.push({ text: "changed the priority", event: "priority_changed", data: { to: next.priority } });
+  }
+  if (patch.parentIssueId !== undefined && patch.parentIssueId !== current.parentIssueId) {
+    const projectId = patch.projectId !== undefined ? patch.projectId : current.projectId;
+    const parent = patch.parentIssueId
+      ? await parentFor(db, actor, orgId, current, projectId, patch.parentIssueId)
+      : null;
+    set.parentIssueId = parent?.id ?? null;
+    events.push({
+      text: parent ? `made it a sub-task of #${parent.number}` : "took it out of its parent task",
+      event: "parent_changed",
+      data: { number: parent?.number ?? null },
+    });
   }
   // One event for each person or agent put on the task or taken off it; a new order alone is no event.
   for (const assignee of joined) events.push({ text: "assigned the issue", event: "assigned", data: { assignee } });
@@ -1857,6 +1914,43 @@ export async function updateIssue(
   // After the inbox, so the row of this change is there to be done for them. Its job tells it if this fails.
   if (ended) await tellTaskEnd(deps, orgId, ended).catch(() => {});
   return view;
+}
+
+/** As deep as GitHub's sub-issues go. */
+const PARENTS_MAX = 8;
+/**
+ * The task `child` may go under: one whoever moves it sees, of the same project, seen by the same people (a sub-task
+ * never tells of its parent to someone who can't open it), and never one of its own sub-tasks.
+ */
+async function parentFor(
+  db: Database,
+  actor: IssueActor,
+  orgId: string,
+  child: IssueRow,
+  projectId: string | null,
+  parentId: string,
+) {
+  const parent = await findVisible(db, actor, orgId, { id: parentId });
+  if (parent.projectId !== projectId)
+    throw new ValidationError("A sub-task is in its parent's project", "issue.parent_project");
+  const people = (r: IssueRow) => (r.restricted ? [...r.audienceUserIds].sort().join(" ") : "");
+  if (
+    parent.restricted !== child.restricted ||
+    parent.channelId !== child.channelId ||
+    people(parent) !== people(child)
+  )
+    throw new ValidationError("A sub-task is seen by the people who see its parent", "issue.parent_audience");
+  let above: string | null = parent.id;
+  for (let depth = 1; above; depth++) {
+    if (above === child.id || depth > PARENTS_MAX)
+      throw new ValidationError("A task can't be under one of its own sub-tasks", "issue.parent_loop");
+    const [row]: { up: string | null }[] = await db
+      .select({ up: issues.parentIssueId })
+      .from(issues)
+      .where(and(eq(issues.orgId, orgId), eq(issues.id, above)));
+    above = row?.up ?? null;
+  }
+  return parent;
 }
 
 const reload = async (db: Database, row: IssueRow) => (await db.select().from(issues).where(eq(issues.id, row.id)))[0];

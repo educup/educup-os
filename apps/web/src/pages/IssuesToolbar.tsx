@@ -1,4 +1,5 @@
-import type { Actor, Issue, IssuePriority, IssuesView } from "@agenteschat/client";
+import type { Actor, Issue, IssuePriority, IssuesView, ProjectField } from "@agenteschat/client";
+import { fieldKey, fieldOfKey } from "@agenteschat/client/lib/issue-fields";
 import {
   DONE_RECENT_DAYS,
   ISSUE_CARD_FIELDS,
@@ -14,6 +15,7 @@ import {
 } from "@agenteschat/client/lib/issues-view";
 import {
   Button,
+  cx,
   FilterMenu,
   Icon,
   type IconName,
@@ -198,9 +200,12 @@ export function IssueFilters({
 export function DisplayButton({
   view,
   sprints,
+  fields,
   onChange,
 }: {
   view: IssuesView;
+  /** The fields the GitHub projects on this board bring, to group and split by too. */
+  fields: ProjectField[];
   /** Some project has sprints: the tasks can be grouped and split by them. */
   sprints: boolean;
   /** `null`: back to the default. */
@@ -209,7 +214,15 @@ export function DisplayButton({
   const { t } = useTranslation();
   const id = useId();
   const layoutName = t(view.layout === "board" ? "issues.board" : "issues.list");
-  const groupName = t(`issues.display.by.${view.group}`);
+  const fieldName = (key: string) => fields.find((f) => f.id === fieldOfKey(key))?.name;
+  const groups = [
+    ...ISSUES_GROUPS.filter((g) => g !== "sprint" || sprints || view.group === g).map((g) => ({
+      value: g,
+      label: t(`issues.display.by.${g as "stage"}`),
+    })),
+    ...fields.map((f) => ({ value: fieldKey(f.id), label: f.name })),
+  ];
+  const groupName = groups.find((g) => g.value === view.group)?.label ?? t("issues.display.by.stage");
   return (
     <ViewOptions
       label={t("issues.display.title")}
@@ -228,18 +241,26 @@ export function DisplayButton({
           picture: l,
         }))}
       />
-      <div className="view-options__row view-options__row--col">
+      {/* A few choices side by side; with a project's own fields they are too many for one line. */}
+      <div className={cx("view-options__row", fields.length === 0 && "view-options__row--col")}>
         <span className="view-options__label">{t("issues.display.group")}</span>
-        <Segmented
-          size="sm"
-          label={t("issues.display.group")}
-          value={view.group}
-          onValueChange={(group) => onChange({ group })}
-          options={ISSUES_GROUPS.filter((g) => g !== "sprint" || sprints || view.group === g).map((g) => ({
-            value: g,
-            label: t(`issues.display.by.${g}`),
-          }))}
-        />
+        {fields.length === 0 ? (
+          <Segmented
+            size="sm"
+            label={t("issues.display.group")}
+            value={view.group}
+            onValueChange={(group) => onChange({ group })}
+            options={groups}
+          />
+        ) : (
+          <Select
+            size="sm"
+            aria-label={t("issues.display.group")}
+            value={view.group}
+            onValueChange={(group) => onChange({ group })}
+            options={groups}
+          />
+        )}
       </div>
       <div className="view-options__row">
         <span className="view-options__label">{t("issues.display.slice")}</span>
@@ -248,10 +269,10 @@ export function DisplayButton({
           aria-label={t("issues.display.slice")}
           value={view.slice}
           onValueChange={(slice) => onChange({ slice })}
-          options={ISSUES_SLICES.filter((s) => s !== "sprint" || sprints || view.slice === s).map((s) => ({
-            value: s,
-            label: t(`issues.display.slices.${s}`),
-          }))}
+          options={[
+            ...ISSUES_SLICES.filter((s) => s !== "sprint" || sprints || view.slice === s),
+            ...fields.map((f) => fieldKey(f.id)),
+          ].map((s) => ({ value: s, label: fieldName(s) ?? t(`issues.display.slices.${s as "none"}`) }))}
         />
       </div>
       <div className="view-options__row view-options__row--col">
@@ -270,18 +291,20 @@ export function DisplayButton({
         </span>
         {/* biome-ignore lint/a11y/useSemanticElements: toggles that read their group's name, not a fieldset */}
         <div className="view-options__fields" role="group" aria-labelledby={`${id}-fields`}>
-          {ISSUE_CARD_FIELDS.filter((f) => f !== "sprint" || sprints).map((f) => (
-            <Button
-              key={f}
-              size="sm"
-              variant="ghost"
-              icon={view.fields[f] ? "check" : undefined}
-              aria-pressed={view.fields[f]}
-              onClick={() => onChange({ fields: { ...view.fields, [f]: !view.fields[f] } })}
-            >
-              {t(`issues.display.field.${f}`)}
-            </Button>
-          ))}
+          {ISSUE_CARD_FIELDS.filter((f) => (f !== "sprint" || sprints) && (f !== "fields" || fields.length > 0)).map(
+            (f) => (
+              <Button
+                key={f}
+                size="sm"
+                variant="ghost"
+                icon={view.fields[f] ? "check" : undefined}
+                aria-pressed={view.fields[f]}
+                onClick={() => onChange({ fields: { ...view.fields, [f]: !view.fields[f] } })}
+              >
+                {t(`issues.display.field.${f}`)}
+              </Button>
+            ),
+          )}
         </div>
       </div>
       <div className="view-options__row view-options__row--col">

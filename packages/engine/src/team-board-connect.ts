@@ -133,8 +133,14 @@ export function planPriorities(options: { id: string; name: string }[]) {
 
 const single = (fields: BoardField[], names: RegExp) =>
   fields.find((f) => f.dataType === "SINGLE_SELECT" && names.test(plain(f.name)));
+/** The date field that is a task's due date: by its name, or the only one there is. */
+export function deadlineField(fields: BoardField[]) {
+  const dates = fields.filter((f) => f.dataType === "DATE");
+  const named = /^(deadline|due( date)?|fecha limite|vencimiento|entrega|prazo|data limite)$/;
+  return dates.find((f) => named.test(plain(f.name))) ?? (dates.length === 1 ? dates[0] : undefined);
+}
 const statusField = (fields: BoardField[]) => single(fields, /^(status|estado|stage|etapa)$/);
-const priorityField = (fields: BoardField[]) => single(fields, /^(priority|prioridad|prioridade)$/);
+export const priorityField = (fields: BoardField[]) => single(fields, /^(priority|prioridad|prioridade)$/);
 
 async function requireConnector(db: Database, who: Who) {
   await requireChangePermission(db, who.actorId, who.orgId, "manage_connectors");

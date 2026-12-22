@@ -1,4 +1,5 @@
-import type { Actor, Issue, IssueColumn, IssuesView } from "@agenteschat/client";
+import type { Actor, Issue, IssueColumn, IssuesView, ProjectField } from "@agenteschat/client";
+import { byUrgency, fieldKey, fieldOfKey, priorityScale } from "@agenteschat/client/lib/issue-fields";
 import { ISSUES_SLICES, PRIORITY_ORDER, sliceCounts } from "@agenteschat/client/lib/issues-view";
 import { bySprintStart } from "@agenteschat/client/lib/sprints";
 import { Button, ColorDot, Icon, ListRow, Menu, MenuCheckboxItem, MenuSeparator, ScrollArea } from "@agenteschat/ui";
@@ -22,6 +23,10 @@ export function useSliceValue(slice: Slice): [string | null, (value: string | nu
   return [value, (next) => set(next === null ? null : prefix + next)];
 }
 
+/** The scale a board's priorities are split by: its project's own, if it has one. */
+export const sliceScale = (sprints: ReturnType<typeof useSprints>, projectId: string | undefined) =>
+  priorityScale(sprints.of(projectId)?.fields);
+
 /**
  * The panel beside the tasks, as GitHub's "Slice by": each value of one field with how many of the tasks on screen have
  * it. A press shows only those, another shows them all again. The counts follow the filters, never the value picked.
@@ -33,6 +38,8 @@ export function SlicePanel({
   every,
   columns,
   sprints,
+  projectId,
+  fields,
   onSlice,
   onPick,
 }: {
@@ -44,6 +51,10 @@ export function SlicePanel({
   every: Issue[];
   columns: IssueColumn[];
   sprints: ReturnType<typeof useSprints>;
+  /** The project whose board it is. */
+  projectId: string | undefined;
+  /** The fields its GitHub project brings, to split by too. */
+  fields: ProjectField[];
   onSlice: (slice: Slice) => void;
   onPick: (value: string | null) => void;
 }) {
@@ -51,8 +62,10 @@ export function SlicePanel({
   const actors = useActors();
   const title = useColumnTitle();
   const [empty, setEmpty] = useState(false);
-  const counts = sliceCounts(issues, slice);
-  const all = sliceCounts(every, slice);
+  const scale = slice === "priority" ? sliceScale(sprints, projectId) : undefined;
+  const field = fields.find((f) => f.id === fieldOfKey(slice));
+  const counts = sliceCounts(issues, slice, scale);
+  const all = sliceCounts(every, slice, scale);
   const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, i18n.language);
   type Value = { key: string; name: string; lead?: ReactNode };
   const none = (name: string): Value => ({ key: "none", name });
@@ -78,6 +91,11 @@ export function SlicePanel({
           lead: <Icon name={STATUS_ICON[c.stage]} size={16} />,
         }));
       case "priority":
+        if (scale)
+          return [
+            ...byUrgency(scale).map((o) => ({ key: o.id, name: o.name, lead: <ColorDot color={o.color} /> })),
+            { ...none(t("issues.fields.none", { field: t("issues.form.priority") })), lead: <ColorDot /> },
+          ];
         return PRIORITY_ORDER.map((p) => ({
           key: p,
           name: t(`issues.priority.${p}`),
@@ -108,12 +126,19 @@ export function SlicePanel({
             .sort(byName),
           none(t("issues.slice.noLabel")),
         ];
+      default:
+        return [
+          ...(field?.options ?? []).map((o) => ({ key: o.id, name: o.name, lead: <ColorDot color={o.color} /> })),
+          { ...none(t("issues.fields.none", { field: field?.name ?? "" })), lead: <ColorDot /> },
+        ];
     }
   };
   const values = valuesOf();
   const shown = values.filter((v) => empty || counts.has(v.key) || v.key === value);
   const hidden = values.some((v) => !counts.has(v.key) && v.key !== value);
-  const name = t(`issues.display.slices.${slice}`);
+  const nameOf = (s: Slice) =>
+    fields.find((f) => f.id === fieldOfKey(s))?.name ?? t(`issues.display.slices.${s as "none"}`);
+  const name = nameOf(slice);
   return (
     <section className="issue-slice" aria-label={t("issues.slice.label", { field: name })}>
       <Menu
@@ -126,9 +151,9 @@ export function SlicePanel({
           </Button>
         }
       >
-        {ISSUES_SLICES.filter((s) => s !== "none").map((s) => (
+        {[...ISSUES_SLICES.filter((s) => s !== "none"), ...fields.map((f) => fieldKey(f.id))].map((s) => (
           <MenuCheckboxItem key={s} closes checked={s === slice} onCheckedChange={() => onSlice(s)}>
-            {t(`issues.display.slices.${s}`)}
+            {nameOf(s)}
           </MenuCheckboxItem>
         ))}
         <MenuSeparator />

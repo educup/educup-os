@@ -1,6 +1,7 @@
 import { and, asc, type Database, type Executor, eq, inArray, notInArray, schema, sql } from "@agenteschat/db";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishOrgEvent } from "./events";
+import { fieldRef, type ProjectField } from "./issue-fields";
 import type { ProjectDeps } from "./issue-projects";
 import { can, requireActiveMembership } from "./organizations";
 import { TEAM_BOARD, type TeamBoardSettings, teamAudience, teamBoardOf } from "./team-board";
@@ -33,6 +34,8 @@ export interface ProjectSprints {
   /** The board columns whose new tasks start in no sprint (GitHub's backlog). */
   unplannedColumns: string[];
   sprints: IssueSprintRef[];
+  /** The fields its GitHub project brings (ADR 0327). */
+  fields: ProjectField[];
 }
 
 export interface SprintInput {
@@ -84,8 +87,13 @@ export function sprintsAround<S extends Pick<IssueSprintRef, "startDate" | "days
 /** The sprints of every project that has them. A project shared from GitHub shows its own to who sees its tasks. */
 export async function listIssueSprints(db: Database, userId: string, orgId: string): Promise<ProjectSprints[]> {
   const membership = await requireActiveMembership(db, userId, orgId);
-  const [rows, boards] = await Promise.all([
+  const [rows, fields, boards] = await Promise.all([
     db.select().from(issueSprints).where(eq(issueSprints.orgId, orgId)).orderBy(asc(issueSprints.startDate)),
+    db
+      .select()
+      .from(schema.issueFields)
+      .where(eq(schema.issueFields.orgId, orgId))
+      .orderBy(asc(schema.issueFields.position)),
     db
       .select({ projectId: configs.projectId, settings: configs.settings, owner: installs.accountLogin })
       .from(configs)
@@ -108,6 +116,7 @@ export async function listIssueSprints(db: Database, userId: string, orgId: stri
       github: { url: b.owner ? `https://github.com/orgs/${b.owner}/projects/${settings.number}/settings` : null },
       unplannedColumns: settings.sprint?.skip ?? [],
       sprints: [],
+      fields: fields.filter((f) => f.projectId === b.projectId).map(fieldRef),
     });
   }
   for (const s of rows) {
@@ -117,6 +126,7 @@ export async function listIssueSprints(db: Database, userId: string, orgId: stri
       github: null,
       unplannedColumns: [],
       sprints: [],
+      fields: [],
     };
     project.sprints.push(sprintRef(s));
     out.set(s.projectId, project);

@@ -1529,6 +1529,7 @@ export const featureKeysPtBR = {
     everyone: "Todos",
     allSprints: "Todas as sprints",
     by: { stage: "Por etapa", sprint: "Por sprint" },
+    addSubtask: "Adicionar subtarefa",
     noMatch: "Nenhuma tarefa com esse nome.",
     list: {
       mine: "Para você",

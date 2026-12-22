@@ -1,4 +1,5 @@
-import type { IssueCardField, IssueListColumn, IssuePriority, IssuesView } from "../api/types";
+import type { Issue, IssueCardField, IssueListColumn, IssuePriority, IssuesView } from "../api/types";
+import { fieldValueOf, ownPriority } from "./issue-fields";
 import type { SprintMark } from "./sprints";
 
 /** What a card can show besides its number and title, in the order the screen offers them. */
@@ -12,6 +13,7 @@ export const ISSUE_CARD_FIELDS: readonly IssueCardField[] = [
   "criteria",
   "pullRequest",
   "label",
+  "fields",
 ];
 
 /** The groups a board or list can be split into, and the orders inside each group. */
@@ -49,6 +51,7 @@ export const ISSUE_COLUMN_WIDTHS: Readonly<Record<IssueListColumn, { base: numbe
   assignee: { base: 160, min: 120, max: 360 },
   stage: { base: 116, min: 80, max: 320 },
   sprint: { base: 112, min: 80, max: 320 },
+  fields: { base: 120, min: 80, max: 360 },
 };
 
 /** A column's width held between its least and most, a whole number of pixels. */
@@ -95,6 +98,7 @@ export const ISSUES_VIEW_DEFAULT: IssuesView = {
     label: true,
     stage: true,
     sprint: true,
+    fields: true,
   },
   assignees: [],
   priorities: [],
@@ -146,17 +150,17 @@ const NO_DUE = "9999-12-31";
 /**
  * A group's cards in the view's order: as they are (`manual`, the board's own order), most urgent first, soonest
  * due first, last changed first, or (`stage`) by the board's columns with the most urgent first in each: `place` says
- * which one a task is in. Ties keep the order they came in.
+ * which one a task is in, `urgency` how urgent it is on a scale of its project's own. Ties keep the order they came in.
  */
 export function sortIssues<T extends { priority: IssuePriority; dueDate: string | null; updatedAt: string }>(
   list: T[],
   sort: IssuesView["sort"],
   place: (issue: T) => number = () => 0,
+  urgency: (issue: T) => number = (i) => PRIORITY_RANK[i.priority],
 ): T[] {
-  if (sort === "stage")
-    return [...list].sort((a, b) => place(a) - place(b) || PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]);
+  if (sort === "stage") return [...list].sort((a, b) => place(a) - place(b) || urgency(a) - urgency(b));
   if (sort === "updated") return [...list].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  if (sort === "priority") return [...list].sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]);
+  if (sort === "priority") return [...list].sort((a, b) => urgency(a) - urgency(b));
   if (sort === "due") return [...list].sort((a, b) => (a.dueDate ?? NO_DUE).localeCompare(b.dueDate ?? NO_DUE));
   return list;
 }
@@ -207,8 +211,11 @@ export function issueSliceKeys(
     labels: string[];
     sprint?: { id: string } | null;
     project?: { id: string } | null;
+    fields?: Issue["fields"];
   },
   slice: IssuesView["slice"],
+  /** The scale of the board's project, when it has its own: its options in place of the three. */
+  scale?: unknown,
 ): string[] {
   switch (slice) {
     case "assignee":
@@ -216,7 +223,7 @@ export function issueSliceKeys(
     case "stage":
       return [issue.columnId ?? issue.status];
     case "priority":
-      return [issue.priority];
+      return [scale ? (ownPriority(issue)?.id ?? "none") : issue.priority];
     case "sprint":
       return [issue.sprint?.id ?? "none"];
     case "project":
@@ -226,13 +233,19 @@ export function issueSliceKeys(
       return issue.labels.length ? issue.labels.map((l) => `label:${l}`) : ["none"];
     case "none":
       return [];
+    default:
+      return [fieldValueOf(issue, slice)];
   }
 }
 
 /** How many of these tasks are under each value: one two people have counts in both, as on GitHub. */
-export function sliceCounts(issues: readonly Parameters<typeof issueSliceKeys>[0][], slice: IssuesView["slice"]) {
+export function sliceCounts(
+  issues: readonly Parameters<typeof issueSliceKeys>[0][],
+  slice: IssuesView["slice"],
+  scale?: unknown,
+) {
   const counts = new Map<string, number>();
   for (const issue of issues)
-    for (const key of issueSliceKeys(issue, slice)) counts.set(key, (counts.get(key) ?? 0) + 1);
+    for (const key of issueSliceKeys(issue, slice, scale)) counts.set(key, (counts.get(key) ?? 0) + 1);
   return counts;
 }

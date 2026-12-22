@@ -26,6 +26,16 @@ import { dueLabel, dueTone, joinNames, stoppedLine } from "@agenteschat/client/l
 import { githubFilters, githubStateKey } from "@agenteschat/client/lib/github-filters";
 import { githubLinkLabel } from "@agenteschat/client/lib/github-link";
 import { dueToday } from "@agenteschat/client/lib/home";
+import {
+  byUrgency,
+  fieldOfKey,
+  fieldValueOf,
+  ownPriority,
+  priorityScale,
+  selectFields,
+  urgencyOf,
+  withFields,
+} from "@agenteschat/client/lib/issue-fields";
 import { NO_PROJECT, projectOfFilter } from "@agenteschat/client/lib/issue-projects";
 import {
   ISSUE_COLUMN_WIDTHS,
@@ -131,7 +141,7 @@ import { AddColumnDialog, Board, type CardState, type IssueGroup, useMoveIssue, 
 import { IssueDeleteProvider, useIssueDeleting } from "./IssueDelete";
 import { IssueDialog } from "./IssuePage";
 import { DeleteProjectDialog, ProjectChip, ProjectDialog, ProjectTitles } from "./IssueProjects";
-import { SlicePanel, useSliceValue } from "./IssueSlice";
+import { SlicePanel, sliceScale, useSliceValue } from "./IssueSlice";
 import { SprintGroupMenu, SprintMarkChip, SprintsDialog, useSprints } from "./IssueSprints";
 import { DisplayButton, IssueFilters, PRIORITY_ICON } from "./IssuesToolbar";
 import { type CardHandlers, type CardMove, type DropResult, type IssueDrag, useIssueDrag } from "./issue-drag";
@@ -211,9 +221,17 @@ export function IssuesPage() {
   const all = todayOnly ? dueToday(issues.data ?? [], new Date()) : (issues.data ?? []);
   const sprints = useSprints(org.id);
   const filtered = all.filter((i) => issueInView(i, issueAssigneeKeys(i), view, undefined, sprints.marks));
+  // The fields GitHub projects bring: the board's own project's, or every one's.
+  const ownFields = useMemo(
+    () => sprints.projects.filter((p) => !project || p.projectId === project.id).flatMap((p) => selectFields(p.fields)),
+    [sprints.projects, project],
+  );
   // One value of the panel's field at a time: what the tasks are split by, over the filters.
   const [picked, setPicked] = useSliceValue(view.slice);
-  const sliced = picked === null ? filtered : filtered.filter((i) => issueSliceKeys(i, view.slice).includes(picked));
+  const sliced =
+    picked === null
+      ? filtered
+      : filtered.filter((i) => issueSliceKeys(i, view.slice, sliceScale(sprints, project?.id)).includes(picked));
   const noIssues = issues.isSuccess && all.length === 0 && !query && !projectParam;
   const emptyProject = issues.isSuccess && all.length === 0 && !query && Boolean(projectParam);
   // A new task on a project's board starts in it. An archived project takes none, so its board offers none.
@@ -352,7 +370,7 @@ export function IssuesPage() {
             }
             actions={
               <span className="issues-tools">
-                <DisplayButton view={view} sprints={sprints.projects.length > 0} onChange={changeView} />
+                <DisplayButton view={view} sprints={sprints.planned} fields={ownFields} onChange={changeView} />
                 {(view.group === "stage" || (project && posts)) && (
                   <MoreMenu label={t("issues.moreOptions")}>
                     {view.group === "stage" && (
@@ -407,7 +425,7 @@ export function IssuesPage() {
                 valueText={(o) => o.label}
               />
             )}
-            <IssueFilters view={view} issues={all} sprints={sprints.projects.length > 0} onChange={changeView} />
+            <IssueFilters view={view} issues={all} sprints={sprints.planned} onChange={changeView} />
           </Toolbar>
           {privateBoard && (
             <section>
@@ -583,6 +601,8 @@ export function IssuesPage() {
                       every={all}
                       columns={columns}
                       sprints={sprints}
+                      projectId={project?.id}
+                      fields={ownFields}
                       onSlice={(slice) => {
                         setPicked(null);
                         changeView({ slice });
@@ -746,17 +766,24 @@ function IssuesBody({
       .map((c, at) => [c.id, at]),
   );
   const place = (i: Issue) => placeOf.get(i.columnId ?? "") ?? 0;
-  const inOrder = (list: Issue[]) => sortIssues([...list].sort(byReading), view.sort, place);
+  const inOrder = (list: Issue[]) => sortIssues([...list].sort(byReading), view.sort, place, urgency);
   const byId = useMemo(() => new Map(columns.map((c) => [c.id, c])), [columns]);
-  const planned = sprints.projects.length > 0;
+  const planned = sprints.planned;
+  // A project's own scale names its groups. Tasks of several projects are grouped by the three every scale reads as.
+  const scale = priorityScale(sprints.of(projectId)?.fields);
+  const urgency = (i: Issue) => urgencyOf(i, sprints.ranks);
+  const own = fieldOfKey(view.group);
+  const field = own ? sprints.projects.flatMap((p) => p.fields ?? []).find((f) => f.id === own) : undefined;
+  const hasFields = sprints.projects.some((p) => p.fields?.some((f) => f.kind === "select"));
   // What the groups already say isn't said again on every task.
   const fields = useMemo(
     () => ({
       ...view.fields,
       stage: view.fields.stage && view.group !== "stage",
       sprint: view.fields.sprint && view.group !== "sprint" && planned,
+      fields: view.fields.fields && hasFields,
     }),
-    [view.fields, view.group, planned],
+    [view.fields, view.group, planned, hasFields],
   );
 
   const groups: IssueGroup[] = [];
@@ -766,7 +793,7 @@ function IssuesBody({
         groups.push({
           id: c.id,
           name: title(c),
-          items: sortIssues(byColumn.get(c.id) ?? [], view.sort, place),
+          items: sortIssues(byColumn.get(c.id) ?? [], view.sort, place, urgency),
           lead: <Icon name={STATUS_ICON[stage]} size={16} />,
           dropText: t("issues.drop.stage", { name: title(c) }),
         });
@@ -844,6 +871,25 @@ function IssuesBody({
         ),
         dropText: t("issues.drop.noSprint"),
       });
+  } else if (field || (scale && view.group === "priority")) {
+    const by = field ?? (scale as NonNullable<typeof scale>);
+    const name = field ? field.name : t("issues.form.priority");
+    const groupOf = (i: Issue) => (field ? fieldValueOf(i, view.group) : (ownPriority(i)?.id ?? "none"));
+    for (const o of field ? field.options : byUrgency(by))
+      groups.push({
+        id: o.id,
+        name: o.name,
+        items: inOrder(issues.filter((i) => groupOf(i) === o.id)),
+        lead: <ColorDot color={o.color} />,
+        dropText: t("issues.drop.field", { field: name, value: o.name }),
+      });
+    groups.push({
+      id: NO_VALUE_GROUP,
+      name: t("issues.fields.none", { field: name }),
+      items: inOrder(issues.filter((i) => groupOf(i) === "none")),
+      lead: <ColorDot />,
+      dropText: t("issues.drop.noField", { field: name }),
+    });
   } else {
     for (const p of PRIORITY_ORDER) {
       groups.push({
@@ -892,6 +938,32 @@ function IssuesBody({
     });
     patch(issue, { priority }, { priority }, () => toast.show(text, "info", undo(back)));
   };
+  /** Its project's own field takes the option of the group: a task of a project without it is refused, saying why. */
+  const setField = (issue: Issue, to: string) => {
+    const fields = sprints.of(issue.project?.id)?.fields;
+    const by = field ?? scale;
+    const mine = by && fields?.find((f) => f.id === by.id);
+    if (!mine) {
+      toast.show(t("issues.fields.otherProject", { field: by?.name ?? "" }), "error");
+      return false;
+    }
+    const next = to === NO_VALUE_GROUP ? null : to;
+    const was = issue.fields?.find((f) => f.id === mine.id)?.value.id ?? null;
+    const put = (i: Issue, value: string | null, done?: () => void) =>
+      patch(i, { fields: { [mine.id]: value } }, withFields(i, fields, { [mine.id]: value }), done);
+    put(issue, next, () =>
+      toast.show(
+        t("issues.fields.set", {
+          number: issue.number,
+          field: mine.kind === "priority" ? t("issues.form.priority") : mine.name,
+          value: mine.options.find((o) => o.id === next)?.name ?? t("issues.fields.nothing"),
+        }),
+        "info",
+        undo(() => put({ ...issue, ...withFields(issue, fields, { [mine.id]: next }) }, was)),
+      ),
+    );
+    return true;
+  };
   /** Into a sprint, one of its own project's: another project's is refused, saying why. */
   const plan = (issue: Issue, to: string) => {
     const next = sprints.byId.get(to);
@@ -927,6 +999,7 @@ function IssuesBody({
     }
     if (from === to) return { changed: false };
     if (view.group === "sprint") return { changed: plan(issue, to) };
+    if (field || (scale && view.group === "priority")) return { changed: setField(issue, to) };
     if (view.group === "assignee") reassign(issue, actorFromKey(from), actorFromKey(to));
     else prioritize(issue, to as IssuePriority);
     return { changed: true };
@@ -1003,6 +1076,8 @@ function IssuesBody({
 }
 /** The group of the tasks in no sprint, apart from the "nobody has it" one a fold also remembers. */
 const NO_SPRINT_GROUP = "no-sprint";
+/** And the ones with nothing in the field they are grouped by. */
+const NO_VALUE_GROUP = "no-value";
 
 /**
  * The stalled tasks (in progress, no run alive) as one quiet count among the page's counts, never a strip over the
@@ -1338,12 +1413,24 @@ function CardFacts({
     if (labels.length > 0 && !light) facts.push({ key: "labels", text: `+${labels.length}`, title: labels.join(", ") });
   }
   if (handedBy) facts.push({ key: "handed", text: <HandedBy agentId={handedBy.agentId} /> });
-  if (fields.priority && i.priority !== "normal" && keeps.priority)
+  const priority = ownPriority(i);
+  // On its project's own scale, by its name and color; a card keeps what is news, as with the workspace's three.
+  if (fields.priority && priority && keeps.priority)
+    facts.push({ key: "priority", icon: <ColorDot color={priority.color} />, text: priority.name });
+  else if (fields.priority && !priority && i.priority !== "normal" && keeps.priority)
     facts.push({
       key: "priority",
       icon: i.priority === "high" ? "arrowUp" : "arrowDown",
       text: t(`issues.priority.${i.priority}`),
       tone: i.priority === "high" ? "warn-icon" : undefined,
+    });
+  const others = fields.fields ? (i.fields ?? []).filter((f) => f.kind === "select") : [];
+  if (others[0])
+    facts.push({
+      key: "fields",
+      icon: <ColorDot color={others[0].value.color} />,
+      text: others.map((f) => f.value.name).join(" · "),
+      title: others.map((f) => `${f.name}: ${f.value.name}`).join(", "),
     });
   if (fields.sprint && i.sprint)
     facts.push({
@@ -1437,6 +1524,7 @@ const LIST_COLUMNS: readonly IssueCardField[] = [
   "project",
   "label",
   "priority",
+  "fields",
   "sprint",
   "due",
   "criteria",

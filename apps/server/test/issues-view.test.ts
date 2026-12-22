@@ -40,7 +40,7 @@ async function workspace(b: ReturnType<typeof browser>, name: string) {
 const mine = {
   layout: "list",
   group: "assignee",
-  slice: "sprint",
+  slice: "field:3f0c2a9e-1b7d-4c55-9e0a-2d4b6f8a1c3e",
   sort: "priority",
   fields: {
     project: false,
@@ -52,6 +52,7 @@ const mine = {
     label: true,
     stage: false,
     sprint: true,
+    fields: true,
   },
   assignees: ["none"],
   priorities: ["high"],

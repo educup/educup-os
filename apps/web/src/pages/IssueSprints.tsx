@@ -1,6 +1,7 @@
 import type { Issue, IssueProjectRef, IssueSprintRef, ProjectSprints } from "@agenteschat/client";
 import { useIssueSprints, useSaveSprints } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
+import { urgencies } from "@agenteschat/client/lib/issue-fields";
 import {
   bySprintStart,
   followingSprint,
@@ -41,7 +42,7 @@ import { usePatchIssue } from "./IssueBoard";
 
 const NONE: ProjectSprints[] = [];
 
-/** The workspace's sprints as the tasks' screens read them: by project, by id, and where each is from today. */
+/** The projects' sprints and fields as the tasks' screens read them: by project, by id, and where each is from today. */
 export function useSprints(orgId: string) {
   const { data } = useIssueSprints(orgId);
   const projects = data ?? NONE;
@@ -52,6 +53,9 @@ export function useSprints(orgId: string) {
       projects,
       byId,
       marks: sprintMarks(projects),
+      /** How urgent each option of a project's own scale is. */
+      ranks: urgencies(projects),
+      planned: projects.some((p) => p.sprints.length > 0),
       of: (projectId: string | null | undefined) => projects.find((p) => p.projectId === projectId),
     };
   }, [projects]);

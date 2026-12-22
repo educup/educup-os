@@ -274,6 +274,7 @@ describe("Tarefas: a card", () => {
       label: false,
       stage: false,
       sprint: false,
+      fields: false,
     };
     const state = seedState({ issuesView: view({ fields }) });
     await go(state, withTasks({ 129: { work: work("waiting_input") } }, state));

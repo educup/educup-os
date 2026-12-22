@@ -26,6 +26,7 @@ import type {
   IssuePatch,
   IssueProjectRef,
   IssueStatus,
+  ProjectField,
   ProjectSprints,
   Routine,
   RoutineHook,
@@ -36,6 +37,7 @@ import type {
   WebhookProvider,
   WebhookSetup,
 } from "@agenteschat/client";
+import { withFields } from "@agenteschat/client/lib/issue-fields";
 import { nextOccurrences } from "@agenteschat/ui/recurrence";
 import { fromApiRule } from "../../src/lib/recurrence";
 import { clone, type MockContext, MockNotFoundError, minutesAgo, mockId, perOrg } from "./context";
@@ -236,6 +238,8 @@ interface Store {
 export function createMockPlanning(
   ctx: MockContext,
   record: (method: string, ...args: unknown[]) => void = () => {},
+  /** The fields a project shared from GitHub brings (`projectFields`). */
+  fieldsOf: (projectId: string | null | undefined) => ProjectField[] | undefined = () => undefined,
 ): Pick<ApiClient, "issues" | "routines" | "calendar"> {
   const me = async (): Promise<Actor> => ({ type: "person", id: (await ctx.lookup.me())?.user.id ?? "me" });
   const store = perOrg<Store>(async (orgId) => {
@@ -553,7 +557,8 @@ export function createMockPlanning(
       get: async (orgId, number) => {
         const i = (await store(orgId)).issues.find((x) => x.number === number);
         if (!i) throw new MockNotFoundError("Issue não encontrada.");
-        return clone(i);
+        const subIssues = (await store(orgId)).issues.filter((x) => x.parentIssueId === i.id);
+        return clone({ ...i, subIssues });
       },
       create: async (orgId, input) => {
         const s = await store(orgId);
@@ -567,7 +572,6 @@ export function createMockPlanning(
           status: "todo",
           columnId: boardOrder(s.columns).find((c) => c.stage === "todo")?.id ?? null,
           boardRank: -ctx.now().getTime(),
-          priority: input.priority ?? "normal",
           project: s.projects.find((p) => p.id === input.projectId) ?? null,
           sprint: s.sprints.flatMap((p) => p.sprints).find((x) => x.id === input.sprintId) ?? null,
           assignees: input.assignees ?? [],
@@ -579,6 +583,8 @@ export function createMockPlanning(
           channelId: null,
           pullRequests: [],
           githubUrl: null,
+          parentIssueId: input.parentIssueId ?? null,
+          ...withFields({ priority: input.priority ?? "normal" }, fieldsOf(input.projectId), input.fields),
           // Files from the new-task box: linked, and kept on the "created" event (their Drive titles stand in as ids).
           artifacts: (input.attachmentIds ?? []).map((id) => ({ id, title: id, createdBy: author })),
           createdAt: at,
@@ -599,16 +605,18 @@ export function createMockPlanning(
         const i = await findIssue(orgId, id);
         const author = await me();
         const s = await columnsOf(orgId);
-        const { columnId, criteria, projectId, sprintId, removeFiles, afterIssueId, ...rest } = patch;
+        const { columnId, criteria, projectId, sprintId, fields, removeFiles, afterIssueId, ...rest } = patch;
         let change: Omit<
           IssuePatch,
-          "columnId" | "criteria" | "projectId" | "sprintId" | "removeFiles" | "afterIssueId"
+          "columnId" | "criteria" | "projectId" | "sprintId" | "fields" | "removeFiles" | "afterIssueId"
         > = rest;
         if (projectId !== undefined) i.project = (await store(orgId)).projects.find((p) => p.id === projectId) ?? null;
         // A sprint is its project's: it stays behind.
         if (projectId !== undefined) i.sprint = null;
         if (sprintId !== undefined)
           i.sprint = s.sprints.flatMap((p) => p.sprints).find((x) => x.id === sprintId) ?? null;
+        if (projectId !== undefined) i.fields = [];
+        if (fields || rest.priority) Object.assign(i, withFields(i, fieldsOf(i.project?.id), fields, rest.priority));
         // "Depois de": the server names the task it waits on.
         if (afterIssueId !== undefined) {
           const a = afterIssueId ? (await store(orgId)).issues.find((x) => x.id === afterIssueId) : undefined;
@@ -813,7 +821,25 @@ export function createMockPlanning(
         }
         return clone(s.columns);
       },
-      sprints: async (orgId) => clone((await store(orgId)).sprints),
+      sprints: async (orgId) => {
+        const s = await store(orgId);
+        return clone(
+          s.projects.flatMap((project) => {
+            const own = s.sprints.find((p) => p.projectId === project.id);
+            const fields = fieldsOf(project.id);
+            if (!own && !fields) return [];
+            return [
+              {
+                projectId: project.id,
+                github: fields ? { url: null } : null,
+                unplannedColumns: [],
+                sprints: own?.sprints ?? [],
+                fields: fields ?? [],
+              },
+            ];
+          }),
+        );
+      },
       saveSprints: async (orgId, projectId, list) => {
         const s = await store(orgId);
         const sprints = list.map((x) => ({ ...x, id: x.id ?? mockId("sprint") }));
