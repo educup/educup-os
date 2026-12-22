@@ -968,6 +968,9 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             health::mark(window_event_name(event));
+            if let WindowEvent::Focused(on) = event {
+                health::focused(*on);
+            }
             on_window_event(window, event)
         })
         .setup(move |app| {
