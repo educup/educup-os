@@ -54,7 +54,10 @@ async function run<T>(
   if (!conn) return null;
   return new Promise((resolve) => {
     try {
-      const req = op(conn.transaction(storeName, mode).objectStore(storeName));
+      const tx = conn.transaction(storeName, mode);
+      const req = op(tx.objectStore(storeName));
+      // Said now, not once the request answers: what a page writes as it goes away (`pagehide`) is kept only so.
+      if (mode === "readwrite") tx.commit?.();
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => resolve(null);
     } catch {
@@ -63,8 +66,25 @@ async function run<T>(
   });
 }
 
+/** Counts the wipes: a chat still being read from the disk while one ran belongs to whoever left, and is let go. */
+let wipes = 0;
+
+/**
+ * One saved chat read into `chatMemory`: the conversation the page opens on, before the first render asks for it. The
+ * rest come behind it (`warmBrowserChats`), too late for that render. The desktop app holds them all already.
+ */
+export async function warmChat(orgId: string, channelId: string): Promise<void> {
+  const chat = `${orgId}/${channelId}`;
+  if (hasDesktopCache() || chatMemory.has(chat)) return;
+  const at = wipes;
+  const value = await run<unknown>(CHATS_STORE, "readonly", (s) => s.get(chat));
+  if (typeof value === "string" && at === wipes && !chatMemory.has(chat)) chatMemory.set(chat, value);
+}
+
 /** Loads persisted browser IndexedDB tier-2 chats into `chatMemory` in the background so switches hydrate synchronously. */
-async function warmBrowserChats() {
+export async function warmBrowserChats() {
+  if (hasDesktopCache()) return;
+  const at = wipes;
   const conn = await open();
   if (!conn?.objectStoreNames.contains(CHATS_STORE)) return;
   await new Promise<void>((resolve) => {
@@ -74,7 +94,7 @@ async function warmBrowserChats() {
       const req = store.openCursor();
       req.onsuccess = () => {
         const cursor = req.result;
-        if (!cursor) return resolve();
+        if (!cursor || at !== wipes) return resolve();
         if (typeof cursor.key === "string" && typeof cursor.value === "string" && !chatMemory.has(cursor.key)) {
           chatMemory.set(cursor.key, cursor.value);
         }
@@ -91,7 +111,8 @@ async function warmBrowserChats() {
  * The conversations snapshot (`createSnapshot`):
  * - Inside the Tauri desktop app: synchronous in-RAM mirror pre-populated from Rust before line 1 of JS runs,
  *   persisted asynchronously on Rust's background disk writer (zero WKWebView IndexedDB stalls).
- * - Outside the desktop app: IndexedDB with a tier-2 per-chat store warmed into RAM on boot.
+ * - Outside the desktop app: IndexedDB with a tier-2 per-chat store warmed into RAM on boot, the chat the page opens on
+ *   first (`warmChat`).
  */
 export const snapshotStore: SnapshotStorage = {
   readNow: () => {
@@ -111,7 +132,6 @@ export const snapshotStore: SnapshotStorage = {
     const value = await run<unknown>(STORE, "readonly", (s) => s.get(KEY));
     if (typeof value === "string") {
       shellMemory = value;
-      void warmBrowserChats();
       return value;
     }
     return null;
@@ -127,6 +147,7 @@ export const snapshotStore: SnapshotStorage = {
     await run(STORE, "readwrite", (s) => s.put(value, KEY));
   },
   remove: async () => {
+    wipes += 1;
     shellMemory = null;
     chatMemory.clear();
     if (hasDesktopCache()) {

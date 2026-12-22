@@ -8,6 +8,7 @@ import {
   authConfigQuery,
   createApiClient,
   createSnapshot,
+  type DirectMessage,
   instanceQuery,
   keys,
   type Me,
@@ -64,8 +65,9 @@ import { rememberPublicUrl } from "./lib/public-origin";
 import { forgetEndedSignIn } from "./lib/relay-retry";
 import { showReturnNotices } from "./lib/return-notices";
 import { holdSelectionsToWords } from "./lib/selection-words";
-import { registerChatHydrator, snapshotStore } from "./lib/snapshot-store";
+import { registerChatHydrator, snapshotStore, warmBrowserChats, warmChat } from "./lib/snapshot-store";
 import { installSounds } from "./lib/sounds";
+import { conversationOfPath, openingPath } from "./lib/start";
 import { STORAGE_KEYS, sessionStore } from "./lib/storage";
 import { createToastStore } from "./lib/toast";
 import { startVitals } from "./lib/vitals";
@@ -311,6 +313,24 @@ if (asAccount) {
 }
 const arrived =
   asAccount && inDesktopApp() ? api.account.switchDeviceAccount(asAccount).catch(() => {}) : Promise.resolve();
+/**
+ * The saved snapshot in the cache, with the conversation this page opens on: its messages are in the first frame, not a
+ * skeleton that the server's answer replaces. A channel is read beside the lists. A DM's address names the person or
+ * the agent, so the restored list of DMs says which conversation that is.
+ */
+async function restoreOpening(): Promise<boolean> {
+  const place = conversationOfPath(openingPath(window.location.pathname));
+  const chat = place && "channelId" in place ? warmChat(place.orgId, place.channelId) : null;
+  const found = await snapshot.restore();
+  if (found && place && "dm" in place) {
+    const dm = queryClient
+      .getQueryData<DirectMessage[]>(keys.dms(place.orgId))
+      ?.find((d) => d.with.type === place.dm && d.with.id === place.id);
+    if (dm) await warmChat(place.orgId, dm.channelId);
+  }
+  await chat;
+  return found;
+}
 const restored = arrived
   .then(() => {
     if (accountMoved || asAccount) return snapshotStore.remove().then(() => false);
@@ -322,13 +342,15 @@ const restored = arrived
       snapshot.restoreSaved(syncSaved);
       return true;
     }
-    return snapshot.restore();
+    return restoreOpening();
   })
   .catch(() => false)
   .then((found) => {
     // The saved `me` let the app open without asking: ask now (no session: sign-in, and the snapshot goes).
     if (!found) return;
     outbox.show(queryClient);
+    // The other saved chats, for the switches to come.
+    void warmBrowserChats();
     // The read started with the page answers it, when there was one.
     void (earlyMe ?? queryClient.fetchQuery({ ...meQuery(api), staleTime: 0 }))
       .then((me) => {

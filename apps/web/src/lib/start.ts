@@ -33,6 +33,21 @@ export function rememberPlace(orgId: string, path: string) {
 /** The channel a workspace path shows (`/org/{orgId}/c/{channelId}`), if any. */
 export const channelOfPath = (path: string) => /^\/org\/[^/]+\/c\/([^/?#]+)/.exec(path)?.[1] ?? null;
 
+/** The conversation a page address opens on, as the address names it (pure): a channel, or a DM by who it is with. */
+export function conversationOfPath(
+  path: string,
+): { orgId: string; channelId: string } | { orgId: string; dm: "agent" | "person"; id: string } | null {
+  const [, orgId, page, kind, id] = /^\/org\/([^/]+)\/(?:(c)|dm\/(agent|person))\/([^/?#]+)/.exec(path) ?? [];
+  if (!orgId || !id) return null;
+  return page ? { orgId, channelId: id } : { orgId, dm: kind as "agent" | "person", id };
+}
+
+/** The page this address will show: itself, or for the app's own address the last one of the last workspace. */
+export function openingPath(path: string): string {
+  const org = path === "/" ? storage.get(STORAGE_KEYS.lastOrg) : null;
+  return (org && lastPlace(org)) || path;
+}
+
 /** Whether a workspace path is a conversation: a channel or a direct message. */
 export const isChatPath = (path: string) => /^\/org\/[^/]+\/(c|dm)\//.test(path);
 
