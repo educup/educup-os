@@ -1,4 +1,4 @@
-import type { Actor, IssueColumn, IssueProjectRef } from "@agenteschat/client";
+import type { Actor, IssueColumn, IssueProjectRef, TeamRepository } from "@agenteschat/client";
 import { type AudienceChoice, EVERYONE } from "@agenteschat/client/lib/who-sees";
 
 /**
@@ -20,6 +20,8 @@ export type TaskPick =
   | { what: "projectFilter"; value: string; apply: (key: string) => void }
   /** A board column, grouped by stage. */
   | { what: "column"; value: string | null; apply: (column: IssueColumn) => void }
+  /** The repository a new task's issue is made in, when its project is shared from GitHub (ADR 0325). */
+  | { what: "repository"; value: string; repositories: readonly TeamRepository[]; apply: (id: string) => void }
   /** Who sees a task being written: written back as each option is tapped. */
   | { what: "sees"; value: AudienceChoice; apply: (choice: AudienceChoice) => void };
 

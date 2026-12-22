@@ -1,6 +1,6 @@
 # 0323. Private GitHub project boards
 
-This amends ADR 0315 for GitHub resources. It also applies the audience rules in ADR 0283 to private project tools.
+This amends ADR 0315 for GitHub resources. ADR 0325 adds a way for an administrator to share a private project as tasks; what follows is about the live view and the shared snapshot. It also applies the audience rules in ADR 0283 to private project tools.
 
 ## Consent
 

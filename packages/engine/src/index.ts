@@ -507,6 +507,16 @@ export * from "./task-conversation";
 export * from "./task-manager";
 export * from "./team";
 export * from "./team-actions";
+export {
+  connectTeamBoard,
+  manageTeamBoard,
+  planTeamBoard,
+  type TeamBoardChoice,
+  type TeamBoardPlan,
+  type TeamBoardStatus,
+  teamBoardStatus,
+} from "./team-board-connect";
+export { runTeamBoards } from "./team-board-sync";
 export * from "./team-map";
 export * from "./team-proposals";
 export * from "./team-status";

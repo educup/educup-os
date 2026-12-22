@@ -54,6 +54,7 @@ export function TaskPickScreen() {
   if (pick.what === "who") return <WhoPick pick={pick} />;
   if (pick.what === "project" || pick.what === "projectFilter") return <ProjectPick pick={pick} />;
   if (pick.what === "column") return <ColumnPick pick={pick} />;
+  if (pick.what === "repository") return <RepositoryPick pick={pick} />;
   return <SeesPick pick={pick} />;
 }
 
@@ -216,6 +217,29 @@ interface ProjectRow {
   sub?: string;
   on: boolean;
   choose: () => void;
+}
+
+/** The repositories of a project shared from GitHub, each saying when anyone can read it. */
+function RepositoryPick({ pick }: { pick: Extract<TaskPick, { what: "repository" }> }) {
+  const { t } = useTranslation();
+  return (
+    <SettingsPage title={t("issues.form.repository")}>
+      <Gap />
+      <GroupedList>
+        {pick.repositories.map((r) => (
+          <GroupedRow
+            key={r.id}
+            icon={r.private ? "lock" : "globe"}
+            label={r.name}
+            labelLines={0}
+            {...(r.private ? {} : { sub: t("githubApp.repoPublic") })}
+            checked={r.id === pick.value}
+            onPress={() => chose(() => pick.apply(r.id))}
+          />
+        ))}
+      </GroupedList>
+    </SettingsPage>
+  );
 }
 
 /** A column: the board's columns under their stage; a board that isn't customized shows just the stages. */

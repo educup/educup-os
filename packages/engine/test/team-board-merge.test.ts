@@ -1,0 +1,224 @@
+import { describe, expect, test } from "bun:test";
+import type { TeamBoardSettings } from "../src/team-board";
+import { planPriorities, planStatuses } from "../src/team-board-connect";
+import {
+  assigneesToWrite,
+  type BoardIssue,
+  type BoardValues,
+  criteriaOf,
+  issueBody,
+  labelsToWrite,
+  mergeList,
+  mergeValues,
+  readBody,
+  valuesOfIssue,
+  valuesOfTask,
+} from "../src/team-board-merge";
+
+const settings: TeamBoardSettings = {
+  number: 7,
+  actorId: "walter",
+  audience: { roleIds: [], userIds: ["walter"] },
+  repositories: [{ id: "R", name: "acme/shop", private: true }],
+  defaultRepository: "R",
+  status: { id: "S", options: { "o-todo": "todo", "o-done": "done" }, empty: "todo", notPlanned: "canceled" },
+  priority: { id: "P", options: { low: "p1", normal: "p2", high: "p3" }, aliases: { p4: "high" } },
+  people: { joao: { id: "U1", login: "joao-dev" } },
+};
+const people = new Map([["U1", "joao"]]);
+const issue = (over: Partial<BoardIssue> = {}): BoardIssue => ({
+  itemId: "I",
+  archived: false,
+  id: "N",
+  number: 4,
+  url: "https://github.com/acme/shop/issues/4",
+  title: "Checkout fails",
+  body: "Steps",
+  closed: false,
+  notPlanned: false,
+  repository: { id: "R", name: "acme/shop" },
+  author: null,
+  labels: [],
+  assignees: [],
+  options: {},
+  ...over,
+});
+const values = (over: Partial<BoardValues> = {}): BoardValues => ({
+  title: "A",
+  description: "",
+  column: "todo",
+  ...over,
+});
+const any = () => true;
+
+describe("merging", () => {
+  test("a change on one side goes to the other; the same change on both is agreed", () => {
+    const base = values();
+    expect(mergeValues(base, values({ title: "B" }), values(), any)).toMatchObject({
+      inbound: {},
+      outbound: { title: "B" },
+    });
+    expect(mergeValues(base, values(), values({ title: "B" }), any)).toMatchObject({
+      inbound: { title: "B" },
+      outbound: {},
+    });
+    const both = mergeValues(base, values({ title: "B" }), values({ title: "B" }), any);
+    expect(both).toMatchObject({ inbound: {}, outbound: {}, agreed: { title: "B" } });
+  });
+
+  test("changed on both, the workspace's value stays: GitHub keeps the other in its history", () => {
+    const { inbound, outbound } = mergeValues(values(), values({ title: "ours" }), values({ title: "theirs" }), any);
+    expect(inbound).toEqual({});
+    expect(outbound).toEqual({ title: "ours" });
+  });
+
+  test("a column with no status on GitHub waits here, and follows the card when it moves there", () => {
+    const none = () => false;
+    const waiting = mergeValues(values(), values({ column: "own" }), values(), none);
+    expect([waiting.inbound, waiting.outbound]).toEqual([{}, {}]);
+    expect(mergeValues(values(), values({ column: "own" }), values({ column: "done" }), none).inbound).toEqual({
+      column: "done",
+    });
+  });
+
+  test("what one side can't say is left alone on both", () => {
+    const { column: _, ...unknown } = values({ title: "B" });
+    expect(mergeValues(values(), values({ column: "done" }), unknown, any).outbound).toEqual({});
+  });
+
+  test("lists merge entry by entry: adding on both keeps both, taking off on either takes off", () => {
+    expect(mergeList(["a", "b"], ["a", "b", "c"], ["b", "d"])).toEqual(["b", "c", "d"]);
+    const { inbound, outbound } = mergeValues(
+      { ...values(), labels: ["a"] },
+      values({ labels: ["a", "mine"] }),
+      values({ labels: ["a", "theirs"] }),
+      any,
+    );
+    expect(inbound.labels).toEqual(["a", "mine", "theirs"]);
+    expect(outbound.labels).toEqual(["a", "mine", "theirs"]);
+  });
+});
+
+describe("reading an issue", () => {
+  test("status, priority and its other names, and an empty card", () => {
+    expect(valuesOfIssue(issue({ options: { S: "o-done", P: "p4" } }), settings, people)).toMatchObject({
+      column: "done",
+      priority: "high",
+    });
+    expect(valuesOfIssue(issue(), settings, people)).toMatchObject({ column: "todo", priority: "normal" });
+    // A status added on GitHub since has no column: the task stays where it is.
+    expect(valuesOfIssue(issue({ options: { S: "o-new" } }), settings, people).column).toBeUndefined();
+  });
+
+  test("closed as not planned is canceled, whatever its status says", () => {
+    const closed = issue({ closed: true, notPlanned: true, options: { S: "o-done" } });
+    expect(valuesOfIssue(closed, settings, people).column).toBe("canceled");
+  });
+
+  test("a list GitHub cut short says nothing, and someone it refused as assignee isn't taken off the task", () => {
+    const cut = valuesOfIssue(issue({ labels: null, assignees: null, options: null }), settings, people);
+    expect([cut.labels, cut.people, cut.column, cut.priority]).toEqual([undefined, undefined, undefined, undefined]);
+    const base = { unassignable: ["joao"] };
+    const task = {
+      title: "t",
+      description: "",
+      criteria: [],
+      column: "todo",
+      priority: "normal" as const,
+      labels: [],
+      people: ["joao"],
+    };
+    expect(valuesOfTask(task, settings, people, base).people).toEqual([]);
+    expect(valuesOfIssue(issue(), settings, people, base).people).toEqual([]);
+  });
+});
+
+test("labels and assignees written whole keep what the workspace can't hold", () => {
+  const long = "x".repeat(41);
+  expect(labelsToWrite(["bug", "new"], ["Bug", "gone", long])).toEqual(["Bug", long, "new"]);
+  const remote = [
+    { id: "U1", login: "joao-dev" },
+    { id: "U9", login: "outsider" },
+  ];
+  expect(assigneesToWrite([], remote, settings, people)).toEqual(["outsider"]);
+  expect(assigneesToWrite(["joao"], [], settings, people)).toEqual(["joao-dev"]);
+});
+
+describe("the body", () => {
+  test("the criteria travel as a checklist and come back as they were, ticks included", () => {
+    const criteria = JSON.stringify([
+      ["Works on Safari", true],
+      ["Has a test", false],
+    ]);
+    const body = issueBody("Two lines\n\nof text", criteria);
+    expect(body).toContain("- [x] Works on Safari\n- [ ] Has a test");
+    expect(readBody(body.replaceAll("\n", "\r\n"))).toEqual({ description: "Two lines\n\nof text", criteria });
+    expect(readBody(issueBody("", criteria))).toEqual({ description: "", criteria });
+    expect(issueBody("Only words", "[]")).toBe("Only words");
+  });
+
+  test("a checklist someone wrote in an issue stays in its description", () => {
+    expect(readBody("- [ ] mine\n")).toEqual({ description: "- [ ] mine", criteria: "[]" });
+  });
+
+  test("a criterion that keeps its words keeps its id and who checked it", () => {
+    const doneBy = { type: "person", id: "walter" };
+    const now = [
+      { id: "1", text: "Works  on Safari", done: true, doneBy },
+      { id: "2", text: "Has a test", done: false },
+    ];
+    const next = criteriaOf(
+      JSON.stringify([
+        ["Has a test", true],
+        ["Works on Safari", true],
+        ["New one", false],
+      ]),
+      now,
+    );
+    expect(next[0]).toEqual({ id: "2", text: "Has a test", done: true });
+    expect(next[1]).toEqual(now[0]!);
+    expect(next[2]).toMatchObject({ text: "New one", done: false });
+  });
+});
+
+describe("the plan for a board", () => {
+  const columns = (["todo", "in_progress", "in_review", "done", "canceled"] as const).map((stage) => ({
+    id: stage,
+    stage,
+    name: null as string | null,
+  }));
+  const named = (...names: string[]) => names.map((name) => ({ id: name, name }));
+
+  test("each status takes its stage's column or a new one beside it, never one another has", () => {
+    const plan = planStatuses(
+      named("Backlog", "Blocked", "Todo", "In Progress", "In Testing", "To Merge", "Done"),
+      columns,
+    );
+    expect(plan.map((p) => [p.name, p.columnId, p.stage])).toEqual([
+      ["Backlog", null, "todo"],
+      ["Blocked", null, "in_progress"],
+      ["Todo", "todo", "todo"],
+      ["In Progress", "in_progress", "in_progress"],
+      ["In Testing", null, "in_review"],
+      ["To Merge", null, "in_review"],
+      ["Done", "done", "done"],
+    ]);
+  });
+
+  test("a column of the same name is reused, and Spanish names read the same", () => {
+    const plan = planStatuses(named("En progreso", "Backlog", "Hecho"), [
+      ...columns,
+      { id: "b", stage: "todo", name: "backlog" },
+    ]);
+    expect(plan.map((p) => p.columnId)).toEqual(["in_progress", "b", "done"]);
+  });
+
+  test("priorities by how they start, a misspelt one too", () => {
+    expect(planPriorities(named("Low", "Medium", "Hight", "Maximum")).map((p) => p.priority)).toEqual([
+      "low",
+      "normal",
+      "high",
+      "high",
+    ]);
+  });
+});

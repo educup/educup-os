@@ -10259,6 +10259,9 @@
     "noResults": "Ninguna tarea coincide con estos filtros.",
     "columnEmpty": "Nada aquí.",
     "form": {
+      "repository": "Repositorio",
+      "repositoryPublic": "Cualquiera en internet puede leer las issues de este repositorio. Crearla ahí",
+      "repositoryShared": "Se convierte en una issue de GitHub. Quién la ve lo define el proyecto.",
       "title": "Título",
       "description": "Descripción y criterios de aceptación",
       "descriptionPlaceholder": "Qué tiene que pasar y cómo saber que está hecho.",
@@ -15793,6 +15796,20 @@
     }
   },
   "githubApp": {
+    "board_tasks": "Compartir como tareas: las issues pasan a ser tareas aquí y los cambios van en ambos sentidos",
+    "teamRoles": "Roles que ven y editan sus tareas",
+    "teamPeople": "Personas que ven y editan sus tareas",
+    "teamDefault": "Dónde van las tareas nuevas por defecto",
+    "teamNewColumn": "Columna nueva",
+    "teamAccount": "Cuenta de GitHub",
+    "teamConfirm": "Podrán leer issues privadas sin acceso a GitHub",
+    "teamConnect": "Conectar y sincronizar en ambos sentidos",
+    "teamOpen": "Issues abiertas:",
+    "teamNeeds": "Elige quién ve las tareas y dónde van las nuevas para conectarlo.",
+    "teamManage": "Compartido desde GitHub",
+    "teamTasks": "Tareas:",
+    "teamDisconnect": "Desconectar y conservar las tareas",
+    "repoPublic": "Público",
     "setup": {
       "empty": "Crear proyecto vacío",
       "emptyHint": "Elige nombre y color. Las tareas se quedan aquí.",
@@ -19071,6 +19088,16 @@
       "answered": "Alguien ya pidió esta respuesta. El agente ya está en ello."
     },
     "issue": {
+      "boardPublic": "Ese repositorio es público. Confirma que cualquiera puede leer la issue.",
+      "boardRepository": "Ese repositorio ya no está en este proyecto. Elige otro.",
+      "boardForbidden": "Este proyecto se comparte con otras personas. Pide a un administrador que te añada.",
+      "boardPeopleOnly": "Estas tareas se sincronizan con un proyecto privado de GitHub, así que solo las personas pueden cambiarlas.",
+      "audienceBoard": "El proyecto define quién ve esta tarea, porque se sincroniza con GitHub.",
+      "boardNoStatus": "Este proyecto de GitHub no tiene el campo Status. Añádelo en GitHub e inténtalo de nuevo.",
+      "boardHasTasks": "Este proyecto tiene tareas que ve todo el espacio de trabajo. Conecta un proyecto vacío.",
+      "boardDefaultPublic": "Las tareas nuevas no pueden ir a un repositorio público por defecto. Elige uno privado.",
+      "boardPerson": "Una de las personas elegidas no puede recibir las issues de este proyecto en GitHub.",
+      "boardStatuses": "Dale a cada estado su propia columna.",
       "assigneeOutside": "Esta persona no ve esta tarea. Agrégala primero a Quién lo ve.",
       "projectNameTaken": "Ya existe un proyecto con ese nombre.",
       "projectArchived": "Este proyecto está archivado y no recibe tareas nuevas.",

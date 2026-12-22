@@ -4,6 +4,7 @@ import {
   boardAuthority,
   commentIssue,
   configurePrivateSync,
+  connectTeamBoard,
   createGitHubProject,
   createIssue,
   createIssueColumn,
@@ -24,8 +25,10 @@ import {
   listIssues,
   listProjectConflicts,
   managePrivateSync,
+  manageTeamBoard,
   openTaskConversation,
   PROJECT_NAME_MAX,
+  planTeamBoard,
   previewProject,
   privateBoard,
   privateProjectDetails,
@@ -44,10 +47,12 @@ import {
   setCriterion,
   setIssueAudience,
   setProjectSyncState,
+  teamBoardStatus,
   updateIssue,
   updateIssueColumn,
   updateIssueProject,
   updatePrivateProjectTitle,
+  ValidationError,
   writePrivateProject,
 } from "@agenteschat/engine";
 import { createRoute, z } from "@hono/zod-openapi";
@@ -81,6 +86,16 @@ const GithubUrl = z
   .max(500)
   .nullable()
   .openapi({ description: "The GitHub issue or pull request this task is about (`null` removes it)." });
+const GithubRepository = z
+  .object({
+    id: z.string().min(1).max(128),
+    confirmPublic: z.boolean().optional().openapi({ description: "The person saw that anyone can read it." }),
+  })
+  .strict()
+  .openapi({
+    description:
+      "In a project that syncs with GitHub (`github-team`): the repository its issue is made in. Left out: the project's own. `issue.board_public`: a public one not confirmed.",
+  });
 const DueDate = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -419,6 +434,121 @@ export function issueRoutes(deps: AppDeps) {
         return c.json({ board: null }, 200);
       } catch (err) {
         if (err instanceof Error && err.message === "project.connected_elsewhere") return connectedElsewhere(c);
+        throw new ForbiddenError();
+      }
+    },
+  );
+  const TeamRepositories = z.array(z.object({ id: nodeId, name: z.string(), private: z.boolean() }));
+  const StageOrColumn = z.union([
+    z.object({ columnId: z.uuid() }).strict(),
+    z.object({ stage: Status }).strict().openapi({ description: "A new column of the status's name in this stage." }),
+  ]);
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/issue-projects/{projectId}/github-team",
+      tags,
+      security,
+      summary: "Share a GitHub Project as tasks that sync both ways",
+      description:
+        "`status`: the connection, for whoever its tasks are shared with (the new task's form reads its repositories). `plan`: what connecting would do, nothing written. `connect`, `pause`, `resume`, `sync`, `disconnect`: administrators who manage connections. Connecting shares every open issue of the chosen repositories with the chosen roles and people.",
+      request: {
+        params: ProjectParams,
+        body: body(
+          z.union([
+            z.object({ action: z.enum(["status", "sync", "pause", "resume", "disconnect"]) }).strict(),
+            z.object({ action: z.literal("plan"), installation, number: z.number().int().positive() }).strict(),
+            z
+              .object({
+                action: z.literal("connect"),
+                installation,
+                number: z.number().int().positive(),
+                remoteProject: nodeId,
+                audience: z
+                  .object({ roleIds: z.array(z.uuid()).max(50), userIds: z.array(z.string().max(128)).max(200) })
+                  .strict(),
+                repositories: z.array(nodeId).min(1).max(1000),
+                defaultRepository: nodeId,
+                statuses: z.record(nodeId, StageOrColumn),
+                priorities: z.record(nodeId, Priority),
+                people: z.record(z.string().max(128), nodeId),
+                confirm: z.literal(true),
+              })
+              .strict(),
+          ]),
+        ),
+      },
+      responses: {
+        200: json(
+          z.object({
+            status: z
+              .object({
+                state: z.string(),
+                number: z.number(),
+                failures: z.number(),
+                lastSuccess: z.string().nullable(),
+                syncing: z.boolean(),
+                repositories: TeamRepositories,
+                defaultRepository: nodeId,
+                audience: z.object({ roleIds: z.array(z.string()), userIds: z.array(z.string()) }),
+                tasks: z.number(),
+              })
+              .nullable()
+              .optional(),
+            plan: z
+              .object({
+                remoteProject: nodeId,
+                title: z.string(),
+                public: z.boolean(),
+                open: z.number(),
+                repositories: TeamRepositories,
+                statuses: z.array(
+                  z.object({ id: nodeId, name: z.string(), columnId: z.uuid().nullable(), stage: Status }),
+                ),
+                priorities: z.array(z.object({ id: nodeId, name: z.string(), priority: Priority })),
+                sprint: z.object({ id: nodeId, name: z.string() }).nullable(),
+                accounts: z.array(
+                  z.object({
+                    id: nodeId,
+                    login: z.string(),
+                    name: z.string().nullable(),
+                    userId: z.string().nullable(),
+                  }),
+                ),
+              })
+              .optional(),
+          }),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      c.header("Cache-Control", "private, no-store");
+      const who = { ...c.req.valid("param"), actorId: c.get("user").id };
+      const input = c.req.valid("json");
+      if (!(await adapters.rateLimiter.consume(`team-board:${who.actorId}`, { limit: 30, windowMs: 60000 })).allowed)
+        throw new ForbiddenError();
+      const connector = { db, wrapper: adapters.keyWrapper, access: projectAccess(), pubsub: adapters.pubsub };
+      try {
+        if (input.action === "status") return c.json({ status: await teamBoardStatus(connector, who) }, 200);
+        if (input.action === "plan") {
+          const { installation, number } = input;
+          return c.json({ plan: await planTeamBoard(connector, who, { installation, number }) }, 200);
+        }
+        const status =
+          input.action === "connect"
+            ? await connectTeamBoard(connector, who, { installation: input.installation, number: input.number }, input)
+            : await manageTeamBoard(connector, who, input.action);
+        await publishOrgEvent(adapters.pubsub, {
+          type: "org.broadcast",
+          orgId: who.orgId,
+          event: { type: "github.access" },
+        });
+        return c.json({ status }, 200);
+      } catch (err) {
+        if (err instanceof Error && err.message === "project.connected_elsewhere") return connectedElsewhere(c);
+        // What the person can fix is said; anything else about a private project stays unsaid.
+        if (err instanceof ValidationError) throw err;
         throw new ForbiddenError();
       }
     },
@@ -1351,8 +1481,10 @@ export function issueRoutes(deps: AppDeps) {
               .optional()
               .openapi({ description: "Drive files uploaded from the new-issue box (linked to the issue)." }),
             audience: AudienceChoice.optional().openapi({
-              description: "Who sees it. A sub-issue follows its parent. Left out: the whole workspace.",
+              description:
+                "Who sees it. A sub-issue follows its parent, and a task in a project shared from GitHub its people. Left out: the whole workspace.",
             }),
+            githubRepository: GithubRepository.optional(),
           }),
         ),
       },
@@ -1396,6 +1528,7 @@ export function issueRoutes(deps: AppDeps) {
             dueDate: DueDate.optional(),
             labels: z.array(z.string().max(40)).max(20).optional(),
             projectId: ProjectId.optional(),
+            githubRepository: GithubRepository.optional(),
             githubUrl: GithubUrl.optional(),
             pullRequestUrl: z.string().max(500).optional(),
             mergePolicy: z.enum(["manual", "any", "all"]).optional(),

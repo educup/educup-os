@@ -1,5 +1,5 @@
 import type { Actor, Issue, IssueColumn, IssuePriority } from "@agenteschat/client";
-import { useIssueAction, useIssueProjects, useStartAgentOnTask } from "@agenteschat/client";
+import { useIssueAction, useIssueProjects, useStartAgentOnTask, useTaskRepository } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { FIELD_LIMITS } from "@agenteschat/client/lib/field-limits";
 import { MAX_UPLOAD_MB } from "@agenteschat/client/lib/files";
@@ -9,6 +9,7 @@ import { NO_PROJECT, pickableProjects } from "@agenteschat/client/lib/issue-proj
 import { type AudienceChoice, EVERYONE } from "@agenteschat/client/lib/who-sees";
 import {
   Button,
+  Checkbox,
   CloseButton,
   ColorDot,
   cx,
@@ -93,6 +94,8 @@ export function NewIssueDialog({
   const chosenColumn = todoColumns.find((c) => c.id === column) ?? todoColumns[0];
   const projects = pickableProjects(useIssueProjects(org.id).data?.projects ?? []);
   const chosenProject = projects.find((p) => p.id === project) ?? null;
+  // In a project shared from GitHub (ADR 0325) the task is its people's and becomes an issue in one of its repositories.
+  const repository = useTaskRepository(org.id, open && !githubUrl ? chosenProject?.id : undefined);
   const actors = useActors();
   const action = useIssueAction(org.id);
   const start = useStartAgentOnTask(org.id);
@@ -114,7 +117,7 @@ export function NewIssueDialog({
   // Alone in a personal workspace there is nobody else to see it: "Who sees it" leaves the form while it says
   // everyone, the default (ADR 0159). Anything else always shows.
   const { solo } = usePersonalView();
-  const whoSeesShown = !solo || audience.mode !== "everyone";
+  const whoSeesShown = !repository.shared && (!solo || audience.mode !== "everyone");
   const [choosing, setChoosing] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
@@ -166,7 +169,7 @@ export function NewIssueDialog({
   const limit = useTextLimit(FIELD_LIMITS.issueDescription);
   const shown = wide ? description : text;
   const tooLong = overLimit(shown, limit);
-  const ready = title.trim() !== "" && !tooLong && !files.uploading && !action.isPending;
+  const ready = title.trim() !== "" && !tooLong && !files.uploading && !action.isPending && repository.ready;
   const unsaved = useEdited(open, [title, text, description, criteria, draftCriterion, due, files.items.length]);
   /** "Pedir" right after creating: when it can't start, the toast says why, with Pedir de novo. */
   const startAgent = (issue: Issue, picked: { id: string; name: string }, again = false) => {
@@ -199,7 +202,7 @@ export function NewIssueDialog({
           priority,
           dueDate: due,
           ...(chosenProject ? { projectId: chosenProject.id } : {}),
-          audience,
+          ...(repository.shared ? repository.input : { audience }),
           ...(files.attached.length ? { attachmentIds: files.attached.map((f) => f.id) } : {}),
         },
       },
@@ -283,6 +286,31 @@ export function NewIssueDialog({
           {t("issues.projects.new")}
         </MenuItem>
       </Menu>
+      {repository.chosen && (
+        <Menu
+          label={t("issues.form.repository")}
+          trigger={
+            <Button
+              size="sm"
+              icon={repository.open ? "globe" : "lock"}
+              aria-label={`${t("issues.form.repository")}: ${repository.chosen.name}`}
+            >
+              {repository.chosen.name.split("/").at(-1)}
+            </Button>
+          }
+        >
+          {repository.repositories.map((r) => (
+            <MenuCheckboxItem
+              key={r.id}
+              closes
+              checked={r.id === repository.chosen?.id}
+              onCheckedChange={() => repository.choose(r.id)}
+            >
+              {r.private ? r.name : `${r.name} · ${t("githubApp.repoPublic")}`}
+            </MenuCheckboxItem>
+          ))}
+        </Menu>
+      )}
       <AssigneesField value={assignees} onChange={setAssignees} />
       <Menu
         label={t("issues.form.priority")}
@@ -315,6 +343,23 @@ export function NewIssueDialog({
             </MenuItem>
           ))}
         </Menu>
+      )}
+    </div>
+  );
+  const repositoryNote = repository.chosen && (
+    <div className="issue-agent-note">
+      {repository.open ? (
+        <label htmlFor="ni-public" className="project-flow__check">
+          <Checkbox
+            id="ni-public"
+            checked={repository.agreed}
+            disabled={action.isPending}
+            onCheckedChange={(on) => repository.agree(on === true)}
+          />
+          {t("issues.form.repositoryPublic")}
+        </label>
+      ) : (
+        <span>{t("issues.form.repositoryShared")}</span>
       )}
     </div>
   );
@@ -399,6 +444,7 @@ export function NewIssueDialog({
                   autoFocus
                 />
                 {props}
+                {repositoryNote}
                 {agentNote}
                 <DetailsSection title={t("issues.description")}>
                   <div className="issue-new__editor">
@@ -522,6 +568,7 @@ export function NewIssueDialog({
                 </p>
               )}
               {props}
+              {repositoryNote}
               {agentNote}
             </DialogBody>
           )}

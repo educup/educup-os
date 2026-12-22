@@ -1,4 +1,5 @@
 import { type ProjectGroupSection, type ProjectStart, useProjectTitles } from "@agenteschat/client";
+import { errorText } from "@agenteschat/client/lib/errors";
 import { useIsFocused } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -33,7 +34,7 @@ const MODE_HINT = {
 } as const;
 
 function ProjectSession({ orgId, projectId, initial }: { orgId: string; projectId: string; initial?: ProjectStart }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const sync = useProjectTitles(orgId, projectId, (key) => t(key as "githubApp.pickTask"), initial);
   const a = sync.privateActions;
   const c = useColors();
@@ -240,13 +241,15 @@ function ProjectSession({ orgId, projectId, initial }: { orgId: string; projectI
       {sync.result && <GroupedFooter>{t("githubApp.syncTitles.result", sync.result)}</GroupedFooter>}
       {sync.failed && (
         <GroupedFooter>
-          {t(
-            sync.elsewhere
-              ? "githubApp.connectedElsewhere"
-              : sync.stale
-                ? "githubApp.preview_stale"
-                : "githubApp.syncTitles.failed",
-          )}
+          {sync.reason
+            ? errorText(t, sync.reason, i18n.language)
+            : t(
+                sync.elsewhere
+                  ? "githubApp.connectedElsewhere"
+                  : sync.stale
+                    ? "githubApp.preview_stale"
+                    : "githubApp.syncTitles.failed",
+              )}
         </GroupedFooter>
       )}
       {!sync.privateMode && (sync.picking || sync.configured || sync.titles || sync.result) && (

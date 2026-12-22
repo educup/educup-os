@@ -284,3 +284,4 @@ Short records of decisions that shape the backend. One file per decision, number
 | [0320](0320-workspace-moderation.md) | Workspace moderation |
 | [0322](0322-runtime-compilation.md) | Server and desktop runner compilation |
 | [0323](0323-private-project-boards.md) | Private GitHub project boards |
+| [0325](0325-github-team-boards.md) | A GitHub project shared as the team's tasks |
