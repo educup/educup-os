@@ -67,21 +67,30 @@ describe("fcmMessage", () => {
           body: JSON.stringify({ orgId: "o", kind: "mention", notificationId: "n1" }),
           channelId: "default",
           sound: "default",
+          tag: "n1",
         },
       },
     });
     expect(fcmMessage(msg("tok-1", "high")).message.android.priority).toBe("HIGH");
   });
 
-  test("a push from someone carries them as JSON in `from`, for the app to present as their conversation", () => {
+  test("a push from someone carries them as JSON in `sender`, for the app to present as their conversation", () => {
     const from = { id: "user-1", kind: "person" as const, name: "Ada", photo: "https://photos.example.com/ada.jpg" };
     const { data } = fcmMessage({ ...msg("tok-1"), from }).message;
-    expect(JSON.parse(data.from ?? "")).toEqual(from);
+    expect(JSON.parse(data.sender ?? "")).toEqual(from);
     expect(data.title).toBe("Ada mencionou você");
     expect(fcmMessage({ ...msg("tok-1"), from: { ...from, kind: "bot" as "agent" } }).message.data).not.toHaveProperty(
-      "from",
+      "sender",
     );
-    expect(fcmMessage(msg("tok-1")).message.data).not.toHaveProperty("from");
+    expect(fcmMessage(msg("tok-1")).message.data).not.toHaveProperty("sender");
+  });
+
+  test("no key FCM keeps for itself: it answers 400 to one, and the push reaches nobody", () => {
+    const from = { id: "agent-1", kind: "agent" as const, name: "Ada", line: "Needs your ok" };
+    const { data } = fcmMessage({ ...msg("tok-1", "high"), from, category: "device.ask", ring: true }).message;
+    for (const key of Object.keys(data))
+      expect(key).not.toMatch(/^(from|notification|message_type|google\.?.*|gcm\.?.*)$/);
+    expect(data).toMatchObject({ categoryId: "device.ask", channelId: "calls" });
   });
 });
 

@@ -1,6 +1,7 @@
 import {
   type Approval,
   MISSIONS_WAITING_COUNT,
+  useApi,
   useApprovals,
   useChannels,
   useDms,
@@ -14,6 +15,8 @@ import {
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import * as Notifications from "expo-notifications";
 import { useEffect, useMemo, useRef } from "react";
+import { AppState } from "react-native";
+import { setIconBadge, settleShownPushes } from "@/lib/push";
 import { useOrg } from "@/providers/org";
 import { busyChannels, type WorkItem, workingNow } from "../agents/logic";
 import { waitingApprovals } from "../approvals/logic";
@@ -151,9 +154,21 @@ export function useUnreadConversations() {
 /** Keep the app icon and the Inbox tab on the same workspace-wide conversation count. */
 export function useAppIconBadge() {
   const total = useAttentionCount();
+  const api = useApi();
+  // What was read, here or on another device, leaves the phone's list too: when the count moves, and when the app comes
+  // back to the front.
   useEffect(() => {
-    if (total !== null) void Notifications.setBadgeCountAsync(total).catch(() => {});
-  }, [total]);
+    if (total === null) return;
+    const settle = async () => {
+      if (api.push?.stale) await settleShownPushes(api.push.stale);
+      await setIconBadge(total);
+    };
+    void settle();
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") void settle();
+    });
+    return () => sub.remove();
+  }, [total, api]);
   // Signed out (the app's stack goes away): no workspace's number stays on the icon.
   useEffect(() => () => void Notifications.setBadgeCountAsync(0).catch(() => {}), []);
 }

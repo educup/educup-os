@@ -96,3 +96,20 @@ know who it was from.
 6. **Through the relay.** `from` travels with both platforms' messages; the relay checks it (`pushFromOf`) and drops
    it, never the push, when it doesn't check out or the message would no longer fit in 4 KB. A relay from before
    this drops it, and its pushes keep the app's icon.
+
+## Amendment (2026-12-22): notifications that arrive, on every device
+
+An audit on Android, iOS, macOS, Windows and Linux found that many notices never reached anyone. What changes:
+
+- **Android gets what people say.** A push from someone carried them in FCM's data under `from`, a key FCM keeps for itself and refuses. It is `sender` now. A notification's own `tag` lets a later push of it take its place.
+- **What is said to someone wakes the phone.** `high` priority was for what waits on the person. It is also for DMs, mentions, replies and calls (`pushIsUrgent`): Android may keep the rest for minutes or hours while the phone sleeps.
+- **The phone asks once, over its home.** It never did unless an agent was at long work, so whoever only talks with people had a silent phone. Our sheet, not the system's prompt, opens once the welcome is over (`useHomePushAsk`). This replaces "never on arrival" on the phone; the web keeps it. Put away, or refused to the system, a card on the home says that this phone gets no notifications, with the one press that fixes it (`pushNoticeFor`). Turned off in the app, nothing insists.
+- **Open is not the same as looked at.** The 45 seconds a push waits (§7) are for a person at the app. Each web and desktop window says when it is in front and focused (`look` on the socket, `presence_connections.away`), and a conversation is read only in such a window. One left in the tray or behind a locked screen no longer marks messages read or holds the phone's push.
+- **Read is gone everywhere.** The phone asks which of the notifications it shows went stale (§6's `POST /push/stale`) when its count moves and when it comes to the front. On Android a badge of zero took down every notification, another workspace's too, so it waits until none is left.
+- **An iPhone's icon has its number while the app is closed** (`aps.badge`), the same count the app sets.
+- **Android's channel vibrates.** The first one was made without it, for good. The app makes another, keeping how important the person left the first, and shows on it what names the old one. Calls ring on theirs.
+- **On a computer, what comes together is told together.** A notice within three seconds of another was dropped. It waits now, and several read as one (`apps/desktop/src-tauri/src/notices.rs`).
+- **Someone's message sounds on a computer too.** The page keeps that sound to itself behind another window, so the system makes it, unless the app's sounds are off (`systemSounds`).
+- **Read elsewhere, a computer's notice leaves**, on Windows and Linux (`notifyClear`). macOS gives the app no way through the library it uses.
+- **Windows opens the conversation from the Action Center.** The app shows its own toast there, with a link (`agenteschat://desktop/open`) that Windows opens even with the app closed. It opens pages of the app's own servers only.
+- **A Mac asks before the first notice**, a moment after someone signs in. It asked only who made that Mac ready for agents, and for anyone else macOS put its question in the first notification's place.

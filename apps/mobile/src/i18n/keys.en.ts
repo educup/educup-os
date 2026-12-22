@@ -152,6 +152,12 @@ export const mobileEn = {
       line: "Want to know when {{name}} is done?",
       action: "Notify me",
     },
+    /** On the home while this phone gets none (`PushNotice`). `settings`: the system refused, only its settings undo it. */
+    notice: {
+      title: "This phone gets no notifications",
+      text: "You'll miss messages, mentions and calls while the app is closed.",
+      settings: "The phone is blocking them. Allow notifications for this app in its settings.",
+    },
     ask: {
       title: "Know when an agent needs you",
       text: "We'll tell you when an agent needs your ok, finishes or calls you.",

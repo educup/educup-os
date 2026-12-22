@@ -1,13 +1,19 @@
 import { onSight, outOfSight } from "@agenteschat/ui";
 import { useSyncExternalStore } from "react";
 
-const active = () => document.visibilityState === "visible" && document.hasFocus();
+/**
+ * The person is on this window now. Showing is not enough to have read what came: a window behind another one, one of
+ * the Windows app in the tray and any window behind the lock screen all say they are "visible".
+ */
+export const windowActive = () => document.visibilityState === "visible" && document.hasFocus() && !outOfSight();
 
-function subscribe(changed: () => void) {
+export function subscribeWindow(changed: () => void) {
   window.addEventListener("focus", changed);
   window.addEventListener("blur", changed);
   document.addEventListener("visibilitychange", changed);
+  const offSight = onSight(changed);
   return () => {
+    offSight();
     window.removeEventListener("focus", changed);
     window.removeEventListener("blur", changed);
     document.removeEventListener("visibilitychange", changed);
@@ -15,7 +21,7 @@ function subscribe(changed: () => void) {
 }
 
 /** The person is on this tab now: it shows, and its window has the focus. */
-export const useWindowActive = () => useSyncExternalStore(subscribe, active);
+export const useWindowActive = () => useSyncExternalStore(subscribeWindow, windowActive);
 
 export const pageShown = () => document.visibilityState !== "hidden" && !outOfSight();
 

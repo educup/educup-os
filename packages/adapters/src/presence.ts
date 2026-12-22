@@ -9,10 +9,18 @@ export interface Presence {
   disconnect(orgId: string, userId: string, connectionId: string): Promise<void>;
   /** User ids with at least one open connection. */
   online(orgId: string): Promise<string[]>;
+  /**
+   * An app says whether the person is at it: its window in front, or left behind another, in the tray or on a locked
+   * screen. A connection that never says counts as looked at.
+   */
+  look(orgId: string, userId: string, connectionId: string, looking: boolean): Promise<void>;
+  /** User ids with at least one open connection they are looking at. */
+  looking(orgId: string): Promise<string[]>;
 }
 
 export function createMemoryPresence(): Presence {
   const orgs = new Map<string, Map<string, Set<string>>>();
+  const away = new Set<string>();
   return {
     async connect(orgId, userId, connectionId) {
       const users = orgs.get(orgId) ?? new Map<string, Set<string>>();
@@ -24,10 +32,21 @@ export function createMemoryPresence(): Presence {
     async disconnect(orgId, userId, connectionId) {
       const conns = orgs.get(orgId)?.get(userId);
       conns?.delete(connectionId);
+      away.delete(connectionId);
       if (conns?.size === 0) orgs.get(orgId)?.delete(userId);
     },
     async online(orgId) {
       return [...(orgs.get(orgId)?.keys() ?? [])].sort();
+    },
+    async look(orgId, userId, connectionId, looking) {
+      if (looking) away.delete(connectionId);
+      else if (orgs.get(orgId)?.get(userId)?.has(connectionId)) away.add(connectionId);
+    },
+    async looking(orgId) {
+      return [...(orgs.get(orgId) ?? [])]
+        .filter(([, conns]) => [...conns].some((id) => !away.has(id)))
+        .map(([userId]) => userId)
+        .sort();
     },
   };
 }
@@ -70,6 +89,18 @@ export function createPostgresPresence(
         .selectDistinct({ userId: rows.userId })
         .from(rows)
         .where(and(eq(rows.orgId, orgId), gt(rows.seenAt, new Date(Date.now() - PRESENCE_STALE_MS))));
+      return found.map((r) => r.userId).sort();
+    },
+    async look(_orgId, _userId, connectionId, looking) {
+      await db.update(rows).set({ away: !looking }).where(eq(rows.connectionId, connectionId));
+    },
+    async looking(orgId) {
+      const found = await db
+        .selectDistinct({ userId: rows.userId })
+        .from(rows)
+        .where(
+          and(eq(rows.orgId, orgId), eq(rows.away, false), gt(rows.seenAt, new Date(Date.now() - PRESENCE_STALE_MS))),
+        );
       return found.map((r) => r.userId).sort();
     },
     stop: () => clearInterval(timer),

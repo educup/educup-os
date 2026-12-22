@@ -290,6 +290,15 @@
   "push.offer.action": {
     "value": "Notify me"
   },
+  "push.notice.title": {
+    "value": "This phone gets no notifications"
+  },
+  "push.notice.text": {
+    "value": "You'll miss messages, mentions and calls while the app is closed."
+  },
+  "push.notice.settings": {
+    "value": "The phone is blocking them. Allow notifications for this app in its settings."
+  },
   "push.ask.title": {
     "value": "Know when an agent needs you"
   },

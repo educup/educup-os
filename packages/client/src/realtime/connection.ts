@@ -640,6 +640,19 @@ export class RealtimeConnection {
     for (const agentId of agents) this.closeFrameSocket(agentId);
   }
 
+  /** Whether the person is at this window, as last said (null: this app never says). */
+  private looking: boolean | null = null;
+
+  /**
+   * Says whether the person is at this window. Away (another window in front, the tray, a locked screen), what is news
+   * to them goes to their phone at once instead of waiting for this window to be read.
+   */
+  look(looking: boolean) {
+    if (this.looking === looking) return;
+    this.looking = looking;
+    this.send({ type: "look", looking });
+  }
+
   /**
    * Pings now and replaces the socket if nothing comes back in time (`pongTimeoutMs`). Runs on the ping interval;
    * call it too when the page may have slept or changed networks (visible again, back online).
@@ -716,6 +729,7 @@ export class RealtimeConnection {
       if (this.stopped || this.socket !== socket) return;
       this.confirmed.clear();
       for (const channelId of this.listeners.keys()) this.send({ type: "subscribe", channelId });
+      if (this.looking !== null) this.send({ type: "look", looking: this.looking });
       // The agents' browsers someone is looking at (a watch sent before the socket opened was dropped).
       this.browserWatches.resumeAll();
       this.startPing();

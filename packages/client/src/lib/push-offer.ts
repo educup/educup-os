@@ -1,9 +1,11 @@
 /**
  * When our notifications ask shows by itself, before the system's or the browser's prompt (pure, so it is
  * unit-tested): the phone's sheet (`PushAskSheet`) and the web's card under a message (`PushAskInline`, ADR 0071).
- * Never on arrival: once the person has used the app a bit, under the first answer from an agent they wrote to, and
- * once more at the first request to approve, while the device hasn't been asked yet. "Agora não" doesn't spend the
- * prompt: the switch (Você › Avisos on the phone, Configurações › Notificações on the web) turns them on any time.
+ * On the web never on arrival: under the first answer from an agent they wrote to, and once more at the first request to
+ * approve, while the device hasn't been asked yet. On the phone the first time comes on its home once the welcome is
+ * over (ADR 0071, amendment of 2026-12-22): someone who only talks with people would never meet an agent's answer, and
+ * a phone that says nothing loses their messages. "Agora não" doesn't spend the prompt: a card on the phone's home and
+ * the switch (Você › Avisos on the phone, Configurações › Notificações on the web) turn them on any time.
  */
 
 export type PushPermissionLike = "granted" | "denied" | "undetermined";
@@ -28,6 +30,22 @@ export function pushOfferDue(
 ): boolean {
   if (state.permission !== "undetermined" || state.turnedOff) return false;
   return state.offers === (moment === "answer" ? 0 : 1);
+}
+
+/**
+ * What the phone's home says while its notifications don't work and the person didn't choose so in the app: `ask`, the
+ * system hasn't been asked and our sheet was put away; `settings`, the system said no, which only its settings undo.
+ * Null: they work, the sheet comes first, or the card was put away.
+ */
+export function pushNoticeFor(state: {
+  permission: PushPermissionLike | null;
+  turnedOff: boolean;
+  offers: number;
+  dismissed: boolean;
+}): "ask" | "settings" | null {
+  if (state.turnedOff || state.dismissed) return null;
+  if (state.permission === "denied") return "settings";
+  return state.permission === "undetermined" && state.offers > 0 ? "ask" : null;
 }
 
 /** What `pushAskAt` reads of a message. */

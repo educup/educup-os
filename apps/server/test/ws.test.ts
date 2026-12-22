@@ -47,6 +47,8 @@ describe("parseClientFrame", () => {
       channelId: id,
     });
     expect(parseClientFrame('{"type":"ping"}')).toEqual({ type: "ping" });
+    expect(parseClientFrame('{"type":"look","looking":false}')).toEqual({ type: "look", looking: false });
+    expect(parseClientFrame('{"type":"look"}')).toBeNull();
     expect(parseClientFrame('{"type":"subscribe","channelId":"general"}')).toBeNull();
     expect(parseClientFrame("not json")).toBeNull();
     expect(parseClientFrame(JSON.stringify({ type: "subscribe", channelId: id, pad: "x".repeat(5000) }))).toBeNull();

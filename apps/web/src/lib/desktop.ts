@@ -498,8 +498,15 @@ export const thisMac = {
    * A notification while the app is in the background (the app limits how many); `path` opens on a click. With
    * `phoneId` (a phone of the person's that someone's agent uses), it has a Stop button, the same stop as the web's.
    */
-  notify: (title: string, body: string, path: string, stop?: { orgId: string; phoneId: string }) =>
-    invoke<unknown>({ kind: "notify", title, body, path, ...stop }),
+  notify: (
+    title: string,
+    body: string,
+    path: string,
+    /** The inbox's id, to take it down (`notifyClear`), and the system's sound. An older app ignores both. */
+    extra?: { id?: string; sound?: boolean; orgId?: string; phoneId?: string },
+  ) => invoke<unknown>({ kind: "notify", title, body, path, ...extra }),
+  /** Notifications read, done or snoozed on any device leave this computer's list. An older app refuses it. */
+  notifyClear: (ids: string[]) => invoke<unknown>({ kind: "notifyClear", ids: ids.slice(0, 100) }),
   /**
    * On the server the app runs here: the app signs its owner in (its owner key buys a one-time sign-in, which
    * this window trades at `/desktop/handover`; the key never reaches the page). The window moves there.

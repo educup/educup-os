@@ -1,5 +1,5 @@
 import { type AiStatus, keys, type Me, useApi } from "@agenteschat/client";
-import { type PushOfferMoment, pushOfferDue, pushOffersFrom } from "@agenteschat/client/lib/push-offer";
+import { type PushOfferMoment, pushNoticeFor, pushOfferDue, pushOffersFrom } from "@agenteschat/client/lib/push-offer";
 import { useQueryClient } from "@tanstack/react-query";
 import * as Notifications from "expo-notifications";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -36,12 +36,18 @@ interface PushApi {
   offer: Record<PushOfferMoment, boolean>;
   /** Our sheet opened by itself: counted, so it doesn't open again for the same moment. */
   markOffered: () => void;
+  /** What the home's card says while notifications are off without the person having chosen so (`pushNoticeFor`). */
+  notice: "ask" | "settings" | null;
+  /** The home's card was put away, for good. */
+  dismissNotice: () => void;
 }
 
 const PushContext = createContext<PushApi>({
   ask: async () => false,
   offer: { answer: false, approval: false },
   markOffered: () => {},
+  notice: null,
+  dismissNotice: () => {},
 });
 
 configureForegroundPush();
@@ -54,8 +60,8 @@ let afterSwitch: Notifications.NotificationResponse | null = null;
 
 /**
  * Push for a signed-in person with an organization: registers silently when already allowed, says when our
- * sheet should come before the system's prompt (`@agenteschat/client/lib/push-offer`; never at launch, never inside a
- * conversation: Conversas opens it), and opens what a tapped notification is about. The notification the app was
+ * sheet should come before the system's prompt (`@agenteschat/client/lib/push-offer`; never inside a conversation: the
+ * home opens it, `useHomePushAsk`), and opens what a tapped notification is about. The notification the app was
  * opened with opens at once; registering (the permission, the token, the server's call, the lock screen's buttons)
  * waits until the app is in view (`useAfterLaunch`), out of the first screen's way.
  */
@@ -80,6 +86,12 @@ export function PushProvider({ children }: { children: ReactNode }) {
   const [offers, setOffers] = useState(() =>
     pushOffersFrom(readValueSync(STORED.pushOffers), readValueSync(STORED.pushAsked) === "1"),
   );
+
+  const [dismissed, setDismissed] = useState(() => readValueSync(STORED.pushNotice) === "1");
+  const dismissNotice = useCallback(() => {
+    setDismissed(true);
+    void writeValue(STORED.pushNotice, "1");
+  }, []);
 
   const ask = useCallback(async () => {
     const ok = await registerForPush({ ask: true, locale });
@@ -221,8 +233,10 @@ export function PushProvider({ children }: { children: ReactNode }) {
       ask,
       offer: { answer: pushOfferDue(state, "answer"), approval: pushOfferDue(state, "approval") },
       markOffered,
+      notice: pushNoticeFor({ ...state, dismissed }),
+      dismissNotice,
     };
-  }, [ask, markOffered, permission, turnedOff, offers]);
+  }, [ask, markOffered, permission, turnedOff, offers, dismissed, dismissNotice]);
   return <PushContext.Provider value={value}>{children}</PushContext.Provider>;
 }
 

@@ -5,6 +5,7 @@
 //! main window instead, which finishes it with its own session (`org`, `state`, `code`, `iss` and `error` only).
 //! The browser's page after a sign-in for the app (`agenteschat://desktop/signed-in`) only brings the app forward: the
 //! window already signed itself in.
+//! A Windows notification's click (`agenteschat://desktop/open?url=`) opens its page, on the app's own servers only.
 //! A pair link (`agenteschat://pair?server=&link=`, the web's "Open the agentes.chat app") goes there too, rebuilt from
 //! its two checked fields: the window asks the server who made the link (`pair_link_info`) and pairs this computer
 //! only after the person confirms there, and then the link's maker still lets it in on the web (ADR 0066 §3 as amended).
@@ -106,6 +107,16 @@ fn receive(app: &AppHandle, urls: Vec<Url>) {
         let app = app.clone();
         // Not from inside the link's event, as below.
         std::thread::spawn(move || crate::open_app(&app));
+        return;
+    }
+    // A click on a Windows notification, its Action Center's too: the page it was about.
+    if url.host_str() == Some("desktop") && url.path() == "/open" {
+        if let Some(page) = crate::notices::page_of(&url, &crate::servers::get(app).servers) {
+            let app = app.clone();
+            std::thread::spawn(move || {
+                let _ = crate::main_window::show_url(&app, page);
+            });
+        }
         return;
     }
     // On the server open now, where the window is signed in: its state is that person's there.

@@ -184,3 +184,16 @@ export function systemToken(token: { data?: unknown } | null | undefined): strin
   const data = token?.data;
   return typeof data === "string" && data.length > 0 && data.length <= 2048 ? data : null;
 }
+
+/** The notifications shown now that are this server's, by the inbox's id: what to ask about, and what to take down. */
+export function shownHere<D extends { notificationId?: string }>(
+  shown: readonly { identifier: string; data: D }[],
+  here: (data: D) => boolean,
+): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const { identifier, data } of shown) {
+    if (!data.notificationId || !here(data)) continue;
+    out.set(data.notificationId, [...(out.get(data.notificationId) ?? []), identifier]);
+  }
+  return out;
+}

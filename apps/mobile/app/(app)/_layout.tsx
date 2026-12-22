@@ -14,6 +14,7 @@ import { Lightbox } from "@/features/lightbox/Lightbox";
 import { noteWorkspaceOnScreen } from "@/features/links/on-screen";
 import { LiveActivityWork } from "@/features/live-activity/LiveActivityWork";
 import { NEW_SHEET_DETENTS } from "@/features/new/sheet";
+import { useHomePushAsk } from "@/features/push/useHomePushAsk";
 import { PushFacesWork } from "@/features/push-faces/PushFacesWork";
 import { ShareInbox } from "@/features/share/ShareInbox";
 import { useConnection, useRememberAgentLooks } from "@/features/shared/hooks";
@@ -108,6 +109,8 @@ function AppWork() {
   // Someone who just arrived here, or a plan that just turned on: the welcome's sheets, one after the other (ADR 0264's
   // addendum).
   useArrival();
+  // Notifications, asked once after it, over the home.
+  useHomePushAsk();
   // What I sent while the connection was down goes out once it's back, whatever screen is open.
   const { t, i18n } = useTranslation();
   const toast = useToast();

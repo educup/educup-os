@@ -210,6 +210,7 @@ export type ClientFrame =
   | { type: "typing"; channelId: string; threadId: string | null; kind?: "voice" }
   | { type: "open"; channelId: string; threadId: string | null }
   | { type: "intent"; channelId: string; threadId: string | null; signal: "focus" | "mention"; agentId: string | null }
+  | { type: "look"; looking: boolean }
   | { type: "ping" };
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -270,8 +271,10 @@ export function parseClientFrame(raw: string | Buffer): ClientFrame | null {
       kind?: unknown;
       signal?: unknown;
       agentId?: unknown;
+      looking?: unknown;
     };
     if (frame.type === "ping") return { type: "ping" };
+    if (frame.type === "look" && typeof frame.looking === "boolean") return { type: "look", looking: frame.looking };
     if (frame.type === "typing" && typeof frame.channelId === "string" && UUID.test(frame.channelId)) {
       const threadId = typeof frame.threadId === "string" && UUID.test(frame.threadId) ? frame.threadId : null;
       // Any other kind (a newer app's) reads as typing.
@@ -1073,6 +1076,9 @@ export function createRealtime(deps: RealtimeDeps) {
         const frame = parseClientFrame(raw);
         if (!frame) return send(ws, { type: "error", code: "bad_frame" });
         if (frame.type === "ping") return send(ws, { type: "pong" });
+        // Whether the person is at this window: a push waits only while they are (`isLooking`, push.ts).
+        if (frame.type === "look")
+          return deps.presence.look(ws.data.orgId, ws.data.user.id, ws.data.connectionId, frame.looking);
 
         const { channelId } = frame;
         if (frame.type === "typing") {

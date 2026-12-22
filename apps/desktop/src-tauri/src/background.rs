@@ -135,7 +135,12 @@ fn notice_once(app: &AppHandle) {
         return;
     };
     if first_time(&dir) {
-        let _ = app.notification().builder().title(title).body(body).show();
+        // A click on it brings the window back where it was.
+        let mut notice = app.notification().builder().title(title).body(body);
+        if let Some(site) = crate::main_window::site(app) {
+            notice = notice.extra("url", site.as_str());
+        }
+        let _ = notice.show();
     }
 }
 

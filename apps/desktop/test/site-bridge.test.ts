@@ -29,6 +29,7 @@ const EVER_ASKED = {
     "badge",
     "orgs",
     "notify",
+    "notifyClear",
     "signIn",
     "servers",
     "files",

@@ -164,6 +164,31 @@ fn notify_ask() -> NotifyPermission {
     NotifyPermission::Granted
 }
 
+/// How long after the window's page says who is signed in macOS's prompt comes: the window has settled in front by then.
+#[cfg(target_os = "macos")]
+const ASK_AFTER: Duration = Duration::from_secs(3);
+
+/// Someone signed in: macOS asks once whether this app may notify, before the first notification. Left to that one,
+/// macOS shows its own question in its place and the notification is lost. It used to be asked only of who made this
+/// Mac ready for agents, so whoever only chats was never asked.
+pub fn ask_to_notify(_app: &AppHandle) {
+    #[cfg(target_os = "macos")]
+    {
+        static ASKED: AtomicBool = AtomicBool::new(false);
+        if ASKED.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let app = _app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(ASK_AFTER);
+            if notify_status() == NotifyPermission::NotDetermined {
+                notify_ask();
+                send(&app);
+            }
+        });
+    }
+}
+
 #[cfg(target_os = "macos")]
 mod mac {
     use std::ffi::{c_char, CStr};

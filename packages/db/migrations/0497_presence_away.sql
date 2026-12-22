@@ -1,0 +1,1 @@
+ALTER TABLE "presence_connections" ADD COLUMN "away" boolean DEFAULT false NOT NULL;

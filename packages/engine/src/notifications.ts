@@ -1611,7 +1611,7 @@ export async function listNotifications(
 
 /** Match the client conversationKey across the entire inbox, including unloaded pages.
  * An outstanding decision still needs attention after its message has been read. */
-async function badgeCounts(db: Database, orgId: string, userId: string, now: Date) {
+export async function badgeCounts(db: Database, orgId: string, userId: string, now: Date) {
   const s = notifications.source;
   const key = sql`case
     when ${notifications.kind} = 'catch_up_closed' then 'notice:' || ${notifications.id}

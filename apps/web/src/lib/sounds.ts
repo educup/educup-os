@@ -1,4 +1,5 @@
-import { type SoundName, setSoundPlayer } from "@agenteschat/client/lib/sounds";
+import type { NotificationEvent } from "@agenteschat/client";
+import { type SoundName, setSoundPlayer, soundForEvent } from "@agenteschat/client/lib/sounds";
 import { DEFAULT_SOUND_STYLE, isSoundStyle, renderSound, SAMPLE_RATE, type SoundStyle } from "@agenteschat/ui/sfx";
 import { STORAGE_KEYS, sessionStore, storage } from "./storage";
 
@@ -120,6 +121,13 @@ export function notificationAudience(): { mine: boolean; background: boolean } {
   const background = document.visibilityState !== "visible" || !document.hasFocus();
   return { mine: document.visibilityState === "visible" || storage.get(STORAGE_KEYS.soundTab) === TAB_ID, background };
 }
+
+/**
+ * Whether the system makes the sound of a desktop notification: one the page would make with its window in front and
+ * keeps to itself behind another (someone's message). What the page does play there never sounds twice.
+ */
+export const systemSounds = (event: Extract<NotificationEvent, { type: "notification.upserted" }>) =>
+  soundChoice() !== "off" && soundForEvent(event, false) !== null && soundForEvent(event, true) === null;
 
 /** Once at start: the player for the shared code, and audio switched on by the person's first gesture. */
 export function installSounds() {

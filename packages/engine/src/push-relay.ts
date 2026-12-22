@@ -192,6 +192,8 @@ function relayMessage(input: unknown, index: number): PushMessage {
   }
   // How it presents and groups (ADR 0071, addendum of 2026-12-07).
   if (m.quiet !== undefined && typeof m.quiet !== "boolean") throw bad("quiet must be true or false");
+  if (m.badge !== undefined && !(Number.isInteger(m.badge) && Number(m.badge) >= 0 && Number(m.badge) <= 99_999))
+    throw bad("badge must be a whole number");
   for (const key of ["thread", "collapseId"] as const) {
     if (m[key] !== undefined && (typeof m[key] !== "string" || !APNS_GROUP_ID.test(m[key] as string))) {
       throw bad(`${key} must be an id of up to 64 letters, digits and :._-`);
@@ -202,6 +204,7 @@ function relayMessage(input: unknown, index: number): PushMessage {
     ...(apns ? { apns } : {}),
     ...(m.category ? { category: m.category } : {}),
     ...(m.quiet ? { quiet: true } : {}),
+    ...(m.badge !== undefined ? { badge: Number(m.badge) } : {}),
     ...(m.thread ? { thread: m.thread as string } : {}),
     ...(m.collapseId ? { collapseId: m.collapseId as string } : {}),
   };

@@ -16,6 +16,7 @@ import {
   quietWhileOpen,
   readProfile,
   readPushData,
+  shownHere,
   systemToken,
 } from "./push-payload";
 import { keptRegistration, PUSH_REGISTERED, registrationDue, registrationKey } from "./push-registration";
@@ -74,13 +75,29 @@ export function configureForegroundPush() {
   });
 }
 
+/**
+ * Android's channel for messages and everything else that isn't a call. The server names `default`, which this app had
+ * first and made with no vibration: Android never lets an app change that, so a phone on vibrate said nothing. A push
+ * that names `default` is shown on this one where it exists (modules/push-faces).
+ */
+export const MESSAGES_CHANNEL = "messages";
+const FIRST_CHANNEL = "default";
+
 export async function ensureAndroidChannel(name: string, description: string) {
   if (Platform.OS !== "android") return;
-  await Notifications.setNotificationChannelAsync("default", {
-    name,
-    description,
-    importance: Notifications.AndroidImportance.HIGH,
-  }).catch(() => {});
+  try {
+    const first = await Notifications.getNotificationChannelAsync(FIRST_CHANNEL);
+    await Notifications.setNotificationChannelAsync(MESSAGES_CHANNEL, {
+      name,
+      description,
+      // Someone who silenced or turned off the first one keeps their choice.
+      importance: first?.importance ?? Notifications.AndroidImportance.HIGH,
+      vibrationPattern: [0, 250, 150, 250],
+    });
+    if (first) await Notifications.deleteNotificationChannelAsync(FIRST_CHANNEL);
+  } catch {
+    // A phone that refuses a channel shows pushes on the system's own.
+  }
 }
 
 /**
@@ -173,7 +190,6 @@ async function phoneToken(): Promise<string | null> {
 }
 
 async function register({ ask, locale, token: given }: Registration): Promise<boolean> {
-  if (!Device.isDevice) return false;
   // The listener's token is the one just registered (asking the system for it fired the listener): done.
   if (given && (await readValue(STORED.pushToken)) === given) return true;
   // Turned off while this one waited in the queue: registering now would turn it back on.
@@ -185,6 +201,8 @@ async function register({ ask, locale, token: given }: Registration): Promise<bo
     permission = s?.granted ? "granted" : "denied";
   }
   if (permission !== "granted") return false;
+  // A simulator can be asked, and has no token to give.
+  if (!Device.isDevice) return false;
   const token = given ?? (await phoneToken());
   if (!token) return false;
   const target = pushTarget(Platform.OS, await provisioningProfile(), Constants.expoConfig);
@@ -300,4 +318,39 @@ export async function unregisterPushOn(server: string): Promise<void> {
   await writeValue(PUSH_REGISTERED, null);
   const token = await readValue(STORED.pushToken);
   if (token) await forgetToken(token, server);
+}
+
+/**
+ * Takes down this phone's notifications that no longer say anything new: read, done or snoozed, here or on another
+ * device. `stale` asks the server in use, so only its own are asked about: another server's stay.
+ */
+export async function settleShownPushes(stale: (ids: string[]) => Promise<string[]>): Promise<void> {
+  try {
+    const shown = await Notifications.getPresentedNotificationsAsync();
+    const mine = shownHere(
+      shown.map((n) => ({ identifier: n.request.identifier, data: readPushData(n.request.content.data) })),
+      (data) =>
+        pushPlace(data.server, placeKey(), signedInServers(), { user: data.user, accounts: placeAccounts() }).kind ===
+        "here",
+    );
+    if (mine.size === 0) return;
+    for (const id of await stale([...mine.keys()]))
+      for (const identifier of mine.get(id) ?? []) await Notifications.dismissNotificationAsync(identifier);
+  } catch {
+    // Offline, or a system that won't say what it shows: they stay until the next time.
+  }
+}
+
+/**
+ * The number on the app's icon. Android draws it from the notifications it shows, and there a zero takes every one of
+ * them down, another workspace's unread ones too: it is set only once nothing is shown.
+ */
+export async function setIconBadge(total: number): Promise<void> {
+  try {
+    if (total === 0 && Platform.OS === "android" && (await Notifications.getPresentedNotificationsAsync()).length > 0)
+      return;
+    await Notifications.setBadgeCountAsync(total);
+  } catch {
+    // An icon with no number is no failure.
+  }
 }

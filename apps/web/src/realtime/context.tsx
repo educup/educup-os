@@ -136,13 +136,14 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
+import { subscribeWindow, windowActive } from "@/hooks/useWindowActive";
 import { checkAppVersion } from "@/lib/app-version";
 import { desktopNotice, desktopRelays, inDesktopApp, thisMac } from "@/lib/desktop";
 import { feedIsland, island } from "@/lib/island";
-import { notificationAudience } from "@/lib/sounds";
+import { notificationAudience, systemSounds } from "@/lib/sounds";
 import { useToast } from "@/lib/toast";
 import { countReconnect } from "@/lib/vitals";
-import { settleShownPushes } from "@/lib/web-push";
+import { pushTagsToClear, settleShownPushes } from "@/lib/web-push";
 
 /** Live state shared by the channel and the sidebar: runs, receipts and who is typing. */
 export interface LiveState {
@@ -527,6 +528,10 @@ export function RealtimeProvider({
       // reconnects within half a second.
       ...(batchFrames() ? {} : { catchUpSpreadMs: 0, backoffMs: [500] }),
     });
+    // Away from this window, a push for the phone doesn't wait for it to be read here.
+    const look = () => conn.look(windowActive());
+    look();
+    const offLook = subscribeWindow(look);
     // A reconnect is often a deploy: is this tab still on the app the server serves?
     const offReconnect = conn.onReconnect(() => {
       void checkAppVersion();
@@ -616,6 +621,10 @@ export function RealtimeProvider({
       // Notifications in this browser (ADR 0071): what was read, done or snoozed closes there too; a drop in
       // the badge ("Marcar tudo como lido") has one tab ask the server which shown ones went stale.
       if (isNotificationEvent(event)) settleShownPushes(orgId, event, notificationAudience().mine);
+      if (isNotificationEvent(event) && inDesktopApp()) {
+        const read = pushTagsToClear(event);
+        if (read.length > 0) void thisMac.notifyClear(read).catch(() => {});
+      }
       // In the desktop app: what a phone would get pushed, shown by the app while its window is in the background,
       // unless the person turned that kind off (`alert`, ADR 0071 §8).
       if (isNotificationEvent(event) && event.type === "notification.upserted" && inDesktopApp()) {
@@ -633,12 +642,11 @@ export function RealtimeProvider({
         );
         if (notice)
           void thisMac
-            .notify(
-              notice.title,
-              notice.body,
-              notice.path,
-              notice.phoneId ? { orgId, phoneId: notice.phoneId } : undefined,
-            )
+            .notify(notice.title, notice.body, notice.path, {
+              id: event.notification.id,
+              sound: systemSounds(event),
+              ...(notice.phoneId ? { orgId, phoneId: notice.phoneId } : {}),
+            })
             .catch(() => {});
       }
       // A mission waits for me (a decision, a review, an approval): the lists and the sidebar's count.
@@ -703,6 +711,7 @@ export function RealtimeProvider({
       island.clear();
       document.removeEventListener("visibilitychange", wake);
       window.removeEventListener("online", wake);
+      offLook();
       offReconnect();
       offCatchUp();
       offOpen();

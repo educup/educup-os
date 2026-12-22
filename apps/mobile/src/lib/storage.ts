@@ -31,6 +31,8 @@ export const STORED = {
   liveActivityInstall: "live-activity-install",
   /** How many times our notifications sheet opened by itself (@agenteschat/client/lib/push-offer). */
   pushOffers: "push-offers",
+  /** "1": the home's card about notifications being off was put away (`pushNoticeFor`). */
+  pushNotice: "push-notice",
   /** The wiki pages last opened on this phone, per workspace (JSON: org id → slugs, newest first). */
   wikiRecent: "wiki-recent",
   /** When each workspace was last opened (JSON: org id → ms), for the channel's greeting of a new day (ADR 0090). */
