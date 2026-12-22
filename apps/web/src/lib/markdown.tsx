@@ -1,4 +1,5 @@
 import { splitChannelRefs } from "@agenteschat/client/lib/channel-refs";
+import { loneEmojis, splitEmojis } from "@agenteschat/client/lib/emoji-text";
 import { loneIdRef, splitIdRefs } from "@agenteschat/client/lib/id-refs";
 import { linkPill, sitePill } from "@agenteschat/client/lib/link-pills";
 import {
@@ -153,7 +154,7 @@ function withRuns(text: string, key: string): ReactNode[] {
   for (const m of text.matchAll(RUN)) {
     if (!/\d/.test(m[0])) continue;
     const at = m.index ?? 0;
-    if (at > last) out.push(text.slice(last, at));
+    if (at > last) out.push(...withEmojis(text.slice(last, at), `${key}-t${at}`));
     out.push(
       <span key={`${key}-r${at}`} className="md-run">
         {m[0]}
@@ -161,8 +162,22 @@ function withRuns(text: string, key: string): ReactNode[] {
     );
     last = at + m[0].length;
   }
-  if (last < text.length) out.push(text.slice(last));
+  if (last < text.length) out.push(...withEmojis(text.slice(last), `${key}-t`));
   return out;
+}
+
+/** The emojis of the words apart (`splitEmojis`): a message draws them a step over its words. */
+function withEmojis(text: string, key: string): ReactNode[] {
+  return splitEmojis(text).map((part, i) =>
+    part.emoji ? (
+      // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one text, in order
+      <span key={`${key}-e${i}`} className="md-emoji">
+        {part.text}
+      </span>
+    ) : (
+      part.text
+    ),
+  );
 }
 
 /**
@@ -451,8 +466,11 @@ export function Markdown({
   });
   if (bare) return <>{blocks}</>;
   const extra = className ? ` ${className}` : "";
+  // One to three emojis and nothing else: they are the message, so they draw large, the fewer the larger.
   return message ? (
-    <div className={`md md--message${extra}`}>{blocks}</div>
+    <div className={`md md--message${extra}`} data-emojis={loneEmojis(source) || undefined}>
+      {blocks}
+    </div>
   ) : (
     <div className={`md${extra}`}>{blocks}</div>
   );

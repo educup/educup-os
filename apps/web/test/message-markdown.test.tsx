@@ -21,6 +21,17 @@ const body = (text: string, resolve?: (h: string) => string | null) =>
   render(<MessageBody body={text} resolveMention={resolve} />).container;
 
 describe("message Markdown", () => {
+  test("the emojis among the words stand apart, and a message of only one to three says how many", () => {
+    const words = body("Listo 🎉 lo subo **ya 🚀** a las 3");
+    expect([...words.querySelectorAll(".md-emoji")].map((e) => e.textContent)).toEqual(["🎉", "🚀"]);
+    expect(words.textContent).toBe("Listo 🎉 lo subo ya 🚀 a las 3");
+    const root = (el: HTMLElement) => el.querySelector<HTMLElement>(".md--message")?.dataset.emojis;
+    expect(root(words)).toBeUndefined();
+    expect(root(body("👍🏽"))).toBe("1");
+    expect(root(body("🎉 👏 ❤️"))).toBe("3");
+    expect(root(body("🎉🎉🎉🎉"))).toBeUndefined();
+  });
+
   test("a numbered list with blank lines between its items counts on, and one starting past 1 keeps its number", () => {
     const loose = body("1. um\n\n2. dois\n\n3. três");
     expect(loose.querySelectorAll("ol")).toHaveLength(1);

@@ -1595,7 +1595,36 @@ const statusWorld: World = {
   made: firstFile,
 };
 
+/** Emojis in #eng: among the words, in bold, and messages of one to four of them alone, others' and Walter's own. */
+const emojisWorld: World = {
+  signedIn: true,
+  state: (state) => {
+    team(state);
+    const say = (id: string, who: string, body: string, minutes: number) =>
+      state.messages.push({
+        id,
+        channelId: ENG_ID,
+        threadId: null,
+        author: { type: "person", id: who },
+        body,
+        mentionedAgentIds: [],
+        agentRunId: null,
+        createdAt: ago(minutes),
+      });
+    say("m-emoji-1", "u-joao", "The fix is live 🎉 and the **tests pass ✅** too 👏🏽", 9);
+    say("m-emoji-2", "u-walter", "Great work 🙌 thanks!", 8);
+    say("m-emoji-3", "u-joao", "❤️", 7);
+    say("m-emoji-4", "u-walter", "🚀🚀", 6);
+    say("m-emoji-5", "u-joao", "🇨🇺 👨‍👩‍👧 1️⃣", 5);
+    say("m-emoji-6", "u-walter", "👍🏽", 4);
+    say("m-emoji-7", "u-joao", "🎉🎉🎉🎉", 3);
+  },
+  prepare: teamApi,
+  made: firstFile,
+};
+
 export const WORLDS: Record<string, World> = {
+  emojis: emojisWorld,
   "personal-agents-admin": { signedIn: true, state: withPersonalAgents },
   "personal-keys": { signedIn: true, prepare: withExamplePersonalKeys },
   calls: callsWorld,

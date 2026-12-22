@@ -3627,6 +3627,28 @@ html:not([data-pointer]) .table-card__more:focus-visible {
 .md-run {
   word-break: break-all;
 }
+/* An emoji in a message stands a step over its words without opening their lines: its details are lost at the words'
+   size. */
+.md--message .md-emoji {
+  font-size: 1.35em;
+  line-height: 1;
+  vertical-align: -0.1em;
+}
+/* A message of one to three emojis and nothing else draws them large, the fewer the larger. */
+.md--message[data-emojis] {
+  line-height: 1.2;
+}
+.md--message[data-emojis] .md-emoji {
+  font-size: 2.4em;
+  line-height: inherit;
+  vertical-align: baseline;
+}
+.md--message[data-emojis="2"] .md-emoji {
+  font-size: 2.8em;
+}
+.md--message[data-emojis="1"] .md-emoji {
+  font-size: 3.4em;
+}
 .md--message > p + ul,
 .md--message > p + ol {
   margin-top: 6px;
