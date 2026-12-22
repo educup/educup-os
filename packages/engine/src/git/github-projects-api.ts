@@ -168,7 +168,7 @@ export async function discoverGitHubProjects(
   };
 }
 
-function projectFailure(response: Response) {
+export function projectFailure(response: Response) {
   const retry = Number(response.headers.get("retry-after"));
   const reset =
     response.headers.get("x-ratelimit-remaining") === "0" ? Number(response.headers.get("x-ratelimit-reset")) : 0;

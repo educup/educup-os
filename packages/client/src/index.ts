@@ -30,6 +30,8 @@ export * from "./api/missions";
 export * from "./api/outbox";
 export * from "./api/queries";
 export * from "./api/snapshot";
+export { useTeamBoard } from "./api/team-board";
+export * from "./api/team-board-types";
 export * from "./api/types";
 export {
   AGENT_ARROW,

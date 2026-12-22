@@ -1,8 +1,9 @@
-import { and, asc, type Database, eq, isNull, schema, sql } from "@agenteschat/db";
+import { and, asc, type Database, eq, inArray, isNull, schema, sql } from "@agenteschat/db";
 import type { GitHubAppAccess } from "./git/github-call";
 import { githubProjects } from "./git/github-projects";
 import { type Identity, projectBinding } from "./git/github-projects-api";
 import { type FieldConflict, reconcileTitles, type SyncSelection } from "./project-reconcile";
+import { TEAM_BOARD } from "./team-board";
 
 const { projectIntegrations: configs, issueProjects, projectSyncEvents: events } = schema;
 type Config = typeof configs.$inferSelect;
@@ -78,11 +79,13 @@ export async function wakeProjectSync(db: Database, { orgId, installation }: Sco
     .set({ nextSync: new Date() })
     .where(
       and(
-        eq(configs.provider, "github-private"),
+        inArray(configs.provider, ["github-private", TEAM_BOARD]),
         eq(configs.orgId, orgId),
         eq(configs.connectionId, installation),
         eq(configs.state, "active"),
-        isNull(configs.lease),
+        // A team board's pass in flight keeps an earlier date as its next one: what just changed is read again.
+        sql`(${configs.lease} is null or ${configs.provider} = ${TEAM_BOARD})`,
+        sql`(${configs.provider} <> ${TEAM_BOARD} or ${configs.failures} = 0)`,
       ),
     );
   await db

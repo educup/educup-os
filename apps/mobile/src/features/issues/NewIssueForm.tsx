@@ -6,7 +6,9 @@ import {
   useIssueAction,
   useIssueColumns,
   useIssueProjects,
+  useTaskRepository,
 } from "@agenteschat/client";
+import { errorText } from "@agenteschat/client/lib/errors";
 import { FIELD_LIMITS } from "@agenteschat/client/lib/field-limits";
 import { githubTaskTarget } from "@agenteschat/client/lib/github-draft";
 import { pickableProjects } from "@agenteschat/client/lib/issue-projects";
@@ -44,7 +46,7 @@ const close = () => goBack("/issues");
  * project's tasks (`project`), it starts in that project.
  */
 export function NewIssueForm() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const toast = useToast();
   const dir = useDirectory();
   const meId = useMeId();
@@ -61,6 +63,9 @@ export function NewIssueForm() {
   const column = columnId ? columns.data?.find((c) => c.id === columnId) : undefined;
   const { githubUrl } = useLocalSearchParams<{ githubUrl?: string }>();
   const target = typeof githubUrl === "string" ? githubTaskTarget(githubUrl) : null;
+  // In a project shared from GitHub (ADR 0325) the task is its people's and becomes an issue in one of its repositories.
+  const repository = useTaskRepository(orgId, target ? undefined : project?.id);
+  const { chosen } = repository;
   const [title, setTitle] = useState(target?.title ?? "");
   const [text, setText] = useState("");
   const [who, setWho] = useState<Actor[]>([]);
@@ -69,7 +74,11 @@ export function NewIssueForm() {
   const [audience, setAudience] = useState<AudienceChoice>(() => initialTaskAudience(!!target, meId));
   const seesLabel = useWhoSeesLabel();
   const ready =
-    title.trim().length > 0 && !overLimit(text, DESCRIPTION_LIMIT) && !action.isPending && audienceReady(audience);
+    title.trim().length > 0 &&
+    !overLimit(text, DESCRIPTION_LIMIT) &&
+    !action.isPending &&
+    repository.ready &&
+    (repository.shared || audienceReady(audience));
   // A back swipe with a task half written asks first, as the web's dialog keeps it from a stray click.
   const leave = useUnsavedGuard(title.trim() !== "" || text.trim() !== "");
   const whoName = (a: Actor | null) =>
@@ -92,7 +101,7 @@ export function NewIssueForm() {
           priority,
           dueDate: dueDateOf(due),
           ...(project ? { projectId: project.id } : {}),
-          audience,
+          ...(repository.shared ? repository.input : { audience }),
         },
       },
       {
@@ -111,7 +120,11 @@ export function NewIssueForm() {
           leave();
           close();
         },
-        onError: () => toast({ title: t("mobile.issues.form.createFailed"), icon: "x" }),
+        onError: (error) =>
+          toast({
+            title: repository.shared ? errorText(t, error, i18n.language) : t("mobile.issues.form.createFailed"),
+            icon: "x",
+          }),
       },
     );
   };
@@ -212,6 +225,31 @@ export function NewIssueForm() {
                 onPress={() => pickOn({ what: "project", value: project, apply: setProjectId })}
               />
             ) : null}
+            {chosen ? (
+              <GroupedRow
+                icon={chosen.private ? "lock" : "globe"}
+                label={t("issues.form.repository")}
+                value={chosen.name.split("/").at(-1) ?? chosen.name}
+                chevron
+                onPress={() =>
+                  pickOn({
+                    what: "repository",
+                    value: chosen.id,
+                    repositories: repository.repositories,
+                    apply: repository.choose,
+                  })
+                }
+              />
+            ) : null}
+            {repository.open ? (
+              <GroupedRow
+                label={t("issues.form.repositoryPublic")}
+                labelLines={0}
+                checked={repository.agreed}
+                many
+                onPress={() => repository.agree(!repository.agreed)}
+              />
+            ) : null}
             <GroupedRow
               icon="flag"
               label={t("issues.form.priority")}
@@ -226,14 +264,17 @@ export function NewIssueForm() {
               menu
               onPress={pickDue}
             />
-            <GroupedRow
-              icon={audience.mode === "everyone" ? "globe" : "lock"}
-              label={t("whoSees.label")}
-              value={seesLabel(audience)}
-              chevron
-              onPress={() => pickOn({ what: "sees", value: audience, apply: setAudience })}
-            />
+            {repository.shared ? null : (
+              <GroupedRow
+                icon={audience.mode === "everyone" ? "globe" : "lock"}
+                label={t("whoSees.label")}
+                value={seesLabel(audience)}
+                chevron
+                onPress={() => pickOn({ what: "sees", value: audience, apply: setAudience })}
+              />
+            )}
           </GroupedList>
+          {chosen ? <GroupedFooter>{t("issues.form.repositoryShared")}</GroupedFooter> : null}
         </View>
       </View>
     </SettingsPage>

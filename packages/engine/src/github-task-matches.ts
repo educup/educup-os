@@ -93,22 +93,31 @@ export type GithubSync = {
 
 /** Only local operational metadata. No provider content, identifiers, permissions or conflict values. */
 function syncRows(orgId: string, ids?: string[]) {
+  const named = ids ? sql`and i.id=any(${`{${ids.join(",")}}`}::uuid[])` : sql``;
+  // A task whose issue is not there yet has no link: its request says so.
   return sql`select l.task_id, l.destination is null as draft, c.last_success,
  case when c.state is null then 'disconnected'
       when c.state <> 'active' then c.state
       when e.conflict then 'conflict'
-      when c.failures > 0 then 'error'
+      when c.failures > 0 or e.failed then 'error'
       when e.pending then 'pending'
       else 'active' end as state
  from ${schema.taskExternalLinks} l
  join ${schema.issues} i on i.id=l.task_id and i.org_id=l.org_id
  left join ${schema.projectIntegrations} c on c.org_id=l.org_id and c.provider=l.provider and c.connection_id=l.connection_id and c.project_id=i.project_id
  left join (
- select connection_id,resource_id,bool_or(checkpoint='conflict') as conflict, bool_or(checkpoint in ('queued','pending','sending','creating','attach')) as pending
- from ${schema.projectSyncEvents} where org_id=${orgId}::uuid and provider='github' and checkpoint in ('queued','pending','sending','creating','attach','conflict')
- group by connection_id,resource_id
- ) e on e.connection_id=l.connection_id and e.resource_id=l.resource_id
- where l.org_id=${orgId}::uuid and l.provider='github' ${ids ? sql`and i.id=any(${`{${ids.join(",")}}`}::uuid[])` : sql``}`;
+ select provider,connection_id,resource_id,bool_or(checkpoint='conflict') as conflict, bool_or(checkpoint='failed') as failed, bool_or(checkpoint in ('queued','pending','sending','creating','attach')) as pending
+ from ${schema.projectSyncEvents} where org_id=${orgId}::uuid and provider in ('github','github-team') and checkpoint in ('queued','pending','sending','creating','attach','conflict','failed')
+ group by provider,connection_id,resource_id
+ ) e on e.provider=l.provider and e.connection_id=l.connection_id and e.resource_id=l.resource_id
+ where l.org_id=${orgId}::uuid and l.provider in ('github','github-team') ${named}
+ union all
+ select i.id, false, c.last_success, case when c.state <> 'active' then c.state when r.checkpoint='failed' then 'error' else 'pending' end
+ from ${schema.projectSyncEvents} r
+ join ${schema.issues} i on i.id::text=r.resource_id and i.org_id=r.org_id
+ join ${schema.projectIntegrations} c on c.org_id=r.org_id and c.provider=r.provider and c.connection_id=r.connection_id and c.project_id=i.project_id
+ where r.org_id=${orgId}::uuid and r.provider='github-team' and r.checkpoint in ('queued','creating','failed')
+ and not exists (select from ${schema.taskExternalLinks} l where l.org_id=r.org_id and l.task_id=i.id) ${named}`;
 }
 
 export async function githubSyncByTask(db: Database, orgId: string, ids: string[]) {
@@ -142,7 +151,7 @@ export function githubTaskFilter(orgId: string, search: string) {
     : token === "has:pr"
       ? sql`(${pr})`
       : token === "provider:github"
-        ? sql`(${i.githubUrl} is not null or ${pr} or exists(select from ${schema.taskExternalLinks} l where l.org_id=${i.orgId} and l.task_id=${i.id} and l.provider='github'))`
+        ? sql`(${i.githubUrl} is not null or ${pr} or exists(select from ${schema.taskExternalLinks} l where l.org_id=${i.orgId} and l.task_id=${i.id} and l.provider in ('github','github-team')))`
         : state
           ? sql`${i.id} in (select task_id from (${syncRows(orgId)}) sync where state=${state})`
           : undefined;

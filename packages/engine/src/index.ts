@@ -514,6 +514,16 @@ export * from "./team-templates";
 export * from "./team-watch";
 export * from "./team-week";
 export * from "./team-week-lead";
+export {
+  connectTeamBoard,
+  manageTeamBoard,
+  planTeamBoard,
+  type TeamBoardChoice,
+  type TeamBoardPlan,
+  type TeamBoardStatus,
+  teamBoardStatus,
+} from "./team-board-connect";
+export { runTeamBoards } from "./team-board-sync";
 export * from "./telemetry";
 export * from "./thread-assess";
 export * from "./threads";

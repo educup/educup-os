@@ -82,6 +82,15 @@ import {
   type TaskConversationSummary,
   taskConversationSummaries,
 } from "./task-conversation";
+import {
+  boardRepository,
+  hasIssue,
+  requestIssue,
+  requireBoardReader,
+  type TeamBoard,
+  teamBoardOf,
+  wakeTeamBoard,
+} from "./team-board";
 import { promptAnswer, promptPoll, toolDetail } from "./tool-detail";
 import { syncWikiLinks, withWikiLinks } from "./wiki-links";
 import { handOverWork, type WorkRow, type WorkView, workViews } from "./works";
@@ -234,6 +243,8 @@ export interface IssueInput {
 }
 
 export type IssuePatch = Partial<{
+  /** The repository its issue is made in, when it joins a project that syncs with GitHub as a team board. */
+  githubRepository: { id: string; confirmPublic?: boolean };
   title: string;
   description: string;
   status: IssueStatus;
@@ -1122,6 +1133,8 @@ export async function createIssue(
     audience?: Audience;
     /** "Depois de": the task it waits on (`waitedOn`). */
     afterIssueId?: string | null;
+    /** In a team board's project (ADR 0325): the repository its issue is made in. Left out: the board's own. */
+    githubRepository?: { id: string; confirmPublic?: boolean };
   },
 ): Promise<IssueView> {
   const { db } = deps;
@@ -1153,13 +1166,19 @@ export async function createIssue(
   const madeIn = input.channelId ?? (actor.type === "agent" ? actor.channelId : null);
   const made = madeIn ? await conversationOf(db, orgId, madeIn) : null;
   const assignees = cleanAssignees(input.assignees ?? []);
-  const scope: TaskScope = parent?.restricted
-    ? parent
-    : parent?.channelId
-      ? { ...WORKSPACE_SCOPE, channelId: parent.channelId }
-      : input.audience
-        ? await chosenScope(db, actor, orgId, input.audience, peopleOf(assignees))
-        : (made?.scope ?? { ...WORKSPACE_SCOPE, channelId: made?.tiedTo ?? input.channelId ?? null });
+  // A team board's tasks are its people's, wherever and by whomever they are made (ADR 0325).
+  const board = await teamBoardOf(db, orgId, input.projectId ?? null);
+  if (board) await requireBoardPerson(db, actor, orgId, board);
+  const repository = board && !input.githubUrl ? boardRepository(board, input.githubRepository) : null;
+  const scope: TaskScope = board
+    ? { channelId: null, restricted: true, audienceUserIds: board.audience }
+    : parent?.restricted
+      ? parent
+      : parent?.channelId
+        ? { ...WORKSPACE_SCOPE, channelId: parent.channelId }
+        : input.audience
+          ? await chosenScope(db, actor, orgId, input.audience, peopleOf(assignees))
+          : (made?.scope ?? { ...WORKSPACE_SCOPE, channelId: made?.tiedTo ?? input.channelId ?? null });
   await checkAssignees(db, orgId, assignees, scope);
   const project = input.projectId ? await projectForTask(db, orgId, input.projectId) : null;
   const author = actorOf(actor);
@@ -1222,6 +1241,7 @@ export async function createIssue(
     if (issue.description.includes("[[")) {
       await syncWikiLinks(tx, orgId, { type: "issue", id: issue.id, channelId: issue.channelId }, issue.description);
     }
+    if (board && repository) await requestIssue(tx, board, issue, author.id, repository);
     return issue;
   });
   await keepFilesWithTask(
@@ -1258,6 +1278,32 @@ export async function createIssue(
   }
   return view;
 }
+
+/**
+ * A team board's tasks go to GitHub as they are written (ADR 0325 §5): only people write there. An agent that has one
+ * works on it and says so in its conversation; its words reach GitHub when a person puts them in the task.
+ */
+async function requireBoardPerson(db: Database, actor: IssueActor, orgId: string, board: TeamBoard) {
+  if (actor.type !== "person")
+    throw new ForbiddenError(
+      "This project's tasks sync with a private GitHub project: ask a person to make this change",
+      "issue.board_people_only",
+    );
+  await requireBoardReader(db, orgId, actor.userId, board);
+}
+
+/** What a task and its GitHub issue share: changing any of it changes the issue. */
+const BOARD_FIELDS = [
+  "title",
+  "description",
+  "status",
+  "columnId",
+  "priority",
+  "assignees",
+  "labels",
+  "criteria",
+  "projectId",
+] as const satisfies readonly (keyof IssuePatch)[];
 
 export async function findVisibleWithAccess(
   db: Database,
@@ -1513,6 +1559,15 @@ export async function updateIssue(
 ): Promise<IssueView> {
   const { db } = deps;
   const current = await findVisible(db, actor, orgId, { id: issueId });
+  const onBoard = await teamBoardOf(db, orgId, current.projectId);
+  if (onBoard && actor.type === "agent" && BOARD_FIELDS.some((k) => patch[k] !== undefined))
+    await requireBoardPerson(db, actor, orgId, onBoard);
+  const joining =
+    patch.projectId && patch.projectId !== current.projectId ? await teamBoardOf(db, orgId, patch.projectId) : null;
+  const repository =
+    joining && !current.githubUrl && !(await hasIssue(db, orgId, current.id))
+      ? boardRepository(joining, patch.githubRepository)
+      : null;
   if (patch.pullRequestUrl) {
     const member = await requireOrgMember(db, actor, orgId);
     if (!member || !can(member, "post")) throw new ForbiddenError();
@@ -1525,6 +1580,14 @@ export async function updateIssue(
   const assignees = patch.assignees !== undefined ? cleanAssignees(patch.assignees) : null;
   const joined = assignees ? assigneesNotIn(assignees, had) : [];
   const left = assignees ? assigneesNotIn(had, assignees) : [];
+  if (joining) {
+    // It becomes the board's people's before it is on the board: whoever has it must be one of them.
+    await requireBoardPerson(db, actor, orgId, joining);
+    const shared = { channelId: null, restricted: true, audienceUserIds: joining.audience };
+    await checkAssignees(db, orgId, assignees ?? (await assigneesOfIssue(db, current.id)), shared);
+    await setIssueAudience(deps, actor, orgId, current.id, { mode: "people", userIds: joining.audience });
+    Object.assign(current, await reload(db, current));
+  }
   // Whoever is on it already stays as they are: only someone new is checked.
   await checkAssignees(db, orgId, joined, current);
   const author = actorOf(actor);
@@ -1740,6 +1803,8 @@ export async function updateIssue(
         ? await queueTaskEnd(tx, updated, { ...author, ...(actor.type === "agent" ? { runId: actor.runId } : {}) })
         : null;
     if (updated.status !== before.status) await queueAfterDone(tx, updated);
+    if (joining && repository) await requestIssue(tx, joining, updated, author.id, repository);
+    else if (onBoard || joining) await wakeTeamBoard(tx, orgId, updated.projectId);
     return { row: updated, ended, before };
   });
   if (!change) return getIssue(db, actor, orgId, { id: issueId });
@@ -1857,6 +1922,7 @@ export async function setCriterion(
       event: "criterion_checked",
       data: { criterionId, done, text: cutText(criterion.text, 80) },
     });
+    await wakeTeamBoard(tx, orgId, updated.projectId);
     return updated;
   });
   await linkRun(deps, actor, row);
@@ -2834,6 +2900,11 @@ export async function setIssueAudience(
 ) {
   const { db } = deps;
   const current = await findVisible(db, actor, orgId, { id: issueId });
+  if (await teamBoardOf(db, orgId, current.projectId))
+    throw new ValidationError(
+      "Who sees this task is set by its project, which syncs with GitHub",
+      "issue.audience_board",
+    );
   const scope = await chosenScope(db, actor, orgId, audience, peopleOf(await assigneesOfIssue(db, current.id)));
   const tied = (await tiedPeople(db, [current])).has(current.channelId ?? "");
   const unchanged = current.restricted
@@ -2898,6 +2969,50 @@ export async function setIssueAudience(
     event: { type: "issue.audience", issueId: current.id },
   });
   return one(db, (await reload(db, row)) ?? row, readerOf(actor));
+}
+
+/**
+ * A team board's tasks follow its roles and people (ADR 0325 §2): someone who joined one sees them all from the next
+ * pass on, and someone who left loses them, their notifications and, at once, the conversations they have open. Only
+ * the tasks the board already limits: one anyone sees is never narrowed here.
+ */
+export async function alignTaskAudience(deps: IssueDeps, orgId: string, projectId: string, userIds: string[]) {
+  const { db } = deps;
+  const audience = [...userIds].sort();
+  const changed = await db
+    .select({ id: issues.id })
+    .from(issues)
+    .where(
+      and(
+        eq(issues.orgId, orgId),
+        eq(issues.projectId, projectId),
+        eq(issues.restricted, true),
+        isNull(issues.channelId),
+        sql`${issues.audienceUserIds} <> ${`{${audience.map((id) => JSON.stringify(id)).join(",")}}`}::text[]`,
+      ),
+    );
+  if (changed.length === 0) return;
+  const ids = changed.map((c) => c.id);
+  const readers = await conversationReaders(db, orgId, ids);
+  await db.transaction(async (tx) => {
+    // `updated_at` stays: who sees a task is no change to what GitHub holds.
+    await tx.update(issues).set({ audienceUserIds: audience }).where(inArray(issues.id, ids));
+    for (const id of ids) await enqueueIndex(tx, { orgId, kind: "issue", sourceId: id });
+    await tx.execute(sql`delete from ${notifications} n using ${issues} t
+      where n.org_id = ${orgId}::uuid and t.id = any(${`{${ids.join(",")}}`}::uuid[])
+        and n.source->>'issueId' = t.id::text and not ${taskSeenSql("t", sql`n.user_id`)}`);
+  });
+  const still = await conversationReaders(db, orgId, ids);
+  for (const reader of readers) {
+    if (still.has(reader)) continue;
+    const [channelId, userId] = reader.split(" ") as [string, string];
+    await publishOrgEvent(deps.pubsub, { type: "membership.revoked", orgId, userId, channelId });
+  }
+  await publishOrgEvent(deps.pubsub, {
+    type: "org.broadcast",
+    orgId,
+    event: { type: "issue.audience", issueId: ids[0] as string },
+  });
 }
 
 /**

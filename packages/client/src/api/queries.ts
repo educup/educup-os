@@ -113,6 +113,7 @@ import { ApiError, type UploadOptions } from "./http";
 import { keys, ME_HASH } from "./keys";
 import { keepSending, outbox } from "./outbox";
 import { usePrivateActions } from "./private-project-actions";
+import { useTaskRepository as taskRepository, useTeamBoardSteps } from "./team-board";
 import type {
   AccountOrderGroup,
   Actor,
@@ -11352,6 +11353,10 @@ export function usePrivateBoard(orgId: string, projectId: string | undefined, te
   // undefined while GitHub is still answering: a screen says so instead of "no board".
   return board ? { ...board, actions } : settled ? null : undefined;
 }
+/** A new task's repository when its project is shared from GitHub (`team-board.ts`). */
+export const useTaskRepository = (orgId: string, projectId: string | undefined) =>
+  taskRepository(useApi(), orgId, useMe().data?.user.id, projectId);
+
 export type ProjectStart = {
   installation: string;
   id: string;
@@ -11433,6 +11438,8 @@ export function useProjectIndicator(orgId: string, projectId: string | undefined
   const read = useCallback(
     async (current: () => boolean) => {
       if (!projectId || !manager) return null;
+      const team = (await api.issues.teamBoard?.(orgId, projectId, { action: "status" }).catch(() => null))?.status;
+      if (team) return { state: team.state, mode: "two-way", failed: team.failures > 0, repositories: [] as string[] };
       const board = await api.issues.privateBoard?.(orgId, projectId, { action: "status" }).catch(() => null);
       if (board?.connection) return { ...board.connection, repositories: [] as string[] };
       for (const i of installations ?? []) {
@@ -11477,13 +11484,14 @@ export function useProjectTitles(
   const [privatePage, view] = useState<Parameters<NonNullable<SyncAPI["privateProject"]>>[2]>();
   // The private board's name, kept from the list it was picked in (its page read carries none).
   const [privateTitle, nameBoard] = useState("");
-  const [audience, setAudience] = useState<"github" | "team">("github");
+  const [audience, setAudience] = useState<"github" | "team" | "tasks">("github");
   const [agents, setAgents] = useState<"inherit" | "disabled" | "read">("inherit");
   const [members, setMembers] = useState<string[]>([]);
   const [boardColumns, setBoardColumns] = useState<Record<string, string>>({});
   const [sources, setSources] = useState<string[]>([]);
   const [saved, setSaved] = useState(false);
-  const people = useQuery({ ...membersQuery(api, orgId), enabled: audience === "team" });
+  const people = useQuery({ ...membersQuery(api, orgId), enabled: audience !== "github" });
+  const roles = useQuery({ ...rolesQuery(api, orgId), enabled: audience === "tasks" });
   const connectionKey = JSON.stringify([orgId, user, projectId, privatePage?.remoteProject]);
   useEffect(() => {
     if (connectionKey) {
@@ -11761,9 +11769,32 @@ export function useProjectTitles(
     boardApi ? statusKey : "",
     readBoardStatus,
   );
+  const team = useTeamBoardSteps({
+    api,
+    orgId,
+    user,
+    projectId,
+    target:
+      privatePage?.number && privatePage.remoteProject
+        ? { installation: privatePage.installation, number: privatePage.number }
+        : null,
+    sharing: audience === "tasks",
+    members: people.data ?? [],
+    roles: roles.data?.roles ?? [],
+    columns,
+    matches,
+    run: (fn) => work.mutate(fn),
+    text,
+    onConnected: () => {
+      setAudience("github");
+      view(undefined);
+      nameBoard("");
+      void client.invalidateQueries({ queryKey: keys.issues(orgId) });
+    },
+  });
   // A project already holding a private board shows that connection's controls, not boards to pick: picking is for a
   // project with none, and only once that is known (a list that comes and goes moves what a click lands on).
-  const choosing = connectionKnown && !connection;
+  const choosing = connectionKnown && !connection && team.known && !team.status;
   const [privateCursor, morePrivate] = useState<string>();
   const readCatalog = useCallback(
     async () =>
@@ -11814,11 +11845,19 @@ export function useProjectTitles(
     "items" in live
   );
   const selectingPublic = !!(project && (!status || status.state === "completed" || status.state === "disconnected"));
-  const range = selectingPrivate
-    ? { private: true, number: privatePage?.number, remoteProject: privatePage?.remoteProject, destinations: sources }
-    : selectingPublic
-      ? { private: false, number: project?.number, remoteProject: project?.id, destinations }
-      : null;
+  const range =
+    selectingPrivate && audience === "tasks"
+      ? null
+      : selectingPrivate
+        ? {
+            private: true,
+            number: privatePage?.number,
+            remoteProject: privatePage?.remoteProject,
+            destinations: sources,
+          }
+        : selectingPublic
+          ? { private: false, number: project?.number, remoteProject: project?.id, destinations }
+          : null;
   const key =
     range?.destinations.length && range.number && range.remoteProject
       ? JSON.stringify({ installation, scope: syncScope, ...range })
@@ -11892,11 +11931,33 @@ export function useProjectTitles(
               : null,
       }
     : null;
-  if (boardApi && !connection && privatePage?.remoteProject && privatePage.number && live && "items" in live) {
+  const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+  if (selectingPrivate) {
+    const administrator = workspace?.permissions?.includes("administrator");
+    group(
+      "boardAudience",
+      (["tasks", "github", "team"] as const)
+        .filter((x) => x === "github" || (administrator && (x === "team" || team.available)))
+        .map((x) => ({
+          label: text("githubApp.board_" + x),
+          checked: audience === x,
+          pick: () => {
+            setAudience(x);
+            if (x === "tasks") team.begin();
+          },
+        })),
+    );
+  }
+  if (
+    selectingPrivate &&
+    audience !== "tasks" &&
+    live &&
+    "items" in live &&
+    privatePage?.remoteProject &&
+    privatePage.number &&
+    boardApi
+  ) {
     const { installation, remoteProject, number } = privatePage;
-    function toggle(list: string[], id: string) {
-      return list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
-    }
     group(
       "pickRepo",
       (live.destinations ?? [])
@@ -11905,16 +11966,6 @@ export function useProjectTitles(
           label: r.name,
           checked: sources.includes(r.id),
           pick: () => setSources(toggle(sources, r.id)),
-        })),
-    );
-    group(
-      "boardAudience",
-      (["github", "team"] as const)
-        .filter((x) => x === "github" || workspace?.permissions?.includes("administrator"))
-        .map((x) => ({
-          label: text("githubApp.board_" + x),
-          checked: audience === x,
-          pick: () => setAudience(x),
         })),
     );
     if (audience === "team")
@@ -11960,7 +12011,7 @@ export function useProjectTitles(
     const preview = live.items.filter((i) =>
       live.destinations?.some((d) => sources.includes(d.id) && d.name === i.repository),
     );
-    if ((!needsPreview || validCounts) && sources.length && (audience === "github" || members.length))
+    if ((!needsPreview || validCounts) && sources.length && (audience !== "team" || members.length))
       group(
         "boardConfirm",
         [
@@ -11973,7 +12024,7 @@ export function useProjectTitles(
                   number,
                   remoteProject,
                   mode,
-                  audience,
+                  audience: audience === "team" ? "team" : "github",
                   members,
                   scope: syncScope,
                   repositories: sources,
@@ -11991,6 +12042,7 @@ export function useProjectTitles(
         " · " + (validCounts?.included ?? preview.length),
       );
   }
+  groups.push(...team.groups);
   if (boardApi && connection) {
     const run = (action: "disconnect" | "sync" | "pause" | "resume") =>
       work.mutate(async () => {
@@ -12049,7 +12101,7 @@ export function useProjectTitles(
           { label: text("githubApp.moreProjects"), pick: () => view({ ...privatePage, cursor: live.next }) },
         ]);
     }
-    if (!connection)
+    if (!connection && !team.status)
       group(picked ? "changeProject" : "closePrivate", [
         {
           label: text(picked ? "githubApp.changeProject" : "githubApp.closePrivate"),
@@ -12498,7 +12550,7 @@ export function useProjectTitles(
     /** A private board picked and not yet connected: its issues are context, the choices come first. */
     choosingPrivate: selectingPrivate,
     /** GitHub is being read for the next step: say so instead of an empty step. */
-    loading: work.isPending || (!!privatePage && !live && !connection) || !connectionKnown,
+    loading: work.isPending || (!!privatePage && !live && !connection) || !connectionKnown || !team.known,
     /** The GitHub project being set up, by name: every step below is about it. */
     chosen: privatePage?.number
       ? privateTitle || "#" + privatePage.number
@@ -12539,7 +12591,7 @@ export function useProjectTitles(
     picking: !!project && (!status || ended),
     configured: !!status && !ended,
     /** Set up already, public or private: the flow's lead-in no longer applies. */
-    connected: (!!status && !ended) || !!connection,
+    connected: (!!status && !ended) || !!connection || !!team.status,
     titles,
     result,
     mode,
@@ -12556,6 +12608,13 @@ export function useProjectTitles(
     elsewhere: [request.error, work.error].some(
       (e) => e instanceof ApiError && e.code === "project.connected_elsewhere",
     ),
+    /** Why the last press was refused, when it is something the person can fix. */
+    reason:
+      work.error instanceof ApiError &&
+      /^(project|issue)\./.test(work.error.code) &&
+      !["project.connected_elsewhere", "project.stale"].includes(work.error.code)
+        ? work.error
+        : null,
     failed: request.isError || work.isError || app.isError,
     ready:
       (!needsPreview || !!validCounts) &&

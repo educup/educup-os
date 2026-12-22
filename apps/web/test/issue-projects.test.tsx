@@ -846,3 +846,141 @@ for (const path of ["connect", "create", "local only"] as const)
     expect(board.getByLabelText("Sprints separados por vírgulas")).toBeTruthy();
     expect(within(screen().getByRole("dialog")).getByText("sample/demo")).toBeTruthy();
   });
+
+const TEAM_REPOS = [
+  { id: "R-api", name: "sample/api", private: true },
+  { id: "R-app", name: "sample/app", private: true },
+  { id: "R-site", name: "sample/site", private: false },
+];
+const sampleApp = async () => ({
+  installable: true,
+  installations: [
+    {
+      id: "app",
+      installationId: 10,
+      accountLogin: "sample",
+      accountType: "Organization" as const,
+      repositorySelection: "all" as const,
+      suspended: false,
+      createdAt: "2026-01-01",
+    },
+  ],
+});
+
+test("a private GitHub project is shared as tasks from the plan, once someone sees it and new tasks have a place", async () => {
+  const { api, clinic, state } = await withProjects();
+  api.githubApp.info = sampleApp as typeof api.githubApp.info;
+  api.issues.manageProject = async () => ({ status: null });
+  api.issues.discoverProjects = async () => ({ projects: [], repositories: [], fields: [] });
+  api.issues.privateBoard = async () => ({ board: null, connection: null });
+  api.issues.privateProject = async (_, __, input) =>
+    input.number
+      ? { projects: [], items: [], destinations: [{ id: "R-api", name: "sample/api" }] }
+      : { projects: [{ id: "P", title: "Protected", number: 4 }], items: [] };
+  const sent: Parameters<NonNullable<typeof api.issues.teamBoard>>[2][] = [];
+  const status = {
+    state: "active",
+    number: 4,
+    failures: 0,
+    lastSuccess: null,
+    syncing: false,
+    repositories: TEAM_REPOS,
+    defaultRepository: "R-api",
+    audience: { roleIds: [], userIds: [] },
+    tasks: 27,
+  };
+  api.issues.teamBoard = async (_, __, input) => {
+    if (input.action !== "status") sent.push(input);
+    if (input.action === "plan")
+      return {
+        plan: {
+          remoteProject: "P",
+          title: "Protected",
+          public: false,
+          open: 27,
+          repositories: TEAM_REPOS,
+          statuses: [{ id: "s1", name: "Backlog", columnId: null, stage: "todo" }],
+          priorities: [{ id: "p1", name: "Hight", priority: "high" }],
+          sprint: null,
+          accounts: [{ id: "U1", login: "walter-dev", name: "Walter", userId: null }],
+        },
+      };
+    return { status: sent.some((s) => s.action === "connect") ? status : null };
+  };
+  await go(api, `?project=${clinic.id}`);
+  await key(screen().getByRole("button", { name: "Mais opções" }), "Enter");
+  await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: "Editar projeto" }));
+  await settle(4);
+  const dialog = within(screen().getByRole("dialog", { name: "Editar projeto" }));
+  const pick = async (label: string | RegExp, at = 0) => {
+    await click(dialog.getAllByText(label)[at] as HTMLElement);
+    await settle(5);
+  };
+  await pick("Conectar ao GitHub Projects");
+  await pick("🔒 Protected #4");
+  await pick(/^Compartilhar como tarefas/);
+  // Nothing to press until the two choices nobody can make for the person are made.
+  expect(dialog.queryByRole("button", { name: "Conectar e sincronizar nos dois sentidos" })).toBeNull();
+  const person = state.members[0] as { userId: string; name: string };
+  await pick(person.name);
+  const places = dialog.getByRole("group", { name: "Para onde vão as tarefas novas por padrão" });
+  expect(within(places).queryByText(/sample\/site/)).toBeNull();
+  await click(within(places).getByText("sample/api"));
+  await settle(5);
+  await click(dialog.getByRole("button", { name: "Conectar e sincronizar nos dois sentidos" }));
+  await settle(8);
+  expect(sent.at(-1)).toMatchObject({
+    action: "connect",
+    number: 4,
+    remoteProject: "P",
+    audience: { roleIds: [], userIds: [person.userId] },
+    repositories: ["R-api", "R-app", "R-site"],
+    defaultRepository: "R-api",
+    statuses: { s1: { stage: "todo" } },
+    priorities: { p1: "high" },
+    confirm: true,
+  });
+  expect(dialog.getByText(/Compartilhado do GitHub · #4/)).toBeTruthy();
+});
+
+test("a new task in a project shared from GitHub names its repository, and a public one waits for a yes", async () => {
+  const { api, clinic } = await withProjects();
+  api.issues.teamBoard = async () => ({
+    status: {
+      state: "active",
+      number: 4,
+      failures: 0,
+      lastSuccess: null,
+      syncing: false,
+      repositories: TEAM_REPOS,
+      defaultRepository: "R-api",
+      audience: { roleIds: [], userIds: [] },
+      tasks: 0,
+    },
+  });
+  const create = api.issues.create;
+  const made: Parameters<typeof create>[1][] = [];
+  api.issues.create = async (orgId, input) => {
+    made.push(input);
+    return create(orgId, input);
+  };
+  await go(api, `?project=${clinic.id}`);
+  await click(screen().getAllByRole("button", { name: /^Nova tarefa/ })[0] as HTMLElement);
+  await settle(6);
+  const form = within(screen().getByRole("dialog"));
+  await type(form.getByLabelText("Título"), "Publicar o site");
+  const submit = () => form.getByRole("button", { name: /^Criar/ }) as HTMLButtonElement;
+  expect(form.queryByRole("button", { name: /^Quem vê/ })).toBeNull();
+  expect(submit().disabled).toBe(false);
+  await key(form.getByRole("button", { name: "Repositório: sample/api" }), "Enter");
+  await click(screen().getByRole("menuitemcheckbox", { name: /sample\/site/ }));
+  await settle(3);
+  expect(submit().disabled).toBe(true);
+  await click(form.getByRole("checkbox"));
+  await settle(2);
+  await click(submit());
+  await settle(4);
+  expect(made).toHaveLength(1);
+  expect(made[0]).toMatchObject({ projectId: clinic.id, githubRepository: { id: "R-site", confirmPublic: true } });
+  expect(made[0]?.audience).toBeUndefined();
+});

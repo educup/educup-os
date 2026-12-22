@@ -2160,6 +2160,12 @@ export interface ApiClient {
         confirm: true;
       },
     ): Promise<{ updated: true }>;
+    /** A GitHub project shared as tasks that sync both ways (ADR 0325). */
+    teamBoard?(
+      orgId: string,
+      projectId: string,
+      input: import("./team-board-types").TeamBoardCommand,
+    ): Promise<import("./team-board-types").TeamBoardAnswer>;
     privateBoard?(
       orgId: string,
       projectId: string,

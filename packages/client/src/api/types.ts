@@ -5401,6 +5401,8 @@ export interface IssueInput {
   attachmentIds?: string[];
   /** Who sees it (ADR 0151). Left out: the whole workspace. */
   audience?: AudienceChoice;
+  /** In a project shared from GitHub (ADR 0325): the repository its issue is made in. Left out: the project's own. */
+  githubRepository?: { id: string; confirmPublic?: boolean };
 }
 
 export type IssuePatch = Partial<

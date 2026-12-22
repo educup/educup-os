@@ -7,6 +7,7 @@ import {
   useProjectSetup,
   useProjectTitles,
 } from "@agenteschat/client";
+import { errorText } from "@agenteschat/client/lib/errors";
 import {
   NO_PROJECT,
   PROJECT_COLORS,
@@ -522,7 +523,7 @@ function ProjectSync({
   initial?: ProjectStart;
   intro?: string;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const sync = useProjectTitles(orgId, projectId, (key) => t(key as "githubApp.pickTask"), initial);
   const a = sync.privateActions;
   const prefix = useId();
@@ -758,13 +759,15 @@ function ProjectSync({
       {sync.result && <p role="status">{t("githubApp.syncTitles.result", sync.result)}</p>}
       {sync.failed && (
         <p role="alert">
-          {t(
-            sync.elsewhere
-              ? "githubApp.connectedElsewhere"
-              : sync.stale
-                ? "githubApp.preview_stale"
-                : "githubApp.syncTitles.failed",
-          )}
+          {sync.reason
+            ? errorText(t, sync.reason, i18n.language)
+            : t(
+                sync.elsewhere
+                  ? "githubApp.connectedElsewhere"
+                  : sync.stale
+                    ? "githubApp.preview_stale"
+                    : "githubApp.syncTitles.failed",
+              )}
         </p>
       )}
       {!sync.privateMode && (sync.picking || sync.configured || sync.titles || sync.result) && (
