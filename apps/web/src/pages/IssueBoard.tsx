@@ -35,6 +35,7 @@ import {
 } from "@/lib/issues";
 import { useToast } from "@/lib/toast";
 import type { DragEntry, IssueDrag } from "./issue-drag";
+import { StageIcon, useTaskColors } from "./TaskColors";
 
 /** The issue lists in the cache (every search): a move shows in all of them at once. */
 const isList = (q: Query) => q.queryKey[3] === "list";
@@ -306,7 +307,7 @@ export function Board({
                   >
                     {grouped && (
                       <div className="issues-stage__head">
-                        <Icon name={STATUS_ICON[stage]} size={16} />
+                        <StageIcon stage={stage} />
                         <h2>{stageName(stage)}</h2>
                         <span>{cols.reduce((n, c) => n + dnd.count(c.id), 0)}</span>
                       </div>
@@ -424,6 +425,7 @@ function ColumnHead({
   const toast = useToast();
   const title = useColumnTitle();
   const stageName = useStageName();
+  const colors = useTaskColors();
   const action = useIssueColumnAction(org.id);
   const name = title(col);
   const only = siblings.length === 1;
@@ -446,7 +448,7 @@ function ColumnHead({
   };
   return (
     <div className="issues-col__head">
-      {showIcon && <Icon name={STATUS_ICON[col.stage]} size={16} />}
+      {showIcon && <StageIcon stage={col.stage} color={colors.column(col)} />}
       {renaming ? (
         <h2 className="issues-col__naming">
           <InlineName

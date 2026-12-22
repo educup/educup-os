@@ -1,10 +1,11 @@
-import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, CSSProperties, HTMLAttributes, ReactNode } from "react";
+import { chipTones } from "../chip-tones";
 import { cx } from "../cx";
 import { Icon, type IconName } from "../icons/Icon";
 
 export type ChipTone = "neutral" | "waiting" | "done" | "info" | "saving";
 
-export interface ChipProps extends HTMLAttributes<HTMLSpanElement> {
+export interface ChipProps extends Omit<HTMLAttributes<HTMLSpanElement>, "color"> {
   /** A state is said with an icon and a word, never a colored dot; a value ("Issue: ACME-177") goes without. */
   icon?: IconName;
   /** In place of the icon: e.g. a `PixelSpinner` in the working agent's color. */
@@ -14,12 +15,36 @@ export interface ChipProps extends HTMLAttributes<HTMLSpanElement> {
    * `saving` for money taken off a price ("−10% for 12 months").
    */
   tone?: ChipTone;
+  /**
+   * A value with a color of its own (a task's stage, priority or label, as GitHub draws them): one of the agents'
+   * colors or `#rrggbb`, its words always readable on it. Null is the gray of the same look, for one with none.
+   */
+  color?: string | null;
   children: ReactNode;
 }
 
-export function Chip({ icon, lead, tone = "neutral", className, children, ...rest }: ChipProps) {
+/** The chip's color in both themes: the sheet takes the one on screen. */
+function colorVars(color: string | null): CSSProperties {
+  const light = chipTones(color, "light");
+  const dark = chipTones(color, "dark");
+  return {
+    "--chip-light-fill": light.fill,
+    "--chip-light-line": light.line,
+    "--chip-light-ink": light.ink,
+    "--chip-dark-fill": dark.fill,
+    "--chip-dark-line": dark.line,
+    "--chip-dark-ink": dark.ink,
+  } as CSSProperties;
+}
+
+export function Chip({ icon, lead, tone = "neutral", color, className, style, children, ...rest }: ChipProps) {
+  const colored = color !== undefined;
   return (
-    <span className={cx("ac-chip", tone !== "neutral" && `ac-chip--${tone}`, className)} {...rest}>
+    <span
+      className={cx("ac-chip", tone !== "neutral" && `ac-chip--${tone}`, colored && "ac-chip--color", className)}
+      style={colored ? { ...colorVars(color), ...style } : style}
+      {...rest}
+    >
       {lead ?? (icon && <Icon name={icon} size={14} />)}
       <span className="ac-chip__text">{children}</span>
     </span>

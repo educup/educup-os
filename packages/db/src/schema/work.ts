@@ -122,7 +122,7 @@ export const issueFields = pgTable(
     projectId: uuid()
       .notNull()
       .references(() => issueProjects.id, { onDelete: "cascade" }),
-    kind: text().$type<"priority" | "select" | "labels">().notNull(),
+    kind: text().$type<"priority" | "select" | "labels" | "status">().notNull(),
     name: text().notNull(),
     options: jsonb()
       .$type<{ id: string; name: string; color: string; level?: "low" | "normal" | "high" }[]>()
