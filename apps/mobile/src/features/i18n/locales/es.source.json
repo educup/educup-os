@@ -3498,7 +3498,13 @@
     "value": "Everyone"
   },
   "issues.allSprints": {
-    "value": "All"
+    "value": "All sprints"
+  },
+  "issues.by.stage": {
+    "value": "By stage"
+  },
+  "issues.by.sprint": {
+    "value": "By sprint"
   },
   "issues.noMatch": {
     "value": "No task by that name."

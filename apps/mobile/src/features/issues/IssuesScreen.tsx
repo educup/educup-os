@@ -290,7 +290,7 @@ export function IssuesScreen() {
                 />
               </View>
             ) : null}
-            {scope === "team" || planned ? (
+            {scope === "team" || planned || githubOptions.length > 0 ? (
               <View style={styles.slices}>
                 {scope === "team" ? (
                   <PropChip
@@ -311,9 +311,17 @@ export function IssuesScreen() {
                 {planned && view === "list" ? (
                   <PropChip
                     label={t("issues.display.group")}
-                    value={t(`issues.display.by.${bySprint ? "sprint" : "stage"}`)}
+                    value={t(`mobile.issues.by.${bySprint ? "sprint" : "stage"}`)}
                     icon="list"
                     onPress={() => void pickGroup()}
+                  />
+                ) : null}
+                {githubOptions.length > 0 ? (
+                  <PropChip
+                    label={t("issues.github.label")}
+                    value={githubOptions.find((o) => o.value === provider)?.label ?? t("issues.projects.all")}
+                    icon="link"
+                    onPress={() => void pickGithub()}
                   />
                 ) : null}
               </View>
@@ -337,16 +345,6 @@ export function IssuesScreen() {
               }
               {...(manager ? { onPress: pickProject } : {})}
             />
-          )}
-          {githubOptions.length > 0 && (
-            <View style={styles.project}>
-              <PropChip
-                label={t("issues.github.label")}
-                value={githubOptions.find((o) => o.value === provider)?.label ?? t("issues.projects.all")}
-                icon="link"
-                onPress={() => void pickGithub()}
-              />
-            </View>
           )}
           {privateBoard?.actions.canCreate && !privateBoard.actions.active && (
             <GroupedRow label={t("githubApp.private_create")} onPress={() => privateBoard.actions.open()} />

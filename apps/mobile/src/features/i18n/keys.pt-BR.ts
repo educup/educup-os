@@ -1527,7 +1527,8 @@ export const featureKeysPtBR = {
     viewBoard: "Quadro",
     search: "Buscar tarefas",
     everyone: "Todos",
-    allSprints: "Todas",
+    allSprints: "Todas as sprints",
+    by: { stage: "Por etapa", sprint: "Por sprint" },
     noMatch: "Nenhuma tarefa com esse nome.",
     list: {
       mine: "Para você",

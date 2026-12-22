@@ -170,6 +170,10 @@ html:not([data-pointer]) .issues-stalled__title:focus-visible {
   gap: var(--space-1);
   min-width: 0;
   overflow-x: auto;
+  scrollbar-width: none;
+}
+.issue-slice__values::-webkit-scrollbar {
+  display: none;
 }
 .issue-slice__values > * {
   flex: none;
