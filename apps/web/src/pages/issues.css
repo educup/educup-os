@@ -993,6 +993,11 @@ html:not([data-pointer]) .issue-list__row:focus-visible {
   .issue-table .issue-card__facts > [data-fact="project"] {
     grid-column: project;
   }
+  /* The project's dot stands on the words' baseline, so its middle is their capitals', not under it. */
+  .issue-table .issue-card__facts > [data-fact="project"] > :first-child {
+    margin-block-start: 0;
+    vertical-align: baseline;
+  }
   .issue-table .issue-card__facts > :is([data-fact="label"], [data-fact="labels"]) {
     grid-column: label;
   }

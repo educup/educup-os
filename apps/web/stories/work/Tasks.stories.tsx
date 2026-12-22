@@ -197,7 +197,7 @@ const colorful = (layout: "list" | "board") =>
         ...ISSUES_VIEW_DEFAULT,
         layout,
         group: layout === "list" ? "assignee" : "stage",
-        fields: { ...ISSUES_VIEW_DEFAULT.fields, project: false, criteria: false, pullRequest: false, due: false },
+        fields: { ...ISSUES_VIEW_DEFAULT.fields, criteria: false, pullRequest: false, due: false },
       },
     },
   });
