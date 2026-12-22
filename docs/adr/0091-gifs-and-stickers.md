@@ -116,3 +116,12 @@ The picker had moved into the composer's "+" menu, two presses away, and on the 
 - **Several in a row, on the web:** a pick with the mouse or a finger goes in at the caret and leaves the picker open, over the text and never on it. Writing on, sending, Esc, the button again or a press elsewhere closes it, the caret after the last emoji. Deleting or undoing one leaves it open. A pick with the keys (Enter on a search or a cell) closes it, as the focus has to go back to the text. In a phone's browser neither the search nor the text takes the focus while picking, so the on-screen keyboard doesn't cover the picker.
 - **Several in a row, on the phone:** the sheet covers the field, so the emoji picked line up at its foot, with Undo for the last one and Done, and go in at the caret together when the sheet closes, however it closes. A keyboard that was up comes back after the sheet; one that was down stays down. The last emoji used are kept on the device, as the web keeps them in the browser.
 - **The reaction picker** still closes on the first pick.
+
+## Addendum (2026-12-21): larger emojis in messages
+
+At the words' size an emoji's details are lost, and a message that is only a 👍 said very little. Code: `packages/client/src/lib/emoji-text.ts` (`splitEmojis`, `loneEmojis`) for both apps, `md-emoji` in `apps/web/src/lib/markdown.tsx` and `layout.css`, `emojiSizeOf` and `loneEmojiText` in `apps/mobile/src/features/chat/logic.ts`.
+
+- **Among the words:** an emoji draws a step over them, inside their line, so lines keep their height. It follows the person's text size.
+- **One to three emojis and nothing else:** they draw large, the fewer the larger. Spaces and line breaks between them don't count. A fourth emoji or any word makes it a message like any other.
+- **What counts as an emoji:** flags, keycaps, skin tones and joined ones (a family) are one each. Digits and signs drawn as text (©, ™) are words.
+- **Only in conversations:** documents, tasks and the wiki keep their emojis at the words' size.
