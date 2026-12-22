@@ -28,7 +28,7 @@
 .drive-group__stack {
   display: inline-flex;
 }
-.drive-group__stack > * + * {
+.drive-group__stack > :where(:not(:first-child)) {
   margin-left: -5px;
 }
 .drive-group__stack > * {

@@ -1689,7 +1689,10 @@ html:not([data-pointer]) .ac-msg--grouped:focus-within .ac-msg__gutter--aside > 
   margin-block: 0;
 }
 /* Out of the flow or unseen: they neither take the gap nor make the next part take it. */
-.ac-msg .ac-msg__body > :not(.ac-visually-hidden, .ac-msg__actions) ~ :not(.ac-visually-hidden, .ac-msg__actions) {
+.ac-msg
+  .ac-msg__body
+  > :not(.ac-visually-hidden, .ac-msg__actions)
+  ~ :where([class], div, span, p, section, ul, ol, button, a):not(.ac-visually-hidden, .ac-msg__actions) {
   margin-top: var(--msg-part-gap);
 }
 /* A card stands apart from the words above it. */
@@ -1998,7 +2001,10 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
 }
 /* A thin caret in the agent's color, after the last block only (the live text is a settled part + a tail). */
 .ac-msg--streaming .ac-msg__text::after,
-.ac-msg--streaming .ac-msg__text > .md:last-child > :last-child::after {
+.ac-msg--streaming
+  .ac-msg__text
+  > .md:last-child
+  > :last-child:where([class], p, ul, ol, div, blockquote, pre, table, details, hr, img, figure, span, a)::after {
   content: "";
   display: inline-block;
   width: 2px;
@@ -2010,7 +2016,10 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
 }
 @media (prefers-reduced-motion: no-preference) {
   .ac-msg--streaming .ac-msg__text::after,
-  .ac-msg--streaming .ac-msg__text > .md:last-child > :last-child::after {
+  .ac-msg--streaming
+    .ac-msg__text
+    > .md:last-child
+    > :last-child:where([class], p, ul, ol, div, blockquote, pre, table, details, hr, img, figure, span, a)::after {
     animation: ac-blink 1s steps(2) infinite;
   }
 }
@@ -10799,7 +10808,7 @@ html:not([data-pointer]) .ac-tools--one button.ac-tools__row:focus-visible {
   font-weight: 400;
   color: var(--faint);
 }
-.ac-tools__io b + * {
+.ac-tools__io b + :where([class], pre, div, span, p, code, ul) {
   margin-bottom: 8px;
 }
 .ac-tools__note {
@@ -13546,14 +13555,19 @@ html:not([data-pointer]) .ac-optlinks--flat > .ac-optrow--link:has(.ac-optrow__h
     inset 0 0 0 1px var(--line),
     var(--top);
 }
-.ac-optlinks--flat > .ac-optrow--link > .ac-optrow__lead > .ac-brand-stack > * + * {
+.ac-optlinks--flat > .ac-optrow--link > .ac-optrow__lead > .ac-brand-stack > :where(:not(:first-child)) {
   /* A 20px tile, a step (4px) past the one before. */
   margin-inline-start: calc(-1 * var(--space-4));
 }
 .ac-optlinks--flat > .ac-optrow--link > .ac-optrow__lead > .ac-brand-stack > :first-child {
   z-index: var(--z-lifted);
 }
-.ac-optlinks--flat > .ac-optrow--link > .ac-optrow__lead > .ac-brand-stack > :not(:first-child) > * {
+.ac-optlinks--flat
+  > .ac-optrow--link
+  > .ac-optrow__lead
+  > .ac-brand-stack
+  > :not(:first-child)
+  > :where([class], svg, img, span) {
   visibility: hidden;
 }
 .ac-optlinks--flat > .ac-optrow--link > .ac-optrow__lead > .ac-brand-stack > :nth-child(2) {
