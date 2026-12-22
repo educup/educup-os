@@ -6,6 +6,7 @@ import {
   addChannelMember,
   addReaction,
   commentIssue,
+  createAgent,
   createIssue,
   createOrganization,
   drainOutbox,
@@ -46,6 +47,7 @@ import { deliverNotice } from "../src/delivery";
 import { setThreadFollow } from "../src/threads";
 import { addMember, type Fixture, makeAdmin, setup } from "./fixtures";
 
+const MODEL = { model: "claude-sonnet-5-5" };
 let f: Fixture;
 afterEach(async () => {
   const current = f;
@@ -1044,4 +1046,89 @@ test("a successful quote clears just the message answered and keeps its attentio
   expect(item?.readAt).toBeTruthy();
   expect(item?.doneAt).toBeNull();
   expect((await listChannels(f.db, f.owner.id, f.org.id)).find((c) => c.id === f.general.id)?.mentionCount).toBe(1);
+});
+
+test("a personal agent's message is heard as a person's: by whoever is in the DM or the thread, once", async () => {
+  f = await setup();
+  const { bia, caio } = await people();
+  const dot = await createAgent(f.db, f.owner.id, f.org.id, { name: "Dot", handle: "dot", scope: "personal" }, MODEL);
+  await f.db.update(schema.agents).set({ external: true }).where(eq(schema.agents.id, dot.id));
+  const handle = (await listMembers(f.db, f.org.id)).find((m) => m.userId === bia.id)?.handle;
+  const say = async (channelId: string, body: string, threadId: string | null = null) => {
+    await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId,
+      threadId,
+      author: { type: "agent", agentId: dot.id, runId: null, hop: 1, stretchId: null },
+      body,
+      meta: { external: {} },
+    });
+    await drainOutbox(f.db, f.handlers);
+  };
+  const heard = async (userId: string) =>
+    (await inbox(userId, "all")).items.map((n) => [n.kind, n.latest.text, n.latest.mentioned === true]).reverse();
+
+  const own = await openDm(f.db, f.owner.id, f.org.id, { agentId: dot.id });
+  const alerts = hear(f.owner.id);
+  await say(own.id, "On it");
+  await say(own.id, "Done");
+  expect(await heard(f.owner.id)).toEqual([
+    ["dm", "On it", false],
+    ["dm", "Done", false],
+  ]);
+  expect(alerts.filter((e) => e.type === "notification.upserted")).toHaveLength(2);
+
+  // In two people's DM both hear it; named in it, still once.
+  const ours = await openDm(f.db, f.owner.id, f.org.id, { userId: bia.id });
+  await say(ours.id, "The report is ready");
+  await say(ours.id, `@${handle} can you check?`);
+  expect(await heard(bia.id)).toEqual([
+    ["dm", "The report is ready", false],
+    ["dm", `@${handle} can you check?`, true],
+  ]);
+  expect(await heard(f.owner.id)).toHaveLength(4);
+
+  // One that runs here: its answer reaches who asked as an answer, and the other person as a message.
+  await f.db.update(schema.agents).set({ external: false }).where(eq(schema.agents.id, dot.id));
+  const asked = await insertMessage(f.db, {
+    orgId: f.org.id,
+    channelId: ours.id,
+    threadId: null,
+    author: { type: "person", userId: f.owner.id },
+    body: "Dot, the totals?",
+  });
+  const [run] = await f.db
+    .insert(schema.agentRuns)
+    .values({
+      orgId: f.org.id,
+      agentId: dot.id,
+      channelId: ours.id,
+      threadRootId: asked.id,
+      hop: 1,
+      triggerMessageId: asked.id,
+      trigger: "mention",
+    })
+    .returning();
+  await insertMessage(f.db, {
+    orgId: f.org.id,
+    channelId: ours.id,
+    threadId: null,
+    author: { type: "agent", agentId: dot.id, runId: run?.id ?? "", hop: 1 },
+    body: "Forty two",
+  });
+  await drainOutbox(f.db, f.handlers);
+  expect((await heard(bia.id)).at(-1)).toEqual(["dm", "Forty two", false]);
+  expect((await heard(f.owner.id)).filter(([, text]) => text === "Forty two")).toEqual([
+    ["agent_reply", "Forty two", false],
+  ]);
+  await f.db.update(schema.agents).set({ external: true }).where(eq(schema.agents.id, dot.id));
+
+  // In a channel's thread, who took part; the one it names hears the mention alone.
+  const root = await post(caio.id, "Who can look at the courses?");
+  await post(bia.id, "I can", root.id);
+  await say(f.general.id, `@${handle} here is the list`, root.id);
+  expect((await heard(bia.id)).filter(([kind]) => kind !== "dm")).toEqual([
+    ["mention", `@${handle} here is the list`, false],
+  ]);
+  expect((await heard(caio.id)).at(-1)).toEqual(["thread_reply", `@${handle} here is the list`, false]);
 });
