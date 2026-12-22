@@ -285,6 +285,22 @@ html:not([data-pointer]) .side-row--press:focus-visible {
  * pair reads as one sheet parted. Each clips its own content. Never on a phone, where the column is a sheet over the
  * chat.
  */
+/* The column's width and its header's height, set on the work's sheet (`PanelGrip`, `SideSheet`) and read by the column,
+   its header, its list and its handle alone. Not handed down to the rest: inherited, each step of a drag restyled the
+   whole conversation beside it. An engine without `@property` hands them down as ever. */
+@property --side-col-w {
+  syntax: "*";
+  inherits: false;
+}
+@property --side-head-h {
+  syntax: "*";
+  inherits: false;
+}
+.shell__pages > :is(.members-side, .side-col-grip),
+.shell__pages > .members-side > :is(.side-col__head, .side-col__scroll) {
+  --side-col-w: inherit;
+  --side-head-h: inherit;
+}
 @media (min-width: 761px) {
   /* Ignore `.members-side` hidden inside pooled `<Activity mode="hidden">` conversations. */
   .shell__work > .shell__pages:has(> .members-side:not([style*="display: none"]):not([style*="display:none"])) {
