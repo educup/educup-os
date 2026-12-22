@@ -113,6 +113,15 @@ pub fn focused(app: &AppHandle, focused: bool) {
     tell(app);
 }
 
+/// Whether the window is the one in front, looked at now and then (`seen.rs`): a window that opens behind another, or
+/// minimized, never had the focus to lose, and WebView2 tells its page it has it.
+#[cfg(target_os = "windows")]
+pub fn front(app: &AppHandle, front: bool) {
+    if lock(app).inactive == front {
+        focused(app, front);
+    }
+}
+
 /// The page that painted draws the window's buttons (`frame`, a site that knows `windowButtons`) or not: without them,
 /// the system's title bar comes back.
 pub fn page_painted(app: &AppHandle, frame: bool) {

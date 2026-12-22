@@ -40,12 +40,13 @@ pub fn follow(app: &AppHandle, hwnd: isize) {
         std::thread::sleep(LOOK_EVERY);
         let window = HWND(hwnd as *mut _);
         // SAFETY: every call only reads a window by its handle, and a handle no longer valid fails.
-        let seen = unsafe {
+        let (seen, front) = unsafe {
             if !IsWindow(Some(window)).as_bool() {
                 return;
             }
-            can_be_seen(window)
+            (can_be_seen(window), GetForegroundWindow() == window && !locked())
         };
+        crate::title_bar::front(&app, front);
         // Not held through the script: a page that loads meanwhile (`page_loaded`, on the main thread) is told again.
         if TOLD.lock().unwrap_or_else(|e| e.into_inner()).replace(seen) == Some(seen) {
             continue;
