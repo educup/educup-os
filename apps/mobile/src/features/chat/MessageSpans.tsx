@@ -1,4 +1,5 @@
 import { mentionChipIsReader } from "@agenteschat/client/lib/directory";
+import { splitEmojis } from "@agenteschat/client/lib/emoji-text";
 import { everyoneWord, isEveryoneMention } from "@agenteschat/client/lib/everyone";
 import { linkPill, sitePill } from "@agenteschat/client/lib/link-pills";
 import { parseFileLink, parseMessageLink } from "@agenteschat/client/lib/message-links";
@@ -41,6 +42,7 @@ import {
   CHAT_TEXT_MAX_SCALE,
   chatCellOf,
   chatCodeOf,
+  emojiSizeOf,
   fitTableColumns,
   type Inline,
   mentionHitIn,
@@ -70,8 +72,11 @@ export function Spans({
   mentionedAgentIds,
   mentionedUserIds,
   mentionedAt,
+  lone = false,
 }: {
   inline: Inline[];
+  /** The whole message is a few emojis: they already draw at the size of the text around them. */
+  lone?: boolean;
   channelRefs?: Record<string, string>;
   /** The message's `mentionedAgentIds`: the agents its @s named when written (a personal one too, ADR 0283 §4). */
   mentionedAgentIds?: readonly string[];
@@ -88,6 +93,22 @@ export function Spans({
   // In a conversation, the size of code in its card (`chatCodeOf`), so inline and fenced code agree at every step.
   const sized = useRowLook().text;
   const codeSize = sized ? { fontSize: chatCodeOf(sized).fontSize } : undefined;
+  // Its emojis a step over the words. Words with none stay the plain text they were.
+  const words = (text: string): ReactNode => {
+    if (!sized || lone) return text;
+    const parts = splitEmojis(text);
+    if (parts.length === 1 && !parts[0]?.emoji) return text;
+    return parts.map((part, i) =>
+      part.emoji ? (
+        // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one text, in order
+        <RNText key={i} style={{ fontSize: emojiSizeOf(sized) }}>
+          {part.text}
+        </RNText>
+      ) : (
+        part.text
+      ),
+    );
+  };
   return (
     <>
       {inline.map((s, i) => {
@@ -96,13 +117,13 @@ export function Spans({
           case "bold":
             return (
               <RNText key={key} style={styles.bold}>
-                {s.text}
+                {words(s.text)}
               </RNText>
             );
           case "italic":
             return (
               <RNText key={key} style={styles.italic}>
-                {s.text}
+                {words(s.text)}
               </RNText>
             );
           case "code":
@@ -188,7 +209,7 @@ export function Spans({
           default:
             // Plain words are the paragraph's own text (they take its style as a text inside it would): no text of
             // their own around them, which every span of every paragraph mounted.
-            return s.text;
+            return words(s.text);
         }
       })}
     </>

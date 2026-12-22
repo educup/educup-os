@@ -1,4 +1,5 @@
 import { parseChart } from "@agenteschat/client/lib/chart";
+import { loneEmojis } from "@agenteschat/client/lib/emoji-text";
 import type { AgentColorName } from "@agenteschat/ui/agent/engine";
 import { memo, useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -9,7 +10,7 @@ import { tapHaptic } from "../shared/parts";
 import { ChartCard } from "./ChartCard";
 import { CodeCard } from "./CodeCard";
 import { keepOpen, keptOpen } from "./kept-sizes";
-import { blockGap, blocksOf, CHAT_TEXT_MAX_SCALE, type ChatText, type Inline } from "./logic";
+import { blockGap, blocksOf, CHAT_TEXT_MAX_SCALE, type ChatText, type Inline, loneEmojiText } from "./logic";
 import { useRowLook, WordsSurfaceContext } from "./look";
 import { Spans } from "./MessageSpans";
 import { TableCard } from "./TableCard";
@@ -69,7 +70,15 @@ export const MessageText = memo(function MessageText({
   const variant = card ? "small" : small ? "footnote" : "body";
   // In a conversation, the person's Tamanho do texto, which the system's text size grows up to its cap.
   const sized = small || card ? null : look.text;
-  const line = card ? styles.lineCard : small ? undefined : (sized ?? styles.line);
+  // One to three emojis and nothing else are the message itself: they draw large.
+  const lone = sized ? loneEmojis(body) : 0;
+  const line = card
+    ? styles.lineCard
+    : small
+      ? undefined
+      : sized && lone
+        ? loneEmojiText(sized, lone)
+        : (sized ?? styles.line);
   const fit = sized ? { maxFontSizeMultiplier: CHAT_TEXT_MAX_SCALE } : {};
   const spans = (inline: Inline[]) => (
     <Spans
@@ -80,6 +89,7 @@ export const MessageText = memo(function MessageText({
       mentionedAgentIds={mentionedAgentIds}
       mentionedUserIds={mentionedUserIds}
       mentionedAt={mentionedAt}
+      lone={lone > 0}
     />
   );
   // A conversation's words in the near-black ink: the pure one read harsh on a bubble's gray, and left the name no

@@ -80,6 +80,7 @@ const inWorld =
 const W = inWorld("work");
 const C = inWorld("calls");
 const AS = inWorld("agent-status");
+const EM = inWorld("emojis");
 const M = inWorld("member");
 const X = inWorld("worst");
 const E = inWorld("first-day");
@@ -816,6 +817,9 @@ const SIGNED_OUT_ACCOUNT: Shot[] = [
   ),
 ];
 
+/** Emojis a step over the words, and large when a message is only one to three of them. */
+const EMOJIS: Shot[] = [EM("Chat", "Conversation", "Emojis", main("chat/[channelId].tsx"), `/chat/${ENG_ID}`)];
+
 /** Agents' lines lead with our icon, never an emoji (ADR 0084, addendum of 2026-12-13). */
 const STATUS: Shot[] = [
   AS("Chat", "Conversation", "Ada's line in the header", main("chat/[channelId].tsx"), `/chat/${DM_ADA_ID}`),
@@ -1386,6 +1390,7 @@ export const SHOTS: Shot[] = [
   ...FIRST_RUN,
   ...STEPS,
   ...CALLS,
+  ...EMOJIS,
   ...STATUS,
 ];
 

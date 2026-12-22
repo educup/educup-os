@@ -129,6 +129,14 @@ export const CHAT_TEXT: Record<ChatTextSize, { fontSize: number; lineHeight: num
  */
 export const CHAT_TEXT_MAX_SCALE = 2;
 export type ChatText = (typeof CHAT_TEXT)[ChatTextSize];
+
+/** An emoji among a message's words: a step over them, inside their line. */
+export const emojiSizeOf = (text: ChatText) => Math.round(text.fontSize * 1.25);
+/** A message of one to three emojis and nothing else (`loneEmojis`): large, the fewer the larger. */
+export const loneEmojiText = (text: ChatText, count: 1 | 2 | 3): ChatText => {
+  const fontSize = Math.round(text.fontSize * { 1: 3, 2: 2.5, 3: 2.1 }[count]);
+  return { fontSize, lineHeight: Math.round(fontSize * 1.25) };
+};
 /** The name over the words: two points under them (14 on 20 at the default), never under 12, so it reads as a label. */
 export const chatNameOf = (text: ChatText) => ({
   fontSize: Math.max(12, text.fontSize - 2),
