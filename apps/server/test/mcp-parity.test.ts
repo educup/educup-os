@@ -609,6 +609,7 @@ const APP_ONLY: Record<string, string> = {
   "POST /api/app/push/live-activity": PHONE_ONLY,
   "POST /api/app/push/stale": PHONE_ONLY,
   // PREVIEW
+  "PUT /issue-projects/:projectId/sprints": "a person edits a project's whole list of sprints together",
   "POST /issue-projects/:projectId/github-manage": "personal project synchronization and conflict choices",
   "POST /issue-projects/:projectId/github-private-details": "Private issue details require the current viewer’s grant",
   "POST /issue-projects/:projectId/github-private-write":
