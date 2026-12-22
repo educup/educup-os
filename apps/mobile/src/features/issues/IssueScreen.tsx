@@ -197,7 +197,7 @@ function IssueView({ number, focusId }: { number: number; focusId: string | null
           <ConversationRow issue={i} onOpen={() => openConversation(i)} />
           <GithubHealth key={i.id + "-health"} issue={i} />
           <GithubPolicy key={i.id} issue={i} />
-          <GithubComments key={i.id} id={i.id} />
+          <GithubComments key={i.id} id={i.id} projectId={i.project?.id} />
           <Description issue={i} />
           <Criteria issue={i} />
           <Linked issue={i} />

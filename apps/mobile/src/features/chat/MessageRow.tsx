@@ -44,7 +44,7 @@ import {
   sendNeedsEdit,
 } from "@agenteschat/client/lib/errors";
 import { feedbackOfferOf } from "@agenteschat/client/lib/feedback-offer";
-import { type GithubCommentMark, githubCommentOf } from "@agenteschat/client/lib/github-comment";
+import { githubCommentOf } from "@agenteschat/client/lib/github-comment";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { handedTasksOf, issueWorkOf } from "@agenteschat/client/lib/issues";
 import { workContinuable, workIsOver } from "@agenteschat/client/lib/long-work";
@@ -428,6 +428,8 @@ function RowBody({
       : null;
   // Also a comment of the task's GitHub issue (ADR 0328), written here or there.
   const onGithub = isAgent ? null : githubCommentOf(meta);
+  const commentUrl = onGithub?.url;
+  const openComment = commentUrl ? () => openLink(commentUrl) : undefined;
   // The words it shows, in the person's language, worked out once for the message (`rowWordsOf`): where a task ran is
   // said only where the workspace has more than one computer.
   const names = useRowNamesComputers();
@@ -678,8 +680,8 @@ function RowBody({
   const missionDecision = decision ? <DecisionCard missionId={decision.missionId} decisionId={decision.id} /> : null;
   // Under everything: who resolved it (a comment on a file), the thread it started, its reactions and whether it went
   // out.
-  const lost = onGithub?.state === "failed" ? githubCommentLabel(t, onGithub) : null;
-  const caption = [deliveryCaption(m, showDelivery && mine, t), onRight ? lost : null].filter(Boolean).join(" · ");
+  const there = onRight && onGithub ? githubCommentLabel(t, onGithub) : null;
+  const caption = [deliveryCaption(m, showDelivery && mine, t), there].filter(Boolean).join(" · ");
   // Keep delivery and edit state on the row's own inset rail, moving with swipe-to-reply.
   // Use the time line when visible. Changing a receipt must not resize the bubble.
 
@@ -764,7 +766,6 @@ function RowBody({
       placement === "swipe" ? (
         <SwipeTime>
           {surfaceTag ? <SurfaceMark tag={surfaceTag} color={c.muted} /> : null}
-          {onGithub ? <GithubMark mark={onGithub} /> : null}
           <Text variant="caption" tone="muted">
             {when.time(m.createdAt)}
           </Text>
@@ -895,7 +896,6 @@ function RowBody({
               {showTime ? (
                 <>
                   {surfaceTag ? <SurfaceMark tag={surfaceTag} color={c.faint} /> : null}
-                  {onGithub ? <GithubMark mark={onGithub} /> : null}
                   <Text variant="caption" tone="faint">
                     {when.time(m.createdAt)}
                   </Text>
@@ -941,6 +941,7 @@ function RowBody({
           icon="person"
           label={t("integrations.sender", { sender: app.sender })}
           hint={t("integrations.senderTip", { sender: app.sender, name })}
+          onPress={openComment}
         />
       ) : null}
       {reminder && !headed ? <Tag icon="bell" label={t("channel.reminder")} /> : null}
@@ -968,13 +969,13 @@ function RowBody({
           wrap
         />
       ) : null}
-      {onGithub ? (
+      {onGithub && !app ? (
         <Tag
           icon="chat"
           lead={<ProviderLogo id="github" size="xs" />}
-          label={githubCommentLabel(t, onGithub)}
-          onPress={onGithub.url ? () => openLink(onGithub.url as string) : undefined}
-          wrap
+          label="GitHub"
+          hint={githubCommentLabel(t, onGithub)}
+          onPress={openComment}
         />
       ) : null}
       {routine && !headed ? (
@@ -1726,16 +1727,6 @@ function SurfaceMark({ tag, color }: { tag: { label: string; hint: string; mark:
   return (
     <View accessible accessibilityLabel={tag.label} accessibilityHint={tag.hint}>
       <MarkIcon uri={iconUri(serverUrl(), tag.mark)} fallback="chat" size={12} color={color} />
-    </View>
-  );
-}
-
-/** Beside the time of my own message that is a comment on GitHub too. */
-function GithubMark({ mark }: { mark: GithubCommentMark }) {
-  const { t } = useRowEnv();
-  return (
-    <View accessible accessibilityLabel={githubCommentLabel(t, mark)}>
-      <ProviderLogo id="github" size="xs" />
     </View>
   );
 }
