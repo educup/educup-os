@@ -55,7 +55,13 @@ const USERS = [
   { id: "U-ana", databaseId: 42, login: "ana-dev", name: "Ana" },
   { id: "U-bia", databaseId: 43, login: "bia-dev", name: null },
 ];
-const STATUS = ["Backlog", "Blocked", "Todo", "In Progress", "Done"].map((name) => ({ id: `s-${name}`, name }));
+const STATUS = [
+  ["Backlog", "GRAY"],
+  ["Blocked", "RED"],
+  ["Todo", "BLUE"],
+  ["In Progress", "YELLOW"],
+  ["Done", "PURPLE"],
+].map(([name = "", color]) => ({ id: `s-${name}`, name, color }));
 const PRIORITY = ["Low", "Medium", "Hight", "Maximum"].map((name) => ({ id: `p-${name}`, name, color: "RED" }));
 const AREA = ["App", "Web"].map((name) => ({ id: `a-${name}`, name, color: "BLUE" }));
 
@@ -858,6 +864,18 @@ describe("the project's own fields", () => {
     expect([has(second), second.priority]).toEqual([{ Priority: "Hight" }, "high"]);
     expect(has(await b.named("C"))).toEqual({});
     expect(written(b)).toEqual([]);
+  });
+
+  test("each board column has its status's color there, and the status is no field of a task", async () => {
+    const b = await board();
+    b.gh.add({ title: "A", fields: { "F-status": "s-Blocked" } });
+    await b.pass();
+    const [project] = await listIssueSprints(b.db, b.ana, b.orgId);
+    const a = await b.named("A");
+    expect(project?.columnColors.find((c) => c.columnId === a.columnId)?.color).toBe("#d1242f");
+    expect(project?.columnColors.map((c) => c.color).sort()).toEqual(["#d1242f", "amber", "graphite", "sky", "violet"]);
+    expect(project?.fields.map((f) => f.name)).toEqual(["Priority", "Area", "Labels"]);
+    expect(has(a)).toEqual({});
   });
 
   test("a board connected before they were followed takes GitHub's, keeps a date only it had, and empties nothing", async () => {

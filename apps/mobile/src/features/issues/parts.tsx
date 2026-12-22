@@ -12,9 +12,10 @@ import {
   isOpen,
   taskAgentId,
 } from "@agenteschat/client/lib/issues";
+import { PRIORITY_COLOR, type TaskColors, taskColors } from "@agenteschat/client/lib/task-colors";
 import { stepPhrase } from "@agenteschat/client/lib/work";
 import { bodyTones } from "@agenteschat/ui/agent/engine";
-import { memo, type ReactNode, useCallback } from "react";
+import { createContext, memo, type ReactNode, useCallback, useContext } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
@@ -43,6 +44,9 @@ import { useColors } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { MentionCount, Tile, useSurface } from "../shared/parts";
 import { criteriaProgress, type IssueState, issueState, latestPr } from "./logic";
+
+/** The colors of the tasks' stages and labels, for every card and row of the screen. */
+export const Colors = createContext<TaskColors>(taskColors([]));
 
 /** An agent's step in the person's words ("Mexeu nos arquivos do PC · trips.service.ts"), as the web says it. */
 export function useStepText() {
@@ -124,6 +128,37 @@ export function StateChip({ issue, face = true }: { issue: Issue; face?: boolean
     );
   return <Chip label={label} icon={STATE_ICON[state]} />;
 }
+
+/**
+ * A task's values in their colors, under its row in the list: its stage where the sections don't say it, its priority
+ * by its project's own scale (else only what isn't normal), and its first two labels.
+ */
+export function TaskChips({ issue: i, stage }: { issue: Issue; stage?: { label: string; color: string } | undefined }) {
+  const { t } = useTranslation();
+  const colors = useContext(Colors);
+  const own = ownPriority(i);
+  const more = i.labels.length - LABELS_MAX;
+  if (!stage && !own && i.priority === "normal" && i.labels.length === 0) return null;
+  return (
+    <View style={styles.chips}>
+      {stage ? <Chip {...stage} /> : null}
+      {own ? (
+        <Chip label={own.name} color={own.color} />
+      ) : i.priority !== "normal" ? (
+        <Chip icon="flag" label={t(`issues.priority.${i.priority}`)} color={PRIORITY_COLOR[i.priority]} />
+      ) : null}
+      {i.labels.slice(0, LABELS_MAX).map((l) => (
+        <Chip key={l} label={l} color={colors.label(l, i.project?.id)} />
+      ))}
+      {more > 0 ? (
+        <Text variant="small" tone="muted">
+          +{more}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+const LABELS_MAX = 2;
 
 /** Faces shown of a task several have, before "+N". */
 const FACES_MAX = 3;
@@ -266,6 +301,7 @@ function CardFacts({
   const c = useColors();
   const dir = useRowDirectory();
   const keeps = cardKeeps(i, unread, mentions);
+  const colors = useContext(Colors);
   const [label] = i.labels;
   const due = i.dueDate && isOpen(i) ? { text: dueLabel(t, i18n.language, i.dueDate), tone: dueTone(i.dueDate) } : null;
   const crit = criteriaProgress(i);
@@ -282,26 +318,16 @@ function CardFacts({
         #{i.number}
       </Text>
       {project && i.project ? <ProjectName project={i.project} /> : null}
-      {label ? <Chip label={label} /> : null}
+      {label ? <Chip label={label} color={colors.label(label, i.project?.id)} /> : null}
       {handedBy ? (
         <Text variant="caption" tone="muted">
           <Trans i18nKey="issues.handedBy" values={{ name: handedBy }} components={[<Text key="face" />]} />
         </Text>
       ) : null}
       {own && keeps.priority ? (
-        <View style={styles.inline}>
-          <ProjectDot color={own.color} />
-          <Text variant="caption" tone="muted">
-            {own.name}
-          </Text>
-        </View>
+        <Chip label={own.name} color={own.color} />
       ) : i.priority !== "normal" && keeps.priority ? (
-        <View style={styles.inline}>
-          <Icon name="flag" size={12} color={i.priority === "high" ? c.warn : c.faint} />
-          <Text variant="caption" tone="muted">
-            {t(`issues.priority.${i.priority}`)}
-          </Text>
-        </View>
+        <Chip icon="flag" label={t(`issues.priority.${i.priority}`)} color={PRIORITY_COLOR[i.priority]} />
       ) : null}
       {due ? (
         <View style={styles.inline}>
@@ -567,6 +593,7 @@ const styles = StyleSheet.create({
   // The approval card's sky at the top, fading into the card (the web's 64px).
   sky: { position: "absolute", top: 0, left: 0, right: 0, height: 64 },
   // A narrow card wraps between the facts, never inside one.
+  chips: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4, width: "100%", paddingTop: 4 },
   facts: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, rowGap: 2 },
   // The face with the name, then the state; a state that doesn't fit goes to the next line whole.
   who: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 4 },

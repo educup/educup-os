@@ -36,10 +36,18 @@ The web and the phone change every one of them, and labels and sub-tasks in any 
 
 A view groups or splits by one of these fields as `field:<id>`.
 
+## 5. Its colors (2026-12-22)
+
+A stage, a priority, a label and a field's value are drawn as chips in the colors GitHub gives them, in the list, on the board and on the phone. Each pass also keeps the color of the project's status options, as the field `status` of `issue_fields`, by the board column each one is. Its options are never a task's values: a task's status is its column. The apps get them as `columnColors`, apart from `fields`, so an app from before them never offers the status as one more field. Two projects can color the same column differently: a task takes its own project's, and a heading over tasks of several takes the first project's.
+
+Without a GitHub project a stage has a color of its own (to do blue, in progress yellow, in review green, done purple, canceled gray), and high and low priorities theirs. A label only written here is gray.
+
+GitHub's colors are a light and a dark of each. Ours come from one color: the chip's words are moved toward black or white until they read on its fill (4.5:1), whatever the color a label was given.
+
 ## Consequences
 
 - Each pass reads the repositories' labels too, one more call.
 - Text, number and multiple-choice fields stay on GitHub.
 - A label made here is written in small letters, as every label of a task is. One GitHub already has keeps its spelling.
 
-Code: `packages/engine/src/issue-fields.ts`, `followFields` and `writeFields` in `team-board-sync.ts`, `packages/client/src/lib/issue-fields.ts`, web `IssueFields.tsx`, phone `pick-fields.tsx` and `LabelsPick` in `TaskPickScreen.tsx`.
+Code: `packages/engine/src/issue-fields.ts` (`statusColors`), `packages/client/src/lib/task-colors.ts`, `packages/ui/src/chip-tones.ts`, `followFields` and `writeFields` in `team-board-sync.ts`, `packages/client/src/lib/issue-fields.ts`, web `IssueFields.tsx`, phone `pick-fields.tsx` and `LabelsPick` in `TaskPickScreen.tsx`.

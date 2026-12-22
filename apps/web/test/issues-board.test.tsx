@@ -171,8 +171,8 @@ describe("Tarefas: a card", () => {
       "Login devolve 401 depois do deploy das 9h",
     );
     expect(facts(card)).toEqual(["#128", "bug", "Alta", "hoje", "PR #42"]);
-    // The label is the line's one pill; today's date in the attention tone.
-    expect(card.querySelector('.ac-factline__fact[data-tone="label"]')?.textContent).toBe("bug");
+    // The label and the priority are chips in their colors; today's date in the attention tone.
+    expect([...card.querySelectorAll(".ac-chip--color")].map((c) => c.textContent)).toEqual(["bug", "Alta"]);
     expect(card.querySelector('.ac-factline__fact[title="Prazo"]')?.getAttribute("data-tone")).toBe("warn");
     // Who has it: the face as the first word, the name.
     const who = card.querySelector(".issue-card__who") as HTMLElement;
@@ -190,9 +190,9 @@ describe("Tarefas: a card", () => {
     );
   });
 
-  test("the list keeps +1 after the label and every checklist, started or not", async () => {
+  test("the list says two labels, how many more, and every checklist, started or not", async () => {
     await go(seedState({ issuesView: view({ layout: "list" }) }));
-    expect(facts(cardOf(131))).toEqual(["#131", "produto", "+1", "Alta", expect.any(String), "0/4"]);
+    expect(facts(cardOf(131))).toEqual(["#131", "produtoagendamento", "Alta", expect.any(String), "0/4"]);
   });
 
   test("a low priority and a conversation with nothing new stay off the card; one with unread replies shows, bold", async () => {

@@ -609,7 +609,14 @@ test("issues API: a project's sprints are read by members, saved whole, and carr
   const [sprint] = ((await saved.json()) as { sprints: { id: string }[] }).sprints;
   expect(await (await at("/issue-sprints")).json()).toEqual({
     projects: [
-      { projectId: project.id, github: null, unplannedColumns: [], sprints: [{ ...week, id: sprint?.id }], fields: [] },
+      {
+        projectId: project.id,
+        github: null,
+        unplannedColumns: [],
+        sprints: [{ ...week, id: sprint?.id }],
+        fields: [],
+        columnColors: [],
+      },
     ],
   });
   for (const bad of [

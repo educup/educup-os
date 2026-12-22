@@ -2445,6 +2445,17 @@ html:not([data-pointer]) .ac-eventpill__action:focus-visible {
   background: color-mix(in srgb, var(--ok) 14%, transparent);
   color: color-mix(in srgb, var(--ok) 80%, var(--ink));
 }
+/* In a color of its own (`color`): its soft fill, its edge and its words, worked out for each theme. */
+.ac-chip--color {
+  background: var(--chip-light-fill);
+  color: var(--chip-light-ink);
+  box-shadow: inset 0 0 0 1px var(--chip-light-line);
+}
+[data-theme="dark"] .ac-chip--color {
+  background: var(--chip-dark-fill);
+  color: var(--chip-dark-ink);
+  box-shadow: inset 0 0 0 1px var(--chip-dark-line);
+}
 .ac-chip .ac-icon {
   flex: none;
   width: 14px;

@@ -604,11 +604,14 @@ describe("a task's number and title on one row; its conversation on the card", (
     for (const gone of ["StateLine", "CriteriaTrack", "BoardWork", "CardConversation"])
       expect(parts).not.toContain(gone);
     const facts = parts.slice(parts.indexOf("function CardFacts("), parts.indexOf("export const BoardCard"));
-    // The number first, the label the only pill (the others on the task's screen), the date in words with its mark,
+    // The number first, one label and the priority as chips in their colors (the others on the task's screen), the date in words with its mark,
     // GitHub's mark with the PR and with the linked item, the mentions beside the conversation's count; what is no
     // news (a low priority, a checklist not started, a conversation read) left out as the web's board card does.
-    expect(facts.indexOf("#{i.number}")).toBeLessThan(facts.indexOf("<Chip label={label} />"));
-    expect(facts.match(/<Chip\b/g)).toHaveLength(1);
+    expect(facts.indexOf("#{i.number}")).toBeLessThan(
+      facts.indexOf("<Chip label={label} color={colors.label(label, i.project?.id)} />"),
+    );
+    expect(facts).toContain("<Chip label={own.name} color={own.color} />");
+    expect(facts.match(/<Chip\b/g)).toHaveLength(3);
     expect(facts).not.toContain("+{labels.length}");
     expect(facts).toContain("cardKeeps(i, unread, mentions)");
     expect(facts).toMatch(
@@ -660,10 +663,12 @@ describe("a task's number and title on one row; its conversation on the card", (
     expect(row).toMatch(/title=\{title\}\s*titleLines=\{2\}/);
     expect(row).not.toContain("TaskTitle");
     expect(row).not.toContain("numberOfLines");
-    // The check in the lead column, where the app's other lists put a face.
+    // The check in the lead column in its stage's color, where the app's other lists put a face.
     expect(row).toContain(
-      'leading={<Icon name={done ? "checkc" : "circle"} size={CHECK} color={done ? c.ok : c.faint} />}',
+      'leading={<Icon name={done ? "checkc" : "circle"} size={CHECK} color={bodyTones(color)[2] ?? c.faint} />}',
     );
+    // Its priority and labels in their colors under it, its stage too where the section doesn't say it.
+    expect(row).toContain("<TaskChips issue={i} stage={says ? { label: stage, color } : undefined} />");
     expect(screen).toMatch(/subLine: \{ flexDirection: "row", flexWrap: "wrap",/);
     expect(taskTitleText("Fix the `login` **now**")).toBe("Fix the login now");
   });
@@ -678,7 +683,7 @@ describe("a task's number and title on one row; its conversation on the card", (
     const views = screen.indexOf("<Segmented");
     expect(views).toBeGreaterThan(-1);
     expect(views).toBeLessThan(screen.indexOf("<Board issues={list}"));
-    expect(views).toBeLessThan(screen.indexOf("<TaskList\n                  issues={list}"));
+    expect(views).toBeLessThan(screen.search(/<TaskList\s+issues=\{list\}/));
     const list = screen.slice(screen.indexOf("function TaskList("), screen.indexOf("function TaskRow("));
     expect(list).toContain("<SearchField");
     const board = screen.slice(screen.indexOf("function Board("), screen.indexOf("function Column("));

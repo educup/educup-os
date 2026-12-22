@@ -18,6 +18,7 @@ const meta = {
         "pages/IssueProjects.tsx",
         "pages/IssueSlice.tsx",
         "pages/IssueSprints.tsx",
+        "pages/TaskColors.tsx",
         "components/ViewOptions.tsx",
       ],
     },
@@ -120,17 +121,41 @@ const withFields: Parameters<typeof screen>[1] = {
         option("p1", "Low", "graphite", "low"),
         option("p2", "Medium", "amber", "normal"),
         option("p3", "High", "#e8730c", "high"),
-        option("p4", "Maximum", "rose", "high"),
+        option("p4", "Maximum", "#d1242f", "high"),
       ],
     };
     const area = {
       id: "00000000-0000-7000-8000-0000000000f2",
       kind: "select" as const,
       name: "Area",
-      options: [option("a1", "App", "rose"), option("a2", "Web", "green"), option("a3", "Dashboard", "amber")],
+      options: [option("a1", "App", "#d1242f"), option("a2", "Web", "green"), option("a3", "Dashboard", "amber")],
     };
+    const labels = {
+      id: "00000000-0000-7000-8000-0000000000f3",
+      kind: "labels" as const,
+      name: "Labels",
+      options: [
+        option("automated-crashlytics", "automated-crashlytics", "#b60205"),
+        option("bug", "bug", "#d73a4a"),
+        option("feature", "feature", "#0e8a16"),
+        option("enhancement", "enhancement", "#a2eeef"),
+        option("dependencies", "dependencies", "#0366d6"),
+      ],
+    };
+    const labeled = [
+      ["automated-crashlytics", "bug"],
+      ["feature"],
+      ["enhancement", "dependencies", "bug"],
+      ["here only"],
+    ];
     api.issues.sprints = async () => [
-      { projectId: project.id, github: { url: null }, unplannedColumns: [], sprints: [], fields: [priority, area] },
+      {
+        projectId: project.id,
+        github: { url: null },
+        unplannedColumns: [],
+        sprints: [],
+        fields: [priority, area, labels],
+      },
     ];
     const list = api.issues.list;
     // Its board reads the project's tasks, each with something in both fields.
@@ -142,6 +167,7 @@ const withFields: Parameters<typeof screen>[1] = {
           ...i,
           project,
           priority: p?.level ?? "normal",
+          labels: labeled[k % labeled.length] ?? [],
           fields: [
             ...(p ? [{ id: priority.id, kind: priority.kind, name: priority.name, value: p }] : []),
             ...(a ? [{ id: area.id, kind: area.kind, name: area.name, value: a }] : []),
@@ -161,6 +187,22 @@ export const ProjectFields: StoryObj = screen(path, {
     await expect(await page().findByRole("region", { name: "Maximum" }, { timeout: 5000 })).toBeVisible();
   },
 });
+
+/** The colors its GitHub project gives the stages, priorities, areas and labels, in the list and on the board. */
+const colorful = (layout: "list" | "board") =>
+  screen(path, {
+    ...withFields,
+    state: {
+      issuesView: {
+        ...ISSUES_VIEW_DEFAULT,
+        layout,
+        group: layout === "list" ? "assignee" : "stage",
+        fields: { ...ISSUES_VIEW_DEFAULT.fields, criteria: false, pullRequest: false, due: false },
+      },
+    },
+  });
+export const Colors: StoryObj = colorful("list");
+export const ColorsOnTheBoard: StoryObj = colorful("board");
 
 /** A task's own fields, labels and subtasks. */
 export const TaskFields: StoryObj = {
