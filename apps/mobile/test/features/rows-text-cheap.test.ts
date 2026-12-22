@@ -15,8 +15,9 @@ describe("a text's pieces", () => {
     const plain = spans.slice(spansAt, mentionAt);
     for (const hook of ["useRowDirectory()", "useRowMeId()", "useRowEnv()", "useTheme()"])
       expect({ hook, inEveryText: plain.includes(hook) }).toEqual({ hook, inEveryText: false });
-    // Plain words are the paragraph's own text, with no text of their own around them.
-    expect(plain).toContain("return s.text;");
+    // Plain words are the paragraph's own text, with no text of their own around them: only an emoji gets one.
+    expect(plain).toContain("return words(s.text);");
+    expect(plain).toContain("if (parts.length === 1 && !parts[0]?.emoji) return text;");
     expect(plain).not.toContain("<RNText key={key}>{s.text}</RNText>");
     // A mention is its own piece, given the message's meta and its stored agents and people (ADR 0283 §3, §4).
     expect(plain).toMatch(
