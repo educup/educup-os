@@ -26,6 +26,7 @@ import {
   listProjectConflicts,
   managePrivateSync,
   manageTeamBoard,
+  matchTeamBoard,
   openTaskConversation,
   PROJECT_NAME_MAX,
   planTeamBoard,
@@ -439,6 +440,9 @@ export function issueRoutes(deps: AppDeps) {
     },
   );
   const TeamRepositories = z.array(z.object({ id: nodeId, name: z.string(), private: z.boolean() }));
+  const TeamAccounts = z.array(
+    z.object({ id: nodeId, login: z.string(), name: z.string().nullable(), userId: z.string().nullable() }),
+  );
   const StageOrColumn = z.union([
     z.object({ columnId: z.uuid() }).strict(),
     z.object({ stage: Status }).strict().openapi({ description: "A new column of the status's name in this stage." }),
@@ -451,13 +455,16 @@ export function issueRoutes(deps: AppDeps) {
       security,
       summary: "Share a GitHub Project as tasks that sync both ways",
       description:
-        "`status`: the connection, for whoever its tasks are shared with (the new task's form reads its repositories). `plan`: what connecting would do, nothing written. `connect`, `pause`, `resume`, `sync`, `disconnect`: administrators who manage connections. Connecting shares every open issue of the chosen repositories with the chosen roles and people.",
+        "`status`: the connection, for whoever its tasks are shared with (the new task's form reads its repositories). `plan`: what connecting would do, nothing written. `connect`, `pause`, `resume`, `sync`, `disconnect`: administrators who manage connections. So is `people`: the GitHub accounts that can have an issue and whose each is, after replacing every match when `people` is given. Connecting shares every open issue of the chosen repositories with the chosen roles and people.",
       request: {
         params: ProjectParams,
         body: body(
           z.union([
             z.object({ action: z.enum(["status", "sync", "pause", "resume", "disconnect"]) }).strict(),
             z.object({ action: z.literal("plan"), installation, number: z.number().int().positive() }).strict(),
+            z
+              .object({ action: z.literal("people"), people: z.record(z.string().max(128), nodeId).optional() })
+              .strict(),
             z
               .object({
                 action: z.literal("connect"),
@@ -507,16 +514,10 @@ export function issueRoutes(deps: AppDeps) {
                 ),
                 priorities: z.array(z.object({ id: nodeId, name: z.string(), priority: Priority })),
                 sprint: z.object({ id: nodeId, name: z.string() }).nullable(),
-                accounts: z.array(
-                  z.object({
-                    id: nodeId,
-                    login: z.string(),
-                    name: z.string().nullable(),
-                    userId: z.string().nullable(),
-                  }),
-                ),
+                accounts: TeamAccounts,
               })
               .optional(),
+            accounts: TeamAccounts.optional(),
           }),
         ),
         ...errors,
@@ -535,6 +536,8 @@ export function issueRoutes(deps: AppDeps) {
           const { installation, number } = input;
           return c.json({ plan: await planTeamBoard(connector, who, { installation, number }) }, 200);
         }
+        if (input.action === "people")
+          return c.json({ accounts: await matchTeamBoard(connector, who, input.people) }, 200);
         const status =
           input.action === "connect"
             ? await connectTeamBoard(connector, who, { installation: input.installation, number: input.number }, input)

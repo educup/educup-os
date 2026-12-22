@@ -15802,6 +15802,8 @@
     "teamDefault": "Dónde van las tareas nuevas por defecto",
     "teamNewColumn": "Columna nueva",
     "teamAccount": "Cuenta de GitHub",
+    "teamAccounts": "Enlazar personas con GitHub",
+    "teamNoAccount": "Sin cuenta",
     "teamConfirm": "Podrán leer issues privadas sin acceso a GitHub",
     "teamConnect": "Conectar y sincronizar en ambos sentidos",
     "teamOpen": "Issues abiertas:",

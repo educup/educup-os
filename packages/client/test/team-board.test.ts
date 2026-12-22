@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import type { TeamBoardPlan } from "../src/api/team-board-types";
 import type { Member } from "../src/api/types";
 import {
+  giveAccount,
   matchAccount,
   placeStatus,
   teamChoice,
@@ -55,4 +56,6 @@ test("a column holds one status and an account is one person's", () => {
   const matched = matchAccount(teamDraft(plan), "bia", "U1");
   expect(matched.people).toEqual({ bia: "U1" });
   expect(matchAccount(matched, "bia", "U1").people).toEqual({});
+  expect(giveAccount({ ana: "U1", bia: "U2" }, "bia", "U1")).toEqual({ bia: "U1" });
+  expect(giveAccount({ ana: "U1", bia: "U2" }, "bia", null)).toEqual({ ana: "U1" });
 });

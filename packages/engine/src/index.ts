@@ -510,6 +510,7 @@ export * from "./team-actions";
 export {
   connectTeamBoard,
   manageTeamBoard,
+  matchTeamBoard,
   planTeamBoard,
   type TeamBoardChoice,
   type TeamBoardPlan,

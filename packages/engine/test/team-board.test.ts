@@ -8,6 +8,7 @@ import { wakeProjectSync } from "../src/project-sync-worker";
 import {
   connectTeamBoard,
   manageTeamBoard,
+  matchTeamBoard,
   planTeamBoard,
   type TeamBoardChoice,
   teamBoardStatus,
@@ -642,6 +643,41 @@ describe("who", () => {
 });
 
 describe("the connection", () => {
+  test("someone matched with their GitHub account later gets their issues, and theirs reach GitHub", async () => {
+    const b = await board({ connect: false });
+    await b.connect({ people: { [b.ana]: "U-ana" } });
+    b.gh.add({ title: "Bia's", assignees: ["bia-dev"] });
+    await b.pass();
+    expect((await b.named("Bia's")).assignees).toEqual([]);
+    expect((await matchTeamBoard(b.deps, b.who)).map((a) => a.userId)).toEqual([b.ana, null]);
+
+    const both = { [b.ana]: "U-ana", [b.bia]: "U-bia" };
+    expect((await matchTeamBoard(b.deps, b.who, both)).map((a) => a.userId)).toEqual([b.ana, b.bia]);
+    const [row] = await b.db.select().from(schema.projectIntegrations);
+    expect(row?.nextSync && row.nextSync <= new Date()).toBe(true);
+    await b.pass();
+    expect((await b.named("Bia's")).assignees).toMatchObject([{ type: "person", id: b.bia }]);
+    await b.make("New one", { assignees: [{ type: "person", id: b.bia }] });
+    await b.pass();
+    expect(b.gh.issues.find((i) => i.title === "New one")?.assignees).toEqual(["bia-dev"]);
+
+    // Taken back, nothing assigned changes on either side.
+    await matchTeamBoard(b.deps, b.who, { [b.ana]: "U-ana" });
+    await b.pass();
+    expect((await b.named("Bia's")).assignees).toMatchObject([{ type: "person", id: b.bia }]);
+    expect(b.gh.issues.find((i) => i.title === "Bia's")?.assignees).toEqual(["bia-dev"]);
+  });
+
+  test("only administrators match people, each account once, with someone who sees the tasks", async () => {
+    const b = await board();
+    await expect(matchTeamBoard(b.deps, { ...b.who, actorId: b.bia })).rejects.toThrow();
+    const refused = { code: "project.person" };
+    await expect(matchTeamBoard(b.deps, b.who, { [b.eva]: "U-bia" })).rejects.toMatchObject(refused);
+    await expect(matchTeamBoard(b.deps, b.who, { [b.bia]: "U-nobody" })).rejects.toMatchObject(refused);
+    await expect(matchTeamBoard(b.deps, b.who, { [b.ana]: "U-bia", [b.bia]: "U-bia" })).rejects.toMatchObject(refused);
+    expect((await matchTeamBoard(b.deps, b.who)).map((a) => a.userId)).toEqual([b.ana, b.bia]);
+  });
+
   test("paused, nothing moves; GitHub down, it waits and says so; a webhook wakes it", async () => {
     const b = await board();
     b.gh.add({ title: "A" });

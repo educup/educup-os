@@ -16281,6 +16281,8 @@ export const ptBR = {
     teamDefault: "Para onde vão as tarefas novas por padrão",
     teamNewColumn: "Nova coluna",
     teamAccount: "Conta do GitHub",
+    teamAccounts: "Ligar pessoas às contas do GitHub",
+    teamNoAccount: "Sem conta",
     teamConfirm: "Elas poderão ler issues privadas sem acesso ao GitHub",
     teamConnect: "Conectar e sincronizar nos dois sentidos",
     teamOpen: "Issues abertas:",

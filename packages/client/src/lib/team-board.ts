@@ -1,4 +1,4 @@
-import type { TeamBoardChoice, TeamBoardPlan } from "../api/team-board-types";
+import type { TeamAccount, TeamBoardChoice, TeamBoardPlan } from "../api/team-board-types";
 import type { Member } from "../api/types";
 
 /**
@@ -16,6 +16,12 @@ export interface TeamBoardDraft {
   people: Record<string, string>;
 }
 
+/** Each person's account, of the ones known whose they are. */
+export const peopleOf = (accounts: readonly TeamAccount[]): Record<string, string> =>
+  Object.fromEntries(accounts.flatMap((a) => (a.userId ? [[a.userId, a.id]] : [])));
+
+export const accountName = (a: TeamAccount) => (a.name ? `${a.login} (${a.name})` : a.login);
+
 export function teamDraft(plan: TeamBoardPlan): TeamBoardDraft {
   // One private repository is no choice.
   const [only, ...others] = plan.repositories.filter((r) => r.private);
@@ -25,7 +31,7 @@ export function teamDraft(plan: TeamBoardPlan): TeamBoardDraft {
     repositories: plan.repositories.map((r) => r.id),
     defaultRepository: only && others.length === 0 ? only.id : null,
     statuses: Object.fromEntries(plan.statuses.map((s) => [s.id, s.columnId])),
-    people: Object.fromEntries(plan.accounts.flatMap((a) => (a.userId ? [[a.userId, a.id]] : []))),
+    people: peopleOf(plan.accounts),
   };
 }
 
@@ -53,17 +59,19 @@ export function placeStatus(d: TeamBoardDraft, status: string, column: string | 
   );
   return { ...d, statuses: { ...statuses, [status]: column } };
 }
-/** An account is one person's. Picked again, it is nobody's. */
-export function matchAccount(d: TeamBoardDraft, userId: string, account: string): TeamBoardDraft {
-  const people = Object.fromEntries(
-    Object.entries(d.people).filter(([id, a]) => a !== account && id !== userId),
-  ) as Record<string, string>;
-  if (d.people[userId] !== account) people[userId] = account;
-  return { ...d, people };
+/** An account is one person's: given to someone, it leaves whoever had it. Null: they have none. */
+export function giveAccount(people: Record<string, string>, userId: string, account: string | null) {
+  const rest = Object.fromEntries(Object.entries(people).filter(([id, a]) => a !== account && id !== userId));
+  return account ? { ...rest, [userId]: account } : rest;
 }
+/** Picked again, it is nobody's. */
+export const matchAccount = (d: TeamBoardDraft, userId: string, account: string): TeamBoardDraft => ({
+  ...d,
+  people: giveAccount(d.people, userId, d.people[userId] === account ? null : account),
+});
 
 /** Who will see the tasks, besides administrators. */
-export const teamPeople = (d: TeamBoardDraft, members: readonly Member[]) =>
+export const teamPeople = (d: Pick<TeamBoardDraft, "roleIds" | "userIds">, members: readonly Member[]) =>
   members.filter((m) => d.userIds.includes(m.userId) || m.roleIds?.some((id) => d.roleIds.includes(id)));
 
 /** Everything connecting needs, or null while something is still to choose. */
