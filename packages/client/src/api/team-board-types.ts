@@ -17,6 +17,13 @@ export interface TeamBoardStatus {
   audience: { roleIds: string[]; userIds: string[] };
   tasks: number;
 }
+/** A GitHub account that can have an issue, `userId` when it is known whose. */
+export interface TeamAccount {
+  id: string;
+  login: string;
+  name: string | null;
+  userId: string | null;
+}
 export interface TeamBoardPlan {
   remoteProject: string;
   title: string;
@@ -28,8 +35,7 @@ export interface TeamBoardPlan {
   statuses: { id: string; name: string; columnId: string | null; stage: IssueStatus }[];
   priorities: { id: string; name: string; priority: IssuePriority }[];
   sprint: { id: string; name: string } | null;
-  /** The GitHub accounts that can have an issue, `userId` when it is known whose. */
-  accounts: { id: string; login: string; name: string | null; userId: string | null }[];
+  accounts: TeamAccount[];
 }
 export interface TeamBoardChoice {
   remoteProject: string;
@@ -43,8 +49,11 @@ export interface TeamBoardChoice {
 export type TeamBoardCommand =
   | { action: "status" | "sync" | "pause" | "resume" | "disconnect" }
   | { action: "plan"; installation: string; number: number }
+  /** With `people`, every match is replaced by these. */
+  | { action: "people"; people?: Record<string, string> }
   | ({ action: "connect"; installation: string; number: number; confirm: true } & TeamBoardChoice);
 export interface TeamBoardAnswer {
   status?: TeamBoardStatus | null;
   plan?: TeamBoardPlan;
+  accounts?: TeamAccount[];
 }

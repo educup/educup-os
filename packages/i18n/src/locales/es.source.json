@@ -37376,6 +37376,12 @@
   "githubApp.teamAccount": {
     "value": "GitHub account"
   },
+  "githubApp.teamAccounts": {
+    "value": "Match people with GitHub"
+  },
+  "githubApp.teamNoAccount": {
+    "value": "No account"
+  },
   "githubApp.teamConfirm": {
     "value": "They will be able to read private issues without GitHub access"
   },

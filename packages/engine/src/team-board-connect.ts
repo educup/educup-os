@@ -195,11 +195,7 @@ export async function planTeamBoard(deps: TeamConnectDeps, who: Who, remote: Rem
   const status = statusField(board.fields);
   if (!status) throw new ValidationError("This GitHub project has no Status field", "project.no_status");
   const sprint = board.fields.find((f) => f.dataType === "ITERATION");
-  const found = new Map<string, { id: string; databaseId: number; login: string; name: string | null }>();
-  // Who can be assigned differs by repository: the ones a team writes in most cover it.
-  for (const r of mine.repositories.filter((r) => r.private).slice(0, 5))
-    for (const p of await gh.people(r.id)) found.set(p.id, p);
-  const accounts = [...found.values()];
+  const accounts = await accountsOf(gh, mine.repositories);
   const known = await knownAccounts(
     db,
     who.orgId,
@@ -256,15 +252,7 @@ export async function connectTeamBoard(deps: TeamConnectDeps, who: Who, remote: 
   const status = statusField(board.fields);
   if (board.id !== mine.id || !status) throw Error("project.denied");
 
-  const known = new Map(Object.entries(await accountsOf(gh, repositories)));
-  const people: TeamBoardSettings["people"] = {};
-  for (const [userId, accountId] of Object.entries(choice.people)) {
-    const login = known.get(accountId);
-    const member = await getMembership(db, userId, orgId, { fresh: true });
-    if (!login || !member || !(audience.includes(userId) || can(member, "administrator")))
-      throw new ValidationError("That person can't have this project's issues", "project.person");
-    people[userId] = { id: accountId, login };
-  }
+  const people = await matchedPeople(db, orgId, choice.people, await accountsOf(gh, repositories), audience);
 
   // One live connection per GitHub project, and per Tasks project: another kind here is ended first.
   const [other] = await db
@@ -373,11 +361,35 @@ const planned = (options: { id: string; name: string }[], chosen: Record<string,
 const backlogOf = (all: { id: string; name: string }[], options: Record<string, string>) =>
   all.filter((o) => /^(backlog|ideas|icebox|someday)/.test(plain(o.name))).flatMap((o) => options[o.id] ?? []);
 
+type Account = { id: string; databaseId: number; login: string; name: string | null };
+
+/** Who can be assigned differs by repository: the ones a team writes in most cover it. */
 async function accountsOf(gh: ReturnType<typeof teamGithub>, repositories: TeamRepository[]) {
-  const out: Record<string, string> = {};
+  const found = new Map<string, Account>();
   for (const r of repositories.filter((r) => r.private).slice(0, 5))
-    for (const p of await gh.people(r.id)) out[p.id] = p.login;
-  return out;
+    for (const p of await gh.people(r.id)) found.set(p.id, p);
+  return [...found.values()];
+}
+
+/** Each person with their GitHub account, both checked: someone who sees the tasks, an account that can have an issue. */
+async function matchedPeople(
+  db: Database,
+  orgId: string,
+  chosen: Record<string, string>,
+  accounts: Account[],
+  audience: string[],
+) {
+  const people: TeamBoardSettings["people"] = {};
+  for (const [userId, accountId] of Object.entries(chosen)) {
+    const account = accounts.find((a) => a.id === accountId);
+    const member = await getMembership(db, userId, orgId, { fresh: true });
+    if (!account || !member || !(audience.includes(userId) || can(member, "administrator")))
+      throw new ValidationError("That person can't have this project's issues", "project.person");
+    if (Object.values(people).some((p) => p.id === accountId))
+      throw new ValidationError("A GitHub account is one person's", "project.person");
+    people[userId] = { id: accountId, login: account.login };
+  }
+  return people;
 }
 
 /** The column of every status, the missing ones made. No two statuses share one: each has to be written back. */
@@ -464,6 +476,59 @@ export async function teamBoardStatus(
     audience: board.settings.audience,
     tasks: count?.n ?? 0,
   };
+}
+
+/**
+ * Whose GitHub account is whose, on a connection that runs: someone who joined the team after it was made. `chosen`
+ * replaces every match, and the next pass takes it to the tasks and issues already there.
+ */
+export async function matchTeamBoard(
+  deps: Pick<TeamConnectDeps, "db" | "access">,
+  who: Who,
+  chosen?: Record<string, string>,
+): Promise<TeamBoardPlan["accounts"]> {
+  const { db, access } = deps;
+  const { orgId, projectId, actorId } = who;
+  await requireChangePermission(db, actorId, orgId, "manage_connectors");
+  await requireChangePermission(db, actorId, orgId, "administrator");
+  const board = await teamBoardOf(db, orgId, projectId);
+  if (!board) throw Error("project.denied");
+  const gh = teamGithub(db, access, { orgId, actorId: board.settings.actorId, installation: board.connectionId });
+  const accounts = await accountsOf(gh, board.settings.repositories);
+  let people = board.settings.people;
+  if (chosen) {
+    people = await matchedPeople(db, orgId, chosen, accounts, board.audience);
+    await db.transaction(async (tx) => {
+      // Only the matches: what else a pass or another administrator changed meanwhile stays.
+      const saved = await tx
+        .update(configs)
+        .set({
+          settings: sql`jsonb_set(${configs.settings}, '{people}', ${JSON.stringify(people)}::jsonb)`,
+          nextSync: sql`case when ${configs.failures} > 0 then ${configs.nextSync} else now() end`,
+        })
+        .where(
+          and(
+            eq(configs.orgId, orgId),
+            eq(configs.provider, TEAM_BOARD),
+            eq(configs.projectId, projectId),
+            eq(configs.connectionId, board.connectionId),
+          ),
+        )
+        .returning({ id: configs.projectId });
+      if (!saved.length) throw Error("project.denied");
+      await recordAudit(tx, {
+        orgId,
+        actor: { type: "person", id: actorId },
+        action: "github.team_board_people",
+        target: { type: "issue_project", id: projectId },
+        details: { count: Object.keys(people).length },
+      });
+    });
+  }
+  const whose = new Map(Object.entries(people).map(([userId, a]) => [a.id, userId]));
+  return accounts
+    .map(({ id, login, name }) => ({ id, login, name, userId: whose.get(id) ?? null }))
+    .sort((a, b) => a.login.localeCompare(b.login));
 }
 
 export async function manageTeamBoard(

@@ -16550,6 +16550,8 @@ export const en = {
     teamDefault: "Where new tasks go by default",
     teamNewColumn: "New column",
     teamAccount: "GitHub account",
+    teamAccounts: "Match people with GitHub",
+    teamNoAccount: "No account",
     teamConfirm: "They will be able to read private issues without GitHub access",
     teamConnect: "Connect and sync both ways",
     teamOpen: "Open issues:",

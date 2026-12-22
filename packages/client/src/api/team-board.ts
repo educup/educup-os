@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  accountName,
+  giveAccount,
   matchAccount,
+  peopleOf,
   placeStatus,
   type TeamBoardDraft,
   teamChoice,
@@ -12,7 +15,7 @@ import {
 } from "../lib/team-board";
 import type { ApiClient } from "./client";
 import { refreshGithubCards, useGithubRead } from "./github-reader";
-import type { TeamBoardPlan } from "./team-board-types";
+import type { TeamAccount, TeamBoardPlan } from "./team-board-types";
 import type { IssueColumn, Member, OrgRole } from "./types";
 
 type Group = {
@@ -118,12 +121,16 @@ export function useTeamBoardSteps({
   const status = useTeamBoard(api, orgId, user, projectId);
   const [plan, setPlan] = useState<TeamBoardPlan>();
   const [draft, setDraft] = useState<TeamBoardDraft>();
+  /** The matches of the connection that runs, read when they are asked for. */
+  const [accounts, setAccounts] = useState<TeamAccount[]>();
   const key = target && JSON.stringify(target);
   // biome-ignore lint/correctness/useExhaustiveDependencies: another project starts over
   useEffect(() => {
     setPlan(undefined);
     setDraft(undefined);
   }, [key]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another project starts over
+  useEffect(() => setAccounts(undefined), [projectId]);
   const begin = () =>
     run(async () => {
       if (!call || !target) throw Error("project.denied");
@@ -147,6 +154,8 @@ export function useTeamBoardSteps({
         await call?.(orgId, projectId, { action });
         changed();
       });
+    const match = (people?: Record<string, string>) => () =>
+      run(async () => setAccounts((await call?.(orgId, projectId, { action: "people", people }))?.accounts));
     const option = (action: "sync" | "pause" | "resume" | "disconnect", label = `githubApp.cmd_${action}`) => ({
       label: text(label),
       pick: act(action),
@@ -156,6 +165,7 @@ export function useTeamBoardSteps({
       "manage",
       [
         ...(status.state === "active" ? [option("sync"), option("pause")] : [option("resume")]),
+        ...(accounts ? [] : [{ label: text("githubApp.teamAccounts"), pick: match() }]),
         option("disconnect", "githubApp.teamDisconnect"),
       ],
       ` · ${[
@@ -168,6 +178,22 @@ export function useTeamBoardSteps({
         .filter(Boolean)
         .join(" · ")}`,
     );
+    if (accounts) {
+      const people = peopleOf(accounts);
+      const shared = new Set(teamPeople(status.audience, members).map((m) => m.userId));
+      // An administrator can have an issue without being named: only one who already does is listed.
+      for (const m of members.filter((m) => shared.has(m.userId) || people[m.userId]))
+        add(
+          "teamAccount",
+          "manage",
+          [null, ...accounts].map((a) => ({
+            label: a ? accountName(a) : text("githubApp.teamNoAccount"),
+            checked: (people[m.userId] ?? null) === (a?.id ?? null),
+            pick: match(giveAccount(people, m.userId, a?.id ?? null)),
+          })),
+          ` · ${m.name}`,
+        );
+    }
   }
 
   if (sharing && target && plan && draft) {
@@ -245,7 +271,7 @@ export function useTeamBoardSteps({
         "teamAccount",
         "mapping",
         plan.accounts.map((a) => ({
-          label: a.name ? `${a.login} (${a.name})` : a.login,
+          label: accountName(a),
           checked: draft.people[m.userId] === a.id,
           pick: set(matchAccount(draft, m.userId, a.id)),
         })),

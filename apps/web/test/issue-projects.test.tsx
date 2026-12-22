@@ -891,6 +891,10 @@ test("a private GitHub project is shared as tasks from the plan, once someone se
   };
   api.issues.teamBoard = async (_, __, input) => {
     if (input.action !== "status") sent.push(input);
+    if (input.action === "people") {
+      const userId = Object.keys(input.people ?? {})[0] ?? null;
+      return { accounts: [{ id: "U1", login: "walter-dev", name: "Walter", userId }] };
+    }
     if (input.action === "plan")
       return {
         plan: {
@@ -905,7 +909,8 @@ test("a private GitHub project is shared as tasks from the plan, once someone se
           accounts: [{ id: "U1", login: "walter-dev", name: "Walter", userId: null }],
         },
       };
-    return { status: sent.some((s) => s.action === "connect") ? status : null };
+    const connected = sent.find((s) => s.action === "connect");
+    return { status: connected ? { ...status, audience: connected.audience } : null };
   };
   await go(api, `?project=${clinic.id}`);
   await key(screen().getByRole("button", { name: "Mais opções" }), "Enter");
@@ -941,6 +946,15 @@ test("a private GitHub project is shared as tasks from the plan, once someone se
     confirm: true,
   });
   expect(dialog.getByText(/Compartilhado do GitHub · #4/)).toBeTruthy();
+
+  // Whose account is whose can change once it runs, for who came to the team later.
+  await pick("Ligar pessoas às contas do GitHub");
+  const account = within(dialog.getByRole("group", { name: `Conta do GitHub · ${person.name}` }));
+  expect(account.getByRole("radio", { name: "Sem conta" }).getAttribute("aria-checked")).toBe("true");
+  await click(account.getByText("walter-dev (Walter)"));
+  await settle(5);
+  expect(sent.at(-1)).toEqual({ action: "people", people: { [person.userId]: "U1" } });
+  expect(account.getByRole("radio", { name: "walter-dev (Walter)" }).getAttribute("aria-checked")).toBe("true");
 });
 
 test("a new task in a project shared from GitHub names its repository, and a public one waits for a yes", async () => {
