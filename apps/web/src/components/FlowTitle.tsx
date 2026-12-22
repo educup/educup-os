@@ -6,7 +6,7 @@ export function FlowTitle({ tile, children }: { tile: ReactNode; children: React
   const text = useRef<HTMLSpanElement>(null);
   const wraps = useWraps(text);
   return (
-    <span className="cflow__title">
+    <span className="cflow__title" data-wraps={wraps || undefined}>
       {tile}
       <span ref={text} className={wraps ? "ac-captop" : undefined}>
         {children}

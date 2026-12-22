@@ -2232,13 +2232,13 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
 }
 /* While it shows: the room a list keeps under its last row, and toasts above it. The room outranks a page's own bottom
    padding (`.page`, a lone class in the same layer, later); with no bar the list keeps its own. */
-:root:has(.ac-bulkbar) {
+:root[data-bulkbar] {
   --bulkbar-room: calc(var(--space-6) + var(--control-h-sm) + 2 * var(--action-clear) + var(--space-4));
 }
-:root:has(.ac-bulkbar) .ac-bulkbar-room {
+:root[data-bulkbar] .ac-bulkbar-room {
   padding-bottom: var(--bulkbar-room);
 }
-:root:has(.ac-bulkbar) .ac-toasts {
+:root[data-bulkbar] .ac-toasts {
   bottom: var(--bulkbar-room);
 }
 @media (max-width: 640px) {
@@ -3097,6 +3097,7 @@ html:not([data-pointer]) .ac-menu__item:focus-visible,
   margin-top: 0;
 }
 :is(.ac-menu, .ac-palette__list):has(.ac-menu__leading > .ac-avatar) .ac-menu__label {
+  --menu-name-flex: none;
   flex-direction: row;
   align-items: baseline;
   column-gap: 0.4em;
@@ -3108,8 +3109,8 @@ html:not([data-pointer]) .ac-menu__item:focus-visible,
 :is(.ac-menu, .ac-palette__list):has(.ac-menu__leading > .ac-avatar) .ac-menu__hint {
   flex: none;
 }
-:is(.ac-menu, .ac-palette__list):has(.ac-menu__leading > .ac-avatar) .ac-menu__label > :first-child {
-  flex: none;
+:where(.ac-menu__label > :first-child) {
+  flex: var(--menu-name-flex, 0 1 auto);
 }
 :is(.ac-menu, .ac-palette__list):has(.ac-menu__leading > .ac-avatar) .ac-menu__desc {
   flex-shrink: 1;
@@ -4471,7 +4472,7 @@ html:not([data-pointer]) .ac-row:focus-visible {
 .ac-notice.ac-actline {
   align-items: center;
 }
-.ac-notice.ac-actline:has(> .ac-iconline) > :not(:first-child) {
+.ac-notice.ac-actline > .ac-iconline ~ :not(:first-child) {
   margin-inline-start: calc(var(--control-icon-sm) + var(--icon-gap));
 }
 /* The notice's end keeps 8 for a button beside the words: wrapped, they end 12 from it, as they start. */
@@ -4520,7 +4521,7 @@ html:not([data-pointer]) .ac-row:focus-visible {
   .ac-notice.ac-actline > :first-child {
     flex-basis: 100%;
   }
-  .ac-notice.ac-actline:has(> .ac-iconline) > :not(:first-child) {
+  .ac-notice.ac-actline > .ac-iconline ~ :not(:first-child) {
     margin-inline-start: 0;
   }
   /* Two plated ways out share the line, or take one each once they wrap: never two widths under each other. Grown,
@@ -11715,10 +11716,10 @@ html:not([data-pointer]) .ac-grouphead__title > button:focus-visible {
   margin-left: -4px;
   padding-left: 4px;
 }
-.ac-toolbar[data-stack="split"]:not(:has(> .ac-toolbar__filters)) > .ac-toolbar__actions {
+.ac-toolbar[data-stack="split"] > .ac-toolbar__search + .ac-toolbar__actions {
   flex: 1 1 100%;
 }
-.ac-toolbar[data-stack="split"]:not(:has(> .ac-toolbar__filters)) > .ac-toolbar__actions > :only-child {
+.ac-toolbar[data-stack="split"] > .ac-toolbar__search + .ac-toolbar__actions > :only-child {
   flex: 1 1 auto;
 }
 /*
@@ -12501,13 +12502,33 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
     flex-wrap: nowrap;
     align-items: stretch;
   }
+  /* Each thing in a foot with two buttons or more. Asked of the thing itself: `foot:has(…) > *` would have any change
+     on any page restyle everything around it (apps/web/test/restyle-css.test.ts). */
   :is(.ac-dialog, .ac-details)
-    :is(.ac-dialog__foot, .ac-dialog__foot-acts, .ac-details__foot, .ac-discard__acts):has(> .ac-btn ~ .ac-btn)
-    > * {
+    :is(.ac-dialog__foot, .ac-dialog__foot-acts, .ac-details__foot, .ac-discard__acts)
+    > .ac-btn
+    ~ .ac-btn,
+  :is(.ac-dialog, .ac-details)
+    :is(.ac-dialog__foot, .ac-dialog__foot-acts, .ac-details__foot, .ac-discard__acts)
+    > .ac-btn:has(~ .ac-btn),
+  :is(.ac-dialog, .ac-details)
+    :is(.ac-dialog__foot, .ac-dialog__foot-acts, .ac-details__foot, .ac-discard__acts)
+    > .ac-btn
+    ~ :has(~ .ac-btn),
+  :is(.ac-dialog, .ac-details)
+    :is(.ac-dialog__foot, .ac-dialog__foot-acts, .ac-details__foot, .ac-discard__acts)
+    > .ac-btn
+    ~ .ac-btn
+    ~ *,
+  :is(.ac-dialog, .ac-details)
+    :is(.ac-dialog__foot, .ac-dialog__foot-acts, .ac-details__foot, .ac-discard__acts)
+    > :has(~ .ac-btn ~ .ac-btn) {
     margin-inline: 0;
     max-width: none;
   }
-  :is(.ac-dialog, .ac-details) :is(.ac-dialog__foot, .ac-details__foot):has(> .ac-btn ~ .ac-btn) > :not(.ac-btn) {
+  :is(.ac-dialog, .ac-details) :is(.ac-dialog__foot, .ac-details__foot) > .ac-btn ~ :not(.ac-btn):has(~ .ac-btn),
+  :is(.ac-dialog, .ac-details) :is(.ac-dialog__foot, .ac-details__foot) > .ac-btn ~ .ac-btn ~ :not(.ac-btn),
+  :is(.ac-dialog, .ac-details) :is(.ac-dialog__foot, .ac-details__foot) > :not(.ac-btn):has(~ .ac-btn ~ .ac-btn) {
     order: 1;
   }
 }

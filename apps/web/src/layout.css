@@ -515,7 +515,7 @@ p {
   .cal-agenda,
   .cal-week__scroll,
   .onb
-):not(:hover, :has(:focus-visible)) {
+):not(:hover, :focus-within:has(:focus-visible)) {
   --scroll-thumb: transparent;
 }
 /* The list's rows stand as far from the sidebar's right edge as from its left, scrolling or not. The kit's 8px
@@ -1367,13 +1367,14 @@ html:not([data-pointer]) .member-row--add:focus-visible {
  * agent in Settings › Computers) stays centred with the rest of the row.
  */
 .ac-list__row:has(> .ac-avatar:first-child + .list-col > :nth-child(2)) {
+  --row-end-align: center;
   align-items: flex-start;
 }
 .ac-list__row > .ac-avatar:first-child:has(+ .list-col > :nth-child(2)) {
   translate: 0 calc(11px - var(--cap-mid) - 50%);
 }
-.ac-list__row:has(> .ac-avatar:first-child + .list-col > :nth-child(2)) > :not(.ac-avatar, .list-col) {
-  align-self: center;
+:where(.ac-list__row > :not(.ac-avatar, .list-col)) {
+  align-self: var(--row-end-align, auto);
 }
 
 /* Memory and proposals */
@@ -5177,10 +5178,10 @@ html:not([data-pointer]) .settings__link:focus-visible {
 .cflow__title > :first-child {
   translate: 0 calc(-1 * var(--title-cap-mid));
 }
-.cflow__title:has(> .ac-captop) {
+.cflow__title[data-wraps] {
   align-items: flex-start;
 }
-.cflow__title:has(> .ac-captop) > :first-child {
+.cflow__title[data-wraps] > :first-child {
   translate: none;
 }
 /* Give a title the full width when its text and the tile cannot fit side by side. */
@@ -10800,7 +10801,7 @@ html:not([data-pointer]) .agp-cell:focus-visible {
   gap: 0;
   padding-top: 0;
 }
-.agp-work:has(> .ac-grouphead, > .agp-ficha__card:first-child) > :not(.ac-grouphead, .agp-ficha__card) {
+.agp-work > :not(:first-child):not(.ac-grouphead, .agp-ficha__card) {
   margin-top: 10px;
 }
 /* One line each: the key (24), its label, the value with its note after it on its line, then the chevron or a button.
@@ -14015,17 +14016,17 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
 /* On a phone, inside the card's own cards, a step's number stays on its title's line and what follows (its button,
    the field and its buttons) takes the step's whole width from its edge, not the title's column. */
 @media (max-width: 640px) {
-  .jev-steps .agp-addacct__step:has(> i) > .agp-addacct__text {
+  .jev-steps .agp-addacct__step[data-n] > .agp-addacct__text {
     display: contents;
   }
-  .jev-steps .agp-addacct__step:has(> i) > .agp-addacct__text > :first-child {
+  .jev-steps .agp-addacct__step[data-n] > .agp-addacct__text > :first-child {
     flex: 1 1 calc(100% - 32px);
     min-width: 0;
   }
-  .jev-steps .agp-addacct__step:has(> i) > .agp-addacct__text > :not(:first-child) {
+  .jev-steps .agp-addacct__step[data-n] > .agp-addacct__text > :not(:first-child) {
     flex-basis: 100%;
   }
-  .jev-steps .agp-addacct__step:has(> i) > :not(i, .agp-addacct__text) {
+  .jev-steps .agp-addacct__step[data-n] > :not(i, .agp-addacct__text) {
     margin-left: 0;
     max-width: 100%;
   }
@@ -15772,7 +15773,7 @@ html:not([data-pointer]) .sidebar__section-name:focus-visible,
 .shell__main--chat:has(> .channel-activity) {
   --channel-reading-width: 1120px;
 }
-.shell__main--chat:has(> .channel-activity) .channel__messages {
+.shell__main--chat > .channel-activity ~ * .channel__messages {
   padding-inline: max(var(--space-2), calc((100% - var(--channel-reading-width)) / 2));
 }
 .artifact-tile__cover:has(.artifact-tile__type) {

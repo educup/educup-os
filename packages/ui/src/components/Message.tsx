@@ -519,7 +519,11 @@ export interface MessageTextProps extends HTMLAttributes<HTMLDivElement> {
 export function MessageText({ className, opens = true, closes = true, children, ...rest }: MessageTextProps) {
   const bubble = useContext(BubbleContext);
   return (
-    <div className={cx("ac-msg__text", className)} {...rest}>
+    <div
+      className={cx("ac-msg__text", className)}
+      data-stamped={(closes && bubble?.tail && true) || undefined}
+      {...rest}
+    >
       {opens && bubble?.head}
       {opens && bubble?.quote && <div className="ac-msg__reply">{bubble.quote}</div>}
       {children}

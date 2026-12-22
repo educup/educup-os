@@ -126,6 +126,7 @@ import {
   type ReactNode,
   Suspense,
   useEffect,
+  useInsertionEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -457,6 +458,17 @@ export const Sidebar = memo(function Sidebar() {
   const tablet = useMediaQuery(TABLET_QUERY);
   const [collapsed, toggleCollapsed] = useSidebarCollapsed();
   const rail = !compact && collapsed;
+  // On the page's root for what stands outside it (the title bar's sky, Agora's popover): a root that looked for the
+  // sidebar with `:has()` searched the whole page again on every change. An insertion effect, so it holds from the
+  // first frame.
+  useInsertionEffect(() => {
+    if (personal) return;
+    const root = document.documentElement;
+    root.dataset.sidebar = rail ? "rail" : "list";
+    return () => {
+      delete root.dataset.sidebar;
+    };
+  }, [personal, rail]);
   const float = tablet && !collapsed;
 
   // Each row opens its DM: the agents that talk to me, and any whose DM holds something for me whoever it answers, a

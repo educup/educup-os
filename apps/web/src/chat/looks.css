@@ -352,7 +352,10 @@
     translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
   }
 }
-.ac-msg--streaming[data-look="bubbles"] .ac-msg__text > .md:has(+ .ac-msg__stamp) > :last-child::after {
+.ac-msg--streaming[data-look="bubbles"]
+  .ac-msg__text[data-stamped]
+  > .md:nth-last-child(2)
+  > :last-child:where([class], p, ul, ol, div, blockquote, pre, table, details, hr, img, figure, span, a)::after {
   content: "";
   display: inline-block;
   width: 2px;
@@ -363,7 +366,10 @@
   background: var(--agent);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .ac-msg--streaming[data-look="bubbles"] .ac-msg__text > .md:has(+ .ac-msg__stamp) > :last-child::after {
+  .ac-msg--streaming[data-look="bubbles"]
+    .ac-msg__text[data-stamped]
+    > .md:nth-last-child(2)
+    > :last-child:where([class], p, ul, ol, div, blockquote, pre, table, details, hr, img, figure, span, a)::after {
     animation: ac-blink 1s steps(2) infinite;
   }
 }
