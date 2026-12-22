@@ -114,6 +114,8 @@ export const presenceConnections = pgTable(
     userId: text().notNull(),
     processId: uuid().notNull(),
     seenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    /** Open, and nobody at it: behind another window, in the tray or on a locked screen. */
+    away: boolean().notNull().default(false),
   },
   (t) => [index("presence_connections_org_idx").on(t.orgId, t.userId), index().on(t.processId)],
 );

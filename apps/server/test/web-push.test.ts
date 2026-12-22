@@ -159,7 +159,8 @@ describe("web push devices", () => {
     const notification = mentions[0];
     expect(webPush.sent[0]).toMatchObject({
       endpoint: ENDPOINT,
-      urgency: "normal",
+      // Someone wrote to them: it goes out at once, never held for the device's next wake (ADR 0071).
+      urgency: "high",
       payload: {
         title: "owner mencionou você · #general",
         body: `@${handle} pode olhar?`,

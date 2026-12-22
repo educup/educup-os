@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { exampleSenders, MAX_PUSH_OFFERS, pushAskAt, pushOfferDue, pushOffersFrom } from "../src/lib/push-offer";
+import {
+  exampleSenders,
+  MAX_PUSH_OFFERS,
+  pushAskAt,
+  pushNoticeFor,
+  pushOfferDue,
+  pushOffersFrom,
+} from "../src/lib/push-offer";
 
 describe("our notifications ask, before the system's prompt", () => {
   const fresh = { permission: "undetermined" as const, turnedOff: false, offers: 0 };
@@ -25,6 +32,17 @@ describe("our notifications ask, before the system's prompt", () => {
     expect(pushOffersFrom("9", false)).toBe(MAX_PUSH_OFFERS);
     expect(pushOffersFrom("x", false)).toBe(0);
     expect(pushOffersFrom(null, true)).toBe(MAX_PUSH_OFFERS);
+  });
+
+  test("the phone's home says notifications are off, after the sheet, until it is put away or they are turned off here", () => {
+    const off = { ...fresh, dismissed: false };
+    expect(pushNoticeFor(off)).toBeNull();
+    expect(pushNoticeFor({ ...off, offers: 1 })).toBe("ask");
+    expect(pushNoticeFor({ ...off, permission: "denied" })).toBe("settings");
+    expect(pushNoticeFor({ ...off, permission: "granted", offers: 2 })).toBeNull();
+    expect(pushNoticeFor({ ...off, permission: "denied", dismissed: true })).toBeNull();
+    expect(pushNoticeFor({ ...off, permission: "denied", turnedOff: true })).toBeNull();
+    expect(pushNoticeFor({ ...off, permission: null, offers: 1 })).toBeNull();
   });
 
   test("the examples come from the workspace's agents", () => {

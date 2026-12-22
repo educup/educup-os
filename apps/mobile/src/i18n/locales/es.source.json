@@ -290,11 +290,20 @@
   "push.offer.action": {
     "value": "Notify me"
   },
+  "push.notice.title": {
+    "value": "This phone gets no notifications"
+  },
+  "push.notice.text": {
+    "value": "You'll miss messages, mentions and calls while the app is closed."
+  },
+  "push.notice.settings": {
+    "value": "The phone is blocking them. Allow notifications for this app in its settings."
+  },
   "push.ask.title": {
-    "value": "Know when an agent needs you"
+    "value": "Don't miss what's for you"
   },
   "push.ask.text": {
-    "value": "We'll tell you when an agent needs your ok, finishes or calls you."
+    "value": "We'll tell you when someone writes to you, mentions you or calls, and when an agent needs your ok or finishes."
   },
   "push.ask.on": {
     "value": "Turn on notifications"

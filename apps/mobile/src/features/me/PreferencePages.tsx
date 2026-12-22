@@ -15,7 +15,7 @@ import type { SoundStyle } from "@agenteschat/ui/sfx";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking, Platform, StyleSheet, View } from "react-native";
+import { AppState, Linking, Platform, StyleSheet, View } from "react-native";
 import { setLiveActivityOn, useLiveActivityOn } from "@/features/live-activity/switch";
 import { pushPermission, unregisterPush } from "@/lib/push";
 import { readValue, STORED } from "@/lib/storage";
@@ -57,11 +57,20 @@ export function usePushSwitch() {
   useFocusEffect(
     useCallback(() => {
       let alive = true;
-      void Promise.all([pushPermission(), readValue(STORED.pushToken)]).then(([permission, token]) => {
-        if (alive) setOn(permission === "granted" && Boolean(token));
+      const read = () =>
+        void Promise.all([pushPermission(), readValue(STORED.pushToken)]).then(([permission, token]) => {
+          if (alive) setOn(permission === "granted" && Boolean(token));
+        });
+      read();
+      // Allowed in the system's settings and back: the provider registers the phone, and the switch says so.
+      const later: ReturnType<typeof setTimeout>[] = [];
+      const sub = AppState.addEventListener("change", (state) => {
+        if (state === "active") later.push(...[0, 1500, 5000].map((ms) => setTimeout(read, ms)));
       });
       return () => {
         alive = false;
+        sub.remove();
+        for (const t of later) clearTimeout(t);
       };
     }, []),
   );

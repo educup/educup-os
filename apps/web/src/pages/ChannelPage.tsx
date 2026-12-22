@@ -500,6 +500,7 @@ import { useMentionSearch } from "@/hooks/useMentionSearch";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { useAgentLines } from "@/hooks/usePresence";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
+import { subscribeWindow, windowActive } from "@/hooks/useWindowActive";
 import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
 import { TYPED_VALUES } from "@/i18n";
 import { onAgentPanel, takeAgentPanel } from "@/lib/agent-panel-ask";
@@ -1572,11 +1573,11 @@ function ChannelView({
   useEffect(() => {
     if (away || conversations || !isMember || !lastId) return;
     const mark = () => {
-      if (document.visibilityState === "visible") markChannelRead(channel.id);
+      // On screen and looked at: read in a window behind another, it would never ring on their phone.
+      if (windowActive()) markChannelRead(channel.id);
     };
     mark();
-    document.addEventListener("visibilitychange", mark);
-    return () => document.removeEventListener("visibilitychange", mark);
+    return subscribeWindow(mark);
   }, [markChannelRead, channel.id, isMember, lastId, threadReplies, away, conversations]);
   // A thread open in view: its replies are read (its unread and the Threads mark clear, on every device).
   const markThreadRead = useMarkThreadRead(org.id).mutate;
@@ -1585,11 +1586,11 @@ function ChannelView({
   useEffect(() => {
     if (away || !threadId || !isMember || !lastReplyId) return;
     const mark = () => {
-      if (document.visibilityState === "visible") markThreadRead(threadId);
+      // On screen and looked at: read in a window behind another, it would never ring on their phone.
+      if (windowActive()) markThreadRead(threadId);
     };
     mark();
-    document.addEventListener("visibilitychange", mark);
-    return () => document.removeEventListener("visibilitychange", mark);
+    return subscribeWindow(mark);
   }, [markThreadRead, threadId, isMember, lastReplyId, away]);
 
   // Person messages loaded over HTTP start their receipts.

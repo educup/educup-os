@@ -38,6 +38,7 @@ import {
   pushFrom,
   pushGrouping,
   pushIsQuiet,
+  pushIsUrgent,
   pushLocale,
   pushQuote,
   pushStandIn,
@@ -1059,7 +1060,7 @@ describe("web push delivery", () => {
     expect(webPush.sent).toHaveLength(1);
     expect(webPush.sent[0]).toMatchObject({
       endpoint: BROWSER,
-      urgency: "normal",
+      urgency: "high",
       topic: n?.id.replace(/-/g, ""),
       payload: {
         title: `ana mencionou você · #${f.general.name}`,
@@ -1217,6 +1218,32 @@ describe("web push delivery", () => {
     // Still unread 45 s later: it goes, even though the app is still open.
     await drainOutbox(f.db, handlers, { now: new Date(Date.now() + PUSH_ACTIVE_DELAY_MS + 1000) });
     expect(webPush.sent).toHaveLength(1);
+  });
+
+  test("the app open and nobody at it (the tray, another window, a locked screen): the push goes at once", async () => {
+    f = await setup();
+    const { bia, webPush } = await withBrowser();
+    const presence = createMemoryPresence();
+    await presence.connect(f.org.id, bia.id, "desktop");
+    await presence.look(f.org.id, bia.id, "desktop", false);
+    const handlers = createJobHandlers({ ...f.jobDeps, webPush, presence });
+    await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, { body: "@bia primeira" });
+    await drainOutbox(f.db, handlers);
+    expect(webPush.sent).toHaveLength(1);
+    // Another window of theirs in front holds the next one.
+    await presence.connect(f.org.id, bia.id, "tab-2");
+    await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, { body: "@bia segunda" });
+    await drainOutbox(f.db, handlers);
+    expect(webPush.sent).toHaveLength(1);
+    // Online either way: only the push asks whether they are at it.
+    expect(await presence.online(f.org.id)).toEqual([bia.id]);
+  });
+
+  test("what someone says wakes a sleeping phone; the team's news doesn't", () => {
+    for (const kind of ["dm", "mention", "agent_reply", "thread_reply", "call_incoming"])
+      expect(pushIsUrgent(kind, false)).toBe(true);
+    expect(pushIsUrgent("routine_finished", false)).toBe(false);
+    expect(pushIsUrgent("routine_finished", true)).toBe(true);
   });
 
   test("read in the app meanwhile: no push; waiting things go at once", async () => {

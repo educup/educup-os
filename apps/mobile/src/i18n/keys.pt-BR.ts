@@ -155,9 +155,15 @@ export const mobilePtBR = {
       line: "Quer saber quando {{name}} terminar?",
       action: "Avisar",
     },
+    /** On the home while this phone gets none (`PushNotice`). `settings`: the system refused, only its settings undo it. */
+    notice: {
+      title: "Este celular não recebe avisos",
+      text: "Você não vê mensagens, menções e chamadas com o app fechado.",
+      settings: "O celular está bloqueando. Permita os avisos deste app nos ajustes.",
+    },
     ask: {
-      title: "Saiba quando um agente precisar de você",
-      text: "Avisamos quando um agente pede seu ok, termina ou chama você.",
+      title: "Não perca o que é para você",
+      text: "Avisamos quando alguém escreve, menciona ou liga para você, e quando um agente pede seu ok ou termina.",
       on: "Ativar avisos",
       later: "Agora não",
       done: "Avisos ativados",

@@ -116,6 +116,7 @@ export function apnsRequest(m: PushMessage, topic: string, now = Date.now()) {
         ...(m.quiet ? { "interruption-level": "passive" } : { sound: "default" }),
         ...(thread ? { "thread-id": thread } : {}),
         ...(m.category ? { category: m.category } : {}),
+        ...(m.badge !== undefined ? { badge: m.badge } : {}),
         ...(from ? { "mutable-content": 1 } : {}),
       },
       body: m.data,

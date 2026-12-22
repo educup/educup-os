@@ -132,8 +132,8 @@ describe("relay sending", () => {
     const sender = createFakePushSender();
     const deps = { db, sender, rateLimiter: createMemoryRateLimiter() };
     const full = {
-      ...iphone(1, { apns: { topic: "chat.agentes.app.preview", sandbox: true }, category: "device.join" }),
-      badge: 9,
+      ...iphone(1, { apns: { topic: "chat.agentes.app.preview", sandbox: true }, category: "device.join", badge: 9 }),
+      channelId: "calls",
     } as unknown as PushMessage;
     const plain = { ...iphone(2), apns: { sandbox: false, extra: "x" } } as unknown as PushMessage;
     // An Android message's `apns` and `category` are dropped: Firebase gets neither.
@@ -144,7 +144,7 @@ describe("relay sending", () => {
     const results = await relaySend(deps, instance, [full, plain, iphone(4), android, grouped, androidGrouped]);
     expect(results.map((r) => r.ok)).toEqual([true, true, true, true, true, true]);
     expect(sender.sent).toEqual([
-      iphone(1, { apns: { topic: "chat.agentes.app.preview", sandbox: true }, category: "device.join" }),
+      iphone(1, { apns: { topic: "chat.agentes.app.preview", sandbox: true }, category: "device.join", badge: 9 }),
       iphone(2, { apns: {} }),
       iphone(4),
       msg(3),

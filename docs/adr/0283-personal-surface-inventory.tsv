@@ -149,10 +149,10 @@ event-publisher	apps/server/src/realtime/ws.ts#message/send(error):3	personal-sa
 event-publisher	apps/server/src/realtime/ws.ts#message/send(error):4	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies; private cards stay on the owner's view
 event-publisher	apps/server/src/realtime/ws.ts#message/send(error):5	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies; private cards stay on the owner's view
 event-publisher	apps/server/src/realtime/ws.ts#message/send(pong):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies; private cards stay on the owner's view
-event-publisher	apps/server/src/realtime/ws.ts#message/send(subscribed):1	not-personal-reachable	source:6c78eb312ac5	Acknowledges the channel ID supplied by this session, without conversation or agent data.
-event-publisher	apps/server/src/realtime/ws.ts#message/send(subscribed):2	not-personal-reachable	source:6c78eb312ac5	Acknowledges the channel ID supplied by this session, without conversation or agent data.
-event-publisher	apps/server/src/realtime/ws.ts#message/send(subscribed):3	not-personal-reachable	source:6c78eb312ac5	Acknowledges the channel ID supplied by this session, without conversation or agent data.
-event-publisher	apps/server/src/realtime/ws.ts#message/send(unsubscribed):1	not-personal-reachable	source:0cfebfca4364	Acknowledges the channel ID supplied by this session, without conversation or agent data.
+event-publisher	apps/server/src/realtime/ws.ts#message/send(subscribed):1	not-personal-reachable	source:7682d9da545c	Acknowledges the channel ID supplied by this session, without conversation or agent data.
+event-publisher	apps/server/src/realtime/ws.ts#message/send(subscribed):2	not-personal-reachable	source:7682d9da545c	Acknowledges the channel ID supplied by this session, without conversation or agent data.
+event-publisher	apps/server/src/realtime/ws.ts#message/send(subscribed):3	not-personal-reachable	source:7682d9da545c	Acknowledges the channel ID supplied by this session, without conversation or agent data.
+event-publisher	apps/server/src/realtime/ws.ts#message/send(unsubscribed):1	not-personal-reachable	source:7ff7ea579f76	Acknowledges the channel ID supplied by this session, without conversation or agent data.
 event-publisher	apps/server/src/realtime/ws.ts#off/sendEvent(dynamic):1	personal-safe	test:live-work-details	The tested output boundary applies the owner and other-viewer privacy rules.
 event-publisher	apps/server/src/realtime/ws.ts#open/send(error):1	not-personal-reachable	source:350bb0a2e1b0	Socket-open error contains only the fixed server code.
 event-publisher	apps/server/src/realtime/ws.ts#open/send(ready):1	personal-safe	guard:liveSession	liveSession is called on this path.
@@ -2869,6 +2869,7 @@ event-type	connector.relay.arm	not-personal-reachable	source:643d54371042	Connec
 event-type	connector.relay.done	not-personal-reachable	source:643d54371042	Connector sign-in through the person's own computer (ADR 0299, 0297): ids and a callback, no agent content.
 event-type	connector.relay.open	not-personal-reachable	source:643d54371042	Connector sign-in through the person's own computer (ADR 0299, 0297): ids and a callback, no agent content.
 event-type	connector.relay.ready	not-personal-reachable	source:643d54371042	Connector sign-in through the person's own computer (ADR 0299, 0297): ids and a callback, no agent content.
+event-type	look	not-personal-reachable	source:643d54371042	Protocol name only. The payload is classified at each publisher site.
 event-type	message.receipts	not-personal-reachable	source:643d54371042	Protocol name only. The payload is classified at each publisher site.
 event-type	message.revised	not-personal-reachable	source:643d54371042	Protocol name only. The payload is classified at each publisher site.
 model	packages/engine/src/calls/bridge.ts#result/complete:1	not-personal-reachable	source:d217fa407855	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.

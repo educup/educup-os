@@ -300,7 +300,7 @@ export interface PushDeps {
   /** Browsers (Web Push, ADR 0071); absent = no browser push. */
   webPush?: WebPushSender | null;
   /** Who has the app open: a push not waiting on them holds `PUSH_ACTIVE_DELAY_MS` (ADR 0071 §7). */
-  presence?: Pick<Presence, "online"> | null;
+  presence?: Pick<Presence, "looking"> | null;
   /**
    * This server's address (the origin of `PUBLIC_URL`), sent with every phone push as `server`: a phone signed in to
    * several servers opens the workspace on the one the push came from (ADR 0154).
@@ -518,15 +518,22 @@ export function pushPagePath(orgId: string): string {
   return `/org/${orgId}/notifications`;
 }
 
-/** Whether the person has the app open in the notification's organization (a realtime connection). */
+/** Whether the person is at the app now, in the notification's organization: open and in front, not left in the tray. */
 async function isLooking(presence: PushDeps["presence"], orgId: string, userId: string): Promise<boolean> {
   if (!presence) return false;
   try {
-    return (await presence.online(orgId)).includes(userId);
+    return (await presence.looking(orgId)).includes(userId);
   } catch {
     return false;
   }
 }
+
+/**
+ * Whether a push wakes a sleeping phone at once: what waits on the person, a call, and what someone said to them.
+ * Android may keep anything else until the phone wakes by itself, minutes or hours later (Doze).
+ */
+export const pushIsUrgent = (kind: string, waiting: boolean) =>
+  waiting || kind === "call_incoming" || SAID_KINDS.has(kind);
 
 /**
  * What a push quotes of the latest message: never a body the server wrote (English: only the apps word it, by its code,
@@ -669,6 +676,10 @@ export async function deliverPush(
     // How it presents and groups on an iPhone; Android takes neither.
     const quiet = pushIsQuiet(row.kind, row.waiting);
     const grouping = pushGrouping(row, source);
+    const urgent = pushIsUrgent(row.kind, row.waiting);
+    const badge = phones.some((d) => d.platform === "ios")
+      ? (await (await import("./notifications")).badgeCounts(db, row.orgId, row.userId, now)).attention
+      : 0;
     const messages: PushMessage[] = phones.map((d) => ({
       to: d.token,
       platform: d.platform === "ios" ? "ios" : "android",
@@ -680,10 +691,11 @@ export async function deliverPush(
       // Their face in place of the app's icon (ADR 0071, addendum of 2026-12-10).
       ...withFrom(pushFrom(pushLocale(d.locale), text, actor, image)),
       data,
-      priority: row.waiting ? "high" : "default",
+      priority: urgent ? "high" : "default",
+      ...(row.kind === "call_incoming" ? { ring: true } : {}),
       // A device's notice has buttons on the lock screen (Stop; Allow once, Always, No), by its kind.
       ...(row.kind.startsWith("device.") ? { category: row.kind } : {}),
-      ...(d.platform === "ios" ? { ...grouping, ...(quiet ? { quiet: true } : {}) } : {}),
+      ...(d.platform === "ios" ? { ...grouping, badge, ...(quiet ? { quiet: true } : {}) } : {}),
     }));
     try {
       // Wear receives a wake-up only. The watch re-reads the authorized inbox before presentation.
@@ -694,7 +706,7 @@ export async function deliverPush(
           title: "",
           body: "",
           data: { orgId: row.orgId, notificationId: row.id },
-          priority: row.waiting ? "high" : "default",
+          priority: urgent ? "high" : "default",
         });
       const results = await deps.push.send(messages);
       sent += results.filter((r) => r.ok).length;
@@ -727,7 +739,7 @@ export async function deliverPush(
             keys: d.webKeys as WebPushKeys,
             payload: { title, body, tag: row.id, url: pushPagePath(row.orgId), data },
             ttlSeconds: WEB_PUSH_TTL_SECONDS,
-            urgency: row.waiting ? "high" : "normal",
+            urgency: pushIsUrgent(row.kind, row.waiting) ? "high" : "normal",
             topic: row.id.replace(/-/g, ""),
           })
           .catch((error: unknown) => ({ ok: false, gone: false, retryable: true, error: String(error) }));

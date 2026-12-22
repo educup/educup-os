@@ -6,7 +6,7 @@
 //! web views): the site hands the session back through `/desktop/sign-in` and `/desktop/signed-in`
 //! (apps/server desktop-sign-in.ts). What the site may ask of this computer is `this_mac` (see `Bridge`).
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Mutex};
@@ -18,9 +18,10 @@ use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, Permission
 use tauri::window::Color;
 use tauri::{AppHandle, Emitter, Manager, Theme, Url, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
-use tauri_plugin_notification::{Action, ActionType, NotificationExt};
+use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 
+use crate::notices::{self, Notice};
 use crate::servers;
 
 pub const LABEL: &str = "main";
@@ -1201,6 +1202,8 @@ fn settings_route(request: &Value) -> Option<crate::app_layer::Route> {
 /// A notification's size, as a phone push's (apps/server push-messages.ts).
 const NOTIFY_TITLE_MAX: usize = 80;
 const NOTIFY_BODY_MAX: usize = 180;
+/// The notifications a page takes down at once.
+const MAX_CLEARED: usize = 100;
 
 /// A short display name the page sends (an organization's): trimmed, at most 80 characters.
 fn display_name(value: Option<&Value>) -> Option<String> {
@@ -1364,6 +1367,16 @@ fn checked(request: &Value) -> Result<Value, String> {
                 return Err("bad notification".into());
             }
             let mut out = json!({ "kind": "notify", "title": title, "body": body, "path": path });
+            // The inbox's id, to take it down once it is read elsewhere, and whether the system makes its sound.
+            if let Some(id) = text("id") {
+                if !crate::workspaces::good_id(id) {
+                    return Err("bad notification".into());
+                }
+                out["id"] = json!(id);
+            }
+            if request.get("sound").and_then(Value::as_bool) == Some(true) {
+                out["sound"] = json!(true);
+            }
             // Someone's agent uses a phone here: the web's Stop, as the notification's button.
             if let Some(phone) = text("phoneId") {
                 if !crate::workspaces::good_id(phone) {
@@ -1372,6 +1385,16 @@ fn checked(request: &Value) -> Result<Value, String> {
                 out["stop"] = json!({ "orgId": org()?, "phoneId": phone });
             }
             Ok(out)
+        }
+        // Notifications read, done or snoozed on any device.
+        Some("notifyClear") => {
+            let ids = request.get("ids").and_then(Value::as_array).ok_or("bad notifications")?;
+            let ids: Vec<&str> =
+                ids.iter().filter_map(Value::as_str).filter(|id| crate::workspaces::good_id(id)).collect();
+            if ids.is_empty() || ids.len() > MAX_CLEARED {
+                return Err("bad notifications".into());
+            }
+            Ok(json!({ "kind": "notifyClear", "ids": ids }))
         }
         Some("cacheGet") => {
             let key = text("key").filter(|k| crate::cache::file_for_key(k).is_some()).ok_or("bad cache key")?;
@@ -1403,81 +1426,45 @@ fn files_gate(mut request: Value, server_here: bool) -> Result<Value, String> {
     Ok(request)
 }
 
-/// The site's notifications: at most one every 3 seconds and 60 an hour, only while the window isn't in
-/// front, and only while the person wants them (Preferences › General). Only a click on one opens its page
-/// (`stop_from_notices`): coming back to the app any other way (its icon, Alt+Tab) leaves the window where it was.
-pub struct Notices(Mutex<NoticeState>);
-
-struct NoticeState {
-    on: bool,
-    sent: VecDeque<Instant>,
+/// Whether the window has the person: nothing is told over it.
+fn in_front(app: &AppHandle) -> bool {
+    app.get_window(LABEL).and_then(|w| w.is_focused().ok()).unwrap_or(false)
 }
 
-impl Default for Notices {
-    fn default() -> Self {
-        Self(Mutex::new(NoticeState { on: true, sent: VecDeque::new() }))
-    }
-}
-
-const NOTIFY_GAP: Duration = Duration::from_secs(3);
-const NOTIFY_PER_HOUR: usize = 60;
-
-/// Whether one more notification fits the limits at `now` (and counts it).
-fn notice_fits(sent: &mut VecDeque<Instant>, now: Instant) -> bool {
-    while sent.front().is_some_and(|t| now.duration_since(*t) > Duration::from_secs(3600)) {
-        sent.pop_front();
-    }
-    if sent.back().is_some_and(|t| now.duration_since(*t) < NOTIFY_GAP) || sent.len() >= NOTIFY_PER_HOUR {
-        return false;
-    }
-    sent.push_back(now);
-    true
-}
-
+/// The site's notifications (`notices.rs`). Only a click on one opens its page (`stop_from_notices`): coming back to
+/// the app any other way (its icon, Alt+Tab) leaves the window where it was.
 fn notify(app: &AppHandle, request: &Value, site: &Url) {
     let Ok(url) = site.join(request["path"].as_str().unwrap_or("/")) else { return };
     let stop = request.get("stop").map(|stop| {
         json!({ "server": site.origin().ascii_serialization(), "orgId": stop["orgId"], "phoneId": stop["phoneId"] })
     });
-    let (title, body) = (request["title"].as_str().unwrap_or_default(), request["body"].as_str().unwrap_or_default());
-    show_notice(app, title, body, url, stop);
+    let text = |key: &str| request[key].as_str().unwrap_or_default().to_string();
+    let notice = Notice {
+        id: request["id"].as_str().map(str::to_string),
+        title: text("title"),
+        body: text("body"),
+        url,
+        stop,
+        sound: request["sound"].as_bool().unwrap_or(false),
+    };
+    notices::show(app, notice, in_front);
 }
 
 /// A notification with the site's limits: `url` (a page of a server of the app's list, the one open or another,
 /// ADR 0154) opens when it is clicked.
 pub fn notice(app: &AppHandle, title: &str, body: &str, url: Url) {
-    show_notice(app, title, body, url, None);
-}
-
-/// The notifications' Stop button (`stop_from_notices`).
-const STOP_ACTIONS: &str = "device-stop";
-
-/// `stop`: the server, workspace and phone a Stop button takes back, labelled in the app's language (none before
-/// the labels arrived).
-fn show_notice(app: &AppHandle, title: &str, body: &str, url: Url, stop: Option<Value>) {
-    let in_front = app.get_window(LABEL).and_then(|w| w.is_focused().ok()).unwrap_or(false);
-    {
-        let notices = app.state::<Notices>();
-        let mut state = notices.0.lock().unwrap_or_else(|e| e.into_inner());
-        if in_front || !state.on || !notice_fits(&mut state.sent, Instant::now()) {
-            return;
-        }
-    }
-    let mut builder = app.notification().builder().title(title).body(body).extra("url", url.as_str());
-    if let (Some(stop), Some(label)) = (stop, crate::menus::labels(app).get("notifyStop").cloned()) {
-        let stop_type = ActionType::builder(STOP_ACTIONS).actions(vec![Action::builder("stop", label).build()]).build();
-        let _ = app.notification().register_action_types(vec![stop_type]);
-        builder = builder.action_type_id(STOP_ACTIONS).extra("stop", stop);
-    }
-    let _ = builder.show();
+    let notice = Notice { id: None, title: title.into(), body: body.into(), url, stop: None, sound: true };
+    notices::show(app, notice, in_front);
 }
 
 /// A notification's click and its Stop. With a handler registered the plugin reports every click here, and the app
-/// may not come forward by itself: the click opens its own page. Windows reports a click only while the toast is
-/// on screen, not from the Action Center: that one brings the app back where it was, like its icon would. Stop: the
+/// may not come forward by itself: the click opens its own page. On Windows a click comes as the toast's own link
+/// instead (`notices::page_of`), but for one with a Stop, which the plugin shows. Stop: the
 /// stop the web's button makes, with the window's session for that server. When it can't (signed out, offline, no
 /// longer allowed), the phone's page opens, where Stop is.
 pub fn stop_from_notices(app: &AppHandle) {
+    #[cfg(target_os = "macos")]
+    crate::notices_mac::listen(app);
     let handle = app.clone();
     let _ = app.notification().on_action(move |performed| {
         let action = performed.action_id();
@@ -1485,27 +1472,37 @@ pub fn stop_from_notices(app: &AppHandle) {
             return;
         }
         let extra = |key: &str| performed.notification().and_then(|n| n.extra().get(key)).cloned();
-        let app = handle.clone();
         if action == "tap" {
             let Some(url) = tapped_page(extra("url").as_ref()) else { return };
-            std::thread::spawn(move || {
-                let _ = show_url(&app, url);
-            });
-            return;
+            return open_notice(&handle, url);
         }
         let Some(stop) = extra("stop") else { return };
-        std::thread::spawn(move || {
-            let text = |key: &str| stop[key].as_str().unwrap_or_default().to_string();
-            let (server, org, phone) = (text("server"), text("orgId"), text("phoneId"));
-            let path = format!("/api/app/organizations/{org}/devices/phones/{phone}/stop");
-            let stopped = crate::workspaces::with_session(&app, &server, "POST", &path, Some("{}"))
-                .is_ok_and(|answer| (200..300).contains(&answer.status));
-            if !stopped {
-                if let Ok(url) = format!("{server}/org/{org}/settings/devices/phones/{phone}").parse::<Url>() {
-                    let _ = show_url(&app, url);
-                }
+        stop_phone(&handle, stop);
+    });
+}
+
+/// A click on a notification opens its page.
+pub fn open_notice(app: &AppHandle, url: Url) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let _ = show_url(&app, url);
+    });
+}
+
+/// A notification's Stop: what it was shown with (`Notice::stop`).
+pub fn stop_phone(app: &AppHandle, stop: Value) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let text = |key: &str| stop[key].as_str().unwrap_or_default().to_string();
+        let (server, org, phone) = (text("server"), text("orgId"), text("phoneId"));
+        let path = format!("/api/app/organizations/{org}/devices/phones/{phone}/stop");
+        let stopped = crate::workspaces::with_session(&app, &server, "POST", &path, Some("{}"))
+            .is_ok_and(|answer| (200..300).contains(&answer.status));
+        if !stopped {
+            if let Ok(url) = format!("{server}/org/{org}/settings/devices/phones/{phone}").parse::<Url>() {
+                let _ = show_url(&app, url);
             }
-        });
+        }
     });
 }
 
@@ -1531,7 +1528,7 @@ pub fn notify_site_set(app: AppHandle, webview: tauri::Webview, on: bool) -> Res
     if !matches!(webview.label(), "popover" | "main-app") {
         return Err("only the app's own windows set this".into());
     }
-    app.state::<Notices>().0.lock().unwrap_or_else(|e| e.into_inner()).on = on;
+    notices::turn_on(&app, on);
     Ok(())
 }
 
@@ -1649,6 +1646,10 @@ pub async fn this_mac(app: AppHandle, webview: tauri::Webview, request: Value) -
                 }
                 crate::workspaces::trigger(&app);
             }
+            // Signed in, with a workspace: from here on there is something to be told about.
+            if request["orgs"].as_array().is_some_and(|orgs| !orgs.is_empty()) {
+                crate::always_on::ask_to_notify(&app);
+            }
             return Ok(json!({}));
         }
         Some("signIn") => {
@@ -1673,6 +1674,12 @@ pub async fn this_mac(app: AppHandle, webview: tauri::Webview, request: Value) -
             if let Ok(site) = origin.parse::<Url>() {
                 notify(&app, &request, &site);
             }
+            return Ok(json!({}));
+        }
+        Some("notifyClear") => {
+            let ids: Vec<String> =
+                request["ids"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
+            notices::clear(&app, &ids);
             return Ok(json!({}));
         }
         // Only the app's own screens: the person picks and confirms the server there.
@@ -2215,6 +2222,10 @@ mod tests {
             ok,
             Ok(json!({ "kind": "notify", "title": "Ana mentioned you", "body": "in #general", "path": "/org/o1/c/c1" }))
         );
+        let heard = json!({ "kind": "notify", "title": "Ana", "body": "Hi", "path": "/", "id": "n-1", "sound": true });
+        assert_eq!(checked(&heard), Ok(heard));
+        let read = json!({ "kind": "notifyClear", "ids": ["n-1", "../n"] });
+        assert_eq!(checked(&read), Ok(json!({ "kind": "notifyClear", "ids": ["n-1"] })));
         let in_use = json!({ "kind": "notify", "title": "Lia is using Pixel 8", "body": "", "orgId": "o1", "phoneId": "p-1" });
         assert_eq!(checked(&in_use).map(|r| r["stop"].clone()), Ok(json!({ "orgId": "o1", "phoneId": "p-1" })));
         for bad in [
@@ -2225,24 +2236,11 @@ mod tests {
             json!({ "kind": "notify", "title": "x", "body": "", "path": "https://evil.example/x" }),
             json!({ "kind": "notify", "title": "x\u{7}", "body": "" }),
             json!({ "kind": "notify", "title": "x", "body": "", "phoneId": "p-1" }),
+            json!({ "kind": "notify", "title": "x", "body": "", "id": "../n" }),
+            json!({ "kind": "notifyClear", "ids": [] }),
             json!({ "kind": "notify", "title": "x", "body": "", "orgId": "o1", "phoneId": "../p" }),
         ] {
             assert!(checked(&bad).is_err(), "{bad}");
         }
-    }
-
-    #[test]
-    fn notification_limits() {
-        let mut sent = VecDeque::new();
-        let start = Instant::now();
-        assert!(notice_fits(&mut sent, start));
-        assert!(!notice_fits(&mut sent, start + Duration::from_secs(1)));
-        let mut at = start;
-        for _ in 1..NOTIFY_PER_HOUR {
-            at += Duration::from_secs(4);
-            assert!(notice_fits(&mut sent, at));
-        }
-        assert!(!notice_fits(&mut sent, at + Duration::from_secs(10)), "60 an hour");
-        assert!(notice_fits(&mut sent, start + Duration::from_secs(3601)), "an hour later the oldest is gone");
     }
 }

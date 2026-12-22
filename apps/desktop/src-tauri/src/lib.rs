@@ -31,6 +31,9 @@ mod main_window;
 mod paste;
 mod menus;
 mod notch;
+mod notices;
+#[cfg(target_os = "macos")]
+mod notices_mac;
 mod oauth_relay;
 mod prepare;
 mod problem_report;
@@ -848,7 +851,7 @@ pub fn run() {
         .manage(host_sync::HostSync::default())
         .manage(deep_link::PendingLink::default())
         .manage(main_window::Bridge::default())
-        .manage(main_window::Notices::default())
+        .manage(notices::Notices::default())
         .manage(workspaces::Workspaces::default())
         .manage(app_layer::Layer::default())
         .manage(main_window::HealthPublished::default())

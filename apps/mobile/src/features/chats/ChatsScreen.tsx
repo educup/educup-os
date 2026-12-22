@@ -52,6 +52,7 @@ import { chatHref } from "../links/logic";
 import { useOpenDm } from "../new/useOpenDm";
 import { OutageNotices } from "../outages/OutageNotice";
 import { useMachineOutages } from "../outages/queries";
+import { PushNotice } from "../push/PushNotice";
 import { RightHandAsk } from "../right-hand/Pin";
 import { teamArrivals } from "../right-hand/team-arrivals";
 import { chooseAction } from "../settings/parts";
@@ -696,6 +697,7 @@ function Home() {
         <>
           <ConfirmEmailNotice />
           <InvitedNotice />
+          <PushNotice />
           <SetupNotice />
           <OutageNotices />
         </>

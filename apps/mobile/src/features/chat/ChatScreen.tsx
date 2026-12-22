@@ -568,7 +568,7 @@ function Chat({
   }, [list]);
   const [offerAt, setOfferAt] = useState<string | null>(null);
   const { markOffered } = push;
-  const mayOffer = push.offer.answer && member;
+  const mayOffer = (push.offer.answer || push.offer.approval) && member;
   useEffect(() => {
     if (offerAt || !longWorkAt || !mayOffer) return;
     setOfferAt(longWorkAt);

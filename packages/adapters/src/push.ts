@@ -17,10 +17,14 @@ export interface PushMessage {
   body: string;
   /** Deep link data for the app (`{ orgId, kind, notificationId, … }`). */
   data: Record<string, unknown>;
-  /** `high` wakes the device right away (things waiting for the person). */
+  /** `high` wakes the device right away (what waits for the person, and what someone said to them). */
   priority?: "default" | "high";
-  /** The app's notification category (iOS `aps.category`): the buttons it shows on the lock screen. */
+  /** The app's notification category (iOS `aps.category`, Android `categoryId`): its buttons on the lock screen. */
   category?: string;
+  /** Android: a call that rings, on the calls channel. */
+  ring?: boolean;
+  /** iOS: the number on the app's icon once this arrives. Android counts its own notifications. */
+  badge?: number;
   /**
    * iOS: news the person doesn't have to act on (ADR 0071, addendum of 2026-12-07). It goes straight to the
    * notification list, with no sound and no banner, and the screen stays dark (`interruption-level: passive`).

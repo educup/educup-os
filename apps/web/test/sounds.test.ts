@@ -73,3 +73,20 @@ test("audio is on only to play: off a moment after the last sound, on again for 
   expect(audio?.suspends).toBe(2);
   expect(FakeAudio.made).toHaveLength(1);
 }, 10_000);
+
+test("the system makes a desktop notification's sound only for what the page keeps to itself in the background", async () => {
+  const { setSoundChoice, systemSounds } = await import("../src/lib/sounds");
+  const event = (kind: string, over: object = {}) =>
+    ({
+      type: "notification.upserted",
+      notification: { kind, waiting: false, count: 1, readAt: null, doneAt: null },
+      ...over,
+    }) as never;
+  setSoundChoice("tactile");
+  expect(systemSounds(event("dm"))).toBe(true);
+  // The page plays this one itself, in front or not.
+  expect(systemSounds(event("mention"))).toBe(false);
+  expect(systemSounds(event("dm", { alert: false }))).toBe(false);
+  setSoundChoice("off");
+  expect(systemSounds(event("dm"))).toBe(false);
+});

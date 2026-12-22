@@ -28,6 +28,8 @@ export const FCM_URL = "https://fcm.googleapis.com";
 export const FCM_TTL_SECONDS = 86_400;
 /** The Android notification channel the app creates for its notifications (`ensureAndroidChannel`). */
 export const FCM_ANDROID_CHANNEL = "default";
+/** The channel of a call that rings (`ensureCallsChannel`): the app has had it since calls came. */
+export const FCM_CALLS_CHANNEL = "calls";
 /**
  * An FCM registration token as the Android app gets it from `getDevicePushTokenAsync` (ADR 0152): opaque,
  * about 150 to 200 characters of base64url and colons. Capped well under what a unique index takes. The
@@ -47,8 +49,10 @@ const REFRESH_BEFORE_MS = 5 * 60_000;
  * may wait for a good moment. No `collapse_key`: FCM keeps only four of them per phone, so a phone that was
  * away would lose pushes.
  *
- * A push from someone (`from`, ADR 0071, addendum of 2026-12-10) carries them as JSON in `from`: the app presents it as
- * a conversation with their face (modules/push-faces).
+ * A push from someone (`from`, ADR 0071, addendum of 2026-12-10) carries them as JSON in `sender`: the app presents it
+ * as a conversation with their face (modules/push-faces). Never in `from`: FCM keeps that key for itself, answers 400
+ * to a message with it, and that push reaches nobody. `tag` names the notification, so a later push of the same one
+ * takes its place in the list.
  */
 export function fcmMessage(m: PushMessage) {
   const from = m.from ? pushFromOf(m.from) : null;
@@ -60,9 +64,11 @@ export function fcmMessage(m: PushMessage) {
         title: m.title,
         message: m.body,
         body: JSON.stringify(m.data),
-        channelId: FCM_ANDROID_CHANNEL,
+        channelId: m.ring ? FCM_CALLS_CHANNEL : FCM_ANDROID_CHANNEL,
         sound: "default",
-        ...(from ? { from: JSON.stringify(from) } : {}),
+        ...(m.category ? { categoryId: m.category } : {}),
+        ...(typeof m.data.notificationId === "string" && m.title ? { tag: m.data.notificationId } : {}),
+        ...(from ? { sender: JSON.stringify(from) } : {}),
       },
     },
   };

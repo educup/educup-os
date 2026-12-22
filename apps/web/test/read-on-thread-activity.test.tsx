@@ -65,6 +65,26 @@ describe("the open conversation reads itself again on a thread's reply", () => {
     expect(reads()).toBe(before + 2);
   });
 
+  test("a window that shows but isn't in front reads nothing until the person is back at it", async () => {
+    const { mine, reads } = await open();
+    const front = document.hasFocus;
+    const focus = (on: boolean) =>
+      act(async () => {
+        document.hasFocus = () => on;
+        window.dispatchEvent(new Event(on ? "focus" : "blur"));
+      });
+    try {
+      await focus(false);
+      const before = reads();
+      await mine({ type: "channel.activity", channelId: ENG_ID, threadId: THREAD_ID });
+      expect(reads()).toBe(before);
+      await focus(true);
+      expect(reads()).toBe(before + 1);
+    } finally {
+      document.hasFocus = front;
+    }
+  });
+
   test("a reply in another channel's thread, or activity outside a thread, marks nothing", async () => {
     const { mine, reads } = await open();
     const before = reads();
