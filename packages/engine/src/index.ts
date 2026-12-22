@@ -507,13 +507,6 @@ export * from "./task-conversation";
 export * from "./task-manager";
 export * from "./team";
 export * from "./team-actions";
-export * from "./team-map";
-export * from "./team-proposals";
-export * from "./team-status";
-export * from "./team-templates";
-export * from "./team-watch";
-export * from "./team-week";
-export * from "./team-week-lead";
 export {
   connectTeamBoard,
   manageTeamBoard,
@@ -524,6 +517,13 @@ export {
   teamBoardStatus,
 } from "./team-board-connect";
 export { runTeamBoards } from "./team-board-sync";
+export * from "./team-map";
+export * from "./team-proposals";
+export * from "./team-status";
+export * from "./team-templates";
+export * from "./team-watch";
+export * from "./team-week";
+export * from "./team-week-lead";
 export * from "./telemetry";
 export * from "./thread-assess";
 export * from "./threads";

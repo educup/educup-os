@@ -616,7 +616,8 @@ const APP_ONLY: Record<string, string> = {
   "POST /issue-projects/:projectId/github-private-title":
     "explicit personal confirmation in the live private view only",
   "POST /machines/:machineId/runner-update": "Only a signed-in person manages installation of runner software",
-  "POST /issue-projects/:projectId/github-team": "Sharing a GitHub project and its repositories is the signed-in administrator's",
+  "POST /issue-projects/:projectId/github-team":
+    "Sharing a GitHub project and its repositories is the signed-in administrator's",
   "POST /issue-projects/:projectId/github-board": "Private board configuration and reads require the signed-in viewer",
   "POST /issue-projects/:projectId/github-private": "viewer-only private GitHub Projects view with individual consent",
   "POST /issue-projects/:projectId/github-create": "A person confirms the GitHub organization, title and visibility",
