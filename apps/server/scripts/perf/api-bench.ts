@@ -106,6 +106,9 @@ const server = Bun.spawn(
     env: {
       ...shell,
       LOG_LEVEL: "warn",
+      // Measured, never turned away: the built-in database holds the event loop while it works.
+      LOAD_SHED_EVENT_LOOP_MS: "0",
+      LOAD_SHED_DB_WAIT_MS: "0",
       WEB_DIR: join(work, "no-web"),
       ...(flags.sql ? { BENCH_SQL: resolve(flags.sql) } : {}),
       ...(flags.pg
