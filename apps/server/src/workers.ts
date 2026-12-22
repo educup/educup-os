@@ -82,6 +82,7 @@ import {
   removeRoutineSearchInstructions,
   retryDelayMs,
   runProjectSync,
+  runTeamBoards,
   type SiteIcons,
   sweepBrowserDevices,
   sweepChatReceipts,
@@ -319,6 +320,7 @@ export const WORKER_INTERVALS_MS = {
   telegramPoll: 30_000,
   /** GitHub on a server its webhook doesn't reach (ADR 0156 addendum of 2026-12-02). */
   githubPoll: 60_000,
+  teamBoards: 5_000,
   /** Long-lived tokens of our own connectors renewed before they end (Threads). */
   connectorTokens: 12 * 3600_000,
   /** What Telegram bots heard past 30 days. */
@@ -676,6 +678,10 @@ export function startWorkers(deps: WorkerDeps) {
       await runProjectSync(db, github.github);
       const wrapper = github.connectors?.keyWrappers[0];
       if (wrapper) await refreshPrivateSync({ db, access: github.github, wrapper });
+    });
+    // What a person just changed, here or there, is on the other side in seconds: with nothing due it is one small read.
+    every("teamBoards", WORKER_INTERVALS_MS.teamBoards, async () => {
+      await runTeamBoards({ db, access: github.github, pubsub: deps.pubsub });
     });
     every("githubPoll", WORKER_INTERVALS_MS.githubPoll, async () => {
       if ((await pollGitHub(github)) > 0) void ticks.get("outbox")?.();

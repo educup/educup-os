@@ -1,0 +1,733 @@
+import type { PubSub } from "@agenteschat/adapters";
+import { and, asc, type Database, eq, inArray, isNull, schema, sql } from "@agenteschat/db";
+import { publishOrgEvent } from "./events";
+import type { GitHubAppAccess } from "./git/github-call";
+import { IssueRefused, type TeamGithub, teamGithub, type WrittenIssue } from "./git/team-board-github";
+import { type Assignee, assigneesOf, setAssignees } from "./issue-assignees";
+import { boardColumns, columnOf, topRank } from "./issue-columns";
+import { alignTaskAudience, type IssueStatus, queueAfterDone } from "./issues";
+import { enqueueIndex } from "./search";
+import {
+  issueRequestKey,
+  type PublishRequest,
+  RUNNING,
+  TEAM_BOARD,
+  type TeamBoardSettings,
+  type TeamRepository,
+  teamAudience,
+} from "./team-board";
+import {
+  assigneesToWrite,
+  type BoardBase,
+  type BoardIssue,
+  type BoardTask,
+  type BoardValues,
+  criteriaOf,
+  issueBody,
+  labelsToWrite,
+  mergeValues,
+  valuesOfIssue,
+  valuesOfTask,
+} from "./team-board-merge";
+
+const {
+  projectIntegrations: configs,
+  taskExternalLinks: links,
+  projectItemLinks: cards,
+  projectSyncEvents: events,
+  issues,
+  issueCounters,
+  issueProjects,
+} = schema;
+
+type Row = typeof configs.$inferSelect;
+type Task = typeof issues.$inferSelect;
+type Link = typeof links.$inferSelect;
+type Column = Awaited<ReturnType<typeof boardColumns>>[number];
+
+export interface TeamBoardDeps {
+  db: Database;
+  access: GitHubAppAccess;
+  pubsub?: PubSub;
+  /**
+   * How long GitHub's own project workflows get to react ("Item added → Todo") before the status chosen here is
+   * written over theirs.
+   */
+  settleMs?: number;
+}
+
+const SETTLE_MS = 3000;
+const LEASE_MINUTES = 10;
+const PAGES_MAX = 40;
+const PAGE = 50;
+/** A finished task is read for this long after its last change; reopened later, it is an open issue again. */
+const FINISHED_DAYS = 7;
+const PUBLISH_BATCH = 20;
+const PUBLISH_TRIES = 8;
+
+const PENDING = ["queued", "creating", "attach"];
+const FAILED = "failed";
+
+interface Pass {
+  deps: TeamBoardDeps;
+  row: Row;
+  s: TeamBoardSettings;
+  gh: TeamGithub;
+  columns: Column[];
+  /** GitHub account → person, only the ones who may see these tasks or see every task. */
+  people: Map<string, string>;
+  audience: string[];
+  repositories: Map<string, TeamRepository>;
+  /** Throws once the connection was paused, removed or taken by another pass. */
+  held: () => Promise<void>;
+  changed: Set<string>;
+  counts: { created: number; updated: number; published: number; failed: number };
+}
+
+const denied = (): never => {
+  throw Error("project.denied");
+};
+const scopeOf = (row: Row) => ({ orgId: row.orgId, provider: TEAM_BOARD, connectionId: row.connectionId });
+const bound = (row: Row, t: typeof links | typeof cards | typeof events) =>
+  and(eq(t.orgId, row.orgId), eq(t.provider, TEAM_BOARD), eq(t.connectionId, row.connectionId));
+const itemKey = (resourceId: string) => `item:${resourceId}`;
+
+/** One pass of each board that is due, at most `limit` at a time: a lease keeps two servers off the same board. */
+export async function runTeamBoards(deps: TeamBoardDeps, limit = 4) {
+  const { db, access } = deps;
+  const result = { completed: 0, failed: 0 };
+  if (!access.app()) return result;
+  const due = and(
+    eq(configs.provider, TEAM_BOARD),
+    eq(configs.state, "active"),
+    sql`(${configs.nextSync} is null or ${configs.nextSync} <= now())`,
+    sql`(${configs.leaseUntil} is null or ${configs.leaseUntil} <= now())`,
+    sql`exists (select 1 from ${issueProjects} p where p.id = ${configs.projectId} and p.archived_at is null)`,
+  );
+  const batch = await db
+    .select()
+    .from(configs)
+    .where(due)
+    .orderBy(sql`${configs.nextSync} asc nulls first`, asc(configs.projectId))
+    .limit(limit);
+  for (const candidate of batch) {
+    const lease = Bun.randomUUIDv7();
+    const own = and(
+      eq(configs.orgId, candidate.orgId),
+      eq(configs.provider, TEAM_BOARD),
+      eq(configs.connectionId, candidate.connectionId),
+      eq(configs.projectId, candidate.projectId),
+    );
+    // The far date is this pass's mark: anything earlier when it ends is a change that arrived meanwhile.
+    const [row] = await db
+      .update(configs)
+      .set({
+        lease,
+        leaseUntil: sql`now() + ${LEASE_MINUTES} * interval '1 minute'`,
+        nextSync: sql`now() + interval '1 day'`,
+      })
+      .where(and(due, own))
+      .returning();
+    if (!row) continue;
+    const mine = and(own, eq(configs.lease, lease));
+    try {
+      const failed = await syncTeamBoard(deps, row, lease);
+      await db
+        .update(configs)
+        .set({
+          lease: null,
+          leaseUntil: null,
+          failures: 0,
+          lastSuccess: new Date(),
+          nextSync: sql`least(${configs.nextSync}, now() + ${failed ? 2 : 5} * interval '1 minute')`,
+        })
+        .where(mine);
+      result.completed++;
+    } catch (error) {
+      const wait =
+        error instanceof Error && "retryAfterMs" in error && typeof error.retryAfterMs === "number"
+          ? error.retryAfterMs
+          : 0;
+      const backoff = 30_000 * 2 ** Math.min(row.failures, 6);
+      await db
+        .update(configs)
+        .set({
+          lease: null,
+          leaseUntil: null,
+          failures: row.failures + 1,
+          nextSync: new Date(Date.now() + Math.max(wait, backoff)),
+        })
+        .where(mine);
+      result.failed++;
+    }
+  }
+  return result;
+}
+
+async function syncTeamBoard(deps: TeamBoardDeps, row: Row, lease: string) {
+  const { db } = deps;
+  const { orgId, projectId, connectionId, remoteProject } = row;
+  const s = row.settings as TeamBoardSettings;
+  const audience = await teamAudience(db, orgId, s.audience);
+  // Nobody left to share it with is not "everyone": the board waits for someone to be named.
+  if (!audience.length) return denied();
+  const admins = await administratorsOf(db, orgId);
+  const mayHold = new Set([...audience, ...admins]);
+  const pass: Pass = {
+    deps,
+    row,
+    s,
+    gh: teamGithub(db, deps.access, { orgId, actorId: s.actorId, installation: connectionId }),
+    columns: await boardColumns(db, orgId),
+    people: new Map(Object.entries(s.people).flatMap(([id, p]) => (mayHold.has(id) ? [[p.id, id]] : []))),
+    audience,
+    repositories: new Map(s.repositories.map((r) => [r.id, r])),
+    held: async () => {
+      const [now] = await db
+        .select({ lease: configs.lease, state: configs.state })
+        .from(configs)
+        .where(
+          and(
+            eq(configs.orgId, orgId),
+            eq(configs.provider, TEAM_BOARD),
+            eq(configs.connectionId, connectionId),
+            eq(configs.projectId, projectId),
+          ),
+        );
+      if (now?.lease !== lease || now.state !== RUNNING) denied();
+    },
+    changed: new Set(),
+    counts: { created: 0, updated: 0, published: 0, failed: 0 },
+  };
+  try {
+    // Who sees it first: nothing is read into a task before the right people, and only they, can open it.
+    await alignTaskAudience(deps, orgId, projectId, audience);
+    await makeRequestedIssues(pass);
+    const seen = new Set<string>();
+    let cursor: string | undefined;
+    for (let page = 0; page < PAGES_MAX; page++) {
+      const { issues: found, next } = await pass.gh.open(s.number, remoteProject, cursor);
+      await reconcile(pass, found, true);
+      for (const i of found) seen.add(i.id);
+      if (!next) break;
+      if (page === PAGES_MAX - 1) throw Error("project.cursor");
+      cursor = next;
+    }
+    await reconcileLinked(pass, seen);
+  } finally {
+    if (pass.changed.size)
+      await publishOrgEvent(deps.pubsub, {
+        type: "org.broadcast",
+        orgId,
+        event: { type: "issue.audience", issueId: [...pass.changed][0] ?? projectId },
+      }).catch(() => {});
+  }
+  return pass.counts.failed;
+}
+
+async function administratorsOf(db: Database, orgId: string) {
+  const { membersWhoMaySql } = await import("./permissions");
+  const { rowsOf } = await import("@agenteschat/db");
+  const rows = rowsOf<{ user_id: string }>(await db.execute(membersWhoMaySql(sql`${orgId}::uuid`, "administrator")));
+  return rows.map((r) => r.user_id);
+}
+
+/** The tasks here whose issue wasn't in the open ones: closed on GitHub, or finished here a short while ago. */
+async function reconcileLinked(pass: Pass, seen: Set<string>) {
+  const { row, deps } = pass;
+  const rest = await deps.db
+    .select({ itemId: cards.itemId, resourceId: cards.resourceId })
+    .from(cards)
+    .innerJoin(links, and(bound(row, links), eq(links.resourceId, cards.resourceId)))
+    .innerJoin(issues, and(eq(issues.id, links.taskId), eq(issues.projectId, row.projectId)))
+    .where(
+      and(
+        bound(row, cards),
+        eq(cards.remoteProject, row.remoteProject),
+        sql`(${issues.status} not in ('done', 'canceled') or ${issues.updatedAt} > now() - ${FINISHED_DAYS} * interval '1 day')`,
+      ),
+    )
+    .orderBy(asc(cards.resourceId));
+  const ids = rest.filter((r) => !seen.has(r.resourceId)).map((r) => r.itemId);
+  for (let at = 0; at < ids.length; at += PAGE)
+    await reconcile(pass, await pass.gh.items(ids.slice(at, at + PAGE), row.remoteProject), false);
+}
+
+async function reconcile(pass: Pass, page: BoardIssue[], importing: boolean) {
+  const { row, deps } = pass;
+  const { db } = deps;
+  const found = page.filter((i) => pass.repositories.get(i.repository.id)?.name === i.repository.name);
+  if (!found.length) return;
+  const ids = found.map((i) => i.id);
+  const linked = await db
+    .select({ link: links, task: issues })
+    .from(links)
+    .leftJoin(issues, and(eq(issues.id, links.taskId), eq(issues.orgId, row.orgId)))
+    .where(and(bound(row, links), inArray(links.resourceId, ids)));
+  const byIssue = new Map(linked.map((l) => [l.link.resourceId, l]));
+  const known = await db
+    .select({ id: cards.resourceId })
+    .from(cards)
+    .where(and(bound(row, cards), eq(cards.remoteProject, row.remoteProject), inArray(cards.resourceId, ids)));
+  const met = new Set(known.map((k) => k.id));
+  const assignees = await assigneesOf(
+    db,
+    linked.flatMap((l) => (l.task ? [l.task.id] : [])),
+  );
+  for (const [at, issue] of found.entries()) {
+    const at0 = byIssue.get(issue.id);
+    // Deleted here, its card is still remembered: an issue doesn't bring its task back.
+    if (!at0 && (met.has(issue.id) || !importing || issue.closed || issue.archived)) continue;
+    // Moved to another project, or shared wider by hand: no longer this board's.
+    if (at0 && (at0.task?.projectId !== row.projectId || !at0.task.restricted || at0.task.channelId)) continue;
+    await pass.held();
+    try {
+      if (at0?.task) await reconcileOne(pass, issue, at0.link, at0.task, assignees.get(at0.task.id) ?? []);
+      else await importIssue(pass, issue, at);
+      await settled(pass, issue.id);
+    } catch (error) {
+      if (!(error instanceof IssueRefused)) throw error;
+      pass.counts.failed++;
+      await failed(pass, itemKey(issue.id), issue.id);
+    }
+  }
+}
+
+/** What went wrong with one issue shows on its task ("sync failed") until a pass gets through. */
+async function failed({ deps, row, s }: Pass, delivery: string, resourceId: string) {
+  await deps.db
+    .insert(events)
+    .values({
+      ...scopeOf(row),
+      delivery,
+      resourceId,
+      actorId: s.actorId,
+      origin: "local",
+      checkpoint: FAILED,
+      attempts: 1,
+    })
+    .onConflictDoUpdate({
+      target: [events.orgId, events.provider, events.connectionId, events.delivery],
+      set: { checkpoint: FAILED, attempts: sql`${events.attempts} + 1` },
+    });
+}
+async function settled({ deps, row }: Pass, resourceId: string) {
+  await deps.db.delete(events).where(and(bound(row, events), eq(events.delivery, itemKey(resourceId))));
+}
+
+function taskValues(pass: Pass, task: Task, assignees: Assignee[]): BoardTask {
+  return {
+    title: task.title,
+    description: task.description,
+    criteria: task.criteria,
+    column: columnOf(pass.columns, task)?.id ?? "",
+    priority: task.priority,
+    labels: task.labels,
+    people: assignees.filter((a) => a.type === "person").map((a) => a.id),
+  };
+}
+
+const optionOf = (s: TeamBoardSettings, column: string) =>
+  Object.entries(s.status.options).find(([, id]) => id === column)?.[0];
+const finished = (stage: IssueStatus | undefined) => stage === "done" || stage === "canceled";
+
+async function reconcileOne(pass: Pass, issue: BoardIssue, link: Link, task: Task, assignees: Assignee[]) {
+  const { s, people } = pass;
+  const base = link.base as BoardBase;
+  // Someone GitHub took on after all may be assigned again.
+  const unassignable = base.unassignable?.filter((id) => !issue.assignees?.some((a) => people.get(a.id) === id));
+  const from: BoardBase = { ...base, ...(unassignable?.length ? { unassignable } : { unassignable: undefined }) };
+  const local = valuesOfTask(taskValues(pass, task, assignees), s, people, from);
+  const remote = valuesOfIssue(issue, s, people, from);
+  // A column deleted here since: its cards are wherever the board put them, never moved back.
+  if (remote.column && !pass.columns.some((c) => c.id === remote.column)) delete remote.column;
+  const plan = mergeValues(from, local, remote, (c) => c === s.status.notPlanned || !!optionOf(s, c));
+  let next: BoardBase = plan.agreed;
+  if (Object.keys(plan.outbound).length) {
+    const refused = await write(pass, issue, plan.outbound, local);
+    next = { ...next, ...plan.outbound };
+    if (refused.length) {
+      next.unassignable = [...new Set([...(next.unassignable ?? []), ...refused])];
+      next.people = (next.people ?? []).filter((id) => !refused.includes(id));
+    }
+    pass.counts.updated++;
+  }
+  const inbound = Object.keys(plan.inbound).length > 0;
+  if (!inbound && JSON.stringify(next) === JSON.stringify(base)) return;
+  const saved = await applyInbound(pass, issue, link, task, plan.inbound, next, assignees);
+  if (inbound && saved) {
+    pass.changed.add(task.id);
+    pass.counts.updated++;
+  }
+}
+
+/** Sends one issue's changes: its own fields in a single request, then the project's. Answers who can't be assigned. */
+async function write(pass: Pass, issue: BoardIssue, out: Partial<BoardValues>, local: BoardValues) {
+  const { gh, s, people, row } = pass;
+  const change: Parameters<TeamGithub["update"]>[2] = {};
+  if (out.title !== undefined) change.title = out.title;
+  if (out.description !== undefined || out.criteria !== undefined)
+    change.body = issueBody(out.description ?? local.description ?? "", out.criteria ?? local.criteria ?? "[]");
+  if (out.labels) change.labels = labelsToWrite(out.labels, issue.labels ?? []);
+  if (out.people) change.assignees = assigneesToWrite(out.people, issue.assignees ?? [], s, people);
+  const stage = pass.columns.find((c) => c.id === out.column)?.stage;
+  if (stage) {
+    if (finished(stage)) {
+      const notPlanned = stage === "canceled";
+      if (!issue.closed || issue.notPlanned !== notPlanned) {
+        change.state = "closed";
+        change.state_reason = notPlanned ? "not_planned" : "completed";
+      }
+    } else if (issue.closed) {
+      change.state = "open";
+      change.state_reason = "reopened";
+    }
+  }
+  let refused: string[] = [];
+  if (Object.keys(change).length) {
+    await pass.held();
+    const saved = await sendChange(pass, issue, change);
+    if (change.assignees) refused = notAssigned(pass, out.people ?? [], saved);
+  }
+  const option = out.column && out.column !== s.status.notPlanned ? optionOf(s, out.column) : undefined;
+  if (option) {
+    // Closing or reopening wakes the project's own workflow, which sets a status too: this one is written last.
+    if (change.state) await settle(pass);
+    await pass.held();
+    await gh.setField(row.remoteProject, issue.itemId, s.status.id, { singleSelectOptionId: option });
+  }
+  if (out.priority && s.priority)
+    await gh.setField(row.remoteProject, issue.itemId, s.priority.id, {
+      singleSelectOptionId: s.priority.options[out.priority],
+    });
+  return refused;
+}
+
+/** An assignee without access to the repository can make GitHub refuse the whole change: the rest still goes. */
+async function sendChange(pass: Pass, issue: BoardIssue, change: Parameters<TeamGithub["update"]>[2]) {
+  try {
+    return await pass.gh.update(issue.repository.name, issue.number, change);
+  } catch (error) {
+    if (!(error instanceof IssueRefused) || error.status !== 422 || !change.assignees) throw error;
+    const now = new Set(issue.assignees?.map((a) => a.login));
+    return pass.gh.update(issue.repository.name, issue.number, {
+      ...change,
+      assignees: change.assignees.filter((login) => now.has(login)),
+    });
+  }
+}
+const notAssigned = ({ s }: Pass, wanted: string[], saved: WrittenIssue) => {
+  const got = new Set(saved.assignees.map((a) => a.node_id));
+  return wanted.filter((id) => !got.has(s.people[id]?.id ?? ""));
+};
+const settle = ({ deps }: Pass) => Bun.sleep(deps.settleMs ?? SETTLE_MS);
+
+/** The task's columns for what GitHub says. */
+function taskChanges(pass: Pass, values: Partial<BoardValues>, current?: Task) {
+  const set: Partial<typeof issues.$inferInsert> = {};
+  if (values.title) set.title = values.title;
+  if (values.description !== undefined) set.description = values.description;
+  if (values.criteria !== undefined) set.criteria = criteriaOf(values.criteria, current?.criteria ?? []) as never;
+  if (values.priority) set.priority = values.priority;
+  const column = values.column && pass.columns.find((c) => c.id === values.column);
+  if (column) {
+    set.columnId = column.id;
+    set.status = column.stage;
+    set.boardRank = topRank();
+  }
+  if (values.labels) {
+    // A label GitHub can't be asked about (its list came cut short) isn't here: `labels` is then absent.
+    set.labels = values.labels;
+  }
+  return set;
+}
+
+async function applyInbound(
+  pass: Pass,
+  issue: BoardIssue,
+  link: Link,
+  task: Task,
+  inbound: Partial<BoardValues>,
+  next: BoardBase,
+  assignees: Assignee[],
+) {
+  const { deps, row, people } = pass;
+  return deps.db.transaction(async (tx) => {
+    const [now] = await tx
+      .select()
+      .from(issues)
+      .where(and(eq(issues.id, task.id), eq(issues.orgId, row.orgId)))
+      .for("update");
+    if (!now) return false;
+    const where = and(bound(row, links), eq(links.resourceId, link.resourceId), eq(links.taskId, task.id));
+    const save = (base: BoardBase) =>
+      tx.update(links).set({ base, revision: Bun.randomUUIDv7(), destination: issue.repository.id }).where(where);
+    // Changed here while GitHub was being read: what was sent is agreed, the rest is merged again by the next pass.
+    const moved = now.updatedAt.getTime() !== task.updatedAt.getTime() || now.projectId !== row.projectId;
+    if (moved || !Object.keys(inbound).length) {
+      await save(next);
+      return false;
+    }
+    const { people: who, ...fields } = inbound;
+    const [updated] = await tx
+      .update(issues)
+      .set({ ...taskChanges(pass, fields, now), updatedAt: new Date() })
+      .where(eq(issues.id, task.id))
+      .returning();
+    if (!updated) return false;
+    if (who) {
+      const mapped = new Set(people.values());
+      const kept = assignees.filter((a) => a.type === "agent" || !mapped.has(a.id) || who.includes(a.id));
+      const added = who.filter((id) => !kept.some((a) => a.type === "person" && a.id === id));
+      await setAssignees(tx, updated, [...kept, ...added.map((id) => ({ type: "person" as const, id }))]);
+    }
+    if (updated.status !== now.status) await queueAfterDone(tx, updated);
+    await enqueueIndex(tx, { orgId: row.orgId, kind: "issue", sourceId: task.id });
+    await save({ ...next, ...inbound });
+    return true;
+  });
+}
+
+async function nextNumber(tx: Parameters<Parameters<Database["transaction"]>[0]>[0], orgId: string) {
+  const [counter] = await tx
+    .insert(issueCounters)
+    .values({ orgId, last: 1 })
+    .onConflictDoUpdate({ target: issueCounters.orgId, set: { last: sql`${issueCounters.last} + 1` } })
+    .returning();
+  if (!counter) throw Error("project.counter");
+  return counter.last;
+}
+
+async function importIssue(pass: Pass, issue: BoardIssue, at: number) {
+  const { deps, row, s, people, audience } = pass;
+  const { orgId, projectId, remoteProject } = row;
+  const values = valuesOfIssue(issue, s, people);
+  if (!values.title) return;
+  if (values.column && !pass.columns.some((c) => c.id === values.column)) delete values.column;
+  await deps.db.transaction(async (tx) => {
+    // A task someone linked to this issue by hand keeps it: two tasks never follow one issue.
+    const [taken] = await tx
+      .select({ id: issues.id })
+      .from(issues)
+      .where(and(eq(issues.orgId, orgId), sql`lower(${issues.githubUrl}) = ${issue.url.toLowerCase()}`));
+    if (taken) return;
+    const id = Bun.randomUUIDv7();
+    const author = issue.author ? people.get(issue.author) : undefined;
+    const { people: who = [], ...fields } = values;
+    const [task] = await tx
+      .insert(issues)
+      .values({
+        title: issue.title,
+        ...taskChanges(pass, fields),
+        id,
+        orgId,
+        projectId,
+        number: await nextNumber(tx, orgId),
+        // GitHub's own order, top first.
+        boardRank: topRank() + at,
+        githubUrl: issue.url,
+        restricted: true,
+        audienceUserIds: audience,
+        source: { type: "webhook", provider: "github" },
+        createdByType: "person",
+        createdById: author ?? s.actorId,
+      })
+      .returning();
+    if (!task) throw Error("project.insert");
+    await setAssignees(
+      tx,
+      task,
+      who.map((person) => ({ type: "person" as const, id: person })),
+    );
+    await tx.insert(links).values({
+      ...scopeOf(row),
+      resourceId: issue.id,
+      taskId: id,
+      destination: issue.repository.id,
+      base: { ...values },
+      revision: id,
+    });
+    await rememberCard(tx, row, issue.itemId, issue.id, remoteProject);
+    await enqueueIndex(tx, { orgId, kind: "issue", sourceId: id });
+    pass.changed.add(id);
+    pass.counts.created++;
+  });
+}
+
+const rememberCard = (
+  tx: Pick<Database, "insert">,
+  row: Row,
+  itemId: string,
+  resourceId: string,
+  remoteProject: string,
+) =>
+  tx
+    .insert(cards)
+    .values({ ...scopeOf(row), remoteProject, itemId, resourceId, fields: {} })
+    .onConflictDoUpdate({
+      target: [cards.orgId, cards.provider, cards.connectionId, cards.remoteProject, cards.itemId],
+      set: { resourceId },
+    });
+
+/** The tasks waiting for their issue, oldest first. One that can't be made is tried again by later passes. */
+async function makeRequestedIssues(pass: Pass) {
+  const { deps, row } = pass;
+  const waiting = await deps.db
+    .select()
+    .from(events)
+    .where(
+      and(
+        bound(row, events),
+        sql`${events.delivery} like 'publish:%'`,
+        inArray(events.checkpoint, [...PENDING, FAILED]),
+        sql`${events.conflict}->>'projectId' = ${row.projectId}`,
+        sql`${events.attempts} < ${PUBLISH_TRIES}`,
+        sql`(${events.retryAt} is null or ${events.retryAt} <= now())`,
+      ),
+    )
+    .orderBy(asc(events.createdAt))
+    .limit(PUBLISH_BATCH);
+  for (const event of waiting) {
+    const taskId = event.delivery.slice(issueRequestKey("").length);
+    const [task] = await deps.db
+      .select()
+      .from(issues)
+      .where(
+        and(
+          eq(issues.orgId, row.orgId),
+          eq(issues.id, taskId),
+          eq(issues.projectId, row.projectId),
+          eq(issues.restricted, true),
+          isNull(issues.channelId),
+        ),
+      );
+    const where = and(bound(row, events), eq(events.delivery, event.delivery));
+    // Deleted or moved away before its issue existed: there is nothing left to publish.
+    if (!task) {
+      await deps.db.delete(events).where(where);
+      continue;
+    }
+    await pass.held();
+    try {
+      await makeIssue(pass, task, event.conflict as PublishRequest, where);
+      pass.counts.published++;
+      pass.changed.add(task.id);
+    } catch (error) {
+      if (!(error instanceof IssueRefused)) throw error;
+      pass.counts.failed++;
+      await deps.db
+        .update(events)
+        .set({
+          checkpoint: FAILED,
+          attempts: sql`${events.attempts} + 1`,
+          retryAt: new Date(Date.now() + 60_000 * 2 ** Math.min(event.attempts, 6)),
+        })
+        .where(where);
+    }
+  }
+}
+
+async function makeIssue(pass: Pass, task: Task, request: PublishRequest, event: ReturnType<typeof and>) {
+  const { deps, row, s, people, gh } = pass;
+  const { db } = deps;
+  const { orgId, remoteProject } = row;
+  const repository = pass.repositories.get(request.repository);
+  if (!repository) throw new IssueRefused(404);
+  const assignees = (await assigneesOf(db, [task.id])).get(task.id) ?? [];
+  const values = valuesOfTask(taskValues(pass, task, assignees), s, people);
+  const [prior] = await db
+    .select()
+    .from(links)
+    .where(and(bound(row, links), eq(links.taskId, task.id)));
+  let issueId = prior?.resourceId;
+  let base = (prior?.base ?? {}) as BoardBase;
+  if (!issueId) {
+    if (task.githubUrl) throw new IssueRefused(422);
+    const logins = assigneesToWrite(values.people ?? [], [], s, people);
+    const body = issueBody(values.description ?? "", values.criteria ?? "[]");
+    // Asked before and never answered: the issue may exist. Look for it before asking for a second one.
+    let made = request.since
+      ? (await gh.mine(repository.name, request.since)).find(
+          (i) => i.title === values.title && (i.body ?? "").trim() === body.trim(),
+        )
+      : undefined;
+    if (made) {
+      const [other] = await db
+        .select({ id: links.taskId })
+        .from(links)
+        .where(and(bound(row, links), eq(links.resourceId, made.node_id)));
+      if (other) made = undefined;
+    }
+    if (!made) {
+      await db
+        .update(events)
+        .set({ checkpoint: "creating", conflict: { ...request, since: new Date().toISOString() } })
+        .where(event);
+      const issue = { title: values.title, body, labels: values.labels };
+      made = await gh.create(repository.name, { ...issue, assignees: logins }).catch((error) => {
+        if (error instanceof IssueRefused && error.status === 422 && logins.length)
+          return gh.create(repository.name, issue);
+        throw error;
+      });
+    }
+    const { node_id, html_url } = made;
+    const refused = notAssigned(pass, values.people ?? [], made);
+    base = {
+      title: values.title,
+      description: values.description,
+      criteria: values.criteria,
+      labels: values.labels,
+      people: (values.people ?? []).filter((id) => !refused.includes(id)),
+      ...(refused.length ? { unassignable: refused } : {}),
+    };
+    issueId = node_id;
+    await db.transaction(async (tx) => {
+      await tx.insert(links).values({
+        ...scopeOf(row),
+        resourceId: node_id,
+        taskId: task.id,
+        destination: repository.id,
+        base,
+        revision: Bun.randomUUIDv7(),
+      });
+      // Its last change stays when it was: someone may be editing it right now.
+      await tx
+        .update(issues)
+        .set({ githubUrl: html_url })
+        .where(and(eq(issues.orgId, orgId), eq(issues.id, task.id)));
+      await tx.update(events).set({ checkpoint: "attach", resourceId: node_id }).where(event);
+    });
+  }
+  const itemId = await gh.attach(remoteProject, issueId);
+  await rememberCard(db, row, itemId, issueId, remoteProject);
+  // "Item added" workflows set a status of their own first.
+  await settle(pass);
+  const option = optionOf(s, values.column ?? "");
+  if (option) await gh.setField(remoteProject, itemId, s.status.id, { singleSelectOptionId: option });
+  if (s.priority && values.priority)
+    await gh.setField(remoteProject, itemId, s.priority.id, {
+      singleSelectOptionId: s.priority.options[values.priority],
+    });
+  const sprint = s.sprint && !s.sprint.skip.includes(values.column ?? "") ? await currentSprint(pass) : undefined;
+  if (s.sprint && sprint) await gh.setField(remoteProject, itemId, s.sprint.id, { iterationId: sprint });
+  await db
+    .update(links)
+    .set({
+      base: {
+        ...base,
+        ...(option ? { column: values.column } : {}),
+        ...(s.priority ? { priority: values.priority } : {}),
+      },
+    })
+    .where(and(bound(row, links), eq(links.resourceId, issueId)));
+  await db.update(events).set({ checkpoint: "done", retryAt: null }).where(event);
+}
+
+async function currentSprint({ gh, s }: Pass) {
+  const field = (await gh.board(s.number)).fields.find((f) => f.id === s.sprint?.id);
+  const now = Date.now();
+  return field?.iterations.find((i) => {
+    const start = Date.parse(i.startDate);
+    return start <= now && now < start + i.duration * 86_400_000;
+  })?.id;
+}

@@ -24114,6 +24114,15 @@
   "issues.columnEmpty": {
     "value": "Nothing here."
   },
+  "issues.form.repository": {
+    "value": "Repository"
+  },
+  "issues.form.repositoryPublic": {
+    "value": "Anyone on the internet can read this repository's issues. Create it there"
+  },
+  "issues.form.repositoryShared": {
+    "value": "It becomes a GitHub issue. Who sees it is set by the project."
+  },
   "issues.form.title": {
     "value": "Title"
   },
@@ -37349,6 +37358,48 @@
   "storage.connect.awsRegion.ap-southeast-7": {
     "value": "Asia Pacific (Thailand)"
   },
+  "githubApp.board_tasks": {
+    "value": "Share as tasks: issues become tasks here and changes sync both ways"
+  },
+  "githubApp.teamRoles": {
+    "value": "Roles that see and edit its tasks"
+  },
+  "githubApp.teamPeople": {
+    "value": "People that see and edit its tasks"
+  },
+  "githubApp.teamDefault": {
+    "value": "Where new tasks go by default"
+  },
+  "githubApp.teamNewColumn": {
+    "value": "New column"
+  },
+  "githubApp.teamAccount": {
+    "value": "GitHub account"
+  },
+  "githubApp.teamConfirm": {
+    "value": "They will be able to read private issues without GitHub access"
+  },
+  "githubApp.teamConnect": {
+    "value": "Connect and sync both ways"
+  },
+  "githubApp.teamOpen": {
+    "value": "Open issues:"
+  },
+  "githubApp.teamNeeds": {
+    "value": "Choose who sees its tasks and where new ones go to connect it."
+  },
+  "githubApp.teamManage": {
+    "value": "Shared from GitHub"
+  },
+  "githubApp.teamTasks": {
+    "value": "Tasks:"
+  },
+  "githubApp.teamDisconnect": {
+    "value": "Disconnect and keep the tasks"
+  },
+  "githubApp.repoPublic": {
+    "value": "Public"
+  },
   "githubApp.setup.empty": {
     "value": "Create empty project"
   },
@@ -45320,6 +45371,36 @@
   },
   "errors.githubEvent.answered": {
     "value": "Someone already asked for this reply. The agent is on it."
+  },
+  "errors.issue.boardPublic": {
+    "value": "That repository is public. Confirm that anyone can read the issue."
+  },
+  "errors.issue.boardRepository": {
+    "value": "That repository is no longer in this project. Choose another."
+  },
+  "errors.issue.boardForbidden": {
+    "value": "This project is shared with other people. Ask an administrator to add you."
+  },
+  "errors.issue.boardPeopleOnly": {
+    "value": "These tasks sync with a private GitHub project, so only people can change them."
+  },
+  "errors.issue.audienceBoard": {
+    "value": "The project sets who sees this task, because it syncs with GitHub."
+  },
+  "errors.issue.boardNoStatus": {
+    "value": "This GitHub project has no Status field. Add one on GitHub and try again."
+  },
+  "errors.issue.boardHasTasks": {
+    "value": "This project has tasks the whole workspace sees. Connect an empty project instead."
+  },
+  "errors.issue.boardDefaultPublic": {
+    "value": "New tasks can't go to a public repository by default. Choose a private one."
+  },
+  "errors.issue.boardPerson": {
+    "value": "One of the people chosen can't be given this project's issues on GitHub."
+  },
+  "errors.issue.boardStatuses": {
+    "value": "Give each status a column of its own."
   },
   "errors.issue.assigneeOutside": {
     "value": "This person can't see this task. Add them to who sees it first."
