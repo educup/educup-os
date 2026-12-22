@@ -1,4 +1,4 @@
-import type { Actor, Issue, IssueActivity, IssuePatch, IssuePriority, WorkView } from "@agenteschat/client";
+import type { Actor, Issue, IssueActivity, IssuePatch, WorkView } from "@agenteschat/client";
 import {
   keys,
   useChannels,
@@ -84,7 +84,6 @@ import {
   columnsOf,
   isCustomBoard,
   isOpen,
-  PRIORITIES,
   STATUS_ICON,
   STATUSES,
   useAssigneeColor,
@@ -99,11 +98,11 @@ import { useToast } from "@/lib/toast";
 import { useIssueRealtime } from "@/realtime/context";
 import { GithubComments } from "./GithubComments";
 import { GithubHealth, GithubPolicy } from "./GithubPolicy";
-import { AssigneeFaces, AssigneesField } from "./IssueAssignees";
+import { AssigneesField } from "./IssueAssignees";
 import { IssueDeleteButton, IssueDeleteProvider, useIssueDeleting } from "./IssueDelete";
+import { FieldSelects, LabelsField, ParentField, SubTasks } from "./IssueFields";
 import { NEW_PROJECT, ProjectDialog, useProjectOptions } from "./IssueProjects";
 import { SprintSelect } from "./IssueSprints";
-import { PRIORITY_ICON } from "./IssuesToolbar";
 import "./issues.css";
 
 /** One issue as a page (`/issues/131`); the board opens the same details in its panel. */
@@ -394,7 +393,7 @@ export function IssueDetails({
             )}
           </DetailsSection>
           <IssueCriteria issue={i} onSaved={flashSaved} />
-          <IssueSubIssues issue={i} />
+          <SubTasks issue={i} edits={can(org, "post")} />
           <DetailsSection title={t("issues.conversation.button")}>
             <TaskConversationSummary issue={i} onOpen={onConversation} />
           </DetailsSection>
@@ -635,40 +634,6 @@ function IssueCriteria({ issue: i, onSaved }: { issue: Issue; onSaved: () => voi
           aria-label={t("issues.form.addCriterion")}
         />
       </div>
-    </DetailsSection>
-  );
-}
-
-/** An issue's sub-issues, with their state and who has them. */
-function IssueSubIssues({ issue: i }: { issue: Issue }) {
-  const { t } = useTranslation();
-  const { org } = useOrg();
-  const actors = useActors();
-  const subs = i.subIssues ?? [];
-  if (subs.length === 0) return null;
-  return (
-    <DetailsSection title={t("issues.subIssues", { count: subs.length })}>
-      <ul className="issue-subl">
-        {subs.map((s) => (
-          <li key={s.id}>
-            <Link to="/org/$orgId/issues/$number" params={{ orgId: org.id, number: String(s.number) }}>
-              <span className="issue-subl__num">#{s.number}</span>
-              <span className="issue-subl__tx">{s.title}</span>
-              {s.assignees.length > 1 ? (
-                <AssigneeFaces all={s.assignees} size="xs" />
-              ) : (
-                s.assignees[0] && (
-                  <span className="issue-subl__who">
-                    <ActorAvatar actor={s.assignees[0]} name={actors.name(s.assignees[0])} size="xs" />
-                    {actors.name(s.assignees[0])}
-                  </span>
-                )
-              )}
-              <Chip icon={STATUS_ICON[s.status]}>{t(`issues.status.${s.status}`)}</Chip>
-            </Link>
-          </li>
-        ))}
-      </ul>
     </DetailsSection>
   );
 }
@@ -1064,15 +1029,6 @@ function useIssueFields(i: Issue) {
         action.mutate({ type: "update", id: i.id, patch: { assignees } }, { onError: () => setPicked(null) });
       },
     },
-    priority: {
-      value: i.priority,
-      options: PRIORITIES.map((p) => ({
-        value: p,
-        label: t(`issues.priority.${p}`),
-        leading: <Icon name={PRIORITY_ICON[p]} size={16} />,
-      })),
-      onChange: (v: string) => update({ priority: v as IssuePriority }),
-    },
     due: {
       value: i.dueDate,
       onChange: (v: string) => update({ dueDate: v }),
@@ -1150,16 +1106,7 @@ function PropsLine({ issue: i }: { issue: Issue }) {
         />,
       )}
       {prop(t("issues.form.assignee"), <AssigneesField value={f.who.value} onChange={f.who.onChange} />)}
-      {prop(
-        t("issues.form.priority"),
-        <Select
-          size="sm"
-          aria-label={t("issues.form.priority")}
-          value={f.priority.value}
-          onValueChange={f.priority.onChange}
-          options={f.priority.options}
-        />,
-      )}
+      <FieldSelects issue={i} onChange={(patch) => action.mutate({ type: "update", id: i.id, patch })} />
       {prop(
         t("issues.due"),
         <DatePicker
@@ -1177,6 +1124,15 @@ function PropsLine({ issue: i }: { issue: Issue }) {
         />,
       )}
       {isOpen(i) || i.after ? prop(t("issues.after.label"), <AfterField issue={i} />) : null}
+      {isOpen(i) || i.parentIssueId
+        ? prop(
+            t("issues.parent.label"),
+            <ParentField
+              issue={i}
+              onChange={(parentIssueId) => action.mutate({ type: "update", id: i.id, patch: { parentIssueId } })}
+            />,
+          )
+        : null}
       {whoSees &&
         prop(
           t("whoSees.label"),
@@ -1198,6 +1154,14 @@ function PropsLine({ issue: i }: { issue: Issue }) {
           {development.label(pr.url, t("issues.pr", { number: pr.number }))}
         </a>
       ))}
+      {can(org, "post") && (
+        <LabelsField
+          value={i.labels}
+          projectId={i.project?.id}
+          beside
+          onChange={(labels) => action.mutate({ type: "update", id: i.id, patch: { labels } })}
+        />
+      )}
       {i.labels.map((l) => (
         <span key={l} className="ac-chip issue-label">
           {l}

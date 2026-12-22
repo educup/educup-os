@@ -418,7 +418,7 @@ describe("Issues (board and list)", () => {
     expect(strip.classList.contains("ac-props")).toBe(true);
     expect(strip.previousElementSibling?.getAttribute("aria-label")).toBe("Título");
     expect([...strip.querySelectorAll("button")].map((b) => b.getAttribute("aria-label")?.replace(/:.*$/, ""))).toEqual(
-      ["Projeto", "Responsável", "Prioridade", "Quem vê", "Prazo"],
+      ["Projeto", "Responsável", "Prioridade", "Rótulos", "Quem vê", "Prazo"],
     );
     const add = within(dialog).getByPlaceholderText("Adicionar critério");
     await type(add, "PDF com o logo");
@@ -522,7 +522,7 @@ describe("Issue detail", () => {
     );
   });
 
-  test("at every width the fields are one strip under who made it, in the order Projeto, Coluna, Responsável, Prioridade, Prazo, Depois de, Quem vê", async () => {
+  test("at every width the fields are one strip under who made it, in the order Projeto, Coluna, Responsável, Prioridade, Prazo, Depois de, Tarefa principal, Quem vê", async () => {
     await go("issues/131");
     // No side column, however wide the window.
     expect(screen().queryByRole("complementary", { name: "Detalhes da tarefa" })).toBeNull();
@@ -539,6 +539,7 @@ describe("Issue detail", () => {
       "Prioridade",
       "Prazo",
       "Depois de uma tarefa",
+      "Tarefa principal",
       "Quem vê",
     ]);
     // A face in Responsável, the stage's mark in Coluna, the priority's in Prioridade.

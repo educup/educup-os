@@ -20,11 +20,11 @@ Every open issue on the project in a shared repository. Pull requests, drafts an
 
 ## 4. What syncs, and how two versions become one
 
-Title, description, acceptance criteria (a checklist at the end of the body), column, priority, sprint (ADR 0326), labels and assignees, both ways. Closed as completed and reopened follow the column. Closed as not planned is Canceled. Comments, due dates and sub-issues stay where they are written.
+Title, description, acceptance criteria (a checklist at the end of the body), column, priority, sprint (ADR 0326), labels and assignees, both ways. Closed as completed and reopened follow the column. Closed as not planned is Canceled. The project's own priorities and fields, the due date and sub-issues sync too (ADR 0327). Comments stay where they are written.
 
 Whose GitHub account is whose is chosen on connecting and can change afterwards, by the same administrators (`matchTeamBoard`): people join a team later, and disconnecting to add one would mean starting over. The next pass takes a new match to the tasks and issues already there. One taken back changes nobody's assignees.
 
-The link keeps what both sides last agreed on. Changed on one side, that value goes to the other. Changed on both, the workspace's stays: GitHub keeps every earlier title, body, label and status in the issue's history and the workspace would not. Labels, people and criteria merge entry by entry. What the workspace can't hold stays on GitHub as it is: a label over 40 characters, an assignee with no person here, a priority with another name.
+The link keeps what both sides last agreed on. Changed on one side, that value goes to the other. Changed on both, the workspace's stays: GitHub keeps every earlier title, body, label and status in the issue's history and the workspace would not. Labels, people and criteria merge entry by entry. What the workspace can't hold stays on GitHub as it is: a label over 40 characters, an assignee with no person here.
 
 Each status has a column of its own, made on connecting when there is none of its name. A column with no status waits here until the card moves on GitHub.
 

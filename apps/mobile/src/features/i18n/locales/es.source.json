@@ -3506,6 +3506,9 @@
   "issues.by.sprint": {
     "value": "By sprint"
   },
+  "issues.addSubtask": {
+    "value": "Add a subtask"
+  },
   "issues.noMatch": {
     "value": "No task by that name."
   },

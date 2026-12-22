@@ -68,8 +68,9 @@ async function drive() {
 /** A Drive file in the viewer, then its name's menu › an item (Compartilhar first). */
 async function fromDetails(title: string, item: string) {
   await click(screen().getByRole("button", { name: title }));
+  // The viewer's code loads the first time a file opens.
+  const panel = await screen().findByRole("dialog", { name: title }, { timeout: 10_000 });
   await settle(4);
-  const panel = screen().getByRole("dialog", { name: title });
   await pick(panel, title, item);
   await settle(3);
   return panel;

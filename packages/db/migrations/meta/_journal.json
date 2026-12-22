@@ -3459,6 +3459,13 @@
       "when": 1797951833834,
       "tag": "0498_task_sprints",
       "breakpoints": true
+    },
+    {
+      "idx": 499,
+      "version": "7",
+      "when": 1797956957014,
+      "tag": "0499_task_fields",
+      "breakpoints": true
     }
   ]
 }

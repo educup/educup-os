@@ -261,6 +261,7 @@ export * from "./invite-requests";
 export * from "./issue-assignees";
 export * from "./issue-columns";
 export * from "./issue-deletion";
+export type { FieldOption, IssueFieldValue, ProjectField } from "./issue-fields";
 export * from "./issue-projects";
 export {
   type IssueSprintRef,

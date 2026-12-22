@@ -131,6 +131,19 @@ const SprintRef = z
     days: z.number().int().openapi({ description: "How many days it lasts." }),
   })
   .openapi("IssueSprintRef");
+const FieldOption = z.object({
+  id: z.string(),
+  name: z.string(),
+  color: z.string().openapi({ description: "One of the roles' colors, or `#rrggbb`." }),
+  level: Priority.optional().openapi({ description: "Of a priority: which of the workspace's three it reads as." }),
+});
+const FieldValue = z
+  .object({ id: z.uuid(), kind: z.enum(["priority", "select"]), name: z.string(), value: FieldOption })
+  .openapi("IssueFieldValue");
+const FieldChoices = z.record(z.uuid(), z.string().max(128).nullable()).openapi({
+  description:
+    "The option chosen in each of its project's fields, by the field's id (`null` clears it). A field left out stays.",
+});
 const SprintId = z
   .uuid()
   .nullable()
@@ -160,6 +173,9 @@ const Issue = z
     priority: Priority,
     project: ProjectRef.nullable(),
     sprint: SprintRef.nullable(),
+    fields: z.array(FieldValue).openapi({
+      description: "What it has in the fields its GitHub project brings, its own priority scale among them.",
+    }),
     assignees: z.array(Actor).openapi({
       description:
         "Who has it, in order: people and agents; empty: nobody. The first agent answers what names nobody in its conversation.",
@@ -1494,6 +1510,7 @@ export function issueRoutes(deps: AppDeps) {
             labels: z.array(z.string().max(40)).max(20).optional(),
             projectId: ProjectId.optional(),
             sprintId: SprintId.optional(),
+            fields: FieldChoices.optional(),
             githubUrl: GithubUrl.optional(),
             pullRequestUrl: z.string().max(500).optional(),
             parentIssueId: z.uuid().nullable().optional(),
@@ -1551,6 +1568,11 @@ export function issueRoutes(deps: AppDeps) {
             labels: z.array(z.string().max(40)).max(20).optional(),
             projectId: ProjectId.optional(),
             sprintId: SprintId.optional(),
+            fields: FieldChoices.optional(),
+            parentIssueId: z.uuid().nullable().optional().openapi({
+              description:
+                "The task it becomes a sub-task of (`null`: none): one of its project that the same people see, never one of its own sub-tasks.",
+            }),
             githubRepository: GithubRepository.optional(),
             githubUrl: GithubUrl.optional(),
             pullRequestUrl: z.string().max(500).optional(),
@@ -1776,7 +1798,7 @@ export function issueRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/issue-sprints",
       tags,
       security,
-      summary: "The sprints of each project that has them, by their first day",
+      summary: "The sprints and the fields of each project that has them",
       request: { params: OrgParams },
       responses: {
         200: json(
@@ -1792,6 +1814,14 @@ export function issueRoutes(deps: AppDeps) {
                   .array(z.string())
                   .openapi({ description: "The board columns whose new tasks start in no sprint." }),
                 sprints: z.array(SprintRef),
+                fields: z.array(
+                  z.object({
+                    id: z.uuid(),
+                    kind: z.enum(["priority", "select", "labels"]),
+                    name: z.string(),
+                    options: z.array(FieldOption),
+                  }),
+                ),
               }),
             ),
           }),

@@ -47,6 +47,7 @@ import { useTextLimit } from "@/hooks/useTextLimit";
 import { columnIdOf, columnsOf, PRIORITIES, splitCriteria, useColumnTitle } from "@/lib/issues";
 import { useToast } from "@/lib/toast";
 import { AssigneesField } from "./IssueAssignees";
+import { LabelsField, NewFieldMenus, useNewFields } from "./IssueFields";
 import { ProjectDialog } from "./IssueProjects";
 import { SprintMenu, useNewSprint } from "./IssueSprints";
 
@@ -96,6 +97,8 @@ export function NewIssueDialog({
   const projects = pickableProjects(useIssueProjects(org.id).data?.projects ?? []);
   const chosenProject = projects.find((p) => p.id === project) ?? null;
   const sprint = useNewSprint(chosenProject?.id, chosenColumn?.id);
+  const fields = useNewFields(chosenProject?.id);
+  const [labels, setLabels] = useState<string[]>([]);
   // In a project shared from GitHub (ADR 0325) the task is its people's and becomes an issue in one of its repositories.
   const repository = useTaskRepository(org.id, open && !githubUrl ? chosenProject?.id : undefined);
   const actors = useActors();
@@ -161,6 +164,8 @@ export function NewIssueDialog({
       setPriority("normal");
       setAudience(EVERYONE);
       sprint.reset();
+      fields.reset();
+      setLabels([]);
       setWide(false);
     }
   };
@@ -202,10 +207,12 @@ export function NewIssueDialog({
           description: body.description,
           criteria: body.criteria,
           assignees: assignees.filter((a) => a !== starter),
-          priority,
+          ...(fields.scale ? {} : { priority }),
           dueDate: due,
           ...(chosenProject ? { projectId: chosenProject.id } : {}),
           ...sprint.input,
+          ...fields.input,
+          ...(labels.length ? { labels } : {}),
           ...(repository.shared ? repository.input : { audience }),
           ...(files.attached.length ? { attachmentIds: files.attached.map((f) => f.id) } : {}),
         },
@@ -317,20 +324,24 @@ export function NewIssueDialog({
         </Menu>
       )}
       <AssigneesField value={assignees} onChange={setAssignees} />
-      <Menu
-        label={t("issues.form.priority")}
-        trigger={
-          <Button size="sm" icon="flag" aria-label={`${t("issues.form.priority")}: ${priorityLabel(priority)}`}>
-            {priorityLabel(priority)}
-          </Button>
-        }
-      >
-        {PRIORITIES.map((p) => (
-          <MenuItem key={p} icon="flag" onSelect={() => setPriority(p)}>
-            {priorityLabel(p)}
-          </MenuItem>
-        ))}
-      </Menu>
+      {!fields.scale && (
+        <Menu
+          label={t("issues.form.priority")}
+          trigger={
+            <Button size="sm" icon="flag" aria-label={`${t("issues.form.priority")}: ${priorityLabel(priority)}`}>
+              {priorityLabel(priority)}
+            </Button>
+          }
+        >
+          {PRIORITIES.map((p) => (
+            <MenuItem key={p} icon="flag" onSelect={() => setPriority(p)}>
+              {priorityLabel(p)}
+            </MenuItem>
+          ))}
+        </Menu>
+      )}
+      <NewFieldMenus value={fields} />
+      <LabelsField value={labels} projectId={chosenProject?.id} onChange={setLabels} />
       {whoSeesShown && <WhoSeesButton value={audience} onClick={() => setChoosing(true)} />}
       <DueDate value={due} onChange={setDue} />
       {todoColumns.length > 1 && chosenColumn && (

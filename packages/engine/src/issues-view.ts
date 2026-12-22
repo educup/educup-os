@@ -13,10 +13,13 @@ const { organizationMembers } = schema;
 export const ISSUES_LAYOUTS = ["board", "list"] as const;
 export type IssuesLayout = (typeof ISSUES_LAYOUTS)[number];
 export const ISSUES_GROUPS = ["stage", "assignee", "priority", "sprint"] as const;
-export type IssuesGroup = (typeof ISSUES_GROUPS)[number];
+/** One of a project's own fields (ADR 0327), by its id, in place of a group or a slice the app names. */
+type FieldKey = `field:${string}`;
+export const ISSUES_VIEW_FIELD = /^field:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+export type IssuesGroup = (typeof ISSUES_GROUPS)[number] | FieldKey;
 /** What the panel beside the tasks lists, one value to look at a time, as GitHub's "Slice by". */
 export const ISSUES_SLICES = ["none", "assignee", "stage", "priority", "sprint", "label", "project"] as const;
-export type IssuesSlice = (typeof ISSUES_SLICES)[number];
+export type IssuesSlice = (typeof ISSUES_SLICES)[number] | FieldKey;
 /** `stage`: by the board's columns, the most urgent first in each. */
 export const ISSUES_SORTS = ["manual", "stage", "priority", "due", "updated"] as const;
 export type IssuesSort = (typeof ISSUES_SORTS)[number];
@@ -31,6 +34,7 @@ export const ISSUE_CARD_FIELDS = [
   "criteria",
   "pullRequest",
   "label",
+  "fields",
 ] as const;
 export type IssueCardField = (typeof ISSUE_CARD_FIELDS)[number];
 export const ISSUES_VIEW_PRIORITIES = ["high", "normal", "low"] as const;
@@ -47,7 +51,7 @@ export type IssuesDone = (typeof ISSUES_DONE)[number];
 /** A label filter is a label as tasks hold them; a view keeps a few. */
 export const ISSUES_VIEW_LABEL_MAX = 60;
 export const ISSUES_VIEW_MAX_LABELS = 20;
-/** A folded group: a board column's id, an assignee filter's key, a priority or a sprint's id, whatever the view is grouped by. */
+/** A folded group: a board column's id, an assignee filter's key, a priority, a sprint's id or an option's, whatever the view is grouped by. */
 export const ISSUES_VIEW_GROUP = /^[A-Za-z0-9:_-]{1,120}$/;
 export const ISSUES_VIEW_MAX_COLLAPSED = 100;
 /**
@@ -66,6 +70,7 @@ export const ISSUE_COLUMN_WIDTHS = {
   assignee: { base: 160, min: 120, max: 360 },
   stage: { base: 116, min: 80, max: 320 },
   sprint: { base: 112, min: 80, max: 320 },
+  fields: { base: 120, min: 80, max: 360 },
 } as const satisfies Record<"title" | IssueCardField, { base: number; min: number; max: number }>;
 export type IssueListColumn = keyof typeof ISSUE_COLUMN_WIDTHS;
 export const ISSUE_LIST_COLUMNS = Object.keys(ISSUE_COLUMN_WIDTHS) as IssueListColumn[];
@@ -111,6 +116,7 @@ export const ISSUES_VIEW_DEFAULT: IssuesView = {
     label: true,
     stage: true,
     sprint: true,
+    fields: true,
   },
   assignees: [],
   priorities: [],
@@ -125,6 +131,9 @@ export const ISSUES_VIEW_DEFAULT: IssuesView = {
 
 const pick = <T extends string>(list: readonly T[], value: unknown, fallback: T): T =>
   typeof value === "string" && (list as readonly string[]).includes(value) ? (value as T) : fallback;
+
+const pickField = <T extends string>(list: readonly T[], value: unknown, fallback: T): T | FieldKey =>
+  typeof value === "string" && ISSUES_VIEW_FIELD.test(value) ? (value as FieldKey) : pick(list, value, fallback);
 
 const record = (raw: unknown): Record<string, unknown> =>
   raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
@@ -159,8 +168,8 @@ export function issuesViewOf(raw: unknown): IssuesView {
   const collapsed = Array.isArray(v.collapsed) ? v.collapsed : [];
   return {
     layout: pick(ISSUES_LAYOUTS, v.layout, ISSUES_VIEW_DEFAULT.layout),
-    group: pick(ISSUES_GROUPS, v.group, ISSUES_VIEW_DEFAULT.group),
-    slice: pick(ISSUES_SLICES, v.slice, ISSUES_VIEW_DEFAULT.slice),
+    group: pickField(ISSUES_GROUPS, v.group, "stage"),
+    slice: pickField(ISSUES_SLICES, v.slice, "none"),
     sort: pick(ISSUES_SORTS, v.sort, ISSUES_VIEW_DEFAULT.sort),
     fields: Object.fromEntries(
       ISSUE_CARD_FIELDS.map((f) => [f, typeof fields[f] === "boolean" ? fields[f] : ISSUES_VIEW_DEFAULT.fields[f]]),

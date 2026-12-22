@@ -7,6 +7,7 @@ import type {
   IssueWork,
 } from "@agenteschat/client";
 import { toYmd } from "@agenteschat/client/lib/format";
+import { urgencyOf } from "@agenteschat/client/lib/issue-fields";
 import { BOARD, isAssignee, isOpen, STATUSES } from "@agenteschat/client/lib/issues";
 import { codeAndBoldParts } from "@agenteschat/client/lib/markdown";
 import { bySprintStart } from "@agenteschat/client/lib/sprints";
@@ -182,12 +183,14 @@ export function taskListSections(
  * Tarefas by sprint, each one a section in their order, the tasks in none last. In one, the board's stages in order and
  * the most urgent first in each, finished ones at its end: what is left to do reads first.
  */
-export function sprintSections(list: Issue[]): { key: string; sprint: IssueSprintRef | null; items: Issue[] }[] {
+export function sprintSections(
+  list: Issue[],
+  ranks: ReadonlyMap<string, number> = new Map(),
+): { key: string; sprint: IssueSprintRef | null; items: Issue[] }[] {
   const sprints = new Map(list.flatMap((i) => (i.sprint ? [[i.sprint.id, i.sprint]] : [])));
-  const priority = { high: 0, normal: 1, low: 2 };
   const rank = (a: Issue, b: Issue) =>
     STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status) ||
-    priority[a.priority] - priority[b.priority] ||
+    urgencyOf(a, ranks) - urgencyOf(b, ranks) ||
     byBoard(a, b);
   return [...[...sprints.values()].sort(bySprintStart), null]
     .map((sprint) => ({

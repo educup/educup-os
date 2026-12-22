@@ -1536,6 +1536,7 @@
       "stage": "Por etapa",
       "sprint": "Por sprint"
     },
+    "addSubtask": "Añadir una subtarea",
     "noMatch": "No hay ninguna tarea con ese nombre.",
     "list": {
       "mine": "Para ti",

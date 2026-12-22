@@ -7,6 +7,7 @@ import {
   type BoardValues,
   criteriaOf,
   issueBody,
+  joined,
   labelsToWrite,
   mergeList,
   mergeValues,
@@ -42,6 +43,8 @@ const issue = (over: Partial<BoardIssue> = {}): BoardIssue => ({
   assignees: [],
   options: {},
   iterations: {},
+  dates: {},
+  parent: null,
   closedAt: null,
   ...over,
 });
@@ -111,13 +114,36 @@ test("a sprint never compared before is GitHub's, unless only the task has one",
   expect(merge("", "now", { sprint: "now" })).toMatchObject({ inbound: {}, outbound: { sprint: "" } });
 });
 
+test("a field, a date and a parent merge each on its own, and one never compared is GitHub's", () => {
+  const merge = (base: object, local: object, remote: object) =>
+    mergeValues({ title: "A", ...base }, values({ fields: local as never }), values({ fields: remote as never }), any);
+  expect(merge({}, { P: "", due: "" }, { P: "p4", due: "" })).toMatchObject({
+    inbound: { fields: { P: "p4" } },
+    outbound: {},
+    agreed: { fields: { due: "" } },
+  });
+  const met = { fields: { P: "p1", due: "2026-01-01", parent: "N1" } };
+  const { inbound, outbound } = merge(
+    met,
+    { P: "p2", due: "2026-01-01", parent: "" },
+    { P: "p3", due: "2026-02-02", parent: "N1" },
+  );
+  expect(inbound).toEqual({ fields: { due: "2026-02-02" } });
+  expect(outbound).toEqual({ fields: { P: "p2", parent: "" } });
+  expect(joined(met, outbound).fields).toEqual({ P: "p2", due: "2026-01-01", parent: "" });
+});
+
 describe("reading an issue", () => {
-  test("status, priority and its other names, and an empty card", () => {
-    expect(valuesOfIssue(issue({ options: { S: "o-done", P: "p4" } }), settings, people)).toMatchObject({
+  test("status, the project's own fields, its date and its parent, and an empty card", () => {
+    const followed = { options: new Map([["P", new Set(["p1", "p4"])]]), deadline: "D", issues: new Set(["N1"]) };
+    const read = (over: Partial<BoardIssue>) => valuesOfIssue(issue(over), settings, people, {}, followed);
+    expect(read({ options: { S: "o-done", P: "p4" }, dates: { D: "2026-12-24" }, parent: "N1" })).toMatchObject({
       column: "done",
-      priority: "high",
+      fields: { P: "p4", due: "2026-12-24", parent: "N1" },
     });
-    expect(valuesOfIssue(issue(), settings, people)).toMatchObject({ column: "todo", priority: "normal" });
+    expect(read({})).toMatchObject({ column: "todo", fields: { P: "", due: "", parent: "" } });
+    // An option made since the fields were read, and a parent that is no task here, can't be compared.
+    expect(read({ options: { P: "p9" }, parent: "elsewhere" }).fields).toEqual({ due: "" });
     // A status added on GitHub since has no column: the task stays where it is.
     expect(valuesOfIssue(issue({ options: { S: "o-new" } }), settings, people).column).toBeUndefined();
   });
@@ -129,14 +155,13 @@ describe("reading an issue", () => {
 
   test("a list GitHub cut short says nothing, and someone it refused as assignee isn't taken off the task", () => {
     const cut = valuesOfIssue(issue({ labels: null, assignees: null, options: null }), settings, people);
-    expect([cut.labels, cut.people, cut.column, cut.priority]).toEqual([undefined, undefined, undefined, undefined]);
+    expect([cut.labels, cut.people, cut.column, cut.fields]).toEqual([undefined, undefined, undefined, undefined]);
     const base = { unassignable: ["joao"] };
     const task = {
       title: "t",
       description: "",
       criteria: [],
       column: "todo",
-      priority: "normal" as const,
       labels: [],
       people: ["joao"],
     };

@@ -60,6 +60,7 @@ import {
   sessionEnded,
   voiceSendRetries,
 } from "../lib/errors";
+import { withFields } from "../lib/issue-fields";
 import { ISSUES_VIEW_DEFAULT, type IssuesViewChange, withIssuesView } from "../lib/issues-view";
 import { CLI_INSTALL_POLL_MS, LoginReadError, loginReadPasses } from "../lib/machines";
 import { GIF_PAGE, isMediaAfterReply, messageMediaOf, postedMedia } from "../lib/media";
@@ -7068,10 +7069,11 @@ function issueEdits(orgId: string, id: string, patch: (issue: Issue) => Issue | 
  * project its name and colour. New criteria wait for the answer (their ids are the server's).
  */
 function issuePatched(qc: QueryClient, orgId: string, patch: IssuePatch) {
-  const { criteria: _criteria, columnId, projectId, sprintId, removeFiles, afterIssueId, ...same } = patch;
+  const { criteria: _criteria, columnId, projectId, sprintId, fields, removeFiles, afterIssueId, ...same } = patch;
   const columns = qc.getQueryData<IssueColumn[]>(keys.issueColumns(orgId)) ?? [];
   const projects = qc.getQueryData<IssueProjects>(keys.issueProjects(orgId))?.projects ?? [];
-  const sprints = (qc.getQueryData<ProjectSprints[]>(keys.issueSprints(orgId)) ?? []).flatMap((p) => p.sprints);
+  const plans = qc.getQueryData<ProjectSprints[]>(keys.issueSprints(orgId)) ?? [];
+  const sprints = plans.flatMap((p) => p.sprints);
   return (issue: Issue): Issue => {
     const next: Issue = { ...issue, ...same };
     const column = columnId !== undefined ? columns.find((c) => c.id === columnId) : undefined;
@@ -7084,7 +7086,13 @@ function issuePatched(qc: QueryClient, orgId: string, patch: IssuePatch) {
     if (projectId === null) next.project = null;
     else if (projectId !== undefined) next.project = projects.find((p) => p.id === projectId) ?? issue.project;
     // A sprint is its project's: it stays behind.
-    if (projectId !== undefined && projectId !== (issue.project?.id ?? null)) next.sprint = null;
+    if (projectId !== undefined && projectId !== (issue.project?.id ?? null))
+      Object.assign(next, { sprint: null, fields: [] });
+    if (fields || same.priority)
+      Object.assign(
+        next,
+        withFields(next, plans.find((p) => p.projectId === issue.project?.id)?.fields, fields, same.priority),
+      );
     if (sprintId === null) next.sprint = null;
     else if (sprintId !== undefined) next.sprint = sprints.find((s) => s.id === sprintId) ?? issue.sprint;
     if (removeFiles?.length) next.artifacts = issue.artifacts.filter((f) => !removeFiles.includes(f.id));

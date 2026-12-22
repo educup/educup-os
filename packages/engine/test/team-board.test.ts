@@ -32,6 +32,7 @@ type Remote = {
   assignees: string[];
   createdAt: string;
   closedAt?: string;
+  parent?: string;
 };
 const REPOS = [
   { id: "R-api", name: "acme/api", private: true },
@@ -43,7 +44,8 @@ const USERS = [
   { id: "U-bia", databaseId: 43, login: "bia-dev", name: null },
 ];
 const STATUS = ["Backlog", "Blocked", "Todo", "In Progress", "Done"].map((name) => ({ id: `s-${name}`, name }));
-const PRIORITY = ["Low", "Medium", "Hight", "Maximum"].map((name) => ({ id: `p-${name}`, name }));
+const PRIORITY = ["Low", "Medium", "Hight", "Maximum"].map((name) => ({ id: `p-${name}`, name, color: "RED" }));
+const AREA = ["App", "Web"].map((name) => ({ id: `a-${name}`, name, color: "BLUE" }));
 
 /** GitHub as the engine sees it: issues, one project and its cards, kept in memory. */
 function fakeGithub() {
@@ -66,6 +68,8 @@ function fakeGithub() {
     /** The answer of the next "create an issue" never arrives, though GitHub made it. */
     dropCreate: false,
     refuse: null as number | null,
+    /** GitHub takes no sub-issue. */
+    flat: false,
     down: false,
     unreadable: [] as string[],
     unassignable: [] as string[],
@@ -114,7 +118,7 @@ function fakeGithub() {
         nodes: [
           {},
           ...Object.entries(card.fields).map(([f, id]) => ({
-            [f === "F-sprint" ? "iterationId" : "optionId"]: id,
+            [f === "F-sprint" ? "iterationId" : f === "F-deadline" ? "date" : "optionId"]: id,
             field: { id: f },
           })),
         ],
@@ -129,6 +133,7 @@ function fakeGithub() {
         state: i.state,
         stateReason: i.stateReason,
         closedAt: i.closedAt ?? null,
+        parent: i.parent ? { id: i.parent } : null,
         author: { id: "U-ana" },
         repository: { id: REPOS.find((r) => r.name === i.repo)?.id, nameWithOwner: i.repo },
         labels: { pageInfo: done, nodes: i.labels.map((name) => ({ name })) },
@@ -154,6 +159,8 @@ function fakeGithub() {
         { id: "F-title", name: "Title", dataType: "TITLE" },
         { id: "F-status", name: "Status", dataType: "SINGLE_SELECT", options: STATUS },
         { id: "F-priority", name: "Priority", dataType: "SINGLE_SELECT", options: PRIORITY },
+        { id: "F-area", name: "Area", dataType: "SINGLE_SELECT", options: AREA },
+        { id: "F-deadline", name: "Deadline", dataType: "DATE" },
         {
           id: "F-sprint",
           name: "Sprint",
@@ -253,8 +260,17 @@ function fakeGithub() {
           case "TeamField": {
             const { itemId, fieldId, value } = v.input;
             const card = cards.get(itemId);
-            if (card) card.fields[fieldId] = value.singleSelectOptionId ?? value.iterationId;
+            if (card) card.fields[fieldId] = value.singleSelectOptionId ?? value.iterationId ?? value.date;
             return data({ updateProjectV2ItemFieldValue: { projectV2Item: { id: itemId } } });
+          }
+          case "TeamLabels":
+            return data({ nodes: v.ids.map(() => ({ labels: { nodes: [{ name: "Bug", color: "D73A4A" }] } })) });
+          case "TeamAddSub":
+          case "TeamRemoveSub": {
+            const child = issues.find((i) => i.id === v.child);
+            if (!child || state.flat) return Response.json({ errors: [{ message: "no" }] });
+            child.parent = op === "TeamAddSub" ? v.parent : undefined;
+            return data({ [op === "TeamAddSub" ? "addSubIssue" : "removeSubIssue"]: { subIssue: { id: v.child } } });
           }
           case "TeamClear": {
             delete cards.get(v.input.itemId)?.fields[v.input.fieldId];
@@ -742,6 +758,143 @@ describe("sprints", () => {
     expect([at("Next week"), at("Someday"), at("Unsaid")]).toEqual(["soon", undefined, "now"]);
     expect(await sprintOf(b, "Unsaid")).toBe("Sprint 3");
     expect(await sprintOf(b, "Someday")).toBeUndefined();
+  });
+});
+
+describe("the project's own fields", () => {
+  const written = (b: Awaited<ReturnType<typeof board>>) =>
+    b.gh.calls.filter((c) => /TeamField|TeamClear|Sub$|^PATCH/.test(c));
+  const own = async (b: Awaited<ReturnType<typeof board>>) => {
+    const [project] = await listIssueSprints(b.db, b.ana, b.orgId);
+    const field = (name: string) => {
+      const found = project?.fields.find((f) => f.name === name);
+      if (!found) throw Error(name);
+      return { id: found.id, option: (o: string) => found.options.find((x) => x.name === o)?.id as string };
+    };
+    return { fields: project?.fields ?? [], field };
+  };
+  const has = (task: Awaited<ReturnType<typeof getIssue>>) =>
+    Object.fromEntries(task.fields.map((f) => [f.name, f.value.name]));
+
+  test("GitHub's priorities, areas, labels and dates come as they are, and reading them writes nothing", async () => {
+    const b = await board();
+    b.gh.add({ title: "A", fields: { "F-priority": "p-Maximum", "F-area": "a-App", "F-deadline": "2026-12-24" } });
+    b.gh.add({ title: "B", fields: { "F-priority": "p-Hight" } });
+    b.gh.add({ title: "C" });
+    await b.pass();
+    await b.pass();
+    const { fields } = await own(b);
+    expect(fields.map((f) => [f.kind, f.name, f.options.map((o) => o.name)])).toEqual([
+      ["priority", "Priority", ["Low", "Medium", "Hight", "Maximum"]],
+      ["select", "Area", ["App", "Web"]],
+      ["labels", "Labels", ["Bug"]],
+    ]);
+    const a = await b.named("A");
+    expect([has(a), a.priority, a.dueDate]).toEqual([{ Priority: "Maximum", Area: "App" }, "high", "2026-12-24"]);
+    const second = await b.named("B");
+    expect([has(second), second.priority]).toEqual([{ Priority: "Hight" }, "high"]);
+    expect(has(await b.named("C"))).toEqual({});
+    expect(written(b)).toEqual([]);
+  });
+
+  test("a board connected before they were followed takes GitHub's, keeps a date only it had, and empties nothing", async () => {
+    const b = await board();
+    const fields = { "F-priority": "p-Maximum", "F-area": "a-Web", "F-deadline": "2026-12-24" };
+    b.gh.add({ title: "A", fields: { ...fields } });
+    b.gh.add({ title: "Dated here" });
+    await b.pass();
+    await b.db.update(schema.issues).set({ fieldValues: {}, dueDate: null });
+    await b.db.delete(schema.issueFields);
+    await b.db.update(schema.taskExternalLinks).set({ base: sql`(base - 'fields') || '{"priority":"high"}'` });
+    const here = await b.named("Dated here");
+    await b.db.update(schema.issues).set({ dueDate: "2027-01-01" }).where(eq(schema.issues.id, here.id));
+    await b.pass();
+    const a = await b.named("A");
+    expect([has(a), a.dueDate]).toEqual([{ Priority: "Maximum", Area: "Web" }, "2026-12-24"]);
+    expect(b.gh.cards.get("C1")?.fields).toMatchObject(fields);
+    expect(b.gh.cards.get("C2")?.fields).toEqual({ "F-deadline": "2027-01-01" });
+    expect(written(b)).toHaveLength(1);
+  });
+
+  test("each goes to GitHub when it changes here, cleared too, and one of the three is the first that reads as it", async () => {
+    const b = await board();
+    b.gh.add({ title: "A", fields: { "F-priority": "p-Maximum" } });
+    await b.pass();
+    const { id } = await b.named("A");
+    const { field } = await own(b);
+    const [priority, area] = [field("Priority"), field("Area")];
+    const card = () => b.gh.cards.get("C1")?.fields;
+    await b.edit(id, {
+      fields: { [priority.id]: priority.option("Hight"), [area.id]: area.option("Web") },
+      dueDate: "2026-12-31",
+      labels: ["bug", "new one"],
+    });
+    await b.pass();
+    expect(card()).toMatchObject({ "F-priority": "p-Hight", "F-area": "a-Web", "F-deadline": "2026-12-31" });
+    expect(b.gh.issues[0]?.labels).toEqual(["bug", "new one"]);
+    // Already one that reads as high: an older app that says "high" changes nothing.
+    await b.edit(id, { priority: "high" });
+    expect(has(await b.named("A")).Priority).toBe("Hight");
+    await b.edit(id, { priority: "low", fields: { [area.id]: null }, dueDate: null });
+    await b.pass();
+    expect(card()).toEqual({ "F-priority": "p-Low" });
+    await expect(b.edit(id, { fields: { [area.id]: "a-Gone" } })).rejects.toMatchObject({
+      code: "issue_field.not_found",
+    });
+    // Out of the project its fields stay behind.
+    expect((await b.edit(id, { projectId: null })).fields).toEqual([]);
+  });
+
+  test("a field gone from GitHub, and back, never empties a card", async () => {
+    const b = await board();
+    b.gh.add({ title: "A", fields: { "F-area": "a-App" } });
+    await b.pass();
+    const all = b.gh.board.fields.nodes;
+    b.gh.board.fields.nodes = all.filter((f) => f.id !== "F-area");
+    await b.pass();
+    expect(has(await b.named("A"))).toEqual({});
+    b.gh.board.fields.nodes = all;
+    await b.pass();
+    expect(has(await b.named("A"))).toEqual({ Area: "App" });
+    expect(written(b)).toEqual([]);
+  });
+
+  test("a sub-issue is a sub-task, both ways, whatever order they come in", async () => {
+    const b = await board();
+    b.gh.add({ title: "Child", parent: "I2" });
+    b.gh.add({ title: "Parent" });
+    await b.pass();
+    await b.pass();
+    const [child, parent] = [await b.named("Child"), await b.named("Parent")];
+    expect(child.parentIssueId).toBe(parent.id);
+    expect(written(b)).toEqual([]);
+    await b.edit(child.id, { parentIssueId: null });
+    await b.pass();
+    expect(b.gh.issues[0]?.parent).toBeUndefined();
+    await b.edit(parent.id, { parentIssueId: child.id });
+    await b.pass();
+    expect(b.gh.issues[1]?.parent).toBe("I1");
+    await expect(b.edit(child.id, { parentIssueId: parent.id })).rejects.toMatchObject({ code: "issue.parent_loop" });
+    // One made here under a task is made under its issue.
+    await b.make("Step", { parentIssueId: child.id });
+    await b.pass();
+    expect(b.gh.issues.find((i) => i.title === "Step")?.parent).toBe("I1");
+  });
+
+  test("a sub-issue GitHub refuses is told on its task, and the rest goes on", async () => {
+    const b = await board();
+    b.gh.add({ title: "A" });
+    b.gh.add({ title: "B" });
+    await b.pass();
+    b.gh.state.flat = true;
+    await b.edit((await b.named("A")).id, { parentIssueId: (await b.named("B")).id });
+    await b.edit((await b.named("B")).id, { title: "B2" });
+    expect(await b.pass()).toEqual({ completed: 1, failed: 0 });
+    expect((await b.named("A")).githubSync?.state).toBe("error");
+    expect(b.gh.issues[1]?.title).toBe("B2");
+    b.gh.state.flat = false;
+    await b.pass();
+    expect((await b.named("A")).githubSync?.state).toBe("active");
   });
 });
 

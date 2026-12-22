@@ -778,7 +778,8 @@ html:not([data-pointer]) .issue-list__row:focus-visible {
     display: grid;
     grid-template-columns:
       [num] minmax(52px, auto) [title] var(--col-title) [stage] var(--col-stage) [assignee] var(--col-assignee)
-      [project] var(--col-project) [label] var(--col-label) [priority] var(--col-priority) [sprint] var(--col-sprint)
+      [project] var(--col-project) [label] var(--col-label) [priority] var(--col-priority) [fields] var(--col-fields)
+      [sprint] var(--col-sprint)
       [due] var(--col-due) [criteria] var(--col-criteria) [pullRequest] var(--col-pullRequest)
       [fill] var(--col-fill) [end];
     gap: 0;
@@ -857,6 +858,9 @@ html:not([data-pointer]) .issue-list__row:focus-visible {
   }
   .issue-table__head > [data-column="stage"] {
     grid-column: stage;
+  }
+  .issue-table__head > [data-column="fields"] {
+    grid-column: fields;
   }
   .issue-table__head > [data-column="sprint"] {
     grid-column: sprint;
@@ -966,6 +970,9 @@ html:not([data-pointer]) .issue-list__row:focus-visible {
   }
   .issue-table .issue-card__facts > [data-fact="stage"] {
     grid-column: stage;
+  }
+  .issue-table .issue-card__facts > [data-fact="fields"] {
+    grid-column: fields;
   }
   .issue-table .issue-card__facts > [data-fact="sprint"] {
     grid-column: sprint;
@@ -2385,8 +2392,23 @@ html:not([data-pointer]) .task-talk__summary:focus-visible {
   flex-direction: column;
   gap: 2px;
 }
+.issue-subl li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.issue-subl__add {
+  display: flex;
+  gap: var(--space-2);
+}
+.issue-subl__title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
 .issue-subl li a {
   display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
   align-items: center;
   gap: 10px;
   padding: 7px 6px;

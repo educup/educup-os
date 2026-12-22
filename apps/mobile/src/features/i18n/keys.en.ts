@@ -1600,6 +1600,7 @@ export const featureKeysEn = {
     allSprints: "All sprints",
     /** How the list is split, on its chip. */
     by: { stage: "By stage", sprint: "By sprint" },
+    addSubtask: "Add a subtask",
     noMatch: "No task by that name.",
     /** The list's sections, in order. */
     list: {

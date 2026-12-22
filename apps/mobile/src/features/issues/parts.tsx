@@ -2,6 +2,7 @@ import type { Issue, IssueColumn, IssueProjectRef } from "@agenteschat/client";
 import { dueLabel, dueTone, joinNames } from "@agenteschat/client/lib/format";
 import { githubStateKey } from "@agenteschat/client/lib/github-filters";
 import { githubLinkLabel } from "@agenteschat/client/lib/github-link";
+import { ownPriority } from "@agenteschat/client/lib/issue-fields";
 import {
   type CardState,
   cardKeeps,
@@ -273,6 +274,8 @@ function CardFacts({
   const handedBy = i.backgroundWork?.handedBy ? dir.agentName(i.backgroundWork.handedBy.agentId) : null;
   // A mark on the first line's middle, for a fact whose words wrap (a repository's name wider than the card).
   const mark = mediaRowAxis(12, textLineOf("caption", useFontScale())).face;
+  // On its project's own scale, by its name and color.
+  const own = ownPriority(i);
   return (
     <View style={styles.facts}>
       <Text variant="caption" tone="muted">
@@ -285,7 +288,14 @@ function CardFacts({
           <Trans i18nKey="issues.handedBy" values={{ name: handedBy }} components={[<Text key="face" />]} />
         </Text>
       ) : null}
-      {i.priority !== "normal" && keeps.priority ? (
+      {own && keeps.priority ? (
+        <View style={styles.inline}>
+          <ProjectDot color={own.color} />
+          <Text variant="caption" tone="muted">
+            {own.name}
+          </Text>
+        </View>
+      ) : i.priority !== "normal" && keeps.priority ? (
         <View style={styles.inline}>
           <Icon name="flag" size={12} color={i.priority === "high" ? c.warn : c.faint} />
           <Text variant="caption" tone="muted">

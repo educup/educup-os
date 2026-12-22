@@ -2,6 +2,7 @@ import {
   type Actor,
   type Issue,
   type IssuePriority,
+  type ProjectField,
   useAiStatus,
   useIssueAction,
   useIssueColumns,
@@ -12,6 +13,7 @@ import {
 import { errorText } from "@agenteschat/client/lib/errors";
 import { FIELD_LIMITS } from "@agenteschat/client/lib/field-limits";
 import { githubTaskTarget } from "@agenteschat/client/lib/github-draft";
+import { optionOfLevel, priorityScale, selectFields } from "@agenteschat/client/lib/issue-fields";
 import { pickableProjects } from "@agenteschat/client/lib/issue-projects";
 import { assigneeNames, PRIORITIES } from "@agenteschat/client/lib/issues";
 import { aiStateOf } from "@agenteschat/client/lib/no-ai";
@@ -32,6 +34,7 @@ import { useWhoSeesLabel } from "../shared/WhoSees";
 import { columnOfIssue, DUE_CHOICES, type DueChoice, dueDateOf } from "./logic";
 import { ProjectDot, useColumnLabel } from "./parts";
 import { audienceReady, initialTaskAudience, openTaskPick, type TaskPick } from "./pick";
+import { fieldLabel, pickFieldOf } from "./pick-fields";
 import { pickSprintOf } from "./pick-sprint";
 import { useStartAgent } from "./useStartAgent";
 
@@ -75,6 +78,17 @@ export function NewIssueForm() {
       : columnId && planned?.unplannedColumns.includes(columnId)
         ? undefined
         : sprints.find((s) => marks?.get(s.id) === "current");
+  // Its project's own fields: the scale's option for a normal task until someone picks, nothing in the others.
+  const scale = priorityScale(planned?.fields);
+  const own = [...(scale ? [scale] : []), ...selectFields(planned?.fields)];
+  const [options, setOptions] = useState<Record<string, string | null>>({});
+  const [labels, setLabels] = useState<string[]>([]);
+  const optionIn = (f: ProjectField) =>
+    options[f.id] !== undefined
+      ? f.options.find((o) => o.id === options[f.id])
+      : f.kind === "priority"
+        ? optionOfLevel(f, "normal")
+        : undefined;
   const { githubUrl } = useLocalSearchParams<{ githubUrl?: string }>();
   const target = typeof githubUrl === "string" ? githubTaskTarget(githubUrl) : null;
   // In a project shared from GitHub (ADR 0325) the task is its people's and becomes an issue in one of its repositories.
@@ -112,9 +126,11 @@ export function NewIssueForm() {
           ...(target?.field ?? {}),
           description: text.trim(),
           assignees: who.filter((a) => a !== starter),
-          priority,
+          ...(scale ? {} : { priority }),
           dueDate: dueDateOf(due),
           ...(project ? { projectId: project.id } : {}),
+          ...(own.length ? { fields: Object.fromEntries(own.map((f) => [f.id, optionIn(f)?.id ?? null])) } : {}),
+          ...(labels.length ? { labels } : {}),
           ...(project && sprints.length > 0 ? { sprintId: sprint?.id ?? null } : {}),
           ...(repository.shared ? repository.input : { audience }),
         },
@@ -278,12 +294,38 @@ export function NewIssueForm() {
                 onPress={() => repository.agree(!repository.agreed)}
               />
             ) : null}
+            {scale ? null : (
+              <GroupedRow
+                icon="flag"
+                label={t("issues.form.priority")}
+                value={t(`issues.priority.${priority}`)}
+                menu
+                onPress={pickPriority}
+              />
+            )}
+            {own.map((f) => (
+              <GroupedRow
+                key={f.id}
+                {...(f.kind === "priority"
+                  ? { icon: "flag" as const }
+                  : { leading: <ProjectDot color={optionIn(f)?.color} /> })}
+                label={fieldLabel(t, f)}
+                value={optionIn(f)?.name ?? t("issues.fields.none", { field: fieldLabel(t, f) })}
+                chevron
+                onPress={async () => {
+                  const next = await pickFieldOf(t, f, optionIn(f)?.id ?? null);
+                  if (next !== undefined) setOptions((was) => ({ ...was, [f.id]: next }));
+                }}
+              />
+            ))}
             <GroupedRow
-              icon="flag"
-              label={t("issues.form.priority")}
-              value={t(`issues.priority.${priority}`)}
-              menu
-              onPress={pickPriority}
+              icon="pin"
+              label={t("issues.labels.title")}
+              value={labels.length ? labels.join(", ") : undefined}
+              chevron
+              onPress={() =>
+                pickOn({ what: "labels", value: labels, projectId: project?.id ?? null, apply: setLabels })
+              }
             />
             <GroupedRow
               icon="clock"

@@ -5303,6 +5303,8 @@ export interface Issue {
   project?: IssueProjectRef | null;
   /** Its sprint, one of its project's, or none (a server from before sprints sends nothing). */
   sprint?: IssueSprintRef | null;
+  /** What it has in the fields its GitHub project brings (a server from before them sends nothing). */
+  fields?: IssueFieldValue[];
   /** Who does it, people and agents, in order; empty when nobody. */
   assignees: Actor[];
   labels: string[];
@@ -5399,6 +5401,10 @@ export interface IssueInput {
   projectId?: string | null;
   /** One of its project's sprints. Null: none. Left out in a project shared from GitHub: the current one. */
   sprintId?: string | null;
+  /** The option chosen in each of its project's fields, by the field's id. */
+  fields?: Record<string, string | null>;
+  /** The task it is a sub-task of. */
+  parentIssueId?: string | null;
   githubUrl?: string | null;
   pullRequestUrl?: string;
   /** Drive files uploaded from the new-issue box (only on create): linked to the issue. */
@@ -5432,6 +5438,10 @@ export type IssuePatch = Partial<
   projectId?: string | null;
   /** One of its project's sprints. Null takes it out, as moving it to another project does. */
   sprintId?: string | null;
+  /** The option chosen in its project's fields, by the field's id; null clears one, one left out stays. */
+  fields?: Record<string, string | null>;
+  /** The task it becomes a sub-task of; null: none. */
+  parentIssueId?: string | null;
   /**
    * The whole list of acceptance criteria, in order (edited in place): an `id` keeps that criterion and its check,
    * one without is new, one left out is removed.
@@ -5459,6 +5469,34 @@ export interface IssueSprintRef {
   days: number;
 }
 
+/** An option of a project's field. `level`, of a priority: which of the workspace's three it reads as. */
+export interface FieldOption {
+  id: string;
+  name: string;
+  /** One of the roles' colors, or `#rrggbb`. */
+  color: string;
+  level?: IssuePriority;
+}
+
+/**
+ * A field a GitHub project brings to its tasks (ADR 0327): its own priority scale, another single choice ("Area"), or
+ * the labels its repositories have. Only GitHub changes them.
+ */
+export interface ProjectField {
+  id: string;
+  kind: "priority" | "select" | "labels";
+  name: string;
+  options: FieldOption[];
+}
+
+/** What a task has in one of its project's fields. */
+export interface IssueFieldValue {
+  id: string;
+  kind: "priority" | "select";
+  name: string;
+  value: FieldOption;
+}
+
 /** A project's sprints by their first day. */
 export interface ProjectSprints {
   projectId: string;
@@ -5467,6 +5505,8 @@ export interface ProjectSprints {
   /** The board columns whose new tasks start in no sprint. */
   unplannedColumns: string[];
   sprints: IssueSprintRef[];
+  /** Its GitHub project's fields (a server from before them sends nothing). */
+  fields?: ProjectField[];
 }
 
 /** A project in the projects menu, with the open tasks in it that I see. */
@@ -9328,9 +9368,9 @@ export interface SidebarView {
  */
 export interface IssuesView {
   layout: "board" | "list";
-  group: "stage" | "assignee" | "priority" | "sprint";
+  group: "stage" | "assignee" | "priority" | "sprint" | `field:${string}`;
   /** What the panel beside the tasks lists, to look at one value at a time ("Slice by"). */
-  slice: "none" | "assignee" | "stage" | "priority" | "sprint" | "label" | "project";
+  slice: "none" | "assignee" | "stage" | "priority" | "sprint" | "label" | "project" | `field:${string}`;
   /**
    * `manual`: the board's own order (what people drag); by priority (high first), by due date (soonest first) or by
    * the last change (newest first). `stage`: by the board's columns, the most urgent first in each.
@@ -9368,7 +9408,8 @@ export type IssueCardField =
   | "pullRequest"
   | "label"
   | "stage"
-  | "sprint";
+  | "sprint"
+  | "fields";
 /** A column of the list a person can give a width: the task's title, or a card field's. */
 export type IssueListColumn = "title" | IssueCardField;
 

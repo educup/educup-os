@@ -1,4 +1,3 @@
-import type { IssuePriority } from "./issues";
 import type { TeamBoardSettings } from "./team-board";
 
 /**
@@ -18,9 +17,13 @@ export interface BoardValues {
   criteria?: string;
   /** A board column's id. */
   column?: string;
-  priority?: IssuePriority;
   /** GitHub's id of its iteration, "" for none. Absent: the project has no sprints, or one not known here yet. */
   sprint?: string;
+  /**
+   * What it has in the project's own fields, "" for nothing: the chosen option by the field's id on GitHub, its due
+   * date (`DUE`) and the issue it is a sub-issue of (`PARENT`). A field left out can't be compared now.
+   */
+  fields?: Record<string, string>;
   labels?: string[];
   /** The ids of the workspace's people. */
   people?: string[];
@@ -29,7 +32,9 @@ export interface BoardValues {
 /** Kept with the link beside the values. `unassignable`: people GitHub refused as assignees of this issue. */
 export type BoardBase = Partial<BoardValues> & { unassignable?: string[] };
 
-const SCALARS = ["title", "description", "criteria", "column", "priority", "sprint"] as const;
+const SCALARS = ["title", "description", "criteria", "column", "sprint"] as const;
+export const DUE = "due";
+export const PARENT = "parent";
 const LISTS = ["labels", "people"] as const;
 export const DESCRIPTION_MAX = 50_000;
 const LABEL_MAX = 40;
@@ -43,6 +48,16 @@ export function mergeList(base: readonly string[], local: readonly string[], rem
     .filter((v) => (base.includes(v) ? local.includes(v) && remote.includes(v) : true))
     .sort();
 }
+
+/** Never compared before (a board connected before this was followed): a task with none says nothing of it yet. */
+const unmet = (base: string | undefined, local: string) => base === undefined && local === "";
+
+/** What both sides agree on once these changes were taken: a field changed keeps the others. */
+export const joined = (base: BoardBase, change: Partial<BoardValues>): BoardBase => ({
+  ...base,
+  ...change,
+  ...(change.fields ? { fields: { ...base.fields, ...change.fields } } : {}),
+});
 
 /**
  * `inbound`: what the task takes from GitHub. `outbound`: what GitHub takes from the task. `writable` says whether a
@@ -67,11 +82,20 @@ export function mergeValues(
     if (l === undefined || r === undefined) continue;
     if (l === r) set(agreed, key, r);
     else if (l === base[key]) set(inbound, key, r);
-    // Never compared before (a board connected before sprints were followed): a task with none says nothing of it yet.
-    else if (key === "sprint" && base.sprint === undefined && l === "") set(inbound, key, r);
+    else if (key === "sprint" && unmet(base.sprint, l)) set(inbound, key, r);
     else if (key === "column" && !writable(l)) {
       if (r !== base[key]) set(inbound, key, r);
     } else set(outbound, key, l);
+  }
+  const put = (to: Partial<BoardValues>, key: string, value: string) => {
+    to.fields = { ...to.fields, [key]: value };
+  };
+  for (const [key, l] of Object.entries(local.fields ?? {})) {
+    const r = remote.fields?.[key];
+    const b = base.fields?.[key];
+    if (r === undefined) continue;
+    if (l === r) put(agreed, key, r);
+    else put(l === b || unmet(b, l) ? inbound : outbound, key, l === b || unmet(b, l) ? r : l);
   }
   for (const key of LISTS) {
     const l = local[key];
@@ -105,6 +129,10 @@ export interface BoardIssue {
   options: Record<string, string> | null;
   /** The iteration of each iteration field by the field's id; null as `options`. */
   iterations: Record<string, string> | null;
+  /** The day in each date field by the field's id; null as `options`. */
+  dates: Record<string, string> | null;
+  /** The issue it is a sub-issue of. */
+  parent: string | null;
   /** When it was closed. */
   closedAt: string | null;
 }
@@ -157,12 +185,24 @@ const labelKey = (name: string) => name.trim().toLowerCase();
 const sharedLabels = (names: readonly string[]) =>
   [...new Set(names.map(labelKey))].filter((l) => l && l.length <= LABEL_MAX).sort();
 
+/** What of a card is compared besides its status and sprint. */
+export interface Followed {
+  /** The options each single choice has, by the field's id. */
+  options: ReadonlyMap<string, ReadonlySet<string>>;
+  /** The date field that is the due date. */
+  deadline: string | null;
+  /** The issues that are tasks here: another one can't be a task's parent. */
+  issues: { has: (id: string) => boolean };
+}
+const NOTHING: Followed = { options: new Map(), deadline: null, issues: new Set() };
+
 /** The issue as the task would say it. */
 export function valuesOfIssue(
   issue: BoardIssue,
   s: TeamBoardSettings,
   people: ReadonlyMap<string, string>,
   base: BoardBase = {},
+  followed: Followed = NOTHING,
 ): BoardValues {
   const { description, criteria } = readBody(issue.body);
   const values: BoardValues = { title: issue.title.trim(), criteria };
@@ -173,13 +213,20 @@ export function valuesOfIssue(
     const column = option ? s.status.options[option] : s.status.empty;
     if (column) values.column = column;
   }
-  if (issue.options && s.priority) {
-    const option = issue.options[s.priority.id];
-    const known = Object.entries(s.priority.options).find(([, id]) => id === option)?.[0] as IssuePriority | undefined;
-    const priority = option ? (known ?? s.priority.aliases[option]) : "normal";
-    if (priority) values.priority = priority;
-  }
   if (issue.iterations && s.sprint) values.sprint = issue.iterations[s.sprint.id] ?? "";
+  const { options, dates } = issue;
+  if (options && dates)
+    values.fields = {
+      ...Object.fromEntries(
+        [...followed.options].flatMap(([id, known]) => {
+          const option = options[id] ?? "";
+          // One made since the fields were read: left for the next pass.
+          return option && !known.has(option) ? [] : [[id, option]];
+        }),
+      ),
+      ...(followed.deadline ? { [DUE]: dates[followed.deadline] ?? "" } : {}),
+      ...(!issue.parent || followed.issues.has(issue.parent) ? { [PARENT]: issue.parent ?? "" } : {}),
+    };
   if (issue.labels) values.labels = sharedLabels(issue.labels);
   if (issue.assignees)
     values.people = issue.assignees
@@ -196,7 +243,7 @@ export interface BoardTask {
   description: string;
   criteria: Criterion[];
   column: string;
-  priority: IssuePriority;
+  fields?: Record<string, string>;
   /** Absent: its sprint isn't one GitHub knows, or none are followed now. */
   sprint?: string;
   labels: string[];
@@ -216,7 +263,7 @@ export function valuesOfTask(
     description: text(task.description),
     criteria: criteriaKey(task.criteria.map((c) => ({ text: oneLine(c.text), done: c.done }))),
     column: task.column,
-    ...(s.priority ? { priority: task.priority } : {}),
+    ...(task.fields ? { fields: task.fields } : {}),
     ...(s.sprint && task.sprint !== undefined ? { sprint: task.sprint } : {}),
     labels: sharedLabels(task.labels),
     people: task.people.filter((id) => known.has(id) && !base.unassignable?.includes(id)).sort(),

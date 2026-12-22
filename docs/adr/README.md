@@ -286,3 +286,4 @@ Short records of decisions that shape the backend. One file per decision, number
 | [0323](0323-private-project-boards.md) | Private GitHub project boards |
 | [0325](0325-github-team-boards.md) | A GitHub project shared as the team's tasks |
 | [0326](0326-task-sprints.md) | Sprints and a panel that splits the tasks |
+| [0327](0327-github-project-fields.md) | A GitHub project's own fields on its tasks |

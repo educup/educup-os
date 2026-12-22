@@ -15,6 +15,7 @@ import { dueLabel } from "@agenteschat/client/lib/format";
 import { githubFilters, githubStateKey } from "@agenteschat/client/lib/github-filters";
 import { githubLinkLabel } from "@agenteschat/client/lib/github-link";
 import { dueToday } from "@agenteschat/client/lib/home";
+import { urgencies } from "@agenteschat/client/lib/issue-fields";
 import { liveProjectFilter, NO_PROJECT } from "@agenteschat/client/lib/issue-projects";
 import { assigneeNames } from "@agenteschat/client/lib/issues";
 import {
@@ -173,6 +174,7 @@ export function IssuesScreen() {
   const dir = useRowDirectory();
   const projectSprints = useIssueSprints(orgId).data ?? NO_SPRINTS;
   const marks = useMemo(() => sprintMarks(projectSprints), [projectSprints]);
+  const ranks = useMemo(() => urgencies(projectSprints), [projectSprints]);
   const planned = projectSprints.some((p) => p.sprints.length > 0);
   const [sprint, setSprint] = useState<(typeof SPRINT_FILTERS)[number] | "">("");
   const [bySprint, setBySprint] = useState(false);
@@ -401,6 +403,7 @@ export function IssuesScreen() {
                   project={shown}
                   columns={columns.data ?? []}
                   marks={bySprint && planned ? marks : null}
+                  ranks={ranks}
                   narrowed={Boolean(shown || who || (sprint && planned))}
                   onAll={() => {
                     setFilter("");
@@ -426,6 +429,7 @@ function TaskList({
   project,
   columns,
   marks,
+  ranks,
   narrowed,
   onAll,
 }: {
@@ -435,6 +439,8 @@ function TaskList({
   columns: IssueColumn[];
   /** By sprint, with where each is from today; null: by state. */
   marks: ReadonlyMap<string, SprintMark> | null;
+  /** How urgent each option of a project's own scale is. */
+  ranks: ReadonlyMap<string, number>;
   /** A project, a person or a sprint is picked. */
   narrowed: boolean;
   onAll: () => void;
@@ -450,7 +456,7 @@ function TaskList({
       : issues;
     if (!marks)
       return taskListSections(shown, meId).map((s) => ({ ...s, title: t(`mobile.issues.list.${s.key}`), note: "" }));
-    return sprintSections(shown).map(({ key, sprint, items }) => ({
+    return sprintSections(shown, ranks ?? undefined).map(({ key, sprint, items }) => ({
       key,
       items,
       title: sprint?.name ?? t("issues.sprints.none"),
@@ -460,7 +466,7 @@ function TaskList({
             .join(" · ")
         : "",
     }));
-  }, [issues, query, meId, marks, t, i18n.language]);
+  }, [issues, query, meId, marks, ranks, t, i18n.language]);
   // A screenful of rows while the list slides in, the rest once it is in (each row has a face to draw).
   const reveal = useRevealCount();
   let row = 0;

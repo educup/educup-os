@@ -10,8 +10,8 @@ import { type Identity, projectApi, projectBinding, projectFailure } from "./git
  */
 
 const ITEM = `id isArchived project{id}
- fieldValues(first:50){pageInfo{hasNextPage} nodes{... on ProjectV2ItemFieldSingleSelectValue{optionId field{... on ProjectV2FieldCommon{id}}} ... on ProjectV2ItemFieldIterationValue{iterationId field{... on ProjectV2FieldCommon{id}}}}}
- content{__typename ... on Issue{id number url title body state stateReason closedAt author{... on User{id}} repository{id nameWithOwner}
+ fieldValues(first:50){pageInfo{hasNextPage} nodes{... on ProjectV2ItemFieldSingleSelectValue{optionId field{... on ProjectV2FieldCommon{id}}} ... on ProjectV2ItemFieldIterationValue{iterationId field{... on ProjectV2FieldCommon{id}}} ... on ProjectV2ItemFieldDateValue{date field{... on ProjectV2FieldCommon{id}}}}}
+ content{__typename ... on Issue{id number url title body state stateReason closedAt parent{id} author{... on User{id}} repository{id nameWithOwner}
   labels(first:50){pageInfo{hasNextPage} nodes{name}} assignees(first:20){pageInfo{hasNextPage} nodes{id login}}}}`;
 
 export const teamBoardQueries = {
@@ -20,10 +20,13 @@ export const teamBoardQueries = {
   Items: `query TeamItems($ids:[ID!]!){nodes(ids:$ids){... on ProjectV2Item{${ITEM}}}}`,
   Board: `query TeamBoard($owner:String!,$number:Int!){organization(login:$owner){projectV2(number:$number){id title public
  open:items(first:1,query:"is:issue is:open"){totalCount}
- fields(first:50){nodes{__typename ... on ProjectV2FieldCommon{id name dataType} ... on ProjectV2SingleSelectField{options{id name}} ... on ProjectV2IterationField{configuration{iterations{id title startDate duration} completedIterations{id title startDate duration}}}}}}}}`,
+ fields(first:50){nodes{__typename ... on ProjectV2FieldCommon{id name dataType} ... on ProjectV2SingleSelectField{options{id name color}} ... on ProjectV2IterationField{configuration{iterations{id title startDate duration} completedIterations{id title startDate duration}}}}}}}}`,
   People: `query TeamPeople($id:ID!,$cursor:String){node(id:$id){... on Repository{assignableUsers(first:100,after:$cursor){pageInfo{hasNextPage endCursor} nodes{id databaseId login name}}}}}`,
   Attach: `mutation TeamAttach($project:ID!,$content:ID!){addProjectV2ItemById(input:{projectId:$project,contentId:$content}){item{id content{... on Issue{id}}}}}`,
   Fields: `mutation TeamField($input:UpdateProjectV2ItemFieldValueInput!){updateProjectV2ItemFieldValue(input:$input){projectV2Item{id}}}`,
+  Labels: `query TeamLabels($ids:[ID!]!){nodes(ids:$ids){... on Repository{labels(first:100,orderBy:{field:NAME,direction:ASC}){nodes{name color}}}}}`,
+  AddSub: `mutation TeamAddSub($parent:ID!,$child:ID!){addSubIssue(input:{issueId:$parent,subIssueId:$child,replaceParent:true}){subIssue{id}}}`,
+  RemoveSub: `mutation TeamRemoveSub($parent:ID!,$child:ID!){removeSubIssue(input:{issueId:$parent,subIssueId:$child}){subIssue{id}}}`,
   Clear: `mutation TeamClear($input:ClearProjectV2ItemFieldValueInput!){clearProjectV2ItemFieldValue(input:$input){projectV2Item{id}}}`,
 } as const;
 
@@ -33,7 +36,12 @@ type RawItem = {
   project?: { id: string };
   fieldValues: {
     pageInfo: { hasNextPage: boolean };
-    nodes: ({ optionId?: string | null; iterationId?: string | null; field?: { id?: string } } | null)[];
+    nodes: ({
+      optionId?: string | null;
+      iterationId?: string | null;
+      date?: string | null;
+      field?: { id?: string };
+    } | null)[];
   };
   content: {
     __typename: string;
@@ -45,6 +53,7 @@ type RawItem = {
     state: string;
     stateReason: string | null;
     closedAt?: string | null;
+    parent?: { id: string } | null;
     author: { id?: string } | null;
     repository: { id: string; nameWithOwner: string };
     labels: { pageInfo: { hasNextPage: boolean }; nodes: { name: string }[] };
@@ -56,7 +65,7 @@ function issueOf(raw: RawItem, remoteProject: string): BoardIssue | null {
   const c = raw?.content;
   if (!raw || c?.__typename !== "Issue" || raw.project?.id !== remoteProject) return null;
   const { fieldValues: f } = raw;
-  const chosen = (key: "optionId" | "iterationId") =>
+  const chosen = (key: "optionId" | "iterationId" | "date") =>
     f.pageInfo.hasNextPage
       ? null
       : Object.fromEntries(f.nodes.flatMap((v) => (v?.field?.id && v[key] ? [[v.field.id, v[key]]] : [])));
@@ -76,6 +85,8 @@ function issueOf(raw: RawItem, remoteProject: string): BoardIssue | null {
     assignees: c.assignees.pageInfo.hasNextPage ? null : c.assignees.nodes,
     options: chosen("optionId"),
     iterations: chosen("iterationId"),
+    dates: chosen("date"),
+    parent: c.parent?.id ?? null,
     closedAt: c.closedAt ?? null,
   };
 }
@@ -108,7 +119,7 @@ export type BoardField = {
   id: string;
   name: string;
   dataType: string;
-  options: { id: string; name: string }[];
+  options: { id: string; name: string; color?: string }[];
   /** Its iterations, the finished ones too. */
   iterations: { id: string; title: string; startDate: string; duration: number }[];
 };
@@ -264,7 +275,7 @@ export function teamGithub(db: Database, access: GitHubAppAccess, who: Identity)
       remoteProject: string,
       itemId: string,
       fieldId: string,
-      value: { singleSelectOptionId: string } | { iterationId: string },
+      value: { singleSelectOptionId: string } | { iterationId: string } | { date: string },
     ) {
       const data = await call<{ updateProjectV2ItemFieldValue: { projectV2Item: { id: string } } }>(
         teamBoardQueries.Fields,
@@ -272,6 +283,32 @@ export function teamGithub(db: Database, access: GitHubAppAccess, who: Identity)
         WRITE,
       );
       if (data.updateProjectV2ItemFieldValue?.projectV2Item?.id !== itemId) throw Error("project.unconfirmed");
+    },
+    /** The labels the repositories have, each once. */
+    async labels(repositoryIds: string[]) {
+      const data = await call<{ nodes: ({ labels?: { nodes: { name: string; color: string }[] } } | null)[] }>(
+        teamBoardQueries.Labels,
+        { ids: repositoryIds },
+        READ,
+      );
+      const found = new Map<string, { name: string; color: string }>();
+      for (const l of data.nodes.flatMap((n) => n?.labels?.nodes ?? []))
+        if (!found.has(l.name.toLowerCase())) found.set(l.name.toLowerCase(), l);
+      return [...found.values()];
+    },
+    /** Puts an issue under another one, or takes it from under `was`. GitHub refuses a loop or too deep a tree. */
+    async setParent(issueId: string, parent: string | null, was: string | null) {
+      const at = parent ?? was;
+      if (!at) return;
+      const data = await call<Record<string, { subIssue: { id: string } | null } | undefined>>(
+        parent ? teamBoardQueries.AddSub : teamBoardQueries.RemoveSub,
+        { parent: at, child: issueId },
+        { issues: "write" },
+      ).catch((error) => {
+        // Said without a reason: a rule of GitHub's for this issue, never the board's.
+        throw error instanceof Error && error.message === "project.unconfirmed" ? new IssueRefused(422) : error;
+      });
+      if (data[parent ? "addSubIssue" : "removeSubIssue"]?.subIssue?.id !== issueId) throw new IssueRefused(422);
     },
     async clearField(remoteProject: string, itemId: string, fieldId: string) {
       const data = await call<{ clearProjectV2ItemFieldValue: { projectV2Item: { id: string } } }>(

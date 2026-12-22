@@ -92,6 +92,88 @@ export const BoardBySprint: StoryObj = screen(path, {
   state: { issuesView: { ...ISSUES_VIEW_DEFAULT, group: "sprint", slice: "assignee" } },
 });
 
+/** A project shared from GitHub with its own priorities and areas. */
+const withFields: Parameters<typeof screen>[1] = {
+  state: {
+    issuesView: {
+      ...ISSUES_VIEW_DEFAULT,
+      layout: "list",
+      group: "priority",
+      slice: "field:00000000-0000-7000-8000-0000000000f2",
+      fields: { ...ISSUES_VIEW_DEFAULT.fields, project: false, criteria: false, pullRequest: false, due: false },
+    },
+  },
+  prepare: async (api) => {
+    const project = await api.issues.createProject(ORG_ID, { name: "Storefront", color: "teal" });
+    const option = (id: string, name: string, color: string, level?: "low" | "normal" | "high") => ({
+      id,
+      name,
+      color,
+      ...(level ? { level } : {}),
+    });
+    const priority = {
+      id: "00000000-0000-7000-8000-0000000000f1",
+      kind: "priority" as const,
+      name: "Priority",
+      options: [
+        option("p1", "Low", "graphite", "low"),
+        option("p2", "Medium", "amber", "normal"),
+        option("p3", "High", "#e8730c", "high"),
+        option("p4", "Maximum", "rose", "high"),
+      ],
+    };
+    const area = {
+      id: "00000000-0000-7000-8000-0000000000f2",
+      kind: "select" as const,
+      name: "Area",
+      options: [option("a1", "App", "rose"), option("a2", "Web", "green"), option("a3", "Dashboard", "amber")],
+    };
+    api.issues.sprints = async () => [
+      { projectId: project.id, github: { url: null }, unplannedColumns: [], sprints: [], fields: [priority, area] },
+    ];
+    const list = api.issues.list;
+    // Its board reads the project's tasks, each with something in both fields.
+    api.issues.projects = async () => ({ projects: [{ ...project, open: 5 }], unfiled: 0 });
+    api.issues.list = async (orgId) =>
+      (await list(orgId)).map((i, k) => {
+        const [p, a] = [priority.options[(k + 1) % 4], area.options[k % 3]];
+        return {
+          ...i,
+          project,
+          priority: p?.level ?? "normal",
+          fields: [
+            ...(p ? [{ id: priority.id, kind: priority.kind, name: priority.name, value: p }] : []),
+            ...(a ? [{ id: area.id, kind: area.kind, name: area.name, value: a }] : []),
+          ],
+        };
+      });
+  },
+};
+
+/** Its own scale names the groups and its areas split them. */
+export const ProjectFields: StoryObj = screen(path, {
+  ...withFields,
+  play: async () => {
+    const [chip] = await page().findAllByRole("button", { name: /^Project/ }, { timeout: 5000 });
+    await userEvent.click(chip as HTMLElement);
+    await userEvent.click(await page().findByRole("option", { name: /Storefront/ }, { timeout: 5000 }));
+    await expect(await page().findByRole("region", { name: "Maximum" }, { timeout: 5000 })).toBeVisible();
+  },
+});
+
+/** A task's own fields, labels and subtasks. */
+export const TaskFields: StoryObj = {
+  ...screen(`${path}?open=131`, {
+    ...withFields,
+    play: async () => {
+      await expect(await page().findByRole("combobox", { name: "Area" }, { timeout: 5000 })).toBeVisible();
+      await userEvent.click(await page().findByRole("button", { name: /^Labels/ }, { timeout: 5000 }));
+      await expect(await page().findByRole("dialog", { name: "Labels" }, { timeout: 5000 })).toBeVisible();
+    },
+  }),
+  parameters: { layout: "fullscreen", covers: { route: "/org/$orgId/issues/", files: ["pages/IssueFields.tsx"] } },
+};
+
 export const SprintsOfAProject: StoryObj = screen(path, {
   ...sprinted,
   play: async () => {
