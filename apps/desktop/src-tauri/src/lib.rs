@@ -968,11 +968,13 @@ pub fn run() {
             on_window_event(window, event)
         })
         .setup(move |app| {
+            bench::step("setup starts");
             let handle = app.handle().clone();
             health::start(&handle);
             // Before the tray (it lists them).
             servers::load(&handle);
             tray::create(&handle)?;
+            bench::step("tray");
             #[cfg(target_os = "macos")]
             if let Some(ns) = handle.get_webview_window("popover").and_then(|w| w.ns_window().ok()) {
                 keep_out_of_window_list(ns);
@@ -982,15 +984,19 @@ pub fn run() {
             if launcher.is_enabled().unwrap_or(false) {
                 let _ = launcher.enable();
             }
+            bench::step("start at login");
             // The server here first (its own homes start with the rest); nothing starts without homes (no
             // workspace lets its agents work on this computer yet).
             local_server::load(&handle);
+            bench::step("server here");
             app.state::<Runners>().start_all(&handle);
             host_sync::start(&handle);
+            bench::step("runners");
             // Every server's workspaces, for the site's menu and Preferences (ADR 0154).
             workspaces::start(&handle);
             main_window::stop_from_notices(&handle);
             deep_link::setup(&handle);
+            bench::step("links");
             // Started at login: in the background (the popover, the tray). Opened by hand: the main window on
             // the server open now, or the first run while there is none. Opened again by macOS in the middle of a
             // setup (the "Quit & Reopen" after a permission): the main window on the page it showed, and the setup's

@@ -428,10 +428,12 @@ fn build(app: &AppHandle, page: Option<Url>) -> Result<(), String> {
             // The blank page of a window with no server yet loads under the first run: no cover for it.
             PageLoadEvent::Started if payload.url().scheme() == "about" => {}
             PageLoadEvent::Started => {
+                crate::bench::step("page arrived");
                 crate::cover::show(&on_load);
             }
             // The page's own sizes follow the zoom (desktop.css), and the bar knows about full screen.
             PageLoadEvent::Finished => {
+                crate::bench::step("page loaded");
                 page_loaded();
                 crate::title_bar::page_loaded(&on_load, LABEL);
                 fit_page(&on_load);

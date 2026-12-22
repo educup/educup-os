@@ -395,6 +395,7 @@ pub fn app_menu_set(app: AppHandle, window: tauri::Window, labels: HashMap<Strin
         return Err("bad labels".into());
     }
     *app.state::<MenuParts>().labels.lock().unwrap_or_else(|e| e.into_inner()) = labels;
+    crate::bench::step("popover up");
     crate::tray::refresh(&app);
     rebuild(&app)
 }
