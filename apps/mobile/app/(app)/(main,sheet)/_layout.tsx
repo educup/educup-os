@@ -1,5 +1,5 @@
 import { type ErrorBoundaryProps, type NativeStackNavigationOptions, Stack, useLocalSearchParams } from "expo-router";
-import { useMemo, useRef } from "react";
+import { useMemo, useState } from "react";
 import { Platform } from "react-native";
 import { slideListeners } from "@/agent/live";
 import { conversationSlide } from "@/features/chats/home-push";
@@ -12,7 +12,7 @@ import { useLastPage } from "@/features/me/useStart";
 import { ScreenError } from "@/features/shared/ScreenError";
 import { isFromSky, YOU_SKY_PARAM, YOU_SKY_PUSH } from "@/features/you-sky/logic";
 import { youArrived } from "@/features/you-sky/opener";
-import { androidStackProps, type NativeStackRoute } from "@/lib/nav";
+import { type AndroidTabs, androidStackProps, type NativeStackRoute, noteCovered } from "@/lib/nav";
 import { markChatOpening, PERF_BENCH } from "@/lib/perf-bench";
 import { coverBarOptions, usePushedOptions, useScrollUnderPushedOptions, useSideInsets, useTheme } from "@/ui";
 import { AndroidTabsShown, chatBarOptions, LandOn } from "@/ui/navigation";
@@ -69,11 +69,14 @@ const stackListeners = ({
 /**
  * The listeners of the screens under the sheets: the stack's own, and each new state of it told to the app's router
  * (`noteBaseStack`, whatever changed it): a conversation followed from a section sheet over another one in front here
- * is pushed over it (`placeOf`).
+ * is pushed over it (`placeOf`). On Android it also tells which screen over the tabs was covered (`noteCovered`).
  */
-const mainListeners = (props: Parameters<typeof stackListeners>[0]) => ({
+const listenersOver = (tabs: AndroidTabs) => (props: Parameters<typeof stackListeners>[0]) => ({
   ...stackListeners(props),
-  state: (e: { data?: { state?: StackState } }) => noteBaseStack(e.data?.state),
+  state: (e: { data?: { state?: StackState } }) => {
+    noteCovered(tabs.covered, e.data?.state?.routes);
+    noteBaseStack(e.data?.state);
+  },
 });
 
 /**
@@ -103,7 +106,7 @@ const CODING_GROUPED_ROUTES = [
 /**
  * Which copy this is: expo-router hands a layout its own segment in the navigator above it, `(main)` or `(sheet)`
  * (`../_layout.tsx` presents the latter as a sheet). The same stack in both: options and listeners, nothing kept; the
- * screens under the sheets also tell the app's router what is in front of them (`mainListeners`).
+ * screens under the sheets also tell the app's router what is in front of them (`listenersOver`).
  */
 export default function AppScreens({ segment }: { segment?: string }) {
   useLastPage();
@@ -123,7 +126,8 @@ export default function AppScreens({ segment }: { segment?: string }) {
  */
 function MainStack() {
   const defaults = useScreenOptions("main");
-  const tabsShown = useRef(false);
+  const [tabs] = useState<AndroidTabs>(() => ({ current: false, covered: new Set() }));
+  const mainListeners = useMemo(() => listenersOver(tabs), [tabs]);
   const screenOptions = useMemo(() => {
     if (Platform.OS !== "android") return defaults;
     return ({
@@ -137,12 +141,12 @@ function MainStack() {
       if (route.name === "(tabs)" || options.animation === "none") return options;
       return {
         ...options,
-        unstable_nativeProps: androidStackProps(tabsShown.current, navigation.getState()?.routes, route),
+        unstable_nativeProps: androidStackProps(tabs, navigation.getState()?.routes, route),
       };
     };
-  }, [defaults]);
+  }, [defaults, tabs]);
   return (
-    <AndroidTabsShown.Provider value={tabsShown}>
+    <AndroidTabsShown.Provider value={tabs}>
       <Stack screenOptions={screenOptions} screenListeners={mainListeners}>
         <Stack.Screen name="(tabs)" />
       </Stack>

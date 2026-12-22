@@ -778,8 +778,12 @@ function Chat({
     !loading &&
     channel.layout !== "forum" &&
     channel.layout !== "alerts";
+  // Opened at a message it shows the messages, until the person picks the conversations.
+  const [pickedOver, setPickedOver] = useState<string | null>(null);
   const conversations =
-    showActivity && !focusId && activityOrg?.chatPrefs?.channelViews?.[channelId] === "conversations";
+    showActivity &&
+    (!focusId || pickedOver === focusId) &&
+    activityOrg?.chatPrefs?.channelViews?.[channelId] === "conversations";
   const hasPin = pinned !== null || codePlan !== null || showActivity;
   band.current = { top: hasPin ? 0 : headerHeight, lift };
   const listPad = useMemo(
@@ -955,11 +959,11 @@ function Chat({
                                 ...(activity.updated.length ? { count: activity.updated.length } : {}),
                               },
                             ]}
-                            onChange={(view) =>
-                              saveView.mutate({
-                                channelViews: { [channelId]: view === "messages" ? "messages" : "conversations" },
-                              })
-                            }
+                            onChange={(view) => {
+                              const mode = view === "messages" ? "messages" : "conversations";
+                              setPickedOver(mode === "conversations" ? focusId : null);
+                              saveView.mutate({ channelViews: { [channelId]: mode } });
+                            }}
                           />
                         </View>
                         <IconButton
