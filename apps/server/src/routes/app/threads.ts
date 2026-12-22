@@ -107,6 +107,10 @@ const Thread = z
     }),
     firstUnreadId: z.uuid().nullable().optional(),
     unreadMentionIds: z.array(z.uuid()).optional(),
+    github: z.object({ repository: z.string(), public: z.boolean() }).nullable().optional().openapi({
+      description:
+        "In a task's conversation, read alone: the repository a message here can also be a comment in (`github` of a post, ADR 0328). Null: nowhere.",
+    }),
     unread: z.number().int().openapi({
       description:
         "Replies you haven't read in a thread you follow (0 otherwise), at most 100: not yours, not moved in from the channel, after your read of the thread (`POST …/read`, or your joining its channel). Left out of `thread.updated` events.",

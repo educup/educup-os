@@ -36,6 +36,7 @@ import { replyThreadOf } from "./runs";
 import { secretLabelOf } from "./secrets";
 import { stretchCardOf } from "./stretch";
 import { adminChannelSql, fileConversationReaderSql, taskReadersAmong } from "./task-access";
+import { githubCommentOf } from "./task-comments";
 
 /**
  * Where notifications come from: each flow calls one of these after
@@ -879,7 +880,7 @@ export async function notifyIssueChanged(
  */
 export async function notifyIssueComment(
   deps: NotificationDeps,
-  actor: IssueNotifyActor,
+  actor: IssueNotifyActor | null,
   issueId: string,
   activityId: string,
   text: string,
@@ -905,7 +906,7 @@ export async function notifyIssueComment(
     issue.id,
     named.map((n) => n.userId),
   );
-  const self = actor.type === "person" ? actor.id : null;
+  const self = actor?.type === "person" ? actor.id : null;
   const told = new Set<string>(self ? [self] : []);
   if (mentioned.length) {
     await notify(deps, {
@@ -913,7 +914,7 @@ export async function notifyIssueComment(
       userIds: mentioned,
       kind: "mention",
       groupKey: `mention:issue-comment:${activityId}`,
-      actor: issueActor(actor),
+      actor: actor && issueActor(actor),
       source,
       latest: { text: snippet, title: issue.title },
     });
@@ -925,7 +926,7 @@ export async function notifyIssueComment(
     userIds: followers,
     kind: "issue_comment",
     groupKey: `issue-comments:${issue.id}`,
-    actor: issueActor(actor),
+    actor: actor && issueActor(actor),
     source,
     latest: { text: snippet, title: issue.title },
   });
@@ -943,12 +944,16 @@ async function notifyTaskMessage(deps: NotificationDeps, message: typeof message
     .where(and(eq(issues.orgId, message.orgId), eq(issues.conversationChannelId, message.channelId)));
   const author =
     message.authorType === "person" ? message.authorUserId : message.authorAgentId ? message.authorAgentId : null;
-  if (!issue || !author || message.authorType === "app") return;
+  // Written on GitHub (ADR 0328), by someone without an account here: said with their name there. A bot's tells nobody.
+  const comment = githubCommentOf(message.meta);
+  if (!issue || comment?.bot || (!author && !comment)) return;
   // A message of a confidential thread (ADR 0190) is told with no word of it.
   const sealed = isConfidential(message.meta);
   const text = sealed ? "" : readableBody(message.body, message.meta);
   if (!text.trim() && !sealed) return;
-  await notifyIssueComment(deps, { type: message.authorType, id: author }, issue.id, message.id, text, {
+  const actor = message.authorType === "app" || !author ? null : { type: message.authorType, id: author };
+  const said = actor || !comment?.login ? text : `${comment.login}: ${text}`;
+  await notifyIssueComment(deps, actor, issue.id, message.id, said, {
     messageId: message.id,
     messageEditedAt: message.editedAt?.toISOString() ?? null,
   });

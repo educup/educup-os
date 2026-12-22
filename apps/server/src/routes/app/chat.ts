@@ -797,6 +797,10 @@ export function chatRoutes(deps: AppDeps) {
                 'Sent from the thread panel ("Responder"), with `threadId`: the thread gets `openedByReplyAt`, so from this reply on the channel shows one line instead of its replies.',
             }),
             suppressedPreviews: z.array(z.string().max(2048)).max(32).optional(),
+            github: z.object({ confirmPublic: z.boolean().optional() }).optional().openapi({
+              description:
+                "In a task's conversation whose thread has `github`: also a comment of the task's GitHub issue (ADR 0328), told in `meta.githubComment`. `confirmPublic`: the person saw that anyone can read it (400 `issue.board_public` without it, in a public repository).",
+            }),
             steer: z.literal("now").optional().openapi({
               description:
                 "Sent while an agent works here (it goes into its task): stop its current model call and read this message now. Without it, the agent reads it at its next step.",

@@ -471,6 +471,8 @@ const KNOWN = {
   "issue.audience_empty": "errors.issue.audienceEmpty",
   "issue.audience_board": "errors.issue.audienceBoard",
   "issue.board_public": "errors.issue.boardPublic",
+  "issue.comment_unavailable": "errors.issue.commentUnavailable",
+  "issue.comment_empty": "errors.issue.commentEmpty",
   "issue.board_repository": "errors.issue.boardRepository",
   "issue.board_forbidden": "errors.issue.boardForbidden",
   "issue.board_people_only": "errors.issue.boardPeopleOnly",

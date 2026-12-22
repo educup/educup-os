@@ -7610,6 +7610,8 @@ export interface ThreadInfo {
   unread?: number;
   firstUnreadId?: string | null;
   unreadMentionIds?: string[];
+  /** Read alone (`threads.get`), in a task's conversation: where a message can be a GitHub comment too (ADR 0328). */
+  github?: { repository: string; public: boolean } | null;
   /** The thread's mission, in short (details: `GET …/threads/{id}/mission`). */
   mission?: ThreadMissionSummary | null;
   createdAt: string;

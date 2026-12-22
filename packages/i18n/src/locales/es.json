@@ -10433,6 +10433,15 @@
     },
     "comment": "Comentar la tarea",
     "commentPlaceholder": "Comentar la tarea · usa @ para llamar a un agente",
+    "githubComment": {
+      "also": "También en GitHub",
+      "where": "Como comentario en {{repository}}",
+      "public": "{{repository}} es público: cualquiera puede leerlo",
+      "sent": "También es un comentario en GitHub",
+      "from": "Escrito en GitHub por {{login}}",
+      "sending": "De camino a GitHub",
+      "failed": "No llegó a GitHub"
+    },
     "send": "Comentar",
     "details": "Detalles de la tarea",
     "due": "Fecha límite",
@@ -19177,6 +19186,8 @@
     },
     "issue": {
       "boardPublic": "Ese repositorio es público. Confirma que cualquiera puede leer la issue.",
+      "commentUnavailable": "Esta conversación no puede enviar comentarios a GitHub ahora.",
+      "commentEmpty": "GitHub solo recibe texto y archivos.",
       "boardRepository": "Ese repositorio ya no está en este proyecto. Elige otro.",
       "boardForbidden": "Este proyecto se comparte con otras personas. Pide a un administrador que te añada.",
       "boardPeopleOnly": "Estas tareas se sincronizan con un proyecto privado de GitHub, así que solo las personas pueden cambiarlas.",

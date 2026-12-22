@@ -16,6 +16,7 @@ import { can } from "./organizations";
 import { enqueue, enqueueBatch } from "./outbox";
 import { personalAgentOwners, personalInternalCard, requirePersonalCardRead } from "./personal-agents/activity";
 import { redactEndedMessageRuns } from "./run-message-sources";
+import { commentChanged } from "./task-comments";
 import { autoThreadTitle } from "./threads";
 import { dropMessageVoice } from "./voice";
 
@@ -78,7 +79,7 @@ export async function deleteMessage(
   id: string,
   claimReport?: (tx: Executor) => Promise<void>,
 ) {
-  const { db, pubsub } = deps;
+  const { db } = deps;
   const found = await getMessage(db, orgId, id);
   if (!found) throw new NotFoundError("Message not found");
   const { channel, membership } = await requireChannelAccess(db, userId, orgId, found.channelId);
@@ -97,7 +98,19 @@ export async function deleteMessage(
   ) {
     throw new ForbiddenError();
   }
+  return eraseMessage(deps, found, { type: "person", id: userId }, { privateCard, claimReport });
+}
 
+/** The deletion itself, by whoever may: its caller checked. */
+export async function eraseMessage(
+  { db, pubsub }: { db: Database; pubsub: PubSub },
+  found: Message,
+  actor: { type: "person" | "system"; id: string | null },
+  { privateCard = false, claimReport }: { privateCard?: boolean; claimReport?: (tx: Executor) => Promise<void> } = {},
+) {
+  const { orgId, id } = found;
+  // Whoever calls it, a personal agent's private card is erased by its owner alone.
+  await requirePersonalCardRead(db, orgId, found, actor.id ?? "");
   const now = new Date();
   const result = await db.transaction(async (tx) => {
     await claimReport?.(tx);
@@ -137,6 +150,7 @@ export async function deleteMessage(
       return { message: messageView(current), files: [], users: [], rangeRoots: [], notifications: [] };
     }
 
+    if (found.meta.githubComment) await commentChanged(tx, orgId, id, "deleted");
     const files = await removeAttachments(tx, found, now);
     const voiceId = voiceOf(found.meta)?.clipId;
     const clipId = voiceId && UUID.test(voiceId) ? voiceId : undefined;
@@ -374,7 +388,7 @@ export async function deleteMessage(
     });
     await recordAudit(tx, {
       orgId,
-      actor: { type: "person", id: userId },
+      actor,
       action: "message.deleted",
       target: { type: "message", id },
       channelId: found.channelId,

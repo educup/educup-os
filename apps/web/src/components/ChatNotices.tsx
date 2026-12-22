@@ -4,6 +4,7 @@ import { APP_BRANDS } from "@agenteschat/client/lib/apps";
 import { seesDetails } from "@agenteschat/client/lib/audience";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { formatTime, joinNames } from "@agenteschat/client/lib/format";
+import type { GithubCommentMark, useGithubComment } from "@agenteschat/client/lib/github-comment";
 import {
   joinLineOf,
   type NoticeView,
@@ -30,9 +31,10 @@ import {
   PixelStop,
   ProviderLogo,
   RoleMark,
+  Switch,
   WAVE_SECONDS,
 } from "@agenteschat/ui";
-import { createContext, type ReactNode, useContext, useState } from "react";
+import { createContext, type ReactNode, useContext, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { MessageBody } from "@/chat/MessageBody";
@@ -40,6 +42,7 @@ import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOpenAgentPanel } from "@/components/agent-panel-context";
 import { ConsultPairRow } from "@/components/ConsultGroup";
 import { DetailsLink } from "@/components/details-link";
+import { GitHubMark } from "@/components/GitHubMark";
 import { useOrg } from "@/components/org-context";
 import { SurfaceMark } from "@/components/SurfaceLink";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -564,6 +567,55 @@ export function SurfaceViaMark({ via, person }: { via: SurfaceVia; person: strin
       title={t(`surface.${kind}Tip`, { person, surface })}
     >
       {via.forwarded ? <Icon name="quote" size={14} /> : <SurfaceMark name={via.surface} size={14} />}
+    </span>
+  );
+}
+
+/** Under a task's composer: whether what is written goes to its GitHub issue too (ADR 0328). */
+export function GithubCommentSwitch({ comment }: { comment: ReturnType<typeof useGithubComment> }) {
+  const { t } = useTranslation();
+  const id = useId();
+  const { offer, on, set } = comment;
+  if (!offer) return null;
+  const { repository } = offer;
+  return (
+    <div className="gh-comment">
+      <Switch id={id} checked={on} onCheckedChange={set} aria-describedby={on ? `${id}-where` : undefined} />
+      <label htmlFor={id}>{t("issues.githubComment.also")}</label>
+      {on && (
+        <span id={`${id}-where`} className="gh-comment__where" data-public={offer.public || undefined}>
+          {offer.public
+            ? t("issues.githubComment.public", { repository })
+            : t("issues.githubComment.where", { repository })}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** Before a message's time: it is a comment on GitHub too, with its link there. One that didn't get there says so. */
+export function GithubCommentTag({ mark }: { mark: GithubCommentMark }) {
+  const { t } = useTranslation();
+  if (mark.state === "failed")
+    return (
+      <span className="msg-via gh-comment__failed">
+        <Icon name="alert" size={14} />
+        {t("issues.githubComment.failed")}
+      </span>
+    );
+  const label =
+    mark.state === "sending"
+      ? t("issues.githubComment.sending")
+      : mark.way === "in" && mark.login
+        ? t("issues.githubComment.from", { login: mark.login })
+        : t("issues.githubComment.sent");
+  return mark.url ? (
+    <a className="msg-via" href={mark.url} target="_blank" rel="noopener noreferrer" aria-label={label} title={label}>
+      <GitHubMark />
+    </a>
+  ) : (
+    <span className="msg-via" role="img" aria-label={label} title={label}>
+      <GitHubMark />
     </span>
   );
 }

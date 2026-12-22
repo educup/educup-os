@@ -44,6 +44,7 @@ import {
   sendNeedsEdit,
 } from "@agenteschat/client/lib/errors";
 import { feedbackOfferOf } from "@agenteschat/client/lib/feedback-offer";
+import { type GithubCommentMark, githubCommentOf } from "@agenteschat/client/lib/github-comment";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { handedTasksOf, issueWorkOf } from "@agenteschat/client/lib/issues";
 import { workContinuable, workIsOver } from "@agenteschat/client/lib/long-work";
@@ -130,6 +131,7 @@ import { WaitToolOffAction } from "../devices/ToolOneClick";
 import { localFilesOf } from "../files/local-files";
 import { LocalFiles, MessageFiles } from "../files/MessageFiles";
 import { consultationHref, routineHref } from "../links/logic";
+import { openLink } from "../links/open-link";
 import { MessageAbout, ResolvedLine } from "../live-files/talk/AboutLine";
 import { surfaceTagText } from "../me/surface";
 import { DecisionCard, MissionCard, PlanCard, ReviewCard, SetupFailedCard } from "../missions/cards";
@@ -160,6 +162,7 @@ import { ClippedMessage, OpenedMessagesContext } from "./ClippedMessage";
 import { ConsultPairRow, useRunConsults } from "./ConsultGroup";
 import { ApprovalInline, QuestionCard, ThreadLink, ThreadReplyingLink } from "./cards";
 import { FeedbackOfferRow } from "./FeedbackOffer";
+import { githubCommentLabel } from "./GithubComment";
 import { HandedTaskChips, IssueWorkCard, ViewChips } from "./issue-work";
 import { keepOpen, keptOpen } from "./kept-sizes";
 import { LinkPreviews } from "./LinkPreviews";
@@ -423,6 +426,8 @@ function RowBody({
           language,
         )
       : null;
+  // Also a comment of the task's GitHub issue (ADR 0328), written here or there.
+  const onGithub = isAgent ? null : githubCommentOf(meta);
   // The words it shows, in the person's language, worked out once for the message (`rowWordsOf`): where a task ran is
   // said only where the workspace has more than one computer.
   const names = useRowNamesComputers();
@@ -673,7 +678,8 @@ function RowBody({
   const missionDecision = decision ? <DecisionCard missionId={decision.missionId} decisionId={decision.id} /> : null;
   // Under everything: who resolved it (a comment on a file), the thread it started, its reactions and whether it went
   // out.
-  const caption = deliveryCaption(m, showDelivery && mine, t);
+  const lost = onGithub?.state === "failed" ? githubCommentLabel(t, onGithub) : null;
+  const caption = [deliveryCaption(m, showDelivery && mine, t), onRight ? lost : null].filter(Boolean).join(" · ");
   // Keep delivery and edit state on the row's own inset rail, moving with swipe-to-reply.
   // Use the time line when visible. Changing a receipt must not resize the bubble.
 
@@ -758,6 +764,7 @@ function RowBody({
       placement === "swipe" ? (
         <SwipeTime>
           {surfaceTag ? <SurfaceMark tag={surfaceTag} color={c.muted} /> : null}
+          {onGithub ? <GithubMark mark={onGithub} /> : null}
           <Text variant="caption" tone="muted">
             {when.time(m.createdAt)}
           </Text>
@@ -888,6 +895,7 @@ function RowBody({
               {showTime ? (
                 <>
                   {surfaceTag ? <SurfaceMark tag={surfaceTag} color={c.faint} /> : null}
+                  {onGithub ? <GithubMark mark={onGithub} /> : null}
                   <Text variant="caption" tone="faint">
                     {when.time(m.createdAt)}
                   </Text>
@@ -957,6 +965,15 @@ function RowBody({
           lead={<MarkIcon uri={iconUri(serverUrl(), surfaceTag.mark)} fallback="chat" size={12} color={c.muted} />}
           label={surfaceTag.label}
           hint={surfaceTag.hint}
+          wrap
+        />
+      ) : null}
+      {onGithub ? (
+        <Tag
+          icon="chat"
+          lead={<ProviderLogo id="github" size="xs" />}
+          label={githubCommentLabel(t, onGithub)}
+          onPress={onGithub.url ? () => openLink(onGithub.url as string) : undefined}
           wrap
         />
       ) : null}
@@ -1099,7 +1116,15 @@ function RowBody({
   // a bubble or not; on compact's one line, and on a card alone, it stays a tag on the name line.
   const headed = Boolean(routine || reminding) && !compact && Boolean(inBubble || words);
   const tagged = Boolean(
-    app || via || asker || surfaceTag || ((reminder || routine) && !headed) || talker || helping || m.pinned,
+    app ||
+      via ||
+      asker ||
+      surfaceTag ||
+      onGithub ||
+      ((reminder || routine) && !headed) ||
+      talker ||
+      helping ||
+      m.pinned,
   );
   // Whom a reminder is for: me, or someone the workspace names (else the handle its words opened with).
   const remindsMe = reminding?.forUserId ? reminding.forUserId === meId : mentionsMe;
@@ -1701,6 +1726,16 @@ function SurfaceMark({ tag, color }: { tag: { label: string; hint: string; mark:
   return (
     <View accessible accessibilityLabel={tag.label} accessibilityHint={tag.hint}>
       <MarkIcon uri={iconUri(serverUrl(), tag.mark)} fallback="chat" size={12} color={color} />
+    </View>
+  );
+}
+
+/** Beside the time of my own message that is a comment on GitHub too. */
+function GithubMark({ mark }: { mark: GithubCommentMark }) {
+  const { t } = useRowEnv();
+  return (
+    <View accessible accessibilityLabel={githubCommentLabel(t, mark)}>
+      <ProviderLogo id="github" size="xs" />
     </View>
   );
 }

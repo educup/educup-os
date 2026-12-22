@@ -5,7 +5,10 @@ import { authorizeGitHubPreview, beginGitHubPreview } from "../src/git/github-pr
 import { deleteIssue } from "../src/issue-deletion";
 import { listIssueSprints, saveIssueSprints } from "../src/issue-sprints";
 import { createIssue, getIssue, listIssues, setIssueAudience, updateIssue } from "../src/issues";
+import { deleteMessage } from "../src/message-deletion";
+import { postPersonMessage } from "../src/messages";
 import { wakeProjectSync } from "../src/project-sync-worker";
+import { ensureTaskConversation } from "../src/task-conversation";
 import {
   connectTeamBoard,
   manageTeamBoard,
@@ -15,11 +18,20 @@ import {
   teamBoardStatus,
 } from "../src/team-board-connect";
 import { runTeamBoards } from "../src/team-board-sync";
+import { getThread } from "../src/threads";
 import { addMember, setup } from "./fixtures";
 
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const pem = privateKey.export({ type: "pkcs1", format: "pem" }).toString();
 
+type RemoteComment = {
+  id: string;
+  issue: string;
+  body: string;
+  by: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
 type Remote = {
   id: string;
   number: number;
@@ -64,7 +76,29 @@ function fakeGithub() {
   };
   const cards = new Map<string, { issue: string; fields: Record<string, string>; archived?: boolean }>();
   const calls: string[] = [];
+  const comments: RemoteComment[] = [];
+  let made = 0;
+  /** `by`: a login, "acme-os" for the app itself. */
+  const say = (issue: string, body: string, by = "bia-dev", at = new Date()) => {
+    const stamp = new Date(at.getTime() + made++).toISOString();
+    const comment = { id: `K${made}`, issue, body, by, createdAt: stamp, updatedAt: stamp };
+    comments.push(comment);
+    return comment;
+  };
+  const spoken = (c: RemoteComment) => ({
+    ...c,
+    url: `https://github.com/acme/api/issues/1#issuecomment-${c.id}`,
+    author: c.by && {
+      __typename: c.by === "acme-os" ? "Bot" : "User",
+      login: c.by,
+      ...(c.by === "acme-os" ? {} : { id: USERS.find((u) => u.login === c.by)?.id ?? `U-${c.by}` }),
+    },
+  });
   const state = {
+    /** GitHub makes the next comment and its answer never arrives. */
+    dropComment: false,
+    /** The issue takes no comments. */
+    locked: false,
     /** The answer of the next "create an issue" never arrives, though GitHub made it. */
     dropCreate: false,
     refuse: null as number | null,
@@ -134,6 +168,10 @@ function fakeGithub() {
         stateReason: i.stateReason,
         closedAt: i.closedAt ?? null,
         parent: i.parent ? { id: i.parent } : null,
+        comments: {
+          totalCount: comments.filter((c) => c.issue === i.id).length,
+          nodes: comments.filter((c) => c.issue === i.id),
+        },
         author: { id: "U-ana" },
         repository: { id: REPOS.find((r) => r.name === i.repo)?.id, nameWithOwner: i.repo },
         labels: { pageInfo: done, nodes: i.labels.map((name) => ({ name })) },
@@ -272,6 +310,31 @@ function fakeGithub() {
             child.parent = op === "TeamAddSub" ? v.parent : undefined;
             return data({ [op === "TeamAddSub" ? "addSubIssue" : "removeSubIssue"]: { subIssue: { id: v.child } } });
           }
+          case "TeamComments": {
+            const list = comments.filter((c) => c.issue === v.id);
+            return data({ node: { id: v.id, comments: { totalCount: list.length, nodes: list.map(spoken) } } });
+          }
+          case "TeamComment": {
+            if (state.locked) return Response.json({ errors: [{ message: "locked" }] });
+            const node = spoken(say(v.issue, v.body, "acme-os"));
+            if (state.dropComment) {
+              state.dropComment = false;
+              throw new DOMException("timeout", "TimeoutError");
+            }
+            return data({ addComment: { commentEdge: { node } } });
+          }
+          case "TeamEditComment": {
+            const found = comments.find((c) => c.id === v.id);
+            if (!found) return Response.json({ errors: [{ message: "gone" }] });
+            Object.assign(found, { body: v.body, updatedAt: new Date(Date.now() + made++).toISOString() });
+            return data({ updateIssueComment: { issueComment: spoken(found) } });
+          }
+          case "TeamDeleteComment": {
+            const at = comments.findIndex((c) => c.id === v.id);
+            if (at < 0) return Response.json({ errors: [{ message: "gone" }] });
+            comments.splice(at, 1);
+            return data({ deleteIssueComment: { clientMutationId: null } });
+          }
           case "TeamClear": {
             delete cards.get(v.input.itemId)?.fields[v.input.fieldId];
             return data({ clearProjectV2ItemFieldValue: { projectV2Item: { id: v.input.itemId } } });
@@ -283,7 +346,7 @@ function fakeGithub() {
     ) as typeof fetch,
   };
   const cardOf = (issue: Remote) => [...cards.values()].find((c) => c.issue === issue.id);
-  return { issues, cards, calls, state, add, http, cardOf, sprints, board };
+  return { issues, cards, calls, state, add, http, cardOf, sprints, board, comments, say };
 }
 
 let f: Awaited<ReturnType<typeof setup>>;
@@ -1025,5 +1088,165 @@ describe("the connection", () => {
     });
     expect(await b.pass()).toEqual({ completed: 0, failed: 1 });
     expect(await b.tasks()).toEqual([]);
+  });
+});
+
+describe("comments (ADR 0328)", () => {
+  async function talk() {
+    const b = await board();
+    /** The conversation of a task as its people read it, oldest first. */
+    const said = async (title: string) => {
+      const task = await b.named(title);
+      const rows = await b.db
+        .select()
+        .from(schema.messages)
+        .where(and(eq(schema.messages.orgId, b.orgId), eq(schema.messages.threadId, task.conversation?.rootId ?? "")))
+        .orderBy(schema.messages.createdAt, schema.messages.id);
+      return rows.filter((m) => !m.deletedAt);
+    };
+    const write = async (title: string, body: string, github?: { confirmPublic?: boolean }, userId = b.ana) => {
+      const at = await ensureTaskConversation(b.db, (await b.named(title)).id);
+      const input = { body, threadId: at.rootId, ...(github ? { github } : {}) };
+      return postPersonMessage({ db: b.db, pubsub: f.pubsub }, userId, b.orgId, at.channelId, input);
+    };
+    const notices = () => b.db.select().from(schema.outbox).where(eq(schema.outbox.kind, "notifications.message"));
+    return { ...b, said, write, notices };
+  }
+
+  test("what an issue already had comes in at its time and tells nobody, what is said later does", async () => {
+    const b = await talk();
+    const issue = b.gh.add({ title: "Slow login" });
+    b.gh.say(issue.id, "Seen on **staging**", "bia-dev", new Date("2026-01-05T10:00:00Z"));
+    b.gh.say(issue.id, "Same here", "stranger", new Date("2026-01-06T10:00:00Z"));
+    await b.pass();
+    const first = await b.said("Slow login");
+    expect(first.map((m) => [m.authorType, m.authorUserId, m.body])).toEqual([
+      ["person", b.bia, "Seen on **staging**"],
+      ["app", null, "Same here"],
+    ]);
+    expect(first[0]?.createdAt.toISOString()).toStartWith("2026-01-05T10:00:00");
+    expect(first[1]?.meta).toMatchObject({ app: { name: "GitHub", sender: "stranger" }, readOutside: true });
+    expect(await b.notices()).toHaveLength(0);
+    const { unreadTaskConversations } = await import("../src/threads");
+    expect(await unreadTaskConversations(b.db, b.bia, b.orgId)).toEqual([]);
+    const [ada] = await b.db.select().from(schema.agents).where(eq(schema.agents.orgId, b.orgId)).limit(1);
+    b.gh.say(issue.id, `@ana-dev can you look? @${ada?.handle ?? "ada"} too <!-- hidden -->`);
+    await b.pass();
+    const last = (await b.said("Slow login")).at(-1);
+    const owner = await b.db
+      .select({ handle: schema.organizationMembers.handle })
+      .from(schema.organizationMembers)
+      .where(eq(schema.organizationMembers.userId, b.ana));
+    expect(last?.body).toBe(`@${owner[0]?.handle} can you look? @${ada?.handle ?? "ada"} too`);
+    expect(last).toMatchObject({ mentionedUserIds: [b.ana], mentionedAgentIds: [], origin: "surface" });
+    expect(await b.notices()).toHaveLength(1);
+    expect(await b.db.select().from(schema.agentRuns)).toHaveLength(0);
+    const reads = b.gh.calls.filter((c) => c === "TeamComments").length;
+    await b.pass();
+    expect(b.gh.calls.filter((c) => c === "TeamComments")).toHaveLength(reads);
+    expect(await b.said("Slow login")).toHaveLength(3);
+  });
+
+  test("edited and deleted on GitHub, it is here; deleted here, it stays there and doesn't come back", async () => {
+    const b = await talk();
+    const issue = b.gh.add({ title: "Slow login" });
+    await b.pass();
+    const one = b.gh.say(issue.id, "Tpyo");
+    const two = b.gh.say(issue.id, "Another", "stranger");
+    await b.pass();
+    Object.assign(one, { body: "Typo", updatedAt: new Date(Date.now() + 5000).toISOString() });
+    await b.pass();
+    expect((await b.said("Slow login")).map((m) => [m.body, !!m.editedAt])).toEqual([
+      ["Typo", true],
+      ["Another", false],
+    ]);
+    b.gh.comments.splice(b.gh.comments.indexOf(two), 1);
+    await b.pass();
+    const left = await b.said("Slow login");
+    expect(left.map((m) => m.body)).toEqual(["Typo"]);
+    const { reviseMessage } = await import("../src/message-history");
+    const change = { version: left[0]?.editedAt?.toISOString() ?? "", body: "Mine", attachments: [], notify: false };
+    await expect(
+      reviseMessage({ db: b.db, pubsub: f.pubsub }, b.bia, b.orgId, left[0]?.id ?? "", change),
+    ).rejects.toThrow();
+    await deleteMessage({ db: b.db, pubsub: f.pubsub }, b.bia, b.orgId, left[0]?.id ?? "");
+    b.gh.say(issue.id, "News");
+    await b.pass();
+    expect((await b.said("Slow login")).map((m) => m.body)).toEqual(["News"]);
+    expect(b.gh.comments.map((c) => c.body)).toEqual(["Typo", "News"]);
+  });
+
+  test("only what someone chooses goes to GitHub, once, with who wrote it, and follows their changes", async () => {
+    const b = await talk();
+    const issue = b.gh.add({ title: "Slow login" });
+    await b.pass();
+    const task = await b.named("Slow login");
+    await b.write("Slow login", "Between us");
+    await b.db
+      .update(schema.organizationMembers)
+      .set({ handle: "bia" })
+      .where(eq(schema.organizationMembers.userId, b.bia));
+    const sent = await b.write("Slow login", `Fixed in #${task.number}, @bia. Not @someone nor \`@types/node\``, {});
+    expect(sent.meta).toMatchObject({ githubComment: { way: "out", state: "sending" } });
+    b.gh.state.dropComment = true;
+    await b.pass();
+    await b.pass();
+    expect(b.gh.comments).toHaveLength(1);
+    const body = b.gh.comments[0]?.body ?? "";
+    expect(body).toStartWith("**[");
+    expect(body).toContain("(https://github.com/ana-dev)**");
+    expect(body).toContain(`Fixed in https://github.com/acme/api/issues/${issue.number}, @bia-dev.`);
+    expect(body).toContain("@\u200bsomeone");
+    expect(body).toContain("`@types/node`");
+    const now = await b.said("Slow login");
+    expect(now).toHaveLength(2);
+    expect(now[1]?.meta).toMatchObject({ githubComment: { way: "out", url: expect.stringContaining("issuecomment") } });
+    expect(now[1]?.meta.githubComment).not.toHaveProperty("state");
+    const { reviseMessage } = await import("../src/message-history");
+    const change = { version: String(sent.createdAt), body: "Fixed", attachments: [], notify: false };
+    await reviseMessage({ db: b.db, pubsub: f.pubsub }, b.ana, b.orgId, sent.id, change);
+    await b.pass();
+    expect(b.gh.comments[0]?.body).toContain("\n\nFixed\n\n");
+    await deleteMessage({ db: b.db, pubsub: f.pubsub }, b.ana, b.orgId, sent.id);
+    await b.pass();
+    expect(b.gh.comments).toEqual([]);
+    expect((await b.said("Slow login")).map((m) => m.body)).toEqual(["Between us"]);
+  });
+
+  test("deleted on GitHub, a message written here stays; one GitHub won't take says so", async () => {
+    const b = await talk();
+    const issue = b.gh.add({ title: "Slow login" });
+    await b.pass();
+    await b.write("Slow login", "First", {});
+    await b.pass();
+    b.gh.comments.length = 0;
+    await b.pass();
+    expect((await b.said("Slow login")).map((m) => [m.body, m.meta.githubComment])).toEqual([["First", undefined]]);
+    b.gh.state.locked = true;
+    await b.write("Slow login", "Second", {});
+    for (let i = 0; i < 9; i++) {
+      await b.db.update(schema.taskExternalComments).set({ retryAt: null });
+      await b.pass();
+    }
+    expect((await b.said("Slow login")).at(-1)?.meta.githubComment).toEqual({ way: "out", url: null, state: "failed" });
+    expect(b.gh.comments.filter((c) => c.issue === issue.id)).toEqual([]);
+  });
+
+  test("a public repository waits for a yes, and nobody outside the board nor off it can send", async () => {
+    const b = await talk();
+    b.gh.add({ title: "In the open", repo: "acme/open" });
+    b.gh.add({ title: "Private" });
+    await b.pass();
+    await expect(b.write("In the open", "Hi", {})).rejects.toMatchObject({ code: "issue.board_public" });
+    await b.write("In the open", "Hi", { confirmPublic: true });
+    await b.pass();
+    expect(b.gh.comments).toHaveLength(1);
+    const at = await ensureTaskConversation(b.db, (await b.named("In the open")).id);
+    expect(await getThread(b.db, b.ana, b.orgId, at.rootId)).toMatchObject({
+      github: { repository: "acme/open", public: true },
+    });
+    await manageTeamBoard(b.deps, b.who, "pause");
+    expect((await getThread(b.db, b.ana, b.orgId, at.rootId)).github).toBeNull();
+    await expect(b.write("Private", "Hi", {})).rejects.toMatchObject({ code: "issue.comment_unavailable" });
   });
 });

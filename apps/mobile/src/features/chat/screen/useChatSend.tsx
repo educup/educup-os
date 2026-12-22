@@ -19,6 +19,7 @@ import { draftKeyOf } from "@agenteschat/client/lib/composer-drafts";
 import { deviceFailure, errorText, sendFailureOf, sendNeedsEdit } from "@agenteschat/client/lib/errors";
 import { offersEveryone } from "@agenteschat/client/lib/everyone";
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_MB } from "@agenteschat/client/lib/files";
+import { useGithubComment } from "@agenteschat/client/lib/github-comment";
 import { useGithubDraft } from "@agenteschat/client/lib/github-draft";
 import { isMediaAlone, mediaTabsOf } from "@agenteschat/client/lib/media";
 import { can } from "@agenteschat/client/lib/permissions";
@@ -142,6 +143,7 @@ export function useChatSend({
     | "roster"
     | "sendIntent"
     | "sendTyping"
+    | "thread"
   >;
 }) {
   const {
@@ -158,6 +160,7 @@ export function useChatSend({
     roster,
     sendIntent,
     sendTyping,
+    thread,
   } = data;
   // ── Sending ──
   // Without a connection (no internet, or the server restarting) a message isn't "failed": it waits with a
@@ -258,6 +261,8 @@ export function useChatSend({
     remove: removePreview,
     take: takePreviews,
   } = useGithubDraft(orgId + ":" + quoteKey);
+  // A task's conversation: whether the next message goes to its GitHub issue too (ADR 0328).
+  const githubComment = useGithubComment(channelId, thread.data?.github);
   const [fieldInsert, setFieldInsert] = useState<ComposerProps["insert"]>(null);
   const quoteText = useCallback(
     (passage: string, messageId: string) => {
@@ -460,7 +465,7 @@ export function useChatSend({
     const cmd = parseSlash(text);
     if (!cmd) {
       const quoted = takeQuotes(text);
-      const meta = { ...takeQuote(), ...quoted, ...takePreviews(text) };
+      const meta = { ...takeQuote(), ...quoted, ...takePreviews(text), ...githubComment.take() };
       sendText(text, how === "now" ? { ...meta, steer: "now" } : meta);
       toEnd();
       return;
@@ -762,6 +767,7 @@ export function useChatSend({
         ...liveRef,
         ...takeQuotes(text),
         ...takePreviews(text),
+        ...githubComment.take(),
         [LOCAL_FILES]: files.map(
           (f): LocalFile => ({
             uri: f.uri,
@@ -1059,6 +1065,7 @@ export function useChatSend({
     composerAttachments,
     composerBanner,
     composerMedia,
+    githubComment,
     helloAgent,
     longFromField,
     mentionCard,

@@ -973,7 +973,7 @@ export function registerGitHubAppWebhook(api: OpenAPIHono, deps: AppDeps) {
       return c.json({ ok: true, result }, 202);
     }
     if (event && GITHUB_APP_EVENTS.some((name) => name === event)) {
-      await invalidate(["projects_v2", "projects_v2_item", "issues", "pull_request"].includes(event));
+      await invalidate(["projects_v2", "projects_v2_item", "issues", "issue_comment", "pull_request"].includes(event));
     }
     // What happens on the items: queued once per delivery, so GitHub hears back at once and a redelivery adds nothing.
     const delivery = c.req.header("x-github-delivery") ?? null;

@@ -30,7 +30,7 @@ import { postRefusal, requireChannelAccess } from "./channels";
 import { admitCodeMembers, codeAgentSql } from "./code-sessions";
 import { CONFIDENTIAL_STUB, confidentialThreadSql, threadIsConfidential, unsealed } from "./confidential";
 import { requireDmWriter } from "./dms";
-import { ConflictError, NotFoundError, ValidationError } from "./errors";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import {
   type DecidedBy,
   decidedByOf,
@@ -117,6 +117,7 @@ import {
   taskAgentSql,
   taskReaderSql,
 } from "./task-access";
+import { type GithubCommentMark, queueComment, requireCommentPlace } from "./task-comments";
 import { WEB_USAGE_PROVIDER } from "./web-tools";
 import { syncWikiLinks, withWikiLinks } from "./wiki-links";
 import { type WorkView, workViews } from "./works";
@@ -1964,6 +1965,11 @@ export async function postPersonMessage(
     quotes?: { text: string; line?: number; messageId?: string | null; artifactId?: string | null }[];
     /** How it reached the server (ADR 0250): `app` by default, for what the person typed in our own apps. */
     origin?: "app" | "mcp" | "surface";
+    /**
+     * In a task's conversation: also a comment of its GitHub issue (ADR 0328), as `meta.githubComment` says.
+     * `confirmPublic`: the person was told that anyone can read it.
+     */
+    github?: { confirmPublic?: boolean };
   },
 ): Promise<MessageView> {
   // One access check (membership + channel) instead of two round trips. It reads a workspace being deleted; posting
@@ -2037,10 +2043,21 @@ export async function postPersonMessage(
           handles: await currentHandles(deps.db, orgId, parseMentionHandles(input.body)),
         })
       : [];
+  const comment = input.github
+    ? await requireCommentPlace(deps.db, orgId, userId, channelId, input.github.confirmPublic)
+    : null;
+  if (comment && (media || (!input.body.trim() && !files) || input.audience))
+    throw new ValidationError("There is nothing in it for GitHub", "issue.comment_empty");
+  // A confidential thread's words never leave (ADR 0190).
+  if (comment && input.threadId && (await threadIsConfidential(deps.db, orgId, input.threadId)))
+    throw new ForbiddenError("This conversation is confidential", "issue.comment_unavailable");
   const meta =
-    replyTo || quotes?.length || files || media || referencedIds.length > 0 || everyone || liveRef
+    comment || replyTo || quotes?.length || files || media || referencedIds.length > 0 || everyone || liveRef
       ? {
           ...(input.meta ?? {}),
+          ...(comment
+            ? { githubComment: { way: "out", url: null, state: "sending" } satisfies GithubCommentMark }
+            : {}),
           ...(liveRef ? { liveRef } : {}),
           ...(replyTo ? { replyTo } : {}),
           ...(quotes?.length ? { quotes } : {}),
@@ -2125,7 +2142,13 @@ export async function postPersonMessage(
           if (change && !saved.duplicate) updatedRoot = await change.commit();
           return { ...saved, card: null };
         })
-      : { ...(await save(deps.db)), card: null };
+      : comment
+        ? await deps.db.transaction(async (tx) => {
+            const saved = await save(tx);
+            if (!saved.duplicate) await queueComment(tx, orgId, comment, saved.message.id);
+            return { ...saved, card: null };
+          })
+        : { ...(await save(deps.db)), card: null };
   if (updatedRoot) await publishMessageCreated(deps.pubsub, updatedRoot, { activity: false });
   const { message, runs, blocked, steered, answered, reopened, duplicate } = posted;
   if (duplicate) return resendView(deps, orgId, message);

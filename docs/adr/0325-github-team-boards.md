@@ -20,7 +20,7 @@ Every open issue on the project in a shared repository. Pull requests, drafts an
 
 ## 4. What syncs, and how two versions become one
 
-Title, description, acceptance criteria (a checklist at the end of the body), column, priority, sprint (ADR 0326), labels and assignees, both ways. Closed as completed and reopened follow the column. Closed as not planned is Canceled. The project's own priorities and fields, the due date and sub-issues sync too (ADR 0327). Comments stay where they are written.
+Title, description, acceptance criteria (a checklist at the end of the body), column, priority, sprint (ADR 0326), labels and assignees, both ways. Closed as completed and reopened follow the column. Closed as not planned is Canceled. The project's own priorities and fields, the due date and sub-issues sync too (ADR 0327). Comments come into the task's conversation, and a message goes to the issue when its author says so (ADR 0328).
 
 Whose GitHub account is whose is chosen on connecting and can change afterwards, by the same administrators (`matchTeamBoard`): people join a team later, and disconnecting to add one would mean starting over. The next pass takes a new match to the tasks and issues already there. One taken back changes nobody's assignees.
 

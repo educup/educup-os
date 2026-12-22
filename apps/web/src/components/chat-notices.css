@@ -76,3 +76,27 @@ html:not([data-pointer]) .cn-line__toggle:focus-visible {
 .msg-talker {
   font-weight: 400;
 }
+
+/* Under a task's composer: also on GitHub (ADR 0328). */
+.gh-comment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-2) var(--space-1) 0;
+  font-size: var(--text-sm);
+  color: var(--ink);
+}
+.gh-comment__where {
+  color: var(--ink-muted);
+}
+.gh-comment__where[data-public] {
+  color: var(--ink);
+}
+.gh-comment__failed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--danger);
+}

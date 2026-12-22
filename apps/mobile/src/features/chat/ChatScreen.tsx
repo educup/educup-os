@@ -389,6 +389,7 @@ function Chat({
     composerAttachments,
     composerBanner,
     composerMedia,
+    githubComment,
     helloAgent,
     longFromField,
     mentionCard,
@@ -1339,6 +1340,7 @@ function Chat({
                         )
                       }
                       composerAttachments={composerAttachments}
+                      githubComment={githubComment}
                       pending={pending}
                       canAttach={canAttach}
                       longFromField={longFromField}

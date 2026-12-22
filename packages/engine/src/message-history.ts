@@ -24,6 +24,8 @@ import { requirePersonalCardRead, visibleMessageSql } from "./personal-agents/ac
 import { queueOnRun } from "./run-inbox";
 import { accountInUse, closedRefusal } from "./standing";
 
+import { commentChanged, githubCommentOf } from "./task-comments";
+
 const { messages, receiptPreferences, messageVersions, messageReceipts, channelMembers, organizationMembers, users } =
   schema;
 type Deps = { db: Database; pubsub: PubSub };
@@ -160,7 +162,9 @@ export async function reviseMessage(
       m.audience ||
       m.meta.voice ||
       m.meta.app ||
-      m.meta.integration
+      m.meta.integration ||
+      // Written on GitHub, it is edited there (ADR 0328).
+      githubCommentOf(m.meta)?.way === "in"
     )
       throw new ForbiddenError();
     const { membership, workspace, channel } = await requireChannelAccess(tx, userId, orgId, m.channelId, {
@@ -357,6 +361,7 @@ export async function reviseMessage(
       .delete(schema.searchDocuments)
       .where(and(eq(schema.searchDocuments.orgId, orgId), eq(schema.searchDocuments.sourceId, id)));
     await enqueue(tx, { kind: "search.index", orgId, payload: { kind: "message", sourceId: id } });
+    if (m.meta.githubComment) await commentChanged(tx, orgId, id, "edited");
     if (input.notify && !sealed)
       await enqueue(tx, { kind: "notifications.message", orgId, payload: { messageId: id } });
     await recordAudit(tx, {

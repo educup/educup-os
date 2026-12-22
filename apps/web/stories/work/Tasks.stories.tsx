@@ -1,3 +1,4 @@
+import type { Message } from "@agenteschat/client";
 import { ISSUES_VIEW_DEFAULT } from "@agenteschat/client/lib/issues-view";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
@@ -200,6 +201,63 @@ export const TaskDetailsDialog: StoryObj = screen(`${path}?open=131`, {
     await expect(description.innerText).toBe(taskDescription);
   },
 });
+
+/** A task's conversation on a project shared from GitHub: a comment written there, one sent from here, the switch on. */
+export const CommentsOnGitHub: StoryObj = {
+  ...screen(`/org/${ORG_ID}/issues/131`, {
+    prepare: async (api) => {
+      const task = await api.issues.get(ORG_ID, 131);
+      const at = await api.issues.conversation(ORG_ID, task.id);
+      const url = "https://github.com/acme/api/issues/9#issuecomment-1";
+      const said: Message[] = [];
+      const says = (id: string, minutes: number, rest: Partial<Message>) =>
+        said.push({
+          id,
+          channelId: at.channelId,
+          threadId: at.rootId,
+          mentionedAgentIds: [],
+          agentRunId: null,
+          createdAt: new Date(NOW.getTime() - minutes * 60_000).toISOString(),
+          ...rest,
+        } as Message);
+      says("gh-1", 40, {
+        author: { type: "app", id: "gh" },
+        body: "It also happens on Safari.",
+        meta: {
+          app: { id: "gh", name: "GitHub", color: "graphite", sender: "maya-dev" },
+          githubComment: { way: "in", url, login: "maya-dev" },
+        },
+      });
+      says("gh-2", 30, {
+        author: { type: "person", id: "u-joao" },
+        body: "Thanks, the fix ships today.",
+        meta: { githubComment: { way: "out", url } },
+      });
+      says("gh-3", 20, {
+        author: { type: "person", id: "u-joao" },
+        body: "Closing it once it is live.",
+        meta: { githubComment: { way: "out", url: null, state: "failed" } },
+      });
+      const messages = api.chat.messages;
+      api.chat.messages = async (org, channel, options) => [
+        ...(await messages(org, channel, options)),
+        ...(options?.threadId === at.rootId ? said : []),
+      ];
+      const get = api.threads.get;
+      api.threads.get = async (...args) => ({
+        ...(await get(...args)),
+        github: { repository: "acme/api", public: false },
+      });
+    },
+    play: async () => {
+      const [open] = await page().findAllByRole("button", { name: /Conversation/ }, { timeout: 5000 });
+      await userEvent.click(open as HTMLElement);
+      await userEvent.click(await page().findByRole("switch", { name: "Also on GitHub" }, { timeout: 5000 }));
+      await expect(await page().findByText("As a comment in acme/api")).toBeVisible();
+    },
+  }),
+  parameters: { layout: "fullscreen", covers: { route: "/org/$orgId/issues/$number", files: ["pages/IssuePage.tsx"] } },
+};
 
 /** The details dialog's ⋯: its conversation, its own page, and Delete task. */
 export const TaskDetailsMenu: StoryObj = {

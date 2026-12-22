@@ -35,6 +35,7 @@ import { can, type Membership, requirePermission } from "./organizations";
 import { maySql } from "./permissions";
 import { inChannelRun } from "./run-scope";
 import { fileConversationReaderSql, taskReaderSql } from "./task-access";
+import { commentOffer } from "./task-comments";
 
 const { threads, messages, channels, channelMembers } = schema;
 
@@ -170,6 +171,11 @@ export interface ThreadInfo {
    * of the thread (`markThreadRead`; reading its channel doesn't count, replies aren't shown there).
    */
   unread: number;
+  /**
+   * In a task's conversation, for `getThread` alone: a message here can be a comment of the task's GitHub issue too
+   * (ADR 0328). Null: it can't.
+   */
+  github?: { repository: string; public: boolean } | null;
   /** Private navigation targets, never published on a shared channel topic. */
   firstUnreadId?: string | null;
   unreadMentionIds?: string[];
@@ -1525,6 +1531,7 @@ export async function getThread(db: Database, actorId: string, orgId: string, ro
     limit: 1,
   });
   const [found] = rows;
+  const github = channel.kind === "task" ? { github: await commentOffer(db, orgId, actorId, channel.id) } : {};
   if (!found) {
     // A plain message without replies nor state: not a thread yet; it shows as an empty one.
     const [root] = await db
@@ -1565,9 +1572,9 @@ export async function getThread(db: Database, actorId: string, orgId: string, ro
       following: await followsRoot(db, orgId, actorId, root.id),
       cursor_at: root.createdAt.toISOString(),
     };
-    return toView(r, await threadExtras(db, orgId, actorId, [r]), actorId, isAdmin);
+    return { ...toView(r, await threadExtras(db, orgId, actorId, [r]), actorId, isAdmin), ...github };
   }
-  return toView(found, await threadExtras(db, orgId, actorId, rows), actorId, isAdmin);
+  return { ...toView(found, await threadExtras(db, orgId, actorId, rows), actorId, isAdmin), ...github };
 }
 
 /** What everyone may hear of a thread: nothing only the actor has (following it, its unread for them). */
@@ -1576,8 +1583,9 @@ const withoutFollowing = ({
   unread: __,
   firstUnreadId: _first,
   unreadMentionIds: _mentions,
+  github: _github,
   ...view
-}: ThreadInfo): Omit<ThreadInfo, "following" | "unread" | "firstUnreadId" | "unreadMentionIds"> => view;
+}: ThreadInfo): Omit<ThreadInfo, "following" | "unread" | "firstUnreadId" | "unreadMentionIds" | "github"> => view;
 
 async function followsRoot(db: Database, orgId: string, userId: string, rootId: string) {
   const [row] = rowsOf<{ following: boolean | null }>(
