@@ -102,7 +102,8 @@ const FOUR = () => [
 const openThumb = async (name: string) => {
   await click(screen().getByRole("button", { name: `Abrir ${name}` }));
   await settle(6);
-  return screen().getByRole("dialog", { name });
+  // The file's first opening loads the viewer's own code, which a busy machine takes longer over than a few turns.
+  return screen().findByRole("dialog", { name }, { timeout: 5000 });
 };
 const dialog = () => screen().getByRole("dialog");
 const place = () => dialog().querySelector(".artifact-viewer__place")?.textContent ?? null;

@@ -10,6 +10,7 @@ import { enqueueIndex } from "./search";
 import {
   issueRequestKey,
   type PublishRequest,
+  RUNNING,
   TEAM_BOARD,
   type TeamBoardSettings,
   type TeamRepository,
@@ -193,7 +194,7 @@ async function syncTeamBoard(deps: TeamBoardDeps, row: Row, lease: string) {
             eq(configs.projectId, projectId),
           ),
         );
-      if (now?.lease !== lease || now.state !== "active") denied();
+      if (now?.lease !== lease || now.state !== RUNNING) denied();
     },
     changed: new Set(),
     counts: { created: 0, updated: 0, published: 0, failed: 0 },

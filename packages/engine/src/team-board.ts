@@ -9,6 +9,8 @@ import { can, getMembership } from "./organizations";
  * passes that read and write GitHub are in `team-board-sync.ts`.
  */
 export const TEAM_BOARD = "github-team";
+/** A connection that runs, as `project_integrations.state` says it (a workspace's own standing is `standing.ts`'s). */
+export const RUNNING = "active";
 
 const { projectIntegrations: configs, projectSyncEvents: events, taskExternalLinks: links } = schema;
 

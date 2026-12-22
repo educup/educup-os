@@ -13,6 +13,7 @@ import { can, getMembership, requireChangePermission } from "./organizations";
 import {
   activeProject,
   openTasksOf,
+  RUNNING,
   requireBoardReader,
   TEAM_BOARD,
   type TeamBoardSettings,
@@ -482,13 +483,12 @@ export async function manageTeamBoard(
       // The tasks stay, limited to the people they had; GitHub's issues stay too. Nothing follows the other any more.
       await tx.delete(configs).where(where);
     } else {
-      if (action === "sync" ? row.state !== "active" : row.state !== (action === "pause" ? "active" : "paused"))
-        throw Error("project.denied");
+      if (row.state !== (action === "resume" ? "paused" : RUNNING)) throw Error("project.denied");
       const waiting = row.failures > 0 && row.nextSync && row.nextSync > new Date();
       await tx
         .update(configs)
         .set({
-          state: action === "pause" ? "paused" : "active",
+          state: action === "pause" ? "paused" : RUNNING,
           // GitHub's own wait is never skipped by a press.
           ...(waiting ? {} : { nextSync: new Date() }),
           ...(action === "sync" ? {} : { lease: null, leaseUntil: null }),
