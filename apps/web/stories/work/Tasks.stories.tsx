@@ -15,6 +15,8 @@ const meta = {
         "pages/IssuesToolbar.tsx",
         "pages/NewIssueDialog.tsx",
         "pages/IssueProjects.tsx",
+        "pages/IssueSlice.tsx",
+        "pages/IssueSprints.tsx",
         "components/ViewOptions.tsx",
       ],
     },
@@ -48,6 +50,56 @@ export const NewTaskDialog: StoryObj = screen(path, {
   play: async () => {
     const [button] = await page().findAllByRole("button", { name: "New task" }, { timeout: 5000 });
     await userEvent.click(button as HTMLElement);
+    await expect(await page().findByRole("dialog", {}, { timeout: 5000 })).toBeVisible();
+  },
+});
+
+/** Sprints of a week around the fake workspace's day, the tasks spread over the last one, this one and the next. */
+const sprinted: Parameters<typeof screen>[1] = {
+  state: {
+    issuesView: {
+      ...ISSUES_VIEW_DEFAULT,
+      layout: "list",
+      group: "sprint",
+      slice: "assignee",
+      sort: "stage",
+      fields: { ...ISSUES_VIEW_DEFAULT.fields, project: false, criteria: false, pullRequest: false },
+    },
+  },
+  prepare: async (api) => {
+    const day = (n: number) => new Date(NOW.getTime() + n * 86_400_000).toISOString().slice(0, 10);
+    const project = await api.issues.createProject(ORG_ID, { name: "Storefront", color: "teal" });
+    const sprints = await api.issues.saveSprints(
+      ORG_ID,
+      project.id,
+      [-9, -2, 5].map((n, k) => ({ name: `Sprint 26.${50 + k}`, startDate: day(n), days: 7 })),
+    );
+    const tasks = await api.issues.list(ORG_ID);
+    for (const [k, task] of tasks.entries()) {
+      await api.issues.update(ORG_ID, task.id, { projectId: project.id });
+      const at = task.status === "done" ? 0 : k % 4 === 3 ? 2 : 1;
+      await api.issues.update(ORG_ID, task.id, { sprintId: sprints[at]?.id });
+    }
+  },
+};
+
+/** One panel to look at a person's tasks at a time, the tasks by sprint beside it. */
+export const SlicedByAssignee: StoryObj = { ...screen(path, sprinted), tags: ["mid-width"] };
+
+/** The same on the board: a column per sprint. */
+export const BoardBySprint: StoryObj = screen(path, {
+  ...sprinted,
+  state: { issuesView: { ...ISSUES_VIEW_DEFAULT, group: "sprint", slice: "assignee" } },
+});
+
+export const SprintsOfAProject: StoryObj = screen(path, {
+  ...sprinted,
+  play: async () => {
+    const [chip] = await page().findAllByRole("button", { name: /^Project/ }, { timeout: 5000 });
+    await userEvent.click(chip as HTMLElement);
+    await userEvent.click(await page().findByRole("option", { name: /Storefront/ }, { timeout: 5000 }));
+    await userEvent.click(await page().findByRole("button", { name: "More options" }, { timeout: 5000 }));
+    await userEvent.click(await page().findByRole("menuitem", { name: "Sprints" }, { timeout: 5000 }));
     await expect(await page().findByRole("dialog", {}, { timeout: 5000 })).toBeVisible();
   },
 });

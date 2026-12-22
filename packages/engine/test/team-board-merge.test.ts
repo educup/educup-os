@@ -41,6 +41,8 @@ const issue = (over: Partial<BoardIssue> = {}): BoardIssue => ({
   labels: [],
   assignees: [],
   options: {},
+  iterations: {},
+  closedAt: null,
   ...over,
 });
 const values = (over: Partial<BoardValues> = {}): BoardValues => ({
@@ -97,6 +99,16 @@ describe("merging", () => {
     expect(inbound.labels).toEqual(["a", "mine", "theirs"]);
     expect(outbound.labels).toEqual(["a", "mine", "theirs"]);
   });
+});
+
+test("a sprint never compared before is GitHub's, unless only the task has one", () => {
+  const met = { title: "A", description: "", column: "todo" };
+  const merge = (local: string, remote: string, base = {}) =>
+    mergeValues({ ...met, ...base }, values({ sprint: local }), values({ sprint: remote }), any);
+  expect(merge("", "now")).toMatchObject({ inbound: { sprint: "now" }, outbound: {} });
+  expect(merge("now", "")).toMatchObject({ inbound: {}, outbound: { sprint: "now" } });
+  // Compared before: taken out here is taken out there.
+  expect(merge("", "now", { sprint: "now" })).toMatchObject({ inbound: {}, outbound: { sprint: "" } });
 });
 
 describe("reading an issue", () => {

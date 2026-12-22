@@ -37,7 +37,7 @@ export interface TeamBoardSettings {
   status: { id: string; options: Record<string, string>; empty: string; notPlanned: string };
   /** The Priority field. `options`: what each priority is written as. `aliases`: other options and what they read as. */
   priority?: { id: string; options: Record<IssuePriority, string>; aliases: Record<string, IssuePriority> };
-  /** The iteration field a new issue joins the current iteration of, except from the columns in `skip`. */
+  /** The iteration field the tasks' sprints are. A new issue joins the current one, except from the columns in `skip`. */
   sprint?: { id: string; skip: string[] };
   /** The GitHub account of each person: assignees of anyone else stay as GitHub has them. */
   people: Record<string, { id: string; login: string }>;
@@ -139,6 +139,8 @@ export interface PublishRequest {
   repository: string;
   /** When GitHub was asked to create the issue: an answer that never came is looked for from here on. */
   since?: string;
+  /** Whoever made the task chose no sprint: its issue doesn't join the current one. */
+  unplanned?: boolean;
 }
 
 /** Asks for a task's issue, in the transaction that makes the task. The next pass creates it. */
@@ -148,6 +150,7 @@ export async function requestIssue(
   task: { id: string; orgId: string },
   actorId: string,
   repository: TeamRepository,
+  unplanned = false,
 ) {
   await tx
     .insert(events)
@@ -160,7 +163,11 @@ export async function requestIssue(
       actorId,
       origin: "local",
       checkpoint: "queued",
-      conflict: { projectId: board.projectId, repository: repository.id } satisfies PublishRequest,
+      conflict: {
+        projectId: board.projectId,
+        repository: repository.id,
+        ...(unplanned ? { unplanned } : {}),
+      } satisfies PublishRequest,
     })
     .onConflictDoNothing();
   await wakeTeamBoard(tx, task.orgId, board.projectId, PUBLISH_AFTER_MS + 1000);

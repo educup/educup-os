@@ -13088,6 +13088,9 @@
   "agentActions.issueFields.project": {
     "value": "the project"
   },
+  "agentActions.issueFields.sprint": {
+    "value": "the sprint"
+  },
   "agentActions.issueFields.dueDate": {
     "value": "the due date"
   },
@@ -23630,6 +23633,30 @@
   "issues.display.sort": {
     "value": "Sort by"
   },
+  "issues.display.slice": {
+    "value": "Slice by"
+  },
+  "issues.display.slices.none": {
+    "value": "No slicing"
+  },
+  "issues.display.slices.assignee": {
+    "value": "Assignee"
+  },
+  "issues.display.slices.stage": {
+    "value": "Stage"
+  },
+  "issues.display.slices.priority": {
+    "value": "Priority"
+  },
+  "issues.display.slices.sprint": {
+    "value": "Sprint"
+  },
+  "issues.display.slices.label": {
+    "value": "Label"
+  },
+  "issues.display.slices.project": {
+    "value": "Project"
+  },
   "issues.display.fields": {
     "value": "On the cards"
   },
@@ -23645,8 +23672,14 @@
   "issues.display.by.priority": {
     "value": "Priority"
   },
+  "issues.display.by.sprint": {
+    "value": "Sprint"
+  },
   "issues.display.order.manual": {
     "value": "Manual"
+  },
+  "issues.display.order.stage": {
+    "value": "Stage"
   },
   "issues.display.order.priority": {
     "value": "Priority"
@@ -23692,6 +23725,108 @@
   },
   "issues.display.field.label": {
     "value": "Label"
+  },
+  "issues.display.field.stage": {
+    "value": "Stage"
+  },
+  "issues.display.field.sprint": {
+    "value": "Sprint"
+  },
+  "issues.slice.label": {
+    "value": "Tasks by {{field}}"
+  },
+  "issues.slice.stop": {
+    "value": "Stop slicing"
+  },
+  "issues.slice.showEmpty": {
+    "value": "Show empty values"
+  },
+  "issues.slice.hideEmpty": {
+    "value": "Hide empty values"
+  },
+  "issues.slice.noLabel": {
+    "value": "No label"
+  },
+  "issues.sprints.label": {
+    "value": "Sprint"
+  },
+  "issues.sprints.none": {
+    "value": "No sprint"
+  },
+  "issues.sprints.previous": {
+    "value": "Previous"
+  },
+  "issues.sprints.current": {
+    "value": "Current"
+  },
+  "issues.sprints.next": {
+    "value": "Next"
+  },
+  "issues.sprints.manage": {
+    "value": "Sprints"
+  },
+  "issues.sprints.title": {
+    "value": "Sprints of {{project}}"
+  },
+  "issues.sprints.github": {
+    "value": "These sprints come from GitHub. Change them there and they follow here."
+  },
+  "issues.sprints.openGithub": {
+    "value": "Open the project's settings"
+  },
+  "issues.sprints.empty": {
+    "value": "No sprints yet."
+  },
+  "issues.sprints.add": {
+    "value": "Add sprint"
+  },
+  "issues.sprints.name": {
+    "value": "Name"
+  },
+  "issues.sprints.start": {
+    "value": "First day"
+  },
+  "issues.sprints.days": {
+    "value": "Days"
+  },
+  "issues.sprints.remove": {
+    "value": "Remove {{name}}"
+  },
+  "issues.sprints.showFinished": {
+    "value": "Show finished sprints ({{count}})"
+  },
+  "issues.sprints.hideFinished": {
+    "value": "Hide finished sprints"
+  },
+  "issues.sprints.options": {
+    "value": "Options for {{name}}"
+  },
+  "issues.sprints.move": {
+    "value": {
+      "one": "Move {{count}} unfinished task to",
+      "other": "Move {{count}} unfinished tasks to"
+    }
+  },
+  "issues.sprints.moved": {
+    "value": {
+      "one": "{{count}} task moved to {{name}}.",
+      "other": "{{count}} tasks moved to {{name}}."
+    }
+  },
+  "issues.sprints.planned": {
+    "value": "#{{number}} is now in {{name}}."
+  },
+  "issues.sprints.unplanned": {
+    "value": "#{{number}} has no sprint now."
+  },
+  "issues.sprints.otherProject": {
+    "value": "{{name}} is another project's sprint."
+  },
+  "issues.drop.sprint": {
+    "value": "Drop to plan it in {{name}}"
+  },
+  "issues.drop.noSprint": {
+    "value": "Drop to take it out of its sprint"
   },
   "issues.drop.stage": {
     "value": "Drop in {{name}}"
@@ -24528,6 +24663,12 @@
   },
   "issues.event.project_removed": {
     "value": "took it out of its project"
+  },
+  "issues.event.sprint_set": {
+    "value": "planned it in {{sprint}}"
+  },
+  "issues.event.sprint_removed": {
+    "value": "took it out of its sprint"
   },
   "issues.event.artifact_linked": {
     "value": "attached a file"
@@ -45419,6 +45560,18 @@
   },
   "errors.issue.projectsFull": {
     "value": "A workspace holds at most {{max}} projects. Delete one first."
+  },
+  "errors.issue.sprintsFull": {
+    "value": "A project holds at most {{max}} sprints. Remove one first."
+  },
+  "errors.issue.sprintsOverlap": {
+    "value": "{{name}} starts before {{before}} ends. Change one of the dates."
+  },
+  "errors.issue.sprintsGithub": {
+    "value": "This project's sprints come from GitHub. Change them there."
+  },
+  "errors.issue.sprintNotFound": {
+    "value": "That sprint isn't one of this project's anymore. Reload and choose again."
   },
   "errors.issue.stageFull": {
     "value": "A stage holds at most {{max}} columns. Delete one of its columns first."

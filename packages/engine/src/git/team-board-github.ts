@@ -10,8 +10,8 @@ import { type Identity, projectApi, projectBinding, projectFailure } from "./git
  */
 
 const ITEM = `id isArchived project{id}
- fieldValues(first:50){pageInfo{hasNextPage} nodes{... on ProjectV2ItemFieldSingleSelectValue{optionId field{... on ProjectV2FieldCommon{id}}}}}
- content{__typename ... on Issue{id number url title body state stateReason author{... on User{id}} repository{id nameWithOwner}
+ fieldValues(first:50){pageInfo{hasNextPage} nodes{... on ProjectV2ItemFieldSingleSelectValue{optionId field{... on ProjectV2FieldCommon{id}}} ... on ProjectV2ItemFieldIterationValue{iterationId field{... on ProjectV2FieldCommon{id}}}}}
+ content{__typename ... on Issue{id number url title body state stateReason closedAt author{... on User{id}} repository{id nameWithOwner}
   labels(first:50){pageInfo{hasNextPage} nodes{name}} assignees(first:20){pageInfo{hasNextPage} nodes{id login}}}}`;
 
 export const teamBoardQueries = {
@@ -20,10 +20,11 @@ export const teamBoardQueries = {
   Items: `query TeamItems($ids:[ID!]!){nodes(ids:$ids){... on ProjectV2Item{${ITEM}}}}`,
   Board: `query TeamBoard($owner:String!,$number:Int!){organization(login:$owner){projectV2(number:$number){id title public
  open:items(first:1,query:"is:issue is:open"){totalCount}
- fields(first:50){nodes{__typename ... on ProjectV2FieldCommon{id name dataType} ... on ProjectV2SingleSelectField{options{id name}} ... on ProjectV2IterationField{configuration{iterations{id title startDate duration}}}}}}}}`,
+ fields(first:50){nodes{__typename ... on ProjectV2FieldCommon{id name dataType} ... on ProjectV2SingleSelectField{options{id name}} ... on ProjectV2IterationField{configuration{iterations{id title startDate duration} completedIterations{id title startDate duration}}}}}}}}`,
   People: `query TeamPeople($id:ID!,$cursor:String){node(id:$id){... on Repository{assignableUsers(first:100,after:$cursor){pageInfo{hasNextPage endCursor} nodes{id databaseId login name}}}}}`,
   Attach: `mutation TeamAttach($project:ID!,$content:ID!){addProjectV2ItemById(input:{projectId:$project,contentId:$content}){item{id content{... on Issue{id}}}}}`,
   Fields: `mutation TeamField($input:UpdateProjectV2ItemFieldValueInput!){updateProjectV2ItemFieldValue(input:$input){projectV2Item{id}}}`,
+  Clear: `mutation TeamClear($input:ClearProjectV2ItemFieldValueInput!){clearProjectV2ItemFieldValue(input:$input){projectV2Item{id}}}`,
 } as const;
 
 type RawItem = {
@@ -32,7 +33,7 @@ type RawItem = {
   project?: { id: string };
   fieldValues: {
     pageInfo: { hasNextPage: boolean };
-    nodes: ({ optionId?: string | null; field?: { id?: string } } | null)[];
+    nodes: ({ optionId?: string | null; iterationId?: string | null; field?: { id?: string } } | null)[];
   };
   content: {
     __typename: string;
@@ -43,6 +44,7 @@ type RawItem = {
     body: string;
     state: string;
     stateReason: string | null;
+    closedAt?: string | null;
     author: { id?: string } | null;
     repository: { id: string; nameWithOwner: string };
     labels: { pageInfo: { hasNextPage: boolean }; nodes: { name: string }[] };
@@ -54,6 +56,10 @@ function issueOf(raw: RawItem, remoteProject: string): BoardIssue | null {
   const c = raw?.content;
   if (!raw || c?.__typename !== "Issue" || raw.project?.id !== remoteProject) return null;
   const { fieldValues: f } = raw;
+  const chosen = (key: "optionId" | "iterationId") =>
+    f.pageInfo.hasNextPage
+      ? null
+      : Object.fromEntries(f.nodes.flatMap((v) => (v?.field?.id && v[key] ? [[v.field.id, v[key]]] : [])));
   return {
     itemId: raw.id,
     archived: raw.isArchived,
@@ -68,9 +74,9 @@ function issueOf(raw: RawItem, remoteProject: string): BoardIssue | null {
     author: c.author?.id ?? null,
     labels: c.labels.pageInfo.hasNextPage ? null : c.labels.nodes.map((l) => l.name),
     assignees: c.assignees.pageInfo.hasNextPage ? null : c.assignees.nodes,
-    options: f.pageInfo.hasNextPage
-      ? null
-      : Object.fromEntries(f.nodes.flatMap((v) => (v?.field?.id && v.optionId ? [[v.field.id, v.optionId]] : []))),
+    options: chosen("optionId"),
+    iterations: chosen("iterationId"),
+    closedAt: c.closedAt ?? null,
   };
 }
 
@@ -103,7 +109,8 @@ export type BoardField = {
   name: string;
   dataType: string;
   options: { id: string; name: string }[];
-  iterations: { id: string; startDate: string; duration: number }[];
+  /** Its iterations, the finished ones too. */
+  iterations: { id: string; title: string; startDate: string; duration: number }[];
 };
 
 const READ: AppPermissions = { organization_projects: "read", issues: "read" };
@@ -143,7 +150,8 @@ export function teamGithub(db: Database, access: GitHubAppAccess, who: Identity)
   };
 
   return {
-    async open(number: number, remoteProject: string, cursor?: string) {
+    /** A page of the project's cards that match GitHub's own filter. */
+    async find(filter: string, number: number, remoteProject: string, cursor?: string) {
       const data = await call<{
         organization: {
           projectV2: {
@@ -151,7 +159,7 @@ export function teamGithub(db: Database, access: GitHubAppAccess, who: Identity)
             items: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: RawItem[] };
           };
         };
-      }>(teamBoardQueries.Open, { number, cursor: cursor ?? null, filter: "is:issue is:open" }, READ);
+      }>(teamBoardQueries.Open, { number, cursor: cursor ?? null, filter }, READ);
       const board = data.organization?.projectV2;
       if (board?.id !== remoteProject) throw Error("project.denied");
       const { pageInfo, nodes } = board.items;
@@ -177,7 +185,10 @@ export function teamGithub(db: Database, access: GitHubAppAccess, who: Identity)
               nodes: (
                 | (Omit<BoardField, "options" | "iterations"> & {
                     options?: BoardField["options"];
-                    configuration?: { iterations: BoardField["iterations"] };
+                    configuration?: {
+                      iterations: BoardField["iterations"];
+                      completedIterations?: BoardField["iterations"];
+                    };
                   })
                 | null
               )[];
@@ -195,7 +206,7 @@ export function teamGithub(db: Database, access: GitHubAppAccess, who: Identity)
                 name: f.name,
                 dataType: f.dataType,
                 options: f.options ?? [],
-                iterations: f.configuration?.iterations ?? [],
+                iterations: [...(f.configuration?.completedIterations ?? []), ...(f.configuration?.iterations ?? [])],
               },
             ]
           : [],
@@ -261,6 +272,14 @@ export function teamGithub(db: Database, access: GitHubAppAccess, who: Identity)
         WRITE,
       );
       if (data.updateProjectV2ItemFieldValue?.projectV2Item?.id !== itemId) throw Error("project.unconfirmed");
+    },
+    async clearField(remoteProject: string, itemId: string, fieldId: string) {
+      const data = await call<{ clearProjectV2ItemFieldValue: { projectV2Item: { id: string } } }>(
+        teamBoardQueries.Clear,
+        { input: { projectId: remoteProject, itemId, fieldId } },
+        WRITE,
+      );
+      if (data.clearProjectV2ItemFieldValue?.projectV2Item?.id !== itemId) throw Error("project.unconfirmed");
     },
   };
 }

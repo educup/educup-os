@@ -1595,6 +1595,11 @@ export const featureKeysEn = {
     viewList: "List",
     viewBoard: "Board",
     search: "Search tasks",
+    /** Whose tasks to look at, and which sprints: every one. */
+    everyone: "Everyone",
+    allSprints: "All sprints",
+    /** How the list is split, on its chip. */
+    by: { stage: "By stage", sprint: "By sprint" },
     noMatch: "No task by that name.",
     /** The list's sections, in order. */
     list: {

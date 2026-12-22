@@ -45,6 +45,7 @@ import {
 } from "./issue-assignees";
 import { boardColumns, columnForMove, columnOf, topRank } from "./issue-columns";
 import { type IssueProjectRef, projectForTask, projectsById } from "./issue-projects";
+import { type IssueSprintRef, sprintForTask, sprintsById } from "./issue-sprints";
 import type { IssueWorkMeta } from "./issue-work";
 import { fileIdsOf, getMessage, insertMessage, type MessageView, messageView, postPersonMessage } from "./messages";
 import { enqueueRunJob } from "./mission-runs";
@@ -138,6 +139,8 @@ export interface IssueView {
   priority: IssuePriority;
   /** Its one project (ADR 0171), or none. */
   project: IssueProjectRef | null;
+  /** Its sprint (ADR 0326), one of its project's, or none. */
+  sprint: IssueSprintRef | null;
   /** Who has it (ADR 0188), in order: people and agents. The first agent answers what names nobody in its conversation. */
   assignees: WorkActor[];
   labels: string[];
@@ -240,6 +243,8 @@ export interface IssueInput {
   githubUrl?: string | null;
   pullRequestUrl?: string;
   projectId?: string | null;
+  /** One of its project's sprints; null: none. Left out in a project shared from GitHub: the current one. */
+  sprintId?: string | null;
 }
 
 export type IssuePatch = Partial<{
@@ -258,6 +263,8 @@ export type IssuePatch = Partial<{
   labels: string[];
   /** Null takes it out of its project. */
   projectId: string | null;
+  /** One of its project's sprints. Null takes it out of its sprint, as another project does. */
+  sprintId: string | null;
   /** Null removes it. */
   githubUrl: string | null;
   mergePolicy: MergePolicy;
@@ -820,12 +827,16 @@ async function views(db: Database, rows: IssueRow[], reader?: string): Promise<I
   const byId = new Map(files.map((f) => [f.id, f]));
   const orgId = rows[0]?.orgId;
   const afterIds = [...new Set(rows.flatMap((r) => (r.afterIssueId ? [r.afterIssueId] : [])))];
-  const [columns, tied, projects, waitedOn, sync] = await Promise.all([
+  const [columns, tied, projects, sprints, waitedOn, sync] = await Promise.all([
     orgId ? boardColumns(db, orgId) : [],
     tiedPeople(db, rows),
     projectsById(
       db,
       rows.map((r) => r.projectId),
+    ),
+    sprintsById(
+      db,
+      rows.map((r) => r.sprintId),
     ),
     afterIds.length ? db.select().from(issues).where(inArray(issues.id, afterIds)) : [],
     orgId && reader
@@ -847,6 +858,7 @@ async function views(db: Database, rows: IssueRow[], reader?: string): Promise<I
     boardRank: r.boardRank,
     priority: r.priority,
     project: (r.projectId && projects.get(r.projectId)) || null,
+    sprint: (r.sprintId && sprints.get(r.sprintId)) || null,
     assignees: assignees.get(r.id) ?? [],
     labels: r.labels,
     dueDate: r.dueDate,
@@ -1054,6 +1066,8 @@ function eventDetail(event: string | null, data: Record<string, unknown>) {
       return out(event);
     case "project_changed":
       return s(data.project) ? out("project_set", { project: s(data.project) as string }) : out("project_removed");
+    case "sprint_changed":
+      return s(data.sprint) ? out("sprint_set", { sprint: s(data.sprint) as string }) : out("sprint_removed");
     case "criterion_checked":
       return s(data.text)
         ? out(data.done ? "criterion_checked" : "criterion_unchecked", { text: s(data.text) as string })
@@ -1181,6 +1195,7 @@ export async function createIssue(
           : (made?.scope ?? { ...WORKSPACE_SCOPE, channelId: made?.tiedTo ?? input.channelId ?? null });
   await checkAssignees(db, orgId, assignees, scope);
   const project = input.projectId ? await projectForTask(db, orgId, input.projectId) : null;
+  const sprint = input.sprintId ? await sprintForTask(db, orgId, project?.id ?? null, input.sprintId) : null;
   const author = actorOf(actor);
   const source: IssueSource =
     input.source ?? (actor.type === "agent" ? { type: "agent", agentId: actor.agentId } : { type: "manual" });
@@ -1204,6 +1219,7 @@ export async function createIssue(
         ...(column ? { columnId: column.id, status: column.stage } : pull ? { status: "in_review" as const } : {}),
         boardRank: topRank(),
         projectId: project?.id ?? null,
+        sprintId: sprint?.id ?? null,
         labels: cleanLabels(input.labels) ?? [],
         dueDate: checkDate(input.dueDate) ?? null,
         githubUrl,
@@ -1241,7 +1257,7 @@ export async function createIssue(
     if (issue.description.includes("[[")) {
       await syncWikiLinks(tx, orgId, { type: "issue", id: issue.id, channelId: issue.channelId }, issue.description);
     }
-    if (board && repository) await requestIssue(tx, board, issue, author.id, repository);
+    if (board && repository) await requestIssue(tx, board, issue, author.id, repository, input.sprintId === null);
     return issue;
   });
   await keepFilesWithTask(
@@ -1303,6 +1319,7 @@ const BOARD_FIELDS = [
   "labels",
   "criteria",
   "projectId",
+  "sprintId",
 ] as const satisfies readonly (keyof IssuePatch)[];
 
 export async function findVisibleWithAccess(
@@ -1443,6 +1460,8 @@ export async function listIssues(
     parentIssueId?: string;
     /** Only that project's tasks; `none`: the ones with no project. */
     projectId?: string;
+    /** Only the tasks of this sprint. */
+    sprintId?: string;
     limit?: number;
   } = {},
 ): Promise<IssueView[]> {
@@ -1476,6 +1495,7 @@ export async function listIssues(
             : filters.projectId
               ? eq(issues.projectId, filters.projectId)
               : undefined,
+          filters.sprintId ? eq(issues.sprintId, filters.sprintId) : undefined,
           filters.assignee ? assignedSql("issues", filters.assignee.type, sql`${filters.assignee.id}`) : undefined,
           q
             ? or(
@@ -1642,6 +1662,19 @@ export async function updateIssue(
       event: "project_changed",
       data: { project: project?.name ?? null },
     });
+    // A sprint is its project's: it stays behind.
+    set.sprintId = null;
+  }
+  if (patch.sprintId !== undefined) {
+    const projectId = set.projectId !== undefined ? set.projectId : current.projectId;
+    const sprint = patch.sprintId ? await sprintForTask(db, orgId, projectId, patch.sprintId) : null;
+    set.sprintId = sprint?.id ?? null;
+    if (set.sprintId !== current.sprintId)
+      events.push({
+        text: sprint ? `planned it in ${sprint.name}` : "took it out of its sprint",
+        event: "sprint_changed",
+        data: { sprint: sprint?.name ?? null },
+      });
   }
   if (patch.mergePolicy !== undefined && patch.mergePolicy !== current.mergePolicy) {
     if (!["any", "all", "manual"].includes(patch.mergePolicy)) throw new ValidationError("Invalid PR merge policy");
@@ -1803,7 +1836,7 @@ export async function updateIssue(
         ? await queueTaskEnd(tx, updated, { ...author, ...(actor.type === "agent" ? { runId: actor.runId } : {}) })
         : null;
     if (updated.status !== before.status) await queueAfterDone(tx, updated);
-    if (joining && repository) await requestIssue(tx, joining, updated, author.id, repository);
+    if (joining && repository) await requestIssue(tx, joining, updated, author.id, repository, patch.sprintId === null);
     else if (onBoard || joining) await wakeTeamBoard(tx, orgId, updated.projectId);
     return { row: updated, ended, before };
   });

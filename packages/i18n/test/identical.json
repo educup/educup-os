@@ -378,7 +378,12 @@
       "codeSessions.summary.offline",
       "externalAgents.webhook",
       "routines.chat.author.app",
-      "routines.chat.emojis"
+      "routines.chat.emojis",
+      "issues.display.by.sprint",
+      "issues.display.field.sprint",
+      "issues.display.slices.sprint",
+      "issues.sprints.label",
+      "issues.sprints.manage"
     ],
     "es": [
       "alerts.roles",
@@ -707,7 +712,12 @@
       "routines.chat.author.app",
       "routines.chat.emojis",
       "personalAgents.chip",
-      "settings.kinds.video"
+      "settings.kinds.video",
+      "issues.display.by.sprint",
+      "issues.display.field.sprint",
+      "issues.display.slices.sprint",
+      "issues.sprints.label",
+      "issues.sprints.manage"
     ],
     "fr": [
       "agentPage.work.brain.efforts.ultra",

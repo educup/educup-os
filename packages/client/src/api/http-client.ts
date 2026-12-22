@@ -193,6 +193,7 @@ import type {
   IssueProject,
   IssueProjectRef,
   IssueProjects,
+  IssueSprintRef,
   IssuesView,
   JevDecisionModel,
   JevKey,
@@ -264,6 +265,7 @@ import type {
   PlanServes,
   Poll,
   ProblemReportPreview,
+  ProjectSprints,
   Proposal,
   ReactionCount,
   RecentPlace,
@@ -2255,6 +2257,17 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<IssueProjectRef>(`${org(orgId)}/issue-projects/${enc(projectId)}`, { method: "PATCH", json: patch }),
       deleteProject: (orgId, projectId) =>
         request<void>(`${org(orgId)}/issue-projects/${enc(projectId)}`, { method: "DELETE" }),
+      // A server from before sprints has none.
+      sprints: async (orgId) =>
+        (await nullOn(404, () => request<{ projects: ProjectSprints[] }>(`${org(orgId)}/issue-sprints`)))?.projects ??
+        [],
+      saveSprints: async (orgId, projectId, sprints) =>
+        (
+          await request<{ sprints: IssueSprintRef[] }>(`${org(orgId)}/issue-projects/${enc(projectId)}/sprints`, {
+            method: "PUT",
+            json: { sprints },
+          })
+        ).sprints,
     },
     threads: {
       list: (orgId, filters = {}) => request<ThreadPage>(`${org(orgId)}/threads`, { query: threadQuery(filters) }),

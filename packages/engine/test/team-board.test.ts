@@ -3,6 +3,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { and, eq, schema, sql } from "@agenteschat/db";
 import { authorizeGitHubPreview, beginGitHubPreview } from "../src/git/github-preview-grants";
 import { deleteIssue } from "../src/issue-deletion";
+import { listIssueSprints, saveIssueSprints } from "../src/issue-sprints";
 import { createIssue, getIssue, listIssues, setIssueAudience, updateIssue } from "../src/issues";
 import { wakeProjectSync } from "../src/project-sync-worker";
 import {
@@ -30,6 +31,7 @@ type Remote = {
   labels: string[];
   assignees: string[];
   createdAt: string;
+  closedAt?: string;
 };
 const REPOS = [
   { id: "R-api", name: "acme/api", private: true },
@@ -46,6 +48,18 @@ const PRIORITY = ["Low", "Medium", "Hight", "Maximum"].map((name) => ({ id: `p-$
 /** GitHub as the engine sees it: issues, one project and its cards, kept in memory. */
 function fakeGithub() {
   const issues: Remote[] = [];
+  const days = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  /** The Sprint field as its settings have it: finished ones apart, as GitHub answers them. */
+  const sprints = {
+    finished: [
+      { id: "old", title: "Sprint 1", startDate: "2020-01-06", duration: 7 },
+      { id: "past", title: "Sprint 2", startDate: days(-8), duration: 7 },
+    ],
+    active: [
+      { id: "now", title: "Sprint 3", startDate: days(-1), duration: 7 },
+      { id: "soon", title: "Sprint 4", startDate: days(6), duration: 7 },
+    ],
+  };
   const cards = new Map<string, { issue: string; fields: Record<string, string>; archived?: boolean }>();
   const calls: string[] = [];
   const state = {
@@ -97,7 +111,13 @@ function fakeGithub() {
       project: { id: "P" },
       fieldValues: {
         pageInfo: done,
-        nodes: [{}, ...Object.entries(card.fields).map(([f, optionId]) => ({ optionId, field: { id: f } }))],
+        nodes: [
+          {},
+          ...Object.entries(card.fields).map(([f, id]) => ({
+            [f === "F-sprint" ? "iterationId" : "optionId"]: id,
+            field: { id: f },
+          })),
+        ],
       },
       content: {
         __typename: "Issue",
@@ -108,6 +128,7 @@ function fakeGithub() {
         body: i.body,
         state: i.state,
         stateReason: i.stateReason,
+        closedAt: i.closedAt ?? null,
         author: { id: "U-ana" },
         repository: { id: REPOS.find((r) => r.name === i.repo)?.id, nameWithOwner: i.repo },
         labels: { pageInfo: done, nodes: i.labels.map((name) => ({ name })) },
@@ -138,14 +159,12 @@ function fakeGithub() {
           name: "Sprint",
           dataType: "ITERATION",
           configuration: {
-            iterations: [
-              { id: "past", startDate: "2020-01-06", duration: 7 },
-              {
-                id: "now",
-                startDate: new Date(Date.now() - 86_400_000).toISOString().slice(0, 10),
-                duration: 7,
-              },
-            ],
+            get iterations() {
+              return sprints.active;
+            },
+            get completedIterations() {
+              return sprints.finished;
+            },
           },
         },
       ],
@@ -208,7 +227,13 @@ function fakeGithub() {
             return data({ node: { assignableUsers: { pageInfo: { hasNextPage: false }, nodes: USERS } } });
           case "TeamOpen": {
             const open = [...cards.keys()].filter(
-              (id) => item(id)?.content.state === "OPEN" && !cards.get(id)?.archived,
+              (id) =>
+                !cards.get(id)?.archived &&
+                (v.filter === "is:issue is:open"
+                  ? item(id)?.content.state === "OPEN"
+                  : v.filter === "is:issue is:closed sprint:@current,@previous" &&
+                    item(id)?.content.state === "CLOSED" &&
+                    ["now", "past"].includes(cards.get(id)?.fields["F-sprint"] ?? "")),
             );
             const at = Number(v.cursor ?? 0);
             const page = { hasNextPage: at + 2 < open.length, endCursor: String(at + 2) };
@@ -231,6 +256,10 @@ function fakeGithub() {
             if (card) card.fields[fieldId] = value.singleSelectOptionId ?? value.iterationId;
             return data({ updateProjectV2ItemFieldValue: { projectV2Item: { id: itemId } } });
           }
+          case "TeamClear": {
+            delete cards.get(v.input.itemId)?.fields[v.input.fieldId];
+            return data({ clearProjectV2ItemFieldValue: { projectV2Item: { id: v.input.itemId } } });
+          }
         }
         throw Error(`unexpected ${op ?? path}`);
       },
@@ -238,7 +267,7 @@ function fakeGithub() {
     ) as typeof fetch,
   };
   const cardOf = (issue: Remote) => [...cards.values()].find((c) => c.issue === issue.id);
-  return { issues, cards, calls, state, add, http, cardOf };
+  return { issues, cards, calls, state, add, http, cardOf, sprints, board };
 }
 
 let f: Awaited<ReturnType<typeof setup>>;
@@ -582,6 +611,137 @@ describe("to GitHub", () => {
     await b.pass();
     expect(await b.named("Theirs")).toMatchObject({ description: "typed meanwhile" });
     expect(issue.body).toBe("typed meanwhile");
+  });
+});
+
+describe("sprints", () => {
+  const written = (b: Awaited<ReturnType<typeof board>>) => b.gh.calls.filter((c) => /TeamField|TeamClear/.test(c));
+  const sprintOf = async (b: Awaited<ReturnType<typeof board>>, title: string) => (await b.named(title)).sprint?.name;
+  const idOf = async (b: Awaited<ReturnType<typeof board>>, name: string) => {
+    const [project] = await listIssueSprints(b.db, b.ana, b.orgId);
+    return project?.sprints.find((s) => s.name === name)?.id as string;
+  };
+
+  test("the project's sprints are GitHub's, and follow a rename, a new one and one taken out", async () => {
+    const b = await board();
+    b.gh.add({ title: "Login", fields: { "F-status": "s-Todo", "F-sprint": "now" } });
+    b.gh.add({ title: "Later", fields: { "F-status": "s-Todo", "F-sprint": "soon" } });
+    await b.pass();
+    const [project] = await listIssueSprints(b.db, b.bia, b.orgId);
+    expect(project).toMatchObject({
+      projectId: b.projectId,
+      github: { url: "https://github.com/orgs/acme/projects/7/settings" },
+      unplannedColumns: [await b.column("Backlog")],
+    });
+    expect(project?.sprints.map((s) => s.name)).toEqual(["Sprint 1", "Sprint 2", "Sprint 3", "Sprint 4"]);
+    // Not even their names to who doesn't see the tasks, and nobody changes them here.
+    expect(await listIssueSprints(b.db, b.eva, b.orgId)).toEqual([]);
+    await expect(saveIssueSprints(b.deps, b.ana, b.orgId, b.projectId, [])).rejects.toMatchObject({
+      code: "issue_sprint.github",
+    });
+    b.gh.sprints.active = [
+      { id: "now", title: "Launch", startDate: b.gh.sprints.active[0]!.startDate, duration: 14 },
+      { id: "new", title: "Sprint 5", startDate: "2090-01-01", duration: 7 },
+    ];
+    delete b.gh.cards.get("C2")!.fields["F-sprint"];
+    await b.pass();
+    expect((await b.named("Login")).sprint).toMatchObject({ name: "Launch", days: 14 });
+    expect((await b.named("Later")).sprint).toBeNull();
+    expect((await listIssueSprints(b.db, b.ana, b.orgId))[0]?.sprints.map((s) => s.name)).toEqual([
+      "Sprint 1",
+      "Sprint 2",
+      "Launch",
+      "Sprint 5",
+    ]);
+    await b.pass();
+    expect(written(b)).toEqual([]);
+  });
+
+  test("a card's sprint and a task's follow each other, taking it out too", async () => {
+    const b = await board();
+    b.gh.add({ title: "Login", fields: { "F-status": "s-Todo", "F-sprint": "past" } });
+    await b.pass();
+    const { id } = await b.named("Login");
+    const card = b.gh.cards.get("C1")!;
+    expect(await sprintOf(b, "Login")).toBe("Sprint 2");
+    card.fields["F-sprint"] = "now";
+    await b.pass();
+    expect(await sprintOf(b, "Login")).toBe("Sprint 3");
+    expect(written(b)).toEqual([]);
+    await b.edit(id, { sprintId: await idOf(b, "Sprint 4") });
+    await b.pass();
+    expect(card.fields["F-sprint"]).toBe("soon");
+    await b.edit(id, { sprintId: null });
+    await b.pass();
+    expect(card.fields).not.toHaveProperty("F-sprint");
+    card.fields["F-sprint"] = "soon";
+    await b.pass();
+    delete card.fields["F-sprint"];
+    await b.pass();
+    expect((await b.named("Login")).sprint).toBeNull();
+    expect(written(b)).toHaveLength(2);
+  });
+
+  test("a board connected before sprints were followed takes GitHub's, and never empties them", async () => {
+    const b = await board();
+    b.gh.add({ title: "Login", fields: { "F-status": "s-Todo", "F-sprint": "now" } });
+    b.gh.add({ title: "No sprint", fields: { "F-status": "s-Todo" } });
+    await b.pass();
+    await b.db.update(schema.issues).set({ sprintId: null });
+    await b.db.delete(schema.issueSprints);
+    await b.db.update(schema.taskExternalLinks).set({ base: sql`base - 'sprint'` });
+    await b.pass();
+    expect(await sprintOf(b, "Login")).toBe("Sprint 3");
+    expect((await b.named("No sprint")).sprint).toBeNull();
+    expect(written(b)).toEqual([]);
+  });
+
+  test("sprints GitHub stops answering, or a field that is gone, never empty a card", async () => {
+    const b = await board();
+    b.gh.add({ title: "Login", fields: { "F-status": "s-Todo", "F-sprint": "now" } });
+    await b.pass();
+    const { finished, active } = b.gh.sprints;
+    Object.assign(b.gh.sprints, { finished: [], active: [] });
+    await b.pass();
+    await b.pass();
+    Object.assign(b.gh.sprints, { finished, active });
+    await b.pass();
+    expect(await sprintOf(b, "Login")).toBe("Sprint 3");
+    b.gh.board.fields.nodes = b.gh.board.fields.nodes.filter((x) => x.id !== "F-sprint");
+    expect(await b.pass()).toEqual({ completed: 1, failed: 0 });
+    expect(await sprintOf(b, "Login")).toBe("Sprint 3");
+    expect(b.gh.cards.get("C1")?.fields["F-sprint"]).toBe("now");
+    expect(written(b)).toEqual([]);
+  });
+
+  test("what the current sprint and the last one finished comes in too, dated when it was", async () => {
+    const b = await board();
+    const closed = { state: "CLOSED" as const, stateReason: "COMPLETED", closedAt: "2026-01-02T03:04:05.000Z" };
+    b.gh.add({ title: "Shipped", ...closed, fields: { "F-status": "s-Done", "F-sprint": "past" } });
+    b.gh.add({ title: "Long ago", ...closed, fields: { "F-status": "s-Done", "F-sprint": "old" } });
+    b.gh.add({ title: "Closed in Todo", ...closed, fields: { "F-status": "s-Todo", "F-sprint": "now" } });
+    await b.pass();
+    await b.pass();
+    expect((await b.tasks()).map((t) => t.title)).toEqual(["Shipped"]);
+    const task = await b.named("Shipped");
+    expect(task).toMatchObject({ status: "done", sprint: { name: "Sprint 2" }, updatedAt: closed.closedAt });
+    await deleteIssue({ db: b.db, pubsub: f.pubsub } as never, b.ana, b.orgId, task.id);
+    await b.pass();
+    expect(await b.tasks()).toEqual([]);
+  });
+
+  test("a new task goes to the sprint chosen for it, or to none when that was the choice", async () => {
+    const b = await board();
+    await b.pass();
+    await b.make("Next week", { sprintId: await idOf(b, "Sprint 4") });
+    await b.make("Someday", { sprintId: null });
+    await b.make("Unsaid");
+    await b.pass();
+    await b.pass();
+    const at = (title: string) => b.gh.cardOf(b.gh.issues.find((i) => i.title === title)!)?.fields["F-sprint"];
+    expect([at("Next week"), at("Someday"), at("Unsaid")]).toEqual(["soon", undefined, "now"]);
+    expect(await sprintOf(b, "Unsaid")).toBe("Sprint 3");
+    expect(await sprintOf(b, "Someday")).toBeUndefined();
   });
 });
 

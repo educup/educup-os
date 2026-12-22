@@ -1,10 +1,13 @@
 import type { IssueCardField, IssueListColumn, IssuePriority, IssuesView } from "../api/types";
+import type { SprintMark } from "./sprints";
 
 /** What a card can show besides its number and title, in the order the screen offers them. */
 export const ISSUE_CARD_FIELDS: readonly IssueCardField[] = [
   "project",
+  "stage",
   "assignee",
   "priority",
+  "sprint",
   "due",
   "criteria",
   "pullRequest",
@@ -12,8 +15,20 @@ export const ISSUE_CARD_FIELDS: readonly IssueCardField[] = [
 ];
 
 /** The groups a board or list can be split into, and the orders inside each group. */
-export const ISSUES_GROUPS: readonly IssuesView["group"][] = ["stage", "assignee", "priority"];
-export const ISSUES_SORTS: readonly IssuesView["sort"][] = ["manual", "priority", "due", "updated"];
+export const ISSUES_GROUPS: readonly IssuesView["group"][] = ["stage", "assignee", "priority", "sprint"];
+/** What the panel beside the tasks can list. */
+export const ISSUES_SLICES: readonly IssuesView["slice"][] = [
+  "none",
+  "assignee",
+  "stage",
+  "priority",
+  "sprint",
+  "label",
+  "project",
+];
+/** The sprint filter's choices by where a sprint is from today, then the tasks in none. */
+export const SPRINT_FILTERS = ["previous", "current", "next", "none"] as const;
+export const ISSUES_SORTS: readonly IssuesView["sort"][] = ["manual", "stage", "priority", "due", "updated"];
 /** Which finished tasks show, and how many days back "recent" goes. */
 export const ISSUES_DONE: readonly IssuesView["done"][] = ["all", "recent", "hidden"];
 export const DONE_RECENT_DAYS = 7;
@@ -32,6 +47,8 @@ export const ISSUE_COLUMN_WIDTHS: Readonly<Record<IssueListColumn, { base: numbe
   criteria: { base: 88, min: 72, max: 220 },
   pullRequest: { base: 116, min: 80, max: 320 },
   assignee: { base: 160, min: 120, max: 360 },
+  stage: { base: 116, min: 80, max: 320 },
+  sprint: { base: 112, min: 80, max: 320 },
 };
 
 /** A column's width held between its least and most, a whole number of pixels. */
@@ -66,11 +83,23 @@ export const PRIORITY_ORDER: readonly IssuePriority[] = ["high", "normal", "low"
 export const ISSUES_VIEW_DEFAULT: IssuesView = {
   layout: "board",
   group: "stage",
+  slice: "none",
   sort: "manual",
-  fields: { project: true, assignee: true, priority: true, due: true, criteria: true, pullRequest: true, label: true },
+  fields: {
+    project: true,
+    assignee: true,
+    priority: true,
+    due: true,
+    criteria: true,
+    pullRequest: true,
+    label: true,
+    stage: true,
+    sprint: true,
+  },
   assignees: [],
   priorities: [],
   labels: [],
+  sprints: [],
   done: "all",
   showCanceled: false,
   hideEmpty: false,
@@ -95,6 +124,7 @@ export function isDefaultIssuesView(view: IssuesView) {
   return (
     view.layout === d.layout &&
     view.group === d.group &&
+    view.slice === d.slice &&
     view.sort === d.sort &&
     view.showCanceled === d.showCanceled &&
     view.done === d.done &&
@@ -102,6 +132,7 @@ export function isDefaultIssuesView(view: IssuesView) {
     view.assignees.length === 0 &&
     view.priorities.length === 0 &&
     view.labels.length === 0 &&
+    view.sprints.length === 0 &&
     view.collapsed.length === 0 &&
     Object.keys(view.widths).length === 0 &&
     ISSUE_CARD_FIELDS.every((f) => view.fields[f] === d.fields[f])
@@ -114,12 +145,16 @@ const NO_DUE = "9999-12-31";
 
 /**
  * A group's cards in the view's order: as they are (`manual`, the board's own order), most urgent first, soonest
- * due first, or last changed first. Ties keep the order they came in.
+ * due first, last changed first, or (`stage`) by the board's columns with the most urgent first in each: `place` says
+ * which one a task is in. Ties keep the order they came in.
  */
 export function sortIssues<T extends { priority: IssuePriority; dueDate: string | null; updatedAt: string }>(
   list: T[],
   sort: IssuesView["sort"],
+  place: (issue: T) => number = () => 0,
 ): T[] {
+  if (sort === "stage")
+    return [...list].sort((a, b) => place(a) - place(b) || PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]);
   if (sort === "updated") return [...list].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   if (sort === "priority") return [...list].sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]);
   if (sort === "due") return [...list].sort((a, b) => (a.dueDate ?? NO_DUE).localeCompare(b.dueDate ?? NO_DUE));
@@ -131,22 +166,73 @@ export const issueAssigneeKeys = (issue: { assignees: readonly { type: string; i
   issue.assignees.length === 0 ? ["none"] : issue.assignees.map((a) => `${a.type}:${a.id}`);
 
 /**
- * Whether the view shows this task, by its filters and by what it hides: an assignee, a priority or a label filter
- * it doesn't match, a canceled task unless asked, a finished one hidden or (`recent`) last changed more than
+ * Whether the view shows this task, by its filters and by what it hides: an assignee, a priority, a label or a sprint
+ * filter (`marks`: where each sprint is from today, `sprintMarks`) it doesn't match, a canceled task unless asked, a finished one hidden or (`recent`) last changed more than
  * `DONE_RECENT_DAYS` days ago. `assigneeKeys`: the task's assignees as the filter names them (`issueAssigneeKeys`);
  * one of them matching is enough.
  */
 export function issueInView(
-  issue: { status: string; priority: IssuePriority; labels: string[]; updatedAt: string },
+  issue: {
+    status: string;
+    priority: IssuePriority;
+    labels: string[];
+    updatedAt: string;
+    sprint?: { id: string } | null;
+  },
   assigneeKeys: readonly string[],
   view: IssuesView,
   now = Date.now(),
+  marks: ReadonlyMap<string, SprintMark> = new Map(),
 ) {
   if (view.assignees.length > 0 && !assigneeKeys.some((k) => view.assignees.includes(k))) return false;
   if (view.priorities.length > 0 && !view.priorities.includes(issue.priority)) return false;
   if (view.labels.length > 0 && !issue.labels.some((l) => view.labels.includes(l))) return false;
+  if (view.sprints.length > 0) {
+    const mark = issue.sprint && marks.get(issue.sprint.id);
+    if (![issue.sprint?.id ?? "none", mark].some((k) => k && view.sprints.includes(k))) return false;
+  }
   if (issue.status === "canceled") return view.showCanceled;
   if (issue.status !== "done" || view.done === "all") return true;
   if (view.done === "hidden") return false;
   return now - Date.parse(issue.updatedAt) <= DONE_RECENT_DAYS * 86_400_000;
+}
+
+/** What a task is under in the panel that splits the tasks by `slice`: one key, or several (assignees, labels). */
+export function issueSliceKeys(
+  issue: {
+    assignees: readonly { type: string; id: string }[];
+    columnId: string | null;
+    status: string;
+    priority: IssuePriority;
+    labels: string[];
+    sprint?: { id: string } | null;
+    project?: { id: string } | null;
+  },
+  slice: IssuesView["slice"],
+): string[] {
+  switch (slice) {
+    case "assignee":
+      return issueAssigneeKeys(issue);
+    case "stage":
+      return [issue.columnId ?? issue.status];
+    case "priority":
+      return [issue.priority];
+    case "sprint":
+      return [issue.sprint?.id ?? "none"];
+    case "project":
+      return [issue.project?.id ?? "none"];
+    case "label":
+      // A label may be the word "none": the tasks without one are under a key no label can be.
+      return issue.labels.length ? issue.labels.map((l) => `label:${l}`) : ["none"];
+    case "none":
+      return [];
+  }
+}
+
+/** How many of these tasks are under each value: one two people have counts in both, as on GitHub. */
+export function sliceCounts(issues: readonly Parameters<typeof issueSliceKeys>[0][], slice: IssuesView["slice"]) {
+  const counts = new Map<string, number>();
+  for (const issue of issues)
+    for (const key of issueSliceKeys(issue, slice)) counts.set(key, (counts.get(key) ?? 0) + 1);
+  return counts;
 }

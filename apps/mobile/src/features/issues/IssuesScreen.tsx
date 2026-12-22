@@ -1,9 +1,11 @@
 import {
   type Issue,
   type IssueColumn,
+  type ProjectSprints,
   type UnreadTask,
   useIssueColumns,
   useIssueProjects,
+  useIssueSprints,
   useIssues,
   usePrivateBoard,
   useProjectIndicator,
@@ -15,7 +17,15 @@ import { githubLinkLabel } from "@agenteschat/client/lib/github-link";
 import { dueToday } from "@agenteschat/client/lib/home";
 import { liveProjectFilter, NO_PROJECT } from "@agenteschat/client/lib/issue-projects";
 import { assigneeNames } from "@agenteschat/client/lib/issues";
+import {
+  ISSUES_VIEW_DEFAULT,
+  issueInView,
+  issueSliceKeys,
+  SPRINT_FILTERS,
+  sliceCounts,
+} from "@agenteschat/client/lib/issues-view";
 import { can } from "@agenteschat/client/lib/permissions";
+import { type SprintMark, sprintDates, sprintMarks } from "@agenteschat/client/lib/sprints";
 import { useLocalSearchParams } from "expo-router";
 import { Fragment, memo, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -52,7 +62,7 @@ import { FirstUse, LoadFailed, NoResults } from "../shared/FirstUse";
 import { useColors, useMeId, useOrgId, usePullRefresh } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
-import { type BoardColumn, issueBoard, taskListSections, taskTitleText } from "./logic";
+import { type BoardColumn, columnOfIssue, issueBoard, sprintSections, taskListSections, taskTitleText } from "./logic";
 import { PrivateIssue } from "./PrivateIssue";
 import {
   AssigneeFace,
@@ -76,6 +86,7 @@ const PEEK = 41;
 const CHECK = 24;
 
 type TaskView = "list" | "board";
+const NO_SPRINTS: ProjectSprints[] = [];
 
 /**
  * Tasks, pushed from Você, under one header in both views: the system's large title on iOS (drawn on Android), as
@@ -91,10 +102,12 @@ type TaskView = "list" | "board";
  * bar: one header and one pull to refresh in both views (a column scrolling on its own would leave the large title
  * standing over it, and a second scroll under the page's). Switching views is a choice made often: it doesn't animate
  * beyond the control's own slide. The project chip opens its pushed picker; both views then show only that project's
- * tasks (or those with none), which the server filters, and a new task starts in it. Columns are edited on the web.
+ * tasks (or those with none), which the server filters, and a new task starts in it. Beside it, whose tasks to look at,
+ * one person or agent at a time with how many each has (the web's "Slice by"), and in a workspace with sprints which
+ * ones, and Lista by sprint. Columns and a project's own sprints are edited on the web.
  */
 export function IssuesScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const orgId = useOrgId();
   const all = useIssues(orgId);
   const projects = useIssueProjects(orgId).data?.projects ?? [];
@@ -157,7 +170,78 @@ export function IssuesScreen() {
   // Existing projects still need the project picker for private GitHub access before the first task.
   const empty = all.isSuccess && (all.data ?? []).length === 0 && projects.length === 0;
   const todayOnly = useLocalSearchParams<{ due?: string }>().due === "today" && scope === "mine";
-  const list = todayOnly ? dueToday(issues.data ?? [], new Date()) : (issues.data ?? []);
+  const dir = useRowDirectory();
+  const projectSprints = useIssueSprints(orgId).data ?? NO_SPRINTS;
+  const marks = useMemo(() => sprintMarks(projectSprints), [projectSprints]);
+  const planned = projectSprints.some((p) => p.sprints.length > 0);
+  const [sprint, setSprint] = useState<(typeof SPRINT_FILTERS)[number] | "">("");
+  const [bySprint, setBySprint] = useState(false);
+  // Whose tasks: `person:<id>`, `agent:<id>`, `none`, or "" for everyone's. Mine are already one person's.
+  const [picked, setPicked] = useState("");
+  const who = scope === "team" ? picked : "";
+  const filtered = useMemo(() => {
+    const found = issues.data ?? [];
+    const wanted = { ...ISSUES_VIEW_DEFAULT, showCanceled: true, sprints: sprint && planned ? [sprint] : [] };
+    return (todayOnly ? dueToday(found, new Date()) : found).filter((i) =>
+      issueInView(i, [], wanted, undefined, marks),
+    );
+  }, [issues.data, todayOnly, sprint, planned, marks]);
+  const list = useMemo(
+    () => (who ? filtered.filter((i) => issueSliceKeys(i, "assignee").includes(who)) : filtered),
+    [filtered, who],
+  );
+  const whoName = (key: string) => {
+    const [type, id] = key.split(":");
+    return id && (type === "person" || type === "agent") ? dir.nameOf({ type, id }) : t("issues.noAssignee");
+  };
+  const pickWho = async () => {
+    const counts = sliceCounts(filtered, "assignee");
+    if (who && !counts.has(who)) counts.set(who, 0);
+    const keys = [...counts.keys()].sort(
+      (a, b) => Number(a === "none") - Number(b === "none") || whoName(a).localeCompare(whoName(b), i18n.language),
+    );
+    const value = await pickOne({
+      title: t("issues.form.assignee"),
+      value: who || "all",
+      options: [
+        { key: "all", label: t("mobile.issues.everyone"), value: String(filtered.length) },
+        ...keys.map((key) => {
+          const [type, id = ""] = key.split(":");
+          return {
+            key,
+            label: whoName(key),
+            value: String(counts.get(key) ?? 0),
+            leading:
+              type === "person"
+                ? ({ kind: "person", userId: id } as const)
+                : type === "agent"
+                  ? ({ kind: "agent", agentId: id } as const)
+                  : ({ kind: "icon", name: "person" } as const),
+          };
+        }),
+      ],
+    });
+    if (value) setPicked(value === "all" ? "" : value);
+  };
+  const pickSprint = async () => {
+    const value = await pickOne({
+      title: t("issues.sprints.label"),
+      value: sprint || "all",
+      options: [
+        { key: "all", label: t("mobile.issues.allSprints") },
+        ...SPRINT_FILTERS.map((s) => ({ key: s, label: t(`issues.sprints.${s}`) })),
+      ],
+    });
+    if (value) setSprint(SPRINT_FILTERS.find((s) => s === value) ?? "");
+  };
+  const pickGroup = async () => {
+    const value = await pickOne({
+      title: t("issues.display.group"),
+      value: bySprint ? "sprint" : "stage",
+      options: (["stage", "sprint"] as const).map((g) => ({ key: g, label: t(`issues.display.by.${g}`) })),
+    });
+    if (value) setBySprint(value === "sprint");
+  };
   return (
     <PushedLargeTitle
       title={todayOnly ? t("home.layout.dueToday") : t("mobile.issues.title")}
@@ -206,6 +290,42 @@ export function IssuesScreen() {
                 />
               </View>
             ) : null}
+            {scope === "team" || planned || githubOptions.length > 0 ? (
+              <View style={styles.slices}>
+                {scope === "team" ? (
+                  <PropChip
+                    label={t("issues.form.assignee")}
+                    value={who ? whoName(who) : t("mobile.issues.everyone")}
+                    icon="person"
+                    onPress={() => void pickWho()}
+                  />
+                ) : null}
+                {planned ? (
+                  <PropChip
+                    label={t("issues.sprints.label")}
+                    value={sprint ? t(`issues.sprints.${sprint}`) : t("mobile.issues.allSprints")}
+                    icon="calendar"
+                    onPress={() => void pickSprint()}
+                  />
+                ) : null}
+                {planned && view === "list" ? (
+                  <PropChip
+                    label={t("issues.display.group")}
+                    value={t(`mobile.issues.by.${bySprint ? "sprint" : "stage"}`)}
+                    icon="list"
+                    onPress={() => void pickGroup()}
+                  />
+                ) : null}
+                {githubOptions.length > 0 ? (
+                  <PropChip
+                    label={t("issues.github.label")}
+                    value={githubOptions.find((o) => o.value === provider)?.label ?? t("issues.projects.all")}
+                    icon="link"
+                    onPress={() => void pickGithub()}
+                  />
+                ) : null}
+              </View>
+            ) : null}
           </View>
           {project && (manager || summary) && (
             <GroupedRow
@@ -225,16 +345,6 @@ export function IssuesScreen() {
               }
               {...(manager ? { onPress: pickProject } : {})}
             />
-          )}
-          {githubOptions.length > 0 && (
-            <View style={styles.project}>
-              <PropChip
-                label={t("issues.github.label")}
-                value={githubOptions.find((o) => o.value === provider)?.label ?? t("issues.projects.all")}
-                icon="link"
-                onPress={() => void pickGithub()}
-              />
-            </View>
           )}
           {privateBoard?.actions.canCreate && !privateBoard.actions.active && (
             <GroupedRow label={t("githubApp.private_create")} onPress={() => privateBoard.actions.open()} />
@@ -286,7 +396,18 @@ export function IssuesScreen() {
               {view === "board" ? (
                 <Board issues={list} columns={columns.data ?? []} mayNew={mayNew} project={shown} />
               ) : (
-                <TaskList issues={list} project={shown} onAllProjects={() => setFilter("")} />
+                <TaskList
+                  issues={list}
+                  project={shown}
+                  columns={columns.data ?? []}
+                  marks={bySprint && planned ? marks : null}
+                  narrowed={Boolean(shown || who || (sprint && planned))}
+                  onAll={() => {
+                    setFilter("");
+                    setPicked("");
+                    setSprint("");
+                  }}
+                />
               )}
             </Refreshing>
           )}
@@ -303,14 +424,23 @@ export function IssuesScreen() {
 function TaskList({
   issues,
   project,
-  onAllProjects,
+  columns,
+  marks,
+  narrowed,
+  onAll,
 }: {
   issues: Issue[];
   /** The project filter: "" for every task. */
   project: string;
-  onAllProjects: () => void;
+  columns: IssueColumn[];
+  /** By sprint, with where each is from today; null: by state. */
+  marks: ReadonlyMap<string, SprintMark> | null;
+  /** A project, a person or a sprint is picked. */
+  narrowed: boolean;
+  onAll: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const columnLabel = useColumnLabel();
   const meId = useMeId();
   const [q, setQ] = useState("");
   const query = q.trim().toLowerCase();
@@ -318,11 +448,27 @@ function TaskList({
     const shown = query
       ? issues.filter((i) => `${taskTitleText(i.title)} #${i.number}`.toLowerCase().includes(query))
       : issues;
-    return taskListSections(shown, meId);
-  }, [issues, query, meId]);
+    if (!marks)
+      return taskListSections(shown, meId).map((s) => ({ ...s, title: t(`mobile.issues.list.${s.key}`), note: "" }));
+    return sprintSections(shown).map(({ key, sprint, items }) => ({
+      key,
+      items,
+      title: sprint?.name ?? t("issues.sprints.none"),
+      note: sprint
+        ? [marks.get(key) === "current" ? t("issues.sprints.current") : "", sprintDates(sprint, i18n.language)]
+            .filter(Boolean)
+            .join(" · ")
+        : "",
+    }));
+  }, [issues, query, meId, marks, t, i18n.language]);
   // A screenful of rows while the list slides in, the rest once it is in (each row has a face to draw).
   const reveal = useRevealCount();
   let row = 0;
+  // By sprint, a task says the stage its section no longer does.
+  const stageOf = (i: Issue) => {
+    const column = columnOfIssue(i, columns);
+    return column ? columnLabel(column) : t(`issues.status.${i.status}`);
+  };
   return (
     <>
       <View style={styles.search}>
@@ -337,13 +483,8 @@ function TaskList({
       {sections.length === 0 ? (
         query ? (
           <NoResults title={t("mobile.issues.noMatch")} label={t("filters.clearSearch")} onPress={() => setQ("")} />
-        ) : project ? (
-          <NoResults
-            icon="filter"
-            title={t("issues.noResults")}
-            label={t("filters.clearAll")}
-            onPress={onAllProjects}
-          />
+        ) : narrowed ? (
+          <NoResults icon="filter" title={t("issues.noResults")} label={t("filters.clearAll")} onPress={onAll} />
         ) : (
           <EmptyState size="inline" title={t("mobile.issues.columnEmpty")} />
         )
@@ -351,11 +492,18 @@ function TaskList({
         sections.map((s) =>
           row >= reveal ? null : (
             <Fragment key={s.key}>
-              <SectionHeader title={t(`mobile.issues.list.${s.key}`)} count={s.items.length} />
+              <SectionHeader title={s.note ? `${s.title} · ${s.note}` : s.title} count={s.items.length} />
               {s.items.map((i, n) => {
                 row += 1;
                 return row > reveal ? null : (
-                  <TaskRow key={i.id} issue={i} divider={n > 0} live={row <= LIVE_CARDS} project={project === ""} />
+                  <TaskRow
+                    key={i.id}
+                    issue={i}
+                    divider={n > 0}
+                    live={row <= LIVE_CARDS}
+                    project={project === ""}
+                    stage={marks ? stageOf(i) : ""}
+                  />
                 );
               })}
             </Fragment>
@@ -378,10 +526,13 @@ const TaskRow = memo(function TaskRow({
   divider,
   live,
   project,
+  stage,
 }: {
   issue: Issue;
   divider: boolean;
   live: boolean;
+  /** Its column's name, where the sections don't say it. */
+  stage: string;
   /** Its project after who has it. A project's own list leaves it out. */
   project: boolean;
 }) {
@@ -429,6 +580,7 @@ const TaskRow = memo(function TaskRow({
             ) : null}
             <Text variant="small" tone="muted" style={[LIST_PREVIEW, styles.shrink, { paddingTop: axis.words }]}>
               {who}
+              {stage ? ` · ${stage}` : ""}
               {github ? ` · ${github}` : ""}
               {!state && due ? ` · ${due}` : ""}
             </Text>
@@ -438,7 +590,7 @@ const TaskRow = memo(function TaskRow({
         </View>
       }
       accessibilityRole="button"
-      accessibilityLabel={[title, who, github, project ? i.project?.name : null, words ?? due]
+      accessibilityLabel={[title, who, stage, github, project ? i.project?.name : null, words ?? due]
         .filter(Boolean)
         .join(", ")}
       onPress={() => router.push(`/issues/${i.number}`)}
@@ -597,6 +749,7 @@ const styles = StyleSheet.create({
   // The views first under the title, the project chip under them, in both views: neither moves when the view changes.
   views: { paddingHorizontal: SCREEN_X, paddingTop: 4, paddingBottom: 12, gap: 8 },
   project: { flexDirection: "row" },
+  slices: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   search: { paddingHorizontal: SCREEN_X, paddingBottom: 8 },
   // Who has it with the date, then the state, wrapping between them, never the face alone on a line.
   subLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 2, minWidth: 0 },

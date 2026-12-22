@@ -92,6 +92,7 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   ".table-card__scroll": "content",
   ".forum-board": "content",
   ".issues-boardwrap": "content",
+  ".issue-slice__values": "strip",
   ".issue-tablewrap": "content",
   ".team-tree": "content",
   ".mi-log": "content",

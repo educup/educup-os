@@ -511,6 +511,7 @@ const LODI_GAPS: Record<string, string> = {
   "POST /issue-projects/:projectId/github-sync": ISSUES,
   "PATCH /issue-projects/:projectId": ISSUES,
   "DELETE /issue-projects/:projectId": ISSUES,
+  "PUT /issue-projects/:projectId/sprints": ISSUES,
   "POST /issues/:issueId/ask-agent": ISSUES,
   "PUT /issues/:issueId/audience": ISSUES,
   "POST /issues/:issueId/conversation": ISSUES,

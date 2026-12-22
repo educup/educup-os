@@ -5,6 +5,7 @@ import type {
   IssueColumn,
   IssueListColumn,
   IssuePriority,
+  IssueSprintRef,
   IssueStatus,
   IssuesView,
 } from "@agenteschat/client";
@@ -32,11 +33,13 @@ import {
   type IssuesViewChange,
   issueAssigneeKeys,
   issueInView,
+  issueSliceKeys,
   PRIORITY_ORDER,
   sortIssues,
   withColumnWidth,
 } from "@agenteschat/client/lib/issues-view";
 import { can } from "@agenteschat/client/lib/permissions";
+import { bySprintStart, sprintDates } from "@agenteschat/client/lib/sprints";
 import { shownSteps } from "@agenteschat/client/lib/work";
 import {
   Button,
@@ -69,9 +72,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   type CSSProperties,
+  createContext,
   memo,
   type ReactNode,
   useCallback,
+  useContext,
   useDeferredValue,
   useEffect,
   useId,
@@ -126,6 +131,8 @@ import { AddColumnDialog, Board, type CardState, type IssueGroup, useMoveIssue, 
 import { IssueDeleteProvider, useIssueDeleting } from "./IssueDelete";
 import { IssueDialog } from "./IssuePage";
 import { DeleteProjectDialog, ProjectChip, ProjectDialog, ProjectTitles } from "./IssueProjects";
+import { SlicePanel, useSliceValue } from "./IssueSlice";
+import { SprintGroupMenu, SprintMarkChip, SprintsDialog, useSprints } from "./IssueSprints";
 import { DisplayButton, IssueFilters, PRIORITY_ICON } from "./IssuesToolbar";
 import { type CardHandlers, type CardMove, type DropResult, type IssueDrag, useIssueDrag } from "./issue-drag";
 import { NewIssueDialog } from "./NewIssueDialog";
@@ -175,7 +182,7 @@ export function IssuesPage() {
   const copy = useFilterCopy();
   const searchRef = useRef<HTMLInputElement>(null);
   // "Nova tarefa": false, or open (in a given column of A fazer, or the first).
-  const [creating, setCreating] = useState<false | { columnId: string | null }>(false);
+  const [creating, setCreating] = useState<false | { columnId: string | null; sprint?: IssueSprintRef | null }>(false);
   const [addingColumn, setAddingColumn] = useState(false);
   const search = useDeferredValue(q.trim());
   const [projectParam, setProjectParam] = useProjectParam();
@@ -183,7 +190,7 @@ export function IssuesPage() {
   const project = projectOfFilter(projectsQuery.data?.projects, projectParam);
   const projectAction = useIssueProjectAction(org.id);
   // "Novo projeto", "Editar projeto" and "Excluir projeto", one at a time.
-  const [projectDialog, setProjectDialog] = useState<"new" | "edit" | "delete" | "sync" | null>(null);
+  const [projectDialog, setProjectDialog] = useState<"new" | "edit" | "delete" | "sync" | "sprints" | null>(null);
   // A project deleted elsewhere, or a link to one that is gone: back to every task.
   const projectGone = Boolean(
     projectParam && projectParam !== NO_PROJECT && projectsQuery.isSuccess && !projectsQuery.isFetching && !project,
@@ -202,7 +209,11 @@ export function IssuesPage() {
   const columns = columnsQuery.data;
   const todayOnly = useRouterState({ select: (s) => (s.location.search as { due?: string }).due === "today" }) && mine;
   const all = todayOnly ? dueToday(issues.data ?? [], new Date()) : (issues.data ?? []);
-  const filtered = all.filter((i) => issueInView(i, issueAssigneeKeys(i), view));
+  const sprints = useSprints(org.id);
+  const filtered = all.filter((i) => issueInView(i, issueAssigneeKeys(i), view, undefined, sprints.marks));
+  // One value of the panel's field at a time: what the tasks are split by, over the filters.
+  const [picked, setPicked] = useSliceValue(view.slice);
+  const sliced = picked === null ? filtered : filtered.filter((i) => issueSliceKeys(i, view.slice).includes(picked));
   const noIssues = issues.isSuccess && all.length === 0 && !query && !projectParam;
   const emptyProject = issues.isSuccess && all.length === 0 && !query && Boolean(projectParam);
   // A new task on a project's board starts in it. An archived project takes none, so its board offers none.
@@ -341,7 +352,7 @@ export function IssuesPage() {
             }
             actions={
               <span className="issues-tools">
-                <DisplayButton view={view} onChange={changeView} />
+                <DisplayButton view={view} sprints={sprints.projects.length > 0} onChange={changeView} />
                 {(view.group === "stage" || (project && posts)) && (
                   <MoreMenu label={t("issues.moreOptions")}>
                     {view.group === "stage" && (
@@ -354,6 +365,9 @@ export function IssuesPage() {
                         {view.group === "stage" && <MenuSeparator />}
                         <MenuItem icon="edit" onSelect={() => setProjectDialog("edit")}>
                           {t("issues.projects.edit")}
+                        </MenuItem>
+                        <MenuItem icon="repeat" onSelect={() => setProjectDialog("sprints")}>
+                          {t("issues.sprints.manage")}
                         </MenuItem>
                         <MenuItem
                           icon="archive"
@@ -393,7 +407,7 @@ export function IssuesPage() {
                 valueText={(o) => o.label}
               />
             )}
-            <IssueFilters view={view} issues={all} onChange={changeView} />
+            <IssueFilters view={view} issues={all} sprints={sprints.projects.length > 0} onChange={changeView} />
           </Toolbar>
           {privateBoard && (
             <section>
@@ -533,39 +547,70 @@ export function IssuesPage() {
                 {t(projectParam === NO_PROJECT ? "issues.noResults" : "issues.projects.empty")}
               </EmptyState>
             )}
-            {issues.isSuccess && filtered.length === 0 && (all.length > 0 || query) && (
-              <EmptyState
-                size="panel"
-                actions={
-                  <Button
-                    onClick={() => {
-                      setQ("");
-                      setProvider("");
-                      changeView({ assignees: [], priorities: [], labels: [], done: "all" });
-                    }}
-                  >
-                    {copy.clearAll}
-                  </Button>
-                }
-              >
-                {t("issues.noResults")}
-              </EmptyState>
-            )}
+            {issues.isSuccess &&
+              sliced.length === 0 &&
+              (all.length > 0 || query) &&
+              (view.slice === "none" || filtered.length === 0) && (
+                <EmptyState
+                  size="panel"
+                  actions={
+                    <Button
+                      onClick={() => {
+                        setQ("");
+                        setProvider("");
+                        setPicked(null);
+                        changeView({ assignees: [], priorities: [], labels: [], sprints: [], done: "all" });
+                      }}
+                    >
+                      {copy.clearAll}
+                    </Button>
+                  }
+                >
+                  {t("issues.noResults")}
+                </EmptyState>
+              )}
             {columnsQuery.isError && !columns && (
               <ErrorState error={columnsQuery.error} onRetry={() => void columnsQuery.refetch()} />
             )}
             {!viewLoading && filtered.length > 0 && columns && (
-              <IssuesBody
-                // A project's own board doesn't say its name again on every card.
-                view={projectParam ? { ...view, fields: { ...view.fields, project: false } } : view}
-                columns={columns}
-                issues={filtered}
-                all={all}
-                onChange={changeView}
-                openNumber={openNumber}
-                onOpen={toggle}
-                onNew={adds ? (columnId) => setCreating({ columnId }) : undefined}
-              />
+              <Sliced
+                panel={
+                  view.slice !== "none" && (
+                    <SlicePanel
+                      slice={view.slice}
+                      value={picked}
+                      issues={filtered}
+                      every={all}
+                      columns={columns}
+                      sprints={sprints}
+                      onSlice={(slice) => {
+                        setPicked(null);
+                        changeView({ slice });
+                      }}
+                      onPick={setPicked}
+                    />
+                  )
+                }
+              >
+                {sliced.length === 0 ? (
+                  <EmptyState size="panel">{t("issues.noResults")}</EmptyState>
+                ) : (
+                  <IssuesBody
+                    // A project's own board doesn't say its name again on every card.
+                    view={projectParam ? { ...view, fields: { ...view.fields, project: false } } : view}
+                    columns={columns}
+                    sprints={sprints}
+                    projectId={project?.id}
+                    issues={sliced}
+                    all={all}
+                    onChange={changeView}
+                    openNumber={openNumber}
+                    onOpen={toggle}
+                    onNew={adds ? (columnId) => setCreating({ columnId }) : undefined}
+                    moves={posts}
+                  />
+                )}
+              </Sliced>
             )}
           </Refreshing>
         </div>
@@ -596,6 +641,9 @@ export function IssuesPage() {
             </DialogBody>
           </Dialog>
         )}
+        {projectDialog === "sprints" && project && (
+          <SprintsDialog project={project} onClose={() => setProjectDialog(null)} />
+        )}
         {projectDialog === "edit" && project && (
           <ProjectDialog project={project} onClose={() => setProjectDialog(null)} />
         )}
@@ -619,25 +667,47 @@ export function IssuesPage() {
   );
 }
 
+/** The panel that splits the tasks and the tasks beside it; under 941px it stands over them. */
+function Sliced({ panel, children }: { panel: ReactNode; children: ReactNode }) {
+  if (!panel) return children;
+  return (
+    <div className="issues-sliced">
+      {panel}
+      {children}
+    </div>
+  );
+}
+
+/** The board's columns by id, for a card that says which one it is in. */
+const BoardColumns = createContext<ReadonlyMap<string, IssueColumn>>(new Map());
+
 /**
  * The tasks in the view's groups, as a board or a list, and what a drop means in each grouping: by stage the card
  * goes to that column at that place (`useMoveIssue`); by assignee it changes hands, through the same update the
- * task's own assignee field makes; by priority it takes that priority. Each says what happened, with Desfazer.
+ * task's own assignee field makes; by priority it takes that priority; by sprint it is planned in that one. Each says what happened, with Desfazer.
  * By assignee a task shows under each of who has it, so a card dragged from one of them to another swaps that one for
  * the other and keeps the rest; to "No assignee" it takes the one it came from off, from there it adds.
  */
 function IssuesBody({
   view,
   columns,
+  sprints,
+  projectId,
   issues,
   all,
   onChange,
   openNumber,
   onOpen,
   onNew,
+  moves,
 }: {
   view: IssuesView;
   columns: IssueColumn[];
+  sprints: ReturnType<typeof useSprints>;
+  /** The project whose board it is. */
+  projectId: string | undefined;
+  /** Who may move a sprint's tasks to another. */
+  moves: boolean;
   /** The tasks on screen: filtered, canceled and finished ones as the view asks. */
   issues: Issue[];
   /** Folding a group, the order a column's head asks for, and a column's new width. */
@@ -670,7 +740,24 @@ function IssuesBody({
   for (const { columns: cols } of boardStages(columns, true))
     for (const c of cols) for (const i of byColumn.get(c.id) ?? []) reading.set(i.id, reading.size);
   const byReading = (a: Issue, b: Issue) => (reading.get(a.id) ?? 0) - (reading.get(b.id) ?? 0);
-  const inOrder = (list: Issue[]) => sortIssues([...list].sort(byReading), view.sort);
+  const placeOf = new Map(
+    boardStages(columns, true)
+      .flatMap((s) => s.columns)
+      .map((c, at) => [c.id, at]),
+  );
+  const place = (i: Issue) => placeOf.get(i.columnId ?? "") ?? 0;
+  const inOrder = (list: Issue[]) => sortIssues([...list].sort(byReading), view.sort, place);
+  const byId = useMemo(() => new Map(columns.map((c) => [c.id, c])), [columns]);
+  const planned = sprints.projects.length > 0;
+  // What the groups already say isn't said again on every task.
+  const fields = useMemo(
+    () => ({
+      ...view.fields,
+      stage: view.fields.stage && view.group !== "stage",
+      sprint: view.fields.sprint && view.group !== "sprint" && planned,
+    }),
+    [view.fields, view.group, planned],
+  );
 
   const groups: IssueGroup[] = [];
   if (view.group === "stage") {
@@ -679,7 +766,7 @@ function IssuesBody({
         groups.push({
           id: c.id,
           name: title(c),
-          items: sortIssues(byColumn.get(c.id) ?? [], view.sort),
+          items: sortIssues(byColumn.get(c.id) ?? [], view.sort, place),
           lead: <Icon name={STATUS_ICON[stage]} size={16} />,
           dropText: t("issues.drop.stage", { name: title(c) }),
         });
@@ -713,6 +800,50 @@ function IssuesBody({
       lead: <Icon name="person" size={16} />,
       dropText: t("issues.drop.unassign"),
     });
+  } else if (view.group === "sprint") {
+    // The sprints with a task on screen and the ones beside today, in their order; "No sprint" last.
+    const wanted = (id: string) => {
+      const mark = sprints.marks.get(id);
+      return view.sprints.length === 0 ? mark !== undefined : view.sprints.some((k) => k === id || k === mark);
+    };
+    const held = new Set(issues.flatMap((i) => (i.sprint ? [i.sprint.id] : [])));
+    const mine = [...sprints.byId.values()]
+      .filter((s) => held.has(s.id) || (wanted(s.id) && (!projectId || s.projectId === projectId)))
+      .sort(bySprintStart);
+    const several = new Set(mine.map((s) => s.projectId)).size > 1;
+    const projectNames = new Map(all.flatMap((i) => (i.project ? [[i.project.id, i.project.name]] : [])));
+    for (const s of mine) {
+      const items = inOrder(issues.filter((i) => i.sprint?.id === s.id));
+      const name = several && projectNames.has(s.projectId) ? `${s.name} · ${projectNames.get(s.projectId)}` : s.name;
+      groups.push({
+        id: s.id,
+        name,
+        items,
+        lead: <Icon name="repeat" size={16} />,
+        note: (
+          <span className="issues-sprintnote">
+            {sprintDates(s, i18n.language)}
+            {sprints.marks.get(s.id) === "current" && <SprintMarkChip mark="current" />}
+            {moves && <SprintGroupMenu name={name} sprint={s} items={items} />}
+          </span>
+        ),
+        dropText: t("issues.drop.sprint", { name }),
+      });
+    }
+    const loose = inOrder(issues.filter((i) => !i.sprint));
+    if (loose.length > 0 || view.sprints.length === 0 || view.sprints.includes("none"))
+      groups.push({
+        id: NO_SPRINT_GROUP,
+        name: t("issues.sprints.none"),
+        items: loose,
+        lead: <Icon name="dash" size={16} />,
+        note: moves && (
+          <span className="issues-sprintnote">
+            <SprintGroupMenu name={t("issues.sprints.none")} sprint={null} items={loose} />
+          </span>
+        ),
+        dropText: t("issues.drop.noSprint"),
+      });
   } else {
     for (const p of PRIORITY_ORDER) {
       groups.push({
@@ -761,6 +892,27 @@ function IssuesBody({
     });
     patch(issue, { priority }, { priority }, () => toast.show(text, "info", undo(back)));
   };
+  /** Into a sprint, one of its own project's: another project's is refused, saying why. */
+  const plan = (issue: Issue, to: string) => {
+    const next = sprints.byId.get(to);
+    if (next && next.projectId !== issue.project?.id) {
+      toast.show(t("issues.sprints.otherProject", { name: next.name }), "error");
+      return false;
+    }
+    const was = issue.sprint ?? null;
+    const put = (i: Issue, sprint: IssueSprintRef | null, done?: () => void) =>
+      patch(i, { sprintId: sprint?.id ?? null }, { sprint }, done);
+    put(issue, next ?? null, () =>
+      toast.show(
+        next
+          ? t("issues.sprints.planned", { number: issue.number, name: next.name })
+          : t("issues.sprints.unplanned", { number: issue.number }),
+        "info",
+        undo(() => put({ ...issue, sprint: next ?? null }, was)),
+      ),
+    );
+    return true;
+  };
   const onDrop = ({ id, from, to, index }: CardMove): DropResult => {
     const issue = issues.find((i) => i.id === id);
     if (!issue) return { changed: false };
@@ -774,6 +926,7 @@ function IssuesBody({
       return done ? { changed: true, burst: color(issue) } : { changed: true };
     }
     if (from === to) return { changed: false };
+    if (view.group === "sprint") return { changed: plan(issue, to) };
     if (view.group === "assignee") reassign(issue, actorFromKey(from), actorFromKey(to));
     else prioritize(issue, to as IssuePriority);
     return { changed: true };
@@ -802,50 +955,54 @@ function IssuesBody({
       drag={dnd.card(i, group)}
       help={helpId}
       picked={state === "picked"}
-      fields={view.fields}
+      fields={fields}
     />
   );
   return (
-    <div ref={dnd.root} className="issues-body">
-      <p id={helpId} className="ac-visually-hidden">
-        {t("issues.drag.help")}
-      </p>
-      <p className="ac-visually-hidden" aria-live="assertive">
-        {dnd.live}
-      </p>
-      {view.layout === "board" ? (
-        <Board
-          groups={groups}
-          stages={view.group === "stage" ? stages : null}
-          columns={columns}
-          dnd={dnd}
-          renderCard={renderCard}
-          onNew={onNew}
-          hideEmpty={view.hideEmpty}
-          collapsed={view.collapsed}
-          onFold={onFold}
-        />
-      ) : (
-        <IssueList
-          groups={groups}
-          stages={view.group === "stage" ? stages : null}
-          columns={columns}
-          dnd={dnd}
-          openNumber={openNumber}
-          onOpen={openCard}
-          fields={view.fields}
-          helpId={helpId}
-          sort={view.sort}
-          onSort={(sort) => onChange({ sort })}
-          widths={view.widths}
-          onWidths={(widths) => onChange({ widths })}
-          collapsed={view.collapsed}
-          onFold={onFold}
-        />
-      )}
-    </div>
+    <BoardColumns value={byId}>
+      <div ref={dnd.root} className="issues-body">
+        <p id={helpId} className="ac-visually-hidden">
+          {t("issues.drag.help")}
+        </p>
+        <p className="ac-visually-hidden" aria-live="assertive">
+          {dnd.live}
+        </p>
+        {view.layout === "board" ? (
+          <Board
+            groups={groups}
+            stages={view.group === "stage" ? stages : null}
+            columns={columns}
+            dnd={dnd}
+            renderCard={renderCard}
+            onNew={onNew}
+            hideEmpty={view.hideEmpty}
+            collapsed={view.collapsed}
+            onFold={onFold}
+          />
+        ) : (
+          <IssueList
+            groups={groups}
+            stages={view.group === "stage" ? stages : null}
+            columns={columns}
+            dnd={dnd}
+            openNumber={openNumber}
+            onOpen={openCard}
+            fields={fields}
+            helpId={helpId}
+            sort={view.sort}
+            onSort={(sort) => onChange({ sort })}
+            widths={view.widths}
+            onWidths={(widths) => onChange({ widths })}
+            collapsed={view.collapsed}
+            onFold={onFold}
+          />
+        )}
+      </div>
+    </BoardColumns>
   );
 }
+/** The group of the tasks in no sprint, apart from the "nobody has it" one a fold also remembers. */
+const NO_SPRINT_GROUP = "no-sprint";
 
 /**
  * The stalled tasks (in progress, no run alive) as one quiet count among the page's counts, never a strip over the
@@ -1158,6 +1315,15 @@ function CardFacts({
   const { unread, mentions } = useTaskUnread(org.id, i.id);
   const keeps = light ? cardKeeps(i, unread, mentions) : { priority: true, criteria: true, talk: true };
   const facts: LineFact[] = [{ key: "number", text: `#${i.number}` }];
+  const column = useContext(BoardColumns).get(i.columnId ?? "");
+  const columnTitle = useColumnTitle();
+  if (fields.stage && column)
+    facts.push({
+      key: "stage",
+      icon: STATUS_ICON[column.stage],
+      text: columnTitle(column),
+      title: t("issues.column"),
+    });
   const handedBy = handed ? i.backgroundWork?.handedBy : null;
   if (fields.project && i.project)
     facts.push({
@@ -1178,6 +1344,13 @@ function CardFacts({
       icon: i.priority === "high" ? "arrowUp" : "arrowDown",
       text: t(`issues.priority.${i.priority}`),
       tone: i.priority === "high" ? "warn-icon" : undefined,
+    });
+  if (fields.sprint && i.sprint)
+    facts.push({
+      key: "sprint",
+      icon: "repeat",
+      text: i.sprint.name,
+      title: `${t("issues.sprints.label")}: ${sprintDates(i.sprint, i18n.language)}`,
     });
   if (fields.due && i.dueDate && isOpen(i)) {
     const tone = dueTone(i.dueDate);
@@ -1255,14 +1428,16 @@ function CardResult({ issue: i }: { issue: Issue }) {
 }
 
 /**
- * The list's columns after the number and the title, in the row's order (issues.css names a grid line for each): who
- * has it and its one state first, so a table wider than the window keeps them in sight; the facts after.
+ * The list's columns after the number and the title, in the row's order (issues.css names a grid line for each): the
+ * stage (when the groups don't say it), who has it and its one state first, so a table wider than the window keeps them in sight; the facts after.
  */
 const LIST_COLUMNS: readonly IssueCardField[] = [
+  "stage",
   "assignee",
   "project",
   "label",
   "priority",
+  "sprint",
   "due",
   "criteria",
   "pullRequest",
@@ -1294,7 +1469,11 @@ function columnTracks(shown: readonly IssueCardField[], widths: IssuesView["widt
 }
 
 /** The columns a click on their name orders the list by, and that order. */
-const COLUMN_SORT: Partial<Record<IssueCardField, IssuesView["sort"]>> = { priority: "priority", due: "due" };
+const COLUMN_SORT: Partial<Record<IssueCardField, IssuesView["sort"]>> = {
+  stage: "stage",
+  priority: "priority",
+  due: "due",
+};
 
 /**
  * A column's width while its edge moves: `show` draws it on the table without saving (`null` puts the saved one back),
@@ -1738,6 +1917,7 @@ function IssueList({
                 {count}
               </span>
             }
+            note={g.note}
           />
           {zone(g)}
         </section>

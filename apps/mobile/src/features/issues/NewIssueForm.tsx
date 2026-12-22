@@ -6,6 +6,7 @@ import {
   useIssueAction,
   useIssueColumns,
   useIssueProjects,
+  useIssueSprints,
   useTaskRepository,
 } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
@@ -14,6 +15,7 @@ import { githubTaskTarget } from "@agenteschat/client/lib/github-draft";
 import { pickableProjects } from "@agenteschat/client/lib/issue-projects";
 import { assigneeNames, PRIORITIES } from "@agenteschat/client/lib/issues";
 import { aiStateOf } from "@agenteschat/client/lib/no-ai";
+import { pickableSprints, sprintMarks } from "@agenteschat/client/lib/sprints";
 import type { AudienceChoice } from "@agenteschat/client/lib/who-sees";
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
@@ -30,6 +32,7 @@ import { useWhoSeesLabel } from "../shared/WhoSees";
 import { columnOfIssue, DUE_CHOICES, type DueChoice, dueDateOf } from "./logic";
 import { ProjectDot, useColumnLabel } from "./parts";
 import { audienceReady, initialTaskAudience, openTaskPick, type TaskPick } from "./pick";
+import { pickSprintOf } from "./pick-sprint";
 import { useStartAgent } from "./useStartAgent";
 
 const DESCRIPTION_LIMIT = { max: FIELD_LIMITS.issueDescription };
@@ -61,6 +64,17 @@ export function NewIssueForm() {
   const [projectId, setProjectId] = useState<string | null>(fromProject ?? null);
   const project = projects.find((p) => p.id === projectId) ?? null;
   const column = columnId ? columns.data?.find((c) => c.id === columnId) : undefined;
+  // The current sprint until someone picks, or none from a column of unplanned work, as on the web.
+  const planned = useIssueSprints(orgId).data?.find((p) => p.projectId === project?.id);
+  const sprints = pickableSprints(planned?.sprints ?? []);
+  const marks = planned ? sprintMarks([planned]) : null;
+  const [pickedSprint, setPickedSprint] = useState<{ projectId: string; id: string | null } | null>(null);
+  const sprint =
+    pickedSprint && pickedSprint.projectId === project?.id
+      ? sprints.find((s) => s.id === pickedSprint.id)
+      : columnId && planned?.unplannedColumns.includes(columnId)
+        ? undefined
+        : sprints.find((s) => marks?.get(s.id) === "current");
   const { githubUrl } = useLocalSearchParams<{ githubUrl?: string }>();
   const target = typeof githubUrl === "string" ? githubTaskTarget(githubUrl) : null;
   // In a project shared from GitHub (ADR 0325) the task is its people's and becomes an issue in one of its repositories.
@@ -101,6 +115,7 @@ export function NewIssueForm() {
           priority,
           dueDate: dueDateOf(due),
           ...(project ? { projectId: project.id } : {}),
+          ...(project && sprints.length > 0 ? { sprintId: sprint?.id ?? null } : {}),
           ...(repository.shared ? repository.input : { audience }),
         },
       },
@@ -145,6 +160,10 @@ export function NewIssueForm() {
       })),
       t("common.cancel"),
     );
+  const pickSprint = async () => {
+    const next = await pickSprintOf(t, i18n.language, sprints, marks, sprint?.id ?? null);
+    if (project && next !== undefined) setPickedSprint({ projectId: project.id, id: next });
+  };
   const pickDue = () =>
     chooseAction(
       t("mobile.issues.form.due"),
@@ -223,6 +242,15 @@ export function NewIssueForm() {
                 value={project?.name ?? t("issues.projects.none")}
                 chevron
                 onPress={() => pickOn({ what: "project", value: project, apply: setProjectId })}
+              />
+            ) : null}
+            {sprints.length > 0 ? (
+              <GroupedRow
+                icon="calendar"
+                label={t("issues.sprints.label")}
+                value={sprint?.name ?? t("issues.sprints.none")}
+                chevron
+                onPress={() => void pickSprint()}
               />
             ) : null}
             {chosen ? (

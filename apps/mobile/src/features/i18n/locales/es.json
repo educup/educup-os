@@ -1530,6 +1530,12 @@
     "viewList": "Lista",
     "viewBoard": "Tablero",
     "search": "Buscar tareas",
+    "everyone": "Todos",
+    "allSprints": "Todos los sprints",
+    "by": {
+      "stage": "Por etapa",
+      "sprint": "Por sprint"
+    },
     "noMatch": "No hay ninguna tarea con ese nombre.",
     "list": {
       "mine": "Para ti",

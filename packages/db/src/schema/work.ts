@@ -81,6 +81,31 @@ export const issueProjects = pgTable(
 );
 
 /**
+ * A project's sprints (ADR 0326): a name, its first day and how many days it lasts. In a project shared from GitHub
+ * (ADR 0325) they are its iterations, `external_id` being each one's id there, and only GitHub changes them.
+ */
+export const issueSprints = pgTable(
+  "issue_sprints",
+  {
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    projectId: uuid()
+      .notNull()
+      .references(() => issueProjects.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    startDate: date({ mode: "string" }).notNull(),
+    days: integer().notNull(),
+    externalId: text(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index().on(t.orgId, t.projectId, t.startDate), unique().on(t.projectId, t.externalId)],
+);
+
+/**
  * Native issues. Visible to the whole org, or like the conversation they came from (`channel_id`: a DM or a private
  * channel, set by "Transformar em issue" and by an agent's `create_issue` there). Acceptance criteria are a checklist;
  * who has it is in `issue_assignees`.
@@ -105,6 +130,8 @@ export const issues = pgTable(
     priority: issuePriorityEnum().notNull().default("normal"),
     /** Its project; deleting the project clears it, the task stays. */
     projectId: uuid().references(() => issueProjects.id, { onDelete: "set null" }),
+    /** Its sprint, always one of its project's: it leaves with the project. */
+    sprintId: uuid().references(() => issueSprints.id, { onDelete: "set null" }),
     labels: text().array().notNull().default(sql`'{}'::text[]`),
     dueDate: date({ mode: "string" }),
     /** `[{ id, text, done }]`. */
@@ -154,6 +181,7 @@ export const issues = pgTable(
     index().on(t.orgId, t.status),
     index().on(t.orgId, t.dueDate),
     index().on(t.orgId, t.projectId),
+    index().on(t.sprintId),
     index().on(t.parentIssueId),
     index().on(t.afterIssueId),
     uniqueIndex().on(t.conversationChannelId),

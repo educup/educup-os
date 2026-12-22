@@ -101,7 +101,7 @@ export function useMoveIssue(columns: IssueColumn[]) {
   };
 }
 
-/** A group of the board or the list: a column (grouped by stage), an assignee or a priority. */
+/** A group of the board or the list: a column (grouped by stage), an assignee, a priority or a sprint. */
 export interface IssueGroup {
   id: string;
   name: string;
@@ -111,6 +111,8 @@ export interface IssueGroup {
   lead: ReactNode;
   /** What it says while a card moves and it has none: what a drop there does. */
   dropText: string;
+  /** After its count: a sprint's days, and what acts on all its tasks. */
+  note?: ReactNode;
 }
 
 /** The board's empty space, where a press and a drag slide it sideways: never a card, a word or a button. */
@@ -194,7 +196,7 @@ function FoldedCards({
 /**
  * The board. Grouped by stage: the org's columns, each in a fixed stage, with stage headers only when the board is
  * customized, each column's menu, and "+" in the head of A fazer's columns (`onNew`, for who may create tasks).
- * Grouped by assignee or priority: one column each. Cards move between and inside columns (`useIssueDrag`).
+ * Grouped by assignee, priority or sprint: one column each. Cards move between and inside columns (`useIssueDrag`).
  */
 export function Board({
   groups,
@@ -345,7 +347,7 @@ export function Board({
                     .map((g) =>
                       column(
                         g,
-                        <div className="issues-col__head">
+                        <div className={cx("issues-col__head", g.note ? "has-note" : undefined)}>
                           {g.lead}
                           <h2>{g.name}</h2>
                           <span className="tabular" data-count={g.id}>
@@ -353,6 +355,7 @@ export function Board({
                           </span>
                           <span className="issues-col__grow" />
                           {foldButton(g)}
+                          {g.note && <span className="issues-col__note">{g.note}</span>}
                         </div>,
                       ),
                     )}

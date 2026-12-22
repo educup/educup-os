@@ -48,6 +48,7 @@ import { columnIdOf, columnsOf, PRIORITIES, splitCriteria, useColumnTitle } from
 import { useToast } from "@/lib/toast";
 import { AssigneesField } from "./IssueAssignees";
 import { ProjectDialog } from "./IssueProjects";
+import { SprintMenu, useNewSprint } from "./IssueSprints";
 
 /** Description + criteria back into the quick box's text ("-" lines are criteria there). */
 const joinCriteria = (description: string, criteria: string[]) =>
@@ -94,6 +95,7 @@ export function NewIssueDialog({
   const chosenColumn = todoColumns.find((c) => c.id === column) ?? todoColumns[0];
   const projects = pickableProjects(useIssueProjects(org.id).data?.projects ?? []);
   const chosenProject = projects.find((p) => p.id === project) ?? null;
+  const sprint = useNewSprint(chosenProject?.id, chosenColumn?.id);
   // In a project shared from GitHub (ADR 0325) the task is its people's and becomes an issue in one of its repositories.
   const repository = useTaskRepository(org.id, open && !githubUrl ? chosenProject?.id : undefined);
   const actors = useActors();
@@ -158,6 +160,7 @@ export function NewIssueDialog({
       setAssignees([]);
       setPriority("normal");
       setAudience(EVERYONE);
+      sprint.reset();
       setWide(false);
     }
   };
@@ -202,6 +205,7 @@ export function NewIssueDialog({
           priority,
           dueDate: due,
           ...(chosenProject ? { projectId: chosenProject.id } : {}),
+          ...sprint.input,
           ...(repository.shared ? repository.input : { audience }),
           ...(files.attached.length ? { attachmentIds: files.attached.map((f) => f.id) } : {}),
         },
@@ -286,6 +290,7 @@ export function NewIssueDialog({
           {t("issues.projects.new")}
         </MenuItem>
       </Menu>
+      <SprintMenu value={sprint} />
       {repository.chosen && (
         <Menu
           label={t("issues.form.repository")}

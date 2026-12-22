@@ -5301,6 +5301,8 @@ export interface Issue {
   priority: IssuePriority;
   /** Its one project, or none (a server from before projects sends nothing). */
   project?: IssueProjectRef | null;
+  /** Its sprint, one of its project's, or none (a server from before sprints sends nothing). */
+  sprint?: IssueSprintRef | null;
   /** Who does it, people and agents, in order; empty when nobody. */
   assignees: Actor[];
   labels: string[];
@@ -5395,6 +5397,8 @@ export interface IssueInput {
   dueDate?: string | null;
   labels?: string[];
   projectId?: string | null;
+  /** One of its project's sprints. Null: none. Left out in a project shared from GitHub: the current one. */
+  sprintId?: string | null;
   githubUrl?: string | null;
   pullRequestUrl?: string;
   /** Drive files uploaded from the new-issue box (only on create): linked to the issue. */
@@ -5426,6 +5430,8 @@ export type IssuePatch = Partial<
   columnId?: string;
   /** Null takes it out of its project. */
   projectId?: string | null;
+  /** One of its project's sprints. Null takes it out, as moving it to another project does. */
+  sprintId?: string | null;
   /**
    * The whole list of acceptance criteria, in order (edited in place): an `id` keeps that criterion and its check,
    * one without is new, one left out is removed.
@@ -5443,6 +5449,24 @@ export interface IssueProjectRef {
   name: string;
   color: string;
   archived: boolean;
+}
+
+/** A sprint (ADR 0326): `startDate` is its first day (`YYYY-MM-DD`), `days` how many it lasts. */
+export interface IssueSprintRef {
+  id: string;
+  name: string;
+  startDate: string;
+  days: number;
+}
+
+/** A project's sprints by their first day. */
+export interface ProjectSprints {
+  projectId: string;
+  /** They are a GitHub project's iterations, only changed there (`url`). Null: the project's own. */
+  github: { url: string | null } | null;
+  /** The board columns whose new tasks start in no sprint. */
+  unplannedColumns: string[];
+  sprints: IssueSprintRef[];
 }
 
 /** A project in the projects menu, with the open tasks in it that I see. */
@@ -9304,12 +9328,14 @@ export interface SidebarView {
  */
 export interface IssuesView {
   layout: "board" | "list";
-  group: "stage" | "assignee" | "priority";
+  group: "stage" | "assignee" | "priority" | "sprint";
+  /** What the panel beside the tasks lists, to look at one value at a time ("Slice by"). */
+  slice: "none" | "assignee" | "stage" | "priority" | "sprint" | "label" | "project";
   /**
    * `manual`: the board's own order (what people drag); by priority (high first), by due date (soonest first) or by
-   * the last change (newest first).
+   * the last change (newest first). `stage`: by the board's columns, the most urgent first in each.
    */
-  sort: "manual" | "priority" | "due" | "updated";
+  sort: "manual" | "stage" | "priority" | "due" | "updated";
   /** What the cards show besides their number and title. */
   fields: Record<IssueCardField, boolean>;
   /** Only tasks one of these has: `agent:<id>`, `person:<id>`, or `none` for a task nobody has (empty: every task). */
@@ -9318,12 +9344,14 @@ export interface IssuesView {
   priorities: IssuePriority[];
   /** Only tasks with one of these labels (empty: every task). */
   labels: string[];
+  /** Only tasks in one of these: `previous`, `current`, `next`, `none`, or a sprint's id (empty: every task). */
+  sprints: string[];
   /** Which finished tasks show: every one, the ones changed in the last `DONE_RECENT_DAYS` days, or none. */
   done: "all" | "recent" | "hidden";
   showCanceled: boolean;
   /** Groups with no task on screen take no room (they come back while a card moves, to drop it there). */
   hideEmpty: boolean;
-  /** The groups folded to their name and count: column ids, assignee keys or priorities. */
+  /** The groups folded to their name and count: column ids, assignee keys, priorities or sprint ids. */
   collapsed: string[];
   /**
    * The list's columns I gave a width, in pixels (`ISSUE_COLUMN_WIDTHS` holds each one's least and most); a column
@@ -9331,7 +9359,16 @@ export interface IssuesView {
    */
   widths: Partial<Record<IssueListColumn, number>>;
 }
-export type IssueCardField = "project" | "assignee" | "priority" | "due" | "criteria" | "pullRequest" | "label";
+export type IssueCardField =
+  | "project"
+  | "assignee"
+  | "priority"
+  | "due"
+  | "criteria"
+  | "pullRequest"
+  | "label"
+  | "stage"
+  | "sprint";
 /** A column of the list a person can give a width: the task's title, or a card field's. */
 export type IssueListColumn = "title" | IssueCardField;
 

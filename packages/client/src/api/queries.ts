@@ -206,6 +206,7 @@ import type {
   IssuePatch,
   IssueProjectRef,
   IssueProjects,
+  IssueSprintRef,
   IssueStatus,
   IssuesView,
   JevKey,
@@ -244,6 +245,7 @@ import type {
   PersonLimits,
   ProblemReportPreviewInput,
   ProblemReportSendInput,
+  ProjectSprints,
   Proposal,
   QuotaSource,
   ReactionCount,
@@ -7066,9 +7068,10 @@ function issueEdits(orgId: string, id: string, patch: (issue: Issue) => Issue | 
  * project its name and colour. New criteria wait for the answer (their ids are the server's).
  */
 function issuePatched(qc: QueryClient, orgId: string, patch: IssuePatch) {
-  const { criteria: _criteria, columnId, projectId, removeFiles, afterIssueId, ...same } = patch;
+  const { criteria: _criteria, columnId, projectId, sprintId, removeFiles, afterIssueId, ...same } = patch;
   const columns = qc.getQueryData<IssueColumn[]>(keys.issueColumns(orgId)) ?? [];
   const projects = qc.getQueryData<IssueProjects>(keys.issueProjects(orgId))?.projects ?? [];
+  const sprints = (qc.getQueryData<ProjectSprints[]>(keys.issueSprints(orgId)) ?? []).flatMap((p) => p.sprints);
   return (issue: Issue): Issue => {
     const next: Issue = { ...issue, ...same };
     const column = columnId !== undefined ? columns.find((c) => c.id === columnId) : undefined;
@@ -7080,6 +7083,10 @@ function issuePatched(qc: QueryClient, orgId: string, patch: IssuePatch) {
     }
     if (projectId === null) next.project = null;
     else if (projectId !== undefined) next.project = projects.find((p) => p.id === projectId) ?? issue.project;
+    // A sprint is its project's: it stays behind.
+    if (projectId !== undefined && projectId !== (issue.project?.id ?? null)) next.sprint = null;
+    if (sprintId === null) next.sprint = null;
+    else if (sprintId !== undefined) next.sprint = sprints.find((s) => s.id === sprintId) ?? issue.sprint;
     if (removeFiles?.length) next.artifacts = issue.artifacts.filter((f) => !removeFiles.includes(f.id));
     // Taking the order off shows at once; a new one waits for the server, which names the task it waits on.
     if (afterIssueId === null) next.after = null;
@@ -7218,6 +7225,25 @@ export const useIssueProjects = (orgId: string) => {
   const api = useApi();
   return useQuery({ queryKey: keys.issueProjects(orgId), queryFn: () => api.issues.projects(orgId) });
 };
+
+/** Each project's sprints; they live under the issues key, as the projects do. */
+export const useIssueSprints = (orgId: string) => {
+  const api = useApi();
+  return useQuery({ queryKey: keys.issueSprints(orgId), queryFn: () => api.issues.sprints(orgId) });
+};
+
+/** Saves a project's own sprints, the whole list. */
+export function useSaveSprints(orgId: string, projectId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    // The dialog says what was wrong beside the sprints.
+    meta: { silent: true },
+    mutationFn: (sprints: (Omit<IssueSprintRef, "id"> & { id?: string })[]) =>
+      api.issues.saveSprints(orgId, projectId, sprints),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.issues(orgId) }),
+  });
+}
 
 type IssueProjectChange =
   | { type: "create"; name: string; color: string }
