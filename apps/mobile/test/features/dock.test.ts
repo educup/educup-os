@@ -531,7 +531,7 @@ describe("the app's screens twice: under the sheets, and inside a section sheet"
     );
     expect(layout).toContain("<Stack screenOptions={screenOptions} screenListeners={mainListeners}>");
     expect(layout).toMatch(
-      /const mainListeners = \(props: Parameters<typeof stackListeners>\[0\]\) => \(\{\s*\.\.\.stackListeners\(props\),/,
+      /const listenersOver = \(tabs: AndroidTabs\) => \(props: Parameters<typeof stackListeners>\[0\]\) => \(\{\s*\.\.\.stackListeners\(props\),/,
     );
   });
 
@@ -926,7 +926,9 @@ describe("the router follows a link where it lives on this phone", () => {
     // Told by the screens under the sheets on each new state of their stack, whatever changed it; the sheet's own
     // stack tells nothing.
     const layout = read(`${SHARED}/_layout.tsx`);
-    expect(layout).toContain("state: (e: { data?: { state?: StackState } }) => noteBaseStack(e.data?.state),");
+    expect(layout).toMatch(
+      /state: \(e: \{ data\?: \{ state\?: StackState \} \}\) => \{[^}]*noteBaseStack\(e\.data\?\.state\);/,
+    );
     expect(layout.match(/noteBaseStack\(/g)).toHaveLength(1);
     const sheets = read("src/features/dock/sheets.ts");
     expect(sheets).toContain("under = route ? routeConversation(route) : null;");

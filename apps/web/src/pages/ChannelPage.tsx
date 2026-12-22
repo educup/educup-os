@@ -520,6 +520,7 @@ import {
   type AgentPanelPlace,
   agentPanelSearch,
   filePanelSearch,
+  threadInConversationSearch,
   threadSearch,
   useAgentPanel,
   useFilePanel,
@@ -2392,6 +2393,16 @@ function ChannelView({
   // "/" commands, for the DM agent or the channel's suggested agent.
   const commandAgent = dmAgent ?? suggestedAgent;
   const navigateTo = useNavigate();
+  /** The channel as its messages or its conversations. A message the URL opens at holds the messages: it goes too. */
+  const showAs = (mode: "messages" | "conversations") => {
+    prefs.mutate({ channelViews: { [channel.id]: mode } });
+    if (!focusMessageId && !adjustThreadId) return;
+    void navigateTo({
+      to: ".",
+      replace: true,
+      search: (({ m: _m, adjust: _adjust, ...rest }: Record<string, unknown>) => rest) as never,
+    });
+  };
   const commandPrefix = dmAgent || !commandAgent ? "" : `@${commandAgent.handle} `;
   const cg = agentGrammar(commandAgent?.name ?? "");
   const commands: ComposerCommand[] = commandAgent
@@ -3432,7 +3443,7 @@ function ChannelView({
                             size="sm"
                             aria-pressed={active}
                             onClick={() => {
-                              if (!active) prefs.mutate({ channelViews: { [channel.id]: mode } });
+                              if (!active) showAs(mode);
                             }}
                           >
                             {t(`notifications.filter.${mode}`)}
@@ -3542,11 +3553,15 @@ function ChannelView({
                     {conversations ? (
                       <div className="channel-conversations">
                         {(openThreads.data?.threads ?? []).map((row) => (
+                          // In the panel beside this list, never at its root in the messages: closed, the list is
+                          // still here.
                           <Link
                             key={row.id}
-                            to="/org/$orgId/threads/$threadId"
-                            params={{ orgId: org.id, threadId: row.id }}
-                            search={{ m: row.unreadMentionIds?.[0] ?? row.firstUnreadId ?? undefined }}
+                            to="/org/$orgId/c/$channelId"
+                            params={{ orgId: org.id, channelId: channel.id }}
+                            search={threadInConversationSearch(row.id, null, {
+                              focus: row.unreadMentionIds?.[0] ?? row.firstUnreadId ?? undefined,
+                            })}
                           >
                             <div className="channel-people">
                               {row.participants

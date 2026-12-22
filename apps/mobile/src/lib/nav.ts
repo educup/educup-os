@@ -28,6 +28,22 @@ export interface NativeStackRoute {
   params?: object;
 }
 
+/** What the main stack knows of its tabs on Android, shared by its screen options and the header's scroll tint. */
+export interface AndroidTabs {
+  /** The tabs were on screen at least once. */
+  current: boolean;
+  /** The screens right over the tabs that another screen has covered, by route key. */
+  covered: Set<string>;
+}
+
+/** Keeps `covered` up to date with the stack: the screen over the tabs once another is over it, until it is gone. */
+export function noteCovered(covered: Set<string>, routes: readonly { key?: string }[] | undefined) {
+  if (!routes) return;
+  for (const key of covered) if (!routes.some((r) => r.key === key)) covered.delete(key);
+  const over = routes.length > 2 ? routes[1]?.key : undefined;
+  if (over !== undefined) covered.add(over);
+}
+
 /**
  * A normal Android push detaches the tab's child fragment before its outgoing animation. That leaves
  * the navigation bar floating over a blank window. Keep only the tabs underneath their immediate
@@ -35,23 +51,26 @@ export interface NativeStackRoute {
  * usual slide, header and back behavior. A deeper push detaches the tabs as usual.
  *
  * Only keep tabs that actually appeared. A cold link has the same stack shape but no outgoing screen.
- * Mounting both fragments together there can cover the toolbar of the incoming conversation.
+ * Mounting both fragments together there can cover the toolbar of the incoming conversation. The same happens on the
+ * way back to a screen another one covered (a thread over its channel): the deeper push detached the tabs and it, and
+ * they would come back together. So from that push on (`covered`, `noteCovered`) it is an ordinary screen of the stack.
  */
 export function androidStackProps(
-  tabsShown: boolean,
+  tabs: AndroidTabs | null,
   routes: readonly NativeStackRoute[] | undefined,
   route: NativeStackRoute,
   tone?: string,
 ) {
   const overTabs =
-    tabsShown &&
+    tabs?.current &&
     routes?.[0]?.name === "(tabs)" &&
     route.key !== undefined &&
+    !tabs.covered.has(route.key) &&
     route.name !== "(tabs)" &&
     route.name !== "images" &&
     !isStill(route.params) &&
     // The descriptor for a new route can be read while the router still reports the previous stack.
-    (routes.length === 1 || routes[1]?.key === route.key);
+    (routes.length === 1 || (routes.length === 2 && routes[1]?.key === route.key));
   return {
     ...(overTabs ? { stackPresentation: "transparentModal" as const } : {}),
     ...(tone !== undefined ? { headerConfig: { backgroundColor: tone } } : {}),

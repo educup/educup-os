@@ -28,7 +28,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { type AnyHref, withPath } from "@/features/dock/logic";
 import { afterSheets, leaveSectionSheet, openSectionLink, placeNow, type SheetOpen } from "@/features/dock/sheets";
 import { isStill, landsOnRoot, STILL_PARAM, withConversationUnder } from "@/features/links/landing";
-import { androidStackProps, needsHeaderBlur, pushOnce } from "@/lib/nav";
+import { type AndroidTabs, androidStackProps, needsHeaderBlur, pushOnce } from "@/lib/nav";
 import { withAlpha } from "./palette";
 import { useTheme } from "./theme";
 
@@ -41,8 +41,8 @@ import { useTheme } from "./theme";
 const legacyBlur = needsHeaderBlur(Platform.OS, Platform.Version);
 const ANDROID = Platform.OS === "android";
 
-/** One main stack's first tab focus, shared by its screen options and the header's scroll tint. */
-export const AndroidTabsShown = createContext<{ current: boolean } | null>(null);
+/** One main stack's tabs, shared by its screen options and the header's scroll tint. */
+export const AndroidTabsShown = createContext<AndroidTabs | null>(null);
 
 /**
  * The bar's own title: on Android Material 3's small app bar title (Title Large: 22sp, regular, in the system's sans
@@ -392,6 +392,7 @@ export function useScrolledBar(on = true): ((e: ScrollEvent) => void) | undefine
   const { colors } = useTheme();
   const tabsShown = useContext(AndroidTabsShown);
   const scrolled = useRef(false);
+  const painted = useRef(false);
   const tone = colors.chrome;
   const paint = useCallback(
     (now: boolean) => {
@@ -399,17 +400,20 @@ export function useScrolledBar(on = true): ((e: ScrollEvent) => void) | undefine
       if (state?.type !== "stack") return;
       const options: NativeStackNavigationOptions = {
         // setOptions replaces the whole native props object, including the layer below the page.
-        unstable_nativeProps: androidStackProps(
-          Boolean(tabsShown?.current),
-          state.routes,
-          route,
-          now ? tone : undefined,
-        ),
+        unstable_nativeProps: androidStackProps(tabsShown, state.routes, route, now ? tone : undefined),
       };
+      painted.current = true;
       navigation.setOptions(options);
     },
     [navigation, route, tabsShown, tone],
   );
+  // Covered by another screen: what was painted held the layer below the page, which it no longer keeps.
+  useEffect(() => {
+    if (!ANDROID) return;
+    return navigation.addListener("blur", () => {
+      if (painted.current) paint(scrolled.current);
+    });
+  }, [navigation, paint]);
   // The theme changing while the page is scrolled: the bar takes the new theme's tone.
   useEffect(() => {
     if (scrolled.current) paint(true);

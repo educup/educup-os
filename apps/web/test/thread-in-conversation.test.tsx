@@ -3,8 +3,9 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
-import { cleanup, waitFor } from "@testing-library/react";
-import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedDm, seedState } from "./fake-api";
+import type { Message } from "@agenteschat/client";
+import { cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { ADA_ID, createFakeApi, ENG_ID, NOW, ORG_ID, seedDm, seedState, withChatPrefs } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -60,5 +61,59 @@ describe("a thread's link", () => {
     await settle(8);
     expect(r.router.state.location.pathname).toBe(`/org/${ORG_ID}/threads/nope`);
     await waitFor(() => screen().getByText("Thread não encontrada"));
+  });
+});
+
+describe("a channel seen as its conversations", () => {
+  const mode = (name: string) => screen().getByRole("button", { name });
+  const list = () => document.querySelector(".channel-conversations");
+
+  test("a conversation opens in the panel beside the list, which is still there once it closes", async () => {
+    const state = seedState();
+    withChatPrefs(state, { channelViews: { [ENG_ID]: "conversations" } });
+    state.messages.push({
+      id: "t-1",
+      channelId: ENG_ID,
+      threadId: "m-1",
+      author: { type: "agent", id: ADA_ID },
+      body: "pronto",
+      mentionedAgentIds: [],
+      agentRunId: null,
+      createdAt: new Date(NOW.getTime() - 30 * 60_000).toISOString(),
+      meta: {},
+    } as Message);
+    const api = createFakeApi(state);
+    await state.openThread?.(ORG_ID, "m-1", new Date(NOW.getTime() - 31 * 60_000).toISOString());
+    const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+    await settle(10);
+    const link = await waitFor(() => {
+      const a = list()?.querySelector<HTMLAnchorElement>("a");
+      if (!a) throw new Error("no conversation listed");
+      return a;
+    });
+    fireEvent.click(link);
+    await settle(10);
+    await waitFor(() => screen().getByRole("complementary", { name: "Thread" }));
+    expect(r.router.state.location.search).toMatchObject({ thread: "m-1" });
+    expect(r.router.state.location.search).not.toHaveProperty("m");
+    expect(list()).not.toBeNull();
+    r.router.history.back();
+    await settle(8);
+    expect(screen().queryByRole("complementary", { name: "Thread" })).toBeNull();
+    expect(list()).not.toBeNull();
+    expect(mode("Conversas").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  test("opened at a message it shows the messages, and Conversations goes back to the list", async () => {
+    const state = seedState();
+    withChatPrefs(state, { channelViews: { [ENG_ID]: "conversations" } });
+    const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}?m=m-1&thread=m-1`, { api: createFakeApi(state) });
+    await settle(10);
+    expect(list()).toBeNull();
+    fireEvent.click(mode("Conversas"));
+    await settle(8);
+    expect(list()).not.toBeNull();
+    // The thread in the panel stays.
+    expect(r.router.state.location.search).toEqual({ thread: "m-1" });
   });
 });

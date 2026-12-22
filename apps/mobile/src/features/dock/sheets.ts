@@ -77,7 +77,7 @@ export const isDocked = (): boolean => docked > 0;
 /** A navigator's state, as much of it as the router reads. */
 export interface StackState {
   index: number;
-  routes: readonly { name: string; params?: object }[];
+  routes: readonly { name: string; key?: string; params?: object }[];
 }
 
 /**
