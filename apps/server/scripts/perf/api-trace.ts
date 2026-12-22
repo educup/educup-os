@@ -1,7 +1,8 @@
 /**
  * Loaded before the server by the API bench (api-bench.ts, `bun --preload`): every answer says in its headers what it
  * cost the server. `x-bench` is a JSON object: `ms` in the server, `cpu` (the process's CPU, so only true while one
- * request runs at a time), `cpuAll` (the process's since its start), `queries`, `db` (ms with at least one statement running) and `dbSum` (each statement's own
+ * request runs at a time), `cpuAll` (the process's since its start), `write`
+ * (writing its statements' text), `queries`, `db` (ms with at least one statement running) and `dbSum` (each statement's own
  * time, added up). A request with `x-bench-sql` gets its statements printed too, the slowest first, in the file
  * `BENCH_SQL` names.
  */
@@ -49,6 +50,20 @@ for (const { prototype } of [PostgresJsPreparedQuery, PglitePreparedQuery] as Pr
   };
 }
 
+// What Drizzle takes to write each statement's text and gather its values: the server's own CPU, on every call.
+const { PgDialect } = await import(Bun.resolveSync("drizzle-orm/pg-core", from));
+const writing = new WeakMap<Statement[], number>();
+const write = PgDialect.prototype.sqlToQuery;
+PgDialect.prototype.sqlToQuery = function (...args: unknown[]) {
+  const mine = requests.getStore();
+  const started = performance.now();
+  try {
+    return write.apply(this, args);
+  } finally {
+    if (mine) writing.set(mine, (writing.get(mine) ?? 0) + performance.now() - started);
+  }
+};
+
 /** How long at least one of them was running. */
 function busy(statements: Statement[]) {
   let total = 0;
@@ -79,6 +94,7 @@ type Fetch = (this: unknown, req: Request, server: unknown) => Response | undefi
         ms: round(performance.now() - started),
         cpu: round((used.user + used.system) / 1000),
         cpuAll: round((cpu.user + cpu.system + used.user + used.system) / 1000),
+        write: round(writing.get(statements) ?? 0),
         queries: statements.length,
         db: round(busy(done)),
         dbSum: round(done.reduce((n, s) => n + s.to - s.from, 0)),

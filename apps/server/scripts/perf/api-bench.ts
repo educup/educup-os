@@ -168,7 +168,9 @@ async function main() {
   await Bun.sleep(4_000);
 
   const results: Record<string, Cost> = {};
-  let together: { reads: number; cold: number; ms: number; p95: number; cpu: number; queries: number } | undefined;
+  let together:
+    | { reads: number; cold: number; best: number; ms: number; p95: number; cpu: number; queries: number }
+    | undefined;
   for (const [name, path] of reads) {
     if (flags.only && !name.includes(flags.only)) continue;
     const cold = await read(path);
@@ -219,6 +221,7 @@ async function main() {
     together = {
       reads: burst.length,
       cold: round(cold),
+      best: round(Math.min(...walls)),
       ms: round(at(walls, 0.5)),
       p95: round(at(walls, 0.95)),
       cpu: round(at(cpus, 0.5)),
@@ -249,7 +252,7 @@ async function main() {
   console.log(`| **All** | ${columns.map((k) => total(k)).join(" | ")} |`);
   if (together)
     console.log(
-      `\nThe app's ${together.reads} reads as it opens, all at once: ${together.ms} ms (p95 ${together.p95}, the first time ${together.cold}), ${together.cpu} ms of the server's CPU, ${together.queries} queries.`,
+      `\nThe app's ${together.reads} reads as it opens, all at once: ${together.ms} ms (fastest ${together.best}, p95 ${together.p95}, the first time ${together.cold}), ${together.cpu} ms of the server's CPU, ${together.queries} queries.`,
     );
   console.log(`\n${flags.pg ? "PostgreSQL" : "Built-in PGlite"}, median of ${RUNS}, one request at a time.`);
   if (flags.out) {
