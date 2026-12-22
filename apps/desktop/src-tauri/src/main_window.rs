@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -774,7 +774,7 @@ pub fn keep_lights(app: &AppHandle) {
 
 /// A placement is waiting for the main thread (`keep_lights`).
 #[cfg(target_os = "macos")]
-static LIGHTS_QUEUED: AtomicBool = AtomicBool::new(false);
+static LIGHTS_QUEUED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// The placement `LIGHTS_AGAIN` after the last call to `keep_lights`, from one thread made on first use.
 #[cfg(target_os = "macos")]
@@ -1200,8 +1200,6 @@ pub fn focus_top(app: &AppHandle, only_if_key: bool) {
 pub struct Bridge {
     next: AtomicU64,
     waiting: Mutex<HashMap<u64, mpsc::Sender<Result<Value, String>>>>,
-    /// The popover listens (`this_mac_listening`): before that a request would be lost, so it waits.
-    listening: AtomicBool,
     /// The last owner sign-in, at most one every 10 seconds.
     signed_in: Mutex<Option<Instant>>,
 }
@@ -1233,7 +1231,7 @@ const SIGN_IN_GAP: Duration = Duration::from_secs(10);
 /// How long the popover has to answer (`connect` waits for the runner's code).
 const BRIDGE_TIMEOUT: Duration = Duration::from_secs(30);
 /// How long a request waits for the popover to start listening (the app just opened).
-const LISTEN_TIMEOUT: Duration = Duration::from_secs(10);
+pub const LISTEN_TIMEOUT: Duration = Duration::from_secs(10);
 /// Requests waiting at once; more are refused (each holds a thread while it waits).
 const MAX_WAITING: usize = 16;
 /// Organizations in the Go menu (⌘⌥1–9 for the first nine).
@@ -1594,6 +1592,7 @@ pub fn notify_site_set(app: AppHandle, webview: tauri::Webview, on: bool) -> Res
         return Err("only the app's own windows set this".into());
     }
     notices::turn_on(&app, on);
+    crate::popover::remember(&app, move |said| said.site_notify = Some(on));
     Ok(())
 }
 
@@ -1845,6 +1844,11 @@ pub async fn this_mac(app: AppHandle, webview: tauri::Webview, request: Value) -
             }
         }
     }
+    // No agents work here: the popover, which owns the runners, would find no workspace (`thisMacStatus`). Sites ask this
+    // as they open, before its page is there.
+    if request["kind"] == "status" && app.state::<crate::runners::Runners>().is_empty() {
+        return Ok(json!({ "orgs": [], "agentsHere": here, "local": server_here }));
+    }
     request = files_gate(request, server_here)?;
     if request["kind"] == "connect" {
         if !here {
@@ -1864,6 +1868,7 @@ pub async fn this_mac(app: AppHandle, webview: tauri::Webview, request: Value) -
             return Err("declined".into());
         }
     }
+    crate::popover::load(&app);
     let id = app.state::<Bridge>().next.fetch_add(1, Ordering::Relaxed);
     let (tx, rx) = mpsc::channel();
     {
@@ -1879,7 +1884,7 @@ pub async fn this_mac(app: AppHandle, webview: tauri::Webview, request: Value) -
         // Right after the app opens, the popover may not listen yet: the request waits for it.
         let bridge = app.state::<Bridge>();
         let since = Instant::now();
-        while !bridge.listening.load(Ordering::Relaxed) && since.elapsed() < LISTEN_TIMEOUT {
+        while !crate::popover::is_listening(&app) && since.elapsed() < LISTEN_TIMEOUT {
             std::thread::sleep(Duration::from_millis(50));
         }
         let sent = app.emit_to("popover", "this-mac://request", json!({ "id": id, "request": request }));
@@ -1900,7 +1905,7 @@ pub fn this_mac_listening(app: AppHandle, window: tauri::Window) -> Result<(), S
     if window.label() != "popover" {
         return Err("only the popover listens".into());
     }
-    app.state::<Bridge>().listening.store(true, Ordering::Relaxed);
+    crate::popover::listens(&app);
     Ok(())
 }
 

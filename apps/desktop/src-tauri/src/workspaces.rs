@@ -266,6 +266,7 @@ fn refresh(app: &AppHandle, all: bool) {
         tell(app, &server, &org, count, Some(&account));
     }
     if changed {
+        crate::popover::missed(app, CHANGED_EVENT, &Value::Null);
         let _ = app.emit(CHANGED_EVENT, ());
     }
 }

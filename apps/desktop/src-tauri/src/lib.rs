@@ -35,6 +35,7 @@ mod notices;
 #[cfg(target_os = "macos")]
 mod notices_mac;
 mod oauth_relay;
+mod popover;
 mod prepare;
 mod problem_report;
 mod runners;
@@ -125,12 +126,13 @@ fn is_help_page(url: &str) -> bool {
     path.starts_with("docs/")
 }
 
-/// The popover, right under the menu bar icon (made at start, `tauri.conf.json`).
+/// The popover, right under the menu bar icon (its window made at start, `tauri.conf.json`; its page, `popover.rs`).
 pub(crate) fn present(app: &AppHandle, name: &str) -> Result<(), String> {
     if !WINDOWS.contains(&name) {
         return Err(format!("unknown window: {name}"));
     }
     let window = app.get_webview_window(name).ok_or("window not found")?;
+    popover::load(app);
     let _ = window.move_window(Position::TrayCenter);
     let _ = window.unminimize();
     window.show().map_err(|e| e.to_string())?;
@@ -846,6 +848,7 @@ pub fn run() {
         .plugin(tauri_plugin_positioner::init())
         .manage(Runners::default())
         .manage(PopoverClock(Mutex::new(None)))
+        .manage(popover::Popover::default())
         .manage(servers::Servers::default())
         .manage(local_server::LocalServer::default())
         .manage(host_sync::HostSync::default())
@@ -973,6 +976,8 @@ pub fn run() {
             health::start(&handle);
             // Before the tray (it lists them).
             servers::load(&handle);
+            // The tray's words, and whether the site may notify, as the popover said them last.
+            menus::recall(&handle);
             tray::create(&handle)?;
             bench::step("tray");
             #[cfg(target_os = "macos")]
@@ -988,6 +993,8 @@ pub fn run() {
             // The server here first (its own homes start with the rest); nothing starts without homes (no
             // workspace lets its agents work on this computer yet).
             local_server::load(&handle);
+            // The Mac's menu bar, in the app's language from the start.
+            let _ = menus::rebuild(&handle);
             bench::step("server here");
             app.state::<Runners>().start_all(&handle);
             host_sync::start(&handle);
@@ -1003,6 +1010,7 @@ pub fn run() {
             // screen over it (the app layer, ADR 0265).
             let at_login = started_at_login(std::env::args(), reopened);
             let resume = prepare::resume(&handle, at_login);
+            let opens_site = !at_login && servers::current(&handle).is_some();
             if servers::current(&handle).is_none() {
                 let _ = app_layer::show(&handle, app_layer::Route::first_run(None));
             } else if !at_login {
@@ -1013,6 +1021,7 @@ pub fn run() {
             if let Some(resume) = resume {
                 let _ = app_layer::show(&handle, resume.route);
             }
+            popover::start(&handle, opens_site);
             // The last opening with the graphics card never painted: this one draws without it, and the app's
             // settings say so (when they next open, after a start at login).
             if graphics::fall_back(&handle) && !at_login {
