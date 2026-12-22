@@ -143,6 +143,19 @@ async function agentOwners(deps: Pick<NotificationDeps, "db">, agentId: string):
 export const agentReplyGroup = (channelId: string, threadId: string | null) =>
   `agent_reply:${channelId}:${threadId ?? "top"}`;
 
+/** An agent that is someone's own, or one that runs elsewhere and posts with no run here to answer for (ADR 0071). */
+async function writesAsPerson(
+  db: NotificationDeps["db"],
+  message: Pick<typeof messages.$inferSelect, "authorAgentId" | "orgId">,
+) {
+  if (!message.authorAgentId) return false;
+  const [author] = await db
+    .select({ scope: agents.scope, external: agents.external })
+    .from(agents)
+    .where(and(eq(agents.orgId, message.orgId), eq(agents.id, message.authorAgentId)));
+  return author?.scope === "personal" || author?.external === true;
+}
+
 /**
  * Never news for a person: a notice only for its agent or never news (a follow-up's lines, whose reply notifies
  * instead; a stopped task's receipt; a mention its message's own line explains), a long work's progress line
@@ -287,9 +300,16 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
 
   // A DM from a person: the other person hears it (an agent's replies in a DM are the conversation itself,
   // answered above for the person behind them, except what nobody is waiting on: a message the agent started there on
-  // someone's behalf, `send_dm`, and a reminder or a routine's report, which come while the app may be closed).
+  // someone's behalf, `send_dm`, and a reminder or a routine's report, which come while the app may be closed). A
+  // personal or an external agent writes there as a person does: everyone else in it hears each message, once.
   if (channel.kind === "dm") {
-    const news = message.authorType === "person" || meta.agentDm || meta.routine || meta.viaRoutine || unasked;
+    const news =
+      message.authorType === "person" ||
+      meta.agentDm ||
+      meta.routine ||
+      meta.viaRoutine ||
+      unasked ||
+      (!meta.canceled && (await writesAsPerson(db, message)));
     if (!news && !message.mentionedUserIds.length) return;
     const others = await db
       .select({ userId: organizationMembers.userId, handle: organizationMembers.handle })
@@ -299,7 +319,7 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
         and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, channelMembers.userId)),
       )
       .where(eq(channelMembers.channelId, message.channelId));
-    const recipients = others.filter((member) => member.userId !== authorUser);
+    const recipients = others.filter((member) => !done.has(member.userId));
     const activeDmIds = meta.activeDmMentionUserIds;
     // Older rows do not have the send-time IDs. Check the rendered body for those rows alone.
     const active = Array.isArray(activeDmIds) ? null : new Set(renderedMentionHandles(message.body));

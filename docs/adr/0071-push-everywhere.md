@@ -115,3 +115,7 @@ An audit on Android, iOS, macOS, Windows and Linux found that many notices never
 - **A Windows window that never came forward isn't looked at.** One opened behind another, or minimized, has a page that says it has the focus, so it read what came and told nothing. The app says whether its window is in front (`data-window-inactive`, `windowActive`).
 - **Windows opens the conversation from the Action Center.** The app shows its own toast there, with a link (`agenteschat://desktop/open`) that Windows opens even with the app closed. It opens pages of the app's own servers only.
 - **A Mac asks before the first notice**, a moment after someone signs in. It asked only who made that Mac ready for agents, and for anyone else macOS put its question in the first notification's place.
+
+## Amendment (2026-12-22): a personal agent's messages
+
+A personal agent, and any agent that runs outside (ADR 0281), writes in a conversation as a person does. In a DM, everyone in it but who already hears it otherwise is told of each message, as of a person's. Before, one that runs outside told nobody there unless it named them, and one that runs here told only who had asked. In a thread, a task or a channel nothing changes: who takes part or follows hears a reply, and a top-level post tells who it names. Whoever is named hears the mention alone, and each person's settings hold as ever.
