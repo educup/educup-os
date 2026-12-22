@@ -1463,6 +1463,8 @@ pub fn notice(app: &AppHandle, title: &str, body: &str, url: Url) {
 /// stop the web's button makes, with the window's session for that server. When it can't (signed out, offline, no
 /// longer allowed), the phone's page opens, where Stop is.
 pub fn stop_from_notices(app: &AppHandle) {
+    #[cfg(target_os = "macos")]
+    crate::notices_mac::listen(app);
     let handle = app.clone();
     let _ = app.notification().on_action(move |performed| {
         let action = performed.action_id();
@@ -1470,27 +1472,37 @@ pub fn stop_from_notices(app: &AppHandle) {
             return;
         }
         let extra = |key: &str| performed.notification().and_then(|n| n.extra().get(key)).cloned();
-        let app = handle.clone();
         if action == "tap" {
             let Some(url) = tapped_page(extra("url").as_ref()) else { return };
-            std::thread::spawn(move || {
-                let _ = show_url(&app, url);
-            });
-            return;
+            return open_notice(&handle, url);
         }
         let Some(stop) = extra("stop") else { return };
-        std::thread::spawn(move || {
-            let text = |key: &str| stop[key].as_str().unwrap_or_default().to_string();
-            let (server, org, phone) = (text("server"), text("orgId"), text("phoneId"));
-            let path = format!("/api/app/organizations/{org}/devices/phones/{phone}/stop");
-            let stopped = crate::workspaces::with_session(&app, &server, "POST", &path, Some("{}"))
-                .is_ok_and(|answer| (200..300).contains(&answer.status));
-            if !stopped {
-                if let Ok(url) = format!("{server}/org/{org}/settings/devices/phones/{phone}").parse::<Url>() {
-                    let _ = show_url(&app, url);
-                }
+        stop_phone(&handle, stop);
+    });
+}
+
+/// A click on a notification opens its page.
+pub fn open_notice(app: &AppHandle, url: Url) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let _ = show_url(&app, url);
+    });
+}
+
+/// A notification's Stop: what it was shown with (`Notice::stop`).
+pub fn stop_phone(app: &AppHandle, stop: Value) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let text = |key: &str| stop[key].as_str().unwrap_or_default().to_string();
+        let (server, org, phone) = (text("server"), text("orgId"), text("phoneId"));
+        let path = format!("/api/app/organizations/{org}/devices/phones/{phone}/stop");
+        let stopped = crate::workspaces::with_session(&app, &server, "POST", &path, Some("{}"))
+            .is_ok_and(|answer| (200..300).contains(&answer.status));
+        if !stopped {
+            if let Ok(url) = format!("{server}/org/{org}/settings/devices/phones/{phone}").parse::<Url>() {
+                let _ = show_url(&app, url);
             }
-        });
+        }
     });
 }
 

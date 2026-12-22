@@ -189,6 +189,10 @@ pub fn ask_to_notify(_app: &AppHandle) {
     }
 }
 
+/// The app's UNUserNotificationCenter; None in a development build outside a bundle.
+#[cfg(target_os = "macos")]
+pub use mac::center as notification_center;
+
 #[cfg(target_os = "macos")]
 mod mac {
     use std::ffi::{c_char, CStr};
@@ -230,7 +234,7 @@ mod mac {
         }
     }
 
-    fn center() -> Option<*mut AnyObject> {
+    pub fn center() -> Option<*mut AnyObject> {
         if !bundled() {
             return None;
         }

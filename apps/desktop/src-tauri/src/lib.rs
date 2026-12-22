@@ -32,6 +32,8 @@ mod paste;
 mod menus;
 mod notch;
 mod notices;
+#[cfg(target_os = "macos")]
+mod notices_mac;
 mod oauth_relay;
 mod prepare;
 mod problem_report;

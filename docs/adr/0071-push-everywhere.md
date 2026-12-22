@@ -110,6 +110,8 @@ An audit on Android, iOS, macOS, Windows and Linux found that many notices never
 - **Android's channel vibrates.** The first one was made without it, for good. The app makes another, keeping how important the person left the first, and shows on it what names the old one. Calls ring on theirs.
 - **On a computer, what comes together is told together.** A notice within three seconds of another was dropped. It waits now, and several read as one (`apps/desktop/src-tauri/src/notices.rs`).
 - **Someone's message sounds on a computer too.** The page keeps that sound to itself behind another window, so the system makes it, unless the app's sounds are off (`systemSounds`).
-- **Read elsewhere, a computer's notice leaves**, on Windows and Linux (`notifyClear`). macOS gives the app no way through the library it uses.
+- **Read elsewhere, a computer's notice leaves** (`notifyClear`).
+- **A Mac shows them at all.** The library the app uses sends through NSUserNotification, which Apple retired: on macOS 26 nothing showed, though the person had allowed it. The app sends its own through UNUserNotificationCenter (`notices_mac.rs`), where the click and the Stop button come back too.
+- **A Windows window that never came forward isn't looked at.** One opened behind another, or minimized, has a page that says it has the focus, so it read what came and told nothing. The app says whether its window is in front (`data-window-inactive`, `windowActive`).
 - **Windows opens the conversation from the Action Center.** The app shows its own toast there, with a link (`agenteschat://desktop/open`) that Windows opens even with the app closed. It opens pages of the app's own servers only.
 - **A Mac asks before the first notice**, a moment after someone signs in. It asked only who made that Mac ready for agents, and for anyone else macOS put its question in the first notification's place.

@@ -1,7 +1,7 @@
 //! The notifications this app shows for its servers' pages while its window isn't in front: how many, how several that
 //! come together read as one, their sound, and taking one down once it was read somewhere else.
 //!
-//! Linux and macOS show them through the notification plugin. On Windows the app makes its own toast: the plugin hears a
+//! Linux shows them through the notification plugin, and macOS through its own center (`notices_mac.rs`). On Windows the app makes its own toast: the plugin hears a
 //! click only while the toast is on screen, plays nothing and can't take one down. Ours carries a link of the app's own
 //! (`agenteschat://desktop/open`), which Windows opens from the Action Center too, even with the app closed.
 
@@ -164,8 +164,7 @@ pub fn show(app: &AppHandle, notice: Notice, in_front: fn(&AppHandle) -> bool) {
     });
 }
 
-/// Read, done or snoozed somewhere: the ones still waiting are forgotten and the ones on screen leave, where the
-/// system lets the app take one down (not on macOS).
+/// Read, done or snoozed somewhere: the ones still waiting are forgotten and the ones on screen leave.
 pub fn clear(app: &AppHandle, ids: &[String]) {
     {
         let notices = state(app);
@@ -174,6 +173,8 @@ pub fn clear(app: &AppHandle, ids: &[String]) {
     }
     #[cfg(windows)]
     toast::remove(&app.config().identifier, ids);
+    #[cfg(target_os = "macos")]
+    crate::notices_mac::remove(ids);
     let _ = app.notification().remove_active(ids.iter().map(|id| number(id)).collect());
 }
 
@@ -184,6 +185,10 @@ fn number(id: &str) -> i32 {
 }
 
 fn present(app: &AppHandle, notice: &Notice) {
+    #[cfg(target_os = "macos")]
+    if crate::notices_mac::show(notice, crate::menus::labels(app).get("notifyStop").map(String::as_str)) {
+        return;
+    }
     // The Stop button needs the app to hear it, which only the plugin's does. In a development build Windows knows no
     // app to show a toast for.
     #[cfg(windows)]
