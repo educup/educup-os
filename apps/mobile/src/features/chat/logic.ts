@@ -39,6 +39,7 @@ import { CLOSE_QUOTE, OPEN_QUOTE, splitQuoted, wholeQuote } from "@agenteschat/c
 import { replyOf } from "@agenteschat/client/lib/reply";
 import { isRoutineCall, routineReplyOf } from "@agenteschat/client/lib/routines";
 import { secretRequestOf } from "@agenteschat/client/lib/secret-requests";
+import { t3Thread } from "@agenteschat/client/lib/t3-links";
 import type { TableColumnKind } from "@agenteschat/client/lib/table";
 import type { TalkNotice } from "@agenteschat/client/lib/talk-line";
 import { usagePauseCardOf } from "@agenteschat/client/lib/usage-pause";
@@ -1401,7 +1402,9 @@ export function parseInline(text: string): Inline[] {
         // An image shows its words; a link to anything but the web or e-mail is just its words.
         const label = m[3] ?? "";
         const href = m[4] ?? "";
-        if (!tok.startsWith("!") && SAFE_HREF.test(href)) out.push({ kind: "link", text: label || href, href });
+        const t3 = t3Thread(href);
+        if (t3 && !tok.startsWith("!")) out.push({ kind: "link", text: label, href: t3.web });
+        else if (!tok.startsWith("!") && SAFE_HREF.test(href)) out.push({ kind: "link", text: label || href, href });
         else mentions(label, out, "text");
       } else if (m[5]) out.push({ kind: "link", text: tok, href: tok });
       else if (m[6]) marked(tok.slice(2, -2), out, "bold");
