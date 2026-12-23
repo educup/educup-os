@@ -6,7 +6,9 @@
  *
  *   bun run --cwd apps/web build
  *   bun scripts/ui-bench-session.ts <seeded folder> [--rounds 5] [--messages 2000] [--out <json>] [--against <json>]
- *     [--snapshots <folder>] [--dist <dir>] [--only talk|pages|page:<name>|chats] [--day 100]
+ *     [--snapshots <folder>] [--dist <dir>] [--pictures <n>] [--only talk|pages|page:<name>|chats] [--day 100]
+ *
+ * `--pictures <n>` first writes n messages with two pictures or clips each in up to 30 channels.
  *
  * One round is an hour or so of work: 40 conversations (channels and direct messages), some of their threads, every
  * page, dialogs, menus and files, the window hidden and shown again, the connection lost and back. Meanwhile two people
@@ -33,6 +35,7 @@ const { values: flags, positionals } = parseArgs({
   options: {
     rounds: { type: "string", default: "5" },
     messages: { type: "string", default: "2000" },
+    pictures: { type: "string", default: "0" },
     out: { type: "string" },
     against: { type: "string" },
     snapshots: { type: "string" },
@@ -328,6 +331,24 @@ async function main() {
   const c = (id: string) => `${org}/c/${id}`;
   const one = open.find((x) => x.name === "engineering") ?? (open[1] as Row);
   const two = open.find((x) => x.name === "design") ?? (open[2] as Row);
+
+  // Pictures and clips in every channel, not in the busiest alone: so many messages of two in each.
+  const drawn = Number(flags.pictures);
+  if (drawn > 0) {
+    type File = { id: string; file?: { contentType: string } };
+    const files = (await owner(api(`/artifacts?channelId=${seed.channelId}&kind=file&limit=100`))) as {
+      artifacts: File[];
+    };
+    const media = files.artifacts.filter((a) => /^(image|video)\//.test(a.file?.contentType ?? ""));
+    if (media.length === 0) throw new Error("the seed has no pictures");
+    let at = 0;
+    for (const channel of open.slice(0, 30))
+      for (let n = 0; n < drawn; n++) {
+        const attachments = [media[at++ % media.length]?.id, media[at++ % media.length]?.id];
+        await owner(api(`/channels/${channel.id}/messages`), { body: `pictures ${n + 1}`, attachments });
+      }
+    console.log(`${at} pictures and clips in ${Math.min(30, open.length)} channels`);
+  }
 
   const { dms } = await owner(api("/dms"));
   const chats = [
