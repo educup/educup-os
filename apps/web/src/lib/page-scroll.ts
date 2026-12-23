@@ -10,6 +10,14 @@
  */
 import { queryVisible } from "@/lib/activity-dom";
 
+/**
+ * For a column that stays as pages change (the sidebar's list): the router leaves its scroll alone. Otherwise it notes
+ * where the column was as a page is left and puts it back there once the next one is drawn, over whatever moved it
+ * meanwhile: the list going to the open page's row, or the person. The router finds an element by this name in a CSS
+ * selector, where `\n` reads as `n`: a name it can write down and never find, the one way it has to skip an element.
+ */
+export const OWN_SCROLL = { "data-scroll-restoration-id": "\\none" } as const;
+
 export function pageScrollReset() {
   let pathChanged = true;
   return {
