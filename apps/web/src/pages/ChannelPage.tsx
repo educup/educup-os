@@ -1654,7 +1654,7 @@ function ChannelView({
     if (!oldest || (above.length === 0 && messages.data.length < MESSAGES_PAGE)) return;
     const epoch = olderEpoch.current;
     const joined = older.length === 0 ? oldest.createdAt : joins;
-    if (opensAtEnd && !drawAll) setDrawAll(true);
+    if (progressive && !drawAll) setDrawAll(true);
     setOlderState("loading");
     api.chat
       .messages(org.id, channel.id, { before: oldest.createdAt, limit, onCards: cardsInto(qc, org.id) })
@@ -1917,6 +1917,8 @@ function ChannelView({
   // Opened at a message: not pinned to the bottom until the person scrolls down.
   const [opensAtEnd] = useState(() => !focusMessageId && !readFrom);
   const stick = useRef(opensAtEnd);
+  // At its end or at the "Novas" line, the rows on screen are drawn first (`firstRows`); at a message, all at once.
+  const [progressive] = useState(() => !focusMessageId);
   const lastScrollTop = useRef<number | null>(null);
   // A smooth scroll in progress: its intermediate positions don't mean "the person scrolled up".
   const autoScrollUntil = useRef(0);
@@ -1926,6 +1928,14 @@ function ChannelView({
   const lastGesture = useRef(0);
   const markGesture = () => {
     lastGesture.current = Date.now();
+    // Opened at the "Novas" line, the end of the rows drawn first is not the conversation's: whoever moves gets them all.
+    if (readFrom) drawTheRest();
+  };
+  /** Every row now, what is on screen staying where it is. */
+  const drawTheRest = () => {
+    if (!progressive || drawAll) return;
+    keepPlace();
+    setDrawAll(true);
   };
   // The last gesture that can move the list up (wheel up, an up key, a finger, the scrollbar). Only a scroll up
   // right after one of these lets go of the bottom: content at the end shrinking clamps scrollTop lower too, and
@@ -1988,10 +1998,7 @@ function ChannelView({
     stick.current = false;
     autoScrollUntil.current = 0;
     trimPending.current?.();
-    if (opensAtEnd && !drawAll) {
-      keepPlace();
-      setDrawAll(true);
-    }
+    drawTheRest();
   };
   // Long answers open at their start: rows by someone else (`data-read-id`; an agent's is the run's
   // id, shared by the live row and its final message) that already landed, and whether one is held
@@ -2308,8 +2315,11 @@ function ChannelView({
         );
         // Nobody reading up there: go to what is new (as the pill would), once its divider is drawn.
         if (settled && idleAway()) {
-          if (drawn) openUnseen();
-          else catchUp.current = true;
+          if (!drawn) catchUp.current = true;
+          else if (!openUnseen()) {
+            catchUp.current = true;
+            setDrawAll(true);
+          }
         }
       }
       if (newBlock) setUnseenRun(true);
@@ -2567,7 +2577,7 @@ function ChannelView({
     // Lands once the rows are drawn (a new agent's DM holds them under its intro until its checklist's data is in).
     if (focusDone || !focusTarget || !serverRead || introPending) return;
     // Among the rows above the last ones, still to come on opening: all of them now, and landed at on the next pass.
-    if (found && opensAtEnd && !drawAll && !messageRow(scroller.current, focusTarget)) return setDrawAll(true);
+    if (found && progressive && !drawAll && !messageRow(scroller.current, focusTarget)) return setDrawAll(true);
     if (found) {
       setFocusDone(true);
       // A search hit's Ir para: the message is there, so the panel over it goes (the header's field keeps the words).
@@ -3057,6 +3067,9 @@ function ChannelView({
   const openUnseen = (glide = true) => {
     const el = scroller.current;
     const line = el?.querySelector<HTMLElement>(".channel__unread");
+    const all = drawAll || !progressive;
+    // In a row not drawn yet (the page with it came after the first rows): they all are first.
+    if (!line && !all) return false;
     // Without layout (no size) there is nothing to measure: the end.
     if (el && line && line.offsetHeight > 0) {
       const top = line.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
@@ -3069,7 +3082,7 @@ function ChannelView({
           };
           land();
           requestAnimationFrame(() => setTimeout(land, 0));
-          return;
+          return true;
         }
         autoScrollUntil.current = Date.now() + 600;
         if (!reducedMotion && typeof el.scrollTo === "function") el.scrollTo({ top: top - 12, behavior: "smooth" });
@@ -3078,19 +3091,23 @@ function ChannelView({
           rememberPlace(el);
         }
         clearUnseen();
-        return;
+        return true;
       }
+      // Near the end of what is drawn, which isn't the conversation's.
+      if (!all && firstRows(timeline, lineKey)[1] < timeline.length) return false;
     }
     toBottom(glide);
+    return true;
   };
   const landingAtRead = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once the divider a catch-up asked for is drawn
   useLayoutEffect(() => {
     if (!catchUp.current || unseenFrom === null) return;
+    // Not known yet with the rows drawn first: all of them, and asked again on that pass, before anything is painted.
+    if (!openUnseen(!landingAtRead.current)) return setDrawAll(true);
     catchUp.current = false;
-    openUnseen(!landingAtRead.current);
     landingAtRead.current = false;
-  }, [unseenFrom]);
+  }, [unseenFrom, drawAll]);
   // Opening at the last read message: the line goes before the first unread one, once the messages are in.
   const atReadDone = useRef(!readFrom);
   const activityWasHidden = useRef(false);
@@ -3105,17 +3122,29 @@ function ChannelView({
       activityWasHidden.current = true;
     };
   }, []);
+  // The row the "Novas" line goes before, in the rows here now.
+  const readAt = readFrom?.at;
+  const unreadKey = useMemo(() => {
+    if (!readFrom) return null;
+    const items = timeline.flatMap((i) => (i.kind === "message" ? [i] : []));
+    const id = firstUnreadId(
+      items.map((i) => i.message),
+      readAt,
+      me.user.id,
+    );
+    return items.find((i) => i.message.id === id)?.key ?? null;
+  }, [readFrom, readAt, timeline, me.user.id]);
+  const lineKey = drawAll ? null : unreadKey;
+  /** The first rows are drawn, around the line: the others, in a transition. */
+  const restAfterLine = useSteady(() => {
+    keepPlace();
+    startTransition(() => setDrawAll(true));
+  });
   const landing = useFetchingWhile(messagesKey, readFrom !== null && !atReadDone.current);
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the page with them arrives
   useLayoutEffect(() => {
     if (atReadDone.current || !readFrom || !serverRead) return;
-    const items = timeline.flatMap((i) => (i.kind === "message" ? [i] : []));
-    const id = firstUnreadId(
-      items.map((i) => i.message),
-      readFrom?.at,
-      me.user.id,
-    );
-    const key = items.find((i) => i.message.id === id)?.key;
+    const key = unreadKey;
     if (!key) {
       // A page kept from an earlier visit has none of them: the end, until the fresh one lands.
       atReadDone.current = !readingNow(messagesKey);
@@ -3909,7 +3938,9 @@ function ChannelView({
                                     dmPersonId={thread ? undefined : chrome?.dmPersonId}
                                     consultGroups={consultGroups}
                                     seenId={thread ? null : seenId}
-                                    progressive={opensAtEnd}
+                                    progressive={progressive}
+                                    lineKey={lineKey}
+                                    onFirstRows={restAfterLine}
                                     drawAll={drawAll || older.length > 0}
                                     openThreadId={panel?.id ?? null}
                                   />
@@ -4465,8 +4496,19 @@ function Parts({ resetKey, children }: { resetKey: unknown; children: ReactNode 
  */
 /** The rows a conversation opening at its end draws first: enough to fill a tall screen without mounting 100 rows on click. */
 const FIRST_ROWS = 20;
-/** How many more it draws at a time, up to the rest of the page. */
-const DRAW_STEP = 10;
+/** Above the "Novas" line it opens at, unseen until the person scrolls up: enough that the line is not its very top. */
+const ROWS_ABOVE_LINE = 4;
+/**
+ * The rows a conversation draws first, [from, to): its last ones, or those from the "Novas" line it opens at
+ * (`lineKey`) down. The others come right after in one go: a few at a time cost a third more and spared no long task.
+ */
+function firstRows(items: ReturnType<typeof buildTimeline>, lineKey: string | null): [number, number] {
+  const end = items.length;
+  const last = Math.max(0, end - FIRST_ROWS);
+  const line = lineKey ? items.findIndex((i) => i.key === lineKey) : -1;
+  if (line < 0) return [last, end];
+  return [Math.min(last, Math.max(0, line - ROWS_ABOVE_LINE)), Math.min(end, line + FIRST_ROWS)];
+}
 
 const Timeline = memo(function Timeline({
   items,
@@ -4480,6 +4522,8 @@ const Timeline = memo(function Timeline({
   consultGroups,
   seenId = null,
   progressive = false,
+  lineKey = null,
+  onFirstRows,
   drawAll = false,
   openThreadId = null,
 }: {
@@ -4501,8 +4545,12 @@ const Timeline = memo(function Timeline({
   consultGroups: ConsultGroups;
   /** My message they read last: their face is its receipt. */
   seenId?: string | null;
-  /** It opens at its end: the last rows are drawn first, the ones above them right after (`FIRST_ROWS`). */
+  /** The rows on screen are drawn first, the others right after (`firstRows`). */
   progressive?: boolean;
+  /** The row the "Novas" line goes before, while the conversation opens at it. */
+  lineKey?: string | null;
+  /** Those around the line are drawn: whoever holds the place read asks for the others. */
+  onFirstRows?: () => void;
   /** Every row now, the transition or not: the person scrolled up (`letGo`). */
   drawAll?: boolean;
   /** The thread open in the panel beside the channel: only its line reads it (`OpenThreadContext`). */
@@ -4511,16 +4559,14 @@ const Timeline = memo(function Timeline({
   const { t, i18n } = useTranslation();
   // A conversation opening at its end shows its last rows: they are drawn first and the rest in a transition, which
   // yields to the page, instead of a hundred rows in one task that holds the page still for most of a second.
-  // Then `DRAW_STEP` at a time, from the last rows up: all the rest at once was one long task of its own as it landed.
-  // `undrawn`: how many of the first items wait, counted once the page is in; what comes at the end changes none of it.
-  const [undrawn, setUndrawn] = useState<number | null>(progressive ? null : 0);
-  const fill = Math.max(0, items.length - FIRST_ROWS);
-  const from = drawAll ? 0 : Math.min(undrawn ?? fill, fill);
+  const [whole, setWhole] = useState(!progressive);
+  const atLine = lineKey !== null;
   useEffect(() => {
-    if (from === 0 || !ready) return;
-    const timer = setTimeout(() => startTransition(() => setUndrawn(Math.max(0, from - DRAW_STEP))), 0);
-    return () => clearTimeout(timer);
-  }, [from, ready]);
+    if (whole || drawAll || !ready) return;
+    if (atLine) onFirstRows?.();
+    else startTransition(() => setWhole(true));
+  }, [whole, drawAll, ready, atLine, onFirstRows]);
+  const [from, to] = whole || drawAll ? [0, items.length] : firstRows(items, lineKey);
   const models = useModels();
   const modelLabels = useMemo(
     () => new Map((models.data?.models ?? []).map((m) => [m.id, m.label] as const)),
@@ -4711,7 +4757,7 @@ const Timeline = memo(function Timeline({
   // A row after a consulted agent's words folded into its asker's quote doesn't group under them.
   let afterRelayed = false;
   for (const [at, item] of items.entries()) {
-    if (at < from) continue;
+    if (at < from || at >= to) continue;
     const blocks = blocksBefore.get(at);
     for (const slot of blocks ?? []) rows.push(blockRow(slot));
     // A consulted agent's words: the quote at the top of its asker's message right below, else its question's pair
