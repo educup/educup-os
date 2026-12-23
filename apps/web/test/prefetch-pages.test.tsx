@@ -40,8 +40,7 @@ function counted(api: ApiClient) {
       | "customConnectors"
       | "mail"
       | "databases"
-      | "live"
-      | "machines",
+      | "live",
     names: string[],
   ) => {
     const target = api[part] as unknown as Record<string, (...args: unknown[]) => unknown>;
@@ -74,7 +73,6 @@ function counted(api: ApiClient) {
   count("mail", ["providers", "accounts"]);
   count("databases", ["list"]);
   count("live", ["state"]);
-  count("machines", ["aiAccounts"]);
   return calls;
 }
 const since = (before: Calls, now: Calls) =>
@@ -179,9 +177,10 @@ const PAGES: [name: string, to: Go, asks: RegExp[]][] = [
     [/^dashboards\.get \["dash-m"\]/, /^dashboards\.list/],
   ],
   [
+    // Its AI accounts too, which this fake server also reads for itself, for its plans: not counted here.
     "the workspace's use of AI",
     { to: "/org/$orgId/settings/$section", params: { ...params, section: "usage" } } as never,
-    [/^machines\.aiAccounts/, /^orgs\.planUsage/, /^orgs\.usageOverview \["month"\]/, /^connectors\.composioUsage/],
+    [/^orgs\.planUsage/, /^orgs\.usageOverview \["month"\]/, /^connectors\.composioUsage/],
   ],
   [
     "the integrations",
