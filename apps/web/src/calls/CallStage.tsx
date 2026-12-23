@@ -133,11 +133,23 @@ export function CallControls({
 }) {
   const { t } = useTranslation();
   const calls = useCalls();
-  const s = useCallState((x) => x);
+  const callId = useCallState((s) => s.callId);
+  const micOn = useCallState((s) => s.micOn);
+  const cameraOn = useCallState((s) => s.cameraOn);
+  const screenOn = useCallState((s) => s.screenOn);
+  const captionsOn = useCallState((s) => s.captionsOn);
+  const connecting = useCallState((s) => s.status === "connecting");
+  // Which agents are in it, as one value: who speaks changes the members a few times a second, and never this.
+  const agents = useCallState((s) =>
+    s.members
+      .filter((m) => m.kind === "agent")
+      .map((m) => m.id)
+      .join(" "),
+  );
   const [inviting, setInviting] = useState(false);
-  if (!calls || !s.callId) return null;
-  const hasAgent = s.members.some((m) => m.kind === "agent");
-  const present = new Set(s.members.filter((m) => m.kind === "agent").map((m) => m.id));
+  if (!calls || !callId) return null;
+  const hasAgent = agents !== "";
+  const present = new Set(agents.split(" "));
   return (
     <>
       <KitCallControls
@@ -152,19 +164,19 @@ export function CallControls({
           invite: t("call.invite"),
           leave: t("call.leave"),
         }}
-        muted={!s.micOn}
+        muted={!micOn}
         onMute={calls.toggleMic}
-        cameraOff={compact ? undefined : !s.cameraOn}
+        cameraOff={compact ? undefined : !cameraOn}
         onCamera={compact ? undefined : calls.toggleCamera}
-        sharing={compact ? undefined : s.screenOn}
+        sharing={compact ? undefined : screenOn}
         onShare={compact || !screenShareSupported() ? undefined : calls.toggleScreen}
-        captions={hasAgent ? s.captionsOn : undefined}
+        captions={hasAgent ? captionsOn : undefined}
         onCaptions={hasAgent ? calls.toggleCaptions : undefined}
         onInvite={compact ? undefined : () => setInviting(true)}
         onLeave={() => calls.leave()}
-        leaving={s.status === "connecting"}
+        leaving={connecting}
       />
-      {inviting && <InviteAgentDialog callId={s.callId} present={present} open={inviting} onOpenChange={setInviting} />}
+      {inviting && <InviteAgentDialog callId={callId} present={present} open={inviting} onOpenChange={setInviting} />}
     </>
   );
 }

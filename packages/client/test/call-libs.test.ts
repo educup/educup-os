@@ -12,7 +12,14 @@ import {
   callIdleStage,
   callIdleStart,
 } from "../src/lib/call-idle";
-import { CAPTIONS_KEPT, createCallStore, peopleIn, withCaption } from "../src/lib/call-store";
+import {
+  CAPTIONS_KEPT,
+  type CallMember,
+  createCallStore,
+  keepMembers,
+  peopleIn,
+  withCaption,
+} from "../src/lib/call-store";
 
 describe("call idle", () => {
   const alone = callIdlePeople(callIdleStart(0), 1, 0);
@@ -144,6 +151,31 @@ describe("call store and events", () => {
       list = withCaption(list, { id: String(i), speaker: "u:1", text: "x", final: true, lang: null });
     expect(list).toHaveLength(CAPTIONS_KEPT);
     expect(list[list.length - 1]?.id).toBe("9");
+  });
+
+  test("the room's list keeps whoever is as they were, and itself when nobody changed", () => {
+    const one = (id: string, patch: Partial<CallMember> = {}): CallMember => ({
+      identity: `u:${id}`,
+      kind: "person",
+      id,
+      speaking: false,
+      micOn: true,
+      cameraOn: false,
+      screenOn: false,
+      activity: null,
+      voice: null,
+      ...patch,
+    });
+    const was = [one("a"), one("b"), one("c")];
+    expect(keepMembers(was, [one("a"), one("b"), one("c")])).toBe(was);
+    const spoke = keepMembers(was, [one("a"), one("b", { speaking: true }), one("c")]);
+    expect(spoke.map((m, i) => m === was[i])).toEqual([true, false, true]);
+    expect(spoke[1]?.speaking).toBe(true);
+    // Someone left, someone came: the ones who stayed are the same, in the room's own order.
+    const next = keepMembers(spoke, [one("c"), one("a"), one("d")]);
+    expect(next.map((m) => m.id)).toEqual(["c", "a", "d"]);
+    expect([next[0] === spoke[2], next[1] === spoke[0]]).toEqual([true, true]);
+    expect(keepMembers(was, was.slice(0, 2))).toHaveLength(2);
   });
 
   test("the store tells its listeners", () => {

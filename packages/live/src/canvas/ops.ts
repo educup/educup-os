@@ -515,11 +515,21 @@ function pruneCanvasGroups(doc: Y.Doc): void {
   for (const g of groups) if (!used.has(g.id)) map.delete(g.id);
 }
 
-/** Moves shapes by (dx, dy); a frame carries what's in it, and an arrow's free ends move with it. */
-export function moveShapes(doc: Y.Doc, ids: readonly string[], dx: number, dy: number, origin: unknown): void {
+/**
+ * Moves shapes by (dx, dy); a frame carries what's in it, and an arrow's free ends move with it. `known`: every shape as
+ * the document has it now, from whoever already keeps them read (a drag moves once a frame); read here otherwise.
+ */
+export function moveShapes(
+  doc: Y.Doc,
+  ids: readonly string[],
+  dx: number,
+  dy: number,
+  origin: unknown,
+  known?: readonly ShapeView[],
+): void {
   if (!Number.isFinite(dx) || !Number.isFinite(dy)) throw invalid("Bad offset");
   if (dx === 0 && dy === 0) return;
-  const shapes = readShapes(doc, GEOMETRY);
+  const shapes = known ?? readShapes(doc, GEOMETRY);
   const byId = shapeIndex(shapes);
   const moving = new Set(ids.filter((id) => byId.has(id)));
   for (const id of descendantsOf(moving, shapes)) moving.add(id);
