@@ -34,6 +34,7 @@ import {
   applyNotificationEvent,
   applyReactions,
   applyReceiptEvent,
+  applyReceipts,
   applyTalkAskEvent,
   applyTypingEvent,
   applyUnreadEvent,
@@ -81,6 +82,7 @@ import {
   nextPointer,
   type OpenConsult,
   openConversation,
+  openConversationIds,
   quietRunsByChannel,
   RealtimeConnection,
   type ReceiptsState,
@@ -141,6 +143,7 @@ import { noteLanding } from "@/chat/landing";
 import { subscribeWindow, windowActive } from "@/hooks/useWindowActive";
 import { checkAppVersion } from "@/lib/app-version";
 import { desktopNotice, desktopRelays, inDesktopApp, thisMac } from "@/lib/desktop";
+import { earlyReads } from "@/lib/early-reads";
 import { feedIsland, island } from "@/lib/island";
 import { notificationAudience, systemSounds } from "@/lib/sounds";
 import { useToast } from "@/lib/toast";
@@ -574,8 +577,11 @@ export function RealtimeProvider({
       if (full) qc.removeQueries({ queryKey: ["org", orgId, "reactions"] });
       // Nothing sent while the socket was down reached this tab, so everything the workspace holds may be old: what
       // is on screen reads again now, the rest when it is shown.
+      earlyReads.ask(orgId, openConversationIds(qc, orgId));
       void catchUpShown(qc, api, orgId, full);
     });
+    // Something changed since: an answer still on its way, which nobody has taken, may be from before it.
+    const offEarly = conn.onUserEvent(() => earlyReads.drop());
     // The first open too, for what a return from the billing service changes: a new plan's limits, standing and
     // computer can land in core between this page's first reads and the socket's open, and that event reaches no one.
     let opened = false;
@@ -738,6 +744,7 @@ export function RealtimeProvider({
       offLook();
       offReconnect();
       offCatchUp();
+      offEarly();
       offOpen();
       offUser();
       offError();
@@ -1100,8 +1107,8 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
         if (event.actions.some((a) => a.kind === "channel.created"))
           void qc.invalidateQueries({ queryKey: keys.channels(orgId) });
       }
-      if (event.type === "message.receipts" || event.type === "message.revised")
-        reloadReceipts(qc, orgId, event.channelId, event.type === "message.revised");
+      if (event.type === "message.receipts") applyReceipts(qc, orgId, event);
+      if (event.type === "message.revised") reloadReceipts(qc, orgId, event.channelId, true);
       if (event.type === "message.deleted") cacheDeletedMessage(qc, orgId, event.message);
       if (event.type === "message.created") {
         if (event.message) {

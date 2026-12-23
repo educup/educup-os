@@ -10,7 +10,7 @@ import { type MouseEvent, type ReactNode, useCallback, useEffect, useMemo, useRe
 import { useTranslation } from "react-i18next";
 import { useInCall } from "@/calls/CallProvider";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { FileView, usePageText, usePreviewUrl } from "@/components/artifacts/FileView";
+import { FileView, useFirstPicture, usePageText, usePreviewUrl } from "@/components/artifacts/FileView";
 import { ImageZoom } from "@/components/artifacts/ImageZoom";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -572,6 +572,7 @@ function ImageCommentStage({
   const { t } = useTranslation();
   const canPreview = content.size <= MAX_PREVIEW_BYTES;
   const { url, failed } = usePreviewUrl(artifact.id, artifact.shownVersion, content.contentType, canPreview);
+  const first = useFirstPicture(content, artifact.id, artifact.shownVersion);
   if (!canPreview || failed) {
     return (
       <FileView
@@ -587,8 +588,9 @@ function ImageCommentStage({
   return (
     <div className="file-view file-view--image">
       <ImageZoom
-        key={url}
+        key={`${artifact.id}:${artifact.shownVersion}`}
         src={url}
+        first={first}
         alt={t("files.imageAlt", { title: artifact.title })}
         onSwipe={marking ? undefined : onSwipe}
         overlay={

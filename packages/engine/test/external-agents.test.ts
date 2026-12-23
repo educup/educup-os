@@ -2,7 +2,7 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createMemoryRateLimiter, OutboundAddressError, verifyStandardWebhook } from "@agenteschat/adapters";
-import { and, eq, rowsOf, schema, sql } from "@agenteschat/db";
+import { and, eq, outsideTransaction, rowsOf, schema, sql } from "@agenteschat/db";
 import { issuedBy } from "@agenteschat/db/testing";
 import {
   allowOutbound,
@@ -833,7 +833,7 @@ describe("real MCP dispatch", () => {
     const sub = await subscribe(principal, verify.fetch);
     const fetch = Object.assign(
       async () => {
-        await subscribe(principal, verify.fetch);
+        await outsideTransaction(() => subscribe(principal, verify.fetch));
         return new Response(null, { status: 503 });
       },
       { preconnect() {} },

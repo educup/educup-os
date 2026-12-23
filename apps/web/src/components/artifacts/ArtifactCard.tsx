@@ -188,6 +188,7 @@ export function ArtifactCard({ artifact: ref, alone = false }: { artifact: Artif
           version={a.shownVersion}
           onOpen={open}
           ratio={pictureRatio(content) ?? pictureRatio(ref)}
+          pending={!full}
           tip={`${a.title} · ${meta}`}
           actions={<TileActions title={a.title} actions={actions} quick="download" />}
           // A video this browser can't play is a file's tile.
@@ -231,6 +232,7 @@ export function ArtifactCard({ artifact: ref, alone = false }: { artifact: Artif
       cover: (
         <PdfCover
           src={api.artifacts.fileUrl(org.id, a.id, { version: a.shownVersion })}
+          size={content.size}
           label={t("files.pdfFrame", { title: a.title })}
           fallback={<TypeCover content={content} />}
         />

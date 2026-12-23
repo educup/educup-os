@@ -331,6 +331,7 @@ import type {
   UsageOverview,
   UsageQueue,
   UsageReport,
+  VideoFacts,
   WaitingList,
   WebhookSetup,
   WifiIphones,
@@ -409,6 +410,7 @@ const artifactQuery = (f: ArtifactFilters) => ({
  * merged into every request, JSON and files alike.
  */
 export function createHttpApi(options: TransportOptions = {}): HttpApi {
+  const { stillsOf } = options;
   const request = createRequester(options);
   const files = createFileRequester(options);
   // agentes.chat itself, for its public answers (the desktop app's newest build): another origin, no cookie.
@@ -959,7 +961,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         (await request<{ view: IssuesView }>(`${org(orgId)}/me/issues-view`, { method: "PUT", json: { view } })).view,
       sidebarView: async (orgId) => (await request<{ view: SidebarView }>(`${org(orgId)}/me/sidebar/view`)).view,
       boot: (orgId, parts) =>
-        request<WorkspaceBoot>(`${org(orgId)}/boot`, { query: { parts: parts?.length ? parts.join(",") : undefined } }),
+        // `personal=1`: its agents as `agents.list` and `agents.former` read them, whose lists it stands for.
+        request<WorkspaceBoot>(`${org(orgId)}/boot`, {
+          query: { personal: "1", parts: parts?.length ? parts.join(",") : undefined },
+        }),
       setSidebarView: async (orgId, view, favorite) =>
         (
           await request<{ view: SidebarView }>(`${org(orgId)}/me/sidebar/view`, {
@@ -1488,6 +1493,17 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         if (!deletedIds) steerStore.seed(channelId, messages);
         if (cards) onCards?.(cards);
         return messages;
+      },
+      deletedMessages: async (orgId, held) => {
+        try {
+          const { conversations } = await request<{
+            conversations: { channelId: string; messages: Message[] }[];
+          }>(`${org(orgId)}/deleted-messages`, { json: { conversations: held } });
+          return conversations;
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 404) return null;
+          throw error;
+        }
       },
       post: async (orgId, channelId, input) => {
         const message = await request<Message>(`${org(orgId)}/channels/${enc(channelId)}/messages`, { json: input });
@@ -2099,6 +2115,14 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         }),
       setWave: (orgId, id, version, wave) =>
         request<FileWave>(`${org(orgId)}/artifacts/${enc(id)}/wave`, { method: "PUT", query: { version }, json: wave }),
+      setStills: (orgId, id, version, stills) =>
+        request<VideoFacts>(`${org(orgId)}/artifacts/${enc(id)}/stills`, {
+          method: "PUT",
+          query: { version },
+          json: stills,
+        }),
+      stillUrl: (orgId, id, { version, of }) =>
+        `${base}${org(orgId)}/artifacts/${enc(id)}/still?version=${version}&of=${of}`,
       blockState: (orgId, id, version) =>
         request<BlockState>(`${org(orgId)}/blocks/${enc(id)}/state`, { query: { version } }),
       setBlockState: (orgId, id, version, values) =>
@@ -2128,9 +2152,12 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       },
       thumbUrl: (orgId, id, { version, width }) =>
         `${base}${org(orgId)}/artifacts/${enc(id)}/thumb?version=${version}&w=${width}`,
-      upload: (orgId, file, options = {}, upload) => {
+      upload: async (orgId, file, options = {}, upload) => {
+        // Before the bytes go, so whoever is sent the video never has to read it to see it.
+        const stills = file.type.startsWith("video/") ? await stillsOf?.(file).catch(() => null) : null;
         const form = new FormData();
         form.append("file", file, file.name);
+        if (stills) form.append("stills", JSON.stringify(stills));
         if (options.title) form.append("title", options.title);
         if (options.channelId) form.append("channelId", options.channelId);
         if (options.threadId) form.append("threadId", options.threadId);
@@ -2143,8 +2170,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         if (options.note) form.append("note", options.note);
         return files.upload<ArtifactDetail>(`${org(orgId)}/artifacts/${enc(id)}/files`, form);
       },
-      fileBlob: (orgId, id, version) =>
-        files.blob(`${org(orgId)}/artifacts/${enc(id)}/file${version ? `?version=${version}` : ""}`),
+      fileBlob: (orgId, id, version, signal) =>
+        files.blob(`${org(orgId)}/artifacts/${enc(id)}/file${version ? `?version=${version}` : ""}`, signal),
       create: (orgId, input) => request<ArtifactDetail>(`${org(orgId)}/artifacts`, { json: input }),
       update: (orgId, id, input) =>
         request<ArtifactDetail>(`${org(orgId)}/artifacts/${enc(id)}/versions`, { json: input }),

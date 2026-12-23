@@ -190,7 +190,8 @@ function FileLine({ file: a }: { file: Artifact }) {
   const viewer = useArtifactViewer();
   const openLive = useOpenLive();
   const authorName = useAuthorName();
-  const now = useNow(60_000);
+  const whenAt = (at: number) => relativeTime(t, i18n.language, a.updatedAt, new Date(at));
+  const now = useNow(60_000, whenAt);
   const live = isLiveFileKind(a.kind);
   const who =
     a.updatedBy.type === "person" && a.updatedBy.id === me.user.id ? t("sideColumn.you") : authorName(a.updatedBy);
@@ -209,7 +210,7 @@ function FileLine({ file: a }: { file: Artifact }) {
           <span className="side-row__line ac-captop">
             <span className="side-row__title">{a.title}</span>
             <time className="side-row__time" dateTime={a.updatedAt}>
-              {relativeTime(t, i18n.language, a.updatedAt, new Date(now))}
+              {whenAt(now)}
             </time>
           </span>
           <span className="side-row__sub side-row__sub--name" title={who}>
@@ -223,6 +224,18 @@ function FileLine({ file: a }: { file: Artifact }) {
 
 /** How soon after the person's toggle a column that comes or goes glides (a page's first paint never does). */
 const MOVED_MS = 600;
+
+/**
+ * On the column (`.members-side`): marks the one on screen for side-column.css. React takes a ref off what a kept
+ * conversation hides, and gives it back before that one paints again.
+ */
+export function markShown(column: HTMLElement | null) {
+  if (!column) return;
+  column.dataset.shown = "";
+  return () => {
+    delete column.dataset.shown;
+  };
+}
 
 /** Not one a kept conversation left in the page: React's `<Activity>` hides those with an inline `display: none`. */
 const SHOWN = ':not([style*="display: none"])';

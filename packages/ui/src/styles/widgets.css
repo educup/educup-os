@@ -435,15 +435,16 @@ html .wg__resolve:focus-visible:not([data-pointed]) {
   overflow: hidden;
   pointer-events: none;
 }
-.wg__peek-face {
+.wg__peek > span {
   position: absolute;
   top: calc(100% + 14px);
   left: 4px;
   display: inline-flex;
+  transform: var(--peek-up, none);
   transition: transform 0.45s var(--spring);
 }
-.wg[data-peek]:hover .wg__peek-face {
-  transform: translateY(-28px);
+.wg[data-peek]:hover .wg__peek {
+  --peek-up: translateY(-28px);
 }
 /* A new widget's first build (New widget's card): a dither sweep along its top edge. */
 .wg__sweep {
@@ -816,7 +817,7 @@ html .wg__resolve:focus-visible:not([data-pointed]) {
   line-height: 21px;
   color: var(--ink);
 }
-.wk-text li + li {
+.wk-text li:not(:first-child) {
   margin-top: 5px;
 }
 .wk-text li::marker {
@@ -858,7 +859,7 @@ html .wg__resolve:focus-visible:not([data-pointed]) {
 }
 
 /* Being built on a card (its words are in the agent's balloon): the agent's dither wave, taller. */
-.wk-build:not(:has(p)) .wk-build__dither {
+.wk-build > .wk-build__dither:where(:only-child) {
   height: 104px;
 }
 
@@ -1480,7 +1481,7 @@ html :is(.wg__size, .wg__grip):focus-visible:not([data-pointed]) {
   .wg__size:active {
     transform: none;
   }
-  .wg__peek-face {
+  .wg__peek > span {
     transition: none;
   }
   .wk-bar,

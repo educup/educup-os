@@ -161,42 +161,69 @@
  * Turns are told apart by space. What stands in the list takes the turn gap above it; the next row of a turn, and a
  * quiet line under another, the part gap. A row gives back the room of its plate, so it counts as what shows. Two
  * classes' weight: a notice or a card keeps its margin for where it stands alone, and never here.
+ * What isn't a message is named where it follows something: a new kind of line goes in both lists. With "anything" there
+ * instead, each row that came or went restyled every row after it, whole.
  */
+@property --row-gap {
+  syntax: "*";
+  inherits: false;
+}
 .channel__messages > :not(.channel__empty) {
   --row-gap: var(--msg-turn-gap);
   margin-block: var(--row-gap) 0;
 }
 .channel__messages > :first-child,
-.channel__messages > .channel__spacer + :where([class], article, div, section, p) {
-  --row-gap: 0px;
-}
-.channel__messages > .ac-msg + .ac-msg--grouped {
-  --row-gap: var(--msg-part-gap);
-}
-/* The quiet lines, each by its name: "whatever isn't a message" is tried for every message added, and what it then
-   restyles is looked for in all the conversation holds. A new kind goes here (test/render.tsx fails on one that is
-   missing). */
 .channel__messages
-  > :not(.ac-msg, .ac-divider, .channel__unread, .channel__spacer)
-  + :where(
-    .ac-eventpill,
-    .ac-empty,
-    .ac-skeleton-conversation,
-    .ac-skeleton-group,
+  > .channel__spacer
+  + :is(
+    .ac-msg,
+    .ac-divider,
+    .channel__unread,
+    .channel__spacer,
     .channel__empty,
     .channel__notice,
-    .channel__spacer,
-    .cn-line,
-    .consult-dialog__whole,
     .group-cover,
-    .lf-origin,
-    .mi-ephemeral,
-    .mi-linkrow,
-    .thread-closed,
-    .thread-context,
     .thread-origin,
-    .thread-stub,
-    .working-tail
+    .thread-context,
+    .thread-closed,
+    .lf-origin,
+    .cn-line,
+    .ac-eventpill,
+    .mi-linkrow,
+    .working-tail,
+    .ac-skeleton-group,
+    .ac-skeleton-conversation,
+    .ac-notice,
+    .ac-empty,
+    .consult-dialog__whole,
+    .mi-ephemeral,
+    .thread-stub
+  ) {
+  --row-gap: 0px;
+}
+.channel__messages > .ac-msg + .ac-msg--grouped,
+.channel__messages
+  > :not(.ac-msg, .ac-divider, .channel__unread, .channel__spacer)
+  + :is(
+    .channel__spacer,
+    .channel__empty,
+    .channel__notice,
+    .group-cover,
+    .thread-origin,
+    .thread-context,
+    .thread-closed,
+    .lf-origin,
+    .cn-line,
+    .ac-eventpill,
+    .mi-linkrow,
+    .working-tail,
+    .ac-skeleton-group,
+    .ac-skeleton-conversation,
+    .ac-notice,
+    .ac-empty,
+    .consult-dialog__whole,
+    .mi-ephemeral,
+    .thread-stub
   ) {
   --row-gap: var(--msg-part-gap);
 }

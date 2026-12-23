@@ -284,6 +284,36 @@ describe("the picture viewer's zoom", () => {
     expect(r.getByRole("group", { name: "Imagem: x.png" })).toBeTruthy();
   });
 
+  test("its small copies stand where it will be until it is decoded, and nothing moves as it takes their place", async () => {
+    const first = { srcs: ["/small-480", "/small-960"], width: 3600, height: 600 };
+    const zoom = (src: string | null) => (
+      <I18nextProvider i18n={createI18n("pt-BR")}>
+        <ImageZoom src={src} first={first} alt="Imagem: x.png" />
+      </I18nextProvider>
+    );
+    const r = render(zoom(null));
+    const small = () => [...r.container.querySelectorAll<HTMLImageElement>('.izoom__img[aria-hidden="true"]')];
+    expect(small().map((i) => i.getAttribute("src"))).toEqual(["/small-480", "/small-960"]);
+    // Still loading, for a screen reader; no spinner over the picture.
+    expect(r.getByRole("status").className).toBe("ac-visually-hidden");
+    const where = small()[0]?.style.transform;
+    expect(where).toContain("translate(0px, 250px)");
+
+    r.rerender(zoom("blob:picture"));
+    const img = r.container.querySelector<HTMLImageElement>('.izoom__img:not([aria-hidden="true"])');
+    if (!img) throw new Error("no picture");
+    Object.defineProperty(img, "naturalWidth", { value: 3600 });
+    Object.defineProperty(img, "naturalHeight", { value: 600 });
+    let decoded = () => {};
+    img.decode = () => new Promise<void>((done) => (decoded = done));
+    await act(async () => fireEvent.load(img));
+    expect(small()).toHaveLength(2);
+    await act(async () => decoded());
+    expect(small()).toHaveLength(0);
+    expect(img.style.transform).toBe(where ?? "");
+    expect(r.queryByRole("status")).toBeNull();
+  });
+
   test("a picture the browser can't draw says so instead of an empty stage", async () => {
     const r = render(
       <I18nextProvider i18n={createI18n("pt-BR")}>

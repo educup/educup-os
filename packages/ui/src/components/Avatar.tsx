@@ -190,6 +190,13 @@ function localAvatar(src: string): boolean {
   }
 }
 
+/** A stored face's address: a person's photo or an agent's image, as the server serves them. */
+const STORED_FACE = /^(?:https?:\/\/[^/]+)?\/api\/app\/(?:avatars|agent-images)\/[^?#]+$/;
+const SMALL_SIZES = new Set<AvatarProps["size"]>(["xs", "sm", "md"]);
+/** Where a face is drawn at 36 px or less the server's 96 px copy does: the stored one is 512. */
+const faceSrc = (src: string, size: AvatarProps["size"]) =>
+  SMALL_SIZES.has(size) && STORED_FACE.test(src) ? `${src}?w=96` : src;
+
 export function Avatar({
   kind = "person",
   name,
@@ -251,6 +258,7 @@ export function Avatar({
       )}
       {...a11y}
       data-kind={kind}
+      data-photo={!agent && photo && !portrait ? "" : undefined}
       data-state={agent ? mood : undefined}
       data-speaking={speaking ? "" : undefined}
       data-accessory={
@@ -264,8 +272,9 @@ export function Avatar({
       {picture ? (
         <img
           className={picture === preset ? "ac-avatar__preset" : undefined}
-          src={picture}
+          src={faceSrc(picture, size)}
           alt=""
+          decoding="async"
           onError={() => setFailed(picture)}
         />
       ) : agent ? (
@@ -283,7 +292,7 @@ export function Avatar({
       ) : portrait ? (
         <PersonPortrait recipe={portrait} />
       ) : photo ? (
-        <img src={photo} alt="" />
+        <img src={faceSrc(photo, size)} alt="" decoding="async" />
       ) : (
         // One letter in a stack: a second one was cut by the face over the tile's end.
         <span className="ac-avatar__initials">{stacked ? firstLetter(letters) : letters}</span>

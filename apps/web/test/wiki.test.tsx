@@ -201,6 +201,75 @@ describe("the wiki", () => {
     expect(within(tree).getByRole("link", { name: "Glossário" })).toBeTruthy();
   });
 
+  describe("a long page", () => {
+    /** The heading counts of the page's text, each time it changed. */
+    const watchText = () => {
+      const seen: number[] = [];
+      const look = () => {
+        const n = document.querySelectorAll(".wiki-page__body h3").length;
+        if (n && n !== seen.at(-1)) seen.push(n);
+      };
+      const watch = new MutationObserver(look);
+      watch.observe(document.body, { childList: true, subtree: true });
+      return { seen, stop: () => watch.disconnect() };
+    };
+    const long = Array.from({ length: 90 }, (_, i) => `## Caso ${i + 1}\n\nComo se resolve.`).join("\n\n");
+    const start = async () => {
+      const app = await go("wiki");
+      const page = await app.api.wiki.create(ORG_ID, { title: "Casos", body: long } as never);
+      await act(async () => void (await app.services.queryClient.invalidateQueries()));
+      await settle(4);
+      const open = (hash?: string) =>
+        act(
+          async () =>
+            void (await app.router.navigate({
+              to: "/org/$orgId/wiki/$slug",
+              params: { orgId: ORG_ID, slug: page.slug },
+              ...(hash ? { hash } : {}),
+            } as never)),
+        );
+      return { ...app, page, open };
+    };
+
+    test("from a link, its first screens come first and all of it right behind; Back finds it whole at once", async () => {
+      const { open, router } = await start();
+      const first = watchText();
+      await open();
+      await settle(6);
+      first.stop();
+      expect(first.seen.at(-1)).toBe(90);
+      expect(first.seen[0]).toBeLessThan(90);
+      const outline = screen().getByRole("navigation", { name: "Nesta página" });
+      expect(within(outline).getAllByRole("link")).toHaveLength(90);
+      await act(
+        async () => void (await router.navigate({ to: "/org/$orgId/wiki", params: { orgId: ORG_ID } } as never)),
+      );
+      await settle(4);
+      const again = watchText();
+      await act(async () => router.history.back());
+      await settle(6);
+      again.stop();
+      expect(again.seen).toEqual([90]);
+    });
+
+    test("a link to one of its headings, and leaving its editor, show all of it at once", async () => {
+      const { open } = await start();
+      const anchored = watchText();
+      await open("h-caso-80");
+      await settle(6);
+      anchored.stop();
+      expect(anchored.seen).toEqual([90]);
+      const edited = watchText();
+      await click(screen().getByRole("button", { name: /^Editar/ }));
+      await settle(4);
+      await click(screen().getByRole("button", { name: "Cancelar" }));
+      await settle(4);
+      edited.stop();
+      expect(edited.seen.at(-1)).toBe(90);
+      expect(edited.seen.every((n) => n === 90)).toBe(true);
+    });
+  });
+
   test("a missing [[link]] → a new page written in place, with the title → the new page", async () => {
     const { router, state } = await go("wiki/onboarding");
     await click(screen().getByRole("button", { name: "Plano de férias" }));

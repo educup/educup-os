@@ -12,6 +12,9 @@
  */
 import type { ApiClient } from "./api/client";
 import type { TransportOptions } from "./api/http";
+
+export type { EarlyAnswers, ReadAnswer } from "./api/http";
+
 import { createHttpApi } from "./api/http-client";
 
 export * from "./api/agent-hub";
@@ -285,6 +288,8 @@ export {
   type DaysWidgetSpec,
   dashboardAccessOf,
   dashboardGroups,
+  dashboardListQuery,
+  dashboardQuery,
   dropWidget,
   type EditorsSummary,
   editorsInput,
@@ -605,6 +610,6 @@ export type {
 } from "./vault/types";
 
 /** The client the web app uses: the real backend on the same origin (`/api/health`, `/api/app/*`). */
-export function createApiClient(options: Pick<TransportOptions, "fetch" | "early"> = {}): ApiClient {
+export function createApiClient(options: Pick<TransportOptions, "fetch" | "early" | "stillsOf"> = {}): ApiClient {
   return createHttpApi(options);
 }

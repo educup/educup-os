@@ -1,16 +1,14 @@
 export { imageSize } from "@agenteschat/ui/image-size";
 
 /**
- * A video's width and height as it shows (MP4 and MOV: its first picture track's header, turned a quarter when the
- * track is), so its tile in a conversation has its shape before it loads. The header may sit after the picture data
- * (a file not written for streaming): the boxes are walked by their sizes, never read through.
+ * An MP4's or a MOV's boxes, or null for anything else. The boxes are walked by their sizes, never read through. Each
+ * one is [start of its contents, its end, its type].
  */
-export function videoSize(bytes: Uint8Array): { width: number; height: number } | null {
+export function videoBoxes(bytes: Uint8Array) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const type = (i: number) =>
     String.fromCharCode(bytes[i] ?? 0, bytes[i + 1] ?? 0, bytes[i + 2] ?? 0, bytes[i + 3] ?? 0);
   if (bytes.length < 16 || (type(4) !== "ftyp" && type(4) !== "moov")) return null;
-  /** The boxes between `from` and `to`, each as [start of its contents, its end, its type]. */
   const boxes = function* (from: number, to: number): Generator<[number, number, string]> {
     let i = from;
     while (i + 8 <= to) {
@@ -26,10 +24,25 @@ export function videoSize(bytes: Uint8Array): { width: number; height: number } 
       i += size;
     }
   };
-  const find = (from: number, to: number, name: string) => {
-    for (const box of boxes(from, to)) if (box[2] === name) return box;
+  /** The first box named by each step of `path`, one inside the other. */
+  const find = (from: number, to: number, ...path: string[]): [number, number, string] | null => {
+    const [name, ...rest] = path;
+    for (const box of boxes(from, to))
+      if (box[2] === name) return rest.length > 0 ? find(box[0], box[1], ...rest) : box;
     return null;
   };
+  return { view, boxes, find };
+}
+
+/**
+ * A video's width and height as it shows (MP4 and MOV: its first picture track's header, turned a quarter when the
+ * track is), so its tile in a conversation has its shape before it loads. The header may sit after the picture data
+ * (a file not written for streaming).
+ */
+export function videoSize(bytes: Uint8Array): { width: number; height: number } | null {
+  const walk = videoBoxes(bytes);
+  if (!walk) return null;
+  const { view, boxes, find } = walk;
   const moov = find(0, bytes.length, "moov");
   if (!moov) return null;
   for (const [start, end, name] of boxes(moov[0], moov[1])) {

@@ -49,8 +49,10 @@ export interface DropResult {
 }
 
 export type DragEntry<T> =
-  | { kind: "card"; item: T; state?: "hidden" | "landing" | "picked" }
-  | { kind: "spot"; key: string; style: CSSProperties };
+  /** `order`: its place in the column (a flex `order`) while one is carried on the board. */
+  | { kind: "card"; item: T; state?: "hidden" | "landing" | "picked"; order?: number }
+  /** The well where the card would land; on the board each column has one, `hidden` but in the one it is over. */
+  | { kind: "spot"; key: string; style: CSSProperties; hidden?: boolean };
 
 interface DragWords<T> {
   picked: (item: T) => string;
@@ -104,6 +106,8 @@ const SCROLL_STEP = 12;
 const CARD_LEAN = 6;
 const ROW_LEAN = 1.2;
 const DRAGGING = "issues-dragging";
+/** On what the pointer is over while a card is carried: the hand, over a cursor of its own (issues.css). */
+const UNDER = "data-grabbing";
 
 const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -284,6 +288,20 @@ function createEngine<T extends { id: string }>(ctx: EngineContext<T>) {
     swallow = null;
   };
 
+  let under: Element | null = null;
+  const hold = (el: EventTarget | null) => {
+    const next = el instanceof Element ? el : null;
+    if (next === under) return;
+    under?.removeAttribute(UNDER);
+    under = next;
+    under?.setAttribute(UNDER, "");
+  };
+  /** The page as it was before a card was lifted: its cursors and its selection. */
+  const letGo = () => {
+    document.body.classList.remove(DRAGGING);
+    hold(null);
+  };
+
   const groups = () => ctx.options().groups;
   const itemOf = (id: string) => {
     for (const g of groups()) {
@@ -295,11 +313,17 @@ function createEngine<T extends { id: string }>(ctx: EngineContext<T>) {
   const itemsOf = (group: string) => groups().find((g) => g.id === group)?.items ?? [];
   const othersIn = (group: string, id: string) => itemsOf(group).filter((i) => i.id !== id);
   const indexIn = (group: string, id: string) => itemsOf(group).findIndex((i) => i.id === id);
-  const slots = () =>
-    [...(ctx.root.current?.querySelectorAll<HTMLElement>("[data-slot]") ?? [])].filter((el) => !el.hidden);
-  const rects = () => new Map(slots().map((el) => [el.dataset.slot ?? "", el.getBoundingClientRect()]));
-  const remember = () => {
-    flip = rects();
+  /** The cards on screen, of the whole page or of some groups. */
+  const slots = (of?: readonly string[]) =>
+    [...(ctx.root.current?.querySelectorAll<HTMLElement>("[data-drop]") ?? [])]
+      .filter((zone) => !of || of.includes(zone.dataset.drop ?? ""))
+      .flatMap((zone) => [...zone.querySelectorAll<HTMLElement>("[data-slot]")])
+      .filter((el) => !el.hidden);
+  const rects = (of?: readonly string[]) =>
+    new Map(slots(of).map((el) => [el.dataset.slot ?? "", el.getBoundingClientRect()]));
+  /** Where the cards are now, to slide them from there; `of`: the groups that change, when the others stay as they are. */
+  const remember = (of?: readonly string[]) => {
+    flip = rects(of);
   };
   const slotOf = (id: string, group: string) => slotKey(id, group, ctx.options().repeats);
   /** Each card's handlers, made once (see `handlers`). */
@@ -312,6 +336,8 @@ function createEngine<T extends { id: string }>(ctx: EngineContext<T>) {
     const fromIndex = indexIn(p.group, p.id);
     if (!slot || !p.card.isConnected || fromIndex < 0) return;
     const row = slot.tagName === "LI";
+    // Read before the copy and the page's class: after them it restyles the whole page a first time for this alone.
+    const radius = getComputedStyle(p.card).borderRadius;
     const { ghost, rect } = lift(p.card, row);
     const g: Gesture = {
       id: p.id,
@@ -333,7 +359,6 @@ function createEngine<T extends { id: string }>(ctx: EngineContext<T>) {
     };
     gesture = g;
     document.body.classList.add(DRAGGING);
-    const radius = getComputedStyle(p.card).borderRadius;
     ctx.setMove({
       kind: "drag",
       id: p.id,
@@ -431,9 +456,11 @@ function createEngine<T extends { id: string }>(ctx: EngineContext<T>) {
     });
     const index = k < 0 ? cards.length : k;
     if (to === g.to && index === g.index) return;
+    const was = g.to;
     g.to = to;
     g.index = index;
-    remember();
+    // In the list a group that grows moves the ones under it; the board's columns stand each on its own.
+    remember(ctx.options().layout === "board" ? [was, to] : undefined);
     ctx.setMove((m) => (m?.kind === "drag" && m.id === g.id ? { ...m, to, index } : m));
   }
 
@@ -442,7 +469,7 @@ function createEngine<T extends { id: string }>(ctx: EngineContext<T>) {
     if (!g) return;
     gesture = null;
     cancelFrame(g.raf);
-    document.body.classList.remove(DRAGGING);
+    letGo();
     if (cancel || (g.to === g.from && g.index === g.fromIndex)) return home(g);
     const spot = ctx.root.current?.querySelector<HTMLElement>("[data-spot]")?.getBoundingClientRect();
     fly(g.ghost, spot, 220, () => commit(g, spot));
@@ -617,6 +644,7 @@ function createEngine<T extends { id: string }>(ctx: EngineContext<T>) {
           // The page's boxes are read before the copy moves: a read after a write would lay the page out again.
           place();
           lean();
+          hold(e.target);
           return;
         }
         const p = press;
@@ -632,6 +660,7 @@ function createEngine<T extends { id: string }>(ctx: EngineContext<T>) {
         if (distance > MOUSE_SLOP) {
           press = null;
           start(p, e.clientX, e.clientY);
+          if (gesture) hold(e.target);
         }
       };
       const onUp = () => {
@@ -721,7 +750,7 @@ function createEngine<T extends { id: string }>(ctx: EngineContext<T>) {
         if (g) {
           cancelFrame(g.raf);
           g.ghost.remove();
-          document.body.classList.remove(DRAGGING);
+          letGo();
         }
       };
     },
@@ -826,6 +855,18 @@ export function useIssueDrag<T extends { id: string }>(options: IssueDragOptions
     // Where an item repeats, only its card in the group it was taken from moves; its others stay as they are.
     const taken = (i: T) => i.id === m.id && group === m.from;
     if (m.kind === "home") return items.map((i) => card(i, taken(i) ? "landing" : undefined));
+    if (m.kind === "drag" && options.layout === "board") {
+      // One well a column for the whole gesture, last in the page and moved by `order`: put between the cards at each
+      // step, it made the browser check every card after it against every rule that looks at siblings, a stall a step
+      // on a long column.
+      let k = 0;
+      const cards = items.map((i): DragEntry<T> => {
+        if (taken(i)) return { kind: "card", item: i, state: "hidden", order: 0 };
+        return { kind: "card", item: i, order: 2 * k++ + 2 };
+      });
+      const here = m.to === group;
+      return [...cards, { kind: "spot", key: "spot", hidden: !here, style: { ...m.style, order: 2 * m.index + 1 } }];
+    }
     if (m.kind === "drag") {
       const out: DragEntry<T>[] = [];
       const spot: DragEntry<T> = { kind: "spot", key: `spot:${m.to}:${m.index}`, style: m.style };

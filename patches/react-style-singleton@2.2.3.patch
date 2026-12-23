@@ -1,0 +1,96 @@
+diff --git a/dist/es2015/singleton.js b/dist/es2015/singleton.js
+index 1518d9fa2685379c9cb134756eb41ad9b4b722f6..05924e75132c91c5f3ef41ede8ac36717fe4110c 100644
+--- a/dist/es2015/singleton.js
++++ b/dist/es2015/singleton.js
+@@ -27,9 +27,15 @@ function insertStyleTag(tag) {
+ export var stylesheetSingleton = function () {
+     var counter = 0;
+     var stylesheet = null;
++    // agentes: the sheet stays in the page after its last user goes (react-remove-scroll's rules ask for the lock's own
++    // attribute and classes): in WebKit, taking a sheet out works out every rule of the page again, on each menu closed.
++    var kept = null;
+     return {
+         add: function (style) {
+-            if (counter == 0) {
++            if (counter == 0 && !(stylesheet && stylesheet.isConnected && kept === style)) {
++                if (stylesheet && stylesheet.parentNode)
++                    stylesheet.parentNode.removeChild(stylesheet);
++                kept = style;
+                 if ((stylesheet = makeStyleTag())) {
+                     injectStyles(stylesheet, style);
+                     insertStyleTag(stylesheet);
+@@ -39,10 +45,6 @@ export var stylesheetSingleton = function () {
+         },
+         remove: function () {
+             counter--;
+-            if (!counter && stylesheet) {
+-                stylesheet.parentNode && stylesheet.parentNode.removeChild(stylesheet);
+-                stylesheet = null;
+-            }
+         },
+     };
+ };
+diff --git a/dist/es2019/singleton.js b/dist/es2019/singleton.js
+index 3e58591db117172645b817d3507d892390cb1446..069a32eebccea5337f600cfabb9ef401be6520e9 100644
+--- a/dist/es2019/singleton.js
++++ b/dist/es2019/singleton.js
+@@ -27,9 +27,15 @@ function insertStyleTag(tag) {
+ export const stylesheetSingleton = () => {
+     let counter = 0;
+     let stylesheet = null;
++    // agentes: the sheet stays in the page after its last user goes (react-remove-scroll's rules ask for the lock's own
++    // attribute and classes): in WebKit, taking a sheet out works out every rule of the page again, on each menu closed.
++    let kept = null;
+     return {
+         add: (style) => {
+-            if (counter == 0) {
++            if (counter == 0 && !(stylesheet && stylesheet.isConnected && kept === style)) {
++                if (stylesheet && stylesheet.parentNode)
++                    stylesheet.parentNode.removeChild(stylesheet);
++                kept = style;
+                 if ((stylesheet = makeStyleTag())) {
+                     injectStyles(stylesheet, style);
+                     insertStyleTag(stylesheet);
+@@ -39,10 +45,6 @@ export const stylesheetSingleton = () => {
+         },
+         remove: () => {
+             counter--;
+-            if (!counter && stylesheet) {
+-                stylesheet.parentNode && stylesheet.parentNode.removeChild(stylesheet);
+-                stylesheet = null;
+-            }
+         },
+     };
+ };
+diff --git a/dist/es5/singleton.js b/dist/es5/singleton.js
+index e90d76fc85449dfd3ed6bc1bfe110e0dc3056a11..636b992b22f67786f219bcc87d5e2bd93f25dfaa 100644
+--- a/dist/es5/singleton.js
++++ b/dist/es5/singleton.js
+@@ -30,9 +30,15 @@ function insertStyleTag(tag) {
+ var stylesheetSingleton = function () {
+     var counter = 0;
+     var stylesheet = null;
++    // agentes: the sheet stays in the page after its last user goes (react-remove-scroll's rules ask for the lock's own
++    // attribute and classes): in WebKit, taking a sheet out works out every rule of the page again, on each menu closed.
++    var kept = null;
+     return {
+         add: function (style) {
+-            if (counter == 0) {
++            if (counter == 0 && !(stylesheet && stylesheet.isConnected && kept === style)) {
++                if (stylesheet && stylesheet.parentNode)
++                    stylesheet.parentNode.removeChild(stylesheet);
++                kept = style;
+                 if ((stylesheet = makeStyleTag())) {
+                     injectStyles(stylesheet, style);
+                     insertStyleTag(stylesheet);
+@@ -42,10 +48,6 @@ var stylesheetSingleton = function () {
+         },
+         remove: function () {
+             counter--;
+-            if (!counter && stylesheet) {
+-                stylesheet.parentNode && stylesheet.parentNode.removeChild(stylesheet);
+-                stylesheet = null;
+-            }
+         },
+     };
+ };

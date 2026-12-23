@@ -96,6 +96,20 @@ describe("what an answer says about the key", () => {
 });
 
 describe("the key, saved and read", () => {
+  test("asked inside a transaction, the key last read answers: reading it again would wait for that connection", async () => {
+    f = await setup();
+    const ts = typesafe(200);
+    const key = jevKey(ts.fetch);
+    await key.ready();
+    await key.save("ts_live_secret_9f2c", f.owner.id);
+    tick(60 * MIN);
+    const inside = f.db.transaction(async (tx) => {
+      await tx.select({ id: schema.users.id }).from(schema.users).limit(1);
+      return key.key();
+    });
+    expect(await Promise.race([inside, Bun.sleep(3000).then(() => "stuck")])).toBe("ts_live_secret_9f2c");
+  });
+
   test("saved encrypted, shown by its last 4, recorded in every workspace; removed the same way", async () => {
     f = await setup();
     const other = await createOrganization(f.db, f.owner.id, { name: "Beta" });

@@ -2464,7 +2464,13 @@ export type ChannelEvent =
       /** With `message` left out: the person who wrote it (null for an agent), so their typing line ends with it. */
       authorUserId?: string | null;
     }
-  | { type: "message.revised" | "message.receipts"; channelId: string }
+  | { type: "message.revised"; channelId: string }
+  /** How far messages got (`receipts`: those this person may see); an older server says only that some changed. */
+  | {
+      type: "message.receipts";
+      channelId: string;
+      receipts?: { id: string; version: string; delivery: NonNullable<Message["delivery"]> }[];
+    }
   | { type: "message.deleted"; channelId: string; message: Message }
   /** Someone joined or left, or an agent's way of replying changed (agents carry `autoReply`). */
   | {
@@ -4861,6 +4867,26 @@ export interface ArtifactFileContent {
   height?: number;
   /** An audio file's wave and length, once an app measured it. */
   wave?: FileWave;
+  /** A video's length, codec and stills, once an app drew them: its tile reads nothing of the video until it plays. */
+  video?: VideoFacts;
+}
+
+/** What a video's tile shows before a byte of it is read. */
+export interface VideoFacts {
+  /** 0 when the video doesn't say how long it is. */
+  durationMs: number;
+  /** Its first frame is kept (`stillUrl`, `start`), and one a moment in (`cover`). */
+  start?: true;
+  cover?: true;
+  /** As browsers name it (`avc1.64001f`); absent when the file doesn't say. */
+  codec?: string;
+}
+
+/** Stills drawn of a video by the app that has it: base64 JPEG, PNG or WebP. */
+export interface VideoStills {
+  start?: string;
+  cover?: string;
+  durationMs: number;
 }
 
 /** An audio file's wave (0–1 per bar) and its length. */
@@ -5003,6 +5029,11 @@ export interface Artifact {
   folderId?: string | null;
   /** A live file's conversation (ADR 0199), once someone opened or wrote in it; null until then and for other kinds. */
   conversation?: FileConversation | null;
+  /**
+   * In the list, an uploaded file's name, type and size at `version`: a picture's, a video's or a PDF's card shows from
+   * these alone. Absent from an older server and on anything else.
+   */
+  file?: { name: string; contentType: string; size: number; width?: number; height?: number; video?: VideoFacts };
 }
 
 /** Where a live file's conversation lives (ADR 0199): the chat's routes read and post to this thread. */

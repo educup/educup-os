@@ -95,8 +95,11 @@
   z-index: 1;
   max-width: 100%;
 }
-.tm-lead:hover :is(b, .tm-lead__words) {
-  text-decoration: underline;
+.tm-lead:hover {
+  --lead-line: underline;
+}
+.tm-lead :is(b, .tm-lead__words) {
+  text-decoration: var(--lead-line, none);
   text-underline-offset: 2px;
 }
 

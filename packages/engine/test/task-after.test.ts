@@ -4,6 +4,7 @@ import {
   askAgentToImplement,
   createIssue,
   getIssue,
+  insertMessage,
   listIssueActivity,
   queueAfterMerged,
   startWaitingTasks,
@@ -85,6 +86,36 @@ describe('"Depois de": a task that waits on another', () => {
     // The job again (a retry): it doesn't start a second time.
     expect(await startWaitingTasks(deps(), f.org.id, first.id)).toBe(0);
     expect(await runsOf(second.id)).toHaveLength(1);
+  });
+
+  test("an agent's run makes a task that waits on another, in the name of the person behind the run", async () => {
+    f = await setup();
+    const first = await createIssue(deps(), person(f.owner.id), f.org.id, { title: "Part 1" });
+    const message = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      author: { type: "person", userId: f.owner.id },
+      body: "make part 2, after part 1",
+    });
+    const [run] = await f.db
+      .insert(schema.agentRuns)
+      .values({
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        channelId: f.general.id,
+        threadRootId: message.id,
+        triggerMessageId: message.id,
+        trigger: "mention",
+        hop: 1,
+      })
+      .returning();
+    const agent = { type: "agent" as const, agentId: f.agent.id, runId: run?.id as string, channelId: f.general.id };
+    const made = createIssue(deps(), agent, f.org.id, { title: "Part 2", afterIssueId: first.id });
+    // Read inside its own transaction, who is behind the run waited for the connection the transaction held.
+    const second = await Promise.race([made, Bun.sleep(5000).then(() => "stuck" as const)]);
+    if (second === "stuck") throw new Error("stuck");
+    const [row] = await f.db.select().from(schema.issues).where(eq(schema.issues.id, second.id));
+    expect(row).toMatchObject({ afterIssueId: first.id, afterBy: f.owner.id });
   });
 
   test("one already started with Começar agora, or with no agent, is left as it is", async () => {

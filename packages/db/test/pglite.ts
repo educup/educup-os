@@ -11,7 +11,7 @@ import { type Database, migrateInSteps, migrationsFolder } from "../src/client";
 import { PGLITE_EXTENSIONS } from "../src/pglite";
 import * as schema from "../src/schema";
 import { writeFast } from "../src/sql-writer";
-import { tracingLogger, trackTransactions } from "../src/trace";
+import { inTransaction, tracingLogger, trackTransactions } from "../src/trace";
 
 /**
  * Fresh database with all migrations applied, for tests.
@@ -27,10 +27,44 @@ export async function createTestDatabase(): Promise<{ db: Database; close: () =>
   if (serverUrl) return createOnServer(serverUrl);
 
   const client = new PGlite({ extensions: PGLITE_EXTENSIONS, loadDataDir: await migratedTemplate() });
+  const outside = refuseOutside(client);
   const db = trackTransactions(
     writeFast(drizzlePglite(client, { schema, casing: "snake_case", logger: tracingLogger })),
   );
-  return { db: db as unknown as Database, close: () => client.close(), pglite: client };
+  return {
+    db: db as unknown as Database,
+    close: async () => {
+      await client.close();
+      if (outside[0]) throw outside[0];
+    },
+    pglite: client,
+  };
+}
+
+/**
+ * Work inside a transaction never asks for another connection: the built-in database has none, and a pool runs out when
+ * every connection of it waits for one more. A query sent past the open transaction its caller runs in (through the
+ * `db` it closed over, instead of its `tx`) fails here at once, where it would hang the test, and again as the database
+ * closes, whoever caught it. A test that plays somebody else from inside one says so with `outsideTransaction`. Returns
+ * what it refused.
+ */
+function refuseOutside(client: PGlite) {
+  const refused: Error[] = [];
+  for (const method of ["query", "exec", "transaction"] as const) {
+    const own = (client[method] as (...args: unknown[]) => Promise<unknown>).bind(client);
+    Object.defineProperty(client, method, {
+      writable: true,
+      configurable: true,
+      value: (...args: unknown[]) => {
+        if (!inTransaction()) return own(...args);
+        const what = typeof args[0] === "string" ? args[0].replace(/\s+/g, " ").slice(0, 200) : "another transaction";
+        const error = new Error(`Asked outside the transaction that waits for it (use its \`tx\`): ${what}`);
+        refused.push(error);
+        return Promise.reject(error);
+      },
+    });
+  }
+  return refused;
 }
 
 /**

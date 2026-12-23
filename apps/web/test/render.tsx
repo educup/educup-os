@@ -24,6 +24,7 @@ import { rowBars } from "@/components/RowBar";
 import { forgetComposerDrafts } from "@/hooks/useComposerDraft";
 import { forgetFileDrafts } from "@/hooks/useFileDraft";
 import { createI18n, type LocaleCode, setLocale } from "@/i18n";
+import { codeSettled } from "@/lib/lazy-dialog";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { createToastStore } from "@/lib/toast";
 import { RealtimeProvider } from "@/realtime/context";
@@ -55,9 +56,20 @@ export function makeServices(
   return { api, auth, queryClient, i18n, toasts, createSocket, connectCall: fakeCallMedia(api) };
 }
 
-/** Lets pending promises and React updates settle. */
-export async function settle(times = 3) {
+const ticks = async (times: number) => {
   for (let i = 0; i < times; i++) await act(() => new Promise((r) => setTimeout(r, 0)));
+};
+/**
+ * Lets pending promises and React updates settle. A dialog, a section of the settings or a tab of an agent brings its
+ * own code: the first test that opens one waits for the file, which on a loaded machine outlasts any number of ticks.
+ */
+export async function settle(times = 3) {
+  await ticks(times);
+  const code = codeSettled();
+  if (!code) return;
+  // A test that holds a file back is left to it.
+  await act(() => Promise.race([code, new Promise((r) => setTimeout(r, 1000))]).then(() => {}));
+  await ticks(times);
 }
 
 /**
@@ -222,7 +234,7 @@ const QUIET_PAIR = `.channel__messages > :not(.ac-msg, .ac-divider, .channel__un
 /** The kinds over-pages.css names for it. */
 const QUIET_KINDS =
   readFileSync(new URL("../src/over-pages.css", import.meta.url), "utf8")
-    .match(/\+ :where\(([^)]*\.working-tail[^)]*)\)/)?.[1]
+    .match(/:not\(\.ac-msg, \.ac-divider, \.channel__unread, \.channel__spacer\)\s*\+ :is\(([^)]*)\)/)?.[1]
     ?.trim() ?? "";
 // The stylesheet names each kind of line, so that a new message restyles nothing else; one it doesn't know would stand
 // a turn away from the line over it. Any test that draws a conversation finds it.

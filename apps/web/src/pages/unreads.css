@@ -43,10 +43,10 @@
 }
 .unreads__name > span {
   overflow-wrap: anywhere;
-  text-decoration: var(--name-line, none);
+  text-decoration: var(--unreads-line, none);
 }
 .unreads__name:hover {
-  --name-line: underline;
+  --unreads-line: underline;
 }
 /* What calls on me (a mention, a DM): the sidebar's red count. */
 .unreads__count {

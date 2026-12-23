@@ -1,6 +1,7 @@
 import { lookup } from "node:dns/promises";
 import type { request as httpsRequest } from "node:https";
 import { BlockList, isIP } from "node:net";
+import { Readable } from "node:stream";
 import { OutboundAddressError } from "@agenteschat/adapters";
 import { ValidationError } from "./errors";
 
@@ -620,14 +621,16 @@ export function publicHttpsFetch(
       if (addresses.some((a) => refused(a.address))) throw new OutboundAddressError();
       pinned = addresses.find((a) => a.family === 4) ?? (addresses[0] as { address: string; family: number });
     }
-    const body = bodyBytes(init.body);
+    // A file goes as it is read (`S3BlobStore`, a large upload): its bytes would be copied whole first.
+    const file = init.body instanceof Blob ? init.body : null;
+    const body = file ? null : bodyBytes(init.body);
     // node:https sends no User-Agent where `fetch` does, and some hosts redirect a request without one to an
     // "unsupported browser" page (Meta's OAuth metadata at www.facebook.com).
     const headers: Record<string, string> = { "user-agent": "agentes.chat" };
     new Headers(init.headers).forEach((value, name) => {
       headers[name] = value;
     });
-    if (body) headers["content-length"] = String(body.byteLength);
+    if (body || file) headers["content-length"] = String(file?.size ?? body?.byteLength);
     const send =
       options.request ??
       (http ? ((await import("node:http")).request as typeof httpsRequest) : (await import("node:https")).request);
@@ -696,7 +699,15 @@ export function publicHttpsFetch(
       const write = () => {
         signal?.throwIfAborted();
         if (req.destroyed) throw new TypeError("Callback connection closed before writing");
-        req.end(body ?? undefined);
+        if (!file) {
+          req.end(body ?? undefined);
+          return;
+        }
+        const source = Readable.fromWeb(file.stream() as never);
+        // Cut short on either side, neither goes on: half a file is never taken for a whole one, as its length is said.
+        source.on("error", (error) => req.destroy(error));
+        req.on("close", () => source.destroy());
+        source.pipe(req);
       };
       if (!admit) {
         write();

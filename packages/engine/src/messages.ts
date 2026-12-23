@@ -64,7 +64,7 @@ import { isMediaAfterReply, isStickerMood, type MessageMedia, mediaOf, mediaSett
 import { type MessageMemory, memoriesFor } from "./message-memories";
 import { OFFLINE_WAIT_WORDS, offlineWaitMeta, readableBody, voiceOf } from "./message-preview";
 import { agentOnlyNoticeSql, isQuietNotice, quietNoticeSql, repliesCountSql } from "./notices";
-import { can } from "./organizations";
+import { can, requireActiveMembership } from "./organizations";
 import { channelMaySql, maySql } from "./permissions";
 import {
   personalAgentOwners,
@@ -3101,6 +3101,56 @@ export async function listMessages(
     ),
   ]);
   return views.map((v) => ({ ...v, replies: repliesOf(v.id) }));
+}
+
+/** The most one ask of `deletedMessages` names: conversations, and messages in all of them together. */
+export const DELETED_LOOKUP = { conversations: 100, ids: 10_000 };
+
+/**
+ * Of the messages an app holds, by conversation, the placeholders of those deleted since: what `listMessages` says with
+ * `deletedIds`, for every conversation kept in one ask, each under its own access check. One the person may no longer
+ * read is left out of the answer, for the app to read again and be told so.
+ */
+export async function deletedMessages(
+  db: Database,
+  userId: string,
+  orgId: string,
+  held: readonly { channelId: string; ids: readonly string[] }[],
+): Promise<{ channelId: string; messages: MessageView[] }[]> {
+  await requireActiveMembership(db, userId, orgId);
+  const asked = new Map(held.map((h) => [h.channelId, new Set(h.ids)]));
+  const readable: string[] = [];
+  const check = async (channelId: string) => {
+    try {
+      await requireChannelAccess(db, userId, orgId, channelId);
+      readable.push(channelId);
+    } catch (error) {
+      if (!(error instanceof NotFoundError || error instanceof ForbiddenError)) throw error;
+    }
+  };
+  // A few at a time: each check may take a connection of the pool.
+  const channelIds = [...asked.keys()];
+  for (let i = 0; i < channelIds.length; i += 8) await Promise.all(channelIds.slice(i, i + 8).map(check));
+  const ids = readable.flatMap((channelId) => [...(asked.get(channelId) ?? [])]);
+  const rows = ids.length
+    ? await db
+        .select()
+        .from(messages)
+        .where(
+          and(
+            eq(messages.orgId, orgId),
+            inArray(messages.channelId, readable),
+            sql`${messages.id} = any(${sql.param(ids)}::uuid[])`,
+            sql`${messages.deletedAt} is not null and ${messages.meta}->'messageDeleted' = 'true'::jsonb`,
+            visibleMessageSql(userId),
+          ),
+        )
+    : [];
+  return readable.map((channelId) => ({
+    channelId,
+    // Under the conversation it was asked of, as each ask of one conversation's was.
+    messages: rows.filter((m) => m.channelId === channelId && asked.get(channelId)?.has(m.id)).map(messageView),
+  }));
 }
 
 /** How many replies each of these threads has, when the last came, and the last three (with usage). */

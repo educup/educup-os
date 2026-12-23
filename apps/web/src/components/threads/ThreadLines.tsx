@@ -197,7 +197,15 @@ export function ThreadLineBody({
   const { t, i18n } = useTranslation();
   const actors = useActors();
   // While a state shows, how long it has held takes the place of the last reply's time: never two clocks.
-  const now = useNow(Boolean(work?.since || work?.laterAt), WORK_TICK_MS);
+  const now = useNow(Boolean(work?.since || work?.laterAt), WORK_TICK_MS, (at) =>
+    work
+      ? [
+          workTime(i18n.language, work.since, at),
+          threadWorkWord(t, work.state, { at: work.laterAt, locale: i18n.language, now: at }),
+          work.laterAt && returnClock(t, i18n.language, work.laterAt, at),
+        ].join()
+      : "",
+  );
   const held = work ? workTime(i18n.language, work.since, now) : null;
   const shown = people.slice(0, 3);
   // The agent at work wears its aura on its face here (ADR 0084 §26); its face not among the three, its small face at

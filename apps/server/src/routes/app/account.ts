@@ -9,7 +9,7 @@ import {
   agentImageAccess,
   announceMembers,
   announceProfile,
-  avatarFile,
+  avatarAccess,
   CODE_LENGTH,
   can,
   canCreateWorkspace,
@@ -123,6 +123,7 @@ import { humanCheckRefusal } from "../../http/human-check";
 import { humanPassesFor } from "../../http/human-pass";
 import { imageFile } from "../../http/image-file";
 import { atLoopbackBesidePublic } from "../../http/native-hosts";
+import { thumbnail } from "../../http/thumbnail";
 import { newWorkspace } from "../../new-workspace";
 import { releaseOf } from "../../version";
 import { githubAccess, githubAppOf } from "../github-app";
@@ -142,6 +143,8 @@ import {
 import { AccentColor, Invitation, Member, Organization, Role } from "./schemas";
 
 const tags = ["Account"];
+/** The width a small face is asked at (`?w=`), one of `THUMB_WIDTHS`. */
+const FACE = "96";
 /** E-mail lookups on the sign-in screen: enough for typos and a few accounts, not for listing who has one. */
 const SIGN_IN_OPTIONS_PER_IP = { limit: 30, windowMs: 10 * 60_000 };
 /** The same on registered hosts, which run no bot check (ADR 0194), counted apart. */
@@ -1684,6 +1687,26 @@ export function accountRoutes(deps: AppDeps) {
     },
   );
 
+  /**
+   * A face's file, once its viewer may see it: small with `?w=96`, for where a face is drawn at 36 px or less (a list,
+   * a message), as it is stored otherwise. A photo its person no longer has is never answered from a copy.
+   */
+  const faceFile = async (
+    { key, current }: { key: string; current: boolean },
+    width: string | undefined,
+    headers: Record<string, string> = {},
+  ) => {
+    const { platformBlobs } = deps.adapters;
+    const read = async () => {
+      const object = await platformBlobs.get(key);
+      if (!object) throw new NotFoundError("Not found");
+      return object;
+    };
+    const small =
+      width === FACE && current ? await thumbnail(`face/${key}`, 96, async () => (await read()).body) : null;
+    return imageFile(small ? { body: small, contentType: "image/webp" } : await read(), headers);
+  };
+
   // The logo file, for the org's members.
   app.get("/org-logos/:orgId/:file", async (c) =>
     imageFile(
@@ -1706,11 +1729,12 @@ export function accountRoutes(deps: AppDeps) {
       c.req.param("agentId"),
       c.req.param("file"),
     );
-    const headers = { etag, "cache-control": "private, no-cache" };
-    if (etagMatches(c.req.header("if-none-match"), etag)) return new Response(null, { status: 304, headers });
-    const object = await deps.adapters.platformBlobs.get(key);
-    if (!object) return apiError(c, 404, "not_found", "Not found");
-    return imageFile(object, headers);
+    // A size has a tag of its own: a copy kept of one never answers for the other.
+    const tag = c.req.query("w") === FACE ? `${etag.slice(0, -1)}-${FACE}"` : etag;
+    const headers = { etag: tag, "cache-control": "private, no-cache" };
+    if (etagMatches(c.req.header("if-none-match"), tag)) return new Response(null, { status: 304, headers });
+    // The agent's image as it is now, or nothing (`agentImageAccess`).
+    return faceFile({ key, current: true }, c.req.query("w"), headers);
   });
 
   // A background's photo, for its owner only.
@@ -1728,14 +1752,7 @@ export function accountRoutes(deps: AppDeps) {
   // A person's photo, for people who share an organization with them. The file
   // name is a content hash, so a new photo gets a new URL and the old one can be cached.
   app.get("/avatars/:userId/:file", async (c) =>
-    imageFile(
-      await avatarFile(
-        { db, blobs: deps.adapters.platformBlobs },
-        c.get("user").id,
-        c.req.param("userId"),
-        c.req.param("file"),
-      ),
-    ),
+    faceFile(await avatarAccess(db, c.get("user").id, c.req.param("userId"), c.req.param("file")), c.req.query("w")),
   );
 
   app.openapi(

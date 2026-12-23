@@ -1,11 +1,13 @@
 import { Popover as RPopover } from "radix-ui";
-import { type ReactNode, type RefObject, useCallback, useRef, useState } from "react";
+import { type MouseEvent, type ReactNode, type RefObject, useCallback, useState } from "react";
 import { cx } from "../cx";
 import { focusHeld } from "../device";
 import { EDGE_ROOM, fitsBeside } from "../floating";
 import type { HoverCard } from "../hooks/useHoverCard";
+import { useLatest } from "../hooks/useLatest";
 import { useSideWithRoom } from "../hooks/useMatchMedia";
 import { usePullToFit } from "../hooks/usePullToFit";
+import { type Stand, StandIn, useDressed, useResting } from "./resting";
 
 /** Contents that opened without taking the focus: closing gives none back. */
 const keptFocus = new WeakSet<EventTarget>();
@@ -16,21 +18,51 @@ const keptFocus = new WeakSet<EventTarget>();
  * with `open`/`onOpenChange`, or by `hover` for a card that also opens when the
  * pointer rests on its trigger (`useHoverCard`).
  */
-export function Popover({
-  trigger,
-  children,
-  label,
-  side = "top",
-  align = "start",
-  className,
-  open,
-  onOpenChange,
-  hover,
-  moveFocus = hover?.open !== "hover",
-  sideOffset = 6,
-  anchor = false,
-  placeBy,
-}: {
+export function Popover(props: PopoverProps) {
+  const { trigger, open, onOpenChange, hover, anchor = false } = props;
+  const [own, setOwn] = useState(false);
+  const shown = open ?? (hover ? hover.open !== false : own);
+  const change = (o: boolean) => {
+    hover?.onOpenChange(o);
+    onOpenChange?.(o);
+    if (open === undefined && !hover) setOwn(o);
+  };
+  // Closed since it was drawn, it is its trigger alone (`resting.tsx`).
+  const { awake, given, stand, attach } = useResting(shown);
+  const dressed = useDressed(
+    trigger,
+    {
+      type: "button",
+      "aria-haspopup": "dialog",
+      "aria-expanded": shown,
+      "data-state": shown ? "open" : "closed",
+      // A hover card says more than a tip would: its trigger gets none (`installTitleTips`).
+      "data-no-tip": hover ? "" : undefined,
+      ...given,
+      ...hover?.trigger,
+      onClick: (e: MouseEvent<HTMLElement>) => {
+        if (!e.defaultPrevented) hover?.trigger.onClick(e);
+        if (!e.defaultPrevented) change(!shown);
+      },
+    },
+    stand,
+  );
+  return (
+    <>
+      {anchor ? (
+        // A box of its own, measured to place the card: a menu's trigger takes no ref to measure.
+        <span ref={attach} className="ac-popover__anchor" data-state={open ? "open" : "closed"}>
+          {trigger}
+        </span>
+      ) : (
+        dressed
+      )}
+      {awake && <PopoverLayer {...props} open={shown} onOpenChange={change} stand={stand} />}
+    </>
+  );
+}
+
+export interface PopoverProps {
   /** A focusable element (a button with an accessible name). */
   trigger: ReactNode;
   children: ReactNode;
@@ -62,9 +94,26 @@ export function Popover({
    * object for good, filled by the time the card opens, not a new object each render.
    */
   placeBy?: RefObject<HTMLElement | null>;
-}) {
+}
+
+/** What opens from the trigger, with all of Radix's around it: mounted the first time it opens. */
+function PopoverLayer({
+  children,
+  label,
+  side = "top",
+  align = "start",
+  className,
+  open,
+  onOpenChange,
+  hover,
+  moveFocus: asked,
+  sideOffset = 6,
+  anchor = false,
+  placeBy,
+  stand,
+}: PopoverProps & { open: boolean; onOpenChange: (open: boolean) => void; stand: Stand }) {
+  const moveFocus = asked ?? hover?.open !== "hover";
   const placed = useSideWithRoom(side);
-  const anchorBox = useRef<HTMLSpanElement>(null);
   // A card the room on its side cuts: on the other side if that holds it, else over its trigger by what it lacks.
   const {
     ref: pullRef,
@@ -72,12 +121,10 @@ export function Popover({
     side: flipped,
   } = usePullToFit("--radix-popover-content-available-height", { flip: !placeBy });
   // The hover card's ref rides on this stable one: a ref that changed each render would rerun `fit` and reset the pull.
-  const hoverRef = useRef(hover?.content.ref);
-  hoverRef.current = hover?.content.ref;
+  const hoverRef = useLatest(hover?.content.ref);
   // A card asked to open beside its trigger with room on neither side opens under it instead (`fitsBeside`).
   const [under, setUnder] = useState(false);
-  const placing = useRef({ side: placed, sideOffset });
-  placing.current = { side: placed, sideOffset };
+  const placing = useLatest({ side: placed, sideOffset });
   const fit = useCallback(
     (el: HTMLDivElement | null) => {
       hoverRef.current?.(el);
@@ -86,35 +133,21 @@ export function Popover({
         setUnder(false);
         return;
       }
-      const { side: asked, sideOffset: gap } = placing.current;
-      if (asked === "left" || asked === "right") {
-        const at =
-          anchorBox.current ??
-          [...document.querySelectorAll("[aria-controls]")].find((t) => t.getAttribute("aria-controls") === el.id);
+      const { side: beside, sideOffset: gap } = placing.current;
+      if (beside === "left" || beside === "right") {
+        const at = stand.current;
         if (at && !fitsBeside(at.getBoundingClientRect(), el.offsetWidth, gap, window.innerWidth)) setUnder(true);
       }
     },
-    [pullRef],
+    [pullRef, hoverRef, placing, stand],
   );
   return (
-    <RPopover.Root
-      open={open ?? (hover && hover.open !== false)}
-      onOpenChange={(o) => {
-        hover?.onOpenChange(o);
-        onOpenChange?.(o);
-      }}
-    >
+    <RPopover.Root open={open} onOpenChange={onOpenChange}>
       {anchor ? (
-        // A box of its own, measured to place the card: a menu's trigger takes no ref to measure.
-        <RPopover.Anchor asChild>
-          <span ref={anchorBox} className="ac-popover__anchor" data-state={open ? "open" : "closed"}>
-            {trigger}
-          </span>
-        </RPopover.Anchor>
+        <RPopover.Anchor virtualRef={stand as RefObject<HTMLElement>} />
       ) : (
-        // A hover card says more than a tip would: its trigger gets none (`installTitleTips`).
-        <RPopover.Trigger asChild {...hover?.trigger} data-no-tip={hover ? "" : undefined}>
-          {trigger}
+        <RPopover.Trigger asChild>
+          <StandIn stand={stand} />
         </RPopover.Trigger>
       )}
       {placeBy && <RPopover.Anchor virtualRef={placeBy as RefObject<HTMLElement>} />}
@@ -143,7 +176,7 @@ export function Popover({
               e.preventDefault();
               const at = document.activeElement;
               const lost = !at || at === document.body || (e.currentTarget as Node | null)?.contains(at);
-              if (lost) anchorBox.current?.querySelector<HTMLElement>("button")?.focus();
+              if (lost) stand.current?.querySelector<HTMLElement>("button")?.focus();
             }
           }}
         >

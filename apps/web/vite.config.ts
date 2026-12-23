@@ -5,7 +5,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { splitCssLists } from "./vite-css-lists.ts";
 import { preloadLocale } from "./vite-locale-preload.ts";
-import { chunkFileNames, openingChunks, preloadOpening } from "./vite-opening-chunks.ts";
+import { openingChunks, preloadOpening } from "./vite-opening-chunks.ts";
 import { scopedReactCompiler } from "./vite-react-compiler.ts";
 
 // In development the web app runs on Vite (port 5173) and proxies /api,
@@ -55,18 +55,10 @@ export default defineConfig({
         terminal: fileURLToPath(new URL("./terminal.html", import.meta.url)),
       },
       output: {
-        chunkFileNames,
         codeSplitting: {
-          // Share one preload list across the conversation routes. The split page components
-          // have a query suffix and stay lazy, along with their dependencies.
-          groups: [
-            {
-              name: "conversation-routes",
-              test: /\/src\/routes\/org\.\$orgId\.(?:c|dm|threads)\.[^/?]+\.tsx$/,
-              includeDependenciesRecursively: false,
-            },
-            ...openingChunks(fileURLToPath(new URL(".", import.meta.url)).replace(/[\\/]$/, "")),
-          ],
+          // The app's start, a workspace's shell and its conversations in a few files each. The conversation routes
+          // sit together in the start's, so they share one preload list; their page components stay lazy.
+          groups: [openingChunks(fileURLToPath(new URL(".", import.meta.url)).replace(/[\\/]$/, ""))],
         },
       },
     },

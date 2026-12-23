@@ -20,15 +20,16 @@ function useKept(agentId: string) {
   const q = useAgentHolds(org.id, agentId);
   const stop = useStopHold(org.id, agentId);
   const say = useSayFailed();
-  // "since today 14:02" becomes "since yesterday" by itself.
-  const now = useNow(60_000);
   const holds = q.data?.holds ?? [];
-  const lineOf = (hold: Hold) =>
+  const lineAt = (hold: Hold, at: number) =>
     holdLine(t, hold, {
       agent: dir.liveAgentName(hold.agentId) ?? "",
       locale: i18n.language,
-      now: new Date(now),
+      now: new Date(at),
     });
+  // "since today 14:02" becomes "since yesterday" by itself.
+  const now = useNow(60_000, (at) => holds.map((hold) => lineAt(hold, at).meta).join());
+  const lineOf = (hold: Hold) => lineAt(hold, now);
   // It leaves the list at once; each refusal says so, even with another stop still on its way.
   const stopOne = (hold: Hold) => void stop.mutateAsync(hold.id).catch(() => say(t("agentComputer.kept.stopFailed")));
   return { holds, canStop: q.data?.canStop === true, lineOf, stopOne };

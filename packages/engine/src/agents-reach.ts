@@ -1,6 +1,7 @@
 import { and, desc, type Executor, eq, isNotNull, isNull, schema, sql } from "@agenteschat/db";
 import { personalActivityVisibleSql } from "./audience";
 import { lentOnlyOffline, machineOnline } from "./machines";
+import { onceInRead } from "./one-read";
 import {
   workspaceAccountFailureAt,
   workspaceAccountFailureCause,
@@ -152,7 +153,10 @@ export async function agentsReach(
 }
 
 /** Every computer of `orgId` whose agents wait for the internet now (`waitingForBrain.noInternet`), by computer. */
-export async function noInternetWaits(db: Executor, orgId: string) {
+export const noInternetWaits = (db: Executor, orgId: string) =>
+  onceInRead(db, `no-internet:${orgId}`, () => readNoInternetWaits(db, orgId));
+
+async function readNoInternetWaits(db: Executor, orgId: string) {
   const rows = await db
     .select({
       machineId: agentRuns.waitingMachineId,

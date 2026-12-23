@@ -86,10 +86,14 @@ export function restylesAll(selector: Part[]): string | null {
       .find((state) => PLACE.test(state));
     if (place) return place;
   }
+  // Every such rule shares one list, so a loose last part in any of them marks all that stands inside the siblings. A
+  // paragraph is no loose one: a row holds one or two.
+  const loose = combinators.some((c, i) => c.endsWith("sibling") && !names(parts[i] ?? [], false));
+  if (loose && !namesOneKind(last) && !last.some((p) => p.type === "type" && p.name === "p"))
+    return "a sibling with no class";
   if (names(last)) return null;
-  for (const [i, combinator] of combinators.entries()) {
+  for (const [i] of combinators.entries()) {
     const left = parts[i] ?? [];
-    if (combinator.endsWith("sibling") && !names(left, false)) return "a sibling with no class";
     const state = shared(left)[0];
     if (state) return state;
   }
@@ -123,6 +127,74 @@ const holdsPage = (part: Part[]) =>
 function restylesPage(selector: Part[]) {
   const { parts } = split(selector);
   return parts.slice(0, -1).some((part) => (holdsPage(part) || !names(part)) && shared(part).includes(":has()"));
+}
+
+/**
+ * `:has()` that reads an inline style: every style a script sets, each frame of a drag, a glide or a resize, then has
+ * the browser ask again, and restyle, whatever asks a `:has()` over it (<html>, the shell, the page).
+ */
+const readsStyle = (selector: Part[], inside = false): boolean =>
+  selector.some(
+    (p) =>
+      (inside && p.type === "attribute" && p.name === "style") ||
+      (p.selectors ?? []).some((s) => readsStyle(s, inside || p.kind === "has")),
+  );
+
+/**
+ * What is all over a page. `:hover` keeps one list for the app too: one rule from a hovered part to a tag or a class of
+ * these, and every box with a hover of its own restyles each of them it holds, as the pointer enters and leaves it. The
+ * hovered part sets a property on itself instead, and what it holds reads it.
+ */
+const COMMON = new Set("ac-icon ac-avatar ac-avatar__initials ac-avatar__canvas ac-btn ac-chip ac-check".split(" "));
+const RARE = new Set(["pre", "textarea"]);
+function hoversAll(selector: Part[]) {
+  const { parts } = split(selector);
+  const last = parts.at(-1) ?? [];
+  const own = (part: Part[]): boolean =>
+    part.some(
+      (p) =>
+        ["id", "attribute"].includes(p.type) ||
+        (p.type === "type" && RARE.has(p.name ?? "")) ||
+        (p.type === "class" && !COMMON.has(p.name ?? "")) ||
+        (isAny(p) && (p.selectors ?? []).every((s) => own(lastOf(s)))),
+    );
+  return !own(last) && parts.slice(0, -1).some((part) => shared(part).includes(":hover"));
+}
+
+/**
+ * WebKit, which the desktop app draws with on a Mac and on Linux. A part that asks `:has()` for something anywhere in it,
+ * with the styled part further in: it goes through the whole page each time such a thing comes or goes, so the thing
+ * must have a name or a place of its own (`:has(p)`, `:has(:nth-child(3))` and `:has([data-state="open"])` have none).
+ * The focus comes and goes one at a time, so asking for it is no such cost.
+ */
+const STATE = /^(?:data-state|aria-|role$|type$|disabled$|tabindex$|href$)/;
+export function asksPage(selector: Part[]): boolean {
+  const { parts } = split(selector);
+  const inside = (part: Part[]): Part[][] =>
+    part.flatMap((p) => {
+      if (p.kind === "has") return p.selectors ?? [];
+      return isAny(p) || p.kind === "not" ? (p.selectors ?? []).flatMap((s) => split(s).parts.flatMap(inside)) : [];
+    });
+  return parts.slice(0, -1).some((part) =>
+    inside(part).some((asked) => {
+      const { parts: way } = split(asked.filter((p) => p.kind !== "scope"));
+      const named = (p: Part) =>
+        ["class", "id"].includes(p.type) || (p.type === "attribute" && !STATE.test(p.name ?? "")) || isAny(p);
+      return way.length === 1 && !(way[0] ?? []).some((p) => named(p) || p.kind?.startsWith("focus"));
+    }),
+  );
+}
+/**
+ * One `:where()` with a way inside, a last part with no name, and nothing before it: WebKit tries it on every element,
+ * and one that asks for the first child marks every box on the page, <body> with them (a menu's focus guard goes there).
+ */
+export function hidesWay(selector: Part[]): boolean {
+  const { parts } = split(selector);
+  const [only] = parts;
+  if (parts.length > 1 || only?.some((p) => p.type !== "pseudo-class")) return false;
+  return (only ?? []).some(
+    (p) => p.kind === "where" && (p.selectors ?? []).some((s) => split(s).parts.length > 1 && !names(lastOf(s))),
+  );
 }
 
 /**
@@ -203,30 +275,26 @@ test("no rule makes every change on a page restyle all it holds: what follows `:
   expect(await offenders(restylesAll)).toEqual([]);
 });
 
-/**
- * Tags that are everywhere. What a rule restyles once something is hovered goes in the one list for `:hover`: with a
- * bare `span` in it, each message the pointer crossed restyled every word and token of its code.
- */
-const COMMON = new Set("div span svg path p a button".split(" "));
-const endsInCommonTag = (part: Part[]): boolean =>
-  !names(part, false) &&
-  part.some((p) =>
-    p.type === "type"
-      ? COMMON.has(p.name ?? "")
-      : isAny(p) && (p.selectors ?? []).some((s) => endsInCommonTag(lastOf(s))),
-  );
-const hoverToCommonTag = (selector: Part[]) => {
-  const { parts } = split(selector);
-  return parts.slice(0, -1).some((part) => shared(part).includes(":hover")) && endsInCommonTag(parts.at(-1) ?? []);
-};
-
-test("no rule makes what is hovered restyle every span in it: what follows `:hover` has a class", async () => {
+test("no hover restyles every word, icon or face a page holds: what follows `:hover` names a class of its own", async () => {
   const verdicts: boolean[] = [];
-  selectorsOf(".row:hover > span {top: 0} .row:hover > .name {top: 0} .row > span:hover {top: 0}", (s) =>
-    verdicts.push(hoverToCommonTag(s)),
+  selectorsOf(
+    ".row:hover b {top: 0} .row:hover > .ac-icon {top: 0} .row:hover :is(b, .words) {top: 0} .row:hover .words {top: 0} .row:hover {top: 0} .row b:hover {top: 0}",
+    (s) => verdicts.push(hoversAll(s)),
   );
-  expect(verdicts).toEqual([true, false, false]);
-  expect(await offenders(hoverToCommonTag)).toEqual([]);
+  expect(verdicts).toEqual([true, true, true, false, false, false]);
+  expect(await offenders(hoversAll)).toEqual([]);
+});
+
+test("no `:has()` reads an inline style: what is hidden or shown says so in an attribute of its own", async () => {
+  const verdicts: boolean[] = [];
+  selectorsOf(
+    '.a:has(> .b[style]) {top: 0} .a:has(~ .b:not([style*="none"])) {top: 0} .a[style*="none"] {top: 0} .a:has(> .b[data-shown]) {top: 0}',
+    (s) => verdicts.push(readsStyle(s)),
+  );
+  expect(verdicts).toEqual([true, true, false, false]);
+  // A phone's three, which ask whether a chat is the page on screen: they apply at its width alone.
+  const found = (await offenders((s) => readsStyle(s))).filter((at) => !at.startsWith("apps/web/src/responsive.css:"));
+  expect(found).toEqual([]);
 });
 
 test("a sibling rule whose last part could be anything names the box it is in", async () => {
@@ -260,4 +328,26 @@ test("no rule asks what hangs from <body> about its neighbours: a class on it sa
   );
   expect(verdicts).toEqual([true, true, false, false]);
   expect(await offenders(marksBody)).toEqual([]);
+});
+
+test("in WebKit, no rule goes through the whole page for a thing with no name, nor is tried on all of it", async () => {
+  const verdicts = (css: string, check: (selector: Part[]) => boolean) => {
+    const all: boolean[] = [];
+    selectorsOf(css, (s) => all.push(check(s)));
+    return all;
+  };
+  expect(
+    verdicts(
+      '.card:not(:has(p)) .wave {top: 0} .row:has([data-state="open"]) > .item > .meta {top: 0} .row:has(> .acts [data-state="open"]) .meta {top: 0} .card:has(p) {top: 0} .card:has(.words) .wave {top: 0}',
+      asksPage,
+    ),
+  ).toEqual([true, true, false, false, false]);
+  expect(
+    verdicts(
+      ":where(.row > :first-child) {top: 0} :where(.row) > :where(:first-child) {top: 0} :where(.a, .b) {top: 0}",
+      hidesWay,
+    ),
+  ).toEqual([true, false, false]);
+  expect(await offenders(asksPage)).toEqual([]);
+  expect(await offenders(hidesWay)).toEqual([]);
 });

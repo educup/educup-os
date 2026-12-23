@@ -323,6 +323,8 @@ export interface MarkdownProps {
   title?: string;
   /** The first lines of a page (a link's hover card): its ```mermaid blocks stay code, the cut may have split one. */
   excerpt?: boolean;
+  /** Only its first blocks: a long page's first screens, drawn before the rest. */
+  first?: number;
   /** Added to the wrapper. */
   className?: string;
   /** The blocks without a wrapper of their own: a `<details>`'s body, inside its parent's. */
@@ -560,6 +562,7 @@ export function Markdown({
   excerpt,
   className,
   bare,
+  first: only,
   inParts = false,
 }: MarkdownProps) {
   const message = variant === "message";
@@ -568,7 +571,10 @@ export function Markdown({
   const all = useMemo(() => parsedMarkdown(source, message), [source, message]);
   const [first] = all;
   const titled = Boolean(title && first?.type === "heading" && first.level === 1 && first.text.trim() === title.trim());
-  const parsed = useMemo(() => (titled ? all.slice(1) : all), [all, titled]);
+  const parsed = useMemo(() => {
+    const body = titled ? all.slice(1) : all;
+    return only === undefined ? body : body.slice(0, only);
+  }, [all, titled, only]);
   const look: BlockLook = { variant, mention: activeMention, channel, wikiLink, embed, idRef, excerpt };
   // Its first part taller than any screen and than a message cut at "Ver mais" (`LONG_MESSAGE.over`): what decides how
   // it lands reads the same as with all of it.

@@ -1,10 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { prefetchWiki } from "@/lib/prefetch-pages";
 import { WikiPage } from "@/pages/WikiPage";
 
 /** The wiki's home; `?new=Título` opens "Nova página" (a missing `[[link]]`). */
 export const Route = createFileRoute("/org/$orgId/wiki")({
   validateSearch: (search: Record<string, unknown>): { new?: string } =>
     typeof search.new === "string" ? { new: search.new } : {},
+  loader: (route) => prefetchWiki(route),
   component: function Page() {
     const { new: newTitle } = Route.useSearch();
     return (

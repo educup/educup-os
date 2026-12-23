@@ -212,7 +212,11 @@ test("every hairline between a card's rows, and over its foot, has one step of r
     "var(--space-3) 0 0 calc(var(--space-4) - var(--space-1))",
   );
   // The grip and the number get no plate on hover.
-  expect(declarations(plan, ".plan-row__place--grip:hover")).toEqual([["color", "var(--ink)"]]);
+  expect(declarations(plan, ".plan-row__place--grip:hover")).toEqual([
+    ["--grip-ink", "var(--ink)"],
+    ["color", "var(--ink)"],
+  ]);
+  expect(last(plan, ".plan-row__place--grip > .ac-icon", "color")).toBe("var(--grip-ink, var(--faint))");
 });
 
 test("the API keys: each row has the rows' room above and below, 16 at its sides", async () => {

@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { countQueries } from "@agenteschat/db";
+import { workspaceHomeId } from "../src/agents";
+import { noInternetWaits } from "../src/agents-reach";
 import { onceInRead, oneRead } from "../src/one-read";
-import { listMembers } from "../src/organizations";
+import { isEmailVerified, listMembers, myAccount } from "../src/organizations";
 import { mySidebarItems, mySidebarOrder, mySidebarToolOrder, mySidebarView } from "../src/sidebar-items";
 import { agentBudgetsThisMonth } from "../src/usage";
 import { type Fixture, setup } from "./fixtures";
@@ -54,4 +56,21 @@ test("a transaction reads on its own", async () => {
     await f.db.transaction((tx) => onceInRead(tx, "k", async () => ++loads));
   });
   expect(loads).toBe(2);
+});
+
+test("the person's own row, the workspace's computer and who waits for the internet are asked once by whoever needs them", async () => {
+  const parts = () =>
+    Promise.all([
+      myAccount(f.db, f.owner.id),
+      isEmailVerified(f.db, f.owner.id),
+      workspaceHomeId(f.db, f.org.id),
+      workspaceHomeId(f.db, f.org.id),
+      noInternetWaits(f.db, f.org.id),
+      noInternetWaits(f.db, f.org.id),
+    ]);
+  const alone = await countQueries(parts);
+  const shared = await countQueries(() => oneRead(parts));
+  expect(shared.result).toEqual(alone.result);
+  expect(alone.queries - shared.queries).toBe(3);
+  expect(shared.result[1]).toBe(false);
 });

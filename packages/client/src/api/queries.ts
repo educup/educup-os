@@ -2545,6 +2545,30 @@ export function conversationKept(
   );
 }
 
+/** Puts a conversation saved on this device in the cache, if there is one (`createSnapshot`'s `hydrateChat`). */
+type SavedChat = (orgId: string, channelId: string) => boolean;
+const savedChats = new WeakMap<QueryClient, SavedChat>();
+/** Where this query client's saved conversations come from: what is warmed ahead looks there before the server. */
+export const keepSavedChats = (qc: QueryClient, saved: SavedChat) => void savedChats.set(qc, saved);
+
+/**
+ * One conversation's first screen, ahead of its opening: what this device holds up to `lastId` (the newest message its
+ * list row names) is enough, in the cache or saved; else it is read. `whole`: with what its rows wait for too.
+ */
+export function warmConversation(
+  qc: QueryClient,
+  api: ApiClient,
+  orgId: string,
+  channelId: string,
+  lastId: string | null,
+  whole = false,
+) {
+  if (conversationKept(qc, orgId, channelId, lastId, whole)) return;
+  if (savedChats.get(qc)?.(orgId, channelId) && conversationKept(qc, orgId, channelId, lastId, whole)) return;
+  if (whole) prefetchConversation(qc, api, orgId, channelId);
+  else void qc.prefetchQuery(messagesQuery(api, orgId, channelId));
+}
+
 /**
  * Once the lists arrive, loads the unread and most recent conversations while
  * the app is idle, once per organization: opening them is then instant. `whole`: each with what its rows wait for
@@ -2566,22 +2590,25 @@ export function usePrefetchRecent(orgId: string, count = RECENT_PREFETCH, { whol
     const lastIds = new Map<string, string | null>();
     for (const c of channels.data ?? []) lastIds.set(c.id, c.lastMessage?.id ?? null);
     for (const d of dms.data ?? []) lastIds.set(d.channelId, d.lastMessage?.id ?? null);
-    const run = () => {
-      for (const id of ids) {
-        if (conversationKept(qc, orgId, id, lastIds.get(id) ?? null, whole)) continue;
-        if (whole) prefetchConversation(qc, api, orgId, id);
-        else void qc.prefetchQuery(messagesQuery(api, orgId, id));
-      }
-    };
+    const warm = (id: string) => warmConversation(qc, api, orgId, id, lastIds.get(id) ?? null, whole);
     const idle = globalThis as {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
       cancelIdleCallback?: (handle: number) => void;
     };
-    if (idle.requestIdleCallback) {
-      const handle = idle.requestIdleCallback(run, { timeout: 2_000 });
+    const ask = idle.requestIdleCallback?.bind(globalThis);
+    if (ask) {
+      // One at each quiet moment: all in one would hold the thread for as long as they take together.
+      let handle = 0;
+      const next = () => {
+        const id = ids.shift();
+        if (id === undefined) return;
+        warm(id);
+        handle = ask(next, { timeout: 2_000 });
+      };
+      handle = ask(next, { timeout: 2_000 });
       return () => idle.cancelIdleCallback?.(handle);
     }
-    const timer = setTimeout(run, 300);
+    const timer = setTimeout(() => ids.forEach(warm), 300);
     return () => clearTimeout(timer);
   }, [ready, orgId, count, whole, api, qc]);
 }
@@ -2817,9 +2844,8 @@ function scrubDeletedMessages(list: Message[], deleted: Record<string, Message> 
   return list.map(scrub);
 }
 
-/** Revalidate every held ID, including older pages and the sources of quoted passages. */
-export async function reconcileMessageDeletions(api: ApiClient, qc: QueryClient, orgId: string, channelId: string) {
-  const prefix = ["org", orgId, "channel", channelId];
+/** Every message of a conversation held here, older pages and the sources of quoted passages included. */
+function heldMessageIds(qc: QueryClient, orgId: string, channelId: string): string[] {
   const ids = new Set<string>();
   const add = (m: Message) => {
     if (!m.local && !m.deletedAt) ids.add(m.id);
@@ -2832,7 +2858,7 @@ export async function reconcileMessageDeletions(api: ApiClient, qc: QueryClient,
     m.replies?.latest.forEach(add);
   };
   for (const [, messages] of qc.getQueriesData<Message[]>({
-    queryKey: prefix,
+    queryKey: ["org", orgId, "channel", channelId],
     predicate: (q) => isMessageList(q.queryKey),
   }))
     if (Array.isArray(messages)) messages.forEach(add);
@@ -2840,15 +2866,77 @@ export async function reconcileMessageDeletions(api: ApiClient, qc: QueryClient,
   for (const page of displayedMessagePages.get(qc) ?? []) {
     if (page.orgId === orgId && page.channelId === channelId) page.list.forEach(add);
   }
-  const pending = [...ids];
-  const pages: Promise<Message[]>[] = [];
-  for (let i = 0; i < pending.length; i += 100)
-    pages.push(api.chat.messages(orgId, channelId, { deletedIds: pending.slice(i, i + 100) }));
-  const settled = await Promise.allSettled(pages);
-  const deleted = settled.flatMap((page) => (page.status === "fulfilled" ? page.value.filter((m) => m.deletedAt) : []));
-  cacheDeletedMessages(qc, orgId, channelId, deleted);
-  if (settled.some((page) => page.status === "rejected"))
-    void qc.invalidateQueries({ queryKey: prefix, predicate: (q) => isMessageList(q.queryKey) });
+  return [...ids];
+}
+
+/** The most conversations and messages one ask names, within what the server takes (`DELETED_LOOKUP`). */
+const DELETED_ASK = { conversations: 100, ids: 5000 };
+
+/**
+ * Looks for the messages deleted meanwhile among those held of these conversations, all of them in one request, and
+ * leaves their placeholders. The lists of a conversation it couldn't look in (a failed request, no access any more)
+ * are read again.
+ */
+export async function reconcileMessageDeletions(
+  api: ApiClient,
+  qc: QueryClient,
+  orgId: string,
+  ...channelIds: string[]
+) {
+  const asks: { channelId: string; ids: string[] }[][] = [];
+  let room = 0;
+  for (const channelId of channelIds) {
+    const ids = heldMessageIds(qc, orgId, channelId);
+    for (let i = 0; i < ids.length; i += DELETED_ASK.ids) {
+      const part = { channelId, ids: ids.slice(i, i + DELETED_ASK.ids) };
+      const ask = asks.at(-1);
+      if (ask && ask.length < DELETED_ASK.conversations && part.ids.length <= room) ask.push(part);
+      else {
+        asks.push([part]);
+        room = DELETED_ASK.ids;
+      }
+      room -= part.ids.length;
+    }
+  }
+  await Promise.all(
+    asks.map(async (ask) => {
+      const answer = await lookForDeleted(api, orgId, ask).catch(() => []);
+      const found = new Map(answer.map((a) => [a.channelId, a.messages]));
+      notifyManager.batch(() => {
+        for (const { channelId } of ask) {
+          const deleted = found.get(channelId);
+          if (deleted)
+            cacheDeletedMessages(
+              qc,
+              orgId,
+              channelId,
+              deleted.filter((m) => m.deletedAt),
+            );
+          else
+            void qc.invalidateQueries({
+              queryKey: ["org", orgId, "channel", channelId],
+              predicate: (q) => isMessageList(q.queryKey),
+            });
+        }
+      });
+    }),
+  );
+}
+
+async function lookForDeleted(api: ApiClient, orgId: string, held: { channelId: string; ids: string[] }[]) {
+  const answer = await api.chat.deletedMessages?.(orgId, held);
+  if (answer) return answer;
+  // A server from before: a conversation at a time, a hundred messages each.
+  const found: { channelId: string; messages: Message[] }[] = [];
+  for (const { channelId, ids } of held) {
+    const pages: Promise<Message[]>[] = [];
+    for (let i = 0; i < ids.length; i += 100)
+      pages.push(api.chat.messages(orgId, channelId, { deletedIds: ids.slice(i, i + 100) }));
+    const settled = await Promise.allSettled(pages);
+    if (settled.every((page) => page.status === "fulfilled"))
+      found.push({ channelId, messages: settled.flatMap((page) => page.value) });
+  }
+  return found;
 }
 
 /** The conversations whose messages this app holds: cached, or on a screen. */
@@ -2866,9 +2954,7 @@ function conversationsHeld(qc: QueryClient, orgId: string): string[] {
 }
 
 export function reconcileWorkspaceDeletions(api: ApiClient, qc: QueryClient, orgId: string) {
-  return Promise.all(
-    conversationsHeld(qc, orgId).map((channelId) => reconcileMessageDeletions(api, qc, orgId, channelId)),
-  );
+  return reconcileMessageDeletions(api, qc, orgId, ...conversationsHeld(qc, orgId));
 }
 
 export function useDeleteMessage(orgId: string) {
@@ -3132,16 +3218,18 @@ export function catchUpWorkspace(qc: QueryClient, full: boolean): Promise<unknow
 
 /** The longest the second reads of `catchUpShown` wait for the first: a request that hangs holds nothing else back. */
 const FIRST_READS_MS = 3000;
+/** And the longest those wait for the open conversations' own pages. */
+const SAID_FIRST_MS = 1500;
 
 /**
  * What the web reads again when its socket comes back (`RealtimeConnection.onCatchUp`). Its page stays on screen whole,
  * the sidebar, the columns and the open pages, so all of it reads again; asking for each part at once was over a
  * hundred requests that the conversation being read had to queue among. So, in order:
  * - everything is marked out of date (after a short gap, only what is on screen);
- * - the lists every screen shares, in one request (`readBoot`), `me` and the open conversations read now;
+ * - the open conversations' pages, alone: what was said meanwhile is what the person came back for;
+ * - the lists every screen shares, in one request (`readBoot`), `me` and the rest of the open conversations;
  * - then whatever on screen is still marked: a file's card or a list those reads brought isn't asked for again.
- * Deleted messages are looked for at once in the open conversations and then, one at a time, in the ones kept behind
- * them; one opened before its turn is looked at as it opens (`openConversation`).
+ * Deleted messages are looked for at once in every conversation held, open or kept behind, in one request.
  */
 export async function catchUpShown(qc: QueryClient, api: ApiClient, orgId: string, full: boolean): Promise<void> {
   const org = keys.org(orgId);
@@ -3153,34 +3241,23 @@ export async function catchUpShown(qc: QueryClient, api: ApiClient, orgId: strin
   const mark = { refetchType: "none", ...(full ? {} : { type: "active" as const }) } as const;
   void qc.invalidateQueries({ queryKey: org, ...mark });
   void qc.invalidateQueries({ queryKey: keys.me, ...mark });
-  const kept = conversationsHeld(qc, orgId).filter((id) => !open.has(id));
-  const looked = Promise.all([...open].map((id) => reconcileMessageDeletions(api, qc, orgId, id)));
+  const page = (q: Query) => conversation(q) && q.queryKey[2] === "channel" && q.queryKey[4] === "messages";
+  const within = (work: Promise<unknown>, ms: number) => Promise.race([work, new Promise((r) => setTimeout(r, ms))]);
+  const said = qc.refetchQueries({ queryKey: org, type: "active", predicate: page });
+  await within(said, SAID_FIRST_MS);
+  const looked = reconcileWorkspaceDeletions(api, qc, orgId);
   const first = Promise.allSettled([
+    said,
     readBoot(qc, api, orgId, { force: true }),
     qc.refetchQueries({ queryKey: keys.me, type: "active" }),
-    qc.refetchQueries({ queryKey: org, type: "active", predicate: conversation }),
+    qc.refetchQueries({ queryKey: org, type: "active", predicate: (q) => conversation(q) && !page(q) }),
   ]);
-  const owed = owedDeletions.get(qc) ?? new Map<string, () => Promise<void>>();
-  owedDeletions.set(qc, owed);
-  for (const id of kept) owed.set(`${orgId}:${id}`, () => reconcileMessageDeletions(api, qc, orgId, id));
-  await Promise.race([first, new Promise((r) => setTimeout(r, FIRST_READS_MS))]);
+  await within(first, FIRST_READS_MS);
   await qc.refetchQueries(
     { queryKey: org, type: "active", predicate: (q) => q.state.isInvalidated && q.state.fetchStatus === "idle" },
     { cancelRefetch: false },
   );
   await looked;
-  for (const id of kept) await payDeletions(qc, orgId, id);
-}
-
-/** Conversations kept behind the open ones whose deleted messages a catch-up has yet to look for. */
-const owedDeletions = new WeakMap<QueryClient, Map<string, () => Promise<void>>>();
-
-async function payDeletions(qc: QueryClient, orgId: string, channelId: string) {
-  const owed = owedDeletions.get(qc);
-  const look = owed?.get(`${orgId}:${channelId}`);
-  if (!look) return;
-  owed?.delete(`${orgId}:${channelId}`);
-  await look();
 }
 
 /**
@@ -3207,7 +3284,6 @@ export function openConversation(qc: QueryClient, orgId: string, channelId: stri
   const sessions = openSessions.get(qc) ?? new Map<string, number>();
   openSessions.set(qc, sessions);
   if (!sessions.has(key)) sessions.set(key, nextSession++);
-  void payDeletions(qc, orgId, channelId);
   let closed = false;
   return () => {
     if (closed) return;
@@ -4414,15 +4490,18 @@ export const useGithubAccess = (orgId: string, enabled = true) => {
   });
 };
 
+/** `useAgentRepos`'s query, also for what asks ahead of its page. */
+export const agentReposQuery = (api: ApiClient, orgId: string, agentId: string) =>
+  queryOptions({
+    queryKey: keys.agentRepos(orgId, agentId),
+    queryFn: () => api.repositories.get(orgId, agentId),
+    retry: false,
+  });
+
 /** The GitHub repositories an agent may use, in order (empty = every repository). */
 export const useAgentRepos = (orgId: string, agentId: string, enabled = true) => {
   const api = useApi();
-  return useQuery({
-    queryKey: keys.agentRepos(orgId, agentId),
-    queryFn: () => api.repositories.get(orgId, agentId),
-    enabled,
-    retry: false,
-  });
+  return useQuery({ ...agentReposQuery(api, orgId, agentId), enabled });
 };
 
 /** Where the agent merges with no approval card ("Pode fazer merge sem perguntar"). */
@@ -5248,15 +5327,14 @@ export const useUsageReport = (orgId: string, enabled = true) => {
 };
 
 /** The workspace's Composio calls this month (Uso, and Conectores past 80%). */
-export const useComposioUsage = (orgId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
+export const useComposioUsage = (orgId: string, enabled = true) =>
+  useQuery({ ...composioUsageQuery(useApi(), orgId), enabled });
+export const composioUsageQuery = (api: ApiClient, orgId: string) =>
+  queryOptions({
     queryKey: keys.composioUsage(orgId),
     queryFn: () => api.connectors.composioUsage(orgId),
-    enabled,
     staleTime: 60_000,
   });
-};
 
 /** Configurações › Auditoria: pages of 50, newest first (admins). */
 export function useAudit(orgId: string, query: AuditQuery, enabled = true) {
@@ -5287,21 +5365,19 @@ export function useAuditRow(orgId: string, id: string): AuditRow | null {
 }
 
 /** Configurações › Uso: every plan account by computer and the API per agent (ADR 0063). */
-export const usePlanUsage = (orgId: string) => {
-  const api = useApi();
-  return useQuery({ queryKey: keys.planUsage(orgId), queryFn: () => api.orgs.planUsage(orgId) });
-};
+export const usePlanUsage = (orgId: string) => useQuery(planUsageQuery(useApi(), orgId));
+export const planUsageQuery = (api: ApiClient, orgId: string) =>
+  queryOptions({ queryKey: keys.planUsage(orgId), queryFn: () => api.orgs.planUsage(orgId) });
 
 /** Configurações › IA e uso › Uso (ADR 0296): will the AI last until it renews, and a period's use. */
-export const useUsageOverview = (orgId: string, period: UsageOverviewPeriod = "month") => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.usageOverview(orgId, period),
-    queryFn: () => api.orgs.usageOverview(orgId, period),
+export const useUsageOverview = (orgId: string, period: UsageOverviewPeriod = "month") =>
+  useQuery({
+    ...usageOverviewQuery(useApi(), orgId, period),
     // Another period keeps the last one's numbers on screen until its own come.
     placeholderData: (previous) => previous,
   });
-};
+export const usageOverviewQuery = (api: ApiClient, orgId: string, period: UsageOverviewPeriod = "month") =>
+  queryOptions({ queryKey: keys.usageOverview(orgId, period), queryFn: () => api.orgs.usageOverview(orgId, period) });
 
 /** Uso › Pessoas (ADR 0141): each person's use; "Agora" stays live while the page is open. */
 export const usePeopleUsage = (orgId: string, period: { since?: string; until?: string } = {}, enabled = true) => {
@@ -5550,14 +5626,17 @@ export const useAgentDetail = (orgId: string, agentId: string, enabled = true) =
   return useQuery({ ...agentDetailQuery(api, orgId, agentId), enabled });
 };
 
+/** `useRuns`'s query, also for what asks ahead of its page. */
+export const agentRunsQuery = (api: ApiClient, orgId: string, agentId: string) =>
+  queryOptions({
+    queryKey: keys.runs(orgId, agentId),
+    queryFn: () => api.agents.runs(orgId, { agentId, limit: 200 }),
+  });
+
 /** An agent's runs this month (newest first). */
 export const useRuns = (orgId: string, agentId: string, enabled = true) => {
   const api = useApi();
-  return useQuery({
-    queryKey: keys.runs(orgId, agentId),
-    queryFn: () => api.agents.runs(orgId, { agentId, limit: 200 }),
-    enabled,
-  });
+  return useQuery({ ...agentRunsQuery(api, orgId, agentId), enabled });
 };
 
 export const useRun = (orgId: string, runId: string | null) => {
@@ -6675,15 +6754,18 @@ export function useFileConversation(
   return known ?? made.data ?? null;
 }
 
-export const useArtifact = (orgId: string, id: string | null, version?: number) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.artifact(orgId, id ?? "", version),
-    queryFn: () => api.artifacts.get(orgId, id ?? "", version),
-    enabled: Boolean(id),
+/** `useArtifact`'s query, also for what asks ahead of its page. */
+export const artifactQuery = (api: ApiClient, orgId: string, id: string, version?: number) =>
+  queryOptions({
+    queryKey: keys.artifact(orgId, id, version),
+    queryFn: () => api.artifacts.get(orgId, id, version),
     // Old versions never change; head artifacts are seeded by `messages?include=cards` and invalidated by realtime.
     staleTime: version ? Number.POSITIVE_INFINITY : 30_000,
   });
+
+export const useArtifact = (orgId: string, id: string | null, version?: number) => {
+  const api = useApi();
+  return useQuery({ ...artifactQuery(api, orgId, id ?? "", version), enabled: Boolean(id) });
 };
 
 /** A vote: the answers come in over the socket (`poll.updated`). */
@@ -7012,20 +7094,21 @@ export function useUploadFile(orgId: string) {
   });
 }
 
-/** The bytes of a file version as an object URL (previews); never refetched (versions don't change). */
-export const useArtifactBlob = (orgId: string, id: string, version: number, enabled: boolean) => {
-  const api = useApi();
-  return useQuery({
+/** `useArtifactBlob`'s query, also for what asks for a file's bytes ahead of the viewer. */
+export const artifactBlobQuery = (api: ApiClient, orgId: string, id: string, version: number) =>
+  queryOptions({
     queryKey: keys.artifactBlob(orgId, id, version),
-    queryFn: () => api.artifacts.fileBlob(orgId, id, version),
-    enabled,
+    // Whoever asked gone before they are here, they stop coming.
+    queryFn: ({ signal }) => api.artifacts.fileBlob(orgId, id, version, signal),
     // Not even by a catch-up, which marks everything the workspace holds. One that failed is asked for again.
     staleTime: (q) => (q.state.data === undefined ? Number.POSITIVE_INFINITY : "static"),
     gcTime: 60_000,
     retry: false,
     meta: { quiet: true },
   });
-};
+/** The bytes of a file version as an object URL (previews); never refetched (versions don't change). */
+export const useArtifactBlob = (orgId: string, id: string, version: number, enabled: boolean) =>
+  useQuery({ ...artifactBlobQuery(useApi(), orgId, id, version), enabled });
 
 // ── Issues ───────────────────────────────────────────────────────────────────
 
@@ -7062,12 +7145,18 @@ export const useIssues = (
   });
 };
 
+/** `useIssue`'s query, also for what asks ahead of its page. */
+export const issueQuery = (api: ApiClient, orgId: string, number: number) =>
+  queryOptions({
+    queryKey: keys.issue(orgId, number),
+    queryFn: () => api.issues.get(orgId, number),
+  });
+
 export const useIssue = (orgId: string, number: number, enabled = true) => {
   const api = useApi();
   return useQuery({
+    ...issueQuery(api, orgId, number),
     enabled,
-    queryKey: keys.issue(orgId, number),
-    queryFn: () => api.issues.get(orgId, number),
     refetchInterval: (query) => (query.state.data?.work && query.state.data.work.state !== "stalled" ? 10_000 : false),
   });
 };
@@ -7802,15 +7891,18 @@ export function useFeedbackOffer(
 // ── Agent access (tool tree) ─────────────────────────────────────────────────
 
 /** The agent's tool tree. `retry: false`: a 404 means the backend doesn't have it yet. */
+/** `useAgentAccess`'s query, also for what asks ahead of its page. */
+export const agentAccessQuery = (api: ApiClient, orgId: string, agentId: string, others = false) =>
+  queryOptions({
+    queryKey: others ? [...keys.agentAccess(orgId, agentId), "others"] : keys.agentAccess(orgId, agentId),
+    queryFn: () => api.access.get(orgId, agentId, { others }),
+    retry: false,
+  });
+
 /** `others`: someone else's personal connection the agent holds comes too, with no scopes (it can only go off). */
 export const useAgentAccess = (orgId: string, agentId: string, enabled = true, { others = false } = {}) => {
   const api = useApi();
-  return useQuery({
-    queryKey: others ? [...keys.agentAccess(orgId, agentId), "others"] : keys.agentAccess(orgId, agentId),
-    queryFn: () => api.access.get(orgId, agentId, { others }),
-    enabled,
-    retry: false,
-  });
+  return useQuery({ ...agentAccessQuery(api, orgId, agentId, others), enabled });
 };
 
 // ── Skills ───────────────────────────────────────────────────────────────────
@@ -7841,14 +7933,17 @@ export const useSkill = (orgId: string, id: string | null) => {
   });
 };
 
-export const useAgentSkills = (orgId: string, agentId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
+/** `useAgentSkills`'s query, also for what asks ahead of its page. */
+export const agentSkillsQuery = (api: ApiClient, orgId: string, agentId: string) =>
+  queryOptions({
     queryKey: keys.agentSkills(orgId, agentId),
     queryFn: () => api.skills.forAgent(orgId, agentId),
-    enabled,
     retry: false,
   });
+
+export const useAgentSkills = (orgId: string, agentId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({ ...agentSkillsQuery(api, orgId, agentId), enabled });
 };
 
 /** Skills the agent made from its own how-tos ("Aprendizados"); empty on a server without them. */
@@ -8133,15 +8228,10 @@ export const useSetupPreview = (orgId: string, setup: AgentSetup | null, agentId
 };
 
 /** "Contas de IA": the viewer's AI accounts on every computer, and where they can add one. */
-export const useAiAccounts = (orgId: string, enabled = true, pollMs: number | false = false) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.aiAccounts(orgId),
-    queryFn: () => api.machines.aiAccounts(orgId),
-    enabled,
-    refetchInterval: pollMs,
-  });
-};
+export const useAiAccounts = (orgId: string, enabled = true, pollMs: number | false = false) =>
+  useQuery({ ...aiAccountsQuery(useApi(), orgId), enabled, refetchInterval: pollMs });
+export const aiAccountsQuery = (api: ApiClient, orgId: string) =>
+  queryOptions({ queryKey: keys.aiAccounts(orgId), queryFn: () => api.machines.aiAccounts(orgId) });
 
 /** "Ordem de uso" (ADR 0041 §6): every computer's Claude and ChatGPT accounts in their order, by computer and kind. */
 export const useAccountOrder = (orgId: string, enabled = true) => {
@@ -8691,25 +8781,31 @@ export function useHostComputerOn(orgId: string) {
 
 // ── Wiki ─────────────────────────────────────────────────────────────────────
 
+/** `useWikiTree`'s query, also for what asks ahead of its page. */
+export const wikiTreeQuery = (api: ApiClient, orgId: string) =>
+  queryOptions({
+    queryKey: keys.wikiTree(orgId),
+    queryFn: () => api.wiki.tree(orgId),
+    staleTime: 30_000,
+  });
+
 /** Every page (titles, folders, tags): the tree, `[[link]]` resolution, ⌘K. */
 export const useWikiTree = (orgId: string, enabled = true) => {
   const api = useApi();
-  return useQuery({
-    queryKey: keys.wikiTree(orgId),
-    queryFn: () => api.wiki.tree(orgId),
-    enabled,
-    staleTime: 30_000,
-  });
+  return useQuery({ ...wikiTreeQuery(api, orgId), enabled });
 };
+
+/** `useWikiPage`'s query, also for what asks ahead of its page. */
+export const wikiPageQuery = (api: ApiClient, orgId: string, slug: string) =>
+  queryOptions({
+    queryKey: keys.wikiPage(orgId, slug),
+    queryFn: () => api.wiki.get(orgId, slug),
+    retry: false,
+  });
 
 export const useWikiPage = (orgId: string, slug: string | null) => {
   const api = useApi();
-  return useQuery({
-    queryKey: keys.wikiPage(orgId, slug ?? ""),
-    queryFn: () => api.wiki.get(orgId, slug ?? ""),
-    enabled: slug !== null && slug !== "",
-    retry: false,
-  });
+  return useQuery({ ...wikiPageQuery(api, orgId, slug ?? ""), enabled: slug !== null && slug !== "" });
 };
 
 export const useWikiHistory = (orgId: string, slug: string, enabled: boolean) => {
@@ -11042,14 +11138,17 @@ export const useApps = (orgId: string, all = false, pollMs: number | false = fal
   });
 };
 
+/** `useIntegrationApps`'s query, also for what asks ahead of its page. */
+export const integrationAppsQuery = (api: ApiClient, orgId: string) =>
+  queryOptions({
+    queryKey: keys.integrationApps(orgId),
+    queryFn: () => api.integrationApps.list(orgId),
+  });
+
 /** Settings › Integrations (ADR 0251): the workspace's integration apps. */
 export const useIntegrationApps = (orgId: string, enabled = true) => {
   const api = useApi();
-  return useQuery({
-    queryKey: keys.integrationApps(orgId),
-    queryFn: () => api.integrationApps.list(orgId),
-    enabled,
-  });
+  return useQuery({ ...integrationAppsQuery(api, orgId), enabled });
 };
 
 /** Make, change, rotate and remove integration apps; what shows once comes back in each answer. */

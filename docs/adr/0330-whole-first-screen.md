@@ -64,3 +64,24 @@ This adds to ADR 0268 (`GET …/boot`).
 
 - The first opening is one request, or two, where it was about 48.
 - A new read of the first screen gets a line in `BOOT_PARTS` with its route's path, and nothing else.
+
+## Addendum (2026-12-23): a page of files
+
+A page that shows files asked for each of them on its own: the Drive's grid read every file's details, then the whole photo behind each card, and each small picture of a page checked its reader's access by itself. Now:
+
+1. **The list says what each uploaded file is.** `GET …/artifacts` gives an uploaded file's name, type, size and a picture's own size (`file`), as a message's card has them. A picture's, a video's, a PDF's or a page's card is drawn from these with no request for its details, and a picture always from the server's small copy (`…/thumb`).
+2. **One check for the pictures asked together.** The thumbnails one person asks for in one workspace at about the same time are checked in one read (`together` in `apps/server/src/http/together.ts`, `storedFilesOfArtifacts`), by the same rules as one alone. A question that comes while a read is under way waits for the next read. No answer is kept after it is given, so an access that was lost is refused at the very next ask, as before.
+3. **Small copies are made as the photo arrives,** at 960 and 480 px from one decode (`thumbnailAhead`), and kept in the process's memory up to 32 MB. Nothing is stored: a restart makes them again on their first view.
+4. **A PDF's cover reads its first page alone** (`firstPageParts`): the file's start and end at once, and the page tree cut to one page before pdf.js reads it, because pdf.js otherwise looks for the last page first and, in a file whose pages are one flat list, reads every page's object on the way.
+
+## Addendum (2026-12-23): a video's stills
+
+A video's tile in a conversation and its card in the Drive read the video itself for one frame and its length. Chromium takes some 2 MB of a video it is asked one frame of, so a conversation with five videos read 7 to 10 MB that nobody played.
+
+1. **Two small pictures are kept beside a video:** its first frame, which the tile shows (`start`), and one a fifth of the way in, two seconds at most, which the Drive's card shows (`cover`). They are WebP files of at most 960 px named after the version's own stored file (`besideKeys`), as a transcript is: they are deleted with it, erased with the workspace, and moved with it to another storage. They count toward no storage limit.
+2. **A browser draws them, never the server,** which runs no video decoder. The web app sends them with the upload (the form's `stills`, prepared for at most a second and a half); a video without them (an older one, one sent from the phone, by an agent or from a browser that doesn't draw them) gets each from the first browser that had to read it (`PUT …/artifacts/{id}/stills`). Only Chromium draws them today. Each is kept once: a later one changes nothing.
+3. **Who may give one is who may read the file,** as with an audio file's wave: it only draws. A person who reads someone else's video could therefore send another picture of the same shape. The server refuses anything that isn't a JPEG, PNG or WebP of at most 700,000 base64 characters and 9 million pixels, in the video's own proportions within 5%, and draws it again, so nothing but its pixels stays.
+4. **Who may see one is who may read the file,** asked each time with the page's other pictures (`storedFilesOfArtifacts`); the answer is private to the browser and kept for good, as a thumbnail's is.
+5. **The version's row says what there is** in the JSON an audio file keeps its wave in (`artifact_versions.wave`): the length, which stills are kept, and the video's codec as browsers name it, read from the file's header. A browser that says it can't play that codec goes on as before, so its tile still turns into a file's.
+6. **The video is read when someone is about to play it:** a mouse over the tile, the keys' focus, a press, a seek, or a viewer handing its moment back.
+7. **A finger gives no notice,** so on a touch screen the page reads ahead what each video on it needs to start (`apps/web/src/lib/video-head.ts`): about 0.45 seconds of it by its own rate (128 to 512 KB) and its header, into the browser's own cache. It begins once nothing has loaded for a second, takes one video at a time, and stops when the tile leaves the screen or is pressed. Never on a connection that asks to save data or isn't a fast one, nor in a browser that doesn't say (only Chromium does, and only its player is known to play from what was read). A 5 Mbit/s clip costs 296 KB, and its press shows a moving frame in 0.48 s instead of 0.9 at 10 Mbit/s and 90 ms.

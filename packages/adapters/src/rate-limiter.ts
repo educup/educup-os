@@ -1,5 +1,5 @@
 import { isIPv6 } from "node:net";
-import { type Database, eq, lt, schema, sql } from "@agenteschat/db";
+import { type Database, type Executor, eq, lt, schema, sql } from "@agenteschat/db";
 
 export interface RateLimitResult {
   allowed: boolean;
@@ -13,7 +13,11 @@ export interface RateLimitResult {
  * several processes answer (`createPostgresRateLimiter`).
  */
 export interface RateLimiter {
-  consume(key: string, rule: { limit: number; windowMs: number }): Promise<RateLimitResult>;
+  /**
+   * Takes one from the key's window. `on`: the transaction the caller holds. The count then goes on its connection (one
+   * of the pool's would be a second, waited for while the first is held) and is kept only if it commits.
+   */
+  consume(key: string, rule: { limit: number; windowMs: number }, on?: Executor): Promise<RateLimitResult>;
   /** Gives back one take in the current window, or only in the window named by a previous take's resetAt. */
   release(key: string, resetAt?: Date): Promise<void>;
   /** The key's open window without taking from it: its count and when it ends; null when none is open. */
@@ -97,10 +101,10 @@ export function createPostgresRateLimiter(
   );
   sweep.unref?.();
   return {
-    async consume(key, rule) {
+    async consume(key, rule, on = db) {
       if (SOCKET_KEY.test(key)) return local.consume(key, rule);
       const fresh = sql`${rows.resetAt} <= now()`;
-      const [row] = await db
+      const [row] = await on
         .insert(rows)
         .values({ key, count: 1, resetAt: sql`now() + ${rule.windowMs} * interval '1 millisecond'` })
         .onConflictDoUpdate({

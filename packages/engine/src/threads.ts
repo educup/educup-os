@@ -1047,7 +1047,8 @@ interface ThreadSqlRow {
   author_type: "person" | "agent" | "app";
   author_user_id: string | null;
   author_agent_id: string | null;
-  reply_count: number | string;
+  /** Only where it is known without counting (`threadExtras` counts a page's). */
+  reply_count?: number;
   last_at: Date | string;
   title: string | null;
   state: ThreadState | null;
@@ -1275,10 +1276,7 @@ async function queryThreads(
   }
   // A reply people see. An agent's sticker or GIF after its own reply (ADR 0091) is part of that reply: no reply, no
   // activity.
-  const reply = sql`m.org_id = ${orgId}::uuid and m.thread_id is not null and m.deleted_at is null
-    and not ${quietNoticeSql(sql`m.meta`)} and m.meta->>'mediaAfter' is null`;
-  // Activity determines the page. Collapse consultation updates into a single reply only for its rows.
-  const visibleReply = sql`${reply} and m.channel_id in (select id from visible)`;
+  const reply = replySql(orgId);
   // Only stored roots can be closed or archived. Restrict aggregation to those roots
   // while retaining context-only threads with no replies. Other tabs need implicit roots too.
   const rows = rowsOf<ThreadSqlRow>(
@@ -1369,9 +1367,7 @@ async function queryThreads(
         left join ${threads} t on t.org_id = ${orgId}::uuid and t.root_message_id = root.id
         left join ${schema.missions} mi on mi.org_id = ${orgId}::uuid and mi.thread_root_id = root.id
       )
-      select l.*, (select ${repliesCountSql(sql`m.meta`)} from ${messages} m
-          where m.thread_id = l.id and ${visibleReply}) as reply_count,
-        l.needs_you_since is not null as needs_you, ${threadWorkRunsSql(orgId)} as work_runs,
+      select l.*, l.needs_you_since is not null as needs_you, ${threadWorkRunsSql(orgId)} as work_runs,
         to_char(l.last_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_at,
         case when l.following then activity.n else 0 end as unread,
         activity.first_unread_id,
@@ -1396,16 +1392,24 @@ async function queryThreads(
   return { rows: page, nextCursor: more && tail ? encodeCursor(tail.cursor_at, tail.id) : null };
 }
 
+/** What a thread's row shows of its last reply. */
+type LastReply = Pick<Message, "authorType" | "authorUserId" | "authorAgentId" | "body" | "meta" | "createdAt">;
+
+/** A reply `m` that people see: not the agent's sticker or GIF after it (ADR 0091), which is part of it. */
+const replySql = (orgId: string) => sql`m.org_id = ${orgId}::uuid and m.thread_id is not null and m.deleted_at is null
+  and not ${quietNoticeSql(sql`m.meta`)} and m.meta->>'mediaAfter' is null`;
+
 /**
- * Distinct authors, the latest reply and the soonest return still to come (for `userId`) of each thread on the page:
- * three queries for the whole page.
+ * Distinct authors, how many replies, the latest one and the soonest return still to come (for `userId`) of each thread
+ * on the page: one query each for the whole page, side by side.
  */
 async function threadExtras(db: Database, orgId: string, userId: string, rows: ThreadSqlRow[]) {
   const ids = rows.map((r) => r.id);
   if (ids.length === 0)
     return {
       authors: new Map<string, Actor[]>(),
-      latest: new Map<string, Message>(),
+      counts: new Map<string, number>(),
+      latest: new Map<string, LastReply>(),
       later: new Map<string, string>(),
     };
   const channelIds = new Set(rows.map((r) => r.channel_id));
@@ -1415,43 +1419,78 @@ async function threadExtras(db: Database, orgId: string, userId: string, rows: T
     isNull(messages.deletedAt),
     sql`not ${quietNoticeSql(sql`${messages.meta}`)}`,
   );
-  const [authorRows, latestRows, returns] = await Promise.all([
+  const each = db
+    .selectDistinct({
+      threadId: messages.threadId,
+      authorType: messages.authorType,
+      userId: messages.authorUserId,
+      agentId: messages.authorAgentId,
+    })
+    .from(messages)
+    .where(scope)
+    .as("each");
+  // The page's threads with the conversation each is in. As values, so the statement reads the same for any page and
+  // Postgres keeps its plan (ADR 0329).
+  const page = sql`unnest(${`{${ids.join(",")}}`}::uuid[], ${`{${rows.map((r) => r.channel_id).join(",")}}`}::uuid[])
+    p(id, channel_id)`;
+  const [authorRows, countRows, latestRows, returns] = await Promise.all([
+    // One row per thread, its authors in the order they came: a busy channel's page has over a thousand of them, and
+    // reading each as a row of its own cost more than finding them.
     db
-      .selectDistinct({
-        threadId: messages.threadId,
-        authorType: messages.authorType,
-        userId: messages.authorUserId,
-        agentId: messages.authorAgentId,
+      .select({
+        threadId: each.threadId,
+        authors: sql<Actor[]>`json_agg(json_build_object('type', ${each.authorType}, 'id',
+          case when ${each.authorType} = 'person' then ${each.userId} else ${each.agentId}::text end))`,
       })
-      .from(messages)
-      .where(scope),
-    db
-      .selectDistinctOn([messages.threadId])
-      .from(messages)
-      // The reply, not the agent's sticker or GIF after it (ADR 0091).
-      .where(and(scope, sql`${messages.meta}->>'mediaAfter' is null`))
-      .orderBy(messages.threadId, desc(messages.createdAt), desc(messages.id)),
+      .from(each)
+      .groupBy(each.threadId),
+    db.execute(sql`select p.id, c.n from ${page} cross join lateral (
+      select ${repliesCountSql(sql`m.meta`)} as n from ${messages} m
+      where m.channel_id = p.channel_id and m.thread_id = p.id and ${replySql(orgId)}) c`),
+    // Read back from each thread's end, never every reply there was.
+    db.execute(sql`select p.id, r.* from ${page} cross join lateral (
+      select m.author_type, m.author_user_id, m.author_agent_id, m.body, m.meta, m.created_at from ${messages} m
+      where m.thread_id = p.id and ${replySql(orgId)}
+      order by m.created_at desc, m.id desc limit 1) r`),
     pendingReturns(db, userId, orgId, channelIds.size === 1 ? { channelId: [...channelIds][0] } : {}),
   ]);
   // Soonest first: each thread keeps its first one still ahead (a held one says its wait in the thread's bar).
   const later = new Map<string, string>();
   for (const r of returns) if (r.threadId && !r.held && !later.has(r.threadId)) later.set(r.threadId, r.at);
   const authors = new Map<string, Actor[]>();
-  const push = (threadId: string, a: Actor) => {
-    if (!a.id) return;
-    const list = authors.get(threadId) ?? [];
-    if (!list.some((x) => x.type === a.type && x.id === a.id)) list.push(a);
-    authors.set(threadId, list);
-  };
   for (const r of rows) {
-    push(r.id, { type: r.author_type, id: r.author_type === "person" ? r.author_user_id : r.author_agent_id });
+    const id = r.author_type === "person" ? r.author_user_id : r.author_agent_id;
+    authors.set(r.id, id ? [{ type: r.author_type, id }] : []);
   }
-  for (const a of authorRows) {
-    if (!a.threadId) continue;
-    push(a.threadId, { type: a.authorType, id: a.authorType === "person" ? a.userId : a.agentId });
+  // Whoever opened it, then the others, each named once: the statement gives them so.
+  for (const { threadId, authors: replied } of authorRows) {
+    const [root] = authors.get(threadId ?? "") ?? [];
+    for (const a of replied)
+      if (a.id && !(a.id === root?.id && a.type === root.type)) authors.get(threadId ?? "")?.push(a);
   }
-  const latest = new Map(latestRows.map((m) => [m.threadId ?? "", m]));
-  return { authors, latest, later };
+  const counts = new Map(rowsOf<{ id: string; n: number }>(countRows).map((c) => [c.id, c.n]));
+  const latest = new Map(
+    rowsOf<{
+      id: string;
+      author_type: Message["authorType"];
+      author_user_id: string | null;
+      author_agent_id: string | null;
+      body: string;
+      meta: Message["meta"];
+      created_at: Date | string;
+    }>(latestRows).map((m): [string, LastReply] => [
+      m.id,
+      {
+        authorType: m.author_type,
+        authorUserId: m.author_user_id,
+        authorAgentId: m.author_agent_id,
+        body: m.body,
+        meta: m.meta,
+        createdAt: toDate(m.created_at),
+      },
+    ]),
+  );
+  return { authors, counts, latest, later };
 }
 
 function toView(
@@ -1487,7 +1526,7 @@ function toView(
             count: Number(r.context_count ?? 0),
           }
         : null,
-    replyCount: Number(r.reply_count),
+    replyCount: r.reply_count ?? extras.counts.get(r.id) ?? 0,
     lastActivityAt: toDate(r.last_at).toISOString(),
     lastMessage: last
       ? {

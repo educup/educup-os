@@ -30,7 +30,7 @@ export function Diff({
   if (prose) {
     return (
       // biome-ignore lint/a11y/useSemanticElements: a figure-like group of blocks
-      <div className="ac-diff ac-diff--prose" role="group" aria-label={ariaLabel}>
+      <div className="ac-diff ac-diff--prose" data-scrolls="" role="group" aria-label={ariaLabel}>
         {diffBlocks(lines).map((b, i) =>
           b.kind === "fold" ? (
             // biome-ignore lint/suspicious/noArrayIndexKey: blocks can repeat; order is the identity
@@ -50,7 +50,7 @@ export function Diff({
   }
   return (
     // biome-ignore lint/a11y/useSemanticElements: a figure-like group of lines
-    <div className={code ? "ac-diff ac-diff--code" : "ac-diff"} role="group" aria-label={ariaLabel}>
+    <div className={code ? "ac-diff ac-diff--code" : "ac-diff"} data-scrolls="" role="group" aria-label={ariaLabel}>
       {lines.map((l, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: lines can repeat; order is the identity
         <div key={i} className={`ac-diff__line${l.kind === "same" ? "" : ` ac-diff__line--${l.kind}`}`}>

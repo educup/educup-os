@@ -27,11 +27,11 @@
 }
 .issues-stalledcount > span {
   text-decoration: underline;
-  text-decoration-color: var(--underline, var(--line2));
+  text-decoration-color: var(--stalled-line, var(--line2));
   text-underline-offset: 3px;
 }
 .issues-stalledcount:hover {
-  --underline: currentColor;
+  --stalled-line: currentColor;
   color: var(--ink);
 }
 /* A finger's target past the line's own height, as the kit's link actions have. */
@@ -601,7 +601,7 @@ html .issue-card:focus-visible:not([data-pointed]) {
 .issue-faces .ac-avatar-stack > .ac-avatar + .ac-avatar {
   margin-inline-start: -6px;
 }
-.issue-faces .ac-avatar-stack > .ac-avatar[data-kind="person"]:not(:has(img)) + .ac-avatar {
+.issue-faces .ac-avatar-stack > .ac-avatar[data-kind="person"]:where(:not([data-photo])) + .ac-avatar {
   margin-inline-start: 0;
 }
 /* Each face is cut out of what it stands on: the card's own face, a field's. */
@@ -1134,25 +1134,11 @@ html .issue-table__sort:focus-visible:not([data-pointed]) {
   -webkit-user-drag: none;
   -webkit-touch-callout: none;
 }
-/* While a card moves: the grabbing hand and no text selected, anywhere. Set on the body and inherited, with only what
-   sets a cursor or a selection of its own named again: a rule on every element (`body.issues-dragging *`) restyles
-   the whole page when the class comes and when it goes, a stall at the lift and at the drop on a long board. */
+/* A card carried: the hand everywhere, and nothing selected. What sets a cursor of its own (a link, a button) shows it
+   only while the pointer is on it, so the drag marks that one (issue-drag.ts): naming them all here restyled every
+   link and button of the page as the class came and as it went, a stall at the lift and at the drop on a long board. */
 body.issues-dragging,
-body.issues-dragging
-  :is(
-    a,
-    button,
-    input,
-    textarea,
-    select,
-    label,
-    summary,
-    [role],
-    [tabindex],
-    [contenteditable],
-    .issue-card,
-    .issue-list__row
-  ) {
+body.issues-dragging [data-grabbing] {
   cursor: grabbing;
   -webkit-user-select: none;
   user-select: none;
@@ -1819,7 +1805,7 @@ html .issue-ask__other:focus-visible:not([data-pointed]) {
     box-shadow: var(--e1), var(--top);
     overflow: hidden;
   }
-  .issue-list li + li {
+  .issue-list li:not(:first-child) {
     border-top: 1px solid var(--line);
   }
   /* The list clips its rows at its rounded corners: the first and last rows take them, so a picked or focused row's

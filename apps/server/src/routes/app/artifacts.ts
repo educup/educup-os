@@ -1,3 +1,5 @@
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { and, eq, schema } from "@agenteschat/db";
 import {
   ARTIFACT_LIMITS,
@@ -19,6 +21,7 @@ import {
   deleteArtifact,
   deleteFolder,
   drawBlock,
+  fileFactsOf,
   getArtifact,
   getBlockState,
   getChoices,
@@ -36,11 +39,13 @@ import {
   replyToBlock,
   requireLiveFile,
   restoreArtifact,
+  STILL_LIMITS,
   type StoredDownload,
   setBlockState,
   setFileAccess,
   setFileSharing,
   setFileWave,
+  setVideoStills,
   storedArtifactFile,
   updateArtifact,
   updateFolder,
@@ -50,11 +55,14 @@ import {
 } from "@agenteschat/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
-import { bodyLimit } from "hono/body-limit";
+import { createMiddleware } from "hono/factory";
+import { HTTPException } from "hono/http-exception";
 import { etagMatches, rangedResponse, storedResponse } from "../../http/byte-range";
 import { apiError, errorResponse } from "../../http/errors";
+import { isUploadedFile, MalformedUpload, readUpload, type UploadForm, UploadTooLarge } from "../../http/upload-body";
 import {
   type AppDeps,
+  type AppEnv,
   body,
   createAppRouter,
   errors,
@@ -66,6 +74,7 @@ import {
   security,
 } from "./context";
 import { exportLive, exportsLive } from "./live-engine";
+import { smallAhead } from "./thumbs";
 
 const tags = ["Drive"];
 const Kind = z.enum([
@@ -118,6 +127,30 @@ const textContents = [
 /** What people send to create or edit: never a `file` (those are uploads). */
 const ContentInput = z.discriminatedUnion("kind", [...textContents]).openapi("ArtifactContentInput");
 
+const VideoFacts = z
+  .object({
+    durationMs: z.number().int().openapi({ description: "0 when the video doesn't say how long it is." }),
+    start: z.literal(true).optional().openapi({ description: "Its first frame is kept (`…/still?of=start`)." }),
+    cover: z.literal(true).optional().openapi({ description: "A frame a moment in is kept (`…/still?of=cover`)." }),
+    codec: z.string().optional().openapi({ description: "As browsers name it, `avc1.64001f`." }),
+  })
+  .openapi("VideoFacts", {
+    description: "What a video's tile shows before a byte of it is read, once an app drew its stills.",
+  });
+
+/** The stills an app drew of a video: base64 JPEG, PNG or WebP. */
+const VideoStillsInput = z.object({
+  start: z.string().max(STILL_LIMITS.base64Chars).optional().openapi({ description: "Its first frame." }),
+  cover: z.string().max(STILL_LIMITS.base64Chars).optional().openapi({
+    description: "A frame a moment in: a fifth of its length, 2 seconds at most.",
+  }),
+  durationMs: z.number().nonnegative(),
+});
+/** Room beside an upload's file for the stills sent with it. */
+const STILLS_SLACK_BYTES = 2 * STILL_LIMITS.base64Chars;
+/** Stills one person's apps may give videos that have none: a long scroll of a busy channel, never a script. */
+const STILLS_PER_PERSON = { limit: 120, windowMs: 60_000 };
+
 const FileContent = z
   .object({
     kind: z.literal("file"),
@@ -132,6 +165,7 @@ const FileContent = z
       .object({ peaks: z.array(z.number()), durationMs: z.number().int() })
       .optional()
       .openapi({ description: "An audio file's wave (0–1) and length, once an app measured it." }),
+    video: VideoFacts.optional(),
   })
   .openapi("ArtifactFileContent", {
     description: "An uploaded file as is: metadata only; the bytes come from the download link.",
@@ -305,6 +339,20 @@ export const Artifact = z
         "A live file's conversation (ADR 0199), once someone opened or wrote in it; null until then and for other kinds.",
     }),
     folderId: z.uuid().nullable().openapi({ description: "The Drive folder it is in; null = the top level." }),
+    file: z
+      .object({
+        name: z.string(),
+        contentType: z.string(),
+        size: z.number(),
+        width: z.number().optional().openapi({ description: "A picture's, in pixels, when known." }),
+        height: z.number().optional(),
+        video: VideoFacts.optional(),
+      })
+      .optional()
+      .openapi({
+        description:
+          "In the list, an uploaded file's latest version: its name, type and size, enough to draw its card without asking for its details.",
+      }),
   })
   .openapi("Artifact");
 
@@ -445,25 +493,57 @@ export function artifactRoutes(deps: AppDeps) {
   const { db } = deps;
   const app = createAppRouter(deps);
   app.use("/organizations/*", requireSession(deps.auth));
-  // Uploads: the bytes are counted as they arrive, so a request that states no length is held to the same size.
-  const sizeGuard = bodyLimit({
-    maxSize: ARTIFACT_LIMITS.fileBytes + MULTIPART_SLACK_BYTES,
-    onError: (c) => {
-      const maxMb = ARTIFACT_LIMITS.fileBytes / 1024 / 1024;
-      return apiError(c, 413, "artifact.file_too_large", `The file is too large (max ${maxMb} MB)`, { maxMb });
-    },
-  });
-  app.use("/organizations/:orgId/artifacts/files", sizeGuard);
-  app.use("/organizations/:orgId/artifacts/:artifactId/files", sizeGuard);
-  /** The `file` field of an upload, checked, as bytes. */
-  const uploaded = async (value: unknown) => {
-    if (!(value instanceof File))
-      throw new ValidationError("send the file in the field file", "artifact.file_required");
-    if (value.size > ARTIFACT_LIMITS.fileBytes) {
-      const maxMb = ARTIFACT_LIMITS.fileBytes / 1024 / 1024;
-      throw new ValidationError(`the file is too large (max ${maxMb} MB)`, "artifact.file_too_large", { maxMb });
+  // Uploads: the form is read as it arrives, its bytes counted and a large file's kept on the disk (`readUpload`), so a
+  // request that states no length is held to the same size. The route finds the form already read.
+  const maxMb = ARTIFACT_LIMITS.fileBytes / 1024 / 1024;
+  const uploadForm = createMiddleware<AppEnv>(async (c, next) => {
+    const type = c.req.header("content-type") ?? "";
+    if (c.req.method !== "POST" || !/^multipart\/form-data\b/i.test(type)) return next();
+    const tooLarge = () =>
+      apiError(c, 413, "artifact.file_too_large", `The file is too large (max ${maxMb} MB)`, { maxMb });
+    const textBytes = MULTIPART_SLACK_BYTES + STILLS_SLACK_BYTES;
+    if (Number(c.req.header("content-length") ?? 0) > ARTIFACT_LIMITS.fileBytes + textBytes) return tooLarge();
+    let form: UploadForm;
+    try {
+      form = await readUpload(c.req.raw.body, type, {
+        dir: deps.config.FILES_DIR ? join(deps.config.FILES_DIR, ".uploads") : join(tmpdir(), "agentes-uploads"),
+        fileBytes: ARTIFACT_LIMITS.fileBytes,
+        textBytes,
+      });
+    } catch (error) {
+      if (error instanceof UploadTooLarge) return tooLarge();
+      if (error instanceof MalformedUpload)
+        throw new HTTPException(400, { message: `Malformed FormData request. ${error.message}` });
+      throw error;
     }
-    return { name: value.name, contentType: value.type || null, bytes: new Uint8Array(await value.arrayBuffer()) };
+    try {
+      // Where the route's validator looks for a form somebody read before it.
+      c.req.bodyCache.formData = {
+        forEach: (each: (value: unknown, key: string) => void) => {
+          for (const [key, value] of form.entries) each(value, key);
+        },
+      } as unknown as FormData;
+      await next();
+    } finally {
+      await form.done();
+    }
+  });
+  app.use("/organizations/:orgId/artifacts/files", uploadForm);
+  app.use("/organizations/:orgId/artifacts/:artifactId/files", uploadForm);
+  /** The `file` field of an upload, checked, as bytes. */
+  const uploaded = (value: unknown) => {
+    if (!isUploadedFile(value)) throw new ValidationError("send the file in the field file", "artifact.file_required");
+    return { name: value.name, contentType: value.type || null, bytes: value.bytes };
+  };
+  /** The stills that came with a video: kept, or left for the first app to show it. An upload never fails for them. */
+  const sentStills = async (userId: string, orgId: string, file: ArtifactView, sent: string | undefined) => {
+    if (!sent) return undefined;
+    try {
+      const input = VideoStillsInput.parse(JSON.parse(sent));
+      return await setVideoStills(artifacts(), person(userId), orgId, file.id, file.version, input);
+    } catch {
+      return undefined;
+    }
   };
   const artifacts = (): ArtifactDeps => {
     const a = deps.extras?.artifacts;
@@ -564,13 +644,17 @@ export function artifactRoutes(deps: AppDeps) {
       });
       const page = rows.slice(0, limit);
       const wantCounts = !query.cursor && query.counts !== "0";
-      const [artifacts, counts] = await Promise.all([
+      const [artifacts, files, counts] = await Promise.all([
         withPersonFacts(db, userId, orgId, page),
+        fileFactsOf(db, orgId, page),
         wantCounts ? countArtifacts(db, person(userId), orgId, filters) : Promise.resolve(undefined),
       ]);
       return c.json(
         {
-          artifacts,
+          artifacts: artifacts.map((a) => {
+            const file = files.get(a.id);
+            return file ? { ...a, file } : a;
+          }),
           nextCursor: rows.length > limit ? String(offset + limit) : null,
           ...(counts !== undefined ? { counts } : {}),
         },
@@ -623,6 +707,10 @@ export function artifactRoutes(deps: AppDeps) {
             channelId: z.uuid().optional(),
             threadId: z.uuid().optional(),
             folderId: z.uuid().optional().openapi({ description: "A Drive folder to put it in." }),
+            stills: z.string().optional().openapi({
+              description:
+                "A video's stills as JSON, the body of `PUT …/artifacts/{artifactId}/stills`. Left out when they can't be used: the file is kept.",
+            }),
           }),
         ),
       },
@@ -630,7 +718,7 @@ export function artifactRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const form = c.req.valid("form");
-      const file = await uploaded(form.file);
+      const file = uploaded(form.file);
       const userId = c.get("user").id;
       const { orgId } = c.req.valid("param");
       const created = await createFileArtifact(artifacts(), person(userId), orgId, {
@@ -640,6 +728,9 @@ export function artifactRoutes(deps: AppDeps) {
         threadId: form.threadId ?? null,
         folderId: form.folderId ?? null,
       });
+      smallAhead(artifacts(), person(userId), orgId, created);
+      const video = await sentStills(userId, orgId, created, form.stills);
+      if (video && created.content.kind === "file") created.content.video = video;
       return c.json(await withFacts(userId, orgId, created), 201);
     },
   );
@@ -660,7 +751,7 @@ export function artifactRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       const form = c.req.valid("form");
-      const file = await uploaded(form.file);
+      const file = uploaded(form.file);
       const userId = c.get("user").id;
       const saved = await addFileVersion(artifacts(), person(userId), orgId, artifactId, {
         ...file,
@@ -967,6 +1058,31 @@ export function artifactRoutes(deps: AppDeps) {
         c.req.valid("json"),
       );
       return c.json(wave, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/organizations/{orgId}/artifacts/{artifactId}/stills",
+      tags,
+      security,
+      summary: "Keep a video's stills and length, drawn by the first app that showed it (each kept once)",
+      request: {
+        params: ArtifactParams,
+        query: z.object({ version: z.coerce.number().int().min(1) }),
+        body: body(VideoStillsInput),
+      },
+      responses: { 200: json(VideoFacts), 429: errorResponse("Too many stills (`rate_limited`)"), ...errors },
+    }),
+    async (c) => {
+      const { orgId, artifactId } = c.req.valid("param");
+      const { version } = c.req.valid("query");
+      const user = c.get("user");
+      const limit = await deps.adapters.rateLimiter.consume(`video-stills:${user.id}`, STILLS_PER_PERSON);
+      if (!limit.allowed) return apiError(c, 429, "rate_limited", "Too many stills. Try again later.");
+      const facts = await setVideoStills(artifacts(), person(user.id), orgId, artifactId, version, c.req.valid("json"));
+      return c.json(facts, 200);
     },
   );
 

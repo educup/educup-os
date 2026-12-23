@@ -201,15 +201,9 @@ html .ac-rings-inside :is(.ac-btn, .ac-select__trigger):focus-visible:not([data-
  * strip that scrolls by swipe hides its own on every device: `scrollbar-width: none` and its
  * `::-webkit-scrollbar { display: none }` (older Safari has no `scrollbar-width`).
  */
-/* What hides a thumb says so on the box that scrolls, with this: not handed down, so it never restyles what the box
-   holds. */
-@property --scroll-thumb {
-  syntax: "*";
-  inherits: false;
-}
 :root,
 [data-theme] {
-  --scroll-thumb-ink: color-mix(in srgb, var(--ink) 18%, transparent);
+  --scroll-thumb: color-mix(in srgb, var(--ink) 18%, transparent);
   --scroll-thumb-hover: color-mix(in srgb, var(--ink) 36%, transparent);
 }
 /* A scroller that fades its content at an end with a mask adds this layer to it: the fade then spares the strip our
@@ -246,11 +240,10 @@ html .ac-rings-inside :is(.ac-btn, .ac-select__trigger):focus-visible:not([data-
     margin: 0 calc(var(--radius-section) / 2);
   }
   ::-webkit-scrollbar-thumb {
-    /* Its box's own, which isn't handed down by itself. */
-    --scroll-thumb: inherit;
     border: 2px solid transparent;
     border-radius: var(--radius-full);
-    background: var(--scroll-thumb, var(--scroll-thumb-ink)) padding-box;
+    /* All of it, or none while the pointer and the keyboard are elsewhere (`--scroll-shown`, apps/web layout.css). */
+    background: color-mix(in srgb, var(--scroll-thumb) var(--scroll-shown, 100%), transparent) padding-box;
   }
   ::-webkit-scrollbar-thumb:vertical {
     min-height: 32px;
@@ -266,7 +259,7 @@ html .ac-rings-inside :is(.ac-btn, .ac-select__trigger):focus-visible:not([data-
   @supports not selector(::-webkit-scrollbar) {
     * {
       scrollbar-width: thin;
-      scrollbar-color: var(--scroll-thumb, var(--scroll-thumb-ink)) transparent;
+      scrollbar-color: var(--scroll-thumb) transparent;
     }
   }
 }
@@ -976,9 +969,17 @@ textarea.ac-input--grow {
   max-height: min(50vh, 360px);
   overflow-y: auto;
 }
-/* Its thumb shows on hover or while typing, as a scrolling column's (through the token: see the columns' rule). */
+/* Its thumb shows on hover or while typing, as a scrolling column's (see the columns' rule in apps/web layout.css). */
 textarea.ac-input:not(:hover, :focus-visible) {
-  --scroll-thumb: transparent;
+  column-rule-color: transparent;
+}
+textarea.ac-input:not(:hover, :focus-visible)::-webkit-scrollbar-thumb {
+  --scroll-shown: 0%;
+}
+@supports not selector(::-webkit-scrollbar) {
+  textarea.ac-input:not(:hover, :focus-visible) {
+    --scroll-thumb: transparent;
+  }
 }
 /* Under a field with a limit (`LimitLine`): its own line in any parent, the counter quiet at the field's end. */
 .ac-limit {
@@ -1488,15 +1489,15 @@ textarea.ac-input:not(:hover, :focus-visible) {
   transition: opacity 150ms var(--out);
 }
 .ac-face-edit .ac-avatar__initials {
+  opacity: var(--initials-shown, 1);
   transition: opacity 150ms var(--out);
 }
 .ac-face-edit:hover > .ac-face-edit__glyph,
 .ac-face-edit[data-highlighted] > .ac-face-edit__glyph {
   opacity: 1;
 }
-.ac-face-edit:hover .ac-avatar__initials,
-.ac-face-edit[data-highlighted] .ac-avatar__initials {
-  opacity: 0;
+.ac-face-edit:is(:hover, [data-highlighted]) {
+  --initials-shown: 0;
 }
 html .ac-face-edit:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring);
@@ -1543,10 +1544,18 @@ html .ac-face-edit:focus-visible:not([data-pointed]) {
  * page's color drew rings around them there: darker on a dialog in dark (outside the work area `--surface` is the
  * darkest ground), lighter on a menu. A row with a plate of its own sets the ring again.
  */
-:where(.ac-dialog, .ac-details, .ac-card, .ac-list, .ac-composer, .ac-approval, .ac-alert) {
+.ac-dialog,
+.ac-details,
+.ac-card,
+.ac-list,
+.ac-composer,
+.ac-approval,
+.ac-alert {
   --stack-ring: var(--surface-raised);
 }
-:where(.ac-menu, .ac-toast, .ac-glass) {
+.ac-menu,
+.ac-toast,
+.ac-glass {
   --stack-ring: var(--glass-solid);
 }
 /* Every face about a quarter under the next, its ring cutting the one before cleanly. Initials stay whole: one letter
@@ -1805,13 +1814,12 @@ html:not([data-pointer]) .ac-msg--grouped:focus-within .ac-msg__gutter--aside > 
 .ac-msg .ac-msg__body > * {
   margin-block: 0;
 }
-/* Out of the flow or unseen: they neither take the gap nor make the next part take it. Said of the part itself, by what
-   it isn't: "after any other part" is a sibling rule a browser tries for whatever is added to the page, and then looks
-   for `[class]`, `div` and `span` in all that stands around it, so each new message restyled the whole conversation. */
+/* Out of the flow or unseen: they neither take the gap nor make the next part take it (a name unseen, then the bar, may
+   stand first). Not `:not(…) ~ part`: with no class on its left, every row that came or went restyled the list. */
 .ac-msg.ac-msg
   .ac-msg__body
-  > :where([class], div, span, p, section, ul, ol, button, a):not(.ac-visually-hidden, .ac-msg__actions):where(
-    :not(:first-child, div.ac-visually-hidden + *, div.ac-visually-hidden + .ac-msg__actions + *)
+  > :not(.ac-visually-hidden, .ac-msg__actions):not(
+    :where(:first-child, .ac-visually-hidden + *, .ac-visually-hidden + .ac-msg__actions + *)
   ) {
   margin-top: var(--msg-part-gap);
 }
@@ -3256,7 +3264,9 @@ html .ac-menu__item:focus-visible:not([data-pointed]),
 :is(.ac-menu, .ac-palette__list):has(.ac-menu__leading > .ac-avatar) .ac-menu__hint {
   flex: none;
 }
-:where(.ac-menu__label > :first-child) {
+/* Under its label by name: written whole in `:where()`, WebKit tries it on everything, and then a menu's focus guard at
+   the top of the body restyles the page. */
+:where(.ac-menu__label) > :where(:first-child) {
   flex: var(--menu-name-flex, 0 1 auto);
 }
 :is(.ac-menu, .ac-palette__list):has(.ac-menu__leading > .ac-avatar) .ac-menu__desc {
@@ -4491,9 +4501,7 @@ html .ac-row:focus-visible:not([data-pointed]) {
 }
 /* What ends the row (a status chip) keeps its whole word: the title wraps instead. Under the row by name: a sibling rule
    with nothing over it is tried in every box, and then each thing a menu or a tip adds to the page restyles it all. */
-.ac-row
-  > .ac-row__text
-  ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong) {
+.ac-row > .ac-row__text ~ * {
   flex: none;
 }
 .ac-row__text {
@@ -4631,11 +4639,7 @@ html .ac-row:focus-visible:not([data-pointed]) {
 .ac-notice.ac-actline {
   align-items: center;
 }
-.ac-notice.ac-actline
-  > .ac-iconline
-  ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong):not(
-    :first-child
-  ) {
+.ac-notice.ac-actline > .ac-iconline ~ :not(:first-child) {
   margin-inline-start: calc(var(--control-icon-sm) + var(--icon-gap));
 }
 /* The notice's end keeps 8 for a button beside the words: wrapped, they end 12 from it, as they start. */
@@ -4684,11 +4688,7 @@ html .ac-row:focus-visible:not([data-pointed]) {
   .ac-notice.ac-actline > :first-child {
     flex-basis: 100%;
   }
-  .ac-notice.ac-actline
-    > .ac-iconline
-    ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong):not(
-      :first-child
-    ) {
+  .ac-notice.ac-actline > .ac-iconline ~ :not(:first-child) {
     margin-inline-start: 0;
   }
   /* Two plated ways out share the line, or take one each once they wrap: never two widths under each other. Grown,
@@ -7162,7 +7162,8 @@ html .ac-btn--primary:focus-visible:not([data-pointed]) {
  * keeps the same padding to the ink at both ends, and the icon's middle on its words' capitals' middle. Unset (a button
  * folded to its icon, say), the box places it.
  */
-:where(.ac-btn > .ac-icon:first-child, .ac-btn > .ac-swap > * > .ac-icon:first-child) {
+:where(.ac-btn) > :where(.ac-icon:first-child),
+:where(.ac-btn) > :where(.ac-swap) > * > :where(.ac-icon:first-child) {
   margin-inline-start: calc(-1 * var(--lead-air));
   translate: 0 calc(-1 * var(--lead-rise));
 }
@@ -7639,7 +7640,7 @@ html .ac-seg__item:focus-visible:not([data-pointed]) {
 }
 @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
   .ac-toast,
-  :where(.ac-glass):not(.ac-hint__bubble, .ac-msg__note-tip, .ac-palette) {
+  .ac-glass:where(:not(.ac-hint__bubble, .ac-msg__note-tip, .ac-palette)) {
     background: var(--glass);
     -webkit-backdrop-filter: blur(18px) saturate(1.6);
     backdrop-filter: blur(18px) saturate(1.6);
@@ -10665,16 +10666,17 @@ html:not([data-pointer]) .ac-msg:focus-within .ac-react--add,
   cursor: pointer;
   font-size: 14px;
 }
+/* With no row leading with a mark, no empty column for one. Said by the list and read by the marks: asked in front of
+   them, WebKit went through the whole page for each list that came. */
+.ac-palette__list:has(.ac-palette__mark:not(:empty)) {
+  --palette-mark: inline-flex;
+}
 .ac-palette__mark {
   width: var(--option-face);
-  display: inline-flex;
+  display: var(--palette-mark, none);
   justify-content: center;
   color: var(--faint);
   flex: none;
-}
-/* With no row leading with a mark, no empty column for one. */
-.ac-palette__list:not(:has(.ac-palette__mark:not(:empty))) .ac-palette__mark {
-  display: none;
 }
 /* The name, then what or where it is, on one line: the place gives way first ("…"), the name only past the row's width,
    as an option row's. */
@@ -14480,7 +14482,7 @@ html .ac-msg__note:focus-visible:not([data-pointed]) {
   width: 20px;
   height: 20px;
   margin: 0;
-  color: var(--ink-muted);
+  color: var(--mo-icon, var(--ink-muted));
 }
 /* An icon on the name's first line, as a menu option's lead is, however many lines the name, its value or the line
    under it (Adicionar workspace, Convidar pessoas) take: never in the middle of them. A described item keeps its own
@@ -14495,9 +14497,8 @@ html .ac-msg__note:focus-visible:not([data-pointed]) {
     translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
   }
 }
-.ac-mo__item:hover > .ac-icon,
-.ac-mo__item:focus-visible > .ac-icon {
-  color: var(--ink);
+.ac-mo__item:is(:hover, :focus-visible) {
+  --mo-icon: var(--ink);
 }
 .ac-mo__item.ac-menu__item--danger > .ac-icon {
   color: currentColor;
@@ -15326,15 +15327,13 @@ html .ac-carousel__arrow:focus-visible:not([data-pointed]) {
   order: 2;
   margin-inline-start: 0;
 }
-.ac-tailrow
-  > .ac-tail
-  ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong) {
+.ac-tailrow > .ac-tail ~ * {
   order: 3;
 }
 /* Nothing in it is wider than the row: what comes before the tail and is wider (a name longer than a narrow popover's
    line) sits alone on its line, and the spring after it then wraps to the next one, pushing the tail to that line's
    end. No weight, so a part's own max-width wins. */
-:where(.ac-tailrow > :not(.ac-tail)) {
+:where(.ac-tailrow) > :where(:not(.ac-tail)) {
   max-width: 100%;
 }
 

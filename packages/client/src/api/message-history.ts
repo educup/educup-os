@@ -1,4 +1,4 @@
-import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type Query, type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { githubCommentOf } from "../lib/github-comment";
 import { pacer } from "../lib/pace";
 import type { ApiClient } from "./client";
@@ -6,7 +6,7 @@ import { useApi } from "./context";
 import { keys } from "./keys";
 import type { Ack, Edit } from "./message-history-api";
 import { cacheMessage } from "./queries";
-import type { Message } from "./types";
+import type { ChannelEvent, Message } from "./types";
 
 /** How far apart the reads of a burst of receipts are: one at its start, one at its end. */
 const RECEIPTS_GAP_MS = 500;
@@ -22,6 +22,55 @@ export function reloadReceipts(qc: QueryClient, orgId: string, channelId: string
   const pace = receiptPacers.get(qc) ?? pacer(RECEIPTS_GAP_MS);
   receiptPacers.set(qc, pace);
   pace(`${orgId}:${channelId}`, () => readReceipts(qc, orgId, channelId, false));
+}
+
+/**
+ * `message.receipts`: the counts it brings into the messages the conversation's lists hold, with nothing read again but
+ * a message's open "who read it". From an older server, which brings none, the conversation reads (`reloadReceipts`).
+ */
+export function applyReceipts(
+  qc: QueryClient,
+  orgId: string,
+  event: Extract<ChannelEvent, { type: "message.receipts" }>,
+) {
+  const { channelId, receipts } = event;
+  if (!receipts) return reloadReceipts(qc, orgId, channelId, false);
+  if (receipts.length === 0) return;
+  const pace = receiptPacers.get(qc) ?? pacer(RECEIPTS_GAP_MS);
+  receiptPacers.set(qc, pace);
+  pace(`${orgId}:${channelId}:history`, () =>
+    qc.invalidateQueries({ queryKey: ["org", orgId, "message-history", channelId] }),
+  );
+  const lists = {
+    queryKey: ["org", orgId, "channel", channelId],
+    predicate: (q: Query) => q.queryKey[4] === "messages" || q.queryKey[4] === "thread",
+  };
+  const byId = new Map(receipts.map((r) => [r.id, r]));
+  const put = () => {
+    for (const query of qc.getQueryCache().findAll(lists)) {
+      const list = query.state.data as Message[] | undefined;
+      if (!Array.isArray(list)) continue;
+      let changed = false;
+      const next = list.map((m) => {
+        const r = m && byId.get(m.id);
+        // Of other words (an edit on its way), or behind what a later read brought.
+        if (!r || r.version !== (m.editedAt ?? m.createdAt) || (m.delivery?.readCount ?? 0) > r.delivery.readCount)
+          return m;
+        const { readCount, readAt, deliveredAt } = m.delivery ?? {};
+        const { delivery } = r;
+        if (readCount === delivery.readCount && readAt === delivery.readAt && deliveredAt === delivery.deliveredAt)
+          return m;
+        changed = true;
+        return { ...m, delivery };
+      });
+      // The list stays as old, and as marked, as it was: only this changed.
+      if (changed) query.setState({ data: next });
+    }
+  };
+  put();
+  // A read on its way may have left before these: they go in again once it lands.
+  if (qc.isFetching(lists) > 0)
+    void qc.refetchQueries({ ...lists, fetchStatus: "fetching" }, { cancelRefetch: false }).then(put);
 }
 
 function readReceipts(qc: QueryClient, orgId: string, channelId: string, edit: boolean) {

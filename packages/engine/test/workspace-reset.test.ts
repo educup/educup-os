@@ -26,6 +26,7 @@ import {
   scheduleDeletion,
   setDeletionHold,
   setPersonBlock,
+  setVideoStills,
 } from "../src";
 import { addMember, type Fixture, SECRET, setup } from "./fixtures";
 
@@ -137,6 +138,25 @@ describe("workspace reset", () => {
     await requestReset(f.db, f.owner.id, orgId);
     expect(await resetWorkspace(resetDeps(), orgId)).toBe(true);
     for (const table of tables) expect(await count(table)).toBe(0);
+  });
+
+  test("a video's stills are erased with it", async () => {
+    f = await setup();
+    const orgId = f.org.id;
+    const actor = { type: "person" as const, userId: f.owner.id };
+    const video = await createFileArtifact(f.artifactDeps, actor, orgId, {
+      title: "demo",
+      name: "demo.webm",
+      contentType: "video/webm",
+      bytes: new Uint8Array(100),
+    });
+    const dot = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    await setVideoStills(f.artifactDeps, actor, orgId, video.id, 1, { start: dot, cover: dot, durationMs: 1500 });
+    const kept = () => [...f.platformBlobs.objects.keys()].filter((k) => k.includes(`/artifacts/${video.id}/`));
+    expect(kept()).toHaveLength(3);
+    await requestReset(f.db, f.owner.id, orgId);
+    expect(await resetWorkspace(resetDeps(), orgId)).toBe(true);
+    expect(kept()).toEqual([]);
   });
 
   test("every erased table that names stored bytes has them collected", async () => {

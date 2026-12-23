@@ -1,5 +1,5 @@
 import { DropdownMenu } from "radix-ui";
-import { type ReactNode, useEffect, useState } from "react";
+import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useState } from "react";
 import { cx } from "../cx";
 import { EDGE_ROOM } from "../floating";
 import { PHONE_QUERY, useMatchMedia, useSideWithRoom } from "../hooks/useMatchMedia";
@@ -7,20 +7,51 @@ import { usePullToFit } from "../hooks/usePullToFit";
 import { Icon, type IconName } from "../icons/Icon";
 import { Button } from "./Button";
 import { useKitWords } from "./KitWords";
+import { type Stand, StandIn, useDressed, useResting } from "./resting";
 
 /** The room Radix leaves a dropdown on its side: `.ac-menu--dropdown`'s height cap. */
 const ROOM = "--radix-dropdown-menu-content-available-height";
 
 /** Dropdown menu (Radix DropdownMenu: arrow keys, typeahead, Esc, focus return). */
-export function Menu({
-  trigger,
-  children,
-  align = "start",
-  side = "bottom",
-  label,
-  className,
-  onClosed,
-}: {
+export function Menu(props: MenuProps) {
+  const [open, setOpen] = useState(false);
+  // Closed since it was drawn, it is its trigger alone (`resting.tsx`), opening as Radix's does: at the press, before
+  // the click, and with the keys.
+  const { awake, wake, given, stand } = useResting(open);
+  const dressed = useDressed(
+    props.trigger,
+    {
+      type: "button",
+      "aria-haspopup": "menu",
+      "aria-expanded": open,
+      "data-state": open ? "open" : "closed",
+      ...given,
+      // Radix's menu listens to the keys to know that one opened it, and only then starts on its first item: it is there
+      // before the key is, from the moment the trigger has the focus.
+      onFocus: wake,
+      onPointerDown: (e: PointerEvent<HTMLElement>) => {
+        if (e.defaultPrevented || e.button !== 0 || e.ctrlKey) return;
+        setOpen(!open);
+        // The trigger doesn't take the focus the menu is about to.
+        if (!open) e.preventDefault();
+      },
+      onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
+        if (e.defaultPrevented || !["Enter", " ", "ArrowDown"].includes(e.key)) return;
+        setOpen(e.key === "ArrowDown" || !open);
+        e.preventDefault();
+      },
+    },
+    stand,
+  );
+  return (
+    <>
+      {dressed}
+      {awake && <MenuLayer {...props} open={open} onOpenChange={setOpen} stand={stand} />}
+    </>
+  );
+}
+
+export interface MenuProps {
   /** A focusable element (usually a `Button`). */
   trigger: ReactNode;
   children: ReactNode;
@@ -30,21 +61,36 @@ export function Menu({
   className?: string;
   /** Once it has closed, just before focus goes back to the trigger. */
   onClosed?: () => void;
-}) {
+}
+
+/** The menu itself, with all of Radix's around it: mounted the first time it opens. */
+function MenuLayer({
+  children,
+  align = "start",
+  side = "bottom",
+  label,
+  className,
+  onClosed,
+  open,
+  onOpenChange,
+  stand,
+}: MenuProps & { open: boolean; onOpenChange: (open: boolean) => void; stand: Stand }) {
   const placed = useSideWithRoom(side);
   // Taller than the room on its side: on the other side if that holds it, else over its trigger, whole, as far as the
   // window holds it (it scrolls only past that).
-  const fit = usePullToFit(ROOM);
+  const { ref, side: flipped, pull } = usePullToFit(ROOM);
   return (
-    <DropdownMenu.Root>
-      <DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger>
+    <DropdownMenu.Root open={open} onOpenChange={onOpenChange}>
+      <DropdownMenu.Trigger asChild>
+        <StandIn stand={stand} />
+      </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
-          ref={fit.ref}
+          ref={ref}
           className={cx("ac-menu ac-menu--dropdown", className)}
           align={align}
-          side={fit.side ?? placed}
-          sideOffset={4 - fit.pull}
+          side={flipped ?? placed}
+          sideOffset={4 - pull}
           collisionPadding={EDGE_ROOM}
           aria-label={label}
           onCloseAutoFocus={(e) => {
@@ -409,7 +455,7 @@ export function MenuAt({
   // Read before the menu takes focus (the first render), put back when it goes.
   const [kept] = useState(selectedRanges);
   // Taller than the room beside the point: above it if that holds it, else over it, whole, as the system's menus open.
-  const fit = usePullToFit(ROOM);
+  const { ref, side, pull } = usePullToFit(ROOM);
   useEffect(() => (kept ? keepSelection(kept) : undefined), [kept]);
   useEffect(() => {
     const close = () => onClose();
@@ -446,11 +492,11 @@ export function MenuAt({
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
-          ref={fit.ref}
+          ref={ref}
           className="ac-menu ac-menu--dropdown ac-menu--at"
           align={align}
-          side={fit.side ?? "bottom"}
-          sideOffset={2 - fit.pull}
+          side={side ?? "bottom"}
+          sideOffset={2 - pull}
           collisionPadding={EDGE_ROOM}
           // Following, placed again each frame: Radix can't see a point (0 by 0) move.
           updatePositionStrategy={follows ? "always" : "optimized"}

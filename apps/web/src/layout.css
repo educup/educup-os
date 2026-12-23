@@ -509,10 +509,17 @@ p {
 }
 /* A column that scrolls on its own (the sidebar's list, the work area, a split's columns, the board's columns, the side
    panels, the wiki's and the calendar's) shows its thumb only while the pointer is on it or the keyboard moves through
-   it. The scrollbar is still drawn, clear, so nothing moves when it shows. Through the token: Chrome repaints a
-   scrollbar when its element's style changes, never for a `:hover` that only its pseudo-elements read. A list of
-   columns, not every box: a rule on every box would restyle a long chat's whole subtree on each hover.
-   `data-awake`: `wakeColumns` (lib/column-thumbs.ts). */
+   it, and what scrolls inside it does as it does. The scrollbar is still drawn, clear, so nothing moves when it shows.
+
+   A pointer crosses columns all day and every Tab moves the focus, so that restyles the scrollers alone. The thumb is
+   told by name (`--scroll-shown`): a custom property on the scroller would have Chrome restyle all its children, and
+   an inherited one all it holds. And the scroller changes too, in a property that draws nothing here
+   (`column-rule-color`): Chrome repaints a scrollbar when its element's style changes, never for a state that only its
+   thumb reads.
+
+   A new scroller inside a column goes in both lists, and a new column in all of them and in lib/column-keys.ts, which
+   says where the keyboard is (`data-keys`) to what a column holds (test/scrollbars-css.test.ts holds them together). A
+   scroller over the page (a dialog, a menu) is in no column. */
 :is(
   .sidebar__scroll,
   .shell__main,
@@ -526,12 +533,115 @@ p {
   .cal-agenda,
   .cal-week__scroll,
   .onb
-):not([data-awake]) {
-  --scroll-thumb: transparent;
+):not(:hover, :focus-within:has(:focus-visible)),
+:is(
+    .sidebar__scroll,
+    .shell__main,
+    .shell__main .page-split > *,
+    .issues-col > .issues-col__cards,
+    .side-col__scroll,
+    .thread-panel__page,
+    .wiki-nav,
+    .wiki__center,
+    .cal-side,
+    .cal-agenda,
+    .cal-week__scroll,
+    .onb
+  ):not(:hover, [data-keys])
+  :is(
+    pre,
+    textarea,
+    [data-scrolls],
+    .agora__list,
+    .ap-code,
+    .ap-review__tech,
+    .artifact-diagram,
+    .artifact-table,
+    .artifact-viewer__versions,
+    .brw-dim,
+    .brw-log,
+    .cal-month__grid,
+    .cal-page__body,
+    .call-stage__tiles,
+    .channel-conversations,
+    .channel__messages,
+    .cm-scroller,
+    .cmp-body,
+    .cmp-prep,
+    .cnv-insp__body,
+    .cnv-layers__list,
+    .code-card__code,
+    .code-card__preview,
+    .code-cmds,
+    .code-dscroll,
+    .code-fscroll,
+    .code-list__scroll,
+    .code-media__body,
+    .code-ov__stack,
+    .db-people,
+    .dv-screen__cover,
+    .file-view__text,
+    .forum-board,
+    .forum-filters,
+    .forum-view,
+    .github-comments__feed,
+    .home-native,
+    .ib-list,
+    .ib-read,
+    .issue-tablewrap,
+    .issues-boardwrap,
+    .lf-doc__scroll,
+    .lf-office__view,
+    .lf-versions__body,
+    .live-code__out,
+    .live-code__src,
+    .machine-command__code,
+    .md__code,
+    .md__table,
+    .md__table-scroll,
+    .members-sheet__list,
+    .mf-stage--pdf,
+    .mi-cmd__line,
+    .mi-log,
+    .mi-plan__list,
+    .nac-review,
+    .nac__body,
+    .nac__form,
+    .nac__instr,
+    .nac__list,
+    .nac__what,
+    .newag,
+    .newag__pv-body,
+    .nt-matches,
+    .nt-timeline,
+    .onb-ask__text,
+    .onbx__body,
+    .people-picker__results,
+    .plugin-said,
+    .pu-drawer__body,
+    .pu-table-card,
+    .report-problem__text,
+    .search-panel__list,
+    .sharing-previews,
+    .sharing-tools,
+    .sheet-grid__scroller,
+    .sk-edit__page,
+    .sl-chartdlg__data,
+    .sl-present__notes,
+    .spec-block__table,
+    .sv,
+    .table-card__scroll,
+    .team-tree,
+    .thread-panel__missing,
+    .who-sees__people,
+    .wiki-ask__quote,
+    .wiki-bulk-agents,
+    .wiki-editor__preview,
+    .wiki-history__diff,
+    .wiki-history__list
+  ) {
+  column-rule-color: transparent;
 }
-/* What scrolls inside one hides its thumb with it. Each by its name: the token isn't handed down (the kit's
-   `@property`), or every crossing of the pointer, and every menu or dialog that takes the focus, would restyle all the
-   column holds. `scrollbars-css.test.ts` lists whatever scrolls and is missing here. */
 :is(
   .sidebar__scroll,
   .shell__main,
@@ -545,129 +655,133 @@ p {
   .cal-agenda,
   .cal-week__scroll,
   .onb
-):not([data-awake])
+):not(:hover, :focus-within:has(:focus-visible))::-webkit-scrollbar-thumb,
 :is(
-  .ac-approval__detail,
-  .ac-details__body,
-  .ac-dialog__body,
-  .ac-dialog__list,
-  .ac-diff,
-  .ac-emoji__scroll,
-  .ac-filter__list,
-  .ac-media__scroll,
-  .ac-menu,
-  .ac-mo,
-  .ac-palette__list,
-  .ac-popover,
-  .ac-tabpanel,
-  .ac-tools__io,
-  .ac-tz__list,
-  .agora__list,
-  .ap-code,
-  .ap-exact__rows dd,
-  .ap-review__tech,
-  .artifact-diagram,
-  .artifact-table,
-  .artifact-viewer__versions,
-  .brw-dim,
-  .brw-log,
-  .brw-mf__hist ol,
-  .cal-month__grid,
-  .cal-page__body,
-  .call-stage__tiles,
-  .channel-conversations,
-  .channel__messages,
-  .cmp-body,
-  .cmp-prep,
-  .cnv-insp__body,
-  .cnv-layers__list,
-  .code-card__code,
-  .code-card__preview,
-  .code-cmds,
-  .code-dscroll,
-  .code-fscroll,
-  .code-list__scroll,
-  .code-media__body,
-  .code-ov__stack,
-  .code-repopop__list,
-  .db-dialog__body,
-  .db-people,
-  .dv-screen__cover,
-  .file-view__text,
-  .forum-board,
-  .forum-filters,
-  .forum-view,
-  .github-comments__feed,
-  .home-native,
-  .ib-list,
-  .ib-read,
-  .issue-tablewrap,
-  .issues-boardwrap,
-  .lf-doc__scroll,
-  .lf-office__view,
-  .lf-versions__body,
-  .live-code__out,
-  .live-code__src,
-  .machine-command__code,
-  .md__code,
-  .md__table,
-  .md__table-scroll,
-  .members-sheet__list,
-  .mf-stage--pdf,
-  .mi-cmd__line,
-  .mi-log,
-  .mi-plan__list,
-  .nac-review,
-  .nac__body,
-  .nac__form,
-  .nac__instr,
-  .nac__list,
-  .nac__what,
-  .newag,
-  .newag__pv-body,
-  .ni__list,
-  .nt-matches,
-  .nt-timeline,
-  .onb-ask__text,
-  .onbx__body,
-  .people-picker__results,
-  .plugin-said,
-  .profile-card,
-  .pu-drawer__body,
-  .pu-table-card,
-  .public-drive__document,
-  .public-drive__scroll,
-  .public-drive__text,
-  .report-problem__text,
-  .roles-ticks__list,
-  .save-wiki__list,
-  .search-box__menu,
-  .search-panel__list,
-  .sharing-previews,
-  .sharing-tools,
-  .sheet-grid__scroller,
-  .sk-edit__page,
-  .sl-chartdlg__data,
-  .sl-present__notes,
-  .spec-block__table,
-  .sv,
-  .table-card__scroll,
-  .team-tree,
-  .thread-panel__missing,
-  .thread-pop__list,
-  .who-sees__people,
-  .wiki-ask__quote,
-  .wiki-bulk-agents,
-  .wiki-editor__preview,
-  .wiki-folders-pop__list,
-  .wiki-history__diff,
-  .wiki-history__list,
-  .wiz__main,
-  .xterm-viewport,
-  pre,
-  textarea
-) {
-  --scroll-thumb: transparent;
+    .sidebar__scroll,
+    .shell__main,
+    .shell__main .page-split > *,
+    .issues-col > .issues-col__cards,
+    .side-col__scroll,
+    .thread-panel__page,
+    .wiki-nav,
+    .wiki__center,
+    .cal-side,
+    .cal-agenda,
+    .cal-week__scroll,
+    .onb
+  ):not(:hover, [data-keys])
+  :is(
+    pre,
+    textarea,
+    [data-scrolls],
+    .agora__list,
+    .ap-code,
+    .ap-review__tech,
+    .artifact-diagram,
+    .artifact-table,
+    .artifact-viewer__versions,
+    .brw-dim,
+    .brw-log,
+    .cal-month__grid,
+    .cal-page__body,
+    .call-stage__tiles,
+    .channel-conversations,
+    .channel__messages,
+    .cm-scroller,
+    .cmp-body,
+    .cmp-prep,
+    .cnv-insp__body,
+    .cnv-layers__list,
+    .code-card__code,
+    .code-card__preview,
+    .code-cmds,
+    .code-dscroll,
+    .code-fscroll,
+    .code-list__scroll,
+    .code-media__body,
+    .code-ov__stack,
+    .db-people,
+    .dv-screen__cover,
+    .file-view__text,
+    .forum-board,
+    .forum-filters,
+    .forum-view,
+    .github-comments__feed,
+    .home-native,
+    .ib-list,
+    .ib-read,
+    .issue-tablewrap,
+    .issues-boardwrap,
+    .lf-doc__scroll,
+    .lf-office__view,
+    .lf-versions__body,
+    .live-code__out,
+    .live-code__src,
+    .machine-command__code,
+    .md__code,
+    .md__table,
+    .md__table-scroll,
+    .members-sheet__list,
+    .mf-stage--pdf,
+    .mi-cmd__line,
+    .mi-log,
+    .mi-plan__list,
+    .nac-review,
+    .nac__body,
+    .nac__form,
+    .nac__instr,
+    .nac__list,
+    .nac__what,
+    .newag,
+    .newag__pv-body,
+    .nt-matches,
+    .nt-timeline,
+    .onb-ask__text,
+    .onbx__body,
+    .people-picker__results,
+    .plugin-said,
+    .pu-drawer__body,
+    .pu-table-card,
+    .report-problem__text,
+    .search-panel__list,
+    .sharing-previews,
+    .sharing-tools,
+    .sheet-grid__scroller,
+    .sk-edit__page,
+    .sl-chartdlg__data,
+    .sl-present__notes,
+    .spec-block__table,
+    .sv,
+    .table-card__scroll,
+    .team-tree,
+    .thread-panel__missing,
+    .who-sees__people,
+    .wiki-ask__quote,
+    .wiki-bulk-agents,
+    .wiki-editor__preview,
+    .wiki-history__diff,
+    .wiki-history__list
+  )::-webkit-scrollbar-thumb {
+  --scroll-shown: 0%;
+}
+/* Firefox has no such thumb to tell: the colour it takes from the scroller is handed down. */
+@supports not selector(::-webkit-scrollbar) {
+  :is(
+    .sidebar__scroll,
+    .shell__main,
+    .shell__main .page-split > *,
+    .issues-col > .issues-col__cards,
+    .side-col__scroll,
+    .thread-panel__page,
+    .wiki-nav,
+    .wiki__center,
+    .cal-side,
+    .cal-agenda,
+    .cal-week__scroll,
+    .onb
+  ):not(:hover, :focus-within:has(:focus-visible)) {
+    --scroll-thumb: transparent;
+  }
 }
 /* The list's rows stand as far from the sidebar's right edge as from its left, scrolling or not. The kit's 8px
    scrollbar gets the same room kept on both sides (`both-edges`), 4px of padding beside each for a row's focus ring.
@@ -1522,7 +1636,7 @@ html .member-row--add:focus-visible:not([data-pointed]) {
 .ac-list__row > .ac-avatar:first-child:has(+ .list-col > :nth-child(2)) {
   translate: 0 calc(11px - var(--cap-mid) - 50%);
 }
-:where(.ac-list__row > :not(.ac-avatar, .list-col)) {
+:where(.ac-list__row) > :where(:not(.ac-avatar, .list-col)) {
   align-self: var(--row-end-align, auto);
 }
 
@@ -3831,7 +3945,7 @@ html .table-card__more:focus-visible:not([data-pointed]) {
   /* From the list's own first number when it isn't 1 (`counter-reset` on the list, markdown.tsx). */
   counter-reset: md-ol;
 }
-.md--message li + li {
+.md--message li:not(:first-child) {
   margin-top: 6px;
 }
 .md--message ul > li:not(.md__task) {
@@ -3985,7 +4099,7 @@ html .profile-trigger:focus-visible:not([data-pointed]) {
   font-size: 12px;
   line-height: 16px;
 }
-.profile-card__facts dd + dt {
+.profile-card__facts dt:not(:first-child) {
   margin-top: 8px;
 }
 .profile-card__facts dd {
@@ -12968,12 +13082,13 @@ html .channel-perms__target:focus-visible:not([data-pointed]) {
   /* Hidden, they don't catch the pointer: a drag over another row's end lands before/after it, not in its part. */
   pointer-events: none;
 }
-.sidebar__row[data-acts]:is(:hover, :focus-within, :has([data-state="open"])) > .sidebar__row-acts {
+.sidebar__row[data-acts]:is(:hover, :focus-within, :has(> .sidebar__row-acts [data-state="open"]))
+  > .sidebar__row-acts {
   opacity: 1;
   pointer-events: auto;
 }
 .sidebar:not([data-rail="true"])
-  .sidebar__row[data-acts]:is(:hover, :focus-within, :has([data-state="open"]))
+  .sidebar__row[data-acts]:is(:hover, :focus-within, :has(> .sidebar__row-acts [data-state="open"]))
   > .sidebar__item
   > :is(.sidebar__item-meta, .sidebar__unread) {
   visibility: hidden;
@@ -12982,7 +13097,7 @@ html .channel-perms__target:focus-visible:not([data-pointed]) {
    covering their ends; on a two-line row they sit on the name's line, beside the face. The rail has no such buttons:
    room kept for them there would push the row's mark out of its 40px plate. */
 .sidebar:not([data-rail="true"])
-  .sidebar__row[data-acts]:is(:hover, :focus-within, :has([data-state="open"]))
+  .sidebar__row[data-acts]:is(:hover, :focus-within, :has(> .sidebar__row-acts [data-state="open"]))
   > .sidebar__item {
   padding-right: var(--acts-room, 32px);
 }
@@ -14501,9 +14616,13 @@ html .app-icons__agent:focus-visible:not([data-pointed]) {
   width: var(--control-h-sm);
   height: var(--control-h-sm);
 }
-.rh-set__face-edit:hover .ac-avatar,
-.opens-agent:hover .ac-avatar {
-  filter: brightness(1.06);
+.rh-set__face-edit:hover,
+.opens-agent:hover {
+  --face-lit: brightness(1.06);
+}
+.rh-set__face-edit .ac-avatar,
+.opens-agent .ac-avatar {
+  filter: var(--face-lit, none);
 }
 html .rh-set__face-edit:focus-visible:not([data-pointed]) {
   outline: none;
@@ -15011,8 +15130,11 @@ html .store-item__open:focus-visible:not([data-pointed]) {
   min-width: 104px;
   justify-content: center;
 }
-.store-item--link:hover .store-item__text b {
-  text-decoration: underline;
+.store-item--link:hover {
+  --store-line: underline;
+}
+.store-item--link .store-item__text b {
+  text-decoration: var(--store-line, none);
   text-underline-offset: 3px;
 }
 .store-who {
@@ -15732,12 +15854,12 @@ html .sidebar__tile:focus-visible:not([data-pointed]) {
 /* The lists' rows keep their width on hover: the buttons stand over the row's end (the count), hidden meanwhile, so
    the tags and the words don't slide. */
 .sidebar:not([data-rail="true"])
-  .sidebar__row[data-acts]:is(:hover, :focus-within, :has([data-state="open"]))
+  .sidebar__row[data-acts]:is(:hover, :focus-within, :has(> .sidebar__row-acts [data-state="open"]))
   > .sidebar__item:is(.sidebar__item--line, .sidebar__item--lines) {
   padding-right: 8px;
 }
 .sidebar:not([data-rail="true"])
-  .sidebar__row[data-acts]:is(:hover, :focus-within, :has([data-state="open"]))
+  .sidebar__row[data-acts]:is(:hover, :focus-within, :has(> .sidebar__row-acts [data-state="open"]))
   > .sidebar__item
   .sidebar__unread {
   visibility: hidden;
@@ -15761,7 +15883,7 @@ html .sidebar__tile:focus-visible:not([data-pointed]) {
   top: calc(100% - 16px);
 }
 .sidebar:not([data-rail="true"])
-  .sidebar__row[data-acts]:is(:hover, :focus-within, :has([data-state="open"]))
+  .sidebar__row[data-acts]:is(:hover, :focus-within, :has(> .sidebar__row-acts [data-state="open"]))
   > .sidebar__item--lines
   .sidebar__lines-sub {
   padding-right: calc(var(--acts-room, 32px) - 8px);

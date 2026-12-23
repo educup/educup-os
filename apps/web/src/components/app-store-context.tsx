@@ -1,3 +1,4 @@
+import { can } from "@agenteschat/client/lib/permissions";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   type AnchorHTMLAttributes,
@@ -12,6 +13,7 @@ import {
 } from "react";
 import { useOrg } from "@/components/org-context";
 import { lazyDialog } from "@/lib/lazy-dialog";
+import { useAppStoreReads } from "./app-store-reads";
 
 /*
  * The app store ("Loja de apps", ADR 0016 addendum of 2026-12-13) as the workspace's shell holds it: one dialog over
@@ -110,6 +112,13 @@ export function appStoreAsked(search: Record<string, unknown>): Omit<AppStoreReq
   return { store: false, connected, ...(outcome ? { outcome } : {}) };
 }
 
+/** The store's lists, asked for while its code comes. Draws nothing. */
+function StoreReads() {
+  const { org } = useOrg();
+  useAppStoreReads(org.id, can(org, "manage_connectors"));
+  return null;
+}
+
 export function AppStoreProvider({ children }: { children: ReactNode }) {
   const [request, setRequest] = useState<AppStoreRequest | null>(null);
   const open = useCallback(
@@ -141,7 +150,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     <AppStoreContext.Provider value={open}>
       {children}
       {request && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<StoreReads />}>
           <LazyAppStore key={request.n} request={request} onClose={close} />
         </Suspense>
       )}

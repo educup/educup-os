@@ -4,6 +4,7 @@ import {
   extensionOf,
   fileIcon,
   formatBytes,
+  hasThumbnail,
   isCodeName,
   isJsonFile,
   isMarkdownFile,
@@ -13,7 +14,7 @@ import {
   previewType,
 } from "@agenteschat/client/lib/files";
 import { Button, Icon, KindMark, Spinner, Tip, VideoPlayer, type VideoPlayerLabels } from "@agenteschat/ui";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { CodeBlock } from "@/components/CodeBlock";
@@ -21,10 +22,12 @@ import { OfficePreview } from "@/components/live/office/OfficePreview";
 import { useOrg } from "@/components/org-context";
 import { Markdown } from "@/lib/markdown";
 import { objectUrls } from "@/lib/object-urls";
+import { useHeadReadAhead } from "@/lib/video-head";
+import { drawsStills, frameOf, giveStill, playsVideo } from "@/lib/video-stills";
 import { FileAudio } from "./FileAudio";
 import { fileSaver } from "./fileSaver";
 import { PageView } from "./HtmlFrame";
-import { ImageZoom } from "./ImageZoom";
+import { type FirstPicture, ImageZoom } from "./ImageZoom";
 import { markColor } from "./kind-mark";
 
 export { objectUrls } from "@/lib/object-urls";
@@ -75,18 +78,45 @@ export const MAX_THUMB_BYTES = 8 * 1024 * 1024;
 export function usePreviewUrl(artifactId: string, version: number, contentType: string, enabled: boolean) {
   const { org } = useOrg();
   const blob = useArtifactBlob(org.id, artifactId, version, enabled);
-  const [url, setUrl] = useState<string | null>(null);
+  const [made, setMade] = useState<{ url: string | null; of: Blob } | null>(null);
   useEffect(() => {
     if (!blob.data) return;
     // Exactly the allowed type, whatever the server or the bytes say.
     const typed = new Blob([blob.data], { type: previewType(contentType) });
     const next = objectUrls.create(typed);
-    setUrl(next);
+    setMade({ url: next, of: blob.data });
     return () => {
       if (next) objectUrls.revoke(next);
     };
   }, [blob.data, contentType]);
-  return { url, failed: blob.isError };
+  // Never the last file's while the next one's bytes are on their way.
+  return { url: made && made.of === blob.data ? made.url : null, failed: blob.isError };
+}
+
+/** Below this a picture arrives about as soon as a sharper small copy of it would. */
+const SMALL_PICTURE_BYTES = 200 * 1024;
+
+/**
+ * A picture's small copies for the viewer to show until the picture is here (`ImageZoom`'s `first`): the tile's, which
+ * the browser has, then one sharp enough for the stage. Undefined where the server makes none or its size isn't known.
+ */
+export function useFirstPicture(
+  content: ArtifactFileContent,
+  artifactId: string,
+  version: number,
+): FirstPicture | undefined {
+  const { org } = useOrg();
+  const api = useApi();
+  const { width, height, contentType, size } = content;
+  return useMemo(() => {
+    if (!width || !height || !hasThumbnail(contentType)) return undefined;
+    const widths = size > SMALL_PICTURE_BYTES ? ([480, 960] as const) : ([480] as const);
+    return {
+      srcs: widths.map((w) => api.artifacts.thumbUrl(org.id, artifactId, { version, width: w })),
+      width,
+      height,
+    };
+  }, [api, org.id, artifactId, version, contentType, size, width, height]);
 }
 
 /**
@@ -127,6 +157,7 @@ export function FileVideo({
   fallback,
   tip,
   ratio,
+  pending = false,
 }: {
   content: ArtifactFileContent;
   artifactId: string;
@@ -137,17 +168,30 @@ export function FileVideo({
   tip?: string;
   /** Its width over its height, when the server read them (`pictureRatio`): the tile's shape before it loads. */
   ratio?: number | undefined;
+  /** Its details are on their way, and say whether its first frame is kept: the video isn't read before them. */
+  pending?: boolean;
 }) {
   const { org } = useOrg();
   const api = useApi();
   const [failed, setFailed] = useState(false);
   const labels = useVideoLabels();
+  const facts = content.video;
+  /** Its first frame, read here because nobody had drawn it: kept for whoever sees it next. */
+  const give = (v: HTMLVideoElement) => {
+    const seconds = v.duration;
+    void frameOf(v).then((picture) => giveStill(api, org.id, artifactId, version, "start", seconds, picture));
+  };
+  const kept = facts?.start && playsVideo(content.contentType, facts) ? facts : undefined;
+  const src = api.artifacts.fileUrl(org.id, artifactId, { version });
+  const tile = useRef<HTMLDivElement>(null);
+  // A tile that shows its kept frame reads nothing of the video: a finger's press would wait for all of it.
+  useHeadReadAhead(tile, kept && !failed ? { url: src, size: content.size, seconds: kept.durationMs / 1000 } : null);
   if (failed) return <>{fallback}</>;
   return (
-    <div className="artifact-tile" data-kind="video">
+    <div ref={tile} className="artifact-tile" data-kind="video">
       <Tip className="artifact-tile__tip" tip={tip} look="ac-msg__tip">
         <VideoPlayer
-          src={api.artifacts.fileUrl(org.id, artifactId, { version })}
+          src={src}
           name={content.name}
           ratio={ratio}
           labels={labels}
@@ -155,6 +199,10 @@ export function FileVideo({
           actions={actions}
           onFailed={() => setFailed(true)}
           handoff={artifactId}
+          poster={kept && api.artifacts.stillUrl(org.id, artifactId, { version, of: "start" })}
+          length={kept && kept.durationMs / 1000}
+          pending={pending}
+          onFirstFrame={facts?.start || !drawsStills() ? undefined : give}
         />
       </Tip>
     </div>
@@ -198,6 +246,7 @@ export function FileView({
     content.contentType,
     canPreview && !streams && kind !== "page",
   );
+  const first = useFirstPicture(content, artifactId, version);
   const [mediaFailed, setMediaFailed] = useState(false);
   const videoLabels = useVideoLabels();
 
@@ -251,7 +300,13 @@ export function FileView({
   if (kind === "image" && canPreview && !failed) {
     return (
       <div className="file-view file-view--image">
-        <ImageZoom key={url} src={url} alt={t("files.imageAlt", { title })} onSwipe={onSwipe} />
+        <ImageZoom
+          key={`${artifactId}:${version}`}
+          src={url}
+          first={first}
+          alt={t("files.imageAlt", { title })}
+          onSwipe={onSwipe}
+        />
       </div>
     );
   }

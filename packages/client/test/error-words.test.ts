@@ -503,6 +503,9 @@ test("a provider refused this server's own OAuth app: what's wrong and who fixes
  * hit goes in `KNOWN` instead.
  */
 const PLAIN_LINE = new Set([
+  // A video's still, sent by the browser on its own: refused, the video stays as it is and nobody is told.
+  "artifact.not_video",
+  "artifact.still_invalid",
   // A poll's close whose result has nowhere to go yet (ADR 0283, thirty-seventh round): caught where a person closes it
   // and retried by its job, so no person reads it.
   "poll.result_pending",

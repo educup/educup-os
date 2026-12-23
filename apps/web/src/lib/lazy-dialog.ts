@@ -1,6 +1,19 @@
 import { type ComponentProps, type ComponentType, createElement, lazy } from "react";
 
 const loaders = new Set<() => Promise<unknown>>();
+const coming = new Set<Promise<unknown>>();
+/** The code asked for and not here yet, until it is or doesn't come: what a test waits for before it looks at a screen. */
+export const codeSettled = () => (coming.size > 0 ? Promise.allSettled(coming) : null);
+
+const failures = new WeakSet<object>();
+const failed = new Set<() => void>();
+/** Whether this error is a part's file that didn't load (no connection, a deploy in between), not a part that broke. */
+export const codeFailed = (error: unknown) => typeof error === "object" && error !== null && failures.has(error);
+/** Lets every file that didn't load be asked for again the next time its part is drawn. */
+export function askCodeAgain() {
+  for (const renew of failed) renew();
+  failed.clear();
+}
 
 /**
  * A dialog whose code comes when it first renders (React's `lazy`) or optionally during idle time for frequent dialogs.
@@ -21,21 +34,33 @@ export function lazyDialog<T extends ComponentType<any>>(
         return component;
       },
       (error: unknown) => {
-        // A failed fetch (offline, a deploy in between) tries again on the next open.
+        // A failed fetch (offline, a deploy in between): `askCodeAgain` lets it be tried again. React keeps a `lazy`'s
+        // failure for good, so that takes a new one, and never by itself: drawing would ask again without end.
         loading = null;
+        if (typeof error === "object" && error !== null) failures.add(error);
+        failed.add(renew);
         throw error;
       },
     );
+    const asked = loading;
+    coming.add(asked);
+    const settled = () => void coming.delete(asked);
+    asked.then(settled, settled);
     return loading;
   };
   if (preload === "idle") loaders.add(get);
-  const Lazy = lazy(() => get().then((component) => ({ default: component })));
+  const fresh = () => lazy(() => get().then((component) => ({ default: component })));
+  let Lazy = fresh();
+  const renew = () => {
+    Lazy = fresh();
+  };
   function Dialog(props: ComponentProps<T>) {
     "use no memo";
     const Shown = (loaded ?? Lazy) as ComponentType<ComponentProps<T>>;
     return createElement(Shown, props);
   }
-  return Dialog;
+  // Its code alone, ahead of its first render (a page's section, asked for with the page).
+  return Object.assign(Dialog, { preload: get });
 }
 
 /** How long after the workspace's first page dialog chunks begin preloading while idle. */
