@@ -5,7 +5,8 @@ setupDom();
 
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { createRef, type ReactNode, useState } from "react";
-import { Button, type EmojiPickerLabels, EmojiPickerPopover, InfoHint, Menu, MenuItem, Popover } from "../src";
+import { Button, type EmojiPickerLabels, EmojiPickerPopover, InfoHint, Menu, MenuItem, Popover, Tip } from "../src";
+import { TIP_HOLD_MS } from "../src/components/Tip";
 import { mounted } from "../testing/mounted";
 
 afterEach(cleanup);
@@ -60,6 +61,20 @@ const parts: [string, ReactNode, string[]][] = [
       Explica
     </InfoHint>,
     ["InfoHint"],
+  ],
+  [
+    "a button's tip",
+    <Tip key="t" button tip="Diz" look="x">
+      {trigger}
+    </Tip>,
+    ["Tip"],
+  ],
+  [
+    "a tip",
+    <Tip key="u" tip="Diz" look="x">
+      {trigger}
+    </Tip>,
+    ["Tip"],
   ],
 ];
 
@@ -211,6 +226,55 @@ describe("opening it", () => {
     rerender(view(false));
     await settle();
     expect(document.activeElement).toBe(el);
+  });
+});
+
+describe("a tip hears what woke it", () => {
+  const TIP = "Hoje às 23:59";
+  const bubble = () => document.querySelector(".ac-tip")?.textContent;
+  const wait = (ms: number) => act(async () => await new Promise((r) => setTimeout(r, ms)));
+
+  test("the pointer that comes to rest on it opens it; one that has left before it is there opens nothing", async () => {
+    render(
+      <Tip tip={TIP} look="x" delay={20}>
+        <span>Abrir</span>
+      </Tip>,
+    );
+    const el = body().getByText("Abrir").parentElement as HTMLElement;
+    await act(async () => {
+      fireEvent.pointerEnter(el, { pointerType: "mouse" });
+      fireEvent.pointerLeave(el, { pointerType: "mouse" });
+    });
+    await wait(50);
+    expect(bubble()).toBeUndefined();
+    await act(async () => void fireEvent.pointerEnter(el, { pointerType: "mouse" }));
+    await wait(50);
+    expect(bubble()).toBe(TIP);
+    expect(body().getByText("Abrir").parentElement).toBe(el);
+  });
+
+  test("a finger's first press on a button, held, opens it, and the click that ends it doesn't act", async () => {
+    let clicks = 0;
+    render(
+      <Tip button tip={TIP} look="x">
+        <button type="button" onClick={() => clicks++}>
+          Abrir
+        </button>
+      </Tip>,
+    );
+    const el = button();
+    expect(el.getAttribute("aria-description")).toBe(TIP);
+    await act(async () => void fireEvent.pointerDown(el, { pointerType: "touch", clientX: 5, clientY: 5 }));
+    await wait(TIP_HOLD_MS + 50);
+    expect(bubble()).toBe(TIP);
+    await act(async () => {
+      fireEvent.pointerUp(el, { pointerType: "touch" });
+      fireEvent.click(el);
+    });
+    expect(clicks).toBe(0);
+    await act(async () => void fireEvent.click(el));
+    expect(clicks).toBe(1);
+    expect(button()).toBe(el);
   });
 });
 
