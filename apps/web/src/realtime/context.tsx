@@ -193,6 +193,13 @@ export interface LiveMemoryCard {
 
 /** A small external store; components subscribe to slices of it (`useLive`). */
 export const PROVISIONAL_TTL_MS = 20_000;
+/** How often live rows are checked for one the server never confirmed or whose end was missed. */
+const LOOK_EVERY_MS = 5000;
+
+function hasRuns({ runs }: StreamsState): boolean {
+  for (const _ in runs) return true;
+  return false;
+}
 
 /**
  * The agent's message carries its memory cards (`meta.memoryUpdates`): drop the live ones it shows. From the event
@@ -723,10 +730,11 @@ export function RealtimeProvider({
   }, [orgId, createSocket, qc]);
 
   // Resync what the server never confirmed instead of spinning forever. A run gone quiet is asked about, unseen: its
-  // end may never have reached this tab, and its row would stay at work with the reply already posted.
+  // end may never have reached this tab, and its row would stay at work with the reply already posted. Both are of live
+  // rows, so it looks only while there are some: with no agent at work here nothing wakes the page.
   useEffect(() => {
     const checking = new Set<string>();
-    const timer = setInterval(() => {
+    const look = () => {
       for (const channelId of streams.sweep()) {
         void qc.invalidateQueries({ queryKey: ["org", orgId, "channel", channelId] });
       }
@@ -740,8 +748,22 @@ export function RealtimeProvider({
             for (const id of ids) checking.delete(id);
           });
       }
-    }, 5000);
-    return () => clearInterval(timer);
+    };
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const follow = () => {
+      const live = hasRuns(streams.get().streams);
+      if (live && timer === undefined) timer = setInterval(look, LOOK_EVERY_MS);
+      else if (!live && timer !== undefined) {
+        clearInterval(timer);
+        timer = undefined;
+      }
+    };
+    follow();
+    const off = streams.subscribeStreams(follow);
+    return () => {
+      off();
+      clearInterval(timer);
+    };
   }, [streams, qc, orgId, api]);
 
   // What I sent while the connection was down (or the server restarting) goes out once it's back, whatever page

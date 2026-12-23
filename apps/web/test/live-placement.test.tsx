@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
@@ -456,6 +456,32 @@ describe("live row in the timeline", () => {
     expect(document.body.textContent).not.toContain("sem notícias");
     expect(within(document.body).queryByRole("button", { name: "Atualizar" })).toBeNull();
   }, 20_000);
+
+  test("live rows are looked over only while there are some: with nobody at work no timer goes round", async () => {
+    const started = new Set<unknown>();
+    const { setInterval: start, clearInterval: stop } = globalThis;
+    const starts = spyOn(globalThis, "setInterval").mockImplementation(((fn: () => void, ms?: number) => {
+      const timer = start(fn, ms);
+      if (ms === 5000) started.add(timer);
+      return timer;
+    }) as typeof setInterval);
+    const stops = spyOn(globalThis, "clearInterval").mockImplementation((timer) => {
+      started.delete(timer);
+      stop(timer);
+    });
+    try {
+      const { ev } = await open();
+      expect(started.size).toBe(0);
+      await ev({ type: "agent.run", ...ids, status: "running" });
+      await ev({ type: "agent.typing", ...ids });
+      expect(started.size).toBe(1);
+      await ev({ type: "agent.run", ...ids, status: "done" });
+      expect(started.size).toBe(0);
+    } finally {
+      starts.mockRestore();
+      stops.mockRestore();
+    }
+  });
 
   test("a line said before a call and posted as the message shows once (a repeated delta adds nothing)", async () => {
     const { ev } = await open();
