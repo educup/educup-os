@@ -600,7 +600,8 @@ test("a hostname neither the server's own nor registered: the app's page is a 40
   // A registered host: its own mark, never both.
   const there = await (await get("/login", HOST)).text();
   expect(there).toStartWith(`<!doctype html>\n<html data-host lang="${SHIPPED_DEFAULT_LOCALE}"`);
-  expect(there).not.toContain("data-unknown-host");
+  // On the tag itself: the page's own script names the mark too, to ask whether it is there.
+  expect(there.match(/<html[^>]*>/)?.[0]).not.toContain("data-unknown-host");
   // Everything but the app's page is untouched there.
   const health = await get("/api/health", UNKNOWN);
   expect(health.status).toBe(200);
