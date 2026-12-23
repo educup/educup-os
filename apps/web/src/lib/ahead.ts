@@ -5,8 +5,11 @@
  * as the pointer leaves its row. One already on its way is kept: the server has answered it by the time it would hear.
  */
 
-/** How long the pointer stands still on a link first: on its way to another row it never does. */
-export const REST_MS = 60;
+/**
+ * How long the pointer stands still on a link first. On its way to another row it never does: it tells of a move every 8
+ * to 16 ms. No longer than that takes to know, since the page comes that much later.
+ */
+export const REST_MS = 30;
 /** The keys rest longer: the focus and the command menu's lit row move on with each key. */
 export const KEYS_REST_MS = 150;
 
