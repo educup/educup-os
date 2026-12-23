@@ -285,7 +285,7 @@ window.addEventListener("online", () => void checkAppVersion());
 document.addEventListener("copy", copyPillAddresses);
 holdSelectionsToWords();
 setInterval(() => void checkAppVersion(), VERSION_CHECK_MS);
-startPageWorker();
+void startPageWorker(authConfig);
 
 // Back from a provider's sign-in that didn't connect (a connector, the GitHub App, a mailbox): why, once. A sign-in
 // that ended so offers no other way in afterwards (read before the address loses its words).

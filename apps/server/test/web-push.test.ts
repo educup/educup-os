@@ -195,4 +195,25 @@ describe("the service worker", () => {
       rmSync(web, { recursive: true, force: true });
     }
   });
+
+  test("the kept page (`KEEP_PAGE`): said ahead of /sw.js and on the app's page, only where it is on", async () => {
+    const web = mkdtempSync(join(tmpdir(), "agentes-sw-"));
+    writeFileSync(join(web, "index.html"), '<!doctype html><div id="root"></div>');
+    writeFileSync(join(web, "sw.js"), "self.addEventListener('push', () => {});");
+    try {
+      for (const on of [true, false]) {
+        const t = await createTestServer({ env: { KEEP_PAGE: on ? "on" : "off" }, webDir: web });
+        try {
+          const worker = await (await t.app.request("/sw.js")).text();
+          expect(worker.startsWith("self.KEEP_PAGE = true;\n")).toBe(on);
+          expect(worker).toContain("addEventListener('push'");
+          expect((await t.app.request("/org/o1")).headers.get("x-agentes-keep-page")).toBe(on ? "1" : null);
+        } finally {
+          await t.close();
+        }
+      }
+    } finally {
+      rmSync(web, { recursive: true, force: true });
+    }
+  });
 });

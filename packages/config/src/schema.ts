@@ -1615,6 +1615,15 @@ export const envVars = {
       "Send anonymous usage statistics to agentes.chat once a day: counts such as people, agents, machine sizes, AI tokens used, how much data the agents' browsers send and receive, and how fast the apps open and run. Never messages, files, names or sites. `off` stops it, whatever the switch in Settings → General says (the installation's owner can turn it off there too). `docker compose run --rm agentes telemetry` prints exactly what would be sent (https://agentes.chat/docs/install-on-a-server#data).",
     section: "Usage report",
   },
+  KEEP_PAGE: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("off"),
+    description:
+      "The web app opens from the page each browser kept when the network takes over half a second to answer, or is gone, through a service worker (ADR 0330). Off (default): browsers keep nothing, and one that did lets go of it at its next opening that reaches the server.",
+    section: "Server",
+  },
   TELEMETRY_URL: {
     schema: z.url().default("https://telemetry.agentes.chat/v1/report"),
     description: "Where the usage report is sent (the report as JSON in a POST).",
