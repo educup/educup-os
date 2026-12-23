@@ -103,8 +103,6 @@
           link.rel = css ? "preload" : "modulepreload";
           if (css) link.as = "style";
           link.crossOrigin = "";
-          // After the app's own files and the boot sky's mark, which show first.
-          link.fetchPriority = "low";
           link.href = file;
           document.head.append(link);
         }

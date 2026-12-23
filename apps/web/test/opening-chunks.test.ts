@@ -142,6 +142,20 @@ describe("the opening's files (vite-opening-chunks.ts)", () => {
     expect(filesOf(["/page"], bundle)).toEqual(["assets/page.js", "assets/kit.js", "assets/page.css"]);
   });
 
+  test("a page whose code is all in a layer: the small file that hands it on, too", () => {
+    const bundle = {
+      layer: { type: "chunk", fileName: "assets/chat.js", moduleIds: ["/page"], imports: [] },
+      page: {
+        type: "chunk",
+        fileName: "assets/ChannelPage.js",
+        facadeModuleId: "/page",
+        moduleIds: [],
+        imports: ["assets/chat.js"],
+      },
+    };
+    expect(filesOf(["/page"], bundle).sort()).toEqual(["assets/ChannelPage.js", "assets/chat.js"]);
+  });
+
   test("a split group's name is short, any other keeps its own", () => {
     expect(chunkFileNames({ name: "start~main~AgentPage" })).toBe("assets/start-[hash].js");
     expect(chunkFileNames({ name: "ChannelPage" })).toBe("assets/[name]-[hash].js");
@@ -164,6 +178,7 @@ function asked(pathname: string, lastOrg: string | null = null) {
     sessionStorage: { getItem: () => null, setItem: () => {} },
     matchMedia: () => ({ matches: false }),
     addEventListener: () => {},
+    fetch: () => Promise.resolve(new Response()),
   };
   for (const script of doc.querySelectorAll("script:not([src])"))
     new Function(...Object.keys(globals), script.textContent ?? "")(...Object.values(globals));
