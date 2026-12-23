@@ -185,6 +185,8 @@
 }
 .forum-filters {
   width: min(22rem, calc(100vw - var(--space-8) - var(--space-4)));
+  /* The popover's own, which goes no further down by itself (the kit's rule). */
+  --radix-popover-content-available-height: inherit;
   max-height: min(70dvh, var(--radix-popover-content-available-height, 70dvh));
   overflow: auto;
   padding: var(--space-3);
