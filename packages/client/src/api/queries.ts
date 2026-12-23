@@ -15,6 +15,7 @@ import {
   type QueryCache,
   type QueryCacheNotifyEvent,
   type QueryClient,
+  type QueryKey,
   queryOptions,
   useInfiniteQuery,
   useIsMutating,
@@ -6003,6 +6004,22 @@ export const useSearch = (orgId: string, q: string, kinds: SearchKind[], filters
 };
 
 /** Reactions on one message, loaded when its actions are shown or used. */
+/**
+ * What the cache keeps under `queryKey`, heard as it changes: no query is made for it and no observer kept, so a row
+ * can ask about what nearly none has (its newer reactions). Nothing here keeps it alive: whoever finds something
+ * mounts what reads the query itself.
+ */
+export function useKept<T>(queryKey: QueryKey): T | undefined {
+  const cache = useQueryClient().getQueryCache();
+  const hash = hashKey(queryKey);
+  const subscribe = useCallback(
+    (changed: () => void) => onQueryEvent(cache, hash, ["added", "updated", "removed"], changed),
+    [cache, hash],
+  );
+  const read = () => cache.get<T>(hash)?.state.data;
+  return useSyncExternalStore(subscribe, read, read);
+}
+
 export const useReactions = (orgId: string, messageId: string, enabled: boolean) => {
   const api = useApi();
   return useQuery({

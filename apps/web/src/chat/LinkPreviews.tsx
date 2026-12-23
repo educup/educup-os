@@ -30,6 +30,11 @@ const hostOf = (href: string) => /^https:\/\/([^/?#:@]+)/i.exec(href)?.[1]?.toLo
  * card (its words still link it).
  */
 export function LinkPreviews({ body, message }: { body: string; message: CardMessage }) {
+  // Only an https address has a card (`previewLinks`).
+  return body.includes("https://") ? <Previews body={body} message={message} /> : null;
+}
+
+function Previews({ body, message }: { body: string; message: CardMessage }) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState<string | null>(null);
   const suppressed = message.meta?.suppressedPreviews;

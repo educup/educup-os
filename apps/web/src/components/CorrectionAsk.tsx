@@ -1,4 +1,4 @@
-import type { Message } from "@agenteschat/client";
+import { type Message, useKept } from "@agenteschat/client";
 import { Button, Input } from "@agenteschat/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -44,7 +44,11 @@ export function useCorrectionAsk() {
 }
 
 /** The card under the agent's reply, shown only while asked. */
-export function CorrectionAsk({ message, agentName }: { message: Message; agentName: string }) {
+export function CorrectionAsk(props: { message: Message; agentName: string }) {
+  return useKept<boolean>(askKey(props.message.id)) ? <AskedCorrection {...props} /> : null;
+}
+
+function AskedCorrection({ message, agentName }: { message: Message; agentName: string }) {
   const { t } = useTranslation();
   const actions = useChannelActions();
   const qc = useQueryClient();

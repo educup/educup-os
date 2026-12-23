@@ -12,7 +12,7 @@ import { formatTime, joinNames, relativeTime } from "@agenteschat/client/lib/for
 import { threadMessageCount, threadTitle } from "@agenteschat/client/lib/threads";
 import { AvatarStack, Button, CountBadge, Icon } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { createContext, type ReactNode, useContext, useState } from "react";
+import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar, WorkingFace } from "@/components/AgentAvatar";
 import { actorKey, useActors } from "@/components/actors";
@@ -22,7 +22,7 @@ import { useNow } from "@/components/missions/MissionBits";
 import { useOrg } from "@/components/org-context";
 import { WaitMark } from "@/components/RequestCard";
 import { useDirectory } from "@/hooks/useDirectory";
-import { useStorePart, type ValueStore } from "@/lib/value-store";
+import { useStorePart, useValueStore, type ValueStore } from "@/lib/value-store";
 import { useStreams } from "@/realtime/context";
 import { ThreadStatusChip, useThreadWork } from "./ThreadBits";
 import "./threads.css";
@@ -133,17 +133,31 @@ export function ThreadReplyLine({ thread, count }: { thread: ThreadInfo; count: 
  * "Ada está respondendo na thread", opening the thread. Once a reply lands, the thread's own line takes its place.
  */
 export function ThreadReplyingLine({ messageId, channelId }: { messageId: string; channelId: string }) {
-  const agentIds = useStreams((s) =>
-    [
-      ...new Set(
-        runsInChannel(s, channelId)
-          .filter((r) => repliesUnder(r, messageId))
-          .map((r) => r.agentId),
-      ),
-    ].join(","),
-  );
   // Under every message there is, and nearly always nothing: the rest is asked only by one that says something.
+  const agentIds = useStorePart(useContext(ReplyingContext), (under) => under.get(messageId));
   return agentIds ? <ReplyingLine {...{ messageId, channelId, agentIds }} /> : null;
+}
+
+const NOBODY: ReadonlyMap<string, string> = new Map();
+const ReplyingContext = createContext<ValueStore<ReadonlyMap<string, string>>>({
+  get: () => NOBODY,
+  subscribe: () => () => {},
+});
+
+/** Which agents are replying in a thread of this channel, by the message it hangs from: worked out once for its rows. */
+export function ReplyingProvider({ channelId, children }: { channelId: string; children: ReactNode }) {
+  const said = useStreams((s) => {
+    const under = new Map<string, Set<string>>();
+    for (const r of runsInChannel(s, channelId))
+      if (r.threadId && repliesUnder(r, r.threadId))
+        under.set(r.threadId, (under.get(r.threadId) ?? new Set()).add(r.agentId));
+    return [...under].map(([id, agents]) => `${id} ${[...agents].join(",")}`).join("\n");
+  });
+  const under = useMemo(
+    () => (said ? new Map(said.split("\n").map((line) => line.split(" ") as [string, string])) : NOBODY),
+    [said],
+  );
+  return <ReplyingContext.Provider value={useValueStore(under)}>{children}</ReplyingContext.Provider>;
 }
 
 function ReplyingLine({ messageId, channelId, agentIds }: { messageId: string; channelId: string; agentIds: string }) {
