@@ -493,11 +493,23 @@ async function main() {
     if (!(await run<boolean>(at(c(busiest as string)))))
       await follow(c(busiest as string), inChannel(busiest as string));
   };
+  /** On the busiest channel, with a few others opened before it, as in a day's work: the app keeps them warm. */
+  const amongOthers = async () => {
+    for (const { id } of others.slice(0, 4)) await follow(c(id), inChannel(id));
+    await follow(c(busiest as string), inChannel(busiest as string));
+  };
   /** The lists wait up to 5 s for more before they read again (`UNREAD_REFRESH_MS`, `UNREAD_SPREAD_MS`). */
   const LATE = { settle: 6000 };
   await step(
     "live: 30 messages in the channel on screen",
-    async () => shown((await paced(30, 150, () => say(busiest as string))).at(-1) as string),
+    async () => {
+      // Every fifth one replies in the thread of the first.
+      const root = say(busiest as string);
+      const ids = await paced(29, 150, async (i) =>
+        say(busiest as string, i % 5 === 3 ? { threadId: await root } : {}),
+      );
+      return shown(ids.at(-1) as string);
+    },
     onBusiest,
     LATE,
   );
@@ -507,7 +519,7 @@ async function main() {
       await paced(100, 60, (i) => say(others[i % 20]?.id as string));
       return 0;
     },
-    onBusiest,
+    amongOthers,
     LATE,
   );
   await step(
@@ -523,7 +535,7 @@ async function main() {
       const ids = await Promise.all(rooms.map((id, i) => turn(agents[i] as string, id, 60, 8)));
       return shown(ids[0] as string);
     },
-    onBusiest,
+    amongOthers,
     LATE,
   );
   const nothing = async () => {
