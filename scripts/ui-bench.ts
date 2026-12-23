@@ -4,11 +4,12 @@
  *
  *   bun run --cwd apps/web build
  *   bun scripts/ui-bench.ts <seeded folder> [--out <json>] [--against <json>] [--runs 3] [--cpu 4] [--only <text>]
- *     [--profile <folder>] [--dist <dir>]
+ *     [--latency <ms>] [--profile <folder>] [--dist <dir>]
  *
  * Each step is done `--runs` times and its median kept: how long until the screen shows what was asked (`ms`), the
  * main thread's work on it (`work`: script, style and layout), the frames it held for over 50 ms (`blocked`), the
- * requests it made and the bytes they answered. `--against` prints an earlier file's numbers beside. `--profile` keeps
+ * requests it made and the bytes they answered. `--latency` makes every request wait that long, as a server far away
+ * does. `--against` prints an earlier file's numbers beside. `--profile` keeps
  * each step's CPU profile, for DevTools. The folder is copied first, so every run starts from the same data.
  */
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -25,6 +26,7 @@ const { values: flags, positionals } = parseArgs({
     against: { type: "string" },
     runs: { type: "string", default: "3" },
     cpu: { type: "string", default: "4" },
+    latency: { type: "string", default: "0" },
     only: { type: "string" },
     profile: { type: "string" },
     dist: { type: "string" },
@@ -126,6 +128,14 @@ async function main() {
   await cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
   await cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await cdp("Emulation.setCPUThrottlingRate", { rate: Number(flags.cpu) });
+  const latency = Number(flags.latency);
+  if (latency > 0)
+    await cdp("Network.emulateNetworkConditions", {
+      offline: false,
+      latency,
+      downloadThroughput: -1,
+      uploadThroughput: -1,
+    });
   // Frames held over 50 ms, as they come.
   await cdp("Page.addScriptToEvaluateOnNewDocument", {
     source: `window.__long = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long += e.duration - 50; }).observe({ type: "longtask", buffered: true });`,
