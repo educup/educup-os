@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import { cx } from "../cx";
+import { gone, still } from "../still";
 import { cropFor, type PersonRecipe, renderPerson } from "./engine.js";
 
 let drawable: boolean | undefined;
@@ -31,14 +32,21 @@ export function PersonPortrait({
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const code = JSON.stringify(recipe);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `code` is the recipe by value
+  // By `code`, the recipe by value.
   useLayoutEffect(() => {
     const el = canvas.current;
     if (!el) return;
     // The box is the canvas's parent: its size says how many cells to show and how large to draw them.
     const side = el.parentElement?.clientWidth || el.clientWidth || 36;
     const ratio = typeof devicePixelRatio === "number" ? Math.max(1, devicePixelRatio) : 1;
-    renderPerson(el, recipe, { crop: crop ?? cropFor(side), px: side * ratio });
+    const view = { crop: crop ?? cropFor(side), px: side * ratio };
+    still(el, `person ${code} ${view.crop} ${view.px}`, (art) => renderPerson(art, recipe, view));
   }, [code, crop]);
+  useLayoutEffect(() => {
+    const el = canvas.current;
+    return () => {
+      if (el) gone(el);
+    };
+  }, []);
   return <canvas ref={canvas} className={cx("ac-portrait", className)} />;
 }

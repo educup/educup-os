@@ -8199,6 +8199,12 @@ html .ac-hint:focus-visible:not([data-pointed]) {
   height: 200%;
   pointer-events: none;
 }
+/* A drawing that stands still is this picture behind its empty canvas (`still.ts`), printed too, as a canvas is. */
+.ac-avatar__canvas,
+.ac-portrait {
+  background-size: 100% 100%;
+  print-color-adjust: exact;
+}
 /* That room is drawn, never laid out (layout containment makes it ink overflow): a face by a scroll area's edge doesn't
    scroll the area by its accessories' reach. */
 .ac-avatar--agent {
