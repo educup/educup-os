@@ -26,7 +26,7 @@ import {
   TOOL_CALL,
 } from "@agenteschat/client/lib/audit";
 import { humanize } from "@agenteschat/client/lib/custom-tools";
-import { dayLabel, formatTime } from "@agenteschat/client/lib/format";
+import { formatTime } from "@agenteschat/client/lib/format";
 import {
   Button,
   Chip,
@@ -52,7 +52,7 @@ import { ErrorState, LoadingList } from "@/components/Loading";
 import { MetaLine } from "@/components/MetaLine";
 import { useOrg } from "@/components/org-context";
 import { SidePanel } from "@/components/SidePanel";
-import { useWhenAt } from "@/hooks/useAgo";
+import { useDayLabel, useWhenAt } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useEscClose } from "@/hooks/useEscClose";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
@@ -73,6 +73,7 @@ export function AuditSection({ agent }: { agent?: string }) {
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const look = useRightHandLook();
+  const dayOf = useDayLabel();
   const [show, setShow] = useState<AuditShow>("all");
   const [agentId, setAgentId] = useState(agent ?? ANY);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -93,7 +94,7 @@ export function AuditSection({ agent }: { agent?: string }) {
   // The rows by day, as the list shows them: each day a group under its heading.
   const days: [string, AuditRow[]][] = [];
   for (const row of rows) {
-    const label = dayLabel(t, i18n.language, row.at);
+    const label = dayOf(row.at);
     const last = days.at(-1);
     if (last?.[0] === label) last[1].push(row);
     else days.push([label, [row]]);

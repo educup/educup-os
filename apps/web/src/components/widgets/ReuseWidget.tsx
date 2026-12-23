@@ -3,12 +3,13 @@ import { errorText } from "@agenteschat/client/lib/errors";
 import { Button, Dialog, DialogBody, DialogFooter, Field, Select, WidgetCard } from "@agenteschat/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useNow } from "@/hooks/useNow";
 import { useToast } from "@/lib/toast";
 import { useWidgetCardParts, widgetTitle } from "./parts";
 
 function Preview({ widget }: { widget: Widget }) {
   const { t, i18n } = useTranslation();
-  const { name, color, status, ...parts } = useWidgetCardParts(widget, { now: Date.now() });
+  const { name, color, status, ...parts } = useWidgetCardParts(widget, { now: useNow(60_000) });
   return (
     <div className="wpin__stage">
       <WidgetCard

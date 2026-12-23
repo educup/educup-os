@@ -814,7 +814,7 @@ export function gateLine(
   if (gate.state === "offline") {
     // Away for what we do to it (a move, a restart…): back by itself, never "use an API key for now".
     const away = maintenanceOf(machine);
-    if (away?.away) return { text: maintenanceNamed(t, away, computer), rechecks };
+    if (away?.away) return { text: maintenanceNamed(t, away, computer, new Date(now)), rechecks };
     const seen = machine?.lastSeenAt ? Date.parse(machine.lastSeenAt) : null;
     if (edition === "cloud" && seen !== null && now - seen >= CLOUD_AWAY_MS)
       return { text: t("aiAccounts.connect.needsCloud.away", { computer }), rechecks };
@@ -882,6 +882,7 @@ export function dimmedLine(
     kind: MachineAccountKind;
     computer: string;
     machine?: Partial<Pick<Machine, "lastSeenAt" | "kind">> | null;
+    now?: number;
   },
 ) {
   if (gate.state === "billing") return t("connectAi.billing");

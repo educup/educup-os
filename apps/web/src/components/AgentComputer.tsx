@@ -37,6 +37,7 @@ import {
   SettingRows,
 } from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
+import type { TFunction } from "i18next";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -45,6 +46,7 @@ import { MachineChip } from "@/components/machine-bits";
 import { useOrg } from "@/components/org-context";
 import { ReconnectThisMacButton, useIsThisMac } from "@/components/ThisMac";
 import { SetupProgress } from "@/components/WorkspaceComputer";
+import { useTimed, useTimeWords } from "@/hooks/useAgo";
 import { useMyRoleIds } from "@/hooks/useMyRoleIds";
 import { useToast } from "@/lib/toast";
 
@@ -116,16 +118,19 @@ function TargetChip({ target }: { target: Extract<ComputerTarget, { kind: "machi
   return <MachineChip online={target.online} maintenance={maintenanceOf(row)} />;
 }
 
+const stateWords = (t: TFunction, _locale: string, m: Machine, now: Date) => computerStateText(t, m, now.getTime());
+
 /** The connected computer the agent uses, as its portrait: its kind and pause from the computers list. */
 function TargetPortrait({ target }: { target: Extract<ComputerTarget, { kind: "machine" }> }) {
   const { org } = useOrg();
   const machines = useMachines(org.id);
+  const stateOf = useTimed(computerState);
   const m = machines.data?.find((x) => x.id === target.machineId);
   return (
     <ComputerPortrait
       className="agp-pc__logo"
       kind={computerKind(m?.os)}
-      state={m ? computerState(m) : target.online ? "online" : "offline"}
+      state={m ? stateOf(m) : target.online ? "online" : "offline"}
     />
   );
 }
@@ -301,6 +306,7 @@ function AgentComputerRow({
   const { org, me } = useOrg();
   const myRoleIds = useMyRoleIds();
   const toast = useToast();
+  const stateText = useTimeWords(stateWords);
   const setTarget = useSetComputerTarget(org.id);
   const machines = noComputer.pending ? all.filter((m) => m.kind !== "managed") : all;
   const current = machines.find((m) => m.agents.some((a) => a.id === agent.id));
@@ -335,7 +341,7 @@ function AgentComputerRow({
     ...choices.map((m) => ({
       value: m.id,
       label: machineTitle(m, host),
-      description: computerStateText(t, m),
+      description: stateText(m),
     })),
   ].map((o) => ({ ...o, leading: iconOf(o.value) }));
   return (

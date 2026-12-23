@@ -34,6 +34,7 @@ import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { WaitMark } from "@/components/RequestCard";
 import { RowName, StopAllInline, useOpenTask, useProgramText, useTaskStop } from "@/components/tasks/TaskBits";
+import { useDay } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useNow } from "@/hooks/useNow";
 import { useToast } from "@/lib/toast";
@@ -186,7 +187,7 @@ function AgoraList({ onLeave, onQueue }: { onLeave: () => void; onQueue: (machin
   const { org } = useOrg();
   const navigate = useNavigate();
   const toast = useToast();
-  const view = useTaskManager(org.id, { since: todayStart() });
+  const view = useTaskManager(org.id, { since: todayStart(useDay()) });
   const now = useNow(WORK_TICK_MS / 4);
   const sections = useMemo(() => agoraSections(view.data), [view.data]);
   const openTask = useOpenTask();

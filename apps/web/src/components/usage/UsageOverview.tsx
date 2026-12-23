@@ -2,7 +2,7 @@ import type { UsageOverview as Overview, UsageOutlook, UsageOverviewPeriod } fro
 import { useUsageOverview } from "@agenteschat/client";
 import { formatPercent, formatShortDate, formatTime, formatTokensShort } from "@agenteschat/client/lib/format";
 import { USAGE_PERIODS } from "@agenteschat/client/lib/person-usage";
-import { accountName, notSharedText, planMeterText, splitUsage } from "@agenteschat/client/lib/plan-usage";
+import { accountName, notSharedText, splitUsage } from "@agenteschat/client/lib/plan-usage";
 import {
   accountLine,
   accountSubline,
@@ -73,7 +73,10 @@ import { useConnectAi, useMayConnectAi } from "@/components/connect-ai-context";
 import { ErrorState, LoadingPage } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { colorOf } from "@/components/Sky";
+import { useDay } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useNow } from "@/hooks/useNow";
+import { usePlanText } from "@/hooks/usePlanText";
 import { useDarkTheme } from "@/lib/grow";
 import { burnMarks, type MarkBox } from "./burn-marks";
 import "./usage-overview.css";
@@ -154,7 +157,8 @@ function Outlook({ view, outlook }: { view: Overview; outlook: UsageOutlook }) {
   const connect = useConnectAi();
   const mayConnect = useMayConnectAi();
   const plans = 1 + view.accounts.length;
-  const words = outlookWords(t, i18n.language, outlook, plans);
+  const now = useNow(60_000);
+  const words = outlookWords(t, i18n.language, outlook, plans, new Date(now));
   const name = outlook.account ? accountName(t, outlook.account) : null;
   return (
     <section className="uso-top" aria-label={t("usageOverview.situation")}>
@@ -183,7 +187,8 @@ function BurnChart({ outlook, label }: { outlook: UsageOutlook; label: string })
   const locale = i18n.language;
   const dark = useDarkTheme();
   const [box, width] = useElementWidth<HTMLDivElement>();
-  const bars = useMemo(() => burnBars(outlook), [outlook]);
+  const clock = useNow(60_000);
+  const bars = useMemo(() => burnBars(outlook, clock), [outlook, clock]);
   const tones = useAgentTones((outlook.parts ?? []).map((p) => p.agentId));
   // The agent the legend's pointer is on: its pieces stay, the rest fade.
   const [focus, setFocus] = useState<string | null>(null);
@@ -211,7 +216,7 @@ function BurnChart({ outlook, label }: { outlook: UsageOutlook; label: string })
   const ink = chartInk("sky", dark);
   const now = points.at(-1);
   const full = outlook.full ? Date.parse(outlook.full) : null;
-  const labels = burnLabels(t, locale, outlook);
+  const labels = burnLabels(t, locale, outlook, new Date(clock));
   // At the limit nothing goes on at a pace: the red stretch says until when, its words when it renews.
   const ahead: [number, number] | null = labels.atLimit
     ? null
@@ -228,7 +233,7 @@ function BurnChart({ outlook, label }: { outlook: UsageOutlook; label: string })
   const unit = (bars[0]?.span === "week" ? 7 : 1) * DAY_MS;
   const barWidth = Math.min(BAR_MAX, ((width * unit) / span) * BAR_SHARE);
   const near = full !== null;
-  const axis = burnAxis(locale, outlook);
+  const axis = burnAxis(locale, outlook, clock);
   // The words' own widths, so none of them lands on another or past the plot's edge (`burnMarks`).
   // biome-ignore lint/correctness/useExhaustiveDependencies: measured again when the words change, and once the plot has its width (the words show only then).
   useLayoutEffect(() => {
@@ -485,12 +490,12 @@ function OtherAccounts({ view }: { view: Overview }) {
 }
 
 function AccountLine({ row }: { row: AccountRow }) {
-  const { t, i18n } = useTranslation();
-  const text = planMeterText(t, i18n.language);
+  const { t } = useTranslation();
+  const { text, now } = usePlanText();
   const { account, usage } = row;
   const sub = accountSubline(t, row);
-  const shows = usage !== null && planLine(usage, text) !== null;
-  const bar = barParts(usage);
+  const shows = usage !== null && planLine(usage, text, now) !== null;
+  const bar = barParts(usage, now);
   // Its bar split by who used it, in the tones its legend's faces stand for.
   const tones = useAgentTones(whoUsed(bar?.parts, bar?.used ?? 0).shown.map((p) => p.agentId));
   const split = useMemo(
@@ -529,7 +534,7 @@ function ApiLine({ api }: { api: NonNullable<Overview["api"]> }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
   const sub = accountLine(t, api.agents);
-  const pace = apiPace(t, locale, api);
+  const pace = apiPace(t, locale, api, useDay());
   // The month's bar split by who spent it, as its legend shows them; the rest of it plain.
   const shown = whoUsed(api.parts, api.percent).shown;
   const tones = useAgentTones(shown.map((p) => p.agentId));

@@ -3,13 +3,7 @@ import { agentStateIn, useChannelName, useRoles } from "@agenteschat/client";
 import { WORK_TICK_MS, workForConversation, workLine } from "@agenteschat/client/lib/agent-work";
 import { ErrorBoundary } from "@agenteschat/client/lib/error-boundary";
 import { memberGroups } from "@agenteschat/client/lib/member-groups";
-import {
-  agentFaceWord,
-  agentMemberLine,
-  agentStatusShort,
-  agentWhyKey,
-  isOutOfOffice,
-} from "@agenteschat/client/lib/presence";
+import { agentFaceWord, agentMemberLine, agentWhyKey, isOutOfOffice } from "@agenteschat/client/lib/presence";
 import {
   Avatar,
   Button,
@@ -43,9 +37,10 @@ import { useArrived } from "@/hooks/useArrived";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useModalSheet } from "@/hooks/useModalSheet";
 import {
-  agentLine,
   personLine,
   presenceLine,
+  useAgentLine,
+  useAgentLineShort,
   useAgentOff,
   useAgentPresence,
   useAgentsWorking,
@@ -433,8 +428,8 @@ function AgentRow({
   );
   const word = shown ? agentFaceWord(t, shown.presence) : null;
   // One short line here; the whole one in the row's title and on its profile card.
-  const line = shown?.line ? agentStatusShort(t, shown.line, i18n.language) : null;
-  const full = agentLine(t, shown?.line ?? null, i18n.language)?.text;
+  const line = useAgentLineShort()(shown?.line ?? null);
+  const full = useAgentLine()(shown?.line ?? null)?.text;
   const under = agentMemberLine(now, line, shown ? agentWhyKey(shown.presence, shown.noAi) : null);
   // Its work in words, where it is included ("Working · here · 3 min"): the line under the name only says the status.
   const workWords = now ? [now.text, now.place, now.time].filter(Boolean).join(" · ") : null;

@@ -38,7 +38,8 @@ import { AskAgentButton } from "@/components/AskAgentButton";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { colorOf } from "@/components/Sky";
-import { useDayLabel } from "@/hooks/useAgo";
+import { useDay, useDayLabel } from "@/hooks/useAgo";
+import { useNow } from "@/hooks/useNow";
 import { groupByDay, isRoutineRun, ownsOrManages, type RunFilter, runMatches } from "@/lib/agent-edit";
 import { lookOf } from "@/lib/look";
 import { usageShown } from "@/lib/plan-usage";
@@ -69,6 +70,8 @@ function RunFailureText({ orgId, run }: { orgId: string; run: Run }) {
  * capped in the danger tone, and the numbers beside it as the legend (runs, failures, tokens, money). No money
  * for an agent on a plan that spent nothing through the API: its limits are in Uso (ADR 0063 §5).
  */
+const utcDay = (at: number) => new Date(at).toISOString().slice(0, 10);
+
 function MonthStrip({
   color,
   month,
@@ -89,7 +92,7 @@ function MonthStrip({
 }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
-  const now = new Date();
+  const now = new Date(useNow(60_000, utcDay));
   // The month is counted in UTC (the server's), like its days.
   const today = now.getUTCDate();
   const days = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate();
@@ -200,7 +203,7 @@ export function ActivityTab() {
     () => (routines.data ?? []).flatMap((r) => (r.agentId === agent.id && r.prompt ? [r.prompt] : [])),
     [routines.data, agent.id],
   );
-  const month = formatMonth(locale, new Date());
+  const month = formatMonth(locale, useDay());
   // Who sees its runs, as one quiet line, the other read-only notes' look: not a tall card holding one sentence.
   if (!allowed) {
     return (

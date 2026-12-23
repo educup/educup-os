@@ -62,12 +62,13 @@ import { MailLoss, mailTitle } from "@/components/roles/RolePeople";
 import { RoleChoices } from "@/components/roles/RolesPicker";
 import { RoleChip } from "@/components/roles/RolesSection";
 import { SettingsHeadActions } from "@/components/SettingsHead";
-import { useAgo, useTimeWords } from "@/hooks/useAgo";
+import { useAgo, useDay, useTimeWords } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
+import { usePlanText } from "@/hooks/usePlanText";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import type { MenuEntry } from "@/lib/context-menu";
 import { entityMenu } from "@/lib/entity-menu";
-import { planMeterText, usageShown } from "@/lib/plan-usage";
+import { usageShown } from "@/lib/plan-usage";
 import { useToast } from "@/lib/toast";
 import { InviteActions } from "./InvitesPage";
 import "./members.css";
@@ -90,10 +91,10 @@ export function MembersPage({ embedded = false }: { embedded?: boolean } = {}) {
   const setRolesOf = useSetMemberRoles(org.id);
   const peopleQuery = usePeople(org.id);
   const orgRoles = useRoles(org.id).data?.roles ?? [];
-  const month = formatMonth(i18n.language, new Date());
+  const month = formatMonth(i18n.language, useDay());
   const [roles, setRoles] = useState<string[]>([]);
   const personEntries = usePersonMenu();
-  const meterText = planMeterText(t, i18n.language);
+  const { text: meterText, now } = usePlanText();
   const allPeople = peopleQuery.data ?? [];
   const filterCopy = useFilterCopy();
   const authConfig = useAuthConfig();
@@ -343,7 +344,7 @@ export function MembersPage({ embedded = false }: { embedded?: boolean } = {}) {
               // Its plan's limits, the budget under them only once it spent through the API (ADR 0063 §5).
               const shown = usageShown(a.brain, a.budgetUsedPercent);
               const budget = shown.budget && a.budgetUsedPercent !== undefined;
-              const attention = shown.plan && planAttention(shown.plan.usage, meterText);
+              const attention = shown.plan && planAttention(shown.plan.usage, meterText, now);
               return (
                 <Disclosure
                   key={a.id}

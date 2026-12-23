@@ -53,6 +53,8 @@ describe("a long diff", () => {
     // Nothing is left having its turn: every piece out of sight may be skipped.
     await until(() => !document.querySelector("[data-laying]"));
     expect(document.querySelectorAll(".artifact-lines")).toHaveLength(4);
+    // And none for good, once the page is quiet: a screen reader finds no lines in a piece skipped.
+    await until(() => document.querySelectorAll(".artifact-lines[data-drawn]").length === 4);
   });
 
   test("another width gives every piece its turn to be measured again, once the width stays", async () => {

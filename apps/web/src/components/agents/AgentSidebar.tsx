@@ -22,7 +22,7 @@ import { computerName, WORKSPACE_COMPUTER_KIND } from "@agenteschat/client/lib/c
 import { ErrorBoundary } from "@agenteschat/client/lib/error-boundary";
 import { formatPercent, formatUsd, relativeTime } from "@agenteschat/client/lib/format";
 import { usageShown } from "@agenteschat/client/lib/plan-usage";
-import { agentFaceWord, agentStatusShort, isOutOfOffice } from "@agenteschat/client/lib/presence";
+import { agentFaceWord, isOutOfOffice } from "@agenteschat/client/lib/presence";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { hasFired } from "@agenteschat/client/lib/routine-view";
 import { siteHost } from "@agenteschat/client/lib/secret-requests";
@@ -47,7 +47,7 @@ import { AgentCover, ComputerSky, colorOf } from "@/components/Sky";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useEscClose } from "@/hooks/useEscClose";
 import { useNow } from "@/hooks/useNow";
-import { agentLine, useAgentPresence } from "@/hooks/usePresence";
+import { useAgentLine, useAgentLineShort, useAgentPresence } from "@/hooks/usePresence";
 import { useWindowActive } from "@/hooks/useWindowActive";
 import { markShown } from "@/lib/activity-dom";
 import { isOneColour } from "@/lib/one-colour";
@@ -116,7 +116,7 @@ export function AgentSidebar({
  * conversation.
  */
 function AgentHead({ agent }: { agent: Agent }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const shown = useAgentPresence(agent.id);
   const busy = useStreams((s) => agentStateIn(s, agent.id) !== "idle");
   const working = busy || shown?.presence === "working";
@@ -125,7 +125,8 @@ function AgentHead({ agent }: { agent: Agent }) {
   const role = isRightHand(agent) ? t("rightHand.labelCapitalized") : agent.role || `@${agent.handle}`;
   // Under the name, as in the members column: its own line (a status, a wait on its plan) cut to one, whole on hover,
   // else its role.
-  const line = shown?.line ? agentStatusShort(t, shown.line, i18n.language) : null;
+  const line = useAgentLineShort()(shown?.line ?? null);
+  const full = useAgentLine()(shown?.line ?? null);
   return (
     <header className="dm-side__head">
       <div className="agp-cover dm-side__sky">
@@ -145,10 +146,7 @@ function AgentHead({ agent }: { agent: Agent }) {
             />
           </OpensAgent>
         </span>
-        <div
-          className="dm-side__ident"
-          title={line ? agentLine(t, shown?.line ?? null, i18n.language)?.text : undefined}
-        >
+        <div className="dm-side__ident" title={full?.text}>
           <h3 className="dm-side__name">{agent.name}</h3>
           {line ? <StatusLine {...line} className="dm-side__role" /> : <p className="dm-side__role">{role}</p>}
         </div>

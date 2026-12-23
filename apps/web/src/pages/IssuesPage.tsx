@@ -109,7 +109,7 @@ import { ErrorState, LoadingCards, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { CardSky } from "@/components/Sky";
 import { TaskMentions, useTaskLive } from "@/components/TaskConversation";
-import { useTimeWords, useToday } from "@/hooks/useAgo";
+import { useDay, useTimeWords, useToday } from "@/hooks/useAgo";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { copyText } from "@/lib/context-menu";
 import { entityMenu } from "@/lib/entity-menu";
@@ -222,7 +222,8 @@ export function IssuesPage() {
   const columnsQuery = useIssueColumns(org.id);
   const columns = columnsQuery.data;
   const todayOnly = useRouterState({ select: (s) => (s.location.search as { due?: string }).due === "today" }) && mine;
-  const all = todayOnly ? dueToday(issues.data ?? [], new Date()) : (issues.data ?? []);
+  const day = useDay();
+  const all = todayOnly ? dueToday(issues.data ?? [], day) : (issues.data ?? []);
   const sprints = useSprints(org.id);
   const filtered = all.filter((i) => issueInView(i, issueAssigneeKeys(i), view, undefined, sprints.marks));
   // The fields GitHub projects bring: the board's own project's, or every one's.

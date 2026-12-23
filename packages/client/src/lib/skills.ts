@@ -220,6 +220,7 @@ export function changedByText(
   lang: string,
   changes: SkillAgentChange[],
   nameOf: (agentId: string) => string,
+  now = new Date(),
 ): string | null {
   const [latest] = changes;
   if (!latest) return null;
@@ -227,7 +228,7 @@ export function changedByText(
   return t("skills.pending.byAgents", {
     count: names.length,
     names: joinNames(names, t),
-    when: relativeTime(t, lang, latest.at),
+    when: relativeTime(t, lang, latest.at, now),
   });
 }
 
@@ -235,9 +236,9 @@ export function changedByText(
  * What a skill's page says about its update from its link (web and phone): the waiting one with its choice, the line
  * left after keeping the skill as it is (Desfazer makes it wait again), and the last update applied with its Desfazer.
  */
-export function skillUpdateWords(t: TFunction, lang: string, s: SkillDetail) {
+export function skillUpdateWords(t: TFunction, lang: string, s: SkillDetail, now = new Date()) {
   const pending = waitingUpdate(s);
-  const when = (at: string) => relativeTime(t, lang, at);
+  const when = (at: string) => relativeTime(t, lang, at, now);
   const kept = s.pendingUpdate?.dismissed && s.pendingUpdate.dismissedAt ? s.pendingUpdate : null;
   const last = s.lastUpdate && !s.lastUpdate.agentId ? s.lastUpdate : null;
   return {

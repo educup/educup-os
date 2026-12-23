@@ -105,18 +105,12 @@ function layout(el = document.querySelector(".channel__messages") as HTMLElement
 }
 /** A wheel up to the list's top: older pages are asked for. */
 async function up(el: HTMLElement) {
-  const before = el.scrollHeight;
   await act(async () => {
     fireEvent.wheel(el, { deltaY: -120 });
     el.scrollTop = 0;
     fireEvent.scroll(el);
   });
   await settle(10);
-  // The first of its rows are held by hand, at the very top; under the rest the browser holds the place (scroll
-  // anchoring), which this DOM says it does and doesn't.
-  if (el.scrollHeight <= before) return;
-  await act(async () => void fireEvent.scroll(el, { target: { scrollTop: el.scrollHeight - before } }));
-  await settle(2);
 }
 /** A wheel down to the list's end: away from the latest page, newer pages are asked for. */
 async function down(el: HTMLElement) {

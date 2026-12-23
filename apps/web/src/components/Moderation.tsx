@@ -16,6 +16,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
+import { useDay } from "@/hooks/useAgo";
 import type { MenuEntry } from "@/lib/context-menu";
 import { useToast } from "@/lib/toast";
 import { ErrorState, LoadingList } from "./Loading";
@@ -165,6 +166,7 @@ function Queue({ close }: { close: () => void }) {
     if (d.kind === "dismiss") change.mutate(d);
     else setDecision(d);
   };
+  const day = useDay();
   const data = list.data;
   return (
     <Dialog
@@ -192,7 +194,7 @@ function Queue({ close }: { close: () => void }) {
                       </b>
                       <span className="small muted">
                         {t("moderation.reportedBy")} {r.reporterName}{" "}
-                        <time dateTime={r.createdAt}>{clockAt(i18n.language, r.createdAt)}</time>
+                        <time dateTime={r.createdAt}>{clockAt(i18n.language, r.createdAt, day)}</time>
                       </span>
                       <p>{r.reason}</p>
                       {r.body && <blockquote dir="auto">{r.body}</blockquote>}

@@ -4,10 +4,21 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 setupDom();
 
 const { act, cleanup, waitFor } = await import("@testing-library/react");
-const { createFakeApi, ENG_ID, fakeAppsOf, ORG_ID, seedState } = await import("./fake-api");
+const { environmentManager } = await import("@tanstack/react-query");
+const { ADA_ID, createFakeApi, ENG_ID, fakeAppsOf, ORG_ID, seedState } = await import("./fake-api");
 const { renderApp, renderPage, screen, settle } = await import("./render");
 const { alertsFixture } = await import("./alerts-fixture");
 const { PausedChip } = await import("@/components/Machines");
+
+const { PlanMeter } = await import("@agenteschat/ui");
+const { AuthorStatus } = await import("@/components/Presence");
+const { usePlanText } = await import("@/hooks/usePlanText");
+
+/** What the mark beside an author's name says. */
+const statusSaid = () => document.querySelector(".msg-status")?.getAttribute("title") ?? "";
+function MeterOf({ usage }: { usage: Parameters<typeof PlanMeter>[0]["usage"] }) {
+  return <PlanMeter compact usage={usage} text={usePlanText().text} />;
+}
 
 afterEach(() => {
   cleanup();
@@ -114,4 +125,56 @@ test("a computer's pause is over by itself at its end", async () => {
   expect(document.querySelector(".machine-chip")?.textContent).toContain("Pausado");
   await away(11 * MINUTE);
   await waitFor(() => expect(document.querySelector(".machine-chip")).toBeNull());
+});
+
+test("an agent's minutes at work move on", async () => {
+  const since = new Date(Date.now() - 20 * MINUTE).toISOString();
+  const line = { by: "auto" as const, text: null, kind: "work" as const, subject: "PR 12", emoji: null, until: null };
+  const status = { ...line, since, count: 1 };
+  const agentStatuses = [{ agentId: ADA_ID, presence: "busy" as const, status, activeAt: since, work: null }];
+  await renderPage(<AuthorStatus actor={{ type: "agent", id: ADA_ID }} />, {
+    api: createFakeApi(seedState({ agentStatuses })),
+    org: true,
+  });
+  await settle(6);
+  const said = statusSaid;
+  expect(said()).toContain("20 min");
+  await away(15 * MINUTE);
+  await waitFor(() => expect(said()).toContain("35 min"));
+});
+
+test("a person's status is gone at its end, though nobody says so", async () => {
+  const state = seedState();
+  const api = createFakeApi(state);
+  const people = api.orgs.people;
+  const until = new Date(Date.now() + 1500).toISOString();
+  let reads = 0;
+  // The server clears a line whose end has passed as the list is read.
+  api.orgs.people = async (orgId) => {
+    reads++;
+    const over = Date.now() >= Date.parse(until);
+    return (await people(orgId)).map((p) => ({ ...p, status: over ? null : { text: "Almoço", emoji: null, until } }));
+  };
+  const me = state.me?.user.id ?? "";
+  // Imported before the page is there, the reads take a test for a server, which sets no timer.
+  environmentManager.setIsServer(() => false);
+  try {
+    await renderPage(<AuthorStatus actor={{ type: "person", id: me }} />, { api, org: true });
+    await waitFor(() => expect(statusSaid()).toBe("Almoço"));
+    const before = reads;
+    await waitFor(() => expect(statusSaid()).toBe(""), { timeout: 5000 });
+    expect(reads).toBe(before + 1);
+  } finally {
+    environmentManager.setIsServer(() => true);
+  }
+}, 10_000);
+
+test("a plan's meter says its limit is over once its window renews", async () => {
+  const resetsAt = new Date(Date.now() + 30 * MINUTE).toISOString();
+  const usage = { at: new Date().toISOString(), windows: [{ kind: "five_hour" as const, usedPercent: 100, resetsAt }] };
+  await renderPage(<MeterOf usage={usage} />, { api: createFakeApi(seedState()) });
+  const meter = () => document.querySelector<HTMLElement>(".ac-planmeter");
+  expect(meter()?.dataset.state).toBe("limited");
+  await away(31 * MINUTE);
+  await waitFor(() => expect(meter()?.dataset.state).not.toBe("limited"));
 });

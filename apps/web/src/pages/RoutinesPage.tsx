@@ -180,7 +180,7 @@ import { RoutineReachWarnings } from "@/components/RoutineReachWarnings";
 import { RoutineTemplateSelect } from "@/components/RoutineTemplates";
 import { useComputerEdition, useNamesComputers } from "@/components/WorkspaceComputer";
 import { ZoneSelect } from "@/components/ZoneSelect";
-import { useWhenAt } from "@/hooks/useAgo";
+import { useDay, useWhenAt } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useEdited } from "@/hooks/useEdited";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
@@ -638,7 +638,8 @@ function RoutineStateChip({ routine: r, className }: { routine: Routine; classNa
   const { org } = useOrg();
   const say = useSay();
   const names = useNamesComputers(org.id);
-  const state = routineStateWords(r, routineStateTime(t, i18n.language, r), names);
+  const day = useDay();
+  const state = routineStateWords(r, routineStateTime(t, i18n.language, r, day), names);
   return (
     <Chip icon={r.state === "running" ? undefined : state.icon} tone={state.tone} className={className}>
       {say(state)}

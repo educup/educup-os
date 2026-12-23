@@ -314,6 +314,8 @@ export async function renderApp(
     /** The media side of calls in the test's hands (else the fake server's own, `fakes/calls.ts`). */
     connectCall?: ConnectCallMedia;
     strict?: boolean;
+    /** The router keeps each page's scroll, as it does in `main.tsx`. */
+    scrollRestoration?: boolean;
     /** A reload of the same browser: keep what this browser wrote down (unsent composer text). */
     reload?: boolean;
     /** A read stays fresh as long as in the app (`STALE_MS`): in a test it is old at once, and a screen reads it again. */
@@ -347,6 +349,7 @@ export async function renderApp(
     routeTree,
     history: createMemoryHistory({ initialEntries: [path] }),
     context: { queryClient: services.queryClient, api: options.api },
+    scrollRestoration: options.scrollRestoration ?? false,
   });
   const app = (
     <AppProviders services={services}>
