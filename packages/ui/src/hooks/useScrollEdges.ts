@@ -22,22 +22,23 @@ function lookAtEdges(el: HTMLElement, axis: "x" | "y"): ReturnType<Look> {
  * and `[data-scrollfade]`, the sidebar's list, a new agent's card). A row that scrolls sideways (`axis: "x"`) gets
  * `data-fade-start` and `data-fade-end` (a new agent's band on a narrow phone). Checked on scroll, when it or its
  * children resize, when a child comes or goes, and when `deps` change (content that swaps without resizing them).
- * Shown again as it was, it keeps its flags and is checked against the frame's own layout (`watchSize`).
+ * As it is drawn, and drawn again, it is first looked at with the frame's own layout (`watchSize`), before it is seen:
+ * asked one by one, each made the page lay out again after the flags the one before it had written.
  */
 export function useScrollEdges(
   ref: RefObject<HTMLElement | null>,
   deps: readonly unknown[] = [],
   axis: "x" | "y" = "y",
 ) {
-  const checked = useRef<{ el: HTMLElement; axis: "x" | "y"; deps: readonly unknown[] } | null>(null);
+  const drawn = useRef<{ el: HTMLElement; deps: readonly unknown[] } | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `deps` are the caller's, each of them on the list
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const look = () => lookAtEdges(el, axis);
-    const last = checked.current;
-    const again = last?.el === el && last.axis === axis && deps.every((dep, i) => Object.is(dep, last.deps[i]));
-    checked.current = { el, axis, deps };
+    const last = drawn.current;
+    const swapped = last?.el === el && deps.some((dep, i) => !Object.is(dep, last.deps[i]));
+    drawn.current = { el, deps };
     const watched = new Map<Element, () => void>();
     const watch = (node: Element) => {
       if (watched.has(node)) return;
@@ -49,7 +50,8 @@ export function useScrollEdges(
       watched.delete(node);
     };
     watch(el);
-    if (!again || watched.size === 0) look()?.();
+    // Other content in the same column: nothing may have resized. And with no ResizeObserver, nothing else looks.
+    if (swapped || watched.size === 0) look()?.();
     for (const child of Array.from(el.children)) watch(child);
 
     // A row added or taken away changes how far it scrolls without resizing it or the rows it already had: the new
