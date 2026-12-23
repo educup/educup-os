@@ -4519,7 +4519,7 @@ function Parts({ resetKey, children }: { resetKey: unknown; children: ReactNode 
  */
 /** The rows a conversation opening at its end draws first: enough to fill a tall screen without mounting 100 rows on click. */
 const FIRST_ROWS = 20;
-/** How many rows of an older page are drawn at a time. */
+/** How many more it draws at a time, up to the rest of the page or to an older one's start. */
 const DRAW_STEP = 10;
 
 const Timeline = memo(function Timeline({
@@ -4571,11 +4571,16 @@ const Timeline = memo(function Timeline({
   const { t, i18n } = useTranslation();
   // A conversation opening at its end shows its last rows: they are drawn first and the rest in a transition, which
   // yields to the page, instead of a hundred rows in one task that holds the page still for most of a second.
-  const [whole, setWhole] = useState(!progressive);
+  // Then `DRAW_STEP` at a time, from the last rows up: all the rest at once was one long task of its own as it landed.
+  // `undrawn`: how many of the first items wait, counted once the page is in; what comes at the end changes none of it.
+  const [undrawn, setUndrawn] = useState<number | null>(progressive ? null : 0);
+  const fill = Math.max(0, items.length - FIRST_ROWS);
+  const waiting = drawAll ? 0 : Math.min(undrawn ?? fill, fill);
   useEffect(() => {
-    if (!whole && ready) startTransition(() => setWhole(true));
-  }, [whole, ready]);
-  const waiting = whole || drawAll ? 0 : Math.max(0, items.length - FIRST_ROWS);
+    if (waiting === 0 || !ready) return;
+    const timer = setTimeout(() => startTransition(() => setUndrawn(Math.max(0, waiting - DRAW_STEP))), 0);
+    return () => clearTimeout(timer);
+  }, [waiting, ready]);
   const [step, setStep] = useState<{ of: string[] | null; at: number }>({ of: null, at: 0 });
   const at = step.of === olderSteps ? step.at : 0;
   const drawnFrom = olderSteps?.[at];
