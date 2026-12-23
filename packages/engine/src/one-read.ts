@@ -9,6 +9,9 @@ const scope = new AsyncLocalStorage<{ over: boolean; reads: Map<string, Promise<
  * change made before the read began. For reads alone: nothing in it may change what it then reads again.
  */
 export async function oneRead<T>(read: () => Promise<T>): Promise<T> {
+  // Part of a larger one: shares with all of it.
+  const outer = scope.getStore();
+  if (outer && !outer.over) return read();
   const mine = { over: false, reads: new Map<string, Promise<unknown>>() };
   try {
     return await scope.run(mine, read);

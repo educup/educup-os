@@ -8,6 +8,7 @@ import {
   type ArtifactDetailView,
   type ChoiceQuestion,
   createConversationArtifact,
+  filesOf,
   getArtifact,
   getArtifactsBatch,
   updateArtifact,
@@ -21,7 +22,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from ".
 import { publishChannelEvent } from "./events";
 import { cutText } from "./format";
 import type { Judge } from "./judge";
-import { MAX_MESSAGE_LENGTH, type MessageView, postPersonMessage } from "./messages";
+import { listMessages, MAX_MESSAGE_LENGTH, type MessageView, postPersonMessage } from "./messages";
 import type { Notice } from "./notices";
 import { can } from "./organizations";
 import { enqueue } from "./outbox";
@@ -885,12 +886,48 @@ export interface MessageCards {
  * files and approvals cost no request each. One the person can't read is left out: its card asks for it and says so,
  * as before.
  */
-export async function messageCards(
+export const messageCards = (
   deps: ArtifactDeps,
   userId: string,
   orgId: string,
   messages: { meta?: Record<string, unknown> | null }[],
-): Promise<MessageCards> {
+): Promise<MessageCards> => cardsOf(deps, userId, orgId, cardRefs(messages));
+
+/**
+ * A page of messages and its cards (`listMessages`, `messageCards`), read side by side: the cards start from the page's
+ * rows as soon as they are there, and count only when the messages, once all that hides from this person is out of them,
+ * ask for the very same ones. Else they are read for what is left.
+ */
+export async function listMessagesWithCards(
+  deps: ArtifactDeps,
+  userId: string,
+  orgId: string,
+  channelId: string,
+  options: Omit<NonNullable<Parameters<typeof listMessages>[4]>, "onRows"> = {},
+): Promise<{ messages: MessageView[]; cards: MessageCards }> {
+  let early: { asks: string; cards: Promise<MessageCards> } | undefined;
+  const messages = await listMessages(deps.db, userId, orgId, channelId, {
+    ...options,
+    onRows: (rows) => {
+      const refs = cardRefs(rows);
+      const cards = cardsOf(deps, userId, orgId, refs);
+      // Said by the read that counts: this one may be left aside.
+      cards.catch(() => {});
+      early = { asks: JSON.stringify(refs), cards };
+    },
+  });
+  const refs = cardRefs(messages);
+  const cards = await (early?.asks === JSON.stringify(refs) ? early.cards : cardsOf(deps, userId, orgId, refs));
+  return { messages, cards };
+}
+
+/** What a page's messages show as cards: files at a version, and approvals. */
+interface CardRefs {
+  files: { id: string; version?: number }[];
+  approvalIds: string[];
+}
+
+function cardRefs(messages: { meta?: Record<string, unknown> | null }[]): CardRefs {
   const shown = new Map<string, { id: string; version?: number }>();
   const approvalIds: string[] = [];
   // The newest first: past a page's bounds, the messages a conversation opens on keep theirs.
@@ -906,6 +943,15 @@ export async function messageCards(
       shown.set(`${r.id}@${version ?? ""}`, { id: r.id, version });
     }
   }
+  return { files: [...shown.values()], approvalIds };
+}
+
+async function cardsOf(
+  deps: ArtifactDeps,
+  userId: string,
+  orgId: string,
+  { files: refs, approvalIds }: CardRefs,
+): Promise<MessageCards> {
   const out: MessageCards = { artifacts: [], polls: [], choices: [], blocks: [], approvals: [] };
   const approvalsRead =
     approvalIds.length > 0
@@ -915,28 +961,18 @@ export async function messageCards(
           throw err;
         })
       : Promise.resolve([]);
-  if (shown.size === 0) {
+  if (refs.length === 0) {
     out.approvals = await approvalsRead;
     return out;
   }
-  const rows = await deps.db
-    .select({ id: schema.artifacts.id, kind: schema.artifacts.kind })
-    .from(schema.artifacts)
-    .where(
-      and(
-        eq(schema.artifacts.orgId, orgId),
-        inArray(schema.artifacts.id, [...new Set([...shown.values()].map((r) => r.id))]),
-        inArray(schema.artifacts.kind, [...CARD_KINDS, "file"]),
-      ),
-    );
+  const rows = await filesOf(deps.db, orgId, refs);
   const kinds = new Map(rows.map((r) => [r.id, r.kind]));
-  const refs = [...shown.values()];
   const cards = refs.filter((r) => CARD_KINDS.includes(kinds.get(r.id) as (typeof CARD_KINDS)[number]));
   const files = refs.filter((r) => kinds.get(r.id) === "file").slice(0, MAX_PAGE_FILES);
   const batchRefs = [...cards.slice(0, MAX_PAGE_CARDS), ...files];
   const [approvalViews, loadedArtifacts] = await Promise.all([
     approvalsRead,
-    getArtifactsBatch(deps, userId, orgId, batchRefs),
+    getArtifactsBatch(deps, userId, orgId, batchRefs, rows),
   ]);
   out.artifacts = loadedArtifacts;
   out.approvals = approvalViews;

@@ -37,6 +37,7 @@ import type { ModelGateway } from "../gateway";
 import type { MachineStatus } from "../machine-hub";
 import { lentOfflineText, maintenanceWords, pausedMessage } from "../machines";
 import { missionTurnFor } from "../missions-engine";
+import { onceInRead } from "../one-read";
 import { bindSession, sessionAdmitted } from "../personal-agents/session-admit";
 import {
   isRightHand,
@@ -717,21 +718,25 @@ export async function brainAccountFor(
     return undefined;
   }
   const { machineAccounts } = schema;
-  const [row] = await db
-    .select({
-      id: machineAccounts.id,
-      status: machineAccounts.status,
-      hold: machineAccounts.providerHold,
-      ...accountNameColumns,
-    })
-    .from(machineAccounts)
-    .where(
-      and(
-        eq(machineAccounts.orgId, agent.orgId),
-        eq(machineAccounts.id, agent.brainAccountId),
-        eq(machineAccounts.machineId, machineId),
+  const accountId = agent.brainAccountId;
+  // Several agents think with one account: a list of them reads it once.
+  const [row] = await onceInRead(db, `brain-account:${agent.orgId}:${accountId}:${machineId}`, async () =>
+    db
+      .select({
+        id: machineAccounts.id,
+        status: machineAccounts.status,
+        hold: machineAccounts.providerHold,
+        ...accountNameColumns,
+      })
+      .from(machineAccounts)
+      .where(
+        and(
+          eq(machineAccounts.orgId, agent.orgId),
+          eq(machineAccounts.id, accountId),
+          eq(machineAccounts.machineId, machineId),
+        ),
       ),
-    );
+  );
   if (!row || row.kind !== kind) return undefined;
   // A sign-in still in progress or an account being removed can't think: as good as signed out.
   return {

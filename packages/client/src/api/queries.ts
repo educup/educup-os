@@ -2870,11 +2870,33 @@ export function repliedThread(event: Extract<ChannelEvent, { type: "message.crea
   return threadId && !isMediaAfterReply(event.message?.meta) ? threadId : null;
 }
 
-/** A reply landed: the lists behind the thread lines, and that thread's header (count, last reply, who is in it). */
-export function refreshRepliedThread(qc: ReturnType<typeof useQueryClient>, orgId: string, threadId: string) {
+/** The replies whose `message.created` had the thread lists read again: their `channel.activity` asks nothing more. */
+const repliesRead = new BoundedMap<string, true>(500);
+
+/**
+ * A channel's archived threads, all loaded, without this one: a reply to it changes nothing there. (One that opens an
+ * archived thread again says so on its own: `thread.updated`.)
+ */
+const archivedWithout = (q: Query, threadId: string) => {
+  if (q.queryKey[3] !== "channel" || q.queryKey[5] !== "archived") return false;
+  const page = q.state.data as ThreadPage | undefined;
+  return page?.nextCursor === null && !q.state.isInvalidated && !page.threads.some((t) => t.id === threadId);
+};
+
+/**
+ * A reply landed: the lists behind the thread lines, and that thread's header (count, last reply, who is in it).
+ * `messageId`: the reply, whose `channel.activity` then doesn't have them read a second time.
+ */
+export function refreshRepliedThread(
+  qc: ReturnType<typeof useQueryClient>,
+  orgId: string,
+  threadId: string,
+  messageId?: string,
+) {
+  if (messageId) repliesRead.set(messageId, true);
   void qc.invalidateQueries({
     queryKey: keys.threads(orgId),
-    predicate: (q) => q.queryKey[3] !== "one" || q.queryKey[4] === threadId,
+    predicate: (q) => (q.queryKey[3] !== "one" || q.queryKey[4] === threadId) && !archivedWithout(q, threadId),
   });
   // A task's conversation: its count and last line on the task's dialog.
   if (qc.getQueryData<ThreadInfo>(keys.threadInfo(orgId, threadId))?.channelKind === "task")
@@ -9803,6 +9825,12 @@ export function useThreadActivity(orgId: string, channelId: string): number {
   return useSyncExternalStore(subscribe, read, read);
 }
 
+const channelReadKey = (orgId: string) => ["channel-read", orgId] as const;
+
+/** A read of mine of this conversation is on its way to the server: its own `channel.read` comes after it. */
+const markingRead = (qc: QueryClient, orgId: string, channelId: string) =>
+  qc.isMutating({ mutationKey: channelReadKey(orgId), predicate: (m) => m.state.variables === channelId }) > 0;
+
 /**
  * Marks a channel or DM read now; the channel and DM lists show it with no unread at once, and the read's
  * `channel.read` on my own topic sets where it starts (`applyUnreadEvent`). Only a failed mark reads them again. The
@@ -9812,6 +9840,7 @@ export function useMarkChannelRead(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
+    mutationKey: channelReadKey(orgId),
     meta: { silent: true },
     retry: retryRead,
     mutationFn: (channelId: string) => api.dms.markRead(orgId, channelId),
@@ -9892,11 +9921,17 @@ export function addDm(qc: QueryClient, orgId: string, dm: DirectMessage) {
 
 /**
  * A conversation shows nothing unread in the cached lists (read here or on another device), read up to `lastReadAt`
- * when the server said (`channel.read`). True when its last line came after that read: something there may be unread
- * still (a read moved back, "Marcar como não lida"), so its row keeps its count until the list reads again.
+ * when the server said (`channel.read`). The list where its last line came after that read, null for none: something
+ * there may be unread still (a read moved back, "Marcar como não lida"), so its row keeps its count until that list
+ * reads again.
  */
-function clearUnread(qc: QueryClient, orgId: string, channelId: string, lastReadAt?: string): boolean {
-  let after = false;
+function clearUnread(
+  qc: QueryClient,
+  orgId: string,
+  channelId: string,
+  lastReadAt?: string,
+): "channels" | "dms" | null {
+  let after: "channels" | "dms" | null = null;
   const past = (line: { id: string; createdAt: string } | null | undefined) =>
     Boolean(lastReadAt && line && landedAfter(line, Date.parse(lastReadAt)));
   patchList<Channel[]>(qc, keys.channels(orgId), (list) => {
@@ -9906,7 +9941,7 @@ function clearUnread(qc: QueryClient, orgId: string, channelId: string, lastRead
       if (c.id !== channelId) return c;
       const nextRead = lastReadAt ?? c.lastReadAt;
       if (past(c.lastMessage)) {
-        after = true;
+        after = "channels";
         if (nextRead === c.lastReadAt) return c;
         changed = true;
         return { ...c, lastReadAt: nextRead };
@@ -9925,7 +9960,7 @@ function clearUnread(qc: QueryClient, orgId: string, channelId: string, lastRead
       const nextRead = lastReadAt ?? d.lastReadAt;
       const nextEver = lastReadAt ? true : d.everRead;
       if (past(d.lastMessage)) {
-        after = true;
+        after = "dms";
         if (nextRead === d.lastReadAt && nextEver === d.everRead) return d;
         changed = true;
         return { ...d, ...(lastReadAt ? { lastReadAt, everRead: true } : {}) };
@@ -10369,6 +10404,7 @@ export function applyUnreadEvent(qc: QueryClient, orgId: string, event: { type: 
       const key = `${orgId}:${e.channelId}`;
       store.counts.set(key, (store.counts.get(key) ?? 0) + 1);
       for (const heard of store.heard) heard();
+      if (e.message && repliesRead.has(e.message.id)) return;
       readOncePerBurst(
         `${orgId}:threads`,
         () => void qc.invalidateQueries({ queryKey: keys.threads(orgId), predicate: (q) => q.queryKey[3] !== "one" }),
@@ -10376,11 +10412,19 @@ export function applyUnreadEvent(qc: QueryClient, orgId: string, event: { type: 
     }
   } else if (e.type === "channel.read") {
     // The rows show it at once, read up to the server's moment (each message of a conversation open here marks it
-    // read, and that read comes back here too): the lists read again only when that can't be the whole truth, with a
-    // read of them on its way that may predate this one, or a last line that came after the read.
+    // read, and that read comes back here too): a list reads again only when that can't be the whole truth, with a
+    // read of it on its way that may predate this one, or a last line that came after the read. Not that line while a
+    // newer read of mine is on its way: messages coming faster than their reads' answers would have every one read the
+    // lists again, for a count the next answer clears.
     const after = clearUnread(qc, orgId, e.channelId, e.lastReadAt);
-    for (const queryKey of [keys.channels(orgId), keys.dms(orgId)])
-      if (after || qc.isFetching({ queryKey }) > 0) void qc.invalidateQueries({ queryKey });
+    const unsure = after !== null && !markingRead(qc, orgId, e.channelId) ? after : null;
+    // `exact`: a read of mine changes nothing in the archived channels, which sit under the channels' key.
+    for (const [list, queryKey] of [
+      ["channels", keys.channels(orgId)],
+      ["dms", keys.dms(orgId)],
+    ] as const)
+      if (unsure === list || qc.isFetching({ queryKey, exact: true }) > 0)
+        void qc.invalidateQueries({ queryKey, exact: true });
   } else if (e.type === "channel.muted") setMuted(qc, orgId, e.channelId, e.muted);
   else if (e.type === "chat.prefs") {
     putChatPrefs(qc, orgId, e.chatPrefs);

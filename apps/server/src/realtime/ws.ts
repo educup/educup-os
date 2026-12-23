@@ -29,7 +29,6 @@ import {
   type ChannelEvent,
   channelActivityForViewers,
   closesWorkspace,
-  deliveredAudience,
   ForbiddenError,
   fileConversationReaderSql,
   getMembership,
@@ -419,21 +418,15 @@ export function createRealtime(deps: RealtimeDeps) {
       ? mentionedUserIds.filter((id): id is string => typeof id === "string")
       : [];
     const message = line && typeof line === "object" && typeof (line as { id?: unknown }).id === "string" ? line : null;
-    void activityAudience(deps.db, channelId, deletedMessage ? null : thread, mentioned)
-      .then(async ({ orgId, dm, userIds }) => {
+    const id = typeof messageId === "string" && UUID.test(messageId) ? messageId : null;
+    // `delivered`: a line held to an audience goes only to the people it was checked for (`messages.audience`, ADR
+    // 0283 §5).
+    void activityAudience(deps.db, channelId, deletedMessage ? null : thread, mentioned, id)
+      .then(async ({ orgId, dm, userIds, delivered }) => {
         const onlyOwner =
-          orgId &&
-          typeof authorAgentId === "string" &&
-          UUID.test(authorAgentId) &&
-          typeof messageId === "string" &&
-          UUID.test(messageId)
-            ? await privateCardAudience(deps.db, orgId, authorAgentId, messageId)
+          orgId && typeof authorAgentId === "string" && UUID.test(authorAgentId) && id
+            ? await privateCardAudience(deps.db, orgId, authorAgentId, id)
             : undefined;
-        // A line held to an audience, only to the people it was checked for (`messages.audience`, ADR 0283 §5).
-        const delivered =
-          orgId && typeof messageId === "string" && UUID.test(messageId)
-            ? await deliveredAudience(deps.db, orgId, messageId)
-            : null;
         const event = { type: "channel.activity", channelId, threadId: thread, dm };
         // Two frames at most, each stringified once: with the line, a socket's person is mentioned in it or not.
         const plain = deletedMessage

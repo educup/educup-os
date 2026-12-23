@@ -1,5 +1,13 @@
 import { durations, motion } from "@agenteschat/tokens";
-import { type CSSProperties, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { cx } from "./cx";
 import { watchSize } from "./hooks/sizeWatch";
 import { prefersReducedMotion } from "./sky/engine";
@@ -157,7 +165,7 @@ export function useMorph(
   ref: RefObject<HTMLElement | null>,
   { key, live = false }: { key?: string; live?: boolean } = {},
 ) {
-  const owner = useRef({}).current;
+  const [owner] = useState(() => ({}));
   const id = key ?? owner;
   // Between draws its size also changes with no draw of its own (a fold's transition, a narrower column): watched, so
   // the next draw glides from where it stands, never from a height it left long ago.

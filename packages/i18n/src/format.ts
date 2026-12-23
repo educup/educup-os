@@ -5,6 +5,40 @@
 
 import { type AppLocale, appLocale } from "./locale";
 
+/**
+ * Intl's formatters, each made once per language and options: making one costs some fifty times what using it does, and
+ * these run for every row drawn. One that can't be made throws, as `new` does, and isn't kept.
+ */
+const kept = new Map<string, unknown>();
+function made<T>(kind: string, locale: string | undefined, options: object | undefined, make: () => T): T {
+  const key = `${kind}|${locale}|${options ? JSON.stringify(options) : ""}`;
+  let formatter = kept.get(key) as T | undefined;
+  if (!formatter) {
+    formatter = make();
+    kept.set(key, formatter);
+  }
+  return formatter;
+}
+
+/**
+ * `new Intl.DateTimeFormat(locale, options)`, kept. With no `timeZone` of its own it is kept per the device's offset
+ * now, so a computer that changed zones formats in the new one.
+ */
+export const dateFormat = (locale: string | undefined, options: Intl.DateTimeFormatOptions = {}) =>
+  made(
+    options.timeZone ? "d" : `d${new Date().getTimezoneOffset()}`,
+    locale,
+    options,
+    () => new Intl.DateTimeFormat(locale, options),
+  );
+
+/** `new Intl.NumberFormat(locale, options)`, kept. */
+export const numberFormat = (locale: string | undefined, options?: Intl.NumberFormatOptions) =>
+  made("n", locale, options, () => new Intl.NumberFormat(locale, options));
+
+const listFormat = (locale: string, type: "conjunction" | "disjunction") =>
+  made(type, locale, undefined, () => new Intl.ListFormat(locale, { type, style: "long" }));
+
 /** A plural form from `forms`: `zero` at 0 when given, else the language's category, else `other`. */
 export function plural(
   locale: string,
@@ -12,7 +46,7 @@ export function plural(
   forms: Partial<Record<Intl.LDMLPluralRule, string>> & { other: string },
 ): string {
   if (n === 0 && forms.zero !== undefined) return forms.zero;
-  return forms[new Intl.PluralRules(locale).select(n)] ?? forms.other;
+  return forms[made("p", locale, undefined, () => new Intl.PluralRules(locale)).select(n)] ?? forms.other;
 }
 
 /**
@@ -68,9 +102,7 @@ export const formatList = (
   items: readonly string[],
   type: "conjunction" | "disjunction" = "conjunction",
 ): string =>
-  typeof Intl.ListFormat === "function"
-    ? new Intl.ListFormat(locale, { type, style: "long" }).format(items)
-    : joinList(locale, items, type);
+  typeof Intl.ListFormat === "function" ? listFormat(locale, type).format(items) : joinList(locale, items, type);
 
 /**
  * `formatList` in pieces, so each item can be drawn on its own (an agent's face right before its name). Never
@@ -82,7 +114,7 @@ export const listParts = (
   type: "conjunction" | "disjunction" = "conjunction",
 ): ListPart[] =>
   typeof Intl.ListFormat === "function"
-    ? new Intl.ListFormat(locale, { type, style: "long" }).formatToParts(items)
+    ? listFormat(locale, type).formatToParts(items)
     : wordParts(locale, items, type);
 
 /**
@@ -92,7 +124,7 @@ export const listParts = (
 export function formatMoneyUsd(locale: string, n: number): string {
   const abs = Math.abs(n);
   const digits = abs === 0 || abs >= 0.01 ? 2 : abs >= 0.001 ? 3 : 4;
-  return new Intl.NumberFormat(locale, {
+  return numberFormat(locale, {
     style: "currency",
     currency: "USD",
     minimumFractionDigits: digits,
@@ -101,7 +133,7 @@ export function formatMoneyUsd(locale: string, n: number): string {
 }
 
 export const formatDate = (locale: string, d: Date | string | number, opts: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat(locale, opts).format(new Date(d));
+  dateFormat(locale, opts).format(new Date(d));
 
 /** "10:42", "10:42 AM", by the language's own clock. */
 export const formatTime = (locale: string, d: Date | string | number) =>
@@ -111,7 +143,7 @@ export const formatTime = (locale: string, d: Date | string | number) =>
 export function formatSpan(locale: string, ms: number): string {
   const minutes = Math.max(1, Math.round(ms / 60_000));
   const unit = (n: number, u: "hour" | "minute") =>
-    new Intl.NumberFormat(locale, { style: "unit", unit: u, unitDisplay: "short" }).format(n);
+    numberFormat(locale, { style: "unit", unit: u, unitDisplay: "short" }).format(n);
   if (minutes < 60) return unit(minutes, "minute");
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
@@ -130,16 +162,19 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
 /** "2 min ago", "yesterday", "in 3 days", "now" (under a minute). */
 export function relativeTime(locale: string, d: Date | string | number, now: Date = new Date()): string {
   const diff = new Date(d).getTime() - now.getTime();
-  const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "short" });
+  const rtf = made(
+    "r",
+    locale,
+    undefined,
+    () => new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "short" }),
+  );
   for (const [unit, ms] of UNITS) if (Math.abs(diff) >= ms) return rtf.format(Math.trunc(diff / ms), unit);
   return rtf.format(0, "second");
 }
 
 /** Whether the language writes the day before the month ("24/10") or after it ("10/24", "10月24日"). */
 export function dayMonthOrder(locale: string): "dm" | "md" {
-  const parts = new Intl.DateTimeFormat(locale, { day: "numeric", month: "numeric" }).formatToParts(
-    new Date(2026, 9, 24),
-  );
+  const parts = dateFormat(locale, { day: "numeric", month: "numeric" }).formatToParts(new Date(2026, 9, 24));
   const day = parts.findIndex((p) => p.type === "day");
   const month = parts.findIndex((p) => p.type === "month");
   return day < month ? "dm" : "md";

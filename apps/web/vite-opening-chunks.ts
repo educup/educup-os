@@ -66,7 +66,9 @@ function reachable(entry: string, graph: Graph): Set<string> {
 }
 
 /** Each module of the opening's layers, by id. The rest is the bundler's to place. `root`: the app's folder. */
-export function openingLayers(root: string, graph: Graph): Map<string, string> {
+export function openingLayers(folder: string, graph: Graph): Map<string, string> {
+  // A module's id is written with "/" on Windows too, where the folder comes with "\\".
+  const root = folder.replaceAll("\\", "/");
   const at = (path: string) => {
     const id = `${root}/${path}`;
     if (!graph(id)) throw new Error(`vite-opening-chunks: ${path} is not in the build`);

@@ -301,7 +301,8 @@ healthy() {
       -w '%{http_code}' "http://127.0.0.1:$1/api/health") && [ "$status" = 200 ]; then
       return 0
     fi
-    sleep 5
+    # The app is closed meanwhile, and the compiled server answers within a second.
+    sleep 1
   done
   return 1
 }
