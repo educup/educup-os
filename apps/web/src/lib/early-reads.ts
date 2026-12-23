@@ -101,7 +101,10 @@ export const earlyReads = {
 const partsAt = (is: (path: string) => boolean) => Object.keys(PART_PATHS).filter((name) => is(PART_PATHS[name] ?? ""));
 const CHANNEL_PARTS = partsAt((path) => path.includes("{channel}"));
 /** The person's own (`models`, `speechKey`) don't change while the line is down. */
-const ORG_PARTS = partsAt((path) => path.startsWith("{org}") && !path.includes("{channel}"));
+const ORG_PARTS = partsAt(
+  // The wiki's whole list is its own screens' alone: every other one has its titles.
+  (path) => path.startsWith("{org}") && !path.includes("{channel}") && path !== PART_PATHS.wikiPages,
+);
 
 /**
  * Nobody signed in, or no answer: the rest were refused too, and whoever signs in next, on this same page, must read

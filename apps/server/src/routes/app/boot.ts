@@ -52,6 +52,7 @@ const SHELL_PARTS = {
   waiting: "/waiting",
   waitingNotifications: "/notifications?filter=waiting&limit=50",
   wikiPages: "/wiki/pages",
+  wikiTitles: "/wiki/pages?fields=titles",
 } as const;
 
 /** What the conversation on screen (`channelId`) opens with, only when named. */
@@ -59,6 +60,8 @@ const CHANNEL_PARTS = {
   messages: "/channels/{channelId}/messages?limit=100&include=cards",
   threads: "/channels/{channelId}/threads?tab=all&limit=100",
   archivedThreads: "/channels/{channelId}/threads?tab=archived&limit=100",
+  threadLines: "/channels/{channelId}/threads?tab=all&limit=100&participants=faces",
+  archivedThreadLines: "/channels/{channelId}/threads?tab=archived&limit=100&participants=faces",
   channelWorking: "/channels/{channelId}/active-runs",
   channelMembers: "/channels/{channelId}/members",
   channelFiles: "/artifacts?channelId={channelId}&limit=5&counts=0",

@@ -91,12 +91,39 @@ test("the same for a member: what they may not read is refused in its part, with
 
 test("a channel one isn't in answers nothing of it, as its routes", async () => {
   const { statuses, boot } = await compare(people.carla, secret, true);
-  for (const part of ["messages", "threads", "archivedThreads", "channelMembers", "pins", "channelWorking"])
+  for (const part of [
+    "messages",
+    "threads",
+    "threadLines",
+    "archivedThreadLines",
+    "channelMembers",
+    "pins",
+    "channelWorking",
+  ])
     expect({ part, refused: (statuses[part] ?? 0) >= 403 }).toEqual({ part, refused: true });
   const all = JSON.stringify(boot);
   expect(all).not.toContain("diretoria");
   expect(all).not.toContain("Só entre nós");
   expect(all).not.toContain("Só minhas.");
+});
+
+test("the short lists are the whole ones', less what a first screen doesn't show", async () => {
+  type Thread = { id: string; participants: unknown[] };
+  type Page = { slug: string; title: string; folder: string; tags: string[] };
+  for (const b of [people.owner, people.bruno, people.carla]) {
+    const { parts } = await bootOf(b, `?parts=threads,threadLines,wikiPages,wikiTitles&channelId=${general}`);
+    const whole = parts.threads?.body as { threads: Thread[] };
+    expect(whole.threads.length).toBeGreaterThan(0);
+    expect(parts.threadLines?.body).toEqual({
+      ...whole,
+      threads: whole.threads.map((x) => ({ ...x, participants: x.participants.slice(0, 4) })),
+    });
+    const pages = (parts.wikiPages?.body as { pages: Page[] } | undefined)?.pages ?? [];
+    expect(pages.length).toBeGreaterThan(0);
+    expect(parts.wikiTitles?.body).toEqual({
+      pages: pages.map(({ slug, title, folder, tags }) => ({ slug, title, folder, tags })),
+    });
+  }
 });
 
 test("without `personal`, the lists as an older app reads them", async () => {

@@ -109,7 +109,7 @@
           if (channel) {
             boot(
               `channelId=${channel}`,
-              "messages,threads,archivedThreads,channelMembers,channelFiles,consultations,followUps,pins,talkAsks",
+              "messages,threadLines,archivedThreadLines,channelMembers,channelFiles,consultations,followUps,pins,talkAsks",
             );
           }
           if (org) {
@@ -118,7 +118,9 @@
               "channels,dms,agents,formerAgents,members,roles,agentStatus,working,approvals,notificationCount," +
                 "unreadThreads,machineOutages,sidebarView,agentGroups,aiStatus,archivedChannels,callsAvailable," +
                 "computerSetup,invitations,machines,overview,people,settings,sidebarItems,sidebarOrder,sidebarTools," +
-                "unreadTasks,waiting,waitingNotifications,wikiPages,models,webPush,speechKey",
+                "unreadTasks,waiting,waitingNotifications,wikiTitles,models,webPush,speechKey" +
+                // The wiki's own screens list every page with its excerpt and who sees it.
+                (/^\/org\/[^/]+\/wiki(\/|$)/.test(place) ? ",wikiPages" : ""),
             );
           }
         }

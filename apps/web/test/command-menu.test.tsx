@@ -21,10 +21,10 @@ const options = () => within(screen().getByRole("listbox", { name: "Resultados" 
 async function openTasks() {
   const api = createFakeApi(seedState());
   let wikiReads = 0;
-  const tree = api.wiki.tree;
-  api.wiki.tree = (...args: Parameters<typeof tree>) => {
+  const titles = api.wiki.titles;
+  api.wiki.titles = (...args: Parameters<typeof titles>) => {
     wikiReads += 1;
-    return tree(...args);
+    return titles(...args);
   };
   await renderApp(`/org/${ORG_ID}/issues`, { api });
   await settle(6);

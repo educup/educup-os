@@ -341,6 +341,7 @@ import type {
   WikiImportResult,
   WikiPage,
   WikiPageSummary,
+  WikiPageTitle,
   WikiTopRead,
   WikiVersion,
   WorkingRun,
@@ -2312,7 +2313,9 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     threads: {
       list: (orgId, filters = {}) => request<ThreadPage>(`${org(orgId)}/threads`, { query: threadQuery(filters) }),
       inChannel: (orgId, channelId, filters = {}) =>
-        request<ThreadPage>(`${org(orgId)}/channels/${enc(channelId)}/threads`, { query: threadQuery(filters) }),
+        request<ThreadPage>(`${org(orgId)}/channels/${enc(channelId)}/threads`, {
+          query: { ...threadQuery(filters), participants: "faces" },
+        }),
       get: (orgId, threadId) => request<ThreadInfo>(`${org(orgId)}/threads/${enc(threadId)}`),
       create: (orgId, input) => request<ThreadInfo>(`${org(orgId)}/threads`, { json: input }),
       update: (orgId, threadId, patch) =>
@@ -2502,6 +2505,9 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     },
     wiki: {
       tree: async (orgId) => (await request<{ pages: WikiPageSummary[] }>(`${org(orgId)}/wiki/pages`)).pages,
+      // A server from before `fields` answers with the whole pages: these fields among the others.
+      titles: async (orgId) =>
+        (await request<{ pages: WikiPageTitle[] }>(`${org(orgId)}/wiki/pages`, { query: { fields: "titles" } })).pages,
       get: (orgId, slug) => request<WikiPage>(`${org(orgId)}/wiki/pages/${enc(slug)}`),
       search: async (orgId, q) =>
         (await request<{ pages: WikiPageSummary[] }>(`${org(orgId)}/wiki/search`, { query: { q } })).pages,

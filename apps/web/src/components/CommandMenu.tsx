@@ -5,7 +5,7 @@ import {
   useRecents,
   useSetChatPrefs,
   useSidebarItems,
-  useWikiTree,
+  useWikiTitles,
 } from "@agenteschat/client";
 import { AGENT_SECTIONS, AGENT_TABS, PERSONAL_AGENT_TABS } from "@agenteschat/client/lib/agent-edit";
 import { ownsAgentAs } from "@agenteschat/client/lib/agent-owner";
@@ -92,7 +92,7 @@ function Palette({ onOpenChange, onNewChannel }: { onOpenChange: (open: boolean)
   const appStore = useAppStore();
   const theme = useTheme();
   // The wiki only when the palette is open (no request on every page).
-  const wiki = useWikiTree(org.id, true);
+  const wiki = useWikiTitles(org.id, true);
   const recents = useRecents(org.id, true);
 
   const goTo = t("palette.goTo");
