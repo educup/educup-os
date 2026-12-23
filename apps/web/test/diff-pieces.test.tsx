@@ -46,7 +46,7 @@ describe("a long diff", () => {
     expect(words().slice(301)).toEqual(Array.from({ length: 99 }, (_, i) => `line ${1000 + i}`));
     // Nothing is left having its turn: every piece out of sight may be skipped.
     await until(() => !document.querySelector("[data-laying]"));
-    expect(document.querySelectorAll(".artifact-lines")).toHaveLength(3);
+    expect(document.querySelectorAll(".artifact-lines")).toHaveLength(4);
   });
 
   test("another width gives every piece its turn to be measured again, once the width stays", async () => {
@@ -80,9 +80,14 @@ describe("a long diff", () => {
     }
   });
 
-  test("a short one is its lines in their box, with no piece around them", async () => {
-    await show([{ path: "src/a.ts", patch: patch(40) }]);
-    expect(lines()).toHaveLength(40);
+  test("a short one, of several files too, is there whole at once, its lines in their box with no piece around", async () => {
+    await show([
+      { path: "src/a.ts", patch: patch(40) },
+      { path: "src/none.bin", patch: "" },
+      { path: "src/b.ts", patch: patch(60) },
+    ]);
+    expect(document.querySelectorAll(".artifact-file")).toHaveLength(3);
+    expect(lines()).toHaveLength(100);
     expect(document.querySelector(".artifact-lines")).toBeNull();
     expect(lines()[0]?.parentElement?.className).toContain("ac-diff");
   });

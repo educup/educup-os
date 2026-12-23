@@ -175,6 +175,28 @@ function readFile(file: ArtifactDiffFile, mode: "unified" | "split") {
 type ReadFile = ReturnType<typeof readFile>;
 
 /**
+ * The turn each file's pieces come in: together up to `PIECE` lines, across files, so a short diff is all in the first.
+ * A file with no line of its own comes with what is before it, for its head.
+ */
+function turnsOf(files: ReadFile[]) {
+  let turn = 0;
+  let held = 0;
+  const turns = files.map((f) => {
+    if (!f.pieces.length) return [turn];
+    return f.pieces.map((p) => {
+      const size = p.mode === "unified" ? p.lines.length : p.rows.length;
+      if (held && held + size > PIECE) {
+        turn++;
+        held = 0;
+      }
+      held += size;
+      return turn;
+    });
+  });
+  return { turns, total: turn + 1 };
+}
+
+/**
  * The diff of one or more files. Its own switch (unified or side by side) unless the page that shows it keeps it in
  * its own head (`mode`); `heads: false` leaves out each file's line (a page already naming its one file). A long one
  * comes in by pieces, from the top (`useInPieces`).
@@ -191,12 +213,12 @@ export function DiffView({
   const { t } = useTranslation();
   const [ownMode, setMode] = useState<"unified" | "split">("unified");
   const mode = shownMode ?? ownMode;
-  const read = useMemo(() => files.map((f) => readFile(f, mode)), [files, mode]);
-  // Where each file's pieces end in the whole diff's. One with no line still takes a turn, for its head.
-  let end = 0;
-  const ends = read.map((f) => (end += Math.max(1, f.pieces.length)));
+  const { read, turns, total } = useMemo(() => {
+    const read = files.map((f) => readFile(f, mode));
+    return { read, ...turnsOf(read) };
+  }, [files, mode]);
   const box = useRef<HTMLDivElement>(null);
-  const { drawn, laying } = useInPieces(end, mode, box);
+  const { drawn, laying } = useInPieces(total, mode, box);
   return (
     <div className="stack-4" style={{ gap: 16 }} ref={box}>
       {/* One view of the diff at a time: the app's switch for that. */}
@@ -211,17 +233,18 @@ export function DiffView({
         />
       )}
       {read.map((f, i) => {
-        const before = ends[i - 1] ?? 0;
-        // Each file hears only of its own pieces, so one whose turn it isn't stays as it is.
-        const own = laying - before;
-        return drawn > before ? (
+        const own = turns[i] ?? [];
+        return (own[0] ?? 0) < drawn ? (
           <FileDiff
             key={f.path}
             file={f}
             mode={mode}
             head={heads}
-            drawn={Math.min(drawn - before, f.pieces.length)}
-            laying={own >= 0 && own < f.pieces.length ? own : -1}
+            turns={own}
+            // Only of its own turns, so a file whose turn it isn't stays as it is.
+            drawn={Math.min(drawn, (own.at(-1) ?? 0) + 1)}
+            laying={own.includes(laying) ? laying : -1}
+            whole={total === 1}
           />
         ) : null;
       })}
@@ -233,15 +256,20 @@ const FileDiff = memo(function FileDiff({
   file,
   mode,
   head,
+  turns,
   drawn,
   laying,
+  whole,
 }: {
   file: ReadFile;
   mode: "unified" | "split";
   head: boolean;
-  /** How many of its pieces are drawn, and which one is being laid out now (-1: none). */
+  /** The turn each of its pieces comes in, how many turns have come, and the one being measured now (-1: none here). */
+  turns: number[];
   drawn: number;
   laying: number;
+  /** The diff is short: every line at once, with no pieces. */
+  whole: boolean;
 }) {
   const { t } = useTranslation();
   const { counts, pieces } = file;
@@ -256,17 +284,19 @@ const FileDiff = memo(function FileDiff({
         </header>
       )}
       <div className={`ac-diff ac-diff--code${mode === "split" ? " artifact-split" : ""}`} data-mode={mode}>
-        {pieces.slice(0, drawn).map((piece, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: order is the identity
-          <Piece key={i} piece={piece} alone={pieces.length === 1} laying={i === laying} />
-        ))}
+        {pieces.map((piece, i) =>
+          (turns[i] ?? 0) < drawn ? (
+            // biome-ignore lint/suspicious/noArrayIndexKey: order is the identity
+            <Piece key={i} piece={piece} alone={whole} laying={turns[i] === laying} />
+          ) : null,
+        )}
       </div>
     </section>
   );
 });
 
 /**
- * A piece of a file's lines, the lines alone when they are the whole file. The browser skips it while out of sight, but
+ * A piece of a file's lines, the lines alone (`alone`) in a short diff. The browser skips it while out of sight, but
  * for its turn to be laid out (`laying`, layout.css).
  */
 const Piece = memo(function Piece({
