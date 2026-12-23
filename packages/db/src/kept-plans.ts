@@ -39,7 +39,7 @@ export interface KeptPlansOptions {
   remembered?: number;
   /** How often the kept ones are chosen again, so what is no longer sent makes room. */
   renewMs?: number;
-  /** The kept ones' text in all, in characters: a plan takes about 110 bytes of each connection per character. */
+  /** The kept ones' text in all, in characters: a plan takes 110 to 160 bytes of each connection per character. */
   maxLength?: number;
 }
 
@@ -58,7 +58,7 @@ const isRead = (text: string) => READ.test(text) && !NOT_A_READ.test(text);
 const isWrite = (text: string) => WRITE.test(text) && !isRead(text) && !NOT_A_WRITE.test(text);
 
 /** Writes: only the long ones, whose plan costs far more than running them, and only a few, as those plans are big. */
-export const KEPT_WRITES: KeptPlansOptions = { minLength: 1500, max: 60, maxLength: 400_000 };
+export const KEPT_WRITES: KeptPlansOptions = { minLength: 1500, max: 60, maxLength: 250_000 };
 /** With no kept write ended for this long, the lanes are held up (a lock): the ones waiting go to the pool. */
 const STUCK_MS = 50;
 
