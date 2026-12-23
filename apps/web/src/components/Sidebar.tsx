@@ -141,7 +141,7 @@ import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { VoiceRoster } from "@/calls/VoiceRoster";
 import { useNewAgent } from "@/components/new-agent/new-agent-context";
-import { useListTime } from "@/hooks/useAgo";
+import { useDay, useListTime } from "@/hooks/useAgo";
 import { useArrived } from "@/hooks/useArrived";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useEverTrue } from "@/hooks/useEverTrue";
@@ -157,10 +157,10 @@ import {
   useOfLive,
 } from "@/hooks/useLiveLists";
 import {
-  agentLine,
   availabilityOf,
   personLine,
   presenceLine,
+  useAgentLine,
   useAgentPresence,
   useAgentPresenceWithWork,
   usePersonPresence,
@@ -181,6 +181,7 @@ import { keysInTurn, moveStep } from "@/lib/keys";
 import { lazyDialog } from "@/lib/lazy-dialog";
 import { navigateAway } from "@/lib/navigate";
 import { useOpenParam } from "@/lib/open-param";
+import { OWN_SCROLL } from "@/lib/page-scroll";
 import { markOpen } from "@/lib/perf";
 import { STORAGE_KEYS, sessionStore, storage, storedStrings } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
@@ -1002,6 +1003,7 @@ export const Sidebar = memo(function Sidebar() {
       {/* biome-ignore lint/a11y/noStaticElementInteractions: the right click and Shift+F10 of the sidebar's own menu */}
       <div
         className="sidebar__scroll"
+        {...OWN_SCROLL}
         ref={navRef}
         // Its lists show together once the channels, the agents and the DMs are in: no part pushes the next down.
         data-pending={channels.isLoading || dir.loading || dms.isLoading || undefined}
@@ -2478,7 +2480,7 @@ function AgentRowBody({
   // Background work's minutes move with the anchor's line, every half minute; its work's every minute.
   const clock = useNow(shown?.line?.kind === "work" || work !== null, work ? WORK_TICK_MS : 30_000);
   const word = shown ? agentFaceWord(t, shown.presence) : null;
-  const line = agentLine(t, shown?.line ?? null, i18n.language);
+  const line = useAgentLine()(shown?.line ?? null);
   const dir = useDirectory(org.id);
   const here = workingIn ? channelNames[workingIn] : undefined;
   const channelName = (id: string) => channelNames[id];
@@ -3014,6 +3016,7 @@ function useOpenReferrals() {
  */
 function AccountMenu({ personal = false, rail = false }: { personal?: boolean; rail?: boolean }) {
   const { t, i18n } = useTranslation();
+  const day = useDay();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
   const navigate = useNavigate();
@@ -3166,7 +3169,7 @@ function AccountMenu({ personal = false, rail = false }: { personal?: boolean; r
             </span>
             <span>
               {line.text}
-              <small>{statusEndNote(t, i18n.language, shown.status.until, true)}</small>
+              <small>{statusEndNote(t, i18n.language, shown.status.until, true, day)}</small>
             </span>
           </div>
         )}

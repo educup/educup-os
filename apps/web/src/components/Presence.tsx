@@ -1,9 +1,8 @@
 import { type AgentStatusIcon, liveLine } from "@agenteschat/client/lib/presence";
 import { cx, Icon } from "@agenteschat/ui";
-import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { usePresenceEntry } from "@/hooks/presence-queries";
-import { agentLine, personLine, useAgentPresence, usePersonPresence } from "@/hooks/usePresence";
+import { personLine, useAgentLine, useAgentPresence, usePersonPresence } from "@/hooks/usePresence";
 import "./presence.css";
 
 /*
@@ -87,7 +86,6 @@ function AgentAuthorStatus({ agentId }: { agentId: string }) {
 }
 
 function AgentLine({ agentId }: { agentId: string }) {
-  const { t, i18n } = useTranslation();
-  const line = agentLine(t, useAgentPresence(agentId)?.line ?? null, i18n.language);
+  const line = useAgentLine()(useAgentPresence(agentId)?.line ?? null);
   return line ? <StatusEmoji emoji={null} icon={line.icon} text={line.text} className="msg-status" /> : null;
 }

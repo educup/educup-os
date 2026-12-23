@@ -32,6 +32,7 @@ import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useSent } from "@/components/EditInPlace";
 import { useOrg } from "@/components/org-context";
+import { useTimed } from "@/hooks/useAgo";
 import { useNow } from "@/hooks/useNow";
 import { useToast } from "@/lib/toast";
 import { failureText, useWidgetAgent, useWidgetCardParts, widgetTitle } from "./parts";
@@ -60,7 +61,8 @@ export function WidgetPanel({
   const refresh = useRefreshWidget(orgId);
   const toast = useToast();
   const update = useUpdateWidget(orgId);
-  const cardStatus = widget ? widgetCardStatus(widget) : null;
+  const statusOf = useTimed(widgetCardStatus);
+  const cardStatus = widget ? statusOf(widget) : null;
   const busy = cardStatus === "building" || cardStatus === "updating" || refresh.isPending;
   const gone = query.isError && widgetId !== null;
   // Renaming: the field's text while it is open, then what was sent until the widget comes back with it.

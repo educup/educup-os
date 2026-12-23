@@ -913,6 +913,24 @@ describe("Notificações", () => {
     expect(document.body.textContent).not.toContain("I can't answer");
   });
 
+  test("an item left open for hours still offers an hour from now", async () => {
+    // An old one, whose own words ("Oct 12") don't change meanwhile and draw nothing.
+    const items = inbox().map((n) =>
+      n.id === "n-rx" ? { ...n, createdAt: ago(90 * 1440), updatedAt: ago(90 * 1440) } : n,
+    );
+    const { state } = await go(seed(items));
+    await open("n-rx");
+    try {
+      setSystemTime(new Date(Date.now() + 3 * 3600_000));
+      await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+      await fromMoreMenu(/Em 1 hora/);
+      const until = Date.parse(String(state.calls.find((c) => c.method === "notifications.snooze")?.args[2]));
+      expect(Math.abs(until - Date.now() - 3600_000)).toBeLessThan(60_000);
+    } finally {
+      setSystemTime();
+    }
+  });
+
   test("Lembrar depois snoozes until a local time, then Desfazer brings it back (snooze with until null)", async () => {
     const { state } = await go();
     await open("n-rx");

@@ -50,12 +50,11 @@
     box-shadow: none;
     border-bottom: 1px solid var(--line);
   }
-  /* Chat pages hide the bar: the notice keeps clear of the notch itself.
-     Ignore `.channel__header` inside hidden `<Activity mode="hidden">` panes (`display: none` on the pane root). */
-  .shell__notices:has(~ .shell__pages > :not([style*="display: none"]):not([style*="display:none"]) .channel__header)
-  .outages,
-  .shell__work
-    > .outages:has(~ .shell__pages > :not([style*="display: none"]):not([style*="display:none"]) .channel__header) {
+  /* Chat pages hide the bar: the notice keeps clear of the notch itself. Not for a header a kept conversation left hidden
+     in the page: the one on screen is marked (`markShown`, lib/activity-dom.ts), twice here for its weight. A `:has()` that
+     reads the inline style React hides it with has every inline style that changes, anywhere, ask it again. */
+  .shell__notices:has(~ .shell__pages [data-shown][data-shown] .channel__header) .outages,
+  .shell__work > .outages:has(~ .shell__pages [data-shown][data-shown] .channel__header) {
     padding-top: env(safe-area-inset-top, 0px);
   }
 
@@ -70,9 +69,7 @@
     border-bottom: 1px solid var(--line);
     background: var(--surface);
   }
-  .shell__bar:has(
-    ~ .shell__work .shell__pages > :not([style*="display: none"]):not([style*="display:none"]) .channel__header
-  ) {
+  .shell__bar:has(~ .shell__work .shell__pages [data-shown][data-shown] .channel__header) {
     display: none;
   }
   .shell__bar-org {

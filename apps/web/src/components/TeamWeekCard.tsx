@@ -48,7 +48,7 @@ import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { isReviewing, ProposalAction, proposalOutcome } from "@/components/ChatCards";
 import { useOrg } from "@/components/org-context";
-import { WaitMark } from "@/components/RequestCard";
+import { useExpired, WaitMark } from "@/components/RequestCard";
 import { CardApproval } from "@/components/RightHandApprovalsCard";
 import { TeamWeekSchedule } from "@/components/TeamWeekSchedule";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -500,6 +500,8 @@ function MarkRow({
   busy: boolean;
 }) {
   const { t } = useTranslation();
+  const receipt = proposal?.undoActionId ? message.actions?.find((a) => a.id === proposal.undoActionId) : undefined;
+  const late = useExpired(receipt?.undoableUntil);
   const { org, me } = useOrg();
   const actions = useAgentActions(org.id, message.channelId);
   const qc = useQueryClient();
@@ -572,9 +574,7 @@ function MarkRow({
         </span>
       </div>
     );
-  const receipt = proposal?.undoActionId ? message.actions?.find((a) => a.id === proposal.undoActionId) : undefined;
-  const undoable =
-    receipt && !receipt.undoneAt && receipt.undoableUntil && Date.parse(receipt.undoableUntil) > Date.now();
+  const undoable = receipt && !receipt.undoneAt && receipt.undoableUntil && !late;
   return (
     <div className="tw__item" data-ended="">
       <div className="tw__mark">

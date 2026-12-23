@@ -1,5 +1,6 @@
 import { Outlet, useRouterState } from "@tanstack/react-router";
 import { Activity, type ComponentType, lazy, memo, Suspense, useState } from "react";
+import { markShown } from "@/lib/activity-dom";
 import { VisitContext } from "@/lib/visit";
 import type { ChannelPage as ChannelPageFn } from "@/pages/ChannelPage";
 import type { DmPage as DmPageFn } from "@/pages/DmPage";
@@ -30,9 +31,9 @@ export function preloadConversationChunk(kind: "channel" | "dm") {
   else void loadDm().catch(() => undefined);
 }
 
-function ConversationLoadingShell() {
+export function ConversationLoadingShell() {
   return (
-    <main className="shell__main shell__main--chat" aria-busy="true">
+    <main ref={markShown} className="shell__main shell__main--chat" aria-busy="true">
       <header className="channel__header" />
     </main>
   );

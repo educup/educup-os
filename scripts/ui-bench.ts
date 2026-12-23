@@ -692,6 +692,29 @@ async function main() {
   };
   /** The lists wait up to 5 s for more before they read again (`UNREAD_REFRESH_MS`, `UNREAD_SPREAD_MS`). */
   const LATE = { settle: 6000 };
+  // What people open most: a channel others wrote in since. It opens at its first unread message, not at its end.
+  const line = "[...document.querySelectorAll('.channel__unread')].some((e) => e.checkVisibility())";
+  let visited = 0;
+  /** A channel read to its end and left, with 40 messages from others since. */
+  const missed = async () => {
+    const id = others[visited++ % others.length]?.id as string;
+    await follow(c(id), inChannel(id));
+    await Bun.sleep(1500);
+    await follow(c(one.id), inChannel(one.id));
+    await paced(40, 20, () => say(id));
+    await Bun.sleep(1500);
+    return id;
+  };
+  let behind = "";
+  const toTheLine = () => follow(c(behind), `${inChannel(behind)} && ${line}`);
+  await step("open a channel with 40 unread messages, first time", toTheLine, async () => {
+    behind = await missed();
+    // The app opened anew: the channel isn't one it keeps.
+    await open(c(one.id), messages);
+  });
+  await step("switch to a channel just seen, 40 unread messages in it", toTheLine, async () => {
+    behind = await missed();
+  });
   await step(
     "live: 30 messages in the channel on screen",
     async () => {

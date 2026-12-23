@@ -1,8 +1,10 @@
-import { afterEach, expect, jest, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, expect, jest, spyOn, test } from "bun:test";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { act, cleanup, render } from "@testing-library/react";
 import { Suspense } from "react";
 import { lazyDialog, preloadDialogs } from "@/lib/lazy-dialog";
@@ -96,6 +98,91 @@ test("a dialog that came while idle has its styles on as it is first drawn", asy
     expect(drawnWith as boolean | null).toBe(true);
   } finally {
     schedule.mockRestore();
+  }
+});
+
+/** This DOM says of every stylesheet, as it goes in, that it didn't load: only what a test says of one counts. */
+let saying = false;
+const unsaid = (e: Event) => {
+  if (!saying && e.target instanceof HTMLLinkElement) e.stopImmediatePropagation();
+};
+beforeEach(() => document.addEventListener("error", unsaid, true));
+afterEach(() => document.removeEventListener("error", unsaid, true));
+/** The browser's word on a stylesheet's link. */
+const says = (name: string, what: "load" | "error") => {
+  const link = [...document.querySelectorAll("link")].find((l) => l.href === href(name));
+  saying = true;
+  link?.dispatchEvent(new Event(what));
+  saying = false;
+  return link;
+};
+
+test("a stylesheet that didn't load comes again with the next part that needs it, in its place, and on", async () => {
+  quietly(() => part("g1"));
+  part("g2");
+  const broken = says("g1", "error");
+  // The bundler asks for each file once: it adds no other link.
+  let ready = false;
+  const asked = Promise.resolve(stylesAsked([href("g1")])).then(() => {
+    ready = true;
+  });
+  const [again, after] = [...document.querySelectorAll("link")];
+  expect(again).not.toBe(broken);
+  expect([again?.href, after?.href]).toEqual([href("g1"), href("g2")]);
+  expect(isOn("g1")).toBe(true);
+  await Promise.resolve();
+  expect(ready).toBe(false);
+  says("g1", "load");
+  await asked;
+  // Here now: nothing more to wait for, nor to add.
+  stylesAsked([href("g1")]);
+  expect(document.querySelector("link")).toBe(again as HTMLLinkElement);
+});
+
+test("one that fails again says so to the part, which isn't shown without its styles", async () => {
+  part("h1");
+  says("h1", "error");
+  const asked = stylesAsked([href("h1")]);
+  says("h1", "error");
+  const refused = await Promise.resolve(asked).then(
+    () => null,
+    (error: Error) => error.message,
+  );
+  expect(refused).toContain("h1.css");
+});
+
+test("as built, a part waits for the styles that come again with it", async () => {
+  const helper =
+    'const assetsURL = (dep) => dep;const isCssPreloadUrl = (url) => url.pathname.endsWith(".css");export const __vitePreload = (part) => part()';
+  const file = join(tmpdir(), `quiet-styles-${process.pid}.mjs`);
+  await Bun.write(file, tellStyles(helper));
+  const page = globalThis as unknown as Pick<Window, "__agentesStyles">;
+  const told = page.__agentesStyles;
+  let come = () => {};
+  const seen: string[][] = [];
+  page.__agentesStyles = (hrefs) => {
+    seen.push([...hrefs]);
+    return new Promise<void>((ok) => {
+      come = ok;
+    });
+  };
+  try {
+    const { __vitePreload } = await import(file);
+    let part: string | null = null;
+    const asked = __vitePreload(async () => "part", ["https://example.com/a.js", "https://example.com/a.css"]).then(
+      (loaded: string) => {
+        part = loaded;
+      },
+    );
+    await Bun.sleep(0);
+    expect(seen).toEqual([["https://example.com/a.css"]]);
+    expect(part).toBeNull();
+    come();
+    await asked;
+    expect(part as string | null).toBe("part");
+  } finally {
+    page.__agentesStyles = told;
+    await Bun.file(file).delete();
   }
 });
 

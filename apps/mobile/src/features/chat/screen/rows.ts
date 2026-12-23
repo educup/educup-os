@@ -49,6 +49,29 @@ export function unreadKey(
   return id ? (rows.find((r) => r.kind === "message" && r.message.id === id)?.key ?? null) : null;
 }
 
+/**
+ * What opening at the last read message does with the rows here now: `key`, the first unread one's (`unreadKey`); `put`,
+ * where the line went already; `reading`, the page is being read whole; `above`, what is unread may begin over these
+ * rows (`unreadMayBeginAbove`). `done`: nothing is looked for after this.
+ *
+ * A page kept from an earlier visit has none of the unread (`wait` for the fresh one) or, holding the newest messages
+ * only, some: the line goes to the first of those meanwhile, and to its place when the fresh one lands.
+ */
+export function openingStep({
+  key,
+  put,
+  reading,
+  above,
+}: {
+  key: string | null;
+  put: string | null;
+  reading: boolean;
+  above: boolean;
+}): { to: "wait" | "end" | "stay" | "line"; done: boolean } {
+  if (!key) return { to: reading ? "wait" : "end", done: !reading };
+  return { to: key === put ? "stay" : "line", done: !(reading && above) };
+}
+
 /** Freeze the index only once the list mounts. A page may have changed while the screen was being laid out. */
 export function openingDivider(rows: readonly Row[], key: string | null, viewOffset: number) {
   if (!key) return null;

@@ -49,7 +49,7 @@ import { BoardTile } from "@/components/widgets/WidgetBoard";
 import { WidgetNoticeActions, widgetNoticeLine } from "@/components/widgets/WidgetNotice";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useNow } from "@/hooks/useNow";
-import { agentLine, useAgentPresence } from "@/hooks/usePresence";
+import { useAgentLine, useAgentPresence } from "@/hooks/usePresence";
 import { TYPED_VALUES } from "@/i18n";
 import { lookOf } from "@/lib/look";
 import { RECENT_ICON } from "@/lib/recents";
@@ -638,7 +638,7 @@ function WorkRow({ w, dir, now }: { w: WorkItem; dir: Dir; now: number }) {
   const shown = useAgentPresence(w.agentId);
   const forName = w.forAgentId ? dir.agentName(w.forAgentId) : undefined;
   const helping = forName ? t("chat.consultPanel.helping", agentGrammar(forName)) : null;
-  const line = agentLine(t, shown?.line ?? null, i18n.language);
+  const line = useAgentLine()(shown?.line ?? null);
   const name = agent?.name ?? t("channel.unknownAgent");
   const where =
     w.kind === "mission" && w.plan

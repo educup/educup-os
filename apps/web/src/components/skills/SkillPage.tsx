@@ -56,6 +56,7 @@ import { ProseDiff } from "@/components/ProseDiff";
 import { PendingDiff } from "@/components/Skills";
 import { useAgo } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useNow } from "@/hooks/useNow";
 import { Markdown } from "@/lib/markdown";
 import { useToast } from "@/lib/toast";
 import { SkillFaces, SkillMark, skillLine, skillTitle } from "./common";
@@ -116,6 +117,7 @@ function SkillAbout({ s, title }: { s: SkillDetail; title: string }) {
  */
 export function SkillPage({ id }: { id: string }) {
   const { t, i18n } = useTranslation();
+  const now = new Date(useNow(60_000));
   const ago = useAgo();
   const { org, me } = useOrg();
   const navigate = useNavigate();
@@ -369,12 +371,12 @@ export function SkillPage({ id }: { id: string }) {
     );
   };
 
-  const words = skillUpdateWords(t, i18n.language, s);
+  const words = skillUpdateWords(t, i18n.language, s, now);
   const waiting = words.waiting;
   const views = skillPendingViews(s);
   const agentsView = views.find((v) => v.id === "agents");
   const linkView = views.find((v) => v.id === "link");
-  const by = changedByText(t, i18n.language, changesSinceLink(s), nameOf);
+  const by = changedByText(t, i18n.language, changesSinceLink(s), nameOf, now);
   const reopen = () => action.mutate({ type: "reopenUpdate", id: s.id }, { onSuccess: () => void skill.refetch() });
   const choose = (apply: boolean) =>
     action.mutate(

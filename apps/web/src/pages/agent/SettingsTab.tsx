@@ -61,6 +61,7 @@ import { useOrg } from "@/components/org-context";
 import { agentLightGround } from "@/components/Sky";
 import { ReportsList, ReportsToField } from "@/components/team/ReportsTo";
 import { useComputerEdition } from "@/components/WorkspaceComputer";
+import { useDay } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import {
   ADVANCED_SECTIONS,
@@ -587,7 +588,7 @@ export function BudgetEditor() {
   const spent = usage.data?.find((u) => u.agentId === agent.id)?.costUsd;
   const defaultBudget = settings.data?.defaultAgentBudgetUsd;
   const limit = detail.data?.monthlyBudgetUsd ?? detail.data?.defaultBudgetUsd;
-  const month = formatMonth(locale, new Date());
+  const month = formatMonth(locale, useDay());
   return (
     <>
       <div className="agp-spent">

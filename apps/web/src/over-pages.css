@@ -82,11 +82,6 @@
     margin-inline-start: 0;
     padding-inline-start: var(--space-1);
   }
-  /* The columns reach the work area's foot; a list under the split (Aprovações' missions) keeps the page's room
-     there, or its edge is cut by the sheet's. */
-  .shell__main .page-split ~ :last-child:not(:empty) {
-    margin-bottom: var(--space-8);
-  }
   .shell__main .page-split {
     min-height: 0;
     align-items: stretch;
@@ -161,8 +156,9 @@
  * Turns are told apart by space. What stands in the list takes the turn gap above it; the next row of a turn, and a
  * quiet line under another, the part gap. A row gives back the room of its plate, so it counts as what shows. Two
  * classes' weight: a notice or a card keeps its margin for where it stands alone, and never here.
- * What isn't a message is named where it follows something: a new kind of line goes in both lists. With "anything" there
- * instead, each row that came or went restyled every row after it, whole.
+ * What stands before each is on it (`data-after`, chat/row-gaps.ts), never asked with `+`: one rule that asks has Firefox
+ * restyle every row after one that comes or goes. What isn't a message is named: a new kind of line goes in both lists,
+ * or it stands a turn away from the line over it.
  */
 @property --row-gap {
   syntax: "*";
@@ -174,8 +170,7 @@
 }
 .channel__messages > :first-child,
 .channel__messages
-  > .channel__spacer
-  + :is(
+  > :is(
     .ac-msg,
     .ac-divider,
     .channel__unread,
@@ -198,13 +193,12 @@
     .consult-dialog__whole,
     .mi-ephemeral,
     .thread-stub
-  ) {
+  )[data-after="spacer"] {
   --row-gap: 0px;
 }
-.channel__messages > .ac-msg + .ac-msg--grouped,
+.channel__messages > .ac-msg--grouped[data-after="message"],
 .channel__messages
-  > :not(.ac-msg, .ac-divider, .channel__unread, .channel__spacer)
-  + :is(
+  > :is(
     .channel__spacer,
     .channel__empty,
     .channel__notice,
@@ -224,11 +218,12 @@
     .consult-dialog__whole,
     .mi-ephemeral,
     .thread-stub
-  ) {
+  )[data-after="line"] {
   --row-gap: var(--msg-part-gap);
 }
 /* A card in a row of its own under the same author's words: as far off them as in the same row. */
-.channel__messages > .ac-msg + .ac-msg--grouped:not(:has(.ac-msg__text)):has(.rq, .mi-card, .iw-card, .brw-ac) {
+.channel__messages
+> .ac-msg--grouped[data-after="message"]:not(:has(.ac-msg__text)):has(.rq, .mi-card, .iw-card, .brw-ac) {
   --row-gap: var(--msg-card-gap);
 }
 .channel__messages > .ac-msg {

@@ -16,8 +16,8 @@ declare global {
   interface Window {
     /** index.html's boot fallback: one reload, then a box over the boot sky. Nothing once React replaced the sky. */
     __agentesBootFailed?: () => void;
-    /** Hears which stylesheets each part of the app came with (src/lib/quiet-styles.ts). */
-    __agentesStyles?: (hrefs: readonly string[]) => void;
+    /** Hears which stylesheets each part of the app came with, and says what it still waits for (src/lib/quiet-styles.ts). */
+    __agentesStyles?: (hrefs: readonly string[]) => Promise<unknown> | undefined;
     /** index.html asked only for the sign-in's words (src/i18n/door.ts). */
     __agentesDoor?: boolean;
     /** Asks for the files a workspace opens with, from the sign-in. */

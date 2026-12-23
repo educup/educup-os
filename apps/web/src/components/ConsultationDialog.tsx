@@ -24,6 +24,7 @@ import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { anchorsScroll, watchLatest } from "@/chat/anchor";
 import { MessageBody } from "@/chat/MessageBody";
+import { watchGaps } from "@/chat/row-gaps";
 import { AgentAvatar, AgentWho } from "@/components/AgentAvatar";
 import { consultLineLabel } from "@/components/ConsultGroup";
 import { type ChannelActions, ChannelActionsContext } from "@/components/channel-actions";
@@ -35,7 +36,15 @@ import { useDayLabel } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 
-const watchList = (list: HTMLElement | null) => (list ? watchLatest(list) : undefined);
+const watchList = (list: HTMLElement | null) => {
+  if (!list) return;
+  const gaps = watchGaps(list);
+  const latest = watchLatest(list);
+  return () => {
+    gaps?.();
+    latest?.();
+  };
+};
 
 /**
  * A question an agent asked another from this conversation, opened over it in a dialog ("Theo ⇄ Iris", from its line

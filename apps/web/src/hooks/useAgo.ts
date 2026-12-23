@@ -1,43 +1,46 @@
 import { dayLabel, listTime, relativeTime, timeLeft, toYmd, whenAt } from "@agenteschat/client/lib/format";
 import type { TFunction } from "i18next";
-import { useInsertionEffect, useMemo, useRef } from "react";
+import { useCallback, useInsertionEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useNow } from "@/hooks/useNow";
 
 /** Says when a moment was, as of now. */
 export type SaysWhen = (iso: string) => string;
-/** What is said of a moment, or of something that has one (an app and when it was last used). */
-type Words<Of, Said> = (t: TFunction, locale: string, of: Of, now: Date) => Said;
-
 /**
- * Words that depend on the time now, moving on by themselves. Said with the time left out (`relativeTime(t, locale,
- * iso)`), they stay for good as they were first drawn: the build keeps the answer of a call for as long as what it is
- * given is the same (React Compiler), however often the component draws. What this answers is another function once any
- * of the moments it was asked about reads otherwise, and whoever holds it draws then alone. A yes or no and a number
- * that depend on the time (expired, the days left) go the same way.
+ * An answer that depends on the time, moving on by itself: whether a pause is over, a status that ends, a computer's
+ * state. Asked with the time left out (`isPaused(m)`), it stays for good as it was first drawn: the build keeps the
+ * answer of a call for as long as what it is given is the same (React Compiler), however often the component draws.
+ * What this answers is another function once any of what it was asked about reads otherwise, and whoever holds it draws
+ * then alone. `answer` is a function of its module, the same at every drawing.
  */
-export function useTimeWords<Of = string, Said extends string | number | boolean | null = string>(
-  words: Words<Of, Said>,
-): (of: Of) => Said {
-  const { t, i18n } = useTranslation();
+export function useTimed<Of, Said>(answer: (of: Of, now: number) => Said): (of: Of) => Said {
   const said = useRef<(time: number) => string>(() => "");
   const now = useNow(60_000, (time) => said.current(time));
-  // `now` moves on once a word does, and they are all said anew.
-  const [say, all] = useMemo(() => {
+  // `now` moves on once an answer does, and they are all asked anew.
+  const [ask, all] = useMemo(() => {
     const asked = new Set<Of>();
-    const at = (of: Of, time: number) => words(t, i18n.language, of, new Date(time));
-    const ask = (of: Of) => {
+    const one = (of: Of) => {
       asked.add(of);
       // The time as it is asked: `now` may be from long ago, when nothing asked about before reads otherwise since.
       // Named here, not only among what this depends on: the compiler leaves out what isn't used.
-      return at(of, Math.max(now, Date.now()));
+      return answer(of, Math.max(now, Date.now()));
     };
-    return [ask, (time: number) => [...asked].map((of) => at(of, time)).join()] as const;
-  }, [words, t, i18n.language, now]);
+    return [one, (time: number) => JSON.stringify([...asked].map((of) => answer(of, time) ?? null))] as const;
+  }, [answer, now]);
   useInsertionEffect(() => {
     said.current = all;
   });
-  return say;
+  return ask;
+}
+
+/** What is said of a moment, or of something that has one (an app and when it was last used). */
+type Words<Of, Said> = (t: TFunction, locale: string, of: Of, now: Date) => Said;
+
+/** `useTimed` for words in the reader's language. */
+export function useTimeWords<Of = string, Said = string>(words: Words<Of, Said>): (of: Of) => Said {
+  const { t, i18n } = useTranslation();
+  const { language } = i18n;
+  return useTimed(useCallback((of: Of, now: number) => words(t, language, of, new Date(now)), [words, t, language]));
 }
 
 /** "now", "2 min ago", "yesterday", "Oct 12". */
@@ -60,4 +63,10 @@ export const useTimeLeft = () => useTimeWords(left);
 export function useToday(): string {
   const day = (at: number) => toYmd(new Date(at));
   return day(useNow(60_000, day));
+}
+
+/** Today, for words that change with the day alone ("10:44", then "Oct 12, 10:44"): the same date until midnight. */
+export function useDay(): Date {
+  const today = useToday();
+  return useMemo(() => new Date(`${today}T12:00`), [today]);
 }

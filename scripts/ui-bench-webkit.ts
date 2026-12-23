@@ -1,19 +1,19 @@
 /**
  * What scripts/ui-bench.ts does, in the engine the desktop app draws with: the same steps on the same seeded server in
- * WebKitGTK (scripts/ui-bench-webkit.py, the library the app uses on Linux) and in Chrome, one after the other. Both
- * are plain windows of one compositor nobody sees (`kwin_wayland --virtual`), on this computer's graphics card, at its
- * own speed: WebKit has no way to slow the CPU down.
+ * WebKitGTK (scripts/ui-bench-webkit.py, the library the app uses on Linux), in Chrome and in Firefox, one after the
+ * other. All are plain windows of one compositor nobody sees (`kwin_wayland --virtual`), on this computer's graphics
+ * card, at its own speed: neither WebKit nor Firefox has a way to slow the CPU down.
  *
  *   bun run --cwd apps/web build
- *   bun scripts/ui-bench-webkit.ts <seeded folder> [--engine webkit,chrome] [--runs 5] [--only <text>] [--dist <dir>]
- *     [--out <json>] [--against <json>] [--desktop gpu|cpu]
+ *   bun scripts/ui-bench-webkit.ts <seeded folder> [--engine webkit,chrome,firefox] [--runs 5] [--only <text>]
+ *     [--dist <dir>] [--out <json>] [--against <json>] [--desktop gpu|cpu] [--firefox <path>]
  *
  * Everything is timed from inside the page, the same way in both: how long until the screen shows what was asked
  * (`shown`: from the press to the second frame that has it), the longest wait between two frames until the page rests
  * again (`gap`), and how long the main thread kept a message waiting meanwhile (`busy`), asked every few milliseconds.
  * `--desktop` tells the page it is in the desktop app, whose window has its own styles, drawn by the graphics card or
  * by the CPU (Linux's compatibility mode, in WebKit too). Needs Linux with kwin_wayland, python3-gi and
- * gir1.2-webkit2-4.1.
+ * gir1.2-webkit2-4.1; `--firefox` is Mozilla's own build unpacked (Ubuntu's snap sees no folder of this script's).
  */
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -33,11 +33,14 @@ const { values: flags, positionals } = parseArgs({
     out: { type: "string" },
     against: { type: "string" },
     desktop: { type: "string" },
+    firefox: { type: "string", default: "firefox" },
   },
 });
 const seeded = positionals[0];
 if (!seeded || !existsSync(join(seeded, "seed.json"))) {
-  console.error("usage: bun scripts/ui-bench-webkit.ts <seeded folder> [--engine webkit,chrome] [--runs n] [--only t]");
+  console.error(
+    "usage: bun scripts/ui-bench-webkit.ts <seeded folder> [--engine webkit,chrome,firefox] [--runs n] [--only t]",
+  );
   process.exit(2);
 }
 const RUNS = Number(flags.runs);
@@ -45,7 +48,7 @@ const ROOT = resolve(import.meta.dir, "..");
 const WIDTH = 1440;
 const HEIGHT = 900;
 
-type Engine = "webkit" | "chrome";
+type Engine = "webkit" | "chrome" | "firefox";
 /** A window with the site in it. `run` is the body of an async function in the page. */
 interface Page {
   goto(url: string): Promise<unknown>;
@@ -303,6 +306,135 @@ async function chrome(env: Record<string, string>): Promise<Page> {
   };
 }
 
+/** Firefox, through WebDriver BiDi. */
+async function firefox(env: Record<string, string>): Promise<Page> {
+  const profile = join(work, "firefox");
+  mkdirSync(profile);
+  writeFileSync(
+    join(profile, "user.js"),
+    [
+      // Nothing of its own on the page or on the network meanwhile.
+      ["browser.shell.checkDefaultBrowser", false],
+      ["browser.aboutwelcome.enabled", false],
+      ["datareporting.policy.dataSubmissionEnabled", false],
+      ["toolkit.telemetry.enabled", false],
+      ["app.normandy.enabled", false],
+      ["app.update.disabledForTesting", true],
+      ["browser.safebrowsing.malware.enabled", false],
+      ["browser.safebrowsing.phishing.enabled", false],
+      ["browser.newtabpage.enabled", false],
+      ["browser.startup.page", 0],
+      ["browser.tabs.warnOnClose", false],
+      // Its viewer for JSON is a page of its own, which reaches no server: the bench signs in from an answer's page.
+      ["devtools.jsonview.enabled", false],
+    ]
+      .map(([name, value]) => `user_pref(${JSON.stringify(name)}, ${JSON.stringify(value)});`)
+      .join("\n"),
+  );
+  const child = Bun.spawn(
+    [
+      flags.firefox as string,
+      ...["--no-remote", "--profile", profile, "--remote-debugging-port", "0"],
+      // On a page from the start, or its address bar keeps the focus and the page hears of none.
+      ...["--width", `${WIDTH}`, "--height", `${HEIGHT}`, `${base}/api/health`],
+    ],
+    { env: { ...env, MOZ_ENABLE_WAYLAND: "1", MOZ_CRASHREPORTER_DISABLE: "1" }, stdout: "ignore", stderr: "pipe" },
+  );
+  children.push(child);
+  const reader = child.stderr.getReader();
+  const decoder = new TextDecoder();
+  let log = "";
+  let address: string | undefined;
+  while (!address) {
+    const { value, done } = await reader.read();
+    if (done) throw new Error(`Firefox didn't start: ${log.slice(-400)}`);
+    log += decoder.decode(value);
+    address = /WebDriver BiDi listening on (ws:\/\/\S+)/.exec(log)?.[1];
+  }
+  void (async () => {
+    while (!(await reader.read()).done);
+  })();
+  const socket = new WebSocket(`${address}/session`);
+  await new Promise((ok, fail) => {
+    socket.onopen = ok;
+    socket.onerror = fail;
+  });
+  let id = 0;
+  const waiting = new Map<number, { ok: (v: never) => void; fail: (e: Error) => void }>();
+  socket.onmessage = (e) => {
+    const said = JSON.parse(String(e.data));
+    const call = waiting.get(said.id);
+    waiting.delete(said.id);
+    if (said.type === "error") call?.fail(new Error(`${said.error}: ${said.message}`));
+    else call?.ok(said.result as never);
+  };
+  const send = <T = object>(method: string, params: object = {}) =>
+    new Promise<T>((ok, fail) => {
+      id += 1;
+      waiting.set(id, { ok: ok as (v: never) => void, fail });
+      socket.send(JSON.stringify({ id, method, params }));
+    });
+  await send("session.new", { capabilities: {} });
+  const { contexts } = await send<{ contexts: { context: string }[] }>("browsingContext.getTree");
+  const context = contexts[0]?.context as string;
+  await send("browsingContext.activate", { context });
+  await send("browsingContext.setViewport", { context, viewport: { width: WIDTH, height: HEIGHT } });
+  await send("script.addPreloadScript", { functionDeclaration: `() => { ${PROBE} }` });
+  const run = async <T>(body: string) => {
+    const r = await send<{
+      type: string;
+      result?: { value?: string };
+      exceptionDetails?: { text: string };
+    }>("script.evaluate", {
+      expression: `(async () => JSON.stringify({ value: (await (async () => { ${body} })()) ?? null }))()`,
+      target: { context },
+      awaitPromise: true,
+    });
+    if (r.type === "exception") throw new Error(r.exceptionDetails?.text ?? "evaluate failed");
+    return JSON.parse(r.result?.value ?? "{}").value as T;
+  };
+  const act = (type: string, actions: object[], more: object = {}) =>
+    send("input.performActions", { context, actions: [{ type, id: type, actions, ...more }] });
+  const KEYS: Record<string, string> = { Escape: "\uE00C", Tab: "\uE004", Enter: "\uE007" };
+  const CONTROL = "\uE009";
+  const typed = (value: string) => [
+    { type: "keyDown", value },
+    { type: "keyUp", value },
+  ];
+  return {
+    goto: async (url) => {
+      await send("browsingContext.navigate", { context, url, wait: "none" });
+    },
+    run,
+    forget: async () => {
+      // BiDi has no order to empty the cache: the next page reads around it, and the pages after keep theirs.
+      await send("network.setCacheBehavior", { cacheBehavior: "bypass" });
+      setTimeout(() => void send("network.setCacheBehavior", { cacheBehavior: "default" }).catch(() => {}), 4000);
+      await run(`localStorage.clear(); sessionStorage.clear();
+        for (const key of await caches.keys()) await caches.delete(key);
+        for (const { name } of await indexedDB.databases()) indexedDB.deleteDatabase(name);
+        for (const worker of await navigator.serviceWorker.getRegistrations()) await worker.unregister();`);
+    },
+    key: (key, control = false) => {
+      const press = typed(KEYS[key] ?? key);
+      const held = [{ type: "keyDown", value: CONTROL }, ...press, { type: "keyUp", value: CONTROL }];
+      return act("key", control ? held : press);
+    },
+    text: (text) => act("key", [...text].flatMap(typed)),
+    press: (x, y) =>
+      act("pointer", [
+        { type: "pointerMove", x: Math.round(x), y: Math.round(y) },
+        { type: "pointerDown", button: 0 },
+        { type: "pointerUp", button: 0 },
+      ]),
+    wheel: (x, y, deltaY) => act("wheel", [{ type: "scroll", x, y, deltaX: 0, deltaY }]),
+    close: async () => {
+      child.kill();
+      await child.exited;
+    },
+  };
+}
+
 let base = "";
 let seed: Record<string, string> = {};
 
@@ -546,7 +678,7 @@ async function main() {
   const [env] = await Promise.all([compositor(), startServer()]);
   const all: Partial<Record<Engine, Results>> = {};
   for (const engine of engines) {
-    const page = await (engine === "webkit" ? webkit(env) : chrome(env));
+    const page = await { webkit, chrome, firefox }[engine](env);
     all[engine] = await measure(page);
     await page.close();
   }
@@ -558,7 +690,7 @@ async function main() {
     const was = old[engine]?.[name]?.[k];
     return now === undefined ? "–" : was === undefined ? `${now}` : `${was} → ${now}`;
   };
-  const names: Record<Engine, string> = { webkit: "WebKit", chrome: "Chrome" };
+  const names: Record<Engine, string> = { webkit: "WebKit", chrome: "Chrome", firefox: "Firefox" };
   const columns: [keyof Cost, string][] = [
     ["shown", "shown"],
     ["gap", "longest gap"],

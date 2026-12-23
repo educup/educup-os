@@ -53,15 +53,32 @@ export interface AppOptions {
   before: string;
   /** The page opens the app here, a proxy in front of the server (far-network.sh); the script's own calls don't. */
   through?: string;
+  /** Another port than the folder's own, to have two of these at once. */
+  port?: number;
   /** The SHA-256 of that proxy's key (base64): trusted by it, since Chrome keeps no file of a site it doesn't trust. */
   trust?: string;
 }
 
-export async function openApp({ seeded, dist = join(ROOT, "apps/web/dist"), cpu, before, through, trust }: AppOptions) {
+export async function openApp({
+  seeded,
+  dist = join(ROOT, "apps/web/dist"),
+  cpu,
+  before,
+  through,
+  trust,
+  port,
+}: AppOptions) {
   if (!existsSync(join(dist, "index.html"))) throw new Error(`no build in ${dist}: bun run --cwd apps/web build`);
   const work = mkdtempSync(join(os.tmpdir(), "ui-bench-"));
   const data = join(work, "data");
   cpSync(seeded, data, { recursive: true });
+  if (port) {
+    const env = readFileSync(join(data, ".env"), "utf8");
+    const own = env
+      .replace(/^PORT=.*$/m, `PORT=${port}`)
+      .replace(/^PUBLIC_URL=.*$/m, `PUBLIC_URL=http://127.0.0.1:${port}`);
+    writeFileSync(join(data, ".env"), own, { mode: 0o600 });
+  }
   gatherStatistics(data);
   const base = /^PUBLIC_URL=(.*)$/m.exec(readFileSync(join(data, ".env"), "utf8"))?.[1] ?? "http://127.0.0.1:4310";
   if (through) {
@@ -145,13 +162,10 @@ export async function openApp({ seeded, dist = join(ROOT, "apps/web/dist"), cpu,
     const { token } = await owner("/api/auth/owner-key", { key, name: "Ana Souza", email: "ana@example.com" });
     await owner("/api/auth/sign-in/one-time-token", { token });
 
-    browser = await launch(
-      findChrome(),
-      join(work, "chrome"),
-      false,
-      true,
-      trust ? [`--ignore-certificate-errors-spki-list=${trust}`] : [],
-    );
+    browser = await launch(findChrome(), join(work, "chrome"), false, true, [
+      ...(trust ? [`--ignore-certificate-errors-spki-list=${trust}`] : []),
+      ...(process.env.CHROME_FLAGS?.split(" ") ?? []),
+    ]);
     const { send, on } = browser;
     /** A tab signed in as `who`: in a profile of its own when `apart`, as a second person's browser is. */
     const openAs = async (who: ReturnType<typeof person>, apart = false) => {

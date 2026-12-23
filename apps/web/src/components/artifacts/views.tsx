@@ -10,6 +10,7 @@ import { PollCard } from "@/components/blocks/PollCard";
 import { SpecBlock } from "@/components/blocks/SpecBlock";
 import { useEditAs } from "@/components/live/office/OfficePreview";
 import { useOrg } from "@/components/org-context";
+import { useDrawnInTurn } from "@/hooks/useDrawnInTurn";
 import { FileSummary, FileView } from "./FileView";
 import { PageView } from "./HtmlFrame";
 import { piecesOf, useInPieces, usePieceHeight } from "./in-pieces";
@@ -219,6 +220,7 @@ export function DiffView({
   }, [files, mode]);
   const box = useRef<HTMLDivElement>(null);
   const { drawn, laying } = useInPieces(total, mode, box);
+  useDrawnInTurn(box, ".artifact-lines");
   return (
     <div className="stack-4" style={{ gap: 16 }} ref={box}>
       {/* One view of the diff at a time: the app's switch for that. */}

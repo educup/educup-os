@@ -619,6 +619,8 @@ export function onPhoneAsk(listener: () => void) {
 
 let activeTitleOwner = 0;
 let fallbackTitle: string | null = null;
+/** It as it is now: by its name, React Compiler would read it where it is used, once it is cleared. */
+const fallbackNow = () => fallbackTitle;
 let restoreQueued = false;
 
 /**
@@ -638,8 +640,8 @@ export function useDocumentTitle(title: string | undefined) {
       activeTitleOwner = 0;
       const restore = () => {
         restoreQueued = false;
-        if (activeTitleOwner !== 0 || fallbackTitle === null) return;
-        const prev = fallbackTitle;
+        const prev = fallbackNow();
+        if (activeTitleOwner !== 0 || prev === null) return;
         fallbackTitle = null;
         if (document.title !== prev) document.title = prev;
       };
