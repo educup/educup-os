@@ -575,8 +575,10 @@ export function createApp(options: AppOptions) {
     // The service worker (browser push, ADR 0071): at the root so it controls the whole app, always
     // revalidated so a new deploy's worker takes over, JavaScript, and never the SPA when missing.
     const keepsPage = options.services?.config.KEEP_PAGE === "on";
+    // With a line of ours ahead of it, the file itself: never the copy the build compressed.
+    const worker = keepsPage ? serveStatic({ root: options.webDir }) : assets;
     app.get("/sw.js", async (c) => {
-      const res = await assets(c, async () => {});
+      const res = await worker(c, async () => {});
       if (!res) return c.text("Not found", 404);
       res.headers.set("cache-control", "no-cache");
       res.headers.set("content-type", "text/javascript; charset=utf-8");
