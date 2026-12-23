@@ -279,24 +279,25 @@ function SidebarNavWatcher({
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new page or width closes it
   useEffect(() => closeTabletSidebar(), [pathname, tablet]);
   const shownFor = useRef<string | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: retry when the lists load
+  const place = useCallback(() => {
+    const nav = navRef.current;
+    const active = nav?.querySelector<HTMLElement>('.sidebar__item[data-status="active"]');
+    if (!nav || !active || shownFor.current === pathname) return;
+    shownFor.current = pathname;
+    const n = nav.getBoundingClientRect();
+    const a = active.getBoundingClientRect();
+    if (a.top < n.top || a.bottom > n.bottom) nav.scrollTop += a.top - n.top - (nav.clientHeight - a.height) / 2;
+  }, [pathname, navRef]);
+  // As the lists come in: with the rows, before they are painted. After the paint it waited for the page's own drawing,
+  // so the list showed at its top and jumped to the open conversation a moment later.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: again when the lists load; a new page is the effect below
+  useLayoutEffect(place, [listVersion]);
+  // Going to another page: on the next frame, so the click asks for no layout.
   useEffect(() => {
-    const run = () => {
-      const nav = navRef.current;
-      const active = nav?.querySelector<HTMLElement>('.sidebar__item[data-status="active"]');
-      if (!nav || !active || shownFor.current === pathname) return;
-      shownFor.current = pathname;
-      const n = nav.getBoundingClientRect();
-      const a = active.getBoundingClientRect();
-      if (a.top < n.top || a.bottom > n.bottom) nav.scrollTop += a.top - n.top - (nav.clientHeight - a.height) / 2;
-    };
-    if (typeof requestAnimationFrame !== "function") {
-      run();
-      return;
-    }
-    const frame = requestAnimationFrame(run);
+    if (typeof requestAnimationFrame !== "function") return place();
+    const frame = requestAnimationFrame(place);
     return () => cancelAnimationFrame(frame);
-  }, [pathname, listVersion, navRef]);
+  }, [place]);
   return null;
 }
 
