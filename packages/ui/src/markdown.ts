@@ -604,13 +604,22 @@ const plainProse = (text: string) =>
   );
 
 /**
+ * Anything the parser may read as more than words: a mark, a line that starts as a list or a rule, an id of ours
+ * (`internalIds`). A text without any is its own plain text.
+ */
+const ANY_MARK = /[`*_~[\]|<>#\\]|^[^\S\n]*(?:[-+]|\d+[.)])|[0-9a-f]{8}-/im;
+
+/**
  * A Markdown text on one line, as whatever shows it outside the message reads it: previews, quotes, the inbox, push,
  * search. Every word stays, those of code blocks and tables too (it may be what was searched for), and no mark does.
  * `shown`: the most that will show, so a list of previews on the server's hot path never parses whole 40,000-character
  * bodies (marks and addresses take room, hence the margin).
  */
 export function plainLine(source: string, shown = Number.POSITIVE_INFINITY): string {
-  return parseMarkdown(source.slice(0, shown * 8), { breaks: true })
+  const text = source.slice(0, shown * 8);
+  // Most of what people write has no mark at all, and a list of previews has hundreds of them: nothing to parse.
+  if (!ANY_MARK.test(text)) return text.replace(/\s+/g, " ").trim();
+  return parseMarkdown(text, { breaks: true })
     .flatMap((b) => {
       if (b.type === "code") return [b.text];
       if (b.type === "paragraph" || b.type === "heading") return [plainProse(b.text)];

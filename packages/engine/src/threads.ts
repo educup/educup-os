@@ -1439,8 +1439,8 @@ async function threadExtras(db: Database, orgId: string, userId: string, rows: T
     db
       .select({
         threadId: each.threadId,
-        authors: sql<string>`string_agg(${each.authorType} || ' ' ||
-          coalesce(case when ${each.authorType} = 'person' then ${each.userId} else ${each.agentId}::text end, ''), E'\n')`,
+        authors: sql<Actor[]>`json_agg(json_build_object('type', ${each.authorType}, 'id',
+          case when ${each.authorType} = 'person' then ${each.userId} else ${each.agentId}::text end))`,
       })
       .from(each)
       .groupBy(each.threadId),
@@ -1458,21 +1458,15 @@ async function threadExtras(db: Database, orgId: string, userId: string, rows: T
   const later = new Map<string, string>();
   for (const r of returns) if (r.threadId && !r.held && !later.has(r.threadId)) later.set(r.threadId, r.at);
   const authors = new Map<string, Actor[]>();
-  const push = (threadId: string, a: Actor) => {
-    if (!a.id) return;
-    const list = authors.get(threadId) ?? [];
-    if (!list.some((x) => x.type === a.type && x.id === a.id)) list.push(a);
-    authors.set(threadId, list);
-  };
   for (const r of rows) {
-    push(r.id, { type: r.author_type, id: r.author_type === "person" ? r.author_user_id : r.author_agent_id });
+    const id = r.author_type === "person" ? r.author_user_id : r.author_agent_id;
+    authors.set(r.id, id ? [{ type: r.author_type, id }] : []);
   }
-  for (const { threadId, authors: list } of authorRows) {
-    if (!threadId) continue;
-    for (const author of list.split("\n")) {
-      const at = author.indexOf(" ");
-      push(threadId, { type: author.slice(0, at) as Actor["type"], id: author.slice(at + 1) });
-    }
+  // Whoever opened it, then the others, each named once: the statement gives them so.
+  for (const { threadId, authors: replied } of authorRows) {
+    const [root] = authors.get(threadId ?? "") ?? [];
+    for (const a of replied)
+      if (a.id && !(a.id === root?.id && a.type === root.type)) authors.get(threadId ?? "")?.push(a);
   }
   const counts = new Map(rowsOf<{ id: string; n: number }>(countRows).map((c) => [c.id, c.n]));
   const latest = new Map(
