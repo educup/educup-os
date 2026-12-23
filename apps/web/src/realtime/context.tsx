@@ -146,6 +146,7 @@ import { checkAppVersion } from "@/lib/app-version";
 import { desktopNotice, desktopRelays, inDesktopApp, thisMac } from "@/lib/desktop";
 import { earlyReads } from "@/lib/early-reads";
 import { feedIsland, island } from "@/lib/island";
+import { adoptLeftOutboxes } from "@/lib/outbox-store";
 import { notificationAudience, systemSounds } from "@/lib/sounds";
 import { useToast } from "@/lib/toast";
 import { countReconnect } from "@/lib/vitals";
@@ -796,6 +797,17 @@ export function RealtimeProvider({
   // What I sent while the connection was down (or the server restarting) goes out once it's back, whatever page
   // is open. One the server then refuses is said here, since its conversation may not be on screen.
   useSendWaiting(orgId, connection, (error) =>
+  // What another tab left unsent as it closed goes out from here: as this one opens, and when it is looked at again.
+  useEffect(() => {
+    const adopt = () => {
+      const me = qc.getQueryData<Me | null>(keys.me)?.user.id;
+      if (me && document.visibilityState === "visible") void adoptLeftOutboxes(qc, me);
+    };
+    adopt();
+    document.addEventListener("visibilitychange", adopt);
+    return () => document.removeEventListener("visibilitychange", adopt);
+  }, [qc]);
+
     toast.show(knownErrorText(tRef.current, error) ?? tRef.current("channel.sendFailed"), "error"),
   );
 

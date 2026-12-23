@@ -2,6 +2,7 @@ import { type ComposerDraft, readDraftBook, withDraft } from "@agenteschat/clien
 import { forgetReplyDrafts } from "@agenteschat/client/lib/reply-draft";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { AuthClient } from "@/auth/client";
+import { forgetLeftOutboxes } from "@/lib/outbox-store";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
 import { forgetFileDrafts } from "./useFileDraft";
 
@@ -41,6 +42,7 @@ export function withComposerDraftsSignOut(auth: AuthClient): AuthClient {
       forgetComposerDrafts();
       forgetFileDrafts();
       forgetReplyDrafts();
+      forgetLeftOutboxes();
       await auth.signOut();
     },
   };

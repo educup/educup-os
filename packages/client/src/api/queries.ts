@@ -2401,11 +2401,18 @@ export const messagesQuery = (api: ApiClient, orgId: string, channelId: string) 
       // Read whole while a screen keeps it current: from now on, until that screen closes, only what is new is read.
       if (session !== null && liveSession(client, orgId, channelId) === session)
         wholeReads(client).set(`${orgId}:${channelId}`, session);
-      return withLocalCopies(read, client.getQueryData<Message[]>(queryKey), outbox.has, start);
+      return withWaiting(orgId, channelId, withLocalCopies(read, client.getQueryData(queryKey), outbox.has, start));
     },
     staleTime: 30_000,
     gcTime: 30 * 60_000,
   });
+
+/** A conversation's list with my messages that wait and it doesn't hold: another page of this browser left them. */
+const withWaiting = (orgId: string, channelId: string, list: Message[]) =>
+  outbox
+    .in(orgId, channelId)
+    .filter((w) => !list.some((m) => m.clientId === w.clientId))
+    .reduce(upsertMessage, list);
 
 /**
  * A page's cards (`include=cards`) into the caches their cards read (`useArtifact`, `usePoll`, `useChoices`,
@@ -3153,13 +3160,6 @@ export async function catchUpChannel(
 /** How long nothing has happened in a channel the server calls quiet (the engine's `QUIET_MS`). */
 const QUIET_MS = 60_000;
 
-/**
- * Whether every list of the conversation on screen was asked for within the time a quiet channel has been quiet: on its
- * way now, or landed so lately that, even had it taken as long as a read may, it left within it.
- */
-export function askedWhileQuiet(qc: QueryClient, orgId: string, channelId: string): boolean {
-  const lists = qc.getQueryCache().findAll({
-    queryKey: ["org", orgId, "channel", channelId],
 /** When each conversation's list was last asked for whole, by the device's clock, per query client. */
 const askTimes = new WeakMap<QueryClient, Map<string, number>>();
 const noteAsked = (qc: QueryClient, queryKey: readonly unknown[]) => {
@@ -3170,6 +3170,14 @@ const noteAsked = (qc: QueryClient, queryKey: readonly unknown[]) => {
 /** How long before it was noted a read may have left: asked by the page itself, ahead of the app. */
 const ASKED_AHEAD_MS = 10_000;
 
+/**
+ * Whether every list of the conversation on screen was asked for within the time a quiet channel has been quiet, and
+ * nothing marked it out of date since. By when it was asked, never by when it landed or changed: a phone that sleeps
+ * freezes a read on its way, which lands hours later, as new as it can look, with what the server said before.
+ */
+export function askedWhileQuiet(qc: QueryClient, orgId: string, channelId: string): boolean {
+  const lists = qc.getQueryCache().findAll({
+    queryKey: ["org", orgId, "channel", channelId],
     type: "active",
     predicate: (q) => isMessageList(q.queryKey),
   });
@@ -3596,7 +3604,15 @@ export function postMessageMutation(
     networkMode: "always",
     // A POST a dead connection holds would keep it "enviando…" for good: past `SEND_ANSWER_MS` it waits in the outbox
     // and goes again with the same `clientId` (written once), unless its copy comes over the socket first.
-    mutationFn: (input: PostInput) => answerWithin(api.chat.post(orgId, channelId, postBody(input)), SEND_ANSWER_MS),
+    mutationFn: async (input: PostInput) => {
+      // What I wrote before it here still waits: it goes first, or this one waits behind it. Never out of order.
+      const before = () => outbox.in(orgId, channelId).some((m) => m.clientId !== input.clientId);
+      if (before()) {
+        await flushOutbox(api, qc, orgId);
+        if (before()) throw new TypeError("Failed to fetch: an earlier message still waits");
+      }
+      return answerWithin(api.chat.post(orgId, channelId, postBody(input)), SEND_ANSWER_MS);
+    },
     onMutate: ({ body, clientId, threadId, meta }) => {
       const local: Message = {
         id: `local-${clientId}`,
@@ -3617,6 +3633,7 @@ export function postMessageMutation(
           local,
         ),
       );
+      outbox.sending(orgId, local);
       options.onOptimistic?.(local);
       playSound("send");
       return { local };
@@ -3631,6 +3648,7 @@ export function postMessageMutation(
       // screen is open once the connection is back (`useSendWaiting`).
       const waits = sendWaits(error);
       if (waits && ctx?.local) outbox.add(orgId, ctx.local);
+      else outbox.remove(clientId);
       options.onFailed?.(error, { clientId, waits });
       qc.setQueryData<Message[]>(key, (list) =>
         list?.map((m) =>
@@ -9161,6 +9179,7 @@ export const threadMessagesQuery = (api: ApiClient, orgId: string, channelId: st
   queryOptions({
     queryKey: keys.thread(orgId, channelId, rootId),
     queryFn: async ({ client, queryKey }) => {
+      noteAsked(client, queryKey);
       const start = client.getQueryData<Message[]>(queryKey);
       const read = await api.chat.messages(orgId, channelId, {
         threadId: rootId,
@@ -9179,7 +9198,6 @@ export function useThreadMessages(orgId: string, channelId: string | undefined, 
     ...threadMessagesQuery(api, orgId, channelId ?? "", rootId),
     placeholderData: () => {
       const root = channelId ? cachedTopLevel(qc, orgId, rootId, channelId) : undefined;
-      noteAsked(client, queryKey);
       return root ? [root] : undefined;
     },
     enabled: Boolean(channelId),
