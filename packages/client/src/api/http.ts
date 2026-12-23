@@ -80,11 +80,24 @@ export interface TransportOptions {
   headers?: HeadersSource;
   /** `READ_TIMEOUT_MS` unless given. */
   readTimeoutMs?: number;
+  /** Answers already on their way (the web's page asks for what its address names before the app has loaded). */
+  early?: EarlyAnswers;
+}
+
+/** A route's answer as read: its status and its JSON body. */
+export interface ReadAnswer {
+  status: number;
+  body: unknown;
+}
+
+export interface EarlyAnswers {
   /**
-   * An answer already on its way for this address (the web's page asks for what its address names before the app has
-   * loaded), or undefined. Only reads ask it, and one that got no answer is asked again as ever.
+   * The answer on its way for this read, or undefined. One that comes to undefined, or fails, is no answer: the read
+   * goes out as ever.
    */
-  early?: (url: string) => Promise<Response> | undefined;
+  take(url: string): Promise<Response | ReadAnswer | undefined> | undefined;
+  /** Something is being written: an answer asked for before it can't stand for a read after it. */
+  drop(): void;
 }
 
 interface Transport {
@@ -209,15 +222,16 @@ export function createRequester(transportOptions: TransportOptions = {}) {
     const signal = deadline?.signal ?? options.signal;
     const counted = !deadline && !options.keepalive;
     if (counted) writing++;
+    if (method !== "GET") transportOptions.early?.drop();
     try {
-      const early = deadline ? transportOptions.early?.(url) : undefined;
+      const early = deadline ? transportOptions.early?.take(url) : undefined;
       const answered =
         early &&
         (await orAborted(
           early.catch(() => undefined),
           signal,
         ));
-      if (answered) return await parseResponse<T>(answered);
+      if (answered) return answered instanceof Response ? await parseResponse<T>(answered) : answerOf<T>(answered);
       const progress = options.onUploadProgress;
       const xhr = progress && method === "POST" && !t.ownFetch ? platformXhr() : undefined;
       const res =
@@ -258,22 +272,27 @@ export async function parseResponse<T>(res: Response): Promise<T> {
   } catch {
     data = undefined;
   }
-  if (!res.ok) {
+  return answerOf<T>({ status: res.status, body: data }, res);
+}
+
+/** A route's body, or the `ApiError` its status and body say. */
+function answerOf<T>({ status, body }: ReadAnswer, res?: Response): T {
+  if (status < 200 || status >= 300) {
     const raw = (
-      data as { error?: string | { code?: string; message?: string; params?: Record<string, unknown> } } | undefined
+      body as { error?: string | { code?: string; message?: string; params?: Record<string, unknown> } } | undefined
     )?.error;
     // Some routes answer `{ error: "auth" }`: the string is the code.
     const error = typeof raw === "string" ? { code: raw, message: raw, params: undefined } : raw;
-    const retryAfter = Number(res.headers.get("retry-after"));
+    const retryAfter = Number(res?.headers.get("retry-after"));
     throw new ApiError(
-      res.status,
-      error?.code ?? `http_${res.status}`,
-      error?.message ?? (res.statusText || `HTTP ${res.status}`),
+      status,
+      error?.code ?? `http_${status}`,
+      error?.message ?? (res?.statusText || `HTTP ${status}`),
       error?.params && typeof error.params === "object" ? error.params : undefined,
       retryAfter > 0 ? retryAfter * 1000 : undefined,
     );
   }
-  return data as T;
+  return body as T;
 }
 
 export type Requester = ReturnType<typeof createRequester>;

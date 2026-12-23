@@ -57,7 +57,7 @@ import {
   inDesktopApp,
 } from "./lib/desktop";
 import { dropKeylessKeyEvents, tolerateForeignDomEdits } from "./lib/dom-guard";
-import { dropEarly, dropEarlyUnlessSignedIn, takeEarly } from "./lib/early-reads";
+import { dropEarlyUnlessSignedIn, earlyReads } from "./lib/early-reads";
 import { announceConfirmation, emailConfirmedToast } from "./lib/email-confirmation";
 import { catchEarlyErrors, reportError, setErrorScope, startErrorReports } from "./lib/error-reports";
 import { pageScrollReset } from "./lib/page-scroll";
@@ -87,7 +87,7 @@ if (onUnknownHost()) {
 catchEarlyErrors();
 tolerateForeignDomEdits();
 dropKeylessKeyEvents();
-const api = createApiClient({ early: takeEarly });
+const api = createApiClient({ early: earlyReads });
 const authConfig = api.account.authConfig();
 // The session and the server's facts are asked now, beside the language's file, instead of after it, the snapshot
 // and the first route: each answer is a round trip the opening no longer waits for in turn. Not while the desktop app
@@ -164,7 +164,7 @@ installSounds();
 startAppIcon();
 
 const onUnauthorized = () => {
-  dropEarly();
+  earlyReads.drop();
   backToSignIn({ router, queryClient, toasts, i18n });
 };
 

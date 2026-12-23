@@ -104,19 +104,22 @@
           for (const path of ["auth-config", "me"]) ask(`/api/app/${path}`);
           ask("/api/instance");
           const [, org, channel] = /^\/org\/([\w-]+)(?=\/|$)(?:\/c\/([\w-]+)\/?$)?/.exec(place) || [];
-          if (org) for (const path of ["boot", "agent-groups", "me/sidebar"]) ask(`/api/app/organizations/${org}/${path}`);
+          // The first screen in two reads side by side, so the conversation never waits for the shell's slowest list.
+          const boot = (query, parts) => ask(`/api/app/organizations/${org}/boot?${query}&parts=${parts}`);
           if (channel) {
-            for (const path of [
-              "messages?limit=100&include=cards",
-              "members",
-              "threads?tab=all&limit=100",
-              "threads?tab=archived&limit=100",
-              "consultations",
-              "follow-ups",
-              "pins",
-            ])
-              ask(`/api/app/organizations/${org}/channels/${channel}/${path}`);
-            ask(`/api/app/organizations/${org}/artifacts?channelId=${channel}&limit=5&counts=0`);
+            boot(
+              `channelId=${channel}`,
+              "messages,threads,archivedThreads,channelMembers,channelFiles,consultations,followUps,pins,talkAsks",
+            );
+          }
+          if (org) {
+            boot(
+              "personal=1",
+              "channels,dms,agents,formerAgents,members,roles,agentStatus,working,approvals,notificationCount," +
+                "unreadThreads,machineOutages,sidebarView,agentGroups,aiStatus,archivedChannels,callsAvailable," +
+                "computerSetup,invitations,machines,overview,people,settings,sidebarItems,sidebarOrder,sidebarTools," +
+                "unreadTasks,waiting,waitingNotifications,wikiPages,models,webPush,speechKey",
+            );
           }
         }
         // What a workspace and a conversation open with, asked for now instead of once the app has started and read its

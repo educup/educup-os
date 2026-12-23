@@ -12,6 +12,9 @@
  */
 import type { ApiClient } from "./api/client";
 import type { TransportOptions } from "./api/http";
+
+export type { EarlyAnswers, ReadAnswer } from "./api/http";
+
 import { createHttpApi } from "./api/http-client";
 
 export * from "./api/agent-hub";
