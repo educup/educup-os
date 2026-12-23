@@ -1,6 +1,7 @@
 import { Dialog as RDialog } from "radix-ui";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { cx } from "../cx";
+import { useLatest } from "../hooks/useLatest";
 import { Kbd } from "./Kbd";
 
 export interface PaletteItem {
@@ -58,6 +59,7 @@ export function CommandPalette({
   listLabel,
   emptyText,
   closeHint = "esc",
+  onLit,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -68,19 +70,33 @@ export function CommandPalette({
   listLabel: string;
   emptyText: (query: string) => ReactNode;
   closeHint?: string;
+  /**
+   * The lit row, as it changes: what Enter would choose, once something was typed or a row was pointed at or stepped to
+   * (the row lit as it opens is nobody's choice). Undefined: none, or closed.
+   */
+  onLit?: (item: PaletteItem | undefined) => void;
 }) {
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
+  const [touched, setTouched] = useState(false);
   const listId = useId();
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (open) {
       setQ("");
       setActive(0);
+      setTouched(false);
     }
   }, [open]);
   const shown = useMemo(() => [...filterPalette(items, q), ...(extra ? extra(q) : [])], [items, extra, q]);
   const current = Math.min(active, Math.max(0, shown.length - 1));
+  const lit = open && touched ? shown[current] : undefined;
+  const say = useLatest(onLit);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: said again only for another row, not for a new list of the same ones
+  useEffect(() => {
+    say.current?.(lit);
+    return () => say.current?.(undefined);
+  }, [lit?.key]);
   const choose = (item: PaletteItem | undefined) => {
     if (!item) return;
     onOpenChange(false);
@@ -118,6 +134,7 @@ export function CommandPalette({
               onChange={(e) => {
                 setQ(e.target.value);
                 setActive(0);
+                setTouched(true);
               }}
               onKeyDown={(e) => {
                 if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -125,6 +142,7 @@ export function CommandPalette({
                   if (shown.length === 0) return;
                   const step = e.key === "ArrowDown" ? 1 : -1;
                   setActive((current + step + shown.length) % shown.length);
+                  setTouched(true);
                 } else if (e.key === "Enter") {
                   e.preventDefault();
                   choose(shown[current]);
@@ -156,7 +174,10 @@ export function CommandPalette({
                       aria-selected={i === current}
                       data-active={i === current || undefined}
                       className={cx("ac-menu__item", "ac-palette__item")}
-                      onPointerMove={() => setActive(i)}
+                      onPointerMove={() => {
+                        setActive(i);
+                        setTouched(true);
+                      }}
                       onClick={() => choose(item)}
                       onKeyDown={() => {}}
                     >
