@@ -32,6 +32,7 @@ import { useNewAgent } from "@/components/new-agent/new-agent-context";
 import { useOrg } from "@/components/org-context";
 import { MyFace } from "@/components/ProfilePhoto";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useEverTrue } from "@/hooks/useEverTrue";
 import { RECENT_ICON } from "@/lib/recents";
 import { type ThemePreference, useTheme } from "@/lib/theme";
 import { SETTINGS_SECTIONS } from "@/pages/settings-sections";
@@ -49,6 +50,7 @@ const PALETTE_RECENTS = 8;
  */
 export function CommandMenu() {
   const [creatingChannel, setCreatingChannel] = useState(false);
+  const everCreating = useEverTrue(creatingChannel);
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -68,7 +70,7 @@ export function CommandMenu() {
 
   return (
     <>
-      <NewChannelDialog open={creatingChannel} onOpenChange={setCreatingChannel} />
+      {everCreating && <NewChannelDialog open={creatingChannel} onOpenChange={setCreatingChannel} />}
       {/* Closed, it reads no list and builds no item: every message changes the channels, and with them the palette. */}
       {open && <Palette onOpenChange={setOpen} onNewChannel={() => setCreatingChannel(true)} />}
     </>

@@ -1,8 +1,8 @@
-import { useRouterState } from "@tanstack/react-router";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 import { AgentPanel } from "@/components/AgentPanel";
 import { AgentBrainPanelContext } from "@/components/agent-brain-panel-context";
 import type { AgentPanelOpener } from "@/components/agent-panel-context";
+import { OnMove } from "@/components/OnMove";
 import type { AgentTab } from "@/lib/hub-tabs";
 
 interface Shown {
@@ -25,12 +25,11 @@ export function AgentBrainPanelHost({ children }: { children: ReactNode }) {
       setShown((s) => ({ agentId, tab, ...(item ? { item } : {}), round: (s?.round ?? 0) + 1 })),
     [],
   );
-  const path = useRouterState({ select: (s) => s.location.pathname });
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new page closes it
-  useEffect(() => setShown(null), [path]);
+  const close = useCallback(() => setShown(null), []);
   return (
     <AgentBrainPanelContext.Provider value={open}>
       {children}
+      {shown && <OnMove of="pathname" onMove={close} />}
       {shown && (
         <AgentPanel
           key={`${shown.agentId}:${shown.round}`}
@@ -38,7 +37,7 @@ export function AgentBrainPanelHost({ children }: { children: ReactNode }) {
           tab={shown.tab}
           item={shown.item}
           onTab={(tab) => setShown((s) => (s ? { ...s, tab } : s))}
-          onClose={() => setShown(null)}
+          onClose={close}
         />
       )}
     </AgentBrainPanelContext.Provider>
