@@ -106,6 +106,22 @@ export function withCaption(list: readonly Caption[], caption: Caption): Caption
   return next.slice(-CAPTIONS_KEPT);
 }
 
+const sameMember = (a: CallMember, b: CallMember) =>
+  (Object.keys(b) as (keyof CallMember)[]).every((key) => a[key] === b[key]);
+
+/**
+ * The room's list as it comes, whole at every change of anyone's: whoever is as they were keeps the object they had, and
+ * the list itself is the one before when nobody changed, so a screen draws only who did.
+ */
+export function keepMembers(was: CallMember[], now: CallMember[]): CallMember[] {
+  const before = new Map(was.map((m) => [m.identity, m]));
+  const kept = now.map((m) => {
+    const old = before.get(m.identity);
+    return old && sameMember(old, m) ? old : m;
+  });
+  return kept.length === was.length && kept.every((m, i) => m === was[i]) ? was : kept;
+}
+
 /** People in the room now, me included (agents never count for idle). */
 export const peopleIn = (s: Pick<CallSnapshot, "members">) => s.members.filter((m) => m.kind === "person").length;
 
