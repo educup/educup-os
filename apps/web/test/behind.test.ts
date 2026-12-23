@@ -101,14 +101,14 @@ test("closed by who hears the key first, on the window, it comes back at once to
   const [page, sheet] = [add(), add()];
   const giveBack = putBehind(sheet, inReach([page]));
   await later();
-  let atOnce: boolean | null = null;
+  const atOnce: boolean[] = [];
   const close = () => {
     giveBack(() => {});
-    atOnce = !page.inert;
+    atOnce.push(!page.inert);
   };
   window.addEventListener("keydown", close, { capture: true, once: true });
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-  expect(atOnce).toBe(true);
+  expect(atOnce).toEqual([true]);
 });
 
 test("a dialog that opens before the page goes out of reach stays in reach", async () => {
