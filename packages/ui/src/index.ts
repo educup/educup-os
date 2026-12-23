@@ -276,6 +276,7 @@ export {
 export {
   DayDivider,
   Message,
+  MessageFoot,
   type MessageLook,
   MessageLookContext,
   type MessageProps,
@@ -498,6 +499,7 @@ export {
   type TextEdit,
   wrapSelection,
 } from "./format";
+export { lookOnce } from "./hooks/sizeWatch";
 export { useCentreCurrent } from "./hooks/useCentreCurrent";
 export { useDarkTheme } from "./hooks/useDarkTheme";
 export { DAWN_MS, useDawn } from "./hooks/useDawn";

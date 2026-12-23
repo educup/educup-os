@@ -25,6 +25,7 @@ import {
   isOpenHandoff,
   keyboardEvents,
   keyEvents,
+  keys,
   modifiersOf,
   pagePoint,
   pasteEvents,
@@ -41,6 +42,7 @@ import {
   useBrowserProfiles,
   useBrowserScreen,
   useBrowserStuck,
+  useKept,
   useMachines,
   wheelEvent,
 } from "@agenteschat/client";
@@ -53,6 +55,7 @@ import { browserNoAnswerMessage, browserOffMessage, profileRefusalLine } from "@
 import { MAX_MESSAGE_LENGTH } from "@agenteschat/client/lib/message-length";
 import { can as canDo } from "@agenteschat/client/lib/permissions";
 import { quoteExcerpt } from "@agenteschat/client/lib/reply";
+import { screenId } from "@agenteschat/client/lib/seat";
 import { useSeat } from "@agenteschat/client/lib/seat-context";
 import { isBlankPage, siteName } from "@agenteschat/client/lib/sites";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
@@ -286,6 +289,26 @@ export function HeldBrowserCard({
   name: string;
   /** Ask the server (a recent message); otherwise only what the realtime events said. */
   enabled?: boolean;
+}) {
+  const { org } = useOrg();
+  const seat = useSeat(agentId);
+  // An older one listens to nothing but news of a take over: nearly every row has none.
+  const told = useKept(enabled ? NEVER_KEPT : keys.agentBrowserHandoff(org.id, screenId(agentId, seat), "browser"));
+  return enabled || told ? <HeldCard {...{ agentId, runId, name, enabled }} /> : null;
+}
+
+const NEVER_KEPT = ["held-card", "asked"] as const;
+
+function HeldCard({
+  agentId,
+  runId,
+  name,
+  enabled,
+}: {
+  agentId: string;
+  runId: string;
+  name: string;
+  enabled: boolean;
 }) {
   const panel = useContext(ScreenPanelContext);
   const held = useHeldTakeover(agentId, runId, enabled);

@@ -67,6 +67,7 @@ import {
   channelReadersSql,
   everyReaderSql,
   fileConversationReaderSql,
+  readsByWhatItStandsFor,
   taskReaderSql,
 } from "./task-access";
 import { isPersonalWorkspace } from "./workspace-mode";
@@ -822,8 +823,6 @@ export async function requireChannelAccess(
         channel: channels,
         memberId: channelMembers.id,
         overrides: channelOverridesSql(organizationMembers.orgId, sql`${channelId}::uuid`, organizationMembers.userId),
-        taskReader: sql<boolean>`${channels.kind} = 'task' and ${taskReaderSql(sql`${channelId}::uuid`, sql`${userId}::text`)}`,
-        fileReader: sql<boolean>`${channels.kind} = 'file' and ${fileConversationReaderSql(sql`${channelId}::uuid`, sql`${userId}::text`)}`,
       })
       .from(organizationMembers)
       .innerJoin(organizations, eq(organizations.id, organizationMembers.orgId))
@@ -852,13 +851,7 @@ export async function requireChannelAccess(
     if (!channel || channel.archivedAt) throw new NotFoundError("Channel not found");
     const permissions = resolvePermissions(row.role === "owner", row.keys);
     const reads = row.memberId || (channel.kind === "channel" && permissions.has("administrator"));
-    // A task's conversation is read by whoever sees the task (ADR 0145), a live file's by whoever reads the file (ADR
-    // 0199), always checked again: people are never their members.
-    const conversationReader =
-      channel.kind === "task"
-        ? row.taskReader === true || String(row.taskReader) === "t"
-        : row.fileReader === true || String(row.fileReader) === "t";
-    if (channel.kind === "task" || channel.kind === "file" ? !conversationReader : !reads)
+    if (!((await readsByWhatItStandsFor(db, userId, channel)) ?? reads))
       throw new ForbiddenError("Join this channel first");
     const workspace: Membership = {
       orgId,

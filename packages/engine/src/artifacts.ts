@@ -132,6 +132,7 @@ import {
   fileConversationReaderSql,
   fileSeenSql,
   fileSharedSql,
+  readsByWhatItStandsFor,
   taskReaderSql,
 } from "./task-access";
 
@@ -1220,18 +1221,15 @@ async function readsWhereItLives(db: Database, userId: string, orgId: string, ch
       visibility: channels.visibility,
       kind: channels.kind,
       memberId: channelMembers.id,
-      // A task's conversation: whoever sees the task (ADR 0145).
-      taskReader: taskReaderSql(sql`${channels.id}`, sql`${userId}::text`),
-      // A live file's conversation: whoever reads the file (ADR 0199).
-      fileReader: sql<boolean>`${channels.kind} = 'file' and ${fileConversationReaderSql(sql`${channels.id}`, sql`${userId}::text`)}`,
       admin: sql<boolean>`${adminChannelSql(sql`${orgId}::uuid`, sql`${userId}::text`)}`,
     })
     .from(channels)
     .leftJoin(channelMembers, and(eq(channelMembers.channelId, channels.id), eq(channelMembers.userId, userId)))
     .where(and(eq(channels.id, channelId), eq(channels.orgId, orgId)));
   if (!row) return false;
-  if (row.kind === "task") return row.taskReader === true || String(row.taskReader) === "t";
-  if (row.kind === "file") return row.fileReader === true || String(row.fileReader) === "t";
+  // A task's conversation, or a live file's: whoever sees the task or reads the file.
+  const standsFor = await readsByWhatItStandsFor(db, userId, { id: channelId, kind: row.kind });
+  if (standsFor !== null) return standsFor;
   return (
     row.memberId !== null ||
     (row.visibility === "public" && row.kind === "channel") ||

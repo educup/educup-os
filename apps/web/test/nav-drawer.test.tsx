@@ -3,7 +3,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
-import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { COMPACT_QUERY } from "@/components/NavDrawer";
 import { createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
@@ -69,7 +69,8 @@ describe("the sidebar on a phone (drawer)", () => {
     // The page behind can't be reached while it's open.
     // The work area (an offline-computer notice and the page) is inert as a whole.
     const main = document.querySelector(".shell__work") as HTMLElement;
-    expect(main.inert).toBe(true);
+    // Once the drawer stands open: meanwhile its scrim takes every touch.
+    await waitFor(() => expect(main.inert).toBe(true));
 
     await act(async () => {
       fireEvent.keyDown(nav(), { key: "Escape" });
