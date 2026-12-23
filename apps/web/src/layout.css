@@ -2480,11 +2480,12 @@ html .artifact-table__sort:focus-visible:not([data-pointed]) {
 .artifact-diff__mode {
   align-self: flex-start;
 }
-/* A long diff's lines, in pieces (`useInPieces`). A piece out of sight is neither styled, laid out nor painted: it is
-   still found, chosen and copied, and stands at the height it had when its turn came to be measured (`data-laying`).
-   Where the browser anchors the scroll (not Safari), as the lists of conversations. */
+/* A long diff's lines, in pieces (`useInPieces`). A piece out of sight is neither styled, laid out nor painted while the
+   page is at work: it is still found, chosen and copied, and stands at the height it had when its turn came to be
+   measured (`data-laying`). Once the page is quiet every piece is drawn (`data-drawn`, `useDrawnInTurn`), as one skipped
+   is empty for a screen reader. Where the browser anchors the scroll (not Safari), as the lists of conversations. */
 @supports (overflow-anchor: auto) {
-  .artifact-lines:not([data-laying]) {
+  .artifact-lines:not([data-laying], [data-drawn]) {
     content-visibility: auto;
   }
 }
