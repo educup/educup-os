@@ -22,7 +22,6 @@ import {
   useAllInvitations,
   useArchivedChannels,
   useAuthConfig,
-  useChannels,
   useChannelsPick,
   useConnections,
   useDms,
@@ -147,6 +146,13 @@ import { useArrived } from "@/hooks/useArrived";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useEverTrue } from "@/hooks/useEverTrue";
 import { useInboxWaiting } from "@/hooks/useInboxWaiting";
+import {
+  type LiveChannels,
+  useChannelLayout,
+  useLiveChannel,
+  useLiveChannels,
+  useOfChannels,
+} from "@/hooks/useLiveChannels";
 import {
   agentLine,
   availabilityOf,
@@ -340,6 +346,16 @@ const item = (id: string, label: string, icon: IconName, run: () => void): MenuE
   run,
 });
 
+/**
+ * What every message moves and nothing here draws: the tab's title, "(3) agentes.chat", what the sidebar's numbers add
+ * up to (agents it doesn't list left out), and the unread and latest conversations read as the workspace opens.
+ */
+function SidebarHeard({ orgId, hiddenAgents }: { orgId: string; hiddenAgents: ReadonlySet<string> }) {
+  useUnreadTitle(orgId, hiddenAgents);
+  usePrefetchRecent(orgId, 8);
+  return null;
+}
+
 export const Sidebar = memo(function Sidebar() {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
@@ -352,7 +368,10 @@ export const Sidebar = memo(function Sidebar() {
   const dir = useDirectory(orgId);
   // No one else is a member (yet, or while the list loads): a personal workspace then lists no people and no #general.
   const alone = !dir.members.some((m) => m.userId !== me.user.id);
-  const channels = useChannels(orgId);
+  // A team's list is laid out without its counts: a message in a channel is that row's news (`useLiveChannel`). A
+  // personal one leaves #general out while it is quiet.
+  const channels = useChannelLayout(orgId, personal);
+  const live = useLiveChannels(orgId);
   const overview = useOverview(orgId);
   const [creatingChannel, setCreatingChannel] = useState(false);
   // Archived channels this person may bring back: "Canais arquivados" in Canais' + while there are some.
@@ -385,9 +404,7 @@ export const Sidebar = memo(function Sidebar() {
   const workKey = useQuery({ ...agentStatusQuery(api, orgId), select: workKeyOf }).data ?? "";
   // The names an agent's line may say (where it works), the same object while no channel changes its name.
   const channelNames = useChannelsPick(orgId, namesOf) ?? NO_NAMES;
-  // The tab's title: "(3) agentes.chat", what the sidebar's numbers add up to (agents it doesn't list left out).
   const hiddenAgents = useMemo(() => hiddenAgentIds(org, dir.agents), [org, dir.agents]);
-  useUnreadTitle(orgId, hiddenAgents);
   const dms = useDms(orgId);
   const dmChannels = new Set((dms.data ?? []).map((d) => d.channelId));
   // Hover, focus, or pointerdown loads the full conversation (and AgentSidebar for agent DMs) with 0ms delay.
@@ -407,8 +424,6 @@ export const Sidebar = memo(function Sidebar() {
     agentMenu: (a) => rowMenus()?.agentMenu(a) ?? [],
     personMenu: (m) => rowMenus()?.personMenu(m) ?? [],
   });
-  // …and the unread and latest ones as soon as the workspace opens.
-  usePrefetchRecent(orgId, 8);
   // The right hand (ADR 0137): the first of the agents; outside its audience, none.
   const rightHand = dir.agents.find((a) => isRightHand(a) && a.canTalk !== false);
   const dmOf = new Map((dms.data ?? []).map((d) => [d.with.id, d]));
@@ -494,7 +509,6 @@ export const Sidebar = memo(function Sidebar() {
     ? []
     : (channels.data ?? []).filter((c) => isAlertsChannel(c) && !dmChannels.has(c.id) && !c.seenAsAdmin);
   const alertChannels = allAlerts.filter((c) => !favorites.isFavorite("channel", c.id));
-  const alertsUnread = alertChannels.some(looksUnread);
   const isFavorite = (kind: "agent" | "channel" | "person", id: string) => !personal && favorites.isFavorite(kind, id);
   const channelRows = useChannelSections({
     channels: listedChannels.filter((c) => !isFavorite("channel", c.id)),
@@ -504,6 +518,7 @@ export const Sidebar = memo(function Sidebar() {
     acts,
     place: favoriteDrag.none,
     reach,
+    live,
   });
   const agentRow = (a: Agent, place?: FavoritePlace) => {
     const dm = dmOf.get(a.id);
@@ -642,6 +657,7 @@ export const Sidebar = memo(function Sidebar() {
       onNewChannel={createChannel}
       headProps={personal ? sectionMenu("channels") : undefined}
       addEntries={addEntries}
+      live={live}
       withOthers={personal}
     />
   );
@@ -700,7 +716,7 @@ export const Sidebar = memo(function Sidebar() {
           return m ? [personRow(m, place)] : [];
         }
         const alert = allAlerts.find((c) => c.id === f.id);
-        if (alert) return [<AlertChannelRow key={alert.id} channel={alert} acts={acts} {...place} />];
+        if (alert) return [<AlertChannelRow key={alert.id} channel={alert} acts={acts} live={live} {...place} />];
         const c = channelById.get(f.id);
         return c ? [channelRows.row(c, place)] : [];
       });
@@ -744,7 +760,7 @@ export const Sidebar = memo(function Sidebar() {
   const favoritesUnread = favorites.list.reduce((n, key) => {
     const f = favorites.parse(key);
     if (!f) return n;
-    if (f.kind === "channel") return n + (channelById.get(f.id)?.mentionCount ?? 0);
+    if (f.kind === "channel") return n;
     return n + (dmOf.get(f.id)?.unread ?? 0);
   }, 0);
   /** A person or an agent of Mensagens diretas: the right hand's own row, an agent's, a person's. */
@@ -762,7 +778,7 @@ export const Sidebar = memo(function Sidebar() {
       {alertChannels.length > 0 && (
         <>
           {alertChannels.map((c) => (
-            <AlertChannelRow key={c.id} channel={c} acts={acts} {...favoriteDrag.none} />
+            <AlertChannelRow key={c.id} channel={c} acts={acts} live={live} {...favoriteDrag.none} />
           ))}
           <hr className="sidebar__col-line" />
         </>
@@ -843,7 +859,13 @@ export const Sidebar = memo(function Sidebar() {
           label={t("sidebarFavorites.title")}
           sections={sections}
           className="sidebar__section--part"
-          summary={favoritesUnread > 0 && <UnreadCount count={favoritesUnread} mentions />}
+          summary={
+            <MentionsIn
+              live={live}
+              ids={favorites.pins.channels.filter((id) => channelById.has(id))}
+              more={favoritesUnread}
+            />
+          }
         >
           {favoriteRows}
         </SidebarSection>
@@ -863,10 +885,10 @@ export const Sidebar = memo(function Sidebar() {
           sections={sections}
           defaultOpen={false}
           className="sidebar__section--part"
-          summary={alertsUnread && <QuietDot />}
+          summary={<AlertsDot live={live} ids={alertChannels.map((c) => c.id)} />}
         >
           {alertChannels.map((c) => (
-            <AlertChannelRow key={c.id} channel={c} acts={acts} {...favoriteDrag.none} />
+            <AlertChannelRow key={c.id} channel={c} acts={acts} live={live} {...favoriteDrag.none} />
           ))}
         </SidebarSection>
       </div>
@@ -1087,6 +1109,7 @@ export const Sidebar = memo(function Sidebar() {
       )}
       {!rail && !compact && !float && <SidebarGrip personal={personal} />}
       {menusOn && <RowMenusHost into={menus} />}
+      <SidebarHeard orgId={orgId} hiddenAgents={hiddenAgents} />
       <SidebarNavWatcher navRef={navRef} tablet={tablet} listVersion={listVersion} sections={sections} reach={reach} />
     </nav>
   );
@@ -1496,12 +1519,25 @@ function RowMenusHost({ into }: { into: { current: RowMenus | null } }) {
   return null;
 }
 
+/** The mentions of me in some channels, and `more` beside them, as a closed part's header counts them; none: nothing. */
+function MentionsIn({ live, ids, more = 0 }: { live: LiveChannels; ids: readonly string[]; more?: number }) {
+  const count = more + useOfChannels(live, ids, (list) => list.reduce((n, c) => n + (c.mentionCount ?? 0), 0));
+  return count > 0 ? <UnreadCount count={count} mentions /> : null;
+}
+
+/** Something new in the alerts (ADR 0308), on their closed part's header. */
+function AlertsDot({ live, ids }: { live: LiveChannels; ids: readonly string[] }) {
+  return useOfChannels(live, ids, (list) => list.some(looksUnread)) ? <QuietDot /> : null;
+}
+
 /** An alerts channel's row (ADR 0308): its name and a quiet dot for what is new; muted, it rests dim. */
 const AlertChannelRow = memo(function AlertChannelRow({
-  channel: c,
+  channel,
   acts,
+  live,
   ...place
-}: { channel: Channel; acts: RowActs } & FavoritePlace) {
+}: { channel: Channel; acts: RowActs; live: LiveChannels } & FavoritePlace) {
+  const c = useLiveChannel(live, channel);
   const menu = entityMenu(() => acts.channelMenu(c));
   const move = favoriteProps(place);
   const { org } = useOrg();
@@ -1672,13 +1708,14 @@ interface ChannelRowActs {
 
 /** A channel's row. `top`: a personal workspace's favorite conversation, on top of its list. */
 const ChannelRow = memo(function ChannelRow({
-  channel: c,
+  channel,
   top,
   inSection,
   drop,
   acts,
   own,
   reach,
+  live,
   arriving,
   arriveDelay,
   favorite,
@@ -1694,8 +1731,10 @@ const ChannelRow = memo(function ChannelRow({
   acts: RowActs;
   own: ChannelRowActs;
   reach: Reach;
+  live: LiveChannels;
 } & Arriving &
   FavoritePlace) {
+  const c = useLiveChannel(live, channel);
   const { org, me } = useOrg();
   const orgId = org.id;
   const [reached, waiting] = useReach(reach, c.id, false);
@@ -1814,6 +1853,7 @@ function useChannelSections({
   acts,
   place,
   reach,
+  live,
 }: {
   channels: Channel[];
   loading: boolean;
@@ -1822,6 +1862,7 @@ function useChannelSections({
   /** The place of a row outside the favorites (`useListDrag`). */
   place: FavoritePlace;
   reach: Reach;
+  live: LiveChannels;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -1977,6 +2018,7 @@ function useChannelSections({
       acts={acts}
       own={own}
       reach={reach}
+      live={live}
       {...arrivingOf(arrived, c.id)}
       {...at}
     />
@@ -2034,7 +2076,7 @@ function useChannelSections({
     sections: shown.map((s) => ({
       ...s,
       rows: s.channels.map((c) => row(c)),
-      unread: s.channels.reduce((n, c) => n + (c.mentionCount ?? 0), 0),
+      ids: s.channels.map((c) => c.id),
       head: zone(s.id) as HTMLAttributes<HTMLDivElement>,
       menu: () => sectionMenu(s),
       onKeyDown: (e: ReactKeyboardEvent) => {
@@ -2098,6 +2140,7 @@ function SidebarChannels({
   headProps,
   addEntries,
   withOthers,
+  live,
 }: {
   rows: ReturnType<typeof useChannelSections>;
   all: Channel[];
@@ -2108,13 +2151,13 @@ function SidebarChannels({
   headProps?: HTMLAttributes<HTMLDivElement>;
   /** What "Canais"' + creates. */
   addEntries: MenuEntry[];
+  live: LiveChannels;
   /** Outros canais closes the part (a personal workspace); a team's panel has it as a block of its own (ADR 0310). */
   withOthers: boolean;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const mayCreate = can(org, "create_channels");
-  const mentions = rows.channels.reduce((n, c) => n + (c.isMember ? (c.mentionCount ?? 0) : 0), 0);
   return (
     <>
       <SidebarSection
@@ -2124,7 +2167,7 @@ function SidebarChannels({
         sections={sections}
         className="sidebar__section--part"
         headProps={headProps}
-        summary={mentions > 0 && <UnreadCount count={mentions} mentions />}
+        summary={<MentionsIn live={live} ids={rows.channels.filter((c) => c.isMember).map((c) => c.id)} />}
         action={<SectionAdd label={t(modeKey(org, "shell.sidebarMenu.addToChannels"))} entries={addEntries} />}
         // A channel dragged here leaves its section.
         drop={rows.sections.length > 0 ? rows.loose : undefined}
@@ -2143,7 +2186,6 @@ function SidebarChannels({
       </SidebarSection>
       {rows.sections.map((s) => {
         const id = `section:${s.id}` as const;
-        const closedCount = sections.isOpen(id) ? 0 : s.unread;
         return (
           <SidebarSection
             key={s.id}
@@ -2158,7 +2200,7 @@ function SidebarChannels({
                 <SectionNameField name={s.name} onDone={(name) => rows.rename(s.id, name)} />
               ) : undefined
             }
-            action={closedCount > 0 && <UnreadCount count={closedCount} mentions />}
+            action={!sections.isOpen(id) && <MentionsIn live={live} ids={s.ids} />}
             drop={s.head}
           >
             {s.rows}
