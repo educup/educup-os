@@ -1261,28 +1261,28 @@ html .thread-panel__scrim:focus-visible:not([data-pointed]) {
   .thread-panel[data-landing] .ac-list > * {
     animation: ac-msg-enter var(--dur-base) var(--out) backwards;
   }
-  .thread-panel[data-landing] .channel__messages > :nth-last-child(8) {
+  .thread-panel[data-landing] .channel__messages > [data-rise="8"] {
     animation-delay: 35ms;
   }
-  .thread-panel[data-landing] .channel__messages > :nth-last-child(7) {
+  .thread-panel[data-landing] .channel__messages > [data-rise="7"] {
     animation-delay: 70ms;
   }
-  .thread-panel[data-landing] .channel__messages > :nth-last-child(6) {
+  .thread-panel[data-landing] .channel__messages > [data-rise="6"] {
     animation-delay: 105ms;
   }
-  .thread-panel[data-landing] .channel__messages > :nth-last-child(5) {
+  .thread-panel[data-landing] .channel__messages > [data-rise="5"] {
     animation-delay: 140ms;
   }
-  .thread-panel[data-landing] .channel__messages > :nth-last-child(4) {
+  .thread-panel[data-landing] .channel__messages > [data-rise="4"] {
     animation-delay: 175ms;
   }
-  .thread-panel[data-landing] .channel__messages > :nth-last-child(3) {
+  .thread-panel[data-landing] .channel__messages > [data-rise="3"] {
     animation-delay: 210ms;
   }
-  .thread-panel[data-landing] .channel__messages > :nth-last-child(2) {
+  .thread-panel[data-landing] .channel__messages > [data-rise="2"] {
     animation-delay: 245ms;
   }
-  .thread-panel[data-landing] .channel__messages > :nth-last-child(1) {
+  .thread-panel[data-landing] .channel__messages > [data-rise="1"] {
     animation-delay: 280ms;
   }
   .thread-panel[data-landing] .channel__composer {

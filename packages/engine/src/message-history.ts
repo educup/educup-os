@@ -6,7 +6,7 @@ import { postRefusal, requireChannelAccess } from "./channels";
 import { CONFIDENTIAL_STUB, isConfidential, threadIsConfidential, unsealed } from "./confidential";
 import { requireDmWriter } from "./dms";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
-import { publishChannelEvent } from "./events";
+import { publishChannelEvent, publishMessageRevised } from "./events";
 import { deliverLive } from "./live-steer";
 import { messageDeliveries } from "./message-deliveries";
 import {
@@ -155,6 +155,8 @@ export async function reviseMessage(
     throw new ValidationError("Invalid message");
   const stop: string[] = [];
   const steer: string[] = [];
+  // Whether the edit changed other messages: a request it called off, a turn it stopped or told.
+  let more = false;
   const result = await db.transaction(async (tx) => {
     const [m] = await tx
       .select()
@@ -310,7 +312,7 @@ export async function reviseMessage(
         else stop.push(run.id);
       }
     }
-    await tx
+    const calledOff = await tx
       .update(schema.approvals)
       .set({ status: "canceled", decidedAt: editedAt, decidedByUserId: userId })
       .where(
@@ -325,8 +327,9 @@ export async function reviseMessage(
               .where(and(eq(schema.agentRuns.orgId, orgId), eq(schema.agentRuns.triggerMessageId, id))),
           ),
         ),
-      );
-    await tx
+      )
+      .returning({ id: schema.approvals.id });
+    const expiredOperations = await tx
       .update(schema.agentHubOperations)
       .set({ state: "expired", updatedAt: editedAt, payload: null })
       .where(
@@ -335,7 +338,8 @@ export async function reviseMessage(
           eq(schema.agentHubOperations.messageId, id),
           inArray(schema.agentHubOperations.state, ["pending_approval", "ready"]),
         ),
-      );
+      )
+      .returning({ id: schema.agentHubOperations.operationId });
     const expiredCards = await tx
       .update(schema.externalApprovals)
       .set({ status: "expired" })
@@ -378,6 +382,7 @@ export async function reviseMessage(
       channelId: m.channelId,
     });
     if (!saved) throw new NotFoundError("Message not found");
+    more = [affected, calledOff, expiredOperations, expiredCards].some((changed) => changed.length > 0);
     return saved;
   });
   // Runs may have finished concurrently. Neither outcome should retry the committed edit.
@@ -387,8 +392,12 @@ export async function reviseMessage(
       deliverLive({ db, pubsub }, { id: runId, status: "running" }, { messageId: id, urgent: true }),
     ),
   ]);
-  await publishChannelEvent(pubsub, { type: "message.revised", channelId: result.channelId });
-  return messageView(result);
+  const view = messageView(result);
+  await publishMessageRevised(pubsub, view, {
+    excerpt: isConfidential(result.meta) ? "" : replyExcerpt(result.body),
+    more,
+  });
+  return view;
 }
 
 /** Puts on each of these messages how far it got, for the person who reads them (`messageDeliveries`). */
