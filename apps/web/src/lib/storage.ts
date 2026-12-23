@@ -163,6 +163,10 @@ export const STORAGE_KEYS = {
   pushOffers: "agentes.push.offers",
   /** In `sessionStore`: when the boot last reloaded because the app's files didn't load (index.html keeps a copy). */
   bootRetry: "agentes.bootRetry",
+  /** Whose conversation index.html may show again as it was kept (`lib/kept-screen.ts`): gone as they sign out. */
+  keptOwner: "agentes.keptOwner",
+  /** That conversation's picture (JSON, `KeptScreen`), while no page shows it. */
+  keptScreen: "agentes.keptScreen",
   /** In `sessionStore`: when the app last reloaded into a new version (`reloadForNewVersion`). */
   versionReload: "agentes.versionReload",
   /**

@@ -60,6 +60,7 @@ import {
 import { dropKeylessKeyEvents, tolerateForeignDomEdits } from "./lib/dom-guard";
 import { announceConfirmation, emailConfirmedToast } from "./lib/email-confirmation";
 import { catchEarlyErrors, reportError, setErrorScope, startErrorReports } from "./lib/error-reports";
+import { keepScreen, replaceKeptScreen } from "./lib/kept-screen";
 import { pageScrollReset } from "./lib/page-scroll";
 import { rememberPublicUrl } from "./lib/public-origin";
 import { forgetEndedSignIn } from "./lib/relay-retry";
@@ -302,6 +303,7 @@ if (confirmation) {
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root element missing from index.html");
+keepScreen(queryClient, root);
 
 // The address names an account. In the desktop app, whose window the app itself steers, the browser moves to it
 // before anything is read; refused (not signed in on this window any more), the page opens as whoever is. In a
@@ -387,4 +389,5 @@ void arrived
         </ErrorBoundary>
       </StrictMode>,
     );
+    replaceKeptScreen(queryClient, root);
   });

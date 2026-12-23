@@ -108,7 +108,117 @@
           link.href = file;
           document.head.append(link);
         }
+        // The conversation this browser showed last, as it was drawn, until the app draws it (src/lib/kept-screen.ts).
+        const build = (window.__agentesOpening = files.join(" "));
+        const read = (area, key) => {
+          try {
+            return area().getItem(key);
+          } catch {
+            return null;
+          }
+        };
+        const kept = (() => {
+          try {
+            const saved = JSON.parse(localStorage.getItem("agentes.keptScreen"));
+            // Once: the app keeps the next one.
+            localStorage.removeItem("agentes.keptScreen");
+            return saved;
+          } catch {
+            return null;
+          }
+        })();
+        const theirs = () => kept.owner === read(() => localStorage, "agentes.keptOwner");
+        if (
+          kept &&
+          theirs() &&
+          !window.__agentesDesktop &&
+          !read(() => sessionStorage, "agentes.accountMoved") &&
+          build &&
+          kept.build === build &&
+          kept.path === place + location.search + location.hash &&
+          kept.width === innerWidth &&
+          kept.height === innerHeight &&
+          kept.theme === document.documentElement.dataset.theme &&
+          Date.now() - kept.savedAt < 7 * 24 * 60 * 60 * 1000
+        ) {
+          new Promise((resolve) => {
+            const look = () => document.readyState !== "loading" && resolve();
+            document.addEventListener("readystatechange", look);
+            look();
+          })
+            .then(async () => {
+              const boot = () => document.querySelector("#root > .boot");
+              // In a frame: in the page itself, each style the app works out as it starts would go over it again.
+              const box = document.createElement("iframe");
+              box.className = "kept";
+              box.inert = true;
+              box.tabIndex = -1;
+              box.setAttribute("aria-hidden", "true");
+              document.body.append(box);
+              const page = box.contentDocument;
+              page.open();
+              page.write("<!doctype html>");
+              page.close();
+              const html = page.documentElement;
+              html.lang = kept.lang;
+              html.dataset.theme = kept.theme;
+              if (kept.textSize) html.dataset.textSize = kept.textSize;
+              html.style.cssText = kept.style;
+              const sheets = [...document.querySelectorAll('link[rel="stylesheet"]')].map((link) => link.getAttribute("href"));
+              const loaded = [...sheets, ...files.filter((f) => f.endsWith(".css") && !sheets.includes(f))].map((href) => {
+                const link = page.createElement("link");
+                link.rel = "stylesheet";
+                link.crossOrigin = "";
+                link.href = href;
+                page.head.append(link);
+                return new Promise((ok, no) => ((link.onload = ok), (link.onerror = no)));
+              });
+              const shown = { owner: kept.owner, path: kept.path, page, saved: kept };
+              shown.drop = () => {
+                box.remove();
+                if (window.__agentesKept === shown) delete window.__agentesKept;
+              };
+              await Promise.all(loaded).catch((error) => {
+                shown.drop();
+                throw error;
+              });
+              // The app came first, or its person left meanwhile.
+              if (!boot() || !theirs()) return shown.drop();
+              // Read in a document that runs nothing, and moved from it as it is.
+              const body = new DOMParser().parseFromString(kept.html, "text/html").body;
+              for (const el of body.querySelectorAll("script, iframe, object, embed, base, link, meta")) el.remove();
+              for (const el of body.querySelectorAll("*"))
+                for (const { name } of [...el.attributes]) if (/^on/i.test(name)) el.removeAttribute(name);
+              const root = page.createElement("div");
+              root.id = "root";
+              root.append(...body.childNodes);
+              page.body.append(root);
+              const place = () => {
+                const space = root.querySelector("[data-kept-top]");
+                if (space) {
+                  const at = space.nextElementSibling.getBoundingClientRect().top;
+                  const list = space.closest(".channel__messages");
+                  const top = at - list.getBoundingClientRect().top + list.scrollTop - space.offsetHeight;
+                  space.style.height = `${Number(space.dataset.keptTop) - top}px`;
+                }
+                for (const el of root.querySelectorAll("[data-kept-scroll]")) el.scrollTop = Number(el.dataset.keptScroll);
+              };
+              place();
+              // Its letters come from the browser's cache a moment later, and may take another line's height.
+              if (page.fonts) page.fonts.ready.then(() => requestAnimationFrame(place));
+              for (const canvas of root.querySelectorAll("canvas[data-kept-pixels]")) {
+                const image = new Image();
+                image.onload = () => canvas.getContext("2d").drawImage(image, 0, 0);
+                image.src = canvas.dataset.keptPixels;
+              }
+              box.dataset.shown = "";
+              performance.mark("agentes:kept");
+              window.__agentesKept = shown;
+            })
+            .catch(() => {});
+        }
         const failed = () => {
+          if (window.__agentesKept) window.__agentesKept.drop();
           const boot = document.querySelector("#root > .boot");
           if (!boot || reloaded()) return;
           const lang = language();
@@ -165,6 +275,10 @@
       @keyframes boot-in { to { opacity: 1; } }
       @keyframes boot-breathe { 50% { transform: translateY(-3px); } }
       @media (prefers-reduced-motion: reduce) { .boot { animation-duration: 0s; } .boot img { animation: none; } }
+      /* The conversation shown last, over the page until the app draws it (src/lib/kept-screen.ts). */
+      .kept { position: fixed; inset: 0; z-index: 60; width: 100%; height: 100%; border: 0; visibility: hidden;
+        pointer-events: none; }
+      .kept[data-shown] { visibility: visible; }
       /* A registered host (ADR 0194; the server sets data-host): not the product's mark before the app knows the host. */
       [data-host] .boot img { display: none; }
       /* A boot that failed (the script above): white on the sky, the primary button in white. */

@@ -1,5 +1,6 @@
 import type { SnapshotStorage } from "@agenteschat/client";
 import { desktopCache, hasDesktopCache } from "./desktop";
+import { STORAGE_KEYS, storage } from "./storage";
 
 const DB = "agentes";
 const DB_VERSION = 2;
@@ -148,6 +149,10 @@ export const snapshotStore: SnapshotStorage = {
   },
   remove: async () => {
     wipes += 1;
+    // At once, before the disk answers (`lib/kept-screen.ts`).
+    storage.remove(STORAGE_KEYS.keptOwner);
+    storage.remove(STORAGE_KEYS.keptScreen);
+    window.__agentesKept?.drop();
     shellMemory = null;
     chatMemory.clear();
     if (hasDesktopCache()) {
