@@ -209,7 +209,7 @@
 .search-box__x:hover {
   color: var(--ink);
 }
-html:not([data-pointer]) .search-box__x:focus-visible {
+html .search-box__x:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring);
 }
 

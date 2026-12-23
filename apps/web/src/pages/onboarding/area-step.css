@@ -41,7 +41,7 @@
 .onb-start:active:not(:disabled) {
   transform: scale(0.99);
 }
-html:not([data-pointer]) .onb-start:focus-visible {
+html .onb-start:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }

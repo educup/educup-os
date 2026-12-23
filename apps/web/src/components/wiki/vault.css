@@ -43,7 +43,7 @@
   background: var(--plate);
   border-color: var(--ink);
 }
-html:not([data-pointer]) .vault-drop__area:focus-visible {
+html .vault-drop__area:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }

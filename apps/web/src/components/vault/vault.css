@@ -96,7 +96,7 @@
 .vlt-list .vlt-row:hover {
   background: color-mix(in srgb, var(--ink) 3%, transparent);
 }
-html:not([data-pointer]) .vlt-list .vlt-row:focus-visible {
+html .vlt-list .vlt-row:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring-inset);
 }
 .vlt-row__text {
@@ -517,7 +517,7 @@ html:not([data-pointer]) .vlt-list .vlt-row:focus-visible {
   background: var(--plate);
   border-color: var(--ink);
 }
-html:not([data-pointer]) .vlt-drop__area:focus-visible {
+html .vlt-drop__area:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }

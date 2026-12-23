@@ -79,8 +79,8 @@
 .welcome-card__close.ac-btn:hover {
   background: rgba(255, 255, 255, 0.86);
 }
-html:not([data-pointer]) .welcome-card__acts > .ac-btn:focus-visible,
-html:not([data-pointer]) .welcome-card__close.ac-btn:focus-visible {
+html .welcome-card__acts > .ac-btn:focus-visible:not([data-pointed]),
+html .welcome-card__close.ac-btn:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow:
     0 0 0 2px #fff,

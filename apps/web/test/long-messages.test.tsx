@@ -17,7 +17,9 @@ import {
   seedState,
   withChatPrefs,
 } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { barsFromTheStart, renderApp, screen, settle } from "./render";
+
+barsFromTheStart();
 
 const ROOT = new URL("../../../", import.meta.url).pathname;
 const TALL = "Relatório longo do trimestre";

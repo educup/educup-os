@@ -55,7 +55,9 @@ setupDom();
 import { createHttpApi, UNREAD_REFRESH_MS, UNREAD_SPREAD_MS } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { DESKTOP_QUERY } from "@/components/NavDrawer";
-import { renderApp, settle } from "./render";
+import { barsFromTheStart, renderApp, settle } from "./render";
+
+barsFromTheStart();
 
 type SocketFactory = NonNullable<Parameters<typeof renderApp>[1]["createSocket"]>;
 

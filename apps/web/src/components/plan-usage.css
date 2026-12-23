@@ -73,7 +73,7 @@
   background: var(--plate-soft);
 }
 /* The list clips at its rounded edge: the ring goes inside, as its link rows' does. */
-html:not([data-pointer]) .plan-row__head:focus-visible {
+html .plan-row__head:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring-inset);
 }
@@ -213,7 +213,7 @@ html:not([data-pointer]) .plan-row__head:focus-visible {
 .plan-row__place--grip:hover > .ac-icon {
   color: var(--ink);
 }
-html:not([data-pointer]) .plan-row__place--grip:focus-visible {
+html .plan-row__place--grip:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring-inset);
 }

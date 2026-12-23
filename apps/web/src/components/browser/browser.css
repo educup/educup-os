@@ -86,7 +86,7 @@
   background: var(--plate);
   color: var(--ink);
 }
-html:not([data-pointer]) .brw-site button:focus-visible {
+html .brw-site button:focus-visible:not([data-pointed]) {
   outline: 2px solid var(--focus-color);
   outline-offset: 1px;
 }
@@ -359,8 +359,8 @@ html:not([data-pointer]) .brw-site button:focus-visible {
     inset 0 2px 5px rgba(0, 0, 0, 0.08),
     inset 0 0 0 1px var(--line);
 }
-html:not([data-pointer]) .brw-secure:focus-visible,
-html:not([data-pointer]) .brw-key:focus-visible {
+html .brw-secure:focus-visible:not([data-pointed]),
+html .brw-key:focus-visible:not([data-pointed]) {
   outline: 2px solid var(--focus-color);
   outline-offset: 2px;
 }
@@ -492,7 +492,7 @@ html:not([data-pointer]) .brw-key:focus-visible {
   gap: 10px;
   border-radius: 12px;
 }
-html:not([data-pointer]) .brw-ac__tt:focus-visible {
+html .brw-ac__tt:focus-visible:not([data-pointed]) {
   outline: 2px solid var(--focus-color);
   outline-offset: 2px;
 }
@@ -677,7 +677,7 @@ html:not([data-pointer]) .brw-ac__tt:focus-visible {
 .brw-ac__page.is-control img {
   cursor: pointer;
 }
-html:not([data-pointer]) .brw-ac__page.is-control:focus-visible {
+html .brw-ac__page.is-control:focus-visible:not([data-pointed]) {
   outline: 2px solid var(--focus-color);
   outline-offset: 2px;
 }
@@ -780,7 +780,7 @@ html:not([data-pointer]) .brw-ac__page.is-control:focus-visible {
 .brw-ac__stage[tabindex] {
   outline: none;
 }
-html:not([data-pointer]) .brw-ac__stage[tabindex]:focus-visible {
+html .brw-ac__stage[tabindex]:focus-visible:not([data-pointed]) {
   outline: 2px solid var(--focus-color);
   outline-offset: 2px;
 }
@@ -939,7 +939,7 @@ html:not([data-pointer]) .brw-ac__stage[tabindex]:focus-visible {
 .brw-kc:hover {
   color: var(--ink);
 }
-html:not([data-pointer]) .brw-kc:focus-visible {
+html .brw-kc:focus-visible:not([data-pointed]) {
   outline: 2px solid var(--focus-color);
   outline-offset: 2px;
 }
@@ -1294,7 +1294,7 @@ html:not([data-pointer]) .brw-kc:focus-visible {
   background: var(--plate);
   color: var(--ink);
 }
-html:not([data-pointer]) .brw-trail__ext:focus-visible {
+html .brw-trail__ext:focus-visible:not([data-pointed]) {
   outline: 2px solid var(--focus-color);
   outline-offset: 1px;
 }
@@ -1555,7 +1555,7 @@ html:not([data-pointer]) .brw-trail__ext:focus-visible {
   white-space: inherit;
 }
 /* The frame's own ink on the agent's color, where gray wouldn't show. */
-html:not([data-pointer]) .brw-mf__now:focus-visible {
+html .brw-mf__now:focus-visible:not([data-pointed]) {
   box-shadow: 0 0 0 2px var(--frame-ink);
 }
 .brw-mf__acts {
@@ -1623,7 +1623,7 @@ html:not([data-pointer]) .brw-mf__now:focus-visible {
     visibility 0s 0.18s;
 }
 .brw-mf__now:hover .brw-mf__hist,
-html:not([data-pointer]) .brw-mf__now:focus-visible .brw-mf__hist {
+html .brw-mf__now:focus-visible:not([data-pointed]) .brw-mf__hist {
   opacity: 1;
   visibility: visible;
   transform: none;
@@ -1758,7 +1758,7 @@ html:not([data-pointer]) .brw-mf__now:focus-visible .brw-mf__hist {
   font-size: 13px;
   color: var(--ink2);
 }
-html:not([data-pointer]) .brw-mf-end__row:focus-visible {
+html .brw-mf-end__row:focus-visible:not([data-pointed]) {
   outline: 2px solid var(--focus-color);
   outline-offset: -2px;
   border-radius: inherit;

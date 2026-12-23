@@ -5,7 +5,9 @@ setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedDm, seedState } from "./fake-api";
-import { moreItems, openChannelSettings, pickMore, renderApp, screen, settle } from "./render";
+import { barsFromTheStart, moreItems, openChannelSettings, pickMore, renderApp, screen, settle } from "./render";
+
+barsFromTheStart();
 
 afterEach(() => cleanup());
 

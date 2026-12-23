@@ -33,7 +33,9 @@ import {
   vaultInputs,
 } from "@/lib/obsidian";
 import { ADA_ID, ADMIN_ROLE_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { barsFromTheStart, renderApp, screen, settle } from "./render";
+
+barsFromTheStart();
 
 afterEach(() => cleanup());
 

@@ -139,6 +139,7 @@ describe("motion", () => {
       observe(el: Element) {
         observers.push({ fire: () => this.cb(), el });
       }
+      unobserve() {}
       disconnect() {}
     };
     return {

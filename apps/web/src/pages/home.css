@@ -44,7 +44,7 @@
 .home-sec__more:hover {
   color: var(--ink);
 }
-html:not([data-pointer]) .home-sec__more:focus-visible {
+html .home-sec__more:focus-visible:not([data-pointed]) {
   outline: none;
   border-radius: 4px;
   box-shadow: var(--focus-ring);
@@ -82,7 +82,7 @@ html:not([data-pointer]) .home-sec__more:focus-visible {
 :is(a, button).home-row:hover {
   background: color-mix(in srgb, var(--tray, var(--sunken)) 45%, transparent);
 }
-html:not([data-pointer]) :is(a, button).home-row:focus-visible {
+html :is(a, button).home-row:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring-inset);
 }
@@ -212,7 +212,7 @@ html:not([data-pointer]) :is(a, button).home-row:focus-visible {
   text-decoration-color: var(--line2);
   text-underline-offset: 3px;
 }
-html:not([data-pointer]) .home-steps:focus-visible {
+html .home-steps:focus-visible:not([data-pointed]) {
   outline: none;
   border-radius: 4px;
   box-shadow: var(--focus-ring);

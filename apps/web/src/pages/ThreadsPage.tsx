@@ -55,6 +55,7 @@ import { useOpenParam } from "@/lib/open-param";
 import { useToast } from "@/lib/toast";
 import { workArea } from "@/lib/work-area";
 import "./notifications.css";
+import { threadsOpenOn } from "./opens-on";
 import { TaskViews } from "./TaskViews";
 import { THREAD_TABS, type ThreadsTab } from "./thread-tabs";
 import "./threads.css";
@@ -90,7 +91,7 @@ export function ThreadsPage({
   const channels = useChannels(org.id);
   const copy = useFilterCopy();
   const agentOptions = useActorFilterOptions().filter((o) => o.value.startsWith("agent:"));
-  const [tab, setTab] = useState<ThreadsTab>(initialTab ?? (initialChannel ? "all" : "following"));
+  const [tab, setTab] = useState<ThreadsTab>(() => threadsOpenOn({ tab: initialTab, channel: initialChannel }).tab);
   const [q, setQ] = useState("");
   const query = useDeferredValue(q.trim());
   const [channel, setChannel] = useState<string[]>(initialChannel ? [initialChannel] : []);

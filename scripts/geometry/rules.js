@@ -3803,6 +3803,8 @@
       const root = document.documentElement;
       const pointer = root.hasAttribute("data-pointer");
       root.removeAttribute("data-pointer");
+      // What the test's own pointer focused as the screen was saved: here the keys lead.
+      for (const el of document.querySelectorAll("[data-pointed]")) el.removeAttribute("data-pointed");
       document.activeElement?.blur?.();
       // Each box's rings at rest, with nothing focused: a ring the focus draws is one that differs from it.
       const rest = new Map();

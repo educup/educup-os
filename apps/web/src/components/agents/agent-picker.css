@@ -31,7 +31,7 @@
 .apk-row[aria-pressed="true"] {
   background: color-mix(in srgb, var(--tray, var(--sunken)) 80%, transparent);
 }
-html:not([data-pointer]) .apk-row:focus-visible {
+html .apk-row:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }

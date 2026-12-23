@@ -1,5 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type CacheEdit, edit, editAll, optimistic, patchIn } from "../lib/optimistic";
+import type { ApiClient } from "./client";
 import { useApi } from "./context";
 import { ApiError } from "./http";
 import { keys } from "./keys";
@@ -56,16 +57,18 @@ const settingsEdit = (orgId: string, missionId: string, change: (settings: Missi
 /** The sidebar's count of the missions waiting for me (`counts.waitingYou`): the device's snapshot keeps it. */
 export const MISSIONS_WAITING_COUNT: MissionListQuery = { status: "waiting_you", limit: 1 };
 
+/** `useMissionList`'s query, also for what asks for missions ahead of their page. */
+export const missionListQuery = (api: ApiClient, orgId: string, query: MissionListQuery) =>
+  queryOptions({
+    queryKey: keys.missionList(orgId, JSON.stringify(query)),
+    queryFn: () => api.missions.list(orgId, query),
+    staleTime: 15_000,
+  });
+
 /** The Missões tab (server filters) and the sidebar's count (`counts.waitingYou`): open missions by default. */
 export function useMissionList(orgId: string, query: MissionListQuery = { status: "open" }, enabled = true) {
   const api = useApi();
-  return useQuery({
-    queryKey: keys.missionList(orgId, JSON.stringify(query)),
-    queryFn: () => api.missions.list(orgId, query),
-    enabled,
-    staleTime: 15_000,
-    placeholderData: (previous) => previous,
-  });
+  return useQuery({ ...missionListQuery(api, orgId, query), enabled, placeholderData: (previous) => previous });
 }
 
 /** "Nova missão": every agent, each saying whether it can run one for me and why not. */

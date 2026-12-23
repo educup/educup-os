@@ -170,6 +170,7 @@ import { useConnectionStatus, useLiveStore } from "@/realtime/context";
 import { SharingInbox } from "./agent/DataSharing";
 import { InboxReminders } from "./InboxReminders";
 import { InboxViews } from "./InboxViews";
+import { inboxReads } from "./opens-on";
 
 /** Where the screen shows the list or the open item, one at a time (notifications.css). */
 const NARROW = "(max-width: 900px)";
@@ -1605,7 +1606,7 @@ export function NotificationsPage({
     ],
     [sources, people, agents, t],
   );
-  const list = useNotifications(org.id, listFilter, historyView ? "" : scope);
+  const list = useNotifications(org.id, ...inboxReads(filter, scope));
   const approvals = useApprovals(org.id);
   const proposals = useProposals(org.id, filter === "proposals");
   const [historyId, setHistoryId] = useState<string | null>(null);

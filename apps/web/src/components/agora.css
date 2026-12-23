@@ -116,7 +116,7 @@
 .agora-row:hover {
   background: var(--plate);
 }
-html:not([data-pointer]) .agora-row:has(.tm-hit:focus-visible, > a:focus-visible) {
+html .agora-row:has(.tm-hit:focus-visible:not([data-pointed]), > a:focus-visible:not([data-pointed])) {
   box-shadow: var(--focus-ring-inset);
 }
 /*
@@ -264,7 +264,7 @@ html:not([data-pointer]) .agora-row:has(.tm-hit:focus-visible, > a:focus-visible
   position: absolute;
   inset: 0;
 }
-html:not([data-pointer]) .agora-row--all > a:focus-visible {
+html .agora-row--all > a:focus-visible:not([data-pointed]) {
   outline: none;
 }
 .agora-row--all > .ac-icon {

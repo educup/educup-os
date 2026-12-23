@@ -107,15 +107,15 @@
   border-radius: 8px;
 }
 .side-sec__toggle:is(button):hover,
-html:not([data-pointer]) .side-sec__toggle:is(button):focus-visible {
+html .side-sec__toggle:is(button):focus-visible:not([data-pointed]) {
   background: none;
   color: var(--ink);
 }
-html:not([data-pointer]) .side-sec__toggle:focus-visible {
+html .side-sec__toggle:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: none;
 }
-html:not([data-pointer]) .side-sec__toggle:focus-visible::before {
+html .side-sec__toggle:focus-visible:not([data-pointed])::before {
   box-shadow: var(--focus-ring);
 }
 .side-sec__chev {
@@ -165,7 +165,7 @@ html:not([data-pointer]) .side-sec__toggle:focus-visible::before {
 .side-sec__all:hover {
   color: var(--ink);
 }
-html:not([data-pointer]) .side-sec__all:focus-visible {
+html .side-sec__all:focus-visible:not([data-pointed]) {
   outline: none;
   border-radius: var(--radius-sm);
   box-shadow: var(--focus-ring);
@@ -223,7 +223,7 @@ html:not([data-pointer]) .side-sec__all:focus-visible {
 .side-row--press:hover {
   background: var(--side-hover);
 }
-html:not([data-pointer]) .side-row--press:focus-visible {
+html .side-row--press:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }

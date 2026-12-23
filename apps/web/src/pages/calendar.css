@@ -91,7 +91,7 @@
   cursor: pointer;
 }
 /* The last day's header stands on the week's edge, which clips: its ring goes inside. */
-html:not([data-pointer]) .cal-week__daybtn:focus-visible {
+html .cal-week__daybtn:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring-inset);
 }
@@ -272,7 +272,7 @@ html:not([data-pointer]) .cal-week__daybtn:focus-visible {
   box-shadow: inset 0 0 0 1.5px var(--cal-ink);
 }
 /* An event fills its day's column to the grid's edge, inside its scroll: its ring goes inside. */
-html:not([data-pointer]) .cal-chip:focus-visible {
+html .cal-chip:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring-inset);
 }
@@ -839,7 +839,7 @@ html:not([data-pointer]) .cal-chip:focus-visible {
   background: var(--ink);
   color: var(--bg);
 }
-html:not([data-pointer]) .cal-mini__day:focus-visible {
+html .cal-mini__day:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--field-ring);
 }
