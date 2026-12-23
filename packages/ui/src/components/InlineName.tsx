@@ -1,5 +1,6 @@
 import { type InputHTMLAttributes, useEffect, useRef, useState } from "react";
 import { cx } from "../cx";
+import { useLatest } from "../hooks/useLatest";
 
 export interface InlineNameProps
   extends Omit<
@@ -43,8 +44,7 @@ export function InlineName({
   // Refs, not state: Enter's save and the blur that follows it run before a render would tell them apart.
   const settled = useRef(false);
   const pending = useRef(false);
-  const latest = useRef({ draft, value, onSave, onDone, allowEmpty });
-  latest.current = { draft, value, onSave, onDone, allowEmpty };
+  const latest = useLatest({ draft, value, onSave, onDone, allowEmpty });
 
   const finish = async (save: boolean) => {
     if (settled.current || pending.current) return;
@@ -65,8 +65,7 @@ export function InlineName({
       setBusy(false);
     }
   };
-  const finishRef = useRef(finish);
-  finishRef.current = finish;
+  const finishRef = useLatest(finish);
 
   useEffect(() => {
     const el = field.current;
@@ -82,7 +81,7 @@ export function InlineName({
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, []);
+  }, [finishRef]);
 
   return (
     <input

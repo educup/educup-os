@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { prefersReducedMotion, skiesHeld } from "../sky/engine";
+import { useLatest } from "./useLatest";
 
 /** How long the night takes to become day. */
 export const DAWN_MS = 1700;
@@ -11,8 +12,7 @@ export const DAWN_MS = 1700;
 export function useDawn(on: boolean, { dusk = false }: { dusk?: boolean } = {}) {
   const [day, setDay] = useState(on ? 1 : 0);
   const was = useRef(on);
-  const now = useRef(day);
-  now.current = day;
+  const now = useLatest(day);
   useEffect(() => {
     const before = was.current;
     was.current = on;
@@ -32,6 +32,6 @@ export function useDawn(on: boolean, { dusk = false }: { dusk?: boolean } = {}) 
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [on, dusk]);
+  }, [on, dusk, now]);
   return day;
 }
