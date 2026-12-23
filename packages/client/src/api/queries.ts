@@ -3186,8 +3186,9 @@ const liveCardIn = (qc: QueryClient, orgId: string, list: readonly Message[] | u
 
 /**
  * Whether every list of the conversation on screen was asked for within the time a quiet channel has been quiet, and
- * nothing marked it out of date since, nor holds a card that changes unsaid. By when it was asked, never by when it landed or changed: a phone that sleeps
- * freezes a read on its way, which lands hours later, as new as it can look, with what the server said before.
+ * nothing marked it out of date since; and none holds a card that changes unsaid. By when it was asked, never by when
+ * it landed or changed: a phone that sleeps freezes a read on its way, which lands hours later, as new as it can look,
+ * with what the server said before.
  */
 export function askedWhileQuiet(qc: QueryClient, orgId: string, channelId: string): boolean {
   const lists = qc.getQueryCache().findAll({
