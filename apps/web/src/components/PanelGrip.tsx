@@ -1,5 +1,6 @@
 import { cx, ResizeHandle } from "@agenteschat/ui";
 import { useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useOrg } from "@/components/org-context";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
 import "./live/talk-grip.css";
@@ -64,27 +65,45 @@ export function PanelGrip({
   const { org, me } = useOrg();
   const key = `${dock.key}.${me.user.id}.${org.id}`;
   const [saved, setSaved] = useState<number | null>(() => readWidth(storage.get(key)));
-  const [shown, setShown] = useState<number | null>(null);
+  const [shown, setShown] = useState<number | null>(() => lastOf(work, dock, saved)?.shown ?? null);
   // The widest `dock` allows now, read again as the window resizes, during a drag too: the handle clamps to it, and
   // the panel's own width may not change when the window does.
-  const [widest, setWidest] = useState(() => dock.max(work));
+  const [widest, setWidest] = useState(() => lastOf(work, dock, saved)?.widest ?? dock.max(work));
   // A drag or a key is drawing the width: the window's resize leaves it be until it ends.
   const moving = useRef(false);
 
   // The person's width while docked (within what the window allows now, again as it resizes); the default after.
   // Before the first paint, so the panel never shows at another width first.
   useLayoutEffect(() => {
+    const allowed = () => (saved === null ? dock.fallback(work) : clampTo(dock, work, saved));
     const apply = () => {
-      setWidest(dock.max(work));
+      const max = dock.max(work);
+      setWidest(max);
       if (moving.current) return;
-      showWidth(work, dock, saved === null ? dock.fallback(work) : clampTo(dock, work, saved));
-      setShown(panelWidth(work, dock));
+      const width = allowed();
+      showWidth(work, dock, width);
+      const now = panelWidth(work, dock);
+      setShown(now);
+      keepLast(work, dock, { saved, widest: max, width, shown: now });
     };
-    apply();
+    const last = lastOf(work, dock, saved);
+    let check: ResizeObserver | null = null;
+    if (last && typeof ResizeObserver === "function") {
+      // Another conversation's grip, or this one shown again: the width the last one had, with no layout asked for. The
+      // work area may have changed size meanwhile: read once with the frame's own layout, before it is drawn.
+      showWidth(work, dock, last.width);
+      check = new ResizeObserver(() => {
+        check?.disconnect();
+        if (dock.max(work) !== last.widest || allowed() !== last.width || panelWidth(work, dock) !== last.shown)
+          flushSync(apply);
+      });
+      check.observe(work);
+    } else apply();
     window.addEventListener("resize", apply);
     return () => {
+      check?.disconnect();
       window.removeEventListener("resize", apply);
-      showWidth(work, dock, null);
+      leaveWidth(work, dock);
     };
   }, [saved, work, dock]);
 
@@ -123,10 +142,52 @@ export function PanelGrip({
 const panelWidth = (work: HTMLElement, dock: GripDock) =>
   Math.round(work.querySelector<HTMLElement>(dock.panel)?.getBoundingClientRect().width ?? dock.min);
 
+interface Applied {
+  /** The person's width it was worked out from. */
+  saved: number | null;
+  widest: number;
+  /** What it set, null when the stylesheet's. */
+  width: number | null;
+  /** The panel's own width then. */
+  shown: number;
+}
+
+/** What each work area's grip worked out last: the next conversation's has the same area, panel and person. */
+const applied = new WeakMap<HTMLElement, Map<GripDock, Applied>>();
+
+const lastOf = (work: HTMLElement, dock: GripDock, saved: number | null) => {
+  const last = applied.get(work)?.get(dock);
+  return last?.saved === saved ? last : undefined;
+};
+
+function keepLast(work: HTMLElement, dock: GripDock, now: Applied) {
+  const docks = applied.get(work) ?? new Map<GripDock, Applied>();
+  applied.set(work, docks.set(dock, now));
+}
+
+/** Widths whose grip has gone, still on their work area until the page has settled on what comes after (`leaveWidth`). */
+const leaving = new WeakMap<HTMLElement, Set<string>>();
+
 /** Sets the panel's width on the work area (its width and the room kept for it). */
 function showWidth(work: HTMLElement, dock: GripDock, width: number | null) {
+  leaving.get(work)?.delete(dock.prop);
+  const value = width === null ? "" : `${width}px`;
+  if (work.style.getPropertyValue(dock.prop) === value) return;
   if (width === null) work.style.removeProperty(dock.prop);
-  else work.style.setProperty(dock.prop, `${width}px`);
+  else work.style.setProperty(dock.prop, value);
+}
+
+/**
+ * Takes the panel's width off the work area, unless another grip sets it in this same change: from one conversation to
+ * the next, the width taken away and put back laid out the whole page twice. Still before anything is drawn.
+ */
+function leaveWidth(work: HTMLElement, dock: GripDock) {
+  const props = leaving.get(work) ?? new Set<string>();
+  leaving.set(work, props);
+  props.add(dock.prop);
+  queueMicrotask(() => {
+    if (props.has(dock.prop)) showWidth(work, dock, null);
+  });
 }
 
 /** A stored width, or null for none (or one that isn't a width). */
