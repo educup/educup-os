@@ -14,14 +14,16 @@ import { isRoutineCall, routineReplyOf } from "./routines";
 import { askedBy } from "./via";
 import { listedText, voiceOf } from "./voice";
 
-type Timed = { createdAt: string; id: string; local?: Message["local"] };
+type Timed = { createdAt: string; id: string; local?: Message["local"]; sendFailure?: Message["sendFailure"] };
 
 /**
  * A message on its way (`local: "pending"`) was sent just now: after everything the server has, whatever the two
  * clocks say. By time alone, my first of two quick messages, once the server has it (its clock, later than mine),
- * would move under the second still on its way, and back when that one lands.
+ * would move under the second still on its way, and back when that one lands. One that waits for the connection too: it
+ * is posted once that is back, after all that was said meanwhile and after those of mine that waited before it. One the
+ * server refused stays where it was written.
  */
-const sending = (m: Timed) => (m.local === "pending" ? 1 : 0);
+const sending = (m: Timed) => (m.local === "pending" || (m.local === "failed" && !m.sendFailure) ? 1 : 0);
 
 const byTime = (a: Timed, b: Timed) =>
   sending(a) - sending(b) ||

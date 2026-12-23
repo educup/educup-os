@@ -1,6 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
-import { type ApiClient, cacheMessage, keys, type Message, outbox, postMessageMutation } from "../src/index";
+import {
+  type ApiClient,
+  cacheMessage,
+  flushOutbox,
+  keys,
+  type Message,
+  outbox,
+  postMessageMutation,
+} from "../src/index";
 
 /** The server's copy of a message sent as `clientId`, written `ms` on its own clock. */
 const real = (clientId: string, ms: number): Message => ({
@@ -169,4 +177,41 @@ test("the first of two fails on a blip: it goes again before the second leaves, 
   expect(outbox.size).toBe(0);
   expect(kept).toBe("[]");
   stop();
+});
+
+test("two that waited for the connection go out one by one and never change places, nor with what came meanwhile", async () => {
+  const qc = new QueryClient();
+  qc.setQueryData(keys.me, { user: { id: "me" } });
+  const written = Date.now() - 60_000;
+  const wait = (clientId: string, ms: number): Message => ({
+    ...real(clientId, ms),
+    id: `local-${clientId}`,
+    local: "failed",
+  });
+  const key = keys.messages("o1", "c1");
+  // Said by someone else while I was away, and read as I came back.
+  qc.setQueryData(key, [wait("one", written), wait("two", written + 50)]);
+  cacheMessage(qc, "o1", { ...real("theirs", written + 20_000), author: { type: "person", id: "rui" } });
+  for (const [id, ms] of [
+    ["one", written],
+    ["two", written + 50],
+  ] as const)
+    outbox.add("o1", wait(id, ms));
+  const orders: string[] = [];
+  const look = () => {
+    const order = (qc.getQueryData<Message[]>(key) ?? []).map((m) => m.body).join(" ");
+    if (orders.at(-1) !== order) orders.push(order);
+  };
+  look();
+  qc.getQueryCache().subscribe(look);
+  const api = {
+    chat: {
+      post: async (_org: string, _channel: string, { clientId }: { clientId: string }) => {
+        await new Promise((r) => setTimeout(r, 5));
+        return real(clientId, Date.now());
+      },
+    },
+  } as unknown as ApiClient;
+  await flushOutbox(api, qc, "o1");
+  expect(orders).toEqual(["theirs one two"]);
 });
