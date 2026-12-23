@@ -205,7 +205,8 @@ const TEXT_FIELD =
   'textarea, input:not([type]), input[type="text"], input[type="search"], input[type="email"], input[type="url"], input[type="tel"], input[type="number"], input[type="password"], [contenteditable]:not([contenteditable="false"])';
 /** What opens over the page; one left open (a flow halfway, a dialog read) holds the tab. */
 const OPEN_DIALOG = '[role="dialog"], [role="alertdialog"], dialog[open]';
-const typed = new Set<Element>();
+/** Only marked, never held: kept in a list, a field took its whole dialog or conversation along for as long as the tab. */
+const typed = new WeakSet<Element>();
 
 /** Follows the fields the person types in (main.tsx), for `reloadWouldCut`. Returns the stop. */
 export function watchTyping(doc: Document = document) {
@@ -213,10 +214,7 @@ export function watchTyping(doc: Document = document) {
     if (e.target instanceof Element && e.target.matches(TEXT_FIELD)) typed.add(e.target);
   };
   doc.addEventListener("input", typing, true);
-  return () => {
-    doc.removeEventListener("input", typing, true);
-    typed.clear();
-  };
+  return () => doc.removeEventListener("input", typing, true);
 }
 
 const textOf = (field: Element) =>
@@ -229,10 +227,7 @@ const textOf = (field: Element) =>
 export function reloadWouldCut(doc: Document = document): boolean {
   if (holds > 0 || writesInFlight() > 0 || recordingVoice()) return true;
   for (const layer of doc.querySelectorAll(OPEN_DIALOG)) if (layer.checkVisibility?.() !== false) return true;
-  for (const field of typed) {
-    if (!field.isConnected) typed.delete(field);
-    else if (textOf(field).trim()) return true;
-  }
+  for (const field of doc.querySelectorAll(TEXT_FIELD)) if (typed.has(field) && textOf(field).trim()) return true;
   return false;
 }
 
@@ -269,6 +264,7 @@ const SAFE_CHECK_MS = 5_000;
  */
 export function reloadWhenSafe(watch: VersionWatch, now = () => Date.now()) {
   const attempt = () => {
+    if (!watch.stale) return;
     const state = {
       sight: sight(),
       pausedMs: now() - lastInputAt(),
@@ -276,7 +272,7 @@ export function reloadWhenSafe(watch: VersionWatch, now = () => Date.now()) {
       cuts: reloadWouldCut(),
       touch: onScreenKeyboard(),
     };
-    if (watch.stale && safeToReload(state)) reloadForNewVersion(now());
+    if (safeToReload(state)) reloadForNewVersion(now());
   };
   const timer = setInterval(attempt, SAFE_CHECK_MS);
   const off = onSight(attempt);

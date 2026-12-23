@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { setupDom } from "@agenteschat/ui/testing/dom";
+import { stillHeld } from "./let-go";
 
 setupDom();
 
@@ -243,6 +244,21 @@ describe("an old tab moves to the new version at a safe moment", () => {
     release();
     release();
     expect(reloadWouldCut()).toBe(false);
+  });
+
+  test("a field typed in and gone from the page is let go of, with the dialog it was in", async () => {
+    stopTyping = watchTyping();
+    const held = await stillHeld(60, (i) => {
+      const dialog = document.createElement("div");
+      const field = document.createElement("textarea");
+      dialog.append(field);
+      document.body.append(dialog);
+      field.value = `draft ${i}`;
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      dialog.remove();
+      return dialog;
+    });
+    expect(held).toBeLessThan(20);
   });
 
   test("a stale, urgent tab left alone reloads by itself; one with unsent text keeps the notice", async () => {
