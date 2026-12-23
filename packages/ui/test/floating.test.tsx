@@ -369,6 +369,35 @@ describe("floating layers", () => {
     }
   });
 
+  test("a menu at a point closes when the person scrolls the page, not when the page scrolls by itself", async () => {
+    let closed = 0;
+    const { container, unmount } = render(
+      <div>
+        <div data-testid="list" />
+        <MenuAt at={{ x: 30, y: 40 }} onClose={() => closed++} label="Ações">
+          <MenuItem>Copiar</MenuItem>
+        </MenuAt>
+      </div>,
+    );
+    const list = container.querySelector("[data-testid=list]") as HTMLElement;
+    // A message arrived and the conversation followed its end.
+    await act(async () => fireEvent.scroll(list));
+    expect(closed).toBe(0);
+    await act(async () => {
+      fireEvent.wheel(list, { deltaY: 40 });
+      fireEvent.scroll(list);
+    });
+    expect(closed).toBe(1);
+    // Its own rows scroll under the wheel.
+    const menu = body().getByRole("menu", { name: "Ações" });
+    await act(async () => {
+      fireEvent.wheel(menu, { deltaY: 40 });
+      fireEvent.scroll(menu);
+    });
+    expect(closed).toBe(1);
+    unmount();
+  });
+
   test("a message's time details open on the floating layer: in <body>, over the row's bar, never cut by a pane", async () => {
     // The longest they get: a full date, a custom provider's model id, a million tokens.
     const meta =
