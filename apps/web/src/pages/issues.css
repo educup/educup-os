@@ -1821,7 +1821,7 @@ html .issue-ask__other:focus-visible:not([data-pointed]) {
     box-shadow: var(--e1), var(--top);
     overflow: hidden;
   }
-  .issue-list li + li {
+  .issue-list li:not(:first-child) {
     border-top: 1px solid var(--line);
   }
   /* The list clips its rows at its rounded corners: the first and last rows take them, so a picked or focused row's

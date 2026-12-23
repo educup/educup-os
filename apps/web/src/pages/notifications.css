@@ -743,7 +743,7 @@ html .nt-nb:focus-visible:not([data-pointed]) {
   padding: 0;
   list-style: none;
 }
-.nt-fails > li + li .nt-rep {
+.nt-fails > li:not(:first-child) .nt-rep {
   border-top: 1px solid var(--line);
 }
 .nt-fails .nt-rep {

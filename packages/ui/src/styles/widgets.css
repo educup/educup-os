@@ -816,7 +816,7 @@ html .wg__resolve:focus-visible:not([data-pointed]) {
   line-height: 21px;
   color: var(--ink);
 }
-.wk-text li + li {
+.wk-text li:not(:first-child) {
   margin-top: 5px;
 }
 .wk-text li::marker {

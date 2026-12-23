@@ -1036,7 +1036,7 @@ html .arrival-have__link:focus-visible:not([data-pointed]) {
   align-items: center;
   padding: 4px 0;
 }
-.arrival-files li + li {
+.arrival-files li:not(:first-child) {
   border-top: 1px solid var(--line);
 }
 .arrival-files__thumb {

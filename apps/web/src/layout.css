@@ -3697,7 +3697,7 @@ html .table-card__more:focus-visible:not([data-pointed]) {
   /* From the list's own first number when it isn't 1 (`counter-reset` on the list, markdown.tsx). */
   counter-reset: md-ol;
 }
-.md--message li + li {
+.md--message li:not(:first-child) {
   margin-top: 6px;
 }
 .md--message ul > li:not(.md__task) {
@@ -3851,7 +3851,7 @@ html .profile-trigger:focus-visible:not([data-pointed]) {
   font-size: 12px;
   line-height: 16px;
 }
-.profile-card__facts dd + dt {
+.profile-card__facts dt:not(:first-child) {
   margin-top: 8px;
 }
 .profile-card__facts dd {
@@ -14970,7 +14970,7 @@ html .store-back:focus-visible:not([data-pointed]) {
   gap: 3px;
   padding: 16px 20px;
 }
-.store-strip > div + div {
+.store-strip > div:not(:first-child) {
   box-shadow: inset 1px 0 0 var(--line);
 }
 .store-strip > div:first-child {
@@ -15102,7 +15102,7 @@ html .store-back:focus-visible:not([data-pointed]) {
   .store-strip > div {
     padding-inline: 0;
   }
-  .store-strip > div + div {
+  .store-strip > div:not(:first-child) {
     box-shadow: inset 0 1px 0 var(--line);
   }
   .store-page__head {

@@ -1810,11 +1810,13 @@ html:not([data-pointer]) .ac-msg--grouped:focus-within .ac-msg__gutter--aside > 
 .ac-msg .ac-msg__body > * {
   margin-block: 0;
 }
-/* Out of the flow or unseen: they neither take the gap nor make the next part take it. */
-.ac-msg
+/* Out of the flow or unseen: they neither take the gap nor make the next part take it (a name unseen, then the bar, may
+   stand first). Not `:not(…) ~ part`: with no class on its left, every row that came or went restyled the list. */
+.ac-msg.ac-msg
   .ac-msg__body
-  > :not(.ac-visually-hidden, .ac-msg__actions)
-  ~ :where([class], div, span, p, section, ul, ol, button, a):not(.ac-visually-hidden, .ac-msg__actions) {
+  > :not(.ac-visually-hidden, .ac-msg__actions):not(
+    :where(:first-child, .ac-visually-hidden + *, .ac-visually-hidden + .ac-msg__actions + *)
+  ) {
   margin-top: var(--msg-part-gap);
 }
 /* A card stands apart from the words above it. */
@@ -4495,9 +4497,7 @@ html .ac-row:focus-visible:not([data-pointed]) {
 }
 /* What ends the row (a status chip) keeps its whole word: the title wraps instead. Under the row by name: a sibling rule
    with nothing over it is tried in every box, and then each thing a menu or a tip adds to the page restyles it all. */
-.ac-row
-  > .ac-row__text
-  ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong) {
+.ac-row > .ac-row__text ~ * {
   flex: none;
 }
 .ac-row__text {
@@ -4635,11 +4635,7 @@ html .ac-row:focus-visible:not([data-pointed]) {
 .ac-notice.ac-actline {
   align-items: center;
 }
-.ac-notice.ac-actline
-  > .ac-iconline
-  ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong):not(
-    :first-child
-  ) {
+.ac-notice.ac-actline > .ac-iconline ~ :not(:first-child) {
   margin-inline-start: calc(var(--control-icon-sm) + var(--icon-gap));
 }
 /* The notice's end keeps 8 for a button beside the words: wrapped, they end 12 from it, as they start. */
@@ -4688,11 +4684,7 @@ html .ac-row:focus-visible:not([data-pointed]) {
   .ac-notice.ac-actline > :first-child {
     flex-basis: 100%;
   }
-  .ac-notice.ac-actline
-    > .ac-iconline
-    ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong):not(
-      :first-child
-    ) {
+  .ac-notice.ac-actline > .ac-iconline ~ :not(:first-child) {
     margin-inline-start: 0;
   }
   /* Two plated ways out share the line, or take one each once they wrap: never two widths under each other. Grown,
@@ -10977,7 +10969,7 @@ html .ac-tools--one button.ac-tools__row:focus-visible:not([data-pointed]) {
   font-weight: 400;
   color: var(--faint);
 }
-.ac-tools__io b + :where([class], pre, div, span, p, code, ul) {
+.ac-tools__io > span {
   margin-bottom: 8px;
 }
 .ac-tools__note {
@@ -15325,9 +15317,7 @@ html .ac-carousel__arrow:focus-visible:not([data-pointed]) {
   order: 2;
   margin-inline-start: 0;
 }
-.ac-tailrow
-  > .ac-tail
-  ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong) {
+.ac-tailrow > .ac-tail ~ * {
   order: 3;
 }
 /* Nothing in it is wider than the row: what comes before the tail and is wider (a name longer than a narrow popover's
