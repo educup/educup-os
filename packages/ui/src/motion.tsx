@@ -1,6 +1,7 @@
 import { durations, motion } from "@agenteschat/tokens";
 import { type CSSProperties, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { cx } from "./cx";
+import { watchSize } from "./hooks/sizeWatch";
 import { prefersReducedMotion } from "./sky/engine";
 
 /*
@@ -160,23 +161,32 @@ export function useMorph(
   const id = key ?? owner;
   // Between draws its size also changes with no draw of its own (a fold's transition, a narrower column): watched, so
   // the next draw glides from where it stands, never from a height it left long ago.
-  const watched = useRef<{ el: HTMLElement; watch: ResizeObserver } | null>(null);
+  const watched = useRef<{ el: HTMLElement; stop: () => void } | null>(null);
+  // How it stood when last drawn, kept while its pane is hidden (a conversation behind another), which ends its draw.
+  const stood = useRef<{ el: HTMLElement; id: unknown; height: number } | null>(null);
   // No dependency list: the height is read after every draw.
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (watched.current?.el !== el && typeof ResizeObserver !== "undefined") {
-      watched.current?.watch.disconnect();
-      const watch = new ResizeObserver(() => {
-        const last = draws.get(id);
-        if (last?.owner === owner) last.height = el.getBoundingClientRect().height;
-      });
-      watch.observe(el);
-      watched.current = { el, watch };
-    }
     const last = draws.get(id);
+    let fresh = false;
+    if (watched.current?.el !== el) {
+      watched.current?.stop();
+      const stop = watchSize(el, () => {
+        const now = draws.get(id);
+        if (now?.owner !== owner) return;
+        now.height = el.getBoundingClientRect().height;
+        if (stood.current) stood.current.height = now.height;
+        return;
+      });
+      watched.current = stop && { el, stop };
+      fresh = stop !== null;
+    }
     if (last?.copy && !live) crossFade(el, last.copy);
-    const height = last ? glideHeight(el, last.height) : el.getBoundingClientRect().height;
+    // Shown again with nothing to glide from: as tall as it stood until the frame's own layout says (`watchSize`).
+    const known = fresh && stood.current?.el === el && stood.current.id === id ? stood.current.height : null;
+    const height = last ? glideHeight(el, last.height) : (known ?? el.getBoundingClientRect().height);
+    stood.current = { el, id, height };
     let copy: HTMLElement | null = null;
     if (live) {
       copy = el.cloneNode(true) as HTMLElement;
@@ -195,7 +205,7 @@ export function useMorph(
   useEffect(
     () => () => {
       if (draws.get(id)?.owner === owner) draws.delete(id);
-      watched.current?.watch.disconnect();
+      watched.current?.stop();
       watched.current = null;
     },
     [id, owner],
