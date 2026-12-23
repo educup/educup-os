@@ -26,6 +26,7 @@ import { ForbiddenError } from "./errors";
 import type { ModelGateway } from "./gateway";
 import type { MachineStatus } from "./machine-hub";
 import type { NoAiCardReason } from "./no-ai";
+import { onceInRead } from "./one-read";
 import { computerPrivacyLocks } from "./personal-agents/computer";
 import { personBehindCall } from "./requester";
 import type { RoutineBrief } from "./routine-brief";
@@ -473,11 +474,13 @@ export async function servingPlanFor(
 ) {
   if ((agent.brain ?? "model") === "model") {
     if (agent.credentialId) return null;
-    const [key] = await db
-      .select({ id: schema.providerCredentials.id })
-      .from(schema.providerCredentials)
-      .where(and(eq(schema.providerCredentials.orgId, agent.orgId), isNull(schema.providerCredentials.revokedAt)))
-      .limit(1);
+    const [key] = await onceInRead(db, `any-key:${agent.orgId}`, async () =>
+      db
+        .select({ id: schema.providerCredentials.id })
+        .from(schema.providerCredentials)
+        .where(and(eq(schema.providerCredentials.orgId, agent.orgId), isNull(schema.providerCredentials.revokedAt)))
+        .limit(1),
+    );
     if (key) return null;
   } else if (agent.brainAccountId) {
     const [workspace] = await db
