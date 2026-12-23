@@ -37,7 +37,7 @@ for (const [name, useRead] of Object.entries(READS))
     const state = seedState();
     const api = createFakeApi(state);
     api.databases.serverDatabases = async () => ["orders", "people"];
-    const consultation = { id: "c-1", status: "answered" };
+    const consultation = { id: "c-1", status: "answered", question: "Qual o prazo?" };
     api.agents.consultation = (async () => ({ consultation, messages: [] })) as never;
     const { services } = await renderPage(<Probe />, { api, org: true });
     await settle(8);
