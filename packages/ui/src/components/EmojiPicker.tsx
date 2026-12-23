@@ -1,5 +1,17 @@
 import { Popover as RPopover, Tabs as RTabs } from "radix-ui";
-import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  startTransition,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { flushSync } from "react-dom";
 import { cx } from "../cx";
 import { onScreenKeyboard } from "../device";
 import {
@@ -30,6 +42,8 @@ export interface EmojiPickerLabels {
 /** Emoji per row in the grid (arrow keys move by this much up and down). */
 export const EMOJI_COLUMNS = 8;
 const COLUMN_KEYS = Array.from({ length: EMOJI_COLUMNS }, (_, i) => `c${i}`);
+/** More rows than the picker shows as it opens. */
+const FIRST_ROWS = 12;
 const RECENT_KEY = "agentes:emoji-recent";
 const RECENT_MAX = 16;
 
@@ -87,6 +101,9 @@ export function EmojiPicker({
   const [active, setActive] = useState(0);
   const grid = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
+  // It opens with the categories in view; the others' emoji are drawn right after, in the room kept for them.
+  const [whole, setWhole] = useState(false);
+  useEffect(() => startTransition(() => setWhole(true)), []);
 
   const sections: Section[] = useMemo(() => {
     if (query.trim()) return [{ id: "results", label: labels.results, items: searchEmoji(query) }];
@@ -113,11 +130,15 @@ export function EmojiPicker({
         rows.push({ section: s.id, cells: row.map((entry) => ({ entry, index: n++ })) });
       }
     }
-    return { rows, count: n };
+    // The sections that start within the first rows.
+    const first = new Set(rows.slice(0, FIRST_ROWS).map((row) => row.section));
+    return { rows, first, count: n };
   }, [sections]);
   const current = Math.min(active, Math.max(0, layout.count - 1));
 
   const focusCell = (index: number) => {
+    // A key before the rest was drawn.
+    if (!whole) flushSync(() => setWhole(true));
     setActive(index);
     grid.current?.querySelector<HTMLButtonElement>(`[data-index="${index}"]`)?.focus();
     grid.current?.querySelector<HTMLElement>(`[data-index="${index}"]`)?.scrollIntoView?.({ block: "nearest" });
@@ -217,25 +238,29 @@ export function EmojiPicker({
             {labels.noResults}
           </p>
         )}
-        {sections.map((s) =>
-          s.items.length === 0 ? null : (
+        {sections.map((s) => {
+          if (s.items.length === 0) return null;
+          const rows = whole || layout.first.has(s.id) ? layout.rows.filter((row) => row.section === s.id) : [];
+          return (
             <div key={s.id} className="ac-emoji__section">
               <div className="ac-emoji__heading" id={`${id}-${s.id}`} data-section={s.id}>
                 {s.label}
               </div>
-              {/* biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: the ARIA grid pattern (arrow keys move between cells) */}
-              <table role="grid" aria-labelledby={`${id}-${s.id}`} className="ac-emoji__grid">
-                {/* The columns are set here, not by the first row: a section of fewer emoji than a row keeps the
-                    cells' width and starts on the left, instead of spreading them across the row. */}
-                <colgroup>
-                  {COLUMN_KEYS.map((k) => (
-                    <col key={k} />
-                  ))}
-                </colgroup>
-                <tbody>
-                  {layout.rows
-                    .filter((row) => row.section === s.id)
-                    .map((row) => (
+              <div
+                className="ac-emoji__rows"
+                style={{ "--rows": Math.ceil(s.items.length / EMOJI_COLUMNS) } as CSSProperties}
+              >
+                {/* biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: the ARIA grid pattern (arrow keys move between cells) */}
+                <table role="grid" aria-labelledby={`${id}-${s.id}`} className="ac-emoji__grid">
+                  {/* The columns are set here, not by the first row: a section of fewer emoji than a row keeps the
+                      cells' width and starts on the left, instead of spreading them across the row. */}
+                  <colgroup>
+                    {COLUMN_KEYS.map((k) => (
+                      <col key={k} />
+                    ))}
+                  </colgroup>
+                  <tbody>
+                    {rows.map((row) => (
                       <tr key={row.cells[0]?.index}>
                         {row.cells.map(({ entry, index }) => (
                           <td key={`${s.id}-${entry.emoji}`}>
@@ -259,11 +284,12 @@ export function EmojiPicker({
                         ))}
                       </tr>
                     ))}
-                </tbody>
-              </table>
+                  </tbody>
+                </table>
+              </div>
             </div>
-          ),
-        )}
+          );
+        })}
       </div>
     </div>
   );
