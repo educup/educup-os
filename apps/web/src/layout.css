@@ -2480,25 +2480,36 @@ html .artifact-table__sort:focus-visible:not([data-pointed]) {
 .artifact-diff__mode {
   align-self: flex-start;
 }
+/* A long diff's lines, in pieces (`useInPieces`). A piece out of sight is neither styled, laid out nor painted: it is
+   still found, chosen and copied, and stands at the height it had when its turn came to be measured (`data-laying`).
+   Where the browser anchors the scroll (not Safari), as the lists of conversations. */
+@supports (overflow-anchor: auto) {
+  .artifact-lines:not([data-laying]) {
+    content-visibility: auto;
+  }
+}
+/* The first and last lines of a diff in pieces follow the box's rounded corners as well (`.ac-diff > :first-child`). */
+.artifact-lines:first-child > :is(.ac-diff__line, .artifact-split__row):first-child {
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+}
+.artifact-lines:last-child > :is(.ac-diff__line, .artifact-split__row):last-child {
+  border-bottom-left-radius: inherit;
+  border-bottom-right-radius: inherit;
+}
 .artifact-split__row {
   display: grid;
   grid-template-columns: 1fr 1fr;
 }
-/* Its corner cells follow the box's rounded corners, as a unified diff's rows do (`.ac-diff > :first-child`). */
-.artifact-split > .artifact-split__row:first-child > .ac-diff__line:first-child {
-  border-top-left-radius: calc(var(--radius-sm) - 1px);
-}
-.artifact-split > .artifact-split__row:first-child > .ac-diff__line:last-child {
-  border-top-right-radius: calc(var(--radius-sm) - 1px);
-}
-.artifact-split > .artifact-split__row:last-child > .ac-diff__line:first-child {
-  border-bottom-left-radius: calc(var(--radius-sm) - 1px);
-}
-.artifact-split > .artifact-split__row:last-child > .ac-diff__line:last-child {
-  border-bottom-right-radius: calc(var(--radius-sm) - 1px);
-}
+/* Its cells follow the corners their row has: the first and the last row, the box's. */
 .artifact-split__row > .ac-diff__line:first-child {
   border-right: 1px solid var(--line);
+  border-top-left-radius: inherit;
+  border-bottom-left-radius: inherit;
+}
+.artifact-split__row > .ac-diff__line:last-child {
+  border-top-right-radius: inherit;
+  border-bottom-right-radius: inherit;
 }
 .artifact-split__empty {
   background: var(--surface-sunken);
@@ -14263,7 +14274,8 @@ html .ac-typing__see:focus-visible:not([data-pointed]) {
   flex-direction: column;
   gap: 8px;
   margin: 0;
-  padding: 0;
+  /* Its first icon stands a pixel over its line: the row's room is counted from there. */
+  padding: calc(var(--space-1) / 4) 0 0;
   list-style: none;
   font-size: 14px;
   line-height: 20px;

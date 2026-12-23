@@ -85,3 +85,42 @@ A video's tile in a conversation and its card in the Drive read the video itself
 5. **The version's row says what there is** in the JSON an audio file keeps its wave in (`artifact_versions.wave`): the length, which stills are kept, and the video's codec as browsers name it, read from the file's header. A browser that says it can't play that codec goes on as before, so its tile still turns into a file's.
 6. **The video is read when someone is about to play it:** a mouse over the tile, the keys' focus, a press, a seek, or a viewer handing its moment back.
 7. **A finger gives no notice,** so on a touch screen the page reads ahead what each video on it needs to start (`apps/web/src/lib/video-head.ts`): about 0.45 seconds of it by its own rate (128 to 512 KB) and its header, into the browser's own cache. It begins once nothing has loaded for a second, takes one video at a time, and stops when the tile leaves the screen or is pressed. Never on a connection that asks to save data or isn't a fast one, nor in a browser that doesn't say (only Chromium does, and only its player is known to play from what was read). A 5 Mbit/s clip costs 296 KB, and its press shows a moving frame in 0.48 s instead of 0.9 at 10 Mbit/s and 90 ms.
+
+## Addendum (2026-12-23): the reads of one moment
+
+Opening a conversation still asked for about 20 things one by one: its messages, six lists for the header and the side panel, what a reconnect may have missed, a preview for each link and a receipt for each group of messages. Now:
+
+1. **Reads asked in the same moment go out as one boot** (`packages/client/src/api/join-reads.ts`, on in the web and the phone). Each is still its own read for the screen that asked: the boot names it as a part, the part is answered by its route with that route's own access check, and a part that is missing or broken is asked by its own route. The page of messages always goes alone, so nothing holds it back. A server that doesn't know the boot, or a part of it, is asked the old way.
+2. **The links of a screen are asked together** (`POST …/link-previews`, up to 50). Each link passes the same checks and the same rate limit as `GET …/link-preview`. A preview not ready within 300 ms comes back empty and that link is asked alone.
+3. **A conversation the server says was quiet isn't read twice.** The confirmation of a channel's subscription says when nothing has happened there for 60 seconds (`quiet`, `channel-quiet.ts`), so a page asked for within that time has missed nothing.
+4. **After a sleep the reconnect reads.** A page shown again whose socket was found dead reads only what was said; the runs and the thread lists come with the new socket, or after three seconds without one.
+
+## Addendum (2026-12-23): a distant line that loses packets
+
+Measured at 300 ms of round trip, 3 Mbit/s and 2 % of packets lost each way, over HTTP/2 (`scripts/far-network.sh`, `scripts/ui-bench-far.ts`).
+
+1. **The conversation an address opens is drawn from the browser's own copy, with the lists.** The saved lists were read from the disk first and the saved conversations after, so the one being opened always looked for its copy too early, found none and waited for the server.
+2. **What the page asked for early is used however long the app's files take** (two minutes, it was ten seconds). Answers older than ten seconds may miss what happened since: once the live connection opens, what is on screen is read again.
+3. **A list counts as read while its channel was quiet by when it was asked for, never by when it landed or changed.** A phone freezes a read as it sleeps, and it lands hours later looking new.
+4. **After a sleep, the lists that read as a tab is looked at leave it to the reconnect** (`readsBackToTab`), or read after three seconds without one, and a conversation is marked read once.
+5. **The checks of a screen's links share their reads** (`previewScope`), for that one request. The rule for each link is `mayPreviewLink`'s own.
+
+## Addendum (2026-12-23): nothing lost and nothing twice
+
+1. **A message is kept from the moment it is sent until the server answers** (`outbox.sending`), not only once it failed: a reload, or a phone closing the app, sends it again under the same `clientId`, which the server writes once for seven days. On the web it is kept in the browser and not only in its tab (`apps/web/src/lib/outbox-store.ts`): a tab holds a lock while something of its waits, and the next page of the same person takes in what a closed tab left. Signing out forgets it.
+2. **What is written after a message that waits goes after it.**
+3. **An upload has an id of the app's choosing** (`POST …/artifacts/files`, `id`). Without an answer it is sent again by itself (`uploadUntilAnswered`), and the server answers a second one with the file it already has. Someone else's id is refused.
+4. **A file the server refused stays in the box** when the message goes without it, and the browser asks before closing a page with a file or a recording on its way.
+5. **A draft follows what another tab of the same conversation sends or types**, unless this one was typed in since.
+
+## Addendum (2026-12-23): short parts for a large workspace
+
+In a workspace of 400 channels, 200 agents, 300 people and 500 wiki pages the first screen was 1.6 MB, and most of its cost to the server was building lists of which the screen shows little. An app can now ask for less:
+
+1. **`wikiTitles`** (`GET …/wiki/pages?fields=titles`): each page's `slug`, `title`, `folder` and `tags`. A `[[link]]`, the composer's suggestions, "Save to the wiki" and the command menu read nothing else. The wiki's own screens read the whole list, `wikiPages`, and the web's first HTML asks for it only at their addresses. Same pages, same order, same access rule (`listedPages`).
+2. **`threadLines` and `archivedThreadLines`** (`GET …/channels/{channelId}/threads?…&participants=faces`): each thread's first four `participants` (`THREAD_FACES`). A thread's line shows three faces at most, and may leave out the reader or the agent at work. No count goes with them, because no line says how many there are. The Threads page does, and names them all to a screen reader, so its route (`GET …/threads`) still sends everyone.
+3. **`people=0`**, on `GET …/channels` and on the boot: the channels without `personIds` and `personCount`. Only the phone draws a channel by its people, and finding them took half of the list's query. The server's own readers of the list no longer ask for them either.
+
+**Older apps get what they got.** The parts `threads`, `archivedThreads` and `wikiPages`, and every route without the new parameter, answer to the byte as before. A newer app on an older server gets the whole lists, which hold what it needs: a parameter that server doesn't know is ignored, and a part it doesn't know is read by its route.
+
+**Not done: a version of each list, and "nothing changed" for an answer.** A list can be versioned exactly without building it only when all of it comes from a few rows (the wiki's titles, the members, the roles), and those are the cheap ones: a version would save about 1 ms of CPU each. The dear ones change with every message (channels, direct conversations, threads), or hold what isn't in their rows (an agent's spend this month, its computer's state, its account's limits), where a version that misses one source would show something old as if it were new. The browser's own cache (`ETag`) isn't used: it would keep private lists on the disk after a sign-out.

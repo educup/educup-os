@@ -9,6 +9,7 @@ import type {
   IssueColumn,
   LiveRun,
   MachineTask,
+  Me,
   Member,
   MemoryUpdate,
   Message,
@@ -74,12 +75,15 @@ import {
   dropProvisional,
   emptyStreams,
   expectReply,
+  flushOutbox,
+  followSleep,
   guessedFrom,
   guessReceipt,
   isActiveStatus,
   isNotificationEvent,
   keys,
   markStopping,
+  NETWORK_CHANGED_PONG_MS,
   nextPointer,
   type OpenConsult,
   openConversation,
@@ -87,6 +91,7 @@ import {
   quietRunsByChannel,
   RealtimeConnection,
   type ReceiptsState,
+  readBackToTab,
   realtimeUrl,
   recheckRuns,
   reconcileConsults,
@@ -146,6 +151,7 @@ import { checkAppVersion } from "@/lib/app-version";
 import { desktopNotice, desktopRelays, inDesktopApp, thisMac } from "@/lib/desktop";
 import { earlyReads } from "@/lib/early-reads";
 import { feedIsland, island } from "@/lib/island";
+import { adoptLeftOutboxes } from "@/lib/outbox-store";
 import { notificationAudience, systemSounds } from "@/lib/sounds";
 import { useToast } from "@/lib/toast";
 import { countReconnect } from "@/lib/vitals";
@@ -592,6 +598,8 @@ export function RealtimeProvider({
       void qc.invalidateQueries({ queryKey: keys.limits(orgId) });
       void qc.invalidateQueries({ queryKey: keys.me });
       void qc.invalidateQueries({ queryKey: keys.computerSetup(orgId) });
+      // A slow line: the page opened with answers from well before this, and nothing since then was heard.
+      if (earlyReads.tookLate()) void catchUpShown(qc, api, orgId, false);
     });
     // Approvals I can decide arrive here even when I'm not in that channel (sidebar badge, Aprovações).
     const offUser = conn.onUserEvent((event) => {
@@ -732,16 +740,31 @@ export function RealtimeProvider({
     setConnection(conn);
     // Back from a sleep or a network change, the socket may be dead while it still says open: check it now (and a
     // reconnect still waiting dials within the first step).
+    let alone: ReturnType<typeof setTimeout> | undefined;
     const wake = () => {
-      if (document.visibilityState === "visible") conn.checkAlive();
+      if (document.visibilityState !== "visible") return;
+      // The lists that read as the tab is looked at left it to the new socket (`readsBackToTab`): it may not open.
+      if (conn.waking) {
+        clearTimeout(alone);
+        alone = setTimeout(() => {
+          if (!conn.isOpen) void readBackToTab(qc);
+        }, REOPEN_GRACE_MS);
+      }
+      conn.checkAlive();
     };
+    const offSleep = followSleep(() => conn.waking);
     document.addEventListener("visibilitychange", wake);
-    window.addEventListener("online", wake);
+    const online = () => {
+      if (document.visibilityState === "visible") conn.checkAlive(NETWORK_CHANGED_PONG_MS);
+    };
+    window.addEventListener("online", online);
     return () => {
       // Another workspace (or none): its notices go with it.
       island.clear();
+      clearTimeout(alone);
+      offSleep();
       document.removeEventListener("visibilitychange", wake);
-      window.removeEventListener("online", wake);
+      window.removeEventListener("online", online);
       offLook();
       offReconnect();
       offCatchUp();
@@ -791,11 +814,28 @@ export function RealtimeProvider({
     };
   }, [streams, qc, orgId, api]);
 
+  // One the server refuses is said here, since its conversation may not be on screen.
+  const refused = useRef((_error: unknown) => {});
+  refused.current = (error) =>
+    toast.show(knownErrorText(tRef.current, error) ?? tRef.current("channel.sendFailed"), "error");
+
+  // What another tab left unsent as it closed goes out from here: as this one opens, and when it is looked at again.
+  // Now where the connection is up already, else as it opens.
+  useEffect(() => {
+    const adopt = async () => {
+      const me = qc.getQueryData<Me | null>(keys.me)?.user.id;
+      if (!me || document.visibilityState !== "visible" || !(await adoptLeftOutboxes(qc, me))) return;
+      if (connection?.isOpen) await flushOutbox(api, qc, orgId, (error) => refused.current(error));
+    };
+    const look = () => void adopt();
+    look();
+    document.addEventListener("visibilitychange", look);
+    return () => document.removeEventListener("visibilitychange", look);
+  }, [qc, api, orgId, connection]);
+
   // What I sent while the connection was down (or the server restarting) goes out once it's back, whatever page
-  // is open. One the server then refuses is said here, since its conversation may not be on screen.
-  useSendWaiting(orgId, connection, (error) =>
-    toast.show(knownErrorText(tRef.current, error) ?? tRef.current("channel.sendFailed"), "error"),
-  );
+  // is open.
+  useSendWaiting(orgId, connection, refused.current);
 
   // Stable across the layout's re-renders (every navigation): only a new socket changes it.
   const value = useMemo(() => ({ connection, streams }), [connection, streams]);
@@ -953,6 +993,8 @@ export function applyTaskEvent(qc: ReturnType<typeof useQueryClient>, orgId: str
 
 /** A tab away at least this long reads its open conversation again when it comes back (a quick switch doesn't). */
 export const RESYNC_AFTER_HIDDEN_MS = 10_000;
+/** How long a socket replaced on waking has to come back before the page reads without it. */
+export const REOPEN_GRACE_MS = 3_000;
 
 /**
  * Events already applied. A thread open beside its channel is a second view of that channel, and every listener gets
@@ -992,7 +1034,14 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
       // On reconnect or return after being hidden, refresh computer queues too (a missed `computer.queue` event).
       if (reconnect) void qc.invalidateQueries({ queryKey: [...keys.machines(orgId), "queue"] });
     };
+    // What the reconnect reads anyway, for a socket that doesn't come back.
+    let alone: ReturnType<typeof setTimeout> | undefined;
+    const checkRest = () => {
+      check();
+      void qc.invalidateQueries({ queryKey: ["org", orgId, "threads", "channel", channelId] });
+    };
     const confirmed = (missedNothing: boolean) => {
+      clearTimeout(alone);
       const isReconnect = subscribedOnce;
       subscribedOnce = true;
       if (missedNothing) heard.current = new Set();
@@ -1013,13 +1062,17 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
       const away = hiddenAt === null ? 0 : Date.now() - hiddenAt;
       hiddenAt = null;
       if (away < RESYNC_AFTER_HIDDEN_MS) return;
-      check();
+      // What was said is read now whatever the socket's state. Found dead (`checkAlive`, which hears this event first),
+      // its replacement reads the rest as it opens, so here that waits: asking now had it all asked twice.
       resync(true);
-      void qc.invalidateQueries({ queryKey: ["org", orgId, "threads", "channel", channelId] });
+      clearTimeout(alone);
+      if (connection.isOpen) checkRest();
+      else alone = setTimeout(checkRest, REOPEN_GRACE_MS);
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       generation++;
+      clearTimeout(alone);
       offSubscribed();
       document.removeEventListener("visibilitychange", onVisibility);
     };

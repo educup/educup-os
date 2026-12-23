@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
@@ -79,7 +79,7 @@ describe("live row and Parar", () => {
     await settle(2);
     const ev = (event: Record<string, unknown>) =>
       act(async () => socket.push({ type: "event", channelId: ENG_ID, event: { channelId: ENG_ID, ...event } }));
-    return { state, api, ev };
+    return { ...r, state, api, socket, ev };
   };
   const ids = { threadId: null, runId: "r-live", agentId: ADA_ID };
 
@@ -251,6 +251,41 @@ describe("live row and Parar", () => {
       await settle(5);
       expect(document.querySelector(".ac-msg--streaming")).toBeNull();
       expect(document.body.textContent).toContain("e aqui está o fim dela.");
+    } finally {
+      setSystemTime();
+      Reflect.deleteProperty(document, "visibilityState");
+    }
+  });
+
+  test("back from a sleep that killed the socket, what runs is asked once: when the new socket confirms", async () => {
+    const { state, api, sockets, socket } = await open();
+    const runs = spyOn(api.agents, "activeRuns");
+    const lists = [spyOn(api.chat, "channels"), spyOn(api.dms, "list")];
+    const visibility = (value: "hidden" | "visible") =>
+      act(async () => {
+        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => value });
+        // Browsers send it up to the window, where the query client hears it.
+        document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+      });
+    try {
+      await visibility("hidden");
+      state.activeRuns = { [ENG_ID]: [] };
+      const replacement = sockets.next();
+      setSystemTime(new Date(Date.now() + 3_600_000));
+      await visibility("visible");
+      const next = await replacement;
+      expect(next).not.toBe(socket);
+      await settle(3);
+      expect(runs).not.toHaveBeenCalled();
+      // Nor the lists that read as a tab is looked at: the new socket's catch-up reads them all.
+      for (const list of lists) expect(list).not.toHaveBeenCalled();
+      await act(async () => {
+        next.open();
+        next.push({ type: "subscribed", channelId: ENG_ID });
+      });
+      await settle(3);
+      expect(runs).toHaveBeenCalledTimes(1);
+      for (const list of lists) expect(list).toHaveBeenCalled();
     } finally {
       setSystemTime();
       Reflect.deleteProperty(document, "visibilityState");

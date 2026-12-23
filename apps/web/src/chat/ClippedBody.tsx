@@ -1,7 +1,8 @@
 import { LONG_MESSAGE, shownWhole } from "@agenteschat/client/lib/message-length";
 import { Icon } from "@agenteschat/ui";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { WordsRoot } from "@/chat/words-root";
 import { useChannelActions } from "@/components/channel-actions";
 import { useOrg } from "@/components/org-context";
 import { useOverflows } from "@/hooks/useOverflows";
@@ -16,26 +17,31 @@ import { useReveal } from "@/hooks/useReveal";
  * of the message's text. One `addressed` to the reader (their answer, `answerIds`, or a mention of them) shows whole
  * however long, and so does one shown whole before in this session (`shownWhole`).
  */
-export function ClippedBody({
-  id,
-  addressed = false,
-  lead,
-  children,
-}: {
+export function ClippedBody({ body, ...rest }: ClippedProps & { body: string }) {
+  if (rest.lead !== undefined || !neverLong(body)) return <MeasuredBody {...rest} />;
+  if (rest.addressed) shownWhole.add(rest.id);
+  return rest.children("msg-clip");
+}
+
+/**
+ * Words that can't reach `LONG_MESSAGE.over` however narrow the page: a few lines, with nothing drawn taller than its
+ * text (a picture, a block of code, a formula, a table). Nearly every message is: it is not measured.
+ */
+const neverLong = (body: string) =>
+  body.length <= 280 && !/!\[|```|~~~|\$\$|\|/.test(body) && (body.match(/\n/g)?.length ?? 0) <= 8;
+
+interface ClippedProps {
   id: string;
   addressed?: boolean;
   lead?: string | undefined;
   children: (className: string, lead?: string) => ReactNode;
-}) {
+}
+
+function MeasuredBody({ id, addressed = false, lead, children }: ClippedProps) {
   const { t } = useTranslation();
   const actions = useChannelActions();
   const fullMessages = useOrg().org.chatPrefs?.fullMessages === true;
-  const foot = useRef<HTMLDivElement>(null);
-  const words = useRef<HTMLElement | null>(null);
-  useLayoutEffect(() => {
-    const el = foot.current?.previousElementSibling;
-    words.current = el instanceof HTMLElement ? el : null;
-  }, []);
+  const words = useRef<HTMLDivElement>(null);
   // An agent's message to another folded to its lead is not the reader's answer: only "Ver mais" opens it.
   if (addressed && lead === undefined) shownWhole.add(id);
   const [open, setOpen] = useState(() => shownWhole.has(id));
@@ -45,10 +51,11 @@ export function ClippedBody({
   const folded = !expanded && (cut || lead !== undefined);
   return (
     <>
-      {children(cut ? "msg-clip msg-clip--cut" : "msg-clip", expanded ? undefined : lead)}
-      {/* Always there, to find the words by; empty under a message that shows whole, so its text reads as its words alone. */}
-      <div ref={foot} className="msg-clip__foot" hidden={!folded}>
-        {folded && (
+      <WordsRoot.Provider value={words}>
+        {children(cut ? "msg-clip msg-clip--cut" : "msg-clip", expanded ? undefined : lead)}
+      </WordsRoot.Provider>
+      {folded && (
+        <div className="msg-clip__foot">
           <button
             type="button"
             className="ac-link msg-clip__more"
@@ -62,8 +69,8 @@ export function ClippedBody({
             {t("channel.long.more")}
             <Icon name="chevronDown" size={16} inline />
           </button>
-        )}
-      </div>
+        </div>
+      )}
     </>
   );
 }

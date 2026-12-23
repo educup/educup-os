@@ -145,7 +145,7 @@ describe("a tall message in the conversation", () => {
     expect(row("a1").querySelector(".ac-msg__text > .md.msg-clip")).toBe(words);
     expect(words?.classList.contains("msg-clip--cut")).toBe(false);
     expect(within(row("a1")).queryByRole("button", { name: /^Ver (mais|menos)$/ })).toBeNull();
-    expect(row("a1").querySelector<HTMLElement>(".msg-clip__foot")?.hidden).toBe(true);
+    expect(row("a1").querySelector(".msg-clip__foot")).toBeNull();
     expect(words?.querySelector("strong")?.textContent).toBe("números");
     // The button that opened it is gone: the focus moves to the words, for keyboards and screen readers.
     expect(document.activeElement === words).toBe(true);

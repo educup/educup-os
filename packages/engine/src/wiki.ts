@@ -6,10 +6,12 @@ import {
   desc,
   type Executor,
   eq,
+  getTableColumns,
   gte,
   inArray,
   isNotNull,
   isNull,
+  isOneOf,
   lt,
   or,
   rowsOf,
@@ -602,13 +604,24 @@ async function findAnyPage(db: Executor, orgId: string, ref: string, options: { 
 // ── Views ────────────────────────────────────────────────────────────────────
 
 async function summaries(db: Executor, rows: PageRow[]): Promise<WikiPageSummary[]> {
+  return summariesOf(
+    db,
+    rows.map((r) => ({ ...r, excerpt: plainExcerpt(r.body, r.title) })),
+  );
+}
+
+/** Pages with their excerpt already made: what a list needs of them, never the text. */
+async function summariesOf(
+  db: Executor,
+  rows: (Omit<PageRow, "body"> & { excerpt: string })[],
+): Promise<WikiPageSummary[]> {
   if (rows.length === 0) return [];
   const latest = await db
     .select({ pageId: wikiPageVersions.pageId, requestedBy: wikiPageVersions.requestedByUserId })
     .from(wikiPageVersions)
     .where(
       and(
-        inArray(
+        isOneOf(
           wikiPageVersions.pageId,
           rows.map((r) => r.id),
         ),
@@ -630,7 +643,7 @@ async function summaries(db: Executor, rows: PageRow[]): Promise<WikiPageSummary
     editors: r.editorsLimited ? { roleIds: r.editorRoleIds, userIds: r.editorUserIds } : null,
     agentEditorIds: r.agentEditorsLimited ? r.agentEditorIds : null,
     audienceFolder: r.audienceFolder,
-    excerpt: plainExcerpt(r.body, r.title),
+    excerpt: r.excerpt,
     sourceType: r.source?.type ?? null,
     sourceName: r.source?.type === "message" ? null : (r.source?.id ?? null),
     importId: r.source?.importId ?? null,
@@ -645,22 +658,74 @@ async function summaries(db: Executor, rows: PageRow[]): Promise<WikiPageSummary
   }));
 }
 
+/** How much of a page a list reads of each one: enough for the excerpt of nearly all (`excerptOfStart`). */
+const PAGE_START = 500;
+
+/**
+ * `plainExcerpt` of a page from its first `PAGE_START` characters, or null when they can't tell: what is cut off could
+ * change what comes before it (a code block, a page's front matter, a link that doesn't close here), or too little is
+ * left once the marks are out. A list of 500 pages read and cleaned every page's whole text for its first two lines.
+ */
+export function excerptOfStart(start: string, title = "", max = 220): string | null {
+  if (start.startsWith("---") || start.includes("```")) return null;
+  const opened = start.lastIndexOf("[");
+  if (opened >= 0) {
+    const closed = start.indexOf("]", opened);
+    if (closed < 0 || closed + 2 > start.length) return null;
+  }
+  const address = start.lastIndexOf("](");
+  if (address >= 0 && start.indexOf(")", address) < 0) return null;
+  // Longer than what shows by more than the last line's own marks: the excerpt ends well before the cut.
+  const text = plainPage(start, title);
+  return text.length > max + 60 ? cutExcerpt(text, max) : null;
+}
+
 /** About 220 characters of plain text from the start of a page (a leading `# Title` is skipped). */
-export function plainExcerpt(body: string, title = "", max = 220) {
-  const text = body
-    .replace(/^---\n[\s\S]*?\n---\n?/, "")
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(new RegExp(`^#\\s+${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`, "m"), "")
-    .replace(/!\[\[[^\]\n]*\]\]/g, " ")
-    .replace(/\[\[([^\]|\n]+)\|([^\]\n]+)\]\]/g, "$2")
-    .replace(/\[\[([^\]\n]+)\]\]/g, (_, t: string) => t.split("#")[0]?.split("/").pop() ?? t)
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-    .replace(/^\s*>\s*\[![\w-]+\][+-]?\s*/gm, "")
-    .replace(/^\s*(#{1,6}|>|[-*+]\s+\[[ xX]\]|[-*+]|\d+[.)])\s*/gm, "")
-    .replace(/[*_`~|]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-  return text.length > max ? `${text.slice(0, max).replace(/\s+\S*$/, "")}…` : text;
+export const plainExcerpt = (body: string, title = "", max = 220) => cutExcerpt(plainPage(body, title), max);
+
+const cutExcerpt = (text: string, max: number) =>
+  text.length > max ? `${text.slice(0, max).replace(/\s+\S*$/, "")}…` : text;
+
+/**
+ * Without the first heading that only says the title (`^#\s+title\s*$` on a line of its own). Compared by hand: an
+ * expression of its own for each page's title was most of what a list of 500 pages cost.
+ */
+function withoutTitle(text: string, title: string) {
+  if (!title || /^\s/.test(title)) return text;
+  for (const { index, 0: mark } of text.matchAll(/^#\s+/gm)) {
+    const from = index + mark.length;
+    if (!text.startsWith(title, from)) continue;
+    // The blank after it, up to the last line's end inside it.
+    const end = from + title.length;
+    const blank = /^\s*/.exec(text.slice(end))?.[0] ?? "";
+    if (end + blank.length === text.length) return text.slice(0, index);
+    const lineEnd = Math.max(...["\n", "\r", "\u2028", "\u2029"].map((c) => blank.lastIndexOf(c)));
+    if (lineEnd >= 0) return text.slice(0, index) + text.slice(end + lineEnd);
+  }
+  return text;
+}
+
+/** A page's text without its marks, on one line. Each mark is looked for only in a text that has its character. */
+function plainPage(body: string, title: string) {
+  let text = body;
+  if (text.startsWith("---\n")) text = text.replace(/^---\n[\s\S]*?\n---\n?/, "");
+  if (text.includes("```")) text = text.replace(/```[\s\S]*?```/g, " ");
+  if (text.includes("#")) text = withoutTitle(text, title);
+  if (text.includes("["))
+    text = text
+      .replace(/!\[\[[^\]\n]*\]\]/g, " ")
+      .replace(/\[\[([^\]|\n]+)\|([^\]\n]+)\]\]/g, "$2")
+      .replace(/\[\[([^\]\n]+)\]\]/g, (_, t: string) => t.split("#")[0]?.split("/").pop() ?? t)
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+      .replace(/^\s*>\s*\[![\w-]+\][+-]?\s*/gm, "");
+  return (
+    text
+      .replace(/^\s*(#{1,6}|>|[-*+]\s+\[[ xX]\]|[-*+]|\d+[.)])\s*/gm, "")
+      .replace(/[*_`~|]/g, "")
+      // Never a single space by a space: on a page's text that was most of the time.
+      .replace(/\s{2,}|[^\S ]/g, " ")
+      .trim()
+  );
 }
 
 async function summaryOf(db: Executor, row: PageRow) {
@@ -2408,6 +2473,59 @@ export async function getWikiPage(db: Database, actor: WikiActor, orgId: string,
   return detail(db, actor, await findPage(db, actor, orgId, ref));
 }
 
+export interface WikiListFilters {
+  folder?: string;
+  tag?: string;
+  q?: string;
+  deleted?: boolean;
+  updatedSince?: Date;
+  offset?: number;
+  limit?: number;
+}
+
+/** The pages a list is of, for this reader: which, in which order and how many. */
+function listedPages(actor: WikiActor, orgId: string, filters: WikiListFilters) {
+  const folder = filters.folder !== undefined ? cleanFolder(filters.folder) : undefined;
+  const q = filters.q?.trim();
+  return {
+    where: and(
+      eq(wikiPages.orgId, orgId),
+      filters.deleted ? inTrashWindow() : isNull(wikiPages.deletedAt),
+      folder !== undefined && folder !== ""
+        ? or(eq(wikiPages.folder, folder), sql`${wikiPages.folder} like ${`${folder.replace(/[%_\\]/g, "\\$&")}/%`}`)
+        : undefined,
+      filters.tag ? sql`${filters.tag.trim().replace(/^#/, "").toLowerCase()} = any(${wikiPages.tags})` : undefined,
+      q ? sql`${wikiPages.title} ilike ${`%${q.replace(/[%_\\]/g, "\\$&")}%`}` : undefined,
+      filters.updatedSince ? gte(wikiPages.updatedAt, filters.updatedSince) : undefined,
+      visibleTo(actor),
+    ),
+    order: [filters.deleted ? desc(wikiPages.deletedAt) : desc(wikiPages.updatedAt), desc(wikiPages.id)],
+    limit: Math.min(filters.limit ?? 2000, 5000),
+    offset: filters.offset ?? 0,
+  };
+}
+
+/** What names a page: a `[[link]]`, the composer's suggestions and the command menu need nothing else of it. */
+export type WikiPageTitle = Pick<WikiPageSummary, "slug" | "title" | "folder" | "tags">;
+
+/** The same pages as `listWikiPages`, in its order, each by what names it: no text is read, nor who changed it. */
+export async function listWikiTitles(
+  db: Database,
+  actor: WikiActor,
+  orgId: string,
+  filters: WikiListFilters = {},
+): Promise<WikiPageTitle[]> {
+  await requireReader(db, actor, orgId);
+  const { where, order, limit, offset } = listedPages(actor, orgId, filters);
+  return db
+    .select({ slug: wikiPages.slug, title: wikiPages.title, folder: wikiPages.folder, tags: wikiPages.tags })
+    .from(wikiPages)
+    .where(where)
+    .orderBy(...order)
+    .limit(limit)
+    .offset(offset);
+}
+
 /**
  * Pages (no bodies): all of them, or by folder (and its subfolders), tag, title words or a change since a time; most
  * recent first, and by id among pages saved at the same instant (an import's batch), so `offset` pages hold still.
@@ -2416,39 +2534,36 @@ export async function listWikiPages(
   db: Database,
   actor: WikiActor,
   orgId: string,
-  filters: {
-    folder?: string;
-    tag?: string;
-    q?: string;
-    deleted?: boolean;
-    updatedSince?: Date;
-    offset?: number;
-    limit?: number;
-  } = {},
+  filters: WikiListFilters = {},
 ): Promise<WikiPageSummary[]> {
   await requireReader(db, actor, orgId);
-  const folder = filters.folder !== undefined ? cleanFolder(filters.folder) : undefined;
-  const q = filters.q?.trim();
+  const { where, order, limit, offset } = listedPages(actor, orgId, filters);
+  const { body: _body, ...columns } = getTableColumns(wikiPages);
   const rows = await db
-    .select()
+    .select({
+      ...columns,
+      start: sql<string>`left(${wikiPages.body}, ${PAGE_START})`,
+      whole: sql<boolean>`length(${wikiPages.body}) <= ${PAGE_START}`,
+    })
     .from(wikiPages)
-    .where(
-      and(
-        eq(wikiPages.orgId, orgId),
-        filters.deleted ? inTrashWindow() : isNull(wikiPages.deletedAt),
-        folder !== undefined && folder !== ""
-          ? or(eq(wikiPages.folder, folder), sql`${wikiPages.folder} like ${`${folder.replace(/[%_\\]/g, "\\$&")}/%`}`)
-          : undefined,
-        filters.tag ? sql`${filters.tag.trim().replace(/^#/, "").toLowerCase()} = any(${wikiPages.tags})` : undefined,
-        q ? sql`${wikiPages.title} ilike ${`%${q.replace(/[%_\\]/g, "\\$&")}%`}` : undefined,
-        filters.updatedSince ? gte(wikiPages.updatedAt, filters.updatedSince) : undefined,
-        visibleTo(actor),
-      ),
-    )
-    .orderBy(filters.deleted ? desc(wikiPages.deletedAt) : desc(wikiPages.updatedAt), desc(wikiPages.id))
-    .limit(Math.min(filters.limit ?? 2000, 5000))
-    .offset(filters.offset ?? 0);
-  return summaries(db, rows);
+    .where(where)
+    .orderBy(...order)
+    .limit(limit)
+    .offset(offset);
+  const made = rows.map(({ start, whole, ...page }) => ({
+    ...page,
+    excerpt: whole ? plainExcerpt(start, page.title) : excerptOfStart(start, page.title),
+  }));
+  // The few whose start doesn't tell are read whole.
+  const unsure = made.flatMap((p) => (p.excerpt === null ? [p.id] : []));
+  const texts = unsure.length
+    ? await db.select({ id: wikiPages.id, body: wikiPages.body }).from(wikiPages).where(isOneOf(wikiPages.id, unsure))
+    : [];
+  const bodies = new Map(texts.map((t) => [t.id, t.body]));
+  return summariesOf(
+    db,
+    made.map((p) => ({ ...p, excerpt: p.excerpt ?? plainExcerpt(bodies.get(p.id) ?? "", p.title) })),
+  );
 }
 
 /** Folders and tags with counts, plus the latest pages (the sidebar). */

@@ -5,6 +5,7 @@ import {
   isValidElement,
   type PointerEvent,
   type ReactNode,
+  type RefObject,
   useContext,
   useEffect,
   useId,
@@ -41,6 +42,17 @@ export const MessageLookContext = createContext<MessageLook | null>(null);
 
 /** What a row's `MessageText` holds besides its words in `bubbles`: the name on top, the time at the end. */
 const BubbleContext = createContext<{ head: ReactNode; tail: ReactNode; quote?: ReactNode } | null>(null);
+
+/** The row put no element around its foot: the `MessageFoot` in it brings its own. */
+const FootPlacesItself = createContext(false);
+
+/**
+ * What a row's `foot` holds that may have nothing to show: where the row lets it (`selfPlaced`), the line under the
+ * message comes with it, and there is none while it draws nothing.
+ */
+export function MessageFoot({ children }: { children: ReactNode }) {
+  return useContext(FootPlacesItself) ? <div className="ac-msg__foot">{children}</div> : children;
+}
 
 export interface MessageProps extends Omit<HTMLAttributes<HTMLElement>, "children"> {
   /** The avatar element. Omitted for grouped (continuation) messages. */
@@ -102,6 +114,12 @@ export interface MessageProps extends Omit<HTMLAttributes<HTMLElement>, "childre
   cardHead?: boolean;
   /** The name's color in `bubbles`, on a light and on a dark surface. */
   nameColor?: readonly [string, string];
+  /**
+   * Parts that need no element of the row's around them: an `avatar` whose own root is the column (it carries
+   * `ac-msg__avatar`), a `foot` that is one `MessageFoot`. The same all along for a row: a part that changes place is
+   * drawn anew, and what was open in it closes.
+   */
+  selfPlaced?: { avatar?: boolean; foot?: boolean };
   /** Lays the body out as a column (approval cards). */
   stacked?: boolean;
   /** Muted, at the end of the header's line, or in a grouped message's gutter (e.g. the receipt check). */
@@ -149,6 +167,20 @@ function menuPlace(row: HTMLElement, tap: { x: number; y: number }) {
   return { x: box.left, y: top, width: box.width, height: bottom - top };
 }
 
+/**
+ * A time given as a plain `<time>`, taken apart: the element that places it and opens its details is that `<time>`,
+ * with no other in it. Anything else (a run's clock, words) stays as it is, in a `<span>`.
+ */
+function momentOf(time: ReactNode): { dateTime?: string; words: ReactNode } {
+  if (!isValidElement<{ dateTime?: string; children?: ReactNode }>(time) || time.type !== "time")
+    return { words: time };
+  const { dateTime, children, ...more } = time.props;
+  return dateTime === undefined || Object.keys(more).length > 0 ? { words: time } : { dateTime, words: children };
+}
+
+/** The row a part of a message stands in, for what watches the row and draws nothing of its own in it. */
+export const MessageRowContext = createContext<RefObject<HTMLElement | null> | null>(null);
+
 /** A chat line: avatar, author, time and text. Agents are told apart by the avatar only. */
 export function Message({
   avatar,
@@ -171,6 +203,7 @@ export function Message({
   bare,
   cardHead: headOnCard = false,
   nameColor,
+  selfPlaced,
   stacked,
   aside,
   foot,
@@ -231,6 +264,7 @@ export function Message({
   const markNode = mark && <span className="ac-msg__mark">{mark}</span>;
   const gutterAside = groupedAside && look?.faces !== false;
   const footAside = groupedAside && look?.faces === false;
+  const ownFoot = Boolean(selfPlaced?.foot) && look?.faces !== false;
   // The keys' focus in my row: its head is hidden, so its time's details open under its bubble.
   const [keysIn, setKeysIn] = useState(false);
   useEffect(() => {
@@ -250,6 +284,8 @@ export function Message({
     frame = requestAnimationFrame(follow);
     return () => cancelAnimationFrame(frame);
   }, [menuOpen]);
+  const moment = momentOf(time);
+  const gutterMoment = momentOf(gutterTime ?? time);
   const clock = meta ? (
     // Focusable so the details are reachable without a mouse. A bubble's time ends it: its details open to its left.
     <Tip
@@ -259,8 +295,9 @@ export function Message({
       align={inBubble ? "end" : "start"}
       tabIndex={grouped || mine ? -1 : 0}
       aria-describedby={tipId}
+      dateTime={moment.dateTime}
     >
-      {time}
+      {moment.words}
       <span id={tipId} hidden>
         {meta}
       </span>
@@ -324,8 +361,9 @@ export function Message({
             look="ac-msg__tip"
             align="end"
             aria-hidden="true"
+            dateTime={moment.dateTime}
           >
-            {time}
+            {moment.words}
           </Tip>
         ))
       ) : (
@@ -349,7 +387,7 @@ export function Message({
     ...(mine && drawn === "bubbles" ? { "--msg-mine": look?.mine } : {}),
     ...(nameColor && drawn === "bubbles" ? { "--msg-name": nameColor[0], "--msg-name-dark": nameColor[1] } : {}),
   };
-  return (
+  const drawnRow = (
     <article
       ref={row}
       className={cx(
@@ -433,8 +471,14 @@ export function Message({
           className={cx("ac-msg__gutter", gutterAside && "ac-msg__gutter--aside")}
           aria-hidden={gutterAside ? undefined : true}
         >
-          <Tip className="ac-msg__gutter-time" tip={meta} look="ac-msg__tip" aria-hidden="true">
-            {gutterTime ?? time}
+          <Tip
+            className="ac-msg__gutter-time"
+            tip={meta}
+            look="ac-msg__tip"
+            aria-hidden="true"
+            dateTime={gutterMoment.dateTime}
+          >
+            {gutterMoment.words}
           </Tip>
           {gutterAside && (
             <span className="ac-msg__aside">
@@ -443,6 +487,8 @@ export function Message({
             </span>
           )}
         </span>
+      ) : selfPlaced?.avatar ? (
+        avatar
       ) : (
         <span className="ac-msg__avatar">{avatar}</span>
       )}
@@ -477,8 +523,9 @@ export function Message({
                   align="end"
                   open={keysIn}
                   aria-hidden="true"
+                  dateTime={moment.dateTime}
                 >
-                  {time}
+                  {moment.words}
                 </Tip>
                 {aside && <span className="ac-msg__aside">{aside}</span>}
               </>
@@ -486,17 +533,19 @@ export function Message({
           </div>
         )}
         {mine && !inBubble && !footed && markNode && <div className="ac-msg__own-foot">{markNode}</div>}
-        {(foot || footAside) && (
-          <div className="ac-msg__foot">
-            {footAside && (
-              <span className="ac-msg__aside">
-                {markNode}
-                {aside}
-              </span>
+        {ownFoot
+          ? foot
+          : (foot || footAside) && (
+              <div className="ac-msg__foot">
+                {footAside && (
+                  <span className="ac-msg__aside">
+                    {markNode}
+                    {aside}
+                  </span>
+                )}
+                {foot}
+              </div>
             )}
-            {foot}
-          </div>
-        )}
       </div>
       {menu &&
         menuAt &&
@@ -508,6 +557,11 @@ export function Message({
           document.body,
         )}
     </article>
+  );
+  return (
+    <MessageRowContext.Provider value={row}>
+      <FootPlacesItself.Provider value={ownFoot}>{drawnRow}</FootPlacesItself.Provider>
+    </MessageRowContext.Provider>
   );
 }
 

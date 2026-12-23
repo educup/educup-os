@@ -6,7 +6,7 @@ setupDom();
 import { join } from "node:path";
 import { modelChoices } from "@agenteschat/client/lib/providers";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { channelNameError, toChannelName } from "@/components/NewChannelDialog";
+import { channelNameError, toChannelName } from "@/components/ChannelAccessChoice";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedDm, seedState } from "./fake-api";
 import { proceed, startAs } from "./new-agent-flow";
 import { endExit, exitsLast, openChannelSettings, renderApp, screen, settle } from "./render";

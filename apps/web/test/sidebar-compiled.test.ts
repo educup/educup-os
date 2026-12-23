@@ -9,8 +9,8 @@ import compiler from "babel-plugin-react-compiler";
  * because the build memoizes it (React Compiler). The compiler leaves a component it can't read as written, without a
  * word: a default parameter was enough to lose the whole sidebar.
  */
-test("the build memoizes the sidebar and every one of its rows", async () => {
-  const filename = join(import.meta.dir, "../src/components/Sidebar.tsx");
+async function memoizedIn(file: string) {
+  const filename = join(import.meta.dir, "../src", file);
   const memoized = new Set<string>();
   await transformAsync(await Bun.file(filename).text(), {
     filename,
@@ -31,7 +31,17 @@ test("the build memoizes the sidebar and every one of its rows", async () => {
       ],
     ],
   });
+  return memoized;
+}
+
+test("the build memoizes the sidebar and every one of its rows", async () => {
+  const memoized = await memoizedIn("components/Sidebar.tsx");
   const parts = ["Sidebar", "useChannelSections", "SidebarChannels", "SidebarSection", "AccountMenu", "WorkspaceMenu"];
   const rows = ["ChannelRow", "AlertChannelRow", "AgentRow", "AgentRowBody", "PersonRow", "RightHandRow"];
   expect([...parts, ...rows].filter((name) => !memoized.has(name))).toEqual([]);
+});
+
+test("and a conversation's row, with its tools", async () => {
+  expect(await memoizedIn("pages/ChannelPage.tsx")).toContain("MessageRow");
+  expect(await memoizedIn("components/RowTools.tsx")).toContain("RowTools");
 });

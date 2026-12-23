@@ -129,8 +129,8 @@ export function createDatabase(options: DatabaseOptions): DatabaseHandle {
   if (folder) return createPgliteDatabase(folder, options.timeouts?.idleInTransactionMs);
   // Postgres keeps the first 63 bytes.
   const name = (suffix = "") => `${options.applicationName ?? "agentes"}${suffix}`.slice(0, 63);
-  const pool = (max: number, suffix?: string) =>
-    postgres(options.url, {
+  const pool = (max: number, suffix?: string) => {
+    const made = postgres(options.url, {
       max,
       // Silence "relation already exists, skipping" notices from migrations.
       onnotice: () => {},
@@ -148,6 +148,8 @@ export function createDatabase(options: DatabaseOptions): DatabaseHandle {
         }),
       },
     });
+    return sendsPlainValues(made);
+  };
   // The reads sent again and again keep their plans on a few connections of their own (`kept-plans.ts`).
   const kept = options.poolMax >= LANE_MIN_POOL ? LANE_CONNECTIONS : 0;
   const keptWrites = options.poolMax >= WRITE_LANE_MIN_POOL ? WRITE_LANE_CONNECTIONS : 0;
@@ -241,6 +243,17 @@ export function untimedTransaction<T>(db: Database, work: (tx: Transaction) => P
 }
 
 /**
+ * A statement is sent whole at once, when its values are text, numbers, booleans or nulls. postgres.js first asks what
+ * types they have and waits, two trips for each statement it hasn't kept; those are written the same whatever the type,
+ * with the serializers Drizzle leaves (text and JSON go as they are). A date or an array still asks. Ours alone, never a
+ * database someone connected: `patches/postgres@3.4.9.patch`, ADR 0329.
+ */
+export function sendsPlainValues(client: postgres.Sql): postgres.Sql {
+  Object.assign(client.options, { plain_values: true });
+  return client;
+}
+
+/**
  * Drizzle leaves the date types to its columns' encoders, which give strings, and postgres.js then sends a value as it
  * is. A `Date` beside a raw `sql` expression has no encoder and would throw while binding; PGlite takes one, so only a
  * real server shows it. Runs after `drizzle()`, which sets these serializers.
@@ -275,30 +288,6 @@ function createPgliteDatabase(folder: string, idleInTransactionMs?: number): Dat
       await pg.close();
     },
   };
-}
-
-/** Below this many pages (32 KB) a table costs little to read whole, whatever the planner believes of it. */
-const ANALYZE_FROM_PAGES = 4;
-
-/**
- * Tells the built-in database's planner what its tables hold. A Postgres server does it by itself (autovacuum); PGlite
- * is one process with nothing behind it, so its planner took every table for a nearly empty one for good, and read a
- * busy workspace's threads in 700 ms where 50 do. PGlite counts no changed rows either, so a table is due when it was
- * never looked at or has grown by a fifth since. One table at a time: other queries run between two of them.
- * Returns the tables it looked at.
- */
-export async function analyzeGrownTables(db: Database): Promise<string[]> {
-  const due = rowsOf<{ name: string }>(
-    await db.execute<{ name: string }>(sql`
-      select format('%I.%I', n.nspname, c.relname) as name
-      from pg_class c join pg_namespace n on n.oid = c.relnamespace
-      where c.relkind = 'r' and n.nspname = 'public'
-        and pg_relation_size(c.oid) >= ${ANALYZE_FROM_PAGES}::int * current_setting('block_size')::int
-        and (c.reltuples < 0 or pg_relation_size(c.oid) >= 1.2 * c.relpages * current_setting('block_size')::int)
-      order by c.relname`),
-  );
-  for (const { name } of due) await db.execute(sql.raw(`analyze ${name}`));
-  return due.map((t) => t.name);
 }
 
 /**

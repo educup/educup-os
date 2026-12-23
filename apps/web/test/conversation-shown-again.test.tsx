@@ -115,6 +115,26 @@ describe("the right column's width, from one conversation to another", () => {
     work.remove();
   });
 
+  test("the first one ever asks nothing of the page as it comes either, its width and bounds in before the frame", async () => {
+    const { app, size, work } = setup();
+    size.work = 740;
+    reads = 0;
+    const asked: number[] = [];
+    // What is asked while React puts it on the page, before the browser lays anything out.
+    const watch = new MutationObserver(() => asked.push(reads));
+    watch.observe(work, { attributes: true });
+    const view = render(app("a"));
+    await act(async () => {});
+    expect(asked[0]).toBe(0);
+    await frame();
+    expect(work.style.getPropertyValue(PROP)).toBe("320px");
+    const handle = view.container.querySelector('[role="separator"]');
+    expect(handle?.getAttribute("aria-valuemax")).toBe("320");
+    expect(handle?.getAttribute("aria-valuenow")).toBe("320");
+    watch.disconnect();
+    work.remove();
+  });
+
   test("a work area that got narrower meanwhile gives the column less before the frame is drawn", async () => {
     const { app, size, work } = setup();
     const view = render(app("a"));

@@ -32,6 +32,11 @@ export interface UseLiveRoomOptions {
   kind?: LiveKind | null;
   /** False keeps the file closed (a card that isn't on screen). */
   enabled?: boolean;
+  /**
+   * False: the view leaves `unsent` as it was when something else last changed, and doesn't draw for it. It turns with
+   * every change stored, so a screen that holds the whole editor asks for it where the word is (`useLiveSaving`).
+   */
+  followUnsent?: boolean;
   /** The document's first read, for who asked for it ahead of the page (`loadLiveState` unless given). */
   loadState?: () => Promise<LiveLoadedState>;
   /** Tests: the connection's clock and waits. */
@@ -64,7 +69,6 @@ const IDLE: LiveConnectionState = Object.freeze({
 });
 const NO_PEERS: Peer[] = [];
 const noSignal = () => () => {};
-const idleState = () => IDLE;
 const noPeers = () => NO_PEERS;
 const zero = () => 0;
 
@@ -125,11 +129,22 @@ export function useLiveRoom(orgId: string, fileId: string, options: UseLiveRoomO
 
   // This file's room only: for the one render after the file changed, the room kept is still the previous file's.
   const current = room && key && !room.destroyed && room.orgId === orgId && room.fileId === fileId ? room : null;
-  const state = useSyncExternalStore(
-    current ? current.subscribe : noSignal,
-    current ? current.getState : idleState,
-    current ? current.getState : idleState,
-  );
+  // Only what the view says: the connection's state is a new one at every change stored (`seq`).
+  const followUnsent = options.followUnsent ?? true;
+  const kept = useRef(IDLE);
+  const read = () => {
+    const now = current ? current.getState() : IDLE;
+    const was = kept.current;
+    const same =
+      was.status === now.status &&
+      was.mode === now.mode &&
+      was.error === now.error &&
+      was.loaded === now.loaded &&
+      (!followUnsent || was.unsent === now.unsent);
+    if (!same) kept.current = now;
+    return kept.current;
+  };
+  const state = useSyncExternalStore(current ? current.subscribe : noSignal, read, read);
   return {
     room: current,
     status: state.status,
@@ -140,10 +155,62 @@ export function useLiveRoom(orgId: string, fileId: string, options: UseLiveRoomO
   };
 }
 
+/**
+ * True once changes made here have waited `afterMs` for the server ("Saving…"), false as soon as they are stored:
+ * draws only as that turns, never for each change.
+ */
+export function useLiveSaving(room: LiveRoom | null, afterMs: number): boolean {
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    if (!room) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const follow = () => {
+      if (room.unsent) {
+        timer ??= setTimeout(() => setSaving(true), afterMs);
+        return;
+      }
+      if (timer) clearTimeout(timer);
+      timer = null;
+      setSaving(false);
+    };
+    follow();
+    const off = room.subscribe(follow);
+    return () => {
+      off();
+      if (timer) clearTimeout(timer);
+      setSaving(false);
+    };
+  }, [room, afterMs]);
+  return saving;
+}
+
+/** The room says its content is here: draws once, as it comes. */
+export function useLiveLoaded(room: LiveRoom): boolean {
+  const read = () => room.getState().loaded;
+  return useSyncExternalStore(room.subscribe, read, read);
+}
+
+/** The person may change the file, or only look at it: draws as that turns. */
+export function useLiveMode(room: LiveRoom): LiveMode {
+  const read = () => room.getState().mode;
+  return useSyncExternalStore(room.subscribe, read, read);
+}
+
 /** Who is in the file (this person first), redrawn at most every `throttleMs`. */
 export function useLivePeers(room: LiveRoom | null, throttleMs = LIVE_PEERS_THROTTLE_MS): Peer[] {
   const subscribe = useMemo(() => (room ? throttleSignal(room.onPeers, throttleMs) : noSignal), [room, throttleMs]);
   return useSyncExternalStore(subscribe, room ? room.peers : noPeers, room ? room.peers : noPeers);
+}
+
+/** One of them, by their presence id, as they move; null for none, and once they left. */
+export function useLivePeer(
+  room: LiveRoom | null,
+  clientId: number | null,
+  throttleMs = LIVE_PEERS_THROTTLE_MS,
+): Peer | null {
+  const subscribe = useMemo(() => (room ? throttleSignal(room.onPeers, throttleMs) : noSignal), [room, throttleMs]);
+  const read = () => (clientId === null ? null : (room?.peers().find((p) => p.clientId === clientId) ?? null));
+  return useSyncExternalStore(subscribe, read, read);
 }
 
 /**

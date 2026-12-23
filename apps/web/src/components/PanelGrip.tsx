@@ -1,6 +1,5 @@
-import { cx, ResizeHandle } from "@agenteschat/ui";
+import { cx, lookOnce, ResizeHandle } from "@agenteschat/ui";
 import { useLayoutEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { useOrg } from "@/components/org-context";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
 import "./live/talk-grip.css";
@@ -67,8 +66,8 @@ export function PanelGrip({
   const [saved, setSaved] = useState<number | null>(() => readWidth(storage.get(key)));
   const [shown, setShown] = useState<number | null>(() => lastOf(work, dock, saved)?.shown ?? null);
   // The widest `dock` allows now, read again as the window resizes, during a drag too: the handle clamps to it, and
-  // the panel's own width may not change when the window does.
-  const [widest, setWidest] = useState(() => lastOf(work, dock, saved)?.widest ?? dock.max(work));
+  // the panel's own width may not change when the window does. Known before the handle is first seen (the effect below).
+  const [widest, setWidest] = useState(() => lastOf(work, dock, saved)?.widest ?? dock.min);
   // A drag or a key is drawing the width: the window's resize leaves it be until it ends.
   const moving = useRef(false);
 
@@ -76,32 +75,38 @@ export function PanelGrip({
   // Before the first paint, so the panel never shows at another width first.
   useLayoutEffect(() => {
     const allowed = () => (saved === null ? dock.fallback(work) : clampTo(dock, work, saved));
-    const apply = () => {
-      const max = dock.max(work);
-      setWidest(max);
-      if (moving.current) return;
-      const width = allowed();
+    const settle = (max: number, width: number | null) => {
       showWidth(work, dock, width);
       const now = panelWidth(work, dock);
+      setWidest(max);
       setShown(now);
       keepLast(work, dock, { saved, widest: max, width, shown: now });
     };
+    const apply = () => {
+      const max = dock.max(work);
+      if (moving.current) setWidest(max);
+      else settle(max, allowed());
+    };
+    // The width the last grip here had (another conversation's, or this one before it was hidden), else the person's
+    // own: right unless the window is too narrow for it, which is read once, with the frame's own layout, before it is
+    // drawn. Asked for here, each conversation opened laid the whole page out for it.
     const last = lastOf(work, dock, saved);
-    let check: ResizeObserver | null = null;
-    if (last && typeof ResizeObserver === "function") {
-      // Another conversation's grip, or this one shown again: the width the last one had, with no layout asked for. The
-      // work area may have changed size meanwhile: read once with the frame's own layout, before it is drawn.
-      showWidth(work, dock, last.width);
-      check = new ResizeObserver(() => {
-        check?.disconnect();
-        if (dock.max(work) !== last.widest || allowed() !== last.width || panelWidth(work, dock) !== last.shown)
-          flushSync(apply);
-      });
-      check.observe(work);
-    } else apply();
+    const first = last ? last.width : saved && Math.max(dock.min, saved);
+    showWidth(work, dock, first);
+    if (last) {
+      setWidest(last.widest);
+      setShown(last.shown);
+    }
+    const stop = lookOnce(work, () => {
+      const max = dock.max(work);
+      const width = allowed();
+      const known = width === first && last?.widest === max && last.shown === panelWidth(work, dock);
+      return known ? undefined : () => settle(max, width);
+    });
+    if (!stop) apply();
     window.addEventListener("resize", apply);
     return () => {
-      check?.disconnect();
+      stop?.();
       window.removeEventListener("resize", apply);
       leaveWidth(work, dock);
     };

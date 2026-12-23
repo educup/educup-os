@@ -103,9 +103,10 @@ import {
   usd,
 } from "@/components/AgentFields";
 import { usePlanHold } from "@/components/ai/plan-hold";
-import { ConnectFlow, type FlowState } from "@/components/ConnectFlow";
+import { ConnectFlow } from "@/components/ConnectFlow";
 import { ConnectorIcon } from "@/components/ConnectorIcon";
 import { useConnectAi } from "@/components/connect-ai-context";
+import type { FlowState } from "@/components/connect-flow";
 import { ImportFlow, useImportFlow } from "@/components/ImportFlow";
 import { MailIcon } from "@/components/MailIcon";
 import { useMediaQuery } from "@/components/NavDrawer";

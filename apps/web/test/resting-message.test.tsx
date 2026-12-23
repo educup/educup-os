@@ -23,6 +23,8 @@ const said = (id: string, author: Message["author"], minute: number): Message =>
 
 /** What each row may mount at most, as it is today: lower one when a row gets lighter, never raise it. */
 const MOST = { person: 33, agent: 45 };
+/** The same for the elements it stands in: WebKit shows and hides a conversation at a cost for each one. */
+const MOST_ELEMENTS = { person: 22, agent: 20 };
 
 test("a message nobody has touched mounts none of what its cards, menus and tips open, and no more than it does today", async () => {
   const state = seedState();
@@ -32,7 +34,7 @@ test("a message nobody has touched mounts none of what its cards, menus and tips
   ];
   await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api: createFakeApi(state) });
   await settle(8);
-  for (const [id, most] of Object.entries(MOST)) {
+  for (const [id, most] of Object.entries(MOST) as [keyof typeof MOST, number][]) {
     const row = document.querySelector(`[data-message-id="${id}"]`) as HTMLElement;
     const names = mounted(row);
     // It is the row, whole: its author's card can open from its face and its name.
@@ -42,5 +44,7 @@ test("a message nobody has touched mounts none of what its cards, menus and tips
       names.filter((name) => /^(Popper|Presence$|Primitive|Portal|DropdownMenu|Popover.+)|Layer$/.test(name)),
     ).toEqual([]);
     expect({ id, mounted: names.length }).toEqual({ id, mounted: Math.min(names.length, most) });
+    const elements = row.querySelectorAll("*").length + 1;
+    expect({ id, elements }).toEqual({ id, elements: Math.min(elements, MOST_ELEMENTS[id]) });
   }
 });

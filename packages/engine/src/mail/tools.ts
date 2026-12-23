@@ -9,7 +9,7 @@ import {
   type OutgoingMail,
   replyHeaders,
 } from "@agenteschat/adapters";
-import { and, type Database, eq, gte, schema, sql } from "@agenteschat/db";
+import { and, type Database, type Executor, eq, gte, schema, sql } from "@agenteschat/db";
 import { type ArtifactDeps, createFileArtifact, fileForModel, fileReach } from "../artifacts";
 import { recordAudit } from "../audit";
 import { fedByRoutine, fedByWebhook, runAuthorityById } from "../authority";
@@ -18,6 +18,7 @@ import { cutText } from "../format";
 import { recordOperatorEvent } from "../operator-events";
 import { APP_RESULT_WITHHELD, admitAppResult } from "../personal-agents/app-result";
 import { quietAgent } from "../personal-agents/computer";
+import { dispatchHeld } from "../personal-agents/dispatch";
 import { runReachedLocked } from "../personal-agents/files";
 import { ownerAloneHolds, ownerDmAlone } from "../personal-agents/owner-send";
 import { heldReached, isPersonalAgentId, lockAudience } from "../personal-agents/reach";
@@ -1007,7 +1008,7 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
             if (gated && !exactly) throw new MailInexact();
             return provider.send(exactly ? exact : theirs);
           };
-          // Sent under a share lock on the run's row, held through the send (ADR 0283 R3/R6, twenty-third round): a run
+          // Sent under a share lock on the run's row, held through the send (`dispatchHeld`, ADR 0283 R3/R6): a run
           // that reached something private (the original just read, say) sends nothing out of the workspace.
           // A run held to its owner alone, answering where only they read, sends from their own mailbox only once they
           // approved it (twenty-fourth round, `ownerApprovesWhenHeld`). A failed send's error is taken in after the
@@ -1017,16 +1018,17 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
           // provider's call (twenty-ninth round, L3).
           const personal = await isPersonalAgentId(ctx.db, ctx.orgId, ctx.agentId);
           try {
-            sent = await ctx.db.transaction(async (tx) => {
+            let gated = false;
+            const decide = async (tx: Executor) => {
               // The conversation's readers read under the audience lock (twenty-fifth round): none is added before the
               // send goes. The audience lock first, then the run's row (R9, twenty-seventh round).
               if (personal) await lockAudience(tx, ctx.orgId);
-              const gated = await runReachedLocked(tx, ctx.orgId, ctx.runId);
+              gated = await runReachedLocked(tx, ctx.orgId, ctx.runId);
               // The mailbox its owner's alone, read under that lock too (forty-first round).
               if (gated && !(ctx.approved && owner && (await ownerAloneHolds(tx, ctx, owner, { mailbox: account.id }))))
                 throw new MailHeld();
-              return withMailbox({ ...ctx, db: tx }, account, send(gated), false, false);
-            });
+            };
+            sent = await dispatchHeld(ctx.db, decide, () => withMailbox(ctx, account, send(gated), false, false));
           } catch (error) {
             if (!(error instanceof MailHeld || error instanceof MailWithheld || error instanceof MailInexact))
               await admitError(ctx, account);
@@ -1274,6 +1276,7 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
 
   return {
     name: "mail",
+    mayList: (name) => name.startsWith("mail_"),
     async tools(ctx) {
       if (!deps.mail?.composio && !deps.mail?.imap) return [];
       const accounts = await orgMailAccounts(ctx.db, ctx.orgId);

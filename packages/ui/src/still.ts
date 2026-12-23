@@ -10,6 +10,13 @@
 const KEPT = 256;
 /** How long drawings stand still before they become pictures: the page opening comes first. */
 export const SETTLE_MS = 300;
+/** How long pictures are made in one go (ms): a page still opening gets its turn between them. */
+const SLICE_MS = 8;
+/**
+ * Drawn in the computer's memory, not on the graphics card: a still drawing is read or let go of right after, and
+ * giving the card's buffers back, one for each face on the page, held it. One that moves later costs the same.
+ */
+const IN_MEMORY: CanvasRenderingContext2DSettings = { willReadFrequently: true };
 
 type Draw = (canvas: HTMLCanvasElement) => void;
 /** What a canvas shows standing still, and whether by its picture yet; null while it moves. */
@@ -28,8 +35,7 @@ const canPicture = () => {
   if (able === undefined) {
     try {
       const canvas = document.createElement("canvas");
-      able =
-        Boolean(canvas.getContext("2d")) && [canvas.toBlob, new Image().decode, URL.createObjectURL].every(Boolean);
+      able = Boolean(canvas.getContext("2d")) && Boolean(new Image().decode);
     } catch {
       able = false;
     }
@@ -55,14 +61,13 @@ export function still(canvas: HTMLCanvasElement, key: string, draw: Draw) {
   let drawing = drawings.get(key);
   if (!drawing) {
     drawing = document.createElement("canvas");
-    // Kept in the computer's memory, where it is read from right after.
-    drawing.getContext("2d", { willReadFrequently: true });
+    drawing.getContext("2d", IN_MEMORY);
     draw(drawing);
     drawings.set(key, drawing);
   }
   canvas.width = drawing.width;
   canvas.height = drawing.height;
-  if (drawing.width && drawing.height) canvas.getContext("2d")?.drawImage(drawing, 0, 0);
+  if (drawing.width && drawing.height) canvas.getContext("2d", IN_MEMORY)?.drawImage(drawing, 0, 0);
   settleSoon();
 }
 
@@ -96,22 +101,27 @@ async function settle() {
   // One drawn from here on waits for the next round.
   drawings.clear();
   settling = false;
-  await Promise.all(
-    taken.map(async ([key, drawing]) => {
-      if (!drawing.width || !drawing.height) return;
-      const blob = await new Promise<Blob | null>((ok) => drawing.toBlob(ok));
-      if (!blob) return;
-      const url = URL.createObjectURL(blob);
-      const image = new Image();
-      image.src = url;
-      const kept = await image.decode().then(
-        () => true,
-        () => false,
-      );
-      if (kept) pictures.set(key, { url, image });
-      else URL.revokeObjectURL(url);
-    }),
-  );
+  const ready: Promise<void>[] = [];
+  let since = performance.now();
+  for (const [key, drawing] of taken) {
+    if (!drawing.width || !drawing.height) continue;
+    if (performance.now() - since > SLICE_MS) {
+      await new Promise((ok) => setTimeout(ok));
+      since = performance.now();
+    }
+    // The picture itself as its address, a kilobyte or two: a blob's is registered with the browser's own process, and
+    // the page waits for its answer each time.
+    const url = drawing.toDataURL();
+    const image = new Image();
+    image.src = url;
+    ready.push(
+      image.decode().then(
+        () => void pictures.set(key, { url, image }),
+        () => {},
+      ),
+    );
+  }
+  await Promise.all(ready);
   for (const [canvas, s] of places) if (s && !s.pictured && pictures.has(s.key)) show(canvas, s.key, s.draw);
   trim();
 }
@@ -119,10 +129,8 @@ async function settle() {
 function trim() {
   if (pictures.size <= KEPT) return;
   const shown = new Set([...places.values()].map((s) => s?.key));
-  for (const [key, { url }] of pictures) {
+  for (const key of pictures.keys()) {
     if (pictures.size <= KEPT) break;
-    if (shown.has(key)) continue;
-    pictures.delete(key);
-    URL.revokeObjectURL(url);
+    if (!shown.has(key)) pictures.delete(key);
   }
 }

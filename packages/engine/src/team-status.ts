@@ -310,6 +310,7 @@ export function createTeamStatusToolSource(): ToolSource {
   };
   return {
     name: "team-status",
+    mayList: (name) => name === TEAM_STATUS_TOOL,
     tools: async (ctx) => {
       const [row] = await ctx.db.select({ builtin: agents.builtin }).from(agents).where(eq(agents.id, ctx.agentId));
       // A personal workspace (ADR 0159): the person's agents, not a team. Only words: a read that fails keeps a team's.

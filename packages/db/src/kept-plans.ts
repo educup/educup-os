@@ -21,8 +21,12 @@ export const WRITE_LANE_CONNECTIONS = 2;
 export const WRITE_LANE_MIN_POOL = 16;
 /** Postgres looks at a named statement's general plan from its sixth run on a connection. */
 const WARM_RUNS = 6;
-/** The reads before one on its lane are to take no longer than this, going by what each took: less than planning it again. */
-const MAX_WAIT_MS = 25;
+/**
+ * The reads before one on its lane are to take no longer than this, going by what each took. Longer than planning one
+ * takes by itself: the lanes only fill when many people ask at once, and planning in the pool then takes the processor
+ * from all of them (the channel check, 10,000 characters, was half of the database's work with 50 opening at once).
+ */
+const MAX_WAIT_MS = 100;
 /** What a read is taken to need until it has run. */
 const FIRST_GUESS_MS = 5;
 
@@ -59,7 +63,10 @@ const isWrite = (text: string) => WRITE.test(text) && !isRead(text) && !NOT_A_WR
 
 /** Writes: only the long ones, whose plan costs far more than running them, and only a few, as those plans are big. */
 export const KEPT_WRITES: KeptPlansOptions = { minLength: 1500, max: 60, maxLength: 250_000 };
-/** With no kept write ended for this long, the lanes are held up (a lock): the ones waiting go to the pool. */
+/**
+ * With no kept write ended for this long, the lanes are held up (a lock): the ones waiting go to the pool. A lane of
+ * reads whose first one runs this long gets no more until it ends.
+ */
 const STUCK_MS = 50;
 
 /**
@@ -124,6 +131,8 @@ interface Lane {
   waiting: number;
   /** When its last one ended: the next one's start, if it was already waiting. */
   ended: number;
+  /** When it last took a read with none before it, or ended one: long ago with some waiting, its first one is stuck. */
+  moved: number;
   sent: Map<string, number>;
 }
 
@@ -131,11 +140,11 @@ interface Lane {
  * The lane that ran this read most, so its plan is there after a few runs and stays, with the shortest wait;
  * none when the wait is long on each.
  */
-function laneFor(lanes: readonly Lane[], text: string): Lane | null {
+function laneFor(lanes: readonly Lane[], text: string, now: number): Lane | null {
   let best: Lane | null = null;
   let bestRuns = 0;
   for (const lane of lanes) {
-    if (lane.busyMs > MAX_WAIT_MS) continue;
+    if (lane.busyMs > MAX_WAIT_MS || (lane.waiting > 0 && now - lane.moved > STUCK_MS)) continue;
     const runs = Math.min(lane.sent.get(text) ?? 0, WARM_RUNS);
     if (!best || runs > bestRuns || (runs === bestRuns && lane.busyMs < best.busyMs)) {
       best = lane;
@@ -246,9 +255,9 @@ export function withKeptPlans(
 ): postgres.Sql {
   const writes = keptWrites(client, writeConnections, writeOptions);
   const chooser = keptPlanChooser(options);
-  const lanes = connections.map((sql): Lane => ({ sql, busyMs: 0, waiting: 0, ended: 0, sent: new Map() }));
+  const lanes = connections.map((sql): Lane => ({ sql, busyMs: 0, waiting: 0, ended: 0, moved: 0, sent: new Map() }));
   const unsafe: postgres.Sql["unsafe"] = (text, args, settings) => {
-    const lane = args?.length && chooser.keeps(text) ? laneFor(lanes, text) : null;
+    const lane = args?.length && chooser.keeps(text) ? laneFor(lanes, text, performance.now()) : null;
     if (!lane) return (writes(text, args, settings) as never) ?? client.unsafe(text, args, settings);
     // Its connection ends within the hour (postgres.js's `max_lifetime`) and its plans with it: counted again then.
     if (lane.sent.size > 1000) lane.sent.clear();
@@ -257,11 +266,13 @@ export function withKeptPlans(
     lane.busyMs += takes;
     lane.waiting += 1;
     const asked = performance.now();
+    if (lane.waiting === 1) lane.moved = asked;
     const query = lane.sql.unsafe(text, args, { ...settings, prepare: true });
     const done = () => {
       const now = performance.now();
       chooser.ran(text, now - Math.max(asked, lane.ended));
       lane.ended = now;
+      lane.moved = now;
       lane.waiting -= 1;
       // None left is no wait at all: fractions added and taken away don't come back to 0 by themselves.
       lane.busyMs = lane.waiting === 0 ? 0 : Math.max(0, lane.busyMs - takes);

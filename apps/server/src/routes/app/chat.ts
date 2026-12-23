@@ -2,7 +2,6 @@ import {
   acknowledgeMessages,
   activeRunsIn,
   addChannelMember,
-  addReceiptSummaries,
   answerNow,
   ConflictError,
   callsAvailable,
@@ -28,11 +27,13 @@ import {
   MEDIA_REFUSALS,
   type MessageView,
   messageCard,
+  messageDeliveries,
   messageHistory,
   messageReceiptSetting,
   openConsultationsIn,
   pendingReturns,
   postPersonMessage,
+  putDeliveries,
   QUOTE_TEXT_CHARS,
   requireChannelAccess,
   reviseMessage,
@@ -143,11 +144,19 @@ export function chatRoutes(deps: AppDeps) {
       security,
       summary:
         "Public channels, the private ones you belong to and those limited to a role you hold, with your unread count and the last message",
-      request: { params: OrgParams },
+      request: {
+        params: OrgParams,
+        query: z.object({
+          people: z.enum(["0", "1"]).optional().openapi({
+            description: "`0`: without `personIds` and `personCount`, for an app that doesn't show a channel's people.",
+          }),
+        }),
+      },
       responses: { 200: json(z.object({ channels: z.array(Channel) })), ...errors },
     }),
     async (c) => {
-      const rows = await listChannels(db, c.get("user").id, c.req.valid("param").orgId);
+      const people = c.req.valid("query").people !== "0";
+      const rows = await listChannels(db, c.get("user").id, c.req.valid("param").orgId, { people });
       return c.json(
         {
           channels: rows.map((r) => ({
@@ -734,6 +743,7 @@ export function chatRoutes(deps: AppDeps) {
       const q = c.req.valid("query");
       const userId = c.get("user").id;
       const include = q.include?.split(",") ?? [];
+      let delivery: ReturnType<typeof messageDeliveries> | undefined;
       const options = {
         includeDeleted: true,
         deletedIds: q.deletedIds,
@@ -743,19 +753,23 @@ export function chatRoutes(deps: AppDeps) {
         around: q.around,
         limit: q.limit,
         includeReplies: include.includes("replies"),
+        // Asked as soon as the page's rows are known, beside what else is read of them.
+        onRows: (rows: { id: string; authorType: string; deletedAt: Date | null }[]) => {
+          const said = rows.filter((m) => !m.deletedAt && m.authorType === "person").map((m) => m.id);
+          delivery = messageDeliveries(db, orgId, said, userId);
+          // Said where it is waited for, below.
+          delivery.catch(() => {});
+        },
       };
       const artifacts = deps.extras?.artifacts;
       if (!include.includes("cards") || !artifacts) {
         const messages = await listMessages(db, userId, orgId, channelId, options);
-        await addReceiptSummaries(db, userId, orgId, messages);
+        putDeliveries(messages, (await delivery) ?? []);
         return c.json({ messages }, 200);
       }
       const { messages, cards } = await listMessagesWithCards(artifacts, userId, orgId, channelId, options);
-      // The receipts and the files' facts know nothing of each other.
-      const [files] = await Promise.all([
-        withPersonFacts(db, userId, orgId, cards.artifacts),
-        addReceiptSummaries(db, userId, orgId, messages),
-      ]);
+      const files = await withPersonFacts(db, userId, orgId, cards.artifacts);
+      putDeliveries(messages, (await delivery) ?? []);
       return c.json({ messages, cards: { ...cards, artifacts: files } }, 200);
     },
   );

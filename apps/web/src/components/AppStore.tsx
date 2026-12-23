@@ -9,7 +9,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type AppStoreRequest, appStoreReturn } from "@/components/app-store-context";
-import { ConnectFlow, type FlowState, useConnectorReturn } from "@/components/ConnectFlow";
+import { ConnectFlow, useConnectorReturn } from "@/components/ConnectFlow";
 import {
   type CatalogEntry,
   matchEntries,
@@ -22,6 +22,7 @@ import {
   type StoreTab,
   useCatalogEntries,
 } from "@/components/ConnectorCatalog";
+import type { FlowState } from "@/components/connect-flow";
 import { DatabaseConnectFlow, type DatabaseFlowState } from "@/components/DatabaseConnect";
 import { MailConnectFlow, type MailFlowState, mailChoices } from "@/components/MailConnect";
 import { useOrg } from "@/components/org-context";

@@ -16,6 +16,7 @@ import { useTranslation } from "react-i18next";
 import { ySyncPlugin, ySyncPluginKey } from "y-prosemirror";
 import type * as Y from "yjs";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { useRowAction } from "@/hooks/useRowAction";
 import { useToast } from "@/lib/toast";
 import type { LiveEditorProps } from "../editor";
 import { FontAssetUrl, fontFamilyCss, loadFontRef } from "../fonts";
@@ -27,6 +28,7 @@ import { useFileAgentHere } from "../talk";
 import { FileFontsDialog, useFontFromDrive } from "../type/FileFonts";
 import { type FontChoices, fontWeights } from "../type/FontPicker";
 import { TYPE_WEIGHTS, type TypePatch } from "../type/TypeMenus";
+import { caretSight } from "./caret-sight";
 import {
   addDocColumn,
   addDocRow,
@@ -54,7 +56,7 @@ import { DocTitle } from "./DocTitle";
 import { ImageView } from "./image";
 import { docInputRules, pastedText } from "./input";
 import { docKeymap } from "./keys";
-import { blockIds, emptyHint, findBlock, findText, listNumbering, revealKey, revealLight } from "./plugins";
+import { blockIds, emptyHint, findBlock, findText, fromOthers, listNumbering, revealKey, revealLight } from "./plugins";
 import { type DocCaretLook, docPresence } from "./presence";
 import { docSchema, M, N } from "./schema";
 import { DocToolbar, type TableAction } from "./Toolbar";
@@ -354,6 +356,9 @@ export function DocumentEditor(props: LiveEditorProps) {
     }
   };
 
+  const pickFromDrive = useRowAction((a: Artifact) => void fromDrive(a));
+  const closeDrive = useCallback(() => setDriveOpen(false), []);
+
   // ── The editor ─────────────────────────────────────────────────────────────────────────────────────────────────
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: made once per document and mode; the rest is read live
@@ -367,6 +372,13 @@ export function DocumentEditor(props: LiveEditorProps) {
     const undo = undoWith(undoManager);
     const redo = redoWith(undoManager);
     const missing = t("live.doc.image.missing");
+    // Someone else's words coming in may push this person's caret out of sight, and the text scrolls back to it. Where
+    // it stands is asked as the next frame is drawn, once for all that came by then: asked at each letter, the whole
+    // document was laid out in the middle of the change, then again for the frame.
+    let theirs = false;
+    let looking = 0;
+    // A plugin may dispatch while the view is still being made.
+    let sight: ReturnType<typeof caretSight> | null = null;
     const view: EditorView = new EditorView(el, {
       state: docState(fragment, room, {
         undo,
@@ -408,8 +420,25 @@ export function DocumentEditor(props: LiveEditorProps) {
       }),
       // `this` is the view: a plugin may dispatch while the view is still being made.
       dispatchTransaction(this: EditorView, tr) {
-        this.updateState(this.state.apply(tr));
+        theirs = fromOthers(tr);
+        const mine = !theirs && (tr.docChanged || tr.selectionSet);
+        try {
+          this.updateState(this.state.apply(tr));
+        } finally {
+          theirs = false;
+        }
+        if (mine) sight?.mine(tr.scrolledIntoView);
         tell(this);
+      },
+      handleScrollToSelection(v) {
+        if (!theirs) return false;
+        looking ||= requestAnimationFrame(() => {
+          looking = 0;
+          if (viewRef.current !== v) return;
+          (v as unknown as { scrollToSelection(): void }).scrollToSelection();
+          sight?.look();
+        });
+        return true;
       },
       handleDOMEvents: {
         // The desktop app's Edit menu sends undo and redo this way.
@@ -435,10 +464,13 @@ export function DocumentEditor(props: LiveEditorProps) {
         },
       },
     });
+    sight = caretSight(view);
     viewRef.current = view;
     views.set(view.dom, view);
     tell(view);
     return () => {
+      cancelAnimationFrame(looking);
+      sight?.destroy();
       views.delete(view.dom);
       view.destroy();
       if (viewRef.current === view) viewRef.current = null;
@@ -449,7 +481,10 @@ export function DocumentEditor(props: LiveEditorProps) {
   // Undo and redo follow the file's history (this person's own steps).
   useEffect(() => {
     const undo = room.undo;
-    const sync = () => setHistory({ undo: undo.canUndo(), redo: undo.canRedo() });
+    const sync = () => {
+      const next = { undo: undo.canUndo(), redo: undo.canRedo() };
+      setHistory((was) => (was.undo === next.undo && was.redo === next.redo ? was : next));
+    };
     sync();
     undo.on("stack-item-added", sync);
     undo.on("stack-item-popped", sync);
@@ -726,12 +761,7 @@ export function DocumentEditor(props: LiveEditorProps) {
             if (files.length) void upload(files);
           }}
         />
-        <DrivePicker
-          orgId={orgId}
-          open={driveOpen}
-          onClose={() => setDriveOpen(false)}
-          onPick={(a) => void fromDrive(a)}
-        />
+        <DrivePicker orgId={orgId} open={driveOpen} onClose={closeDrive} onPick={pickFromDrive} />
         {fontFromDrive.picker}
         {fileFontsOpen && (
           <FileFontsDialog

@@ -359,6 +359,7 @@ export function createPassToolSource(): ToolSource {
   };
   return {
     name: "reply-policy",
+    mayList: (name) => name === PASS_TOOL,
     tools: async (ctx) =>
       (await loadReplyPolicy(ctx.db, ctx.orgId, ctx.runId).catch(() => null))?.listsPass ? [tool] : [],
   };

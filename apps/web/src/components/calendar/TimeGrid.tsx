@@ -11,6 +11,7 @@ import {
   layoutBars,
   layoutDay,
   minutesOfDay,
+  type Placed,
   SNAP_MIN,
   sameDay,
   shiftDays,
@@ -21,14 +22,18 @@ import { dateFormat, toYmd } from "@agenteschat/client/lib/format";
 import { Icon, Skeleton } from "@agenteschat/ui";
 import {
   type CSSProperties,
+  memo,
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
+  useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { useRowAction } from "@/hooks/useRowAction";
 import { EventChip } from "./EventChip";
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
@@ -99,7 +104,8 @@ export function TimeGrid({
   const gestureRef = useRef<Gesture | null>(null);
   gestureRef.current = gesture;
   const suppressClick = useRef(false);
-  const bars = layoutBars(items, days);
+  // Worked out once for what the grid holds, not at each move of a drag.
+  const bars = useMemo(() => layoutBars(items, days), [items, days]);
   const lanes = Math.max(0, ...bars.map((b) => b.lane + 1));
   const cols = days.length;
 
@@ -122,11 +128,15 @@ export function TimeGrid({
   // height. The grid's own width, not the scroll area's: a scrollbar that comes and goes with what is drawn must not
   // start it over.
   const [measured, setMeasured] = useState<{ at: string; days: readonly DayMeasure[] }>(() => ({ at: "", days: [] }));
-  const held = days.map((d) => dayItemsKey(items, d));
-  const heightsOn = (i: number) => {
-    const day = measured.at.startsWith(`${daysKey}@`) ? measured.days[i] : undefined;
-    return day ? keptHeights(day.heights, day.held, held[i] as string) : NO_HEIGHTS;
-  };
+  const held = useMemo(() => days.map((d) => dayItemsKey(items, d)), [items, days]);
+  const laid = useMemo(
+    () =>
+      days.map((d, i) => {
+        const day = measured.at.startsWith(`${daysKey}@`) ? measured.days[i] : undefined;
+        return layoutDay(items, d, day ? keptHeights(day.heights, day.held, held[i] as string) : NO_HEIGHTS);
+      }),
+    [items, days, daysKey, held, measured],
+  );
   useLayoutEffect(() => {
     const at = `${daysKey}@${scroller.current?.parentElement?.clientWidth ?? 0}`;
     const cols = scroller.current?.querySelectorAll<HTMLElement>(".cal-week__col");
@@ -212,22 +222,33 @@ export function TimeGrid({
       moved: false,
     });
   };
-  const startMove = (e: ReactPointerEvent<HTMLElement>, item: CalItem, dayIndex: number, kind: "move" | "resize") => {
-    if (e.button !== 0 || item.kind !== "event") return;
-    e.stopPropagation();
-    setGesture({
-      kind,
-      dayIndex,
-      x0: e.clientX,
-      y0: e.clientY,
-      colY0: 0,
-      colY1: 0,
-      item,
-      dMin: 0,
-      dDay: 0,
-      moved: false,
-    });
-  };
+  const startMove = useCallback(
+    (e: ReactPointerEvent<HTMLElement>, item: CalItem, dayIndex: number, kind: "move" | "resize") => {
+      if (e.button !== 0 || item.kind !== "event") return;
+      e.stopPropagation();
+      setGesture({
+        kind,
+        dayIndex,
+        x0: e.clientX,
+        y0: e.clientY,
+        colY0: 0,
+        colY1: 0,
+        item,
+        dMin: 0,
+        dDay: 0,
+        moved: false,
+      });
+    },
+    [],
+  );
+  /** A block's click after its own drag is the drag's end, never an opening (`dragged`: it is one that moves). */
+  const onOpen = useRowAction((item: CalItem, open: boolean, dragged: boolean) => {
+    if (dragged && suppressClick.current) {
+      suppressClick.current = false;
+      return;
+    }
+    onOpenKey(open ? item.key : null);
+  });
 
   const nowTop = (minutesOfDay(now) / 60) * HOUR_PX;
   return (
@@ -275,18 +296,16 @@ export function TimeGrid({
           </div>
           <div className="cal-week__barlane">
             {bars.map((b) => (
-              <EventChip
+              <GridBar
                 key={b.item.key}
                 item={b.item}
-                variant="bar"
+                from={b.from}
+                span={b.span}
+                lane={b.lane}
                 now={now}
-                style={{
-                  gridColumn: `${b.from + 1} / span ${b.span}`,
-                  gridRow: b.lane + 1,
-                }}
                 open={openKey === b.item.key}
-                onOpenChange={(o) => onOpenKey(o ? b.item.key : null)}
-                details={details(b.item)}
+                details={details}
+                onOpen={onOpen}
               />
             ))}
           </div>
@@ -294,15 +313,9 @@ export function TimeGrid({
       )}
       <div className="cal-week__scroll" ref={scroller}>
         <div className="cal-week__body">
-          <div className="cal-week__hours" aria-hidden="true">
-            {HOURS.map((h) => (
-              <div key={h} className="cal-week__hour">
-                {h > 0 && <span className="cal-week__hour-label tabular">{hourLabel(i18n.language, h)}</span>}
-              </div>
-            ))}
-          </div>
+          <Hours locale={i18n.language} />
           {days.map((d, i) => {
-            const placed = layoutDay(items, d, heightsOn(i));
+            const placed = laid[i] as Placed[];
             const isToday = sameDay(d, today);
             const ghost =
               gesture?.kind === "create" && gesture.dayIndex === i
@@ -325,65 +338,24 @@ export function TimeGrid({
                   />
                 )}
                 {placed.map((p) => {
-                  const it = p.item;
-                  // Across the column: the CSS lays the cluster's columns out from these (calendar.css).
-                  const at = {
-                    top: (p.top / 60) * HOUR_PX + 1,
-                    "--col": p.col,
-                    "--cols": p.cols,
-                  } as CSSProperties;
-                  // A reminder: a moment, one line at its time.
-                  if (it.kind === "reminder")
-                    return (
-                      <div key={it.key} className="cal-week__moment" data-measure={it.key} style={at}>
-                        <EventChip
-                          item={it}
-                          variant="moment"
-                          now={now}
-                          details={details(it)}
-                          open={openKey === it.key && !gesture}
-                          onOpenChange={(o) => onOpenKey(o ? it.key : null)}
-                        />
-                      </div>
-                    );
-                  const g = gesture && gesture.item?.key === it.key && gesture.moved ? gesture : null;
-                  const top = p.top + (g?.kind === "move" ? g.dMin : 0);
-                  const height = Math.max(SNAP_MIN, p.height + (g?.kind === "resize" ? g.dMin : 0));
+                  const g = gesture && gesture.item?.key === p.item.key && gesture.moved ? gesture : null;
                   return (
-                    <EventChip
-                      key={it.key}
-                      item={it}
-                      variant="block"
+                    <GridItem
+                      key={p.item.key}
+                      item={p.item}
+                      dayIndex={i}
+                      top={p.top}
+                      height={p.height}
+                      col={p.col}
+                      cols={p.cols}
+                      movedMin={g?.kind === "move" ? g.dMin : 0}
+                      movedDays={g?.kind === "move" ? g.dDay : 0}
+                      grownMin={g?.kind === "resize" ? g.dMin : 0}
                       now={now}
-                      style={{
-                        ...at,
-                        top: (top / 60) * HOUR_PX + 1,
-                        // Its slot at the least: a title that needs more room makes it taller, never cut.
-                        minHeight: Math.max(20, (height / 60) * HOUR_PX - 2),
-                        ...(g?.kind === "move" && g.dDay
-                          ? { transform: `translateX(calc(${g.dDay * 100}% * ${p.cols}))` }
-                          : {}),
-                      }}
-                      measure={it.key}
-                      open={openKey === it.key && !gesture}
-                      onOpenChange={(o) => {
-                        if (suppressClick.current) {
-                          suppressClick.current = false;
-                          return;
-                        }
-                        onOpenKey(o ? it.key : null);
-                      }}
-                      details={details(it)}
-                      onPointerDown={(e) => startMove(e, it, i, "move")}
-                      resizeHandle={
-                        it.kind === "event" ? (
-                          <span
-                            className="cal-chip__resize"
-                            aria-hidden="true"
-                            onPointerDown={(e) => startMove(e, it, i, "resize")}
-                          />
-                        ) : null
-                      }
+                      open={openKey === p.item.key && !gesture}
+                      details={details}
+                      onOpen={onOpen}
+                      onStart={startMove}
                     />
                   );
                 })}
@@ -415,3 +387,129 @@ export function TimeGrid({
     </section>
   );
 }
+
+/** The hours down the grid's side. */
+const Hours = memo(function Hours({ locale }: { locale: string }) {
+  return (
+    <div className="cal-week__hours" aria-hidden="true">
+      {HOURS.map((h) => (
+        <div key={h} className="cal-week__hour">
+          {h > 0 && <span className="cal-week__hour-label tabular">{hourLabel(locale, h)}</span>}
+        </div>
+      ))}
+    </div>
+  );
+});
+
+interface GridChipProps {
+  item: CalItem;
+  now: Date;
+  open: boolean;
+  details: (item: CalItem) => ReactNode;
+  onOpen: (item: CalItem, open: boolean, dragged: boolean) => void;
+}
+
+/** An item of the whole day or of several, over the hours. */
+const GridBar = memo(function GridBar({
+  item,
+  from,
+  span,
+  lane,
+  now,
+  open,
+  details,
+  onOpen,
+}: GridChipProps & { from: number; span: number; lane: number }) {
+  return (
+    <EventChip
+      item={item}
+      variant="bar"
+      now={now}
+      style={{ gridColumn: `${from + 1} / span ${span}`, gridRow: lane + 1 }}
+      open={open}
+      onOpenChange={(o) => onOpen(item, o, false)}
+      details={details(item)}
+    />
+  );
+});
+
+/**
+ * One item in its day's column, told where it stands in plain numbers: while one is dragged, or drawn taller by its
+ * edge, it alone draws (`movedMin`, `movedDays`, `grownMin`), never the rest of the week.
+ */
+const GridItem = memo(function GridItem({
+  item: it,
+  dayIndex,
+  top,
+  height,
+  col,
+  cols,
+  movedMin,
+  movedDays,
+  grownMin,
+  now,
+  open,
+  details,
+  onOpen,
+  onStart,
+}: GridChipProps & {
+  dayIndex: number;
+  /** Minutes from midnight, and how many it lasts. */
+  top: number;
+  height: number;
+  col: number;
+  cols: number;
+  movedMin: number;
+  movedDays: number;
+  grownMin: number;
+  onStart: (e: ReactPointerEvent<HTMLElement>, item: CalItem, dayIndex: number, kind: "move" | "resize") => void;
+}) {
+  // Across the column: the CSS lays the cluster's columns out from these (calendar.css).
+  const at = {
+    top: (top / 60) * HOUR_PX + 1,
+    "--col": col,
+    "--cols": cols,
+  } as CSSProperties;
+  // A reminder: a moment, one line at its time.
+  if (it.kind === "reminder")
+    return (
+      <div className="cal-week__moment" data-measure={it.key} style={at}>
+        <EventChip
+          item={it}
+          variant="moment"
+          now={now}
+          details={details(it)}
+          open={open}
+          onOpenChange={(o) => onOpen(it, o, false)}
+        />
+      </div>
+    );
+  return (
+    <EventChip
+      item={it}
+      variant="block"
+      now={now}
+      style={{
+        ...at,
+        top: ((top + movedMin) / 60) * HOUR_PX + 1,
+        // Its slot at the least: a title that needs more room makes it taller, never cut.
+        minHeight: Math.max(20, (Math.max(SNAP_MIN, height + grownMin) / 60) * HOUR_PX - 2),
+        ...(movedDays ? { transform: `translateX(calc(${movedDays * 100}% * ${cols}))` } : {}),
+      }}
+      measure={it.key}
+      open={open}
+      onOpenChange={(o) => onOpen(it, o, true)}
+      details={details(it)}
+      onPointerDown={(e) => onStart(e, it, dayIndex, "move")}
+      resizeHandle={
+        it.kind === "event" ? (
+          <span
+            className="cal-chip__resize"
+            aria-hidden="true"
+            onPointerDown={(e) => onStart(e, it, dayIndex, "resize")}
+          />
+        ) : null
+      }
+    />
+  );
+});

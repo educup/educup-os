@@ -663,6 +663,10 @@ function createEngine<T extends { id: string }>(ctx: EngineContext<T>) {
           if (gesture) hold(e.target);
         }
       };
+      // The board scrolls under a still pointer: what comes under it shows the hand too.
+      const onOver = (e: PointerEvent) => {
+        if (gesture) hold(e.target);
+      };
       const onUp = () => {
         if (press) window.clearTimeout(press.timer);
         press = null;
@@ -724,6 +728,7 @@ function createEngine<T extends { id: string }>(ctx: EngineContext<T>) {
         if (gesture) e.preventDefault();
       };
       document.addEventListener("pointermove", onMove);
+      document.addEventListener("pointerover", onOver);
       document.addEventListener("pointerup", onUp);
       document.addEventListener("pointercancel", onCancel);
       document.addEventListener("pointerdown", onDown, true);
@@ -734,6 +739,7 @@ function createEngine<T extends { id: string }>(ctx: EngineContext<T>) {
       window.addEventListener("blur", onCancel);
       return () => {
         document.removeEventListener("pointermove", onMove);
+        document.removeEventListener("pointerover", onOver);
         document.removeEventListener("pointerup", onUp);
         document.removeEventListener("pointercancel", onCancel);
         document.removeEventListener("pointerdown", onDown, true);

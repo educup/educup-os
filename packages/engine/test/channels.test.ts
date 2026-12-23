@@ -13,6 +13,7 @@ import {
   deleteAgent,
   ForbiddenError,
   joinChannel,
+  listChannelMembers,
   listChannels,
   NotFoundError,
   openDm,
@@ -51,6 +52,49 @@ test("channel access requires org membership, the right org, and channel members
   await expect(requireChannelAccess(f.db, member.id, other?.id ?? "", f.general.id)).rejects.toBeInstanceOf(
     NotFoundError,
   );
+});
+
+test("a channel's members come in the order they joined, whatever was changed since", async () => {
+  const room = await createChannel(f.db, f.owner.id, f.org.id, { name: "Order" });
+  const people = [];
+  for (const _ of [1, 2, 3]) people.push(await addMember(f.db, f.org.id, "member"));
+  const bots = [];
+  for (const name of ["Zed", "Abe"])
+    bots.push(
+      await createAgent(
+        f.db,
+        f.owner.id,
+        f.org.id,
+        { name, handle: name.toLowerCase(), role: "Test" },
+        { model: "claude-haiku-5-5" },
+      ),
+    );
+  const cm = schema.channelMembers;
+  await f.db.delete(cm).where(eq(cm.channelId, room.id));
+  // The last one joined first, and the owner and both agents came together, in one statement.
+  const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 9, minute));
+  const row = { orgId: f.org.id, channelId: room.id };
+  await f.db.insert(cm).values([
+    { ...row, userId: people[0]?.id, createdAt: at(3) },
+    { ...row, userId: people[1]?.id, createdAt: at(2) },
+    { ...row, agentId: bots[0]?.id, createdAt: at(5) },
+    { ...row, agentId: bots[1]?.id, createdAt: at(5) },
+    { ...row, userId: f.owner.id, createdAt: at(5) },
+    { ...row, userId: people[2]?.id, createdAt: at(1) },
+  ]);
+  const expected = [people[2], people[1], people[0], f.owner].map((p) => p?.id);
+  expected.push(...bots.map((b) => b.id).sort());
+  const listed = async () => (await listChannelMembers(f.db, f.owner.id, f.org.id, room.id)).map((m) => m.id);
+  const detailed = async () =>
+    (await channelMembersDetail(f.db, f.org.id, room.id)).map((m) => m.userId ?? m.agentId ?? "");
+  expect(await listed()).toEqual(expected as string[]);
+  // A change writes the row again, at the table's end.
+  await f.db
+    .update(cm)
+    .set({ autoReply: false })
+    .where(eq(cm.userId, people[2]?.id ?? ""));
+  expect(await listed()).toEqual(expected as string[]);
+  expect(await detailed()).toEqual(expected as string[]);
 });
 
 test("private channels can't be joined, only added to by a member", async () => {

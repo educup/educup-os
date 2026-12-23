@@ -465,6 +465,7 @@ import type {
   WikiPage,
   WikiPageInput,
   WikiPageSummary,
+  WikiPageTitle,
   WikiTopRead,
   WikiUpdateInput,
   WikiVersion,
@@ -2377,6 +2378,7 @@ export interface ApiClient {
     /** Threads you can see, most recent activity first (archived only with `tab: "archived"`). */
     list(orgId: string, filters?: ThreadFilters): Promise<ThreadPage>;
     /** A channel's threads (its "Threads (N)"). */
+    /** A channel's threads; `participants` are each one's first four (`list` and `get` have them all). */
     inChannel(orgId: string, channelId: string, filters?: Omit<ThreadFilters, "channelId">): Promise<ThreadPage>;
     get(orgId: string, threadId: string): Promise<ThreadInfo>;
     /** "Criar thread a partir daqui": the range is its context; nothing moves. */
@@ -2588,6 +2590,8 @@ export interface ApiClient {
   wiki: {
     /** Every page (no bodies), for the tree, tags and recents. */
     tree(orgId: string): Promise<WikiPageSummary[]>;
+    /** Every page by its name and address alone: `[[links]]`, the composer's suggestions, the command menu. */
+    titles(orgId: string): Promise<WikiPageTitle[]>;
     get(orgId: string, slug: string): Promise<WikiPage>;
     /** Title prefix search (the `[[` autocomplete, ⌘K). */
     search(orgId: string, q: string): Promise<WikiPageSummary[]>;
@@ -2768,7 +2772,14 @@ export interface ApiClient {
     upload(
       orgId: string,
       file: File,
-      options?: { title?: string; channelId?: string | null; threadId?: string | null; folderId?: string | null },
+      options?: {
+        /** Its id, chosen here (`newClientId`): sent again with the same one, it is saved once. */
+        id?: string;
+        title?: string;
+        channelId?: string | null;
+        threadId?: string | null;
+        folderId?: string | null;
+      },
       upload?: UploadOptions,
     ): Promise<ArtifactDetail>;
     /** A new version of an uploaded file (multipart, ≤ 256 MB). */

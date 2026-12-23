@@ -5,6 +5,7 @@ setupDom();
 
 import { keys } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { rowBars } from "@/components/RowBar";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { barsFromTheStart, renderApp, screen, settle } from "./render";
 
@@ -42,17 +43,20 @@ const thumbsDown = async () => {
 };
 
 describe("agents' reactions", () => {
-  test("the menu, pills and feedback toolbar share one subscription, including after hover", async () => {
+  test("a row nobody reached holds nothing of its reactions; once reached, its toolbar and pills say the same", async () => {
+    rowBars.onDemand = true;
     const { services } = await open();
     const watchers = (id: string) =>
       services.queryClient
         .getQueryCache()
         .find({ queryKey: keys.reactions(ORG_ID, id) })
         ?.getObserversCount();
-    expect(watchers("m-1")).toBe(1);
-    expect(watchers("m-2")).toBe(1);
+    expect([watchers("m-1"), watchers("m-2")]).toEqual([undefined, undefined]);
+    await act(async () => fireEvent.pointerOver(article("Achei a causa")));
     await thumbsDown();
-    expect(watchers("m-2")).toBe(1);
+    // The toolbar's and the pills', which weren't there before.
+    expect(watchers("m-2")).toBe(2);
+    expect(watchers("m-1")).toBeUndefined();
     const reply = within(article("Achei a causa"));
     expect(reply.getByRole("button", { name: "Não ajudou" }).getAttribute("aria-pressed")).toBe("true");
     expect(reply.getByRole("group", { name: "Reações" }).textContent).toContain("👎");

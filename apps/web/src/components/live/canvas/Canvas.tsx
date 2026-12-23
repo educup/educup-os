@@ -1,4 +1,11 @@
-import { useApi, useFileFonts, useLivePeers, useLiveSelector, useRetryImages } from "@agenteschat/client";
+import {
+  useApi,
+  useFileFonts,
+  useLiveLoaded,
+  useLivePeers,
+  useLiveSelector,
+  useRetryImages,
+} from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { type FontWeight, groupMembersOf, LOCAL, outermostGroup } from "@agenteschat/live";
@@ -39,13 +46,13 @@ import {
   type DragEvent,
   type KeyboardEvent,
   type MouseEvent,
+  memo,
   type PointerEvent,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { fileSaver } from "@/components/artifacts/fileSaver";
@@ -53,6 +60,7 @@ import { ImageZoom } from "@/components/artifacts/ImageZoom";
 import { useMaybeArtifactViewer } from "@/components/artifacts/viewer-context";
 import { useOrg } from "@/components/org-context";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
+import { useRowAction } from "@/hooks/useRowAction";
 import { copyImage as copyPicture, type MenuEntry, openContextMenu } from "@/lib/context-menu";
 import { useToast } from "@/lib/toast";
 import type { LiveEditorProps } from "../editor";
@@ -152,8 +160,7 @@ const PEN_TOLERANCE = 0.6;
  * undo each. Presence says where the pointer is, what is chosen and what this person sees (to be followed).
  */
 export function Canvas(props: LiveEditorProps) {
-  const state = useSyncExternalStore(props.room.subscribe, props.room.getState, props.room.getState);
-  if (!state.loaded) return <CanvasSkeleton />;
+  if (!useLiveLoaded(props.room)) return <CanvasSkeleton />;
   return <CanvasEditor {...props} />;
 }
 
@@ -162,7 +169,9 @@ export function CanvasSkeleton() {
   const { t } = useTranslation();
   return (
     <div className="cnv cnv--skeleton" role="status" aria-label={t("live.canvas.loading")}>
-      <div className="cnv__plane" data-bg="dots" style={{ "--dot": "24px" } as CSSProperties} />
+      <div className="cnv__plane">
+        <div className="cnv__ground" data-bg="dots" style={{ "--dot": "24px" } as CSSProperties} />
+      </div>
       <span className="cnv-dock cnv-dock--skeleton ac-skeleton" aria-hidden="true" />
     </div>
   );
@@ -446,10 +455,11 @@ function CanvasEditor({
     if (bounds) glideTo(fitCamera(bounds, stageRef.current, FIT_PADDING, 1), { user: true });
   }, [store, glideTo]);
 
-  const fitSelection = useCallback(() => {
+  // The same for good: what is chosen is another list at every move of a drag.
+  const fitSelection = useRowAction(() => {
     const bounds = boundsOf(sel, store.now().byId);
     if (bounds) glideTo(fitCamera(bounds, stageRef.current, FIT_PADDING, 2), { user: true });
-  }, [sel, store, glideTo]);
+  });
 
   const zoomStep = useCallback(
     (dir: 1 | -1) => {
@@ -1376,7 +1386,7 @@ function CanvasEditor({
           const ddy = dy - g.applied.y;
           if (!ddx && !ddy) return;
           g.applied = { x: dx, y: dy };
-          safely(() => moveShapes(doc, ids, ddx, ddy, LOCAL));
+          safely(() => moveShapes(doc, ids, ddx, ddy, LOCAL, store.all()));
         });
         return;
       }
@@ -2222,6 +2232,11 @@ function CanvasEditor({
     openContextMenu(e.clientX, e.clientY, entries, e.target);
   };
 
+  // The dock's and the zoom island's own: the same for good, so a drag or a pan never draws them.
+  const chooseImage = useCallback(() => fileInput.current?.click(), []);
+  const askHere = useCallback(() => onAsk?.(), [onAsk]);
+  const toggleLayers = useCallback(() => setLayersOpen((open) => !open), []);
+
   // ── Drawing ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
   const view = visibleWorld(cam, stage);
@@ -2256,7 +2271,7 @@ function CanvasEditor({
       : null;
 
   const spacing = dotSpacing(cam.z);
-  const planeStyle = {
+  const groundStyle = {
     "--dot": `${spacing}px`,
     "--dot-x": `${cam.x}px`,
     "--dot-y": `${cam.y}px`,
@@ -2286,12 +2301,10 @@ function CanvasEditor({
               aria-roledescription={t("live.canvas.roledescription")}
               // biome-ignore lint/a11y/noNoninteractiveTabindex: the plane takes the keys (tools, delete, arrows, zoom)
               tabIndex={0}
-              data-bg={bg}
               data-tool={tool}
               data-panning={panning || undefined}
               data-space={space || undefined}
               data-dropping={dropping || undefined}
-              style={planeStyle}
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
               onPointerUp={(e) => onPointerEnd(e)}
@@ -2307,6 +2320,7 @@ function CanvasEditor({
               onDragLeave={onDragLeave}
               onDrop={onDrop}
             >
+              <div className="cnv__ground" data-bg={bg} style={groundStyle} aria-hidden="true" />
               <div className="cnv__world" style={{ transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.z})` }}>
                 {drawn.map((s) =>
                   s.type === "arrow" ? (
@@ -2452,14 +2466,14 @@ function CanvasEditor({
                 onTool={pickTool}
                 onShape={pickShape}
                 onRoute={pickRoute}
-                onImage={() => fileInput.current?.click()}
-                onAsk={() => onAsk?.()}
+                onImage={chooseImage}
+                onAsk={askHere}
               />
             </div>
             <ZoomIsland
               zoom={cam.z}
               layers={layersOpen}
-              onLayers={() => setLayersOpen((open) => !open)}
+              onLayers={toggleLayers}
               onStep={zoomStep}
               onActual={zoomActual}
               onFit={fitAll}
@@ -2535,16 +2549,26 @@ function CanvasEditor({
   );
 }
 
-/** An arrow with its line worked out from its ends now (a bound end follows its shape). */
-function ArrowOf({
-  arrow,
-  byId,
-  editingLabel,
-}: {
+interface ArrowOfProps {
   arrow: ShapeView;
   byId: ReadonlyMap<string, ShapeView>;
   editingLabel: boolean;
-}) {
+}
+
+/** The shape an arrow's end is bound to, as it is now: all of the canvas its line depends on. */
+const boundTo = ({ arrow, byId }: ArrowOfProps, which: "from" | "to") => {
+  const end = arrow[which];
+  return end && "shape" in end ? byId.get(end.shape) : undefined;
+};
+
+const sameArrow = (a: ArrowOfProps, b: ArrowOfProps) =>
+  a.arrow === b.arrow &&
+  a.editingLabel === b.editingLabel &&
+  boundTo(a, "from") === boundTo(b, "from") &&
+  boundTo(a, "to") === boundTo(b, "to");
+
+/** An arrow with its line worked out from its ends now (a bound end follows its shape): draws as it or they change. */
+const ArrowOf = memo(function ArrowOf({ arrow, byId, editingLabel }: ArrowOfProps) {
   const line = arrowLine(arrow, byId);
   if (!line || arrow.hidden) return null;
   return (
@@ -2557,4 +2581,4 @@ function ArrowOf({
       look={arrow}
     />
   );
-}
+}, sameArrow);

@@ -21,6 +21,7 @@ const reads = new Set<BrowserAction | "devices">(["devices", "tabs", "read", "sc
 export function createPersonalBrowserToolSource(options: { pubsub: PubSub; secret: string }): ToolSource {
   return {
     name: "personal-browser",
+    mayList: (name) => name === PERSONAL_BROWSER,
     async tools(ctx) {
       const [first] = await browsersForRun(ctx.db, ctx);
       if (!first) return [];

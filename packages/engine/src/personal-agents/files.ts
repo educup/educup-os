@@ -2,6 +2,7 @@ import { type Executor, rowsOf, type SQL, sql } from "@agenteschat/db";
 import { ForbiddenError } from "../errors";
 import { maySql } from "../permissions";
 import { fileHasHeldProducer, fileProducersSql } from "./admit";
+import { dispatchHeld } from "./dispatch";
 import { deliveryHeld } from "./posting";
 import { anchorReadersSql, lockAudience, storedAudience } from "./reach";
 
@@ -211,9 +212,10 @@ export const FILE_CHANGED_REFUSAL =
 /**
  * Sends files a run read out of the server (a vendor's upload, an upload address, a connected app's file) inside one
  * dispatch guard (ADR 0283 R3/R6, twentieth round): under the files', their producers' and the run's share locks, held
- * through `send` until its answer's headers, each file is still at the version read (else `changed`) and held by no
- * reached run, and the run reached nothing since (else `held`). Nothing marks a run reached or holds a file while
- * the request is out. No run: sent as is.
+ * through `send` until its answer's headers (`dispatchHeld`), each file is still at the version read (else `changed`)
+ * and held by no reached run, and the run reached nothing since (else `held`). Nothing marks a run reached or holds a
+ * file while the request is out, up to `DISPATCH_HELD_MS`: several requests are each guarded on their own. No run: sent
+ * as is.
  */
 export async function sendFilesGuarded<T>(
   db: import("@agenteschat/db").Database,
@@ -228,7 +230,7 @@ export async function sendFilesGuarded<T>(
     }
   }
   try {
-    const value = await db.transaction(async (tx) => {
+    const decide = async (tx: Executor) => {
       for (const [artifactId, version] of files) {
         if (await fileHeldLocked(tx, artifactId)) throw new Refused("held");
         const [file] = rowsOf<{ version: number | string }>(
@@ -237,9 +239,8 @@ export async function sendFilesGuarded<T>(
         if (Number(file?.version) !== version) throw new Refused("changed");
       }
       if (await runReachedLocked(tx, at.orgId, at.runId)) throw new Refused("held");
-      return send();
-    });
-    return { ok: true, value };
+    };
+    return { ok: true, value: await dispatchHeld(db, decide, send) };
   } catch (error) {
     if (error instanceof Refused) return { ok: false, why: error.why };
     throw error;

@@ -176,8 +176,11 @@ describe("a held run's tools, from the server's real sources (ADR 0283 §13)", (
     const taskGateway = createToolGateway({ sources: [createMissionBridgeToolSource({} as never)] });
     const listed: { source: string; tool: ToolDefinition }[] = [];
     for (const c of contexts)
-      for (const { source, tools } of await t.engine.tools.bySource(c))
+      for (const { source, tools, strays } of await t.engine.tools.bySource(c)) {
         for (const tool of tools) listed.push({ source, tool });
+        // A call asks only the sources that say its name may be theirs (`ToolSource.mayList`): none lists another.
+        expect({ source, strays }).toEqual({ source, strays: [] });
+      }
     for (const { source, tools } of await taskGateway.bySource(taskContext))
       for (const tool of tools) listed.push({ source, tool });
 

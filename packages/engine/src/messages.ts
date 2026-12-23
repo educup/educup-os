@@ -9,6 +9,7 @@ import {
   gt,
   inArray,
   isNull,
+  isOneOf,
   lt,
   ne,
   or,
@@ -224,7 +225,7 @@ export async function reactionRowsOf(db: Executor, orgId: string, messageIds: re
     })
     .from(r)
     .leftJoin(run, and(eq(run.orgId, r.orgId), eq(run.id, r.runId)))
-    .where(and(eq(r.orgId, orgId), inArray(r.messageId, [...messageIds])))
+    .where(and(eq(r.orgId, orgId), isOneOf(r.messageId, messageIds)))
     .orderBy(asc(r.createdAt));
 }
 
@@ -375,6 +376,9 @@ export const referencedOf = (meta: Record<string, unknown>) =>
     ? meta.referencedAgentIds.filter((v): v is string => typeof v === "string")
     : [];
 
+/** Runs in the order they started, whatever plan reads them: the agents of a receipt, left to right. */
+const AS_THEY_STARTED = [asc(schema.agentRuns.createdAt), asc(schema.agentRuns.id)];
+
 /**
  * Receipts for messages, from what is already stored: the routing decision
  * (candidates = seen), mentions, the runs each message triggered, the task in
@@ -406,6 +410,8 @@ export async function receiptsFor(
     usage: usageWaitSql,
     passed: passedSql,
     noAiWhy: noAiWhySql,
+    external: sql<boolean>`coalesce((select ea.external from ${schema.agents} ea
+      where ea.id = ${schema.agentRuns.agentId} and ea.org_id = ${schema.agentRuns.orgId}), false)`,
   };
   const wakes = schema.externalAgentWakes;
   const [decisions, runs, steeredRuns, answeredRuns, woke] = await Promise.all([
@@ -418,23 +424,25 @@ export async function receiptsFor(
         selected: schema.routingDecisions.selectedAgentIds,
       })
       .from(schema.routingDecisions)
-      .where(and(eq(schema.routingDecisions.orgId, orgId), inArray(schema.routingDecisions.messageId, ids))),
+      .where(and(eq(schema.routingDecisions.orgId, orgId), isOneOf(schema.routingDecisions.messageId, ids))),
     db
       .select(runFields)
       .from(schema.agentRuns)
-      .where(and(eq(schema.agentRuns.orgId, orgId), inArray(schema.agentRuns.triggerMessageId, ids))),
+      .where(and(eq(schema.agentRuns.orgId, orgId), isOneOf(schema.agentRuns.triggerMessageId, ids)))
+      .orderBy(...AS_THEY_STARTED),
     steeredIds.length
       ? db
           .select(runFields)
           .from(schema.agentRuns)
-          .where(and(eq(schema.agentRuns.orgId, orgId), inArray(schema.agentRuns.id, steeredIds)))
+          .where(and(eq(schema.agentRuns.orgId, orgId), isOneOf(schema.agentRuns.id, steeredIds)))
+          .orderBy(...AS_THEY_STARTED)
       : Promise.resolve([]),
     questionIds.length
       ? db
           .select({ questionId: agentQuestions.id, ...runFields })
           .from(agentQuestions)
           .innerJoin(schema.agentRuns, eq(schema.agentRuns.id, agentQuestions.runId))
-          .where(and(eq(agentQuestions.orgId, orgId), inArray(agentQuestions.id, questionIds)))
+          .where(and(eq(agentQuestions.orgId, orgId), isOneOf(agentQuestions.id, questionIds)))
       : Promise.resolve([]),
     // An external agent's run hands off at once (ADR 0281 §2): what its receipt says comes from its wake, "answering"
     // while it said so (`set_working`) and answered once it posted its answer there, else only seen.
@@ -449,24 +457,11 @@ export async function receiptsFor(
       .from(wakes)
       .innerJoin(schema.messages, and(eq(schema.messages.orgId, wakes.orgId), eq(schema.messages.id, wakes.messageId)))
       .innerJoin(schema.channels, eq(schema.channels.id, wakes.channelId))
-      .where(and(eq(wakes.orgId, orgId), inArray(wakes.messageId, ids))),
+      .where(and(eq(wakes.orgId, orgId), isOneOf(wakes.messageId, ids)))
+      .orderBy(asc(wakes.createdAt), asc(wakes.id)),
   ]);
-  const runAgentIds = [...new Set([...runs, ...steeredRuns, ...answeredRuns].map((r) => r.agentId))];
   const externalAgents = new Set(
-    runAgentIds.length
-      ? (
-          await db
-            .select({ id: schema.agents.id })
-            .from(schema.agents)
-            .where(
-              and(
-                eq(schema.agents.orgId, orgId),
-                inArray(schema.agents.id, runAgentIds),
-                eq(schema.agents.external, true),
-              ),
-            )
-        ).map((a) => a.id)
-      : [],
+    [...runs, ...steeredRuns, ...answeredRuns].filter((r) => r.external).map((r) => r.agentId),
   );
   const seen = new Map(decisions.map((d) => [d.messageId, d.candidates.map((c) => c.agentId)]));
   const noAi = new Set(decisions.filter((d) => d.error === NO_AI).map((d) => d.messageId));
@@ -2971,10 +2966,21 @@ export async function getMessageFor(
   messageId: string,
   viewerId: string,
 ): Promise<Message | null> {
-  const row = await getMessage(db, orgId, messageId);
-  if (!row) return null;
-  const [shown] = await heldWordsForPeople(db, orgId, [row], viewerId);
-  return shown ?? null;
+  return (await getMessagesFor(db, orgId, [messageId], viewerId)).get(messageId) ?? null;
+}
+
+/** Several messages, each as `getMessageFor` gives it, by id: one that isn't there or is held from them is left out. */
+export async function getMessagesFor(
+  db: Executor,
+  orgId: string,
+  messageIds: readonly string[],
+  viewerId: string,
+): Promise<Map<string, Message>> {
+  const rows = await db
+    .select()
+    .from(messages)
+    .where(and(eq(messages.orgId, orgId), inArray(messages.id, [...new Set(messageIds)])));
+  return new Map((await heldWordsForPeople(db, orgId, rows, viewerId)).map((m) => [m.id, m]));
 }
 
 /**
@@ -3002,8 +3008,11 @@ export async function listMessages(
     onRows?: (rows: Message[]) => void;
   } = {},
 ): Promise<MessageView[]> {
-  await requireChannelAccess(db, userId, orgId, channelId);
+  const access = requireChannelAccess(db, userId, orgId, channelId);
+  // Asked beside the check and used only once it passed: what it refuses, nobody gets.
+  const allowed = async <T>(read: PromiseLike<T>): Promise<T> => (await Promise.all([access, read]))[1];
   if (options.deletedIds) {
+    await access;
     const rows = await db
       .select()
       .from(messages)
@@ -3011,7 +3020,7 @@ export async function listMessages(
         and(
           eq(messages.orgId, orgId),
           eq(messages.channelId, channelId),
-          inArray(messages.id, options.deletedIds),
+          isOneOf(messages.id, options.deletedIds),
           sql`${messages.deletedAt} is not null and ${messages.meta}->'messageDeleted' = 'true'::jsonb`,
           visibleMessageSql(userId),
         ),
@@ -3029,8 +3038,12 @@ export async function listMessages(
   );
   const shows = (message: Message) =>
     !message.deletedAt || (options.includeDeleted && message.meta.messageDeleted === true);
+  // Whose the personal agents are depends on no message: read beside them.
+  const owners = personalAgentOwners(db, orgId);
+  // Said by the read that waits for it.
+  owners.catch(() => {});
   if (options.threadId) {
-    const root = await getMessage(db, orgId, options.threadId);
+    const root = await allowed(getMessage(db, orgId, options.threadId));
     if (!root || root.channelId !== channelId) throw new NotFoundError("Thread not found");
     // The latest ones, as the channel's list: past the limit, a reply just said must not be the one left out.
     const replies = await db
@@ -3047,12 +3060,12 @@ export async function listMessages(
       .limit(limit);
     const list = [...(shows(root) ? [root] : []), ...replies.reverse()];
     options.onRows?.(list);
-    return withReceipts(db, orgId, list, userId, root);
+    return withReceipts(db, orgId, list, userId, root, owners);
   }
   const top = and(scope, isNull(messages.threadId), options.forumOnly ? sql`${messages.meta} ? 'forum'` : undefined);
   let rows: Message[];
   if (options.around) {
-    const target = await getMessage(db, orgId, options.around);
+    const target = await allowed(getMessage(db, orgId, options.around));
     if (!target || target.channelId !== channelId || target.threadId || !shows(target))
       throw new NotFoundError("Message not found");
     const at = target.createdAt;
@@ -3073,26 +3086,30 @@ export async function listMessages(
     ]);
     rows = [...before.reverse(), target, ...after];
   } else if (options.after) {
-    rows = await db
-      .select()
-      .from(messages)
-      .where(and(top, gt(messages.createdAt, options.after)))
-      .orderBy(asc(messages.createdAt), asc(messages.id))
-      .limit(limit);
-  } else {
-    rows = (
-      await db
+    rows = await allowed(
+      db
         .select()
         .from(messages)
-        .where(and(top, options.before ? lt(messages.createdAt, options.before) : undefined))
-        .orderBy(desc(messages.createdAt), desc(messages.id))
-        .limit(limit)
+        .where(and(top, gt(messages.createdAt, options.after)))
+        .orderBy(asc(messages.createdAt), asc(messages.id))
+        .limit(limit),
+    );
+  } else {
+    rows = (
+      await allowed(
+        db
+          .select()
+          .from(messages)
+          .where(and(top, options.before ? lt(messages.createdAt, options.before) : undefined))
+          .orderBy(desc(messages.createdAt), desc(messages.id))
+          .limit(limit),
+      )
     ).reverse();
   }
   options.onRows?.(rows);
-  if (!options.includeReplies) return withReceipts(db, orgId, rows, userId);
+  if (!options.includeReplies) return withReceipts(db, orgId, rows, userId, undefined, owners);
   const [views, repliesOf] = await Promise.all([
-    withReceipts(db, orgId, rows, userId),
+    withReceipts(db, orgId, rows, userId, undefined, owners),
     threadReplies(
       db,
       orgId,
@@ -3232,7 +3249,7 @@ async function usageFor(db: Database, orgId: string, list: Message[]) {
     .where(
       and(
         eq(u.orgId, orgId),
-        inArray(u.runId, runIds),
+        isOneOf(u.runId, runIds),
         eq(u.kind, "agent"),
         sql`${u.provider} <> ${WEB_USAGE_PROVIDER}`,
       ),
@@ -3259,8 +3276,8 @@ async function pinnedOf(db: Database, orgId: string, list: Message[]): Promise<S
     .where(
       and(
         eq(p.orgId, orgId),
-        inArray(p.channelId, [...new Set(list.map((m) => m.channelId))]),
-        inArray(
+        isOneOf(p.channelId, [...new Set(list.map((m) => m.channelId))]),
+        isOneOf(
           p.messageId,
           list.map((m) => m.id),
         ),
@@ -3306,7 +3323,7 @@ async function handedWorksOf(
             and(
               eq(w.orgId, orgId),
               eq(schema.agentConsultations.orgId, orgId),
-              inArray(schema.agentConsultations.askerRunId, [...last.keys()]),
+              isOneOf(schema.agentConsultations.askerRunId, [...last.keys()]),
             ),
           )
       : [],
@@ -3375,9 +3392,11 @@ async function withReceipts(
   list: Message[],
   viewerId: string | null,
   root?: Message,
+  /** The personal agents' owners, when the caller asked for them beside the messages. */
+  ownersRead?: ReturnType<typeof personalAgentOwners>,
 ): Promise<MessageView[]> {
   if (list.length === 0) return [];
-  const owners = await personalAgentOwners(db, orgId);
+  const owners = await (ownersRead ?? personalAgentOwners(db, orgId));
   const maySee = (id: string) => !privateAgentFor(owners, id, viewerId);
   const ownDetails = (m: Message) => !m.authorAgentId || maySee(m.authorAgentId);
   // A person reads a held message only if it was checked for them, or an unreached run wrote it (thirty-first round):
@@ -3390,7 +3409,23 @@ async function withReceipts(
     const id = (m.meta.longWork as { id?: unknown } | undefined)?.id;
     return typeof id === "string" ? [id] : [];
   });
-  const [receipts, usage, reactions, memories, pinned, actions, works, handed, runOwners] = await Promise.all([
+  const plain = list.map(messageView);
+  const [
+    receipts,
+    usage,
+    reactions,
+    memories,
+    pinned,
+    actions,
+    works,
+    handed,
+    runOwners,
+    // Each looks at one thing of a message and changes that alone, whatever the projections below take out: asked here,
+    // beside the rest, and put on what is shown at the end.
+    linked,
+    filed,
+    quoted,
+  ] = await Promise.all([
     // A person's message, and an agent's that mentions agents (whom it handed work to, ADR 0089).
     receiptsFor(
       db,
@@ -3415,17 +3450,19 @@ async function withReceipts(
       orgId,
       list.map((m) => m.meta),
     ),
+    withWikiLinks(db, orgId, plain),
+    withDeletedArtifacts(db, orgId, plain, viewerId),
+    withGoneQuotes(db, orgId, plain),
   ]);
   const visibleWork = (v: WorkView) => maySee(v.agentId) && (!v.handedBy || maySee(v.handedBy.agentId));
   const visibleWorks = new Map([...works].filter(([, v]) => visibleWork(v)));
-  const views = list.map((m) => {
-    if (m.deletedAt) return messageView(m);
+  const views = list.map((m, i) => {
+    const said = plain[i] ?? messageView(m);
+    if (m.deletedAt) return said;
     const runUsage = m.agentRunId ? usage.get(m.agentRunId) : undefined;
     const reacted = reactions.get(m.id);
     return {
-      ...(ownDetails(m)
-        ? projectMessageRunReferences(messageView(m), runOwners, viewerId)
-        : sharedPersonalReply(messageView(m))),
+      ...(ownDetails(m) ? projectMessageRunReferences(said, runOwners, viewerId) : sharedPersonalReply(said)),
       ...(receipts.has(m.id) ? { receipts: receipts.get(m.id) } : {}),
       ...(runUsage ? { usage: runUsage } : {}),
       ...(reacted ? { reactions: reacted } : {}),
@@ -3437,19 +3474,13 @@ async function withReceipts(
     };
   });
   const visible = await hidePersonalActionChecks(db, orgId, views);
-  // Each looks at one thing of a message's meta and changes that alone.
-  const [linked, filed, quoted] = await Promise.all([
-    withWikiLinks(db, orgId, visible),
-    withDeletedArtifacts(db, orgId, visible, viewerId),
-    withGoneQuotes(db, orgId, visible),
-  ]);
   return visible.map((v, i) => {
-    const [link, file, quote] = [linked[i], filed[i], quoted[i]];
-    if (link === v && file === v && quote === v) return v;
+    const [was, link, file, quote] = [plain[i], linked[i], filed[i], quoted[i]];
+    if (link === was && file === was && quote === was) return v;
     const meta = { ...v.meta };
-    if (link && link !== v) meta.wikiLinks = link.meta.wikiLinks;
-    if (file && file !== v) meta.artifacts = file.meta.artifacts;
-    if (quote && quote !== v) meta.replyTo = quote.meta.replyTo;
+    if (link && link !== was) meta.wikiLinks = link.meta.wikiLinks;
+    if (file && file !== was) meta.artifacts = file.meta.artifacts;
+    if (quote && quote !== was) meta.replyTo = quote.meta.replyTo;
     return { ...v, meta };
   });
 }
@@ -3463,7 +3494,7 @@ async function withGoneQuotes(db: Database, orgId: string, views: MessageView[])
   const live = await db
     .select({ id: messages.id })
     .from(messages)
-    .where(and(eq(messages.orgId, orgId), inArray(messages.id, ids), isNull(messages.deletedAt)));
+    .where(and(eq(messages.orgId, orgId), isOneOf(messages.id, ids), isNull(messages.deletedAt)));
   const alive = new Set(live.map((m) => m.id));
   return views.map((v) => {
     const quote = quoteOf(v);

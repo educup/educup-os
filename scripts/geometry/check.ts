@@ -231,7 +231,14 @@ const POINTER = {
  * gives it one a second (`ThrottleUndrawnFrames` in a `viz` trace) and, with the frame held, the page's own thread waits
  * for the next, asleep, inside whatever it was doing. Openings of a conversation came out 0.7 to 1 s longer, by spells.
  */
-export async function launch(bin: string, profile: string, touch = false, timed = false) {
+export async function launch(
+  bin: string,
+  profile: string,
+  touch = false,
+  timed = false,
+  /** More of Chrome's own switches. */
+  more: string[] = [],
+) {
   const chrome = Bun.spawn(
     [
       bin,
@@ -252,8 +259,12 @@ export async function launch(bin: string, profile: string, touch = false, timed 
       "--disable-threaded-animation",
       "--disable-threaded-scrolling",
       "--num-raster-threads=1",
+      // On Windows any program that reads other windows has Chrome build its accessibility tree: a third of a conversation's
+      // opening on one computer and none on the next.
+      "--disable-platform-accessibility-integration",
       "--no-first-run",
       "--no-sandbox",
+      ...more,
       "about:blank",
     ],
     { stderr: "pipe", stdout: "ignore" },

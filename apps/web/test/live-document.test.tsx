@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
@@ -17,6 +17,7 @@ import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react
 import { TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { useState } from "react";
+import { ySyncPluginKey } from "y-prosemirror";
 import * as Y from "yjs";
 import { DocumentEditor, docSchema, docViewOf, tableAt } from "@/components/live/document";
 import { DocCover } from "@/components/live/document/DocCover";
@@ -293,6 +294,79 @@ describe("typing", () => {
 });
 
 describe("the toolbar", () => {
+  test("someone else's words keep my caret in sight as the frame is drawn, once for all of them; mine at once", async () => {
+    const { view } = await setup();
+    const v = view();
+    await act(async () => v.focus());
+    select(v, 20);
+    const frames: FrameRequestCallback[] = [];
+    const later = spyOn(globalThis, "requestAnimationFrame").mockImplementation((f) => frames.push(f));
+    const asked = spyOn(v, "coordsAtPos").mockReturnValue({ left: 0, right: 0, top: 0, bottom: 0 });
+    try {
+      const comes = (isUndoRedoOperation: boolean) =>
+        v.dispatch(
+          v.state.tr
+            .insertText("a", 1)
+            .setMeta(ySyncPluginKey, { isChangeOrigin: true, isUndoRedoOperation })
+            .scrollIntoView(),
+        );
+      await act(async () => {
+        comes(false);
+        comes(false);
+      });
+      expect(asked).toHaveBeenCalledTimes(0);
+      await act(async () => {
+        for (const f of frames.splice(0)) f(0);
+      });
+      // Where the caret is now, past what came before it.
+      expect(asked.mock.calls).toEqual([[22, 1]]);
+      // My undo and my own typing scroll at once.
+      await act(async () => comes(true));
+      expect(asked).toHaveBeenCalledTimes(2);
+      await act(async () => v.dispatch(v.state.tr.insertText("b").scrollIntoView()));
+      expect(asked).toHaveBeenCalledTimes(3);
+    } finally {
+      later.mockRestore();
+      asked.mockRestore();
+    }
+  });
+
+  test("whether my caret is on screen is asked once for a burst of someone else's words, again after I scroll", async () => {
+    const { view, live, file } = await setup();
+    const v = view();
+    // The binding's own question, which it asks at each change that comes in (in a browser only: never in these tests).
+    const { binding } = ySyncPluginKey.getState(v.state) as { binding: { _isDomSelectionInView(): boolean } };
+    expect(Object.getPrototypeOf(binding)._isDomSelectionInView).toBeFunction();
+    await act(async () => v.focus());
+    act(() => select(v, 20));
+    const asked = spyOn(document, "getSelection");
+    try {
+      const comes = (text: string) =>
+        act(async () => {
+          live.server.edit(file.id, (d) => insertBlocks(d, [{ type: "paragraph", runs: [{ text }] }], {}, SYSTEM));
+          await live.server.settle();
+        });
+      const ask = () => {
+        const before = asked.mock.calls.length;
+        binding._isDomSelectionInView();
+        return asked.mock.calls.length - before;
+      };
+      await comes("one");
+      expect(ask() + ask()).toBeLessThanOrEqual(1);
+      expect(ask()).toBe(0);
+      window.dispatchEvent(new Event("scroll"));
+      expect(ask()).toBe(1);
+      expect(ask()).toBe(0);
+      // A caret I move without the page following it is asked about; one my typing brought on screen isn't.
+      act(() => select(v, 12));
+      expect(ask()).toBe(1);
+      act(() => v.dispatch(v.state.tr.insertText("x").scrollIntoView()));
+      expect(ask()).toBe(0);
+    } finally {
+      asked.mockRestore();
+    }
+  });
+
   test("the style menu makes a heading of the block (keeping its id); Bold marks the selection", async () => {
     const { view, doc } = await setup();
     act(() => select(view(), 12));

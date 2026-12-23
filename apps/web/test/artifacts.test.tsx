@@ -237,8 +237,8 @@ describe("a picture's tile", () => {
     const tile = card("tela.png");
     const img = tile.querySelector("img") as HTMLImageElement;
     expect(img.getAttribute("src")).toBe(`/api/app/organizations/${ORG_ID}/artifacts/${shot.id}/thumb?version=1&w=480`);
-    expect(img.getAttribute("srcset")).toContain("w=960 960w");
-    expect(img.getAttribute("sizes")).toBe("400px");
+    // Chrome never lets go of an image with a `srcset` of widths that never got to the page (`pictureWidth`).
+    expect(img.hasAttribute("srcset")).toBe(false);
     expect(img.getAttribute("loading")).toBe("lazy");
     expect(tile.getAttribute("data-ratio")).toBe("true");
   });

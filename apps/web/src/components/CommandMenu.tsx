@@ -5,7 +5,7 @@ import {
   useRecents,
   useSetChatPrefs,
   useSidebarItems,
-  useWikiTree,
+  useWikiTitles,
 } from "@agenteschat/client";
 import { AGENT_SECTIONS, AGENT_TABS, PERSONAL_AGENT_TABS } from "@agenteschat/client/lib/agent-edit";
 import { ownsAgentAs } from "@agenteschat/client/lib/agent-owner";
@@ -21,14 +21,14 @@ import { offersCode } from "@agenteschat/client/lib/sidebar-items";
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { Avatar, CommandPalette, Icon, type PaletteItem } from "@agenteschat/ui";
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
 import { useAppStore } from "@/components/app-store-context";
 import { useInviteDialog } from "@/components/invite/InviteDialog";
-import { NewChannelDialog } from "@/components/NewChannelDialog";
 import { goToTarget } from "@/components/NotificationOpen";
 import { useNewAgent } from "@/components/new-agent/new-agent-context";
+import { NewChannelDialog } from "@/components/new-channel";
 import { useOrg } from "@/components/org-context";
 import { MyFace } from "@/components/ProfilePhoto";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -70,7 +70,11 @@ export function CommandMenu() {
 
   return (
     <>
-      {everCreating && <NewChannelDialog open={creatingChannel} onOpenChange={setCreatingChannel} />}
+      {everCreating && (
+        <Suspense fallback={null}>
+          <NewChannelDialog open={creatingChannel} onOpenChange={setCreatingChannel} />
+        </Suspense>
+      )}
       {/* Closed, it reads no list and builds no item: every message changes the channels, and with them the palette. */}
       {open && <Palette onOpenChange={setOpen} onNewChannel={() => setCreatingChannel(true)} />}
     </>
@@ -92,7 +96,7 @@ function Palette({ onOpenChange, onNewChannel }: { onOpenChange: (open: boolean)
   const appStore = useAppStore();
   const theme = useTheme();
   // The wiki only when the palette is open (no request on every page).
-  const wiki = useWikiTree(org.id, true);
+  const wiki = useWikiTitles(org.id, true);
   const recents = useRecents(org.id, true);
 
   const goTo = t("palette.goTo");

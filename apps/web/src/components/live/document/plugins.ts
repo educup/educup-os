@@ -16,6 +16,12 @@ import { N } from "./schema";
 const fromDocument = (tr: Transaction) =>
   (tr.getMeta(ySyncPluginKey) as { isChangeOrigin?: boolean } | undefined)?.isChangeOrigin === true;
 
+/** What someone else wrote (or an agent), as it comes in: not this person's own undo, which comes the same way. */
+export const fromOthers = (tr: Transaction) => {
+  const sync = tr.getMeta(ySyncPluginKey) as { isChangeOrigin?: boolean; isUndoRedoOperation?: boolean } | undefined;
+  return sync?.isChangeOrigin === true && !sync.isUndoRedoOperation;
+};
+
 /** The span of the final document the transactions touched (null: nothing changed). */
 function touched(trs: readonly Transaction[]): [number, number] | null {
   let lo = Number.POSITIVE_INFINITY;

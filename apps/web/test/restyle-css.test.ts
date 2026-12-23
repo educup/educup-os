@@ -351,3 +351,15 @@ test("in WebKit, no rule goes through the whole page for a thing with no name, n
   expect(await offenders(asksPage)).toEqual([]);
   expect(await offenders(hidesWay)).toEqual([]);
 });
+
+test("a width that a drag changes at every move is handed no further down than the box it is set on", async () => {
+  // Each is an inline style of the one box that reads it: inherited, every element inside is restyled at each move.
+  const widths = ["--sidebar-w", "--code-list", "--code-talk"];
+  const kept = new Set<string>();
+  for await (const file of new Glob("apps/web/src/**/*.css").scan(ROOT))
+    for (const [, name] of (await Bun.file(join(ROOT, file)).text()).matchAll(
+      /@property\s+(--[\w-]+)\s*\{[^}]*inherits:\s*false/g,
+    ))
+      kept.add(name ?? "");
+  expect(widths.filter((w) => !kept.has(w))).toEqual([]);
+});

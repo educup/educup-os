@@ -57,6 +57,7 @@ import { cutMarked, cutText, inertJson, inertLinks, pgSafeJson, pgSafeText } fro
 import { gitVerbOf } from "../git/hosts/refs";
 import { mergeReposOfCall, recordMergeDone, reposOfGithubCall } from "../git/repos";
 import { ownTyped } from "../message-origin";
+import { oneRead } from "../one-read";
 import { recordRead } from "../outbound";
 import { computerBound, computerSourced, computerToolRefusal, holdToOwner } from "../personal-agents/computer";
 import { ownerAloneHolds } from "../personal-agents/owner-send";
@@ -755,7 +756,22 @@ export function createToolGateway(deps: {
   const untrusted = new Set(deps.untrustedSources ?? []);
   const sources = [...deps.sources, ...untrusted];
 
-  async function allTools(ctx: ToolContext) {
+  /** Sources that listed a name they say they never do: asked about every name from then on. */
+  const strayed = new Set<ToolSource>();
+
+  /**
+   * Every tool of every source, by name; with `name`, only of the sources it can come from, for a call that needs that
+   * one (the entry under it is the same either way). What several sources ask alike is asked once (`oneRead`).
+   */
+  const allTools = (ctx: ToolContext, name?: string) =>
+    oneRead(() =>
+      listFrom(
+        ctx,
+        name === undefined ? sources : sources.filter((s) => !s.mayList || strayed.has(s) || s.mayList(name)),
+      ),
+    );
+
+  async function listFrom(ctx: ToolContext, from: ToolSource[]) {
     const byName = new Map<string, ToolDefinition>();
     // Sources are independent reads: all run at once, and the merge below keeps their order.
     const timed = async (source: ToolSource) => {
@@ -763,7 +779,10 @@ export function createToolGateway(deps: {
       try {
         const listed = await source.tools(ctx);
         // Which source listed each definition: the held-run policy judges a definition, not a name (ADR 0283 §13).
-        for (const tool of listed) registerToolSource(tool, source.name, !untrusted.has(source));
+        for (const tool of listed) {
+          registerToolSource(tool, source.name, !untrusted.has(source));
+          if (source.mayList && !source.mayList(tool.name)) strayed.add(source);
+        }
         return listed;
       } finally {
         const ms = Date.now() - started;
@@ -772,7 +791,7 @@ export function createToolGateway(deps: {
     };
     const [agent, lists] = await Promise.all([
       getAgentCached(ctx.db, ctx.orgId, ctx.agentId),
-      Promise.all(sources.map(timed)),
+      Promise.all(from.map(timed)),
     ]);
     const rightHand = isRightHand(agent);
     for (const list of lists) {
@@ -797,7 +816,7 @@ export function createToolGateway(deps: {
    * `heldBack` collects the names its scopes grant that the run's policy refused.
    */
   async function granted(ctx: ToolContext, heldBack?: string[]): Promise<ToolDefinition[]> {
-    return grantedFor(ctx, await authorityOf(ctx), undefined, heldBack);
+    return oneRead(async () => grantedFor(ctx, await authorityOf(ctx), undefined, heldBack));
   }
 
   /** `known`: this call's `allTools`, when already read. */
@@ -1037,7 +1056,7 @@ export function createToolGateway(deps: {
     if (authority?.kind !== "person") return no("Only a person's request can have an action approved ahead.");
     // An approval asked ahead stands until its time (ADR 0250): only for a request the person typed in our apps.
     if (authority.relayed) return no(relayedRefusal().content);
-    const tool = (await allTools(ctx)).get(request.tool.trim());
+    const tool = (await allTools(ctx, request.tool.trim())).get(request.tool.trim());
     if (!tool)
       return no(`No tool named "${request.tool}": use its exact name (a big connector's find_tools gives it).`);
     if (await hubEnrolled(ctx.db, ctx)) return no("This agent needs a live request.");
@@ -1460,7 +1479,7 @@ export function createToolGateway(deps: {
   async function runApproved(ctx: ToolContext, approval: Approval, toolUseId: string): Promise<ToolOutput> {
     if (approval.status !== "approved") return { content: "This action was not approved", isError: true };
     if (approval.executedAt || approval.result?.notRunReason === "chat_sources_unavailable") return ranBefore(approval);
-    const tool = (await allTools(ctx)).get(approval.tool);
+    const tool = (await allTools(ctx, approval.tool)).get(approval.tool);
     const authority = await authorityOf(ctx);
     const accessNow = tool ? (await managedPolicy(ctx, authority))(tool) : null;
     const expected = actionHash({
@@ -1634,7 +1653,9 @@ export function createToolGateway(deps: {
         sources.map(async (source) => {
           const tools = await source.tools(ctx);
           for (const tool of tools) registerToolSource(tool, source.name, !untrusted.has(source));
-          return { source: source.name, tools };
+          /** Names it listed though it says it never does (`mayList`): a mistake in what it says. */
+          const strays = tools.flatMap((t) => (source.mayList && !source.mayList(t.name) ? [t.name] : []));
+          return { source: source.name, tools, strays };
         }),
       ),
 
@@ -1642,12 +1663,21 @@ export function createToolGateway(deps: {
       // The model's arguments land in jsonb and text columns (steps, approvals, the audit): a NUL would fail them.
       const requested = { ...raw, input: pgSafeJson(raw.input) };
       // Who is behind the run decides what it may do: listing already hid refused tools, this is the call.
-      const [all, authority, level, sealed] = await Promise.all([
-        allTools(ctx),
-        authorityOf(ctx),
-        approvalsLevelOf(ctx.db, ctx.orgId, ctx.agentId),
-        ctx.runId ? runConfidentiality(ctx.db, ctx.orgId, ctx.runId) : null,
-      ]);
+      const [candidates, authority, level, sealed] = await oneRead(() =>
+        Promise.all([
+          allTools(ctx, requested.name),
+          authorityOf(ctx),
+          approvalsLevelOf(ctx.db, ctx.orgId, ctx.agentId),
+          ctx.runId ? runConfidentiality(ctx.db, ctx.orgId, ctx.runId) : null,
+        ]),
+      );
+      let all = candidates;
+      /** Every tool, for what looks past the one called: a directory, a stored action, what else would do. */
+      let whole: ReturnType<typeof allTools> | undefined;
+      const every = () => {
+        whole ??= allTools(ctx);
+        return whole;
+      };
       // The caller's own context hears it too: where the run posts next follows its thread (`replyThreadOf`).
       if (sealed?.connectionIds) ctx.confidential = true;
       const asksOut = sealed?.connectionIds ? await asksOutsideThread(ctx, authority) : false;
@@ -1661,11 +1691,15 @@ export function createToolGateway(deps: {
       const named = all.get(call.name);
       if (named?.name === RUN_APPROVED_ACTION && isBuiltIn(named)) {
         const stored = await storedAhead(ctx, call.input.id);
-        if (stored) call = { ...call, name: stored.tool, input: { why: stored.why, ...stored.params } };
+        if (stored) {
+          call = { ...call, name: stored.tool, input: { why: stored.why, ...stored.params } };
+          all = await every();
+        }
       }
       let directoryTool: ToolDefinition | undefined;
       let unknownInDirectory: string | null = null;
       if (!all.has(call.name)) {
+        all = await every();
         const usable = await grantedFor(ctx, authority, all);
         const blocked = async () => {
           if (await hubEnrolled(ctx.db, ctx)) return { tools: [], ask: null, connectors: [] };
@@ -1942,7 +1976,8 @@ export function createToolGateway(deps: {
         const { person_said: said, ...asked } = call.input;
         call = { ...call, input: asked };
         if (deps.catalog) {
-          const tools = { usable: await grantedFor(ctx, authority, all), all: [...all.values()] };
+          const everything = await every();
+          const tools = { usable: await grantedFor(ctx, authority, everything), all: [...everything.values()] };
           const way = await connectorFirst(ctx, deps.catalog, asked, String(said ?? ""), tools).catch(() => null);
           if (way) return finish({ content: way, data: { code: "secret.connector_first" } });
         }
@@ -1950,7 +1985,8 @@ export function createToolGateway(deps: {
       // A page of a service we connect natively: the connector is suggested first, once per conversation.
       const opens = tool.connectionId || !deps.catalog ? [] : browserOpens(tool.name, call.input);
       if (deps.catalog && opens.length > 0) {
-        const tools = { usable: await grantedFor(ctx, authority, all), all: [...all.values()] };
+        const everything = await every();
+        const tools = { usable: await grantedFor(ctx, authority, everything), all: [...everything.values()] };
         const first = await browserFirst(ctx, deps.catalog, opens, tools).catch(() => null);
         if (first) {
           return finish({

@@ -1,5 +1,5 @@
-import type { Artifact, LiveKind } from "@agenteschat/client";
-import { useDuplicateLiveFile, useRenameLiveFile } from "@agenteschat/client";
+import type { Artifact, LiveKind, LiveRoom } from "@agenteschat/client";
+import { useDuplicateLiveFile, useLivePeers, useLiveSaving, useRenameLiveFile } from "@agenteschat/client";
 import { KIND_ICON } from "@agenteschat/client/lib/artifacts";
 import { artifactPlace } from "@agenteschat/client/lib/drive";
 import { errorText } from "@agenteschat/client/lib/errors";
@@ -16,11 +16,10 @@ import {
   MoreMenu,
   Skeleton,
   TOUCH,
-  useDelayed,
   useMatchMedia,
 } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { useArtifactDownload } from "@/components/artifacts/ArtifactActions";
@@ -59,7 +58,6 @@ export function LiveHeader({
   live,
   previewing,
   compact,
-  peers,
   followId,
   onFollow,
   talk,
@@ -78,7 +76,6 @@ export function LiveHeader({
   live: ReturnType<typeof useLiveRoomWeb>;
   previewing: boolean;
   compact: boolean;
-  peers: Peer[];
   followId: number | null;
   onFollow: (peer: Peer | null) => void;
   /** The conversation's toggle ("Conversa 4"). */
@@ -188,7 +185,7 @@ export function LiveHeader({
           )}
           {artifact && (
             <>
-              <PresenceStack room={live.room} peers={peers} followingId={followId} onFollow={onFollow} />
+              <Here room={live.room} followingId={followId} onFollow={onFollow} />
               {!compact && shares && (
                 <Button size="sm" icon="personAdd" onClick={onShare}>
                   {t("share.button")}
@@ -390,6 +387,11 @@ export function LiveMeta({ artifact, onVersions }: { artifact: Artifact; onVersi
   );
 }
 
+/** The faces of who is in the file: drawn as they come, go and move, on their own. */
+function Here({ room, ...props }: Omit<ComponentProps<typeof PresenceStack>, "peers"> & { room: LiveRoom | null }) {
+  return <PresenceStack room={room} peers={useLivePeers(room)} {...props} />;
+}
+
 /** "Salvo" / "Salvando…" / offline / read-only, in quiet words before the faces (the Wiki's status). */
 function useStatusWords(
   live: ReturnType<typeof useLiveRoomWeb>,
@@ -397,7 +399,7 @@ function useStatusWords(
 ): { text: string; tone: "quiet" | "warn" } | null {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const saving = useDelayed(live.unsent, SAVING_AFTER_MS);
+  const saving = useLiveSaving(live.room, SAVING_AFTER_MS);
   if (previewing) return null;
   if (live.status === "offline") return { text: t("live.shell.status.offline"), tone: "warn" };
   if (!live.loaded) return live.status === "closed" ? null : { text: t("live.shell.status.connecting"), tone: "quiet" };

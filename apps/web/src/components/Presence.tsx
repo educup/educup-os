@@ -1,6 +1,8 @@
-import type { AgentStatusIcon } from "@agenteschat/client/lib/presence";
+import { type AgentStatusIcon, liveLine } from "@agenteschat/client/lib/presence";
 import { cx, Icon } from "@agenteschat/ui";
 import { useTranslation } from "react-i18next";
+import { useOrg } from "@/components/org-context";
+import { usePresenceEntry } from "@/hooks/presence-queries";
 import { agentLine, personLine, useAgentPresence, usePersonPresence } from "@/hooks/usePresence";
 import "./presence.css";
 
@@ -78,6 +80,13 @@ function PersonAuthorStatus({ userId }: { userId: string }) {
 }
 
 function AgentAuthorStatus({ agentId }: { agentId: string }) {
+  const { org, presence } = useOrg();
+  // Under every one of its messages, and few agents have a line: what else its face reads is asked only then.
+  const status = usePresenceEntry(presence.agents, org.id ? agentId : null);
+  return liveLine(status?.status) ? <AgentLine agentId={agentId} /> : null;
+}
+
+function AgentLine({ agentId }: { agentId: string }) {
   const { t, i18n } = useTranslation();
   const line = agentLine(t, useAgentPresence(agentId)?.line ?? null, i18n.language);
   return line ? <StatusEmoji emoji={null} icon={line.icon} text={line.text} className="msg-status" /> : null;

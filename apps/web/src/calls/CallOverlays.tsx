@@ -14,12 +14,17 @@ import { useConversationName, useIsDm, useOpenConversation } from "./conversatio
 function MiniCall() {
   const { t } = useTranslation();
   const calls = useCalls();
-  const s = useCallState((x) => x);
+  const callId = useCallState((s) => s.callId);
+  const channelId = useCallState((s) => s.channelId);
+  const startedAt = useCallState((s) => s.startedAt);
+  // The other side: an agent, else the next person in the room, else me.
+  const other = useCallState((s) => {
+    const me = s.members.find((m) => m.kind === "person") ?? null;
+    return s.members.find((m) => m.kind === "agent") ?? s.members.find((m) => m !== me) ?? me;
+  });
   const open = useOpenConversation();
-  const place = useConversationName()(s.channelId);
-  if (!calls || !s.callId || !s.channelId || calls.shown.includes(s.channelId)) return null;
-  const me = s.members.find((m) => m.kind === "person") ?? null;
-  const other = s.members.find((m) => m.kind === "agent") ?? s.members.find((m) => m !== me) ?? me;
+  const place = useConversationName()(channelId);
+  if (!calls || !callId || !channelId || calls.shown.includes(channelId)) return null;
   return (
     <aside className="call-mini" aria-label={t("call.withName", { name: place })}>
       {other && (
@@ -32,7 +37,7 @@ function MiniCall() {
         start={
           <span className="call-mini__who">
             <b>{place}</b>
-            <CallClock since={s.startedAt} />
+            <CallClock since={startedAt} />
           </span>
         }
         end={
@@ -43,7 +48,7 @@ function MiniCall() {
             icon={"expand"}
             aria-label={t("call.back")}
             title={t("call.back")}
-            onClick={() => s.channelId && open(s.channelId)}
+            onClick={() => open(channelId)}
           />
         }
       />

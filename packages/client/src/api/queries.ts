@@ -15,6 +15,7 @@ import {
   type QueryCache,
   type QueryCacheNotifyEvent,
   type QueryClient,
+  type QueryKey,
   queryOptions,
   useInfiniteQuery,
   useIsMutating,
@@ -36,6 +37,7 @@ import {
 import { type LevelsBefore, levelsBefore } from "../lib/approvals-level";
 import { artifactRefs } from "../lib/artifacts";
 import { callChannelOf } from "../lib/audience";
+import { readsBackToTab } from "../lib/back-to-tab";
 import { planMoveTargets } from "../lib/billing";
 import { newerBlockState, stateChanges, stateForPage } from "../lib/blocks";
 import { hidesAdminChannels } from "../lib/channel-access";
@@ -112,7 +114,7 @@ import { readList, readUnknownMembers, setOrgDeletion } from "../realtime/machin
 import type { ApiClient, ProjectDirection, ProjectMappings } from "./client";
 import { type AgentReactionEffect, useAgentReaction, useApi, useCardVia } from "./context";
 import { refreshGithubCards, useGithubRead, useGithubReader } from "./github-reader";
-import { ApiError, READ_TIMEOUT_MS, type UploadOptions } from "./http";
+import { ApiError, type UploadOptions } from "./http";
 import { keys, ME_HASH } from "./keys";
 import { keepSending, outbox } from "./outbox";
 import { usePrivateActions } from "./private-project-actions";
@@ -306,6 +308,7 @@ import type {
   WikiPage,
   WikiPageInput,
   WikiPageSummary,
+  WikiPageTitle,
   WikiUpdateInput,
   WorkspaceActionCard,
   WorkspaceActionCardView,
@@ -323,11 +326,8 @@ import { BRAKES_DEFAULTS, WORKSPACE_ACTION_IDS } from "./types";
 
 // ── Shared query options (also used by route guards) ─────────────────────────
 
-/**
- * The lists of who and where. Back to a tab, what went stale is read at once: the socket may have stayed up while
- * events never reached it (a sleeping tab), so no reconnect would catch it up.
- */
-const BACK_TO_TAB = { refetchOnWindowFocus: true } as const;
+/** The lists of who and where: read again as the tab is looked at (`readsBackToTab`). */
+const BACK_TO_TAB = { refetchOnWindowFocus: readsBackToTab } as const;
 
 /** Who I am, as the cache knows it: the author of a change shown before the server answers. */
 const meUser = (qc: QueryClient) => qc.getQueryData<Me | null>(keys.me)?.user;
@@ -2384,6 +2384,7 @@ export const messagesQuery = (api: ApiClient, orgId: string, channelId: string) 
   queryOptions({
     queryKey: keys.messages(orgId, channelId),
     queryFn: async ({ client, queryKey }) => {
+      noteAsked(client, queryKey);
       const start = client.getQueryData<Message[]>(queryKey);
       const onCards = cardsInto(client, orgId);
       const session = liveSession(client, orgId, channelId);
@@ -2400,11 +2401,18 @@ export const messagesQuery = (api: ApiClient, orgId: string, channelId: string) 
       // Read whole while a screen keeps it current: from now on, until that screen closes, only what is new is read.
       if (session !== null && liveSession(client, orgId, channelId) === session)
         wholeReads(client).set(`${orgId}:${channelId}`, session);
-      return withLocalCopies(read, client.getQueryData<Message[]>(queryKey), outbox.has, start);
+      return withWaiting(orgId, channelId, withLocalCopies(read, client.getQueryData(queryKey), outbox.has, start));
     },
     staleTime: 30_000,
     gcTime: 30 * 60_000,
   });
+
+/** A conversation's list with my messages that wait and it doesn't hold: another page of this browser left them. */
+const withWaiting = (orgId: string, channelId: string, list: Message[]) =>
+  outbox
+    .in(orgId, channelId)
+    .filter((w) => !list.some((m) => m.clientId === w.clientId))
+    .reduce(upsertMessage, list);
 
 /**
  * A page's cards (`include=cards`) into the caches their cards read (`useArtifact`, `usePoll`, `useChoices`,
@@ -3152,9 +3160,20 @@ export async function catchUpChannel(
 /** How long nothing has happened in a channel the server calls quiet (the engine's `QUIET_MS`). */
 const QUIET_MS = 60_000;
 
+/** When each conversation's list was last asked for whole, by the device's clock, per query client. */
+const askTimes = new WeakMap<QueryClient, Map<string, number>>();
+const noteAsked = (qc: QueryClient, queryKey: readonly unknown[]) => {
+  const times = askTimes.get(qc) ?? new Map<string, number>();
+  askTimes.set(qc, times);
+  times.set(hashKey(queryKey), Date.now());
+};
+/** How long before it was noted a read may have left: asked by the page itself, ahead of the app. */
+const ASKED_AHEAD_MS = 10_000;
+
 /**
- * Whether every list of the conversation on screen was asked for within the time a quiet channel has been quiet: on its
- * way now, or landed so lately that, even had it taken as long as a read may, it left within it.
+ * Whether every list of the conversation on screen was asked for within the time a quiet channel has been quiet, and
+ * nothing marked it out of date since. By when it was asked, never by when it landed or changed: a phone that sleeps
+ * freezes a read on its way, which lands hours later, as new as it can look, with what the server said before.
  */
 export function askedWhileQuiet(qc: QueryClient, orgId: string, channelId: string): boolean {
   const lists = qc.getQueryCache().findAll({
@@ -3162,11 +3181,13 @@ export function askedWhileQuiet(qc: QueryClient, orgId: string, channelId: strin
     type: "active",
     predicate: (q) => isMessageList(q.queryKey),
   });
-  const landedSince = Date.now() - (QUIET_MS - READ_TIMEOUT_MS - 5000);
+  const since = Date.now() - (QUIET_MS - ASKED_AHEAD_MS - 5000);
+  const times = askTimes.get(qc);
   return (
     lists.length > 0 &&
     lists.every(
-      ({ state }) => state.fetchStatus === "fetching" || (!state.isInvalidated && state.dataUpdatedAt > landedSince),
+      ({ state, queryHash }) =>
+        (state.fetchStatus === "fetching" || !state.isInvalidated) && (times?.get(queryHash) ?? 0) > since,
     )
   );
 }
@@ -3583,7 +3604,15 @@ export function postMessageMutation(
     networkMode: "always",
     // A POST a dead connection holds would keep it "enviando…" for good: past `SEND_ANSWER_MS` it waits in the outbox
     // and goes again with the same `clientId` (written once), unless its copy comes over the socket first.
-    mutationFn: (input: PostInput) => answerWithin(api.chat.post(orgId, channelId, postBody(input)), SEND_ANSWER_MS),
+    mutationFn: async (input: PostInput) => {
+      // What I wrote before it here still waits: it goes first, or this one waits behind it. Never out of order.
+      const before = () => outbox.in(orgId, channelId).some((m) => m.clientId !== input.clientId);
+      if (before()) {
+        await flushOutbox(api, qc, orgId);
+        if (before()) throw new TypeError("Failed to fetch: an earlier message still waits");
+      }
+      return answerWithin(api.chat.post(orgId, channelId, postBody(input)), SEND_ANSWER_MS);
+    },
     onMutate: ({ body, clientId, threadId, meta }) => {
       const local: Message = {
         id: `local-${clientId}`,
@@ -3604,6 +3633,7 @@ export function postMessageMutation(
           local,
         ),
       );
+      outbox.sending(orgId, local);
       options.onOptimistic?.(local);
       playSound("send");
       return { local };
@@ -3618,6 +3648,7 @@ export function postMessageMutation(
       // screen is open once the connection is back (`useSendWaiting`).
       const waits = sendWaits(error);
       if (waits && ctx?.local) outbox.add(orgId, ctx.local);
+      else outbox.remove(clientId);
       options.onFailed?.(error, { clientId, waits });
       qc.setQueryData<Message[]>(key, (list) =>
         list?.map((m) =>
@@ -6025,6 +6056,22 @@ export const useSearch = (orgId: string, q: string, kinds: SearchKind[], filters
 };
 
 /** Reactions on one message, loaded when its actions are shown or used. */
+/**
+ * What the cache keeps under `queryKey`, heard as it changes: no query is made for it and no observer kept, so a row
+ * can ask about what nearly none has (its newer reactions). Nothing here keeps it alive: whoever finds something
+ * mounts what reads the query itself.
+ */
+export function useKept<T>(queryKey: QueryKey): T | undefined {
+  const cache = useQueryClient().getQueryCache();
+  const hash = hashKey(queryKey);
+  const subscribe = useCallback(
+    (changed: () => void) => onQueryEvent(cache, hash, ["added", "updated", "removed"], changed),
+    [cache, hash],
+  );
+  const read = () => cache.get<T>(hash)?.state.data;
+  return useSyncExternalStore(subscribe, read, read);
+}
+
 export const useReactions = (orgId: string, messageId: string, enabled: boolean) => {
   const api = useApi();
   return useQuery({
@@ -8433,7 +8480,7 @@ export const useMachineOutages = (orgId: string, enabled = true) => {
     retry: false,
     refetchOnMount: unlessBooting,
     refetchInterval: (q) => ((q.state.data?.outages.length ?? 0) > 0 ? 30_000 : false),
-    refetchOnWindowFocus: true,
+    ...BACK_TO_TAB,
     meta: { quiet: true },
   });
 };
@@ -8811,10 +8858,26 @@ export const wikiTreeQuery = (api: ApiClient, orgId: string) =>
     staleTime: 30_000,
   });
 
-/** Every page (titles, folders, tags): the tree, `[[link]]` resolution, ⌘K. */
+/** Every page as the wiki's own screens list it: the tree, the cards, who sees and edits each. */
 export const useWikiTree = (orgId: string, enabled = true) => {
   const api = useApi();
   return useQuery({ ...wikiTreeQuery(api, orgId), enabled });
+};
+
+/**
+ * Every page by its name, folder, tags and address: `[[link]]` resolution, the composer's suggestions, ⌘K. What the
+ * wiki's own list already holds stands in while it is read.
+ */
+export const useWikiTitles = (orgId: string, enabled = true) => {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: keys.wikiTitles(orgId),
+    queryFn: () => api.wiki.titles(orgId),
+    staleTime: 30_000,
+    placeholderData: () => qc.getQueryData<WikiPageSummary[]>(keys.wikiTree(orgId)),
+    enabled,
+  });
 };
 
 /** `useWikiPage`'s query, also for what asks ahead of its page. */
@@ -8919,6 +8982,9 @@ export function useWikiAction(orgId: string) {
       return [
         edit<WikiPage>(keys.wikiPage(orgId, slug), (page) => ({ ...page, ...patch })),
         edit<WikiPageSummary[]>(keys.wikiTree(orgId), (list) =>
+          list.map((p) => (p.slug === slug ? { ...p, ...patch } : p)),
+        ),
+        edit<WikiPageTitle[]>(keys.wikiTitles(orgId), (list) =>
           list.map((p) => (p.slug === slug ? { ...p, ...patch } : p)),
         ),
       ];
@@ -9148,6 +9214,7 @@ export const threadMessagesQuery = (api: ApiClient, orgId: string, channelId: st
   queryOptions({
     queryKey: keys.thread(orgId, channelId, rootId),
     queryFn: async ({ client, queryKey }) => {
+      noteAsked(client, queryKey);
       const start = client.getQueryData<Message[]>(queryKey);
       const read = await api.chat.messages(orgId, channelId, {
         threadId: rootId,
@@ -9409,15 +9476,17 @@ export function useAskAdmins(orgId: string) {
   return useMutation({ mutationFn: (ask: AdminAsk) => api.notifications.askAdmins(orgId, ask) });
 }
 
+export const talkAsksQuery = (api: ApiClient, orgId: string, channelId: string) =>
+  queryOptions({
+    queryKey: keys.talkAsks(orgId, channelId),
+    queryFn: () => api.notifications.talkAsks(orgId, channelId).then((r) => r.asks),
+    staleTime: 60_000,
+  });
+
 /** "Pedir para falar" in a conversation (`TalkAsk`): my own asks and the waiting ones I may decide. */
 export function useTalkAsks(orgId: string, channelId: string | undefined) {
   const api = useApi();
-  return useQuery({
-    queryKey: keys.talkAsks(orgId, channelId ?? ""),
-    queryFn: () => api.notifications.talkAsks(orgId, channelId ?? "").then((r) => r.asks),
-    enabled: Boolean(channelId),
-    staleTime: 60_000,
-  });
+  return useQuery({ ...talkAsksQuery(api, orgId, channelId ?? ""), enabled: Boolean(channelId) });
 }
 
 /** "Pedir para falar" from my message that named the agent: the ask goes to whoever looks after it. */
@@ -10122,6 +10191,14 @@ export function addDm(qc: QueryClient, orgId: string, dm: DirectMessage) {
   void qc.refetchQueries({ queryKey: key, exact: true, fetchStatus: "fetching" }, { cancelRefetch: false }).then(add);
 }
 
+/** Up to when the lists' row of a conversation counts as read, in ms: 0 for never, or for no row. */
+function rowReadAt(qc: QueryClient, orgId: string, channelId: string): number {
+  const row =
+    qc.getQueryData<Channel[]>(keys.channels(orgId))?.find((c) => c.id === channelId) ??
+    qc.getQueryData<DirectMessage[]>(keys.dms(orgId))?.find((d) => d.channelId === channelId);
+  return row?.lastReadAt ? Date.parse(row.lastReadAt) || 0 : 0;
+}
+
 /**
  * A conversation shows nothing unread in the cached lists (read here or on another device), read up to `lastReadAt`
  * when the server said (`channel.read`). The list where its last line came after that read, null for none: something
@@ -10615,15 +10692,32 @@ export function applyUnreadEvent(qc: QueryClient, orgId: string, event: { type: 
     // read of it on its way that may predate this one, or a last line that came after the read. Not that line while a
     // newer read of mine is on its way: messages coming faster than their reads' answers would have every one read the
     // lists again, for a count the next answer clears.
+    const at = Date.parse(e.lastReadAt);
+    // Moved back ("Marcar como não lida"): only the server knows how much is unread again.
+    const movedBack = rowReadAt(qc, orgId, e.channelId) > at;
     const after = clearUnread(qc, orgId, e.channelId, e.lastReadAt);
     const unsure = after !== null && !markingRead(qc, orgId, e.channelId) ? after : null;
     // `exact`: a read of mine changes nothing in the archived channels, which sit under the channels' key.
     for (const [list, queryKey] of [
       ["channels", keys.channels(orgId)],
       ["dms", keys.dms(orgId)],
-    ] as const)
-      if (unsure === list || qc.isFetching({ queryKey, exact: true }) > 0)
-        void qc.invalidateQueries({ queryKey, exact: true });
+    ] as const) {
+      const again = () => void qc.invalidateQueries({ queryKey, exact: true });
+      const query = qc.getQueryCache().find({ queryKey, exact: true });
+      const reading = query?.state.fetchStatus === "fetching";
+      if (unsure === list || (reading && movedBack)) again();
+      // An answer on its way may be from before this read: it is told of it as it lands, instead of asked for again.
+      else if (reading)
+        void query.promise?.then(
+          () => {
+            const said = rowReadAt(qc, orgId, e.channelId);
+            if (said === at) return;
+            const left = said > at ? list : clearUnread(qc, orgId, e.channelId, e.lastReadAt);
+            if (left === list && !markingRead(qc, orgId, e.channelId)) again();
+          },
+          () => {},
+        );
+    }
   } else if (e.type === "channel.muted") setMuted(qc, orgId, e.channelId, e.muted);
   else if (e.type === "chat.prefs") {
     putChatPrefs(qc, orgId, e.chatPrefs);
