@@ -1,5 +1,4 @@
 import { type RefObject, useEffect, useRef } from "react";
-import { preloading } from "@/lib/lazy-dialog";
 
 /** How long the drawing of rows holds the page at a time (ms): under a frame, whatever the computer. */
 const AT_A_TIME_MS = 8;
@@ -27,9 +26,8 @@ function whenIdle(run: () => void): () => void {
  * For tens of them, each a block of lines, not hundreds: each turn has Chrome lay out the whole list again, and one of
  * 500 rows held a slow computer for 200 ms every time.
  *
- * It waits for the styles that come after the page (`preloading`), each of which styles all that is drawn again, and
- * for the person to stop typing and scrolling. While the window or a panel takes another size the rows are skipped
- * again, or each of its frames would lay them all out.
+ * It waits for the person to stop typing and scrolling. While the window or a panel takes another size the rows are
+ * skipped again, or each of its frames would lay them all out.
  */
 export function drawInTurn(box: HTMLElement, rows: string) {
   let cancel: (() => void) | null = null;
@@ -42,7 +40,7 @@ export function drawInTurn(box: HTMLElement, rows: string) {
     cancel = null;
     const still = last + STILL_MS - performance.now();
     if (last > 0 && still > 0) return later(still);
-    if (preloading() || document.querySelector(`${RESIZE_HANDLE}[data-active]`)) return later(STILL_MS);
+    if (document.querySelector(`${RESIZE_HANDLE}[data-active]`)) return later(STILL_MS);
     const end = performance.now() + AT_A_TIME_MS;
     for (const row of box.querySelectorAll<HTMLElement>(rows)) {
       if (row.dataset.drawn !== undefined) continue;

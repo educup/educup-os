@@ -6,7 +6,6 @@ setupDom();
 import { act, cleanup, render } from "@testing-library/react";
 import { useRef } from "react";
 import { useDrawnInTurn } from "@/hooks/useDrawnInTurn";
-import { lazyDialog } from "@/lib/lazy-dialog";
 
 /** What waits for the page to be idle, or for a while to go by. */
 let waiting: (() => void)[] = [];
@@ -91,14 +90,8 @@ test("every row is drawn in the end, from the top, as many at a time as fit in a
   expect(waiting).toEqual([]);
 });
 
-test("not while the person types or scrolls, nor before the code that comes after the page", async () => {
-  let come: (part: () => null) => void = () => {};
-  const code = lazyDialog(() => new Promise<() => null>((ok) => (come = ok))).preload();
+test("not while the person types or scrolls", () => {
   render(<People names={names(3)} />);
-  idle();
-  expect(drawn()).toEqual([]);
-  come(() => null);
-  await act(async () => void (await code));
   act(() => void window.dispatchEvent(new Event("keydown")));
   idle(300);
   expect(drawn()).toEqual([]);
