@@ -266,7 +266,7 @@ import {
   skeletonOnScreen,
   type VoiceNotice,
 } from "@agenteschat/ui";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { type QueryKey, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   Children,
@@ -503,6 +503,7 @@ import { useChannelSearch } from "@/hooks/useChannelSearch";
 import { useChatPaste } from "@/hooks/useChatPaste";
 import { type DraftStore, useComposerDraft, useDraftText } from "@/hooks/useComposerDraft";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useFetchingWhile } from "@/hooks/useFetchingWhile";
 import { draftThumbnail, type PendingFile, useFileDraft } from "@/hooks/useFileDraft";
 import { useFileDrop } from "@/hooks/useFileDrop";
 import { useDmSidebar, useMembersColumn } from "@/hooks/useMembersColumn";
@@ -560,6 +561,7 @@ const PageAgent = memo(AgentSidebar);
 const PagePins = memo(ChannelPinnedBar);
 const PageCall = memo(ConversationCall);
 const PageNoAi = memo(NoAiBanner);
+const PanelThread = memo(ThreadPage);
 
 /** `fn` as it is now, in a function that stays the same one. For what a person does, never called while drawing. */
 function useSteady<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
@@ -2540,7 +2542,7 @@ function ChannelView({
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the data changes
   useLayoutEffect(() => {
     if (stick.current && Date.now() >= autoScrollUntil.current) follow();
-  }, [messages.dataUpdatedAt, timeline.length]);
+  }, [messages.data, timeline.length]);
 
   // `?m=` (or a quote clicked): the message on screen, or the page around it read from the server at any distance;
   // scrolled to and lit once.
@@ -2553,6 +2555,9 @@ function ChannelView({
   // Opened at a message the rows don't hold yet (a saved copy's newest 50, a latest page short of it): they wait as the
   // skeleton, then show landed at it, never first somewhere else to jump from. A jump from here keeps them.
   const seeking = serverRead && !focusDone && !found && !jumping.current;
+  const messagesKey = thread ? keys.thread(org.id, channel.id, thread.id) : keys.messages(org.id, channel.id);
+  const readingNow = (key: QueryKey) => qc.isFetching({ queryKey: key, exact: true }) > 0;
+  const reading = useFetchingWhile(messagesKey, !focusDone);
   // Before paint: the rows show at the message in the frame they first draw.
   // biome-ignore lint/correctness/useExhaustiveDependencies: steps while the timeline grows
   useLayoutEffect(() => {
@@ -2567,7 +2572,7 @@ function ChannelView({
       highlightMessage(scroller.current, focusTarget);
       // Found in a saved copy that the server's page is on its way to replace: its rows stay as the page around the
       // message, or the message would leave with them when that page starts after it.
-      if (!thread && channelMessages.isFetching && !older.some((m) => m.id === focusTarget)) {
+      if (!thread && readingNow(messagesKey) && !older.some((m) => m.id === focusTarget)) {
         setOlder(mergeTimeline([...older, ...(channelMessages.data ?? []).filter((m) => !m.local)], []));
         setAroundPage(true);
       }
@@ -2592,14 +2597,14 @@ function ChannelView({
     // A page read around it that still doesn't show it: deleted or not visible.
     if (around?.id === focusTarget && around.done) {
       // A cached page refreshing may still bring it.
-      if (!messages.isFetching) missing();
+      if (!readingNow(messagesKey)) missing();
       return;
     }
     if (around?.id === focusTarget) return;
     // A thread view holds all of its thread: a message of the conversation outside it (a long work's report, posted
     // where it was asked) opens in the conversation, at it, and only one there is nowhere says it is gone.
     if (thread) {
-      if (messages.isFetching) return;
+      if (readingNow(messagesKey)) return;
       setAround({ id: focusTarget, done: false });
       api.chat
         .messages(org.id, channel.id, { around: focusTarget, limit: 1 })
@@ -2628,8 +2633,7 @@ function ChannelView({
         setAround({ id: focusTarget, done: true });
       })
       .catch(missing);
-    // Watched only while a message is on its way: a list read again that says the same draws nothing.
-  }, [found, focusDone, focusTarget, serverRead, introPending, around, !focusDone && messages.isFetching]);
+  }, [found, focusDone, focusTarget, serverRead, introPending, around, reading]);
   /** A quote was clicked: the original on screen, or paged in like `?m=`. */
   const jumpTo = (messageId: string) => {
     if (highlightMessage(scroller.current, messageId)) {
@@ -2669,16 +2673,18 @@ function ChannelView({
   const nextMention = targets[0];
   const nextReply = activity.updated[0];
   const threadLanded = useRef(openedUnread.count === 0 || conversations);
+  const threadsKey = keys.channelThreads(org.id, channel.id, "all");
+  const readingThreads = useFetchingWhile(threadsKey, !threadLanded.current);
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the messages and the threads are in
   useEffect(() => {
     // The threads as the server has them now: a list kept from an earlier visit knows nothing of the new reply.
-    if (threadLanded.current || !serverRead || !openThreads.isSuccess || openThreads.isFetching || !channelList) return;
+    if (threadLanded.current || !serverRead || !openThreads.isSuccess || readingNow(threadsKey) || !channelList) return;
     threadLanded.current = true;
     // A thread made from a range has no root in the conversation (its marker stands there).
     const threads = (openThreads.data?.threads ?? []).filter((x) => !x.context);
     const root = unreadThreadRootId(channelList.visible, threads, openedUnread.at, me.user.id);
     if (root) jumpTo(root);
-  }, [serverRead, openThreads.isSuccess, openThreads.isFetching, channelList]);
+  }, [serverRead, openThreads.isSuccess, readingThreads, channelList]);
   // A message link to this same conversation (a pill) changes only `?m=`: the page stays, so jump to it.
   const linked = useRef(focusMessageId);
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new `?m=`
@@ -3084,6 +3090,7 @@ function ChannelView({
       activityWasHidden.current = true;
     };
   }, []);
+  const landing = useFetchingWhile(messagesKey, readFrom !== null && !atReadDone.current);
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the page with them arrives
   useLayoutEffect(() => {
     if (atReadDone.current || !readFrom || !serverRead) return;
@@ -3096,7 +3103,7 @@ function ChannelView({
     const key = items.find((i) => i.message.id === id)?.key;
     if (!key) {
       // A page kept from an earlier visit has none of them: the end, until the fresh one lands.
-      atReadDone.current = !messages.isFetching;
+      atReadDone.current = !readingNow(messagesKey);
       stick.current = true;
       followRef.current();
       return;
@@ -3106,8 +3113,7 @@ function ChannelView({
     landingAtRead.current = true;
     catchUp.current = true;
     markUnseen(key);
-    // Watched only until it landed, as above.
-  }, [serverRead, !atReadDone.current && readFrom !== null && messages.isFetching, readFrom]);
+  }, [serverRead, landing, readFrom]);
   // The latest page read whole (back in the conversation, a while away, a change to its threads) can start past the
   // message the older pages lead into: what came between them shows in neither. Read up there, they stay, apart, as
   // the page around a message does (the round button, newer pages as the person scrolls down); else they leave, as in
@@ -3360,6 +3366,26 @@ function ChannelView({
           toggle: () => toggleColumn(dmSidebar),
         }
       : null;
+  // What the thread in the panel calls: it is a conversation of its own, never drawn because this one is.
+  const closeThread = useSteady(() => {
+    setPanelTarget(null);
+    setPanel(null);
+    setSearchOpen(false);
+  });
+  const backToResults = useSteady(() => setPanel(null));
+  const threadGone = useSteady(() => {
+    setPanel(null, { replace: true });
+    toast.show(t("threads.view.notFoundTitle"));
+  });
+  const seeInChannel = useSteady((messageId: string, channelId: string) => {
+    if (channelId !== channel.id) return false;
+    setPanel(null);
+    // The panel covers the conversation: the results close too (the header's field keeps the words, one click brings
+    // them back).
+    setSearchOpen(false);
+    jumpTo(messageId);
+    return true;
+  });
   const steadySearch = useSteady(openSearch);
   const steadyColumn = useSteady(() => toggleColumn(membersColumn));
   const steadySide = useSteady(() => side?.toggle());
@@ -4227,7 +4253,7 @@ function ChannelView({
                         </MessageLookContext.Provider>
                       )}
                       {panel && (
-                        <ThreadPage
+                        <PanelThread
                           key={`${panel.id}:${panel.focus ?? ""}`}
                           threadId={panel.id}
                           reply={panel.reply}
@@ -4237,25 +4263,10 @@ function ChannelView({
                               : undefined
                           }
                           focusMessageId={panel.focus}
-                          onClose={() => {
-                            setPanelTarget(null);
-                            setPanel(null);
-                            setSearchOpen(false);
-                          }}
-                          {...(searchOpen ? { onBack: () => setPanel(null) } : {})}
-                          onGone={() => {
-                            setPanel(null, { replace: true });
-                            toast.show(t("threads.view.notFoundTitle"));
-                          }}
-                          onSeeInChannel={(messageId, channelId) => {
-                            if (channelId !== channel.id) return false;
-                            setPanel(null);
-                            // The panel covers the conversation: the results close too (the header's field keeps the
-                            // words, one click brings them back).
-                            setSearchOpen(false);
-                            jumpTo(messageId);
-                            return true;
-                          }}
+                          onClose={closeThread}
+                          {...(searchOpen ? { onBack: backToResults } : {})}
+                          onGone={threadGone}
+                          onSeeInChannel={seeInChannel}
                         />
                       )}
                     </SidePanel>
