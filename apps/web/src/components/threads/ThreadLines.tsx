@@ -133,9 +133,6 @@ export function ThreadReplyLine({ thread, count }: { thread: ThreadInfo; count: 
  * "Ada está respondendo na thread", opening the thread. Once a reply lands, the thread's own line takes its place.
  */
 export function ThreadReplyingLine({ messageId, channelId }: { messageId: string; channelId: string }) {
-  const { t } = useTranslation();
-  const actors = useActors();
-  const openId = useContext(OpenThreadContext);
   const agentIds = useStreams((s) =>
     [
       ...new Set(
@@ -145,7 +142,14 @@ export function ThreadReplyingLine({ messageId, channelId }: { messageId: string
       ),
     ].join(","),
   );
-  if (!agentIds) return null;
+  // Under every message there is, and nearly always nothing: the rest is asked only by one that says something.
+  return agentIds ? <ReplyingLine {...{ messageId, channelId, agentIds }} /> : null;
+}
+
+function ReplyingLine({ messageId, channelId, agentIds }: { messageId: string; channelId: string; agentIds: string }) {
+  const { t } = useTranslation();
+  const actors = useActors();
+  const openId = useContext(OpenThreadContext);
   const people = agentIds.split(",").map((id) => ({ type: "agent" as const, id }));
   return (
     <OpenThread threadId={messageId} channelId={channelId} className="thread-line" pressed={openId === messageId}>

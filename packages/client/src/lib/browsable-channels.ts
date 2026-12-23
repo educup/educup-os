@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useChannels, useHidesAdminChannels } from "../api/queries";
+import { queryWith, useChannels, useHidesAdminChannels } from "../api/queries";
 import { browsableChannels } from "./channel-access";
 
 /**
@@ -16,5 +16,5 @@ export function useBrowsableChannels(orgId: string, keep?: string | null) {
       channels.data ? browsableChannels(channels.data, { hideAdminChannels: hide }, keep ? [keep] : []) : undefined,
     [channels.data, hide, keep],
   );
-  return { ...channels, data };
+  return queryWith(channels, { data });
 }

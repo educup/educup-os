@@ -464,6 +464,48 @@ async function main() {
     }
     return (await run<number>("performance.now()")) - start;
   });
+  // A thread in the panel beside its channel, from its line under the message it answers, and the panel closed.
+  const threads = await ask<{ threads: { id: string; replyCount?: number }[] }>(`/channels/${busiest}/threads`).catch(
+    () => ({ threads: [] }),
+  );
+  const [thread] = [...threads.threads].sort((a, b) => (b.replyCount ?? 0) - (a.replyCount ?? 0));
+  const panel = "document.querySelector('.thread-panel .channel__messages article[data-message-id]')";
+  const composer = "[...document.querySelectorAll('.thread-panel .ac-composer')].some((e) => e.checkVisibility())";
+  const go = (path: string) =>
+    run(
+      `(() => { window.__at = performance.now(); history.pushState({}, "", ${JSON.stringify(path)}); dispatchEvent(new PopStateEvent("popstate")); })()`,
+    );
+  const closed = async () => {
+    await go(c(busiest as string));
+    return until(`!${panel} && ${messages}`, "window.__at");
+  };
+  const beside = async () => {
+    await go(`${c(busiest as string)}?thread=${thread?.id}`);
+    return until(`${panel} && ${composer}`, "window.__at");
+  };
+  if (thread) {
+    await step("open a thread beside a channel", beside, closed);
+    await step("close the thread", closed, beside);
+    await closed();
+  }
+  // Direct messages: one never opened each time, then one kept.
+  const dms = await run<string[]>(
+    `[...new Set([...document.querySelectorAll('.sidebar a[href*="/dm/"]')].map((a) => a.getAttribute("href").split("?")[0]))]`,
+  );
+  let nextDm = 0;
+  const inDm = `[...document.querySelectorAll('.dm-who')].some((h) => h.checkVisibility()) && ${messages}`;
+  if (dms.length > RUNS) {
+    await step(
+      "open a direct message, first time",
+      () => follow(dms[nextDm++ % dms.length] as string, inDm),
+      () => follow(c(one.id), inChannel(one.id)),
+    );
+    await step(
+      "switch to a direct message just seen",
+      () => follow(dms[0] as string, inDm),
+      () => follow(c(one.id), inChannel(one.id)),
+    );
+  }
   const pages: [string, string, string][] = [
     ["open Home", `${org}/home`, "document.querySelector('main')?.innerText.length > 80"],
     ["open Tasks", `${org}/issues`, "document.querySelectorAll('[data-card]').length > 5"],
