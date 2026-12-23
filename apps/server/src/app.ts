@@ -28,6 +28,7 @@ import { compressJson } from "./http/compress";
 import { errorPages, isPageRequest } from "./http/error-page";
 import { apiError, domainErrorResponse, routeOf, validationHook } from "./http/errors";
 import { isLoopbackHost } from "./http/native-hosts";
+import { sendNamedFile, sendPageCompressed } from "./http/web-files";
 import { busyResponse } from "./load-shed";
 import { createLogger, type Logger, loggedPath } from "./logger";
 import { ownHosts } from "./operator/hosts";
@@ -548,7 +549,8 @@ export function createApp(options: AppOptions) {
 
   if (options.webDir) {
     // The build writes each script and stylesheet compressed beside it (apps/web/scripts/compress-dist.ts): a server
-    // with nothing in front of it sends 1/4 of the bytes. Pages stay plain (their HTML is rewritten for a host).
+    // with nothing in front of it sends 1/4 of the bytes. Pages, whose HTML is rewritten for a host, are compressed as
+    // they go (`sendPageCompressed`).
     const assets = serveStatic({ root: options.webDir, precompressed: true });
     // Client-side routing: unknown non-API paths render the web app.
     const spa = serveStatic({ root: options.webDir, path: "index.html" });
@@ -629,11 +631,14 @@ export function createApp(options: AppOptions) {
           });
         }
       }
-      if (html) c.res.headers.set("x-robots-tag", "noindex");
+      if (html) {
+        c.res.headers.set("x-robots-tag", "noindex");
+        if (c.res.ok && !c.res.headers.has("cache-control")) c.res.headers.set("cache-control", "no-cache");
+        return sendPageCompressed(c);
+      }
       if (!c.res.ok || c.res.headers.has("cache-control")) return;
-      if (html) c.res.headers.set("cache-control", "no-cache");
-      else if (c.req.path.startsWith("/assets/"))
-        c.res.headers.set("cache-control", "public, max-age=31536000, immutable");
+      if (c.req.path.startsWith("/assets/")) c.res.headers.set("cache-control", "public, max-age=31536000, immutable");
+      else await sendNamedFile(c);
     });
     app.use("/*", (c, next) => (isApi(c.req.path) ? next() : assets(c, next)));
     // A build file that isn't here (asked by a page from before a deploy) is a 404, never index.html: the boot fallback
