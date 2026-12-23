@@ -906,9 +906,19 @@ function applyEvent(state: StreamsState, event: StreamEvent): StreamsState {
   }
 }
 
+/**
+ * How many runs heard to stop are remembered. Only a run's own last events, still on their way, or a read asked just
+ * before it stopped can name it again, seconds later: a day's thousands would be copied at each run's end for nothing.
+ */
+export const FINISHED_KEPT = 500;
+
 function finish(state: StreamsState, runId: string): StreamsState {
   const { [runId]: _done, ...runs } = state.runs;
-  return { ...state, runs, finished: { ...state.finished, [runId]: Date.now() } };
+  const { [runId]: _before, ...others } = state.finished;
+  const ids = Object.keys(others);
+  // Oldest first (a run that stops again goes last).
+  for (const old of ids.slice(0, Math.max(0, ids.length - FINISHED_KEPT + 1))) delete others[old];
+  return { ...state, runs, finished: { ...others, [runId]: Date.now() } };
 }
 
 /**
