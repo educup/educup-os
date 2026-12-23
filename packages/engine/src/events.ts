@@ -140,8 +140,9 @@ export function decidedByOf(strategy: string, authorUserId: string | null): Deci
 /** `threadId` null on agent events = the main timeline (DMs are flat). */
 export type ChannelEvent =
   /**
-   * A message was committed. `message` is omitted when too large for pub/sub: read it over HTTP. Its thread and run
-   * come either way, so the app knows which live answer it ends while that read is on its way.
+   * A message was committed. `message` is omitted when too large for pub/sub; the sockets' process then reads it once
+   * and sends it (`withItsMessage`). Without it still (the message is gone), the app reads over HTTP: the thread and
+   * run come either way, so it knows which live answer it ends while that read is on its way.
    */
   | {
       type: "message.created";

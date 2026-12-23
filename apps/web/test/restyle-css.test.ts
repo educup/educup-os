@@ -125,6 +125,36 @@ function restylesPage(selector: Part[]) {
   return parts.slice(0, -1).some((part) => (holdsPage(part) || !names(part)) && shared(part).includes(":has()"));
 }
 
+/**
+ * What a menu or a dialog changes on itself as it opens and closes: a rule from one of these to a tag that is
+ * everywhere looks at every such tag in all it holds, whatever the rule was written for.
+ */
+const LAYER = new Set(["data-state", "data-side", "aria-hidden", "data-aria-hidden", "inert"]);
+function restylesLayer(selector: Part[]) {
+  const { parts } = split(selector);
+  if (namesOneKind(parts.at(-1) ?? [])) return false;
+  return parts.slice(0, -1).some((part) => part.some((p) => p.type === "attribute" && LAYER.has(p.name ?? "")));
+}
+
+/**
+ * What hangs from <body> beside the page. Asked once about what stands next to it, <body> is marked for good, and from
+ * then on whatever is added over the page or taken off it (every menu's focus guard) restyles the whole page.
+ */
+const OVER = new Set("ac-dialog__scrim ac-dialog ac-details ac-palette__scrim ac-palette ac-mo ac-toasts".split(" "));
+const asksNext = (part: Part[]) =>
+  part.some(
+    (p) =>
+      p.kind === "has" && (p.selectors ?? []).some((s) => s[0]?.kind === "scope" && s[1]?.value?.endsWith("sibling")),
+  );
+function marksBody(selector: Part[]) {
+  const { parts, combinators } = split(selector);
+  return parts.some(
+    (part, i) =>
+      part.some((p) => p.type === "class" && OVER.has(p.name ?? "")) &&
+      (asksNext(part) || combinators[i - 1]?.endsWith("sibling")),
+  );
+}
+
 function selectorsOf(css: string, each: (selector: Part[], line: number) => void) {
   transform({
     filename: "sheet.css",
@@ -184,4 +214,24 @@ test("a sibling rule whose last part could be anything names the box it is in", 
 
 test("no rule under a box that holds the whole page asks it `:has()`: the state is a class or an attribute there, or the asking is done on the part that changes", async () => {
   expect(await offenders(restylesPage)).toEqual([]);
+});
+
+test("no rule makes a layer that opens or closes restyle all it holds: what follows its state names a class", async () => {
+  const verdicts: boolean[] = [];
+  selectorsOf(
+    '.row[data-state="off"] > span:last-child {top: 0} .row[data-state="off"] > .words {top: 0} .row[data-state="off"] {top: 0}',
+    (s) => verdicts.push(restylesLayer(s)),
+  );
+  expect(verdicts).toEqual([true, false, false]);
+  expect(await offenders(restylesLayer)).toEqual([]);
+});
+
+test("no rule asks what hangs from <body> about its neighbours: a class on it says so", async () => {
+  const verdicts: boolean[] = [];
+  selectorsOf(
+    ".ac-dialog__scrim:has(+ .wide) {top: 0} .ac-dialog__scrim + .ac-dialog {top: 0} .ac-dialog:has(> .wide) {top: 0} .ac-dialog__scrim.wide {top: 0}",
+    (s) => verdicts.push(marksBody(s)),
+  );
+  expect(verdicts).toEqual([true, true, false, false]);
+  expect(await offenders(marksBody)).toEqual([]);
 });

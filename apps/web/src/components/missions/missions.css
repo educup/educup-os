@@ -1126,7 +1126,7 @@ a.mi-pr:hover {
 .mi-md__check[data-state="done"] {
   color: var(--muted);
 }
-.mi-md__check[data-state="dropped"] > span:last-child {
+.mi-md__check[data-state="dropped"] > .mi-md__words {
   color: var(--faint);
   text-decoration: line-through;
 }

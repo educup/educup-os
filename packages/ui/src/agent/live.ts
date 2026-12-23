@@ -1,6 +1,7 @@
 /**
  * Living agents: one shared loop draws every agent avatar on screen from the
- * agent engine (engine.js). Only what says something moves: an agent at work
+ * agent engine (engine.js), and shares one picture between the places where one
+ * stands still (`still.ts`). Only what says something moves: an agent at work
  * or waiting on someone, a face playing or the gaze, about 24 times a second,
  * and an agent under the pointer, about 12 (every blink still shows; a slow
  * turn reads the same). An agent at rest or asleep stands still, drawn once
@@ -16,6 +17,7 @@
 import { clockNow, drawAt, dropDraw } from "../frame-clock";
 import { onSight, type Sight, sight } from "../sight";
 import { avatarSky } from "../sky/avatar";
+import { gone, moves, still as stillCanvas } from "../still";
 import { PAINT_ATTRS } from "../theme";
 import {
   ACCESSORY_REACH,
@@ -25,6 +27,7 @@ import {
   type DrawAgentOptions,
   drawAccessory,
   drawAgent,
+  drawnKey,
   drawSleep,
   EYE_COLOR,
   GESTURE_SECONDS,
@@ -230,9 +233,40 @@ const isDark = (el: Element) => {
  * accessories.
  */
 export function drawLive(agent: LiveAgent, t: number) {
-  const { canvas, box } = agent;
-  const size = sizeOf(box);
+  const size = sizeOf(agent.box);
   if (!size) return;
+  const dpr = Math.min(2, typeof devicePixelRatio === "number" ? devicePixelRatio : 1);
+  const still = motionOf(agent) === "still";
+  const key = still ? stillKey(agent, size, dpr) : null;
+  if (key) return stillCanvas(agent.canvas, key, (canvas) => paint(agent, canvas, size, dpr, t, still));
+  moves(agent.canvas);
+  paint(agent, agent.canvas, size, dpr, t, still);
+}
+
+/**
+ * All that a still face is drawn from: the places that have the same one show one picture. Null for a face that is one
+ * place's own even standing still (in a call, playing a reaction, looking at a point).
+ */
+function stillKey(agent: LiveAgent, size: number, dpr: number): string | null {
+  const {
+    color,
+    eyes,
+    accessory,
+    state,
+    expression,
+    seed,
+    reactionKey,
+    framed,
+    ground,
+    gaze: to,
+    level,
+  } = agent.look();
+  if (level || to || agentReactionOf(reactionKey) || (gaze && agent.box.closest("[data-gaze]"))) return null;
+  const dark = isDark(agent.box);
+  return JSON.stringify([size, dpr, drawnKey(color), eyes, accessory, state, expression, seed, framed, ground, dark]);
+}
+
+function paint(agent: LiveAgent, canvas: HTMLCanvasElement, size: number, dpr: number, t: number, still: boolean) {
   let ctx: CanvasRenderingContext2D | null = null;
   try {
     ctx = canvas.getContext("2d");
@@ -240,10 +274,8 @@ export function drawLive(agent: LiveAgent, t: number) {
     return;
   }
   if (!ctx) return;
-  const still = motionOf(agent) === "still";
-  const dpr = Math.min(2, typeof devicePixelRatio === "number" ? devicePixelRatio : 1);
   if (agent.look().framed) {
-    drawFramed(agent, ctx, size, dpr, t, still);
+    drawFramed(agent, canvas, ctx, size, dpr, t, still);
     return;
   }
   const R = ACCESSORY_REACH;
@@ -313,13 +345,13 @@ function turning(agent: LiveAgent, target: ReturnType<LiveAgent["look"]>["gaze"]
  */
 function drawFramed(
   agent: LiveAgent,
+  canvas: HTMLCanvasElement,
   ctx: CanvasRenderingContext2D,
   size: number,
   dpr: number,
   t: number,
   still: boolean,
 ) {
-  const { canvas, box } = agent;
   const s = Math.round(size * dpr);
   if (canvas.width !== s || canvas.height !== s) {
     canvas.width = s;
@@ -327,7 +359,7 @@ function drawFramed(
   }
   ctx.clearRect(0, 0, s, s);
   const look = agent.look();
-  const sky = avatarSky(look.color, s, isDark(box));
+  const sky = avatarSky(look.color, s, isDark(agent.box));
   if (sky) {
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(sky, 0, 0, s, s);
@@ -539,6 +571,7 @@ export function addLiveAgent(agent: LiveAgent): () => void {
     if (!group.agents.delete(agent)) return;
     agents.delete(agent);
     moving.delete(agent);
+    gone(agent.canvas);
     if (visible.delete(agent)) restIfEmpty();
     if (group.agents.size) return;
     box.removeEventListener("pointerenter", enter);

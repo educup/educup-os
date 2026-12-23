@@ -194,7 +194,7 @@ function MdRow({ line, fresh, at }: { line: MdLine; fresh: boolean; at: string }
         <span className={line.state === "done" ? "mi-box mi-box--on" : "mi-box"} aria-hidden="true">
           {line.state === "done" && <Icon name="check" size={14} />}
         </span>
-        <span>
+        <span className="mi-md__words">
           {codeAndBold(line.text)}
           {line.state !== "done" && line.state !== "todo" && <small>{t(`missions.files.check.${line.state}`)}</small>}
           {line.note && <small>{line.note}</small>}

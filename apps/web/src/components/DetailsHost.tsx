@@ -1,6 +1,6 @@
-import { useRouterState } from "@tanstack/react-router";
-import { type ReactNode, Suspense, useCallback, useEffect, useState } from "react";
+import { type ReactNode, Suspense, useCallback, useState } from "react";
 import { type DetailsItem, OpenDetailsContext } from "@/components/details-link";
+import { OnMove } from "@/components/OnMove";
 import { lazyDialog } from "@/lib/lazy-dialog";
 
 // Each dialog's code comes when one opens: the workspace's shell holds this host on every page, and the routines'
@@ -17,12 +17,10 @@ const UsageQueueDialog = lazyDialog(() => import("@/components/UsageQueue").then
 export function DetailsHost({ children }: { children: ReactNode }) {
   const [item, setItem] = useState<DetailsItem | null>(null);
   const close = useCallback(() => setItem(null), []);
-  const href = useRouterState({ select: (s) => s.location.href });
-  // biome-ignore lint/correctness/useExhaustiveDependencies: closes on every navigation
-  useEffect(() => setItem(null), [href]);
   return (
     <OpenDetailsContext.Provider value={setItem}>
       {children}
+      {item && <OnMove of="href" onMove={close} />}
       <Suspense fallback={null}>
         {item?.kind === "routine" && <RoutineDetailsDialog key={item.id} routineId={item.id} onClose={close} />}
         {item?.kind === "approval" && <ApprovalDetailsDialog key={item.id} approvalId={item.id} onClose={close} />}

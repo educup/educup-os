@@ -14,7 +14,7 @@
     width: min(480px, calc(100% - 24px));
     max-height: none;
   }
-  .ac-dialog__scrim:has(+ .ac-dialog.wd) {
+  .ac-dialog__scrim.wd-scrim {
     background: transparent;
   }
 }

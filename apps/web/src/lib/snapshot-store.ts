@@ -54,7 +54,10 @@ async function run<T>(
   if (!conn) return null;
   return new Promise((resolve) => {
     try {
-      const req = op(conn.transaction(storeName, mode).objectStore(storeName));
+      const tx = conn.transaction(storeName, mode);
+      const req = op(tx.objectStore(storeName));
+      // Closed now rather than once the write answers: a page on its way out isn't there for the answer.
+      if (mode === "readwrite") tx.commit?.();
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => resolve(null);
     } catch {

@@ -67,6 +67,7 @@ import { assertMemberRoom } from "./limits";
 import { followWorkspaceName } from "./machine-provisioning";
 import { addressDomain } from "./mail/text";
 import { unsuspendedMember } from "./moderation-guards";
+import { onceInRead } from "./one-read";
 import { recordOperatorEvent } from "./operator-events";
 import { enqueue } from "./outbox";
 import { memberKeysSql, memberRankSql, type Permission, resolvePermissions } from "./permissions";
@@ -529,7 +530,10 @@ export async function installOwner(db: Executor): Promise<string | null> {
  * these settings here (the server's environment still does), until no account is left and the next first account
  * is pinned.
  */
-export async function pinnedOwner(db: Executor): Promise<string | null> {
+export const pinnedOwner = (db: Executor): Promise<string | null> =>
+  onceInRead(db, "pinned-owner", () => readPinnedOwner(db));
+
+async function readPinnedOwner(db: Executor): Promise<string | null> {
   const [row] = await db
     .select({ owner: instanceTelemetry.ownerUserId })
     .from(instanceTelemetry)
@@ -744,7 +748,10 @@ export async function onUserCreated(db: Database, userId: string) {
 // ── Members ──────────────────────────────────────────────────────────────────
 
 /** Members with their handle and time zone (the org's when they didn't pick one). */
-export async function listMembers(db: Database, orgId: string) {
+export const listMembers = (db: Database, orgId: string) =>
+  onceInRead(db, `members:${orgId}`, () => readMembers(db, orgId));
+
+async function readMembers(db: Database, orgId: string) {
   const query = () =>
     db
       .select({

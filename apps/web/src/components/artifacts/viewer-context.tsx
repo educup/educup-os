@@ -4,18 +4,8 @@ import { whoSees } from "@agenteschat/client/lib/drive";
 import { isPreviewImage } from "@agenteschat/client/lib/files";
 import { filePath } from "@agenteschat/client/lib/message-links";
 import { useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useRouterState } from "@tanstack/react-router";
-import {
-  createContext,
-  type ReactNode,
-  Suspense,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
+import { createContext, type ReactNode, Suspense, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FilePanelContext, knownLive, openLivePage } from "@/components/live/open";
 import { useOrg } from "@/components/org-context";
@@ -69,43 +59,49 @@ export function ArtifactViewerProvider({ children }: { children: ReactNode }) {
   const { org } = useOrg();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const pathNow = useRef(pathname);
-  pathNow.current = pathname;
+  const router = useRouter();
   const orgId = org.id;
   const open = useCallback(
     (id: string, version?: number, set?: ViewerItem[], comments?: ViewerCommentsAt) => {
       // A spreadsheet, a presentation or a canvas opens on its own page (ADR 0196 §9), not in the viewer.
       if (knownLive(qc, orgId, id)) openLivePage(navigate, orgId, id, { version });
-      else setTarget({ id, version, set, key: id, comments, path: pathNow.current });
+      else setTarget({ id, version, set, key: id, comments, path: router.state.location.pathname });
     },
-    [qc, orgId, navigate],
+    [qc, orgId, navigate, router],
   );
   const close = useCallback(() => setTarget(null), []);
   const value = useMemo(() => ({ open, close }), [open, close]);
-  const shown = target?.path === pathname ? target : null;
-  useEffect(() => {
-    if (target && target.path !== pathname) setTarget(null);
-  }, [target, pathname]);
   return (
     <ViewerContext.Provider value={value}>
       {children}
-      <Suspense fallback={null}>
-        {shown && (
-          <LazyArtifactViewer
-            key={shown.key}
-            id={shown.id}
-            version={shown.version}
-            set={shown.set}
-            comments={shown.comments}
-            onVersion={(version) => setTarget({ ...shown, version })}
-            // The comment it opened at was the first picture's.
-            onMove={(item) => setTarget({ ...shown, id: item.id, version: item.version, comments: undefined })}
-            onClose={close}
-          />
-        )}
-      </Suspense>
+      {target && <OpenViewer target={target} onTarget={setTarget} />}
     </ViewerContext.Provider>
+  );
+}
+
+/** The file open, over the page it opened on alone: it follows the address, so only while one is open. */
+function OpenViewer({ target, onTarget }: { target: ViewerTarget; onTarget: (next: ViewerTarget | null) => void }) {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const here = target.path === pathname;
+  useEffect(() => {
+    if (!here) onTarget(null);
+  }, [here, onTarget]);
+  return (
+    <Suspense fallback={null}>
+      {here && (
+        <LazyArtifactViewer
+          key={target.key}
+          id={target.id}
+          version={target.version}
+          set={target.set}
+          comments={target.comments}
+          onVersion={(version) => onTarget({ ...target, version })}
+          // The comment it opened at was the first picture's.
+          onMove={(item) => onTarget({ ...target, id: item.id, version: item.version, comments: undefined })}
+          onClose={() => onTarget(null)}
+        />
+      )}
+    </Suspense>
   );
 }
 

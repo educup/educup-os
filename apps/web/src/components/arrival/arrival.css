@@ -101,25 +101,25 @@
 .team-scene--tall .team-scene__trail {
   flex-direction: column-reverse;
 }
-.team-scene__trail i {
+.team-scene__trail .team-scene__step {
   width: 6px;
   height: 6px;
   background: #ffffff40;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .team-scene__trail[data-state="walk"] i {
+  .team-scene__trail[data-state="walk"] .team-scene__step {
     animation: team-walk 1.1s steps(1) infinite;
     animation-delay: calc(var(--n) * 0.14s);
   }
 }
-.team-scene__trail[data-state="done"] i {
+.team-scene__trail[data-state="done"] .team-scene__step {
   background: #fff;
 }
 /* A key its provider refused: the trail broken in the middle, red on the night, and the mark ringed in it, shaken once. */
-.team-scene__trail[data-state="failed"] i {
+.team-scene__trail[data-state="failed"] .team-scene__step {
   background: var(--on-dark-danger);
 }
-.team-scene__trail[data-state="failed"] i:nth-child(3) {
+.team-scene__trail[data-state="failed"] .team-scene__step:nth-child(3) {
   visibility: hidden;
 }
 .team-scene__mark[data-state="failed"] {
@@ -189,7 +189,7 @@
     gap: var(--space-2);
   }
   .connect-scene .team-scene__agent:nth-child(3),
-  .connect-scene .team-scene__trail i:nth-child(n + 4) {
+  .connect-scene .team-scene__trail .team-scene__step:nth-child(n + 4) {
     display: none;
   }
 }
@@ -1310,7 +1310,7 @@ html .arrival-have__link:focus-visible:not([data-pointed]) {
 
 @media (prefers-reduced-motion: reduce) {
   .team-scene__cast[data-awake] .team-scene__agent,
-  .team-scene__trail i,
+  .team-scene__trail .team-scene__step,
   .team-scene__mark,
   .arrival-envelope,
   .paid-card {

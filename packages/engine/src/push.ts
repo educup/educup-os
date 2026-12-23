@@ -151,6 +151,24 @@ export async function enqueuePush(
   return true;
 }
 
+/** Of these people, the ones `enqueuePush` may find a device of: one read for all of them, before asking it of each. */
+export async function mayHavePushDevice(db: Database, userIds: readonly string[]): Promise<Set<string>> {
+  if (userIds.length === 0) return new Set();
+  const v = schema.verifications;
+  const watches = userIds.map((id) => `wear:${id}`);
+  const rows = await db
+    .select({ userId: pushDevices.userId })
+    .from(pushDevices)
+    .where(inArray(pushDevices.userId, [...userIds]))
+    .union(
+      db
+        .select({ userId: sql<string>`substr(${v.identifier}, 6)` })
+        .from(v)
+        .where(inArray(v.identifier, watches)),
+    );
+  return new Set(rows.map((r) => r.userId));
+}
+
 // ── Devices ───────────────────────────────────────────────────────────────────
 
 /** A subscription's keys without the base64 padding some browsers add. */

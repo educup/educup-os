@@ -49,7 +49,7 @@ function Trail({ from, state }: { from: number; state: "walk" | "done" }) {
   return (
     <span className="team-scene__trail" data-state={state}>
       {[4, 3, 2, 1, 0].map((n) => (
-        <i key={n} style={{ "--n": from + n } as CSSProperties} />
+        <i className="team-scene__step" key={n} style={{ "--n": from + n } as CSSProperties} />
       ))}
     </span>
   );
