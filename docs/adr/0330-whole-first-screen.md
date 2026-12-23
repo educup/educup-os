@@ -125,7 +125,7 @@ In a workspace of 400 channels, 200 agents, 300 people and 500 wiki pages the fi
 
 **Not done: a version of each list, and "nothing changed" for an answer.** A list can be versioned exactly without building it only when all of it comes from a few rows (the wiki's titles, the members, the roles), and those are the cheap ones: a version would save about 1 ms of CPU each. The dear ones change with every message (channels, direct conversations, threads), or hold what isn't in their rows (an agent's spend this month, its computer's state, its account's limits), where a version that misses one source would show something old as if it were new. The browser's own cache (`ETag`) isn't used: it would keep private lists on the disk after a sign-out.
 
-## Addendum (2026-12-23, proposed): the page this browser kept
+## Addendum (2026-12-23): the page this browser kept
 
 Coming back to the app far from the server, the 5 KB page is the longest wait left: a new connection and its keys take three or four round trips before anything else can be asked, while the app's files and the last conversations are already in the browser. With no network there is no page at all.
 
