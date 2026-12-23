@@ -1,3 +1,4 @@
+import { dateFormat } from "@agenteschat/i18n/format";
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useDarkTheme } from "../hooks/useDarkTheme";
 import { Icon } from "../icons/Icon";
@@ -449,8 +450,8 @@ function DaysBody({
   const lead = (start.getUTCDay() + 6) % 7;
   const cells: (number | null)[] = [...Array<null>(lead).fill(null), ...values];
   const weeks = Math.ceil(cells.length / 7);
-  const month = new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" });
-  const weekday = new Intl.DateTimeFormat(locale, { weekday: "narrow", timeZone: "UTC" });
+  const month = dateFormat(locale, { month: "short", timeZone: "UTC" });
+  const weekday = dateFormat(locale, { weekday: "narrow", timeZone: "UTC" });
   const months: { col: number; name: string }[] = [];
   for (let w = 0; w < weeks; w++) {
     const day = new Date(start.getTime() + (w * 7 - lead) * 86_400_000);
