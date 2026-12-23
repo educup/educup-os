@@ -91,8 +91,10 @@ async function main() {
           .join(" < ")
           .slice(0, 900)}`,
       );
-    // The page's own timings, sent ten seconds in: nobody waits for them, and their empty answer ends late.
-    if (request.url.includes("/client-vitals")) return;
+    // The page's own timings, sent ten seconds in, and the look at who is in its live files, every fifteen: neither is
+    // part of coming back, and nobody waits for them.
+    const every = request.url.includes("/live/presence") && began && Date.now() - began > 10_000;
+    if (every || request.url.includes("/client-vitals")) return;
     if (s === app.sessionId && request.url.includes("/api/"))
       asked.set(requestId, { url: `${request.method} ${request.url}`, at: Date.now() });
   });
@@ -100,13 +102,19 @@ async function main() {
   on("Network.loadingFailed", (p, s) => {
     if (s === app.sessionId) asked.delete((p as { requestId: string }).requestId);
   });
+  // An empty answer nobody reads ends for Chrome only as it cleans up, up to 16 s later: it was here as it arrived.
+  const empty = new Map<string, number>();
+  on("Network.responseReceived", (p) => {
+    const { requestId, response } = p as { requestId: string; response: { status: number } };
+    if (response.status === 204) empty.set(requestId, Date.now());
+  });
   on("Network.loadingFinished", (p, s) => {
     const { requestId, encodedDataLength } = p as { requestId: string; encodedDataLength: number };
     const one = asked.get(requestId);
     if (s !== app.sessionId || !one) return;
     asked.delete(requestId);
     const path = one.url.replace(app.base, "").replaceAll(String(seed.orgId), ":org");
-    list.push({ path, ms: Date.now() - began, kb: encodedDataLength / 1024 });
+    list.push({ path, ms: (empty.get(requestId) ?? Date.now()) - began, kb: encodedDataLength / 1024 });
   });
 
   const messages = "[...document.querySelectorAll('article[data-message-id]')].some((a) => a.checkVisibility())";
