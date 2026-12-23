@@ -164,9 +164,9 @@ export function UsageWaitCancel({ message, wait }: { message: Message; wait: Usa
 function UsageChecked({ message, agentId }: { message: Message; agentId: string }) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const now = useNow(60_000);
   const queue = useUsageQueue(org.id, agentId, planLimitNote(message.meta));
-  const text = usageCheckedText(t, message.meta, queue.data?.checkedAt, now);
+  const textAt = (at: number) => usageCheckedText(t, message.meta, queue.data?.checkedAt, at);
+  const text = textAt(useNow(60_000, (at) => textAt(at) ?? ""));
   if (!text) return null;
   return (
     <span className="cq__checked">

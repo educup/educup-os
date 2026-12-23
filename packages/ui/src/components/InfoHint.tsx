@@ -1,10 +1,11 @@
 import { Popover as RPopover } from "radix-ui";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useId, useState } from "react";
 import { cx } from "../cx";
 import { movesByKeys, trackInput } from "../device";
 import { EDGE_ROOM } from "../floating";
 import { useHoverCard } from "../hooks/useHoverCard";
-import { Icon } from "../icons/Icon";
+import { glyph } from "../icons/Icon";
+import { useResting } from "./resting";
 
 /** The app's own tooltip delay (`.ac-msg__tip`): a pointer resting this long on the ⓘ opens the hint. */
 const OPEN_MS = 250;
@@ -33,66 +34,70 @@ export function InfoHint({ name, children, id, side = "top", align = "center" }:
   const hint = useHoverCard(OPEN_MS);
   const [focused, setFocused] = useState(false);
   const open = focused || hint.open !== false;
-  const anchor = useRef<HTMLButtonElement>(null);
+  // Closed since it was drawn, it is its ⓘ and its text alone (`resting.tsx`).
+  const { awake, stand, attach } = useResting(open);
   useEffect(() => trackInput(), []);
   // A press on the ⓘ is decided by its own click, not taken for a press outside the bubble.
   const onAnchor = (e: Event) => {
-    if (e.target instanceof Node && anchor.current?.contains(e.target)) e.preventDefault();
+    if (e.target instanceof Node && stand.current?.contains(e.target)) e.preventDefault();
   };
   return (
-    <RPopover.Root
-      open={open}
-      onOpenChange={(o) => {
-        if (o) return;
-        hint.close();
-        setFocused(false);
-      }}
-    >
-      <RPopover.Anchor asChild>
-        <button
-          ref={anchor}
-          type="button"
-          className="ac-hint"
-          aria-label={name}
-          aria-describedby={hintId}
-          data-state={open ? "open" : "closed"}
-          {...hint.trigger}
-          // Focus the keys bring opens it; a press's focus opens nothing, since the press's own click decides, so
-          // one click never opens and closes it at once.
-          onFocus={() => {
-            if (movesByKeys()) setFocused(true);
-          }}
-          onBlur={() => setFocused(false)}
-          onClick={() => {
-            setFocused(false);
-            hint.onOpenChange(hint.open !== "press");
-          }}
-        >
-          <Icon name="info" size={14} />
-        </button>
-      </RPopover.Anchor>
+    <>
+      <button
+        ref={attach}
+        type="button"
+        className="ac-hint"
+        aria-label={name}
+        aria-describedby={hintId}
+        data-state={open ? "open" : "closed"}
+        {...hint.trigger}
+        // Focus the keys bring opens it; a press's focus opens nothing, since the press's own click decides, so
+        // one click never opens and closes it at once.
+        onFocus={() => {
+          if (movesByKeys()) setFocused(true);
+        }}
+        onBlur={() => setFocused(false)}
+        onClick={() => {
+          setFocused(false);
+          hint.onOpenChange(hint.open !== "press");
+        }}
+      >
+        {glyph({ name: "info", size: 14 })}
+      </button>
       <span id={hintId} hidden>
         {children}
       </span>
-      <RPopover.Portal>
-        <RPopover.Content
-          role="tooltip"
-          className="ac-hint__bubble ac-glass"
-          side={side}
-          align={align}
-          // The ⓘ's box leaves 5 around its glyph: the bubble stands 8 from what shows.
-          sideOffset={3}
-          collisionPadding={EDGE_ROOM}
-          onOpenAutoFocus={(e) => e.preventDefault()}
-          onCloseAutoFocus={(e) => e.preventDefault()}
-          onPointerDownOutside={onAnchor}
-          onFocusOutside={onAnchor}
-          {...hint.content}
+      {awake && (
+        <RPopover.Root
+          open={open}
+          onOpenChange={(o) => {
+            if (o) return;
+            hint.close();
+            setFocused(false);
+          }}
         >
-          {children}
-        </RPopover.Content>
-      </RPopover.Portal>
-    </RPopover.Root>
+          <RPopover.Anchor virtualRef={stand as RefObject<HTMLElement>} />
+          <RPopover.Portal>
+            <RPopover.Content
+              role="tooltip"
+              className="ac-hint__bubble ac-glass"
+              side={side}
+              align={align}
+              // The ⓘ's box leaves 5 around its glyph: the bubble stands 8 from what shows.
+              sideOffset={3}
+              collisionPadding={EDGE_ROOM}
+              onOpenAutoFocus={(e) => e.preventDefault()}
+              onCloseAutoFocus={(e) => e.preventDefault()}
+              onPointerDownOutside={onAnchor}
+              onFocusOutside={onAnchor}
+              {...hint.content}
+            >
+              {children}
+            </RPopover.Content>
+          </RPopover.Portal>
+        </RPopover.Root>
+      )}
+    </>
   );
 }
 

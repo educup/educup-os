@@ -58,7 +58,7 @@ import {
 } from "@agenteschat/ui";
 import { useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { AudienceChoice, audienceValid } from "@/components/AgentAudience";
@@ -133,14 +133,15 @@ export function ProfileTrigger({
   // draws two triggers a message, nearly all of them never right-clicked.
   const [safety, setSafety] = useState<SafetyAction | null>(null);
   const [menuWanted, setMenuWanted] = useState(false);
-  const build = useRef<(() => MenuEntry[]) | null>(null);
+  // Held in state, not in a ref: React Compiler leaves out a component that hands a ref's reader to a function.
+  const [builder] = useState(makeMenuBuilder);
   const menu = entityMenu(() => {
-    if (!build.current) flushSync(() => setMenuWanted(true));
-    return build.current?.() ?? [];
+    if (!builder.ready()) flushSync(() => setMenuWanted(true));
+    return builder.entries();
   });
   return (
     <>
-      {menuWanted && <ProfileMenuBuilder actor={actor} build={build} openCard={() => button.current?.click()} />}
+      {menuWanted && <ProfileMenuBuilder actor={actor} builder={builder} openCard={() => button.current?.click()} />}
       <Popover
         hover={card}
         label={t("profile.cardLabel")}
@@ -178,14 +179,28 @@ export function ProfileTrigger({
   );
 }
 
+type BuildMenu = () => MenuEntry[];
+
+/** Where `ProfileMenuBuilder` leaves how to build the entries, for the right click that asks for them. */
+function makeMenuBuilder() {
+  let build: BuildMenu | null = null;
+  return {
+    ready: () => build !== null,
+    entries: () => build?.() ?? [],
+    offer: (now: BuildMenu) => {
+      build = now;
+    },
+  };
+}
+
 /** The entries of a trigger's right click, as the agent's or the person's menu has them (`ProfileTrigger`). */
 function ProfileMenuBuilder({
   actor,
-  build,
+  builder,
   openCard,
 }: {
   actor: Actor;
-  build: RefObject<(() => MenuEntry[]) | null>;
+  builder: ReturnType<typeof makeMenuBuilder>;
   openCard: () => void;
 }) {
   const { org } = useOrg();
@@ -193,14 +208,14 @@ function ProfileMenuBuilder({
   const agentEntries = useAgentMenu();
   const personEntries = usePersonMenu();
   useLayoutEffect(() => {
-    build.current = () => {
+    builder.offer(() => {
       if (actor.type === "agent") {
         const agent = dir.agentById.get(actor.id);
         return agent ? agentEntries(agent) : [];
       }
       const member = dir.memberById.get(actor.id);
       return member ? personEntries(member, openCard) : [];
-    };
+    });
   });
   return null;
 }
