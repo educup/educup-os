@@ -898,17 +898,30 @@ async function calm(channel: Channel) {
     await p.clear();
   }
   let last = "";
-  for (let still = 0, i = 0; still < 8 && i < 400; i++) {
+  const from = Date.now();
+  for (let still = 0; still < 8; ) {
     await Bun.sleep(500);
     const now = JSON.stringify([answers, await read(people[0] as Person, channel.id)]);
-    const waits = await Promise.all(
+    const unsent = await Promise.all(
       people.map((p) =>
-        p.run<number>(`document.querySelectorAll('.ac-msg--local, article[data-message-id^="local-"]').length`),
+        p.run<string[]>(
+          `[...document.querySelectorAll('article[data-message-id^="local-"]')].map((a) => a.textContent.slice(0, 80) + (a.querySelector('.ac-msg__unsent') ? ' (says it didn\\'t go)' : ''))`,
+        ),
       ),
     );
-    still = writing === 0 && now === last && waits.every((n) => n === 0) ? still + 1 : 0;
+    still = writing === 0 && now === last && unsent.every((list) => list.length === 0) ? still + 1 : 0;
     last = now;
-    if (i === 399) await problem(null, `never came to rest in #${channel.name}: ${writing} answers, ${waits} unsent`);
+    // The longest answer takes half a minute, and one may follow it.
+    if (Date.now() - from < 120_000) continue;
+    const why = [
+      writing && `${writing} answers being written`,
+      unsent.flat().length && `unsent: ${unsent.flat().join(" | ")}`,
+    ];
+    await problem(
+      null,
+      `not at rest in #${channel.name} after two minutes: ${why.filter(Boolean).join("; ") || "the list keeps changing"}`,
+    );
+    return;
   }
 }
 
