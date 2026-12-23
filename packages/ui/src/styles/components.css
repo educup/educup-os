@@ -201,6 +201,14 @@ html .ac-rings-inside :is(.ac-btn, .ac-select__trigger):focus-visible:not([data-
  * strip that scrolls by swipe hides its own on every device: `scrollbar-width: none` and its
  * `::-webkit-scrollbar { display: none }` (older Safari has no `scrollbar-width`).
  */
+/* How much of the thumb shows: all of it, or none while the pointer is elsewhere and the scroller is quiet, unless the
+   keyboard is in it (`--scroll-keys`; apps/web layout.css). Not inherited: a column that goes quiet as the pointer
+   leaves it would otherwise restyle every element it holds. */
+@property --scroll-shown {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 100%;
+}
 :root,
 [data-theme] {
   --scroll-thumb: color-mix(in srgb, var(--ink) 18%, transparent);
@@ -242,7 +250,10 @@ html .ac-rings-inside :is(.ac-btn, .ac-select__trigger):focus-visible:not([data-
   ::-webkit-scrollbar-thumb {
     border: 2px solid transparent;
     border-radius: var(--radius-full);
-    background: var(--scroll-thumb) padding-box;
+    /* From the scroller itself, whose style changes with it: Chrome repaints a scrollbar only then. */
+    --scroll-shown: inherit;
+    background: color-mix(in srgb, var(--scroll-thumb) max(var(--scroll-shown), var(--scroll-keys, 0%)), transparent)
+      padding-box;
   }
   ::-webkit-scrollbar-thumb:vertical {
     min-height: 32px;
@@ -258,22 +269,14 @@ html .ac-rings-inside :is(.ac-btn, .ac-select__trigger):focus-visible:not([data-
   @supports not selector(::-webkit-scrollbar) {
     * {
       scrollbar-width: thin;
-      scrollbar-color: var(--scroll-thumb) transparent;
+      scrollbar-color: color-mix(
+          in srgb,
+          var(--scroll-thumb) max(var(--scroll-shown), var(--scroll-keys, 0%)),
+          transparent
+        )
+        transparent;
     }
   }
-}
-
-/*
- * Nothing in these scrolls, so the thumb's colour stops here: a column clears it while the pointer is elsewhere
- * (apps/web layout.css), and handed down to every icon and face it had each crossing restyle all the column holds.
- */
-.ac-btn,
-.ac-avatar,
-.ac-msg__actions,
-.ac-msg__avatar,
-.ac-msg__gutter,
-.ac-msg__head {
-  --scroll-thumb: transparent;
 }
 
 /*
@@ -981,9 +984,10 @@ textarea.ac-input--grow {
   max-height: min(50vh, 360px);
   overflow-y: auto;
 }
-/* Its thumb shows on hover or while typing, as a scrolling column's (through the token: see the columns' rule). */
+/* Its thumb shows on hover or while typing, as a scrolling column's (see the columns' rule). */
 textarea.ac-input:not(:hover, :focus-visible) {
-  --scroll-thumb: transparent;
+  --scroll-shown: 0%;
+  --scroll-keys: 0%;
 }
 /* Under a field with a limit (`LimitLine`): its own line in any parent, the counter quiet at the field's end. */
 .ac-limit {
