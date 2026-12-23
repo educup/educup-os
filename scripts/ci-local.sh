@@ -56,6 +56,7 @@ step "test backend 2/3" "bun test --parallel=$workers packages/engine/test/[!a-m
 step "test backend 3/3" "GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null bun test --parallel=$workers apps/server"
 geometry=$(mktemp -d "${TMPDIR:-/tmp}/agentes-geometry.XXXXXX")
 step "test web and design system" "GEOMETRY_OUT=$geometry bun test --parallel=$workers --preload ./scripts/geometry/capture.ts apps/web packages/ui"
+step "tests through React Compiler" "bun run test:compiled"
 step "geometry" "bun run check:geometry $geometry --text-size xs,xl"
 rm -rf "$geometry"
 step "test new event dialog alone" "RUN_NEW_EVENT=1 bun test --timeout 20000 apps/web/test/new-event.test.tsx"
