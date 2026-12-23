@@ -274,6 +274,7 @@ const LODI_APP_ONLY: Record<string, string> = {
   "DELETE /channels/:channelId/wallpaper": SCREEN_STATE,
   "PATCH /onboarding": SCREEN_STATE,
   "POST /channels/:channelId/read": SCREEN_STATE,
+  "POST /link-previews": "the app asks for the cards of the links on its screen; it changes nothing",
   "POST /deleted-messages": "the app asks which of the messages it keeps were deleted; it changes nothing",
   "POST /channels/:channelId/receipts": "only a person’s device can acknowledge delivery and visible messages",
   "PUT /message-receipts": "administrators decide whether the workspace shares read receipts in Settings",

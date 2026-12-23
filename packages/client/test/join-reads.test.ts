@@ -76,6 +76,35 @@ test("a server without the boot is asked route by route, and not tried again for
   expect(a.asked.sort()).toEqual([`${ORG}/channels/c2/members`, `${ORG}/channels/c2/pins`]);
 });
 
+test("the cards of a screen's links are asked in one request; one with no answer yet asks for itself", async () => {
+  const asked: string[] = [];
+  let status = 200;
+  const api = createHttpApi({
+    join: true,
+    fetch: async (input, init) => {
+      const url = new URL(input, "https://app.example.com");
+      const links = init.body ? (JSON.parse(String(init.body)) as { links: { url: string }[] }).links : null;
+      asked.push(links ? `${init.method} ${links.map((l) => l.url)}` : `${init.method} ${url.searchParams.get("url")}`);
+      if (!links) return Response.json({ preview: { title: "own" } });
+      if (status !== 200) return Response.json({ error: { code: "not_found", message: "" } }, { status });
+      return Response.json({ previews: links.map((l) => (l.url === "slow" ? null : { preview: { title: l.url } })) });
+    },
+  });
+  const cards = async (...urls: string[]) =>
+    (await Promise.all(urls.map((url) => api.links?.preview("o1", url, "m1")))).map((c) => c?.preview?.title);
+  expect(await cards("a", "slow", "b")).toEqual(["a", "own", "b"]);
+  expect(asked).toEqual(["POST a,slow,b", "GET slow"]);
+  asked.length = 0;
+  expect(await cards("a")).toEqual(["own"]);
+  expect(asked).toEqual(["GET a"]);
+  // An older server: each by its own route, and the joined one not tried for every screen.
+  status = 404;
+  asked.length = 0;
+  expect(await cards("a", "b")).toEqual(["own", "own"]);
+  expect(await cards("c", "d")).toEqual(["own", "own"]);
+  expect(asked).toEqual(["POST a,b", "GET a", "GET b", "GET c", "GET d"]);
+});
+
 test("a request that only reads leaves the answers on their way alone; a write lets go of them", async () => {
   let dropped = 0;
   const api = createHttpApi({

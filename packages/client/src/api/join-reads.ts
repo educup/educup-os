@@ -56,8 +56,10 @@ export const partStands = (part: ReadAnswer | undefined) =>
 const NAMES = new Map(Object.entries(PART_PATHS).map(([name, path]) => [path, name]));
 /** Asked alone whatever goes with it: the conversation shows when they are here, and never waits for another list. */
 const ALONE = new Set(["messages"]);
-/** How long a server that refuses the boot is asked route by route before it is tried again. */
+/** How long a server that refuses the joined read is asked route by route before it is tried again. */
 const REFUSED_MS = 5 * 60_000;
+/** An older server knows no such route, or refuses so much at once. */
+const refused = (error: unknown) => [400, 404, 405].includes((error as { status?: number }).status ?? 0);
 
 type Parts = Partial<Record<string, ReadAnswer>>;
 interface Group {
@@ -91,9 +93,7 @@ export function createReadJoiner(ask: (path: string) => Promise<{ parts: Parts }
         parts = (await ask(`${group.org}/boot?${query.join("&")}`)).parts;
         for (const name of names) if (!parts[name]) unknown.add(name);
       } catch (error) {
-        const { status } = error as { status?: number };
-        // An older server knows no such route, or refuses so many parts.
-        if (status === 400 || status === 404) refusedUntil = now() + REFUSED_MS;
+        if (refused(error)) refusedUntil = now() + REFUSED_MS;
       }
     }
     for (const [name, waiting] of group.waiting) for (const answer of waiting) answer(partStands(parts[name]));
@@ -124,5 +124,43 @@ export function createReadJoiner(ask: (path: string) => Promise<{ parts: Parts }
         waiting.set(name, [...(waiting.get(name) ?? []), answer]);
       });
     },
+  };
+}
+
+/**
+ * The calls of one moment to a route that answers one thing at a time, as one to the route that answers `most` of them:
+ * `ask` gets them in order and answers in it. Undefined for a call that went alone, or that got no answer (null, an
+ * older server, a failure): it is made as ever.
+ */
+export function createCallJoiner<Call, Answer>(
+  ask: (orgId: string, calls: Call[]) => Promise<(Answer | null)[]>,
+  most: number,
+  now: () => number = Date.now,
+) {
+  const groups = new Map<string, { call: Call; answer: (value: Answer | undefined) => void }[]>();
+  let refusedUntil = 0;
+  return (orgId: string, call: Call): Promise<Answer | undefined> | undefined => {
+    if (now() < refusedUntil) return undefined;
+    let group = groups.get(orgId);
+    if (!group || group.length >= most) {
+      group = [];
+      groups.set(orgId, group);
+      const leaving = group;
+      setTimeout(async () => {
+        if (groups.get(orgId) === leaving) groups.delete(orgId);
+        let answers: (Answer | null)[] = [];
+        if (leaving.length > 1)
+          answers = await ask(
+            orgId,
+            leaving.map((g) => g.call),
+          ).catch((error) => {
+            if (refused(error)) refusedUntil = now() + REFUSED_MS;
+            return [];
+          });
+        for (const [i, g] of leaving.entries()) g.answer(answers[i] ?? undefined);
+      }, 0);
+    }
+    const mine = group;
+    return new Promise((answer) => mine.push({ call, answer }));
   };
 }

@@ -39,6 +39,7 @@ import { createAlertsApi } from "./alerts";
 import type { HttpApi, OpenedWorkspace } from "./client";
 import { createForumApi } from "./forum";
 import { ApiError, createFileRequester, createRequester, enc, type TransportOptions } from "./http";
+import { createCallJoiner } from "./join-reads";
 import type {
   AccountDeletionPlan,
   AccountLoginStart,
@@ -412,6 +413,17 @@ const artifactQuery = (f: ArtifactFilters) => ({
 export function createHttpApi(options: TransportOptions = {}): HttpApi {
   const { stillsOf } = options;
   const request = createRequester(options);
+  const joinedPreviews = options.join
+    ? createCallJoiner<{ url: string; messageId: string }, { preview: LinkPreview | null }>(async (orgId, links) => {
+        const json = { links };
+        return (
+          await request<{ previews: ({ preview: LinkPreview | null } | null)[] }>(`${org(orgId)}/link-previews`, {
+            json,
+            reads: true,
+          })
+        ).previews;
+      }, 50)
+    : undefined;
   const files = createFileRequester(options);
   // agentes.chat itself, for its public answers (the desktop app's newest build): another origin, no cookie.
   /** Prefix for URLs the platform opens itself (file links); "" on the web. */
@@ -709,7 +721,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       githubSettings: (orgId, change) =>
         request(`${org(orgId)}/github-preview`, change ? { method: "PATCH", json: change } : {}),
       revokeGitHub: (orgId) => request<void>(`${org(orgId)}/github-preview`, { method: "DELETE" }),
-      preview: (orgId, url, messageId) =>
+      preview: async (orgId, url, messageId) =>
+        (await joinedPreviews?.(orgId, { url, messageId })) ??
         request<{ preview: LinkPreview | null }>(`${org(orgId)}/link-preview`, { query: { url, messageId } }),
     },
     reminders: {
