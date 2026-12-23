@@ -60,6 +60,7 @@ import { modelInfoFor, usableCredentialRow } from "./credentials";
 import { ConflictError, ForbiddenError, isUniqueViolation, NotFoundError, ValidationError } from "./errors";
 import { publishAgentsChanged, publishListChanged } from "./events";
 import type { CommandApproval } from "./missions";
+import { onceInRead } from "./one-read";
 import { recordOperatorEvent } from "./operator-events";
 import { can, getMembership, type Membership, requireActiveMembership, requirePermission } from "./organizations";
 import {
@@ -322,7 +323,10 @@ export function setupOfAgent(a: Agent): schema.AgentSetup {
  * pairer is still an admin. Every member's right hand keeps its sign-ins and files there, and whoever runs a
  * connected computer reads all of it: only someone already trusted with the whole workspace may be that person.
  */
-export async function workspaceHomeId(db: Executor, orgId: string): Promise<string | null> {
+export const workspaceHomeId = (db: Executor, orgId: string): Promise<string | null> =>
+  onceInRead(db, `workspace-home:${orgId}`, () => readWorkspaceHomeId(db, orgId));
+
+async function readWorkspaceHomeId(db: Executor, orgId: string): Promise<string | null> {
   const rows = await db
     .select({ id: machines.id, kind: machines.kind, pairedBy: machines.pairedByUserId })
     .from(machines)

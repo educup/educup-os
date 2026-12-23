@@ -4,7 +4,7 @@
  *
  *   bun run --cwd apps/web build
  *   bun scripts/media-bench.ts <seeded folder> [--latency 90] [--mbit 10] [--cpu 4] [--dpr 1] [--only <regex>]
- *     [--dist <dir>] [--server <checkout>] [--out <json>] [--trace] [--shots <dir>]
+ *     [--dist <dir>] [--server <checkout>] [--out <json>] [--trace] [--shots <dir>] [--finger]
  *
  * The folder is copied first and a scene added to the copy: a conversation whose last messages hold 20 photos and 5
  * videos, one with a PDF, a photo for the person and images for six agents. Each step says: how long until the first
@@ -31,6 +31,7 @@ const { values: flags, positionals } = parseArgs({
     out: { type: "string" },
     trace: { type: "boolean", default: false },
     shots: { type: "string" },
+    finger: { type: "boolean", default: false },
   },
 });
 const ROOT = resolve(import.meta.dir, "..");
@@ -190,6 +191,8 @@ async function main() {
     deviceScaleFactor: Number(flags.dpr),
     mobile: false,
   });
+  // A screen that is touched: no pointer over a tile tells its press ahead.
+  if (flags.finger) await cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
   await cdp("Emulation.setCPUThrottlingRate", { rate: Number(flags.cpu) });
   const speed = Number(flags.mbit) > 0 ? (Number(flags.mbit) * 1e6) / 8 : -1;
   await cdp("Network.emulateNetworkConditions", {
@@ -399,11 +402,29 @@ async function main() {
     () => appOnly(""),
   );
   await shot("kept");
-  await step("play pressed, to the first motion", ".ac-video--tile[data-phase=playing][data-moving]", 1, () =>
-    run(
-      `(() => { const t = document.querySelector(".ac-video--tile"); const v = t.querySelector("video"); v.muted = true; v.addEventListener("timeupdate", () => v.currentTime > 0.02 && t.setAttribute("data-moving", "")); t.querySelector(".ac-video__big").click(); })()`,
-    ),
-  );
+  // What the page reads by itself once nothing else is loading.
+  await step("the screen left alone, 8 s", TILES, 0, () => Bun.sleep(8_000));
+  // Each video pressed in turn, from the press to its first moving frame: one press alone says little.
+  if (!flags.only || new RegExp(flags.only).test("play")) {
+    const waits: number[] = [];
+    const count = await run<number>(`document.querySelectorAll(".ac-video--tile").length`);
+    for (let i = 0; i < count; i++) {
+      await run(`document.querySelectorAll(".ac-video--tile")[${i}].scrollIntoView({ block: "center" })`);
+      // Long enough for its first bytes, where the page reads them ahead.
+      await Bun.sleep(3_500);
+      waits.push(
+        await run<number>(`new Promise((done) => {
+          const tile = document.querySelectorAll(".ac-video--tile")[${i}], v = tile.querySelector("video"), from = performance.now();
+          v.muted = true;
+          const moved = (_, f) => f.mediaTime > 0.02 ? (v.pause(), done(performance.now() - from)) : v.requestVideoFrameCallback(moved);
+          v.requestVideoFrameCallback(moved);
+          tile.querySelector(".ac-video__big").click();
+          setTimeout(() => done(NaN), 8000);
+        })`),
+      );
+    }
+    note(`play pressed, to the first moving frame: ${waits.map((ms) => ms.toFixed(0)).join(", ")} ms`);
+  }
   await step("conversation, again", TILES, 5, () => goto(`${home}/c/${photos.id}`), blank);
   await step(
     "Drive, first screen",

@@ -5,6 +5,7 @@ import {
   firstWords,
   type PubSub,
   type SpeechEngine,
+  sha256Of,
 } from "@agenteschat/adapters";
 import {
   and,
@@ -65,6 +66,7 @@ import {
   versionDoc,
 } from "./live/preview";
 import { docOf, liveDocMeta, loadStored, toB64 } from "./live/store";
+import { onceInRead } from "./one-read";
 import {
   besideKeys,
   cleanLength,
@@ -1829,7 +1831,7 @@ async function writeBlob(
       key,
       contentType,
       size: body.byteLength,
-      sha: sha256Hex(body),
+      sha: await sha256Of(body),
       width: size?.width ?? null,
       height: size?.height ?? null,
     },
@@ -3965,10 +3967,12 @@ export async function withPersonFacts<
       list.map((a) => ({ id: a.id, createdByType: a.createdBy.type, createdById: a.createdBy.id })),
     ),
     channelIds.length
-      ? db
-          .select({ id: channels.id, kind: channels.kind, name: channels.name, visibility: channels.visibility })
-          .from(channels)
-          .where(and(eq(channels.orgId, orgId), inArray(channels.id, channelIds)))
+      ? onceInRead(db, `file-channels:${orgId}:${[...channelIds].sort().join(",")}`, async () =>
+          db
+            .select({ id: channels.id, kind: channels.kind, name: channels.name, visibility: channels.visibility })
+            .from(channels)
+            .where(and(eq(channels.orgId, orgId), inArray(channels.id, channelIds))),
+        )
       : Promise.resolve([]),
     fileConversationSummaries(
       db,
