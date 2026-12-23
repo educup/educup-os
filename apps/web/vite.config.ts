@@ -4,6 +4,7 @@ import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { splitCssLists } from "./vite-css-lists.ts";
+import { importMapFirst } from "./vite-import-map.ts";
 import { preloadLocale } from "./vite-locale-preload.ts";
 import { openingChunks, preloadOpening } from "./vite-opening-chunks.ts";
 import { scopedReactCompiler } from "./vite-react-compiler.ts";
@@ -24,6 +25,7 @@ export default defineConfig({
     preloadLocale(),
     splitCssLists(),
     preloadOpening(),
+    importMapFirst(),
     { name: "educup-brand", transformIndexHtml: brandHtml },
     // When this build was made, on its pages: a later build's `agentes-oldest-good` (index.html) is compared with it.
     {
@@ -47,6 +49,8 @@ export default defineConfig({
   build: {
     outDir: "dist",
     sourcemap: true,
+    // A file keeps its name until its own code changes (vite-import-map.ts).
+    chunkImportMap: true,
     rollupOptions: {
       input: {
         main: fileURLToPath(new URL("./index.html", import.meta.url)),
@@ -55,6 +59,14 @@ export default defineConfig({
         terminal: fileURLToPath(new URL("./terminal.html", import.meta.url)),
       },
       output: {
+        // The shortest marks the bundler takes for this many files: every page carries each file's name twice, in its map, and
+        // has to arrive in one trip (scripts/bundle-budget.ts).
+        entryFileNames: "assets/[name]-[hash:7].js",
+        chunkFileNames: "assets/[name]-[hash:7].js",
+        assetFileNames: (asset) =>
+          asset.names.some((name) => name.endsWith(".css"))
+            ? "assets/[name]-[hash:7][extname]"
+            : "assets/[name]-[hash][extname]",
         codeSplitting: {
           // The app's start, a workspace's shell and its conversations in a few files each. The conversation routes
           // sit together in the start's, so they share one preload list; their page components stay lazy.

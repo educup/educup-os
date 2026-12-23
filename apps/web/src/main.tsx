@@ -40,7 +40,7 @@ import {
   fetchIndexHtml,
   fileMissing,
   loadedBuild,
-  loadedEntry,
+  loadedFiles,
   reloadOnNavigation,
   reloadWhenSafe,
   startVersionWatch,
@@ -254,7 +254,7 @@ router.subscribe("onResolved", () => {
 watchTyping();
 const versionWatch = startVersionWatch(
   createVersionWatch({
-    loaded: loadedEntry(),
+    loaded: loadedFiles(),
     built: loadedBuild(),
     fetchHtml: fetchIndexHtml,
     onStale: () => {
