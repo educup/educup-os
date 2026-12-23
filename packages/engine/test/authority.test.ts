@@ -274,3 +274,22 @@ describe("the outside-content envelope", () => {
     expect(untrustedBlock("event", "a".repeat(50), 10)).toContain("[… 40 more characters cut]");
   });
 });
+
+test("inside a transaction a root is read on its own: a walk outside it may wait for the connection it holds", async () => {
+  f = await setup();
+  enableCaches();
+  const message = await byPerson("oi");
+  const [open, asked] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  const inside = f.db.transaction(async (tx) => {
+    await tx.select({ id: schema.messages.id }).from(schema.messages).limit(1);
+    open.resolve();
+    await asked.promise;
+    return messageRoot(tx, f.org.id, message.id);
+  });
+  await open.promise;
+  const outside = messageRoot(f.db, f.org.id, message.id);
+  asked.resolve();
+  const root = { kind: "person" as const, personId: f.owner.id };
+  expect(await Promise.race([inside, Bun.sleep(3000).then(() => "stuck")])).toMatchObject(root);
+  expect(await outside).toMatchObject(root);
+});

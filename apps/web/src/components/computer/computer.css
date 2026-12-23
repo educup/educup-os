@@ -539,7 +539,7 @@
 .cmp-steps li:last-child {
   flex-shrink: 1;
 }
-.cmp-steps li + li::before {
+.cmp-steps li:not(:first-child)::before {
   content: "›";
   margin-right: 8px;
   color: var(--faint);

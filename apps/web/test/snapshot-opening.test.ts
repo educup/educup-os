@@ -36,7 +36,17 @@ function fakeDisk() {
           },
           delete: (key: string) => later(() => void store.delete(key)),
           clear: () => later(() => store.clear()),
-          openCursor: () => later(() => null),
+          openCursor: () => {
+            const entries = [...store];
+            const req: { result?: unknown; onsuccess?: () => void } = {};
+            const step = () => {
+              const [entry] = entries.splice(0, 1);
+              req.result = entry ? { key: entry[0], value: entry[1], continue: () => void setTimeout(step, 0) } : null;
+              req.onsuccess?.();
+            };
+            setTimeout(step, 0);
+            return req;
+          },
         };
       },
       commit: () => void done.push(`commit ${mode}`),
@@ -62,5 +72,24 @@ describe("the lists saved on this device, as a page opens and closes", () => {
     return snapshotStore.write("lists").then(() => {
       expect(disk.done).toEqual(["put snapshot", "commit readwrite"]);
     });
+  });
+
+  test("signed out while the other chats are being read: none of them comes back", async () => {
+    const kept = (chat: string) => snapshotStore.chats?.readNow(chat) ?? null;
+    const fill = () => {
+      disk.stores.get("snapshot")?.set("chats", "lists");
+      for (const id of ["c1", "c2", "c3"]) disk.stores.get("chats")?.set(`o1/${id}`, id);
+    };
+    const soon = () => new Promise((done) => setTimeout(done, 30));
+    fill();
+    await snapshotStore.read();
+    await soon();
+    expect(kept("o1/c3")).toBe("c3");
+    await snapshotStore.remove();
+    fill();
+    await snapshotStore.read();
+    await snapshotStore.remove();
+    await soon();
+    expect(["o1/c1", "o1/c2", "o1/c3"].map(kept)).toEqual([null, null, null]);
   });
 });

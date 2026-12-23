@@ -72,7 +72,7 @@
   line-height: 24px;
   scroll-margin-top: 24px;
 }
-.legal__doc li + li {
+.legal__doc li:not(:first-child) {
   margin-top: 6px;
 }
 .legal__foot {
