@@ -32,8 +32,8 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import os from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { measure } from "../apps/server/scripts/perf/measured";
 import type { BenchAnswer, BenchAsk, BenchPost } from "../apps/server/scripts/perf/serve";
+import { gatherStatistics } from "../apps/server/scripts/perf/statistics";
 import { findChrome, launch } from "./geometry/check";
 
 const { values: flags, positionals } = parseArgs({
@@ -124,7 +124,7 @@ const median = (list: number[]) => [...list].sort((a, b) => a - b)[Math.floor(li
 const work = mkdtempSync(join(os.tmpdir(), "ui-bench-"));
 const data = join(work, "data");
 cpSync(seeded, data, { recursive: true });
-measure(data);
+gatherStatistics(data);
 const base = /^PUBLIC_URL=(.*)$/m.exec(readFileSync(join(data, ".env"), "utf8"))?.[1] ?? "http://127.0.0.1:4310";
 const seed = JSON.parse(readFileSync(join(data, "seed.json"), "utf8")) as Record<string, string>;
 const asked = new Map<number, { ok: (id: string) => void; fail: (e: Error) => void }>();

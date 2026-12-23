@@ -23,7 +23,7 @@ import os from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { BOOT_PARTS } from "../../src/routes/app/boot";
-import { measure } from "./measured";
+import { gatherStatistics } from "./statistics";
 
 const { values: flags, positionals } = parseArgs({
   args: process.argv.slice(2),
@@ -70,7 +70,7 @@ const at = (list: number[], part: number) => {
 const work = mkdtempSync(join(os.tmpdir(), "api-bench-"));
 const data = join(work, "data");
 cpSync(seeded, data, { recursive: true });
-measure(data);
+gatherStatistics(data);
 const settings = Object.fromEntries(
   readFileSync(join(data, ".env"), "utf8")
     .split("\n")

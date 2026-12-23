@@ -4,13 +4,13 @@
  * timed plans nobody's server uses (a channel's messages took 70 ms where 10 do) until the server's own look at half a
  * minute, in the middle of a step, changed them.
  *
- *   bun apps/server/scripts/perf/measured.ts <copy of a seeded folder>
+ *   bun apps/server/scripts/perf/statistics.ts <copy of a seeded folder>
  */
 import { join, resolve } from "node:path";
 import { createDatabase, pgliteUrl, tableUpkeep } from "@agenteschat/db";
 
 /** Run by itself: only one process at a time may have the folder's database open. */
-export function measure(copy: string) {
+export function gatherStatistics(copy: string) {
   const done = Bun.spawnSync([process.execPath, "--no-env-file", import.meta.path, copy], { stderr: "pipe" });
   if (done.exitCode !== 0) throw new Error(`the database's statistics failed: ${done.stderr}`);
 }

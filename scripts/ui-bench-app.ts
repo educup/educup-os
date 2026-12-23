@@ -6,7 +6,7 @@
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { join, resolve } from "node:path";
-import { measure } from "../apps/server/scripts/perf/measured";
+import { gatherStatistics } from "../apps/server/scripts/perf/statistics";
 import { findChrome, launch } from "./geometry/check";
 
 const ROOT = resolve(import.meta.dir, "..");
@@ -62,7 +62,7 @@ export async function openApp({ seeded, dist = join(ROOT, "apps/web/dist"), cpu,
   const work = mkdtempSync(join(os.tmpdir(), "ui-bench-"));
   const data = join(work, "data");
   cpSync(seeded, data, { recursive: true });
-  measure(data);
+  gatherStatistics(data);
   const base = /^PUBLIC_URL=(.*)$/m.exec(readFileSync(join(data, ".env"), "utf8"))?.[1] ?? "http://127.0.0.1:4310";
   if (through) {
     const env = readFileSync(join(data, ".env"), "utf8");

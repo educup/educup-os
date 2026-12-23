@@ -22,7 +22,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import os from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { measure } from "../apps/server/scripts/perf/measured";
+import { gatherStatistics } from "../apps/server/scripts/perf/statistics";
 import { findChrome, launch } from "./geometry/check";
 
 const { values: flags, positionals } = parseArgs({
@@ -148,7 +148,7 @@ const wanted = PAGES.filter(([name]) => !flags.only || new RegExp(flags.only).te
 const work = mkdtempSync(join(os.tmpdir(), "ui-bench-pages-"));
 const data = join(work, "data");
 cpSync(seeded, data, { recursive: true });
-measure(data);
+gatherStatistics(data);
 const base = /^PUBLIC_URL=(.*)$/m.exec(readFileSync(join(data, ".env"), "utf8"))?.[1] ?? "http://127.0.0.1:4310";
 const server = Bun.spawn(
   [process.execPath, "--no-env-file", join(ROOT, "apps/server/src/native.ts"), "--until-stdin-ends", "--data", data],
