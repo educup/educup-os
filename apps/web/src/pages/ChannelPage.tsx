@@ -293,7 +293,17 @@ import { useApi } from "@/api/context";
 import { useInCall } from "@/calls/CallProvider";
 import { ConversationCall } from "@/calls/ConversationCall";
 import { RecapCard } from "@/calls/RecapCard";
-import { anchorShift, anchorsScroll, listMover, markDrawn, type RowResize, topInList } from "@/chat/anchor";
+import {
+  anchorShift,
+  anchorsScroll,
+  forgetPlace,
+  listMover,
+  markDrawn,
+  placeOf,
+  type RowResize,
+  rememberPlace,
+  topInList,
+} from "@/chat/anchor";
 import { tokenizeBody } from "@/chat/body";
 import { ChatMedia } from "@/chat/ChatMedia";
 import { ChatVoice } from "@/chat/ChatVoice";
@@ -722,14 +732,18 @@ const messageRow = (scroller: HTMLElement | null, messageId: string) =>
   scroller?.querySelector<HTMLElement>(`[data-message-id="${messageId}"]`) ?? null;
 
 /** Scrolls to a message on screen and gives it the soft highlight; false when it isn't there. */
-function highlightMessage(scroller: HTMLElement | null, messageId: string) {
+export function highlightMessage(scroller: HTMLElement | null, messageId: string) {
   const el = messageRow(scroller, messageId);
-  if (!el) return false;
-  el.scrollIntoView?.({ block: "center" });
+  if (!scroller || !el) return false;
+  const center = () => {
+    el.scrollIntoView?.({ block: "center" });
+    rememberPlace(scroller);
+  };
+  center();
   // Rows off screen are laid out at an estimated height until drawn (`content-visibility`): once the
   // ones around it are drawn, center it again. They are drawn by the next frame's rendering, which runs
   // after its animation callbacks, so the second centering waits for a task after that frame.
-  requestAnimationFrame(() => setTimeout(() => el.scrollIntoView?.({ block: "center" }), 0));
+  requestAnimationFrame(() => setTimeout(center, 0));
   // A soft plate that fades (CSS; static with reduced motion), one at a time: a thread's root the conversation opened
   // at loses it when the thread sends the person on to a message of the conversation.
   for (const lit of scroller?.querySelectorAll(".ac-msg--focus") ?? []) lit.classList.remove("ac-msg--focus");
@@ -1750,6 +1764,7 @@ function ChannelView({
   const holdPlace = () => {
     const el = scroller.current;
     const a = anchor.current;
+    if (el) forgetPlace(el);
     // `loadOlder`'s transition ends the loading as its rows land.
     if (olderState !== "loading") olderComing.current = false;
     if (!el || !a) return;
@@ -1757,7 +1772,7 @@ function ChannelView({
     // Other rows drawn first (the rest at once, on the first scroll up): theirs are held from the row's place now.
     if (olderComing.current && a.row.isConnected) anchor.current = { row: a.row, top: topInList(el, a.row) };
     // Scroll anchoring already moved a list that isn't at its very top (Chromium, measured: also when only read here).
-    if (anchorsScroll() && el.scrollTop > 0) return;
+    if (anchorsScroll() && el.scrollTop > 0) return rememberPlace(el);
     // By what came above, not back to where the list was: the person may have scrolled on since the page was asked for.
     if (a.row.isConnected) listMover(el).by(topInList(el, a.row) - a.top);
   };
@@ -2144,7 +2159,10 @@ function ChannelView({
         if (smooth && !reducedMotionRef.current && typeof el.scrollTo === "function") {
           autoScrollUntil.current = Date.now() + 600;
           el.scrollTo({ top: land.top, behavior: "smooth" });
-        } else el.scrollTop = land.top;
+        } else {
+          el.scrollTop = land.top;
+          rememberPlace(el);
+        }
         return;
       }
     }
@@ -2165,12 +2183,25 @@ function ChannelView({
     if (el) {
       if (stick.current) el.scrollTop = el.scrollHeight;
       else if (savedActivityScroll.current !== null) el.scrollTop = savedActivityScroll.current;
+      forgetPlace(el);
     }
     return () => {
       const node = scroller.current;
-      savedActivityScroll.current = node && !stick.current ? node.scrollTop : null;
+      savedActivityScroll.current = node && !stick.current ? placeOf(node) : null;
     };
   }, []);
+  // The list only exists for members; re-attach when it appears
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const remember = () => rememberPlace(el);
+    el.addEventListener("scroll", remember, { passive: true });
+    return () => el.removeEventListener("scroll", remember);
+  }, [isMember]);
+  // Rows that came, went or changed can move the list.
+  useLayoutEffect(() => {
+    if (scroller.current) forgetPlace(scroller.current);
+  }, [timeline]);
   // Listening before the first paint: it draws the rows then on screen.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the list only exists for members; re-attach when it appears
   useLayoutEffect(() => (scroller.current ? markDrawn(scroller.current) : undefined), [isMember]);
@@ -2243,6 +2274,8 @@ function ChannelView({
       top = now;
     };
     const ro = new ResizeObserver((entries) => {
+      // The browser may have moved the list for what grew above (scroll anchoring).
+      rememberPlace(el);
       if (!entries.length || entries.some((entry) => entry.target === el)) keep();
       hold(entries);
       pin();
@@ -3077,14 +3110,20 @@ function ChannelView({
       if (dividerIsFar(top, el.scrollHeight, el.clientHeight)) {
         if (!glide) {
           // Rows off screen have an estimated height until drawn (`content-visibility`): as `highlightMessage`.
-          const land = () => line.scrollIntoView?.({ block: "start" });
+          const land = () => {
+            line.scrollIntoView?.({ block: "start" });
+            rememberPlace(el);
+          };
           land();
           requestAnimationFrame(() => setTimeout(land, 0));
           return;
         }
         autoScrollUntil.current = Date.now() + 600;
         if (!reducedMotion && typeof el.scrollTo === "function") el.scrollTo({ top: top - 12, behavior: "smooth" });
-        else el.scrollTop = top - 12;
+        else {
+          el.scrollTop = top - 12;
+          rememberPlace(el);
+        }
         clearUnseen();
         return;
       }
