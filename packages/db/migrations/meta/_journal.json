@@ -3480,6 +3480,20 @@
       "when": 1797981805796,
       "tag": "0501_message_author_thread",
       "breakpoints": true
+    },
+    {
+      "idx": 502,
+      "version": "7",
+      "when": 1797996470269,
+      "tag": "0502_thread_activity",
+      "breakpoints": true
+    },
+    {
+      "idx": 503,
+      "version": "7",
+      "when": 1797996485780,
+      "tag": "0503_thread_activity_fill",
+      "breakpoints": true
     }
   ]
 }

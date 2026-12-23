@@ -291,3 +291,4 @@ Short records of decisions that shape the backend. One file per decision, number
 | [0329](0329-kept-plans.md) | The plans of repeated reads are kept |
 | [0330](0330-whole-first-screen.md) | The whole first screen in one read |
 | [0331](0331-statements-in-one-pass.md) | A statement's text is written in one pass |
+| [0332](0332-thread-activity.md) | What a list says of a thread is kept, by the database |

@@ -538,6 +538,7 @@ export * from "./team-watch";
 export * from "./team-week";
 export * from "./team-week-lead";
 export * from "./telemetry";
+export * from "./thread-activity";
 export * from "./thread-assess";
 export * from "./threads";
 export * from "./tool-label-words";

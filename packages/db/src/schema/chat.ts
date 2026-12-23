@@ -381,6 +381,38 @@ export const threads = pgTable(
 );
 
 /**
+ * What a list says of each thread's replies, kept as they change (ADR 0332): how many people see, the last one and who
+ * wrote them. One row for each thread with a reply people see or a state of its own (`threads`), so a page of threads
+ * is a walk of `(channel_id, last_at)`. Written by the database alone (`thread_activity_*`, triggers on `messages` and
+ * `threads`): no code inserts or updates it. Never a message's words. Keyed by the root message (no foreign key to the
+ * partitioned `messages`).
+ */
+export const threadActivity = pgTable(
+  "thread_activity",
+  {
+    rootMessageId: uuid().primaryKey(),
+    orgId: uuid().notNull(),
+    channelId: uuid().notNull(),
+    /** Replies people see, those of one question or hand-off (`talks`) left out. */
+    replies: integer().notNull().default(0),
+    /** The questions and hand-offs whose updates and answer count as one reply each. */
+    talks: text().array().notNull().default(sql`'{}'::text[]`),
+    lastReplyId: uuid(),
+    lastReplyAt: timestamp({ withTimezone: true }),
+    /** The order of the lists: the last reply, or the root itself while there is none. */
+    lastAt: timestamp({ withTimezone: true }).notNull(),
+    /** Who wrote them, the first to write first: `person:<id>` or `agent:<id>`, each once. */
+    participants: text().array().notNull().default(sql`'{}'::text[]`),
+    /** The transaction that last counted it all again: its other changes are in that count already. */
+    countedBy: text(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.orgId, t.channelId], foreignColumns: [channels.orgId, channels.id] }).onDelete("cascade"),
+    index("thread_activity_list").on(t.channelId, t.lastAt, t.rootMessageId),
+  ],
+);
+
+/**
  * Threads that hold a confidential tool result (ADR 0190): a run there reads on and sends nothing elsewhere, the
  * thread's text reaches no model outside it, and what was kept of it is blanked after a while. A row from the first
  * such result on; `connection_ids` are the connections whose results set the mark, and `thinks_with` is what thought
