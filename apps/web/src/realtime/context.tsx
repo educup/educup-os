@@ -94,9 +94,9 @@ import {
   refreshMission,
   refreshProposals,
   refreshRepliedThread,
-  reloadReceipts,
   repliedThread,
   retargetProvisional,
+  reviseMessages,
   runsInChannel,
   type SocketFactory,
   type StreamsState,
@@ -1114,7 +1114,7 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
           void qc.invalidateQueries({ queryKey: keys.channels(orgId) });
       }
       if (event.type === "message.receipts") applyReceipts(qc, orgId, event);
-      if (event.type === "message.revised") reloadReceipts(qc, orgId, event.channelId, true);
+      if (event.type === "message.revised") reviseMessages(qc, orgId, event);
       if (event.type === "message.deleted") cacheDeletedMessage(qc, orgId, event.message);
       if (event.type === "message.created") {
         if (event.message) {

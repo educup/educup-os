@@ -392,7 +392,13 @@ export function useMessageMenu(
       {reporting && (
         <SafetyDialog action={{ kind: "reportMessage", messageId: message.id }} close={() => setReporting(false)} />
       )}
-      {revision && <MessageHistoryDialog {...revision} close={() => setRevision(null)} />}
+      {revision && (
+        <MessageHistoryDialog
+          {...revision}
+          close={() => setRevision(null)}
+          reopen={(message) => setRevision({ message, editing: true })}
+        />
+      )}
       {deleting && <DeleteMessageDialog orgId={org.id} messageId={message.id} close={() => setDeleting(false)} />}
       {saving !== null && (
         <SaveToWikiDialog

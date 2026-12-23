@@ -2464,7 +2464,20 @@ export type ChannelEvent =
       /** With `message` left out: the person who wrote it (null for an agent), so their typing line ends with it. */
       authorUserId?: string | null;
     }
-  | { type: "message.revised"; channelId: string }
+  /**
+   * A message was edited. With `message` its copies here take the new words and nothing is read again; `excerpt`: as
+   * the quotes of it say them, `line`: as the lists of conversations do; `more`: the edit changed other messages too.
+   * An older server, or one too large for the event, says the channel alone: the conversation is read again.
+   */
+  | {
+      type: "message.revised";
+      channelId: string;
+      messageId?: string;
+      message?: Message;
+      excerpt?: string;
+      line?: { preview: string; body: string; meta: PreviewMeta | null; mediaKind: MediaKind | null };
+      more?: boolean;
+    }
   /** How far messages got (`receipts`: those this person may see); an older server says only that some changed. */
   | {
       type: "message.receipts";

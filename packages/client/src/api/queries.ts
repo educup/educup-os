@@ -116,6 +116,7 @@ import { ApiError, READ_TIMEOUT_MS, type UploadOptions } from "./http";
 import { keys, ME_HASH } from "./keys";
 import { keepSending, outbox } from "./outbox";
 import { usePrivateActions } from "./private-project-actions";
+import { onRevision, withRevisions } from "./revisions";
 import { useTaskRepository as taskRepository, useTeamBoardSteps } from "./team-board";
 import type {
   AccountOrderGroup,
@@ -2393,14 +2394,18 @@ export const messagesQuery = (api: ApiClient, orgId: string, channelId: string) 
         const newer = await api.chat.messages(orgId, channelId, { after, limit: MESSAGES_PAGE, onCards });
         if (newer.length < MESSAGES_PAGE) {
           const now = client.getQueryData<Message[]>(queryKey);
-          return withLocalCopies(withNewer(now ?? start, newer), now, outbox.has, start);
+          return withRevisions(client, orgId, withLocalCopies(withNewer(now ?? start, newer), now, outbox.has, start));
         }
       }
       const read = await api.chat.messages(orgId, channelId, { limit: MESSAGES_PAGE, onCards });
       // Read whole while a screen keeps it current: from now on, until that screen closes, only what is new is read.
       if (session !== null && liveSession(client, orgId, channelId) === session)
         wholeReads(client).set(`${orgId}:${channelId}`, session);
-      return withLocalCopies(read, client.getQueryData<Message[]>(queryKey), outbox.has, start);
+      return withRevisions(
+        client,
+        orgId,
+        withLocalCopies(read, client.getQueryData<Message[]>(queryKey), outbox.has, start),
+      );
     },
     staleTime: 30_000,
     gcTime: 30 * 60_000,
@@ -2812,7 +2817,11 @@ export function useRedactedPages(orgId: string, channelId: string, list: Message
     queryFn: () => ({}) as Record<string, Message>,
     enabled: false,
   });
-  return useMemo(() => scrubDeletedMessages(list, data), [list, data]);
+  // An edit since the page was read, one of mine on its way included.
+  const [revised, tell] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => onRevision(qc, tell), [qc]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `revised` says the edits known changed
+  return useMemo(() => withRevisions(qc, orgId, scrubDeletedMessages(list, data)), [qc, orgId, list, data, revised]);
 }
 
 function scrubDeletedMessages(list: Message[], deleted: Record<string, Message> | undefined): Message[] {
@@ -9170,7 +9179,11 @@ export const threadMessagesQuery = (api: ApiClient, orgId: string, channelId: st
         limit: THREAD_PAGE,
         onCards: cardsInto(client, orgId),
       });
-      return withLocalCopies(read, client.getQueryData<Message[]>(queryKey), outbox.has, start);
+      return withRevisions(
+        client,
+        orgId,
+        withLocalCopies(read, client.getQueryData<Message[]>(queryKey), outbox.has, start),
+      );
     },
     staleTime: 30_000,
   });
