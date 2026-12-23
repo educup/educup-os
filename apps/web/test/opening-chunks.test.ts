@@ -190,6 +190,14 @@ function asked(pathname: string, lastOrg: string | null = null) {
 const ROOT_WEB = join(import.meta.dir, "..");
 
 describe("index.html asks for what its address opens with", () => {
+  test("the boot sky's mark comes before all of it", () => {
+    const html = readFileSync(join(ROOT_WEB, "index.html"), "utf8");
+    const mark = /<div class="boot"[^>]*><img src="([^"]+)"/.exec(html)?.[1];
+    const first = html.indexOf(`<link rel="preload" href="${mark}" as="image"`);
+    expect(first).toBeGreaterThan(0);
+    expect(first).toBeLessThan(html.indexOf("<script>"));
+  });
+
   const shell = [
     ["modulepreload", "/assets/shell.js"],
     ["preload", "/assets/shell.css"],

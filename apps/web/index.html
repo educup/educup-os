@@ -33,6 +33,8 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <!-- Open tabs on a build older than this (an ISO time, a build's agentes-build) run a known-bad version: they move to this one at the first short pause (lib/app-version.ts). Raise it when a fix must reach every open tab. -->
     <meta name="agentes-oldest-good" content="2026-11-28T22:21:09.359Z" />
+    <!-- The boot sky's mark, before all that the script below asks for: over HTTP/1.1 it would wait behind them. -->
+    <link rel="preload" href="/favicon.svg" as="image" fetchpriority="high" />
     <script>
       // Apply the saved or system theme before the first paint (no flash).
       try {
