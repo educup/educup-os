@@ -1648,6 +1648,9 @@ function ChannelView({
   // landing later, they would come in above what the person reached, unheld at the list's very top (Chromium doesn't
   // anchor there, Safari nowhere).
   const [drawAll, setDrawAll] = useState(false);
+  // Landed at the "Novas" line, the other rows still to come (`firstRows`); and whether it was left like that.
+  const waitsAtLine = useRef(false);
+  const leftAtLine = useRef(false);
   const loadOlder = (limit = OLDER_PAGE) => {
     // A thread view loads its whole conversation at once.
     if (thread || olderState !== "idle" || !messages.data) return;
@@ -1726,6 +1729,7 @@ function ChannelView({
   useLayoutEffect(() => {
     const el = scroller.current;
     const a = anchor.current;
+    if (drawAll) waitsAtLine.current = false;
     if (el) forgetPlace(el);
     // `loadOlder`'s transition ends the loading as its rows land.
     if (olderState !== "loading") olderComing.current = false;
@@ -1945,7 +1949,7 @@ function ChannelView({
   // right after a wheel down or a click on a row (a tools block folding) that read as "the person scrolled up".
   const lastUpGesture = useRef(0);
   const markUpGesture = () => {
-    lastGesture.current = Date.now();
+    markGesture();
     lastUpGesture.current = lastGesture.current;
   };
   // The last wheel or finger: a window without focus is still being read while these come (a click doesn't count).
@@ -2080,6 +2084,8 @@ function ChannelView({
   const openedAt = useRef(Date.now());
   // A new message came while the person was scrolled up and idle: go to it once the divider is drawn.
   const catchUp = useRef(false);
+  // The next landing at the divider is the conversation opening at it: no glide.
+  const landingAtRead = useRef(false);
   /** Scrolled up but not reading: no gesture on the list for a while, or the window elsewhere; never mid-selection. */
   const idleAway = () => {
     if (selectingIn(scroller.current)) return false;
@@ -2145,9 +2151,15 @@ function ChannelView({
       if (stick.current) el.scrollTop = el.scrollHeight;
       else if (savedActivityScroll.current !== null) el.scrollTop = savedActivityScroll.current;
       forgetPlace(el);
+      // How far it was scrolled counted the first rows alone, and the others may have landed since: at the line again.
+      if (leftAtLine.current) {
+        catchUp.current = true;
+        landingAtRead.current = true;
+      }
     }
     return () => {
       const node = scroller.current;
+      leftAtLine.current = waitsAtLine.current && !stick.current;
       savedActivityScroll.current = node && !stick.current ? placeOf(node) : null;
     };
   }, []);
@@ -3113,13 +3125,13 @@ function ChannelView({
     toBottom(glide);
     return true;
   };
-  const landingAtRead = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once the divider a catch-up asked for is drawn
   useLayoutEffect(() => {
     if (!catchUp.current || unseenFrom === null) return;
     // Not known yet with the rows drawn first: all of them, and asked again on that pass, before anything is painted.
     if (!openUnseen(!landingAtRead.current)) return setDrawAll(true);
     catchUp.current = false;
+    if (landingAtRead.current && progressive && !drawAll) waitsAtLine.current = true;
     landingAtRead.current = false;
   }, [unseenFrom, drawAll]);
   // Opening at the last read message: the line goes before the first unread one, once the messages are in.
@@ -3127,9 +3139,16 @@ function ChannelView({
   // Where it went in a page that may be cut short, and when: what is unread can begin above that page.
   const lineInCut = useRef<{ key: string; at: number } | null>(null);
   const activityWasHidden = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: as it hides and shows alone; `keepPlace` reads only refs
   useLayoutEffect(() => {
     if (activityWasHidden.current) {
       activityWasHidden.current = false;
+      // Read since, it no longer opens at the line: the others come now, or its last rows would show in its place.
+      if (leftAtLine.current) {
+        leftAtLine.current = false;
+        keepPlace();
+        setDrawAll(true);
+      }
       const next = computeReadFromRef.current();
       atReadDone.current = !next;
       lineInCut.current = null;
