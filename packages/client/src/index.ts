@@ -285,6 +285,8 @@ export {
   type DaysWidgetSpec,
   dashboardAccessOf,
   dashboardGroups,
+  dashboardListQuery,
+  dashboardQuery,
   dropWidget,
   type EditorsSummary,
   editorsInput,

@@ -4311,15 +4311,18 @@ export const useGithubAccess = (orgId: string, enabled = true) => {
   });
 };
 
+/** `useAgentRepos`'s query, also for what asks ahead of its page. */
+export const agentReposQuery = (api: ApiClient, orgId: string, agentId: string) =>
+  queryOptions({
+    queryKey: keys.agentRepos(orgId, agentId),
+    queryFn: () => api.repositories.get(orgId, agentId),
+    retry: false,
+  });
+
 /** The GitHub repositories an agent may use, in order (empty = every repository). */
 export const useAgentRepos = (orgId: string, agentId: string, enabled = true) => {
   const api = useApi();
-  return useQuery({
-    queryKey: keys.agentRepos(orgId, agentId),
-    queryFn: () => api.repositories.get(orgId, agentId),
-    enabled,
-    retry: false,
-  });
+  return useQuery({ ...agentReposQuery(api, orgId, agentId), enabled });
 };
 
 /** Where the agent merges with no approval card ("Pode fazer merge sem perguntar"). */
@@ -5447,14 +5450,17 @@ export const useAgentDetail = (orgId: string, agentId: string, enabled = true) =
   return useQuery({ ...agentDetailQuery(api, orgId, agentId), enabled });
 };
 
+/** `useRuns`'s query, also for what asks ahead of its page. */
+export const agentRunsQuery = (api: ApiClient, orgId: string, agentId: string) =>
+  queryOptions({
+    queryKey: keys.runs(orgId, agentId),
+    queryFn: () => api.agents.runs(orgId, { agentId, limit: 200 }),
+  });
+
 /** An agent's runs this month (newest first). */
 export const useRuns = (orgId: string, agentId: string, enabled = true) => {
   const api = useApi();
-  return useQuery({
-    queryKey: keys.runs(orgId, agentId),
-    queryFn: () => api.agents.runs(orgId, { agentId, limit: 200 }),
-    enabled,
-  });
+  return useQuery({ ...agentRunsQuery(api, orgId, agentId), enabled });
 };
 
 export const useRun = (orgId: string, runId: string | null) => {
@@ -6572,15 +6578,18 @@ export function useFileConversation(
   return known ?? made.data ?? null;
 }
 
-export const useArtifact = (orgId: string, id: string | null, version?: number) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.artifact(orgId, id ?? "", version),
-    queryFn: () => api.artifacts.get(orgId, id ?? "", version),
-    enabled: Boolean(id),
+/** `useArtifact`'s query, also for what asks ahead of its page. */
+export const artifactQuery = (api: ApiClient, orgId: string, id: string, version?: number) =>
+  queryOptions({
+    queryKey: keys.artifact(orgId, id, version),
+    queryFn: () => api.artifacts.get(orgId, id, version),
     // Old versions never change; head artifacts are seeded by `messages?include=cards` and invalidated by realtime.
     staleTime: version ? Number.POSITIVE_INFINITY : 30_000,
   });
+
+export const useArtifact = (orgId: string, id: string | null, version?: number) => {
+  const api = useApi();
+  return useQuery({ ...artifactQuery(api, orgId, id ?? "", version), enabled: Boolean(id) });
 };
 
 /** A vote: the answers come in over the socket (`poll.updated`). */
@@ -6958,12 +6967,18 @@ export const useIssues = (
   });
 };
 
+/** `useIssue`'s query, also for what asks ahead of its page. */
+export const issueQuery = (api: ApiClient, orgId: string, number: number) =>
+  queryOptions({
+    queryKey: keys.issue(orgId, number),
+    queryFn: () => api.issues.get(orgId, number),
+  });
+
 export const useIssue = (orgId: string, number: number, enabled = true) => {
   const api = useApi();
   return useQuery({
+    ...issueQuery(api, orgId, number),
     enabled,
-    queryKey: keys.issue(orgId, number),
-    queryFn: () => api.issues.get(orgId, number),
     refetchInterval: (query) => (query.state.data?.work && query.state.data.work.state !== "stalled" ? 10_000 : false),
   });
 };
@@ -7698,15 +7713,18 @@ export function useFeedbackOffer(
 // ── Agent access (tool tree) ─────────────────────────────────────────────────
 
 /** The agent's tool tree. `retry: false`: a 404 means the backend doesn't have it yet. */
+/** `useAgentAccess`'s query, also for what asks ahead of its page. */
+export const agentAccessQuery = (api: ApiClient, orgId: string, agentId: string, others = false) =>
+  queryOptions({
+    queryKey: others ? [...keys.agentAccess(orgId, agentId), "others"] : keys.agentAccess(orgId, agentId),
+    queryFn: () => api.access.get(orgId, agentId, { others }),
+    retry: false,
+  });
+
 /** `others`: someone else's personal connection the agent holds comes too, with no scopes (it can only go off). */
 export const useAgentAccess = (orgId: string, agentId: string, enabled = true, { others = false } = {}) => {
   const api = useApi();
-  return useQuery({
-    queryKey: others ? [...keys.agentAccess(orgId, agentId), "others"] : keys.agentAccess(orgId, agentId),
-    queryFn: () => api.access.get(orgId, agentId, { others }),
-    enabled,
-    retry: false,
-  });
+  return useQuery({ ...agentAccessQuery(api, orgId, agentId, others), enabled });
 };
 
 // ── Skills ───────────────────────────────────────────────────────────────────
@@ -7737,14 +7755,17 @@ export const useSkill = (orgId: string, id: string | null) => {
   });
 };
 
-export const useAgentSkills = (orgId: string, agentId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
+/** `useAgentSkills`'s query, also for what asks ahead of its page. */
+export const agentSkillsQuery = (api: ApiClient, orgId: string, agentId: string) =>
+  queryOptions({
     queryKey: keys.agentSkills(orgId, agentId),
     queryFn: () => api.skills.forAgent(orgId, agentId),
-    enabled,
     retry: false,
   });
+
+export const useAgentSkills = (orgId: string, agentId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({ ...agentSkillsQuery(api, orgId, agentId), enabled });
 };
 
 /** Skills the agent made from its own how-tos ("Aprendizados"); empty on a server without them. */
@@ -8587,25 +8608,31 @@ export function useHostComputerOn(orgId: string) {
 
 // ── Wiki ─────────────────────────────────────────────────────────────────────
 
+/** `useWikiTree`'s query, also for what asks ahead of its page. */
+export const wikiTreeQuery = (api: ApiClient, orgId: string) =>
+  queryOptions({
+    queryKey: keys.wikiTree(orgId),
+    queryFn: () => api.wiki.tree(orgId),
+    staleTime: 30_000,
+  });
+
 /** Every page (titles, folders, tags): the tree, `[[link]]` resolution, ⌘K. */
 export const useWikiTree = (orgId: string, enabled = true) => {
   const api = useApi();
-  return useQuery({
-    queryKey: keys.wikiTree(orgId),
-    queryFn: () => api.wiki.tree(orgId),
-    enabled,
-    staleTime: 30_000,
-  });
+  return useQuery({ ...wikiTreeQuery(api, orgId), enabled });
 };
+
+/** `useWikiPage`'s query, also for what asks ahead of its page. */
+export const wikiPageQuery = (api: ApiClient, orgId: string, slug: string) =>
+  queryOptions({
+    queryKey: keys.wikiPage(orgId, slug),
+    queryFn: () => api.wiki.get(orgId, slug),
+    retry: false,
+  });
 
 export const useWikiPage = (orgId: string, slug: string | null) => {
   const api = useApi();
-  return useQuery({
-    queryKey: keys.wikiPage(orgId, slug ?? ""),
-    queryFn: () => api.wiki.get(orgId, slug ?? ""),
-    enabled: slug !== null && slug !== "",
-    retry: false,
-  });
+  return useQuery({ ...wikiPageQuery(api, orgId, slug ?? ""), enabled: slug !== null && slug !== "" });
 };
 
 export const useWikiHistory = (orgId: string, slug: string, enabled: boolean) => {
@@ -10909,14 +10936,17 @@ export const useApps = (orgId: string, all = false, pollMs: number | false = fal
   });
 };
 
+/** `useIntegrationApps`'s query, also for what asks ahead of its page. */
+export const integrationAppsQuery = (api: ApiClient, orgId: string) =>
+  queryOptions({
+    queryKey: keys.integrationApps(orgId),
+    queryFn: () => api.integrationApps.list(orgId),
+  });
+
 /** Settings › Integrations (ADR 0251): the workspace's integration apps. */
 export const useIntegrationApps = (orgId: string, enabled = true) => {
   const api = useApi();
-  return useQuery({
-    queryKey: keys.integrationApps(orgId),
-    queryFn: () => api.integrationApps.list(orgId),
-    enabled,
-  });
+  return useQuery({ ...integrationAppsQuery(api, orgId), enabled });
 };
 
 /** Make, change, rotate and remove integration apps; what shows once comes back in each answer. */
