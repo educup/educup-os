@@ -68,6 +68,7 @@ import { ErrorState, LoadingList } from "@/components/Loading";
 import { SignedOutLines } from "@/components/NoAi";
 import { useOrg } from "@/components/org-context";
 import { OpenThisMacButton, ToolsOffHereNote, useIsThisMac } from "@/components/ThisMac";
+import { useTimeWords } from "@/hooks/useAgo";
 import { useToast } from "@/lib/toast";
 import { BrowserProfilesCard } from "./browser/BrowserProfiles";
 import { MachineBrowserCard } from "./browser/MachineBrowserCard";
@@ -77,17 +78,20 @@ import { MachineChip, osOf, TerminalFallback } from "./machine-bits";
 import { ComputerTitle, SetupFacts, useSetupView } from "./WorkspaceComputer";
 
 /** "Pausado até 16:24" (another day: "Pausado até 18 out 09:00"), "Pausado"; null when not paused now. */
-export function pauseText(t: TFunction, locale: string, paused: MachinePause | null | undefined, now = new Date()) {
+function pauseText(t: TFunction, locale: string, paused: MachinePause | null | undefined, now: Date) {
   if (!isPaused({ paused }, now.getTime())) return null;
   const until = paused?.until;
   if (!until) return t("machines.paused");
   return t("machines.pausedUntil", { time: clockAt(locale, until, now) });
 }
 
+/** Paused now: a pause with an end is over by itself. */
+export const isPausedAt = (_t: TFunction, _locale: string, paused: MachinePause | null | undefined, now: Date) =>
+  isPaused({ paused }, now.getTime());
+
 /** The pause the owner set on the machine (ADR 0036 §6), as a chip with an icon. */
 export function PausedChip({ paused }: { paused: MachinePause | null | undefined }) {
-  const { t, i18n } = useTranslation();
-  const text = pauseText(t, i18n.language, paused);
+  const text = useTimeWords(pauseText)(paused);
   if (!text) return null;
   return (
     <Chip icon="pause" className="machine-chip">
@@ -901,6 +905,7 @@ export function MachinePage({ machineId }: { machineId: string }) {
   const [renaming, setRenaming] = useState<Machine | null>(null);
   const [removing, setRemoving] = useState<Machine | null>(null);
   const setup = useSetupView(org.id);
+  const pausedNow = useTimeWords(isPausedAt);
   const m = machines.data?.find((x) => x.id === machineId);
   const back = (
     <Button asChild size="sm" variant="ghost" className="machine-page__back">
@@ -925,7 +930,7 @@ export function MachinePage({ machineId }: { machineId: string }) {
       </>
     );
   }
-  const paused = isPaused(m);
+  const paused = pausedNow(m.paused);
   // The workspace's own computer (ADR 0056 §10): its size and one user per agent, never its system or folder.
   const managed = m.kind === "managed";
   const title = machineTitle(m, t("machines.host.label"));

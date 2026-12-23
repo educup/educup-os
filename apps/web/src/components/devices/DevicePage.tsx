@@ -39,7 +39,6 @@ import {
 import { errorText } from "@agenteschat/client/lib/errors";
 import { clockAt, joinNames } from "@agenteschat/client/lib/format";
 import {
-  isPaused,
   PAUSE_CHOICES,
   pairCommand,
   pauseChoiceText,
@@ -77,11 +76,12 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentProxyCard } from "@/components/computer/AgentProxy";
 import { ErrorState, LoadingList } from "@/components/Loading";
-import { MachineAccessCards, MachineAgents, MachineFactsExtra, MachinePage } from "@/components/Machines";
+import { isPausedAt, MachineAccessCards, MachineAgents, MachineFactsExtra, MachinePage } from "@/components/Machines";
 import { CommandBlock, MaintenanceHint } from "@/components/machine-bits";
 import { SignedOutLines } from "@/components/NoAi";
 import { useOrg } from "@/components/org-context";
 import { OrgMark } from "@/components/ProfilePhoto";
+import { useTimeWords, useToday } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 import { ConnectDialog, type ConnectStart } from "./ConnectDialog";
@@ -376,6 +376,9 @@ function ComputerPage({ machineId }: { machineId: string }) {
   const [renaming, setRenaming] = useState<DeviceTarget | null>(null);
   const [removing, setRemoving] = useState<DeviceTarget | null>(null);
   const [connect, setConnect] = useState<ConnectStart | null>(null);
+  const pausedNow = useTimeWords(isPausedAt);
+  // A time of today is said without its day.
+  const day = new Date(`${useToday()}T12:00`);
   if (devices.isLoading) return <LoadingList count={2} trailing />;
   if (devices.isError && !devices.data)
     return <ErrorState error={devices.error} onRetry={() => void devices.refetch()} />;
@@ -386,7 +389,7 @@ function ComputerPage({ machineId }: { machineId: string }) {
   // The computer's own events patch the machines list at once (a pause, going offline): the line follows them.
   // Reconnecting (`moving`) is the server's word for a computer just gone, never overridden with offline.
   const status: ComputerDevice["status"] =
-    machine && isPaused(machine)
+    machine && pausedNow(machine.paused)
       ? { kind: "paused", until: machine.paused?.until ?? null }
       : machine && !machine.online && d.status.kind !== "offline" && d.status.kind !== "moving"
         ? machine.maintenance?.away
@@ -406,7 +409,8 @@ function ComputerPage({ machineId }: { machineId: string }) {
   const mayPick = internet?.on === true && !internet.inUse && lending !== null && owner;
   const helpOff = devices.data?.devicesHelp === false;
   const tasksEditable = mayChangeTasks(d, me.user.id, admin);
-  const pausedFromApps = status.kind === "paused" ? pausedByText(t, i18n.language, machine?.paused, me.user.id) : null;
+  const pausedFromApps =
+    status.kind === "paused" ? pausedByText(t, i18n.language, machine?.paused, me.user.id, day) : null;
   const pausable = machine?.canManage && machine.online ? machine : null;
   const save = (input: Parameters<typeof update.mutate>[0], done?: string) =>
     update.mutate(input, {
@@ -421,7 +425,7 @@ function ComputerPage({ machineId }: { machineId: string }) {
   // that instead; its system, size, toolchains, way out and folder are behind "Detalhes".
   const seen =
     status.kind === "offline" && status.elsewhere && d.lastSeenAt
-      ? [{ label: t("devices.facts.lastSeen"), value: clockAt(i18n.language, d.lastSeenAt) }]
+      ? [{ label: t("devices.facts.lastSeen"), value: clockAt(i18n.language, d.lastSeenAt, day) }]
       : [];
   const processor = processorText(t, d);
   const more = [

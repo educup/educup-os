@@ -18,7 +18,7 @@ import { keyRemovalText } from "@agenteschat/client/lib/ai-accounts";
 import { composioUsageText, showsComposioUsage } from "@agenteschat/client/lib/composio";
 import { CUSTOM_PROVIDER } from "@agenteschat/client/lib/endpoints";
 import { errorText, keyRefusal } from "@agenteschat/client/lib/errors";
-import { formatShortDate, formatUsd, relativeTime } from "@agenteschat/client/lib/format";
+import { formatShortDate, formatUsd } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
 import { settingsSectionNameKey, settingsSectionTextKey } from "@agenteschat/client/lib/personal-view";
 import {
@@ -67,6 +67,7 @@ import { useOrg } from "@/components/org-context";
 import { UsageTabs } from "@/components/PeopleUsage";
 import { ApiCard } from "@/components/PlanUsage";
 import { KeyMismatch, KeyRefused, KeySite, ProviderKeySelect } from "@/components/ProviderKey";
+import { useAgo } from "@/hooks/useAgo";
 import { useToast } from "@/lib/toast";
 
 /**
@@ -100,7 +101,8 @@ export function BillingSection() {
  * line. With no key yet the group isn't there: the first one comes with "Adicionar conta", like a plan.
  */
 function KeysGroup() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const ago = useAgo();
   const { org } = useOrg();
   const allowed = can(org, "manage_credentials");
   const credentials = useCredentials(org.id, allowed);
@@ -161,9 +163,7 @@ function KeysGroup() {
                     {c.endpoint
                       ? `${c.endpoint.baseURL} · `
                       : `${keyNamedAfterProvider(c) ? "" : `${providerLabel(c.provider)} · `}${t("settings.keyEndsIn", { hint: c.keyHint })} · `}
-                    <span style={{ whiteSpace: "nowrap" }}>
-                      {t("settings.keyAdded", { when: relativeTime(t, i18n.language, c.createdAt) })}
-                    </span>
+                    <span style={{ whiteSpace: "nowrap" }}>{t("settings.keyAdded", { when: ago(c.createdAt) })}</span>
                     {c.copies ? (
                       <>
                         {" · "}

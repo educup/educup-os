@@ -51,7 +51,7 @@ import {
 import { type ComponentProps, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingList } from "./Loading";
-import { MessageHistoryDialog } from "./MessageHistory";
+import { MessageHistoryDialog, useReopensEdit } from "./MessageHistory";
 import { useOrg } from "./org-context";
 import { PickRow, QuickActions, TriageBar } from "./Triage";
 import "./forum.css";
@@ -475,6 +475,7 @@ export function ForumView({
   const triage = useTriage(t, f, f.posts);
   const { me } = useOrg();
   const [revision, setRevision] = useState<{ message: Message; editing: boolean } | null>(null);
+  const reopen = useReopensEdit((message) => setRevision({ message, editing: true }));
   const [editor, setEditor] = useState<"new" | "settings" | null>(null);
   const [confirm, setConfirm] = useState<{ post: Post; data: ForumPatch } | null>(null);
   const [drag, setDrag] = useState<Post | null>(null);
@@ -501,13 +502,7 @@ export function ForumView({
   const { fields, chips, clear, search, sort, sorts } = filterControls(t, f);
   return (
     <div className="forum-stack forum-view">
-      {revision && (
-        <MessageHistoryDialog
-          {...revision}
-          close={() => setRevision(null)}
-          reopen={(message) => setRevision({ message, editing: true })}
-        />
-      )}
+      {revision && <MessageHistoryDialog {...revision} close={() => setRevision(null)} reopen={reopen} />}
       <Toolbar
         label={t("forum.filters")}
         search={

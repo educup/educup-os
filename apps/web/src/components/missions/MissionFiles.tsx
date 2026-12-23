@@ -1,6 +1,6 @@
 import type { MissionFileName } from "@agenteschat/client";
 import { useMission, useMissionFiles } from "@agenteschat/client";
-import { formatTime, relativeTime } from "@agenteschat/client/lib/format";
+import { formatTime } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { editDiff, executorName, type MdLine, mdLines, newLineIndexes } from "@agenteschat/client/lib/missions";
 import { codeAndBold, DetailsDialog, Diff, Icon, Segmented, Skeleton } from "@agenteschat/ui";
@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
+import { useAgo } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 
 /**
@@ -38,6 +39,7 @@ export function MissionFilesPanel({
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
+  const ago = useAgo();
   const { org } = useOrg();
   const files = useMissionFiles(org.id, missionId);
   const mission = useMission(org.id, missionId);
@@ -101,7 +103,7 @@ export function MissionFilesPanel({
       </div>
       <div className="mi-files__meta">
         <b>{subtitle[tab]}</b>
-        {synced && <span>{t("missions.files.synced", { when: relativeTime(t, i18n.language, synced) })}</span>}
+        {synced && <span>{t("missions.files.synced", { when: ago(synced) })}</span>}
         {edit && (
           <span className="mi-files__edited">
             <Icon name="refresh" size={14} />

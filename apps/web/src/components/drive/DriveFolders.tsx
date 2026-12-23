@@ -7,7 +7,7 @@ import {
   parseDriveDrag,
 } from "@agenteschat/client/lib/drive";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { keepWhole, newName, relativeTime } from "@agenteschat/client/lib/format";
+import { keepWhole, newName } from "@agenteschat/client/lib/format";
 import {
   Button,
   Checkbox,
@@ -31,6 +31,7 @@ import { ActorAvatar } from "@/components/AgentAvatar";
 import { useAuthorName } from "@/components/artifacts/viewer-context";
 import { MenuEntries } from "@/components/DesktopMenus";
 import { useOrg } from "@/components/org-context";
+import { useAgo } from "@/hooks/useAgo";
 import type { MenuEntry } from "@/lib/context-menu";
 import { entityMenu } from "@/lib/entity-menu";
 import { useToast } from "@/lib/toast";
@@ -549,12 +550,13 @@ export function FolderCard(props: FolderItemProps) {
 
 /** A folder in the list: the same columns as a file (checkbox, icon, name), its maker and when it changed. */
 export function FolderRow(props: FolderItemProps) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const ago = useAgo();
   const authorName = useAuthorName();
   const { folder, actions, may, onOpen, onDrop, selected, onPick } = props;
   const drop = useDropTarget((drag) => onDrop(drag, folder.id));
   const name = authorName(folder.createdBy);
-  const when = relativeTime(t, i18n.language, folder.updatedAt);
+  const when = ago(folder.updatedAt);
   return (
     <li
       className={cx("drive-row drive-row--folder", selected && "drive-row--selected", drop.over && "drive-row--over")}

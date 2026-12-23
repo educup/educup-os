@@ -1,7 +1,7 @@
 import type { Agent, Memory, MemoryKind } from "@agenteschat/client";
 import { useMemory, useMemoryAction } from "@agenteschat/client";
 import { FIELD_LIMITS } from "@agenteschat/client/lib/field-limits";
-import { daysBetween, relativeTime } from "@agenteschat/client/lib/format";
+import { daysBetween } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { readsMemoryOf } from "@agenteschat/client/lib/personal-agents";
 import { memoryLine } from "@agenteschat/client/lib/proposals";
@@ -35,6 +35,7 @@ import { AskAgentButton } from "@/components/AskAgentButton";
 import { HelpLink } from "@/components/HelpLink";
 import { ErrorState, LoadingPage } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
+import { useAgo, useTimeWords } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { useLandOn } from "@/lib/land-on";
@@ -114,10 +115,13 @@ export function MemoryTrust({ m }: { m: Memory }) {
 }
 
 /** "usado 9 vezes", "nunca usado", "sem uso há 40 dias" (archived and stale). */
-export function usageLabel(t: TFunction, m: Memory, now = new Date()) {
+function usageLabel(t: TFunction, _locale: string, m: Memory, now: Date) {
   if (m.archived && m.lastUsedAt) return t("memory.unusedFor", { days: daysBetween(m.lastUsedAt, now) });
   return m.uses === 0 ? t("memory.used_zero") : t("memory.used", { count: m.uses });
 }
+
+/** `usageLabel`, moving on with the days. */
+export const useUsageLabel = () => useTimeWords(usageLabel);
 
 /** An agent's memory: "O que a Ada sabe". `item`: the memory a link opened it at. */
 export function MemoryPage({ agentId, item }: { agentId: string; item?: string }) {
@@ -189,6 +193,8 @@ export function NoMemories({
 
 function MemoryView({ agent, item }: { agent: Agent; item?: string }) {
   const { t, i18n } = useTranslation();
+  const ago = useAgo();
+  const usage = useUsageLabel();
   const { org, me } = useOrg();
   const memory = useMemory(org.id, agent.id);
   const action = useMemoryAction(org.id, agent.id);
@@ -283,10 +289,10 @@ function MemoryView({ agent, item }: { agent: Agent; item?: string }) {
             <div className="row">
               <span className="memory-item__source small muted">
                 {m.editedByUserId === me.user.id
-                  ? t("memory.editedByYou", { when: relativeTime(t, i18n.language, m.updatedAt) })
+                  ? t("memory.editedByYou", { when: ago(m.updatedAt) })
                   : memorySource(t, i18n.language, m)}
               </span>
-              <span className="memory-item__used">{usageLabel(t, m)}</span>
+              <span className="memory-item__used">{usage(m)}</span>
             </div>
           </article>
         ))}

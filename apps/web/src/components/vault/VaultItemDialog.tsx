@@ -10,7 +10,6 @@ import type {
   VaultUse,
 } from "@agenteschat/client";
 import { useVaultItem } from "@agenteschat/client";
-import { relativeTime } from "@agenteschat/client/lib/format";
 import { MAX_SECRET_BYTES } from "@agenteschat/client/lib/secret-box";
 import { canMoveVaultItem } from "@agenteschat/client/lib/vault";
 import { modeKey } from "@agenteschat/client/lib/workspace-mode";
@@ -38,6 +37,7 @@ import { ActorAvatar } from "@/components/AgentAvatar";
 import { SiteIcon } from "@/components/browser/SiteIcon";
 import { LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
+import { useAgo } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 import { useVaultItemActions } from "./data";
@@ -409,7 +409,8 @@ function SecretValue({
 
 /** One use: who, where, for whom and when. */
 function UseRow({ use }: { use: VaultUse }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const ago = useAgo();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const agent = use.agentId ? (dir.agentName(use.agentId) ?? t("channel.unknownAgent")) : null;
@@ -430,7 +431,7 @@ function UseRow({ use }: { use: VaultUse }) {
     : use.routineName
       ? t("vault.use.routine", { name: use.routineName })
       : null;
-  const meta = [whom, relativeTime(t, i18n.language, use.at)].filter(Boolean);
+  const meta = [whom, ago(use.at)].filter(Boolean);
   return (
     <li className="vlt-use">
       <ActorAvatar

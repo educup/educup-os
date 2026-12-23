@@ -52,11 +52,12 @@ import { agentListOf, type ChatListStyle, listStyleOf } from "@agenteschat/clien
 import { waitingComputerText } from "@agenteschat/client/lib/computer-outage";
 import { workspaceNotes } from "@agenteschat/client/lib/deletion";
 import { ErrorBoundary } from "@agenteschat/client/lib/error-boundary";
-import { formatTime, listTime, upperFirst } from "@agenteschat/client/lib/format";
+import { formatTime, upperFirst } from "@agenteschat/client/lib/format";
 import { type WaitingComputer, waitingComputerByAgent } from "@agenteschat/client/lib/machine-outages";
 import { previewBody } from "@agenteschat/client/lib/message-body";
 import { noInternetAgents, noInternetTip } from "@agenteschat/client/lib/outages";
 import { can, makesAgents, managesChannel } from "@agenteschat/client/lib/permissions";
+import { pickedFrom } from "@agenteschat/client/lib/picked-from";
 import {
   AVAILABILITIES,
   agentFaceWord,
@@ -113,7 +114,7 @@ import {
   SkeletonGroup,
   useScrollEdges,
 } from "@agenteschat/ui";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import {
@@ -140,6 +141,7 @@ import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { VoiceRoster } from "@/calls/VoiceRoster";
 import { useNewAgent } from "@/components/new-agent/new-agent-context";
+import { useListTime } from "@/hooks/useAgo";
 import { useArrived } from "@/hooks/useArrived";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useEverTrue } from "@/hooks/useEverTrue";
@@ -180,7 +182,6 @@ import { lazyDialog } from "@/lib/lazy-dialog";
 import { navigateAway } from "@/lib/navigate";
 import { useOpenParam } from "@/lib/open-param";
 import { markOpen } from "@/lib/perf";
-import { prefetchChannel, prefetchDm } from "@/lib/prefetch";
 import { STORAGE_KEYS, sessionStore, storage, storedStrings } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
 import { offersNewWorkspace, type WorkspaceGroup } from "@/lib/workspaces";
@@ -336,7 +337,10 @@ const workKeyOf = (statuses: AgentStatus[]) =>
     .join();
 
 type ChannelNames = Readonly<Record<string, string>>;
-const namesOf = (channels: Channel[]): ChannelNames => Object.fromEntries(channels.map((c) => [c.id, c.name]));
+const namesOf = pickedFrom(
+  (c: Channel) => [c.id, c.name] as const,
+  (names): ChannelNames => Object.fromEntries(names),
+);
 const NO_NAMES: ChannelNames = {};
 
 const item = (id: string, label: string, icon: IconName, run: () => void): MenuEntry => ({
@@ -409,8 +413,6 @@ export const Sidebar = memo(function Sidebar() {
   // Which direct conversations there are: what is new in one is its row's news, and its place the list's (`DmRows`).
   const dms = useDmLayout(orgId);
   const dmChannels = new Set((dms.data ?? []).map((d) => d.channelId));
-  // Hover, focus, or pointerdown loads the full conversation (and AgentSidebar for agent DMs) with 0ms delay.
-  const qc = useQueryClient();
   // The rows' right click menus come with the first one asked for, before it opens.
   const [menusOn, setMenusOn] = useState(false);
   const menus = useRef<RowMenus | null>(null);
@@ -419,9 +421,6 @@ export const Sidebar = memo(function Sidebar() {
     return menus.current;
   };
   const acts = useSteady<RowActs>({
-    prefetchChannel: (channelId) => prefetchChannel(qc, api, orgId, channelId),
-    prefetchAgent: (agentId) => prefetchDm(qc, api, orgId, "agent", agentId),
-    prefetchPerson: (userId) => prefetchDm(qc, api, orgId, "person", userId),
     channelMenu: (c, extra) => rowMenus()?.channelMenu(c, extra) ?? [],
     agentMenu: (a) => rowMenus()?.agentMenu(a) ?? [],
     personMenu: (m) => rowMenus()?.personMenu(m) ?? [],
@@ -551,7 +550,7 @@ export const Sidebar = memo(function Sidebar() {
     />
   );
   const rightHandRow = rightHand && (
-    <RightHandRow key={rightHand.id} agent={rightHand} dms={live.dms} acts={acts} reach={reach} t={t} rail={rail} />
+    <RightHandRow key={rightHand.id} agent={rightHand} dms={live.dms} reach={reach} t={t} rail={rail} />
   );
   // Only the middle scrolls: the workspace card on top and the foot stay put. The active item paints its own
   // background (no sliding pill).
@@ -1434,9 +1433,6 @@ function QuietDot() {
  * alone: reading one channel, or a message in it, draws that row and no other.
  */
 interface RowActs {
-  prefetchChannel: (channelId: string) => void;
-  prefetchAgent: (agentId: string) => void;
-  prefetchPerson: (userId: string) => void;
   /** A row's right click; `extra`: a channel's "Move to section". */
   channelMenu: (c: Channel, extra?: MenuEntry[]) => MenuEntry[];
   agentMenu: (a: Agent) => MenuEntry[];
@@ -1576,7 +1572,6 @@ const AlertChannelRow = memo(function AlertChannelRow({
   const menu = entityMenu(() => acts.channelMenu(c));
   const move = favoriteProps(place);
   const { org } = useOrg();
-  const prefetch = () => acts.prefetchChannel(c.id);
   return (
     <Link
       to="/org/$orgId/c/$channelId"
@@ -1588,8 +1583,6 @@ const AlertChannelRow = memo(function AlertChannelRow({
       onContextMenu={menu.onContextMenu}
       onKeyDown={keysInTurn(move?.onKeyDown, menu.onKeyDown)}
       data-muted={c.muted || undefined}
-      onMouseEnter={prefetch}
-      onFocus={prefetch}
       onClick={() => markOpen(c.id)}
     >
       <Icon name="bell" className="sidebar__channel-icon" />
@@ -1800,7 +1793,6 @@ const ChannelRow = memo(function ChannelRow({
           onDrop: own.drop,
         });
   const menu = entityMenu(() => acts.channelMenu(c, favorite === undefined ? own.sectionEntries(c) : []));
-  const prefetch = () => acts.prefetchChannel(c.id);
   const link = (
     <Link
       to="/org/$orgId/c/$channelId"
@@ -1811,9 +1803,6 @@ const ChannelRow = memo(function ChannelRow({
       data-unread={unread}
       data-muted={c.muted || undefined}
       {...moves}
-      onMouseEnter={prefetch}
-      onPointerDown={prefetch}
-      onFocus={prefetch}
       onClick={() => markOpen(c.id)}
       onContextMenu={menu.onContextMenu}
       onKeyDown={keysInTurn(moves.onKeyDown, menu.onKeyDown)}
@@ -2475,7 +2464,6 @@ function AgentRowBody({
   const { org, me } = useOrg();
   const unread = dm?.unread ?? 0;
   const drag = favoriteProps({ favorite, favoriteDrop, favoriteActs });
-  const prefetch = () => acts.prefetchAgent(a.id);
   const open = () => markOpen(dm?.channelId ?? a.id);
   const { state, workingIn } = useStreams((st) => ({
     state: agentStateIn(st, a.id),
@@ -2571,9 +2559,6 @@ function AgentRowBody({
         params={{ orgId: org.id, agentId: a.id }}
         className={cx("sidebar__item", list === "detailed" ? "sidebar__item--lines" : "sidebar__item--line")}
         title={rowTitle && upperFirst(rowTitle, i18n.language)}
-        onMouseEnter={prefetch}
-        onPointerDown={prefetch}
-        onFocus={prefetch}
         onClick={open}
         data-unread={unread > 0}
         data-busy={busy}
@@ -2666,13 +2651,11 @@ const RightHandRow = memo(function RightHandRow(props: RightHandRowProps) {
 type RightHandRowProps = {
   agent: Agent;
   dms: LiveDms;
-  acts: RowActs;
 } & FarProps &
   OnRail;
 
-function RightHandRowBody({ agent: a, dm, acts }: RightHandRowProps & OwnDm) {
+function RightHandRowBody({ agent: a, dm }: RightHandRowProps & OwnDm) {
   const unread = dm?.unread ?? 0;
-  const prefetch = () => acts.prefetchAgent(a.id);
   const { t } = useTranslation();
   const { org } = useOrg();
   const shown = useAgentPresence(a.id);
@@ -2689,9 +2672,6 @@ function RightHandRowBody({ agent: a, dm, acts }: RightHandRowProps & OwnDm) {
       params={{ orgId: org.id, agentId: a.id }}
       className={cx("sidebar__item", list === "detailed" ? "sidebar__item--lines" : "sidebar__item--line")}
       title={count.badge && shown?.presence !== "working" ? word : undefined}
-      onMouseEnter={prefetch}
-      onPointerDown={prefetch}
-      onFocus={prefetch}
       onClick={() => dm && markOpen(dm.channelId)}
       data-unread={unread > 0}
       data-right-hand=""
@@ -2741,7 +2721,6 @@ type PersonRowProps = {
 function PersonRowBody({ member: m, dm, acts, favorite, favoriteDrop, favoriteActs }: PersonRowProps & OwnDm) {
   const unread = dm?.unread ?? 0;
   const rowProps = favoriteProps({ favorite, favoriteDrop, favoriteActs });
-  const prefetch = () => acts.prefetchPerson(m.userId);
   const { t } = useTranslation();
   const { org } = useOrg();
   const shown = usePersonPresence(m.userId);
@@ -2765,9 +2744,6 @@ function PersonRowBody({ member: m, dm, acts, favorite, favoriteDrop, favoriteAc
       title={[covered, own].filter(Boolean).join(" · ") || undefined}
       data-unread={unread > 0}
       data-presence={shown?.presence}
-      onMouseEnter={prefetch}
-      onPointerDown={prefetch}
-      onFocus={prefetch}
       onClick={() => markOpen(dm?.channelId ?? m.userId)}
       {...rowProps}
       onKeyDown={keysInTurn(rowProps?.onKeyDown, menu.onKeyDown)}
@@ -2815,10 +2791,11 @@ function InviteRow({ email }: { email: string }) {
 function useLastLine(last: DirectMessage["lastMessage"] | undefined) {
   const { t, i18n } = useTranslation();
   const { me } = useOrg();
+  const listed = useListTime();
   if (!last) return null;
   const mine = last.mine ?? (last.authorType === "person" && last.authorId === me.user.id);
   return {
-    time: listTime(t, i18n.language, last.createdAt),
+    time: listed(last.createdAt),
     text: previewBody(t, last.body, last.meta ?? null, last.mediaKind),
     lead: mine ? upperFirst(t("common.you"), i18n.language) : null,
   };
@@ -3450,14 +3427,16 @@ function WorkspaceMenu({ summary }: { summary: string | null }) {
           <span className="sidebar__org-name" data-tip-whole="">
             {org.name}
           </span>
-          {/* One fact, whole: where it lives (the Cloud, this computer or one's own server), else its counts. */}
+          {/* One fact, whole: where it lives (the Cloud, this computer or one's own server), else its counts. Neither
+              until that is known: the counts take two lines, and giving way to the place's one they moved the search and
+              the whole list up, which opened a little off its row's middle. */}
           {place ? (
             <span className="sidebar__org-line sidebar__org-where">
               <Icon name={SERVER_PLACE_ICON[place]} size={14} />
               {t(`hosting.badge.${place}`)}
             </span>
           ) : (
-            summary && <span className="sidebar__org-line sidebar__org-meta">{summary}</span>
+            place === null && summary && <span className="sidebar__org-line sidebar__org-meta">{summary}</span>
           )}
         </span>
         <Icon name="chevronDown" size={16} />

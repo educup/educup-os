@@ -37,6 +37,7 @@ import { HelpLink } from "@/components/HelpLink";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { CommandBlock } from "@/components/machine-bits";
 import { useOrg } from "@/components/org-context";
+import { useTimeWords } from "@/hooks/useAgo";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useSignInAgain } from "@/hooks/useSignInAgain";
 import { TYPED_VALUES } from "@/i18n";
@@ -242,8 +243,8 @@ function AppsBody({
 }
 
 function AppRow({ app, onDisconnect }: { app: ConnectedApp; onDisconnect: () => void }) {
-  const { t, i18n } = useTranslation();
-  const facts = appFacts(t, i18n.language, app);
+  const { t } = useTranslation();
+  const facts = useTimeWords(appFacts)(app);
   return (
     <div className="ac-list__row app-row ac-mediarow ac-mediarow--row">
       <span className="ac-mediarow__face">
@@ -264,8 +265,8 @@ function AppRow({ app, onDisconnect }: { app: ConnectedApp; onDisconnect: () => 
 }
 
 function TokenRow({ token, onRevoke }: { token: PersonalToken; onRevoke: () => void }) {
-  const { t, i18n } = useTranslation();
-  const facts = tokenFacts(t, i18n.language, token);
+  const { t } = useTranslation();
+  const facts = useTimeWords(tokenFacts)(token);
   return (
     <div className="ac-list__row app-row ac-mediarow ac-mediarow--row">
       <span className="ac-mediarow__face">

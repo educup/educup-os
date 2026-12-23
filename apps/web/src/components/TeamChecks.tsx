@@ -1,11 +1,11 @@
 import type { Message, TeamCheck } from "@agenteschat/client";
-import { relativeTime } from "@agenteschat/client/lib/format";
 import { targetKind, teamChecksOf } from "@agenteschat/client/lib/team-checks";
 import { modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { EventPill, Icon, type IconName, Tip, useMorph } from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
 import { useRef } from "react";
 import { Trans, useTranslation } from "react-i18next";
+import { useAgo } from "@/hooks/useAgo";
 import { useOrg } from "./org-context";
 import "@/chat/agent-talk.css";
 
@@ -42,12 +42,13 @@ function CheckLines({ message, list }: { message: Message; list: TeamCheck[] }) 
 }
 
 function TeamCheckRow({ check, selfId }: { check: TeamCheck; selfId: string | null }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const ago = useAgo();
   const { org } = useOrg();
   const match = check.matches[0];
   const target = check.targets[0] ?? "";
   if (!match) return null;
-  const when = relativeTime(t, i18n.language, match.at);
+  const when = ago(match.at);
   const values = { target, when, who: match.agentName ?? "" };
   // Whoever it was can't be shown: a personal workspace (ADR 0159) has no team to name.
   const key = !match.agentId

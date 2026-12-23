@@ -16,6 +16,7 @@ import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, wri
 import os from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { gatherStatistics } from "../apps/server/scripts/perf/statistics";
 import { findChrome, launch } from "./geometry/check";
 
 const { values: flags, positionals } = parseArgs({
@@ -44,6 +45,7 @@ if (!seeded || !mediaFolder || !existsSync(join(seeded, "seed.json"))) {
 const work = mkdtempSync(join(os.tmpdir(), "media-bench-"));
 const data = join(work, "data");
 cpSync(seeded, data, { recursive: true });
+gatherStatistics(data);
 const base = /^PUBLIC_URL=(.*)$/m.exec(readFileSync(join(data, ".env"), "utf8"))?.[1] ?? "http://127.0.0.1:4310";
 const { orgId } = JSON.parse(readFileSync(join(data, "seed.json"), "utf8")) as { orgId: string };
 const server = Bun.spawn(
@@ -375,6 +377,10 @@ async function main() {
     () => inApp(`/c/${photos.id}`),
     () => appOnly(""),
   );
+  // The clips come first, at the bottom: the photos above them are drawn a moment later, and there is nothing to scroll to
+  // until then.
+  for (let i = 0; i < 50 && !(await run<boolean>(`!!document.querySelector(".artifact-tile__picture")`)); i++)
+    await Bun.sleep(100);
   await step("its 20 photos", ".artifact-tile__picture img", 4, () =>
     run(
       `(() => { const t = [...document.querySelectorAll(".artifact-tile__picture")]; t[Math.floor(t.length / 2)]?.scrollIntoView({ block: "center" }); })()`,

@@ -3,6 +3,7 @@
 // Not compiled by React Compiler: views here read the live store and refs while rendering (the rows'
 // memoization is written by hand).
 
+import { useDayLabel } from "@/hooks/useAgo";
 import "./channel-activity.css";
 import type {
   Agent,
@@ -46,7 +47,6 @@ import {
   mayDeleteMessage,
   mayReviseMessage,
   messageLiveRef,
-  newClientId,
   newestCodeSessionNotices,
   OPEN_THREAD,
   PAGE_AHEAD_SCREENS,
@@ -54,7 +54,6 @@ import {
   runsInChannel,
   type StreamsState,
   sendHelpers,
-  uploadUntilAnswered,
   useAddChannelMember,
   useAgentGroups,
   useAiStatus,
@@ -147,7 +146,7 @@ import {
 import { mentionsReader, offersEveryone } from "@agenteschat/client/lib/everyone";
 import { feedbackOfferFor } from "@agenteschat/client/lib/feedback-offer";
 import { fileIcon, fitsUpload, formatBytes, MAX_UPLOAD_MB, previewKind } from "@agenteschat/client/lib/files";
-import { dayLabel, formatClock, formatFullDate, formatTime } from "@agenteschat/client/lib/format";
+import { formatClock, formatFullDate, formatTime } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { useHeldWhile } from "@agenteschat/client/lib/hold";
 import { issueTakenOf, issueWorkOf, taskConversationOf } from "@agenteschat/client/lib/issues";
@@ -525,6 +524,7 @@ import {
 } from "@/lib/open-param";
 import { reportPainted } from "@/lib/perf";
 import { hydrateSavedChat } from "@/lib/snapshot-store";
+import { stoppableUpload } from "@/lib/stoppable-upload";
 import { useToast } from "@/lib/toast";
 import { useValueStore, type ValueStore } from "@/lib/value-store";
 import {
@@ -2743,7 +2743,14 @@ function ChannelView({
         continue;
       }
       const key = `${file.name}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      const upload = new AbortController();
+      const gone = new AbortController();
+      let going: ReturnType<typeof stoppableUpload> | undefined;
+      const upload = {
+        drop: () => {
+          gone.abort();
+          going?.drop();
+        },
+      };
       const reserved = reserveFiles(
         [{ key, name: file.name, icon: fileIcon(file.name, file.type), size: file.size, status: "uploading", upload }],
         MAX_ATTACHMENTS,
@@ -2764,27 +2771,27 @@ function ChannelView({
         return found;
       };
       if (previewKind(file.type) === "image")
-        void draftThumbnail(file, upload.signal).then((preview) => {
+        void draftThumbnail(file, gone.signal).then((preview) => {
           if (preview && !update({ preview })) objectUrls.revoke(preview);
         });
-      const id = newClientId();
-      uploadUntilAnswered((how) => api.artifacts.upload(org.id, file, { id, channelId: channel.id }, how), {
-        signal: upload.signal,
-        onProgress: (progress) => update({ progress }),
-        onWaiting: (waiting) => update({ waiting, progress: undefined }),
-      }).then(
-        (saved) => {
-          const kept = update({
-            status: "done",
-            waiting: undefined,
-            upload: undefined,
-            ref: { id: saved.id, version: saved.version, title: saved.title },
-          });
-          // This response is for a new file. If its draft vanished while the server was committing it, undo that upload.
-          if (!kept) void api.artifacts.remove(org.id, saved.id).catch(() => {});
-        },
-        (error) => {
-          if (!upload.signal.aborted && update({ status: "failed", upload: undefined })) uploadFailed(error);
+      going = stoppableUpload(
+        api,
+        org.id,
+        file,
+        { channelId: channel.id },
+        {
+          progress: (progress) => update({ progress }),
+          waiting: (waiting) => update({ waiting, progress: undefined }),
+          done: (saved) =>
+            update({
+              status: "done",
+              waiting: undefined,
+              upload: undefined,
+              ref: { id: saved.id, version: saved.version, title: saved.title },
+            }),
+          failed: (error) => {
+            if (update({ status: "failed", upload: undefined })) uploadFailed(error);
+          },
         },
       );
     }
@@ -3109,12 +3116,15 @@ function ChannelView({
   }, [unseenFrom]);
   // Opening at the last read message: the line goes before the first unread one, once the messages are in.
   const atReadDone = useRef(!readFrom);
+  // Where it went in a page that may be cut short, and when: what is unread can begin above that page.
+  const lineInCut = useRef<{ key: string; at: number } | null>(null);
   const activityWasHidden = useRef(false);
   useLayoutEffect(() => {
     if (activityWasHidden.current) {
       activityWasHidden.current = false;
       const next = computeReadFromRef.current();
       atReadDone.current = !next;
+      lineInCut.current = null;
       setReadFrom(next);
     }
     return () => {
@@ -3125,6 +3135,13 @@ function ChannelView({
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the page with them arrives
   useLayoutEffect(() => {
     if (atReadDone.current || !readFrom || !serverRead) return;
+    const put = lineInCut.current;
+    // Scrolled from there meanwhile: only the line moves, and none does once the end was reached.
+    const scrolled = put !== null && Math.max(lastScrollGesture.current, lastGesture.current) > put.at;
+    if (scrolled && unseenFromRef.current === null) {
+      atReadDone.current = true;
+      return;
+    }
     const items = timeline.flatMap((i) => (i.kind === "message" ? [i] : []));
     const id = firstUnreadId(
       items.map((i) => i.message),
@@ -3139,11 +3156,18 @@ function ChannelView({
       followRef.current();
       return;
     }
-    atReadDone.current = true;
-    stick.current = false;
-    landingAtRead.current = true;
-    catchUp.current = true;
-    markUnseen(key);
+    // This browser keeps the newest messages only (`SNAPSHOT_MESSAGES`): the first of those is unread, and so may be
+    // some before it, which the page being read now brings. The line goes there meanwhile, and to its place then.
+    const cut = items[0]?.message.id === id && readingNow(messagesKey);
+    atReadDone.current = !cut;
+    if (put?.key === key) return;
+    lineInCut.current = cut ? { key, at: Date.now() } : null;
+    if (!scrolled) {
+      stick.current = false;
+      landingAtRead.current = true;
+      catchUp.current = true;
+    }
+    markUnseen(key, put !== null);
   }, [serverRead, landing, readFrom]);
   // The latest page read whole (back in the conversation, a while away, a change to its threads) can start past the
   // message the older pages lead into: what came between them shows in neither. Read up there, they stay, apart, as
@@ -4532,7 +4556,8 @@ const Timeline = memo(function Timeline({
   /** The thread open in the panel beside the channel: only its line reads it (`OpenThreadContext`). */
   openThreadId?: string | null;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const dayOf = useDayLabel();
   // A conversation opening at its end shows its last rows: they are drawn first and the rest in a transition, which
   // yields to the page, instead of a hundred rows in one task that holds the page still for most of a second.
   // Then `DRAW_STEP` at a time, from the last rows up: all the rest at once was one long task of its own as it landed.
@@ -4789,7 +4814,7 @@ const Timeline = memo(function Timeline({
     if (item.kind === "day") {
       rows.push(
         <DayDivider key={item.key} day={item.iso}>
-          {dayLabel(t, i18n.language, item.iso)}
+          {dayOf(item.iso)}
         </DayDivider>,
       );
       continue;
