@@ -1134,14 +1134,19 @@ html .issue-table__sort:focus-visible:not([data-pointed]) {
   -webkit-user-drag: none;
   -webkit-touch-callout: none;
 }
-/* A card carried: the hand everywhere, and nothing selected. What sets a cursor of its own (a link, a button) shows it
-   only while the pointer is on it, so the drag marks that one (issue-drag.ts): naming them all here restyled every
-   link and button of the page as the class came and as it went, a stall at the lift and at the drop on a long board. */
-body.issues-dragging,
+/* A card carried: the hand, on whatever the pointer is over, which the drag marks (issue-drag.ts keeps text from being
+   selected too). Never on the page itself: a cursor comes down to everything in it, and the class restyled the whole
+   workspace as it came and as it went, a stall at the lift and at the drop. */
 body.issues-dragging [data-grabbing] {
   cursor: grabbing;
-  -webkit-user-select: none;
-  user-select: none;
+}
+/* The hand over a gap of the board stops at what is in it: the board's own cursor, said here so that a mark on the
+   board, or on a column's list, doesn't come down to every card as the pointer crosses it. */
+.issues-stage,
+.issues-col,
+.issues-col__slot,
+.issue-spot {
+  cursor: auto;
 }
 .issues [data-slot][hidden] {
   display: none;

@@ -11,6 +11,7 @@ import { MonthView } from "@/components/calendar/MonthView";
 import { pinFileClock } from "./clock";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, renderPage, screen, settle } from "./render";
+import { countDraws } from "./renders";
 
 pinFileClock();
 
@@ -25,9 +26,9 @@ const go = async (prepare?: (api: ReturnType<typeof createFakeApi>) => Promise<u
   const state = seedState();
   const api = createFakeApi(state);
   await prepare?.(api);
-  await renderApp(`/org/${ORG_ID}/calendar`, { api });
+  const { container } = await renderApp(`/org/${ORG_ID}/calendar`, { api });
   await settle(8);
-  return { state, api };
+  return { state, api, container };
 };
 /** Drags a chip vertically by `dy` px (pointer down on it, move and release on the window). */
 const drag = async (el: HTMLElement, dy: number) => {
@@ -111,6 +112,20 @@ describe("Calendário: views, moves and series", () => {
     const patch = call?.args[1] as { start: string; end: string };
     expect(new Date(patch.start).getMinutes()).toBe(30);
     expect(new Date(patch.end).getHours() * 60 + new Date(patch.end).getMinutes()).toBe(11 * 60 + 30);
+  });
+
+  test("dragged, an event draws alone: the rest of the week stays as it is", async () => {
+    const { container } = await go();
+    const chip = screen().getByRole("button", { name: "Daily de produto, 10:00–11:00" });
+    expect(container.querySelectorAll(".cal-chip").length).toBeGreaterThan(1);
+    await act(async () => fireEvent.pointerDown(chip, { clientX: 10, clientY: 100, button: 0 }));
+    await act(async () => fireEvent.pointerMove(window, { clientX: 10, clientY: 120 }));
+    const top = Number.parseFloat(chip.style.top);
+    const draws = countDraws(container);
+    await act(async () => fireEvent.pointerMove(window, { clientX: 10, clientY: 100 + HOUR_PX }));
+    expect(Number.parseFloat(chip.style.top)).toBeGreaterThan(top);
+    expect([draws.of("EventChip"), draws.of("Hours")]).toEqual([1, 0]);
+    await act(async () => fireEvent.pointerCancel(window));
   });
 
   test("moving one occurrence of a recurring event asks: Só este / Este e os próximos / Todos", async () => {

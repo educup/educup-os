@@ -14,6 +14,9 @@ import { useOrg } from "@/components/org-context";
 import { SocketFactoryContext } from "@/realtime/context";
 import { takeLiveState } from "./state-ahead";
 
+/** The room as the page draws from it. What isn't stored yet is asked where it is said (`useLiveSaving`). */
+export type LiveFileView = Omit<LiveRoomView, "unsent">;
+
 /**
  * A live file's room on the web and in the desktop app (ADR 0196 §3): the app's own sockets (`SocketFactoryContext`,
  * a test's fake server), this page's server, and the signed-in person. A page that comes back into view or a network
@@ -24,7 +27,7 @@ export function useLiveRoomWeb(
   orgId: string,
   fileId: string,
   options: { kind?: LiveKind | null; enabled?: boolean } = {},
-): LiveRoomView {
+): LiveFileView {
   const socketFactory = useContext(SocketFactoryContext);
   const api = useApi();
   const { me } = useOrg();
@@ -36,6 +39,7 @@ export function useLiveRoomWeb(
     me: person,
     kind: options.kind ?? null,
     enabled: options.enabled ?? true,
+    followUnsent: false,
     loadState: () => takeLiveState(api, orgId, fileId),
   });
   const room = view.room;

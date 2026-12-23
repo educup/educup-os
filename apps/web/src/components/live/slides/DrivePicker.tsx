@@ -1,6 +1,6 @@
 import { type Artifact, useArtifacts } from "@agenteschat/client";
 import { Dialog, DialogBody, EmptyState, SearchField, SkeletonGroup } from "@agenteschat/ui";
-import { useDeferredValue, useState } from "react";
+import { memo, useDeferredValue, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DrivePreview } from "@/components/drive/DrivePreview";
 
@@ -24,7 +24,7 @@ export function isFontFile(artifact: Pick<Artifact, "kind" | "title">): boolean 
   return artifact.kind === "file" && FONT_NAME.test(artifact.title);
 }
 
-export function DrivePicker({
+export const DrivePicker = memo(function DrivePicker({
   orgId,
   open,
   onClose,
@@ -102,4 +102,4 @@ export function DrivePicker({
       </DialogBody>
     </Dialog>
   );
-}
+});

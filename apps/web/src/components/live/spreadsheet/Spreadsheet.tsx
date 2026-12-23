@@ -1,4 +1,4 @@
-import { nextFrame, useLiveDocVersion, useLivePeers } from "@agenteschat/client";
+import { nextFrame, useLiveDocVersion, useLiveLoaded, useLiveMode, useLivePeers } from "@agenteschat/client";
 import { LOCAL } from "@agenteschat/live";
 import {
   addSheet,
@@ -51,16 +51,7 @@ import {
   unmergeRange,
 } from "@agenteschat/live/spreadsheet";
 import { Button, Dialog, DialogFooter, isApple, modKey, useDarkTheme } from "@agenteschat/ui";
-import {
-  type ClipboardEvent,
-  type KeyboardEvent,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { type ClipboardEvent, type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { type MenuEntry, openContextMenu } from "@/lib/context-menu";
@@ -150,10 +141,11 @@ export function Spreadsheet(props: LiveEditorProps) {
   const toast = useToast();
   const reduced = usePrefersReducedMotion();
   const doc = room.doc;
-  const state = useSyncExternalStore(room.subscribe, room.getState, room.getState);
+  const loaded = useLiveLoaded(room);
+  const mode = useLiveMode(room);
   const version = useLiveDocVersion(room, nextFrame);
   const locale = useMemo(() => sheetLocale(props.locale), [props.locale]);
-  const editable = !props.readOnly && state.mode === "edit";
+  const editable = !props.readOnly && mode === "edit";
   // A room closed under the editor (the page going away) has no engine left: the loading state draws instead.
   const engine = useMemo(() => (room.destroyed ? null : room.engine()), [room]);
 
@@ -1352,7 +1344,7 @@ export function Spreadsheet(props: LiveEditorProps) {
     ? t("live.sheet.cellWith", { cell: cellName, value: activeCell.text })
     : t("live.sheet.cellLabel", { cell: cellName });
 
-  if (!state.loaded || !source || !current) {
+  if (!loaded || !source || !current) {
     return (
       <div className="sheet sheet--loading" role="status" aria-busy="true" aria-label={t("live.sheet.loading")}>
         <div className="sheet-skeleton" />

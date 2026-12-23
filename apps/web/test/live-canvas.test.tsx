@@ -21,6 +21,7 @@ import { Canvas, CanvasMini } from "@/components/live/canvas";
 import type { LiveReveal, LiveSelection } from "@/components/live/editor";
 import { createFakeApi, fakeLiveOf, ORG_ID, seedState } from "./fake-api";
 import { renderPage, screen, settle } from "./render";
+import { countDraws } from "./renders";
 
 /**
  * The canvas editor ("Quadro", ADR 0196 §2, ADR 0197) on a live file of the fake server: the tools add notes and
@@ -254,6 +255,46 @@ describe("the canvas editor", () => {
     await key(plane, "z", { metaKey: true, shiftKey: true });
     expect(only(readShapes(room().doc), "note")).toMatchObject({ w: 300, h: 300 });
     await waitFor(() => expect(document.querySelector(`[data-shape="${id}"]`)).toBeTruthy());
+  });
+
+  test("a drag draws the note and the arrows bound to it, never the dock, the zoom island nor the other arrows", async () => {
+    let a = "";
+    const { plane, room, view } = await open({
+      init: (doc) => {
+        const note = (x: number, text: string) => addShape(doc, { type: "note", x, y: 0, w: 100, h: 100, text }, null);
+        a = note(0, "a");
+        const [b, c] = [note(200, "b"), note(400, "c")];
+        addShape(doc, { type: "arrow", from: { shape: a }, to: { shape: b } }, null);
+        addShape(doc, { type: "arrow", from: { shape: b }, to: { shape: c } }, null);
+      },
+    });
+    await waitFor(() => expect(document.querySelectorAll('[data-type="arrow"]')).toHaveLength(2));
+    const from = screenOf({ x: 50, y: 50 });
+    pointer += 1;
+    await act(async () => void fireEvent.pointerDown(plane, at(from)));
+    await act(async () => void fireEvent.pointerMove(plane, at({ x: from.x + 20, y: from.y + 20 })));
+    await settle();
+    const draws = countDraws(view.container);
+    await act(async () => void fireEvent.pointerMove(plane, at({ x: from.x + 40, y: from.y + 40 })));
+    await settle();
+    expect(readShapes(room().doc).find((s) => s.id === a)?.x).toBeGreaterThan(20);
+    expect([draws.of("ShapeBody"), draws.of("ArrowShape"), draws.of("Dock"), draws.of("ZoomIsland")]).toEqual([
+      1, 1, 0, 0,
+    ]);
+    await act(async () => void fireEvent.pointerUp(plane, at({ x: from.x + 40, y: from.y + 40 })));
+  });
+
+  test("the ground moves with the view on a layer that holds nothing: nothing said on the plane comes down to the pieces", async () => {
+    const { plane } = await open({
+      init: (doc) => void addShape(doc, { type: "note", x: 0, y: 0, w: 100, h: 100 }, null),
+    });
+    const ground = plane.querySelector(".cnv__ground") as HTMLElement;
+    const was = ground.style.getPropertyValue("--dot-x");
+    await act(async () => void fireEvent.wheel(plane, { deltaX: 30, deltaY: 10 }));
+    await settle();
+    expect(ground.style.getPropertyValue("--dot-x")).not.toBe(was);
+    expect(ground.childElementCount).toBe(0);
+    expect(plane.getAttribute("style") ?? "").toBe("");
   });
 
   test("a frame drawn around a note takes it; moving the frame carries the note", async () => {
