@@ -18,6 +18,7 @@ import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 import { AgentCover } from "@/components/Sky";
 import { useAgentThinks } from "@/hooks/useAgentThinks";
+import { useDay } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { lookOf } from "@/lib/look";
 import { HandleLine } from "./pieces";
@@ -64,6 +65,7 @@ export function AgentPublicCard({
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
+  const day = useDay();
   const detail = useAgentDetail(org.id, agent.id);
   const facts = seesFactsOnly(agent);
   const thinks = useAgentThinks(agent);
@@ -163,9 +165,9 @@ export function AgentPublicCard({
             </Card>
             {!agent.external && facts && detail.data && (
               <Card as="section" className="agp-card" aria-labelledby="pub-usage">
-                <CardHeader id="pub-usage" icon="chart" title={usageTitle(t, i18n.language)} />
+                <CardHeader id="pub-usage" icon="chart" title={usageTitle(t, i18n.language, day)} />
                 <dl className="agp-facts">
-                  {agentUsageFacts(t, i18n.language, detail.data, thinks?.text ?? null).map((f) => (
+                  {agentUsageFacts(t, i18n.language, detail.data, thinks?.text ?? null, day).map((f) => (
                     <div key={f.key}>
                       <dt className="agp-k">{f.label}</dt>
                       <dd>{f.value}</dd>
