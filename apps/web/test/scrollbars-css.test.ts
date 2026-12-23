@@ -102,26 +102,33 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
 };
 
 /**
- * The columns that go quiet: while the pointer is elsewhere (`pointer`), and what the keyboard in one (`keys`) or not
- * (`still`) hands down to what it holds.
+ * The columns that go quiet: while the pointer is elsewhere (the scroller, `box`, and its `thumb`), and what the
+ * keyboard in one (`keys`) or not (`still`) hands down; in Firefox, which has no thumb to tell, both at once.
  */
 async function quietRules() {
-  const layout = rules(topLevel(await read("apps/web/src/layout.css")));
-  const columns = (state: string, property: string, set: string) => {
+  const source = await read("apps/web/src/layout.css");
+  const columns = (css: string, state: string, property: string, set: string) => {
     const end = `)${state}`;
-    const rule = layout.find(
+    const rule = rules(css).find(
       (r) =>
-        r.selectors[0]?.startsWith(":is(") &&
+        r.selectors[0]?.startsWith(":is(.sidebar__scroll") &&
         r.selectors[0].endsWith(end) &&
-        r.declarations.length === 1 &&
-        r.declarations[0]?.join() === `${property},${set}`,
+        r.declarations.join() === `${property},${set}`,
     );
     return (rule?.selectors[0] ?? "").slice(":is(".length, -end.length).split(",");
   };
+  const layout = topLevel(source);
   return {
-    pointer: columns(":not(:hover)", "--scroll-shown", "0%"),
-    still: columns("", "--scroll-keys", "0%"),
-    keys: columns(":focus-within:has(:focus-visible)", "--scroll-keys", "100%"),
+    box: columns(layout, ":not(:hover)", "column-rule-color", "transparent"),
+    thumb: columns(layout, ":not(:hover)::-webkit-scrollbar-thumb", "--scroll-shown", "0%"),
+    still: columns(layout, "", "--scroll-keys", "0%"),
+    keys: columns(layout, ":focus-within:has(:focus-visible)", "--scroll-keys", "100%"),
+    firefox: columns(
+      atRule(source, FIREFOX),
+      ":not(:hover,:focus-within:has(:focus-visible))",
+      "--scroll-thumb",
+      "transparent",
+    ),
   };
 }
 
@@ -131,17 +138,16 @@ describe("our scrollbars, never the browser's", () => {
     const kit = atRule(source, POINTER);
     // A touch screen keeps the platform's: nothing of ours outside that block.
     expect(declarations(source, "::-webkit-scrollbar")).toEqual(declarations(kit, "::-webkit-scrollbar"));
-    expect(atRule(source, FIREFOX)).toBe(atRule(kit, FIREFOX));
+    expect(declarations(atRule(source, FIREFOX), "*")).toEqual(declarations(atRule(kit, FIREFOX), "*"));
     expect(px(value(kit, "::-webkit-scrollbar", "width"))).toBeLessThanOrEqual(10);
     expect(value(kit, "::-webkit-scrollbar", "height")).toBe(value(kit, "::-webkit-scrollbar", "width"));
     expect(value(kit, "::-webkit-scrollbar-track", "background")).toBe("transparent");
     expect(value(kit, "::-webkit-scrollbar-corner", "background")).toBe("transparent");
     expect(value(kit, "::-webkit-scrollbar-button", "display")).toBe("none");
     expect(value(kit, "::-webkit-scrollbar-thumb", "border-radius")).toBe("var(--radius-full)");
-    const thumb =
-      "color-mix(in srgb, var(--scroll-thumb) max(var(--scroll-shown), var(--scroll-keys, 0%)), transparent)";
-    expect(value(kit, "::-webkit-scrollbar-thumb", "background").replace(/\s+/g, " ")).toBe(`${thumb} padding-box`);
-    expect(value(kit, "::-webkit-scrollbar-thumb", "--scroll-shown")).toBe("inherit");
+    expect(value(kit, "::-webkit-scrollbar-thumb", "background")).toBe(
+      "color-mix(in srgb, var(--scroll-thumb) var(--thumb), transparent) padding-box",
+    );
     expect(value(kit, "::-webkit-scrollbar-thumb:hover", "background-color")).toBe("var(--scroll-thumb-hover)");
     // Mixed from the ink on the page's root and on any subtree with its own theme; stronger under the pointer.
     const tokens = topLevel(source);
@@ -154,7 +160,7 @@ describe("our scrollbars, never the browser's", () => {
     expect(share("--scroll-thumb-hover")).toBeGreaterThan(share("--scroll-thumb"));
     expect(declarations(atRule(kit, FIREFOX), "*")).toEqual([
       ["scrollbar-width", "thin"],
-      ["scrollbar-color", `${thumb} transparent`],
+      ["scrollbar-color", "var(--scroll-thumb) transparent"],
     ]);
   });
 
@@ -174,7 +180,11 @@ describe("our scrollbars, never the browser's", () => {
       for (const rule of rules(css))
         for (const s of rule.selectors.filter((s) => s.includes("::-webkit-scrollbar")))
           for (const [p, v] of rule.declarations)
-            if (!(p === "display" && v === "none") && !(file === KIT && s.startsWith("::-webkit-scrollbar")))
+            if (
+              !(p === "display" && v === "none") &&
+              !p.startsWith("--scroll-") &&
+              !(file === KIT && s.startsWith("::-webkit-scrollbar"))
+            )
               found.push(`${file}: ${s} {${p}: ${v}}`);
     }
     expect(found).toEqual([]);
@@ -334,8 +344,7 @@ describe("the collapsed sidebar", () => {
 
   test("its scrollbar shows only while the pointer is on the list or the keyboard moves through it", async () => {
     // On the scroller: Chrome repaints a scrollbar on a change to its element's style, not to its pseudo-elements'.
-    const { pointer, still, keys } = await quietRules();
-    expect([pointer, still, keys].map((list) => list.includes(".sidebar__scroll"))).toEqual([true, true, true]);
+    for (const list of Object.values(await quietRules())) expect(list).toContain(".sidebar__scroll");
   });
 });
 
@@ -383,7 +392,13 @@ describe("columns that scroll on their own", () => {
   ];
   test("each hides its thumb until the pointer or the keyboard is on it, with its room kept", async () => {
     // The scrollbar stays drawn (clear), so nothing moves when it shows.
-    expect(await quietRules()).toEqual({ pointer: COLUMNS, still: COLUMNS, keys: COLUMNS });
+    expect(await quietRules()).toEqual({
+      box: COLUMNS,
+      thumb: COLUMNS,
+      still: COLUMNS,
+      keys: COLUMNS,
+      firefox: COLUMNS,
+    });
   });
 
   /** Marked where it is drawn (`data-scrolls`): a part of the kit, or one with no class of its own. */
@@ -425,12 +440,17 @@ describe("columns that scroll on their own", () => {
     ".wiz__main",
   ];
   test("what scrolls inside a column is quiet with it, by name: nothing is handed down, so a hover restyles no more than what scrolls", async () => {
-    const source = await read("apps/web/src/layout.css");
-    expect(value(await read(KIT), "@property --scroll-shown", "inherits")).toBe("false");
-    const inside = rules(topLevel(source)).find(
-      (r) => r.declarations.some(([p]) => p === "--scroll-shown") && r.selectors[0]?.includes("[data-scrolls]"),
-    );
-    const named = (inside?.selectors[0] ?? "").replace(/^.*:is\(|\)$/g, "").split(",");
+    const layout = rules(topLevel(await read("apps/web/src/layout.css")));
+    const inside = (property: string, end: string) =>
+      layout
+        .filter((r) => r.declarations.join() === property)
+        .flatMap((r) => r.selectors)
+        .filter((q) => q.includes("[data-scrolls]"))
+        .map((q) => q.slice(q.lastIndexOf(":is(") + 4, -end.length).split(","));
+    const [named = []] = inside("column-rule-color,transparent", ")");
+    // The scroller and its thumb, both by name: a custom property on the scroller restyles its children.
+    expect(inside("--scroll-shown,0%", ")::-webkit-scrollbar-thumb")).toEqual([named]);
+    expect(layout.filter((r) => r.declarations.some(([p]) => p === "--scroll-shown")).length).toBe(1);
     const scrollers = await selectorsWith((p, v) => /^overflow(-[xy])?$/.test(p) && /auto|scroll/.test(v));
     const strips = await selectorsWith((p, v) => p === "scrollbar-width" && v === "none");
     const last = (s: string) => s.split(/[\s>+~]+(?![^(]*\))/).at(-1) ?? "";
