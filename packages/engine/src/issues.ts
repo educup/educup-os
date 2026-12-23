@@ -1195,6 +1195,8 @@ export async function createIssue(
     throw new ValidationError("The parent issue does not exist");
   }
   const after = input.afterIssueId ? await waitedOn(db, actor, orgId, null, input.afterIssueId) : null;
+  // Asked before the transaction: it reads the run's chain, which inside would wait for a connection of its own.
+  const afterBy = after ? await orderedFor(db, actor, orgId) : null;
   // A task never reaches further than where it was made, unless someone chose: an agent's, its run's conversation. A
   // step, its parent's.
   const madeIn = input.channelId ?? (actor.type === "agent" ? actor.channelId : null);
@@ -1257,7 +1259,7 @@ export async function createIssue(
         restricted: scope.restricted,
         audienceUserIds: scope.audienceUserIds,
         parentIssueId: input.parentIssueId ?? null,
-        ...(after ? { afterIssueId: after.id, afterBy: await orderedFor(db, actor, orgId) } : {}),
+        ...(after ? { afterIssueId: after.id, afterBy } : {}),
         ...(files.length ? { artifactIds: files.map((f) => f.id) } : {}),
         createdByType: author.type,
         createdById: author.id,

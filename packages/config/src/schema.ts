@@ -280,7 +280,7 @@ export const envVars = {
   DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS: {
     schema: z.coerce.number().int().min(0).default(60_000),
     description:
-      "Longest one of the server's connections may sit idle inside an open transaction: Postgres then ends that session, releasing its locks. 0: no limit (the database's own setting).",
+      "Longest one of the server's connections may sit idle inside an open transaction: Postgres then ends that session, releasing its locks. The built-in database, whose one connection every other query waits for, ends the transaction the same way. 0: no limit (the database's own setting).",
     section: "Database",
   },
   RUN_MIGRATIONS_ON_BOOT: {

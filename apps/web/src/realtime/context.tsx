@@ -33,6 +33,7 @@ import {
   applyNotificationEvent,
   applyReactions,
   applyReceiptEvent,
+  applyReceipts,
   applyTalkAskEvent,
   applyTypingEvent,
   applyUnreadEvent,
@@ -1099,8 +1100,8 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
         if (event.actions.some((a) => a.kind === "channel.created"))
           void qc.invalidateQueries({ queryKey: keys.channels(orgId) });
       }
-      if (event.type === "message.receipts" || event.type === "message.revised")
-        reloadReceipts(qc, orgId, event.channelId, event.type === "message.revised");
+      if (event.type === "message.receipts") applyReceipts(qc, orgId, event);
+      if (event.type === "message.revised") reloadReceipts(qc, orgId, event.channelId, true);
       if (event.type === "message.deleted") cacheDeletedMessage(qc, orgId, event.message);
       if (event.type === "message.created") {
         if (event.message) {

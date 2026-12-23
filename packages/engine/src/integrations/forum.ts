@@ -75,10 +75,15 @@ export async function importForum(
     if (!channel) throw new NotFoundError();
     const rootKey = await claimImport(tx, p, channelId, externalId);
     const insert = async (text: string, threadId: string | null, forumAgents: string[], forum?: ForumPost) => {
-      await consumeIntegration(deps.rateLimiter, p.appId, [
-        ["pm", INTEGRATION_RATE.postsMinute],
-        ["pd", INTEGRATION_RATE.postsDay],
-      ]);
+      await consumeIntegration(
+        deps.rateLimiter,
+        p.appId,
+        [
+          ["pm", INTEGRATION_RATE.postsMinute],
+          ["pd", INTEGRATION_RATE.postsDay],
+        ],
+        tx,
+      );
       const saved = await insertMessageWithRuns(
         tx,
         {

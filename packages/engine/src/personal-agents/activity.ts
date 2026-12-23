@@ -3,6 +3,7 @@ import { getAgentCached } from "../agents";
 import { personalDmSql } from "../dms";
 import { NotFoundError } from "../errors";
 import type { ChannelEvent } from "../events";
+import { messageDeliveries } from "../message-deliveries";
 import type { ReactionCount } from "../messages";
 import { getMessage, type Message, type MessageView, messageView } from "../messages";
 import { withWikiLinks } from "../wiki-links";
@@ -388,6 +389,20 @@ async function projectActivity(db: Database, orgId: string, published: ChannelEv
       }
       if (personalInternalCard(view.meta)) return null;
       return live.message ? { ...live, message: sharedPersonalReply(view) } : { ...live, agentRunId: null };
+    };
+  }
+
+  if (event.type === "message.receipts") {
+    const { messageIds, ...bare } = event;
+    // Unread here (the database is away), it goes without them: each app reads its conversation again.
+    const all = messageIds ? await messageDeliveries(db, orgId, messageIds, null).catch(() => null) : null;
+    if (!all) return () => bare;
+    const told = all.map(({ readers, ...receipt }) => ({ receipt, readers: new Set(readers) }));
+    // Most hear of them all: one frame for them.
+    const whole = { ...bare, receipts: told.map((t) => t.receipt) };
+    return (viewerId: string) => {
+      const theirs = told.filter((t) => t.readers.has(viewerId));
+      return theirs.length === told.length ? whole : { ...bare, receipts: theirs.map((t) => t.receipt) };
     };
   }
 

@@ -13,8 +13,8 @@ import fs, {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
-import { eq } from "drizzle-orm";
-import { createDatabase } from "../src/client";
+import { eq, sql } from "drizzle-orm";
+import { createDatabase, rowsOf } from "../src/client";
 import {
   DatabaseInUseError,
   dumpPglite,
@@ -118,6 +118,43 @@ test("back-to-back queries leave room for timers", async () => {
   });
   await pg.close();
   expect([outside, inside]).toEqual([true, true]);
+});
+
+test("a transaction left idle is ended and undone, and whoever waited for the connection goes on", async () => {
+  const { db: orm, close } = createDatabase({
+    url: pgliteUrl(db),
+    poolMax: 1,
+    timeouts: { statementMs: 0, lockMs: 0, idleInTransactionMs: 300 },
+  });
+  try {
+    await orm.execute(sql`create table kept (n int)`);
+    // Busy for longer than the limit, with short rests: left alone.
+    await orm.transaction(async (tx) => {
+      for (let n = 0; n < 5; n++) {
+        await tx.execute(sql`insert into kept values (${n})`);
+        await Bun.sleep(100);
+      }
+    });
+    // Waits inside for what only the connection it holds can answer.
+    let late: Promise<unknown> | undefined;
+    const stuck = orm.transaction(async (tx) => {
+      await tx.execute(sql`insert into kept values (99)`);
+      const answer = orm.execute(sql`select count(*)::int as n from kept`).then((r) => rowsOf<{ n: number }>(r)[0]?.n);
+      late = answer.then(async (n) => {
+        await tx.execute(sql`insert into kept values (100)`);
+        return n;
+      });
+      return late;
+    });
+    await expect(stuck).rejects.toMatchObject({ code: "25P03" });
+    // Its own words after that go nowhere.
+    await expect(late as Promise<unknown>).rejects.toThrow();
+    expect(rowsOf<{ n: number }>(await orm.execute(sql`select n from kept order by n`)).map((r) => r.n)).toEqual([
+      0, 1, 2, 3, 4,
+    ]);
+  } finally {
+    await close();
+  }
 });
 
 test("a query made while the database still starts waits for it, then answers", async () => {

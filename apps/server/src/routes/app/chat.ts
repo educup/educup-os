@@ -11,6 +11,8 @@ import {
   consultationConversation,
   consultationsIn,
   createChannel,
+  DELETED_LOOKUP,
+  deletedMessages,
   deleteMessage,
   handedConversation,
   hiddenActiveRunsIn,
@@ -755,6 +757,39 @@ export function chatRoutes(deps: AppDeps) {
         addReceiptSummaries(db, userId, orgId, messages),
       ]);
       return c.json({ messages, cards: { ...cards, artifacts: files } }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/deleted-messages",
+      tags,
+      security,
+      summary: "Deletion placeholders of the messages an app holds, across conversations",
+      description:
+        "What `GET …/channels/{channelId}/messages?deletedIds=` answers, for every conversation in one request: a `POST` for the ids it carries, it changes nothing. A conversation left out of the answer can't be read any more.",
+      request: {
+        params: OrgParams,
+        body: body(
+          z.object({
+            conversations: z
+              .array(z.object({ channelId: z.uuid(), ids: z.array(z.uuid()).min(1).max(DELETED_LOOKUP.ids) }))
+              .min(1)
+              .max(DELETED_LOOKUP.conversations)
+              .refine((all) => all.reduce((n, c) => n + c.ids.length, 0) <= DELETED_LOOKUP.ids, "Too many messages"),
+          }),
+        ),
+      },
+      responses: {
+        200: json(z.object({ conversations: z.array(z.object({ channelId: z.uuid(), messages: z.array(Message) })) })),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const { conversations } = c.req.valid("json");
+      return c.json({ conversations: await deletedMessages(db, c.get("user").id, orgId, conversations) }, 200);
     },
   );
 

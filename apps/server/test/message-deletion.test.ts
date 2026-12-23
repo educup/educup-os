@@ -60,6 +60,33 @@ test("only readers with deletion rights can delete, leaving one audit record and
   ).json();
   expect(recovered).toEqual({ messages: [tombstone] });
   expect((await outsider(`${base}/channels/${channelId}/messages?deletedIds=${root.id}`)).status).toBe(403);
+  // For every conversation held in one request, each as its own ask answers: a deleted message asked of another
+  // conversation says nothing, and one the person can't read is left out.
+  const [secret] = await t.db
+    .insert(schema.channels)
+    .values({ orgId, name: "leads", kind: "channel", visibility: "private", createdByUserId: await userId(owner) })
+    .returning();
+  const [open] = await t.db
+    .insert(schema.channels)
+    .values({ orgId, name: "open", kind: "channel", visibility: "public", createdByUserId: await userId(owner) })
+    .returning();
+  await t.db
+    .insert(schema.channelMembers)
+    .values({ orgId, channelId: open?.id as string, userId: await userId(member) });
+  const conversations = [
+    { channelId, ids: [root.id, reply.id] },
+    { channelId: open?.id as string, ids: [root.id] },
+    { channelId: secret?.id as string, ids: [root.id] },
+  ];
+  const all = await member(`${base}/deleted-messages`, { json: { conversations } });
+  expect(all.status).toBe(200);
+  const answer = (await all.json()) as {
+    conversations: { channelId: string; messages: unknown[] }[];
+  };
+  expect(answer.conversations).toHaveLength(2);
+  expect(answer.conversations).toContainEqual({ channelId, messages: [tombstone] });
+  expect(answer.conversations).toContainEqual({ channelId: open?.id as string, messages: [] });
+  expect((await outsider(`${base}/deleted-messages`, { json: { conversations } })).status).toBe(403);
   expect(events).toContainEqual(expect.objectContaining({ type: "message.deleted", message: tombstone }));
   const thread = await (await member(`${base}/channels/${channelId}/messages?threadId=${root.id}`)).json();
   expect(thread).toMatchObject({ messages: [tombstone, { id: reply.id, body: "the reply stays", meta: {} }] });

@@ -202,6 +202,18 @@ class DurableNodeFS extends NodeFS {
   }
 }
 
+/**
+ * A transaction left idle, as Postgres ends one (`idle_in_transaction_session_timeout`, its code). Here it matters more:
+ * the one connection is the transaction's, so every other query waits as long as it does.
+ */
+export class IdleTransactionError extends Error {
+  readonly code = "25P03";
+  constructor(ms: number) {
+    super(`A transaction sent nothing for ${ms} ms and was ended`);
+    this.name = "IdleTransactionError";
+  }
+}
+
 const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 /**
@@ -217,6 +229,8 @@ class FolderPGlite extends PGlite {
   constructor(
     folder: string,
     private readonly unlock: () => void,
+    /** How long a transaction may send nothing before it is ended; 0: as long as it likes. */
+    private readonly idleInTransactionMs = 0,
   ) {
     super({ fs: new DurableNodeFS(folder), extensions: PGLITE_EXTENSIONS, startParams: DURABLE_START });
     this.waitReady.then(
@@ -246,18 +260,41 @@ class FolderPGlite extends PGlite {
   }
 
   override transaction<T>(callback: (tx: Transaction) => Promise<T>): Promise<T> {
-    // The transaction's other members (rollback, closed) stay its own, through the prototype.
+    // Made here, so that its stack says whose transaction it was.
+    const ms = this.idleInTransactionMs;
+    const tooLong = ms > 0 ? new IdleTransactionError(ms) : null;
     return this.#inTurn(() =>
-      super.transaction((tx) =>
-        callback(
+      super.transaction((tx) => {
+        const idle = Promise.withResolvers<never>();
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let asked = 0;
+        const rest = () => {
+          if (tooLong && asked === 0) timer = setTimeout(() => idle.reject(tooLong), ms);
+        };
+        const send = <R>(statement: () => Promise<R>) => {
+          asked++;
+          clearTimeout(timer);
+          return nextTurn()
+            .then(statement)
+            .finally(() => {
+              asked--;
+              rest();
+            });
+        };
+        rest();
+        // The transaction's other members (rollback, closed) stay its own, through the prototype.
+        const work = callback(
           Object.create(tx, {
-            query: {
-              value: <R>(q: string, p?: unknown[], o?: QueryOptions) => nextTurn().then(() => tx.query<R>(q, p, o)),
-            },
-            exec: { value: (q: string, o?: QueryOptions) => nextTurn().then(() => tx.exec(q, o)) },
+            query: { value: <R>(q: string, p?: unknown[], o?: QueryOptions) => send(() => tx.query<R>(q, p, o)) },
+            exec: { value: (q: string, o?: QueryOptions) => send(() => tx.exec(q, o)) },
           }) as Transaction,
-        ),
-      ),
+        );
+        // Ended, it is rolled back, and what its callback sends later is refused.
+        return Promise.race([work, idle.promise]).finally(() => {
+          asked = Number.POSITIVE_INFINITY;
+          clearTimeout(timer);
+        });
+      }),
     );
   }
 
@@ -276,13 +313,13 @@ class FolderPGlite extends PGlite {
  * when another process has it open. `ready` resolves once PGlite has started and the folder records what
  * wrote it.
  */
-export function openPglite(folder: string): { pg: PGlite; ready: Promise<void> } {
+export function openPglite(folder: string, { idleInTransactionMs = 0 } = {}): { pg: PGlite; ready: Promise<void> } {
   const found = folderVersion(folder);
   if (found && found.pgMajor !== PG_MAJOR) throw new PgMajorMismatchError(folder, found.pgMajor);
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   const unlock = lockFolder(folder);
   try {
-    const pg = new FolderPGlite(folder, unlock);
+    const pg = new FolderPGlite(folder, unlock, idleInTransactionMs);
     return { pg, ready: pg.waitReady.then(() => recordFolder(folder)) };
   } catch (error) {
     unlock();

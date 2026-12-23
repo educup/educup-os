@@ -6,7 +6,7 @@ import {
   OutboundAddressError,
   verifyStandardWebhook,
 } from "@agenteschat/adapters";
-import { eq, schema, sql } from "@agenteschat/db";
+import { eq, outsideTransaction, schema, sql } from "@agenteschat/db";
 import { issuedBy } from "@agenteschat/db/testing";
 import { en, ptBR } from "@agenteschat/i18n";
 import {
@@ -361,9 +361,9 @@ describe("real webhook admission", () => {
     const wakeId = await wakeOn(agentId);
     const fetch = Object.assign(
       async () => {
-        await updateExternalWebhook(deps(), f.owner.id, f.org.id, agentId, {
-          webhookUrl: "https://bot.example.com/new",
-        });
+        await outsideTransaction(() =>
+          updateExternalWebhook(deps(), f.owner.id, f.org.id, agentId, { webhookUrl: "https://bot.example.com/new" }),
+        );
         return new Response(null, { status: 503 });
       },
       { preconnect: () => {} },

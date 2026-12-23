@@ -1,6 +1,6 @@
 import type { PubSub, RateLimiter } from "@agenteschat/adapters";
 import { retryInSeconds } from "@agenteschat/adapters";
-import { and, asc, type Database, eq, gt, inArray, isNull, schema, sql } from "@agenteschat/db";
+import { and, asc, type Database, type Executor, eq, gt, inArray, isNull, schema, sql } from "@agenteschat/db";
 import { ForbiddenError, NotFoundError, TooManyError, ValidationError } from "../errors";
 import { publishChannelEvent, publishMessageCreated } from "../events";
 import { wakeForRuns } from "../machine-wake";
@@ -39,9 +39,11 @@ export async function consumeIntegration(
   limiter: RateLimiter,
   appId: string,
   rules: readonly (readonly [string, { limit: number; windowMs: number }])[],
+  /** The transaction it is counted in, for a caller that holds one. */
+  on?: Executor,
 ) {
   for (const [what, rule] of rules) {
-    const r = await limiter.consume(`integration:${what}:${appId}`, rule);
+    const r = await limiter.consume(`integration:${what}:${appId}`, rule, on);
     if (!r.allowed) {
       throw new TooManyError("Too many requests from this app", "rate_limited", {
         retryAfter: retryInSeconds(r.resetAt),

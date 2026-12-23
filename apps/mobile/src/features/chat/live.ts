@@ -8,6 +8,7 @@ import {
   applyLiveEvent,
   applyMembershipEvent,
   applyReceiptEvent,
+  applyReceipts,
   applyTypingEvent,
   type BlockState,
   type ChannelEvent,
@@ -317,8 +318,10 @@ function applyToCache(qc: QueryClient, orgId: string, channelId: string, event: 
       void qc.invalidateQueries({ queryKey: keys.channelThreads(orgId, channelId, "all") });
       break;
     case "message.receipts":
+      applyReceipts(qc, orgId, event);
+      break;
     case "message.revised":
-      reloadReceipts(qc, orgId, channelId, event.type === "message.revised");
+      reloadReceipts(qc, orgId, channelId, true);
       break;
     case "message.deleted":
       cacheDeletedMessage(qc, orgId, event.message);
