@@ -70,6 +70,38 @@ const addReminders = (
 };
 
 describe("Calendário: views, moves and series", () => {
+  test("read in another zone, every item stands at that zone's time, and back in mine at its own", async () => {
+    await go();
+    await click(screen().getByRole("button", { name: "Mostrar painel" }));
+    const starts = () =>
+      screen()
+        .getAllByRole("button", { name: /^Daily de produto, / })
+        .map((chip) => /, (\d\d:\d\d)–/.exec(chip.getAttribute("aria-label") ?? "")?.[1]);
+    const pick = async (city: string, zone: string) => {
+      await click(screen().getByRole("combobox", { name: "Fuso do calendário" }));
+      await settle(2);
+      await act(async () =>
+        fireEvent.change(screen().getByRole("combobox", { name: "Buscar fuso" }), { target: { value: city } }),
+      );
+      const option = screen()
+        .getAllByRole("option")
+        .find((o) => o.textContent?.includes(zone));
+      await click(option as HTMLElement);
+      await settle(4);
+    };
+    expect(starts()).toContain("10:00");
+    const inKolkata = new Intl.DateTimeFormat("pt-BR", {
+      timeZone: "Asia/Kolkata",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(at(10));
+    await pick("Asia/Kolkata", "Asia/Kolkata");
+    expect(starts()).toContain(inKolkata);
+    expect(starts()).not.toContain("10:00");
+    await pick(localZone, localZone);
+    expect(starts()).toContain("10:00");
+  });
+
   test("moving a single event updates it (snapped to 15 minutes)", async () => {
     const { state } = await go();
     const chip = screen().getByRole("button", { name: "Daily de produto, 10:00–11:00" });

@@ -132,10 +132,13 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
   const soon = useCalendar(org.id, startOfDay(now).toISOString(), addDays(startOfDay(now), 14).toISOString());
   // The calendar can be read in another zone: items are shown at that zone's wall-clock time.
   const [viewZone, setViewZone] = useState(() => browserTimezone() ?? "UTC");
-  const toView = (d: Date) => new Date(d.getTime() + (offsetMinutes(viewZone, d) + d.getTimezoneOffset()) * 60_000);
-  const fromView = (d: Date) => new Date(d.getTime() - (offsetMinutes(viewZone, d) + d.getTimezoneOffset()) * 60_000);
+  // In this browser's own zone, as it opens, nothing moves: the offset costs a date formatter, two for every item.
+  const elsewhere = viewZone !== browserTimezone();
+  const shift = (d: Date) => (offsetMinutes(viewZone, d) + d.getTimezoneOffset()) * 60_000;
+  const toView = (d: Date) => (elsewhere ? new Date(d.getTime() + shift(d)) : d);
+  const fromView = (d: Date) => (elsewhere ? new Date(d.getTime() - shift(d)) : d);
   const shiftItems = (list: CalItem[]) =>
-    list.map((it) => (it.allDay ? it : { ...it, start: toView(it.start), end: toView(it.end) }));
+    elsewhere ? list.map((it) => (it.allDay ? it : { ...it, start: toView(it.start), end: toView(it.end) })) : list;
   // biome-ignore lint/correctness/useExhaustiveDependencies: toView only depends on the zone
   const all = useMemo(() => shiftItems(toItems(range.data)), [range.data, viewZone]);
   const sourced = all.filter((it) => filters[it.source]);
@@ -146,8 +149,10 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
     SOURCES.map(({ source }) => [source, all.filter((it) => it.source === source).length]),
   );
   const events = useMemo(() => eventsByKey(range.data), [range.data]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: toView only depends on the zone
+  const next = useMemo(() => shiftItems(toItems(soon.data)), [soon.data, viewZone]);
   const upcoming = upcomingItems(
-    shiftItems(toItems(soon.data)).filter((it) => filters[it.source] && ownerShown(it)),
+    next.filter((it) => filters[it.source] && ownerShown(it)),
     now,
   );
   // Once the linked event has loaded, its details open; closing them drops the link.
