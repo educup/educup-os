@@ -157,6 +157,56 @@ test("a transaction left idle is ended and undone, and whoever waited for the co
   }
 });
 
+test("a statement sent just as the limit passes is in its transaction or in none: never kept on its own", async () => {
+  const LIMIT_MS = 15;
+  const { db: orm, close } = createDatabase({
+    url: pgliteUrl(db),
+    poolMax: 1,
+    timeouts: { statementMs: 0, lockMs: 0, idleInTransactionMs: LIMIT_MS },
+  });
+  try {
+    await orm.execute(sql`create table halves (n int)`);
+    const ended: boolean[] = [];
+    for (let n = 0; n < 60; n++) {
+      // The timer and the limit's own land in the same turn, one before the other or after, or a hair apart.
+      const rest = LIMIT_MS + (n % 5) - 2;
+      // How the late statement went, which may be told after its transaction ended.
+      const late = Promise.withResolvers<boolean>();
+      const whole = orm
+        .transaction(async (tx) => {
+          await tx.execute(sql`insert into halves values (${n})`);
+          await new Promise((go) => setTimeout(go, rest));
+          try {
+            await tx.execute(sql`insert into halves values (${n})`);
+            late.resolve(true);
+          } catch (error) {
+            late.resolve(false);
+            throw error;
+          }
+        })
+        .then(
+          () => true,
+          (error: { code?: string }) => {
+            expect(error.code).toBe("25P03");
+            return false;
+          },
+        );
+      // Somebody else's, waiting for the one connection, goes on whichever way it ended.
+      const other = orm.execute(sql`select 1`);
+      const kept = await whole;
+      ended.push(kept);
+      await other;
+      expect(await late.promise).toBe(kept);
+      const [row] = rowsOf<{ n: number }>(await orm.execute(sql`select count(*)::int as n from halves where n = ${n}`));
+      expect(row?.n).toBe(kept ? 2 : 0);
+    }
+    // Both ways were seen, or this said nothing.
+    expect(new Set(ended).size).toBe(2);
+  } finally {
+    await close();
+  }
+}, 20_000);
+
 test("a query made while the database still starts waits for it, then answers", async () => {
   const { pg } = openPglite(db);
   try {
