@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { MutationObserver, QueryClient } from "@tanstack/react-query";
 import type { ApiClient, ConnectionStatus, Me, Message, OutboxStorage } from "../src/index";
-import { ApiError, flushOutbox, keepSending, keys, outbox, postMessageMutation } from "../src/index";
+import { ApiError, flushOutbox, keepSending, keys, messagesQuery, outbox, postMessageMutation } from "../src/index";
 import { sendWaits } from "../src/lib/errors";
 
 const msg = (clientId: string, over: Partial<Message> = {}): Message => ({
@@ -243,4 +243,22 @@ test("what I write while an earlier message waits goes after it, or waits behind
   outbox.add("o1", msg("k4", { channelId: "c2" }));
   await send("k5");
   expect(posts.at(-1)?.clientId).toBe("k5");
+});
+
+test("what someone else left waiting never shows to whoever signs in next, and is still theirs to send", async () => {
+  const qc = new QueryClient();
+  const stop = outbox.keep(qc, memory());
+  outbox.add("o1", msg("k1"));
+  const api = { chat: { messages: async () => [] } } as unknown as ApiClient;
+  const shownTo = async (id: string) => {
+    qc.setQueryData(keys.me, me(id));
+    const read = await qc.fetchQuery({ ...messagesQuery(api, "o1", "c1"), staleTime: 0 });
+    qc.setQueryData(keys.messages("o1", "c1"), []);
+    outbox.show(qc);
+    const put = qc.getQueryData<Message[]>(keys.messages("o1", "c1")) ?? [];
+    return [read, put].map((list) => list.map((m) => m.clientId));
+  };
+  expect(await shownTo("u2")).toEqual([[], []]);
+  expect(await shownTo("u1")).toEqual([["k1"], ["k1"]]);
+  stop();
 });

@@ -116,7 +116,7 @@ import { type AgentReactionEffect, useAgentReaction, useApi, useCardVia } from "
 import { refreshGithubCards, useGithubRead, useGithubReader } from "./github-reader";
 import { ApiError, type UploadOptions } from "./http";
 import { keys, ME_HASH } from "./keys";
-import { keepSending, outbox } from "./outbox";
+import { keepSending, outbox, showsTo } from "./outbox";
 import { usePrivateActions } from "./private-project-actions";
 import { useTaskRepository as taskRepository, useTeamBoardSteps } from "./team-board";
 import type {
@@ -2401,17 +2401,21 @@ export const messagesQuery = (api: ApiClient, orgId: string, channelId: string) 
       // Read whole while a screen keeps it current: from now on, until that screen closes, only what is new is read.
       if (session !== null && liveSession(client, orgId, channelId) === session)
         wholeReads(client).set(`${orgId}:${channelId}`, session);
-      return withWaiting(orgId, channelId, withLocalCopies(read, client.getQueryData(queryKey), outbox.has, start));
+      const list = withLocalCopies(read, client.getQueryData(queryKey), outbox.has, start);
+      return withWaiting(client, orgId, channelId, list);
     },
     staleTime: 30_000,
     gcTime: 30 * 60_000,
   });
 
-/** A conversation's list with my messages that wait and it doesn't hold: another page of this browser left them. */
-const withWaiting = (orgId: string, channelId: string, list: Message[]) =>
+/**
+ * A conversation's list with my messages that wait and it doesn't hold: another page of this browser left them. Mine
+ * alone: whoever was signed in before on this page may have left theirs.
+ */
+const withWaiting = (qc: QueryClient, orgId: string, channelId: string, list: Message[]) =>
   outbox
     .in(orgId, channelId)
-    .filter((w) => !list.some((m) => m.clientId === w.clientId))
+    .filter((w) => showsTo(qc, w) && !list.some((m) => m.clientId === w.clientId))
     .reduce(upsertMessage, list);
 
 /**

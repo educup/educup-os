@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 import { upsertMessage } from "../lib/timeline";
 import type { ConnectionStatus } from "../realtime/connection";
 import { keys, ME_HASH } from "./keys";
-import type { Message } from "./types";
+import type { Me, Message } from "./types";
 
 interface Waiting {
   orgId: string;
@@ -113,17 +113,24 @@ export const outbox = {
       if (storage === store) storage = null;
     };
   },
-  /** What waits in one conversation, for a list just read that doesn't hold it (left by a page that closed). */
+  /** What waits in one conversation, for a list just read that doesn't hold it (`showsTo`: left by a page that closed). */
   in: (orgId: string, channelId: string) => outbox.of(orgId).filter((m) => m.channelId === channelId),
   /** Puts what waits back in its conversation's list when that list is there (restored from the device's snapshot). */
   show(qc: QueryClient) {
     for (const { orgId, message } of waiting) {
+      if (!showsTo(qc, message)) continue;
       qc.setQueryData<Message[]>(
         keys.messages(orgId, message.channelId),
         (list) => list && upsertMessage(list, message),
       );
     }
   },
+};
+
+/** Whether a waiting message is of whoever is signed in: someone else here before them may have left theirs. */
+export const showsTo = (qc: QueryClient, waits: Message) => {
+  const me = qc.getQueryData<Me | null>(keys.me);
+  return me === undefined || me?.user.id === waits.author.id;
 };
 
 /** This message (its `clientId`) waits for the connection. */
