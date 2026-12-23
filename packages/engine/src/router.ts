@@ -898,7 +898,8 @@ export { AGENT_CHIME_IN_MAX_HOP };
  */
 export async function routeMessage(
   deps: RouterDeps,
-  input: { orgId: string; messageId: string },
+  /** `message`: its row, when the caller's own job just read it. */
+  input: { orgId: string; messageId: string; message?: Message },
   /**
    * A message the triage took out of an agent's task as someone else's (`ROUTE_RELEASED_JOB`). `except`: that agent,
    * out of the running (the lean toward the agent the person was just talking to would hand it straight back).
@@ -919,7 +920,7 @@ export async function routeMessage(
   // Waiting for its first plan: a person's message reaches the candidates, to be kept for after it (`no_ai`).
   const waitsForPlan = (await billingHold(db, input.orgId)) === "payment";
   if (refusal && !waitsForPlan) return paused;
-  const stored = await getMessage(db, input.orgId, input.messageId);
+  const stored = input.message ?? (await getMessage(db, input.orgId, input.messageId));
   if (!stored) return { runs: [], skipped: "message_missing" };
   // An integration app's message (ADR 0251) is routed as a person's, with the app as its author here (`app:<id>`,
   // never a user id): its own earlier messages are its talk, nobody else's are, and nobody is behind it.

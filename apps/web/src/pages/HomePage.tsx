@@ -54,6 +54,7 @@ import { lookOf } from "@/lib/look";
 import { RECENT_ICON } from "@/lib/recents";
 import { useConnectionStatus } from "@/realtime/context";
 import { FavoriteChannels, HomeSections, MyTasks, Overview, UpcomingEvents } from "./HomeSections";
+import { MISSIONS_ACTIVE } from "./opens-on";
 import "./home.css";
 // Its "Para você" draws the inbox's rows (Face, SystemFace, the calm card).
 import "./notifications.css";
@@ -75,7 +76,7 @@ export function HomePage() {
   const inbox = useNotifications(org.id, "all");
   const { list: missionList, missions: mine } = useMissionsWaitingYou();
   const runs = useWorkingRuns(org.id, true, workingPollMs(useConnectionStatus() === "open"));
-  const active = useMissionList(org.id, { status: "active" });
+  const active = useMissionList(org.id, MISSIONS_ACTIVE);
   const routines = useRoutines(org.id);
   const dms = useDms(org.id);
   const briefing = useRef<HTMLTextAreaElement>(null);

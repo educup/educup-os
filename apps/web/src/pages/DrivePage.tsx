@@ -1,4 +1,4 @@
-import type { Artifact, ArtifactFilters, ArtifactKind, DriveFolder } from "@agenteschat/client";
+import type { Artifact, ArtifactKind, DriveFolder } from "@agenteschat/client";
 import { isLiveFileKind, keys as queryKeys, useApi, useArtifacts, useChannels, useDms } from "@agenteschat/client";
 import { ARTIFACT_KINDS } from "@agenteschat/client/lib/artifacts";
 import {
@@ -38,7 +38,12 @@ import { useNavigate } from "@tanstack/react-router";
 import { type MouseEvent, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
-import { useArtifactDownload, useDeleteArtifact } from "@/components/artifacts/ArtifactActions";
+import {
+  type ArtifactMenuOptions,
+  useArtifactDownload,
+  useArtifactEntries,
+  useDeleteArtifact,
+} from "@/components/artifacts/ArtifactActions";
 import { ShareDriveDialog } from "@/components/artifacts/PublicLink";
 import { useFileShare } from "@/components/artifacts/ShareDialog";
 import { UploadButton, useDriveUpload, useFilePicker } from "@/components/artifacts/Upload";
@@ -62,13 +67,16 @@ import { cachedKind, openLivePage } from "@/components/live/open";
 import { COMPACT_QUERY } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { useFileDrop } from "@/hooks/useFileDrop";
+import { rowsOnScreen } from "@/hooks/useNearRow";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
+import { useRowAction } from "@/hooks/useRowAction";
 import { copyText, type MenuEntry } from "@/lib/context-menu";
 import { entityMenu } from "@/lib/entity-menu";
 import { publicOrigin } from "@/lib/public-origin";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
 import { workArea } from "@/lib/work-area";
+import { driveFilters } from "./opens-on";
 import "./drive.css";
 import { typingInField } from "@/lib/keys";
 
@@ -108,6 +116,8 @@ export function DrivePage({
   const toast = useToast();
   const downloads = useArtifactDownload();
   const share = useFileShare();
+  // The menu and the share dialog of whichever file is asked for: one of each, not one for every card.
+  const entries = useArtifactEntries();
   const [sharingDrive, setSharingDrive] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const phone = useMatchMedia(COMPACT_QUERY);
@@ -144,22 +154,10 @@ export function DrivePage({
   const filtered = Boolean(search) || kinds.length > 0 || channelIds.length > 0 || authors.length > 0 || who !== "all";
   const arrange = useFolderActions();
   // Every filter and the order go to the server, so each looks at all the files, not the pages loaded.
-  const filters = useMemo<ArtifactFilters>(() => {
-    const f: ArtifactFilters = {};
-    // Browsing shows one folder; a search or a filter looks through the whole Drive, as Google Drive's does.
-    if (!filtered) f.folderId = folder;
-    if (search) f.q = search;
-    if (kinds.length > 0) f.kinds = kinds;
-    if (channelIds.length > 0) f.channelIds = channelIds;
-    const picked = authors.flatMap((key) => {
-      const [type, id] = key.split(":");
-      return (type === "agent" || type === "person") && id ? [{ type, id } as const] : [];
-    });
-    if (picked.length > 0) f.authors = picked;
-    if (who !== "all") f.who = who;
-    if (sort !== "recent") f.sort = sort;
-    return f;
-  }, [search, kinds, channelIds, authors, who, sort, filtered, folder]);
+  const filters = useMemo(
+    () => driveFilters({ folder, search, kinds, channelIds, authors, who, sort }),
+    [folder, search, kinds, channelIds, authors, who, sort],
+  );
   const list = useArtifacts(org.id, filters);
 
   const remover = useDeleteArtifact((ids) => {
@@ -414,21 +412,32 @@ export function DrivePage({
   );
 
   const authorOptions = useActorFilterOptions();
+  // The same functions from render to render: picking a file draws that file again, not all of them.
+  const onPick = useRowAction(pick);
+  const onToggle = useRowAction(toggle);
+  const onOpen = useRowAction(openViewer);
+  const onDelete = useRowAction((a: Artifact) => remover.ask(a));
+  const onShare = useRowAction(entries.share);
+  const onRename = useRowAction((a: Artifact) => arrange.renameFile(a));
+  const onMove = useRowAction((a: Artifact) => arrange.askMove(dragOf("file", a.id), a.folderId ?? null));
+  const dragging = useRowAction((a: Artifact) => dragOf("file", a.id));
+  const itemEntries = useRowAction((a: Artifact, options: ArtifactMenuOptions) => entries(a, options));
+  const itemSelectionMenu = useRowAction(selectionMenu);
+  const onScreen = view === "grid" ? rowsOnScreen(200, 212) : rowsOnScreen(48);
+  const opensOn = new Set(shown.slice(0, onScreen).map((a) => a.id));
   const itemProps = (a: Artifact): ItemProps => ({
     artifact: a,
     selected: selected.has(a.id),
-    channelName: channelLabel,
-    onPick: pick,
-    onToggle: toggle,
-    onOpen: openViewer,
-    selectionMenu,
-    ...(uploads
-      ? {
-          onRename: arrange.renameFile,
-          onMove: (x: Artifact) => arrange.askMove(dragOf("file", x.id), x.folderId ?? null),
-          dragging: (x: Artifact) => dragOf("file", x.id),
-        }
-      : {}),
+    first: opensOn.has(a.id),
+    where: channelLabel(a),
+    onPick,
+    onToggle,
+    onOpen,
+    onDelete,
+    onShare,
+    entries: itemEntries,
+    selectionMenu: itemSelectionMenu,
+    ...(uploads ? { onRename, onMove, dragging } : {}),
   });
   const folderProps = (f: DriveFolder): FolderItemProps => ({
     folder: f,
@@ -595,6 +604,7 @@ export function DrivePage({
         {trashOpen && <DriveTrash />}
         {remover.dialog}
         {share.dialog}
+        {entries.dialog}
         {sharingDrive && (!folder || here) && (
           <ShareDriveDialog folder={here ?? null} onClose={() => setSharingDrive(false)} />
         )}
@@ -758,7 +768,7 @@ export function DrivePage({
                         {sectionHead(s)}
                         <div className="drive-grid">
                           {s.items.map((a) => (
-                            <DriveCard key={a.id} {...itemProps(a)} onDelete={(x) => remover.ask(x)} />
+                            <DriveCard key={a.id} {...itemProps(a)} />
                           ))}
                         </div>
                       </section>
@@ -800,7 +810,7 @@ export function DrivePage({
                         {sectionHead(s)}
                         <ul className="drive-list">
                           {s.items.map((a) => (
-                            <DriveRow key={a.id} {...itemProps(a)} onDelete={(x) => remover.ask(x)} />
+                            <DriveRow key={a.id} {...itemProps(a)} />
                           ))}
                         </ul>
                       </section>

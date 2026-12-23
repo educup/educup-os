@@ -8,7 +8,9 @@ import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react
 import { fileSaver } from "@/components/artifacts/ArtifactViewer";
 import { objectUrls } from "@/components/artifacts/FileView";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, fakeLiveOf, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { barsFromTheStart, renderApp, screen, settle } from "./render";
+
+barsFromTheStart();
 
 /*
  * Comments on a picture (ADR 0208), in the viewer: "Comentários" with its count in its header and its open comments pinned on the

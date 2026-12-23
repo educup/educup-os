@@ -2667,19 +2667,21 @@ export const routineFiresAt = sql`${routines.nextRunAt} + ((hashtext(${routines.
  * missed several slots while the server was down runs once, not in a burst.
  */
 export async function fireDueRoutines(deps: RoutineDeps, now = new Date()) {
+  const isDue = and(
+    eq(routines.active, true),
+    inArray(routines.triggerType, ["schedule", "once"]),
+    isNotNull(routines.nextRunAt),
+    lte(routines.nextRunAt, now),
+    sql`${routineFiresAt} <= ${now.toISOString()}::timestamptz`,
+  );
+  // Looked at every few seconds, and nearly always none: no transaction for that.
+  const [any] = await deps.db.select({ id: routines.id }).from(routines).where(isDue).limit(1);
+  if (!any) return 0;
   return deps.db.transaction(async (tx) => {
     const due = await tx
       .select()
       .from(routines)
-      .where(
-        and(
-          eq(routines.active, true),
-          inArray(routines.triggerType, ["schedule", "once"]),
-          isNotNull(routines.nextRunAt),
-          lte(routines.nextRunAt, now),
-          sql`${routineFiresAt} <= ${now.toISOString()}::timestamptz`,
-        ),
-      )
+      .where(isDue)
       .orderBy(routineFiresAt)
       .limit(100)
       .for("update", { skipLocked: true });

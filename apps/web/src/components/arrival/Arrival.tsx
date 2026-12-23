@@ -50,7 +50,9 @@ export function Arrival() {
   const dir = useDirectory(org.id);
   const status = useAiStatus(org.id);
   const navigate = useNavigate();
-  const path = useRouterState({ select: (s) => s.location.pathname });
+  const lead = rightHandOf(dir.agents);
+  const leadPath = lead ? `/org/${org.id}/dm/agent/${lead.id}` : null;
+  const withLead = useRouterState({ select: (s) => s.location.pathname === leadPath });
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per link
   useEffect(() => {
     if (asked === null) return;
@@ -88,11 +90,9 @@ export function Arrival() {
   // Its one way on is known before it shows: never a button that changes under the person.
   if (!paid.moment || dir.loading || status.isPending) return null;
   // The one way on: an AI for the team to think with, else the first conversation, with the right hand.
-  const lead = rightHandOf(dir.agents);
-  const leadPath = lead ? `/org/${org.id}/dm/agent/${lead.id}` : null;
   const next: PaidNext = toConnect
     ? { label: t("paidMoment.next.ai"), run: () => connect?.open({}) }
-    : lead && leadPath !== path
+    : lead && !withLead
       ? {
           label: t("paidMoment.next.talk", { name: lead.name }),
           run: () =>

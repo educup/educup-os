@@ -1992,6 +1992,9 @@ export function createModelGateway(deps: ModelGatewayDeps) {
     /** Whether embeddings are available (else search falls back to full-text only). */
     hasEmbeddings: () => deps.embeddings !== undefined,
 
+    /** Whether documents of a kind get vectors here at all (`EMBEDDINGS_*`): without it `embed` answers null at once. */
+    embeds: (kind: SearchKind): boolean => Boolean(deps.embeddings) && (deps.embeddings?.kinds?.includes(kind) ?? true),
+
     /**
      * Embeds texts for the organization's search index (kind `embedding`, no agent), within a timeout: a query's is
      * short, a run waits on it. Null when no embedding provider is configured, when none of `kinds` gets vectors (the

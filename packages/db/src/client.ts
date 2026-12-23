@@ -5,10 +5,17 @@ import type { PgDatabase, PgDialect, PgQueryResultHKT, PgSession } from "drizzle
 import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { LANE_CONNECTIONS, LANE_MIN_POOL, withKeptPlans } from "./kept-plans";
+import {
+  LANE_CONNECTIONS,
+  LANE_MIN_POOL,
+  WRITE_LANE_CONNECTIONS,
+  WRITE_LANE_MIN_POOL,
+  withKeptPlans,
+} from "./kept-plans";
 import { assertMigrationsMatch } from "./migration-guard";
 import { openPglite, pgliteFolder } from "./pglite";
 import * as schema from "./schema";
+import { writeFast } from "./sql-writer";
 import { tracingLogger, trackTransactions } from "./trace";
 
 /**
@@ -143,16 +150,21 @@ export function createDatabase(options: DatabaseOptions): DatabaseHandle {
     });
   // The reads sent again and again keep their plans on a few connections of their own (`kept-plans.ts`).
   const kept = options.poolMax >= LANE_MIN_POOL ? LANE_CONNECTIONS : 0;
-  const client = pool(options.poolMax - kept);
+  const keptWrites = options.poolMax >= WRITE_LANE_MIN_POOL ? WRITE_LANE_CONNECTIONS : 0;
+  const client = pool(options.poolMax - kept - keptWrites);
   // `?prepare=false` in the URL (a pooler that can't keep a session's named statements) turns them off here too.
-  const lanes = client.options.prepare ? Array.from({ length: kept }, () => pool(1, ":plans")) : [];
+  const lanesOf = (n: number, suffix: string) =>
+    client.options.prepare ? Array.from({ length: n }, () => pool(1, suffix)) : [];
+  const lanes = lanesOf(kept, ":plans");
+  const writeLanes = lanesOf(keptWrites, ":writes");
   const settings = { schema, casing: "snake_case", logger: tracingLogger } as const;
-  for (const lane of lanes) {
+  for (const lane of [...lanes, ...writeLanes]) {
     // Drizzle sets a client's date and JSON formats as it takes it.
     drizzle(lane, settings);
     serializeDates(lane);
   }
-  const db = trackTransactions(drizzle(lanes.length > 0 ? withKeptPlans(client, lanes) : client, settings));
+  const keptPlans = lanes.length > 0 ? withKeptPlans(client, lanes, undefined, writeLanes) : client;
+  const db = trackTransactions(writeFast(drizzle(keptPlans, settings)));
   serializeDates(client);
   return {
     db: db as unknown as Database,
@@ -212,7 +224,7 @@ export function createDatabase(options: DatabaseOptions): DatabaseHandle {
       }
     },
     close: async () => {
-      await Promise.all([client, ...lanes].map((sql) => sql.end({ timeout: 5 })));
+      await Promise.all([client, ...lanes, ...writeLanes].map((sql) => sql.end({ timeout: 5 })));
     },
   };
 }
@@ -240,7 +252,7 @@ export function serializeDates(client: postgres.Sql) {
 
 function createPgliteDatabase(folder: string): DatabaseHandle {
   const { pg, ready } = openPglite(folder);
-  const db = trackTransactions(drizzlePglite(pg, { schema, casing: "snake_case", logger: tracingLogger }));
+  const db = trackTransactions(writeFast(drizzlePglite(pg, { schema, casing: "snake_case", logger: tracingLogger })));
   return {
     db: db as unknown as Database,
     client: null,

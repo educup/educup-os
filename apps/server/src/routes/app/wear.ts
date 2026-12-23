@@ -10,8 +10,16 @@ import {
   watchExternalReviews,
 } from "@agenteschat/engine";
 import { z } from "@hono/zod-openapi";
+import { createMiddleware } from "hono/factory";
 import { sessionOf } from "../../auth";
-import { type AppDeps, createAppRouter, readOnlyWhileDeleting, requireSession } from "./context";
+import {
+  type AppDeps,
+  type AppEnv,
+  createAppRouter,
+  letsReadsPass,
+  readOnlyWhileDeleting,
+  requireSession,
+} from "./context";
 
 const { verifications: grants, sessions, users } = schema;
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -69,7 +77,8 @@ export function wearRoutes(deps: AppDeps) {
     });
     return granted ? c.json({ token }) : c.body(null, 401);
   });
-  app.use("*", async (c, next) => {
+  // A watch's grant opens the few reads below and refuses any other, a workspace's boot among them.
+  const watchGrant = createMiddleware<AppEnv>(async (c, next) => {
     const token = c.req.header("X-Wear-Grant");
     if (!token) return next();
     const path = c.req.path.slice("/api/app/".length);
@@ -94,6 +103,7 @@ export function wearRoutes(deps: AppDeps) {
     c.set("user", user);
     await next();
   });
+  app.use("*", letsReadsPass(watchGrant));
   app.post("/wear/push", requireSession(deps.auth), async (c) => {
     const input = z.object({ token: z.string().regex(FCM_PUSH_TOKEN) }).safeParse(await c.req.json());
     const grant = c.req.header("X-Wear-Grant");
