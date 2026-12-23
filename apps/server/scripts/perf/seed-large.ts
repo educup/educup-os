@@ -230,8 +230,9 @@ await db.execute(sql`insert into todo
   select p.id, null, now() - (1 - n / ${SIZE.eachDm}::float) * interval '60 days' - random() * interval '1 day', random(), random(), random(), false
   from place p, generate_series(1, ${SIZE.eachDm}::int) n
   where p.kind = 'dm' and p.name = any(${list(dms.map((d) => d.name))})`);
+// Their replies end before what the owner last read: with one unread, the conversation opens at that thread's root.
 await db.execute(sql`insert into todo
-  select ${general}, root.id, root.created_at + n * (now() - root.created_at) / ${SIZE.replies + 1}::float, random(), random(), random(), random() < 0.02
+  select ${general}, root.id, root.created_at + n * (now() - interval '3 days' - root.created_at) / ${SIZE.replies + 1}::float, random(), random(), random(), random() < 0.02
   from (select id, created_at from messages where channel_id = ${general} and thread_id is null and created_at < now() - interval '20 days'
     order by created_at desc limit ${SIZE.longThreads}) root, generate_series(1, ${SIZE.replies}::int) n`);
 await write(
