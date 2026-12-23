@@ -435,14 +435,14 @@ html .wg__resolve:focus-visible:not([data-pointed]) {
   overflow: hidden;
   pointer-events: none;
 }
-.wg__peek > span {
+.wg__peek-face {
   position: absolute;
   top: calc(100% + 14px);
   left: 4px;
   display: inline-flex;
   transition: transform 0.45s var(--spring);
 }
-.wg[data-peek]:hover .wg__peek > span {
+.wg[data-peek]:hover .wg__peek-face {
   transform: translateY(-28px);
 }
 /* A new widget's first build (New widget's card): a dither sweep along its top edge. */
@@ -1480,7 +1480,7 @@ html :is(.wg__size, .wg__grip):focus-visible:not([data-pointed]) {
   .wg__size:active {
     transform: none;
   }
-  .wg__peek > span {
+  .wg__peek-face {
     transition: none;
   }
   .wk-bar,

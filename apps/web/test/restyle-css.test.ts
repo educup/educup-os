@@ -203,6 +203,32 @@ test("no rule makes every change on a page restyle all it holds: what follows `:
   expect(await offenders(restylesAll)).toEqual([]);
 });
 
+/**
+ * Tags that are everywhere. What a rule restyles once something is hovered goes in the one list for `:hover`: with a
+ * bare `span` in it, each message the pointer crossed restyled every word and token of its code.
+ */
+const COMMON = new Set("div span svg path p a button".split(" "));
+const endsInCommonTag = (part: Part[]): boolean =>
+  !names(part, false) &&
+  part.some((p) =>
+    p.type === "type"
+      ? COMMON.has(p.name ?? "")
+      : isAny(p) && (p.selectors ?? []).some((s) => endsInCommonTag(lastOf(s))),
+  );
+const hoverToCommonTag = (selector: Part[]) => {
+  const { parts } = split(selector);
+  return parts.slice(0, -1).some((part) => shared(part).includes(":hover")) && endsInCommonTag(parts.at(-1) ?? []);
+};
+
+test("no rule makes what is hovered restyle every span in it: what follows `:hover` has a class", async () => {
+  const verdicts: boolean[] = [];
+  selectorsOf(".row:hover > span {top: 0} .row:hover > .name {top: 0} .row > span:hover {top: 0}", (s) =>
+    verdicts.push(hoverToCommonTag(s)),
+  );
+  expect(verdicts).toEqual([true, false, false]);
+  expect(await offenders(hoverToCommonTag)).toEqual([]);
+});
+
 test("a sibling rule whose last part could be anything names the box it is in", async () => {
   const verdicts: boolean[] = [];
   selectorsOf(".text ~ * {top: 0} .row > .text ~ * {top: 0} .text ~ .chip {top: 0} div + div {top: 0}", (s) =>

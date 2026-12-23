@@ -176,7 +176,7 @@ export function WidgetCard({
     >
       {peek !== "none" && !organize && (
         <span className="wg__peek" aria-hidden="true">
-          <span>{agent.peek ?? agent.face}</span>
+          <span className="wg__peek-face">{agent.peek ?? agent.face}</span>
         </span>
       )}
       <div className="wg__head">
