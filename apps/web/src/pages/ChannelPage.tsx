@@ -514,6 +514,7 @@ import { composes, typingInField } from "@/lib/keys";
 import { lazyDialog } from "@/lib/lazy-dialog";
 import { holdPage } from "@/lib/leave-guard";
 import { lookOf } from "@/lib/look";
+import { menuHolds } from "@/lib/menu-holds";
 import { objectUrls } from "@/lib/object-urls";
 import {
   type AgentPanelPlace,
@@ -2114,6 +2115,7 @@ function ChannelView({
   const follow = (smooth = false) => {
     const el = scroller.current;
     if (!el) return;
+    if (menuHolds(el, () => stick.current && followRef.current())) return;
     const row = newestAnswer();
     const id = row?.dataset.readId;
     // Rows there while the conversation opens were already read: it opens at the end.
