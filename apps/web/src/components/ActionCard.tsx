@@ -46,7 +46,7 @@ import { createsRoutinesFor } from "@agenteschat/client/lib/audience";
 import { connectedItems, connectedSummary, itemName, personalServesAgents } from "@agenteschat/client/lib/connected";
 import { setDraftFor } from "@agenteschat/client/lib/drafts";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { joinNames, whenAt } from "@agenteschat/client/lib/format";
+import { joinNames } from "@agenteschat/client/lib/format";
 import { hostOf } from "@agenteschat/client/lib/import/shared";
 import { choiceOf } from "@agenteschat/client/lib/mail";
 import { can } from "@agenteschat/client/lib/permissions";
@@ -93,6 +93,7 @@ import { TeamPlanCardView } from "@/components/TeamPlan";
 import { TeamWeekCardView } from "@/components/TeamWeekCard";
 import { TextAction, UsagePauseCardView } from "@/components/UsagePauseCard";
 import { VoiceSetupCardView } from "@/components/VoiceSetupDialog";
+import { useWhenAt } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { lookOf } from "@/lib/look";
 import { inlineWords } from "@/lib/markdown";
@@ -600,6 +601,7 @@ export function AgentProposalCardView({
   card: AgentProposalCard;
 }) {
   const { t, i18n } = useTranslation();
+  const when = useWhenAt();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
   const navigate = useNavigate();
@@ -678,7 +680,7 @@ export function AgentProposalCardView({
           byRightHand && delegate?.state === "approved"
             ? delegateUndoLine(t, i18n.language, delegate, draft.name)
             : undefined,
-        time: at ? whenAt(t, i18n.language, at) : undefined,
+        time: at ? when(at) : undefined,
         action: byRightHand ? <DelegateUndo d={delegate} agentId={card.agentId} /> : undefined,
       };
   const after = status === "created" && (card.agentId || routineLeft(card)) && (

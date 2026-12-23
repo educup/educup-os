@@ -12,7 +12,6 @@ import {
 } from "@agenteschat/client";
 import { canTalk } from "@agenteschat/client/lib/audience";
 import { FIELD_LIMITS } from "@agenteschat/client/lib/field-limits";
-import { relativeTime, whenAt } from "@agenteschat/client/lib/format";
 import { githubLinkLabel, isGithubLink } from "@agenteschat/client/lib/github-link";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { webUrl } from "@agenteschat/client/lib/guards";
@@ -76,6 +75,7 @@ import { SidePanel } from "@/components/SidePanel";
 import { TaskConversationButton, TaskConversationPanel, TaskConversationSummary } from "@/components/TaskConversation";
 import { IssueWhoSeesDialog, WhoSeesButton } from "@/components/WhoSees";
 import { renderWikiLink } from "@/components/WikiLinks";
+import { useAgo, useWhenAt } from "@/hooks/useAgo";
 import { useOpenConversation } from "@/hooks/useOpenConversation";
 import { usePersonalView } from "@/hooks/usePersonalView";
 import { useTextLimit } from "@/hooks/useTextLimit";
@@ -640,7 +640,9 @@ function IssueCriteria({ issue: i, onSaved }: { issue: Issue; onSaved: () => voi
 
 /** The work of the agent whose run it is (`work.agentId`): live steps (with "Stop") or stalled (with "Ask to continue"). */
 function WorkBox({ issue: i }: { issue: Issue }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const ago = useAgo();
+  const whenOf = useWhenAt();
   const { org } = useOrg();
   const actors = useActors();
   const api = useApi();
@@ -659,7 +661,7 @@ function WorkBox({ issue: i }: { issue: Issue }) {
   const g = agentGrammar(name);
   const stalled = w.state === "stalled";
   const waiting = w.state === "waiting_approval" || w.state === "waiting_input";
-  const when = relativeTime(t, i18n.language, w.since);
+  const when = ago(w.since);
   const steps = shownSteps(w.steps).map((s) => withoutOwnNumber(s, i.number));
   const last = steps.at(-1);
   const lines = foldSteps(steps, stepText);
@@ -730,7 +732,7 @@ function WorkBox({ issue: i }: { issue: Issue }) {
                     <Icon name={s.outcome === "refused" ? "close" : current ? "play" : "check"} size={14} />
                   </span>
                   <span>{count > 1 ? `${text} ${t("chat.work.times", { count })}` : text}</span>
-                  <time dateTime={s.at}>{whenAt(t, i18n.language, s.at)}</time>
+                  <time dateTime={s.at}>{whenOf(s.at)}</time>
                 </li>
               );
             })}
@@ -767,11 +769,12 @@ function HandedAsk({ work }: { work: WorkView }) {
 
 /** A handed work that finished: who did it, when, who handed it, and the first line of what came of it. */
 function HandedDoneBox({ issue: i, work }: { issue: Issue; work: WorkView }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const ago = useAgo();
   const actors = useActors();
   const name = actors.name({ type: "agent", id: work.agentId });
   const by = work.handedBy ? actors.name({ type: "agent", id: work.handedBy.agentId }) : null;
-  const when = relativeTime(t, i18n.language, work.finishedAt ?? i.updatedAt);
+  const when = ago(work.finishedAt ?? i.updatedAt);
   return (
     <section className="issue-work" aria-label={t("issues.work.label", agentGrammar(name))}>
       <div className="issue-work__head ac-iconline">
@@ -941,7 +944,8 @@ function AfterField({ issue: i }: { issue: Issue }) {
 
 /** "Histórico": what happened to the task, oldest first: its events and a line for each comment. */
 function History({ activity, loaded }: { activity: IssueActivity[]; loaded: boolean }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const when = useWhenAt();
   const { org, me } = useOrg();
   const actors = useActors();
   return (
@@ -958,7 +962,7 @@ function History({ activity, loaded }: { activity: IssueActivity[]; loaded: bool
                   {t("issues.auto")}
                 </Chip>
               )}{" "}
-              · {whenAt(t, i18n.language, a.createdAt)}
+              · {when(a.createdAt)}
               {/* Asked an agent to implement it: the work conversation is in the asker's DM (only they open it). */}
               {a.event === "agent_asked" && a.textParams?.threadId && a.author.id === me.user.id && (
                 <>
@@ -980,7 +984,7 @@ function History({ activity, loaded }: { activity: IssueActivity[]; loaded: bool
             <span>
               <b className="issue-event__who">{actors.name(a.author)}</b>{" "}
               {t(a.attachments?.length ? "issues.history.commentedFiles" : "issues.history.commented")} ·{" "}
-              {whenAt(t, i18n.language, a.createdAt)}
+              {when(a.createdAt)}
             </span>
           </div>
         ),

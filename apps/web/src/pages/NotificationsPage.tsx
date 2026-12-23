@@ -148,6 +148,7 @@ import { CardSky, colorOf, prepareBurst } from "@/components/Sky";
 import { TalkRequestActions } from "@/components/TalkAsks";
 import { renderWikiLink } from "@/components/WikiLinks";
 import { WidgetNoticeActions, widgetNoticeLine } from "@/components/widgets/WidgetNotice";
+import { useTimeWords } from "@/hooks/useAgo";
 import { useComposerFiles } from "@/hooks/useComposerFiles";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useInboxWaiting } from "@/hooks/useInboxWaiting";
@@ -541,6 +542,7 @@ function Composer({
 /** The replies of a grouped thread item (from the thread itself, or `at`: another thread). */
 function ThreadReplies({ n, dir, at }: { n: AppNotification; dir: Dir; at?: { channelId: string; rootId: string } }) {
   const { t, i18n } = useTranslation();
+  const said = useTimeWords(whenText);
   const { org, me } = useOrg();
   const look = useConversationLook(false);
   const rootId = at ? at.rootId : (n.source.threadId ?? "");
@@ -591,7 +593,7 @@ function ThreadReplies({ n, dir, at }: { n: AppNotification; dir: Dir; at?: { ch
               bare={!showBody}
               grouped={groupsWith(replies[index - 1], m.author, m.createdAt)}
               time={
-                <time dateTime={m.createdAt} title={whenText(t, i18n.language, m.createdAt)}>
+                <time dateTime={m.createdAt} title={said(m.createdAt)}>
                   {formatTime(i18n.language, m.createdAt)}
                 </time>
               }
@@ -914,6 +916,7 @@ const InboxRow = memo(function InboxRow({
   clock?: boolean;
 }) {
   const { t, i18n } = useTranslation();
+  const said = useTimeWords(whenText);
   const { ref, skipped } = useRowPaint();
   const unread = n.readAt === null;
   const name = nameOf(t, dir, n.actors[0]);
@@ -985,9 +988,7 @@ const InboxRow = memo(function InboxRow({
         {sub && <span className="ib-row__sub">{plainLine(subject ? words.text || words.lead || sub : sub)}</span>}
       </span>
       {/* When it came, never the time left on a request (ADR 0273). */}
-      <span className="ib-row__end">
-        {clock ? formatTime(i18n.language, n.updatedAt) : whenText(t, i18n.language, n.updatedAt)}
-      </span>
+      <span className="ib-row__end">{clock ? formatTime(i18n.language, n.updatedAt) : said(n.updatedAt)}</span>
     </button>
   );
 });
@@ -998,6 +999,7 @@ const InboxRow = memo(function InboxRow({
  */
 export function InboxItemRow({ n, onOpen }: { n: AppNotification; onOpen: (n: AppNotification) => void }) {
   const { t, i18n } = useTranslation();
+  const said = useTimeWords(whenText);
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const channels = useChannels(org.id);
@@ -1017,7 +1019,7 @@ export function InboxItemRow({ n, onOpen }: { n: AppNotification; onOpen: (n: Ap
         </span>
         {sub && <span className="ib-row__sub">{plainLine(sub)}</span>}
       </span>
-      <span className="ib-row__end">{whenText(t, i18n.language, n.updatedAt)}</span>
+      <span className="ib-row__end">{said(n.updatedAt)}</span>
     </button>
   );
 }
@@ -1168,6 +1170,7 @@ function InboxRead({
   onBack: () => void;
 }) {
   const { t, i18n } = useTranslation();
+  const said = useTimeWords(whenText);
   const { org } = useOrg();
   const changePrefs = useSetChatPrefs(org.id);
   const first = n.actors[0];
@@ -1282,7 +1285,7 @@ function InboxRead({
     body = (
       <div className="ib-item">
         <p className="ib-read__who">
-          {[first ? name : "", source?.[1] ?? "", whenText(t, i18n.language, n.updatedAt)].filter(Boolean).join(" · ")}
+          {[first ? name : "", source?.[1] ?? "", said(n.updatedAt)].filter(Boolean).join(" · ")}
         </p>
         <h2 className="ib-read__title nt-what">
           {subject ? <Snippet text={subject} mine={mine} /> : <Headline n={n} dir={dir} channelName={channelName} />}
@@ -1313,7 +1316,7 @@ function InboxRead({
           <section className="nt-reps" aria-label={t("notifications.filter.activity")}>
             {history.map((item) => (
               <Button key={item.id} variant="ghost" className="ib-transition" onClick={() => h.onSelect(item)}>
-                <time dateTime={item.updatedAt}>{whenText(t, i18n.language, item.updatedAt)}</time>{" "}
+                <time dateTime={item.updatedAt}>{said(item.updatedAt)}</time>{" "}
                 {computerOutageLine(t, item, i18n.language) || item.source.label}
               </Button>
             ))}

@@ -30,7 +30,7 @@ import {
 import { brainLine, engineOfBrain } from "@agenteschat/client/lib/brain";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { deliveryLabel } from "@agenteschat/client/lib/external-agents";
-import { clockHour, formatMonthYear, formatPercent, relativeTime, shortModel } from "@agenteschat/client/lib/format";
+import { clockHour, formatMonthYear, formatPercent, shortModel } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { can } from "@agenteschat/client/lib/permissions";
 import { seesWorkOf } from "@agenteschat/client/lib/personal-agents";
@@ -77,6 +77,7 @@ import { RolesPicker } from "@/components/roles/RolesPicker";
 import { colorOf, ProfileSky } from "@/components/Sky";
 import { TextAction } from "@/components/UsagePauseCard";
 import { SeeUsageQueue } from "@/components/UsageQueue";
+import { useAgo } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useOpenConversation } from "@/hooks/useOpenConversation";
 import { type AgentShown, agentLine, personLine, useAgentPresence, usePersonPresence } from "@/hooks/usePresence";
@@ -350,6 +351,7 @@ function PersonCard({
   openSafety: (action: SafetyAction) => void;
 }) {
   const { t, i18n } = useTranslation();
+  const ago = useAgo();
   const { org, me } = useOrg();
   const toast = useToast();
   const people = usePeople(org.id);
@@ -363,9 +365,7 @@ function PersonCard({
   const shown = usePersonPresence(userId);
   const line = shown?.status ? personLine(shown.status) : null;
   const endNote = shown?.status && statusEndNote(t, i18n.language, shown.status.until, userId === me.user.id);
-  const seen = person?.lastSeenAt
-    ? t("presence.seen", { when: relativeTime(t, i18n.language, person.lastSeenAt) })
-    : null;
+  const seen = person?.lastSeenAt ? t("presence.seen", { when: ago(person.lastSeenAt) }) : null;
   const member = dir.memberById.get(userId);
   const name = person?.name ?? member?.name ?? t("channel.unknownPerson");
   const safetyEntries = useSafetyMenu(userId, name, openSafety);

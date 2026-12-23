@@ -1,6 +1,5 @@
 import { type SecretRequest, useSavedForSecret } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { whenAt } from "@agenteschat/client/lib/format";
 import {
   openItemStep,
   secretItemLabel,
@@ -20,6 +19,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
+import { useWhenAt } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useLiveEntry, useLiveStore } from "@/realtime/context";
 import { SiteIcon } from "./browser/SiteIcon";
@@ -35,6 +35,7 @@ import { type RequestAnswer, RequestCard, RequestChoices, useExpired } from "./R
  */
 export function SecretItemsCard({ request, runId = null }: { request: SecretRequest; runId?: string | null }) {
   const { t, i18n } = useTranslation();
+  const when = useWhenAt();
   const { org, me } = useOrg();
   const api = useApi();
   const dir = useDirectory(org.id);
@@ -130,7 +131,7 @@ export function SecretItemsCard({ request, runId = null }: { request: SecretRequ
         done: current.status === "delivered",
         refused: current.status === "declined",
         text: secretItemsOutcome(t, current, mine, person, agentName),
-        time: ended ? whenAt(t, i18n.language, ended) : undefined,
+        time: ended ? when(ended) : undefined,
       };
   const host = item?.kind === "login" && item.site ? siteHost(item.site) : null;
   const itemLabel = item ? secretItemLabel(item) : label;

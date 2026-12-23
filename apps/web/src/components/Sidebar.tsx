@@ -52,7 +52,7 @@ import { agentListOf, type ChatListStyle, listStyleOf } from "@agenteschat/clien
 import { waitingComputerText } from "@agenteschat/client/lib/computer-outage";
 import { workspaceNotes } from "@agenteschat/client/lib/deletion";
 import { ErrorBoundary } from "@agenteschat/client/lib/error-boundary";
-import { formatTime, listTime, upperFirst } from "@agenteschat/client/lib/format";
+import { formatTime, upperFirst } from "@agenteschat/client/lib/format";
 import { type WaitingComputer, waitingComputerByAgent } from "@agenteschat/client/lib/machine-outages";
 import { previewBody } from "@agenteschat/client/lib/message-body";
 import { noInternetAgents, noInternetTip } from "@agenteschat/client/lib/outages";
@@ -141,6 +141,7 @@ import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { VoiceRoster } from "@/calls/VoiceRoster";
 import { useNewAgent } from "@/components/new-agent/new-agent-context";
+import { useListTime } from "@/hooks/useAgo";
 import { useArrived } from "@/hooks/useArrived";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useEverTrue } from "@/hooks/useEverTrue";
@@ -2790,10 +2791,11 @@ function InviteRow({ email }: { email: string }) {
 function useLastLine(last: DirectMessage["lastMessage"] | undefined) {
   const { t, i18n } = useTranslation();
   const { me } = useOrg();
+  const listed = useListTime();
   if (!last) return null;
   const mine = last.mine ?? (last.authorType === "person" && last.authorId === me.user.id);
   return {
-    time: listTime(t, i18n.language, last.createdAt),
+    time: listed(last.createdAt),
     text: previewBody(t, last.body, last.meta ?? null, last.mediaKind),
     lead: mine ? upperFirst(t("common.you"), i18n.language) : null,
   };

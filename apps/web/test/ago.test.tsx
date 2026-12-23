@@ -4,7 +4,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 setupDom();
 
 const { act, cleanup, waitFor } = await import("@testing-library/react");
-const { createFakeApi, ORG_ID, seedState } = await import("./fake-api");
+const { createFakeApi, ENG_ID, ORG_ID, seedState } = await import("./fake-api");
 const { renderApp, screen, settle } = await import("./render");
 
 afterEach(() => {
@@ -36,4 +36,15 @@ test("a file's card says how long ago it changed as time goes by, though nothing
   await away(5 * 60_000 + Date.parse(file.updatedAt) - Date.now() + 1000);
   await waitFor(() => expect(when()).toContain("5"));
   expect(when()).not.toBe(first);
+});
+
+test("a conversation left open past midnight calls yesterday what was today", async () => {
+  // The day of the sample conversation, in the evening.
+  setSystemTime(new Date("2026-10-14T21:00:00"));
+  await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(seedState()) });
+  await settle(6);
+  const days = () => [...document.querySelectorAll(".channel__col .ac-divider")].map((d) => d.textContent?.trim());
+  expect(days().at(-1)).toBe("Hoje");
+  await away(12 * 3600_000);
+  await waitFor(() => expect(days().at(-1)).toBe("Ontem"));
 });

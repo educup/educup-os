@@ -1,6 +1,6 @@
-import { dayLabel } from "@agenteschat/client/lib/format";
 import { type Ref, type RefObject, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useDayLabel } from "@/hooks/useAgo";
 import { DATE_PILL_IDLE_MS, dayAtTop } from "@/lib/date-pill";
 
 export interface DatePillHandle {
@@ -14,7 +14,7 @@ export interface DatePillHandle {
  * day dividers in the list say it.
  */
 export function DatePill({ scroller, ref }: { scroller: RefObject<HTMLElement | null>; ref: Ref<DatePillHandle> }) {
-  const { t, i18n } = useTranslation();
+  const dayOf = useDayLabel();
   const [day, setDay] = useState<string | null>(null);
   const [shown, setShown] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -50,7 +50,7 @@ export function DatePill({ scroller, ref }: { scroller: RefObject<HTMLElement | 
   if (!day) return null;
   return (
     <div className="channel__date" data-shown={shown || undefined} aria-hidden="true">
-      <span className="channel__date-pill">{dayLabel(t, i18n.language, day)}</span>
+      <span className="channel__date-pill">{dayOf(day)}</span>
     </div>
   );
 }

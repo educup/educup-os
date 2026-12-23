@@ -15,7 +15,8 @@ export interface PendingFile {
   /** Uploading, and the connection is gone: it goes again by itself once it is back. */
   waiting?: boolean;
   ref?: ArtifactRef;
-  upload?: AbortController;
+  /** Its way up, while it is on it: dropped when the file leaves the box. */
+  upload?: { drop: () => void };
 }
 
 const MAX_TAB_FILES = 20;
@@ -79,7 +80,7 @@ function write(name: string, value: PendingFile[]) {
   for (const f of before) {
     const current = now.get(f.key);
     if (f.preview && f.preview !== current?.preview) objectUrls.revoke(f.preview);
-    if (!current) f.upload?.abort();
+    if (!current) f.upload?.drop();
   }
   for (const l of listeners.get(name) ?? []) l();
   const uploading = [...kept.values()].some((files) => files.some((f) => f.status === "uploading"));
