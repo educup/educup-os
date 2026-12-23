@@ -3417,14 +3417,16 @@ function WorkspaceMenu({ summary }: { summary: string | null }) {
           <span className="sidebar__org-name" data-tip-whole="">
             {org.name}
           </span>
-          {/* One fact, whole: where it lives (the Cloud, this computer or one's own server), else its counts. */}
+          {/* One fact, whole: where it lives (the Cloud, this computer or one's own server), else its counts. Neither
+              until that is known: the counts take two lines, and giving way to the place's one they moved the search and
+              the whole list up, which opened a little off its row's middle. */}
           {place ? (
             <span className="sidebar__org-line sidebar__org-where">
               <Icon name={SERVER_PLACE_ICON[place]} size={14} />
               {t(`hosting.badge.${place}`)}
             </span>
           ) : (
-            summary && <span className="sidebar__org-line sidebar__org-meta">{summary}</span>
+            place === null && summary && <span className="sidebar__org-line sidebar__org-meta">{summary}</span>
           )}
         </span>
         <Icon name="chevronDown" size={16} />
