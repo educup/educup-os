@@ -1078,7 +1078,7 @@ describe("selective live subscriptions", () => {
         .streams.runs[base.runId]?.output?.map((o) => o.text)
         .join("");
     store.apply({ type: "agent.run", ...base, status: "running" });
-    store.apply({ type: "agent.tool", ...run, tool: "run_code" });
+    store.apply({ type: "agent.tool", ...run, tool: "run_code" } as unknown as ChannelEvent);
     let calls = 0;
     store.subscribeStreams(() => calls++);
     const print = (text: string) =>
@@ -1095,7 +1095,7 @@ describe("selective live subscriptions", () => {
     print("d");
     expect(calls).toBe(2);
     // Whatever comes next tells it all.
-    store.apply({ type: "agent.tool", ...run, tool: null });
+    store.apply({ type: "agent.tool", ...run, tool: null } as unknown as ChannelEvent);
     expect([calls, printed()]).toEqual([3, "abcd"]);
   });
 

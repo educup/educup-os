@@ -9,7 +9,8 @@ import { Avatar } from "../src/components/Avatar";
 afterEach(cleanup);
 
 const shown = (src: string, size?: "sm" | "lg", kind: "person" | "agent" = "person") => {
-  const { container } = render(<Avatar name="Ana" kind={kind} src={src} size={size} />);
+  const face = kind === "agent" ? { appearance: { image: src } } : { imageUrl: src };
+  const { container } = render(<Avatar name="Ana" kind={kind} {...face} size={size} />);
   const at = container.querySelector("img")?.getAttribute("src");
   cleanup();
   return at;
