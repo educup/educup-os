@@ -289,3 +289,5 @@ Short records of decisions that shape the backend. One file per decision, number
 | [0327](0327-github-project-fields.md) | A GitHub project's own fields on its tasks |
 | [0328](0328-github-comments.md) | A task's conversation and its issue's comments |
 | [0329](0329-kept-plans.md) | The plans of repeated reads are kept |
+| [0330](0330-whole-first-screen.md) | The whole first screen in one read |
+| [0331](0331-statements-in-one-pass.md) | A statement's text is written in one pass |

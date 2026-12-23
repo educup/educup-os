@@ -80,6 +80,11 @@ export interface TransportOptions {
   headers?: HeadersSource;
   /** `READ_TIMEOUT_MS` unless given. */
   readTimeoutMs?: number;
+  /**
+   * An answer already on its way for this address (the web's page asks for what its address names before the app has
+   * loaded), or undefined. Only reads ask it, and one that got no answer is asked again as ever.
+   */
+  early?: (url: string) => Promise<Response> | undefined;
 }
 
 interface Transport {
@@ -162,14 +167,25 @@ function sendWithProgress(
   });
 }
 
+/** `answer`, or the abort that `fetch` itself would throw once `signal` gives up on it. */
+function orAborted<T>(answer: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (!signal) return answer;
+  return new Promise((resolve, reject) => {
+    const aborted = () => reject(Object.assign(new Error("The operation was aborted."), { name: "AbortError" }));
+    if (signal.aborted) return aborted();
+    signal.addEventListener("abort", aborted, { once: true });
+    answer.then(resolve, reject);
+  });
+}
+
 let writing = 0;
 
 /** Writes on their way now (a message sent, an upload), from every requester: a page reloading would cut them. */
 export const writesInFlight = () => writing;
 
-export function createRequester(options: TransportOptions = {}) {
-  const t = transport(options);
-  const readTimeoutMs = options.readTimeoutMs ?? READ_TIMEOUT_MS;
+export function createRequester(transportOptions: TransportOptions = {}) {
+  const t = transport(transportOptions);
+  const readTimeoutMs = transportOptions.readTimeoutMs ?? READ_TIMEOUT_MS;
   return async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
     const method = options.method ?? (options.json === undefined ? "GET" : "POST");
     const headers: Record<string, string> = {
@@ -194,6 +210,14 @@ export function createRequester(options: TransportOptions = {}) {
     const counted = !deadline && !options.keepalive;
     if (counted) writing++;
     try {
+      const early = deadline ? transportOptions.early?.(url) : undefined;
+      const answered =
+        early &&
+        (await orAborted(
+          early.catch(() => undefined),
+          signal,
+        ));
+      if (answered) return await parseResponse<T>(answered);
       const progress = options.onUploadProgress;
       const xhr = progress && method === "POST" && !t.ownFetch ? platformXhr() : undefined;
       const res =

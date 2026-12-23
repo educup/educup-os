@@ -223,18 +223,39 @@ function laneJobs(skipKinds: string[] = []): Record<Lane, SQL> {
 }
 
 /**
+ * Whether a lane may have a job to claim now (background ones count as long): one short look at the due jobs' indexes,
+ * so a worker with nothing to do, which looks every second, runs none of the claims, each of which ranks and locks. A
+ * lapsed lease says yes to both: the claim decides about it.
+ */
+async function dueLanes(db: Database, now: Date, skipKinds: string[] = []) {
+  const at = sql`${now.toISOString()}::timestamptz`;
+  const mine = skipKinds.length > 0 ? sql` and ${notInArray(outbox.kind, skipKinds)}` : sql``;
+  const pending = (kinds: SQL) => sql<boolean>`exists (select 1 from ${outbox}
+    where ${outbox.status} = 'pending' and ${outbox.nextAttemptAt} <= ${at} and ${kinds}${mine})`;
+  const [row] = rowsOf<{ quick: boolean; long: boolean; lapsed: boolean }>(
+    await db.execute(sql`select ${pending(sql`not ${longJobSql}`)} as quick, ${pending(longJobSql)} as long,
+      exists (select 1 from ${outbox} where ${outbox.status} = 'processing' and ${outbox.lockedUntil} < ${at}${mine})
+        as lapsed`),
+  );
+  return { quick: !row || row.quick || row.lapsed, long: !row || row.long || row.lapsed };
+}
+
+/**
  * Claims due jobs: pending ones whose time has come, and processing ones whose lease expired (except a dead
  * worker's agent run, `orphanedRunJobSql`). Quick jobs first, then long ones up to `maxLong` in the slots left,
  * then background ones up to `maxBackground` in the long room left.
  */
 export async function claimJobs(db: Database, options: ProcessOptions): Promise<ClaimedJob[]> {
   const now = options.now ?? new Date();
+  const due = await dueLanes(db, now, options.skipKinds);
+  if (!due.quick && !due.long) return [];
   const batch = options.batchSize ?? 20;
   const lanes = laneJobs(options.skipKinds);
   const quickRoom = Math.min(batch, options.maxQuick ?? batch);
   const caps = options.workspaceCaps;
-  const quick = quickRoom > 0 ? await claimWhere(db, options, now, lanes.quick, quickRoom, caps?.quick) : [];
-  const longRoom = Math.min(batch - quick.length, options.maxLong ?? batch);
+  const quick =
+    due.quick && quickRoom > 0 ? await claimWhere(db, options, now, lanes.quick, quickRoom, caps?.quick) : [];
+  const longRoom = due.long ? Math.min(batch - quick.length, options.maxLong ?? batch) : 0;
   const long = longRoom > 0 ? await claimWhere(db, options, now, lanes.long, longRoom, caps?.long) : [];
   const room = Math.min(longRoom - long.length - (options.keepLong ?? 0), options.maxBackground ?? batch);
   const background = room > 0 ? await claimWhere(db, options, now, lanes.background, room, caps?.background) : [];

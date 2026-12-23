@@ -34,7 +34,7 @@ import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { brand } from "@agenteschat/i18n/brand";
 import { Button, cx, HintLine, Icon, InfoHint, Spinner } from "@agenteschat/ui";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useMatchRoute, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -43,6 +43,7 @@ import { BillingLinkButton } from "@/components/BillingLinkButton";
 import { useOrg } from "@/components/org-context";
 import { PlanMoveButtons, PlanMoveHow } from "@/components/PlanMove";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useOnRoute } from "@/hooks/useOnRoute";
 import { useSignOut } from "@/hooks/useSignOut";
 import { lazyDialog } from "@/lib/lazy-dialog";
 import { useOpenParam } from "@/lib/open-param";
@@ -112,7 +113,11 @@ export function HoldBanner() {
   const billingUrl = authConfig?.billingUrl;
   const dir = useDirectory(org.id);
   const powers = useFirstRunPowers();
-  const matchRoute = useMatchRoute();
+  const hand = rightHandOf(dir.agents);
+  const withHand = useOnRoute({
+    to: "/org/$orgId/dm/agent/$agentId",
+    params: { orgId: org.id, agentId: hand?.id ?? "" },
+  });
   const billing = billingHoldOf(org.standing);
   const paid = usePaidReturn(org.id, billing !== null);
   // Back from paying, the billing service lifts the hold on its next pass: until `org.standing` says so, that's all.
@@ -139,13 +144,7 @@ export function HoldBanner() {
     if (dir.loading || dir.agents.every(isRightHand)) return null;
     // In the right hand's DM its card leads with the plan, with the way to it: one button there, not two. Anywhere
     // else, and for whoever the card isn't for, the banner stays.
-    const hand = rightHandOf(dir.agents);
-    if (
-      hand &&
-      leadsWithPlan(hand, powers) &&
-      matchRoute({ to: "/org/$orgId/dm/agent/$agentId", params: { orgId: org.id, agentId: hand.id } })
-    )
-      return null;
+    if (hand && leadsWithPlan(hand, powers) && withHand) return null;
     return (
       <section className="outages" aria-label={t("standing.label")}>
         <div className="outage hold-banner" role="status">
