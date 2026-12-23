@@ -1,5 +1,6 @@
 import { Outlet, useRouterState } from "@tanstack/react-router";
 import { Activity, type ComponentType, lazy, memo, Suspense, useState } from "react";
+import { VisitContext } from "@/lib/visit";
 import type { ChannelPage as ChannelPageFn } from "@/pages/ChannelPage";
 import type { DmPage as DmPageFn } from "@/pages/DmPage";
 
@@ -45,6 +46,7 @@ function ConversationLoadingShell() {
 const PooledConversation = memo(function PooledConversation({
   kind,
   id,
+  visit,
 }: {
   kind: PoolEntry["kind"];
   id: string;
@@ -53,13 +55,15 @@ const PooledConversation = memo(function PooledConversation({
   // Not compiled: the compiler keeps the page's element while `kind` and `id` hold, and a new visit would draw nothing.
   "use no memo";
   return (
-    <Suspense fallback={<ConversationLoadingShell />}>
-      {kind === "channel" ? (
-        <LazyChannelPage channelId={id} />
-      ) : (
-        <LazyDmPage target={kind === "dm-agent" ? { agentId: id } : { userId: id }} />
-      )}
-    </Suspense>
+    <VisitContext.Provider value={visit}>
+      <Suspense fallback={<ConversationLoadingShell />}>
+        {kind === "channel" ? (
+          <LazyChannelPage channelId={id} />
+        ) : (
+          <LazyDmPage target={kind === "dm-agent" ? { agentId: id } : { userId: id }} />
+        )}
+      </Suspense>
+    </VisitContext.Provider>
   );
 });
 

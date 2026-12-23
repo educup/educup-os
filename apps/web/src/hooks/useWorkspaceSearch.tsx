@@ -18,6 +18,8 @@ import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { STORAGE_KEYS, storage, storedStrings } from "@/lib/storage";
+import { useValueStore, type ValueStore } from "@/lib/value-store";
+import { useWhileShown } from "@/lib/visit";
 
 export type SearchFilter = "all" | "message" | "context_item" | "action";
 const KINDS: Record<SearchFilter, SearchKind[]> = {
@@ -182,7 +184,9 @@ interface HeaderSearch extends WorkspaceSearch {
   /** The conversation whose header last scoped it: a lone `in:` chip found on arriving in another is that one's. */
   scopedTo: { current: string | null };
 }
-const HeaderSearchContext = createContext<HeaderSearch | null>(null);
+const NO_SEARCH: ValueStore<HeaderSearch | null> = { get: () => null, subscribe: () => () => {} };
+/** As a store: a context would draw the headers of the conversations kept off screen at each letter and each switch. */
+const HeaderSearchContext = createContext(NO_SEARCH);
 /** `HeaderSearch.carry` alone, the same ref for good: what is typed or found never draws who reads only this. */
 const SearchCarryContext = createContext<HeaderSearch["carry"] | null>(null);
 
@@ -192,15 +196,16 @@ export function HeaderSearchProvider({ children }: { children: ReactNode }) {
   const field = useRef<{ focus: () => void } | null>(null);
   const carry = useRef<CarriedSearch | null>(null);
   const scopedTo = useRef<string | null>(null);
+  const shared = useValueStore<HeaderSearch | null>({ ...search, field, carry, scopedTo });
   return (
     <SearchCarryContext.Provider value={carry}>
-      <HeaderSearchContext.Provider value={{ ...search, field, carry, scopedTo }}>{children}</HeaderSearchContext.Provider>
+      <HeaderSearchContext.Provider value={shared}>{children}</HeaderSearchContext.Provider>
     </SearchCarryContext.Provider>
   );
 }
 
 /** Null outside a workspace's pages (the header shows no field there). */
-export const useHeaderSearch = () => useContext(HeaderSearchContext);
+export const useHeaderSearch = () => useWhileShown(useContext(HeaderSearchContext), (search) => search);
 
 /** The results "Ir para" brings along, for a conversation: it draws no search, so it never draws with one. */
 export const useSearchCarry = () => useContext(SearchCarryContext);

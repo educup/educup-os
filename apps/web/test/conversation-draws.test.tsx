@@ -66,12 +66,20 @@ describe("a conversation draws only when it has something to draw", () => {
 
   test("kept off screen, a page elsewhere draws none of them", async () => {
     const { router, draws } = await bothKept();
-    await act(() => router.navigate({ to: "/org/$orgId/issues", params: { orgId: ORG_ID } }));
-    await settle(8);
-    draws.forget();
-    await act(() => router.navigate({ to: "/org/$orgId/agents", params: { orgId: ORG_ID } }));
-    await settle(8);
-    expect(draws.of("ChannelView")).toBe(0);
+    const visit = async (to: "/org/$orgId/issues" | "/org/$orgId/agents" | "/org/$orgId/home") => {
+      draws.forget();
+      await act(() => router.navigate({ to, params: { orgId: ORG_ID } }));
+      await settle(8);
+    };
+    const drawn = (names: string[]) => names.filter((name) => draws.of(name) > 0);
+    const page = ["ChannelView", "ChannelHeader", "ConversationCall", "MessageRow"];
+    await visit("/org/$orgId/issues");
+    expect(drawn(page)).toEqual([]);
+    // Once away, not even what shares the workspace's search or its calls.
+    for (const to of ["/org/$orgId/agents", "/org/$orgId/home"] as const) {
+      await visit(to);
+      expect(drawn([...page, "MembersColumn", "HeaderSearch", "InCallMembers"])).toEqual([]);
+    }
   });
 
   test("my own reading of a message, told back, draws no row; someone's reading that a row shows draws it", async () => {

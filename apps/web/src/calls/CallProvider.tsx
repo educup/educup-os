@@ -33,6 +33,8 @@ import { stopVoicePlayback } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { holdReload } from "@/lib/app-version";
+import { useStorePart, useValueStore, type ValueStore } from "@/lib/value-store";
+import { useWhileShown } from "@/lib/visit";
 import { useRealtimeConnection } from "@/realtime/context";
 import { type CallMedia, CallMediaContext, CallMediaError } from "./media";
 import "./calls.css";
@@ -71,21 +73,22 @@ export interface CallsValue {
   markShown(channelId: string): () => void;
 }
 
-const CallsContext = createContext<CallsValue | null>(null);
+const NO_CALLS: ValueStore<CallsValue | null> = { get: () => null, subscribe: () => () => {} };
 /**
- * The store alone, the same one for as long as the workspace is open: `CallsValue` is new at each ring and at each
- * conversation that shows its call or leaves the screen, and whoever reads only the store drew again with it.
+ * As a store, never the value itself: it is new at each ring and at each conversation that comes on screen or leaves
+ * it, and a context draws its readers in the conversations kept off screen too. A store they hear again once shown.
  */
-const CallStoreContext = createContext<CallStore | null>(null);
+const CallsContext = createContext(NO_CALLS);
 
 /** The calls of this tab, or null outside a workspace (and in tests that mount a page alone). */
-export const useCalls = () => useContext(CallsContext);
+export const useCalls = () => useWhileShown(useContext(CallsContext), (calls) => calls);
 
 const IDLE_STORE = createCallStore();
 
 /** A slice of this tab's call (the idle snapshot outside a workspace). */
 export function useCallState<T>(select: (s: CallSnapshot) => T): T {
-  return useCallSnapshot(useContext(CallStoreContext) ?? IDLE_STORE, select);
+  const store = useStorePart(useContext(CallsContext), (calls) => calls?.store ?? IDLE_STORE);
+  return useCallSnapshot(store, select);
 }
 
 /** Whether this tab is in a call: the voice-note recorder steps aside meanwhile (one owner of the mic). */
@@ -339,9 +342,6 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
     [api, available, leave, markShown, orgId, ringing, shown, start, stay, store, toggle],
   );
 
-  return (
-    <CallStoreContext.Provider value={store}>
-      <CallsContext.Provider value={value}>{children}</CallsContext.Provider>
-    </CallStoreContext.Provider>
-  );
+  const calls = useValueStore<CallsValue | null>(value);
+  return <CallsContext.Provider value={calls}>{children}</CallsContext.Provider>;
 }
