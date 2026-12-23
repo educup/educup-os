@@ -28,7 +28,6 @@ import {
 import { recordAudit } from "./audit";
 import { openSecret, randomToken, sealSecret, sha256 } from "./crypto";
 import { NotFoundError, ValidationError } from "./errors";
-import { transcriptKey } from "./file-reader";
 import { assertStorageRoom } from "./limits";
 import { assertPublicHttpsUrl, outboundFetch, type ResolveHost } from "./net-guard";
 import { heavyRead } from "./operator-paging";
@@ -37,6 +36,7 @@ import { enqueue } from "./outbox";
 import { fileHeldFromSql } from "./personal-agents/admit";
 import { fileHeldLocked } from "./personal-agents/files";
 import { withoutTrailingSlashes } from "./url-text";
+import { besideKeys, STILLS, stillKey, videoFactsOf } from "./video-still";
 
 const { storageConfigs, storageMigrations, artifacts, artifactVersions, skillFiles, voiceClips, liveAssets, liveDocs } =
   schema;
@@ -820,6 +820,13 @@ export async function runMigration(deps: StorageDeps, migrationId: string, optio
         // §13, seventeenth and eighteenth rounds, R6): a file that became held meanwhile, even during the read or the
         // upload, stays in the platform's storage, and the copy just made goes.
         await target.store.put(key, object.body, { contentType: object.contentType });
+        // A video's stills go with it: no one draws them again. A transcript is written again when it is needed.
+        const video = videoFactsOf(v.wave);
+        const stills = STILLS.filter((still) => video?.[still]);
+        for (const still of stills) {
+          const picture = await source.get(stillKey(v.blobKey, still));
+          if (picture) await target.store.put(stillKey(key, still), picture.body, { contentType: picture.contentType });
+        }
         moved = await db.transaction(async (tx) => {
           if (target.storageConfigId !== null && (await fileHeldLocked(tx, v.artifactId))) return false;
           await tx
@@ -831,6 +838,7 @@ export async function runMigration(deps: StorageDeps, migrationId: string, optio
         if (!moved) {
           if (v.storageConfigId !== target.storageConfigId || key !== v.blobKey) {
             await target.store.delete(key).catch(() => undefined);
+            for (const still of stills) await target.store.delete(stillKey(key, still)).catch(() => undefined);
           }
           cursor = v.id;
           continue;
@@ -840,7 +848,7 @@ export async function runMigration(deps: StorageDeps, migrationId: string, optio
         // so its copies stay. Never delete the key the row now holds (a store that overwrote in place).
         if (v.storageConfigId === null && v.blobKey !== key) {
           await source.delete(v.blobKey).catch(() => undefined);
-          await source.delete(transcriptKey(v.blobKey)).catch(() => undefined);
+          for (const beside of besideKeys(v.blobKey)) await source.delete(beside).catch(() => undefined);
         }
       } catch (error) {
         await db
