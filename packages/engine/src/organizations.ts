@@ -1059,26 +1059,33 @@ export async function setAnalyticsAsk(db: Database, userId: string, asks: boolea
     .where(and(eq(users.id, userId), ne(users.productAnalyticsAsk, asks)));
 }
 
+const OWN_COLUMNS = {
+  name: users.name,
+  image: users.image,
+  locale: users.locale,
+  localeAuto: users.localeAuto,
+  workArea: users.workArea,
+  productAnalytics: users.productAnalytics,
+  productAnalyticsAsk: users.productAnalyticsAsk,
+  deletionDueAt: users.deletionDueAt,
+  deletionRequestedAt: users.deletionRequestedAt,
+  emailUndelivered: users.emailUndelivered,
+};
+/** What the boot's parts read of the person: once for all of them, never the session's copy, which can lag. */
+const ownRow = (db: Database, userId: string) =>
+  onceInRead(db, `person:${userId}`, async () =>
+    db
+      .select({ ...OWN_COLUMNS, verified: users.emailVerified })
+      .from(users)
+      .where(eq(users.id, userId)),
+  );
+
 /**
  * The person's name and photo as saved, their language and whether it follows each device's, their area and what
  * they chose about product analytics (null: nothing yet).
  */
 export async function myAccount(db: Database, userId: string) {
-  const [row] = await db
-    .select({
-      name: users.name,
-      image: users.image,
-      locale: users.locale,
-      localeAuto: users.localeAuto,
-      workArea: users.workArea,
-      productAnalytics: users.productAnalytics,
-      productAnalyticsAsk: users.productAnalyticsAsk,
-      deletionDueAt: users.deletionDueAt,
-      deletionRequestedAt: users.deletionRequestedAt,
-      emailUndelivered: users.emailUndelivered,
-    })
-    .from(users)
-    .where(eq(users.id, userId));
+  const [row] = await ownRow(db, userId);
   return {
     deletionDueAt: row?.deletionDueAt ?? null,
     deletionRequestedAt: row?.deletionRequestedAt ?? null,
@@ -1115,7 +1122,7 @@ export function requestLocale(acceptLanguage: string | null | undefined): UserLo
  * the account is gone, which a cached session cookie outlives for minutes.
  */
 export async function isEmailVerified(db: Database, userId: string): Promise<boolean | null> {
-  const [row] = await db.select({ verified: users.emailVerified }).from(users).where(eq(users.id, userId));
+  const [row] = await ownRow(db, userId);
   return row ? row.verified === true : null;
 }
 
