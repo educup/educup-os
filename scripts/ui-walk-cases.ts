@@ -699,6 +699,9 @@ it("beside: my message read by another says so", async () => {
 });
 // ── The ways in, with nobody signed in ──
 const nobody = async (path: string) => {
+  // Nothing of the app alive: a page still signed in would say its session ended, and go to the sign-in by itself.
+  await cdp("Page.navigate", { url: "about:blank" });
+  await Bun.sleep(300);
   await cdp("Network.clearBrowserCookies");
   await w.load(path);
   await w.settle(300);
