@@ -84,6 +84,8 @@ function serverUse() {
 
 interface Cost {
   first: number;
+  /** Until every picture on screen is drawn, the videos aside. */
+  pictures: number;
   all: number;
   kb: number;
   requests: number;
@@ -204,7 +206,7 @@ async function main() {
   const kinds = new Map<string, number>();
   const urls = new Map<string, string>();
   /** Each request of the step: its range, its status and the bytes that came (`--trace`). */
-  const asked = new Map<string, { what: string; bytes: number }>();
+  const asked = new Map<string, { what: string; bytes: number; from: number; to: number }>();
   on("Network.requestWillBeSent", (p, s) => {
     if (s !== sessionId) return;
     requests++;
@@ -215,12 +217,17 @@ async function main() {
     asked.set(String(p.requestId), {
       what: `${at.pathname.slice(-60)}${at.search} ${request.headers.Range ?? ""}`,
       bytes: 0,
+      from: performance.now(),
+      to: Number.NaN,
     });
   });
   const count = (id: unknown, n: number) => {
     bytes += n;
     const one = asked.get(String(id));
-    if (one) one.bytes += n;
+    if (one) {
+      one.bytes += n;
+      one.to = performance.now();
+    }
     const path = new URL(urls.get(String(id)) ?? "http://x/other").pathname;
     const kind =
       /\/(thumb|file|avatars|agent-images)(\/|$)/.exec(path)?.[1] ?? (path.startsWith("/api") ? "api" : "app");
@@ -258,7 +265,7 @@ async function main() {
       return r.width > 4 && bottom - top > 2 && el.checkVisibility();
     });
     const drawn = seen.filter((el) => el.tagName === "IMG" ? el.complete && el.naturalWidth > 0
-      : el.tagName === "VIDEO" ? el.readyState >= 2 : el.closest("[data-drawn]") !== null);
+      : el.tagName === "VIDEO" ? (el.readyState >= 2 || Boolean(el.poster)) : el.closest("[data-drawn]") !== null);
     let made = 0, shown = 0;
     for (const el of drawn) if (el.tagName === "IMG") {
       const r = el.getBoundingClientRect();
@@ -266,9 +273,10 @@ async function main() {
       shown += r.width * r.height * devicePixelRatio ** 2;
     }
     return { seen: seen.length, drawn: drawn.length, over: shown ? made / shown : 0,
+      pictures: seen.every((el) => el.tagName !== "IMG" || drawn.includes(el)),
       missing: seen.filter((el) => !drawn.includes(el)).map((el) => el.tagName + " " + (el.readyState ?? "") + " " + (el.currentSrc || el.src).slice(-60)) };
   })()`;
-  type Look = { seen: number; drawn: number; over: number; missing: string[] };
+  type Look = { seen: number; drawn: number; over: number; pictures: boolean; missing: string[] };
 
   const results: Record<string, Cost> = {};
   /**
@@ -293,12 +301,14 @@ async function main() {
     // Something done for a while (a scroll): what is waited for counts from its end.
     if ((await act()) === "from its end") from = performance.now();
     let first = 0;
+    let pictures = 0;
     let all = 0;
-    let last: Look = { seen: 0, drawn: 0, over: 0, missing: [] };
+    let last: Look = { seen: 0, drawn: 0, over: 0, pictures: false, missing: [] };
     while (performance.now() - from < limit) {
       last = await run<Look>(look(scope)).catch(() => last);
       const now = performance.now() - from;
       if (!first && last.drawn > 0) first = now;
+      if (!pictures && last.seen >= boxes && last.pictures) pictures = now;
       if (last.seen >= boxes && last.drawn >= last.seen) {
         all = now;
         break;
@@ -310,6 +320,7 @@ async function main() {
     const cls = await run<number>("window.__cls ?? 0");
     results[name] = {
       first,
+      pictures: pictures || Number.NaN,
       all: all || Number.NaN,
       kb: (bytes - before.bytes) / 1024,
       requests: requests - before.requests,
@@ -319,8 +330,10 @@ async function main() {
     };
     const parts = [...kinds].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${(n / 1024).toFixed(0)}`);
     if (flags.trace)
-      for (const r of [...asked.values()].sort((a, b) => b.bytes - a.bytes).slice(0, 25))
-        console.error(`   ${(r.bytes / 1024).toFixed(0).padStart(6)} KB  ${r.what}`);
+      for (const r of [...asked.values()].sort((a, b) => b.bytes - a.bytes).slice(0, 40))
+        console.error(
+          `   ${(r.bytes / 1024).toFixed(0).padStart(6)} KB  ${(r.from - from).toFixed(0).padStart(6)} to ${(r.to - from).toFixed(0).padStart(6)} ms  ${r.what}`,
+        );
     note(
       `${name}: ${last.drawn} of ${last.seen} drawn; KB by kind: ${parts.join(", ")}${all ? "" : `; missing: ${last.missing.join(" | ")}`}`,
     );
@@ -473,10 +486,11 @@ async function main() {
     );
   }
 
-  const head = ["", "first ms", "all ms", "KB", "requests", "shift", "px made/drawn", "server CPU ms"];
+  const head = ["", "first ms", "pictures ms", "all ms", "KB", "requests", "shift", "px made/drawn", "server CPU ms"];
   const rows = Object.entries(results).map(([name, r]) => [
     name,
     r.first.toFixed(0),
+    r.pictures.toFixed(0),
     r.all.toFixed(0),
     r.kb.toFixed(0),
     String(r.requests),
