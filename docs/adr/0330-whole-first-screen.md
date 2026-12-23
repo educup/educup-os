@@ -94,3 +94,21 @@ Opening a conversation still asked for about 20 things one by one: its messages,
 2. **The links of a screen are asked together** (`POST …/link-previews`, up to 50). Each link passes the same checks and the same rate limit as `GET …/link-preview`. A preview not ready within 300 ms comes back empty and that link is asked alone.
 3. **A conversation the server says was quiet isn't read twice.** The confirmation of a channel's subscription says when nothing has happened there for 60 seconds (`quiet`, `channel-quiet.ts`), so a page asked for within that time has missed nothing.
 4. **After a sleep the reconnect reads.** A page shown again whose socket was found dead reads only what was said; the runs and the thread lists come with the new socket, or after three seconds without one.
+
+## Addendum (2026-12-23): a distant line that loses packets
+
+Measured at 300 ms of round trip, 3 Mbit/s and 2 % of packets lost each way, over HTTP/2 (`scripts/far-network.sh`, `scripts/ui-bench-far.ts`).
+
+1. **The conversation an address opens is drawn from the browser's own copy, with the lists.** The saved lists were read from the disk first and the saved conversations after, so the one being opened always looked for its copy too early, found none and waited for the server.
+2. **What the page asked for early is used however long the app's files take** (two minutes, it was ten seconds). Answers older than ten seconds may miss what happened since: once the live connection opens, what is on screen is read again.
+3. **A list counts as read while its channel was quiet by when it was asked for, never by when it landed or changed.** A phone freezes a read as it sleeps, and it lands hours later looking new.
+4. **After a sleep, the lists that read as a tab is looked at leave it to the reconnect** (`readsBackToTab`), or read after three seconds without one, and a conversation is marked read once.
+5. **The checks of a screen's links share their reads** (`previewScope`), for that one request. The rule for each link is `mayPreviewLink`'s own.
+
+## Addendum (2026-12-23): nothing lost and nothing twice
+
+1. **A message is kept from the moment it is sent until the server answers** (`outbox.sending`), not only once it failed: a reload, or a phone closing the app, sends it again under the same `clientId`, which the server writes once for seven days. On the web it is kept in the browser and not only in its tab (`apps/web/src/lib/outbox-store.ts`): a tab holds a lock while something of its waits, and the next page of the same person takes in what a closed tab left. Signing out forgets it.
+2. **What is written after a message that waits goes after it.**
+3. **An upload has an id of the app's choosing** (`POST …/artifacts/files`, `id`). Without an answer it is sent again by itself (`uploadUntilAnswered`), and the server answers a second one with the file it already has. Someone else's id is refused.
+4. **A file the server refused stays in the box** when the message goes without it, and the browser asks before closing a page with a file or a recording on its way.
+5. **A draft follows what another tab of the same conversation sends or types**, unless this one was typed in since.
