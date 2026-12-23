@@ -226,14 +226,14 @@ function FileLine({ file: a }: { file: Artifact }) {
 const MOVED_MS = 600;
 
 /**
- * On the column (`.members-side`): marks the one on screen for side-column.css. React takes a ref off what a kept
- * conversation hides, and gives it back before that one paints again.
+ * On the column (`.members-side`) or a conversation's page: marks the one on screen for the styles. React takes a ref
+ * off what a kept conversation hides, and gives it back before that one paints again.
  */
-export function markShown(column: HTMLElement | null) {
-  if (!column) return;
-  column.dataset.shown = "";
+export function markShown(el: HTMLElement | null) {
+  if (!el) return;
+  el.dataset.shown = "";
   return () => {
-    delete column.dataset.shown;
+    delete el.dataset.shown;
   };
 }
 

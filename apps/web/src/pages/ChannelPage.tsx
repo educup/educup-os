@@ -453,7 +453,7 @@ import { RowBar } from "@/components/RowBar";
 import { type MessageToolsRef, RowTools, TouchEntries } from "@/components/RowTools";
 import { SecretItemsCard } from "@/components/SecretItemsCard";
 import { SectorSelect } from "@/components/SectorSelect";
-import { SideSheet } from "@/components/SideColumn";
+import { markShown, SideSheet } from "@/components/SideColumn";
 import { SidePanel } from "@/components/SidePanel";
 import { ChannelWelcome, colorOf } from "@/components/Sky";
 import { isStoppable, StopButton, useContinueRun, useStopRun, useWasContinued } from "@/components/StopRun";
@@ -1375,9 +1375,15 @@ function ChannelView({
   const columnMoved = useRef(0);
   const pageRef = useCallback((el: HTMLElement | null) => {
     root.current = el;
+    if (!el) return;
     // A kept conversation leaving the screen (React `<Activity>`) lets go of its refs: its page is the same element when
     // it comes back. Forgetting it took the right column out of the page and built it anew on every switch.
-    if (el) setPage(el);
+    setPage(el);
+    const hidden = markShown(el);
+    return () => {
+      hidden?.();
+      root.current = null;
+    };
   }, []);
   // Opened from a sidebar row's "Adicionar pessoas ou agentes": straight to adding, and closing that closes it all.
   const [addFirst, setAddFirst] = useState(false);
