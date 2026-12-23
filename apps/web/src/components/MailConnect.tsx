@@ -18,7 +18,6 @@ import {
   fromMailLevel,
   isAddress,
   MAIL_ACTIONS,
-  MAIL_BRANDS,
   type MailChoice,
   mailAccessOf,
   mailActionsChanged,
@@ -56,11 +55,11 @@ import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { AddressList } from "@/components/AddressList";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { ConnectorIcon } from "@/components/ConnectorIcon";
 import { offerTaken, RoutineOfferRow, useRoutineOffer, useStartRoutine } from "@/components/ConnectRoutine";
 import { useConnectHere } from "@/components/connect-here";
 import { FlowTitle } from "@/components/FlowTitle";
 import { LoadingList, useStepText } from "@/components/Loading";
+import { MailIcon } from "@/components/MailIcon";
 import { MailRulesPanel } from "@/components/MailRules";
 import { ForWhom } from "@/components/OwnerScope";
 import { useOrg } from "@/components/org-context";
@@ -92,22 +91,6 @@ export function mailChoices(providers: MailProviders | undefined): MailChoice[] 
     ...(providers.imap && providers.presets.some((p) => p.id === "icloud") ? (["icloud"] as const) : []),
     ...(providers.imap ? (["other"] as const) : []),
   ];
-}
-
-export function MailIcon({ choice, size = "md" }: { choice: MailChoice; size?: "md" | "lg" | "line" }) {
-  const { t } = useTranslation();
-  if (choice === "other" && size === "line") return <Icon name="mail" size={14} />;
-  if (choice === "other") {
-    return (
-      <span
-        className={`connector-icon${size === "lg" ? " connector-icon--lg" : ""} connector-icon--mono`}
-        aria-hidden="true"
-      >
-        <Icon name="mail" />
-      </span>
-    );
-  }
-  return <ConnectorIcon def={MAIL_BRANDS[choice] ?? null} label={mailChoiceName(t, choice)} size={size} />;
 }
 
 /** How a mailbox connects, for the card's one tag. */

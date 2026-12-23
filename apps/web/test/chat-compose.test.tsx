@@ -9,8 +9,8 @@ import { installTitleTips, TITLE_TIP_ID, TITLE_TIP_OPEN_MS } from "@agenteschat/
 import { act, cleanup, fireEvent, renderHook, within } from "@testing-library/react";
 import { requireUser } from "@/app/guards";
 import { backToSignIn } from "@/app/unauthorized";
-import { objectUrls } from "@/components/artifacts/FileView";
 import { draftThumbnail, forgetFileDrafts, type PendingFile, useFileDraft } from "@/hooks/useFileDraft";
+import { objectUrls } from "@/lib/object-urls";
 import { ADA_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
 import { barsFromTheStart, renderApp, screen, settle } from "./render";
 

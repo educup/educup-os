@@ -40,6 +40,7 @@ import { OpensAgent } from "@/components/OpensAgent";
 import { useOrg } from "@/components/org-context";
 import { StatusLine } from "@/components/Presence";
 import { useRightHandNoComputer } from "@/components/RightHandSettings";
+import { isDoneOnce, routineTitle, useRoutineControls, useWhen } from "@/components/routine-bits";
 import { RecentFiles, SideSection as Section, SideHead, useRecentFiles } from "@/components/SideColumn";
 import { SidePanel } from "@/components/SidePanel";
 import { AgentCover, ComputerSky, colorOf } from "@/components/Sky";
@@ -50,8 +51,9 @@ import { agentLine, useAgentPresence } from "@/hooks/usePresence";
 import { useWindowActive } from "@/hooks/useWindowActive";
 import { isOneColour } from "@/lib/one-colour";
 import { useToast } from "@/lib/toast";
-import { isDoneOnce, routineTitle, useRoutineControls, useWhen } from "@/pages/RoutinesPage";
 import { useStreams } from "@/realtime/context";
+// The look of what a conversation shows of tasks: a work's block, a field edited in place.
+import "@/pages/issues.css";
 import "./agent-sidebar.css";
 
 /** While the sidebar shows, whether its screen started or stopped is asked again this often. */

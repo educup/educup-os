@@ -31,7 +31,7 @@ import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { renderIdRef } from "@/chat/IdRef";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { usePreviewUrl } from "@/components/artifacts/FileView";
+import { usePreviewUrl } from "@/components/artifacts/file-parts";
 import { MenuEntries } from "@/components/DesktopMenus";
 import { GitHubMark } from "@/components/GitHubMark";
 import { ErrorState, LoadingList, LoadingPage } from "@/components/Loading";

@@ -18,9 +18,9 @@ import {
   useAgentDrag,
 } from "@/components/AgentGroups";
 import { useOrg } from "@/components/org-context";
+import { useWhen } from "@/components/routine-bits";
 import { colorOf } from "@/components/Sky";
 import { useToast } from "@/lib/toast";
-import { useWhen } from "@/pages/RoutinesPage";
 import { useSetReportsTo } from "./ReportsTo";
 import { ChannelName, NoSectors, SectorMark, sectorStyle, useTeamLookups } from "./shared";
 

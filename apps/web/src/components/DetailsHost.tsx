@@ -5,7 +5,10 @@ import { lazyDialog } from "@/lib/lazy-dialog";
 
 // Each dialog's code comes when one opens: the workspace's shell holds this host on every page, and the routines'
 // and approvals' pages (with the conversations they show) would otherwise load with the first page of any workspace.
-const RoutineDetailsDialog = lazyDialog(() => import("@/pages/RoutinesPage").then((m) => m.RoutineDetailsDialog));
+const RoutineDetailsDialog = lazyDialog(
+  () => import("@/pages/RoutinesPage").then((m) => m.RoutineDetailsDialog),
+  "idle",
+);
 const ApprovalDetailsDialog = lazyDialog(() => import("@/pages/ApprovalsPage").then((m) => m.ApprovalDetailsDialog));
 const UsageQueueDialog = lazyDialog(() => import("@/components/UsageQueue").then((m) => m.UsageQueueDialog));
 
