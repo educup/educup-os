@@ -587,6 +587,27 @@ write `CF-Connecting-IP` into `X-Forwarded-For` for connections from those range
 </details>
 
 <details>
+<summary><b>People far from the server, or on a poor line</b></summary>
+
+Linux slows a connection down each time it loses a packet, as if every loss were a jam. On a distant line that loses a
+few (a phone on the move, another continent) the app's first opening then takes most of a minute, however fast the line
+is. BBR measures the line instead. With 300 ms of round trip, 3 Mbit/s and 2 % of packets lost, a first opening through
+Caddy took 27 and 54 seconds, and 11 with BBR. On the server itself, not in a container:
+
+```sh
+printf 'net.core.default_qdisc=fq\nnet.ipv4.tcp_congestion_control=bbr\n' | sudo tee /etc/sysctl.d/90-bbr.conf
+sudo sysctl --system
+docker compose up -d --force-recreate caddy   # with Caddy: a container takes the setting as it starts
+```
+
+`docker compose exec caddy cat /proc/sys/net/ipv4/tcp_congestion_control` says `bbr` once it is on. It covers HTTP/2 and
+the live connection. HTTP/3, which Caddy also offers, does its own and doesn't use it (24 and 32 seconds in the same
+test): where most people are on such lines, `servers { protocols h1 h2 }` in the global options of your Caddyfile leaves
+it out. With a CDN in front, the CDN's own setting is the one that counts for people, not this one.
+
+</details>
+
+<details>
 <summary><b>This machine only, and by hand</b></summary>
 
 The setup's **This machine only** choice runs agentes.chat at http://localhost:3000, to try it on a
