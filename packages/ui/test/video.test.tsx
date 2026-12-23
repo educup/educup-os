@@ -62,6 +62,90 @@ describe("VideoPlayer", () => {
     expect(document.querySelector("video")?.getAttribute("src")).toBe("/f?version=2#t=0.001");
   });
 
+  describe("with its first frame kept as a picture", () => {
+    const still = { poster: "/still?version=2", length: 161.4 };
+    const video = () => document.querySelector("video") as HTMLVideoElement;
+    const length = () => document.querySelector(".ac-video__length")?.textContent;
+    test("it shows the picture and the length, and reads nothing of the video", () => {
+      player(still);
+      expect(video().getAttribute("poster")).toBe("/still?version=2");
+      expect(video().getAttribute("preload")).toBe("none");
+      expect(length()).toBe("2:41");
+      expect(screen.getByRole("button", { name: "Tocar: abertura.mp4" })).toBeTruthy();
+      cleanup();
+      far = true;
+      player(still);
+      expect(video().hasAttribute("poster")).toBe(false);
+    });
+
+    test("a mouse over it or the keys' focus bring its header, so it starts at once; a passing finger doesn't", () => {
+      player(still);
+      const box = document.querySelector(".ac-video") as HTMLElement;
+      fireEvent.pointerMove(box, { pointerType: "touch" });
+      expect(video().getAttribute("preload")).toBe("none");
+      fireEvent.pointerMove(box, { pointerType: "mouse" });
+      expect(video().getAttribute("preload")).toBe("metadata");
+      expect(length()).toBe("2:41");
+      cleanup();
+      player(still);
+      fireEvent.focus(screen.getByRole("button", { name: "Tocar: abertura.mp4" }));
+      expect(video().getAttribute("preload")).toBe("metadata");
+    });
+
+    test("until it is known whether there is one, nothing is read; without one, the video is, and its frame offered once", () => {
+      const frames: HTMLVideoElement[] = [];
+      const props = { onFirstFrame: (v: HTMLVideoElement) => frames.push(v) };
+      const view = player({ ...props, pending: true });
+      expect(video().hasAttribute("src")).toBe(false);
+      expect(video().getAttribute("preload")).toBe("none");
+      view.rerender(<VideoPlayer src="/f?version=2" name="abertura.mp4" labels={labels} {...props} />);
+      expect(video().getAttribute("preload")).toBe("metadata");
+      fireEvent.loadedData(video());
+      expect(frames).toEqual([video()]);
+      // The picture that comes later changes nothing here: its own frame already stands.
+      view.rerender(<VideoPlayer src="/f?version=2" name="abertura.mp4" labels={labels} {...props} {...still} />);
+      expect(video().hasAttribute("poster")).toBe(false);
+      expect(video().getAttribute("preload")).toBe("metadata");
+      cleanup();
+      player({ ...props, ...still });
+      fireEvent.loadedData(video());
+      expect(frames).toHaveLength(1);
+    });
+
+    test("a step forward with the keys lands once its header is here", () => {
+      player(still);
+      const v = video();
+      const box = document.querySelector(".ac-video") as HTMLElement;
+      Object.defineProperty(v, "readyState", { configurable: true, value: 0 });
+      Object.defineProperty(v, "duration", { configurable: true, value: 161 });
+      fireEvent.keyDown(box, { key: "ArrowRight" });
+      expect(v.getAttribute("preload")).toBe("metadata");
+      expect(v.currentTime).toBe(0);
+      Object.defineProperty(v, "readyState", { configurable: true, value: 1 });
+      fireEvent.loadedMetadata(v);
+      expect(v.currentTime).toBe(5);
+    });
+
+    test("a picture that can't be had: the video is read, as without one", () => {
+      const real = globalThis.Image;
+      const made: { onerror: (() => void) | null }[] = [];
+      globalThis.Image = class {
+        onerror: (() => void) | null = null;
+        src = "";
+        constructor() {
+          made.push(this);
+        }
+      } as unknown as typeof Image;
+      try {
+        player(still);
+        act(() => made[0]?.onerror?.());
+        expect(video().getAttribute("preload")).toBe("metadata");
+      } finally {
+        globalThis.Image = real;
+      }
+    });
+  });
+
   test("stopped: the first frame, a play key named after the file, its length, and the corner group", () => {
     let opened = 0;
     let saved = 0;

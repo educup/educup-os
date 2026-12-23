@@ -601,7 +601,7 @@ html .issue-card:focus-visible:not([data-pointed]) {
 .issue-faces .ac-avatar-stack > .ac-avatar + .ac-avatar {
   margin-inline-start: -6px;
 }
-.issue-faces .ac-avatar-stack > .ac-avatar[data-kind="person"]:not(:has(img)) + .ac-avatar {
+.issue-faces .ac-avatar-stack > .ac-avatar[data-kind="person"]:where(:not([data-photo])) + .ac-avatar {
   margin-inline-start: 0;
 }
 /* Each face is cut out of what it stands on: the card's own face, a field's. */
@@ -1805,7 +1805,7 @@ html .issue-ask__other:focus-visible:not([data-pointed]) {
     box-shadow: var(--e1), var(--top);
     overflow: hidden;
   }
-  .issue-list li + li {
+  .issue-list li:not(:first-child) {
     border-top: 1px solid var(--line);
   }
   /* The list clips its rows at its rounded corners: the first and last rows take them, so a picked or focused row's

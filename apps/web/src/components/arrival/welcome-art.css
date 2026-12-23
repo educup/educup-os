@@ -161,7 +161,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.wiz-win__rows li + li {
+.wiz-win__rows li:not(:first-child) {
   border-top: 1px solid #edf0f4;
 }
 /* The row the cursor found. */

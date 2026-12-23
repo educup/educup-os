@@ -6,6 +6,9 @@ import type { Plugin } from "vite";
  * name, so the rule is tried on every element of every page. We write such lists because they read well, and the build
  * writes some of its own; here each becomes one selector per member, which match the same elements with the same weight.
  *
+ * WebKit files nothing by a list at all, not even a list of one, and pays most for one with nothing before it, so a
+ * member stands on its own wherever its weight allows.
+ *
  * It works on the sheets as built, after the minifier, which would write some of the lists again. Whatever it can't
  * read whole, or can't prove the same, stays as it was.
  */
@@ -173,20 +176,20 @@ export function splitLists(selector: string): string[] {
   const s = lastPart(selector);
   const part = s && simples(s.last);
   if (!s || !part || filed(part) || !weigh(selector)) return [selector];
-  const list = part.find((p) => p.kind === "list" && (p.members?.length ?? 0) > 1 && p.members?.every(filedBy));
+  const list = part.find((p) => p.kind === "list" && (p.members?.length ?? 0) > 1 && p.members?.some(filedBy));
   if (!list?.members) return [selector];
   const rest = part.filter((p) => p !== list && p.kind !== "any" && p.kind !== "element");
   const states = rest.map((p) => p.text).join("");
   const element = part.find((p) => p.kind === "element")?.text ?? "";
-  return list.members.map((member) => {
+  return list.members.flatMap((member) => {
     const own = weigh(member) as Weight;
     const missing = list.weight.map((n, k) => n - (own[k] ?? 0)) as Weight;
     // Written in the list's place where its weight can be made up to the list's and it reads the same there: alone, or
-    // a part of its own. Else (`:where()`, a member with a tag under one with a class, a selector an older browser
-    // would drop the whole rule for) it stays the only member of a list.
+    // a part of its own. Else (`:where()`, a member with a tag under one with a class) it stays the only member of a
+    // list. A member that is a list itself is split in turn.
     const simple = !/[\s>+~]/.test(member.replace(/\([\s\S]*\)|\[[^\]]*\]/g, ""));
-    const bare = missing.every((n) => n >= 0) && !list.text.startsWith(":where") && !OLDER.test(member);
-    if (bare && (simple || !s.before)) return s.before + member + ballast(missing) + states + element;
+    const bare = missing.every((n) => n >= 0) && !list.text.startsWith(":where") && !member.startsWith("*");
+    if (bare && (simple || !s.before)) return splitLists(s.before + member + ballast(missing) + states + element);
     const same = !list.text.startsWith(":where") && heavier(own, list.weight) === 0;
     const weight = list.text.startsWith(":where") || same ? zero : list.weight;
     return `${s.before}${same ? ":is" : ":where"}(${member})${ballast(weight)}${states}${element}`;
@@ -215,8 +218,12 @@ export function splitSheetLists(css: string): string {
       else if (bare(body).includes("{")) out += css.slice(from, end);
       else {
         const selectors = cut(rule, ",");
-        const split = selectors.flatMap(splitLists);
-        out += split.length === selectors.length ? css.slice(from, end) : `${[...new Set(split)].join(",")}{${body}}`;
+        const split = selectors.map((s) => [...new Set(splitLists(s))]);
+        // Out of its list, a selector an older browser can't read would take the whole rule with it: a rule of its own.
+        const kept = split.flatMap((s) => (s.length > 1 ? s.filter((one) => !OLDER.test(one)) : s));
+        const apart = split.flatMap((s) => (s.length > 1 ? s.filter((one) => OLDER.test(one)) : []));
+        if (split.every((s) => s.length === 1)) out += css.slice(from, end);
+        else for (const list of [kept, apart]) if (list.length) out += `${[...new Set(list)].join(",")}{${body}}`;
       }
       from = i = end;
     } else i = past(css, i);

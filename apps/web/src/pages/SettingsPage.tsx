@@ -7,12 +7,13 @@ import { settingsTabs } from "@agenteschat/client/lib/settings-nav";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { Alert, Icon, PageHeader, TabPanel, Tabs, useCentreCurrent, useScrollSides } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ComponentProps, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ConnectStart } from "@/components/devices/ConnectDialog";
 import { LoadingLine, LoadingList } from "@/components/Loading";
 import { useNavDrawer } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
+import { PagePart } from "@/components/PagePart";
 import { MyFace, OrgMark } from "@/components/ProfilePhoto";
 import { SettingsHeadSlot } from "@/components/SettingsHead";
 import { ThisDeviceSettingsGroup } from "@/components/ThisMac";
@@ -250,7 +251,11 @@ function Settings({
     </>
   );
   // Being deleted, what would change the workspace is greyed out in one place, as on the phone (`settingsFrozen`).
-  const shown = <Suspense fallback={<LoadingList count={4} avatar={false} trailing />}>{sections}</Suspense>;
+  const shown = (
+    <PagePart part={device ?? page} fallback={<LoadingList count={4} avatar={false} trailing />}>
+      {sections}
+    </PagePart>
+  );
   const body = settingsFrozen(org, current) ? (
     <fieldset className="settings__frozen" disabled>
       {shown}

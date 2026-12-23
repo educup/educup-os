@@ -18,8 +18,20 @@ describe("a rule whose last part is a list", () => {
     expect(splitLists(".row>:is(.a,button)")).toEqual([".row>.a", ".row>:where(button):not(._)"]);
     expect(splitLists(".row>:is(.a .b,.c .d)")).toEqual([".row>:is(.a .b)", ".row>:is(.c .d)"]);
     expect(splitLists(".row>:where(.a,ul)")).toEqual([".row>:where(.a)", ".row>:where(ul)"]);
+  });
+
+  test("what can't be filed stands beside the members that can, and a list in a list is split too", () => {
+    expect(splitLists(".row>:is(.a,:hover)")).toEqual([".row>.a", ".row>:hover"]);
+    expect(splitLists(".row>:is(.a,:is(.b,.c))")).toEqual([".row>.a", ".row>.b", ".row>.c"]);
+    expect(splitLists(":is(.a,.b .c>*)")).toEqual([".a:not(._)", ".b .c>*"]);
+  });
+
+  test("a selector an older browser can't read has a rule of its own", () => {
     // A browser without `:has()` drops a list's member, but a rule whole.
-    expect(splitLists(":is(.a:has(.x),.b.c)")).toEqual([":is(.a:has(.x))", ".b.c"]);
+    expect(splitLists(":is(.a:has(.x),.b.c)")).toEqual([".a:has(.x)", ".b.c"]);
+    expect(splitSheetLists(":is(.a:has(.x),.b.c),.d{top:0}")).toBe(".b.c,.d{top:0}.a:has(.x){top:0}");
+    // Written on its own, it stands where it stood.
+    expect(splitSheetLists(".a:has(.x),.r :is(.b,.c){top:0}")).toBe(".a:has(.x),.r .b,.r .c{top:0}");
   });
 
   test("a pseudo-element stays last, in either spelling", () => {
@@ -33,8 +45,7 @@ describe("a rule whose last part is a list", () => {
       "button:is(.a,.b)",
       ".row>:is(.a)",
       ".row>*",
-      ".row>:is(.a,:hover)",
-      ".row>:is(.a,:is(.b,.c))",
+      ".row>:is(:hover,:focus)",
       ".row>:not(.a,.b)",
       ".row>:is(.a,.b):-moz-any-link",
       ".row>:is(.a:state(x),.b)",
@@ -99,9 +110,11 @@ test.skipIf(!chrome)(
   async () => {
     const before = await builtCss("src/styles.css", "src/pages/issues.css", "src/components/request-card.css");
     const after = splitSheetLists(before);
-    const [was, is] = [rulesOf(before), rulesOf(after)];
-    expect(is.length).toBe(was.length);
-    const pairs = was.flatMap((s, i) => (s === is[i] ? [] : [[s, is[i]]]));
+    // A rule becomes itself, or two in its place: what an older browser can't read stands apart.
+    const was = rulesOf(before);
+    const became = was.map((s) => (s.startsWith("@") ? [s] : rulesOf(splitSheetLists(`${s}{top:0}`))));
+    expect(rulesOf(after)).toEqual(became.flat());
+    const pairs = was.flatMap((s, i) => (became[i]?.join() === s ? [] : [[s, became[i]?.join(",") ?? ""]]));
     expect(pairs.length).toBeGreaterThan(100);
 
     const work = mkdtempSync(join(tmpdir(), "css-lists-"));

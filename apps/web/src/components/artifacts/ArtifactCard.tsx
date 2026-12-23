@@ -188,6 +188,7 @@ export function ArtifactCard({ artifact: ref, alone = false }: { artifact: Artif
           version={a.shownVersion}
           onOpen={open}
           ratio={pictureRatio(content) ?? pictureRatio(ref)}
+          pending={!full}
           tip={`${a.title} · ${meta}`}
           actions={<TileActions title={a.title} actions={actions} quick="download" />}
           // A video this browser can't play is a file's tile.

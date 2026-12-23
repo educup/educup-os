@@ -17,12 +17,12 @@ import { recordAudit } from "./audit";
 import { invalidateOrg } from "./cache";
 import { ForbiddenError } from "./errors";
 import { publishAgentsChanged, publishChannelsChanged, publishListChanged, publishOrgEvent } from "./events";
-import { transcriptKey } from "./file-reader";
 import { publishMachineAgentsChanged } from "./machines";
 import { lockOrgMembers } from "./organizations";
 import { enqueue } from "./outbox";
 import { ensureRightHand } from "./right-hand";
 import { closedRefusal, STANDING_COLUMNS } from "./standing";
+import { besideKeys } from "./video-still";
 import { keptFromDeletion, keptOrg } from "./workspace-deletion";
 
 const { agents, channels, channelMembers, organizations, organizationMembers, rightHandSeats } = schema;
@@ -540,16 +540,18 @@ async function anOwner(db: Database, orgId: string) {
   return owner?.id ?? null;
 }
 
-/** Every stored file a reset erases (`RESET_STORED_FILES`), and the words read from the Drive's versions. */
+/** Every stored file a reset erases (`RESET_STORED_FILES`), and what is kept beside the Drive's versions. */
 async function storedFiles(db: Database, orgId: string) {
   const named = RESET_STORED_FILES.map(
     (table) => sql`select storage_config_id as "storageConfigId", blob_key as "blobKey" from ${sql.identifier(table)}
       where org_id = ${orgId}::uuid and blob_key is not null`,
   );
-  const words = sql`select storage_config_id, blob_key || ${transcriptKey("")} from artifact_versions
-    where org_id = ${orgId}::uuid`;
+  const beside = besideKeys("").map(
+    (suffix) => sql`select storage_config_id, blob_key || ${suffix} from artifact_versions
+      where org_id = ${orgId}::uuid`,
+  );
   return rowsOf<{ storageConfigId: string | null; blobKey: string }>(
-    await db.execute(sql.join([...named, words], sql` union all `)),
+    await db.execute(sql.join([...named, ...beside], sql` union all `)),
   );
 }
 

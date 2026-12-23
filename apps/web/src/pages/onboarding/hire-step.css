@@ -89,7 +89,7 @@
   font-size: 14px;
 }
 /* With a discount, the price takes its own line under the name and its chip, in every language alike. */
-.onb-offer__head:has(.ac-chip) .onb-offer__price {
+.onb-offer__head:has(> .onb-offer__name > .ac-chip) > .onb-offer__price {
   flex-basis: 100%;
 }
 .onb-offer__price b {

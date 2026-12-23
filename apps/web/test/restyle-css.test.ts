@@ -86,10 +86,14 @@ export function restylesAll(selector: Part[]): string | null {
       .find((state) => PLACE.test(state));
     if (place) return place;
   }
+  // Every such rule shares one list, so a loose last part in any of them marks all that stands inside the siblings. A
+  // paragraph is no loose one: a row holds one or two.
+  const loose = combinators.some((c, i) => c.endsWith("sibling") && !names(parts[i] ?? [], false));
+  if (loose && !namesOneKind(last) && !last.some((p) => p.type === "type" && p.name === "p"))
+    return "a sibling with no class";
   if (names(last)) return null;
-  for (const [i, combinator] of combinators.entries()) {
+  for (const [i] of combinators.entries()) {
     const left = parts[i] ?? [];
-    if (combinator.endsWith("sibling") && !names(left, false)) return "a sibling with no class";
     const state = shared(left)[0];
     if (state) return state;
   }
@@ -155,6 +159,42 @@ function hoversAll(selector: Part[]) {
         (isAny(p) && (p.selectors ?? []).every((s) => own(lastOf(s)))),
     );
   return !own(last) && parts.slice(0, -1).some((part) => shared(part).includes(":hover"));
+}
+
+/**
+ * WebKit, which the desktop app draws with on a Mac and on Linux. A part that asks `:has()` for something anywhere in it,
+ * with the styled part further in: it goes through the whole page each time such a thing comes or goes, so the thing
+ * must have a name or a place of its own (`:has(p)`, `:has(:nth-child(3))` and `:has([data-state="open"])` have none).
+ * The focus comes and goes one at a time, so asking for it is no such cost.
+ */
+const STATE = /^(?:data-state|aria-|role$|type$|disabled$|tabindex$|href$)/;
+export function asksPage(selector: Part[]): boolean {
+  const { parts } = split(selector);
+  const inside = (part: Part[]): Part[][] =>
+    part.flatMap((p) => {
+      if (p.kind === "has") return p.selectors ?? [];
+      return isAny(p) || p.kind === "not" ? (p.selectors ?? []).flatMap((s) => split(s).parts.flatMap(inside)) : [];
+    });
+  return parts.slice(0, -1).some((part) =>
+    inside(part).some((asked) => {
+      const { parts: way } = split(asked.filter((p) => p.kind !== "scope"));
+      const named = (p: Part) =>
+        ["class", "id"].includes(p.type) || (p.type === "attribute" && !STATE.test(p.name ?? "")) || isAny(p);
+      return way.length === 1 && !(way[0] ?? []).some((p) => named(p) || p.kind?.startsWith("focus"));
+    }),
+  );
+}
+/**
+ * One `:where()` with a way inside, a last part with no name, and nothing before it: WebKit tries it on every element,
+ * and one that asks for the first child marks every box on the page, <body> with them (a menu's focus guard goes there).
+ */
+export function hidesWay(selector: Part[]): boolean {
+  const { parts } = split(selector);
+  const [only] = parts;
+  if (parts.length > 1 || only?.some((p) => p.type !== "pseudo-class")) return false;
+  return (only ?? []).some(
+    (p) => p.kind === "where" && (p.selectors ?? []).some((s) => split(s).parts.length > 1 && !names(lastOf(s))),
+  );
 }
 
 /**
@@ -288,4 +328,26 @@ test("no rule asks what hangs from <body> about its neighbours: a class on it sa
   );
   expect(verdicts).toEqual([true, true, false, false]);
   expect(await offenders(marksBody)).toEqual([]);
+});
+
+test("in WebKit, no rule goes through the whole page for a thing with no name, nor is tried on all of it", async () => {
+  const verdicts = (css: string, check: (selector: Part[]) => boolean) => {
+    const all: boolean[] = [];
+    selectorsOf(css, (s) => all.push(check(s)));
+    return all;
+  };
+  expect(
+    verdicts(
+      '.card:not(:has(p)) .wave {top: 0} .row:has([data-state="open"]) > .item > .meta {top: 0} .row:has(> .acts [data-state="open"]) .meta {top: 0} .card:has(p) {top: 0} .card:has(.words) .wave {top: 0}',
+      asksPage,
+    ),
+  ).toEqual([true, true, false, false, false]);
+  expect(
+    verdicts(
+      ":where(.row > :first-child) {top: 0} :where(.row) > :where(:first-child) {top: 0} :where(.a, .b) {top: 0}",
+      hidesWay,
+    ),
+  ).toEqual([true, false, false]);
+  expect(await offenders(asksPage)).toEqual([]);
+  expect(await offenders(hidesWay)).toEqual([]);
 });

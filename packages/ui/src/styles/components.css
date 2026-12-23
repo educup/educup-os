@@ -1547,10 +1547,18 @@ html .ac-face-edit:focus-visible:not([data-pointed]) {
  * page's color drew rings around them there: darker on a dialog in dark (outside the work area `--surface` is the
  * darkest ground), lighter on a menu. A row with a plate of its own sets the ring again.
  */
-:where(.ac-dialog, .ac-details, .ac-card, .ac-list, .ac-composer, .ac-approval, .ac-alert) {
+.ac-dialog,
+.ac-details,
+.ac-card,
+.ac-list,
+.ac-composer,
+.ac-approval,
+.ac-alert {
   --stack-ring: var(--surface-raised);
 }
-:where(.ac-menu, .ac-toast, .ac-glass) {
+.ac-menu,
+.ac-toast,
+.ac-glass {
   --stack-ring: var(--glass-solid);
 }
 /* Every face about a quarter under the next, its ring cutting the one before cleanly. Initials stay whole: one letter
@@ -1809,11 +1817,13 @@ html:not([data-pointer]) .ac-msg--grouped:focus-within .ac-msg__gutter--aside > 
 .ac-msg .ac-msg__body > * {
   margin-block: 0;
 }
-/* Out of the flow or unseen: they neither take the gap nor make the next part take it. */
-.ac-msg
+/* Out of the flow or unseen: they neither take the gap nor make the next part take it (a name unseen, then the bar, may
+   stand first). Not `:not(…) ~ part`: with no class on its left, every row that came or went restyled the list. */
+.ac-msg.ac-msg
   .ac-msg__body
-  > :not(.ac-visually-hidden, .ac-msg__actions)
-  ~ :where([class], div, span, p, section, ul, ol, button, a):not(.ac-visually-hidden, .ac-msg__actions) {
+  > :not(.ac-visually-hidden, .ac-msg__actions):not(
+    :where(:first-child, .ac-visually-hidden + *, .ac-visually-hidden + .ac-msg__actions + *)
+  ) {
   margin-top: var(--msg-part-gap);
 }
 /* A card stands apart from the words above it. */
@@ -3257,7 +3267,9 @@ html .ac-menu__item:focus-visible:not([data-pointed]),
 :is(.ac-menu, .ac-palette__list):has(.ac-menu__leading > .ac-avatar) .ac-menu__hint {
   flex: none;
 }
-:where(.ac-menu__label > :first-child) {
+/* Under its label by name: written whole in `:where()`, WebKit tries it on everything, and then a menu's focus guard at
+   the top of the body restyles the page. */
+:where(.ac-menu__label) > :where(:first-child) {
   flex: var(--menu-name-flex, 0 1 auto);
 }
 :is(.ac-menu, .ac-palette__list):has(.ac-menu__leading > .ac-avatar) .ac-menu__desc {
@@ -4492,9 +4504,7 @@ html .ac-row:focus-visible:not([data-pointed]) {
 }
 /* What ends the row (a status chip) keeps its whole word: the title wraps instead. Under the row by name: a sibling rule
    with nothing over it is tried in every box, and then each thing a menu or a tip adds to the page restyles it all. */
-.ac-row
-  > .ac-row__text
-  ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong) {
+.ac-row > .ac-row__text ~ * {
   flex: none;
 }
 .ac-row__text {
@@ -4632,11 +4642,7 @@ html .ac-row:focus-visible:not([data-pointed]) {
 .ac-notice.ac-actline {
   align-items: center;
 }
-.ac-notice.ac-actline
-  > .ac-iconline
-  ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong):not(
-    :first-child
-  ) {
+.ac-notice.ac-actline > .ac-iconline ~ :not(:first-child) {
   margin-inline-start: calc(var(--control-icon-sm) + var(--icon-gap));
 }
 /* The notice's end keeps 8 for a button beside the words: wrapped, they end 12 from it, as they start. */
@@ -4685,11 +4691,7 @@ html .ac-row:focus-visible:not([data-pointed]) {
   .ac-notice.ac-actline > :first-child {
     flex-basis: 100%;
   }
-  .ac-notice.ac-actline
-    > .ac-iconline
-    ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong):not(
-      :first-child
-    ) {
+  .ac-notice.ac-actline > .ac-iconline ~ :not(:first-child) {
     margin-inline-start: 0;
   }
   /* Two plated ways out share the line, or take one each once they wrap: never two widths under each other. Grown,
@@ -7163,7 +7165,8 @@ html .ac-btn--primary:focus-visible:not([data-pointed]) {
  * keeps the same padding to the ink at both ends, and the icon's middle on its words' capitals' middle. Unset (a button
  * folded to its icon, say), the box places it.
  */
-:where(.ac-btn > .ac-icon:first-child, .ac-btn > .ac-swap > * > .ac-icon:first-child) {
+:where(.ac-btn) > :where(.ac-icon:first-child),
+:where(.ac-btn) > :where(.ac-swap) > * > :where(.ac-icon:first-child) {
   margin-inline-start: calc(-1 * var(--lead-air));
   translate: 0 calc(-1 * var(--lead-rise));
 }
@@ -7640,7 +7643,7 @@ html .ac-seg__item:focus-visible:not([data-pointed]) {
 }
 @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
   .ac-toast,
-  :where(.ac-glass):not(.ac-hint__bubble, .ac-msg__note-tip, .ac-palette) {
+  .ac-glass:where(:not(.ac-hint__bubble, .ac-msg__note-tip, .ac-palette)) {
     background: var(--glass);
     -webkit-backdrop-filter: blur(18px) saturate(1.6);
     backdrop-filter: blur(18px) saturate(1.6);
@@ -10660,16 +10663,17 @@ html:not([data-pointer]) .ac-msg:focus-within .ac-react--add,
   cursor: pointer;
   font-size: 14px;
 }
+/* With no row leading with a mark, no empty column for one. Said by the list and read by the marks: asked in front of
+   them, WebKit went through the whole page for each list that came. */
+.ac-palette__list:has(.ac-palette__mark:not(:empty)) {
+  --palette-mark: inline-flex;
+}
 .ac-palette__mark {
   width: var(--option-face);
-  display: inline-flex;
+  display: var(--palette-mark, none);
   justify-content: center;
   color: var(--faint);
   flex: none;
-}
-/* With no row leading with a mark, no empty column for one. */
-.ac-palette__list:not(:has(.ac-palette__mark:not(:empty))) .ac-palette__mark {
-  display: none;
 }
 /* The name, then what or where it is, on one line: the place gives way first ("…"), the name only past the row's width,
    as an option row's. */
@@ -10973,7 +10977,7 @@ html .ac-tools--one button.ac-tools__row:focus-visible:not([data-pointed]) {
   font-weight: 400;
   color: var(--faint);
 }
-.ac-tools__io b + :where([class], pre, div, span, p, code, ul) {
+.ac-tools__io > span {
   margin-bottom: 8px;
 }
 .ac-tools__note {
@@ -15320,15 +15324,13 @@ html .ac-carousel__arrow:focus-visible:not([data-pointed]) {
   order: 2;
   margin-inline-start: 0;
 }
-.ac-tailrow
-  > .ac-tail
-  ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong) {
+.ac-tailrow > .ac-tail ~ * {
   order: 3;
 }
 /* Nothing in it is wider than the row: what comes before the tail and is wider (a name longer than a narrow popover's
    line) sits alone on its line, and the spring after it then wraps to the next one, pushing the tail to that line's
    end. No weight, so a part's own max-width wins. */
-:where(.ac-tailrow > :not(.ac-tail)) {
+:where(.ac-tailrow) > :where(:not(.ac-tail)) {
   max-width: 100%;
 }
 

@@ -88,7 +88,11 @@ if (onUnknownHost()) {
 catchEarlyErrors();
 tolerateForeignDomEdits();
 dropKeylessKeyEvents();
-const api = createApiClient({ early: earlyReads });
+const api = createApiClient({
+  early: earlyReads,
+  // Loaded when a video is about to be sent, never with the app.
+  stillsOf: async (file) => (await import("./lib/video-stills")).stillsOfFile(file),
+});
 const authConfig = api.account.authConfig();
 // The session and the server's facts are asked now, beside the language's file, instead of after it, the snapshot
 // and the first route: each answer is a round trip the opening no longer waits for in turn. Not while the desktop app
