@@ -65,7 +65,6 @@ describe("two messages sent one after the other stay in that order at every mome
     test(clock, async () => {
       const s = two(skew);
       expect(s.list()).toEqual(["before", "one…", "two…"]);
-      await Promise.resolve();
       // The second one leaves once the server has the first: it can't get there before it.
       expect(s.posted()).toEqual(["one"]);
       s.heard("one");
@@ -77,6 +76,27 @@ describe("two messages sent one after the other stay in that order at every mome
       expect(s.list()).toEqual(["before", "one", "two"]);
       expect(s.orders.filter((o) => o.includes("two"))).toEqual(["before one two"]);
     });
+
+  test("a message's own request leaves in the tick it is sent, and each gets its own answer from one sender", async () => {
+    const qc = new QueryClient();
+    const posted: string[] = [];
+    const api = {
+      chat: {
+        post: async (_org: string, channel: string, { clientId }: { clientId: string }) => {
+          posted.push(clientId);
+          return { ...real(clientId, Date.now()), channelId: channel };
+        },
+      },
+    } as unknown as ApiClient;
+    // One set of options for both, as an observer has.
+    const options = postMessageMutation(api, qc, "o1", "c1", { me: { id: "me" } });
+    const send = (clientId: string) =>
+      qc.getMutationCache().build(qc, options).execute({ body: clientId, clientId, threadId: null });
+    const both = [send("one"), send("two")];
+    expect(posted).toEqual(["one"]);
+    expect((await Promise.all(both)).map((m) => m.clientId)).toEqual(["one", "two"]);
+    expect(posted).toEqual(["one", "two"]);
+  });
 
   test("behind one the server doesn't answer, the second goes after a moment", async () => {
     const s = two(0);

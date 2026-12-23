@@ -3601,6 +3601,15 @@ export function postMessageMutation(
   options: PostMessageOptions,
 ) {
   const key = keys.messages(orgId, channelId);
+  const send = (input: PostInput) =>
+    inTurn(qc, `${orgId}:${channelId}`, async () => {
+      // Said before the connection went, and still to go: they were written first.
+      if (outbox.of(orgId).some((m) => m.channelId === channelId && m.clientId !== input.clientId))
+        await atMost(flushOutbox(api, qc, orgId), TURN_MS);
+      return answerWithin(api.chat.post(orgId, channelId, postBody(input)), SEND_ANSWER_MS);
+    });
+  /** The requests `onMutate` made, each of the very message it was asked to send, until its mutation takes it. */
+  const leaving = new WeakMap<PostInput, Promise<Message>>();
   return mutationOptions({
     meta: { silent: true },
     // Always tried: paused while the browser says offline, it would stay "enviando…" (and out of the outbox) until an
@@ -3608,14 +3617,13 @@ export function postMessageMutation(
     networkMode: "always",
     // A POST a dead connection holds would keep it "enviando…" for good: past `SEND_ANSWER_MS` it waits in the outbox
     // and goes again with the same `clientId` (written once), unless its copy comes over the socket first.
-    mutationFn: (input: PostInput) =>
-      inTurn(qc, `${orgId}:${channelId}`, async () => {
-        // Said before the connection went, and still to go: they were written first.
-        if (outbox.of(orgId).some((m) => m.channelId === channelId && m.clientId !== input.clientId))
-          await atMost(flushOutbox(api, qc, orgId), TURN_MS);
-        return answerWithin(api.chat.post(orgId, channelId, postBody(input)), SEND_ANSWER_MS);
-      }),
-    onMutate: ({ body, clientId, threadId, meta }) => {
+    mutationFn: (input: PostInput) => {
+      const answer = leaving.get(input);
+      leaving.delete(input);
+      return answer ?? send(input);
+    },
+    onMutate: (input: PostInput) => {
+      const { body, clientId, threadId, meta } = input;
       const local: Message = {
         id: `local-${clientId}`,
         channelId,
@@ -3635,6 +3643,8 @@ export function postMessageMutation(
           local,
         ),
       );
+      // With the key, not once the conversation was drawn: its answer comes as much sooner.
+      leaving.set(input, send(input));
       options.onOptimistic?.(local);
       playSound("send");
       return { local };
