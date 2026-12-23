@@ -3,7 +3,9 @@ import {
   and,
   type Database,
   desc,
+  type Executor,
   eq,
+  getTableColumns,
   gt,
   gte,
   inArray,
@@ -22,12 +24,12 @@ import { isConfidential } from "./confidential";
 import { NotFoundError, ValidationError } from "./errors";
 import { publishUserEvent } from "./events";
 import { setInboxReads } from "./inbox-reads";
-import { queueLiveActivity } from "./live-activity-queue";
+import { queueLiveActivity, withLiveActivity } from "./live-activity-queue";
 import { type PreviewMeta, readableBody, snippetOf } from "./message-preview";
 import { unsuspendedMember } from "./moderation-guards";
 import { noticePrefsOf, notificationAlertsOn, readNoticePrefs } from "./notice-prefs";
 import { listMemberships, requirePermission } from "./organizations";
-import { enqueuePush } from "./push";
+import { enqueuePush, mayHavePushDevice, pushWorthy } from "./push";
 import type { ApprovalOrigin } from "./tools/run-policy";
 
 const { notifications, organizationMembers } = schema;
@@ -724,12 +726,140 @@ export async function notify(deps: NotificationDeps, input: NotifyInput): Promis
     .where(
       and(eq(organizationMembers.orgId, input.orgId), inArray(organizationMembers.userId, wanted), unsuspendedMember),
     );
+  // Several people at once are written in one transaction. Should an event of the same group land in between, nothing of
+  // it stays, and each is written on their own, where a race is retried.
+  if (members.length > 1 && !deps.afterCommit && !input.recoveryMarker && !ONE_BY_ONE.has(input.kind)) {
+    const told = members
+      .map((m) => ({ userId: m.userId, prefs: noticePrefsOf(m.prefs) }))
+      .filter((m) => !input.latest?.focusOnly || m.prefs.mentionsAndRequestsOnly);
+    const rows = await storeForAll(
+      deps,
+      input,
+      told.map((m) => m.userId),
+    ).catch(() => null);
+    if (rows) return tellAll(deps, input, told, rows);
+  }
   const out: NotificationView[] = [];
   for (const member of members) {
     const view = await notifyMember(deps, input, member);
     if (view) out.push(view);
   }
   return out;
+}
+
+/** Kinds written under a lock of each person's own (`upsertOne`). */
+const ONE_BY_ONE: ReadonlySet<NotificationKind> = new Set(["computer_down", "computer_back"]);
+
+/**
+ * `storeNotification` for several people, in one transaction and as many statements for twenty as for two: each one's
+ * row, written or merged. Nobody's is left out silently but a one-off's already told; a race throws, and the whole is
+ * undone.
+ */
+async function storeForAll(deps: NotificationDeps, input: Omit<NotifyInput, "userIds">, userIds: string[]) {
+  // One order for everyone: two events of a group at once never wait for each other in a circle.
+  const people = [...userIds].sort();
+  if (people.length === 0) return [];
+  return deps.db.transaction(async (tx) => {
+    const settled = await settledInput(tx, input);
+    if (!settled) return [];
+    const now = nowOf(deps);
+    const source = compact(settled.source) as Record<string, unknown>;
+    const latest = compact(settled.latest ?? {}) as Record<string, unknown>;
+    const ofGroup = and(
+      eq(notifications.orgId, input.orgId),
+      eq(notifications.groupKey, input.groupKey),
+      inArray(notifications.userId, people),
+    );
+    const merging = MERGING.has(input.kind);
+    const found: Row[] = merging
+      ? await tx
+          .select()
+          .from(notifications)
+          .where(and(ofGroup, openRow(input.kind, now)))
+          .orderBy(notifications.userId, sql`${notifications.readAt} is not null`, desc(notifications.updatedAt))
+          .for("update")
+      : [];
+    const seen = merging ? found : await tx.select({ userId: notifications.userId }).from(notifications).where(ofGroup);
+    const had = new Set(seen.map((r) => r.userId));
+    const fresh = people.filter((userId) => !had.has(userId));
+    const added =
+      fresh.length > 0
+        ? await tx
+            .insert(notifications)
+            .values(fresh.map((userId) => freshRow(input, userId, source, latest, now)))
+            .onConflictDoNothing()
+            .returning()
+        : [];
+    if (added.length !== fresh.length) throw new Error("another event of the group came first");
+    // Each person's first: unread before read, then the latest.
+    const open = [...new Map(found.toReversed().map((r) => [r.userId, r])).values()];
+    if (open.length === 0) return added;
+    const merges = open.map((r) => {
+      const m = mergedInto(r, input, source, latest);
+      return { id: r.id, actors: m.actors, latest: m.latest, source: m.source, prior: m.priorMessageIds };
+    });
+    const merged = await tx
+      .update(notifications)
+      .set({
+        actors: sql`v.actors`,
+        count: sql`${notifications.count} + 1`,
+        latest: sql`v.latest`,
+        source: sql`v.source`,
+        priorMessageIds: sql`array(select jsonb_array_elements_text(v.prior)::uuid)`,
+        readAt: null,
+        updatedAt: now,
+      })
+      .from(
+        sql`jsonb_to_recordset(${JSON.stringify(merges)}::text::jsonb)
+          as v(id uuid, actors jsonb, latest jsonb, source jsonb, prior jsonb)`,
+      )
+      .where(sql`${notifications.id} = v.id`)
+      .returning(getTableColumns(notifications));
+    if (merged.length !== open.length) throw new Error("an open notification changed meanwhile");
+    return [...added, ...(merged as Row[])];
+  });
+}
+
+/** What `notifyMember` tells each person once their row is stored, what it reads for that read once for all of them. */
+async function tellAll(
+  deps: NotificationDeps,
+  input: NotifyInput,
+  members: { userId: string; prefs: ReturnType<typeof noticePrefsOf> }[],
+  rows: Row[],
+): Promise<NotificationView[]> {
+  const { db } = deps;
+  const now = nowOf(deps);
+  const byUser = new Map(rows.map((r) => [r.userId, r]));
+  const told = members.flatMap((m) => {
+    const row = byUser.get(m.userId);
+    return row ? [{ ...m, row, view: notificationView(row) }] : [];
+  });
+  const noPush = new Set(input.noPush ?? []);
+  const toPush = told.filter((t) => t.row.count === 1 && !noPush.has(t.userId) && pushWorthy(t.row, now, t.prefs));
+  const ids = told.map((t) => t.userId);
+  const [activities, counts, devices] = await Promise.all([
+    withLiveActivity(db, ids).catch(() => new Set<string>()),
+    deps.pubsub ? badgeCountsOf(db, input.orgId, ids, now).catch(() => null) : null,
+    // Not known: each is asked on its own, as `enqueuePush` does.
+    mayHavePushDevice(
+      db,
+      toPush.map((t) => t.userId),
+    ).catch(() => new Set(ids)),
+  ]);
+  for (const { userId, prefs, row, view } of told) {
+    if (!(row.snoozedUntil && row.snoozedUntil.getTime() > now.getTime()))
+      await publishUserEvent(deps.pubsub, input.orgId, userId, {
+        type: "notification.upserted",
+        notification: view,
+        alert: notificationAlertsOn(prefs, row),
+      });
+    if (activities.has(userId)) await queueLiveActivity(db, userId).catch(() => {});
+    const c = counts?.get(userId);
+    if (c) await publishUserEvent(deps.pubsub, input.orgId, userId, { type: "notification.counts", ...c });
+  }
+  for (const { userId, prefs, row } of toPush)
+    if (devices.has(userId)) await enqueuePush(db, row, now, prefs).catch(() => false);
+  return told.map((t) => t.view);
 }
 
 /** Write to a recipient whose membership and preferences the producer already read in its transaction. */
@@ -780,62 +910,128 @@ async function storeNotification(
   input: Omit<NotifyInput, "userIds">,
   userId: string,
 ): Promise<Row | null> {
-  const { messageId, labelMessageId, messageEditedAt } = input.source;
-  const ids = [...new Set([messageId, labelMessageId].filter((id): id is string => !!id && UUID.test(id)))];
-  if (!ids.length) return upsertOne(deps, input, userId);
+  if (!quotedIds(input.source).length) return upsertOne(deps, input, userId);
   return deps.db.transaction(async (tx) => {
-    const { messages, threads } = schema;
-    const locked = await tx
-      .select()
-      .from(messages)
-      .where(and(eq(messages.orgId, input.orgId), inArray(messages.id, ids)))
-      .orderBy(messages.id)
-      .for("share");
-    const message = locked.find((row) => row.id === messageId);
-    if (
-      messageId &&
-      UUID.test(messageId) &&
-      (!message ||
-        message.deletedAt ||
-        (messageEditedAt !== undefined && (message.editedAt?.toISOString() ?? null) !== messageEditedAt))
-    )
-      return null;
-    const root = locked.find((row) => row.id === labelMessageId);
-    let label = input.source.label;
-    if (root && !root.deletedAt && !isConfidential(root.meta)) {
-      const [thread] = await tx
-        .select({ title: threads.title, titleAuto: threads.titleAuto })
-        .from(threads)
-        .where(and(eq(threads.orgId, input.orgId), eq(threads.rootMessageId, root.id)));
-      const title = root.meta.quotesRedacted && thread?.titleAuto ? null : thread?.title;
-      label = title || notificationSnippet(readableBody(root.body, root.meta), 80) || label;
-    }
-    // Some producers attach a message for navigation without a revision. If its quoted text changed, derive the
-    // snippet from the locked row instead of allowing a delayed producer to bring back the older copy.
-    const latest =
-      messageEditedAt === undefined && message?.meta.quotesRedacted === true && input.latest
-        ? {
-            ...input.latest,
-            meta: undefined,
-            ...(input.latest.text !== undefined
-              ? {
-                  text: isConfidential(message.meta)
-                    ? ""
-                    : notificationSnippet(readableBody(message.body, message.meta)),
-                }
-              : {}),
-            ...(input.latest.quote !== undefined
-              ? {
-                  quote: isConfidential(message.meta)
-                    ? ""
-                    : notificationSnippet(readableBody(message.body, message.meta), 140),
-                }
-              : {}),
-          }
-        : input.latest;
-    return upsertOne({ ...deps, db: tx }, { ...input, latest, source: { ...input.source, label } }, userId);
+    const settled = await settledInput(tx, input);
+    return settled ? upsertOne({ ...deps, db: tx }, settled, userId) : null;
   });
 }
+
+/** The messages a notification quotes: what it is about, and the thread it is named by. */
+const quotedIds = ({ messageId, labelMessageId }: NotificationSource) => [
+  ...new Set([messageId, labelMessageId].filter((id): id is string => !!id && UUID.test(id))),
+];
+
+/**
+ * The notification with its words as its messages have them now, those messages locked until the caller's transaction
+ * ends; null once the one it is about was deleted or edited since.
+ */
+async function settledInput<T extends Omit<NotifyInput, "userIds">>(tx: Executor, input: T): Promise<T | null> {
+  const { messageId, labelMessageId, messageEditedAt } = input.source;
+  const ids = quotedIds(input.source);
+  if (!ids.length) return input;
+  const { messages, threads } = schema;
+  const locked = await tx
+    .select()
+    .from(messages)
+    .where(and(eq(messages.orgId, input.orgId), inArray(messages.id, ids)))
+    .orderBy(messages.id)
+    .for("share");
+  const message = locked.find((row) => row.id === messageId);
+  if (
+    messageId &&
+    UUID.test(messageId) &&
+    (!message ||
+      message.deletedAt ||
+      (messageEditedAt !== undefined && (message.editedAt?.toISOString() ?? null) !== messageEditedAt))
+  )
+    return null;
+  const root = locked.find((row) => row.id === labelMessageId);
+  let label = input.source.label;
+  if (root && !root.deletedAt && !isConfidential(root.meta)) {
+    const [thread] = await tx
+      .select({ title: threads.title, titleAuto: threads.titleAuto })
+      .from(threads)
+      .where(and(eq(threads.orgId, input.orgId), eq(threads.rootMessageId, root.id)));
+    const title = root.meta.quotesRedacted && thread?.titleAuto ? null : thread?.title;
+    label = title || notificationSnippet(readableBody(root.body, root.meta), 80) || label;
+  }
+  // Some producers attach a message for navigation without a revision. If its quoted text changed, derive the
+  // snippet from the locked row instead of allowing a delayed producer to bring back the older copy.
+  const latest =
+    messageEditedAt === undefined && message?.meta.quotesRedacted === true && input.latest
+      ? {
+          ...input.latest,
+          meta: undefined,
+          ...(input.latest.text !== undefined
+            ? {
+                text: isConfidential(message.meta) ? "" : notificationSnippet(readableBody(message.body, message.meta)),
+              }
+            : {}),
+          ...(input.latest.quote !== undefined
+            ? {
+                quote: isConfidential(message.meta)
+                  ? ""
+                  : notificationSnippet(readableBody(message.body, message.meta), 140),
+              }
+            : {}),
+        }
+      : input.latest;
+  return { ...input, latest, source: { ...input.source, label } };
+}
+
+/** A person's new row. */
+const freshRow = (
+  input: Omit<NotifyInput, "userIds">,
+  userId: string,
+  source: Record<string, unknown>,
+  latest: Record<string, unknown>,
+  now: Date,
+) => ({
+  orgId: input.orgId,
+  userId,
+  kind: input.kind,
+  doneAt: input.recoveryMarker ? now : null,
+  waiting: input.waiting ?? false,
+  groupKey: input.groupKey,
+  actors: mergeActors(input.actor, []),
+  count: 1,
+  source,
+  latest,
+  createdAt: now,
+  updatedAt: now,
+});
+
+/** Which rows of a group its next event merges into. */
+const openRow = (kind: NotificationKind, now: Date) =>
+  and(
+    isNull(notifications.doneAt),
+    kind === "approval" || kind === "proposal_waiting"
+      ? undefined
+      : kind === "reaction"
+        ? or(isNull(notifications.readAt), gt(notifications.updatedAt, new Date(now.getTime() - REACTION_MERGE_MS)))
+        : isNull(notifications.readAt),
+  );
+
+/** What an event leaves of the open row it merges into, but its count and times. */
+const mergedInto = (
+  open: Row,
+  input: Omit<NotifyInput, "userIds">,
+  source: Record<string, unknown>,
+  latest: Record<string, unknown>,
+) => ({
+  actors: mergeActors(input.actor, open.actors),
+  latest: Object.keys(latest).length ? mergeLatest(latest, open.latest) : open.latest,
+  source: { ...open.source, ...source },
+  priorMessageIds:
+    typeof open.source.messageId === "string" &&
+    UUID.test(open.source.messageId) &&
+    typeof source.messageId === "string" &&
+    source.messageId !== open.source.messageId &&
+    source.channelId === open.source.channelId
+      ? [...open.priorMessageIds, open.source.messageId]
+      : open.priorMessageIds,
+});
 
 async function upsertOne(
   deps: NotificationDeps,
@@ -849,20 +1045,7 @@ async function upsertOne(
   const fresh = (into = db) =>
     into
       .insert(notifications)
-      .values({
-        orgId: input.orgId,
-        userId,
-        kind: input.kind,
-        doneAt: input.recoveryMarker ? now : null,
-        waiting: input.waiting ?? false,
-        groupKey: input.groupKey,
-        actors: mergeActors(input.actor, []),
-        count: 1,
-        source,
-        latest,
-        createdAt: now,
-        updatedAt: now,
-      })
+      .values(freshRow(input, userId, source, latest, now))
       .onConflictDoNothing()
       .returning();
   const sameGroup = and(
@@ -888,25 +1071,11 @@ async function upsertOne(
     });
   }
 
-  const reaction = input.kind === "reaction";
   for (let attempt = 0; attempt < 4; attempt++) {
     const [open] = await db
       .select()
       .from(notifications)
-      .where(
-        and(
-          sameGroup,
-          isNull(notifications.doneAt),
-          input.kind === "approval" || input.kind === "proposal_waiting"
-            ? undefined
-            : reaction
-              ? or(
-                  isNull(notifications.readAt),
-                  gt(notifications.updatedAt, new Date(now.getTime() - REACTION_MERGE_MS)),
-                )
-              : isNull(notifications.readAt),
-        ),
-      )
+      .where(and(sameGroup, openRow(input.kind, now)))
       .orderBy(sql`${notifications.readAt} is not null`, desc(notifications.updatedAt))
       .limit(1);
     if (open) {
@@ -915,18 +1084,8 @@ async function upsertOne(
         const [row] = await db
           .update(notifications)
           .set({
-            actors: mergeActors(input.actor, open.actors),
+            ...mergedInto(open, input, source, latest),
             count: sql`${notifications.count} + 1`,
-            latest: Object.keys(latest).length ? mergeLatest(latest, open.latest) : open.latest,
-            source: { ...open.source, ...source },
-            priorMessageIds:
-              typeof open.source.messageId === "string" &&
-              UUID.test(open.source.messageId) &&
-              typeof source.messageId === "string" &&
-              source.messageId !== open.source.messageId &&
-              source.channelId === open.source.channelId
-                ? [...open.priorMessageIds, open.source.messageId]
-                : open.priorMessageIds,
             readAt: null,
             updatedAt: now,
           })
@@ -1612,6 +1771,50 @@ export async function listNotifications(
 /** Match the client conversationKey across the entire inbox, including unloaded pages.
  * An outstanding decision still needs attention after its message has been read. */
 export async function badgeCounts(db: Database, orgId: string, userId: string, now: Date) {
+  const [row] = await db
+    .select(badgeColumns())
+    .from(notifications)
+    .where(visible(orgId, userId, now));
+  return badgeOf(row);
+}
+
+/**
+ * `badgeCounts` of several people, read once. An approval counts only for who may still decide it, which is asked of
+ * one person at a time: whoever has one open is counted on their own.
+ */
+async function badgeCountsOf(db: Database, orgId: string, userIds: string[], now: Date) {
+  const rows = await db
+    .select({
+      userId: notifications.userId,
+      approvals: sql<number>`(count(*) filter (where ${notifications.kind} = 'approval'))::int`,
+      ...badgeColumns(),
+    })
+    .from(notifications)
+    .where(
+      and(
+        eq(notifications.orgId, orgId),
+        inArray(notifications.userId, userIds),
+        isNull(notifications.doneAt),
+        or(isNull(notifications.snoozedUntil), lte(notifications.snoozedUntil, now)),
+      ),
+    )
+    .groupBy(notifications.userId);
+  const byUser = new Map(rows.map((r) => [r.userId, r]));
+  const out = new Map<string, ReturnType<typeof badgeOf>>();
+  for (const userId of userIds) {
+    const row = byUser.get(userId);
+    out.set(userId, Number(row?.approvals ?? 0) > 0 ? await badgeCounts(db, orgId, userId, now) : badgeOf(row));
+  }
+  return out;
+}
+
+const badgeOf = (row: { unread: number; waiting: number; attention: number } | undefined) => ({
+  unread: Number(row?.unread ?? 0),
+  waiting: Number(row?.waiting ?? 0),
+  attention: Number(row?.attention ?? 0),
+});
+
+function badgeColumns() {
   const s = notifications.source;
   const key = sql`case
     when ${notifications.kind} = 'catch_up_closed' then 'notice:' || ${notifications.id}
@@ -1622,18 +1825,10 @@ export async function badgeCounts(db: Database, orgId: string, userId: string, n
     sql`${notifications.kind} <> 'proposal_waiting'`,
     or(eq(notifications.waiting, true), and(isNull(notifications.readAt), directSignal())),
   );
-  const [row] = await db
-    .select({
-      unread: sql<number>`(count(*) filter (where ${notifications.readAt} is null))::int`,
-      waiting: sql<number>`(count(*) filter (where ${notifications.waiting}))::int`,
-      attention: sql<number>`(count(distinct ${key}) filter (where ${attention}))::int`,
-    })
-    .from(notifications)
-    .where(visible(orgId, userId, now));
   return {
-    unread: Number(row?.unread ?? 0),
-    waiting: Number(row?.waiting ?? 0),
-    attention: Number(row?.attention ?? 0),
+    unread: sql<number>`(count(*) filter (where ${notifications.readAt} is null))::int`,
+    waiting: sql<number>`(count(*) filter (where ${notifications.waiting}))::int`,
+    attention: sql<number>`(count(distinct ${key}) filter (where ${attention}))::int`,
   };
 }
 

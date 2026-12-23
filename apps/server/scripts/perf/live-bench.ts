@@ -13,7 +13,7 @@
  * the server spends at rest in as long (measured first, by the `rest` case).
  *
  *   bun apps/server/scripts/perf/live-bench.ts <data folder> [--postgres <url>] [--only message,thread] [--rest 60]
- *     [--top 10] [--json <file>]
+ *     [--top 10] [--json <file>] [--profile <folder>]
  *
  * `<data folder>` is `seed.ts`'s. Alone, it is copied and the server runs on the built-in database. With `--postgres`,
  * the URL names a database that holds the folder's data; a copy of it is made for the run (CREATE DATABASE ...
@@ -25,6 +25,8 @@
  *     -c pg_stat_statements.track_planning=on
  *   bun apps/server/src/native.ts db dump --data <data folder> --out dump.sql
  *   docker exec -i bench-pg psql -q -U postgres -d bench < dump.sql
+ *
+ * `--profile` keeps the server's CPU profile of the whole run there (`.cpuprofile`, for Chrome's DevTools or speedscope).
  *
  * Linux only: the server's processor time comes from /proc.
  */
@@ -44,6 +46,7 @@ const { values, positionals } = parseArgs({
     rest: { type: "string", default: "60" },
     top: { type: "string", default: "0" },
     json: { type: "string" },
+    profile: { type: "string" },
   },
 });
 const [seeded] = positionals;
@@ -185,7 +188,9 @@ const model = Bun.serve({
 });
 
 // ── The server ──
-const server = Bun.spawn([process.execPath, "--no-env-file", resolve(import.meta.dir, "../../src/main.ts")], {
+const profiling = values.profile ? ["--cpu-prof", "--cpu-prof-dir", resolve(values.profile)] : [];
+const entry = resolve(import.meta.dir, "../../src/main.ts");
+const server = Bun.spawn([process.execPath, ...profiling, "--no-env-file", entry], {
   env: {
     PATH: process.env.PATH ?? "",
     HOME: process.env.HOME ?? "",
@@ -568,7 +573,8 @@ try {
   if (values.json) writeFileSync(values.json, `${JSON.stringify(results, null, 2)}\n`);
 } finally {
   for (const socket of sockets) socket.close();
-  server.kill("SIGKILL");
+  // The profile is written as the process ends by itself.
+  server.kill(values.profile ? "SIGTERM" : "SIGKILL");
   await server.exited;
   await model.stop(true);
   await watcher?.close();
