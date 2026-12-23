@@ -591,6 +591,7 @@ function useOneLinePlaceholder(ref: RefObject<HTMLTextAreaElement | null>, place
     const el = ref.current;
     if (!el || !placeholder?.includes(" · ")) return;
     let live = true;
+    let waiting = false;
     const look = () => {
       // Hidden (a closed panel): it keeps the last answer.
       if (!live || !el.clientWidth) return;
@@ -599,6 +600,14 @@ function useOneLinePlaceholder(ref: RefObject<HTMLTextAreaElement | null>, place
       const room = el.clientWidth - (Number.parseFloat(s.paddingLeft) || 0) - (Number.parseFloat(s.paddingRight) || 0);
       // No slack: the words are laid out as the box draws them, so words that end flush with its edge still draw whole.
       const now = wordsWidth(placeholder, s) <= room;
+      // Laid out, the words asked for their web font: it may land after this, a little wider than the fallback.
+      if (document.fonts?.status === "loading" && !waiting) {
+        waiting = true;
+        void document.fonts.ready.then(() => {
+          waiting = false;
+          look()?.();
+        });
+      }
       const last = answer.current;
       if (last?.el === el && last.placeholder === placeholder && last.fits === now) return;
       return () => {
@@ -606,11 +615,9 @@ function useOneLinePlaceholder(ref: RefObject<HTMLTextAreaElement | null>, place
         setFits(now);
       };
     };
-    const known = answer.current?.el === el && answer.current.placeholder === placeholder;
+    // First looked at with the frame's own layout, before it is seen; with no ResizeObserver, now.
     const stop = watchSize(el, look);
-    if (!known || !stop) look()?.();
-    // The web font may land after the first measure, a little wider than the fallback.
-    if (document.fonts?.status === "loading") void document.fonts.ready.then(() => look()?.());
+    if (!stop) look()?.();
     return () => {
       live = false;
       stop?.();
