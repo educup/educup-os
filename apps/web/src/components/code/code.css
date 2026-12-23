@@ -664,6 +664,16 @@
   flex-direction: column;
   overflow: hidden;
 }
+/* The widths a drag of a gutter changes at every move, each read only by the box it is set on: inherited, a new width
+   restyled everything in the session, a long diff's every line included. */
+@property --code-list {
+  syntax: "*";
+  inherits: false;
+}
+@property --code-talk {
+  syntax: "*";
+  inherits: false;
+}
 /* As wide as the person dragged it, giving way to the panel's least where the window is narrow. */
 .code-pane--talk {
   flex: 0 1 var(--code-talk, 620px);
