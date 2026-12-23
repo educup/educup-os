@@ -6177,6 +6177,12 @@ function MessageRow({
           ) : undefined
         }
         nameColor={dir.nameColorOf(m.author)}
+        // A face's button is as wide as its column, and nearly every row's receipt has no words to show under it: no
+        // element for either. One that may stand over an ask to talk keeps the row's own line.
+        selfPlaced={{
+          avatar: m.author.type !== "app" && Boolean(m.author.id),
+          foot: !(m.author.type === "person" && m.mentionedAgentIds.length > 0),
+        }}
         waiting={waiting}
         entering={entering}
         streaming={Boolean(live) && !liveFailed && !liveWaiting}
@@ -6196,6 +6202,7 @@ function MessageRow({
             <ProfileTrigger
               actor={{ type: m.author.type, id: m.author.id }}
               label={t("profile.of", { name })}
+              className="ac-msg__avatar"
               decorative
             >
               {m.author.type === "agent" ? (
