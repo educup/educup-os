@@ -28,10 +28,13 @@ import {
   browserShownAt,
   browserTrailOf,
   cardsInto,
+  channelsQuery,
   codeSessionNoticeOf,
   codeSuggestionOf,
   consultsIn,
+  type DirectMessage,
   desktopTrailOf,
+  dmsQuery,
   dropLocalVoice,
   failureSaidUnder,
   fileConversationOf,
@@ -59,12 +62,10 @@ import {
   useCachedMessages,
   useCardApprovals,
   useChannelMembers,
-  useChannels,
   useChannelThreads,
   useConsultations,
   useCreateMission,
   useDmReads,
-  useDms,
   useFollowUps,
   useHeldPlaces,
   useJoinChannel,
@@ -266,7 +267,7 @@ import {
   skeletonOnScreen,
   type VoiceNotice,
 } from "@agenteschat/ui";
-import { type QueryKey, useMutation, useQueryClient } from "@tanstack/react-query";
+import { type QueryKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   Children,
@@ -876,6 +877,13 @@ function QuotedMessage({ reply }: { reply: ReplyRef }) {
   );
 }
 
+/** The direct conversation held in a channel, or null: its own row of the list, so what comes in another draws nothing. */
+const useDmOf = (orgId: string, channelId: string) =>
+  useQuery({
+    ...dmsQuery(useApi(), orgId),
+    select: useCallback((list: DirectMessage[]) => list.find((d) => d.channelId === channelId) ?? null, [channelId]),
+  });
+
 /** A channel with real-time messages, streaming agent replies and inline approvals. */
 export function ChannelPage({
   channelId,
@@ -899,11 +907,16 @@ export function ChannelPage({
   const { t } = useTranslation();
   const { org } = useOrg();
   const router = useRouter();
-  const channels = useChannels(org.id);
-  const channel = channels.data?.find((c) => c.id === channelId) ?? fallback;
+  // This one's row alone: read whole, both lists drew the page at each message that came in any other conversation.
+  const channels = useQuery({
+    ...channelsQuery(useApi(), org.id),
+    select: useCallback((list: Channel[]) => list.find((c) => c.id === channelId) ?? null, [channelId]),
+  });
+  const channel = channels.data ?? fallback;
   // A DM's link (a message link copied there) names its channel: the DM's own page opens it, at the message.
-  const dms = useDms(org.id);
-  const dm = channel ? undefined : dms.data?.find((d) => d.channelId === channelId);
+  // Read whether it is needed or not: a query nobody reads a field of tells of every change.
+  const { data: held, isPending: dmsPending } = useDmOf(org.id, channelId);
+  const dm = channel ? undefined : held;
   // "#loja · Acme": the window's name in the app (Window menu, Mission Control), the tab's in a browser.
   // A personal workspace's group conversation goes by its name as written (ADR 0159).
   useDocumentTitle(
@@ -934,7 +947,7 @@ export function ChannelPage({
       />
     );
   }
-  if (!channel && dms.isPending) return <ChannelSkeleton />;
+  if (!channel && dmsPending) return <ChannelSkeleton />;
   if (!channel) {
     return (
       <main className="shell__main">
@@ -1952,7 +1965,7 @@ function ChannelView({
   const datePill = useRef<DatePillHandle>(null);
   // "Última mensagem lida" with something unread: it opens at the "Novas" line, kept as it was on opening because
   // reading moves it. Threads open at their end. Re-evaluated when a pooled `<Activity>` conversation re-activates.
-  const dmRead = useDms(org.id).data?.find((d) => d.channelId === channel.id);
+  const dmRead = useDmOf(org.id, channel.id).data ?? undefined;
   const computeReadFrom = () => {
     const unread = channel.unreadCount ?? dmRead?.unread ?? 0;
     return !thread && !focusMessageId && !adjustThreadId && opensAtLastRead(org.chatPrefs, unread)
