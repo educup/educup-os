@@ -2,6 +2,7 @@ import { ErrorBoundary } from "@agenteschat/client/lib/error-boundary";
 import { type ComponentProps, type ComponentType, createElement, lazy, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/lib/toast";
+import { quietly } from "./quiet-styles";
 
 const loaders = new Set<() => Promise<unknown>>();
 const coming = new Set<Promise<unknown>>();
@@ -86,7 +87,15 @@ export function lazyDialog<T extends ComponentType<any>>(
     asked.then(settled, settled);
     return loading;
   };
-  if (preload === "idle") loaders.add(get);
+  /** Its stylesheets, kept off while it came ahead of time, turned on. */
+  let show: (() => void) | null = null;
+  if (preload === "idle")
+    loaders.add(() => {
+      if (loading) return loading;
+      const ahead = quietly(get);
+      show = ahead.show;
+      return ahead.asked;
+    });
   const fresh = () => lazy(() => get().then((component) => ({ default: component })));
   let Lazy = fresh();
   const renew = () => {
@@ -105,6 +114,9 @@ export function lazyDialog<T extends ComponentType<any>>(
   }
   function Dialog(props: ComponentProps<T>) {
     "use no memo";
+    // Before its elements are in the page: what it measures as it opens is measured with its styles.
+    show?.();
+    show = null;
     const shown = createElement(Kept as ComponentType<ComponentProps<T>>, props);
     const dialog = props as Closable;
     if (typeof dialog.onOpenChange !== "function" && typeof dialog.onClose !== "function") return shown;
