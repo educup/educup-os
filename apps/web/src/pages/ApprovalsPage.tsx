@@ -1144,20 +1144,27 @@ function AskAgain({ approval, agent }: { approval: Approval; agent: Agent | unde
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const toast = useToast();
+  const [asked, setAsked] = useState<"sending" | "sent" | null>(null);
   const post = usePostMessage(org.id, approval.channelId, {
     me: { id: me.user.id },
     mentioned: () => [approval.agentId],
-    onSent: () => toast.show(t("approvals.againSent"), "info"),
+    onSent: () => {
+      setAsked("sent");
+      toast.show(t("approvals.againSent"), "info");
+    },
+    // One that waits for the connection goes by itself: asked again, the agent would hear it twice.
+    onFailed: (_error, { waits }) => setAsked(waits ? "sent" : null),
   });
   if (!agent) return null;
   return (
     <Button
       size="sm"
       icon="repeat"
-      loading={post.isPending}
-      disabled={post.isPending || post.isSuccess}
+      loading={asked === "sending"}
+      disabled={asked !== null}
       onClick={(e) => {
         e.stopPropagation();
+        setAsked("sending");
         sendHelpers(post).send(
           t("approvals.againBody", { handle: agent.handle, title: approvalTitle(t, approval) }),
           approval.threadId,

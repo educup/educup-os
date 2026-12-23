@@ -4,7 +4,7 @@ import { everyoneSuggestion, isEveryoneWord } from "@agenteschat/client/lib/ever
 import { nameOrder } from "@agenteschat/client/lib/order";
 import { mentionReaches } from "@agenteschat/client/lib/right-hand";
 import { Avatar, type ComposerSuggestion, Icon } from "@agenteschat/ui";
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
@@ -16,7 +16,16 @@ const LIMIT = 8;
 /** At most this many of the writer's own personal agents under the shared rows. */
 const PERSONAL_LIMIT = 4;
 
-type Row = ComposerSuggestion & { inChannel: boolean; rank: number; hay: string };
+/** Someone an @ may name, as a query looks for them; `shown` draws their row, only for the few that show. */
+interface Row {
+  insert: string;
+  /** Folded: what the query may start, and all it is looked for in. */
+  name: string;
+  handle: string;
+  hay: string;
+  inChannel: boolean;
+  shown: () => ComposerSuggestion;
+}
 
 /**
  * "@" suggestions: the channel's members first (people and agents), then the
@@ -29,64 +38,81 @@ export function useMentionSearch(members?: ChannelMember[], kind: "channel" | "d
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
-  return useCallback(
-    (query: string): ComposerSuggestion[] => {
-      const q = fold(query);
-      const sections = Boolean(members) && kind === "channel";
-      const inChannel = (type: "person" | "agent", id: string) =>
-        !members || members.some((m) => m.type === type && m.id === id);
-      const rows: Row[] = [
+  const sections = Boolean(members) && kind === "channel";
+  /** Everyone, by name, worked out at the first @ and kept: each letter then only looks through them. */
+  const everyRow = useMemo(() => {
+    let made: Row[] | undefined;
+    return () => {
+      if (made) return made;
+      const inside = members && new Set(members.map((m) => `${m.type}:${m.id}`));
+      const inChannel = (type: "person" | "agent", id: string) => !inside || inside.has(`${type}:${id}`);
+      const rows: (Row & { label: string })[] = [
         // Agents that don't answer me aren't offered (the server would skip them anyway); my own personal agents
         // have their own group below.
         ...dir.agents
           .filter((a) => canTalk(a) && a.scope !== "personal")
           .map((a) => {
             const here = inChannel("agent", a.id) || mentionReaches(a, kind);
+            const [name, handle] = [fold(a.name), fold(a.handle)];
             return {
-              key: `agent:${a.id}`,
               insert: a.handle,
               label: a.name,
-              // Its face says it is an agent: the handle and its role, as the phone has them.
-              description: [`@${a.handle}`, a.role || null].filter(Boolean).join(" · "),
-              leading: <AgentAvatar agentId={a.id} size="sm" name={a.name} />,
-              note: here || !sections ? undefined : t("mentions.notInChannel"),
+              name,
+              handle,
+              hay: `${name} ${handle}`,
               inChannel: here,
-              rank: fold(a.name).startsWith(q) || fold(a.handle).startsWith(q) ? 0 : 1,
-              hay: `${fold(a.name)} ${fold(a.handle)}`,
+              shown: () => ({
+                key: `agent:${a.id}`,
+                insert: a.handle,
+                label: a.name,
+                // Its face says it is an agent: the handle and its role, as the phone has them.
+                description: [`@${a.handle}`, a.role || null].filter(Boolean).join(" · "),
+                leading: <AgentAvatar agentId={a.id} size="sm" name={a.name} />,
+                note: here || !sections ? undefined : t("mentions.notInChannel"),
+              }),
             };
           }),
         ...dir.members
           .filter((m) => m.userId !== me.user.id)
           .map((m) => {
-            const handle = m.handle;
+            const [name, handle] = [fold(m.name), fold(m.handle)];
             return {
-              key: `person:${m.userId}`,
-              insert: handle,
+              insert: m.handle,
               label: m.name,
-              description: `@${handle}`,
-              leading: <Avatar kind="person" size="sm" name={m.name} imageUrl={m.image} />,
+              name,
+              handle,
+              hay: `${name} ${handle} ${fold(m.email)}`,
               inChannel: inChannel("person", m.userId),
-              rank: fold(m.name).startsWith(q) || fold(handle).startsWith(q) ? 0 : 1,
-              hay: `${fold(m.name)} ${fold(handle)} ${fold(m.email)}`,
+              shown: () => ({
+                key: `person:${m.userId}`,
+                insert: m.handle,
+                label: m.name,
+                description: `@${m.handle}`,
+                leading: <Avatar kind="person" size="sm" name={m.name} imageUrl={m.image} />,
+              }),
             };
           }),
       ];
-      const all = rows.filter((s) => !q || s.hay.includes(q));
+      const byName = nameOrder();
+      made = rows.sort((a, b) => byName(a.label, b.label));
+      return made;
+    };
+  }, [dir, members, kind, sections, me.user.id, t]);
+  return useCallback(
+    (query: string): ComposerSuggestion[] => {
+      const q = fold(query);
       const here = t("mentions.inChannel");
       const rest = t("mentions.inWorkspace");
       const exactAlias = isEveryoneWord(q);
       const exact = (row: Row) => Number(exactAlias && row.insert === q);
-      const sorted = all.sort(
-        (a, b) =>
-          exact(b) - exact(a) ||
-          Number(b.inChannel) - Number(a.inChannel) ||
-          a.rank - b.rank ||
-          nameOrder()(a.label, b.label),
-      );
-      const listed = sorted.slice(0, LIMIT).map(({ inChannel: on, rank: _r, hay: _h, ...s }) => ({
-        ...s,
-        group: sections ? (on ? here : rest) : undefined,
-      }));
+      const rank = (row: Row) => (row.name.startsWith(q) || row.handle.startsWith(q) ? 0 : 1);
+      // By name already: what sorts here is who goes first among them.
+      const sorted = everyRow()
+        .filter((row) => !q || row.hay.includes(q))
+        .sort((a, b) => exact(b) - exact(a) || Number(b.inChannel) - Number(a.inChannel) || rank(a) - rank(b));
+      const listed = sorted
+        .slice(0, LIMIT)
+        .map((row) => ({ ...row.shown(), group: sections ? (row.inChannel ? here : rest) : undefined }));
       // "Seus agentes" (ADR 0283 §4): the writer's own personal agents, under the shared ones, in any conversation
       // they read (no "not in channel"); never anyone else's.
       const yours = dir.ownAgents
@@ -115,6 +141,6 @@ export function useMentionSearch(members?: ChannelMember[], kind: "channel" | "d
       };
       return [everyoneRow, ...listed, ...yours];
     },
-    [dir, members, kind, me.user.id, t, everyone, i18n.language],
+    [everyRow, dir, sections, t, everyone, i18n.language],
   );
 }

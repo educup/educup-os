@@ -152,7 +152,10 @@ export function usePushAsk(messages: readonly Message[] | undefined) {
       ? pushAskAt(messages, me.user.id, {
           held,
           offers,
-          permission: promptState(),
+          // Asked of the browser's own process, so only where it decides: not at each message of mine.
+          get permission() {
+            return promptState();
+          },
           turnedOff: false,
           waitsOnMe: (m) => typeof m.meta?.approvalId === "string" && pending.has(m.meta.approvalId),
         })

@@ -150,6 +150,14 @@ export interface MessageReceipt {
   delivery: MessageDelivery;
 }
 
+/** A message's words as the lists of channels and DMs say them, after an edit. */
+export interface RevisedLine {
+  preview: string;
+  body: string;
+  meta: PreviewMeta | null;
+  mediaKind: ReturnType<typeof previewMediaKind>;
+}
+
 /** `threadId` null on agent events = the main timeline (DMs are flat). */
 export type ChannelEvent =
   /**
@@ -167,7 +175,21 @@ export type ChannelEvent =
       /** With `message` left out: the person who wrote it (null for an agent), so their typing line ends with it. */
       authorUserId?: string | null;
     }
-  | { type: "message.revised"; channelId: string }
+  /**
+   * A message's words changed. With `message` (left out when too large for pub/sub) the apps change their copies of it
+   * and read nothing; `excerpt`: its words as the quotes of it say them now; `line`: as the lists of conversations do.
+   * `more`: the edit changed other messages of the conversation too (a request it called off), which are read again.
+   * With the channel alone, the conversation is.
+   */
+  | {
+      type: "message.revised";
+      channelId: string;
+      messageId?: string;
+      message?: MessageView;
+      excerpt?: string;
+      line?: RevisedLine;
+      more?: boolean;
+    }
   /**
    * Devices got or read messages. Published with their ids alone (`messageIds`); the sockets' process reads how far each
    * got, once, and tells each person those they may see (`receipts`, none of the ids). Without `receipts` (an older
@@ -954,6 +976,24 @@ export async function publishMessageCreated(pubsub: PubSub, posted: MessageView,
   } catch {
     // Best effort: the lists catch up when they're read again.
   }
+}
+
+/** A person's message was edited (`message.revised`): its new words, when they fit. */
+export async function publishMessageRevised(
+  pubsub: PubSub,
+  revised: MessageView,
+  { excerpt, more }: { excerpt: string; more: boolean },
+) {
+  const { before: _, ...message } = revised;
+  const inline = Buffer.byteLength(JSON.stringify(message)) <= INLINE_LIMIT;
+  const last = activityLine(message)?.last;
+  const line = last && { preview: last.preview, body: last.body, meta: last.meta, mediaKind: last.mediaKind };
+  await publishChannelEvent(pubsub, {
+    type: "message.revised",
+    channelId: message.channelId,
+    ...(inline ? { messageId: message.id, message, excerpt, ...(line ? { line } : {}) } : {}),
+    ...(more ? { more } : {}),
+  });
 }
 
 /** Receipts of a routed message (`message.routed`), then "thinking" for each run it started, where it answers. */

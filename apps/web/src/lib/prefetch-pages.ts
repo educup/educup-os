@@ -212,7 +212,8 @@ export const prefetchDashboard = (route: Ask, dashboardId: string) =>
 export const prefetchFile = (route: Ask, fileId: string, version?: number) =>
   opening(route, (qc, api, orgId) => {
     void qc.prefetchQuery(ahead(artifactQuery(api, orgId, fileId)));
-    if (version === undefined) askLiveState(api, orgId, fileId);
+    const me = qc.getQueryData<Me | null>(keys.me)?.user.id;
+    if (version === undefined && me) askLiveState(api, me, orgId, fileId);
   });
 
 /**

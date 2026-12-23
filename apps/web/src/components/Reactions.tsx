@@ -12,7 +12,7 @@ import {
   Reactions,
 } from "@agenteschat/ui";
 import { useIsMutating } from "@tanstack/react-query";
-import { type ComponentProps, useMemo } from "react";
+import { type ComponentProps, useLayoutEffect, useMemo, useReducer } from "react";
 import { useTranslation } from "react-i18next";
 import { useDirectory } from "@/hooks/useDirectory";
 import { AgentAvatar } from "./AgentAvatar";
@@ -57,6 +57,25 @@ export function useEmojiLabels(): EmojiPickerLabels {
 }
 
 /**
+ * What shows each message's reactions now, its pills and its bar. The cache tells them of a tap a frame later: drawn
+ * with the tap itself, the pill comes as the picker goes.
+ */
+const shownFor = new Map<string, Set<() => void>>();
+
+/** Draws this component with a tap on the message's reactions. */
+function useDrawnWithTap(messageId: string) {
+  const [, draw] = useReducer((n: number) => n + 1, 0);
+  useLayoutEffect(() => {
+    const here = shownFor.get(messageId) ?? new Set();
+    shownFor.set(messageId, here.add(draw));
+    return () => {
+      here.delete(draw);
+      if (here.size === 0 && shownFor.get(messageId) === here) shownFor.delete(messageId);
+    };
+  }, [messageId]);
+}
+
+/**
  * A message's reactions: the list from the message (server) until this
  * client loaded or heard newer ones (`message.reactions`), and `toggle`.
  * On an agent's reply (`feedback`), 👍 and 👎 are one opinion: one replaces the other,
@@ -73,6 +92,7 @@ export function useMessageReactions(
   const ask = useCorrectionAsk();
   // The pills' and the bar's alike: each has its own mutation, and a tap on one holds the other.
   const pending = useIsMutating({ mutationKey: ["reaction", org.id, messageId] }) > 0;
+  useDrawnWithTap(messageId);
   const list = loaded.data ?? initial ?? [];
   const toggle = (reaction: string) => {
     const mine = reactionState(list, reaction, me.user.id).mine;
@@ -85,6 +105,7 @@ export function useMessageReactions(
       else ask.clear(messageId);
     }
     mutation.mutate({ reaction, on: !mine });
+    for (const show of shownFor.get(messageId) ?? []) show();
   };
   return { list, toggle, pending, userId: me.user.id };
 }
@@ -116,6 +137,8 @@ export function ReactButton({ reactions }: { reactions: MessageReactionState }) 
 export function RowReactions({ message, feedback }: { message: Message; feedback: boolean }) {
   const { org } = useOrg();
   const newer = useKept<ReactionCount[]>(keys.reactions(org.id, message.id));
+  // A message's first reaction too: until then nothing else here hears of the tap.
+  useDrawnWithTap(message.id);
   return newer || message.reactions?.length ? <ShownReactions message={message} feedback={feedback} /> : null;
 }
 

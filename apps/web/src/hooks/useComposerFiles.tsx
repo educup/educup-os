@@ -83,16 +83,18 @@ export function useComposerFiles(channelId: string | null, focus?: () => void, t
       ]);
       const place = channelId ? { channelId, ...(threadId ? { threadId } : {}) } : {};
       const id = newClientId();
+      const { signal } = gone.current;
       uploadUntilAnswered((how) => api.artifacts.upload(org.id, file, { id, ...place }, how), {
-        signal: gone.current.signal,
+        signal,
         onProgress: (progress) => update({ progress }),
         onWaiting: (waiting) => update({ waiting, progress: undefined }),
       })
         .then((saved) => update({ status: "done", ref: { id: saved.id, version: saved.version, title: saved.title } }))
         .catch((error) => {
-          if (gone.current.signal.aborted) return;
-          update({ status: "failed" });
-          failed(error);
+          // Stopped by its box going away, which nobody needs told. One kept behind another conversation may come back:
+          // the file says there that it didn't go, never that it is still on its way.
+          update({ status: "failed", waiting: undefined });
+          if (!signal.aborted) failed(error);
         });
     }
     focus?.();

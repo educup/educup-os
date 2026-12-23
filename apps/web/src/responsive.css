@@ -135,11 +135,14 @@
     overscroll-behavior: contain;
     transform: translateX(calc(-100% - 8px - env(safe-area-inset-left, 0px)));
     visibility: hidden;
-    transition:
-      transform 0.24s var(--out),
-      visibility 0s linear 0.24s;
+    transition: transform 0.24s var(--out);
   }
-  .shell .sidebar[data-open="true"] {
+  /* On its way out (NavDrawer.tsx): seen until it is gone. By a mark and not a transition of `visibility`, which is
+     handed down: starting one restyled every row it holds, and ending it did again. */
+  .shell .sidebar[data-closing] {
+    visibility: visible;
+  }
+  .shell .sidebar[data-drawer="open"] {
     transform: none;
     visibility: visible;
     transition:
@@ -172,7 +175,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .shell .sidebar,
-  .shell .sidebar[data-open="true"] {
+  .shell .sidebar[data-drawer="open"] {
     transition: none;
   }
 }

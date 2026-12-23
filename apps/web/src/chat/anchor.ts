@@ -50,6 +50,51 @@ export function markDrawn(list: HTMLElement) {
   return () => list.removeEventListener("contentvisibilityautostatechange", drawn, true);
 }
 
+/** The last rows of a list, never skipped (layout.css). */
+const LATEST = 4;
+/** The last lines that rise in turn as a side panel lands (threads.css). */
+const RISING = 8;
+const latest = new WeakMap<HTMLElement, HTMLElement[]>();
+
+/**
+ * Marks a list's last four messages (`data-latest`) and, in a side panel, numbers its last eight lines from the end
+ * (`data-rise`). Said by the list and not by a selector that counts from the end: one of those tried on a row has the
+ * browser work out every row again, whole, each time a message comes.
+ */
+export function markLatest(list: HTMLElement) {
+  const now: HTMLElement[] = [];
+  let left = LATEST;
+  for (let el = list.lastElementChild; el && left > 0; el = el.previousElementSibling) {
+    if (el.localName !== "article") continue;
+    left--;
+    if (el.classList.contains("ac-msg")) now.push(el as HTMLElement);
+  }
+  for (const row of latest.get(list) ?? []) if (!now.includes(row)) delete row.dataset.latest;
+  for (const row of now) if (row.dataset.latest === undefined) row.dataset.latest = "";
+  latest.set(list, now);
+  if (!list.closest(".thread-panel")) return;
+  let n = 0;
+  for (let el = list.lastElementChild; el instanceof HTMLElement; el = el.previousElementSibling) {
+    const at = ++n > RISING ? undefined : String(n);
+    // Past the ones numbered before.
+    if (at === undefined && el.dataset.rise === undefined) break;
+    if (at === undefined) delete el.dataset.rise;
+    else if (el.dataset.rise !== at) el.dataset.rise = at;
+  }
+}
+
+/**
+ * Keeps them marked, whatever puts a row in: a card of its own, a browser held. Rows the list draws itself are marked
+ * as they go in (`markLatest`), before anything reads their height. Returns the stop.
+ */
+export function watchLatest(list: HTMLElement) {
+  markLatest(list);
+  if (typeof MutationObserver === "undefined") return undefined;
+  const watch = new MutationObserver(() => markLatest(list));
+  watch.observe(list, { childList: true });
+  return () => watch.disconnect();
+}
+
 const places = new WeakMap<HTMLElement, number>();
 const looking = new WeakSet<HTMLElement>();
 
