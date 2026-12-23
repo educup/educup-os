@@ -6,7 +6,7 @@ setupDom();
 import { keys, type Message } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import * as React from "react";
-import { ADA_ID, createFakeApi, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, GENERAL_ID, NOW, ORG_ID, seedState } from "./fake-api";
 import { layOutRows } from "./fake-layout";
 import { renderApp, screen, settle } from "./render";
 
@@ -24,6 +24,29 @@ const history = (count: number): Message[] =>
     agentRunId: null,
     createdAt: new Date(Date.UTC(2026, 9, 1, 8, 0) + i * 60_000).toISOString(),
   }));
+
+/** #general with `count` old messages, its last one quoting `id`. */
+const quoting = (count: number, id: string) => {
+  const state = seedState();
+  const old = history(count);
+  const last: Message = {
+    ...(old.at(-1) as Message),
+    id: "quoting",
+    createdAt: NOW.toISOString(),
+    meta: {
+      replyTo: {
+        messageId: id,
+        threadId: null,
+        authorName: "Walter",
+        author: { type: "person", id: "u-walter" },
+        excerpt: "Mensagem antiga",
+      },
+    } as Message["meta"],
+  };
+  state.messages = [...old, ...state.messages, last];
+  return state;
+};
+const lit = (list: HTMLElement) => list.querySelector<HTMLElement>(".ac-msg--focus")?.dataset.messageId;
 
 describe("conversations load fast", () => {
   test("hovering a channel in the sidebar loads its messages before the click", async () => {
@@ -290,19 +313,131 @@ describe("conversations load fast", () => {
       expect(ids().length).toBeGreaterThan(30);
       expect(ids()).not.toContain("h-0");
       expect(top?.getBoundingClientRect().top).toBe(stood as number);
-      await act(async () => {
-        for (const run of held.splice(0)) run();
-      });
-      await settle(4);
+      // A few rows at a time, each a transition of its own: the row read stands still after every one.
+      let landings = 0;
+      while (held.length > 0) {
+        await act(async () => {
+          for (const run of held.splice(0)) run();
+        });
+        await settle(4);
+        landings += 1;
+        expect(landings).toBeLessThan(20);
+        expect(top?.getBoundingClientRect().top).toBe(stood as number);
+      }
       expect(ids()).toContain("h-0");
       expect(new Set(ids()).size).toBe(ids().length);
-      expect(top?.getBoundingClientRect().top).toBe(stood as number);
     } finally {
       transitions?.mockRestore();
       supports.mockRestore();
       ownLayout();
     }
   }, 15_000);
+
+  test("a quote clicked while the rows above the last ones are still to come lands at its message", async () => {
+    const api = createFakeApi(quoting(60, "h-2"));
+    const real = api.chat.messages;
+    let answer: (() => void) | undefined;
+    api.chat.messages = async (orgId, channelId, options) => {
+      if (channelId === GENERAL_ID && !options?.threadId) await new Promise<void>((ok) => (answer = ok));
+      return real(orgId, channelId, options);
+    };
+    await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api });
+    await settle(4);
+    const transitions = spyOn(React, "startTransition").mockImplementation(() => {});
+    try {
+      await act(async () => answer?.());
+      await settle(6);
+      const list = screen().getByRole("region", { name: "Mensagens" });
+      expect(list.querySelector('[data-message-id="h-2"]')).toBeNull();
+      await act(async () => fireEvent.click(within(list).getByRole("button", { name: /^Resposta a/ })));
+      await settle(2);
+      expect(lit(list)).toBe("h-2");
+    } finally {
+      transitions.mockRestore();
+    }
+  });
+
+  test("an older page comes a few rows at a time, nearest first, the row read standing still; a jump into it draws it whole", async () => {
+    const latest = seedState().messages.filter((m) => m.channelId === GENERAL_ID && !m.threadId).length;
+    // The older page's first: with the message quoting it, 150 back from the end.
+    const QUOTED = `h-${180 + latest + 1 - 150}`;
+    const state = quoting(180, QUOTED);
+    // Every landing held by hand (Safari): the test DOM anchors nothing by itself.
+    const supports = spyOn(Object.getPrototypeOf(CSS) as typeof CSS, "supports").mockImplementation(
+      (property: string) => property !== "overflow-anchor",
+    );
+    const ownLayout = layOutRows();
+    let transitions: ReturnType<typeof spyOn> | undefined;
+    try {
+      await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api: createFakeApi(state) });
+      await settle(20);
+      const list = screen().getByRole("region", { name: "Mensagens" });
+      const ids = () => [...list.querySelectorAll<HTMLElement>(".ac-msg")].map((row) => row.dataset.messageId);
+      const drawn = ids().length;
+      const top = list.querySelector<HTMLElement>(".ac-msg");
+      const held: (() => void)[] = [];
+      transitions = spyOn(React, "startTransition").mockImplementation((run) => void held.push(run));
+      await act(async () => {
+        fireEvent.wheel(list, { deltaY: -60 });
+        fireEvent.scroll(list, { target: { scrollTop: 0 } });
+      });
+      await settle(4);
+      const stood = top?.getBoundingClientRect().top as number;
+      const next = async () => {
+        await act(async () => {
+          for (const run of held.splice(0)) run();
+        });
+        await settle(2);
+      };
+      await next();
+      expect(ids()).toHaveLength(drawn + 10);
+      expect(top?.getBoundingClientRect().top).toBe(stood);
+      const nearest = ids()[0];
+      await next();
+      expect(ids()).toHaveLength(drawn + 20);
+      expect(ids().indexOf(nearest)).toBe(10);
+      expect(top?.getBoundingClientRect().top).toBe(stood);
+      // The page's first message, not drawn yet: a quote of it clicked draws the rest at once and lands at it.
+      expect(ids()).not.toContain(QUOTED);
+      await act(async () => fireEvent.click(within(list).getByRole("button", { name: /^Resposta a/ })));
+      await settle(2);
+      expect(ids()).toContain(QUOTED);
+      expect(lit(list)).toBe(QUOTED);
+    } finally {
+      transitions?.mockRestore();
+      supports.mockRestore();
+      ownLayout();
+    }
+  }, 15_000);
+
+  test("Safari: the last rows of an older page that is no round number land above the row read too", async () => {
+    const latest = seedState().messages.filter((m) => m.channelId === GENERAL_ID && !m.threadId).length;
+    const state = seedState();
+    state.messages = [...history(100 - latest + 47), ...state.messages];
+    const supports = spyOn(Object.getPrototypeOf(CSS) as typeof CSS, "supports").mockImplementation(
+      (property: string) => property !== "overflow-anchor",
+    );
+    const ownLayout = layOutRows();
+    try {
+      await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api: createFakeApi(state) });
+      await settle(20);
+      const list = screen().getByRole("region", { name: "Mensagens" });
+      expect(list.querySelector('[data-message-id="h-46"]')).toBeNull();
+      const top = list.querySelector<HTMLElement>(".ac-msg");
+      list.scrollTop = 0;
+      const stood = top?.getBoundingClientRect().top as number;
+      await act(async () => {
+        fireEvent.wheel(list, { deltaY: -60 });
+        fireEvent.scroll(list);
+      });
+      await settle(20);
+      expect(list.querySelector('[data-message-id="h-0"]')).not.toBeNull();
+      expect(top?.getBoundingClientRect().top).toBe(stood);
+    } finally {
+      supports.mockRestore();
+      ownLayout();
+    }
+  });
 
   test("opening lands at the latest message (also after the skeleton); layout scrolls never unpin", async () => {
     const state = seedState();

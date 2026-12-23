@@ -717,9 +717,13 @@ type OlderPages = { pages: MessageType[]; done: boolean; joins?: string };
 /** Same limit as the server (`MAX_MESSAGE_ATTACHMENTS`). */
 const MAX_ATTACHMENTS = 10;
 
+/** A message's row, when it is drawn. */
+const messageRow = (scroller: HTMLElement | null, messageId: string) =>
+  scroller?.querySelector<HTMLElement>(`[data-message-id="${messageId}"]`) ?? null;
+
 /** Scrolls to a message on screen and gives it the soft highlight; false when it isn't there. */
 function highlightMessage(scroller: HTMLElement | null, messageId: string) {
-  const el = scroller?.querySelector<HTMLElement>(`[data-message-id="${messageId}"]`);
+  const el = messageRow(scroller, messageId);
   if (!el) return false;
   el.scrollIntoView?.({ block: "center" });
   // Rows off screen are laid out at an estimated height until drawn (`content-visibility`): once the
@@ -1662,9 +1666,14 @@ function ChannelView({
   // landing later, they would come in above what the person reached, unheld at the list's very top (Chromium doesn't
   // anchor there, Safari nowhere).
   const [drawAll, setDrawAll] = useState(false);
+  // An older page is drawn from its newest message up, a few rows at a time (`DRAW_STEP`): the fifty in one go held the
+  // page still in the middle of a scroll. All of it is known from the start (who heads a run, where a day begins), and
+  // the rows not drawn yet are above everything drawn. When each step's first message was written, nearest first;
+  // null: every row is drawn. `Timeline` walks them by itself: this view is drawn at the first step and after the last.
+  const [olderSteps, setOlderSteps] = useState<string[] | null>(null);
   const loadOlder = (limit = OLDER_PAGE) => {
     // A thread view loads its whole conversation at once.
-    if (thread || olderState !== "idle" || !messages.data) return;
+    if (thread || olderState !== "idle" || olderSteps || !messages.data) return;
     const oldest = above[0] ?? messages.data[0];
     // A latest page shorter than a page starts the conversation (`startLoaded`), or is a saved copy's newest messages:
     // nothing to read above it either way, and the server's full page, once in, reads on.
@@ -1679,8 +1688,9 @@ function ChannelView({
         if (epoch !== olderEpoch.current) return;
         keepPlace();
         olderComing.current = true;
-        // Drawn in slices: fifty rows in one task would hold the page still while the person scrolls on.
+        const firsts = page.filter((_, i) => (page.length - i) % DRAW_STEP === 0).map((m) => m.createdAt);
         startTransition(() => {
+          setOlderSteps(page.length > DRAW_STEP ? firsts.reverse() : null);
           setOlder((prev) => {
             const known = new Set(prev.map((m) => m.id));
             const next = [...page.filter((m) => !known.has(m.id)), ...prev];
@@ -1699,6 +1709,7 @@ function ChannelView({
   /** The pages above leave (back to the latest page, a trim): a page on its way for them is dropped (`olderEpoch`). */
   const dropOlder = () => {
     olderEpoch.current += 1;
+    setOlderSteps(null);
     setOlder([]);
     setJoins(undefined);
     setAroundPage(false);
@@ -1735,8 +1746,8 @@ function ChannelView({
       .catch(() => undefined)
       .finally(() => setNewerLoading(false));
   };
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when older rows were prepended, or the rest drawn at once
-  useLayoutEffect(() => {
+  /** Rows landed above: what was on screen (`keepPlace`) stays where it was. */
+  const holdPlace = () => {
     const el = scroller.current;
     const a = anchor.current;
     // `loadOlder`'s transition ends the loading as its rows land.
@@ -1749,12 +1760,20 @@ function ChannelView({
     if (anchorsScroll() && el.scrollTop > 0) return;
     // By what came above, not back to where the list was: the person may have scrolled on since the page was asked for.
     if (a.row.isConnected) listMover(el).by(topInList(el, a.row) - a.top);
-  }, [older, drawAll]);
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when older rows were prepended, or the rest drawn at once
+  useLayoutEffect(holdPlace, [older, drawAll, olderSteps]);
+  /** What `Timeline` calls around each step of an older page, and once its last rows are drawn. */
+  const onOlderStep = useSteady((when: "before" | "after" | "done") => {
+    if (when === "before") keepPlace();
+    else if (when === "after") holdPlace();
+    else setOlderSteps(null);
+  });
   // Older pages reached the conversation's first message (or it has no older ones): what stands above that message, a
   // group's cover or a DM's intro, shows only then. Shown sooner, older messages would land under it, and the list,
   // holding it in place, would push what the person reads down by a page.
   const startLoaded =
-    olderState === "done" ||
+    (olderState === "done" && !olderSteps) ||
     (messages.data !== undefined && messages.data.length < MESSAGES_PAGE && above.length === 0 && !gap);
 
   // Every thread with replies is one line under its root; its replies live in the panel.
@@ -2563,6 +2582,10 @@ function ChannelView({
   useLayoutEffect(() => {
     // Lands once the rows are drawn (a new agent's DM holds them under its intro until its checklist's data is in).
     if (focusDone || !focusTarget || !serverRead || introPending) return;
+    // Among rows still being drawn (an older page's, or the ones above the last on opening): all of them now, and
+    // landed at on the next pass.
+    if (found && olderSteps) return setOlderSteps(null);
+    if (found && opensAtEnd && !drawAll && !messageRow(scroller.current, focusTarget)) return setDrawAll(true);
     if (found) {
       setFocusDone(true);
       // A search hit's Ir para: the message is there, so the panel over it goes (the header's field keeps the words).
@@ -2633,7 +2656,7 @@ function ChannelView({
         setAround({ id: focusTarget, done: true });
       })
       .catch(missing);
-  }, [found, focusDone, focusTarget, serverRead, introPending, around, reading]);
+  }, [found, focusDone, focusTarget, serverRead, introPending, around, reading, olderSteps, drawAll]);
   /** A quote was clicked: the original on screen, or paged in like `?m=`. */
   const jumpTo = (messageId: string) => {
     if (highlightMessage(scroller.current, messageId)) {
@@ -3892,6 +3915,8 @@ function ChannelView({
                                     seenId={thread ? null : seenId}
                                     progressive={opensAtEnd}
                                     drawAll={drawAll || older.length > 0}
+                                    olderSteps={olderSteps}
+                                    onOlderStep={onOlderStep}
                                     openThreadId={panel?.id ?? null}
                                   />
                                 </OpenConsultationProvider>
@@ -4442,6 +4467,8 @@ function Parts({ resetKey, children }: { resetKey: unknown; children: ReactNode 
  */
 /** The rows a conversation opening at its end draws first: enough to fill a tall screen without mounting 100 rows on click. */
 const FIRST_ROWS = 20;
+/** How many rows of an older page are drawn at a time. */
+const DRAW_STEP = 10;
 
 const Timeline = memo(function Timeline({
   items,
@@ -4456,6 +4483,8 @@ const Timeline = memo(function Timeline({
   seenId = null,
   progressive = false,
   drawAll = false,
+  olderSteps = null,
+  onOlderStep,
   openThreadId = null,
 }: {
   items: ReturnType<typeof buildTimeline>;
@@ -4480,6 +4509,10 @@ const Timeline = memo(function Timeline({
   progressive?: boolean;
   /** Every row now, the transition or not: the person scrolled up (`letGo`). */
   drawAll?: boolean;
+  /** An older page landing: when each step's first message was written, nearest first. */
+  olderSteps?: string[] | null;
+  /** Told around each of those steps, to hold what is on screen, and once the last is drawn. */
+  onOlderStep?: (when: "before" | "after" | "done") => void;
   /** The thread open in the panel beside the channel: only its line reads it (`OpenThreadContext`). */
   openThreadId?: string | null;
 }) {
@@ -4490,7 +4523,31 @@ const Timeline = memo(function Timeline({
   useEffect(() => {
     if (!whole && ready) startTransition(() => setWhole(true));
   }, [whole, ready]);
-  const from = whole || drawAll ? 0 : Math.max(0, items.length - FIRST_ROWS);
+  const waiting = whole || drawAll ? 0 : Math.max(0, items.length - FIRST_ROWS);
+  const [step, setStep] = useState<{ of: string[] | null; at: number }>({ of: null, at: 0 });
+  const at = step.of === olderSteps ? step.at : 0;
+  const drawnFrom = olderSteps?.[at];
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per step drawn
+  useLayoutEffect(() => {
+    if (at > 0) onOlderStep?.("after");
+  }, [at]);
+  // The next rows, once these are on the page and the browser had its turn (a frame, the scroll).
+  useEffect(() => {
+    if (!olderSteps || !onOlderStep) return;
+    const timer = setTimeout(() => {
+      onOlderStep("before");
+      // What is left of the page, fewer than a step, comes with the end.
+      if (at >= olderSteps.length - 1) return startTransition(() => onOlderStep("done"));
+      startTransition(() => setStep({ of: olderSteps, at: at + 1 }));
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [olderSteps, at, onOlderStep]);
+  const from = useMemo(() => {
+    if (drawnFrom === undefined) return waiting;
+    const first = items.findIndex((i) => i.kind === "message" && i.message.createdAt >= drawnFrom);
+    // With the line of the day it opens.
+    return items[first - 1]?.kind === "day" ? first - 1 : Math.max(0, first);
+  }, [waiting, drawnFrom, items]);
   const models = useModels();
   const modelLabels = useMemo(
     () => new Map((models.data?.models ?? []).map((m) => [m.id, m.label] as const)),
