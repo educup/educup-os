@@ -1,0 +1,573 @@
+/**
+ * What scripts/ui-bench.ts does, in the engine the desktop app draws with: the same steps on the same seeded server in
+ * WebKitGTK (scripts/ui-bench-webkit.py, the library the app uses on Linux) and in Chrome, one after the other. Both
+ * are plain windows of one compositor nobody sees (`kwin_wayland --virtual`), on this computer's graphics card, at its
+ * own speed: WebKit has no way to slow the CPU down.
+ *
+ *   bun run --cwd apps/web build
+ *   bun scripts/ui-bench-webkit.ts <seeded folder> [--engine webkit,chrome] [--runs 5] [--only <text>] [--dist <dir>]
+ *     [--out <json>] [--against <json>] [--desktop gpu|cpu]
+ *
+ * Everything is timed from inside the page, the same way in both: how long until the screen shows what was asked
+ * (`shown`: from the press to the second frame that has it), the longest wait between two frames until the page rests
+ * again (`gap`), and the time the main thread couldn't answer a message meanwhile (`busy`: waits of 4 ms and more).
+ * `--desktop` tells the page it is in the desktop app, whose window has its own styles, drawn by the graphics card or
+ * by the CPU (Linux's compatibility mode, in WebKit too). Needs Linux with kwin_wayland, python3-gi and
+ * gir1.2-webkit2-4.1.
+ */
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+import { findChrome } from "./geometry/check";
+
+const { values: flags, positionals } = parseArgs({
+  args: process.argv.slice(2),
+  allowPositionals: true,
+  options: {
+    engine: { type: "string", default: "webkit,chrome" },
+    runs: { type: "string", default: "5" },
+    only: { type: "string" },
+    dist: { type: "string" },
+    out: { type: "string" },
+    against: { type: "string" },
+    desktop: { type: "string" },
+  },
+});
+const seeded = positionals[0];
+if (!seeded || !existsSync(join(seeded, "seed.json"))) {
+  console.error("usage: bun scripts/ui-bench-webkit.ts <seeded folder> [--engine webkit,chrome] [--runs n] [--only t]");
+  process.exit(2);
+}
+const RUNS = Number(flags.runs);
+const ROOT = resolve(import.meta.dir, "..");
+const WIDTH = 1440;
+const HEIGHT = 900;
+
+type Engine = "webkit" | "chrome";
+/** A window with the site in it. `run` is the body of an async function in the page. */
+interface Page {
+  goto(url: string): Promise<unknown>;
+  run<T>(body: string): Promise<T>;
+  /** Everything kept but the sign-in. */
+  forget(): Promise<unknown>;
+  key(name: string, control?: boolean): Promise<unknown>;
+  text(text: string): Promise<unknown>;
+  press(x: number, y: number): Promise<unknown>;
+  wheel(x: number, y: number, dy: number): Promise<unknown>;
+  close(): Promise<void>;
+}
+interface Cost {
+  shown: number;
+  busy: number;
+  gap: number;
+}
+type Results = Record<string, Cost>;
+
+const median = (list: number[]) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)] ?? 0;
+
+const DESKTOP = flags.desktop
+  ? `window.__agentesDesktop = ${JSON.stringify({ platform: "linux", renderer: flags.desktop, version: "9.9.9", seen: true })};`
+  : "";
+/** In the page before anything of its own: `__probe.start()`, then `__probe.stop()` once it rests. */
+const PROBE = `${DESKTOP}
+window.__probe = (() => {
+  let on = false, busy = 0, gap = 0, last = 0, frame = 0, held = 0;
+  const { port1, port2 } = new MessageChannel();
+  port1.onmessage = () => {
+    const now = performance.now();
+    if (now - last >= 4) { busy += now - last; held = now; }
+    last = now;
+    if (on) port2.postMessage(0);
+  };
+  const tick = () => {
+    if (!on) return;
+    const now = performance.now();
+    if (frame) { gap = Math.max(gap, now - frame); if (now - frame > 34) held = now; }
+    frame = now;
+    requestAnimationFrame(tick);
+  };
+  const start = () => {
+    on = true; busy = gap = frame = 0; last = held = performance.now();
+    port2.postMessage(0); requestAnimationFrame(tick);
+  };
+  // At rest: half a second with the main thread and the frames free.
+  const stop = async () => {
+    const from = performance.now();
+    while (performance.now() - Math.max(held, from) < 500 && performance.now() - from < 8000)
+      await new Promise((ok) => setTimeout(ok, 50));
+    on = false;
+    return { busy, gap };
+  };
+  const until = (done, at, limit = 30000) => new Promise((ok, fail) => {
+    const look = () => {
+      if (done()) return requestAnimationFrame(() => ok(performance.now() - at));
+      if (performance.now() - at > limit) return fail(new Error("never: " + done));
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  return { start, stop, until };
+})();
+// A page loaded anew is measured from its first moment.
+window.__probe.start();`;
+
+const work = mkdtempSync(join(os.tmpdir(), "ui-bench-webkit-"));
+const data = join(work, "data");
+const children: { kill(signal?: number): void; exited: Promise<unknown> }[] = [];
+
+/** The compositor both engines draw in, with its own session bus and runtime folder, out of the person's sight. */
+async function compositor() {
+  const runtime = join(work, "run");
+  mkdirSync(runtime, { mode: 0o700 });
+  const env = {
+    PATH: process.env.PATH ?? "",
+    HOME: join(work, "home"),
+    LANG: process.env.LANG ?? "C.UTF-8",
+    XDG_RUNTIME_DIR: runtime,
+    WAYLAND_DISPLAY: "bench",
+    GDK_BACKEND: "wayland",
+    NO_AT_BRIDGE: "1",
+  };
+  mkdirSync(env.HOME);
+  const kwin = Bun.spawn(
+    [
+      ...["kwin_wayland", "--virtual", "--width", "1600", "--height", "1000"],
+      ...["--no-lockscreen", "--no-global-shortcuts", "--socket", "bench"],
+    ],
+    { env: { ...env, WAYLAND_DISPLAY: "" }, stdout: "ignore", stderr: "ignore" },
+  );
+  children.push(kwin);
+  for (let i = 0; !existsSync(join(runtime, "bench")); i++) {
+    if (kwin.exitCode !== null || i > 100) throw new Error("kwin_wayland didn't start");
+    await Bun.sleep(100);
+  }
+  return env;
+}
+
+async function webkit(env: Record<string, string>): Promise<Page> {
+  const cpu = flags.desktop === "cpu";
+  const host = Bun.spawn(["dbus-run-session", "python3", join(ROOT, "scripts/ui-bench-webkit.py")], {
+    env: cpu ? { ...env, WEBKIT_DISABLE_DMABUF_RENDERER: "1", BENCH_GPU: "0" } : env,
+    stdin: "pipe",
+    stdout: "pipe",
+    stderr: "ignore",
+  });
+  children.push(host);
+  let id = 0;
+  const waiting = new Map<number, { ok: (v: never) => void; fail: (e: Error) => void }>();
+  void (async () => {
+    let rest = "";
+    const decoder = new TextDecoder();
+    for await (const chunk of host.stdout) {
+      const lines = (rest + decoder.decode(chunk, { stream: true })).split("\n");
+      rest = lines.pop() ?? "";
+      for (const line of lines) {
+        if (!line.startsWith("{")) continue;
+        const said = JSON.parse(line) as { id: number; value?: never; error?: string };
+        const call = waiting.get(said.id);
+        waiting.delete(said.id);
+        if (said.error) call?.fail(new Error(said.error));
+        else call?.ok(said.value as never);
+      }
+    }
+    for (const call of waiting.values()) call.fail(new Error("WebKit's window closed"));
+  })();
+  const ask = <T>(what: string, more: object = {}) =>
+    new Promise<T>((ok, fail) => {
+      id += 1;
+      waiting.set(id, { ok: ok as (v: never) => void, fail });
+      host.stdin.write(`${JSON.stringify({ id, do: what, ...more })}\n`);
+      host.stdin.flush();
+    });
+  await ask("start", { source: PROBE });
+  return {
+    goto: (url) => ask("goto", { url }),
+    run: (body) => ask("run", { body }),
+    forget: () => ask("forget"),
+    key: (key, control = false) => ask("key", { key, control }),
+    text: (text) => ask("text", { text }),
+    press: (x, y) => ask("move", { x, y }).then(() => ask("press", { x, y })),
+    wheel: (x, y, dy) => ask("wheel", { x, y, dy }),
+    close: async () => {
+      host.stdin.end();
+      await host.exited;
+    },
+  };
+}
+
+async function chrome(env: Record<string, string>): Promise<Page> {
+  const child = Bun.spawn(
+    [
+      findChrome(),
+      "--ozone-platform=wayland",
+      "--remote-debugging-port=0",
+      `--user-data-dir=${join(work, "chrome")}`,
+      ...["--no-first-run", "--no-default-browser-check", "--no-sandbox", "--password-store=basic"],
+      ...[`--app=about:blank`, `--window-size=${WIDTH},${HEIGHT}`],
+    ],
+    { env, stdout: "ignore", stderr: "pipe" },
+  );
+  children.push(child);
+  const reader = child.stderr.getReader();
+  const decoder = new TextDecoder();
+  let log = "";
+  let address: string | undefined;
+  while (!address) {
+    const { value, done } = await reader.read();
+    if (done) throw new Error(`Chrome didn't start: ${log.slice(-400)}`);
+    log += decoder.decode(value);
+    address = /ws:\/\/\S+/.exec(log)?.[0];
+  }
+  void (async () => {
+    while (!(await reader.read()).done);
+  })();
+  const socket = new WebSocket(address);
+  await new Promise((ok, fail) => {
+    socket.onopen = ok;
+    socket.onerror = fail;
+  });
+  let id = 0;
+  const waiting = new Map<number, { ok: (v: never) => void; fail: (e: Error) => void }>();
+  socket.onmessage = (e) => {
+    const said = JSON.parse(String(e.data));
+    const call = waiting.get(said.id);
+    waiting.delete(said.id);
+    if (said.error) call?.fail(new Error(said.error.message));
+    else call?.ok(said.result as never);
+  };
+  let sessionId: string | undefined;
+  const send = <T = object>(method: string, params: object = {}) =>
+    new Promise<T>((ok, fail) => {
+      id += 1;
+      waiting.set(id, { ok: ok as (v: never) => void, fail });
+      socket.send(JSON.stringify({ id, method, params, sessionId }));
+    });
+  let page: string | undefined;
+  for (let i = 0; !page && i < 50; i++) {
+    const { targetInfos } = await send<{ targetInfos: { type: string; targetId: string }[] }>("Target.getTargets");
+    page = targetInfos.find((t) => t.type === "page")?.targetId;
+    if (!page) await Bun.sleep(100);
+  }
+  sessionId = (await send<{ sessionId: string }>("Target.attachToTarget", { targetId: page, flatten: true })).sessionId;
+  await send("Page.enable");
+  await send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await send("Emulation.setDeviceMetricsOverride", {
+    width: WIDTH,
+    height: HEIGHT,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: PROBE });
+  const mouse = (type: string, more: object) => send("Input.dispatchMouseEvent", { type, ...more });
+  const CODES: Record<string, [string, number]> = { k: ["KeyK", 75], Escape: ["Escape", 27] };
+  return {
+    goto: (url) => send("Page.navigate", { url }),
+    run: async <T>(body: string) => {
+      const r = await send<{ result: { value: T }; exceptionDetails?: { exception?: { description?: string } } }>(
+        "Runtime.evaluate",
+        { expression: `(async () => { ${body} })()`, awaitPromise: true, returnByValue: true },
+      );
+      if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? "evaluate failed");
+      return r.result.value;
+    },
+    forget: async () => {
+      await send("Network.clearBrowserCache");
+      const storageTypes = "indexeddb,local_storage,cache_storage,service_workers";
+      await send("Storage.clearDataForOrigin", { origin: base, storageTypes });
+    },
+    key: async (key, control = false) => {
+      const [code, windowsVirtualKeyCode] = CODES[key] ?? [key, 0];
+      for (const type of ["keyDown", "keyUp"])
+        await send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode, modifiers: control ? 2 : 0 });
+    },
+    text: (text) => send("Input.insertText", { text }),
+    press: async (x, y) => {
+      await mouse("mouseMoved", { x, y });
+      await mouse("mousePressed", { x, y, button: "left", clickCount: 1 });
+      await mouse("mouseReleased", { x, y, button: "left", clickCount: 1 });
+    },
+    wheel: (x, y, dy) => mouse("mouseWheel", { x, y, deltaX: 0, deltaY: dy }),
+    close: async () => {
+      child.kill();
+      await child.exited;
+    },
+  };
+}
+
+let base = "";
+let seed: Record<string, string> = {};
+
+async function startServer() {
+  cpSync(seeded as string, data, { recursive: true });
+  base = /^PUBLIC_URL=(.*)$/m.exec(readFileSync(join(data, ".env"), "utf8"))?.[1] ?? "http://127.0.0.1:4310";
+  seed = JSON.parse(readFileSync(join(data, "seed.json"), "utf8"));
+  const server = Bun.spawn(
+    [process.execPath, "--no-env-file", join(ROOT, "apps/server/src/native.ts"), "--until-stdin-ends", "--data", data],
+    {
+      env: {
+        PATH: process.env.PATH ?? "",
+        HOME: process.env.HOME ?? "",
+        LOG_LEVEL: "error",
+        WEB_DIR: resolve(flags.dist ?? join(ROOT, "apps/web/dist")),
+      },
+      stdin: "pipe",
+      stdout: "ignore",
+      stderr: "ignore",
+    },
+  );
+  children.push(server);
+  for (let i = 0; ; i++) {
+    if (server.exitCode !== null || i > 360) throw new Error("the server didn't start");
+    const ok = await fetch(`${base}/api/health`).then(
+      (r) => r.ok,
+      () => false,
+    );
+    if (ok) return;
+    await Bun.sleep(500);
+  }
+}
+
+/** Signs the window in with a one-time token, from a page of the server's own. */
+async function signIn(page: Page) {
+  const minted = await fetch(`${base}/api/auth/owner-key`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: base },
+    body: JSON.stringify({
+      key: readFileSync(join(data, "owner-key"), "utf8").trim(),
+      name: "Ana Souza",
+      email: "ana@example.com",
+    }),
+  });
+  const { token } = (await minted.json()) as { token: string };
+  await page.goto(`${base}/api/health`);
+  await Bun.sleep(700);
+  const status = await page.run<number>(`return (await fetch("/api/auth/sign-in/one-time-token", { method: "POST",
+    headers: { "content-type": "application/json" }, body: ${JSON.stringify(JSON.stringify({ token }))} })).status`);
+  if (status !== 200) throw new Error(`the sign-in was refused: ${status}`);
+}
+
+async function measure(page: Page): Promise<Results> {
+  await signIn(page);
+  const org = `/org/${seed.orgId}`;
+  const list = await page.run<{ id: string; name: string }[]>(
+    `const r = await (await fetch("/api/app/organizations/${seed.orgId}/channels")).json(); return Array.isArray(r) ? r : r.channels`,
+  );
+  const busiest = seed.channelId ?? seed.generalId ?? "";
+  const [one, two, ...others] = list.filter((c) => c.id !== busiest);
+  if (!one || !two) throw new Error("the seed has too few channels");
+
+  const raw: Record<string, Cost[]> = {};
+  const rest = () => page.run("return window.__probe ? await __probe.stop() : null").catch(() => null);
+  /** One thing a person does: `act` does it and answers how long the screen took. */
+  const step = async (name: string, act: () => Promise<number>, prepare?: () => Promise<unknown>) => {
+    if (flags.only && !name.includes(flags.only)) return;
+    for (let i = 0; i < RUNS; i++) {
+      await prepare?.();
+      await rest();
+      await page.run("window.__probe?.start()").catch(() => undefined);
+      const shown = await act();
+      const { busy, gap } = await page.run<{ busy: number; gap: number }>("return await __probe.stop()");
+      raw[name] = [...(raw[name] ?? []), { shown, busy, gap }];
+    }
+  };
+
+  const messages =
+    "[...document.querySelectorAll('article[data-message-id]')].filter((a) => a.checkVisibility()).length > 5";
+  const inChannel = (id: string) => {
+    const name = list.find((c) => c.id === id)?.name ?? "";
+    return `[...document.querySelectorAll('.channel__header')].some((h) => h.checkVisibility() && h.innerText.includes(${JSON.stringify(name)})) && ${messages}`;
+  };
+  const until = (done: string, at: string) => page.run<number>(`return await __probe.until(() => ${done}, ${at})`);
+  /** A page loaded from nothing, on its own clock. */
+  const open = async (path: string, done: string) => {
+    await page.goto(base + path);
+    for (let i = 0; i < 100; i++) {
+      await Bun.sleep(30);
+      const there = await page
+        .run<boolean>(`return location.pathname === "${path}" && !!window.__probe`)
+        .catch(() => 0);
+      if (there) break;
+    }
+    return until(done, "0");
+  };
+  const follow = async (path: string, done: string) => {
+    await page.run(`document.querySelector('a[href="${path}"]')?.scrollIntoView({ block: "center" })`);
+    await page.run(`window.__at = performance.now(); const a = document.querySelector('a[href="${path}"]');
+      if (a) a.click(); else { history.pushState({}, "", "${path}"); dispatchEvent(new PopStateEvent("popstate")); }`);
+    return until(`location.pathname === "${path}" && ${done}`, "window.__at");
+  };
+  const c = (id: string) => `${org}/c/${id}`;
+  const blank = () => page.goto(`${base}/api/health`).then(() => Bun.sleep(300));
+
+  await step(
+    "open the app, nothing kept",
+    () => open(c(busiest), messages),
+    async () => {
+      await blank();
+      await page.forget();
+    },
+  );
+  await step("open the app again", () => open(c(busiest), messages), blank);
+  if (flags.only) await open(c(busiest), messages);
+  let next = 0;
+  await step("open a channel, first time", () => {
+    const id = others[next++ % others.length]?.id as string;
+    return follow(c(id), inChannel(id));
+  });
+  await follow(c(one.id), inChannel(one.id));
+  await step(
+    "switch to a channel just seen",
+    () => follow(c(two.id), inChannel(two.id)),
+    () => follow(c(one.id), inChannel(one.id)),
+  );
+  await step(
+    "switch to the busiest channel",
+    () => follow(c(busiest), inChannel(busiest)),
+    () => follow(c(one.id), inChannel(one.id)),
+  );
+  await follow(c(busiest), inChannel(busiest));
+  await step("type 40 letters", async () => {
+    const start = await page.run<number>(
+      "[...document.querySelectorAll('.ac-composer textarea')].find((t) => t.checkVisibility())?.focus(); return performance.now()",
+    );
+    for (const letter of "the quick brown fox jumps over a lazy dog") {
+      await page.text(letter);
+      await page.run("await new Promise((ok) => requestAnimationFrame(ok))");
+    }
+    return (await page.run<number>("return performance.now()")) - start;
+  });
+  await step("scroll up 12 screens", async () => {
+    const start = await page.run<number>("return performance.now()");
+    for (let i = 0; i < 12; i++) {
+      await page.wheel(800, 450, -700);
+      await page.run("await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))");
+    }
+    return (await page.run<number>("return performance.now()")) - start;
+  });
+  const main = (chars: number) => `document.querySelector('main')?.innerText.length > ${chars}`;
+  const pages: [string, string, string][] = [
+    ["open Home", `${org}/home`, main(80)],
+    ["open Tasks", `${org}/issues`, "document.querySelectorAll('[data-card]').length > 5"],
+    ["open Agents", `${org}/agents`, main(80)],
+    ["open Drive", `${org}/drive`, main(80)],
+    ["open Threads", `${org}/threads`, "document.querySelectorAll('.thread-row').length > 3"],
+    ["open Inbox", `${org}/notifications`, main(40)],
+    ["open Calendar", `${org}/calendar`, main(80)],
+    ["open Settings", `${org}/settings`, main(80)],
+  ];
+  const back = () => follow(c(one.id), inChannel(one.id));
+  for (const [name, path, done] of pages) await step(name, () => follow(path, done), back);
+  await back();
+  const dismiss = () => page.key("Escape").then(() => Bun.sleep(400));
+  await step(
+    "open the command menu",
+    async () => {
+      await page.run("window.__at = performance.now()");
+      await page.key("k", true);
+      return until("document.querySelector('[role=dialog] input')", "window.__at");
+    },
+    dismiss,
+  );
+  await dismiss();
+  /** Where a part of the page is, brought into view first. */
+  const middle = (selector: string) =>
+    page.run<{
+      x: number;
+      y: number;
+    }>(`const e = [...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.checkVisibility());
+      e.scrollIntoView({ block: "center" }); await new Promise((ok) => requestAnimationFrame(ok));
+      const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }`);
+  const pressed = async (selector: string, done: string) => {
+    const { x, y } = await middle(selector);
+    await page.run("window.__at = performance.now()");
+    await page.press(x, y);
+    return until(done, "window.__at");
+  };
+  const NEW = '[aria-label="New channel"]';
+  await step(
+    "open a menu",
+    () => pressed(NEW, "document.querySelector('[role=menuitem]')"),
+    async () => {
+      await dismiss();
+      await dismiss();
+    },
+  );
+  await step(
+    "open a dialog",
+    () => pressed("[role=menuitem]", "document.querySelector('.ac-dialog input')"),
+    async () => {
+      await dismiss();
+      await dismiss();
+      await pressed(NEW, "document.querySelector('[role=menuitem]')");
+    },
+  );
+  await dismiss();
+  await dismiss();
+  const COLUMN = "[...document.querySelectorAll('.members-side')].some((e) => e.checkVisibility())";
+  const details = () => pressed('.channel__header [aria-label*="etails"]', "true");
+  await step(
+    "open the right column",
+    async () => {
+      await details();
+      return until(COLUMN, "window.__at");
+    },
+    async () => {
+      if (await page.run<boolean>(`return ${COLUMN}`)) await details();
+      await Bun.sleep(400);
+    },
+  );
+  const results: Results = {};
+  for (const [name, runs] of Object.entries(raw)) {
+    const of = (k: keyof Cost) => Math.round(median(runs.map((r) => r[k])));
+    results[name] = { shown: of("shown"), busy: of("busy"), gap: of("gap") };
+  }
+  return results;
+}
+
+async function main() {
+  const engines = (flags.engine as string).split(",") as Engine[];
+  const [env] = await Promise.all([compositor(), startServer()]);
+  const all: Partial<Record<Engine, Results>> = {};
+  for (const engine of engines) {
+    const page = await (engine === "webkit" ? webkit(env) : chrome(env));
+    all[engine] = await measure(page);
+    await page.close();
+  }
+  const old = flags.against
+    ? (JSON.parse(readFileSync(flags.against, "utf8")) as { results: Partial<Record<Engine, Results>> }).results
+    : {};
+  const cell = (engine: Engine, name: string, k: keyof Cost) => {
+    const now = all[engine]?.[name]?.[k];
+    const was = old[engine]?.[name]?.[k];
+    return now === undefined ? "–" : was === undefined ? `${now}` : `${was} → ${now}`;
+  };
+  const names: Record<Engine, string> = { webkit: "WebKit", chrome: "Chrome" };
+  const columns: [keyof Cost, string][] = [
+    ["shown", "shown"],
+    ["gap", "longest gap"],
+    ["busy", "busy"],
+  ];
+  const head = columns.flatMap(([, label]) => engines.map((e) => `${names[e]} ${label}`));
+  console.log(`| Step, ms | ${head.join(" | ")} |\n| --- |${" --- |".repeat(head.length)}`);
+  for (const name of Object.keys(all[engines[0] as Engine] ?? {}))
+    console.log(`| ${name} | ${columns.flatMap(([k]) => engines.map((e) => cell(e, name, k))).join(" | ")} |`);
+  console.log(`\nNo CPU slowdown, median of ${RUNS}.`);
+  if (flags.out) writeFileSync(flags.out, `${JSON.stringify({ runs: RUNS, results: all }, null, 2)}\n`);
+}
+
+async function stop(code: number): Promise<never> {
+  for (const child of children.reverse()) child.kill();
+  await Promise.all(children.map((child) => Promise.race([child.exited, Bun.sleep(5000)])));
+  rmSync(work, { recursive: true, force: true });
+  process.exit(code);
+}
+for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => void stop(1));
+
+main().then(
+  () => stop(0),
+  (error) => {
+    console.error(error);
+    return stop(1);
+  },
+);
