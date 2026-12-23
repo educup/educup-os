@@ -90,6 +90,8 @@ export function RowBar<Tools>({
     listen();
     row.current = at;
     waiting.set(at, reached);
+    // Already under the pointer: it came while the message was on its way, and says nothing more until it moves on.
+    if (at.matches(":hover")) reached();
     return () => {
       gone();
       waiting.delete(at);

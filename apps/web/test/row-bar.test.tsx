@@ -142,3 +142,22 @@ test("a message just sent has its bar under the pointer too: it had none while i
   await settle(1);
   expect(within(row).getByRole("button", { name: "Reagir" })).toBeTruthy();
 });
+
+test("a message the pointer was already on while it was being sent has its bar once it is, without a move", async () => {
+  const box = screen().getByRole("combobox", { name: "Mensagem para #eng" });
+  await act(async () => fireEvent.change(box, { target: { value: "subo as onze" } }));
+  // Under the pointer from the moment it is drawn, whatever the browser says of it.
+  const matches = HTMLElement.prototype.matches;
+  HTMLElement.prototype.matches = function (this: HTMLElement, selector: string) {
+    if (selector === ":hover") return this.closest("article")?.textContent?.includes("subo as onze") ?? false;
+    return matches.call(this, selector);
+  };
+  try {
+    await act(async () => fireEvent.keyDown(box, { key: "Enter" }));
+    await settle(4);
+    const row = screen().getByText("subo as onze").closest("article") as HTMLElement;
+    expect(within(row).getByRole("button", { name: "Reagir" })).toBeTruthy();
+  } finally {
+    HTMLElement.prototype.matches = matches;
+  }
+});
