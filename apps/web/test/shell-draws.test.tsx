@@ -25,6 +25,7 @@ const SHELL = [
   "ConfirmEmailBanner",
   "InvitedBanner",
   "HoldBannerInTurn",
+  "HoldBanner",
   "OutageNotices",
   "PushOpens",
   "NoticeIsland",

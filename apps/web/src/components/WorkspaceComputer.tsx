@@ -39,12 +39,13 @@ import {
   Spinner,
   Steps,
 } from "@agenteschat/ui";
-import { Link, useMatchRoute } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { MachineChip } from "@/components/machine-bits";
 import { useOrg } from "@/components/org-context";
+import { useOnRoute } from "@/hooks/useOnRoute";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
 import { Egress } from "./computer/Egress";
@@ -346,7 +347,7 @@ export function WorkspaceComputerCard({ view }: { view: SetupView }) {
 export function ComputerSetupNotice() {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
-  const there = useMatchRoute()({
+  const there = useOnRoute({
     to: "/org/$orgId/settings/$section",
     params: { orgId: org.id, section: "devices" },
   });
