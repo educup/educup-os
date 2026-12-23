@@ -1,4 +1,5 @@
 import { afterEach, beforeEach } from "bun:test";
+import { readFileSync } from "node:fs";
 import type { ApiClient, SocketFactory } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { shownWhole } from "@agenteschat/client/lib/message-length";
@@ -227,6 +228,23 @@ export function exitsLast() {
 /** Ends the exit of a dialog that `exitsLast` keeps on screen. */
 export const endExit = (dialog: Element) =>
   act(async () => void fireEvent.animationEnd(dialog, { animationName: "dialog-out" }));
+
+/** What isn't a message in a conversation, under another that isn't one either: the pair the part gap goes between. */
+const QUIET_PAIR = `.channel__messages > :not(.ac-msg, .ac-divider, .channel__unread, .channel__spacer) + :not(.ac-msg, .ac-divider, .channel__unread)`;
+/** The kinds over-pages.css names for it. */
+const QUIET_KINDS =
+  readFileSync(new URL("../src/over-pages.css", import.meta.url), "utf8")
+    .match(/:not\(\.ac-msg, \.ac-divider, \.channel__unread, \.channel__spacer\)\s*\+ :is\(([^)]*)\)/)?.[1]
+    ?.trim() ?? "";
+// The stylesheet names each kind of line, so that a new message restyles nothing else; one it doesn't know would stand
+// a turn away from the line over it. Any test that draws a conversation finds it.
+afterEach(() => {
+  for (const line of document.querySelectorAll(QUIET_PAIR))
+    if (!line.matches(QUIET_KINDS))
+      throw new Error(
+        `over-pages.css doesn't name this line of a conversation: <${line.localName} class="${line.className}">`,
+      );
+});
 
 const forgetExits = () => {
   for (const sheet of document.querySelectorAll("style[data-exits-last]")) sheet.remove();

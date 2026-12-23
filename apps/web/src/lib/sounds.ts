@@ -146,6 +146,12 @@ export function installSounds() {
         window.removeEventListener("keydown", unlock, true);
         // Nothing to play yet: off again until a sound comes.
         releaseLater(c);
+        // The one played inside a key press is made before it: made there, it held back the first message sent.
+        const ready = () => {
+          if (choice !== "off") buffer(c, choice, "send");
+        };
+        if (typeof requestIdleCallback === "function") requestIdleCallback(ready, { timeout: 2000 });
+        else setTimeout(ready, 200);
       })
       .catch(() => {});
   };

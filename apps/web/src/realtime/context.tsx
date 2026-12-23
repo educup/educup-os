@@ -7,6 +7,7 @@ import type {
   BudgetEvent,
   ChannelEvent,
   IssueColumn,
+  LiveRun,
   MachineTask,
   Member,
   MemoryUpdate,
@@ -122,7 +123,7 @@ import { nextMonthIso, usageWhen } from "@agenteschat/client/lib/plan-usage";
 import { hearRelay } from "@agenteschat/client/lib/relay";
 import { useSeat } from "@agenteschat/client/lib/seat-context";
 import { playSound, soundForEvent } from "@agenteschat/client/lib/sounds";
-import { playAgentReaction } from "@agenteschat/ui";
+import { BoundedMap, playAgentReaction } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import {
@@ -249,6 +250,8 @@ export function createStreamsStore(
     continued: {},
     consults: {},
   };
+  /** Each run as it was last known here, kept a while once it is over: its message, landing, shows the work it did. */
+  const over = new BoundedMap<string, LiveRun>(50);
   const listeners = new Set<Listener>();
   const streamListeners = new Set<Listener>();
   const groups = new Map<EntryGroup, Map<string, Set<Listener>>>();
@@ -291,6 +294,8 @@ export function createStreamsStore(
       next.consults === state.consults
     )
       return;
+    if (next.streams.runs !== state.streams.runs)
+      for (const [id, run] of Object.entries(state.streams.runs)) if (!next.streams.runs[id]) over.set(id, run);
     // Only the runs changed, and only by what one of them printed.
     const unseen = output && outputDrawn === 0 && next.receipts === state.receipts && next.typing === state.typing;
     state = next;
@@ -306,6 +311,8 @@ export function createStreamsStore(
   };
   return {
     get: () => state,
+    /** A run as it is, or as it was when it ended. */
+    lastRun: (runId: string) => state.streams.runs[runId] ?? over.get(runId),
     apply: (event: ChannelEvent) => {
       const typing = applyTypingEvent(state.typing, event, now());
       const memory =
