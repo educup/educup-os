@@ -149,6 +149,17 @@ function menuPlace(row: HTMLElement, tap: { x: number; y: number }) {
   return { x: box.left, y: top, width: box.width, height: bottom - top };
 }
 
+/**
+ * A time given as a plain `<time>`, taken apart: the element that places it and opens its details is that `<time>`,
+ * with no other in it. Anything else (a run's clock, words) stays as it is, in a `<span>`.
+ */
+function momentOf(time: ReactNode): { dateTime?: string; words: ReactNode } {
+  if (!isValidElement<{ dateTime?: string; children?: ReactNode }>(time) || time.type !== "time")
+    return { words: time };
+  const { dateTime, children, ...more } = time.props;
+  return dateTime === undefined || Object.keys(more).length > 0 ? { words: time } : { dateTime, words: children };
+}
+
 /** A chat line: avatar, author, time and text. Agents are told apart by the avatar only. */
 export function Message({
   avatar,
@@ -250,6 +261,8 @@ export function Message({
     frame = requestAnimationFrame(follow);
     return () => cancelAnimationFrame(frame);
   }, [menuOpen]);
+  const moment = momentOf(time);
+  const gutterMoment = momentOf(gutterTime ?? time);
   const clock = meta ? (
     // Focusable so the details are reachable without a mouse. A bubble's time ends it: its details open to its left.
     <Tip
@@ -259,8 +272,9 @@ export function Message({
       align={inBubble ? "end" : "start"}
       tabIndex={grouped || mine ? -1 : 0}
       aria-describedby={tipId}
+      dateTime={moment.dateTime}
     >
-      {time}
+      {moment.words}
       <span id={tipId} hidden>
         {meta}
       </span>
@@ -324,8 +338,9 @@ export function Message({
             look="ac-msg__tip"
             align="end"
             aria-hidden="true"
+            dateTime={moment.dateTime}
           >
-            {time}
+            {moment.words}
           </Tip>
         ))
       ) : (
@@ -433,8 +448,14 @@ export function Message({
           className={cx("ac-msg__gutter", gutterAside && "ac-msg__gutter--aside")}
           aria-hidden={gutterAside ? undefined : true}
         >
-          <Tip className="ac-msg__gutter-time" tip={meta} look="ac-msg__tip" aria-hidden="true">
-            {gutterTime ?? time}
+          <Tip
+            className="ac-msg__gutter-time"
+            tip={meta}
+            look="ac-msg__tip"
+            aria-hidden="true"
+            dateTime={gutterMoment.dateTime}
+          >
+            {gutterMoment.words}
           </Tip>
           {gutterAside && (
             <span className="ac-msg__aside">
@@ -477,8 +498,9 @@ export function Message({
                   align="end"
                   open={keysIn}
                   aria-hidden="true"
+                  dateTime={moment.dateTime}
                 >
-                  {time}
+                  {moment.words}
                 </Tip>
                 {aside && <span className="ac-msg__aside">{aside}</span>}
               </>
