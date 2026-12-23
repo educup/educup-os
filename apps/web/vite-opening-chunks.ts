@@ -1,3 +1,4 @@
+import { dirname, join } from "node:path/posix";
 import type { Plugin } from "vite";
 
 /**
@@ -14,6 +15,9 @@ import type { Plugin } from "vite";
 export interface GraphModule {
   importedIds: readonly string[];
   dynamicallyImportedIds: readonly string[];
+  /** Its code as the bundler has it, and the names it hands out: what a kit's door is read by (`throughDoors`). */
+  code?: string | null;
+  exports?: readonly string[];
 }
 export type Graph = (id: string) => GraphModule | null;
 
@@ -30,12 +34,130 @@ const OUTSIDE = /\/src\/routes\/(?!org\.)[^/]+\.tsx\?tsr-split=/;
 /** The other pages of the build, each a small one of its own. */
 const OTHER_PAGES = ["public-drive.html", "screen.html", "terminal.html"];
 
-/** The layer of what the app starts with. */
-const START = "start";
 /** The start's own file stays `main`: an open tab compares its name with a later build's (src/lib/app-version.ts). */
 const ENTRY = /\/index\.html$|\/src\/main\.tsx$|^\0/;
 /** Each language stays a file of its own (vite-locale-preload.ts): a person downloads one. */
-const WORDS = /\/packages\/i18n\//;
+const WORDS = /\/packages\/i18n\/src\/(?:locales\/|en\.ts$|pt-BR\.ts$)/;
+const QUERIES = /\/packages\/client\/src\/api\/queries\.ts$/;
+
+/** A kit's one door: a module that only hands on what others make, and does nothing by itself (`sideEffects`). */
+const DOOR = /\/packages\/(ui|client)\/src\/index\.ts$/;
+const doorNames = (code: string, kit: string) => {
+  const names = new Set<string>();
+  let whole = true;
+  for (const [, list = ""] of code.matchAll(
+    new RegExp(`(?:import|export)\\s*\\{([^}]*)\\}\\s*from\\s*["']@agenteschat/${kit}["']`, "g"),
+  )) {
+    whole = false;
+    for (const item of list.split(",")) {
+      const name = item
+        .trim()
+        .split(/\s+as\s+/)[0]
+        ?.trim();
+      if (name) names.add(name);
+    }
+  }
+  // `import * as ui`, a default, a form not known here: everything behind the door.
+  if (
+    new RegExp(
+      `(?:\\*\\s*(?:as\\s+[\\w$]+\\s*)?|import\\s+[\\w$]+\\s*(?:,[^;]*)?)from\\s*["']@agenteschat/${kit}["']`,
+    ).test(code)
+  )
+    whole = true;
+  return whole ? null : names;
+};
+
+/** Whether a module hands out `name`: makes it, or passes on all that another one hands out (`export * from`). */
+function hands(id: string, name: string, graph: Graph, seen = new Set<string>()): boolean {
+  const module = seen.has(id) ? null : graph(id);
+  if (!module) return false;
+  seen.add(id);
+  if (module.exports?.includes(name)) return true;
+  if (!/export\s*\*\s*from/.test(module.code ?? "")) return false;
+  return module.importedIds.some((next) => hands(next, name, graph, seen));
+}
+
+/** Which modules behind a door make each name, and what the door itself needs besides. */
+function behind(door: string, graph: Graph) {
+  const module = graph(door);
+  const code = module?.code ?? "";
+  const byPath = new Map((module?.importedIds ?? []).map((id) => [id.replace(/(?:\/index)?\.[cm]?[jt]sx?$/, ""), id]));
+  const at = (spec: string) => byPath.get(join(dirname(door), spec).replace(/(?:\/index)?\.[cm]?[jt]sx?$/, ""));
+  const makers = new Map<string, string>();
+  const stars: string[] = [];
+  const handed = new Set<string>();
+  for (const [, list = "", spec = ""] of code.matchAll(/export\s*\{([^}]*)\}\s*from\s*["']([^"']+)["']/g)) {
+    const id = at(spec);
+    if (!id) continue;
+    handed.add(id);
+    for (const item of list.split(",")) {
+      const name = item
+        .trim()
+        .split(/\s+as\s+/)
+        .at(-1)
+        ?.trim();
+      if (name) makers.set(name, id);
+    }
+  }
+  for (const [, spec = ""] of code.matchAll(/export\s*\*\s*from\s*["']([^"']+)["']/g)) {
+    const id = at(spec);
+    if (!id) continue;
+    handed.add(id);
+    stars.push(id);
+  }
+  const own = new Set(
+    [...code.matchAll(/import\s+[^"';]*?\sfrom\s*["']([^"']+)["']/g)].flatMap(([, spec = ""]) => at(spec) ?? []),
+  );
+  return {
+    /** The modules `names` come from; null when one can't be told. */
+    of(names: Iterable<string>): Set<string> | null {
+      const out = new Set<string>();
+      for (const name of names) {
+        const id = makers.get(name) ?? stars.find((star) => hands(star, name, graph));
+        if (id) out.add(id);
+        // Made in the door itself, from what it imports for that.
+        else if (module?.exports?.includes(name)) for (const need of own) out.add(need);
+        else return null;
+      }
+      // What the door imports and doesn't hand on: a stylesheet, code run for its effect.
+      for (const id of module?.importedIds ?? []) if (!handed.has(id) && !own.has(id)) out.add(id);
+      return out;
+    },
+  };
+}
+
+/**
+ * The graph with each kit's door open only as far as each module looks through it. The start imports `@agenteschat/ui`
+ * for a few of its parts and the bundler leaves out the rest; by the door alone it would seem to hold the whole kit.
+ */
+export function throughDoors(graph: Graph): Graph {
+  const doors = new Map<string, ReturnType<typeof behind>>();
+  const known = new Map<string, GraphModule | null>();
+  return (id) => {
+    const kept = known.get(id);
+    if (kept !== undefined) return kept;
+    const module = graph(id);
+    if (!module?.importedIds.some((next) => DOOR.test(next))) {
+      known.set(id, module);
+      return module;
+    }
+    const importedIds = module.importedIds.flatMap((next) => {
+      const kit = DOOR.exec(next)?.[1];
+      if (!kit) return [next];
+      let door = doors.get(next);
+      if (!door) {
+        door = behind(next, graph);
+        doors.set(next, door);
+      }
+      const names = module.code ? doorNames(module.code, kit) : null;
+      const makers = names && door.of(names);
+      return makers ? [...makers] : [next];
+    });
+    const seen = { importedIds, dynamicallyImportedIds: module.dynamicallyImportedIds };
+    known.set(id, seen);
+    return seen;
+  };
+}
 
 /** Everything `roots` import, themselves included, and nothing a dynamic import brings. */
 export function importsOf(roots: Iterable<string>, graph: Graph): Set<string> {
@@ -66,7 +188,8 @@ function reachable(entry: string, graph: Graph): Set<string> {
 }
 
 /** Each module of the opening's layers, by id. The rest is the bundler's to place. `root`: the app's folder. */
-export function openingLayers(root: string, graph: Graph): Map<string, string> {
+export function openingLayers(root: string, whole: Graph): Map<string, string> {
+  const graph = throughDoors(whole);
   const at = (path: string) => {
     const id = `${root}/${path}`;
     if (!graph(id)) throw new Error(`vite-opening-chunks: ${path} is not in the build`);
@@ -76,15 +199,55 @@ export function openingLayers(root: string, graph: Graph): Map<string, string> {
   const start = importsOf([entry], graph);
   const setup = SETUP.map(at);
   const outside = [...reachable(entry, graph)].filter((id) => OUTSIDE.test(id) && !setup.includes(id));
-  const apart = importsOf([...outside, ...OTHER_PAGES.map(at)], graph);
+  const apart = importsOf(outside, graph);
+  const others = OTHER_PAGES.map((page) => ({
+    name: page.replace(/\W?html$/, ""),
+    needs: importsOf([at(page)], graph),
+  }));
   const shell = importsOf([at(SHELL)], graph);
   const chat = importsOf(CHAT.map(at), graph);
   const inSetup = importsOf(setup, graph);
   const own = `${root}/src/`;
+  const client = importsOf(
+    [...start].filter((id) => id.includes("/packages/client/")),
+    graph,
+  );
+  // One file with all of the client would be over a file's budget: what it is built on, what its queries are made of,
+  // and the queries.
+  const under = importsOf(
+    [...start].filter((id) => /\/packages\/(?!client\/|ui\/|i18n\/)/.test(id)),
+    graph,
+  );
+  const live = importsOf(
+    [...chat].filter((id) => id.includes("/packages/live/")),
+    graph,
+  );
+  const plain = new Set([...client].filter((id) => ![...importsOf([id], graph)].some((need) => QUERIES.test(need))));
+  /**
+   * What the build's small pages share with the app stands apart from the start, by which of them need it: a file of
+   * the start holding any of it would bring them the whole app's.
+   */
+  const common = (id: string) => {
+    const pages = others.filter(({ needs }) => needs.has(id)).map(({ name }) => name);
+    if (pages.length === 0) return null;
+    // Libraries apart: with them, what the terminal and the screen share is over a file's budget.
+    const kind = id.includes("/node_modules/") ? ["libs"] : [];
+    return ["common", ...pages, ...(start.has(id) ? [] : ["later"]), ...kind].join("-");
+  };
   const layers: [string, (id: string) => boolean][] = [
+    ["start-libs", (id) => start.has(id) && id.includes("/node_modules/")],
+    ["start-under", (id) => start.has(id) && under.has(id)],
+    ["start-base", (id) => start.has(id) && plain.has(id)],
+    ["start-client", (id) => start.has(id) && client.has(id)],
+    ["start-kit", (id) => start.has(id) && !id.startsWith(own)],
+    ["start", (id) => start.has(id)],
+    // What a workspace shares with the pages outside one (sign-in, a consent): little, and never the rest of it.
+    ["shared", (id) => apart.has(id)],
     ["shell-kit", (id) => shell.has(id) && !id.startsWith(own)],
     ["shell-setup", (id) => shell.has(id) && inSetup.has(id)],
     ["shell", (id) => shell.has(id)],
+    // The engines of live files, which a conversation's cards draw from.
+    ["chat-live", (id) => chat.has(id) && live.has(id)],
     ["chat-kit", (id) => chat.has(id) && !id.startsWith(own)],
   ];
   // The conversation's own code is over one file's budget (scripts/bundle-budget.ts): its largest parts apart.
@@ -98,46 +261,26 @@ export function openingLayers(root: string, graph: Graph): Map<string, string> {
   }
   layers.push(["chat", (id) => chat.has(id)]);
   const placed = new Map<string, string>();
-  for (const id of start) if (!ENTRY.test(id) && !WORDS.test(id)) placed.set(id, START);
-  for (const id of new Set([...shell, ...chat])) {
-    if (start.has(id) || apart.has(id)) continue;
-    const layer = layers.find(([, holds]) => holds(id));
-    if (layer) placed.set(id, layer[0]);
+  for (const id of new Set([...start, ...shell, ...chat])) {
+    if (ENTRY.test(id) || WORDS.test(id) || DOOR.test(id)) continue;
+    const layer = common(id) ?? layers.find(([, holds]) => holds(id))?.[0];
+    if (layer) placed.set(id, layer);
   }
   return placed;
 }
 
-/** The bundler's groups for the layers (`output.codeSplitting.groups`). */
+/** The bundler's group for the layers (`output.codeSplitting.groups`). */
 export function openingChunks(root: string) {
   let layers: Map<string, string> | null = null;
-  const layerOf = (id: string, ctx: { getModuleInfo: Graph }) => {
-    layers ??= openingLayers(root, (module) => ctx.getModuleInfo(module));
-    return layers.get(id) ?? null;
+  return {
+    name: (id: string, ctx: { getModuleInfo: Graph }) => {
+      layers ??= openingLayers(root, (module) => ctx.getModuleInfo(module));
+      return layers.get(id) ?? null;
+    },
+    // The layers are closed already: what a file needs is in an earlier one.
+    includeDependenciesRecursively: false,
   };
-  // The layers are closed already: what a file needs is in an earlier one or in the app's start.
-  const includeDependenciesRecursively = false;
-  return [
-    {
-      // The start imports whole kits by one door (`@agenteschat/ui`) and keeps what it uses of them, which only the
-      // bundler knows: it splits these by the pages that do load each, so nothing more than today comes with the start.
-      // Left out of the groups, it would put some inside a lazy page's file that a layer then waits for, and back.
-      name: (id: string, ctx: { getModuleInfo: Graph }) => (layerOf(id, ctx) === START ? START : null),
-      entriesAware: true,
-      includeDependenciesRecursively,
-    },
-    {
-      name: (id: string, ctx: { getModuleInfo: Graph }) => {
-        const layer = layerOf(id, ctx);
-        return layer === START ? null : layer;
-      },
-      includeDependenciesRecursively,
-    },
-  ];
 }
-
-/** The bundler names a split group after every page that loads it: `start` and its hash say enough. */
-export const chunkFileNames = (chunk: { name: string }) =>
-  chunk.name.startsWith(`${START}~`) ? `assets/${START}-[hash].js` : "assets/[name]-[hash].js";
 
 interface BuiltChunk {
   type: string;
