@@ -186,7 +186,9 @@ describe("the header search (Discord's)", () => {
     expect(panel.className).toContain("thread-panel");
     expect(panel.previousElementSibling?.className).toBe("thread-panel__scrim");
     // The conversation is under the scrim, out of reach until the panel closes.
-    expect((document.querySelector(".channel__col") as HTMLElement).closest("[inert]")).toBeTruthy();
+    await waitFor(() =>
+      expect((document.querySelector(".channel__col") as HTMLElement).closest("[inert]")).toBeTruthy(),
+    );
     expect(within(panel).getByRole("heading", { level: 1 }).textContent).toBe("1 resultado");
     const group = within(panel).getByRole("region", { name: "eng" });
     expect([...group.querySelectorAll(".search-hit__mark")].map((m) => m.textContent)).toEqual(["Achei"]);
@@ -572,15 +574,17 @@ describe("the header search (Discord's)", () => {
       await act(async () => fireEvent.click(icon));
       await settle(2);
       const field = within(screen().getByRole("dialog", { name: "Buscar" })).getByRole("combobox", { name: "Buscar" });
-      expect(
-        (screen().getByRole("main") as HTMLElement).querySelector(".chat-messages, .ac-msg")?.closest("[inert]"),
-      ).toBeTruthy();
+      await waitFor(() =>
+        expect(
+          (screen().getByRole("main") as HTMLElement).querySelector(".chat-messages, .ac-msg")?.closest("[inert]"),
+        ).toBeTruthy(),
+      );
       // The first Esc closes the open menu, the next one the sheet.
       await act(async () => fireEvent.keyDown(field, { key: "Escape" }));
       await act(async () => fireEvent.keyDown(field, { key: "Escape" }));
       await settle(1);
       expect(screen().queryByRole("dialog", { name: "Buscar" })).toBeNull();
-      expect(document.activeElement === icon).toBe(true);
+      await waitFor(() => expect(document.activeElement === icon).toBe(true));
     } finally {
       media.mockRestore();
     }

@@ -3,7 +3,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
-import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { COMPACT_QUERY } from "@/components/NavDrawer";
 import { DM_SIDE_WIDE_QUERY } from "@/hooks/useMembersColumn";
 import { ADA_ID, createFakeApi, ENG_ID, type FakeState, ORG_ID, seedState } from "./fake-api";
@@ -187,7 +187,7 @@ describe("the picture in a DM's sidebar", () => {
     expect(aside.querySelector(".side-sec .side-sec__title")?.textContent).toBe("Computador");
     await click(within(aside.querySelector(".dm-side__head") as HTMLElement).getByRole("button", PICTURE));
     expect(panel()).toBeTruthy();
-    expect(side()?.closest("[inert]")).toBeTruthy();
+    await waitFor(() => expect(side()?.closest("[inert]")).toBeTruthy());
   });
 
   test("stays plain for who sees only the conversation's files", async () => {
