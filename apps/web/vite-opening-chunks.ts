@@ -273,7 +273,7 @@ export function openingLayers(folder: string, whole: Graph): Map<string, string>
   for (const [name, ...paths] of [
     ["chat-documents", "src/components/live/document/DocumentEditor.tsx"],
     ["chat-cards", "src/components/ActionCard.tsx"],
-    ["chat-work", "src/pages/RoutinesPage.tsx", "src/components/missions/MissionHeader.tsx"],
+    ["chat-work", "src/components/agents/AgentSidebar.tsx", "src/components/missions/MissionHeader.tsx"],
   ] as const) {
     const part = importsOf(paths.map(at), graph);
     layers.push([name, (id) => chat.has(id) && part.has(id)]);

@@ -63,7 +63,7 @@ const APP: Record<string, [string[], string[]?]> = {
     ["src/components/Dialog.tsx"],
   ],
   "src/pages/DmPage.tsx": [["src/pages/ChannelPage.tsx"]],
-  "src/pages/RoutinesPage.tsx": [[]],
+  "src/components/agents/AgentSidebar.tsx": [[]],
   "src/components/missions/MissionHeader.tsx": [[]],
   "src/components/ActionCard.tsx": [["src/components/live/document/DocumentEditor.tsx"]],
   "src/components/live/document/DocumentEditor.tsx": [[]],
