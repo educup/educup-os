@@ -593,6 +593,8 @@ export function RealtimeProvider({
       void qc.invalidateQueries({ queryKey: keys.me });
       void qc.invalidateQueries({ queryKey: keys.computerSetup(orgId) });
     });
+      // A slow line: the page opened with answers from well before this, and nothing since then was heard.
+      if (earlyReads.tookLate()) void catchUpShown(qc, api, orgId, false);
     // Approvals I can decide arrive here even when I'm not in that channel (sidebar badge, Aprovações).
     const offUser = conn.onUserEvent((event) => {
       // Who answered a sign-in through the computer, for the dialog that waits on it (ADR 0299).
