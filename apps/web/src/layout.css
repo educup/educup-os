@@ -798,15 +798,13 @@ html .sidebar__user:focus-visible:not([data-pointed]) {
   /* Faces stacked in its rows are cut out of its face, not the page's (the kit's `--stack-ring`). */
   --stack-ring: var(--raised);
 }
-/* It clips its rows at its rounded corners: the first and last rows (or the one thing in a first or last item) take
-   them, so a row's focus ring or plate there is drawn whole, not cut square. */
-.list-card > :first-child,
-.list-card > li:first-child > :only-child:where([class], a, button, div) {
+/* It clips its rows at its rounded corners: the first and last take them, so a row's focus ring or plate there is drawn
+   whole, not cut square. */
+.list-card > :first-child {
   border-top-left-radius: inherit;
   border-top-right-radius: inherit;
 }
-.list-card > :last-child,
-.list-card > li:last-child > :only-child:where([class], a, button, div) {
+.list-card > :last-child {
   border-bottom-left-radius: inherit;
   border-bottom-right-radius: inherit;
 }

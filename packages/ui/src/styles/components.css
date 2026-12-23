@@ -56,6 +56,15 @@ samp {
 }
 
 /*
+ * What the library that locks the page's scroll under a dialog or a menu says on <body>, for boxes fixed to the window.
+ * Nothing here reads it, and handed down it had every element on the page restyled as each one opened and closed.
+ */
+@property --removed-body-scroll-bar-size {
+  syntax: "*";
+  inherits: false;
+}
+
+/*
  * Focus rings only for the keys: what a mouse, a finger or a pen focused, or a script did meanwhile, has data-pointed
  * until a key moves the focus (`trackInput`). A browser's :focus-visible also matches what a script focuses after any
  * key, typing included (the button a dialog gives the focus back to once Enter sent its form), so every rule that
@@ -2016,12 +2025,20 @@ html .ac-msg__time--details:focus-visible:not([data-pointed]) {
   content: none;
 }
 /* A thin caret in the agent's color, after the last block only (the live text is a settled part + a tail). */
+.ac-msg__text > .md:last-child {
+  --caret: "";
+}
+/* A table draws its edge there: only one that is the last block takes the caret on it. */
+.ac-msg--streaming .ac-msg__text > .md > :last-child:not(.table-card)::after {
+  content: var(--caret, none);
+}
 .ac-msg--streaming .ac-msg__text::after,
-.ac-msg--streaming
-  .ac-msg__text
-  > .md:last-child
-  > :last-child:where([class], p, ul, ol, div, blockquote, pre, table, details, hr, img, figure, span, a)::after {
+.ac-msg--streaming .ac-msg__text > .md:last-child > .table-card:last-child::after {
   content: "";
+}
+.ac-msg--streaming .ac-msg__text::after,
+.ac-msg--streaming .ac-msg__text > .md:last-child > .table-card:last-child::after,
+.ac-msg--streaming .ac-msg__text > .md > :last-child:not(.table-card)::after {
   display: inline-block;
   width: 2px;
   height: 1.05em;
@@ -2032,10 +2049,8 @@ html .ac-msg__time--details:focus-visible:not([data-pointed]) {
 }
 @media (prefers-reduced-motion: no-preference) {
   .ac-msg--streaming .ac-msg__text::after,
-  .ac-msg--streaming
-    .ac-msg__text
-    > .md:last-child
-    > :last-child:where([class], p, ul, ol, div, blockquote, pre, table, details, hr, img, figure, span, a)::after {
+  .ac-msg--streaming .ac-msg__text > .md:last-child > .table-card:last-child::after,
+  .ac-msg--streaming .ac-msg__text > .md > :last-child:not(.table-card)::after {
     animation: ac-blink 1s steps(2) infinite;
   }
 }
@@ -13609,13 +13624,11 @@ html .ac-optlinks--flat > .ac-optrow--link:has(.ac-optrow__hit:focus-visible:not
 .ac-optlinks--flat > .ac-optrow--link > .ac-optrow__lead > .ac-brand-stack > :first-child {
   z-index: var(--z-lifted);
 }
-.ac-optlinks--flat
-  > .ac-optrow--link
-  > .ac-optrow__lead
-  > .ac-brand-stack
-  > :not(:first-child)
-  > :where([class], svg, img, span) {
-  visibility: hidden;
+.ac-optlinks--flat > .ac-optrow--link > .ac-optrow__lead > .ac-brand-stack > :not(:first-child) {
+  --tile-mark: hidden;
+}
+.ac-optlinks--flat > .ac-optrow--link > .ac-optrow__lead > .ac-brand-stack > * > * {
+  visibility: var(--tile-mark, inherit);
 }
 .ac-optlinks--flat > .ac-optrow--link > .ac-optrow__lead > .ac-brand-stack > :nth-child(2) {
   z-index: var(--z-raised);
