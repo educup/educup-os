@@ -21,8 +21,8 @@ test("a column is marked while what has the focus in it shows it, and not again 
   Element.prototype.matches = judged as typeof matches;
   try {
     document.body.innerHTML = `
-      <div class="sidebar__scroll"><a href="#s" id="side"></a></div>
-      <main class="shell__main"><button id="one"></button><div class="page-split"><section id="part"><button id="two"></button><button id="three"></button></section></div></main>`;
+      <aside class="sidebar"><div class="sidebar__scroll"><a href="#s" id="side"></a></div></aside>
+      <main class="shell__main" style="padding: 16px"><button id="one"></button><div class="page-split"><section id="part" style="padding: 16px"><button id="two"></button><button id="three"></button></section></div></main>`;
     const at = (id: string) => document.getElementById(id) as HTMLElement;
     const marked = () => [...document.querySelectorAll("[data-keys]")].map((e) => e.id || e.className);
     const keys = (id: string) => {
