@@ -14,7 +14,7 @@
  * - `channel`: another channel from the sidebar, the first time and the second;
  * - `send`: from Enter until the message is on screen, and until the server has it;
  * - `wake`: an hour asleep: what was said meanwhile is on screen, and live again.
- * `--line` is the round trip in ms, the Mbit/s and the % lost each way. What only prepares a step goes on a clear one.
+ * `--samples <json>` keeps every time taken, to put several runs together. `--line` is the round trip in ms, the Mbit/s and the % lost each way. What only prepares a step goes on a clear one.
  * Losses fall where they fall, so the middle one is kept and the slowest beside it. `--trace` prints each request of a
  * step: when it was asked and answered.
  */
@@ -35,6 +35,7 @@ const { values: flags, positionals } = parseArgs({
     out: { type: "string" },
     against: { type: "string" },
     trace: { type: "string" },
+    samples: { type: "string" },
     line: { type: "string", default: "300 3 2" },
   },
 });
@@ -285,6 +286,7 @@ async function main() {
     console.log(
       `| ${name} | ${was[name] ? `${was[name].ms} → ` : ""}${v.ms} | ${was[name] ? `${was[name].worst} → ` : ""}${v.worst} |`,
     );
+  if (flags.samples) writeFileSync(flags.samples, JSON.stringify(took));
   if (flags.out) writeFileSync(flags.out, `${JSON.stringify(now, null, 2)}\n`);
 }
 
