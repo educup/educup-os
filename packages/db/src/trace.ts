@@ -41,6 +41,12 @@ const transactionScope = new AsyncLocalStorage<{ open: boolean }>();
 export const inTransaction = () => transactionScope.getStore()?.open === true;
 
 /**
+ * `work` as a caller of its own, in no transaction: for what starts inside one and must not be waited for there (a test
+ * whose fake server is somebody else, acting meanwhile).
+ */
+export const outsideTransaction = <T>(work: () => T): T => transactionScope.run({ open: false }, work);
+
+/**
  * Marks each transaction of `db` for `inTransaction` (its savepoints run inside it). A transaction holds a connection,
  * and the built-in database has only one: code inside it must never wait for work outside it that needs another.
  */

@@ -45,13 +45,16 @@ export async function createTestDatabase(): Promise<{ db: Database; close: () =>
  * Work inside a transaction never asks for another connection: the built-in database has none, and a pool runs out when
  * every connection of it waits for one more. A query sent past the open transaction its caller runs in (through the
  * `db` it closed over, instead of its `tx`) fails here at once, where it would hang the test, and again as the database
- * closes, whoever caught it. Returns what it refused.
+ * closes, whoever caught it. A test that plays somebody else from inside one says so with `outsideTransaction`. Returns
+ * what it refused.
  */
 function refuseOutside(client: PGlite) {
   const refused: Error[] = [];
   for (const method of ["query", "exec", "transaction"] as const) {
     const own = (client[method] as (...args: unknown[]) => Promise<unknown>).bind(client);
     Object.defineProperty(client, method, {
+      writable: true,
+      configurable: true,
       value: (...args: unknown[]) => {
         if (!inTransaction()) return own(...args);
         const what = typeof args[0] === "string" ? args[0].replace(/\s+/g, " ").slice(0, 200) : "another transaction";
