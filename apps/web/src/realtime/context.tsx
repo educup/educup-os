@@ -136,6 +136,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
+import { noteLanding } from "@/chat/landing";
 import { subscribeWindow, windowActive } from "@/hooks/useWindowActive";
 import { checkAppVersion } from "@/lib/app-version";
 import { desktopNotice, desktopRelays, inDesktopApp, thisMac } from "@/lib/desktop";
@@ -1098,6 +1099,7 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
       if (event.type === "message.created") {
         if (event.message) {
           heard.current.add(event.message.id);
+          if (batchFrames()) noteLanding(event.message);
           cacheMessage(qc, orgId, event.message);
         }
         // A return set, canceled or come: the bar's list reads again.
