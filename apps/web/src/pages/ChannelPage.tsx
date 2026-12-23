@@ -3103,12 +3103,15 @@ function ChannelView({
   }, [unseenFrom]);
   // Opening at the last read message: the line goes before the first unread one, once the messages are in.
   const atReadDone = useRef(!readFrom);
+  // Where it went in a page that may be cut short, and when: what is unread can begin above that page.
+  const lineInCut = useRef<{ key: string; at: number } | null>(null);
   const activityWasHidden = useRef(false);
   useLayoutEffect(() => {
     if (activityWasHidden.current) {
       activityWasHidden.current = false;
       const next = computeReadFromRef.current();
       atReadDone.current = !next;
+      lineInCut.current = null;
       setReadFrom(next);
     }
     return () => {
@@ -3119,6 +3122,13 @@ function ChannelView({
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the page with them arrives
   useLayoutEffect(() => {
     if (atReadDone.current || !readFrom || !serverRead) return;
+    const put = lineInCut.current;
+    // Scrolled from there meanwhile: only the line moves, and none does once the end was reached.
+    const scrolled = put !== null && Math.max(lastScrollGesture.current, lastGesture.current) > put.at;
+    if (scrolled && unseenFromRef.current === null) {
+      atReadDone.current = true;
+      return;
+    }
     const items = timeline.flatMap((i) => (i.kind === "message" ? [i] : []));
     const id = firstUnreadId(
       items.map((i) => i.message),
@@ -3133,11 +3143,18 @@ function ChannelView({
       followRef.current();
       return;
     }
-    atReadDone.current = true;
-    stick.current = false;
-    landingAtRead.current = true;
-    catchUp.current = true;
-    markUnseen(key);
+    // This browser keeps the newest messages only (`SNAPSHOT_MESSAGES`): the first of those is unread, and so may be
+    // some before it, which the page being read now brings. The line goes there meanwhile, and to its place then.
+    const cut = items[0]?.message.id === id && readingNow(messagesKey);
+    atReadDone.current = !cut;
+    if (put?.key === key) return;
+    lineInCut.current = cut ? { key, at: Date.now() } : null;
+    if (!scrolled) {
+      stick.current = false;
+      landingAtRead.current = true;
+      catchUp.current = true;
+    }
+    markUnseen(key, put !== null);
   }, [serverRead, landing, readFrom]);
   // The latest page read whole (back in the conversation, a while away, a change to its threads) can start past the
   // message the older pages lead into: what came between them shows in neither. Read up there, they stay, apart, as
