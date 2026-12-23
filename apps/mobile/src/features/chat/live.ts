@@ -10,6 +10,7 @@ import {
   applyReceiptEvent,
   applyReceipts,
   applyTypingEvent,
+  askedWhileQuiet,
   type BlockState,
   type ChannelEvent,
   type ConsultsState,
@@ -669,8 +670,9 @@ export function useChatLive(orgId: string, channelId: string, enabled: boolean, 
         })
         .catch(() => {});
     };
-    const offSubscribed = watchChannelSync(connection, channelId, check, () => {
+    const confirmed = (missedNothing: boolean) => {
       heard.current = new Set();
+      if (missedNothing) return;
       const before = stateRef.current.receipts;
       void catchUpChannel(api, qc, orgId, channelId, { recent: CATCH_UP_RECENT, heard: heard.current }).then((read) => {
         if (!alive) return;
@@ -679,7 +681,12 @@ export function useChatLive(orgId: string, channelId: string, enabled: boolean, 
       });
       // The lines of its computers too: a `computer.queue` it missed leaves a wait's place unsaid.
       void qc.invalidateQueries({ queryKey: [...keys.machines(orgId), "queue"] });
-    });
+    };
+    // As on the web: a run shown here is checked whatever the server says.
+    const upToDate = () =>
+      askedWhileQuiet(qc, orgId, channelId) &&
+      !Object.values(stateRef.current.streams.runs).some((r) => r.channelId === channelId);
+    const offSubscribed = watchChannelSync(connection, channelId, check, confirmed, upToDate);
     return () => {
       alive = false;
       offSubscribed();

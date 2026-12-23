@@ -322,7 +322,7 @@ test("subscriptions are limited to channels the person belongs to, in the connec
   await a.opened;
   await a.next((f) => f.type === "ready");
   a.send({ type: "subscribe", channelId });
-  expect(await a.next((f) => f.channelId === channelId)).toEqual({ type: "subscribed", channelId });
+  expect(await a.next((f) => f.channelId === channelId)).toMatchObject({ type: "subscribed", channelId });
   a.send({ type: "subscribe", channelId: priv.id });
   expect(await a.next((f) => f.channelId === priv.id)).toEqual({
     type: "error",
@@ -368,7 +368,7 @@ test("a subscribe whose check can't run (the database is away) answers an error 
   const again = connect(wsUrl(orgId), { origin: ORIGIN, cookie: owner.cookie() });
   await again.opened;
   again.send({ type: "subscribe", channelId });
-  expect(await again.next((f) => f.channelId === channelId)).toEqual({ type: "subscribed", channelId });
+  expect(await again.next((f) => f.channelId === channelId)).toMatchObject({ type: "subscribed", channelId });
   again.ws.close();
 });
 
@@ -422,6 +422,30 @@ function answersLater<T extends object>(target: T): T {
   });
 }
 
+test("a subscription is confirmed as quiet when nothing happened there for a minute", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId, channelId } = await seedOrg(owner);
+  await owner(`/api/app/organizations/${orgId}/channels/${channelId}/messages`, { json: { body: "hi" } });
+  const ask = async () => {
+    const c = connect(wsUrl(orgId), { origin: ORIGIN, cookie: owner.cookie() });
+    await c.opened;
+    await c.next((f) => f.type === "ready");
+    c.send({ type: "subscribe", channelId });
+    const answer = await c.next((f) => f.channelId === channelId);
+    c.ws.close();
+    return answer;
+  };
+  expect(await ask()).toEqual({ type: "subscribed", channelId });
+  const before = new Date(Date.now() - 5 * 60_000);
+  await t.db.update(schema.messages).set({ createdAt: before }).where(eq(schema.messages.channelId, channelId));
+  await t.db
+    .update(schema.agentRuns)
+    .set({ status: "done", finishedAt: before })
+    .where(eq(schema.agentRuns.channelId, channelId));
+  expect(await ask()).toEqual({ type: "subscribed", channelId, quiet: true });
+});
+
 test("a channel subscribed while the periodic membership check runs stays subscribed", async () => {
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
@@ -442,10 +466,10 @@ test("a channel subscribed while the periodic membership check runs stays subscr
       while (answers().length < before + 2 && Date.now() < deadline) await Bun.sleep(1);
     }
     c.send({ type: "subscribe", channelId });
-    await Bun.sleep(100);
+    for (let i = 0; i < 100 && answers().at(-1)?.type !== "subscribed"; i++) await Bun.sleep(10);
     // Each subscribe was `subscribed`, each unsubscribe `unsubscribed` (no reason): nothing refused or dropped.
     expect(answers().filter((f) => f.type === "error" || f.reason)).toEqual([]);
-    expect(answers().at(-1)).toEqual({ type: "subscribed", channelId });
+    expect(answers().at(-1)).toMatchObject({ type: "subscribed", channelId });
     c.ws.close();
   } finally {
     await Promise.race([fast.stop(true), Bun.sleep(500)]);

@@ -139,40 +139,57 @@ export function mayReviseMessage(m: Message, meId: string | null) {
   );
 }
 
-const perApi = new WeakMap<ApiClient, Map<string, { queued: Map<string, Ack>; sent: Map<string, boolean> }>>();
+/** How long what was read waits for more of it before it is said. */
+const READ_WAIT_MS = 180;
+/**
+ * How long a message that only got here waits to be said with it: one on screen counts as read after 800 ms there, and
+ * then both go as one. A conversation opened, or a message that arrives in an open one, said each on its own.
+ */
+const DELIVERED_WAIT_MS = 1200;
+
+interface AckBatch {
+  queued: Map<string, Ack>;
+  sent: Map<string, boolean>;
+  leaving: { timer: ReturnType<typeof setTimeout>; at: number } | null;
+}
+const perApi = new WeakMap<ApiClient, Map<string, AckBatch>>();
 export function queueMessageAck(api: ApiClient, orgId: string, meId: string | null, m: Message, read: boolean) {
   if (!meId || m.author.id === meId || m.local || m.deletedAt || !api.messageHistory) return;
-  const queues = perApi.get(api) ?? new Map<string, { queued: Map<string, Ack>; sent: Map<string, boolean> }>();
+  const queues = perApi.get(api) ?? new Map<string, AckBatch>();
   perApi.set(api, queues);
   const channelKey = JSON.stringify([orgId, meId, m.channelId]);
-  const batch = queues.get(channelKey) ?? { queued: new Map<string, Ack>(), sent: new Map<string, boolean>() };
+  const batch: AckBatch = queues.get(channelKey) ?? { queued: new Map(), sent: new Map(), leaving: null };
   queues.set(channelKey, batch);
   const version = m.editedAt ?? m.createdAt;
   const key = m.id + version;
   if (batch.sent.get(key) || batch.queued.get(key)?.read || (!read && (batch.sent.has(key) || batch.queued.has(key))))
     return;
-  const schedule = batch.queued.size === 0;
   batch.queued.set(key, { id: m.id, version, read });
-  if (schedule)
-    setTimeout(() => {
-      const entries = [...batch.queued.entries()];
-      batch.queued.clear();
-      for (let i = 0; i < entries.length; i += 100) {
-        const part = entries.slice(i, i + 100);
-        for (const [id, a] of part) batch.sent.set(id, a.read);
-        void api.messageHistory
-          .acknowledge(
-            orgId,
-            m.channelId,
-            part.map(([, ack]) => ack),
-            meId,
-          )
-          .catch(() => {
-            for (const [id, a] of part) if (batch.sent.get(id) === a.read) batch.sent.delete(id);
-          });
-      }
-      if (batch.sent.size > 1000) for (const old of [...batch.sent.keys()].slice(0, -500)) batch.sent.delete(old);
-    }, 180);
+  const wait = read ? READ_WAIT_MS : DELIVERED_WAIT_MS;
+  const at = Date.now() + wait;
+  if (batch.leaving && batch.leaving.at <= at) return;
+  clearTimeout(batch.leaving?.timer);
+  const send = () => {
+    batch.leaving = null;
+    const entries = [...batch.queued.entries()];
+    batch.queued.clear();
+    for (let i = 0; i < entries.length; i += 100) {
+      const part = entries.slice(i, i + 100);
+      for (const [id, a] of part) batch.sent.set(id, a.read);
+      void api.messageHistory
+        .acknowledge(
+          orgId,
+          m.channelId,
+          part.map(([, ack]) => ack),
+          meId,
+        )
+        .catch(() => {
+          for (const [id, a] of part) if (batch.sent.get(id) === a.read) batch.sent.delete(id);
+        });
+    }
+    if (batch.sent.size > 1000) for (const old of [...batch.sent.keys()].slice(0, -500)) batch.sent.delete(old);
+  };
+  batch.leaving = { timer: setTimeout(send, wait), at };
 }
 
 type ReceiptReader = Awaited<ReturnType<ApiClient["messageHistory"]["get"]>>["versions"][number]["readers"][number];

@@ -87,6 +87,7 @@ export * from "./channel-joins";
 export * from "./channel-lead";
 export * from "./channel-overview";
 export * from "./channel-permissions";
+export * from "./channel-quiet";
 export * from "./channel-sectors";
 export * from "./channels";
 export * from "./chat-prefs";

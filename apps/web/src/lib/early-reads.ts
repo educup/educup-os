@@ -1,4 +1,4 @@
-import type { ReadAnswer } from "@agenteschat/client";
+import { PART_PATHS, partStands, type ReadAnswer } from "@agenteschat/client";
 
 /**
  * What the page's address names, asked by index.html before any of the app has loaded: the person and the server, each
@@ -18,52 +18,6 @@ declare global {
   }
 }
 
-/** The path (after `/api/app`) of the route each part of a boot answers for. `{org}` and `{channel}` are the boot's. */
-export const PART_PATHS: Record<string, string> = {
-  channels: "{org}/channels",
-  dms: "{org}/dms",
-  agents: "{org}/agents?personal=1",
-  formerAgents: "{org}/former-agents?personal=1",
-  members: "{org}/members",
-  roles: "{org}/roles",
-  agentStatus: "{org}/agent-status",
-  working: "{org}/active-runs",
-  approvals: "{org}/approvals",
-  notificationCount: "{org}/notifications/count",
-  unreadThreads: "{org}/unread-threads",
-  machineOutages: "{org}/machines/outages",
-  sidebarView: "{org}/me/sidebar/view",
-  agentGroups: "{org}/agent-groups",
-  aiStatus: "{org}/ai-status",
-  archivedChannels: "{org}/archived-channels",
-  callsAvailable: "{org}/calls/available",
-  computerSetup: "{org}/computer-setup",
-  invitations: "{org}/invitations/all",
-  machines: "{org}/machines",
-  overview: "{org}/overview",
-  people: "{org}/people",
-  settings: "{org}/settings",
-  sidebarItems: "{org}/me/sidebar",
-  sidebarOrder: "{org}/me/sidebar/order",
-  sidebarTools: "{org}/me/sidebar/tools",
-  unreadTasks: "{org}/unread-tasks",
-  waiting: "{org}/waiting",
-  waitingNotifications: "{org}/notifications?filter=waiting&limit=50",
-  wikiPages: "{org}/wiki/pages",
-  messages: "{org}/channels/{channel}/messages?limit=100&include=cards",
-  threads: "{org}/channels/{channel}/threads?tab=all&limit=100",
-  archivedThreads: "{org}/channels/{channel}/threads?tab=archived&limit=100",
-  channelMembers: "{org}/channels/{channel}/members",
-  channelFiles: "{org}/artifacts?channelId={channel}&limit=5&counts=0",
-  consultations: "{org}/channels/{channel}/consultations",
-  followUps: "{org}/channels/{channel}/follow-ups",
-  pins: "{org}/channels/{channel}/pins",
-  talkAsks: "{org}/channels/{channel}/talk-asks",
-  models: "/models",
-  webPush: "/push/web",
-  speechKey: "/speech-key",
-};
-
 /** An answer nobody took this long after it was asked for (the page's own: after its navigation) is too old by then. */
 export const EARLY_MAX_MS = 10_000;
 /** Until when the answers on their way are good, on the page's clock. */
@@ -72,10 +26,6 @@ let until = EARLY_MAX_MS;
 type Parts = Partial<Record<string, ReadAnswer>>;
 /** Each address with an answer on its way, and that answer. Null until the first read asks. */
 let answers: Map<string, () => Promise<Response | ReadAnswer | undefined>> | null = null;
-
-/** A refusal is the route's answer; what broke is asked again by its own route. */
-const stands = (part: ReadAnswer | undefined) =>
-  part && ((part.status >= 200 && part.status < 300) || part.status === 403 || part.status === 404) ? part : undefined;
 
 function spread(asked: Map<string, Promise<Response>>) {
   const out: NonNullable<typeof answers> = new Map();
@@ -98,7 +48,7 @@ function spread(asked: Map<string, Promise<Response>>) {
       const path = PART_PATHS[name];
       if (!path) continue;
       const own = path.replace("{org}", org).replace("{channel}", channel);
-      out.set(path.startsWith("{org}") ? own : `/api/app${own}`, async () => stands((await parts())[name]));
+      out.set(path.startsWith("{org}") ? own : `/api/app${own}`, async () => partStands((await parts())[name]));
     }
     // The shell's own first read (`readBoot`) asks for the lists it seeds without naming them: they are all here.
     if (names.includes("channels"))

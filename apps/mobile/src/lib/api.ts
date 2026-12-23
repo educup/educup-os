@@ -20,6 +20,7 @@ export const startupRequestCount = (): number => startupRequests;
 export const createApi = (place: string): ApiClient =>
   createHttpApi({
     baseUrl: serverOf(place),
+    join: true,
     headers: () => {
       if (now() - loadedAt <= STARTUP_MS) startupRequests += 1;
       const cookie = cookieNow(place);
