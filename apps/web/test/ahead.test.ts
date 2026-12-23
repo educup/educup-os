@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
-import { conversationAt, createAhead, KEYS_REST_MS, REST_MS } from "@/lib/ahead";
+import { aheadPane, conversationAt, createAhead, KEYS_REST_MS, REST_MS } from "@/lib/ahead";
 
 /** A server that takes `ms` to answer each conversation, and what was asked of it. */
 function sidebar(ms = 300, kept: string[] = []) {
@@ -64,18 +64,17 @@ describe("a conversation is read before its press", () => {
     expect(asked).toEqual(["row 9"]);
   });
 
-  test("at once as it is pressed, whatever else is on its way, and only once", async () => {
+  test("at once as it is pressed, whatever else is on its way", async () => {
     const { ahead, asked, ready } = sidebar();
     ahead.rest("ada");
     await pass(REST_MS);
     ahead.leave();
     ahead.press("theo");
     expect(asked).toEqual(["ada", "theo"]);
-    ahead.rest("theo");
     ahead.press("theo");
     await pass(400);
-    expect(ready).toContain("theo");
-    expect(ready).not.toContain("ada");
+    // Pressed: nothing more is made of it.
+    expect(ready).toEqual([]);
   });
 
   test("a press on the one already being read asks for nothing more", async () => {
@@ -85,7 +84,7 @@ describe("a conversation is read before its press", () => {
     ahead.press("ada");
     expect(asked).toEqual(["ada"]);
     await pass(200);
-    expect(ready).toEqual(["ada"]);
+    expect(ready).toEqual([]);
   });
 
   test("one that is kept and current is ready with nothing asked", async () => {
@@ -161,4 +160,16 @@ test("the conversation an address opens", () => {
     "mailto:a@b.c",
   ])
     expect(at(other)).toBeNull();
+});
+
+test("a press drops the drawing that isn't finished, and keeps the one that is", () => {
+  const place = { orgId: "o1", kind: "channel" as const, id: "c1" };
+  aheadPane.draw(place, "seen");
+  aheadPane.settle();
+  expect(aheadPane.get()).toBeNull();
+  aheadPane.draw(place, "seen");
+  aheadPane.drawn(aheadPane.get()?.born ?? 0);
+  aheadPane.settle();
+  expect(aheadPane.get()?.id).toBe("c1");
+  aheadPane.drop();
 });

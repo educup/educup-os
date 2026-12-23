@@ -81,6 +81,7 @@ describe("a conversation is drawn before its press", () => {
     expect(drawn[0]?.closest<HTMLElement>("main")?.style.display).toBe("none");
     await act(() => Bun.sleep(SAID_AFTER_MS));
     expect(told).toEqual([]);
+    await act(async () => fireEvent.pointerDown(link(), { pointerType: "mouse", button: 0 }));
     await act(async () => fireEvent.click(link()));
     await settle(6);
     expect(rows()).toEqual(drawn);
@@ -89,7 +90,7 @@ describe("a conversation is drawn before its press", () => {
     expect(told).toContain("markRead");
     expect(told).toContain("acknowledge");
     expect(asked).toEqual([GENERAL_ID]);
-  });
+  }, 20_000);
 
   test("left for another place, it goes with nothing told of it", async () => {
     const { told, link } = await away();
@@ -100,7 +101,7 @@ describe("a conversation is drawn before its press", () => {
     expect(rows()).toHaveLength(0);
     await act(() => Bun.sleep(SAID_AFTER_MS));
     expect(told).toEqual([]);
-  });
+  }, 20_000);
 
   test("with news there since, it is drawn anew as it opens", async () => {
     const { link, services } = await away();

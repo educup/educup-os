@@ -23,7 +23,7 @@ export interface Ahead<P> {
 
 /**
  * `read` asks for a place's page and says when it is in, or answers null when there is nothing to ask. `ready` is told
- * once it is there, if the pointer still is too.
+ * once it is there, if the pointer still rests on it: pressed, there is no time left to do more with it.
  */
 export function createAhead<P>({
   keyOf,
@@ -34,12 +34,12 @@ export function createAhead<P>({
   read: (place: P, pressed: boolean) => Promise<unknown> | null;
   ready: (place: P) => void;
 }): Ahead<P> {
-  let on: { key: string; timer?: ReturnType<typeof setTimeout>; waits?: () => void } | null = null;
+  let on: { key: string; pressed?: true; timer?: ReturnType<typeof setTimeout>; waits?: () => void } | null = null;
   let reading: string | null = null;
   let next: P | null = null;
 
   const came = (place: P) => {
-    if (on?.key === keyOf(place)) ready(place);
+    if (on?.key === keyOf(place) && !on.pressed) ready(place);
   };
   const go = (place: P) => {
     const key = keyOf(place);
@@ -86,16 +86,9 @@ export function createAhead<P>({
     press(place) {
       leave();
       const key = keyOf(place);
-      on = { key };
-      // On its way from the rest: `done` says so.
-      if (reading === key) return;
-      const work = read(place, true);
-      if (work)
-        void work.then(
-          () => came(place),
-          () => {},
-        );
-      else came(place);
+      on = { key, pressed: true };
+      // Unless it is on its way from the rest.
+      if (reading !== key) void read(place, true)?.catch(() => {});
     },
   };
 }
@@ -155,6 +148,8 @@ export interface AheadPane {
 export const AHEAD_KEPT_MS = 30_000;
 
 let pane: AheadPane | null = null;
+/** The drawing that was drawn to its end (`born`). */
+let whole = 0;
 let births = 0;
 let expiry: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
@@ -184,5 +179,13 @@ export const aheadPane = {
   drop() {
     clearTimeout(expiry);
     put(null);
+  },
+  /** Told from the end of its drawing. */
+  drawn(born: number) {
+    whole = born;
+  },
+  /** Its press came first: unfinished, it would only be in the way of the page drawn as it opens. */
+  settle() {
+    if (pane && pane.born !== whole) this.drop();
   },
 };

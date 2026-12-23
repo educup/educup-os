@@ -71,7 +71,9 @@ export function useAheadOfPress(orgId: string) {
     const down = (e: PointerEvent) => {
       if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
       const place = placeOf(e.target);
-      if (place) ahead.press(place);
+      if (!place) return;
+      aheadPane.settle();
+      ahead.press(place);
     };
     const how = { capture: true, passive: true };
     document.addEventListener("pointerover", over, how);

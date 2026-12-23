@@ -41,6 +41,13 @@ function ConversationLoadingShell() {
   );
 }
 
+/** After the page in its pane, so drawn when all of it has been: no effect says so of a page out of sight. */
+function Drawn({ born }: { born: number }) {
+  "use no memo";
+  aheadPane.drawn(born);
+  return null;
+}
+
 /**
  * One kept conversation. `visit` changes each time it comes on screen: it draws then, with what came while it was away,
  * in the commit that shows it. Going away, or another one coming and going, draws it no more: every switch drew the one
@@ -50,10 +57,12 @@ const PooledConversation = memo(function PooledConversation({
   kind,
   id,
   visit,
+  born,
 }: {
   kind: PoolEntry["kind"];
   id: string;
   visit: number;
+  born: number | undefined;
 }) {
   // Not compiled: the compiler keeps the page's element while `kind` and `id` hold, and a new visit would draw nothing.
   "use no memo";
@@ -65,6 +74,7 @@ const PooledConversation = memo(function PooledConversation({
         ) : (
           <LazyDmPage target={kind === "dm-agent" ? { agentId: id } : { userId: id }} />
         )}
+        {born !== undefined && visit === 0 && <Drawn born={born} />}
       </Suspense>
     </VisitContext.Provider>
   );
@@ -215,7 +225,7 @@ export function ConversationOutlet({ orgId }: { orgId: string }) {
         const mode = active?.key === item.key ? "visible" : "hidden";
         return (
           <Activity key={`${orgId}:${item.key}:${item.born ?? ""}`} mode={mode}>
-            <PooledConversation kind={item.kind} id={item.id} visit={visits.get(item.key) ?? 0} />
+            <PooledConversation kind={item.kind} id={item.id} visit={visits.get(item.key) ?? 0} born={item.born} />
           </Activity>
         );
       })}
