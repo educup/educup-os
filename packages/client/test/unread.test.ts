@@ -282,6 +282,17 @@ describe("a message's line patches its row instead of reading the list again", (
     expect(stale(outside, keys.channels(ORG))).toBe(true);
   });
 
+  test("a read while the archived channels load leaves the channels as they are; while the channels load, they read again", () => {
+    const qc = seeded();
+    const read = { type: "channel.read", channelId: "c1", userId: "me", lastReadAt: at(3) } as never;
+    void qc.fetchQuery({ queryKey: keys.archivedChannels(ORG), queryFn: () => new Promise<never>(() => {}) });
+    applyUnreadEvent(qc, ORG, read);
+    expect(stale(qc, keys.channels(ORG))).toBe(false);
+    void qc.fetchQuery({ queryKey: keys.channels(ORG), queryFn: () => new Promise<never>(() => {}), staleTime: 0 });
+    applyUnreadEvent(qc, ORG, read);
+    expect(stale(qc, keys.channels(ORG))).toBe(true);
+  });
+
   test("a read clears the row and sets where it starts: the lists read again only for a last line after it", () => {
     const qc = seeded();
     applyUnreadEvent(qc, ORG, { type: "channel.read", channelId: "c1", userId: "me", lastReadAt: at(3) } as never);

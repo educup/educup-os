@@ -10396,8 +10396,9 @@ export function applyUnreadEvent(qc: QueryClient, orgId: string, event: { type: 
     // read, and that read comes back here too): the lists read again only when that can't be the whole truth, with a
     // read of them on its way that may predate this one, or a last line that came after the read.
     const after = clearUnread(qc, orgId, e.channelId, e.lastReadAt);
+    // That list alone: the archived ones and the settings' overview, under the same key, hold nothing unread.
     for (const queryKey of [keys.channels(orgId), keys.dms(orgId)])
-      if (after || qc.isFetching({ queryKey }) > 0) void qc.invalidateQueries({ queryKey });
+      if (after || qc.isFetching({ queryKey, exact: true }) > 0) void qc.invalidateQueries({ queryKey, exact: true });
   } else if (e.type === "channel.muted") setMuted(qc, orgId, e.channelId, e.muted);
   else if (e.type === "chat.prefs") {
     putChatPrefs(qc, orgId, e.chatPrefs);
