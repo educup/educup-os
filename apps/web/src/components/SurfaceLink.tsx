@@ -50,6 +50,7 @@ import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { Step } from "@/components/devices/Step";
 import { useOrg } from "@/components/org-context";
+import { useTimed } from "@/hooks/useAgo";
 import { useImageLoads } from "@/hooks/useImageLoads";
 import { useOpenParam } from "@/lib/open-param";
 import { useToast } from "@/lib/toast";
@@ -118,7 +119,7 @@ export function SurfacePrefRow() {
   const assistant = useAssistantName(org.id) ?? null;
   const [open, setOpen] = useOpenParam("link");
   const [unlinking, setUnlinking] = useState<SurfaceLink | null>(null);
-  const row = surfaceRowOf(links.data);
+  const row = useTimed(surfaceRowOf)(links.data);
   if (row.kind === "hidden") return null;
   const { surface } = row;
   const sender =
@@ -379,7 +380,7 @@ export function SurfaceLinkDialog({
     enabled: open,
     refetchInterval: LINK_POLL_MS,
   });
-  const row = surfaceRowOf(links.data);
+  const row = useTimed(surfaceRowOf)(links.data);
   const surface = row.kind === "hidden" ? "" : row.surface;
   const pending = row.kind === "pending" ? row.link : null;
   const done = linked ?? (before && newlyLinked(links.data, before));
