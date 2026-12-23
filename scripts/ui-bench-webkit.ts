@@ -15,7 +15,7 @@
  * by the CPU (Linux's compatibility mode, in WebKit too). Needs Linux with kwin_wayland, python3-gi and
  * gir1.2-webkit2-4.1.
  */
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -151,8 +151,11 @@ async function compositor() {
 
 async function webkit(env: Record<string, string>): Promise<Page> {
   const cpu = flags.desktop === "cpu";
+  // Videos decoded without the graphics card: Intel's driver ended WebKit's process now and then, as a channel with
+  // videos in it left the screen (iHD_drv_video.so, under MediaPlayerPrivateGStreamer::flushCurrentBuffer).
+  const own = { ...env, LIBVA_DRIVER_NAME: "none" };
   const host = Bun.spawn(["dbus-run-session", "python3", join(ROOT, "scripts/ui-bench-webkit.py")], {
-    env: cpu ? { ...env, WEBKIT_DISABLE_DMABUF_RENDERER: "1", BENCH_GPU: "0" } : env,
+    env: cpu ? { ...own, WEBKIT_DISABLE_DMABUF_RENDERER: "1", BENCH_GPU: "0" } : own,
     stdin: "pipe",
     stdout: "pipe",
     stderr: "ignore",
@@ -570,6 +573,14 @@ async function main() {
 async function stop(code: number): Promise<never> {
   for (const child of children.reverse()) child.kill();
   await Promise.all(children.map((child) => Promise.race([child.exited, Bun.sleep(5000)])));
+  // What they started in turn, WebKit's accessibility bus among it, outlives them: known by the runtime folder it has.
+  for (const pid of readdirSync("/proc").filter((name) => /^\d+$/.test(name)))
+    try {
+      if (readFileSync(`/proc/${pid}/environ`, "utf8").includes(`XDG_RUNTIME_DIR=${join(work, "run")}`))
+        process.kill(Number(pid));
+    } catch {
+      // Gone meanwhile, or another person's.
+    }
   rmSync(work, { recursive: true, force: true });
   process.exit(code);
 }
