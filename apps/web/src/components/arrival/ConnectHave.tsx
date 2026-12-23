@@ -18,6 +18,7 @@ import { sortHave } from "@agenteschat/ui/plan-state";
 import type { TFunction } from "i18next";
 import { type CSSProperties, Fragment, type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useNow } from "@/hooks/useNow";
 import { useRenameAccount } from "@/hooks/useRenameAccount";
 import { planWord } from "@/lib/plan-usage";
 import "./arrival.css";
@@ -67,9 +68,9 @@ export interface HaveItem {
  * How much of its plan an item has used, and whether it is near or at its limit; null where nothing says. Someone
  * else's plan (`mine` false) is at its limit with its windows full: their paid usage isn't the viewer's to spend.
  */
-const roomOf = (usage: PlanUsage | null, mine: boolean) => (usage ? planState(usage, Date.now(), mine) : null);
-const itemRoom = (i: Pick<HaveItem, "usage" | "group">) => roomOf(i.usage, i.group.key === "mine");
-const limited = (i: Pick<HaveItem, "usage" | "group">) => itemRoom(i)?.state === "limited";
+const roomOf = (usage: PlanUsage | null, mine: boolean, now: number) => (usage ? planState(usage, now, mine) : null);
+const itemRoom = (i: Pick<HaveItem, "usage" | "group">, now: number) => roomOf(i.usage, i.group.key === "mine", now);
+const limited = (i: Pick<HaveItem, "usage" | "group">, now: number) => itemRoom(i, now)?.state === "limited";
 
 type Rankable = Pick<HaveItem, "usage" | "off" | "signIn" | "isKey" | "free">;
 
@@ -136,7 +137,8 @@ function itemOf(
   r: ExistingAi,
   agentName: string,
   dims: (choice: PlanChoice) => boolean,
-  rename?: RenameAccount,
+  rename: RenameAccount | undefined,
+  now: number,
 ): HaveItem {
   const group = haveGroup(t, r);
   if (r.kind === "key") {
@@ -162,7 +164,7 @@ function itemOf(
     whose: a.mine ? t("connectAi.chat.yours") : group.label,
     group,
     mark: haveMark(a.provider ?? a.kind),
-    ...(a.mine ? {} : { word: roomWord(t, locale, roomOf(a.usage, false)) }),
+    ...(a.mine ? {} : { word: roomWord(t, locale, roomOf(a.usage, false, now), new Date(now)) }),
     ...rankOf(r, dims),
   };
 }
@@ -194,7 +196,8 @@ export function HaveRow({
   const dom = useId();
   const [renaming, setRenaming] = useState(false);
   const off = disabled || item.off === true;
-  const state = itemRoom(item);
+  const now = useNow(60_000);
+  const state = itemRoom(item, now);
   // Among mixed owners an account's own line still tells it apart (an email, whose it is); a key says whose.
   const about = whose && (item.isKey || !item.about) ? item.whose : item.about;
   const shownWord =
@@ -203,7 +206,7 @@ export function HaveRow({
       : item.word !== undefined
         ? item.word
         : item.usage
-          ? planWord(t, i18n.language, item.usage)
+          ? planWord(t, i18n.language, item.usage, new Date(now))
           : null;
   const used = state ? Math.min(100, Math.round(state.used)) : 0;
   if (renaming && item.rename) return <RenameRow item={item} onDone={() => setRenaming(false)} />;
@@ -352,7 +355,8 @@ export function HaveList({
 }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
-  const list = sortHave(items);
+  const now = useNow(60_000);
+  const list = sortHave(items, now);
   // Without a way to see the rest, every row shows: a list never hides what can't be reached.
   const many = items.length > HAVE_SHOWN && onAll !== undefined;
   const row = (i: HaveItem, whose: boolean) => (
@@ -374,7 +378,7 @@ export function HaveList({
       if (group) group.rows.push(i);
       else out.push({ key, label, rows: [i] });
     };
-    const open = all ? list.filter((i) => !limited(i)) : list;
+    const open = all ? list.filter((i) => !limited(i, now)) : list;
     if (byAi) {
       for (const i of open) if (i.ai && !i.isKey) into(i.ai.key, i.ai.label, i);
       for (const i of open) if (!i.ai || i.isKey) into(i.ai?.key ?? i.group.key, i.ai?.label ?? i.group.label, i);
@@ -507,7 +511,8 @@ export function ConnectHave({
 }) {
   const { t, i18n } = useTranslation();
   const rename = useRenameAccount();
-  const items = pickable(rows).map((r) => itemOf(t, i18n.language, r, agentName, dims, rename));
+  const now = useNow(60_000);
+  const items = pickable(rows).map((r) => itemOf(t, i18n.language, r, agentName, dims, rename, now));
   return (
     <HaveList
       items={items}

@@ -120,7 +120,8 @@ export function taskWaitWords(
         return { state: s("taskManager.wait.workLine"), next: s("taskManager.wait.workLineNext") };
       if (w && !COMPUTER_GONE.has(w.code))
         return { state: s("taskManager.wait.computerWait"), next: s("taskManager.wait.computerWaitNext") };
-      if (w?.maintenance) return { state: s("taskManager.wait.computerWait"), next: maintenanceLine(t, w.maintenance) };
+      if (w?.maintenance)
+        return { state: s("taskManager.wait.computerWait"), next: maintenanceLine(t, w.maintenance, new Date(now)) };
       return { state: s(waitKey(reason)), next: s("taskManager.wait.computerOfflineNext") };
     case "budget": {
       if (!paused && w?.code !== "budget") return { state: s(waitKey(reason)), next: null };

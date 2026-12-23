@@ -775,10 +775,16 @@ export function delegateLine(
 }
 
 /** "Desfazer arquiva a Triagem. Vale até 09:42.": what Desfazer does, and until when. */
-export function delegateUndoLine(t: TFunction, locale: string, d: CardDelegate, agentName: string | null) {
+export function delegateUndoLine(
+  t: TFunction,
+  locale: string,
+  d: CardDelegate,
+  agentName: string | null,
+  now = new Date(),
+) {
   const end = d.undoUntil ? new Date(d.undoUntil) : null;
   // It lasts a day: tomorrow's word ("amanhã", "tomorrow") before the hour when it ends then.
-  const tomorrow = end && end.toDateString() !== new Date().toDateString() ? `${relativeDay(locale, 1)}, ` : "";
+  const tomorrow = end && end.toDateString() !== now.toDateString() ? `${relativeDay(locale, 1)}, ` : "";
   const until = end ? `${tomorrow}${formatTime(locale, end.toISOString())}` : "";
   return agentName
     ? t("rightHandApprovals.card.undoArchives", { name: agentName, until })

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cx } from "../cx";
+import { useNow } from "../hooks/useNow";
 import {
   modelQuota,
   PLAN_ALMOST,
@@ -61,7 +62,7 @@ export function PlanMeter({
   text,
   compact = false,
   label,
-  now = Date.now(),
+  now: given,
   className,
   children,
 }: {
@@ -70,10 +71,13 @@ export function PlanMeter({
   compact?: boolean;
   /** Compact: what the line starts with (the account's name). */
   label?: string;
+  /** The time it is read at; its own clock without one. */
   now?: number;
   className?: string;
   children?: ReactNode;
 }) {
+  const clock = useNow(given === undefined ? 60_000 : false);
+  const now = given ?? clock;
   if (compact) {
     const shown = planLine(usage, text, now);
     if (!shown) return null;

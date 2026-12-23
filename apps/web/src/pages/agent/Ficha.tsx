@@ -27,10 +27,12 @@ import { usd } from "@/components/AgentFields";
 import { LoadingLine } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { isDoneOnce, useRoutineControls, useWhen } from "@/components/routine-bits";
+import { useDay } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { usePersonalView } from "@/hooks/usePersonalView";
+import { usePlanText } from "@/hooks/usePlanText";
 import type { Field } from "@/lib/agent-edit";
-import { planMeterText, usageShown } from "@/lib/plan-usage";
+import { usageShown } from "@/lib/plan-usage";
 import { AgentAsksLine, agentConnectorTools } from "./AgentTools";
 import { ComputerNow } from "./ComputerNow";
 import { useAgentEdit } from "./context";
@@ -52,6 +54,7 @@ const USES_NAMED = 2;
  */
 export function Ficha() {
   const { t, i18n } = useTranslation();
+  const { text } = usePlanText();
   const locale = i18n.language;
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
@@ -140,12 +143,7 @@ export function Ficha() {
                 label={t("agentPage.tabs.usage")}
                 value={
                   <span className="agp-frow__usage">
-                    <PlanMeter
-                      compact
-                      usage={shown.plan.usage}
-                      text={planMeterText(t, locale)}
-                      label={shown.plan.account}
-                    />
+                    <PlanMeter compact usage={shown.plan.usage} text={text} label={shown.plan.account} />
                     {shown.budget && <span>{budgetLine}</span>}
                   </span>
                 }
@@ -515,9 +513,11 @@ function AccessDialog({ open, onClose }: { open: boolean; onClose: () => void })
 /** Usage: its plan's limits (and the budget once it spent through the API), or the budget alone. */
 function UsageBody() {
   const { t, i18n } = useTranslation();
+  const { text } = usePlanText();
   const locale = i18n.language;
   const { org } = useOrg();
   const { agent, viewer } = useAgentEdit();
+  const day = useDay();
   const detail = useAgentDetail(org.id, agent.id);
   const usage = useUsage(org.id);
   const used = detail.data?.budgetUsedPercent;
@@ -529,16 +529,14 @@ function UsageBody() {
       ? t("agentPage.overview.spentOf", {
           spent: formatUsd(locale, spent),
           limit: usd(t, locale, limit),
-          month: formatMonth(locale, new Date()),
+          month: formatMonth(locale, day),
         })
       : t(detail.data?.monthlyBudgetUsd === null ? "agentPage.overview.percentDefault" : "agentPage.overview.percent", {
           percent: formatPercent(locale, used ?? 0),
         });
   return (
     <div className="agp-budget">
-      {shown.plan && (
-        <PlanMeter compact usage={shown.plan.usage} text={planMeterText(t, locale)} label={shown.plan.account} />
-      )}
+      {shown.plan && <PlanMeter compact usage={shown.plan.usage} text={text} label={shown.plan.account} />}
       {shown.budget && <span className="small muted">{budgetText}</span>}
     </div>
   );
