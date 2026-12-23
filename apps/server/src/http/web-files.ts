@@ -40,11 +40,21 @@ function packed(page: string, coding: Coding): Uint8Array {
 export async function sendPageCompressed(c: Context) {
   const res = c.res;
   if (c.req.method !== "GET" || !res.body || res.headers.has("content-encoding")) return;
-  const headers = new Headers(res.headers);
+  const answer = pageResponse(await res.text(), c.req.header("accept-encoding"), res);
+  // Unset first: Hono's setter would copy the old answer's headers (its length among them) over these.
+  c.res = undefined;
+  c.res = answer;
+}
+
+/** `page` as this browser takes it, with the status and headers of `init`. */
+export function pageResponse(
+  page: string,
+  accepted: string | undefined,
+  init: { status: number; statusText?: string; headers: Headers | Record<string, string> },
+): Response {
+  const headers = new Headers(init.headers);
   headers.append("vary", "Accept-Encoding");
-  const asked = c.req.header("accept-encoding");
-  const coding = accepts(asked, "br") ? "br" : accepts(asked, "gzip") ? "gzip" : null;
-  const page = await res.text();
+  const coding = accepts(accepted, "br") ? "br" : accepts(accepted, "gzip") ? "gzip" : null;
   let body: string | Uint8Array<ArrayBuffer> = page;
   headers.delete("content-length");
   if (coding && page.length >= COMPRESS_MIN_BYTES) {
@@ -52,9 +62,7 @@ export async function sendPageCompressed(c: Context) {
     headers.set("content-encoding", coding);
     headers.set("content-length", String(body.byteLength));
   }
-  // Unset first: Hono's setter would copy the old answer's headers (its length among them) over these.
-  c.res = undefined;
-  c.res = new Response(body, { status: res.status, statusText: res.statusText, headers });
+  return new Response(body, { status: init.status, statusText: init.statusText ?? "", headers });
 }
 
 /**

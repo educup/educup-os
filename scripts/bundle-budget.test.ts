@@ -30,6 +30,7 @@ test("the first load counts the entry, what index.html preloads and its styleshe
   );
   const w = weigh(dist);
   expect(w.pages).toEqual([["screen.html", 70]]);
+  expect(w.page).toBe(0.1);
   expect(w.startJs).toBe(50);
   expect(w.startCss).toBe(10);
   expect(w.chunk[0]).toBe("SettingsPage-c.js");

@@ -8,7 +8,9 @@ import {
   createVersionWatch,
   entryOf,
   fileMissing,
+  filesMarkOf,
   holdReload,
+  loadedFiles,
   metaOf,
   reloadForNewVersion,
   reloadFresh,
@@ -34,6 +36,24 @@ describe("app version", () => {
     expect(entryOf(page("/assets/index-abc.js"))).toBe("/assets/index-abc.js");
     expect(entryOf('<script type="module" src="/src/main.tsx"></script>')).toBeNull();
     expect(entryOf("<html></html>")).toBeNull();
+  });
+
+  test("a build is told by the mark of all its files: the start keeps its name while its own code does", async () => {
+    const marked = (mark: string) =>
+      page("/assets/main-abc.js").replace("<head>", `<head><meta name="agentes-files" content="${mark}" />`);
+    expect(filesMarkOf(marked("one"))).toBe("one");
+    expect(filesMarkOf(page("/assets/main-abc.js"))).toBe("/assets/main-abc.js");
+    expect(filesMarkOf("<html></html>")).toBeNull();
+    const parsed = (html: string) => new DOMParser().parseFromString(html, "text/html");
+    expect(loadedFiles(parsed(marked("one")))).toBe("one");
+    expect(loadedFiles(parsed(page("/assets/main-abc.js")))).toBe("/assets/main-abc.js");
+    let html = marked("one");
+    const watch = createVersionWatch({ loaded: "one", fetchHtml: async () => html, onStale: () => {} });
+    await watch.check();
+    expect(watch.stale).toBe(false);
+    html = marked("two");
+    await watch.check();
+    expect(watch.stale).toBe(true);
   });
 
   test("a new bundle on the server makes the tab stale, once", async () => {

@@ -5,11 +5,17 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { gunzipSync } from "node:zlib";
+import { brotliCompressSync, gunzipSync } from "node:zlib";
 import { SHIPPED_LOCALES } from "../packages/i18n/src/locale";
 
 /** KiB, gzip. */
 export const BUDGET = {
+  /**
+   * index.html itself, Brotli: with its headers it has to fit what a server sends before it waits for the browser (ten
+   * packets, some 14 KB), or everything it asks for comes a round trip later. Most of it is its map of the build's files
+   * (apps/web/vite-import-map.ts), some 25 bytes for each.
+   */
+  page: 13.5,
   /**
    * The entry and every chunk index.html preloads with it: what runs before anything shows (785: an agent's face no
    * longer imports the sky's module, which imports the face, so the bundler splits the sky's code into chunks of its
@@ -76,6 +82,7 @@ export function weigh(dist: string) {
   const weight = (page: string) =>
     kib(scriptsOf(page).reduce((s, m) => s + (sizes.get((m[1] ?? "").slice(7)) ?? 0), 0));
   return {
+    page: Math.round((brotliCompressSync(html).byteLength / 1024) * 10) / 10,
     startJs: weight(html),
     pages: Object.keys(BUDGET.pages).flatMap((name) => {
       const file = join(dist, name);
@@ -90,7 +97,8 @@ export function weigh(dist: string) {
 
 if (import.meta.main) {
   const w = weigh(process.argv[2] ?? "apps/web/dist");
-  const rows: [string, number, number, string][] = [
+  const rows: [string, number, number, string, string?][] = [
+    ["index.html", w.page, BUDGET.page, "", "Brotli"],
     ["start JS", w.startJs, BUDGET.startJs, ""],
     ["start CSS", w.startCss, BUDGET.startCss, ""],
     ...w.pages.map(([name, size]): [string, number, number, string] => [
@@ -103,10 +111,10 @@ if (import.meta.main) {
     ["biggest locale", kib(w.locale[1]), BUDGET.locale, w.locale[0]],
   ];
   let over = false;
-  for (const [name, size, budget, file] of rows) {
+  for (const [name, size, budget, file, coding = "gzip"] of rows) {
     const bad = size > budget;
     over ||= bad;
-    console.log(`${bad ? "OVER" : "ok  "} ${name}: ${size} KiB gzip (budget ${budget})${file ? ` ${file}` : ""}`);
+    console.log(`${bad ? "OVER" : "ok  "} ${name}: ${size} KiB ${coding} (budget ${budget})${file ? ` ${file}` : ""}`);
   }
   if (over) {
     console.error("The web app's first load is over its budget (scripts/bundle-budget.ts).");
