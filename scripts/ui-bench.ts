@@ -914,7 +914,11 @@ async function main() {
     await listen();
     await inBox();
     const text = `Note ${++wrote} of the bench, about the release`;
-    await cdp("Input.insertText", { text });
+    await cdp("Input.insertText", { text: text.slice(0, -1) });
+    // Its last letter by a key: a page hears its first one (audio, the keyboard's ways) long before a message goes.
+    const last = text.slice(-1);
+    await strike(last, `Key${last.toUpperCase()}`, last.toUpperCase().charCodeAt(0), last);
+    await Bun.sleep(300);
     await run("new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(1))))");
     const row = `[...document.querySelectorAll('article[data-message-id]')].findLast((a) => a.textContent.includes(${JSON.stringify(text)}))`;
     return { row, kept: `${row}?.dataset.messageId.startsWith("local-") === false` };
@@ -981,6 +985,8 @@ async function main() {
     const message = await write();
     await enter();
     await until(message.kept);
+    // The row gets its foot (who answers) a moment after it is sent.
+    await quiet();
     await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 5 });
   };
   const fresh = async () => {
@@ -989,14 +995,16 @@ async function main() {
     await listen();
   };
   const lastRow = `${rows}.at(-1)`;
+  const reactButton = `${lastRow}.querySelector('button[aria-label="React"], button[aria-label="Reagir"]')`;
+  /** The pointer over the last message, its bar there. */
   const overLast = async () => {
     const [x, y] = await run<[number, number]>(
       `(() => { const r = ${lastRow}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`,
     );
     await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
-    await Bun.sleep(500);
+    await until(reactButton);
+    await Bun.sleep(300);
   };
-  const reactButton = `${lastRow}.querySelector('button[aria-label="React"], button[aria-label="Reagir"]')`;
   const emojiCell = "document.querySelector('.ac-emoji__cell')";
   const shut = async () => {
     await strike("Escape", "Escape", 27);
