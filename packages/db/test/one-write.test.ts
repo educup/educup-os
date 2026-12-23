@@ -35,7 +35,7 @@ class Socket extends EventEmitter {
   end() {}
   destroy() {}
   setKeepAlive() {}
-  removeAllListeners(...args: [string?]) {
+  override removeAllListeners(...args: [string?]) {
     return super.removeAllListeners(...args);
   }
 }
