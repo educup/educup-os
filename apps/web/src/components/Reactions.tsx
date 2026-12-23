@@ -62,6 +62,19 @@ export function useEmojiLabels(): EmojiPickerLabels {
  */
 const shownFor = new Map<string, Set<() => void>>();
 
+/** Draws this component with a tap on the message's reactions. */
+function useDrawnWithTap(messageId: string) {
+  const [, draw] = useReducer((n: number) => n + 1, 0);
+  useLayoutEffect(() => {
+    const here = shownFor.get(messageId) ?? new Set();
+    shownFor.set(messageId, here.add(draw));
+    return () => {
+      here.delete(draw);
+      if (here.size === 0 && shownFor.get(messageId) === here) shownFor.delete(messageId);
+    };
+  }, [messageId]);
+}
+
 /**
  * A message's reactions: the list from the message (server) until this
  * client loaded or heard newer ones (`message.reactions`), and `toggle`.
@@ -79,15 +92,7 @@ export function useMessageReactions(
   const ask = useCorrectionAsk();
   // The pills' and the bar's alike: each has its own mutation, and a tap on one holds the other.
   const pending = useIsMutating({ mutationKey: ["reaction", org.id, messageId] }) > 0;
-  const [, draw] = useReducer((n: number) => n + 1, 0);
-  useLayoutEffect(() => {
-    const here = shownFor.get(messageId) ?? new Set();
-    shownFor.set(messageId, here.add(draw));
-    return () => {
-      here.delete(draw);
-      if (here.size === 0 && shownFor.get(messageId) === here) shownFor.delete(messageId);
-    };
-  }, [messageId]);
+  useDrawnWithTap(messageId);
   const list = loaded.data ?? initial ?? [];
   const toggle = (reaction: string) => {
     const mine = reactionState(list, reaction, me.user.id).mine;
@@ -132,6 +137,8 @@ export function ReactButton({ reactions }: { reactions: MessageReactionState }) 
 export function RowReactions({ message, feedback }: { message: Message; feedback: boolean }) {
   const { org } = useOrg();
   const newer = useKept<ReactionCount[]>(keys.reactions(org.id, message.id));
+  // A message's first reaction too: until then nothing else here hears of the tap.
+  useDrawnWithTap(message.id);
   return newer || message.reactions?.length ? <ShownReactions message={message} feedback={feedback} /> : null;
 }
 
