@@ -16,6 +16,7 @@ import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, wri
 import os from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { gatherStatistics } from "../apps/server/scripts/perf/statistics";
 import { findChrome, launch } from "./geometry/check";
 
 const { values: flags, positionals } = parseArgs({
@@ -44,6 +45,7 @@ if (!seeded || !mediaFolder || !existsSync(join(seeded, "seed.json"))) {
 const work = mkdtempSync(join(os.tmpdir(), "media-bench-"));
 const data = join(work, "data");
 cpSync(seeded, data, { recursive: true });
+gatherStatistics(data);
 const base = /^PUBLIC_URL=(.*)$/m.exec(readFileSync(join(data, ".env"), "utf8"))?.[1] ?? "http://127.0.0.1:4310";
 const { orgId } = JSON.parse(readFileSync(join(data, "seed.json"), "utf8")) as { orgId: string };
 const server = Bun.spawn(

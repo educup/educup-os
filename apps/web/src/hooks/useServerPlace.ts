@@ -4,8 +4,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useApi } from "@/api/context";
 import { inDesktopApp, thisMac } from "@/lib/desktop";
 
-/** Where this page's workspace lives (`serverPlace`); null until the server said whether it is the Cloud. */
-export function useServerPlace(): ServerPlace | null {
+/**
+ * Where this page's workspace lives (`serverPlace`): undefined until the server answers, null when it doesn't say (an
+ * older one, or no answer at all).
+ */
+export function useServerPlace(): ServerPlace | null | undefined {
   const api = useApi();
   const instance = useQuery(instanceQuery(api));
   const desktop = inDesktopApp();
@@ -17,6 +20,6 @@ export function useServerPlace(): ServerPlace | null {
     staleTime: 60_000,
   });
   const cloud = instance.data?.cloud;
-  if (cloud === undefined) return null;
+  if (cloud === undefined) return instance.isPending ? undefined : null;
   return serverPlace(cloud, mac.data?.local === true);
 }
