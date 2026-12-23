@@ -28,6 +28,7 @@ import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { StatusLine } from "@/components/Presence";
 import { useEmojiLabels } from "@/components/Reactions";
+import { useDay } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import {
   availabilityOf,
@@ -117,6 +118,7 @@ function StatusForm({
   const emojiLabels = useEmojiLabels();
   const id = useId().replace(/:/g, "");
   const field = useRef<HTMLInputElement>(null);
+  const day = useDay();
   const [draft, setDraft] = useState(() => draftOf(mine));
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
   const text = draft.text.trim();
@@ -136,7 +138,7 @@ function StatusForm({
         : null,
     });
   const untilOptions = [
-    ...(keptUntil ? [{ value: "keep" as Until, label: clearsText(t, i18n.language, keptUntil) }] : []),
+    ...(keptUntil ? [{ value: "keep" as Until, label: clearsText(t, i18n.language, keptUntil, day) }] : []),
     ...UNTIL_CHOICES.map((c) => ({ value: c as Until, label: t(`presence.until.${c}`) })),
   ];
   return (

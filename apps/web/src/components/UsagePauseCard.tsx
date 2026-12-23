@@ -24,6 +24,7 @@ import { brainLinkFor, useAgentBrainOpener } from "@/components/agent-brain-open
 import { useOrg } from "@/components/org-context";
 import { RequestDone, RequestOpen } from "@/components/RequestCard";
 import { SeeUsageQueue } from "@/components/UsageQueue";
+import { useTimed } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 
@@ -196,10 +197,11 @@ export function AnswerAnywayButton({
   const qc = useQueryClient();
   const toast = useToast();
   const [pending, setPending] = useState(false);
+  const open = useTimed(answerAnywayOpen)(closed);
   const agent = dir.agentById.get(agentId ?? "");
   const owns = !!agent && ownsAgentAs(agent, me.user.id, dir.rolesOf(me.user.id));
   const may = mayAnswerAnyway(closed, me.user.id, owns ? me.user.id : null, managesAgent(agent));
-  if (!answerAnywayOpen(closed)) return null;
+  if (!open) return null;
   return (
     <TextAction
       pending={pending}

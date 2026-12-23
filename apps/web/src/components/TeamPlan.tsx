@@ -19,6 +19,7 @@ import {
   firstTasks,
   managesTeamAgents,
   replyChipsOf,
+  TEAM_UNDO_MS,
   teamColumns,
   teamCounts,
   teamFailureText,
@@ -57,8 +58,8 @@ import { useConnectAi } from "@/components/connect-ai-context";
 import { useInviteDialog } from "@/components/invite/InviteDialog";
 import { arrivals, useArrivalsBusy } from "@/components/lodi-cursor/arrivals";
 import { useOrg } from "@/components/org-context";
-import { type RequestAnswer, RequestCard, RequestMore } from "@/components/RequestCard";
-import { useWhenAt } from "@/hooks/useAgo";
+import { type RequestAnswer, RequestCard, RequestMore, useExpired } from "@/components/RequestCard";
+import { useTimed, useWhenAt } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useEdited } from "@/hooks/useEdited";
 import { lookOf } from "@/lib/look";
@@ -313,11 +314,13 @@ export function TeamPlanCardView({ message, card }: { message: Message; card: Te
     useArrivalsBusy() &&
     card.decidedByUserId === me.user.id &&
     [...(card.created?.channelIds ?? []), ...(card.created?.agentIds ?? [])].some(arrivals.owns);
+  // Past the day it may be undone in.
+  const late = useExpired(card.decidedAt ? new Date(Date.parse(card.decidedAt) + TEAM_UNDO_MS).toISOString() : null);
   const [adjusting, setAdjusting] = useState<TeamAgentDraft | null>(null);
   const [map, setMap] = useState(false);
   const agent = message.author.id ? dir.anyAgent(message.author.id) : undefined;
   const plan = card.params;
-  const status = teamStatus(card);
+  const status = useTimed(teamStatus)(card);
   // Created while on screen: what comes under the card arrives in turn (an opened conversation shows it as it is).
   const [createdHere] = useState(() => status === "open");
   const personal = isPersonal(org);
@@ -350,7 +353,7 @@ export function TeamPlanCardView({ message, card }: { message: Message; card: Te
   // server's `undoTeam`, ADR 0085 addendum of 2026-11-17), so a private agent stays out of reach of who only holds
   // "Edit agents".
   const managesTeam = managesTeamAgents(org, card.created?.agentIds ?? [], dir.agents, former);
-  const undoable = teamUndoable(card, { userId: me.user.id, admin: managesTeam });
+  const undoable = !late && teamUndoable(card, { userId: me.user.id, admin: managesTeam }, 0);
   const answer: RequestAnswer | undefined = open
     ? undefined
     : status === "created"

@@ -5,7 +5,6 @@ import { urgencies } from "@agenteschat/client/lib/issue-fields";
 import {
   bySprintStart,
   followingSprint,
-  localDay,
   pickableSprints,
   SPRINT_DAYS_MAX,
   SPRINT_NAME_MAX,
@@ -37,6 +36,7 @@ import {
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
+import { useToday } from "@/hooks/useAgo";
 import { isOpen } from "@/lib/issues";
 import { useToast } from "@/lib/toast";
 import { usePatchIssue } from "./IssueBoard";
@@ -46,6 +46,7 @@ const NONE: ProjectSprints[] = [];
 /** The projects' sprints and fields as the tasks' screens read them: by project, by id, and where each is from today. */
 export function useSprints(orgId: string) {
   const { data } = useIssueSprints(orgId);
+  const today = useToday();
   const projects = data ?? NONE;
   return useMemo(() => {
     const byId = new Map<string, IssueSprintRef & { projectId: string }>();
@@ -53,7 +54,7 @@ export function useSprints(orgId: string) {
     return {
       projects,
       byId,
-      marks: sprintMarks(projects),
+      marks: sprintMarks(projects, today),
       /** How urgent each option of a project's own scale is. */
       ranks: urgencies(projects),
       /** The colors of the stages and labels. */
@@ -61,7 +62,7 @@ export function useSprints(orgId: string) {
       planned: projects.some((p) => p.sprints.length > 0),
       of: (projectId: string | null | undefined) => projects.find((p) => p.projectId === projectId),
     };
-  }, [projects]);
+  }, [projects, today]);
 }
 
 /** "Current", "Next" or "Previous" beside a sprint's name, the current one standing out. */
@@ -77,8 +78,9 @@ const NO_SPRINT = "none";
 export function SprintSelect({ issue, onChange }: { issue: Issue; onChange: (sprintId: string | null) => void }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
+  const today = useToday();
   const { of, marks } = useSprints(org.id);
-  const sprints = pickableSprints(of(issue.project?.id)?.sprints ?? [], issue.sprint);
+  const sprints = pickableSprints(of(issue.project?.id)?.sprints ?? [], issue.sprint, today);
   if (sprints.length === 0) return null;
   return (
     <span className="issue-prop" title={t("issues.sprints.label")}>
@@ -94,7 +96,7 @@ export function SprintSelect({ issue, onChange }: { issue: Issue; onChange: (spr
             return {
               value: s.id,
               label: s.name,
-              description: [mark && t(`issues.sprints.${mark}`), sprintDates(s, i18n.language)]
+              description: [mark && t(`issues.sprints.${mark}`), sprintDates(s, i18n.language, today)]
                 .filter(Boolean)
                 .join(" · "),
             };
@@ -108,10 +110,11 @@ export function SprintSelect({ issue, onChange }: { issue: Issue; onChange: (spr
 /** The sprint of a task being made: the current one until someone picks, or none from a column of unplanned work. */
 export function useNewSprint(projectId: string | null | undefined, columnId: string | null | undefined) {
   const { org } = useOrg();
+  const today = useToday();
   const { of, marks } = useSprints(org.id);
   const project = of(projectId);
   const [picked, setPicked] = useState<{ projectId: string; id: string | null } | null>(null);
-  const sprints = pickableSprints(project?.sprints ?? []);
+  const sprints = pickableSprints(project?.sprints ?? [], null, today);
   const own = picked && picked.projectId === projectId ? picked : null;
   const planned = !columnId || !project?.unplannedColumns.includes(columnId);
   const chosen = own
@@ -131,6 +134,7 @@ export function useNewSprint(projectId: string | null | undefined, columnId: str
 
 export function SprintMenu({ value }: { value: ReturnType<typeof useNewSprint> }) {
   const { t, i18n } = useTranslation();
+  const today = useToday();
   const { sprints, chosen, pick } = value;
   if (sprints.length === 0) return null;
   const label = t("issues.sprints.label");
@@ -149,7 +153,7 @@ export function SprintMenu({ value }: { value: ReturnType<typeof useNewSprint> }
           closes
           checked={(s?.id ?? null) === (chosen?.id ?? null)}
           onCheckedChange={() => pick(s?.id ?? null)}
-          hint={s && sprintDates(s, i18n.language)}
+          hint={s && sprintDates(s, i18n.language, today)}
         >
           {s?.name ?? t("issues.sprints.none")}
         </MenuCheckboxItem>
@@ -173,6 +177,7 @@ export function SprintGroupMenu({
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
+  const today = useToday();
   const { of, byId } = useSprints(org.id);
   const patch = usePatchIssue();
   const toast = useToast();
@@ -181,7 +186,7 @@ export function SprintGroupMenu({
   // Tasks with no sprint may be of several projects, each with sprints of its own.
   const projects = new Set(open.map((i) => i.project?.id));
   const target = projectId ?? (projects.size === 1 ? [...projects][0] : undefined);
-  const to = pickableSprints(of(target)?.sprints ?? []).filter((s) => s.id !== sprint?.id);
+  const to = pickableSprints(of(target)?.sprints ?? [], null, today).filter((s) => s.id !== sprint?.id);
   if (open.length === 0 || to.length === 0) return null;
   const move = (next: IssueSprintRef | null) => {
     const put = (issue: Issue, s: IssueSprintRef | null, done?: () => void) =>
@@ -207,7 +212,7 @@ export function SprintGroupMenu({
     <MoreMenu align="start" label={t("issues.sprints.options", { name })}>
       <MenuHeading>{t("issues.sprints.move", { count: open.length })}</MenuHeading>
       {to.map((s) => (
-        <MenuItem key={s.id} icon="repeat" hint={sprintDates(s, i18n.language)} onSelect={() => move(s)}>
+        <MenuItem key={s.id} icon="repeat" hint={sprintDates(s, i18n.language, today)} onSelect={() => move(s)}>
           {s.name}
         </MenuItem>
       ))}
@@ -229,6 +234,7 @@ type Draft = Omit<IssueSprintRef, "id"> & { id?: string; key: string };
 export function SprintsDialog({ project, onClose }: { project: IssueProjectRef; onClose: () => void }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
+  const today = useToday();
   const { of, marks } = useSprints(org.id);
   const saved = of(project.id);
   const save = useSaveSprints(org.id, project.id);
@@ -237,7 +243,7 @@ export function SprintsDialog({ project, onClose }: { project: IssueProjectRef; 
   const [finished, setFinished] = useState(false);
   const github = saved?.github ?? null;
   const list: Draft[] = github ? (saved?.sprints ?? []).map((s) => ({ ...s, key: s.id })) : draft;
-  const over = (s: Draft) => s.id !== undefined && sprintEnd(s) < localDay() && marks.get(s.id) !== "previous";
+  const over = (s: Draft) => s.id !== undefined && sprintEnd(s) < today && marks.get(s.id) !== "previous";
   const old = list.filter(over);
   const shown = finished ? list : list.filter((s) => !over(s));
   const change = (key: string, next: Partial<Draft>) =>
@@ -278,7 +284,7 @@ export function SprintsDialog({ project, onClose }: { project: IssueProjectRef; 
                 <li key={s.key} className="issue-sprints__row">
                   <b>{s.name}</b>
                   <SprintMarkChip mark={mark} />
-                  <span className="issue-sprints__dates">{sprintDates(s, i18n.language)}</span>
+                  <span className="issue-sprints__dates">{sprintDates(s, i18n.language, today)}</span>
                 </li>
               ) : (
                 <li key={s.key} className="issue-sprints__edit">

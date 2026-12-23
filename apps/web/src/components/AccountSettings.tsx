@@ -57,10 +57,11 @@ import { SignInMethods } from "@/components/SignInMethods";
 import { StartChoice } from "@/components/StartChoice";
 import { ZoneSelect } from "@/components/ZoneSelect";
 import { useDirectory } from "@/hooks/useDirectory";
+import { usePlanText } from "@/hooks/usePlanText";
 import { useSignInAgain } from "@/hooks/useSignInAgain";
 import { localePatch, rememberLocale } from "@/i18n";
 import { useOpenParam } from "@/lib/open-param";
-import { ownPlanLines, planMeterText } from "@/lib/plan-usage";
+import { ownPlanLines } from "@/lib/plan-usage";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
 import { LanguageSelect } from "./LanguageSelect";
@@ -73,6 +74,7 @@ import { LanguageSelect } from "./LanguageSelect";
  */
 export function AccountSection() {
   const { t, i18n } = useTranslation();
+  const { text } = usePlanText();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
   const navigate = useNavigate();
@@ -174,7 +176,7 @@ export function AccountSection() {
                 id={`account-plan-${p.key}`}
                 lead={<ProviderLogo id={p.logo} size="sm" />}
                 title={p.name}
-                status={<PlanMeter compact usage={p.usage} text={planMeterText(t, i18n.language)} />}
+                status={<PlanMeter compact usage={p.usage} text={text} />}
                 onOpen={() =>
                   void navigate({
                     to: "/org/$orgId/settings/$section",

@@ -148,12 +148,13 @@ import { CardSky, colorOf, prepareBurst } from "@/components/Sky";
 import { TalkRequestActions } from "@/components/TalkAsks";
 import { renderWikiLink } from "@/components/WikiLinks";
 import { WidgetNoticeActions, widgetNoticeLine } from "@/components/widgets/WidgetNotice";
-import { useTimeWords } from "@/hooks/useAgo";
+import { useDay, useTimeWords } from "@/hooks/useAgo";
 import { useComposerFiles } from "@/hooks/useComposerFiles";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useInboxWaiting } from "@/hooks/useInboxWaiting";
 import { matchesNow } from "@/hooks/useMatchMedia";
 import { useMentionSearch } from "@/hooks/useMentionSearch";
+import { useNow } from "@/hooks/useNow";
 import { useRowAction } from "@/hooks/useRowAction";
 import { useRowPaint } from "@/hooks/useRowPaint";
 import { useDocumentTitle } from "@/lib/desktop";
@@ -1073,7 +1074,9 @@ function ItemMenu({ n, h, busy }: { n: AppNotification; h: RowHandlers; busy: bo
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const [dialog, setDialog] = useState<"custom" | "options" | null>(null);
-  const times = upcoming(org.chatPrefs?.snoozeOptions);
+  // Offered from the time it is now: an item left open for hours still snoozes ahead.
+  const now = useNow(60_000);
+  const times = upcoming(org.chatPrefs?.snoozeOptions, new Date(now));
   const day = (d: Date) => dateFormat(i18n.language, { weekday: "short" }).format(d);
   return (
     <>
@@ -1170,6 +1173,7 @@ function InboxRead({
   onBack: () => void;
 }) {
   const { t, i18n } = useTranslation();
+  const now = useNow(60_000);
   const said = useTimeWords(whenText);
   const { org } = useOrg();
   const changePrefs = useSetChatPrefs(org.id);
@@ -1205,7 +1209,7 @@ function InboxRead({
   } else if (n.kind === "agent_question") {
     const title = l.title ?? l.text ?? "";
     const suggestions = l.suggestions ?? [];
-    const waitedMs = Date.now() - new Date(n.createdAt).getTime();
+    const waitedMs = now - new Date(n.createdAt).getTime();
     const g = agentGrammar(name);
     body = (
       <RequestCard
@@ -1690,7 +1694,7 @@ export function NotificationsPage({
   // "Concluídas": by when each was marked done, waiting or not.
   const doneView = filter === "done";
   // An older notice that proposals wait on me: agents apply their improvements themselves now (ADR 0219).
-  const today = new Date().setHours(0, 0, 0, 0);
+  const today = new Date(useDay()).setHours(0, 0, 0, 0);
   const { waiting, days } = useMemo(() => {
     const waiting = doneView ? [] : sortWaiting(summaries.filter((n) => n.waiting && n.kind !== "proposal_waiting"));
     const rest = doneView ? items : summaries.filter((n) => !n.waiting);

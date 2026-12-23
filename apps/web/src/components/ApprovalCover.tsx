@@ -33,6 +33,7 @@ import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { LoadingLine } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
+import { useToday } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { usePersonalView } from "@/hooks/usePersonalView";
 import { useTextLimit } from "@/hooks/useTextLimit";
@@ -59,6 +60,7 @@ export function ApprovalsSection() {
   const { solo } = usePersonalView();
   const navigate = useNavigate();
   const rightHand = dir.agents.find(isRightHand);
+  const today = useToday();
   const decline = useDeclineApprovalCover(org.id);
   const failed = () => toast.show(t("approvalCover.failed"), "error");
   if (!covers.data) return covers.isError ? <p className="muted">{t("approvalCover.failed")}</p> : <LoadingLine />;
@@ -117,7 +119,7 @@ export function ApprovalsSection() {
                     value={cover.endsAt ? toYmd(new Date(cover.endsAt)) : null}
                     onChange={(day) => save({ endsAt: endOfDay(day) })}
                     onClear={() => save({ endsAt: null })}
-                    min={toYmd(new Date())}
+                    min={today}
                     placeholder={t("approvalCover.noDate")}
                     aria-label={t("approvalCover.until")}
                     locale={i18n.language}

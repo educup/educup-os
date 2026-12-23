@@ -31,6 +31,7 @@ import { EndpointForm } from "@/components/ai/EndpointForm";
 import { type SignInHost, SignInHostContext } from "@/components/ai/sign-in-host";
 import { haveId } from "@/components/arrival/ConnectHave";
 import { ProviderKeySelect } from "@/components/ProviderKey";
+import { useNow } from "@/hooks/useNow";
 import { useToast } from "@/lib/toast";
 import { ConnectedSaid, Said } from "./Said";
 
@@ -154,6 +155,7 @@ function ConnectAiForm({
   // The page's one computer, read by the app's own gate: what can sign in there, and what doesn't run on its system.
   const { computer } = data;
   const edition = useHealth().data?.edition ?? null;
+  const now = useNow(60_000);
   const computers = useMemo(() => (computer ? [{ ...computer, mine: false } as AiComputer] : []), [computer]);
   const gateOf = (c: PlanChoice) => planGateWithoutAgent({ choice: c, edition, setup: null, computers }).gate;
   const host = useMemo<SignInHost>(() => {
@@ -202,7 +204,7 @@ function ConnectAiForm({
       why={
         dimmed && (
           <SettingNote icon="alert">
-            {dimmedLine(t, dimmed.gate, { edition, kind: dimmed.kind, computer: computer?.name ?? "" })}
+            {dimmedLine(t, dimmed.gate, { edition, kind: dimmed.kind, computer: computer?.name ?? "", now })}
           </SettingNote>
         )
       }
@@ -258,7 +260,7 @@ function ConnectAiForm({
       ) : (
         gate?.state !== "loading" && (
           <SettingNote icon="alert">
-            {gate && dimmedLine(t, gate, { edition, kind: kindOf(plan), computer: computer?.name ?? "" })}
+            {gate && dimmedLine(t, gate, { edition, kind: kindOf(plan), computer: computer?.name ?? "", now })}
           </SettingNote>
         )
       )}

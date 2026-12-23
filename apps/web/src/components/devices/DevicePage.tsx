@@ -83,6 +83,7 @@ import { useOrg } from "@/components/org-context";
 import { OrgMark } from "@/components/ProfilePhoto";
 import { useTimeWords, useToday } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useNow } from "@/hooks/useNow";
 import { useToast } from "@/lib/toast";
 import { ConnectDialog, type ConnectStart } from "./ConnectDialog";
 import { WifiIphoneOffer } from "./ConnectPhone";
@@ -215,7 +216,8 @@ function StatusLine({
   cli?: boolean;
 }) {
   const { t, i18n } = useTranslation();
-  const sentence = text ?? statusSentence(t, i18n.language, status, { host, hostOs, ios, maintenance, cli });
+  const now = new Date(useNow(60_000));
+  const sentence = text ?? statusSentence(t, i18n.language, status, { host, hostOs, ios, maintenance, cli, now });
   const label = status.kind === "in_use" && status.label ? status.label : null;
   if (!sentence && !action) return null;
   const look = statusLook(status);

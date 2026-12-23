@@ -93,7 +93,7 @@ import { TeamPlanCardView } from "@/components/TeamPlan";
 import { TeamWeekCardView } from "@/components/TeamWeekCard";
 import { TextAction, UsagePauseCardView } from "@/components/UsagePauseCard";
 import { VoiceSetupCardView } from "@/components/VoiceSetupDialog";
-import { useWhenAt } from "@/hooks/useAgo";
+import { useDay, useWhenAt } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { lookOf } from "@/lib/look";
 import { inlineWords } from "@/lib/markdown";
@@ -602,6 +602,7 @@ export function AgentProposalCardView({
 }) {
   const { t, i18n } = useTranslation();
   const when = useWhenAt();
+  const day = useDay();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
   const navigate = useNavigate();
@@ -678,7 +679,7 @@ export function AgentProposalCardView({
         text: byRightHand ? delegated : agentProposalEnd(t, card, status, me.user.id, decider),
         note:
           byRightHand && delegate?.state === "approved"
-            ? delegateUndoLine(t, i18n.language, delegate, draft.name)
+            ? delegateUndoLine(t, i18n.language, delegate, draft.name, day)
             : undefined,
         time: at ? when(at) : undefined,
         action: byRightHand ? <DelegateUndo d={delegate} agentId={card.agentId} /> : undefined,

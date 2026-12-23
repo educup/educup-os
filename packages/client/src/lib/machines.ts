@@ -549,9 +549,10 @@ export function computerState(
 export function computerStateText(
   t: TFunction,
   m: Pick<Machine, "online" | "paused"> & { maintenance?: Machine["maintenance"] },
+  now = Date.now(),
 ) {
-  if (!m.online && m.maintenance?.away && !isPaused(m)) return maintenanceShort(t, m.maintenance);
-  return (t as unknown as (key: string) => string)(`computers.agents.state.${computerState(m)}`);
+  if (!m.online && m.maintenance?.away && !isPaused(m, now)) return maintenanceShort(t, m.maintenance);
+  return (t as unknown as (key: string) => string)(`computers.agents.state.${computerState(m, now)}`);
 }
 
 /**

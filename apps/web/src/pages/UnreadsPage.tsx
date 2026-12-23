@@ -29,6 +29,7 @@ import { ActorAvatar } from "@/components/AgentAvatar";
 import { ErrorState, LoadingCards } from "@/components/Loading";
 import { useNotificationOpener } from "@/components/NotificationOpen";
 import { useOrg } from "@/components/org-context";
+import { useDay } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { InboxItemRow } from "./NotificationsPage";
@@ -68,7 +69,7 @@ export function UnreadsPage() {
   const openNotification = useNotificationOpener();
   const look = useRightHandLook();
 
-  const today = new Date().toDateString();
+  const today = useDay().toDateString();
   const items = allItems(notifications.data).filter((n) => !n.doneAt && n.kind !== "proposal_waiting");
   const forYou = [
     ...sortWaiting(items.filter((n) => n.waiting)),

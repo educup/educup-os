@@ -317,7 +317,7 @@ export function ComputerStage({
   const g = agentGrammar(agent.name);
   const color = colorOf(agent);
   const waitingFor = f?.handoff && isWaitingHandoff(f.handoff) ? f.handoff : null;
-  const now = useNow(waitingFor ? 15_000 : false);
+  const now = useNow(waitingFor ? 15_000 : 60_000);
   const flashing = useReadyFlash(surface);
   const reader = useWaitReader();
   const machine = view.machine;
@@ -436,7 +436,10 @@ export function ComputerStage({
             tone="pause"
             text={
               paused.until
-                ? t("agentComputer.state.paused", { computer, time: clockAt(i18n.language, paused.until) })
+                ? t("agentComputer.state.paused", {
+                    computer,
+                    time: clockAt(i18n.language, paused.until, new Date(now)),
+                  })
                 : t("agentComputer.state.pausedPlain", { computer })
             }
             help={t("machines.pausedHint")}
@@ -507,7 +510,7 @@ export function ComputerStage({
       </ol>
     );
   } else if (machine && !machine.online && !machine.standby) {
-    const since = machine.lastSeenAt ? clockAt(i18n.language, machine.lastSeenAt) : null;
+    const since = machine.lastSeenAt ? clockAt(i18n.language, machine.lastSeenAt, new Date(now)) : null;
     const outage = outages.data?.outages.find((o) => o.machineId === machine.id);
     const away = maintenanceOf(machine);
     body = away?.away ? (
@@ -517,8 +520,8 @@ export function ComputerStage({
           <Cover
             color={color}
             art={<ComputerPortrait kind={WORKSPACE_COMPUTER_KIND} state="paused" size={96} />}
-            text={maintenanceLine(t, away)}
-            help={maintenanceDetails(t, i18n.language, away).join(" ")}
+            text={maintenanceLine(t, away, new Date(now))}
+            help={maintenanceDetails(t, i18n.language, away, new Date(now)).join(" ")}
           />
         </Stage>
         {notice}
@@ -715,8 +718,9 @@ function useEntrySignal(agent: Agent, view: AgentComputerView): EntrySignal {
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const f = view.facts;
+  const now = useNow(60_000, (at) => (f ? entryState(f, at).kind : ""));
   if (!f) return {};
-  const entry = entryState(f);
+  const entry = entryState(f, now);
   const state =
     entry.kind === "needsYou" || entry.kind === "needsOther"
       ? "waiting"
@@ -735,6 +739,7 @@ function useEntrySignal(agent: Agent, view: AgentComputerView): EntrySignal {
       person: (id) => dir.memberById.get(id)?.name ?? t("channel.unknownPerson"),
       step: null,
       emailPromised: false,
+      now: new Date(now),
     }),
   };
 }
