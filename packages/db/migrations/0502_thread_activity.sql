@@ -138,16 +138,16 @@ BEGIN
   PERFORM thread_activity_count(NEW.org_id, NEW.channel_id, NEW.thread_id);
   RETURN NULL;
 END $$;--> statement-breakpoint
--- A root deleted, or put in another thread, and back, or whose author left the server.
+-- A root deleted, or put in another thread, and back, whose author left the server, or given another time: read again as
+-- it is now. Given a time in another month, its row leaves one partition for another, which is a deletion to a trigger.
 CREATE FUNCTION "thread_activity_root"() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  IF TG_OP = 'DELETE' THEN
-    UPDATE thread_activity a SET root_gone = true WHERE a.root_message_id = OLD.id;
-  ELSE
-    UPDATE thread_activity a SET root_gone = thread_root_gone(NEW.thread_id, NEW.deleted_at, NEW.meta),
-        root_author = thread_reply_author(NEW.author_type, NEW.author_user_id, NEW.author_agent_id)
-      WHERE a.root_message_id = NEW.id;
-  END IF;
+  IF NOT EXISTS (SELECT 1 FROM thread_activity a WHERE a.root_message_id = OLD.id) THEN RETURN NULL; END IF;
+  UPDATE thread_activity a SET root_gone = thread_root_gone(m.thread_id, m.deleted_at, m.meta),
+      root_author = thread_reply_author(m.author_type, m.author_user_id, m.author_agent_id), root_at = m.created_at,
+      last_at = coalesce(a.last_reply_at, m.created_at)
+    FROM messages m WHERE a.root_message_id = OLD.id AND m.id = OLD.id;
+  IF NOT FOUND THEN UPDATE thread_activity a SET root_gone = true WHERE a.root_message_id = OLD.id; END IF;
   RETURN NULL;
 END $$;--> statement-breakpoint
 CREATE FUNCTION "thread_activity_state"() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -165,10 +165,11 @@ CREATE CONSTRAINT TRIGGER "thread_activity_added" AFTER INSERT ON "messages" DEF
   FOR EACH ROW WHEN (NEW.thread_id IS NOT NULL AND NEW.deleted_at IS NULL AND thread_reply_mark(NEW.meta) IS NOT NULL)
   EXECUTE FUNCTION thread_activity_reply();--> statement-breakpoint
 CREATE CONSTRAINT TRIGGER "thread_activity_changed"
-  AFTER UPDATE OF "thread_id", "deleted_at", "meta", "author_user_id", "author_agent_id" ON "messages"
+  AFTER UPDATE OF "thread_id", "deleted_at", "meta", "author_user_id", "author_agent_id", "created_at" ON "messages"
   DEFERRABLE INITIALLY DEFERRED
   FOR EACH ROW WHEN ((OLD.thread_id IS NOT NULL OR NEW.thread_id IS NOT NULL) AND (
     OLD.thread_id IS DISTINCT FROM NEW.thread_id
+    OR OLD.created_at <> NEW.created_at
     OR (OLD.deleted_at IS NULL) <> (NEW.deleted_at IS NULL)
     OR OLD.author_user_id IS DISTINCT FROM NEW.author_user_id
     OR OLD.author_agent_id IS DISTINCT FROM NEW.author_agent_id
@@ -178,11 +179,12 @@ CREATE CONSTRAINT TRIGGER "thread_activity_removed" AFTER DELETE ON "messages" D
   FOR EACH ROW WHEN (OLD.thread_id IS NOT NULL AND OLD.deleted_at IS NULL AND thread_reply_mark(OLD.meta) IS NOT NULL)
   EXECUTE FUNCTION thread_activity_reply();--> statement-breakpoint
 CREATE CONSTRAINT TRIGGER "thread_activity_root" 
-  AFTER UPDATE OF "thread_id", "deleted_at", "meta", "author_user_id", "author_agent_id" ON "messages"
+  AFTER UPDATE OF "thread_id", "deleted_at", "meta", "author_user_id", "author_agent_id", "created_at" ON "messages"
   DEFERRABLE INITIALLY DEFERRED
   FOR EACH ROW WHEN (thread_root_gone(OLD.thread_id, OLD.deleted_at, OLD.meta)
       <> thread_root_gone(NEW.thread_id, NEW.deleted_at, NEW.meta)
-    OR (NEW.thread_id IS NULL AND (OLD.author_user_id IS DISTINCT FROM NEW.author_user_id
+    OR (NEW.thread_id IS NULL AND (OLD.created_at <> NEW.created_at
+      OR OLD.author_user_id IS DISTINCT FROM NEW.author_user_id
       OR OLD.author_agent_id IS DISTINCT FROM NEW.author_agent_id)))
   EXECUTE FUNCTION thread_activity_root();--> statement-breakpoint
 CREATE CONSTRAINT TRIGGER "thread_activity_root_removed" AFTER DELETE ON "messages" DEFERRABLE INITIALLY DEFERRED

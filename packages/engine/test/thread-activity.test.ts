@@ -190,6 +190,24 @@ test("a list with fewer participants says how many there are, two people among t
   expect(await list(2)).toMatchObject({ participantCount: 3, participants: [{ id: ben.id }, { id: cleo.id }] });
 });
 
+test("messages given another time, in the same month's partition or another's", async () => {
+  const root = await post("root");
+  const [one, two] = [await post("1", root.id), await post("2", root.id, {}, true)];
+  const move = (id: string, days: number) =>
+    f.db
+      .update(messages)
+      .set({ createdAt: new Date(Date.now() - days * 86_400_000) })
+      .where(eq(messages.id, id));
+  for (const days of [0.01, 400]) {
+    await move(two.id, days * 2);
+    expect(await kept(root.id)).toMatchObject({ n: 2, last: one.id });
+    await move(root.id, days * 3);
+    expect(await threadActivityDrift(f.db)).toEqual([]);
+    await move(one.id, days * 2.5);
+    expect(await kept(root.id)).toMatchObject({ n: 2, last: two.id });
+  }
+});
+
 test("a person who leaves the server, and a channel deleted with all of it", async () => {
   const ben = await addMember(f.db, f.org.id, "member", "ben");
   const root = await post("root");
