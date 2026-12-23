@@ -67,6 +67,7 @@ import {
   security,
 } from "./context";
 import { exportLive, exportsLive } from "./live-engine";
+import { smallAhead } from "./thumbs";
 
 const tags = ["Drive"];
 const Kind = z.enum([
@@ -658,6 +659,7 @@ export function artifactRoutes(deps: AppDeps) {
         threadId: form.threadId ?? null,
         folderId: form.folderId ?? null,
       });
+      smallAhead(artifacts(), person(userId), orgId, created);
       return c.json(await withFacts(userId, orgId, created), 201);
     },
   );
