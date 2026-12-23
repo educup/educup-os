@@ -40,7 +40,8 @@ function counted(api: ApiClient) {
       | "customConnectors"
       | "mail"
       | "databases"
-      | "live",
+      | "live"
+      | "machines",
     names: string[],
   ) => {
     const target = api[part] as unknown as Record<string, (...args: unknown[]) => unknown>;
@@ -56,7 +57,7 @@ function counted(api: ApiClient) {
   };
   count("threads", ["list"]);
   count("issues", ["list", "columns", "projects", "sprints", "get"]);
-  count("orgs", ["issuesView"]);
+  count("orgs", ["issuesView", "planUsage", "usageOverview"]);
   count("artifacts", ["page", "folders", "get"]);
   count("calendar", ["range"]);
   count("notifications", ["list"]);
@@ -68,11 +69,12 @@ function counted(api: ApiClient) {
   count("wiki", ["tree", "get"]);
   count("dashboards", ["list", "get"]);
   count("integrationApps", ["list"]);
-  count("connectors", ["catalog", "list"]);
+  count("connectors", ["catalog", "list", "composioUsage"]);
   count("customConnectors", ["list"]);
   count("mail", ["providers", "accounts"]);
   count("databases", ["list"]);
   count("live", ["state"]);
+  count("machines", ["aiAccounts"]);
   return calls;
 }
 const since = (before: Calls, now: Calls) =>
@@ -177,6 +179,11 @@ const PAGES: [name: string, to: Go, asks: RegExp[]][] = [
     [/^dashboards\.get \["dash-m"\]/, /^dashboards\.list/],
   ],
   [
+    "the workspace's use of AI",
+    { to: "/org/$orgId/settings/$section", params: { ...params, section: "usage" } } as never,
+    [/^machines\.aiAccounts/, /^orgs\.planUsage/, /^orgs\.usageOverview \["month"\]/, /^connectors\.composioUsage/],
+  ],
+  [
     "the integrations",
     { to: "/org/$orgId/settings/$section", params: { ...params, section: "integrations" } } as never,
     [/^integrationApps\.list/],
@@ -195,7 +202,7 @@ describe("asked ahead of its page", () => {
       for (const ask of asks)
         expect({ ask, read: [...calls.keys()].some((k) => ask.test(k)) }).toEqual({ ask, read: true });
       expect(ahead.size).toBeGreaterThan(0);
-      expect([...ahead.values()].every((n) => n === 1)).toBe(true);
+      expect([...ahead].filter(([, n]) => n !== 1)).toEqual([]);
       // The pointer comes back over it: everything is fresh.
       await act(async () => void (await router.preloadRoute(to as never)));
       const hovered = new Map(calls);

@@ -6,10 +6,12 @@ import {
   agentDetailQuery,
   agentReposQuery,
   agentSkillsQuery,
+  aiAccountsQuery,
   artifactBlobQuery,
   artifactListQuery,
   artifactQuery,
   calendarQuery,
+  composioUsageQuery,
   dashboardListQuery,
   dashboardQuery,
   driveFoldersQuery,
@@ -24,7 +26,9 @@ import {
   type Me,
   missionListQuery,
   notificationListQuery,
+  planUsageQuery,
   threadListQuery,
+  usageOverviewQuery,
   wikiPageQuery,
   wikiTreeQuery,
 } from "@agenteschat/client";
@@ -211,12 +215,25 @@ export const prefetchFile = (route: Ask, fileId: string, version?: number) =>
     if (version === undefined) askLiveState(api, orgId, fileId);
   });
 
-/** The settings: the code of the section that opens, beside the page's own, and its list where it has one. */
-export const prefetchSettings = (route: Ask, section?: SettingsSection) =>
+/**
+ * The settings: the code of the section that opens, beside the page's own, and its lists where it has them. `search`:
+ * the part of Uso the address opens, whose own tabs read other lists than the workspace's month.
+ */
+export const prefetchSettings = (
+  route: Ask,
+  section?: SettingsSection,
+  search: { tab?: unknown; person?: unknown } = {},
+) =>
   opening(route, (qc, api, orgId, org) => {
     const opens = openedSection(section, org, qc.getQueryData<AuthConfig>(keys.authConfig));
     const code = preloadSettingsSection(opens);
     if (opens === "integrations") void qc.prefetchQuery(ahead(integrationAppsQuery(api, orgId)));
+    if (opens === "usage") {
+      void qc.prefetchQuery(ahead(aiAccountsQuery(api, orgId)));
+      void qc.prefetchQuery(ahead(planUsageQuery(api, orgId)));
+      void qc.prefetchQuery(ahead(composioUsageQuery(api, orgId)));
+      if (!search.tab && !search.person) void qc.prefetchQuery(ahead(usageOverviewQuery(api, orgId)));
+    }
     return code;
   });
 
