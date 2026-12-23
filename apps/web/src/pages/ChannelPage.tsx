@@ -275,11 +275,13 @@ import {
   memo,
   type ReactElement,
   type ReactNode,
+  type Ref,
   Suspense,
   startTransition,
   useCallback,
   useContext,
   useEffect,
+  useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -1563,7 +1565,6 @@ function ChannelView({
     org.chatPrefs?.channelViews?.[channel.id] === "conversations" &&
     !focusMessageId &&
     !adjustThreadId;
-  const markChannelRead = useMarkChannelRead(org.id).mutate;
   // Behind another of its session's conversations (ADR 0215 §16): not on screen, so it is neither read nor held.
   const away = Boolean(chrome?.away);
   // On screen, this conversation raises no notice on the island (ADR 0071 §9): its messages already show here.
@@ -1575,29 +1576,19 @@ function ChannelView({
   const lastId = lastPostedId(channelMessages.data);
   // A reply in one of its threads counts in the channel's mark and is no message of this timeline: read again on it.
   const threadReplies = useThreadActivity(org.id, channel.id);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a thread's reply marks the channel read again
-  useEffect(() => {
-    if (away || conversations || !isMember || !lastId) return;
-    const mark = () => {
-      // On screen and looked at: read in a window behind another, it would never ring on their phone.
-      if (windowActive()) markChannelRead(channel.id);
-    };
-    mark();
-    return subscribeWindow(mark);
-  }, [markChannelRead, channel.id, isMember, lastId, threadReplies, away, conversations]);
-  // A thread open in view: its replies are read (its unread and the Threads mark clear, on every device).
-  const markThreadRead = useMarkThreadRead(org.id).mutate;
   const threadId = thread?.id;
   const lastReplyId = threadId && !threadMessages.isPlaceholderData ? lastPostedId(threadMessages.data) : undefined;
-  useEffect(() => {
-    if (away || !threadId || !isMember || !lastReplyId) return;
-    const mark = () => {
-      // On screen and looked at: read in a window behind another, it would never ring on their phone.
-      if (windowActive()) markThreadRead(threadId);
-    };
-    mark();
-    return subscribeWindow(mark);
-  }, [markThreadRead, threadId, isMember, lastReplyId, away]);
+  const readMarks = useRef<ReadMarksHandle>(null);
+  const marksRead = (
+    <ReadMarks
+      ref={readMarks}
+      orgId={org.id}
+      channelId={away || conversations || !isMember ? undefined : channel.id}
+      seen={lastId && `${lastId} ${threadReplies}`}
+      threadId={away || !isMember ? undefined : threadId}
+      seenReply={lastReplyId}
+    />
+  );
 
   // Person messages loaded over HTTP start their receipts.
   useEffect(() => {
@@ -2614,7 +2605,8 @@ function ChannelView({
         setAround({ id: focusTarget, done: true });
       })
       .catch(missing);
-  }, [found, focusDone, focusTarget, serverRead, introPending, around, messages.isFetching]);
+    // Watched only while a message is on its way: a list read again that says the same draws nothing.
+  }, [found, focusDone, focusTarget, serverRead, introPending, around, !focusDone && messages.isFetching]);
   /** A quote was clicked: the original on screen, or paged in like `?m=`. */
   const jumpTo = (messageId: string) => {
     if (highlightMessage(scroller.current, messageId)) {
@@ -3091,7 +3083,8 @@ function ChannelView({
     landingAtRead.current = true;
     catchUp.current = true;
     markUnseen(key);
-  }, [serverRead, messages.isFetching, readFrom]);
+    // Watched only until it landed, as above.
+  }, [serverRead, !atReadDone.current && readFrom !== null && messages.isFetching, readFrom]);
   // The latest page read whole (back in the conversation, a while away, a change to its threads) can start past the
   // message the older pages lead into: what came between them shows in neither. Read up there, they stay, apart, as
   // the page around a message does (the round button, newer pages as the person scrolls down); else they leave, as in
@@ -3408,6 +3401,7 @@ function ChannelView({
                 {listsThreads && isMember && !forum && !chrome && !away && (
                   <div className="channel-activity">
                     {!conversations &&
+                {marksRead}
                       activity.updated
                         .filter((r) => !topLevelIds.has(r.id))
                         .slice(0, 2)
@@ -3500,8 +3494,8 @@ function ChannelView({
                         onClick={() => {
                           setReadHere(true);
                           setQueue({ pending: [], seen: new Set(targets.map((t) => t.messageId)) });
-                          markChannelRead(channel.id);
-                          for (const row of activity.updated) markThreadRead(row.id);
+                          readMarks.current?.channel(channel.id);
+                          for (const row of activity.updated) readMarks.current?.thread(row.id);
                         }}
                       />
                     )}
@@ -4345,6 +4339,52 @@ function Parts({ resetKey, children }: { resetKey: unknown; children: ReactNode 
   return Children.map(children, (part) => {
     if (part == null) return null;
     return (
+interface ReadMarksHandle {
+  channel: (channelId: string) => void;
+  thread: (threadId: string) => void;
+}
+
+/**
+ * Marks what is on screen read, drawing nothing: a mark goes through three states (asked, on its way, done), and the
+ * conversation holding it drew itself three times on every visit. `seen` and `seenReply`: the newest message each mark
+ * covers; undefined marks nothing.
+ */
+function ReadMarks({
+  orgId,
+  channelId,
+  seen,
+  threadId,
+  seenReply,
+  ref,
+}: {
+  orgId: string;
+  channelId: string | undefined;
+  seen: string | undefined;
+  /** A thread open in view: its replies are read (its unread and the Threads mark clear, on every device). */
+  threadId: string | undefined;
+  seenReply: string | undefined;
+  ref: Ref<ReadMarksHandle>;
+}) {
+  const markChannel = useMarkChannelRead(orgId).mutate;
+  const markThread = useMarkThreadRead(orgId).mutate;
+  useImperativeHandle(ref, () => ({ channel: markChannel, thread: markThread }), [markChannel, markThread]);
+  useMarkWhileActive(markChannel, channelId, seen);
+  useMarkWhileActive(markThread, threadId, seenReply);
+  return null;
+}
+
+/** On screen and looked at: read in a window behind another, it would never ring on their phone. */
+function useMarkWhileActive(markRead: (id: string) => void, id: string | undefined, seen: string | undefined) {
+  useEffect(() => {
+    if (!id || !seen) return;
+    const mark = () => {
+      if (windowActive()) markRead(id);
+    };
+    mark();
+    return subscribeWindow(mark);
+  }, [markRead, id, seen]);
+}
+
       <ErrorBoundary resetKey={resetKey} fallback={unshownPart}>
         {part}
       </ErrorBoundary>
