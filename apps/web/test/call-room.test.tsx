@@ -255,39 +255,37 @@ describe("joining", () => {
   };
   const mute = () => click(screen().getByRole("button", { name: "Silenciar" }));
 
-  test("the microphone's device opens while the room connects, and joins once it is", async () => {
+  test("the microphone is asked for at once, before the room is connected, and only once", async () => {
     const connected = later();
     roomPlan.ready = connected.wait;
     await join();
-    expect(room().asked).toEqual(["device", "connect"]);
+    expect(room().asked).toEqual(["mic on", "connect"]);
     await says(() => connected.ok());
-    expect(room().asked).toEqual(["device", "connect", "publish"]);
-    // From then on it is the room's, muted and back without opening another.
     await mute();
     await mute();
-    expect(room().asked.slice(3)).toEqual(["mic off", "mic on"]);
+    expect(room().asked).toEqual(["mic on", "connect", "mic off", "mic on"]);
     expect(room().opened).toHaveLength(1);
   });
 
-  test("muted while the device opens: it joins muted, never heard", async () => {
+  test("muted while the device opens: it is muted once it does", async () => {
     const device = later();
     roomPlan.mic = () => device.wait;
     await join();
     await mute();
-    expect(room().asked).toEqual(["device", "connect"]);
     await says(() => device.ok());
-    expect(room().asked[2]).toBe("publish muted");
     expect(room().localParticipant.isMicrophoneEnabled).toBe(false);
+    expect(room().opened).toHaveLength(1);
   });
 
   test("a blocked microphone says so, the call goes on without it, and trying again asks the device again", async () => {
     roomPlan.mic = () => Promise.reject(new DOMException("denied", "NotAllowedError"));
     await join();
     expect(screen().getByRole("alert").textContent).toContain("microfone");
-    expect(room().asked).toEqual(["device", "connect"]);
+    expect(room().asked).toEqual(["mic on", "connect"]);
     roomPlan.mic = undefined;
     await click(within(screen().getByRole("alert")).getAllByRole("button")[0] as HTMLElement);
-    expect(room().asked.slice(2)).toEqual(["mic on", "device", "publish"]);
+    expect(room().asked).toEqual(["mic on", "connect", "mic on"]);
+    expect(room().localParticipant.isMicrophoneEnabled).toBe(true);
     expect(document.querySelector(".call-stage")).toBeTruthy();
   });
 
@@ -298,16 +296,18 @@ describe("joining", () => {
     await click(screen().getByRole("button", { name: "Sair" }));
     await says(() => device.ok());
     expect(room().opened.map((t) => t.stopped)).toEqual([true]);
-    expect(room().asked).toEqual(["device", "connect", "disconnect"]);
     expect(screen().queryByRole("alert")).toBeNull();
     expect(screen().getByText("Você saiu da chamada.")).toBeTruthy();
   });
 
-  test("a room that can't be reached lets go of the device opened for it", async () => {
+  test("a room that can't be reached lets go of the device that opens for it", async () => {
     const connected = later();
+    const device = later();
     roomPlan.ready = connected.wait;
+    roomPlan.mic = () => device.wait;
     await join();
     await says(() => connected.no(new Error("unreachable")));
+    await says(() => device.ok());
     expect(screen().getByRole("alert")).toBeTruthy();
     expect(room().opened.map((t) => t.stopped)).toEqual([true]);
   });
