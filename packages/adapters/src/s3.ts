@@ -1,6 +1,6 @@
 import { createHash, createHmac } from "node:crypto";
 import { attachmentDisposition, type BlobStore, type ByteRange } from "./blob";
-import { fileBehind } from "./file-bytes";
+import { fileBehind, sha256Of } from "./file-bytes";
 
 /** A body kept in a file goes as the file, read as it is sent: given its bytes, `fetch` copies them all first. */
 const fileInstead = (body: Uint8Array | undefined) => {
@@ -183,7 +183,7 @@ export function createS3BlobStore(
     const { origin, host, path } = locate(settings, key);
     const query = init.query ?? {};
     const { amzDate, date } = amzDates(now());
-    const payloadHash = sha256Hex(init.body ?? new Uint8Array());
+    const payloadHash = await sha256Of(init.body ?? new Uint8Array());
     const headers: Record<string, string> = {
       host,
       "x-amz-content-sha256": payloadHash,

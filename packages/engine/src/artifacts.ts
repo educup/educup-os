@@ -5,6 +5,7 @@ import {
   firstWords,
   type PubSub,
   type SpeechEngine,
+  sha256Of,
 } from "@agenteschat/adapters";
 import {
   and,
@@ -1829,7 +1830,7 @@ async function writeBlob(
       key,
       contentType,
       size: body.byteLength,
-      sha: sha256Hex(body),
+      sha: await sha256Of(body),
       width: size?.width ?? null,
       height: size?.height ?? null,
     },

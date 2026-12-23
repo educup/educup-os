@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createS3BlobStore, fileBehind, fileBytes } from "../src";
+import { createS3BlobStore, fileBehind, fileBytes, sha256Of } from "../src";
 
 let dir: string;
 beforeEach(async () => {
@@ -18,6 +18,17 @@ test("a file's bytes are the file's, and stay after it is deleted", async () => 
   expect(fileBehind(bytes.subarray(2))).toBeUndefined();
   await rm(path);
   expect(new TextDecoder().decode(bytes)).toBe("0123456789");
+});
+
+test("many bytes are hashed in slices, the same as at once, with others let in between", async () => {
+  const bytes = new Uint8Array(20 * 1024 * 1024 + 7).map((_, i) => i % 251);
+  let between = 0;
+  const others = setInterval(() => between++, 0);
+  const hash = await sha256Of(bytes);
+  clearInterval(others);
+  expect(hash).toBe(new Bun.CryptoHasher("sha256").update(bytes).digest("hex"));
+  expect(between).toBeGreaterThan(0);
+  expect(await sha256Of(new Uint8Array())).toBe(new Bun.CryptoHasher("sha256").digest("hex"));
 });
 
 test("a bucket is sent the file itself, signed for its bytes; other bytes go as they are", async () => {
