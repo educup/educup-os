@@ -1052,7 +1052,8 @@ async function main() {
   await step(
     "message: a reaction shows",
     async () => {
-      const pills = `[...document.querySelectorAll('article[data-message-id]')].at(-1).querySelectorAll('.ac-react[aria-pressed="true"]').length`;
+      await run(`(() => { window.__row = ${lastRow}; })()`);
+      const pills = `window.__row.querySelectorAll('.ac-react[aria-pressed="true"]').length`;
       const had = await run<number>(pills);
       return felt(() => press(`document.querySelectorAll('.ac-emoji__cell')[${had + 3}]`), `${pills} > ${had}`);
     },
