@@ -7379,13 +7379,17 @@ html .run-continue:focus-visible:not([data-pointed]) {
   .working-tail .ac-turn__in {
     animation:
       ac-turn-in var(--dur-panel) var(--out) both,
-      working-tail-shine 2.8s var(--shine-ease, linear) infinite;
+      working-tail-shine 2.8s var(--shine-ease, linear) infinite var(--shine-play, running);
   }
   .working-tail .ac-turn__in[data-first] {
     animation:
       ac-fade-in 160ms ease-out both,
-      working-tail-shine 2.8s var(--shine-ease, linear) infinite;
+      working-tail-shine 2.8s var(--shine-ease, linear) infinite var(--shine-play, running);
   }
+}
+/* Scrolled out of view the light waits, as the faces' auras do: moving, it repaints its words at every frame. */
+.working-tail[data-paused="true"] {
+  --shine-play: paused;
 }
 @keyframes working-tail-shine {
   0% {

@@ -30,9 +30,9 @@ import { returnsHere } from "@agenteschat/client/lib/agent-work";
 import { consultsForLine } from "@agenteschat/client/lib/consult-group";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { barApp, barStep, type ToolLine } from "@agenteschat/client/lib/work";
-import { Button } from "@agenteschat/ui";
+import { Button, onScreenNow } from "@agenteschat/ui";
 import type { TFunction } from "i18next";
-import { useCallback, useRef, useState, useSyncExternalStore } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { requestBrowserCard } from "@/components/browser/open";
@@ -203,6 +203,20 @@ function lineOf(t: TFunction, locale: string, { runs, entries, now }: WorkAt) {
   };
 }
 
+/** Its loops stand still while it is scrolled out of view, as the faces' auras do (`data-paused`). */
+function usePausedOffScreen(ref: RefObject<HTMLElement | null>, drawn: boolean) {
+  useEffect(() => {
+    const el = ref.current;
+    if (!drawn || !el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver((entries) => {
+      const on = onScreenNow(entries);
+      if (on !== undefined) el.dataset.paused = on ? "" : "true";
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [ref, drawn]);
+}
+
 /** The last code an agent at work ran, with what it prints as it comes. */
 function WorkingCode({ runId }: { runId: string }) {
   const run = useStreams((s) => s.runs[runId]);
@@ -355,6 +369,8 @@ export function WorkingTail({ onSeeAsk, ...here }: WorkHere & { onSeeAsk: (id: s
   // the pointer each time.
   const [codeOpenFor, setCodeOpenFor] = useState<string | null>(null);
   const codeOpen = hasCode && codeOpenFor === soloId;
+  const row = useRef<HTMLDivElement>(null);
+  usePausedOffScreen(row, entries.length > 0);
   if (entries.length === 0) return null;
   // The face's column holds whoever does the work, in its aura while it works: the agent at work, or the one a
   // question or hand-off went to (its own wait holds it still). The line names both and never repeats a face: its
@@ -366,6 +382,7 @@ export function WorkingTail({ onSeeAsk, ...here }: WorkHere & { onSeeAsk: (id: s
     // biome-ignore lint/a11y/noStaticElementInteractions: the globe button inside is the keyboard way; the row is a bigger target
     // biome-ignore lint/a11y/useKeyWithClickEvents: same
     <div
+      ref={row}
       className="working-tail"
       data-browser={openBrowser ? true : undefined}
       onClick={

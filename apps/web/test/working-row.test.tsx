@@ -93,6 +93,42 @@ describe("nothing ticks here with nobody at it", () => {
   });
 });
 
+describe("the light across its words", () => {
+  test("waits while the row is out of view and goes on when it is back", async () => {
+    const native = globalThis.IntersectionObserver;
+    const answers: ((on: boolean) => void)[] = [];
+    globalThis.IntersectionObserver = class {
+      constructor(readonly answer: IntersectionObserverCallback) {}
+      observe(target: Element) {
+        if (target.matches(".working-tail"))
+          answers.push((on) =>
+            this.answer([{ isIntersecting: on, target } as IntersectionObserverEntry], this as never),
+          );
+      }
+      unobserve() {}
+      disconnect() {}
+      takeRecords() {
+        return [];
+      }
+    } as unknown as typeof IntersectionObserver;
+    try {
+      const { ev } = await open();
+      await thinking(ev);
+      const seen = (on: boolean) => act(async () => answers.at(-1)?.(on));
+      await seen(false);
+      expect(tail().dataset.paused).toBe("true");
+      // What it does goes on being said there.
+      await ev({ type: "agent.tool", ...ids, tool: "read_file", toolUseId: "t2", detail: "apps/api/auth/login.ts" });
+      await settle(2);
+      expect(tail().dataset.paused).toBe("true");
+      await seen(true);
+      expect(tail().dataset.paused).toBe("");
+    } finally {
+      globalThis.IntersectionObserver = native;
+    }
+  });
+});
+
 describe("while it works the conversation's last row says it, as a reply on its way: no row of its own, writing or not", () => {
   test("on a step: its face in its aura, what it does and its time, no stop; the bar above the composer is empty", async () => {
     const { state, ev } = await open();
