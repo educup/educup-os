@@ -11,7 +11,7 @@
  * them is added here too (test/index-exports.test.ts checks).
  */
 import type { ApiClient } from "./api/client";
-import type { FetchLike } from "./api/http";
+import type { TransportOptions } from "./api/http";
 import { createHttpApi } from "./api/http-client";
 
 export * from "./api/agent-hub";
@@ -605,6 +605,6 @@ export type {
 } from "./vault/types";
 
 /** The client the web app uses: the real backend on the same origin (`/api/health`, `/api/app/*`). */
-export function createApiClient(options: { fetch?: FetchLike } = {}): ApiClient {
-  return createHttpApi({ fetch: options.fetch });
+export function createApiClient(options: Pick<TransportOptions, "fetch" | "early"> = {}): ApiClient {
+  return createHttpApi(options);
 }

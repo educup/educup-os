@@ -57,6 +57,7 @@ import {
   inDesktopApp,
 } from "./lib/desktop";
 import { dropKeylessKeyEvents, tolerateForeignDomEdits } from "./lib/dom-guard";
+import { dropEarly, dropEarlyUnlessSignedIn, takeEarly } from "./lib/early-reads";
 import { announceConfirmation, emailConfirmedToast } from "./lib/email-confirmation";
 import { catchEarlyErrors, reportError, setErrorScope, startErrorReports } from "./lib/error-reports";
 import { pageScrollReset } from "./lib/page-scroll";
@@ -86,7 +87,7 @@ if (onUnknownHost()) {
 catchEarlyErrors();
 tolerateForeignDomEdits();
 dropKeylessKeyEvents();
-const api = createApiClient();
+const api = createApiClient({ early: takeEarly });
 const authConfig = api.account.authConfig();
 // The session and the server's facts are asked now, beside the language's file, instead of after it, the snapshot
 // and the first route: each answer is a round trip the opening no longer waits for in turn. Not while the desktop app
@@ -95,6 +96,7 @@ const earlyMe = accountInLink(window.location.search) && inDesktopApp() ? null :
 const earlyInstance = api.system.instance();
 // Handled here too: a failure before the cache takes them (offline) is the queries' to show, not an unhandled error.
 earlyMe?.catch(() => undefined);
+if (earlyMe) dropEarlyUnlessSignedIn(earlyMe);
 earlyInstance.catch(() => undefined);
 if (FORK_PRIVACY) void startErrorReports(null);
 else
@@ -161,7 +163,10 @@ installSounds();
 // The app icon this device picked (ADR 0179): the tab's, or the desktop app's Dock.
 startAppIcon();
 
-const onUnauthorized = () => backToSignIn({ router, queryClient, toasts, i18n });
+const onUnauthorized = () => {
+  dropEarly();
+  backToSignIn({ router, queryClient, toasts, i18n });
+};
 
 // Batch all TanStack Query notifications (prefetches, boot seeds, realtime events) into one render per animation frame.
 notifyManager.setScheduler(notifyOncePerFrame());

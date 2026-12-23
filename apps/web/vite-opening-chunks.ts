@@ -153,7 +153,10 @@ export function filesOf(modules: readonly string[], bundle: Record<string, Built
   const chunks = new Map(Object.values(bundle).flatMap((c) => (c.type === "chunk" ? [[c.fileName, c] as const] : [])));
   const scripts = new Set<string>();
   const styles = new Set<string>();
-  const queue = [...chunks.values()].filter((c) => modules.some((m) => c.moduleIds?.includes(m)));
+  // A page whose modules are all in a layer still has a small file of its own, which only names what it hands on.
+  const queue = [...chunks.values()].filter((c) =>
+    modules.some((m) => c.facadeModuleId === m || c.moduleIds?.includes(m)),
+  );
   for (let chunk = queue.pop(); chunk; chunk = queue.pop()) {
     if (scripts.has(chunk.fileName)) continue;
     scripts.add(chunk.fileName);
