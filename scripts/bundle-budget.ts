@@ -49,9 +49,10 @@ export const BUDGET = {
    * The build's other pages, each with its scripts: small ones, opened on their own, that share the app's libraries. A
    * file they share with the app that holds more than they need brings them the rest of it (a drive's public page went
    * from 185 to 770 as the app's start became a few files, before what they share stood apart; 203 since, and the
-   * screen and the terminal 265 from 247).
+   * screen and the terminal 265 from 247; 273 and 272 since coming back to a conversation also reads the reactions,
+   * readers and edits missed while away, in the client's code they share).
    */
-  pages: { "public-drive.html": 210, "screen.html": 272, "terminal.html": 272 },
+  pages: { "public-drive.html": 210, "screen.html": 275, "terminal.html": 275 },
   /** One shipped language's words, loaded alongside the app. Mobile-only labels live in the phone catalog. */
   locale: 328,
 } as const;
