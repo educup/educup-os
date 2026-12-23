@@ -129,6 +129,10 @@ const PRELOAD_DELAY_MS = 4_000;
 const PRELOAD_BATCH = 4;
 const PRELOAD_GAP_MS = 350;
 
+let ahead = false;
+/** Whether the dialogs' code is still to come ahead of them: their styles, as they land, style the whole page again. */
+export const preloading = () => ahead || coming.size > 0;
+
 /**
  * Fetches only dialogs that opted in while the browser is idle, staggered in small batches so early
  * conversation switches never compete with dozens of modal chunks; a failure is left for the dialog's own open.
@@ -145,14 +149,14 @@ export function preloadDialogs() {
   };
   const queue = [...loaders];
   let at = 0;
+  ahead = queue.length > 0;
 
   const nextSlice = () => {
     if (cancelled || at >= queue.length) return;
     const end = Math.min(at + PRELOAD_BATCH, queue.length);
     for (; at < end; at++) void queue[at]?.().catch(() => undefined);
-    if (at < queue.length) {
-      timer = window.setTimeout(scheduleIdle, PRELOAD_GAP_MS);
-    }
+    if (at < queue.length) timer = window.setTimeout(scheduleIdle, PRELOAD_GAP_MS);
+    else ahead = false;
   };
 
   const scheduleIdle = () => {
@@ -167,6 +171,7 @@ export function preloadDialogs() {
   timer = window.setTimeout(scheduleIdle, PRELOAD_DELAY_MS);
   return () => {
     cancelled = true;
+    ahead = false;
     window.clearTimeout(timer);
     if (idleId && typeof w.cancelIdleCallback === "function") w.cancelIdleCallback(idleId);
   };
