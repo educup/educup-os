@@ -1,6 +1,7 @@
 import { Dialog as RDialog } from "radix-ui";
-import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { cx } from "../cx";
+import { useLatest } from "../hooks/useLatest";
 import { Kbd } from "./Kbd";
 
 export interface PaletteItem {
@@ -61,7 +62,8 @@ export function CommandPalette({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  items: PaletteItem[];
+  /** Every item; as a function, asked with whether something is typed, so the `searchOnly` ones are made only then. */
+  items: PaletteItem[] | ((typed: boolean) => PaletteItem[]);
   extra?: (query: string) => PaletteItem[];
   label: string;
   placeholder: string;
@@ -79,13 +81,19 @@ export function CommandPalette({
       setActive(0);
     }
   }, [open]);
-  const shown = useMemo(() => [...filterPalette(items, q), ...(extra ? extra(q) : [])], [items, extra, q]);
+  const typed = q.trim() !== "";
+  const all = useMemo(() => (typeof items === "function" ? items(typed) : items), [items, typed]);
+  const shown = useMemo(() => [...filterPalette(all, q), ...(extra ? extra(q) : [])], [all, extra, q]);
   const current = Math.min(active, Math.max(0, shown.length - 1));
-  const choose = (item: PaletteItem | undefined) => {
-    if (!item) return;
-    onOpenChange(false);
-    item.onSelect();
-  };
+  const close = useLatest(onOpenChange);
+  const choose = useCallback(
+    (item: PaletteItem | undefined) => {
+      if (!item) return;
+      close.current(false);
+      item.onSelect();
+    },
+    [close],
+  );
   const optionId = (i: number) => `${listId}-${i}`;
   return (
     <RDialog.Root open={open} onOpenChange={onOpenChange}>
@@ -140,37 +148,18 @@ export function CommandPalette({
                 <p className="ac-palette__empty">{emptyText(q)}</p>
               ) : null
             ) : (
-              shown.map((item, i) => {
-                const heading = item.group !== shown[i - 1]?.group;
-                return (
-                  <div key={item.key} role="presentation">
-                    {heading && (
-                      <div className="ac-menu__heading" role="presentation">
-                        {item.group}
-                      </div>
-                    )}
-                    <div
-                      id={optionId(i)}
-                      role="option"
-                      tabIndex={-1}
-                      aria-selected={i === current}
-                      data-active={i === current || undefined}
-                      className={cx("ac-menu__item", "ac-palette__item")}
-                      onPointerMove={() => setActive(i)}
-                      onClick={() => choose(item)}
-                      onKeyDown={() => {}}
-                    >
-                      <span className="ac-menu__leading ac-palette__mark">{item.mark}</span>
-                      <span className="ac-palette__text">
-                        <span className="ac-palette__label">{item.label}</span>
-                        {item.sub && <span className="ac-palette__sub">{item.sub}</span>}
-                      </span>
-                      {i === current && <Kbd className="ac-palette__enter">↵</Kbd>}
-                      {item.trail && <span className="ac-palette__trail">{item.trail}</span>}
-                    </div>
-                  </div>
-                );
-              })
+              shown.map((item, i) => (
+                <PaletteRow
+                  key={item.key}
+                  id={optionId(i)}
+                  index={i}
+                  item={item}
+                  heading={item.group !== shown[i - 1]?.group}
+                  active={i === current}
+                  onActive={setActive}
+                  onChoose={choose}
+                />
+              ))
             )}
           </div>
         </RDialog.Content>
@@ -178,3 +167,52 @@ export function CommandPalette({
     </RDialog.Root>
   );
 }
+
+/** One of the palette's rows: a step of the arrows draws the one left and the one reached, not the list. */
+const PaletteRow = memo(function PaletteRow({
+  id,
+  index,
+  item,
+  heading,
+  active,
+  onActive,
+  onChoose,
+}: {
+  id: string;
+  index: number;
+  item: PaletteItem;
+  /** The first of its group: the group's name over it. */
+  heading: boolean;
+  active: boolean;
+  onActive: (index: number) => void;
+  onChoose: (item: PaletteItem) => void;
+}) {
+  return (
+    <div role="presentation">
+      {heading && (
+        <div className="ac-menu__heading" role="presentation">
+          {item.group}
+        </div>
+      )}
+      <div
+        id={id}
+        role="option"
+        tabIndex={-1}
+        aria-selected={active}
+        data-active={active || undefined}
+        className={cx("ac-menu__item", "ac-palette__item")}
+        onPointerMove={() => onActive(index)}
+        onClick={() => onChoose(item)}
+        onKeyDown={() => {}}
+      >
+        <span className="ac-menu__leading ac-palette__mark">{item.mark}</span>
+        <span className="ac-palette__text">
+          <span className="ac-palette__label">{item.label}</span>
+          {item.sub && <span className="ac-palette__sub">{item.sub}</span>}
+        </span>
+        {active && <Kbd className="ac-palette__enter">↵</Kbd>}
+        {item.trail && <span className="ac-palette__trail">{item.trail}</span>}
+      </div>
+    </div>
+  );
+});
