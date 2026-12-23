@@ -6,6 +6,7 @@ setupDom();
 import { keys } from "@agenteschat/client";
 import type { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { flushSync } from "react-dom";
 import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 import { countDraws } from "./renders";
@@ -73,6 +74,19 @@ describe("a message's bar of actions", () => {
     expect(bar().contains(document.activeElement)).toBe(true);
   });
 
+  test("a browser, which draws the bar before the button hears of its focus, lands on the same ends", async () => {
+    // What a browser does between two listeners of one event, and `focus()` from a script never does.
+    const between = () => flushSync(() => {});
+    const composer = document.querySelector<HTMLElement>(".ac-composer textarea") as HTMLElement;
+    const stand = within(bar()).getByRole("button");
+    composer.focus();
+    document.addEventListener("focusin", between, { capture: true, once: true });
+    await act(async () => stand.focus());
+    expect(stand.isConnected).toBe(false);
+    expect(names()).toEqual(WHOLE);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Mais ações da mensagem");
+  });
+
   test("pressed by a screen reader, with no focus and no pointer, it builds the bar and enters it", async () => {
     await act(async () => within(bar()).getByRole("button").click());
     expect(names()).toEqual(WHOLE);
@@ -113,7 +127,10 @@ describe("a row nobody reached yet", () => {
     await act(async () => box.focus());
     await act(async () => fireEvent.keyDown(box, { key: "ArrowUp" }));
     await settle(4);
-    expect(within(screen().getByRole("dialog")).getByDisplayValue("a minha última")).toBeTruthy();
+    const words = within(screen().getByRole("dialog")).getByDisplayValue<HTMLTextAreaElement>("a minha última");
+    // Ready to type, after the last word.
+    expect(document.activeElement).toBe(words);
+    expect(words.selectionStart).toBe(words.value.length);
   });
 
   test("a reaction that comes shows its pill, and taken back it goes, for good", async () => {
@@ -151,7 +168,7 @@ test("a message the pointer was already on while it was being sent has its bar o
   HTMLElement.prototype.matches = function (this: HTMLElement, selector: string) {
     if (selector === ":hover") return this.closest("article")?.textContent?.includes("subo as onze") ?? false;
     return matches.call(this, selector);
-  };
+  } as typeof matches;
   try {
     await act(async () => fireEvent.keyDown(box, { key: "Enter" }));
     await settle(4);

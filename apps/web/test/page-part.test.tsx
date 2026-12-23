@@ -157,3 +157,11 @@ test("the settings and an agent's page open their parts inside one, never in a b
     });
   }
 });
+
+test("no tab of an agent's page, the right hand's too, is drawn outside one: the whole app would wait for its code", () => {
+  const source = (path: string) => readFileSync(join(import.meta.dir, "../src/pages", path), "utf8");
+  const tabs = [...source("agent/tab-code.ts").matchAll(/export const (\w+) = lazyDialog\(/g)].map((m) => m[1]);
+  expect(tabs.length).toBeGreaterThan(5);
+  const outside = source("AgentPage.tsx").replaceAll(/<PagePart[\s\S]*?<\/PagePart>/g, "");
+  expect(tabs.filter((name) => new RegExp(`<${name}\\b`).test(outside))).toEqual([]);
+});

@@ -1,5 +1,4 @@
 import { type Ref, type RefObject, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { useDayLabel } from "@/hooks/useAgo";
 import { DATE_PILL_IDLE_MS, dayAtTop } from "@/lib/date-pill";
 
