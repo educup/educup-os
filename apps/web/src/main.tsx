@@ -62,6 +62,7 @@ import { dropKeylessKeyEvents, tolerateForeignDomEdits } from "./lib/dom-guard";
 import { dropEarlyUnlessSignedIn, earlyReads } from "./lib/early-reads";
 import { announceConfirmation, emailConfirmedToast } from "./lib/email-confirmation";
 import { catchEarlyErrors, reportError, setErrorScope, startErrorReports } from "./lib/error-reports";
+import { webOutboxStore } from "./lib/outbox-store";
 import { pageScrollReset } from "./lib/page-scroll";
 import { rememberPublicUrl } from "./lib/public-origin";
 import { forgetEndedSignIn } from "./lib/relay-retry";
@@ -207,11 +208,9 @@ const asAccount = accountInLink(window.location.search);
 if (accountMoved || (asAccount && inDesktopApp())) sessionStore.remove(STORAGE_KEYS.outbox);
 followAccountChanges();
 watchAccount(api, () => queryClient.getQueryData<Me | null>(keys.me)?.user.id ?? null);
-// What waits for the connection survives a reload of this tab: a new version loaded after a deploy, for one.
-outbox.keep(queryClient, {
-  read: () => sessionStore.get(STORAGE_KEYS.outbox),
-  write: (value) => sessionStore.set(STORAGE_KEYS.outbox, value),
-});
+// What waits for the connection survives a reload of this tab (a new version loaded after a deploy, for one) and the
+// tab closing.
+outbox.keep(queryClient, webOutboxStore);
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") void snapshot.flush();
 });

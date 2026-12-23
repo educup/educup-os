@@ -2171,6 +2171,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         const form = new FormData();
         form.append("file", file, file.name);
         if (stills) form.append("stills", JSON.stringify(stills));
+        if (options.id) form.append("id", options.id);
         if (options.title) form.append("title", options.title);
         if (options.channelId) form.append("channelId", options.channelId);
         if (options.threadId) form.append("threadId", options.threadId);

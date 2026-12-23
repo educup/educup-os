@@ -2768,7 +2768,14 @@ export interface ApiClient {
     upload(
       orgId: string,
       file: File,
-      options?: { title?: string; channelId?: string | null; threadId?: string | null; folderId?: string | null },
+      options?: {
+        /** Its id, chosen here (`newClientId`): sent again with the same one, it is saved once. */
+        id?: string;
+        title?: string;
+        channelId?: string | null;
+        threadId?: string | null;
+        folderId?: string | null;
+      },
       upload?: UploadOptions,
     ): Promise<ArtifactDetail>;
     /** A new version of an uploaded file (multipart, ≤ 256 MB). */

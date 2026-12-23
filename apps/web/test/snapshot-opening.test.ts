@@ -92,4 +92,27 @@ describe("the lists saved on this device, as a page opens and closes", () => {
     await soon();
     expect(["o1/c1", "o1/c2", "o1/c3"].map(kept)).toEqual([null, null, null]);
   });
+
+  test("the conversation the page opens is there with the lists, and any of them for a direct message", async () => {
+    const kept = (chat: string) => snapshotStore.chats?.readNow(chat) ?? null;
+    const opened = async (path: string) => {
+      await snapshotStore.remove();
+      disk.stores.get("snapshot")?.set("chats", "lists");
+      for (const id of ["c1", "c2", "c3"]) disk.stores.get("chats")?.set(`o1/${id}`, id);
+      window.history.replaceState(null, "", path);
+      await snapshotStore.read();
+      return ["o1/c1", "o1/c2", "o1/c3"].map(kept);
+    };
+    try {
+      expect(await opened("/org/o1/c/c2")).toEqual([null, "c2", null]);
+      expect(await opened("/org/o1/dm/person/u2")).toEqual(["c1", "c2", "c3"]);
+      // The app's own address goes where the last visit ended.
+      localStorage.setItem("agentes.lastOrg", "o1");
+      localStorage.setItem("agentes.lastPlace", JSON.stringify({ o1: "/org/o1/c/c3" }));
+      expect(await opened("/")).toEqual([null, null, "c3"]);
+    } finally {
+      localStorage.clear();
+      window.history.replaceState(null, "", "/");
+    }
+  });
 });

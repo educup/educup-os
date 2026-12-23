@@ -37,6 +37,7 @@ export * from "./api/snapshot";
 export { useTeamBoard } from "./api/team-board";
 export * from "./api/team-board-types";
 export * from "./api/types";
+export * from "./api/upload-again";
 export {
   AGENT_ARROW,
   applyBrowserHandoff,
@@ -432,6 +433,7 @@ export {
   useDesktopStatus,
   useStopHold,
 } from "./desktop";
+export * from "./lib/back-to-tab";
 export {
   createLiveApi,
   imageRequestOf,
