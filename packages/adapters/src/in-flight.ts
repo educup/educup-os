@@ -45,6 +45,9 @@ export function startInFlight(what: string, runId?: string | null): () => void {
   };
 }
 
+/** How many operations run now. */
+export const inFlightNow = () => running.size;
+
 /** One beat of this thread's event loop: a reader that sees the beats stop knows the loop is stuck. */
 export function beatInFlight() {
   Atomics.add(head, 0, 1);

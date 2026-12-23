@@ -43,6 +43,7 @@ import {
   postgresJsNotifier,
   type WebPushSender,
 } from "@agenteschat/adapters";
+import { inFlightNow } from "@agenteschat/adapters/in-flight";
 import {
   type Config,
   ConfigError,
@@ -123,6 +124,7 @@ import {
 import { type AgentesModule, type Edition, type ModuleContext, resolveAdapters } from "@agenteschat/modules";
 import { createModelProviders, enableOpenRouterModels, enableVercelModels } from "@agenteschat/providers";
 import { DRIVE_FILE_BYTES } from "@agenteschat/tokens/files";
+import { watchActivity } from "./activity";
 import { createApp } from "./app";
 import { approvalWording } from "./approval-words";
 import { createAuth } from "./auth";
@@ -682,8 +684,7 @@ async function boot(
   if (config.FONTS_DIR && !hasFontFiles()) log.warn("fonts", { dir: config.FONTS_DIR, found: false });
   // SVG pictures drawn as PNGs for exports and models (ADR 0196 §8); without it they are left out of those.
   if (!(await enableSvgRasterizer())) log.warn("svg pictures", { drawn: false, because: "resvg didn't load" });
-  /** When someone last asked this server for something, a health check aside. */
-  let lastAskedAt = Date.now();
+  const activity = watchActivity({ jobsRunning: inFlightNow });
   const workers = startWorkers({
     db: database.db,
     handlers: engine.handlers,
@@ -719,7 +720,7 @@ async function boot(
       : {}),
     outbox,
     builtInDatabase: !database.client,
-    idleMs: () => Date.now() - lastAskedAt,
+    activity,
     role: config.SERVER_ROLE,
     bootTasks,
     errors,
@@ -751,6 +752,7 @@ async function boot(
         },
         log,
       });
+  if (load) activity.add(load);
   const overloaded = () => load?.overloaded() ?? null;
   const services: AppDeps = {
     db: database.db,
@@ -852,7 +854,8 @@ async function boot(
         // The largest file plus framing. Each route still applies its own narrower limit.
         maxRequestBodySize: DRIVE_FILE_BYTES + 1024 * 1024,
         fetch: (req, srv) => {
-          if (!req.url.endsWith("/api/health")) lastAskedAt = Date.now();
+          // A health check asks for nothing, whatever it adds to its address.
+          if (!req.url.includes("/api/health")) activity.asked();
           trustPeer(req.headers, srv.requestIP(req)?.address, config.TRUSTED_PROXIES);
           // This Bun doesn't count the wait after a body, but nothing says it never will.
           if (isFileUpload(req)) srv.timeout(req, UPLOAD_IDLE_S);
@@ -869,6 +872,7 @@ async function boot(
     url: `http://${config.HOST}:${config.PORT}`,
   });
   const eventLoopLag = watchEventLoopLag(log);
+  activity.add(eventLoopLag);
   // The built-in database has no pool to get stuck.
   const poolWatch = database.client
     ? watchPool({
@@ -937,6 +941,7 @@ async function boot(
     // HTTP stops taking requests (the new deploy serves them). Not awaited: the
     // promise resolves only once every socket is closed, and browser tabs never close theirs.
     telemetry?.stop();
+    activity.stop();
     load?.stop();
     poolWatch?.stop();
     processHealth.stop();
