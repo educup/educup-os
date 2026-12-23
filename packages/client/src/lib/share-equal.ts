@@ -52,6 +52,8 @@ function shareList(was: unknown[], next: unknown[], depth: number): unknown[] {
   // Made only for a list where something moved.
   let byName: Map<string, unknown> | undefined;
   const copy = next.map((item, i) => {
+    // The very same item, as in a list patched in one place: nothing in it to name or compare.
+    if (item === was[i]) return item;
     const name = nameOf(item);
     let old = was[i];
     if (name !== undefined && nameOf(old) !== name) {
