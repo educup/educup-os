@@ -225,7 +225,7 @@ describe("pricing", () => {
     // A line read at run time is known as soon as its list is, and gone with it.
     const nova = {
       ...(MODEL_CATALOG["claude-haiku-5-5"] as NonNullable<(typeof MODEL_CATALOG)[string]>),
-      provider: "vercel",
+      provider: "vercel" as const,
       tier: "small" as const,
     };
     expect(line("vercel")).toEqual([null, null, null]);
