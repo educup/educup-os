@@ -3780,7 +3780,7 @@ function ChannelView({
                       <>
                         {/* Both stand there from the start, empty (no height of their own): one coming in beside the
                             list had the browser style every row again, in the middle of a scroll. */}
-                        <div className="channel__older" role="status">
+                        <div className="channel__older" role={olderState === "loading" ? "status" : undefined}>
                           {olderState === "loading" && (
                             <span className="channel__older-pill">
                               <Spinner size={14} />
