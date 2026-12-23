@@ -3,8 +3,8 @@
 //! every other one, and the main window takes the system's appearance from it). Its page is the whole app bundle, in a
 //! process of its own, and nobody opened it yet, so it doesn't take the site's opening from it: while the main window
 //! opens a server it waits for the site to paint. It loads with the app, as it always did, where it has work from the
-//! start: agents work on this computer, the server runs here, or no site opens (the first run, a start at login). Asked
-//! for sooner (its icon, a menu, a page), it loads at once.
+//! start: agents work on this computer, the server runs here, no site opens (the first run, a start at login), or it never
+//! said the menus' words yet. Asked for sooner (its icon, a menu, a page), it loads at once.
 //!
 //! What is said to it before it listens is kept (the last of each event) and told once it does. What it says of the
 //! person's choices, the menus' words and whether the site may notify, is kept on disk too (`popover.json`), so both
@@ -55,7 +55,9 @@ fn lock(app: &AppHandle) -> MutexGuard<'_, Inner> {
 
 /// The app's setup is done: its page loads now, or once the site painted (`opens_site`: the main window opens a server).
 pub fn start(app: &AppHandle, opens_site: bool) {
-    if !opens_site || !app.state::<Runners>().is_empty() || crate::local_server::runs(app) {
+    // The first start since the app keeps them: the menus have no words yet.
+    let wordless = crate::menus::labels(app).is_empty();
+    if !opens_site || wordless || !app.state::<Runners>().is_empty() || crate::local_server::runs(app) {
         load(app);
     } else {
         load_in(app, LOAD_AT_MOST);
