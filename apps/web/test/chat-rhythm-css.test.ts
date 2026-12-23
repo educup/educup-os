@@ -135,7 +135,9 @@ test("the list's gap is what stands above a row, whatever the row sets outside t
     r.declarations.some(([p, v]) => p === "--row-gap" && v === "var(--msg-part-gap)"),
   );
   expect(quiet?.selectors.join()).toContain(".channel__spacer");
-  expect(last(".channel__messages > .channel__spacer + *", "--row-gap")).toBe("0px");
+  expect(last(".channel__messages > .channel__spacer + :where([class], article, div, section, p)", "--row-gap")).toBe(
+    "0px",
+  );
 });
 
 test("a row is as tall as what it shows", () => {

@@ -288,3 +288,4 @@ Short records of decisions that shape the backend. One file per decision, number
 | [0326](0326-task-sprints.md) | Sprints and a panel that splits the tasks |
 | [0327](0327-github-project-fields.md) | A GitHub project's own fields on its tasks |
 | [0328](0328-github-comments.md) | A task's conversation and its issue's comments |
+| [0329](0329-kept-plans.md) | The plans of repeated reads are kept |

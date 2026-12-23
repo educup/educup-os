@@ -1554,7 +1554,9 @@ describe("the dialog's size (computer.css)", () => {
     expect(line).toContain("align-items: flex-start");
     expect(line).toContain("line-height: 22px");
     // The 22 px line's middle on the button's, a small button that keeps its 32 px plate on touch: (32 − 22) / 2.
-    expect(rule(desk, ".dsk-line > .ac-btn ~ *")).toContain("margin-top: calc((var(--control-h-sm) - 22px) / 2)");
+    expect(rule(desk, ".dsk-line > .ac-btn ~ :where([class], div, p, span)")).toContain(
+      "margin-top: calc((var(--control-h-sm) - 22px) / 2)",
+    );
     const kit = await Bun.file(
       new URL("../../../packages/ui/src/styles/components.css", import.meta.url).pathname,
     ).text();

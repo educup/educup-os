@@ -21,6 +21,8 @@ describe("tabbed and filtered lists", () => {
   for (const [file, busy] of LISTS)
     test(`${file} keeps its list dimmed under a running bar while the next one loads`, async () => {
       const src = await Bun.file(new URL(`../src/${file}`, import.meta.url).pathname).text();
-      expect(src).toContain(`<Refreshing busy={${busy}} label={t("common.loading")}>`);
+      expect(
+        src.replace(/<Refreshing\s+/g, "<Refreshing ").replace(/(<Refreshing [^>]*?)\s+label=/g, "$1 label="),
+      ).toContain(`<Refreshing busy={${busy}} label={t("common.loading")}`);
     });
 });

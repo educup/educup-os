@@ -1,3 +1,4 @@
+import { clockNow, drawAt, dropDraw } from "./frame-clock";
 import { onSight, outOfSight } from "./sight";
 import { onThemeChange } from "./theme";
 
@@ -12,9 +13,6 @@ export function canvasLoop<T extends { canvas: HTMLCanvasElement }>(
   let observer: IntersectionObserver | undefined;
   let motion: MediaQueryList | undefined;
   let stop: (() => void) | undefined;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let frame: number | undefined;
-
   function reduced() {
     return (
       (motion ?? (typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : undefined))
@@ -22,42 +20,22 @@ export function canvasLoop<T extends { canvas: HTMLCanvasElement }>(
     );
   }
   function redraw(items: Iterable<T>) {
-    const now = (typeof performance === "object" ? performance.now() : Date.now()) / 1000;
+    const now = clockNow() / 1000;
     for (const item of items) draw(item, now);
   }
   function active() {
     return visible.size > 0 && !outOfSight() && !reduced();
   }
-  let last = -Infinity;
-  function tick(time?: number) {
-    frame = undefined;
+  function tick() {
     if (!active()) return;
-    if (time === undefined || time - last >= interval) {
-      last = time ?? -Infinity;
-      redraw(visible);
-    }
+    redraw(visible);
     sync();
   }
+  // Every `interval` of the clock, never of the last frame: one that came late doesn't push the rest, and what steps
+  // with the time (the orbit) draws right as it steps.
   function sync() {
-    if (!active()) {
-      clearTimeout(timer);
-      timer = undefined;
-      if (frame !== undefined && typeof cancelAnimationFrame === "function") cancelAnimationFrame(frame);
-      frame = undefined;
-      return;
-    }
-    if (timer !== undefined || frame !== undefined) return;
-    // Fast artwork follows the display clock. Slow portraits sleep between frames.
-    if (interval <= 40 && typeof requestAnimationFrame === "function") {
-      frame = requestAnimationFrame(tick);
-      return;
-    }
-    timer = setTimeout(() => {
-      timer = undefined;
-      if (!active()) return;
-      if (typeof requestAnimationFrame === "function") frame = requestAnimationFrame(tick);
-      else tick();
-    }, interval);
+    if (active()) drawAt(tick, (Math.floor((clockNow() + 4) / interval) + 1) * interval);
+    else dropDraw(tick);
   }
   function watch() {
     if (typeof IntersectionObserver === "function") {

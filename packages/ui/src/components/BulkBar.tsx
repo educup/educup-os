@@ -57,13 +57,29 @@ export interface BulkBarProps {
 }
 
 /**
+ * Says on the page's root that a bar shows (`data-bulkbar`), which the lists' room and the toasts read: a root that
+ * looked for it (`:root:has(.ac-bulkbar)`) searched the whole page again on every change.
+ */
+function showsOnPage(bar: HTMLElement | null) {
+  if (!bar) return;
+  const root = bar.ownerDocument.documentElement;
+  root.setAttribute("data-bulkbar", "");
+  return () => {
+    // It leaves the page after its ref does, and another may have come meanwhile.
+    queueMicrotask(() => {
+      if (!root.querySelector(".ac-bulkbar")) root.removeAttribute("data-bulkbar");
+    });
+  };
+}
+
+/**
  * The one bar of a multi-select: the count, select all (with its in-between state), the actions and Clear, floating at
  * the foot of its work area, no separators. While it shows, a list with `.ac-bulkbar-room` gets room under its last row
  * (`--bulkbar-room`), and toasts rise over it.
  */
 export function BulkBar({ label, count, selectAll, clear, container, className, children }: BulkBarProps) {
   const bar = (
-    <div className={cx("ac-bulkbar", className)} role="toolbar" aria-label={label}>
+    <div ref={showsOnPage} className={cx("ac-bulkbar", className)} role="toolbar" aria-label={label}>
       {selectAll && (
         <Checkbox
           className="ac-bulkbar__all"

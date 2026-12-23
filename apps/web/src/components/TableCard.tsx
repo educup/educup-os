@@ -10,7 +10,7 @@ import {
   tablePreviewed,
   tableTsv,
 } from "@agenteschat/client/lib/table";
-import { Button, cx, Dialog, DialogBody, Icon, useScrollSides } from "@agenteschat/ui";
+import { Button, cx, Dialog, DialogBody, Icon } from "@agenteschat/ui";
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AppLink } from "@/chat/AppLink";
@@ -122,11 +122,122 @@ export function TableCard({
   );
 }
 
+/** What a table's look depends on, as last written on it. */
+interface TableLook {
+  /** The sides with more columns past them (`data-more`); undefined: it all fits. */
+  more: "start" | "end" | "both" | undefined;
+  /** The first standing column's width, all of theirs, and our scrollbar's height, in px. */
+  first: number;
+  standing: number;
+  bar: number;
+}
+interface WatchedTable {
+  box: HTMLElement;
+  scroller: HTMLElement;
+  standing: HTMLElement[];
+  look: TableLook;
+}
+
+/** The tables a conversation holds, by each element watched for them: one observer, so they are measured together. */
+const watched = new Map<Element, WatchedTable>();
+let sizes: ResizeObserver | null = null;
+let sizesOf: typeof ResizeObserver | null = null;
+
+/** Null: it isn't laid out for the reader (its row is off screen), or it all fits and always did. Nothing to write. */
+function readTable({ scroller: el, standing, look }: WatchedTable): TableLook | null {
+  const width = el.clientWidth;
+  const past = el.scrollWidth - width;
+  if (past <= 1 && !look.more) return null;
+  const start = el.scrollLeft > 1;
+  const end = el.scrollLeft < past - 1;
+  return {
+    more: start && end ? "both" : start ? "start" : end ? "end" : undefined,
+    first: standing[0]?.offsetWidth ?? 0,
+    standing: standing.reduce((w, th) => w + th.offsetWidth, 0),
+    bar: Math.max(0, el.offsetHeight - el.clientHeight),
+  };
+}
+
+function writeTable(table: WatchedTable, next: TableLook) {
+  const { box, scroller, look } = table;
+  if (next.first !== look.first) scroller.style.setProperty("--table-card-stick", `${next.first}px`);
+  if (next.standing !== look.standing) scroller.style.scrollPaddingLeft = `${next.standing}px`;
+  // The fade stops above our scrollbar, which it would otherwise cover at its end.
+  if (next.bar !== look.bar) box.style.setProperty("--table-card-bar", `${next.bar}px`);
+  if (next.more !== look.more) {
+    if (next.more) box.dataset.more = next.more;
+    else delete box.dataset.more;
+  }
+  table.look = next;
+}
+
+/** Reads every table before writing on any: a write between two reads lays the page out again for each table. */
+function measureTables(tables: Iterable<WatchedTable>) {
+  const reads = [...tables].map((table) => ({ table, next: readTable(table) }));
+  for (const { table, next } of reads) if (next) writeTable(table, next);
+}
+
+function tableSizes(): ResizeObserver | null {
+  if (typeof ResizeObserver === "undefined") return null;
+  if (sizes && sizesOf === ResizeObserver) return sizes;
+  sizes?.disconnect();
+  sizesOf = ResizeObserver;
+  sizes = new ResizeObserver((entries) => {
+    // Told nothing, look at them all (the other shared observers do the same).
+    const resized = new Set<WatchedTable>(entries.length === 0 ? watched.values() : []);
+    for (const entry of entries) {
+      const table = watched.get(entry.target);
+      if (table) resized.add(table);
+    }
+    measureTables(resized);
+  });
+  for (const el of watched.keys()) sizes.observe(el);
+  return sizes;
+}
+
+/**
+ * Keeps a table's standing columns, fade and scrollbar in step with its size and its scroll. The observer says the
+ * first size too, once the browser laid the page out and before it paints: asking for it as each table mounts laid the
+ * whole conversation out once per table, every time a kept conversation came back on screen. A table in a row off
+ * screen (`content-visibility`) is measured when its row is drawn, and one that fits is never written on. The look is
+ * written on the elements, not through React: it changes nothing else.
+ */
+function watchTable(box: HTMLElement, scroller: HTMLElement, stick: number): () => void {
+  const standing = Array.from(scroller.querySelectorAll<HTMLElement>("thead th")).slice(0, stick);
+  // A conversation back on screen finds what was written before it left, or the look of other columns: written over.
+  const table: WatchedTable = { box, scroller, standing, look: lookOn(box, scroller) };
+  const measure = () => measureTables([table]);
+  const observer = tableSizes();
+  const parts = [scroller, ...scroller.querySelectorAll(":scope > table"), ...standing];
+  if (observer)
+    for (const el of parts) {
+      watched.set(el, table);
+      observer.observe(el);
+    }
+  else measure();
+  scroller.addEventListener("scroll", measure, { passive: true });
+  return () => {
+    for (const el of parts) {
+      if (watched.get(el) === table) watched.delete(el);
+      observer?.unobserve(el);
+    }
+    scroller.removeEventListener("scroll", measure);
+  };
+}
+
+/** The look a table's elements hold already. */
+const lookOn = (box: HTMLElement, scroller: HTMLElement): TableLook => ({
+  more: box.dataset.more as TableLook["more"],
+  first: Number.parseFloat(scroller.style.getPropertyValue("--table-card-stick")) || 0,
+  standing: Number.parseFloat(scroller.style.scrollPaddingLeft) || 0,
+  bar: Number.parseFloat(box.style.getPropertyValue("--table-card-bar")) || 0,
+});
+
 /**
  * The table inside its box, in the card and in full screen alike: it scrolls sideways under its standing columns
  * (`position: sticky`, measured so the second stands at the first's width and a column snaps in right after them),
  * with a hairline on their edge while columns pass under them and a fade on the side that still hides some
- * (`data-more`, from `useScrollSides`). The fade is drawn over the table in the card's color, not a mask: a mask
+ * (`data-more`, from `watchTable`). The fade is drawn over the table in the card's color, not a mask: a mask
  * would fade the standing column too.
  */
 function TableScroll({
@@ -144,35 +255,19 @@ function TableScroll({
 }) {
   const box = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
-  const more = useScrollSides(scroller);
   // A column that only counts the rows says nothing alone: the column after it stands with it. One column, or two
   // with the count, have nothing to pass under them.
   const stick = header.length > 2 && kinds[0] === "index" ? 2 : header.length > 1 ? 1 : 0;
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: again when it starts or stops overflowing (its scrollbar)
-  useLayoutEffect(() => {
-    const el = scroller.current;
-    if (!el) return;
-    const standing = Array.from(el.querySelectorAll<HTMLElement>("thead th")).slice(0, stick);
-    const measure = () => {
-      el.style.setProperty("--table-card-stick", `${standing[0]?.offsetWidth ?? 0}px`);
-      el.style.scrollPaddingLeft = `${standing.reduce((w, th) => w + th.offsetWidth, 0)}px`;
-      // The fade stops above our scrollbar, which it would otherwise cover at its end.
-      box.current?.style.setProperty("--table-card-bar", `${Math.max(0, el.offsetHeight - el.clientHeight)}px`);
-    };
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const resize = new ResizeObserver(measure);
-    resize.observe(el);
-    for (const th of standing) resize.observe(th);
-    return () => resize.disconnect();
-  }, [stick, more]);
+  useLayoutEffect(
+    () => (box.current && scroller.current ? watchTable(box.current, scroller.current, stick) : undefined),
+    [stick],
+  );
 
   const cell = (j: number) => cx(j < stick && "table-card__stick", j === stick - 1 && "table-card__edge") || undefined;
   const side = (j: number) => (kinds[j] === "index" ? "right" : align[j]);
 
   return (
-    <div ref={box} className="table-card__body" data-more={more}>
+    <div ref={box} className="table-card__body">
       <div ref={scroller} className="table-card__scroll">
         <table>
           <thead>

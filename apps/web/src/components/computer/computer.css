@@ -580,19 +580,19 @@
  * side empty: each line centres under the portrait instead, its icon leading its first words, on their capitals' middle
  * as the kit's inline marks are.
  */
-.cmp-prep .setup-wait:not(:has(.ac-steps)) {
+.cmp-prep .setup-wait[data-stepless] {
   padding-inline-end: 0;
   text-align: center;
 }
-.cmp-prep .setup-wait:not(:has(.ac-steps)) > .ac-iconline {
+.cmp-prep .setup-wait[data-stepless] > .ac-iconline {
   display: block;
 }
-.cmp-prep .setup-wait:not(:has(.ac-steps)) > .ac-iconline > :first-child {
+.cmp-prep .setup-wait[data-stepless] > .ac-iconline > :first-child {
   margin-inline-end: 8px;
   translate: none;
   vertical-align: calc(var(--cap-top) - var(--cap-mid) - 7px);
 }
-.cmp-prep .setup-wait:not(:has(.ac-steps)) > .setup-eta {
+.cmp-prep .setup-wait[data-stepless] > .setup-eta {
   margin-left: 0;
 }
 
@@ -701,8 +701,11 @@
   .cmp-dialog:not(.is-screen-only) > .cmp-body > .dsk.is-control > .dsk-line {
     min-height: 0;
   }
-  .cmp-dialog:not(.is-screen-only) > .cmp-body:not(:has(> .cmp-banner)) > .dsk.is-control > .dsk-line > :last-child {
-    margin-bottom: -4px;
+  .cmp-dialog:not(.is-screen-only) > .cmp-body:not(:has(> .cmp-banner)) > .dsk.is-control > .dsk-line {
+    --line-foot: -4px;
+  }
+  .cmp-dialog:not(.is-screen-only) > .cmp-body > .dsk.is-control > .dsk-line > :last-child {
+    margin-bottom: var(--line-foot, 0);
   }
   /* No frame to keep on the sheet: the steps wrap whole, a line as close to the next as the notice's, and with none the
      line takes no room. */

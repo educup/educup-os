@@ -229,6 +229,7 @@ pub fn page_ready(
         crate::vitals::painted();
         crate::bench::painted(&app, &webview);
     }
+    crate::popover::site_painted(&app);
     crate::title_bar::page_painted(&app, frame == Some(true));
     hide(&app);
     // A layer that waited for the site steps aside now (a server just chosen in the first run, ADR 0265).

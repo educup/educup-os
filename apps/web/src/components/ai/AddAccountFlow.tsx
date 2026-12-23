@@ -209,7 +209,7 @@ export function AddAccount(props: AddAccountProps) {
  */
 export function Step({ n, children, side }: { n?: number; children: ReactNode; side?: ReactNode }) {
   return (
-    <div className={cx("agp-addacct__step", n !== undefined && "ac-iconline")}>
+    <div className={cx("agp-addacct__step", n !== undefined && "ac-iconline")} data-n={n}>
       {n !== undefined && <i aria-hidden="true">{n}</i>}
       <span className="agp-addacct__text">{children}</span>
       {side}

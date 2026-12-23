@@ -60,7 +60,7 @@
   .agora.ac-popover {
     width: min(292px, calc(100vw - 68px));
   }
-  :root:has(.sidebar[data-layout="column"]) .agora {
+  :root[data-sidebar] .agora {
     width: min(356px, calc(100vw - 68px));
   }
 }
@@ -224,7 +224,8 @@ html:not([data-pointer]) .agora-row:has(.tm-hit:focus-visible, > a:focus-visible
       padding-block: calc((var(--control-h-sm) - 1lh) / 2);
     }
   }
-  .agora-row:has(> .tm-hit) > :first-child {
+  .agora-row > .tm-hit:first-child,
+  .agora-row > :first-child:has(~ .tm-hit) {
     translate: 0 calc(var(--control-h-sm) / 2 - var(--cap-mid) - 50%);
   }
   .agora-row__time {

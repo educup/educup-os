@@ -1,0 +1,162 @@
+import { expect, test } from "bun:test";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { Glob } from "bun";
+
+/*
+ * What a change on a page restyles. Chrome files a rule under the parts of its selector that can change, with what the
+ * rule may then restyle: the classes, attributes and tags its last part names, or everything inside when that part
+ * names none (`> *`, `> :first-child`). For `:has()`, for the pseudo-classes and for a sibling with no class of its own
+ * (`* + *`) it keeps ONE such list for the whole app, so a single rule of that kind makes every change, on any screen,
+ * restyle everything around it: opening a channel restyled the whole page forty times.
+ */
+
+const ROOT = join(import.meta.dir, "../../..");
+const web = createRequire(import.meta.url);
+const { transform } = createRequire(web.resolve("vite"))("lightningcss") as {
+  transform: (options: object) => unknown;
+};
+
+interface Part {
+  type: string;
+  kind?: string;
+  value?: string;
+  name?: string;
+  selectors?: Part[][];
+}
+interface Split {
+  parts: Part[][];
+  combinators: string[];
+}
+
+function split(selector: Part[]): Split {
+  const out: Split = { parts: [[]], combinators: [] };
+  for (const p of selector) {
+    if (p.type === "combinator" && p.value !== "pseudo-element") {
+      out.combinators.push(p.value ?? "");
+      out.parts.push([]);
+    } else if (p.type !== "combinator") out.parts.at(-1)?.push(p);
+  }
+  return out;
+}
+const lastOf = (selector: Part[]) => split(selector).parts.at(-1) ?? [];
+const isAny = (p: Part) => p.kind === "is" || p.kind === "where";
+
+/** Whether a part names something Chrome can look for: a class, an id, an attribute, and a tag unless `tags` is off. */
+const names = (part: Part[], tags = true): boolean =>
+  part.some(
+    (p) =>
+      ["class", "id", "attribute"].includes(p.type) ||
+      (tags && p.type === "type") ||
+      (isAny(p) && (p.selectors ?? []).every((s) => names(lastOf(s), tags))),
+  );
+
+/** The state a part reads whose list is shared by every rule: `:has()` and the pseudo-classes, inside `:not()` too. */
+const shared = (part: Part[]): string[] =>
+  part.flatMap((p) => {
+    if (p.type !== "pseudo-class" || p.kind === "root") return [];
+    if (p.kind === "has") return [":has()"];
+    if (isAny(p) || p.kind === "not") return (p.selectors ?? []).flatMap((s) => split(s).parts.flatMap(shared));
+    return [`:${p.kind}`];
+  });
+
+/** What makes a selector restyle everything inside what changed, or null. */
+export function restylesAll(selector: Part[]): string | null {
+  const { parts, combinators } = split(selector);
+  if (names(parts.at(-1) ?? [])) return null;
+  for (const [i, combinator] of combinators.entries()) {
+    const left = parts[i] ?? [];
+    if (combinator.endsWith("sibling") && !names(left, false)) return "a sibling with no class";
+    const state = shared(left)[0];
+    if (state) return state;
+  }
+  return null;
+}
+
+/**
+ * A sibling rule Chrome tries in every box: its last part names no class, and no class stands over the siblings to rule
+ * a box out. Tried once in a box, whatever is added to it later restyles what follows (a menu's focus guard at the top
+ * of the body: the whole page).
+ */
+export function siblingAnywhere(selector: Part[]) {
+  const { parts, combinators } = split(selector);
+  if (!combinators.at(-1)?.endsWith("sibling") || names(parts.at(-1) ?? [], false)) return false;
+  const over = combinators.findLastIndex((c) => !c.endsWith("sibling"));
+  return !parts.slice(0, over + 1).some((part) => names(part, false));
+}
+
+/**
+ * The boxes that hold a whole page: a rule under one that asks `:has()` looks through the page on every change. So does
+ * a bare `:has()`, which every box asks.
+ */
+const PAGE = new Set(["shell", "shell__work", "shell__pages", "shell__main", "shell__main--chat", "sidebar"]);
+const holdsPage = (part: Part[]) =>
+  part.some(
+    (p) =>
+      (p.type === "class" && PAGE.has(p.name ?? "")) ||
+      (p.type === "type" && ["html", "body"].includes(p.name ?? "")) ||
+      p.kind === "root",
+  );
+function restylesPage(selector: Part[]) {
+  const { parts } = split(selector);
+  return parts.slice(0, -1).some((part) => (holdsPage(part) || !names(part)) && shared(part).includes(":has()"));
+}
+
+function selectorsOf(css: string, each: (selector: Part[], line: number) => void) {
+  transform({
+    filename: "sheet.css",
+    code: Buffer.from(css),
+    errorRecovery: true,
+    visitor: {
+      Rule: {
+        style(rule: { value: { selectors: Part[][]; loc: { line: number } } }) {
+          for (const s of rule.value.selectors) each(s, rule.value.loc.line + 1);
+        },
+      },
+    },
+  });
+}
+
+async function offenders(finds: (selector: Part[]) => string | boolean | null) {
+  const found: string[] = [];
+  for (const dir of ["apps/web/src", "packages/ui/src"])
+    for await (const file of new Glob("**/*.css").scan(join(ROOT, dir)))
+      selectorsOf(await Bun.file(join(ROOT, dir, file)).text(), (selector, line) => {
+        const why = finds(selector);
+        if (why) found.push(`${dir}/${file}:${line} ${why === true ? "" : why}`.trim());
+      });
+  return found;
+}
+
+test("the check tells a rule that restyles everything from its narrow twin", () => {
+  const verdicts = (css: string) => {
+    const all: (string | null)[] = [];
+    selectorsOf(css, (s) => all.push(restylesAll(s)));
+    return all;
+  };
+  expect(verdicts(".chip:has(> .t) > :first-child {top: 0}")).toEqual([":has()"]);
+  expect(verdicts(".chip > :first-child:has(~ .t) {top: 0}")).toEqual([null]);
+  expect(verdicts(".chip:has(> .t) > .mark {top: 0}")).toEqual([null]);
+  expect(verdicts(".faces > * + * {top: 0}")).toEqual(["a sibling with no class"]);
+  expect(verdicts(".io b + * {top: 0}")).toEqual(["a sibling with no class"]);
+  expect(verdicts(".faces > :where(:not(:first-child)) {top: 0}")).toEqual([null]);
+  expect(verdicts(".list > li:first-child > * {top: 0}")).toEqual([":first-child"]);
+  expect(verdicts(".md:last-child > :last-child::after {top: 0}")).toEqual([":last-child"]);
+});
+
+test("no rule makes every change on a page restyle all it holds: what follows `:has()`, a pseudo-class or a bare sibling names a class, an attribute or a tag", async () => {
+  expect(await offenders(restylesAll)).toEqual([]);
+});
+
+test("a sibling rule whose last part could be anything names the box it is in", async () => {
+  const verdicts: boolean[] = [];
+  selectorsOf(".text ~ * {top: 0} .row > .text ~ * {top: 0} .text ~ .chip {top: 0} div + div {top: 0}", (s) =>
+    verdicts.push(siblingAnywhere(s)),
+  );
+  expect(verdicts).toEqual([true, false, false, true]);
+  expect(await offenders(siblingAnywhere)).toEqual([]);
+});
+
+test("no rule under a box that holds the whole page asks it `:has()`: the state is a class or an attribute there, or the asking is done on the part that changes", async () => {
+  expect(await offenders(restylesPage)).toEqual([]);
+});
