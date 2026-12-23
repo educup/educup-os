@@ -24,7 +24,7 @@ export interface CallMedia {
   setMic(on: boolean): Promise<void>;
   setCamera(on: boolean): Promise<void>;
   setScreen(on: boolean): Promise<void>;
-  /** Shows a participant's camera or screen in a `<video>`; returns the detach. */
+  /** Keeps a participant's camera or screen in a `<video>`, whenever it comes, goes or changes; returns the end of it. */
   attachVideo(identity: string, source: "camera" | "screen", el: HTMLVideoElement): () => void;
   /** The smoothed level (0..1) of a participant's voice, read by the faces' loop; never React state. */
   level(identity: string): { current: number };
