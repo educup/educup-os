@@ -5003,6 +5003,11 @@ export interface Artifact {
   folderId?: string | null;
   /** A live file's conversation (ADR 0199), once someone opened or wrote in it; null until then and for other kinds. */
   conversation?: FileConversation | null;
+  /**
+   * In the list, an uploaded file's name, type and size at `version`: a picture's, a video's or a PDF's card shows from
+   * these alone. Absent from an older server and on anything else.
+   */
+  file?: { name: string; contentType: string; size: number; width?: number; height?: number };
 }
 
 /** Where a live file's conversation lives (ADR 0199): the chat's routes read and post to this thread. */

@@ -831,6 +831,13 @@ export async function withFileFacts<T extends { id: string; version: number }>(
   });
 }
 
+/** The `fileFacts` of the uploaded files of a list, by file, at the version each one is listed at, in one read. */
+export async function fileFactsOf(db: Database, orgId: string, list: readonly ArtifactView[]) {
+  const refs = list.filter((a) => a.kind === "file").map((a) => ({ id: a.id, version: a.version }));
+  const rows = await versionRows(db, refs);
+  return new Map(rows.filter((v) => v.orgId === orgId).map((v) => [v.artifactId, fileFacts(v)]));
+}
+
 /** Whether a `file` version's bytes are worth reading for `text`. */
 const wantsFileText = (v: Pick<VersionRow, "fileName" | "contentType" | "size">) =>
   v.size <= TEXT_READ_BYTES && isTextFile(v.fileName ?? "", v.contentType);

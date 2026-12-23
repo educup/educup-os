@@ -19,6 +19,7 @@ import {
   deleteArtifact,
   deleteFolder,
   drawBlock,
+  fileFactsOf,
   getArtifact,
   getBlockState,
   getChoices,
@@ -305,6 +306,19 @@ export const Artifact = z
         "A live file's conversation (ADR 0199), once someone opened or wrote in it; null until then and for other kinds.",
     }),
     folderId: z.uuid().nullable().openapi({ description: "The Drive folder it is in; null = the top level." }),
+    file: z
+      .object({
+        name: z.string(),
+        contentType: z.string(),
+        size: z.number(),
+        width: z.number().optional().openapi({ description: "A picture's, in pixels, when known." }),
+        height: z.number().optional(),
+      })
+      .optional()
+      .openapi({
+        description:
+          "In the list, an uploaded file's latest version: its name, type and size, enough to draw its card without asking for its details.",
+      }),
   })
   .openapi("Artifact");
 
@@ -564,13 +578,17 @@ export function artifactRoutes(deps: AppDeps) {
       });
       const page = rows.slice(0, limit);
       const wantCounts = !query.cursor && query.counts !== "0";
-      const [artifacts, counts] = await Promise.all([
+      const [artifacts, files, counts] = await Promise.all([
         withPersonFacts(db, userId, orgId, page),
+        fileFactsOf(db, orgId, page),
         wantCounts ? countArtifacts(db, person(userId), orgId, filters) : Promise.resolve(undefined),
       ]);
       return c.json(
         {
-          artifacts,
+          artifacts: artifacts.map((a) => {
+            const file = files.get(a.id);
+            return file ? { ...a, file } : a;
+          }),
           nextCursor: rows.length > limit ? String(offset + limit) : null,
           ...(counts !== undefined ? { counts } : {}),
         },

@@ -1,9 +1,9 @@
 import type { Artifact, ArtifactContent, ArtifactFileContent } from "@agenteschat/client";
 import { isLiveFileKind, useArtifact } from "@agenteschat/client";
 import { parsePatch, patchCounts } from "@agenteschat/client/lib/artifacts";
-import { previewKind, stillAt, videoClock } from "@agenteschat/client/lib/files";
+import { hasThumbnail, previewKind } from "@agenteschat/client/lib/files";
 import { cx, useNearScreen } from "@agenteschat/ui";
-import { type ReactNode, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { FileAudio } from "@/components/artifacts/FileAudio";
@@ -12,15 +12,28 @@ import { MermaidDiagram } from "@/components/artifacts/Mermaid";
 import { PdfCover } from "@/components/artifacts/PdfCover";
 import { LiveCover } from "@/components/live/LiveCover";
 import { useOrg } from "@/components/org-context";
+import { VideoCover } from "./VideoCover";
 
 const DOC_LINES = 8;
 const TABLE_ROWS = 5;
 const TABLE_COLS = 4;
 const DIFF_LINES = 9;
-/** `HTMLMediaElement.HAVE_CURRENT_DATA`: the frame at the video's moment is there to draw. */
-const HAVE_CURRENT_DATA = 2;
 
 type PreviewSize = "xs" | "sm" | "md" | "lg";
+
+/**
+ * A listed file whose preview needs nothing but what the list says of it (`Artifact.file`): a picture, a video, a PDF
+ * or a page. A text's first lines and a sound's wave come with its details.
+ */
+function listedFile(artifact: Artifact): ArtifactFileContent | null {
+  const file = artifact.kind === "file" ? artifact.file : undefined;
+  const kind = file && previewKind(file.contentType, file.name);
+  if (!file || !(kind === "image" || kind === "video" || kind === "pdf" || kind === "page")) return null;
+  return { kind: "file", ...file, sha256: "" };
+}
+
+/** About how wide each size's picture is drawn, for the browser to pick the small copy that fits the screen. */
+const SHOWN_WIDTH: Record<PreviewSize, string> = { xs: "32px", sm: "54px", md: "300px", lg: "480px" };
 
 const extensionOf = (name: string) => (/\.([a-z0-9]{1,8})$/i.exec(name)?.[1] ?? "").slice(0, 4).toUpperCase();
 
@@ -47,8 +60,10 @@ export function DrivePreview({
   // At its exact version: never stale, and shared by every card of that version. A live file's preview is its head's
   // (ADR 0196 §7), which changes between versions: the latest.
   const live = isLiveFileKind(artifact.kind);
-  const query = useArtifact(org.id, seen || size === "lg" ? artifact.id : null, live ? undefined : artifact.version);
-  const content = query.data?.content;
+  const wanted = seen || size === "lg";
+  const listed = listedFile(artifact);
+  const query = useArtifact(org.id, wanted && !listed ? artifact.id : null, live ? undefined : artifact.version);
+  const content = listed ? (wanted ? listed : undefined) : query.data?.content;
   // A sound this browser can't play falls back to its type tile, as the viewer does.
   const [audioFailed, setAudioFailed] = useState(false);
   const audio = player && !audioFailed && content?.kind === "file" && previewKind(content.contentType) === "audio";
@@ -157,7 +172,7 @@ function PreviewBody({
     case "choices":
       return <PageSketch title={artifact.title} />;
     case "file":
-      return <FilePreview content={content} artifact={artifact} onAudioFailed={onAudioFailed} />;
+      return <FilePreview content={content} artifact={artifact} size={size} onAudioFailed={onAudioFailed} />;
     // Live files (ADR 0196 §7), documents too (ADR 0200): drawn from the preview the server keeps.
     case "document":
     case "spreadsheet":
@@ -189,19 +204,39 @@ function PageSketch({ title }: { title: string }) {
 function FilePreview({
   content,
   artifact,
+  size,
   onAudioFailed,
 }: {
   content: ArtifactFileContent;
   artifact: Artifact;
+  size: PreviewSize;
   onAudioFailed?: () => void;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const api = useApi();
   const kind = previewKind(content.contentType);
-  const image = kind === "image" && content.size <= MAX_THUMB_BYTES;
+  // The server's small copy, never the photo as it was taken; the file itself only where the server can't make one.
+  const [noSmall, setNoSmall] = useState(false);
+  const small = kind === "image" && hasThumbnail(content.contentType) && !noSmall;
+  const image = kind === "image" && !small && content.size <= MAX_THUMB_BYTES;
   const { url, failed } = usePreviewUrl(artifact.id, artifact.version, content.contentType, image);
   const ext = extensionOf(content.name) || t("drive.fileBadge");
+  if (small) {
+    const src = (width: 96 | 480 | 960) =>
+      api.artifacts.thumbUrl(org.id, artifact.id, { version: artifact.version, width });
+    const tiny = size === "xs" || size === "sm";
+    return (
+      <img
+        src={src(tiny ? 96 : 480)}
+        srcSet={tiny ? `${src(96)} 96w, ${src(480)} 480w` : `${src(480)} 480w, ${src(960)} 960w`}
+        sizes={SHOWN_WIDTH[size]}
+        alt=""
+        decoding="async"
+        onError={() => setNoSmall(true)}
+      />
+    );
+  }
   if (image && !failed) return url ? <img src={url} alt="" /> : null;
   if (previewKind(content.contentType, content.name) === "page")
     return (
@@ -254,10 +289,7 @@ function FilePreview({
       <span className="drive-pv__ext">{ext}</span>
     </span>
   );
-  if (kind === "video")
-    return (
-      <VideoCover src={api.artifacts.fileUrl(org.id, artifact.id, { version: artifact.version })} fallback={glyph} />
-    );
+  if (kind === "video") return <VideoCover id={artifact.id} version={artifact.version} fallback={glyph} />;
   if (!onAudioFailed) return glyph;
   return (
     <>
@@ -282,53 +314,6 @@ function FilePreview({
           onFailed={onAudioFailed}
         />
       </div>
-    </>
-  );
-}
-
-/**
- * A video's cover: its frame a moment in (`stillAt`, the one the phone's card shows), drawn by the browser from the
- * download in parts (its header and that frame, never the whole file), and its length on the tag, as the chat's tile
- * shows it (the card's kind already says it is a video). The frame fades in over its type's tile once drawn; the tile
- * stays alone when this browser can't play it. It never plays here: a click opens the viewer, as a picture's does.
- */
-function VideoCover({ src, fallback }: { src: string; fallback: ReactNode }) {
-  const [drawn, setDrawn] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const [length, setLength] = useState(0);
-  if (failed) return fallback;
-  // Shown once the frame it went to is there, never one on the way (the first is often black).
-  const settle = (v: HTMLVideoElement) => {
-    if (!v.seeking && v.readyState >= HAVE_CURRENT_DATA) setDrawn(true);
-  };
-  return (
-    <>
-      {fallback}
-      <video
-        className="drive-pv__video"
-        data-drawn={drawn || undefined}
-        // `#t`: Safari draws no frame before it plays otherwise (as the chat's tile).
-        src={`${src}#t=0.001`}
-        preload="metadata"
-        muted
-        playsInline
-        disablePictureInPicture
-        disableRemotePlayback
-        tabIndex={-1}
-        onLoadedMetadata={(e) => {
-          const v = e.currentTarget;
-          // A recording with no length in its header (a browser's own WebM) keeps its first frame.
-          if (!Number.isFinite(v.duration)) return;
-          setLength(v.duration);
-          const at = stillAt(v.duration);
-          if (at > v.currentTime) v.currentTime = at;
-        }}
-        onLoadedData={(e) => settle(e.currentTarget)}
-        onSeeked={(e) => settle(e.currentTarget)}
-        onCanPlay={(e) => settle(e.currentTarget)}
-        onError={() => setFailed(true)}
-      />
-      {length > 0 && <span className="drive-pv__tag tabular">{videoClock(length)}</span>}
     </>
   );
 }
