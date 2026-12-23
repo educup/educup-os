@@ -5,13 +5,15 @@ import type { RealtimeConnection } from "../realtime/connection";
  * If the socket is slow or already subscribed elsewhere, keep HTTP usable independently.
  * A late confirmation still needs its own snapshot: the earlier one cannot cover the gap. None is needed when the server
  * says the channel was quiet and `upToDate` says that what the screen holds was asked for within that time: `confirmed`
- * is then told that nothing was missed.
+ * is then told that nothing was missed. Never after the socket had gone: quiet leaves out what nobody says in words (a
+ * reaction taken back, who read what), which a moment between a page's read and its events hides less than a loss does. It also hears when the socket last came back, if it had gone: what happened
+ * meanwhile may be of any message on screen, not of the latest alone (`catchUpChannel`'s `reconnectedAt`).
  */
 export function watchChannelSync(
   connection: Pick<RealtimeConnection, "onReconnect" | "onSubscribed"> | null | undefined,
   channelId: string,
   snapshot: (since?: number) => void,
-  confirmed: (missedNothing: boolean) => void,
+  confirmed: (missedNothing: boolean, reconnectedAt?: number) => void,
   upToDate: () => boolean = () => false,
 ) {
   if (!connection) {
@@ -27,13 +29,18 @@ export function watchChannelSync(
     timer = setTimeout(() => snapshot(since), 200);
   };
   fallback();
-  const offReconnect = connection.onReconnect(fallback);
+  let reconnectedAt: number | undefined;
+  const offReconnect = connection.onReconnect(() => {
+    reconnectedAt = Date.now();
+    fallback();
+  });
   const offSubscribed = connection.onSubscribed((id, quiet) => {
     if (id !== channelId) return;
     clearTimeout(timer);
-    const missedNothing = quiet && upToDate();
+    const missedNothing = quiet && reconnectedAt === undefined && upToDate();
     if (!missedNothing) snapshot();
-    confirmed(missedNothing);
+    confirmed(missedNothing, reconnectedAt);
+    reconnectedAt = undefined;
   });
   return () => {
     clearTimeout(timer);

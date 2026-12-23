@@ -140,6 +140,20 @@ describe("what became of a message sent while an agent works", () => {
     expect(steerStateIn(s, "m4")?.state).toBe("read");
   });
 
+  test("whose task it went into: from the list even when that agent then got a run of its own, or once a later read says it", () => {
+    const own = { agentId: "ada", runId: "r2", status: "done" as const };
+    const m = (receipts: object) => ({ ...person("m2", ["r1"]), receipts }) as Message;
+    const none = { seenBy: ["ada"], pickedBy: ["ada"], handled: [own], blocked: [] };
+    let s = reconcileSteer(seedSteerMessages(emptySteer, "c1", [m(none)]), "c1", []);
+    // An older server says only the run of its own.
+    expect(steerStateIn(s, "m2")).toBeNull();
+    const told = { ...none, steered: [{ runId: "r1", agentId: "ada" }] };
+    s = seedSteerMessages(s, "c1", [m(told)]);
+    expect(steerStateIn(s, "m2")).toEqual({ runId: "r1", agentId: "ada", state: "read" });
+    // Said again, nothing changes.
+    expect(seedSteerMessages(s, "c1", [m(told)])).toBe(s);
+  });
+
   test("reload: from meta.steeredRunIds and the channel's active runs (pendingMessageIds)", () => {
     let s = seedSteerMessages(emptySteer, "c1", [person("m2", ["r1"]), person("m3", ["r1"]), person("m4", ["r0"])]);
     // Not known until the active runs are listed.
