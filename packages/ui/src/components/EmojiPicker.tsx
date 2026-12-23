@@ -4,7 +4,6 @@ import {
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
-  startTransition,
   useEffect,
   useId,
   useMemo,
@@ -101,9 +100,9 @@ export function EmojiPicker({
   const [active, setActive] = useState(0);
   const grid = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
-  // It opens with the categories in view; the others' emoji are drawn right after, in the room kept for them.
-  const [whole, setWhole] = useState(false);
-  useEffect(() => startTransition(() => setWhole(true)), []);
+  // How many categories after the ones it opens with have their emoji: one more a frame, each in the room kept for it.
+  // Drawn all with the press, the picker showed once the ones nobody sees yet were laid out.
+  const [further, setFurther] = useState(0);
 
   const sections: Section[] = useMemo(() => {
     if (query.trim()) return [{ id: "results", label: labels.results, items: searchEmoji(query) }];
@@ -130,15 +129,31 @@ export function EmojiPicker({
         rows.push({ section: s.id, cells: row.map((entry) => ({ entry, index: n++ })) });
       }
     }
-    // The sections that start within the first rows.
-    const first = new Set(rows.slice(0, FIRST_ROWS).map((row) => row.section));
+    // The categories that start within the first rows.
+    const first = new Set(rows.slice(0, FIRST_ROWS).map((row) => row.section)).size;
     return { rows, first, count: n };
   }, [sections]);
+  const pending = further < sections.length;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `further` is why it runs again
+  useEffect(() => {
+    if (!pending) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const frame = requestAnimationFrame(() => {
+      timer = setTimeout(() => setFurther((n) => n + 1));
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, [pending, further]);
+  /** All of it now: a key or a tab goes where it isn't drawn yet. */
+  const drawAll = () => {
+    if (pending) flushSync(() => setFurther(sections.length));
+  };
   const current = Math.min(active, Math.max(0, layout.count - 1));
 
   const focusCell = (index: number) => {
-    // A key before the rest was drawn.
-    if (!whole) flushSync(() => setWhole(true));
+    drawAll();
     setActive(index);
     grid.current?.querySelector<HTMLButtonElement>(`[data-index="${index}"]`)?.focus();
     grid.current?.querySelector<HTMLElement>(`[data-index="${index}"]`)?.scrollIntoView?.({ block: "nearest" });
@@ -177,6 +192,7 @@ export function EmojiPicker({
   };
 
   const jumpTo = (section: string) => {
+    drawAll();
     setQuery("");
     const first = layout.rows.find((row) => row.section === section)?.cells[0]?.index;
     requestAnimationFrame(() => {
@@ -238,9 +254,10 @@ export function EmojiPicker({
             {labels.noResults}
           </p>
         )}
-        {sections.map((s) => {
+        {sections.map((s, i) => {
           if (s.items.length === 0) return null;
-          const rows = whole || layout.first.has(s.id) ? layout.rows.filter((row) => row.section === s.id) : [];
+          const drawn = i < layout.first + further;
+          const rows = drawn ? layout.rows.filter((row) => row.section === s.id) : [];
           return (
             <div key={s.id} className="ac-emoji__section">
               <div className="ac-emoji__heading" id={`${id}-${s.id}`} data-section={s.id}>
@@ -248,6 +265,7 @@ export function EmojiPicker({
               </div>
               <div
                 className="ac-emoji__rows"
+                data-drawn={drawn || undefined}
                 style={{ "--rows": Math.ceil(s.items.length / EMOJI_COLUMNS) } as CSSProperties}
               >
                 {/* biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: the ARIA grid pattern (arrow keys move between cells) */}

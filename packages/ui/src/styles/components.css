@@ -10208,19 +10208,10 @@ html .ac-composer__file-remove:focus-visible:not([data-pointed]) {
   overscroll-behavior: contain;
   container-type: inline-size;
 }
-/* A category out of view isn't laid out: opening the picker laid out every emoji it has to show the first rows. It
-   takes the height its rows have (a cell is as tall as it is wide, up to 38px), so the scroll is as long as ever. Its
-   clip leaves a hovered cell's growth and a focused one's ring the room they had. */
-.ac-emoji__rows {
-  margin: -4px;
-  padding: 4px;
-  content-visibility: auto;
-  contain-intrinsic-height: auto calc(var(--rows) * min(12.5cqw, 38px));
-}
-/* The scroll ends with its last row. */
-.ac-emoji__section:last-child .ac-emoji__rows {
-  margin-bottom: 0;
-  padding-bottom: 0;
+/* A category whose emoji are still to be drawn takes the height they will: a cell is as tall as it is wide, up to
+   38px. */
+.ac-emoji__rows:not([data-drawn]) {
+  height: calc(var(--rows) * min(12.5cqw, 38px));
 }
 .ac-emoji__heading {
   padding: 6px 4px 4px;

@@ -339,7 +339,7 @@ describe("message action bars", () => {
       await settle(1);
       expect(screen().queryByRole("menu")).toBeNull();
       const picker = screen().getByRole("dialog", { name: "Emojis" });
-      await click(within(picker).getByRole("button", { name: "rocket" }));
+      await click(await within(picker).findByRole("button", { name: "rocket" }));
       await settle(3);
       expect(state.calls.find((c) => c.method === "chat.react")?.args).toEqual([ORG_ID, "m-1", "🚀"]);
       expect(screen().queryByRole("dialog", { name: "Emojis" })).toBeNull();
