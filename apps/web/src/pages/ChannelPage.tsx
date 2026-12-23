@@ -503,7 +503,7 @@ import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { useAgentLines } from "@/hooks/usePresence";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { subscribeWindow, windowActive } from "@/hooks/useWindowActive";
-import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
+import { useSearchCarry } from "@/hooks/useWorkspaceSearch";
 import { TYPED_VALUES } from "@/i18n";
 import { onAgentPanel, takeAgentPanel } from "@/lib/agent-panel-ask";
 import { onChannelDetails, takeChannelDetails } from "@/lib/channel-details";
@@ -1159,9 +1159,9 @@ function ChannelView({
     return () => window.removeEventListener("keydown", onKey);
   });
   // "Ir para" from another conversation's results: they stay open here.
-  const headerSearch = useHeaderSearch();
+  const carry = useSearchCarry();
   const [carried] = useState(() => {
-    const search = headerSearch?.carry.current;
+    const search = carry?.current;
     return search?.channelId === channel.id && !thread ? search : null;
   });
   // The thread open in the panel beside the channel ("Responder", a thread's line); `reply`: to its composer.
@@ -1195,7 +1195,6 @@ function ChannelView({
   const [searchOpen, setSearchOpen] = useState(Boolean(carried));
   // The thread a hit opened: it goes over the results, where any other thread takes their place.
   const hitThread = useRef(carried?.thread);
-  const carry = headerSearch?.carry;
   // Sync carried search results when a pooled `<Activity>` conversation re-activates (or clear stale ones on return).
   useEffect(() => {
     if (thread || !carry) return;

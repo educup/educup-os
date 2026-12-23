@@ -179,16 +179,28 @@ interface HeaderSearch extends WorkspaceSearch {
   /** "Filtros" in the results: back to the header's field with its menu open (the phone's sheet on a phone). */
   field: { current: { focus: () => void } | null };
   carry: { current: CarriedSearch | null };
+  /** The conversation whose header last scoped it: a lone `in:` chip found on arriving in another is that one's. */
+  scopedTo: { current: string | null };
 }
 const HeaderSearchContext = createContext<HeaderSearch | null>(null);
+/** `HeaderSearch.carry` alone, the same ref for good: what is typed or found never draws who reads only this. */
+const SearchCarryContext = createContext<HeaderSearch["carry"] | null>(null);
 
 /** The channel header's search, held by the workspace so its query outlives a channel switch ("Ir para"). */
 export function HeaderSearchProvider({ children }: { children: ReactNode }) {
   const search = useWorkspaceSearch(true);
   const field = useRef<{ focus: () => void } | null>(null);
   const carry = useRef<CarriedSearch | null>(null);
-  return <HeaderSearchContext.Provider value={{ ...search, field, carry }}>{children}</HeaderSearchContext.Provider>;
+  const scopedTo = useRef<string | null>(null);
+  return (
+    <SearchCarryContext.Provider value={carry}>
+      <HeaderSearchContext.Provider value={{ ...search, field, carry, scopedTo }}>{children}</HeaderSearchContext.Provider>
+    </SearchCarryContext.Provider>
+  );
 }
 
 /** Null outside a workspace's pages (the header shows no field there). */
 export const useHeaderSearch = () => useContext(HeaderSearchContext);
+
+/** The results "Ir para" brings along, for a conversation: it draws no search, so it never draws with one. */
+export const useSearchCarry = () => useContext(SearchCarryContext);

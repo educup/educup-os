@@ -66,7 +66,9 @@ export function HeaderSearch({
   // stays removed while the person stays.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs per channel, not on every edit of the search.
   useEffect(() => {
-    if (!ws || !place || ws.input.trim()) return;
+    if (!ws || !place) return;
+    ws.scopedTo.current = channelId;
+    if (ws.input.trim()) return;
     const only = ws.chips.length === 1 ? ws.chips[0] : undefined;
     if (ws.chips.length === 0 || (only?.op === "in" && only.place.id !== place.id)) ws.setChips([{ op: "in", place }]);
   }, [place?.id]);
@@ -79,9 +81,14 @@ export function HeaderSearch({
     if (ws && held && heldKey !== ws.chips.map(searchChipKey).join(" ")) ws.setChips(held);
   });
   const shownChips = (held ? held.slice(1) : ws?.chips) ?? [];
-  // The `in:` chip it starts with is where it is, not something the person put in it.
+  // The `in:` chip it starts with is where it is, not something the person put in it. Nor is the one another
+  // conversation's header started with, there until this one scopes the search (above): a kept conversation swapped its
+  // icon for the field each time the person went elsewhere, and back once it showed.
+  const elsewhere = ws?.scopedTo.current !== channelId && shownChips.length === 1;
   const holds =
-    Boolean(ws?.input.trim()) || shownChips.some((c) => !(c.op === "in" && c.place.id === place?.id)) || searching;
+    Boolean(ws?.input.trim()) ||
+    shownChips.some((c) => !(c.op === "in" && (elsewhere || c.place.id === place?.id))) ||
+    searching;
   const field = open || holds;
   // Its results can close, or its words go, while the focus is elsewhere: no blur is left to close it then.
   useEffect(() => {
