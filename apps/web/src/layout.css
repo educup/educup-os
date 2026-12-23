@@ -511,13 +511,15 @@ p {
    panels, the wiki's and the calendar's) shows its thumb only while the pointer is on it or the keyboard moves through
    it, and what scrolls inside it does as it does. The scrollbar is still drawn, clear, so nothing moves when it shows.
 
-   A pointer crosses columns all day, so that restyles the scrollers alone. The thumb is told by name
-   (`--scroll-shown`): a custom property on the scroller would have Chrome restyle all its children, and an inherited
-   one all it holds. And the scroller changes too, in a property that draws nothing here (`column-rule-color`): Chrome
-   repaints a scrollbar when its element's style changes, never for a `:hover` that only its thumb reads.
+   A pointer crosses columns all day and every Tab moves the focus, so that restyles the scrollers alone. The thumb is
+   told by name (`--scroll-shown`): a custom property on the scroller would have Chrome restyle all its children, and
+   an inherited one all it holds. And the scroller changes too, in a property that draws nothing here
+   (`column-rule-color`): Chrome repaints a scrollbar when its element's style changes, never for a state that only its
+   thumb reads.
 
-   A new scroller inside a column goes in both lists (test/scrollbars-css.test.ts holds them to the stylesheets); one
-   over the page (a dialog, a menu) is in no column. */
+   A new scroller inside a column goes in both lists, and a new column in all of them and in lib/column-keys.ts, which
+   says where the keyboard is (`data-keys`) to what a column holds (test/scrollbars-css.test.ts holds them together). A
+   scroller over the page (a dialog, a menu) is in no column. */
 :is(
   .sidebar__scroll,
   .shell__main,
@@ -531,7 +533,7 @@ p {
   .cal-agenda,
   .cal-week__scroll,
   .onb
-):not(:hover),
+):not(:hover, :focus-within:has(:focus-visible)),
 :is(
     .sidebar__scroll,
     .shell__main,
@@ -545,7 +547,7 @@ p {
     .cal-agenda,
     .cal-week__scroll,
     .onb
-  ):not(:hover)
+  ):not(:hover, [data-keys])
   :is(
     pre,
     textarea,
@@ -653,7 +655,7 @@ p {
   .cal-agenda,
   .cal-week__scroll,
   .onb
-):not(:hover)::-webkit-scrollbar-thumb,
+):not(:hover, :focus-within:has(:focus-visible))::-webkit-scrollbar-thumb,
 :is(
     .sidebar__scroll,
     .shell__main,
@@ -667,7 +669,7 @@ p {
     .cal-agenda,
     .cal-week__scroll,
     .onb
-  ):not(:hover)
+  ):not(:hover, [data-keys])
   :is(
     pre,
     textarea,
@@ -761,39 +763,6 @@ p {
     .wiki-history__list
   )::-webkit-scrollbar-thumb {
   --scroll-shown: 0%;
-}
-/* The keyboard comes into a column and leaves it far less often: that is handed down to all it holds. */
-:is(
-  .sidebar__scroll,
-  .shell__main,
-  .shell__main .page-split > *,
-  .issues-col > .issues-col__cards,
-  .side-col__scroll,
-  .thread-panel__page,
-  .wiki-nav,
-  .wiki__center,
-  .cal-side,
-  .cal-agenda,
-  .cal-week__scroll,
-  .onb
-) {
-  --scroll-keys: 0%;
-}
-:is(
-  .sidebar__scroll,
-  .shell__main,
-  .shell__main .page-split > *,
-  .issues-col > .issues-col__cards,
-  .side-col__scroll,
-  .thread-panel__page,
-  .wiki-nav,
-  .wiki__center,
-  .cal-side,
-  .cal-agenda,
-  .cal-week__scroll,
-  .onb
-):focus-within:has(:focus-visible) {
-  --scroll-keys: 100%;
 }
 /* Firefox has no such thumb to tell: the colour it takes from the scroller is handed down. */
 @supports not selector(::-webkit-scrollbar) {

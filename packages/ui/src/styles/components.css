@@ -242,10 +242,8 @@ html .ac-rings-inside :is(.ac-btn, .ac-select__trigger):focus-visible:not([data-
   ::-webkit-scrollbar-thumb {
     border: 2px solid transparent;
     border-radius: var(--radius-full);
-    /* All of it, or none while the pointer is elsewhere and the scroller is quiet (`--scroll-shown`), unless the
-       keyboard is in it (`--scroll-keys`): apps/web layout.css. */
-    --thumb: max(var(--scroll-shown, 100%), var(--scroll-keys, 0%));
-    background: color-mix(in srgb, var(--scroll-thumb) var(--thumb), transparent) padding-box;
+    /* All of it, or none while the pointer and the keyboard are elsewhere (`--scroll-shown`, apps/web layout.css). */
+    background: color-mix(in srgb, var(--scroll-thumb) var(--scroll-shown, 100%), transparent) padding-box;
   }
   ::-webkit-scrollbar-thumb:vertical {
     min-height: 32px;
@@ -977,7 +975,6 @@ textarea.ac-input:not(:hover, :focus-visible) {
 }
 textarea.ac-input:not(:hover, :focus-visible)::-webkit-scrollbar-thumb {
   --scroll-shown: 0%;
-  --scroll-keys: 0%;
 }
 @supports not selector(::-webkit-scrollbar) {
   textarea.ac-input:not(:hover, :focus-visible) {

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import { Glob } from "bun";
 import { withShim } from "@/components/artifacts/HtmlFrame";
+import { SCROLL_COLUMNS } from "@/lib/column-keys";
 import { atRule, declarations, rules, topLevel } from "./built-css";
 
 const ROOT = path.join(import.meta.dir, "../../..");
@@ -101,34 +102,25 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   ".sl-chartdlg__data": "content",
 };
 
-/**
- * The columns that go quiet: while the pointer is elsewhere (the scroller, `box`, and its `thumb`), and what the
- * keyboard in one (`keys`) or not (`still`) hands down; in Firefox, which has no thumb to tell, both at once.
- */
+/** The columns that go quiet while neither the pointer nor the keyboard is there: the scroller and its thumb. */
 async function quietRules() {
   const source = await read("apps/web/src/layout.css");
-  const columns = (css: string, state: string, property: string, set: string) => {
-    const end = `)${state}`;
+  const elsewhere = ":not(:hover,:focus-within:has(:focus-visible))";
+  const columns = (css: string, end: string, declaration: string) => {
     const rule = rules(css).find(
       (r) =>
         r.selectors[0]?.startsWith(":is(.sidebar__scroll") &&
-        r.selectors[0].endsWith(end) &&
-        r.declarations.join() === `${property},${set}`,
+        r.selectors[0].endsWith(`)${end}`) &&
+        r.declarations.join() === declaration,
     );
-    return (rule?.selectors[0] ?? "").slice(":is(".length, -end.length).split(",");
+    return (rule?.selectors[0] ?? "").slice(":is(".length, -`)${end}`.length).split(",");
   };
   const layout = topLevel(source);
   return {
-    box: columns(layout, ":not(:hover)", "column-rule-color", "transparent"),
-    thumb: columns(layout, ":not(:hover)::-webkit-scrollbar-thumb", "--scroll-shown", "0%"),
-    still: columns(layout, "", "--scroll-keys", "0%"),
-    keys: columns(layout, ":focus-within:has(:focus-visible)", "--scroll-keys", "100%"),
-    firefox: columns(
-      atRule(source, FIREFOX),
-      ":not(:hover,:focus-within:has(:focus-visible))",
-      "--scroll-thumb",
-      "transparent",
-    ),
+    box: columns(layout, elsewhere, "column-rule-color,transparent"),
+    thumb: columns(layout, `${elsewhere}::-webkit-scrollbar-thumb`, "--scroll-shown,0%"),
+    // Firefox has no thumb to tell.
+    firefox: columns(atRule(source, FIREFOX), elsewhere, "--scroll-thumb,transparent"),
   };
 }
 
@@ -146,7 +138,7 @@ describe("our scrollbars, never the browser's", () => {
     expect(value(kit, "::-webkit-scrollbar-button", "display")).toBe("none");
     expect(value(kit, "::-webkit-scrollbar-thumb", "border-radius")).toBe("var(--radius-full)");
     expect(value(kit, "::-webkit-scrollbar-thumb", "background")).toBe(
-      "color-mix(in srgb, var(--scroll-thumb) var(--thumb), transparent) padding-box",
+      "color-mix(in srgb, var(--scroll-thumb) var(--scroll-shown, 100%), transparent) padding-box",
     );
     expect(value(kit, "::-webkit-scrollbar-thumb:hover", "background-color")).toBe("var(--scroll-thumb-hover)");
     // Mixed from the ink on the page's root and on any subtree with its own theme; stronger under the pointer.
@@ -376,27 +368,12 @@ describe("the open sidebar", () => {
 
 describe("columns that scroll on their own", () => {
   /** The work area's columns: each one scrolls by itself, its thumb shows only while the pointer is on it. */
-  const COLUMNS = [
-    ".sidebar__scroll",
-    ".shell__main",
-    ".shell__main .page-split>*",
-    ".issues-col>.issues-col__cards",
-    ".side-col__scroll",
-    ".thread-panel__page",
-    ".wiki-nav",
-    ".wiki__center",
-    ".cal-side",
-    ".cal-agenda",
-    ".cal-week__scroll",
-    ".onb",
-  ];
+  const COLUMNS = SCROLL_COLUMNS.map((c) => c.replace(/ > /g, ">"));
   test("each hides its thumb until the pointer or the keyboard is on it, with its room kept", async () => {
     // The scrollbar stays drawn (clear), so nothing moves when it shows.
     expect(await quietRules()).toEqual({
       box: COLUMNS,
       thumb: COLUMNS,
-      still: COLUMNS,
-      keys: COLUMNS,
       firefox: COLUMNS,
     });
   });
@@ -446,6 +423,7 @@ describe("columns that scroll on their own", () => {
         .filter((r) => r.declarations.join() === property)
         .flatMap((r) => r.selectors)
         .filter((q) => q.includes("[data-scrolls]"))
+        .filter((q) => q.startsWith(`:is(${COLUMNS.join(",")}):not(:hover,[data-keys]):is(`))
         .map((q) => q.slice(q.lastIndexOf(":is(") + 4, -end.length).split(","));
     const [named = []] = inside("column-rule-color,transparent", ")");
     // The scroller and its thumb, both by name: a custom property on the scroller restyles its children.
