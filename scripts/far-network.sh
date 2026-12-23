@@ -15,9 +15,9 @@ THERE=10.177.0.2
 
 shape() {
   local half=$((${1:-300} / 2)) rate=${2:-3} loss=${3:-2}
-  local net="netem delay ${half}ms rate ${rate}mbit loss ${loss}% limit 1000"
-  tc qdisc replace dev $NEAR root $net
-  ip netns exec $NS tc qdisc replace dev $FAR root $net
+  local net=(netem delay "${half}ms" rate "${rate}mbit" loss "${loss}%" limit 1000)
+  tc qdisc replace dev $NEAR root "${net[@]}"
+  ip netns exec $NS tc qdisc replace dev $FAR root "${net[@]}"
 }
 
 case "${1:-}" in
