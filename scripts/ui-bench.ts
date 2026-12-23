@@ -4,13 +4,15 @@
  *
  *   bun run --cwd apps/web build
  *   bun scripts/ui-bench.ts <seeded folder> [--out <json>] [--against <json>] [--runs 3] [--cpu 4] [--only <text>]
- *     [--latency <ms>] [--profile <folder>] [--dist <dir>]
+ *     [--latency <ms>] [--profile <folder>] [--dist <dir>] [--components]
  *
  * Each step is done `--runs` times and its median kept: how long until the screen shows what was asked (`ms`), the
  * main thread's work on it (`work`: script, style and layout), the frames it held for over 50 ms (`blocked`), the
  * requests it made and the bytes they answered. `--latency` makes every request wait that long, as a server far away
  * does. `--against` prints an earlier file's numbers beside. `--profile` keeps
  * each step's CPU profile, for DevTools. The folder is copied first, so every run starts from the same data.
+ * `--components` counts the React components each step renders instead (mounted or drawn again), by name in `--out`:
+ * counting takes time of its own, so its times say nothing. Names are whole in a build with `--minify false`.
  */
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -30,6 +32,7 @@ const { values: flags, positionals } = parseArgs({
     only: { type: "string" },
     profile: { type: "string" },
     dist: { type: "string" },
+    components: { type: "boolean", default: false },
   },
 });
 const seeded = positionals[0];
@@ -43,11 +46,55 @@ const ROOT = resolve(import.meta.dir, "..");
 interface Cost {
   ms: number;
   work: number;
+  /** The part of `work` that is JavaScript. */
+  script: number;
   blocked: number;
   requests: number;
   kb: number;
+  /** With `--components`: how many components rendered. */
+  components: number;
 }
 type Results = Record<string, Cost>;
+
+/**
+ * Runs in the page before anything else: React tells the hook of its developer tools about each commit, and a component
+ * is counted when it was mounted in it or its function ran again. What React skipped keeps the same child as before.
+ */
+function countRenders() {
+  interface Fiber {
+    tag: number;
+    flags: number;
+    // biome-ignore lint/suspicious/noExplicitAny: React's own shapes, a component's type in each of its wrappers
+    type: any;
+    child: Fiber | null;
+    sibling: Fiber | null;
+    alternate: Fiber | null;
+  }
+  const page = window as unknown as { __rendered: Record<string, number>; __REACT_DEVTOOLS_GLOBAL_HOOK__: object };
+  page.__rendered = {};
+  // Functions, classes, forwarded refs and memoized functions (a memo around anything else counts as what it holds).
+  const component = new Set([0, 1, 11, 15]);
+  const PERFORMED_WORK = 1;
+  const walk = (first: Fiber, mounted: boolean) => {
+    for (let fiber: Fiber | null = first; fiber; fiber = fiber.sibling) {
+      const fresh = mounted || fiber.alternate === null;
+      if (component.has(fiber.tag) && (fresh || fiber.flags & PERFORMED_WORK)) {
+        const type = fiber.type?.render ?? fiber.type?.type ?? fiber.type;
+        const name = fiber.type?.displayName || type?.displayName || type?.name || "(no name)";
+        page.__rendered[name] = (page.__rendered[name] ?? 0) + 1;
+      }
+      if (fiber.child && (fresh || fiber.child !== fiber.alternate?.child)) walk(fiber.child, fresh);
+    }
+  };
+  page.__REACT_DEVTOOLS_GLOBAL_HOOK__ = {
+    supportsFiber: true,
+    renderers: new Map(),
+    inject: () => 1,
+    onCommitFiberRoot: (_id: number, root: { current: Fiber }) => walk(root.current, root.current.alternate === null),
+    onCommitFiberUnmount: () => {},
+    onPostCommitFiberRoot: () => {},
+  };
+}
 
 const median = (list: number[]) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)] ?? 0;
 
@@ -147,6 +194,8 @@ async function main() {
   await cdp("Page.addScriptToEvaluateOnNewDocument", {
     source: `window.__long = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long += e.duration - 50; }).observe({ type: "longtask", buffered: true });`,
   });
+  if (flags.components)
+    await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `(${countRenders.toString()})()` });
   let requests = 0;
   let bytes = 0;
   on("Network.requestWillBeSent", (_p, s) => {
@@ -168,8 +217,10 @@ async function main() {
   const spent = async () => {
     const { metrics } = await cdp<{ metrics: { name: string; value: number }[] }>("Performance.getMetrics");
     const of = (name: string) => metrics.find((m) => m.name === name)?.value ?? 0;
-    return (of("ScriptDuration") + of("LayoutDuration") + of("RecalcStyleDuration")) * 1000;
+    const script = of("ScriptDuration") * 1000;
+    return { script, all: script + (of("LayoutDuration") + of("RecalcStyleDuration")) * 1000 };
   };
+  const rendered = () => run<Record<string, number>>("window.__rendered ?? {}");
   /** `done` (an expression) true, and that frame drawn: how long since `at`, on the page's clock. */
   const until = (done: string, at = "performance.now()", limit = 60_000) =>
     run<number>(`new Promise((ok, fail) => {
@@ -190,9 +241,11 @@ async function main() {
   };
 
   const raw: Record<string, Cost[]> = {};
+  /** With `--components`: each step's components by name, in its last run. */
+  const names: Record<string, [string, number][]> = {};
   /** One thing a person does: `act` starts it and answers how long the screen took. */
   const step = async (name: string, act: () => Promise<number>, prepare?: () => Promise<unknown>) => {
-    if (flags.only && !name.includes(flags.only)) return;
+    if (flags.only && !flags.only.split("|").some((part) => name.includes(part))) return;
     for (let i = 0; i < RUNS; i++) {
       await prepare?.();
       await quiet();
@@ -203,6 +256,7 @@ async function main() {
         await cdp("Profiler.setSamplingInterval", { interval: 250 });
         await cdp("Profiler.start");
       }
+      if (flags.components) await run("window.__rendered && (window.__rendered = {})");
       const before = { spent: await spent(), long: await run<number>("window.__long ?? 0"), requests, bytes };
       const ms = await act();
       // What it goes on doing once shown is its cost too.
@@ -215,15 +269,19 @@ async function main() {
         writeFileSync(join(flags.profile as string, file), JSON.stringify(profile));
       }
       // A page loaded anew counts from nothing.
-      const fresh = now.spent < before.spent;
+      const fresh = now.spent.all < before.spent.all;
+      const drawn = Object.entries(flags.components ? await rendered() : {}).sort((a, b) => b[1] - a[1]);
+      if (flags.components) names[name] = drawn;
       const kept = raw[name] ?? [];
       raw[name] = kept;
       kept.push({
         ms,
-        work: fresh ? now.spent : now.spent - before.spent,
+        work: fresh ? now.spent.all : now.spent.all - before.spent.all,
+        script: fresh ? now.spent.script : now.spent.script - before.spent.script,
         blocked: fresh ? now.long : now.long - before.long,
         requests: requests - before.requests,
         kb: (bytes - before.bytes) / 1024,
+        components: drawn.reduce((sum, [, n]) => sum + n, 0),
       });
     }
   };
@@ -354,23 +412,35 @@ async function main() {
   const results: Results = {};
   for (const [name, list] of Object.entries(raw)) {
     const of = (k: keyof Cost) => Math.round(median(list.map((r) => r[k])) * 10) / 10;
-    results[name] = { ms: of("ms"), work: of("work"), blocked: of("blocked"), requests: of("requests"), kb: of("kb") };
+    results[name] = {
+      ms: of("ms"),
+      work: of("work"),
+      script: of("script"),
+      blocked: of("blocked"),
+      requests: of("requests"),
+      kb: of("kb"),
+      components: of("components"),
+    };
   }
   const memory = await run<number>("performance.memory?.usedJSHeapSize ?? 0");
   const old = flags.against ? (JSON.parse(readFileSync(flags.against, "utf8")) as { results: Results }).results : {};
   const cell = (now: number, was: number | undefined) =>
     was === undefined ? `${Math.round(now)}` : `${Math.round(was)} → ${Math.round(now)}`;
   console.log(
-    "| Step | Shown, ms | Main thread, ms | Blocked, ms | Requests | KB |\n| --- | --- | --- | --- | --- | --- |",
+    `| Step | Shown, ms | Main thread, ms | Script, ms | Blocked, ms | Requests | KB |${flags.components ? " Components |" : ""}\n| --- | --- | --- | --- | --- | --- | --- |${flags.components ? " --- |" : ""}`,
   );
   for (const [name, r] of Object.entries(results)) {
     const w = old[name];
     console.log(
-      `| ${name} | ${cell(r.ms, w?.ms)} | ${cell(r.work, w?.work)} | ${cell(r.blocked, w?.blocked)} | ${cell(r.requests, w?.requests)} | ${cell(r.kb, w?.kb)} |`,
+      `| ${name} | ${cell(r.ms, w?.ms)} | ${cell(r.work, w?.work)} | ${cell(r.script, w?.script)} | ${cell(r.blocked, w?.blocked)} | ${cell(r.requests, w?.requests)} | ${cell(r.kb, w?.kb)} |${flags.components ? ` ${cell(r.components, w?.components)} |` : ""}`,
     );
   }
   console.log(`\nJS heap at the end: ${Math.round(memory / 1048576)} MB. CPU ×${flags.cpu} slower, median of ${RUNS}.`);
-  if (flags.out) writeFileSync(flags.out, `${JSON.stringify({ cpu: flags.cpu, runs: RUNS, results }, null, 2)}\n`);
+  if (flags.out)
+    writeFileSync(
+      flags.out,
+      `${JSON.stringify({ cpu: flags.cpu, runs: RUNS, results, ...(flags.components ? { names } : {}) }, null, 2)}\n`,
+    );
 }
 
 main().then(
