@@ -449,6 +449,54 @@ async function main() {
     const id = others[next++ % others.length]?.id as string;
     return follow(c(id), inChannel(id));
   });
+  /** Where a conversation's row is, brought into its list first. */
+  const rowOf = (path: string) =>
+    run<{ x: number; y: number }>(
+      `(() => { const a = document.querySelector('.sidebar a[href="${path}"]'); a.scrollIntoView({ block: "center" }); const r = a.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
+    );
+  const mouse = (type: string, at: { x: number; y: number }, more: object = {}) =>
+    cdp("Input.dispatchMouseEvent", { type, ...at, ...more });
+  const away = { x: 900, y: 450 };
+  // As a hand does it: the pointer comes to the row, rests on it, presses, lets go. Timed from the click, and what was
+  // asked for on the way counts as the step's.
+  await step(
+    "open a channel, the pointer first",
+    async () => {
+      const id = others[next++ % others.length]?.id as string;
+      const row = await rowOf(c(id));
+      await run(
+        `addEventListener("click", () => { window.__at = performance.now(); }, { capture: true, once: true }); window.__at = null`,
+      );
+      for (const part of [0.5, 0.8, 1])
+        await mouse("mouseMoved", { x: away.x + (row.x - away.x) * part, y: away.y + (row.y - away.y) * part });
+      await Bun.sleep(200);
+      const button = { button: "left", clickCount: 1 };
+      await mouse("mousePressed", row, button);
+      await Bun.sleep(80);
+      await mouse("mouseReleased", row, button);
+      return until(`${at(c(id))} && ${inChannel(id)}`, "window.__at ?? performance.now()");
+    },
+    () => mouse("mouseMoved", away),
+  );
+  // Down the list and back up without stopping: how many conversations the server is asked for by the way.
+  await step(
+    "cross the sidebar, down and up",
+    async () => {
+      const list = await run<{ x: number; top: number; bottom: number }>(
+        `(() => { const r = document.querySelector("#app-nav").getBoundingClientRect(); return { x: r.x + r.width / 2, top: r.top + 40, bottom: Math.min(r.bottom, innerHeight) - 90 }; })()`,
+      );
+      const start = await run<number>("performance.now()");
+      const rows = Math.floor((list.bottom - list.top) / 11);
+      for (let i = 0; i <= rows * 2; i++) {
+        const y = list.top + 11 * (i <= rows ? i : rows * 2 - i);
+        await mouse("mouseMoved", { x: list.x, y });
+        await Bun.sleep(16);
+      }
+      await mouse("mouseMoved", away);
+      return (await run<number>("performance.now()")) - start;
+    },
+    () => mouse("mouseMoved", away),
+  );
   await follow(c(one.id), inChannel(one.id));
   await step(
     "switch to a channel just seen",
