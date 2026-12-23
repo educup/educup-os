@@ -14,7 +14,6 @@ export interface DatePillHandle {
  * day dividers in the list say it.
  */
 export function DatePill({ scroller, ref }: { scroller: RefObject<HTMLElement | null>; ref: Ref<DatePillHandle> }) {
-  const { t, i18n } = useTranslation();
   const dayOf = useDayLabel();
   const [day, setDay] = useState<string | null>(null);
   const [shown, setShown] = useState(false);

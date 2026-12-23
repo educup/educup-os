@@ -257,7 +257,7 @@ function ViewBody({
 
 /** The slim bar: the view's name, then whose workspace it is and until when the page works. */
 function ViewBar({ view }: { view: SurfaceView }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const closes = useTimeWords(upcomingAt);
   return (
     <header className="sv-bar">

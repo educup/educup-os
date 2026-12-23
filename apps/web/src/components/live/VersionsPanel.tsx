@@ -46,7 +46,7 @@ export function VersionsPanel({
   canSave?: boolean;
   onClose: () => void;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const dayOf = useDayLabel();
   const { org } = useOrg();
   const versions = useArtifactVersions(org.id, artifact.id);

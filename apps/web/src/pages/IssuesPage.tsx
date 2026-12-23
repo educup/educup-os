@@ -22,7 +22,7 @@ import {
   useSetIssuesView,
   useTaskUnread,
 } from "@agenteschat/client";
-import { dueLabel, dueTone, joinNames, stoppedLine } from "@agenteschat/client/lib/format";
+import { dateOnly, dueLabel, dueTone, joinNames, stoppedLine } from "@agenteschat/client/lib/format";
 import { githubFilters, githubStateKey } from "@agenteschat/client/lib/github-filters";
 import { githubLinkLabel } from "@agenteschat/client/lib/github-link";
 import { dueToday } from "@agenteschat/client/lib/home";
@@ -1230,7 +1230,7 @@ function StalledDialog({
   resume: ReturnType<typeof useResumeStalled>;
   onOpen: (n: number) => void;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const stopped = useTimeWords(stoppedLine);
   const actors = useActors();
   const stepOf = useTaskStep();
