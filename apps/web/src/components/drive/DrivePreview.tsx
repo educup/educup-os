@@ -274,6 +274,7 @@ function FilePreview({
         {kind === "pdf" ? (
           <PdfCover
             src={api.artifacts.fileUrl(org.id, artifact.id, { version: artifact.version })}
+            size={content.size}
             label={t("files.pdfFrame", { title: artifact.title })}
             fallback={paper}
           />

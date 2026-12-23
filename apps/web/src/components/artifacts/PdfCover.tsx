@@ -2,14 +2,25 @@ import { useNearScreen } from "@agenteschat/ui";
 import type { PDFDocumentLoadingTask, RenderTask } from "pdfjs-dist";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { pdfJs } from "@/lib/pdf";
+import { firstPageParts, PDF_PART } from "@/lib/pdf-parts";
 
 /**
  * A PDF's first page on its chat tile or Drive card, drawn by pdf.js from the file's download once it comes near the
- * screen. Only the parts of the file that page needs are read (ranges, no fetching ahead), and pdf.js lets the
- * document go once the page is drawn. `fallback` (the type's cover) shows until then, and stays when the PDF can't be
+ * screen. Only the parts of the file that page needs are read (ranges, no fetching ahead; `firstPageParts` when the
+ * file's `size` is known), and pdf.js lets the document go once the page is drawn. `fallback` (the type's cover) shows until then, and stays when the PDF can't be
  * drawn (a password, a damaged file).
  */
-export function PdfCover({ src, label, fallback }: { src: string; label: string; fallback: ReactNode }) {
+export function PdfCover({
+  src,
+  size = 0,
+  label,
+  fallback,
+}: {
+  src: string;
+  size?: number;
+  label: string;
+  fallback: ReactNode;
+}) {
   const box = useRef<HTMLSpanElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const near = useNearScreen(box);
@@ -26,7 +37,11 @@ export function PdfCover({ src, label, fallback }: { src: string; label: string;
     void (async () => {
       const lib = await pdfJs.load();
       if (gone) return;
-      doc = lib.getDocument({ url: src, disableAutoFetch: true, disableStream: true });
+      const parts =
+        size > 2 * PDF_PART
+          ? { range: firstPageParts(lib, src, size, () => !gone && setFailed(true)), rangeChunkSize: PDF_PART }
+          : { url: src };
+      doc = lib.getDocument({ ...parts, disableAutoFetch: true, disableStream: true });
       const page = await (await doc.promise).getPage(1);
       const c = canvas.current;
       if (gone || !c) return;
@@ -47,7 +62,7 @@ export function PdfCover({ src, label, fallback }: { src: string; label: string;
       task?.cancel();
       void doc?.destroy();
     };
-  }, [near, src]);
+  }, [near, src, size]);
 
   return (
     <span ref={box} className="pdf-cover" data-drawn={drawn || undefined}>
