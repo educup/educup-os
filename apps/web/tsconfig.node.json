@@ -11,5 +11,12 @@
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true
   },
-  "include": ["vite.config.ts", "vite-compile-hints.ts", "vite-door-words.ts", "vite-import-map.ts", "vite-locale-preload.ts", "vite-opening-chunks.ts"]
+  "include": [
+    "vite.config.ts",
+    "vite-compile-hints.ts",
+    "vite-door-words.ts",
+    "vite-import-map.ts",
+    "vite-locale-preload.ts",
+    "vite-opening-chunks.ts"
+  ]
 }
