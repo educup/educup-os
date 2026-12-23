@@ -13,7 +13,8 @@ const ICON = { device: "wifi", server: "cloud", signedOut: "lock" } as const;
 /**
  * A dropped live connection, said small and late: nothing for its first two minutes (it retries by itself), then a
  * pill under the status bar with why (no internet on the phone, the server not answering, signed out) and one way out.
- * It leaves once it reconnects.
+ * It leaves once it reconnects. Sooner when it is certain: no internet here, or the app opened with no connection
+ * (`RECONNECT_SURE_MS`).
  */
 export function ReconnectPill() {
   const { t } = useTranslation();
@@ -23,7 +24,7 @@ export function ReconnectPill() {
   const { connection, status } = useRealtime();
   const network = useNetworkState();
   const offline = network.isConnected === false || network.isInternetReachable === false;
-  const { cause, recheck } = useReconnectCause(status, () => reconnectCause(offline, () => api.account.me()));
+  const { cause, recheck } = useReconnectCause(status, () => reconnectCause(offline, () => api.account.me()), offline);
   if (!cause) return null;
   return (
     <View pointerEvents="box-none" style={[styles.place, { top: insets.top + 8 }]}>
