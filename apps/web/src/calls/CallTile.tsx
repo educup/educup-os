@@ -1,7 +1,7 @@
 import { gazeToward } from "@agenteschat/client/lib/call-faces";
 import type { CallMember } from "@agenteschat/client/lib/call-store";
 import { type AgentState, agentGradient, CallTile as KitCallTile, playAgentReaction } from "@agenteschat/ui";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
@@ -39,6 +39,18 @@ function useGaze(self: HTMLElement | null, target: string | null | undefined, my
   return gaze;
 }
 
+/** Whether `until` (ms) is still ahead, drawn again as it passes: nothing else draws a tile then. */
+export function useUntil(until: number) {
+  const [passed, setPassed] = useState(0);
+  useEffect(() => {
+    const left = until - Date.now();
+    if (left <= 0) return;
+    const timer = setTimeout(() => setPassed(until), left);
+    return () => clearTimeout(timer);
+  }, [until]);
+  return until > passed && until > Date.now();
+}
+
 export interface CallTileProps {
   member: CallMember;
   /** This device's own tile. */
@@ -49,8 +61,16 @@ export interface CallTileProps {
   voiceBackOn?: string;
 }
 
-/** One person or agent in the call, on the kit's tile: camera or live face, name, an agent's state, muted marks. */
-export function CallTile({ member, me = false, joining = false, voiceBackOn = "" }: CallTileProps) {
+/**
+ * One person or agent in the call, on the kit's tile: camera or live face, name, an agent's state, muted marks. Drawn
+ * again only for its own member: who speaks changes a few times a second in a call.
+ */
+export const CallTile = memo(function CallTile({
+  member,
+  me = false,
+  joining = false,
+  voiceBackOn = "",
+}: CallTileProps) {
   const { t } = useTranslation();
   const calls = useCalls();
   const { org, me: account } = useOrg();
@@ -73,6 +93,7 @@ export function CallTile({ member, me = false, joining = false, voiceBackOn = ""
   useEffect(() => {
     if (nod > 0) playAgentReaction(reactionKey, "nod", amp);
   }, [nod, amp, reactionKey]);
+  const happy = useUntil(face?.happyUntil ?? 0);
   const pre = face?.speak === "pre";
   useEffect(() => {
     if (pre) playAgentReaction(reactionKey, "inhale");
@@ -133,7 +154,7 @@ export function CallTile({ member, me = false, joining = false, voiceBackOn = ""
               reactionKey={reactionKey}
               level={calls?.level(member.identity)}
               gaze={gaze}
-              expression={face && face.happyUntil > Date.now() ? "happy" : undefined}
+              expression={happy ? "happy" : undefined}
             />
           ) : (
             <PersonAvatar id={member.id} name={name} size="fill" />
@@ -142,4 +163,4 @@ export function CallTile({ member, me = false, joining = false, voiceBackOn = ""
       />
     </div>
   );
-}
+});

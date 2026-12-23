@@ -410,14 +410,23 @@ export function TaskStepsBlock({
  * line from `meta.work` ("Criou uma rotina"), opening on what it was given and answered. A run that answered on the
  * way lists under each reply only the work that led to it (`replySteps`).
  */
-export function SavedTools({
-  runId,
-  messageId,
-  meta,
-  agentName,
-  color,
-  skipScreens = [],
-}: {
+export function SavedTools(props: SavedToolsProps) {
+  const { org } = useOrg();
+  const shows = useShowsWork(org);
+  const compact = workMeta(props.meta);
+  // Nothing more to show than the message does: no tools (lookups and reactions aren't counted), or only the ones
+  // its own cards show (where it browsed).
+  const none = compact && workSteps(compact, onCards(props.skipScreens)) === 0;
+  return shows && !none ? <ToolsOf {...props} /> : null;
+}
+
+/** Whether a call has a card of its own on the message. */
+const onCards =
+  (skip: ScreenKind[] = []) =>
+  (name: unknown) =>
+    skip.some((screen) => isScreenTool(String(name ?? ""), screen));
+
+interface SavedToolsProps {
   runId: string;
   /** The reply it is under: its own part of the run's steps (none: the whole run). */
   messageId?: string;
@@ -426,15 +435,16 @@ export function SavedTools({
   color?: AgentColor;
   /** Screens whose calls have their own card on the message (`BrowserTrailCard`): left out here. */
   skipScreens?: ScreenKind[];
-}) {
+}
+
+function ToolsOf({ runId, messageId, meta, agentName, color, skipScreens }: SavedToolsProps) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const [open, setOpen] = useState(false);
   const run = useRun(org.id, open ? runId : null);
   const logo = useCallLogo();
-  const shows = useShowsWork(org);
   const compact = workMeta(meta);
-  const onCard = (name: unknown) => skipScreens.some((screen) => isScreenTool(String(name ?? ""), screen));
+  const onCard = onCards(skipScreens);
   const mine = run.data ? replySteps(run.data.steps, messageId) : null;
   const work =
     run.data && mine
@@ -453,11 +463,8 @@ export function SavedTools({
     ...(work ? leftOutNotes(t, work) : []),
     ...toolItems,
   ];
-  // Nothing more to show than the message does: no tools (lookups and reactions aren't counted), or only the ones
-  // its own cards show (where it browsed).
   // No `meta.work` (a reply saved before it): a block that loads the run's steps when opened, gone if it called none.
   const shown = compact ? workSteps(compact, onCard) : null;
-  if (shown === 0 || !shows) return null;
   const calls = work ? toolCalls(items) : (shown ?? 0);
   const lone = savedOneLine(meta, onCard);
   // Its one call (beside the screens' on their cards) only fed the answer (`quietLine`): the reply says it. Time

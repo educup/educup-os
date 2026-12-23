@@ -14,6 +14,7 @@ import {
 } from "react";
 import { cx } from "../cx";
 import { watchSize } from "../hooks/sizeWatch";
+import { wordsWidth } from "../words-width";
 import { InfoHint } from "./InfoHint";
 import { SearchField } from "./Toolbar";
 
@@ -218,6 +219,25 @@ function fitText(el: HTMLTextAreaElement, grows = false): number {
   return width;
 }
 
+/** Room a scrollbar may take while a box is measured, and a little more: words this near the edge are measured anew. */
+const EDGE = 24;
+/** Longer words than these aren't looked at: they fit no box on one line. */
+const ONE_LINE = 200;
+
+/**
+ * Whether a box stands at its least height with words that fit on one line, clear of its edge: at its new width it is
+ * as tall as at the last. Measured anew instead ("auto", then read), a column gliding beside a composer had the page
+ * laid out twice more in each frame.
+ */
+function staysOneLine(el: HTMLTextAreaElement): boolean {
+  const style = getComputedStyle(el);
+  if (style.boxSizing !== "border-box" || !(el.offsetHeight <= Number.parseFloat(style.minHeight))) return false;
+  const words = el.value || el.placeholder;
+  if (words.length > ONE_LINE || words.includes("\n")) return false;
+  const sides = (Number.parseFloat(style.paddingLeft) || 0) + (Number.parseFloat(style.paddingRight) || 0);
+  return wordsWidth(words, style) + sides + EDGE <= el.clientWidth;
+}
+
 /**
  * A section's heading inside a picker's list ("Cargos"), with the line under it that says what picking one means: a
  * real gap between the two, as a field's label and its help have.
@@ -272,6 +292,7 @@ export function useAutoGrow(ref: RefObject<HTMLTextAreaElement | null>, value: s
         const letters = lettersOf(el);
         if (last.width !== width || last.letters !== letters) {
           measured.current = { ...last, width, letters };
+          if (last.letters === letters && staysOneLine(el)) return;
           return () => void fitText(el);
         }
         if (`${el.scrollHeight + el.offsetHeight - el.clientHeight}px` === el.style.height) return;

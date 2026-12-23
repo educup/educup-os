@@ -9,6 +9,7 @@ import {
   useAiStatus,
   useApi,
   useReactions,
+  useSteered,
   useSteerState,
 } from "@agenteschat/client";
 import { errorText, runFailureParts } from "@agenteschat/client/lib/errors";
@@ -18,8 +19,17 @@ import { mayConnectAi, noAiReceiptLine, plansNotYoursOf } from "@agenteschat/cli
 import { can } from "@agenteschat/client/lib/permissions";
 import { retryAnswer } from "@agenteschat/client/lib/retry-answer";
 import { deciderOf, everyoneLineOf } from "@agenteschat/client/lib/routing";
-import { AvatarStack, Button, HintLine, Icon, type IconName, PixelSpinner, Popover } from "@agenteschat/ui";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import {
+  AvatarStack,
+  Button,
+  HintLine,
+  Icon,
+  type IconName,
+  MessageFoot,
+  PixelSpinner,
+  Popover,
+} from "@agenteschat/ui";
+import { type ReactNode, useCallback, useEffect, useId, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
 import { brainLinkFor, useAgentBrainOpener, useAnswerOnceConnected } from "@/components/agent-brain-opener";
@@ -33,7 +43,7 @@ import { ReportProblem, useProblemReports } from "@/components/ReportProblem";
 import { useDirectory } from "@/hooks/useDirectory";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
-import { useLiveEntry } from "@/realtime/context";
+import { useLiveEntry, useLiveStore } from "@/realtime/context";
 import { CallAgentMenu, useChannelActions } from "./channel-actions";
 import { useOrg } from "./org-context";
 
@@ -114,6 +124,23 @@ function KeptAnswer({ message, kept, children }: { message: Message; kept: boole
 }
 
 /**
+ * Whether `MessageReceipts` could have anything to show for this message: news of who got it, in a task at work or not,
+ * a call to everyone, or an agent's to several. Most were answered long ago and have none, and mount neither part.
+ */
+export function useReceiptKnown(message: Message, receipted: boolean): boolean {
+  const store = useLiveStore();
+  const id = receipted ? message.id : undefined;
+  const subscribe = useCallback(
+    (listener: () => void) => (id === undefined ? () => {} : store.subscribeEntry("receipts", id, listener)),
+    [store, id],
+  );
+  const heard = useSyncExternalStore(subscribe, () => id !== undefined && store.get().receipts[id] !== undefined);
+  const steered = useSteered(id ?? "");
+  const several = message.author.type === "agent" && message.mentionedAgentIds.length > 1;
+  return receipted && (heard || steered || several || Boolean(message.meta?.everyoneShape));
+}
+
+/**
  * What became of a message sent into a task at work: the double check every read message has once it was read (who
  * read it is in the mark's description and its popover, never a face in the bubble), else the bolt when it stopped to
  * read, a check once handed over, the clock while an approval holds it. One that waits for the next pause wears no
@@ -137,7 +164,12 @@ function SteerMark({ steer, size }: { steer: SteerState; size?: 14 }) {
  * failure, no AI connected) or what nobody can (the AI provider is down, it retries by itself; the plan or budget has to renew): then the whole
  * receipt is a line under the message (`part="line"`), so the text still follows the name.
  */
-export function MessageReceipts({ message, part }: { message: Message; part: "check" | "line" }) {
+export function MessageReceipts(props: { message: Message; part: "check" | "line" }) {
+  const drawn = useReceiptPart(props);
+  return drawn && props.part === "line" ? <MessageFoot>{drawn}</MessageFoot> : drawn;
+}
+
+function useReceiptPart({ message, part }: { message: Message; part: "check" | "line" }) {
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const actions = useChannelActions();

@@ -1,5 +1,6 @@
 import { Button } from "@agenteschat/ui";
-import { type FocusEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type FocusEvent, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 /** Off, every row has its bar as it draws: for a test about what a bar does, not about when it comes. */
@@ -21,6 +22,16 @@ function listen() {
     document.addEventListener(type, reached, { capture: true, passive: true });
 }
 
+/** What a row asks of its tools without holding them. */
+export interface RowReach<Tools> {
+  /** A pointer or the focus is in the row. */
+  reached: () => void;
+  /** The tools, built now if nobody had reached the row: from an event, never while drawing. */
+  tools: () => Tools | null;
+  /** The tools if they are built. */
+  built: () => Tools | null;
+}
+
 /**
  * A message's bar of actions (`children`, a `.ac-msg__actions`), built when the pointer, a finger or the focus first
  * reaches its row, and kept from then on: nobody sees it before, and every row of a conversation carried its two dozen
@@ -30,30 +41,59 @@ function listen() {
  * will be, and it hands the focus to the first of them, or to the last when the keys come from after it, so the bar is
  * one Tab away as ever. A screen reader finds the toolbar by its name, and pressing the button builds the rest.
  */
-export function RowBar({ label, children }: { label: string; children: ReactNode }) {
+export function RowBar<Tools>({
+  label,
+  early = false,
+  handle,
+  children,
+}: {
+  /** The bar's name; none for a row with no bar, whose tools (its right click's menu) still wait to be asked for. */
+  label: string | null;
+  /** Built as the row draws. */
+  early?: boolean;
+  handle: RefObject<RowReach<Tools> | null>;
+  /** The bar and whatever else acts on the message, handing its tools over; `reached`: by a pointer, a finger or the focus. */
+  children: (tools: RefObject<Tools | null>, reached: boolean) => ReactNode;
+}) {
   const { t } = useTranslation();
-  const [built, setBuilt] = useState(!rowBars.onDemand);
+  const [reach, setReach] = useState<"none" | "built" | "reached">(rowBars.onDemand ? "none" : "built");
+  const built = early || reach !== "none";
+  const tools = useRef<Tools | null>(null);
   const stand = useRef<HTMLDivElement>(null);
   const row = useRef<Element | null>(null);
   /** Which end of the bar takes the focus the button in its place had. */
   const enter = useRef<"first" | "last" | null>(null);
   useLayoutEffect(() => {
+    const reached = () => setReach("reached");
+    handle.current = {
+      reached,
+      tools: () => {
+        if (!tools.current) flushSync(reached);
+        return tools.current;
+      },
+      built: () => tools.current,
+    };
+    const gone = () => {
+      handle.current = null;
+    };
     if (built) {
       const bar = row.current?.querySelectorAll<HTMLElement>(".ac-msg__actions button:not(:disabled)");
       if (enter.current && bar?.length) bar[enter.current === "first" ? 0 : bar.length - 1]?.focus();
       enter.current = null;
-      return;
+      return gone;
     }
     const at = stand.current?.closest(".ac-msg");
-    if (!at) return;
+    if (!at) return gone;
     listen();
     row.current = at;
-    waiting.set(at, () => setBuilt(true));
+    waiting.set(at, reached);
     return () => {
+      gone();
       waiting.delete(at);
     };
-  }, [built]);
-  if (built) return children;
+  }, [built, handle]);
+  if (built) return children(tools, reach === "reached");
+  if (label === null) return null;
   const take = (e: FocusEvent<HTMLElement>) => {
     const from = e.relatedTarget;
     const after =
@@ -70,7 +110,7 @@ export function RowBar({ label, children }: { label: string; children: ReactNode
         onFocus={take}
         onClick={() => {
           enter.current ??= "first";
-          setBuilt(true);
+          setReach("reached");
         }}
       />
     </div>

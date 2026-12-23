@@ -122,7 +122,7 @@ describe("a receipt never changes a message's height", () => {
     const clock = row("k1").querySelector(".ac-msg__own-foot .ac-receipt__check") as HTMLElement;
     expect(clock.getAttribute("aria-label")).toBe("Escolhendo quem responde");
     expect(clock.querySelector("path")?.getAttribute("d")).toBe("M10 6v4l2.6 1.8");
-    expect(row("k1").querySelector(".ac-msg__foot")?.childNodes.length).toBe(0);
+    expect(row("k1").querySelector(".ac-msg__foot")).toBeNull();
   });
 
   test("marking a DM read cannot substitute for a receipt on the current revision", async () => {

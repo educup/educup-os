@@ -43,6 +43,8 @@ import {
   keys,
   type LiveRun,
   MESSAGES_PAGE,
+  mayDeleteMessage,
+  mayReviseMessage,
   messageLiveRef,
   newestCodeSessionNotices,
   OPEN_THREAD,
@@ -392,23 +394,15 @@ import { useLeaveChannelWithUndo } from "@/components/LeaveChannelDialog";
 import { useUploadFailed } from "@/components/Limits";
 import { ErrorState, LoadingConversation, LoadingList } from "@/components/Loading";
 import { LivePresenceScope } from "@/components/live/LiveCover";
-import { ResolveButton, ResolvedLine } from "@/components/live/media/ResolveBits";
+import { ResolvedLine } from "@/components/live/media/ResolveBits";
 import { FilePanelContext } from "@/components/live/open";
 import { LiveQuoteBar, LiveRefLine } from "@/components/live/TalkBits";
 import { useFileTalk } from "@/components/live/talk";
 import { AwayPill, WaitingCard } from "@/components/MachineOutages";
 import { useMediaTabs } from "@/components/MediaPicker";
 import { MemberPickerRows, memberOf, type PickKey, useMemberRows } from "@/components/MemberPicker";
-import { MessageFeedback } from "@/components/MessageFeedback";
 import { MessageExposure } from "@/components/MessageHistory";
-import {
-  BuiltEntries,
-  MessageMoreMenu,
-  PersonMessageActions,
-  ReplyButtons,
-  useMessageMenu,
-} from "@/components/MessageMore";
-import { MessageReceipts, SeenMark } from "@/components/MessageReceipts";
+import { MessageReceipts, SeenMark, useReceiptKnown } from "@/components/MessageReceipts";
 import { MembersColumn, MembersSheet } from "@/components/members/MembersColumn";
 import { MissionPanelProvider } from "@/components/missions/MissionBits";
 import {
@@ -441,7 +435,7 @@ import { AuthorStatus } from "@/components/Presence";
 import { ProfileTrigger } from "@/components/ProfileCard";
 import { QuoteSelection } from "@/components/QuoteSelection";
 import { ReachLines } from "@/components/ReachLines";
-import { MessageReactions, useEmojiLabels, useMessageReactions } from "@/components/Reactions";
+import { RowReactions, useEmojiLabels } from "@/components/Reactions";
 import {
   type AskRegistry,
   AskRegistryProvider,
@@ -454,6 +448,7 @@ import {
   usePendingAsks,
 } from "@/components/RequestCard";
 import { RowBar } from "@/components/RowBar";
+import { type MessageToolsRef, RowTools, TouchEntries } from "@/components/RowTools";
 import { SecretItemsCard } from "@/components/SecretItemsCard";
 import { SectorSelect } from "@/components/SectorSelect";
 import { SideSheet } from "@/components/SideColumn";
@@ -477,6 +472,7 @@ import {
   type ChannelThreadsView,
   ClosedThreadLine,
   OpenThreadContext,
+  ReplyingProvider,
   ThreadReplyingLine,
   ThreadReplyLine,
   ThreadStartLine,
@@ -564,17 +560,21 @@ const AlertsView = lazyDialog(() => import("@/components/Alerts").then((m) => m.
 
 /** A conversation's threads, and where a live file clicked in it opens (`FilePanelContext`). */
 function ThreadsAndFiles({
+  channelId,
   threads,
   openFile,
   children,
 }: {
+  channelId: string;
   threads: ValueStore<ChannelThreadsView | null>;
   openFile: ((fileId: string, version?: number) => void) | null;
   children: ReactNode;
 }) {
   return (
     <ChannelThreadsContext.Provider value={threads}>
-      <FilePanelContext.Provider value={openFile}>{children}</FilePanelContext.Provider>
+      <ReplyingProvider channelId={channelId}>
+        <FilePanelContext.Provider value={openFile}>{children}</FilePanelContext.Provider>
+      </ReplyingProvider>
     </ChannelThreadsContext.Provider>
   );
 }
@@ -3443,7 +3443,11 @@ function ChannelView({
         <MessageLookContext.Provider value={look}>
           <ChannelActionsContext.Provider value={actions}>
             {/* A thread's previews open their file beside its conversation, not inside the thread. */}
-            <ThreadsAndFiles threads={threadsStore} openFile={thread ? outerFile : openFilePanel}>
+            <ThreadsAndFiles
+              channelId={channel.id}
+              threads={threadsStore}
+              openFile={thread ? outerFile : openFilePanel}
+            >
               {/* A DM with an agent reads as one centered column; channels, threads and DMs between people
             are a left-aligned team chat. */}
               <Tag
@@ -5345,6 +5349,89 @@ function sameRow(was: RowProps, now: RowProps): boolean {
   return true;
 }
 
+/** What a message's meta may carry besides its words. */
+function carriedBy(meta: NonNullable<MessageType["meta"]>) {
+  const browserTrail = browserTrailOf(meta);
+  const desktopTrail = desktopTrailOf(meta);
+  const onCards: ScreenKind[] = [];
+  if (browserTrail.length > 0) onCards.push("browser");
+  if (desktopTrail.length > 0) onCards.push("desktop");
+  return {
+    browserTrail,
+    desktopTrail,
+    /** The screens whose steps have a card of their own. */
+    onCards,
+    media: messageMediaOf(meta),
+    voice: voiceOf(meta),
+    callRecap: callRecapOf(meta),
+    quoted: replyOf(meta),
+    consulted: consultationsOf(meta),
+  };
+}
+const CARRIES_NOTHING = carriedBy({});
+
+/** The report a routine's reply answers, as this client has it (null: none, or not here). */
+function WithReport({
+  message: m,
+  noticeId,
+  children,
+}: {
+  message: MessageType;
+  noticeId: string | null | undefined;
+  children: (report: string | null) => ReactNode;
+}) {
+  const { org } = useOrg();
+  const ids = useMemo(() => (noticeId ? [noticeId] : []), [noticeId]);
+  const shown = useCachedMessages(org.id, m.channelId, m.threadId, ids);
+  return children(noticeId ? routineReportText(shown, noticeId) : null);
+}
+
+/** Whether a message has been on its way for over half a second. */
+function SlowSend({ children }: { children: (slow: boolean) => ReactNode }) {
+  return children(useAfter(500, true));
+}
+
+/** Work a message's run handed over that reports here (`useHandedWorks`): its talk lines. */
+function HandedWork({ messageId, askerId }: { messageId: string; askerId: string }) {
+  const works = useHandedWorks(messageId);
+  const before = useEarlierTalks(works[0]?.id);
+  return works.length > 0 ? <HandedWorkLines works={works} askerId={askerId} before={before} /> : null;
+}
+
+/** Why a run ended badly while it was at work, how to fix it, and the way to put it away. */
+function LiveFailure({ run, name }: { run: LiveRun; name: string }) {
+  const { t, i18n } = useTranslation();
+  const { org } = useOrg();
+  const dismissRun = useDismissRun();
+  const where = useRunComputerOutage(org.id, run.errorCode === "run.machine_offline" ? run.runId : null);
+  const why = runErrorText(t, run.errorCode, run.errorParams, i18n.language, where.data?.computer);
+  // Refused by the workspace's standing: its own words, not the server's English.
+  const refusal = restrictionLine(t, run.errorCode, run.errorParams);
+  return (
+    <div className="ac-msg__error-row" role="alert">
+      <p className="ac-msg__error ac-iconline">
+        <Icon name="alert" size={16} />
+        {/* A known code is said in words; the stored error (a computer's code) only on hover, unless the words already
+            say what it said. */}
+        <span title={!refusal && why && !run.errorParams?.detail ? run.error : undefined}>
+          {runFailureLine(
+            t,
+            name,
+            { code: run.errorCode, params: run.errorParams },
+            i18n.language,
+            where.data?.computer,
+          ) ??
+            (runErrorWords(run.error)
+              ? t("channel.runFailed", { agent: name, reason: run.error })
+              : t("channel.runFailedNoReason", { agent: name }))}
+        </span>
+      </p>
+      {run.agentId && <FailedRunFix code={run.errorCode} agentId={run.agentId} />}
+      <CloseButton onClick={() => dismissRun(run.runId)} />
+    </div>
+  );
+}
+
 function MessageRow({
   message: m,
   grouped,
@@ -5391,17 +5478,8 @@ function MessageRow({
 }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
-  const dismissRun = useDismissRun();
+  const qc = useQueryClient();
   const liveFailed = live?.status === "failed";
-  const where = useRunComputerOutage(
-    org.id,
-    liveFailed && live?.errorCode === "run.machine_offline" ? live.runId : null,
-  );
-  const failedWhy = liveFailed
-    ? runErrorText(t, live?.errorCode, live?.errorParams, i18n.language, where.data?.computer)
-    : null;
-  // Refused by the workspace's standing: its own words, not the server's English.
-  const refusal = liveFailed ? restrictionLine(t, live?.errorCode, live?.errorParams) : null;
   const liveWaiting = live?.status === "waiting_approval";
   // At work: its words show whole once posted. Meanwhile its face and what it has to show (its browser card, a quiet
   // run's notice), no name or time; the bar above the composer says what it does, for how long, and stops it.
@@ -5409,19 +5487,20 @@ function MessageRow({
   // A sent message that waits for the connection: not "Não enviada", it goes out on its own.
   const queued = useWaiting(m.local === "failed" ? m.clientId : undefined);
   const local = m.local === "failed" && queued ? "pending" : m.local;
-  const slowSend = useAfter(500, local === "pending");
   const dir = useDirectory(org.id);
   const actions = useChannelActions();
   const pushAsk = useContext(PushAskContext);
   // Its own thread only: a reply landing in another thread doesn't draw this row again.
-  const threadLine = useChannelThread((view) => view?.lines.get(m.id));
-  const inChannel = useChannelThread((view) => view !== null);
-  const threadKnown = useChannelThread((view) => view?.byId.has(m.id) ?? false);
-  const [active, setActive] = useState(false);
+  const thread = useChannelThread((view) => view && (view.lines.get(m.id) ?? (view.byId.has(m.id) ? "known" : "none")));
+  const threadLine = typeof thread === "string" ? undefined : (thread ?? undefined);
+  const inChannel = thread !== null;
+  /** What the person can do with it, built once the row is reached. */
+  const tools: MessageToolsRef = useRef(null);
   const agent = m.author.type === "agent" ? dir.agentById.get(m.author.id ?? "") : undefined;
   const person = m.author.type === "person" ? dir.memberById.get(m.author.id ?? "") : undefined;
   // An agent's message that mentions agents has one too: whom it handed work to, and who it only mentioned (ADR 0089).
   const receipted = (m.author.type === "person" || m.mentionedAgentIds.length > 0) && !m.local;
+  const receiptKnown = useReceiptKnown(m, receipted);
   // Mine in a DM between people: the slot of their face, from the moment it is sent, so it never rewraps a line.
   const own = m.author.type === "person" && m.author.id === me.user.id;
   const seenSlot = dmPersonId !== undefined && own;
@@ -5432,10 +5511,7 @@ function MessageRow({
   // it answers on demand (that report's own line folds into this message).
   const routine = routineReplyOf(m);
   const [reportOpen, setReportOpen] = useState(false);
-  // The other message it shows a piece of: its routine's report.
-  const shownIds = useMemo(() => (routine?.noticeId ? [routine.noticeId] : []), [routine?.noticeId]);
-  const shown = useCachedMessages(org.id, m.channelId, m.threadId, shownIds);
-  const report = routine?.noticeId ? routineReportText(shown, routine.noticeId) : null;
+  const toggleReport = () => setReportOpen((o) => !o);
   // A short reply it gave while its task kept working (the talker): its message, "enquanto trabalha".
   const talker = m.author.type === "agent" && isTalkerReply(m.meta);
   // A stopped run's message (`meta.canceled`): the text so far, and "Interrompido por Walter" as a note.
@@ -5514,31 +5590,23 @@ function MessageRow({
   const screenPanel = useContext(ScreenPanelContext);
   const shows = useShowsWork(org);
   const trailsShown = m.author.type === "agent" && (shows || screenPanel !== null);
-  const browserTrail = useMemo(() => (trailsShown ? browserTrailOf(m.meta) : []), [trailsShown, m.meta]);
-  const desktopTrail = useMemo(() => (trailsShown ? desktopTrailOf(m.meta) : []), [trailsShown, m.meta]);
-  const onCards = useMemo(
-    (): ScreenKind[] => [
-      ...(browserTrail.length > 0 ? (["browser"] as const) : []),
-      ...(desktopTrail.length > 0 ? (["desktop"] as const) : []),
-    ],
-    [browserTrail, desktopTrail],
-  );
+  // What its meta carries, read once: nearly every message carries nothing.
+  const carried = useMemo(() => (m.meta ? carriedBy(m.meta) : CARRIES_NOTHING), [m.meta]);
+  const { browserTrail, desktopTrail, onCards } = trailsShown ? carried : CARRIES_NOTHING;
   // Files an agent made, or a person attached.
   const artifacts = artifactRefs(meta);
   // In a code session a phone's recording or screenshot is a line that opens its tab (ADR 0215 §18), not a card.
   const captures = screenPanel ? artifacts.filter(isPhoneCapture) : [];
   const fileCards = captures.length > 0 ? artifacts.filter((r) => !isPhoneCapture(r)) : artifacts;
   // A GIF or a sticker (ADR 0091); with no words, the message is the picture alone.
-  const media = useMemo(() => messageMediaOf(m.meta), [m.meta]);
   // A voice message is its recording: the player, under the text typed beside it if any (ADR 0100).
-  const voice = useMemo(() => voiceOf(m.meta), [m.meta]);
-  const callRecap = useMemo(() => callRecapOf(m.meta), [m.meta]);
+  const { media, voice, callRecap } = carried;
   // The one an agent adds after its own reply: a message of its own, not a reply (no feedback, no run's cards).
   const mediaAfter = isMediaAfterReply(m.meta);
   // The run this message answers for (its steps, its browser, the questions it asked): none for that one.
   const replyRun = mediaAfter ? null : m.agentRunId;
   // "Responder": the message this one quotes.
-  const quoted = useMemo(() => replyOf(m.meta) ?? replyContext ?? null, [m.meta, replyContext]);
+  const quoted = carried.quoted ?? replyContext ?? null;
   // About part of a live file (ADR 0199): its line in the same place, opening that part in the file.
   const liveRef = useMemo(() => messageLiveRef(m), [m]);
   // A mission's cards (ADR 0029): the plan, a decision, a review; a report says where it ran.
@@ -5565,7 +5633,7 @@ function MessageRow({
   // It asked other agents before answering: one row right before the reply, its run's questions (on the run's last
   // message here; a run at work shows them on none until its reply comes, the working line says them) and the ones
   // its `meta.consulted` names.
-  const consulted = useMemo(() => (m.author.type === "agent" ? consultationsOf(m.meta) : []), [m.author.type, m.meta]);
+  const consulted = m.author.type === "agent" ? carried.consulted : CARRIES_NOTHING.consulted;
   // One that ended badly has no reply to come: its block shows them.
   const showsAsked = live ? live.status === "failed" : lastOfRun;
   const consults = useReplyConsults(
@@ -5574,8 +5642,6 @@ function MessageRow({
     !live,
   );
   // Work it handed over that reports here: its line under this reply says what the pair row would.
-  const handedWorks = useHandedWorks(m.id);
-  const earlierTalks = useEarlierTalks(handedWorks[0]?.id);
   const pair =
     m.author.type === "agent" && m.author.id && consults.length > 0 ? (
       <ConsultPairRow askerId={m.author.id} items={consults} />
@@ -5622,16 +5688,18 @@ function MessageRow({
     missionCard ||
     issueWork;
   const feedback = !readOnly && m.author.type === "agent" && !card && !m.local && !live && !mediaAfter;
-  const reactions = useMessageReactions(m.id, m.reactions, { feedback, load: feedback && active });
-  const menu = useMessageMenu(m, channelName ?? "", {
-    reactions,
-    feedback,
-    readOnly,
-    agentName: agent?.name ?? t("channel.unknownAgent"),
-  });
   // A row with a bar has the same actions in a menu a long press opens on touch (an agent's sticker gets a person's).
   const personBar = (m.author.type === "person" || mediaAfter) && !m.local;
-  const barred = !readOnly && (feedback || personBar || menu.deletable);
+  const deletable = !readOnly && mayDeleteMessage(qc, org, me.user.id, m);
+  const barred = !readOnly && (feedback || personBar || deletable);
+  const bar = feedback
+    ? "feedback"
+    : personBar && !(mediaAfter && readOnly)
+      ? "person"
+      : deletable && !personBar && !live
+        ? "delete"
+        : null;
+  const agentName = agent?.name ?? t("channel.unknownAgent");
   // Watched live here: the steps it took stay in the block, folded ("3 passos"), instead of the summary.
   const keptAll = seenLive?.work?.length ? seenLive.work : null;
   const keptSteps =
@@ -5669,13 +5737,13 @@ function MessageRow({
   const reminds = reminding?.forUserId ? dir.memberById.get(reminding.forUserId)?.name : undefined;
   const shownBody = reminding && headed ? reminderWords(body) : body;
   const head = !headed ? null : routine ? (
-    <MessageHead
-      of={{
-        kind: "routine",
-        routine,
-        report: report ? { open: reportOpen, onToggle: () => setReportOpen((o) => !o) } : null,
-      }}
-    />
+    <WithReport message={m} noticeId={routine.noticeId}>
+      {(report) => (
+        <MessageHead
+          of={{ kind: "routine", routine, report: report ? { open: reportOpen, onToggle: toggleReport } : null }}
+        />
+      )}
+    </WithReport>
   ) : reminding ? (
     <MessageHead
       of={{
@@ -5723,7 +5791,9 @@ function MessageRow({
           </span>
         )}
         {routine && !headed && (
-          <RoutineTag routine={routine} report={report} open={reportOpen} onToggle={() => setReportOpen((o) => !o)} />
+          <WithReport message={m} noticeId={routine.noticeId}>
+            {(report) => <RoutineTag routine={routine} report={report} open={reportOpen} onToggle={toggleReport} />}
+          </WithReport>
         )}
         {via && <AppViaTag via={via} person={name} />}
         {asker && <AskedByTag person={asker} agent={name} mine={askerId === me.user.id} />}
@@ -5807,6 +5877,12 @@ function MessageRow({
           ) : undefined
         }
         nameColor={dir.nameColorOf(m.author)}
+        // A face's button is as wide as its column, and nearly every row's receipt has no words to show under it: no
+        // element for either. One that may stand over an ask to talk keeps the row's own line.
+        selfPlaced={{
+          avatar: m.author.type !== "app" && Boolean(m.author.id),
+          foot: !(m.author.type === "person" && m.mentionedAgentIds.length > 0),
+        }}
         waiting={waiting}
         entering={entering}
         streaming={Boolean(live) && !liveFailed && !liveWaiting}
@@ -5816,9 +5892,9 @@ function MessageRow({
           mentionsMe && !reminder && "ac-msg--mentions-me",
           wide && "ac-msg--wide",
         )}
-        onMouseEnter={feedback ? () => setActive(true) : undefined}
-        onFocus={feedback ? () => setActive(true) : undefined}
-        onContextMenu={live || readOnly ? undefined : menu.onContextMenu}
+        onMouseEnter={feedback ? () => tools.current?.reached() : undefined}
+        onFocus={feedback ? () => tools.current?.reached() : undefined}
+        onContextMenu={live || readOnly ? undefined : (e) => tools.current?.tools()?.onContextMenu(e)}
         avatar={
           m.author.type === "app" ? (
             <AppMark color={app?.color ?? "graphite"} name={name} />
@@ -5826,6 +5902,7 @@ function MessageRow({
             <ProfileTrigger
               actor={{ type: m.author.type, id: m.author.id }}
               label={t("profile.of", { name })}
+              className="ac-msg__avatar"
               decorative
             >
               {m.author.type === "agent" ? (
@@ -5872,11 +5949,15 @@ function MessageRow({
             : local === "pending"
               ? {
                   // "enviando" only past half a second (most sends never show it); offline it says when it goes.
-                  mark: slowSend ? <PixelSpinner size={14} /> : undefined,
+                  mark: <SlowSend>{(slow) => slow && <PixelSpinner size={14} />}</SlowSend>,
                   label: (
-                    <span className={slowSend ? undefined : "ac-visually-hidden"}>
-                      {queued ? t("channel.sendingOffline") : t("channel.sending")}
-                    </span>
+                    <SlowSend>
+                      {(slow) => (
+                        <span className={slow ? undefined : "ac-visually-hidden"}>
+                          {queued ? t("channel.sendingOffline") : t("channel.sending")}
+                        </span>
+                      )}
+                    </SlowSend>
                   ),
                 }
               : waitNotice
@@ -5888,7 +5969,7 @@ function MessageRow({
         aside={
           receipted || seenSlot || m.editedAt || m.delivery?.readCount ? (
             <>
-              {receipted && <MessageReceipts message={m} part="check" />}
+              {receiptKnown && <MessageReceipts message={m} part="check" />}
               {m.editedAt && <span className="small muted">{t("messageHistory.edited")}</span>}
               {seenSlot && !m.local && !m.delivery?.readAt && (
                 <span
@@ -5916,14 +5997,14 @@ function MessageRow({
         foot={
           receipted ? (
             <>
-              <MessageReceipts message={m} part="line" />
+              {receiptKnown && <MessageReceipts message={m} part="line" />}
               {m.author.type === "person" && m.mentionedAgentIds.length > 0 && <TalkAskLines message={m} />}
             </>
           ) : undefined
         }
         menu={
-          barred && menu.touch
-            ? { label: t("channel.actions", { name }), items: <BuiltEntries entries={menu.touch} /> }
+          barred && !m.local
+            ? { label: t("channel.actions", { name }), items: <TouchEntries tools={tools} /> }
             : undefined
         }
         stacked={Boolean(card)}
@@ -5941,29 +6022,7 @@ function MessageRow({
         ) : live ? (
           // Ended badly while at work: what went wrong, how to fix it, and its tools as far as they got.
           <Parts resetKey={m}>
-            {liveFailed && !failureSaid && (
-              <div className="ac-msg__error-row" role="alert">
-                <p className="ac-msg__error ac-iconline">
-                  <Icon name="alert" size={16} />
-                  {/* A known code is said in words; the stored error (a computer's code) only on hover, unless the
-                      words already say what it said. */}
-                  <span title={!refusal && failedWhy && !live.errorParams?.detail ? live.error : undefined}>
-                    {runFailureLine(
-                      t,
-                      name,
-                      { code: live.errorCode, params: live.errorParams },
-                      i18n.language,
-                      where.data?.computer,
-                    ) ??
-                      (runErrorWords(live.error)
-                        ? t("channel.runFailed", { agent: name, reason: live.error })
-                        : t("channel.runFailedNoReason", { agent: name }))}
-                  </span>
-                </p>
-                {live.agentId && <FailedRunFix code={live.errorCode} agentId={live.agentId} />}
-                <CloseButton onClick={() => dismissRun(live.runId)} />
-              </div>
-            )}
+            {liveFailed && !failureSaid && <LiveFailure run={live} name={name} />}
             <LiveTools work={live.work ?? []} agentName={name} color={colorOf(agent)} stopped />
             {/* Last, after its tools: for the person still in control of its browser (they hand back from it). */}
             <RunBrowserCard run={live} name={name} />
@@ -5972,16 +6031,26 @@ function MessageRow({
         ) : (
           <RequestHeadContext.Provider value={requestHead}>
             <Parts resetKey={m}>
-              {routine && report && reportOpen && !reportUnderHead && <RoutineReport text={report} />}
+              {routine && reportOpen && !reportUnderHead && (
+                <WithReport message={m} noticeId={routine.noticeId}>
+                  {(report) => report && <RoutineReport text={report} />}
+                </WithReport>
+              )}
               {bodyShown && (
                 <MessageText key="body" style={workOver ? { opacity: 0.6 } : undefined}>
                   {head}
-                  {routine && report && reportOpen && reportUnderHead && (
-                    <div className="msg-head__unfolded">
-                      <RoutineReport text={report} />
-                    </div>
+                  {routine && reportOpen && reportUnderHead && (
+                    <WithReport message={m} noticeId={routine.noticeId}>
+                      {(report) =>
+                        report && (
+                          <div className="msg-head__unfolded">
+                            <RoutineReport text={report} />
+                          </div>
+                        )
+                      }
+                    </WithReport>
                   )}
-                  <ClippedBody id={m.id} addressed={answer || mentionsMe} lead={talk?.lead}>
+                  <ClippedBody id={m.id} body={shownBody} addressed={answer || mentionsMe} lead={talk?.lead}>
                     {(clip, lead) => (
                       <MessageBody
                         className={clip}
@@ -6014,7 +6083,7 @@ function MessageRow({
                 <ActionLinks message={m} />
               ) : null}
               {media && <ChatMedia media={media} />}
-              {bodyShown && !m.local && <LinkPreviews body={shownBody} message={m} />}
+              {bodyShown && !m.local && shownBody.includes("https://") && <LinkPreviews body={shownBody} message={m} />}
               {voice && <ChatVoice message={m} voice={voice} />}
               {callRecap && <RecapCard message={m} card={callRecap} />}
               {m.author.type === "agent" && meta.speedFallback === true && <SpeedFallbackLine agent={agent} />}
@@ -6058,10 +6127,10 @@ function MessageRow({
                   )}
                 </div>
               )}
-              {m.author.type === "agent" && !m.local && <AgentActionReceipts message={m} />}
-              {m.author.type === "agent" && !m.local && <HandedTaskChips message={m} />}
-              {m.author.type === "agent" && !m.local && <ViewChips message={m} />}
-              {m.author.type === "agent" && !m.local && <TeamChecks message={m} />}
+              {savedAgent && Boolean(m.actions?.length) && <AgentActionReceipts message={m} />}
+              {savedAgent && Boolean(meta.tasks) && <HandedTaskChips message={m} />}
+              {savedAgent && Boolean(meta.views) && <ViewChips message={m} />}
+              {savedAgent && Boolean(meta.teamChecks) && <TeamChecks message={m} />}
               {reach.length > 0 && <ReachLines message={m} list={reach} />}
               {offer && <FeedbackOfferRow message={m} offer={offer} />}
               {agent &&
@@ -6089,7 +6158,7 @@ function MessageRow({
                 />
               )}
               {/* In a code session, the phones its run used and what it recorded on them (ADR 0215 §18). */}
-              {m.author.type === "agent" && !m.local && <SavedPhoneLines meta={m.meta} />}
+              {savedAgent && screenPanel && <SavedPhoneLines meta={m.meta} />}
               {captures.length > 0 && <PhoneMediaLine refs={captures} />}
               {lastOfRun && m.author.type === "agent" && m.author.id && replyRun && !m.local && (
                 <HeldBrowserCard
@@ -6168,7 +6237,7 @@ function MessageRow({
               {missionCommand && <MissionCommandCard command={missionCommand} />}
               {missionSuggestion && <MissionSuggestionBar message={m} suggestion={missionSuggestion} />}
               {/* Everyone's reactions (👍/👎 on an agent's reply are its feedback, in the same pills). */}
-              {!m.local && !readOnly && <MessageReactions reactions={reactions} />}
+              {!m.local && !readOnly && <RowReactions message={m} feedback={feedback} />}
               {/* Long work (ADR 0121): how it stands, under the agent's "Vou cuidar disso". */}
               {m.longWork && !m.local && (
                 <MessageWorkLine
@@ -6187,49 +6256,55 @@ function MessageRow({
                   <ThreadReplyLine thread={threadLine.thread} count={threadLine.count} />
                 ))}
               {/* Its agents answer in its thread (ADR 0214) and no reply is there yet: who is replying. */}
-              {inChannel && !threadLine && !m.threadId && !m.local && !threadKnown && (
+              {thread === "none" && !m.threadId && !m.local && (
                 <ThreadReplyingLine messageId={m.id} channelId={m.channelId} />
               )}
               {/* A comment on a picture, a video or a PDF that was resolved (ADR 0208): by whom, when. */}
               {liveRef && <ResolvedLine message={m} />}
-              {feedback && (
-                <RowBar label={t("channel.actions", { name: agent?.name ?? t("channel.unknownAgent") })}>
-                  <MessageFeedback
-                    messageId={m.id}
-                    agentName={agent?.name ?? t("channel.unknownAgent")}
-                    reactions={reactions}
-                    quick={
-                      <>
-                        <ReplyButtons message={m} />
-                        <ResolveButton message={m} />
-                      </>
+              {/* What nearly every row has and few show: one boundary for all of it. */}
+              <>
+                <RowBar
+                  label={
+                    bar === "feedback"
+                      ? t("channel.actions", { name: agentName })
+                      : bar === "person"
+                        ? t("channel.actions", { name })
+                        : null
+                  }
+                  early={bar === "delete"}
+                  handle={tools}
+                >
+                  {(built, reached) => (
+                    <RowTools
+                      message={m}
+                      bar={bar}
+                      feedback={feedback}
+                      readOnly={readOnly}
+                      reached={reached}
+                      name={name}
+                      agentName={agentName}
+                      channelName={channelName ?? ""}
+                      tools={built}
+                    />
+                  )}
+                </RowBar>
+                {feedback && <CorrectionAsk message={m} agentName={agentName} />}
+                {!m.local && !m.deletedAt && (
+                  <MessageExposure
+                    message={m}
+                    edit={
+                      !readOnly && mayReviseMessage(m, me.user.id) ? () => tools.current?.tools()?.edit?.() : undefined
                     }
-                    more={<MessageMoreMenu entries={menu.more} />}
                   />
-                </RowBar>
-              )}
-              {feedback && <CorrectionAsk message={m} agentName={agent?.name ?? t("channel.unknownAgent")} />}
-              {personBar && !(mediaAfter && readOnly) && (
-                <RowBar label={t("channel.actions", { name })}>
-                  <PersonMessageActions message={m} authorName={name} reactions={reactions} more={menu.more} />
-                </RowBar>
-              )}
-              {menu.deletable && !personBar && !feedback && !live && (
-                <div className="ac-msg__actions">
-                  <MessageMoreMenu entries={menu.more} />
-                </div>
-              )}
-              {!m.local && !m.deletedAt && <MessageExposure message={m} edit={menu.editMessage} />}
-              {menu.dialog}
+                )}
+              </>
             </Parts>
           </RequestHeadContext.Provider>
         )}
       </Message>
       {/* Work this run handed over, reporting here: its talk lines right under the reply that handed it, across the
           conversation as the line before a reply is (a message's own column is only as wide as what it holds). */}
-      {handedWorks.length > 0 && m.author.id && (
-        <HandedWorkLines works={handedWorks} askerId={m.author.id} before={earlierTalks} />
-      )}
+      {m.author.type === "agent" && m.author.id && <HandedWork messageId={m.id} askerId={m.author.id} />}
     </>
   );
   return helpingLook ? <MessageLookContext.Provider value={helpingLook}>{row}</MessageLookContext.Provider> : row;

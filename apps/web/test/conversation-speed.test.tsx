@@ -90,6 +90,12 @@ describe("conversations load fast", () => {
     // conversation draw in time that grows with the square of its rows.
     const listeners = () =>
       (services.queryClient.getQueryCache() as unknown as { listeners: Set<unknown> }).listeners.size;
+    // Nor does a plain message keep anything of its own there (its reactions, a correction to ask, a failed run).
+    const own = services.queryClient
+      .getQueryCache()
+      .getAll()
+      .filter((q) => /"h-\d+"/.test(JSON.stringify(q.queryKey)));
+    expect(own.map((q) => q.queryKey)).toEqual([]);
     const before = listeners();
     // The workspace already watches these lists. Paging shouldn't subscribe to each again per row.
     const sharedObservers = () =>

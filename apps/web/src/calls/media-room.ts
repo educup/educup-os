@@ -60,6 +60,21 @@ export async function connectRoom(join: CallJoin, options: { on: CallMediaHandle
     const list = [room.localParticipant, ...room.remoteParticipants.values()].flatMap((p) => memberOf(p) ?? []);
     on.members(list);
   };
+  // Only while there is a voice to measure: a call of people alone has none, and nothing to wake the page for.
+  let ticker: ReturnType<typeof setInterval> | undefined;
+  const measure = () => {
+    for (const m of meters.values()) {
+      m.analyser.getByteTimeDomainData(m.bytes);
+      m.ref.current = followLevel(m.ref.current, rmsOfBytes(m.bytes), LEVEL_EVERY_MS);
+    }
+  };
+  const tick = () => {
+    if (meters.size) ticker ??= setInterval(measure, LEVEL_EVERY_MS);
+    else {
+      clearInterval(ticker);
+      ticker = undefined;
+    }
+  };
   const meter = (track: RemoteTrack, p: RemoteParticipant) => {
     if (!p.identity.startsWith("a:")) return;
     try {
@@ -73,17 +88,11 @@ export async function connectRoom(join: CallJoin, options: { on: CallMediaHandle
         bytes: new Uint8Array(new ArrayBuffer(analyser.fftSize)),
         ref: levelRef(p.identity),
       });
+      tick();
     } catch {
       // No level meter in this browser: the face still shows Speaking from the agent's state.
     }
   };
-  const ticker = setInterval(() => {
-    for (const m of meters.values()) {
-      m.analyser.getByteTimeDomainData(m.bytes);
-      m.ref.current = followLevel(m.ref.current, rmsOfBytes(m.bytes), LEVEL_EVERY_MS);
-    }
-  }, LEVEL_EVERY_MS);
-
   room
     .on(RoomEvent.ParticipantConnected, publish)
     .on(RoomEvent.ParticipantDisconnected, publish)
@@ -111,6 +120,7 @@ export async function connectRoom(join: CallJoin, options: { on: CallMediaHandle
       for (const el of track.detach()) el.remove();
       audio.delete(key);
       meters.delete(key);
+      tick();
       publish();
     })
     .on(RoomEvent.DataReceived, (payload, p, _kind, topic) => {
@@ -135,10 +145,10 @@ export async function connectRoom(join: CallJoin, options: { on: CallMediaHandle
     });
 
   const cleanup = () => {
-    clearInterval(ticker);
     for (const el of audio.values()) el.remove();
     audio.clear();
     meters.clear();
+    tick();
     void ctx?.close().catch(() => {});
   };
 
