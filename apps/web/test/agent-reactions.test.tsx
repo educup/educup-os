@@ -3,7 +3,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
-import { keys } from "@agenteschat/client";
+import { keys, type Me, type ReactionCount } from "@agenteschat/client";
 import { notifyManager } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { rowBars } from "@/components/RowBar";
@@ -111,6 +111,47 @@ describe("agents' reactions", () => {
     await settle();
     expect(reply.getAllByRole("group", { name: "Reações" })).toHaveLength(1);
   });
+
+  for (const [how, answer] of [
+    ["the server refuses mine", "refuse"],
+    ["the answer to mine left before it", "old"],
+  ] as const)
+    test(`someone else's reaction, heard while mine is on its way, stays when ${how}`, async () => {
+      const api = createFakeApi(seedState());
+      let settled!: { ok: (list: ReactionCount[]) => void; no: (error: Error) => void };
+      api.chat.react = () =>
+        new Promise((ok, no) => {
+          settled = { ok, no };
+        });
+      const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+      await settle(6);
+      const socket = r.sockets.last();
+      await act(async () => socket.open());
+      await settle(2);
+      const message = article("o login está devolvendo 401");
+      await act(async () => fireEvent.mouseEnter(message));
+      const row = within(message);
+      await act(async () => fireEvent.click(row.getByRole("button", { name: "Reagir" })));
+      const cell = await screen().findByRole("button", { name: "party popper" });
+      await act(async () => fireEvent.click(cell));
+      const me = r.services.queryClient.getQueryData<Me>(keys.me)?.user.id as string;
+      const of = (reaction: string, id: string) => ({ reaction, count: 1, userIds: [id], agentIds: [] });
+      const theirs = of("😂", "u-joao");
+      const heard = answer === "old" ? [of("🎉", me), theirs] : [theirs];
+      await act(async () =>
+        socket.push({
+          type: "event",
+          channelId: ENG_ID,
+          event: { type: "message.reactions", channelId: ENG_ID, messageId: "m-1", reactions: heard },
+        }),
+      );
+      await settle(2);
+      await act(async () => (answer === "old" ? settled.ok([of("🎉", me)]) : settled.no(new Error("refused"))));
+      await settle(3);
+      const pills = row.getByRole("group", { name: "Reações" }).textContent;
+      expect(pills).toContain("😂");
+      expect(pills?.includes("🎉")).toBe(answer === "old");
+    });
 
   test("an agent's reaction is in the same pills, with its mini avatar and its name", async () => {
     const state = seedState();

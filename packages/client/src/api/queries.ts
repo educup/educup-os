@@ -6226,14 +6226,21 @@ export function useToggleReaction(orgId: string, messageId: string) {
       void qc.cancelQueries({ queryKey });
       const before = knownReactions(qc, orgId, messageId);
       applyReactions(qc, orgId, messageId, setMyReaction(before, reaction, meId, on), onAgentReaction);
-      return { before };
+      return { meId, shown: qc.getQueryState(queryKey)?.dataUpdateCount };
     },
-    onError: (_error, _input, context) => {
-      if (context) qc.setQueryData(queryKey, context.before);
+    // Only mine is taken back: what others did meanwhile stays.
+    onError: (_error, { reaction, on }, context) => {
+      if (context)
+        qc.setQueryData(queryKey, setMyReaction(knownReactions(qc, orgId, messageId), reaction, context.meId, !on));
     },
     // An earlier answer mustn't undo a later tap (👍 then 👎 is two calls): only the last one in flight is the truth.
-    onSuccess: (reactions) => {
-      if (qc.isMutating({ mutationKey }) <= 1) applyReactions(qc, orgId, messageId, reactions, onAgentReaction);
+    onSuccess: (reactions, { reaction, on }, context) => {
+      if (qc.isMutating({ mutationKey }) > 1) return;
+      // Told over the socket already, with mine in it: this answer may be from before someone else's that came since.
+      const now = qc.getQueryState<ReactionCount[]>(queryKey);
+      const mine = now?.data?.find((r) => r.reaction === reaction)?.userIds.includes(context?.meId ?? "") ?? false;
+      if (context && now?.dataUpdateCount !== context.shown && mine === on) return;
+      applyReactions(qc, orgId, messageId, reactions, onAgentReaction);
     },
   });
 }
