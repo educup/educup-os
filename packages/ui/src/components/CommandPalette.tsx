@@ -1,5 +1,15 @@
 import { Dialog as RDialog } from "radix-ui";
-import { Fragment, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { cx } from "../cx";
 import { Kbd } from "./Kbd";
 
@@ -146,6 +156,14 @@ export function CommandPalette({
   };
   const optionId = (i: number) => `${listId}-${i}`;
   const { drawn, wait } = useDrawnBlocks(q, current);
+  // Moved by the arrows, the row they are on comes into view, as in any list; under the pointer it is there already.
+  const byKey = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each time an arrow moves to another row
+  useLayoutEffect(() => {
+    if (!byKey.current) return;
+    byKey.current = false;
+    document.getElementById(optionId(current))?.parentElement?.scrollIntoView?.({ block: "nearest" });
+  }, [current]);
   const row = (item: PaletteItem, i: number) => {
     const heading = item.group !== shown[i - 1]?.group;
     return (
@@ -239,6 +257,7 @@ export function CommandPalette({
                   e.preventDefault();
                   if (shown.length === 0) return;
                   const step = e.key === "ArrowDown" ? 1 : -1;
+                  byKey.current = true;
                   setActive((current + step + shown.length) % shown.length);
                 } else if (e.key === "Enter") {
                   e.preventDefault();

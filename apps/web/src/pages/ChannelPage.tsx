@@ -286,10 +286,12 @@ import {
   forgetPlace,
   listMover,
   markDrawn,
+  markLatest,
   placeOf,
   type RowResize,
   rememberPlace,
   topInList,
+  watchLatest,
 } from "@/chat/anchor";
 import { tokenizeBody } from "@/chat/body";
 import { ChatMedia } from "@/chat/ChatMedia";
@@ -2158,11 +2160,15 @@ function ChannelView({
   }, [isMember]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: rows that came, went or changed can move the list
   useLayoutEffect(() => {
-    if (scroller.current) forgetPlace(scroller.current);
+    if (!scroller.current) return;
+    markLatest(scroller.current);
+    forgetPlace(scroller.current);
   }, [timeline]);
   // Listening before the first paint: it draws the rows then on screen.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the list only exists for members; re-attach when it appears
   useLayoutEffect(() => (scroller.current ? markDrawn(scroller.current) : undefined), [isMember]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the list only exists for members; re-attach when it appears
+  useLayoutEffect(() => (scroller.current ? watchLatest(scroller.current) : undefined), [isMember]);
   // Pinned to the bottom: anything that grows (an agent's words, images, cards, the skeleton turning
   // into messages, fonts, or `content-visibility: auto` rows expanding on first layout) keeps the latest
   // message in view before the first paint (`useLayoutEffect`, not passive `useEffect`).
@@ -4577,6 +4583,7 @@ const Timeline = memo(function Timeline({
   // whoever's header is above. ponytail: never cleared, so a row that draws again leaves the next one its header until
   // the conversation is reopened.
   const [unshown, setUnshown] = useState<ReadonlySet<string>>(() => new Set());
+  const keptRows = useRef(new Map<string | null, { row: ReactElement; shown: ReactElement }>());
   const markUnshown = (key: string | null) => key !== null && setUnshown((s) => (s.has(key) ? s : new Set(s).add(key)));
   // Keys of the first load (idempotent, so a double render in StrictMode agrees).
   const initialKeys = useRef<Set<string> | null>(null);
@@ -4853,14 +4860,18 @@ const Timeline = memo(function Timeline({
   const placed = new Set([...blocksBefore.values()].flat());
   for (const slot of drawn) if (!placed.has(slot)) rows.push(blockRow(slot));
   for (const place of held) rows.push(<HeldBrowserRow key={`held-${place.runId}`} place={place} />);
-  // A row that fails to draw (data this build doesn't expect) is one quiet line: the rest of the conversation, the
-  // sidebar and the composer keep working. Its message changing draws it again: a live block that broke has none,
-  // so streaming never retries it, and its final message landing does.
-  return (
-    <OpenThreadContext.Provider value={openThreadId}>
-      <ConsultGroupsProvider value={consultGroups}>
-        <StopsProvider value={stops}>
-          {rows.map((row) => (
+  // A message or a day that would draw the same keeps the very element it had, its boundary with it: a hundred of them
+  // were gone through for each message sent, before it was on screen.
+  const before = keptRows.current;
+  const next: typeof before = new Map();
+  const shownRows = rows.map((row) => {
+    const had = before.get(row.key);
+    const same = had && had.row.type === row.type && sameLine(had.row, row);
+    const kept = same
+      ? had
+      : {
+          row,
+          shown: (
             <ErrorBoundary
               key={row.key}
               resetKey={row.props.message}
@@ -4869,8 +4880,19 @@ const Timeline = memo(function Timeline({
             >
               {row}
             </ErrorBoundary>
-          ))}
-        </StopsProvider>
+          ),
+        };
+    next.set(row.key, kept);
+    return kept.shown;
+  });
+  keptRows.current = next;
+  // A row that fails to draw (data this build doesn't expect) is one quiet line: the rest of the conversation, the
+  // sidebar and the composer keep working. Its message changing draws it again: a live block that broke has none,
+  // so streaming never retries it, and its final message landing does.
+  return (
+    <OpenThreadContext.Provider value={openThreadId}>
+      <ConsultGroupsProvider value={consultGroups}>
+        <StopsProvider value={stops}>{shownRows}</StopsProvider>
       </ConsultGroupsProvider>
     </OpenThreadContext.Provider>
   );
@@ -6325,6 +6347,14 @@ function MessageRow({
   return helpingLook ? <MessageLookContext.Provider value={helpingLook}>{row}</MessageLookContext.Provider> : row;
 }
 export const TimelineMessage = memo(MessageRow, sameRow);
+
+/** Whether a line of the list, of one kind, would draw the same: a message's own rule, a day by its date. */
+function sameLine(was: ReactElement, now: ReactElement): boolean {
+  if (now.type === TimelineMessage) return sameRow(was.props as RowProps, now.props as RowProps);
+  if (now.type !== DayDivider) return false;
+  const [a, b] = [was.props, now.props] as Parameters<typeof DayDivider>[0][];
+  return a?.day === b?.day && a?.children === b?.children;
+}
 
 function isSecretRequest(v: unknown): v is SecretRequest {
   if (!v || typeof v !== "object") return false;

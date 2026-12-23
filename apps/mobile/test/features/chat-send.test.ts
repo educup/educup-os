@@ -120,7 +120,7 @@ test("the words leave the field and land in the conversation in the same draw", 
   expect(hook).toContain("const [, drawn] = useReducer((n: number) => n + 1, 0);");
   expect(hook).toMatch(/onOptimistic: \(local\) => \{\s*drawn\(\);\s*onOptimistic\?\.\(local\);/);
   // The optimistic copy is in the cache before the sender draws again: `onOptimistic` runs after it is written.
-  const mutate = between(queries, "onMutate: ({ body, clientId, threadId, meta }) => {", "onSuccess:");
+  const mutate = between(queries, "onMutate: (input: PostInput) => {", "onSuccess:");
   expect(mutate.indexOf("qc.setQueryData<Message[]>(key,")).toBeLessThan(
     mutate.indexOf("options.onOptimistic?.(local);"),
   );
