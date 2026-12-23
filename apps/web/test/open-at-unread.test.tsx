@@ -14,14 +14,20 @@ const at = (i: number) => new Date(START + i * 60_000).toISOString();
 const ROW = 40;
 const TALL = 500;
 
-/** The list with a layout: each row 40 px under the one before it, the "Novas" line where the row after it starts. */
+/** The "Novas" line's own height. */
+const LINE = 42;
+const follows = (line: Element | null, row: Element) =>
+  Boolean(line && line.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+/** The list with a layout: each row 40 px under the one before it, the "Novas" line between two of them. */
 function layOut() {
   const list = (el: Element) => el.closest<HTMLElement>(".channel__messages");
   const rowsOf = (l: Element) => [...l.querySelectorAll(".ac-msg")];
   const topOf = (el: Element) => {
     const l = list(el) as HTMLElement;
     const row = el.matches(".ac-msg") ? el : el.nextElementSibling;
-    return rowsOf(l).indexOf(row as Element) * ROW - l.scrollTop;
+    const under = el.matches(".ac-msg") && follows(l.querySelector(".channel__unread"), el) ? LINE : 0;
+    return rowsOf(l).indexOf(row as Element) * ROW + under - l.scrollTop;
   };
   const proto = HTMLElement.prototype;
   const own = ["offsetHeight", "clientHeight", "scrollHeight", "getBoundingClientRect", "scrollIntoView"].map(
@@ -120,6 +126,15 @@ describe("a channel opened at its first unread message", () => {
     await land();
     expect(ids()).toEqual(Array.from({ length: 90 }, (_, i) => i));
     expect(line().getBoundingClientRect().top).toBe(0);
+  });
+
+  test("with every message unread, the line over the first of them doesn't count as rows that landed above", async () => {
+    const { list, ids, line, land } = await open(90);
+    expect(line().nextElementSibling?.getAttribute("data-message-id")).toBe("h-0");
+    const stood = list.scrollTop;
+    await land();
+    expect(ids()).toHaveLength(90);
+    expect(list.scrollTop).toBe(stood);
   });
 
   test("whoever scrolls down before the others come gets them at once: the last row drawn is not the end", async () => {

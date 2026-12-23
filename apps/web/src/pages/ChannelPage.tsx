@@ -3143,6 +3143,7 @@ function ChannelView({
   const lineKey = drawAll ? null : unreadKey;
   /** The first rows are drawn, around the line: the others, in a transition. */
   const restAfterLine = useSteady(() => {
+    if (drawAll) return;
     keepPlace();
     startTransition(() => setDrawAll(true));
   });
@@ -4569,8 +4570,10 @@ const Timeline = memo(function Timeline({
   const atLine = lineKey !== null;
   useEffect(() => {
     if (whole || drawAll || !ready) return;
-    if (atLine) onFirstRows?.();
-    else startTransition(() => setWhole(true));
+    if (!atLine) return startTransition(() => setWhole(true));
+    // Once the line itself is in the list, a pass later: it stands above the place to hold.
+    const timer = setTimeout(() => onFirstRows?.(), 0);
+    return () => clearTimeout(timer);
   }, [whole, drawAll, ready, atLine, onFirstRows]);
   const [from, to] = whole || drawAll ? [0, items.length] : firstRows(items, lineKey);
   const models = useModels();
