@@ -1,95 +1,18 @@
-// agentes.chat service worker: notifications in this browser (Web Push, ADR 0071), and the app's page when the network
-// is slow or gone (ADR 0330, addendum of 2026-12-23). It answers for nothing else: no file, no request to the API.
+// agentes.chat service worker: notifications in this browser (Web Push, ADR 0071), nothing else.
+// It has no fetch handler and caches nothing, so the app loads exactly as it does without it. The page
+// registers it only when the person turns notifications on (apps/web/src/lib/web-push.ts).
 
 /** What a click on a notification asks of a tab already open (`PUSH_OPEN_MESSAGE` in web-push.ts). */
 const OPEN_MESSAGE = "agentes.push.open";
 const ICON = "/email/mark.png";
 const BADGE = "/push-badge.png";
 
-/** Where the app's page is kept, and how long the network has to answer before the kept one opens. */
-const PAGES = "agentes-page";
-const PAGE = "/index.html";
-const PAGE_WAIT_MS = 500;
-/** The page opened is an older one than the server has now (`PAGE_OLD_MESSAGE` in page-worker.ts). */
-const PAGE_OLD_MESSAGE = "agentes.page.old";
-
-// A new version takes over at once: what it keeps is the page alone, good for any version of it.
-self.addEventListener("install", (event) => {
-  // Everything but the pages goes straight to the network, without waking this worker, where the browser can.
-  try {
-    event
-      .addRoutes?.([
-        { condition: { urlPattern: "/assets/*" }, source: "network" },
-        { condition: { urlPattern: "/api/*" }, source: "network" },
-      ])
-      ?.catch?.(() => {});
-  } catch {
-    // Asked in another way than this browser knows: they pass through here, untouched.
-  }
+// A new version takes over at once: it holds no state, so there is nothing to wait for.
+self.addEventListener("install", () => {
   self.skipWaiting();
 });
 self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    Promise.all([
-      // The page is asked for while this worker wakes, not after.
-      self.registration.navigationPreload?.enable().catch(() => {}),
-      self.clients.claim(),
-    ]),
-  );
-});
-
-/** The addresses that open the app itself, which all answer with one page. */
-const opensApp = (pathname) => pathname === "/" || pathname.startsWith("/org/");
-
-/** The app's page as the server answers it now, to keep; anything else it says at those addresses isn't. */
-const isPage = (res) =>
-  res.status === 200 &&
-  res.type === "basic" &&
-  !res.redirected &&
-  (res.headers.get("content-type") ?? "").startsWith("text/html");
-
-/** Keeps the page the server answered, in place of `kept`; whoever opened `kept` hears that it is an older one. */
-async function keepPage(res, kept, clientId) {
-  const pages = await caches.open(PAGES);
-  // The address moved, or the app isn't there any more: the next opening is the server's alone.
-  if (!isPage(res)) return res.status >= 500 ? undefined : pages.delete(PAGE);
-  const before = kept ? await kept.text() : null;
-  const now = await res.clone().text();
-  if (now === before) return;
-  await pages.put(PAGE, res);
-  if (before === null || !clientId) return;
-  (await self.clients.get(clientId))?.postMessage({ type: PAGE_OLD_MESSAGE });
-}
-
-self.addEventListener("fetch", (event) => {
-  const { request } = event;
-  if (request.mode !== "navigate" || request.method !== "GET") return;
-  const url = new URL(request.url);
-  if (url.origin !== self.location.origin || !opensApp(url.pathname)) return;
-  const answer = Promise.resolve(event.preloadResponse).then((res) => res ?? fetch(request));
-  const kept = caches
-    .open(PAGES)
-    .then((pages) => pages.match(PAGE))
-    .catch(() => undefined);
-  // Asked to be read again (a reload, a new version whose files are gone): the server's, or the kept one without it.
-  const again = request.cache === "reload" || request.cache === "no-cache" || request.cache === "no-store";
-  let old = false;
-  event.respondWith(
-    kept.then((page) => {
-      if (!page) return answer;
-      const own = () => {
-        old = true;
-        return page.clone();
-      };
-      const late = again ? [] : [new Promise((done) => setTimeout(done, PAGE_WAIT_MS)).then(() => own())];
-      return Promise.race([answer.then((res) => res, own), ...late]);
-    }),
-  );
-  event.waitUntil(
-    Promise.all([answer.then((res) => res.clone()), kept])
-      .then(([res, page]) => keepPage(res, page, old ? event.resultingClientId : ""))
-      .catch(() => {}),
-  );
+  event.waitUntil(self.clients.claim());
 });
 
 /** Only this site's own pages, never the API; anything else opens the inbox's home. */

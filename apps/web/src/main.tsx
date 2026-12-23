@@ -63,7 +63,6 @@ import { announceConfirmation, emailConfirmedToast } from "./lib/email-confirmat
 import { catchEarlyErrors, reportError, setErrorScope, startErrorReports } from "./lib/error-reports";
 import { webOutboxStore } from "./lib/outbox-store";
 import { pageScrollReset } from "./lib/page-scroll";
-import { startPageWorker } from "./lib/page-worker";
 import { rememberPublicUrl } from "./lib/public-origin";
 import { forgetEndedSignIn } from "./lib/relay-retry";
 import { showReturnNotices } from "./lib/return-notices";
@@ -278,7 +277,6 @@ window.addEventListener("online", () => void checkAppVersion());
 document.addEventListener("copy", copyPillAddresses);
 holdSelectionsToWords();
 setInterval(() => void checkAppVersion(), VERSION_CHECK_MS);
-startPageWorker();
 
 // Back from a provider's sign-in that didn't connect (a connector, the GitHub App, a mailbox): why, once. A sign-in
 // that ended so offers no other way in afterwards (read before the address loses its words).
