@@ -6,6 +6,7 @@ import {
   channelsQuery,
   conversationKept,
   dmsQuery,
+  keepSavedChats,
   keys,
   markFileDeleted,
   messagesQuery,
@@ -14,6 +15,7 @@ import {
   readBoot,
   rememberWorkspace,
   seedCards,
+  warmConversation,
 } from "../src/index";
 
 /*
@@ -193,6 +195,37 @@ test("a conversation kept up to its newest message isn't warmed again on start",
   qc.setQueryData(keys.channelThreads("o1", "c1", "all"), { threads: [] });
   qc.setQueryData(keys.consultations("o1", "c1"), []);
   expect(conversationKept(qc, "o1", "c1", "m-2", true)).toBe(true);
+});
+
+test("warming a conversation takes what this device saved, and asks only for what is newer or was never saved", () => {
+  const saved = (id: string | null) => {
+    const qc = new QueryClient();
+    const { api, reads } = countingApi(null);
+    const looked: string[] = [];
+    keepSavedChats(qc, (orgId, channelId) => {
+      looked.push(`${orgId}/${channelId}`);
+      // As a restored copy comes back: shown at once, and read again when it is asked for (`snapshot.ts`).
+      if (id) {
+        qc.setQueryData(keys.messages(orgId, channelId), [msg({ id })]);
+        void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
+      }
+      return id !== null;
+    });
+    warmConversation(qc, api, "o1", "c1", "m-2");
+    return { looked, reads };
+  };
+  expect(saved("m-2")).toEqual({ looked: ["o1/c1"], reads: [] });
+  // Saved before the newest message, or not at all: read.
+  expect(saved("m-1")).toEqual({ looked: ["o1/c1"], reads: ["messages:c1"] });
+  expect(saved(null)).toEqual({ looked: ["o1/c1"], reads: ["messages:c1"] });
+  // Held already: neither. And an app that keeps none (the phone) reads as ever.
+  const qc = new QueryClient();
+  const { api, reads } = countingApi(null);
+  qc.setQueryData(keys.messages("o1", "c1"), [msg({ id: "m-2" })]);
+  warmConversation(qc, api, "o1", "c1", "m-2");
+  expect(reads).toEqual([]);
+  warmConversation(qc, api, "o1", "c2", "m-9");
+  expect(reads).toEqual(["messages:c2"]);
 });
 
 test("a deleted file's cards say so in the lists that hold it, which aren't read again", () => {

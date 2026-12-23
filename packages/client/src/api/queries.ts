@@ -2533,6 +2533,30 @@ export function conversationKept(
   );
 }
 
+/** Puts a conversation saved on this device in the cache, if there is one (`createSnapshot`'s `hydrateChat`). */
+type SavedChat = (orgId: string, channelId: string) => boolean;
+const savedChats = new WeakMap<QueryClient, SavedChat>();
+/** Where this query client's saved conversations come from: what is warmed ahead looks there before the server. */
+export const keepSavedChats = (qc: QueryClient, saved: SavedChat) => void savedChats.set(qc, saved);
+
+/**
+ * One conversation's first screen, ahead of its opening: what this device holds up to `lastId` (the newest message its
+ * list row names) is enough, in the cache or saved; else it is read. `whole`: with what its rows wait for too.
+ */
+export function warmConversation(
+  qc: QueryClient,
+  api: ApiClient,
+  orgId: string,
+  channelId: string,
+  lastId: string | null,
+  whole = false,
+) {
+  if (conversationKept(qc, orgId, channelId, lastId, whole)) return;
+  if (savedChats.get(qc)?.(orgId, channelId) && conversationKept(qc, orgId, channelId, lastId, whole)) return;
+  if (whole) prefetchConversation(qc, api, orgId, channelId);
+  else void qc.prefetchQuery(messagesQuery(api, orgId, channelId));
+}
+
 /**
  * Once the lists arrive, loads the unread and most recent conversations while
  * the app is idle, once per organization: opening them is then instant. `whole`: each with what its rows wait for
@@ -2554,22 +2578,25 @@ export function usePrefetchRecent(orgId: string, count = RECENT_PREFETCH, { whol
     const lastIds = new Map<string, string | null>();
     for (const c of channels.data ?? []) lastIds.set(c.id, c.lastMessage?.id ?? null);
     for (const d of dms.data ?? []) lastIds.set(d.channelId, d.lastMessage?.id ?? null);
-    const run = () => {
-      for (const id of ids) {
-        if (conversationKept(qc, orgId, id, lastIds.get(id) ?? null, whole)) continue;
-        if (whole) prefetchConversation(qc, api, orgId, id);
-        else void qc.prefetchQuery(messagesQuery(api, orgId, id));
-      }
-    };
+    const warm = (id: string) => warmConversation(qc, api, orgId, id, lastIds.get(id) ?? null, whole);
     const idle = globalThis as {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
       cancelIdleCallback?: (handle: number) => void;
     };
-    if (idle.requestIdleCallback) {
-      const handle = idle.requestIdleCallback(run, { timeout: 2_000 });
+    const ask = idle.requestIdleCallback?.bind(globalThis);
+    if (ask) {
+      // One at each quiet moment: all in one would hold the thread for as long as they take together.
+      let handle = 0;
+      const next = () => {
+        const id = ids.shift();
+        if (id === undefined) return;
+        warm(id);
+        handle = ask(next, { timeout: 2_000 });
+      };
+      handle = ask(next, { timeout: 2_000 });
       return () => idle.cancelIdleCallback?.(handle);
     }
-    const timer = setTimeout(run, 300);
+    const timer = setTimeout(() => ids.forEach(warm), 300);
     return () => clearTimeout(timer);
   }, [ready, orgId, count, whole, api, qc]);
 }

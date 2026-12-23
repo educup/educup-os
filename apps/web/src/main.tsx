@@ -9,6 +9,7 @@ import {
   createApiClient,
   createSnapshot,
   instanceQuery,
+  keepSavedChats,
   keys,
   type Me,
   meQuery,
@@ -190,6 +191,7 @@ if (earlyMe) void queryClient.prefetchQuery({ ...meQuery(api), queryFn: () => ea
 // conversations ready for sub-millisecond synchronous hydration on switch.
 const snapshot = createSnapshot(queryClient, snapshotStore, { saveAfterMs: 15_000, maxChats: 40 });
 registerChatHydrator((orgId, channelId) => snapshot.hydrateChat(orgId, channelId));
+keepSavedChats(queryClient, (orgId, channelId) => snapshot.hydrateChat(orgId, channelId));
 snapshot.start();
 // Another of the browser's accounts took this tab (ADR 0183), by the workspace menu or by the address the desktop app
 // opened (`?as=`): what the one before saved or left waiting to send stays behind.
