@@ -10,7 +10,7 @@
  * main thread's work on it (`work`: script, style and layout), the frames it held for over 50 ms (`blocked`), the
  * requests it made and the bytes they answered. `--latency` makes every request wait that long, as a server far away
  * does. `--against` prints an earlier file's numbers beside. `--profile` keeps
- * each step's CPU profile, for DevTools. The folder is copied first, so every run starts from the same data.
+ * each step's CPU profile, for DevTools, and how many of each request it made. The folder is copied first, so every run starts from the same data.
  *
  * The last steps are the app open while things happen: messages arriving, agents at work, and nothing at all. Their
  * server is apps/server/scripts/perf/serve.ts, the same one with a way for this script to write messages and send an
@@ -172,8 +172,13 @@ async function main() {
   });
   let requests = 0;
   let bytes = 0;
-  on("Network.requestWillBeSent", (_p, s) => {
-    if (s === sessionId) requests += 1;
+  /** Each one of the step's, as "GET /path", ids left out: `--profile` keeps how many of each. */
+  let sent: string[] = [];
+  on("Network.requestWillBeSent", (p, s) => {
+    if (s !== sessionId) return;
+    requests += 1;
+    const { method, url } = p.request as { method: string; url: string };
+    sent.push(`${method} ${new URL(url).pathname.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, "…")}`);
   });
   on("Network.loadingFinished", (p, s) => {
     if (s === sessionId) bytes += Number(p.encodedDataLength ?? 0);
@@ -264,6 +269,7 @@ async function main() {
         await cdp("Profiler.enable");
         await cdp("Profiler.setSamplingInterval", { interval: 250 });
         await cdp("Profiler.start");
+        sent = [];
       }
       if (wakeups) await trace.start();
       const before = { spent: await spent(), long: await run<number>("window.__long ?? 0"), requests, bytes };
@@ -276,8 +282,11 @@ async function main() {
       if (keep) {
         const { profile } = await cdp<{ profile: object }>("Profiler.stop");
         mkdirSync(flags.profile as string, { recursive: true });
-        const file = `${name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.cpuprofile`;
-        writeFileSync(join(flags.profile as string, file), JSON.stringify(profile));
+        const file = join(flags.profile as string, name.replace(/[^a-z0-9]+/gi, "-").toLowerCase());
+        writeFileSync(`${file}.cpuprofile`, JSON.stringify(profile));
+        const each = Map.groupBy(sent, (r) => r);
+        const lines = [...each].sort((a, b) => b[1].length - a[1].length).map(([r, all]) => `${all.length}  ${r}`);
+        writeFileSync(`${file}.requests.txt`, `${lines.join("\n")}\n`);
       }
       // A page loaded anew counts from nothing.
       const fresh = now.spent < before.spent;
@@ -419,8 +428,8 @@ async function main() {
   );
 
   // ── What happens while the app is open ──
-  const agents = (await ask<{ id: string }[]>("/agents")).map((a) => a.id);
-  const people = (await ask<{ userId: string }[]>("/members"))
+  const agents = (await ask<{ agents: { id: string }[] }>("/agents")).agents.map((a) => a.id);
+  const people = (await ask<{ members: { userId: string }[] }>("/members")).members
     .map((m) => m.userId)
     .filter((id) => id.startsWith("bench_"));
   const LINES = [
@@ -506,7 +515,7 @@ async function main() {
       // Every fifth one replies in the thread of the first.
       const root = say(busiest as string);
       const ids = await paced(29, 150, async (i) =>
-        say(busiest as string, i % 5 === 3 ? { threadId: await root } : {}),
+        say(busiest as string, i % 5 === 2 ? { threadId: await root } : {}),
       );
       return shown(ids.at(-1) as string);
     },
