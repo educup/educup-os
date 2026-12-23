@@ -3542,16 +3542,32 @@ function cacheSent(qc: QueryClient, orgId: string, message: Message, { clientId,
  */
 export function usePostMessage(orgId: string, channelId: string, options: PostMessageOptions) {
   const [, drawn] = useReducer((n: number) => n + 1, 0);
-  const { onOptimistic } = options;
-  return useMutation(
-    postMessageMutation(useApi(), useQueryClient(), orgId, channelId, {
-      ...options,
-      onOptimistic: (local) => {
-        drawn();
-        onOptimistic?.(local);
-      },
-    }),
-  );
+  const api = useApi();
+  const qc = useQueryClient();
+  const latest = useRef(options);
+  latest.current = options;
+  // Not `useMutation`: how a send goes is on its message, and hearing each step of it drew the whole conversation
+  // again, once before the words were on screen and once more after the answer.
+  return useMemo(() => {
+    const mutateAsync = (input: PostInput) => {
+      const { onOptimistic } = latest.current;
+      const options = postMessageMutation(api, qc, orgId, channelId, {
+        ...latest.current,
+        onOptimistic: (local) => {
+          drawn();
+          onOptimistic?.(local);
+        },
+        onSent: (message, local) => latest.current.onSent?.(message, local),
+        onFailed: (error, failed) => latest.current.onFailed?.(error, failed),
+      });
+      return qc.getMutationCache().build(qc, options).execute(input);
+    };
+    return {
+      mutateAsync,
+      // What failed is said by `onFailed` and on the message.
+      mutate: (input: PostInput) => void mutateAsync(input).catch(() => {}),
+    };
+  }, [api, qc, orgId, channelId]);
 }
 
 export interface PostMessageOptions {
