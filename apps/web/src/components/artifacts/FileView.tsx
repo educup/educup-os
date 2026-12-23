@@ -14,7 +14,7 @@ import {
   previewType,
 } from "@agenteschat/client/lib/files";
 import { Button, Icon, KindMark, Spinner, Tip, VideoPlayer, type VideoPlayerLabels } from "@agenteschat/ui";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { CodeBlock } from "@/components/CodeBlock";
@@ -22,6 +22,8 @@ import { OfficePreview } from "@/components/live/office/OfficePreview";
 import { useOrg } from "@/components/org-context";
 import { Markdown } from "@/lib/markdown";
 import { objectUrls } from "@/lib/object-urls";
+import { useHeadReadAhead } from "@/lib/video-head";
+import { drawsStills, frameOf, giveStill, playsVideo } from "@/lib/video-stills";
 import { FileAudio } from "./FileAudio";
 import { fileSaver } from "./fileSaver";
 import { PageView } from "./HtmlFrame";
@@ -155,6 +157,7 @@ export function FileVideo({
   fallback,
   tip,
   ratio,
+  pending = false,
 }: {
   content: ArtifactFileContent;
   artifactId: string;
@@ -165,17 +168,30 @@ export function FileVideo({
   tip?: string;
   /** Its width over its height, when the server read them (`pictureRatio`): the tile's shape before it loads. */
   ratio?: number | undefined;
+  /** Its details are on their way, and say whether its first frame is kept: the video isn't read before them. */
+  pending?: boolean;
 }) {
   const { org } = useOrg();
   const api = useApi();
   const [failed, setFailed] = useState(false);
   const labels = useVideoLabels();
+  const facts = content.video;
+  /** Its first frame, read here because nobody had drawn it: kept for whoever sees it next. */
+  const give = (v: HTMLVideoElement) => {
+    const seconds = v.duration;
+    void frameOf(v).then((picture) => giveStill(api, org.id, artifactId, version, "start", seconds, picture));
+  };
+  const kept = facts?.start && playsVideo(content.contentType, facts) ? facts : undefined;
+  const src = api.artifacts.fileUrl(org.id, artifactId, { version });
+  const tile = useRef<HTMLDivElement>(null);
+  // A tile that shows its kept frame reads nothing of the video: a finger's press would wait for all of it.
+  useHeadReadAhead(tile, kept && !failed ? { url: src, size: content.size, seconds: kept.durationMs / 1000 } : null);
   if (failed) return <>{fallback}</>;
   return (
-    <div className="artifact-tile" data-kind="video">
+    <div ref={tile} className="artifact-tile" data-kind="video">
       <Tip className="artifact-tile__tip" tip={tip} look="ac-msg__tip">
         <VideoPlayer
-          src={api.artifacts.fileUrl(org.id, artifactId, { version })}
+          src={src}
           name={content.name}
           ratio={ratio}
           labels={labels}
@@ -183,6 +199,10 @@ export function FileVideo({
           actions={actions}
           onFailed={() => setFailed(true)}
           handoff={artifactId}
+          poster={kept && api.artifacts.stillUrl(org.id, artifactId, { version, of: "start" })}
+          length={kept && kept.durationMs / 1000}
+          pending={pending}
+          onFirstFrame={facts?.start || !drawsStills() ? undefined : give}
         />
       </Tip>
     </div>

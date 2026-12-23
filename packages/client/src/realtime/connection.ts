@@ -27,7 +27,8 @@ import type { TypingKind } from "./typing";
  *   front: that app's own moment, not a restart's wave);
  * - pings to keep the connection alive through proxies, and drops a socket whose pong doesn't come back
  *   (`pongTimeoutMs`): after a network change or a sleep the browser can keep a dead socket "open" for
- *   minutes while HTTP still works, so messages send and nothing arrives live;
+ *   minutes while HTTP still works, so messages send and nothing arrives live; one silent for `ASLEEP_MS` (the
+ *   computer slept) is replaced as soon as it is checked, with no pong to wait for;
  * - asks again, with backoff, for a channel someone still listens to when the server drops or refuses its
  *   subscription (`unsubscribed`, an error about the channel, `rate_limited`): the socket stays up and keeps
  *   bringing the person's own events (the reply sound) while that channel would stay silent until a refresh;
@@ -105,6 +106,11 @@ export const BACKOFF_MS = [500, 1000, 2000, 5000, 10_000];
 export const CATCH_UP_SPREAD_MS = 5000;
 /** A socket back within this long missed little: what is on screen reads again, the rest of what is cached stays. */
 export const BRIEF_GAP_MS = 10_000;
+/**
+ * A socket silent this long is gone: it is pinged every 30 seconds (once a minute at the slowest, in a tab the browser
+ * holds back) and the server closes one it hears nothing from in 120. Only a sleep leaves one like it here.
+ */
+export const ASLEEP_MS = 150_000;
 /** Close codes with which the server says this socket missed events: 1012 (a restart, events missed), 1013 (behind). */
 const MISSED_CLOSE_CODES = new Set([1012, 1013]);
 /** How long after a notification its message's own `message.created` may still come (it is normally first). */
@@ -246,7 +252,7 @@ export class RealtimeConnection {
   private readonly retries = new Map<string, { timer: unknown; attempt: number }>();
   /** Recent `message.created` ids, oldest first. */
   private readonly heard = new Set<string>();
-  /** Started again after a `stop()`, its first socket not open nor lost yet. */
+  /** Started again after a `stop()`, or awake after a sleep: its first socket not open nor lost yet. */
   private restarted = false;
   private everOpened = false;
   private stopped = true;
@@ -664,7 +670,20 @@ export class RealtimeConnection {
       if (!this.options.hidden?.()) this.scheduleReconnect(false);
       return;
     }
-    if (!this.isOpen || this.pongTimer !== null) return;
+    if (!this.isOpen) return;
+    if (this.options.pingMs !== 0 && this.now() - this.lastHeardAt >= ASLEEP_MS) {
+      this.dropSocket(4000, "asleep");
+      this.lost();
+      // In front of the person, now: this device woke up alone, so neither the dial nor the catch-up needs spreading
+      // out. Hidden, or its network not back yet, the waits are the usual ones.
+      if (this.options.hidden?.() || this.retryTimer === null) return;
+      this.timers.clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+      this.restarted = true;
+      this.open();
+      return;
+    }
+    if (this.pongTimer !== null) return;
     this.send({ type: "ping" });
     const socket = this.socket;
     this.pongTimer = this.timers.setTimeout(() => {

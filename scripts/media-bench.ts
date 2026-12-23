@@ -4,7 +4,7 @@
  *
  *   bun run --cwd apps/web build
  *   bun scripts/media-bench.ts <seeded folder> [--latency 90] [--mbit 10] [--cpu 4] [--dpr 1] [--only <regex>]
- *     [--dist <dir>] [--server <checkout>] [--out <json>] [--trace]
+ *     [--dist <dir>] [--server <checkout>] [--out <json>] [--trace] [--shots <dir>] [--finger]
  *
  * The folder is copied first and a scene added to the copy: a conversation whose last messages hold 20 photos and 5
  * videos, one with a PDF, a photo for the person and images for six agents. Each step says: how long until the first
@@ -30,6 +30,8 @@ const { values: flags, positionals } = parseArgs({
     server: { type: "string" },
     out: { type: "string" },
     trace: { type: "boolean", default: false },
+    shots: { type: "string" },
+    finger: { type: "boolean", default: false },
   },
 });
 const ROOT = resolve(import.meta.dir, "..");
@@ -189,6 +191,8 @@ async function main() {
     deviceScaleFactor: Number(flags.dpr),
     mobile: false,
   });
+  // A screen that is touched: no pointer over a tile tells its press ahead.
+  if (flags.finger) await cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
   await cdp("Emulation.setCPUThrottlingRate", { rate: Number(flags.cpu) });
   const speed = Number(flags.mbit) > 0 ? (Number(flags.mbit) * 1e6) / 8 : -1;
   await cdp("Network.emulateNetworkConditions", {
@@ -198,7 +202,7 @@ async function main() {
     uploadThroughput: speed,
   });
   await cdp("Page.addScriptToEvaluateOnNewDocument", {
-    source: `window.__cls = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__cls += e.value; }).observe({ type: "layout-shift", buffered: true });`,
+    source: `performance.setResourceTimingBufferSize(10000); window.__cls = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__cls += e.value; }).observe({ type: "layout-shift", buffered: true });`,
   });
   let requests = 0;
   let bytes = 0;
@@ -265,7 +269,7 @@ async function main() {
       return r.width > 4 && bottom - top > 2 && el.checkVisibility();
     });
     const drawn = seen.filter((el) => el.tagName === "IMG" ? el.complete && el.naturalWidth > 0
-      : el.tagName === "VIDEO" ? (el.readyState >= 2 || Boolean(el.poster)) : el.closest("[data-drawn]") !== null);
+      : el.tagName === "VIDEO" ? (el.readyState >= 2 || (el.poster && performance.getEntriesByName(el.poster).length > 0)) : el.closest("[data-drawn], [data-moving]") !== null);
     let made = 0, shown = 0;
     for (const el of drawn) if (el.tagName === "IMG") {
       const r = el.getBoundingClientRect();
@@ -376,6 +380,51 @@ async function main() {
       `(() => { const t = [...document.querySelectorAll(".artifact-tile__picture")]; t[Math.floor(t.length / 2)]?.scrollIntoView({ block: "center" }); })()`,
     ),
   );
+  /** A video's tile as it stands, for `--shots`: read from the video, then from the frame kept of it. */
+  const shot = async (name: string) => {
+    if (!flags.shots) return;
+    await run(`document.querySelector(".ac-video--tile")?.scrollIntoView({ block: "center" })`);
+    await Bun.sleep(1_500);
+    const clip = await run<object | null>(
+      `(() => { const r = document.querySelector(".ac-video--tile")?.getBoundingClientRect(); return r ? { x: r.x, y: r.y, width: r.width, height: r.height, scale: 1 } : null; })()`,
+    );
+    if (!clip) return;
+    const { data } = await cdp<{ data: string }>("Page.captureScreenshot", { format: "png", clip });
+    writeFileSync(join(flags.shots, `${name}.png`), Buffer.from(data, "base64"));
+  };
+  await shot("read");
+  // The first browser to read the videos gave their frames: from here on, everyone's.
+  await step(
+    "conversation, frames kept",
+    TILES,
+    5,
+    () => inApp(`/c/${photos.id}`),
+    () => appOnly(""),
+  );
+  await shot("kept");
+  // What the page reads by itself once nothing else is loading.
+  await step("the screen left alone, 8 s", TILES, 0, () => Bun.sleep(8_000));
+  // Each video pressed in turn, from the press to its first moving frame: one press alone says little.
+  if (!flags.only || new RegExp(flags.only).test("play")) {
+    const waits: number[] = [];
+    const count = await run<number>(`document.querySelectorAll(".ac-video--tile").length`);
+    for (let i = 0; i < count; i++) {
+      await run(`document.querySelectorAll(".ac-video--tile")[${i}].scrollIntoView({ block: "center" })`);
+      // Long enough for its first bytes, where the page reads them ahead.
+      await Bun.sleep(3_500);
+      waits.push(
+        await run<number>(`new Promise((done) => {
+          const tile = document.querySelectorAll(".ac-video--tile")[${i}], v = tile.querySelector("video"), from = performance.now();
+          v.muted = true;
+          const moved = (_, f) => f.mediaTime > 0.02 ? (v.pause(), done(performance.now() - from)) : v.requestVideoFrameCallback(moved);
+          v.requestVideoFrameCallback(moved);
+          tile.querySelector(".ac-video__big").click();
+          setTimeout(() => done(NaN), 8000);
+        })`),
+      );
+    }
+    note(`play pressed, to the first moving frame: ${waits.map((ms) => ms.toFixed(0)).join(", ")} ms`);
+  }
   await step("conversation, again", TILES, 5, () => goto(`${home}/c/${photos.id}`), blank);
   await step(
     "Drive, first screen",

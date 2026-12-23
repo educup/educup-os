@@ -302,6 +302,49 @@ describe("what a boot can't answer", () => {
   });
 });
 
+describe("a live connection that came back", () => {
+  /** The page's own `fetch`, answered as the server would. */
+  const back = (channelIds: string[], parts: Parameters<typeof server>[0] = {}) => {
+    const real = globalThis.fetch;
+    const urls: string[] = [];
+    globalThis.fetch = ((url: string) => {
+      urls.push(url);
+      return Promise.resolve(server(parts)(url));
+    }) as typeof fetch;
+    try {
+      earlyReads.ask("o1", channelIds);
+    } finally {
+      globalThis.fetch = real;
+    }
+    return urls;
+  };
+
+  test("asks once for the open conversations and once for the workspace, however long the page has been open", async () => {
+    performance.now = () => 3_600_000;
+    const urls = back(["c1"], { people: { status: 200, body: { people: [{ id: "ana" }] } } });
+    expect(urls.map((url) => url.split("&parts=")[0])).toEqual([`${ORG}/boot?channelId=c1`, `${ORG}/boot?personal=1`]);
+    // What it opened with, but for the person's own, which no gap changes.
+    expect(partsOf(urls).sort()).toEqual(
+      Object.keys(PART_PATHS)
+        .filter((name) => !["models", "webPush", "speechKey"].includes(name))
+        .sort(),
+    );
+    const { api, sent } = client();
+    expect(await api.orgs.people("o1")).toEqual([{ id: "ana" }] as never);
+    await api.chat.messages("o1", "c1", { limit: 100, onCards: () => {} }).catch(() => {});
+    await api.orgs.boot?.("o1");
+    expect(sent).toEqual([]);
+    performance.now = () => 3_600_000 + EARLY_MAX_MS + 1;
+    await api.orgs.overview("o1").catch(() => {});
+    expect(sent).toEqual([`GET ${ORG}/overview`]);
+  });
+
+  test("no conversation on screen: the workspace alone; two of them: one read each", () => {
+    expect(back([])).toHaveLength(1);
+    expect(back(["c1", "c2"])).toHaveLength(3);
+  });
+});
+
 describe("an answer is only for the screen that opens now", () => {
   const taken = () => earlyReads.take(`${ORG}/people`) !== undefined;
 

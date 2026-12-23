@@ -473,7 +473,7 @@ export function createApp(options: AppOptions) {
   app.use("/api/*", requestId());
   // Each route's p95 over the minute, on the operator's `GET /vitals` (`route-times.ts`, `process-health.ts`).
   app.use("/api/*", timeRoutes);
-  app.use("/api/*", apiBodyLimit);
+  app.use("/api/*", apiBodyLimit(options.services?.adapters.platformBlobs));
   // The apps' JSON gzipped (`http/compress.ts`): registered before the middlewares that finish an answer, so it sees
   // the answer as it leaves. Only the app's API: the operator's has its own listener.
   app.use("/api/app/*", compressJson);

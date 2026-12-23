@@ -5,6 +5,7 @@ import {
   firstWords,
   type PubSub,
   type SpeechEngine,
+  sha256Of,
 } from "@agenteschat/adapters";
 import {
   and,
@@ -65,6 +66,20 @@ import {
   versionDoc,
 } from "./live/preview";
 import { docOf, liveDocMeta, loadStored, toB64 } from "./live/store";
+import { onceInRead } from "./one-read";
+import {
+  besideKeys,
+  cleanLength,
+  cleanStill,
+  isVideoType,
+  STILLS,
+  stillKey,
+  storedHeader,
+  type VideoFacts,
+  type VideoRow,
+  videoCodec,
+  videoFactsOf,
+} from "./video-still";
 import { cleanPeaks } from "./voice";
 
 export { tableToCsv };
@@ -200,6 +215,8 @@ export interface FileContent {
   height?: number;
   /** An audio file's wave and length (`setFileWave`); absent until an app measured it. */
   wave?: FileWave;
+  /** A video's length, codec and stills (`setVideoStills`); absent until an app drew them. */
+  video?: VideoFacts;
 }
 
 export interface FileWave {
@@ -772,7 +789,10 @@ function fileContent(
     content.width = v.width;
     content.height = v.height;
   }
-  if (v.wave) content.wave = v.wave;
+  if (isVideoType(contentType)) {
+    const video = videoFactsOf(v.wave);
+    if (video) content.video = video;
+  } else if (v.wave) content.wave = v.wave;
   if (body && isTextFile(name, v.contentType)) {
     try {
       const text = new TextDecoder("utf-8", { fatal: true }).decode(body);
@@ -831,11 +851,22 @@ export async function withFileFacts<T extends { id: string; version: number }>(
   });
 }
 
-/** The `fileFacts` of the uploaded files of a list, by file, at the version each one is listed at, in one read. */
+/**
+ * The `fileFacts` of the uploaded files of a list, and its `video` for one that has it, by file, at the version each
+ * one is listed at, in one read.
+ */
 export async function fileFactsOf(db: Database, orgId: string, list: readonly ArtifactView[]) {
   const refs = list.filter((a) => a.kind === "file").map((a) => ({ id: a.id, version: a.version }));
   const rows = await versionRows(db, refs);
-  return new Map(rows.filter((v) => v.orgId === orgId).map((v) => [v.artifactId, fileFacts(v)]));
+  return new Map(
+    rows
+      .filter((v) => v.orgId === orgId)
+      .map((v) => {
+        const facts = fileFacts(v);
+        const video = isVideoType(facts.contentType) ? videoFactsOf(v.wave) : undefined;
+        return [v.artifactId, video ? { ...facts, video } : facts];
+      }),
+  );
 }
 
 /** Whether a `file` version's bytes are worth reading for `text`. */
@@ -1800,7 +1831,7 @@ async function writeBlob(
       key,
       contentType,
       size: body.byteLength,
-      sha: sha256Hex(body),
+      sha: await sha256Of(body),
       width: size?.width ?? null,
       height: size?.height ?? null,
     },
@@ -2735,6 +2766,7 @@ const whereStored = (v: VersionRow) => ({
   blobKey: v.blobKey,
   size: v.size,
   sha256: v.sha256,
+  video: videoFactsOf(v.wave),
 });
 
 /**
@@ -3074,6 +3106,57 @@ export async function setFileWave(
   // Two apps measured it at once: the first one's stays.
   return kept?.wave ?? (await versionRow(deps.db, a, version)).wave ?? wave;
 }
+
+/**
+ * A video's stills, its length and its codec (ADR 0330, its addendum), kept with that version so no tile reads the video
+ * to show it: sent with the upload by the browser that made it, or by the first one to show a video without them.
+ * Anyone who can read the file may give one it doesn't have, once: it only draws. What isn't a small picture of the
+ * video's own shape is refused.
+ */
+export async function setVideoStills(
+  deps: ArtifactDeps,
+  actor: ArtifactActor,
+  orgId: string,
+  artifactId: string,
+  version: number,
+  input: { start?: string | undefined; cover?: string | undefined; durationMs: unknown },
+): Promise<VideoFacts> {
+  const a = await readable(deps, actor, orgId, artifactId);
+  const v = await versionRow(deps.db, a, version);
+  if (a.kind !== "file" || !isVideoType(fileContentType(v.fileName ?? "", v.contentType)))
+    throw new ValidationError("only a video has stills", "artifact.not_video");
+  const durationMs = cleanLength(input.durationMs);
+  const has = videoFactsOf(v.wave);
+  const wanted = STILLS.filter((still) => input[still] !== undefined && !has?.[still]);
+  if (wanted.length === 0) {
+    if (has) return has;
+    throw new ValidationError("send a still", "artifact.still_invalid");
+  }
+  const made = await Promise.all(wanted.map((still) => cleanStill(input[still] ?? "", v)));
+  const store = await deps.blobs.forConfig(orgId, v.storageConfigId);
+  const codec = has?.codec ?? videoCodecIn(await storedHeader(store, v.blobKey, v.size).catch(() => null));
+  for (const [i, still] of wanted.entries())
+    await store.put(stillKey(v.blobKey, still), made[i] as Uint8Array, { contentType: "image/webp" });
+  const row: Partial<VideoRow> = {
+    ...(has ? {} : { peaks: [], durationMs }),
+    ...(codec ? { codec } : {}),
+    ...Object.fromEntries(wanted.map((still) => [still, true])),
+  };
+  // Where its bytes still are: deleted for good or moved meanwhile, what was just written goes too.
+  const [kept] = await deps.db
+    .update(artifactVersions)
+    .set({ wave: sql`${JSON.stringify(row)}::jsonb || coalesce(${artifactVersions.wave}, '{}'::jsonb)` })
+    .where(and(eq(artifactVersions.id, v.id), eq(artifactVersions.blobKey, v.blobKey)))
+    .returning({ wave: artifactVersions.wave });
+  const facts = videoFactsOf(kept?.wave);
+  if (!facts) {
+    await Promise.all(wanted.map((still) => store.delete(stillKey(v.blobKey, still)).catch(() => undefined)));
+    throw new NotFoundError("Version not found", "artifact.version_not_found");
+  }
+  return facts;
+}
+
+const videoCodecIn = (header: Uint8Array | null) => (header ? videoCodec(header) : null);
 
 /**
  * A live file's head as cards draw it: the preview its last compaction kept, or, before the first one, made from the
@@ -3884,10 +3967,12 @@ export async function withPersonFacts<
       list.map((a) => ({ id: a.id, createdByType: a.createdBy.type, createdById: a.createdBy.id })),
     ),
     channelIds.length
-      ? db
-          .select({ id: channels.id, kind: channels.kind, name: channels.name, visibility: channels.visibility })
-          .from(channels)
-          .where(and(eq(channels.orgId, orgId), inArray(channels.id, channelIds)))
+      ? onceInRead(db, `file-channels:${orgId}:${[...channelIds].sort().join(",")}`, async () =>
+          db
+            .select({ id: channels.id, kind: channels.kind, name: channels.name, visibility: channels.visibility })
+            .from(channels)
+            .where(and(eq(channels.orgId, orgId), inArray(channels.id, channelIds))),
+        )
       : Promise.resolve([]),
     fileConversationSummaries(
       db,
@@ -4588,7 +4673,7 @@ async function dropVersions(
       if (v.blobKey !== TOMBSTONE_BLOB) {
         const store = await deps.blobs.forConfig(orgId, v.storageConfigId);
         await store.delete(v.blobKey);
-        await store.delete(transcriptKey(v.blobKey));
+        for (const key of besideKeys(v.blobKey)) await store.delete(key);
       }
       if (held.has(v.artifactId)) {
         await deps.db

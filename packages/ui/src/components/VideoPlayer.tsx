@@ -73,6 +73,17 @@ export interface VideoPlayerProps {
    * closes.
    */
   handoff?: string;
+  /**
+   * A tile's first frame as a picture, and its length in seconds: it shows them and reads nothing of the video until
+   * someone points at it, moves in it or plays it. Without them (or when the picture can't be had) it reads the video
+   * for both, as it comes near the screen.
+   */
+  poster?: string | undefined;
+  length?: number | undefined;
+  /** What it shows is still being found out (`poster`): the video isn't read yet. */
+  pending?: boolean | undefined;
+  /** A tile read the video for its first frame, which stands there now. */
+  onFirstFrame?: ((video: HTMLVideoElement) => void) | undefined;
 }
 
 const SPEEDS = [1, 1.5, 2];
@@ -211,6 +222,10 @@ export function VideoPlayer({
   marks,
   handoff,
   crossOrigin,
+  poster,
+  length = 0,
+  pending = false,
+  onFirstFrame,
 }: VideoPlayerProps) {
   const root = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -232,6 +247,24 @@ export function VideoPlayer({
   // A chat tile loads nothing (not even its first frame) until it comes near the screen: a hundred videos on one
   // message would otherwise fetch every file's header on open.
   const near = useNearScreen(root, variant !== "tile");
+  // Decided once, when it is known what it has: its picture, or the video's own first frame.
+  const [first, setFirst] = useState<"picture" | "video" | null>(null);
+  if (first === null && !pending) setFirst(poster ? "picture" : "video");
+  const still = first === "picture" ? poster : undefined;
+  const [asked, setAsked] = useState(false);
+  const reads = near && !pending && (asked || !still);
+  useEffect(() => {
+    if (!near || !still) return;
+    // A poster that can't load says nothing: asked here, from the cache it is drawn from.
+    const picture = new Image();
+    picture.onerror = () => setAsked(true);
+    picture.src = still;
+    return () => {
+      picture.onerror = null;
+    };
+  }, [near, still]);
+  /** Someone is about to play it: its header and first frames come now, not on the press. */
+  const ask = useCallback(() => setAsked(true), []);
 
   const pause = useCallback(() => video.current?.pause(), []);
   const placeVideo = useCallback(
@@ -259,35 +292,41 @@ export function VideoPlayer({
    * Goes on from another player's moment. Browsers may refuse to start it with sound outside a click: then it plays
    * muted; refused even so, it waits at that moment with its play button focused.
    */
-  const resume = useCallback((state: PlaybackState) => {
-    const v = video.current;
-    if (!v) return;
-    const go = () => {
-      v.currentTime = Math.min(state.time, Number.isFinite(v.duration) ? v.duration : state.time);
-      v.playbackRate = state.speed;
-      setSpeed(state.speed);
-      v.volume = state.volume;
-      v.muted = state.muted;
-      setTime(v.currentTime);
-      if (!state.playing) {
-        setPhase(v.ended ? "ended" : "paused");
-        return;
-      }
-      const refused = (e: unknown) => (e as Error | undefined)?.name === "NotAllowedError";
-      v.play().catch((e) => {
-        if (!refused(e)) return;
-        v.muted = true;
-        return v.play().catch((again) => {
-          if (!refused(again)) return;
-          v.muted = state.muted;
-          setPhase("paused");
-          requestAnimationFrame(() => playButton.current?.focus());
+  const resume = useCallback(
+    (state: PlaybackState) => {
+      const v = video.current;
+      if (!v) return;
+      const go = () => {
+        v.currentTime = Math.min(state.time, Number.isFinite(v.duration) ? v.duration : state.time);
+        v.playbackRate = state.speed;
+        setSpeed(state.speed);
+        v.volume = state.volume;
+        v.muted = state.muted;
+        setTime(v.currentTime);
+        if (!state.playing) {
+          setPhase(v.ended ? "ended" : "paused");
+          return;
+        }
+        const refused = (e: unknown) => (e as Error | undefined)?.name === "NotAllowedError";
+        v.play().catch((e) => {
+          if (!refused(e)) return;
+          v.muted = true;
+          return v.play().catch((again) => {
+            if (!refused(again)) return;
+            v.muted = state.muted;
+            setPhase("paused");
+            requestAnimationFrame(() => playButton.current?.focus());
+          });
         });
-      });
-    };
-    if (v.readyState >= 1) go();
-    else v.addEventListener("loadedmetadata", go, { once: true });
-  }, []);
+      };
+      if (v.readyState >= 1) go();
+      else {
+        v.addEventListener("loadedmetadata", go, { once: true });
+        ask();
+      }
+    },
+    [ask],
+  );
   // Before paint: the tile stops as the viewer shows up.
   useLayoutEffect(() => {
     const el = video.current;
@@ -328,12 +367,18 @@ export function VideoPlayer({
   };
   const seekTo = (seconds: number) => {
     const v = video.current;
+    if (v && !asked && v.readyState === 0) {
+      v.addEventListener("loadedmetadata", () => seekTo(seconds), { once: true });
+      ask();
+      return;
+    }
     if (!v || !Number.isFinite(v.duration)) return;
     v.currentTime = Math.max(0, Math.min(v.duration, seconds));
     setTime(v.currentTime);
     if (phase === "idle" || phase === "ended") setPhase("paused");
   };
   const toggleFull = () => {
+    ask();
     const el = root.current;
     const v = video.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
     if (document.fullscreenElement) void document.exitFullscreen();
@@ -377,7 +422,8 @@ export function VideoPlayer({
 
   const tile = variant === "tile";
   const playLabel = phase === "ended" ? labels.replay : phase === "playing" ? labels.pause : labels.play;
-  const lengthText = duration > 0 ? clock(duration) : "";
+  const known = duration || (still ? length : 0);
+  const lengthText = known > 0 ? clock(known) : "";
   const progress = duration > 0 ? clamp(time / duration) : 0;
   const silent = muted || volume === 0;
 
@@ -396,7 +442,12 @@ export function VideoPlayer({
       onClick={(e) => {
         if (e.target === video.current) onPicture();
       }}
-      onPointerMove={(e) => e.pointerType === "mouse" && wake()}
+      onPointerMove={(e) => {
+        if (e.pointerType !== "mouse") return;
+        ask();
+        wake();
+      }}
+      onFocus={ask}
       onPointerDown={(e) => {
         lastTouch.current = e.pointerType !== "mouse";
       }}
@@ -409,9 +460,13 @@ export function VideoPlayer({
         ref={placeVideo}
         className="ac-video__media"
         // `#t`: the first frame shows before it plays (Safari shows nothing otherwise).
-        src={near ? `${src}${src.includes("#") ? "" : "#t=0.001"}` : undefined}
+        src={near && !pending ? `${src}${src.includes("#") ? "" : "#t=0.001"}` : undefined}
         crossOrigin={crossOrigin}
-        preload={near ? "metadata" : "none"}
+        preload={reads ? "metadata" : "none"}
+        poster={near ? still : undefined}
+        onLoadedData={(e) => {
+          if (tile && !still && phase === "idle") onFirstFrame?.(e.currentTarget);
+        }}
         playsInline
         onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
         onDurationChange={(e) => Number.isFinite(e.currentTarget.duration) && setDuration(e.currentTarget.duration)}

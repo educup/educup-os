@@ -563,6 +563,7 @@ export * from "./usage-queue";
 export * from "./usage-tools";
 export * from "./vault";
 export * from "./vault/tools";
+export { isStill, STILL_LIMITS, type Still, stillKey, type VideoFacts } from "./video-still";
 export * from "./videos";
 export * from "./voice";
 export * from "./waiting";
