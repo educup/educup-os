@@ -8,9 +8,8 @@ import { ForbiddenError, NotFoundError } from "./errors";
 import { linkPreviewKey } from "./link-previews";
 import { ownTyped } from "./message-origin";
 import { postedBySql } from "./message-place";
-import { getMessage, type Message } from "./messages";
+import { getMessage, getMessagesFor, type Message } from "./messages";
 import { personalAgentOwners, privateAgentFor, requirePersonalCardRead } from "./personal-agents/activity";
-import { heldWordsForPeople } from "./personal-agents/held-text";
 import { WEB_FETCH_TOOL, WEB_SEARCH_TOOL } from "./web-tools";
 
 const { agentRunSteps, channels, messages } = schema;
@@ -65,13 +64,6 @@ function once<K, V>(read: (key: K) => Promise<V>): (key: K) => Promise<V> {
  */
 export function previewScope(db: Database, userId: string, orgId: string, messageIds: readonly string[]) {
   let asked: Promise<Map<string, Message>> | undefined;
-  const messagesOf = async () => {
-    const rows = await db
-      .select()
-      .from(messages)
-      .where(and(eq(messages.orgId, orgId), inArray(messages.id, [...new Set(messageIds)])));
-    return new Map((await heldWordsForPeople(db, orgId, rows, userId)).map((m) => [m.id, m]));
-  };
   const allowed = async (check: Promise<unknown>) => {
     try {
       await check;
@@ -90,7 +82,7 @@ export function previewScope(db: Database, userId: string, orgId: string, messag
   return async (messageId: string, url: string): Promise<boolean> => {
     const key = sourceKey(url);
     if (!key) return false;
-    asked ??= messagesOf();
+    asked ??= getMessagesFor(db, orgId, messageIds, userId);
     const m = (await asked).get(messageId);
     const includes = (body: string) => writtenUrls(body).some((href) => sourceKey(href) === key);
     if (!m || m.deletedAt || !includes(m.body)) return false;
