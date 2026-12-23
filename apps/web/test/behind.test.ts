@@ -97,6 +97,20 @@ test("closed with a key, the page and the focus come back at once: what is typed
   document.dispatchEvent(new Event("pointerdown", { bubbles: true }));
 });
 
+test("closed by who hears the key first, on the window, it comes back at once too", async () => {
+  const [page, sheet] = [add(), add()];
+  const giveBack = putBehind(sheet, inReach([page]));
+  await later();
+  let atOnce: boolean | null = null;
+  const close = () => {
+    giveBack(() => {});
+    atOnce = !page.inert;
+  };
+  window.addEventListener("keydown", close, { capture: true, once: true });
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  expect(atOnce).toBe(true);
+});
+
 test("a dialog that opens before the page goes out of reach stays in reach", async () => {
   const [page, sheet] = [add(), add()];
   const giveBack = putBehind(sheet, () => [...document.body.children].filter((el) => el !== sheet) as HTMLElement[]);
