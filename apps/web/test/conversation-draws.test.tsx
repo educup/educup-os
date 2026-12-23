@@ -3,7 +3,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
-import { keys, type Message } from "@agenteschat/client";
+import { type Channel, type DirectMessage, keys, type Message } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { useAgentBrainOpener } from "@/components/agent-brain-opener";
 import { usePlanToast } from "@/components/BillingLinkButton";
@@ -109,6 +109,39 @@ describe("a conversation draws only when it has something to draw", () => {
       await settle(6);
       expect([queryKey, draws.of("ChannelView")]).toEqual([queryKey, 0]);
     }
+  });
+
+  test("what comes in another conversation, in the lists of channels and of direct messages, draws nothing", async () => {
+    const seeded = seedState();
+    seeded.dms = [{ channelId: "c-dm-joao", with: { type: "person", id: "u-joao", name: "João", handle: null } }];
+    const { services, draws } = await bothKept(seeded);
+    const { queryClient } = services;
+    draws.forget();
+    await act(async () =>
+      queryClient.setQueryData<Channel[]>(keys.channels(ORG_ID), (list) =>
+        list?.map((c) => (c.id === GENERAL_ID ? { ...c, unreadCount: (c.unreadCount ?? 0) + 1 } : c)),
+      ),
+    );
+    await settle(4);
+    expect(draws.of("ChannelView")).toBe(0);
+    const dms = queryClient.getQueryData<DirectMessage[]>(keys.dms(ORG_ID));
+    expect(dms?.length).toBeGreaterThan(0);
+    await act(async () =>
+      queryClient.setQueryData<DirectMessage[]>(keys.dms(ORG_ID), (list) =>
+        list?.map((d) => ({ ...d, unread: (d.unread ?? 0) + 1 })),
+      ),
+    );
+    await settle(4);
+    expect(draws.of("ChannelView")).toBe(0);
+    // Its own row is its business.
+    await act(async () =>
+      queryClient.setQueryData<Channel[]>(keys.channels(ORG_ID), (list) =>
+        list?.map((c) => (c.id === ENG_ID ? { ...c, name: "eng-novo" } : c)),
+      ),
+    );
+    await settle(4);
+    expect(draws.of("ChannelView")).toBeGreaterThan(0);
+    expect(shownHeader().textContent).toContain("eng-novo");
   });
 
   test("back on screen, it shows what came while it was away", async () => {
