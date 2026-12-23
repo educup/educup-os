@@ -59,16 +59,14 @@ import {
 } from "@agenteschat/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { resourceName, useConnectedById, useSetLevels } from "@/components/AccessLevels";
 import { audienceValid } from "@/components/AgentAudience";
 import { DEFAULT_KEY, keyOptions, NO_OWNER, usd } from "@/components/AgentFields";
-import { Hub } from "@/components/agent-hub/Tools";
 import { DeleteAgentDialog } from "@/components/DeleteAgentDialog";
-import { ExternalAgentsSection } from "@/components/ExternalAgents";
-import { LoadingPage } from "@/components/Loading";
+import { LoadingList, LoadingPage } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useWidenAsk } from "@/components/ReachLines";
 import { RightHandSettingsSection } from "@/components/RightHandSettings";
@@ -100,22 +98,27 @@ import { fullLook, lookOf } from "@/lib/look";
 import { handleAfterRename, handleProblemText, readBudget, takenHandles, workspaceBudgetText } from "@/lib/new-agent";
 import { agentPanelSearch } from "@/lib/open-param";
 import { useToast } from "@/lib/toast";
-import { AccessTab } from "./agent/AccessTab";
-import { ActivityTab } from "./agent/ActivityTab";
-import { AdvancedTab } from "./agent/AdvancedTab";
 import { type AgentEdit, AgentEditProvider, type Change, type Draft } from "./agent/context";
-import { FilesTab } from "./agent/FilesTab";
 import { AgentHero } from "./agent/Hero";
-import { InstructionsTab } from "./agent/InstructionsTab";
-import { MemoryTab } from "./agent/MemoryTab";
-import { OverviewTab } from "./agent/OverviewTab";
 import { AgentPublicCard } from "./agent/PublicCard";
 import { AgentNotFound, useVisibleChannels } from "./agent/pieces";
 import { RepoDialog } from "./agent/Repos";
 import { SaveBar } from "./agent/SaveBar";
-import { SettingsTab } from "./agent/SettingsTab";
-import { SkillsTab } from "./agent/SkillsTab";
-import { UsageTab } from "./agent/UsageTab";
+import {
+  AccessTab,
+  ActivityTab,
+  AdvancedTab,
+  ExternalAgentsSection,
+  FilesTab,
+  Hub,
+  InstructionsTab,
+  MemoryTab,
+  OverviewTab,
+  preloadAgentTabs,
+  SettingsTab,
+  SkillsTab,
+  UsageTab,
+} from "./agent/tab-code";
 import { type WorkDialog, WorkDialogs } from "./agent/Work";
 
 const sortIds = (ids: string[]) => [...ids].sort();
@@ -220,6 +223,8 @@ function AgentProfile({
   const toast = useToast();
   const navigate = useNavigate();
   const dir = useDirectory(org.id);
+  // The other tabs' code comes once this one is up, so opening any of them waits for its data alone.
+  useEffect(() => preloadAgentTabs(), []);
   // Per agent (ADR 0085 addendum of 2026-11-17): "Editar agentes" (`manage_agents`) reaches only some agents, and an
   // agent's "Quem pode editar" lets more people edit how it works.
   const admin = managesAgent(agent);
@@ -938,76 +943,78 @@ function AgentProfile({
               }
             >
               <TabPanel value={view}>
-                <div className="agp-view" key={view}>
-                  {view === "overview" &&
-                    (agent.external ? (
-                      <div className="hub-stack">
-                        <Card className="hub-stack">
-                          <strong>{deliveryLabel(t, agent)}</strong>
-                          {agent.role}
-                          <span className="small muted">{ownerLabel ?? t("newAgent.noOwnerOption")}</span>
-                          <SettingNote icon="info">{t("agentHubWeb.boundary")}</SettingNote>
-                        </Card>
-                        {manageHub && <ExternalAgentsSection agentId={agent.id} />}
-                      </div>
-                    ) : (
-                      <OverviewTab />
-                    ))}
-                  {view === "tools" && manageHub && <Hub agent={agent} onDirty={setToolsDirty} />}
-                  {view === "instructions" && <InstructionsTab />}
-                  {view === "access" &&
-                    (agent.external ? (
-                      <div className="hub-stack">
-                        <SettingNote icon="lock">
-                          {t(isPersonalAgent(agent) ? "agentHubWeb.private" : "agentHubWeb.managers")}
-                        </SettingNote>
-                        <div className="hub-row">
-                          {(isPersonalAgent(agent)
-                            ? ["identity" as const]
-                            : (["owner", "audience", "editors", "channels"] as const)
-                          ).map((sec) => (
-                            <Button key={sec} onClick={() => goTo("settings", sec)}>
-                              {t(`agentPage.settings.${sec}`)}
-                            </Button>
-                          ))}
+                <Suspense fallback={<LoadingList count={4} avatar={false} trailing />}>
+                  <div className="agp-view" key={view}>
+                    {view === "overview" &&
+                      (agent.external ? (
+                        <div className="hub-stack">
+                          <Card className="hub-stack">
+                            <strong>{deliveryLabel(t, agent)}</strong>
+                            {agent.role}
+                            <span className="small muted">{ownerLabel ?? t("newAgent.noOwnerOption")}</span>
+                            <SettingNote icon="info">{t("agentHubWeb.boundary")}</SettingNote>
+                          </Card>
+                          {manageHub && <ExternalAgentsSection agentId={agent.id} />}
                         </div>
-                        {manageHub && <Button onClick={() => goTo("tools")}>{t("agentHubWeb.tools")}</Button>}
-                      </div>
-                    ) : (
-                      <>
-                        <AccessTab part={personal ? "basic" : "all"} />
-                        {manageHub && <Hub agent={agent} onDirty={setToolsDirty} />}
-                      </>
-                    ))}
-                  {view === "skills" && <SkillsTab />}
-                  {view === "memory" && <MemoryTab item={item} />}
-                  {view === "files" && <FilesTab />}
-                  {view === "usage" && <UsageTab />}
-                  {view === "activity" && !agent.external && <ActivityTab />}
-                  {view === "activity" && manageHub && <Hub agent={agent} activity />}
-                  {view === "activity" && agent.external && !manageHub && (
-                    <SettingNote icon="lock">{t("agentHubWeb.managers")}</SettingNote>
-                  )}
-                  {view === "settings" && agent.external && manageHub && <ExternalAgentsSection agentId={agent.id} />}
-                  {view === "settings" && (
-                    <SettingsTab
-                      part={personal && !agent.external ? "basic" : "all"}
-                      section={section}
-                      onSection={(sec) => goTo("settings", sec)}
-                      onArchive={() => setArchiving(true)}
-                      onDelete={() => setDeleting(true)}
-                    />
-                  )}
-                  {view === "advanced" && (
-                    <AdvancedTab
-                      section={section}
-                      onSection={(sec) => goTo("settings", sec)}
-                      onOpen={(next) => goTo(next)}
-                      onArchive={() => setArchiving(true)}
-                      onDelete={() => setDeleting(true)}
-                    />
-                  )}
-                </div>
+                      ) : (
+                        <OverviewTab />
+                      ))}
+                    {view === "tools" && manageHub && <Hub agent={agent} onDirty={setToolsDirty} />}
+                    {view === "instructions" && <InstructionsTab />}
+                    {view === "access" &&
+                      (agent.external ? (
+                        <div className="hub-stack">
+                          <SettingNote icon="lock">
+                            {t(isPersonalAgent(agent) ? "agentHubWeb.private" : "agentHubWeb.managers")}
+                          </SettingNote>
+                          <div className="hub-row">
+                            {(isPersonalAgent(agent)
+                              ? ["identity" as const]
+                              : (["owner", "audience", "editors", "channels"] as const)
+                            ).map((sec) => (
+                              <Button key={sec} onClick={() => goTo("settings", sec)}>
+                                {t(`agentPage.settings.${sec}`)}
+                              </Button>
+                            ))}
+                          </div>
+                          {manageHub && <Button onClick={() => goTo("tools")}>{t("agentHubWeb.tools")}</Button>}
+                        </div>
+                      ) : (
+                        <>
+                          <AccessTab part={personal ? "basic" : "all"} />
+                          {manageHub && <Hub agent={agent} onDirty={setToolsDirty} />}
+                        </>
+                      ))}
+                    {view === "skills" && <SkillsTab />}
+                    {view === "memory" && <MemoryTab item={item} />}
+                    {view === "files" && <FilesTab />}
+                    {view === "usage" && <UsageTab />}
+                    {view === "activity" && !agent.external && <ActivityTab />}
+                    {view === "activity" && manageHub && <Hub agent={agent} activity />}
+                    {view === "activity" && agent.external && !manageHub && (
+                      <SettingNote icon="lock">{t("agentHubWeb.managers")}</SettingNote>
+                    )}
+                    {view === "settings" && agent.external && manageHub && <ExternalAgentsSection agentId={agent.id} />}
+                    {view === "settings" && (
+                      <SettingsTab
+                        part={personal && !agent.external ? "basic" : "all"}
+                        section={section}
+                        onSection={(sec) => goTo("settings", sec)}
+                        onArchive={() => setArchiving(true)}
+                        onDelete={() => setDeleting(true)}
+                      />
+                    )}
+                    {view === "advanced" && (
+                      <AdvancedTab
+                        section={section}
+                        onSection={(sec) => goTo("settings", sec)}
+                        onOpen={(next) => goTo(next)}
+                        onArchive={() => setArchiving(true)}
+                        onDelete={() => setDeleting(true)}
+                      />
+                    )}
+                  </div>
+                </Suspense>
               </TabPanel>
             </Tabs>
           </div>

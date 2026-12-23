@@ -41,19 +41,20 @@ test("the computers' screens and the import load with their own pages, never wit
     for (const by of importers(page)) expect({ page, by }).toEqual({ page, by: expect.stringMatching(/^routes\//) });
 });
 
-test("each section of the settings loads when it opens, never with its page", () => {
+test("each section of the settings and each tab of an agent's page loads when it opens, never with its page", () => {
   const code = (path: string) => SOURCES.find((s) => s.path === path)?.code ?? "";
-  // Their list holds only `lazyDialog(() => import(…))`: nothing else than the helper and types comes along.
+  // The lists of them hold only `lazyDialog(() => import(…))`: nothing else than the helper and types comes along.
   const from = (path: string) => [...code(path).matchAll(/^import (?!type )[^;]*from "([^"]+)";/gm)].map((m) => m[1]);
   expect(from("pages/settings-code.ts")).toEqual(["@/lib/lazy-dialog"]);
+  expect(from("pages/agent/tab-code.ts")).toEqual(["@/lib/lazy-dialog"]);
   // And no page reaches one around its list.
-  const asked = ["pages/settings-code.ts"].flatMap((path) =>
+  const asked = ["pages/settings-code.ts", "pages/agent/tab-code.ts"].flatMap((path) =>
     [...code(path).matchAll(/import\("([^"]+)"\)/g)].map((m) => (m[1] ?? "").split("/").at(-1) ?? ""),
   );
-  expect(asked.length).toBeGreaterThan(20);
+  expect(asked.length).toBeGreaterThan(30);
   // A module whose small helpers many screens take, the bar of a task's approval too: it is in the first load anyway.
   const shared = "AccessLevels";
-  for (const page of ["pages/SettingsPage.tsx"])
+  for (const page of ["pages/SettingsPage.tsx", "pages/AgentPage.tsx"])
     expect({
       page,
       brings: from(page).filter((p) => p !== `@/components/${shared}` && asked.includes(p?.split("/").at(-1) ?? "")),
