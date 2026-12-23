@@ -33,6 +33,26 @@ export interface CallMedia {
 
 export type ConnectCallMedia = (join: CallJoin, options: { on: CallMediaHandlers }) => Promise<CallMedia>;
 
+/**
+ * Voices' levels as refs that hold for the tab's life: a face is drawn before there is a room to read, and keeps the ref
+ * it was given. Each reads the room there is now, nothing without one.
+ */
+export function voiceLevels(room: () => CallMedia | null): CallMedia["level"] {
+  const refs = new Map<string, { current: number }>();
+  return (identity) => {
+    let ref = refs.get(identity);
+    if (!ref) {
+      ref = {
+        get current() {
+          return room()?.level(identity).current ?? 0;
+        },
+      };
+      refs.set(identity, ref);
+    }
+    return ref;
+  };
+}
+
 /** Why media can't start: each has its own way out on screen. */
 export class CallMediaError extends Error {
   constructor(readonly problem: "mic_blocked" | "no_webrtc" | "connect") {

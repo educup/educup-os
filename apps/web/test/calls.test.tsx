@@ -8,7 +8,7 @@ import { callIdentity } from "@agenteschat/client/lib/call-card";
 import type { CallMember } from "@agenteschat/client/lib/call-store";
 import { act, cleanup, fireEvent, renderHook, waitFor, within } from "@testing-library/react";
 import { useUntil } from "@/calls/CallTile";
-import type { CallMediaHandlers, ConnectCallMedia } from "@/calls/media";
+import { type CallMedia, type CallMediaHandlers, type ConnectCallMedia, voiceLevels } from "@/calls/media";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, NOW, ORG_ID, seedState } from "./fake-api";
 import { type FakeRoom, fakeVoiceCalls } from "./fakes/calls";
 import { renderApp, screen, settle } from "./render";
@@ -341,6 +341,21 @@ describe("a call that goes on", () => {
     await says(null);
     expect(tile("u-joao")?.dataset.speaking).toBeUndefined();
     expect(marked()).toEqual([]);
+  });
+
+  test("a face drawn before there is a room moves with its voice once there is one", () => {
+    let room: CallMedia | null = null;
+    const level = voiceLevels(() => room);
+    const face = level(`a:${ADA_ID}`);
+    expect(face.current).toBe(0);
+    const voice = { current: 0.6 };
+    room = { level: (identity: string) => (identity === `a:${ADA_ID}` ? voice : { current: 0 }) } as CallMedia;
+    expect(face.current).toBe(0.6);
+    voice.current = 0.2;
+    expect(level(`a:${ADA_ID}`)).toBe(face);
+    expect(face.current).toBe(0.2);
+    room = null;
+    expect(face.current).toBe(0);
   });
 
   test("an agent's happy face ends when it is over, with nothing else drawing its tile", async () => {

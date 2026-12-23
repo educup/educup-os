@@ -37,7 +37,7 @@ import { holdReload } from "@/lib/app-version";
 import { useStorePart, useValueStore, type ValueStore } from "@/lib/value-store";
 import { useWhileShown } from "@/lib/visit";
 import { useRealtimeConnection } from "@/realtime/context";
-import { type CallMedia, CallMediaContext, CallMediaError } from "./media";
+import { type CallMedia, CallMediaContext, CallMediaError, voiceLevels } from "./media";
 import "./calls.css";
 
 /** How often an unanswered call rings again (ms). */
@@ -110,7 +110,6 @@ interface VideoView {
   letGo: (() => void) | null;
 }
 
-const ZERO = { current: 0 };
 const tabId = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Math.random());
 
@@ -148,6 +147,7 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
       view.letGo?.();
     };
   }, []);
+  const level = useMemo(() => voiceLevels(() => media.current), []);
   const idle = useRef<CallIdleState>(callIdleStart(Date.now()));
   const lastPosted = useRef(0);
   const clientId = useMemo(tabId, []);
@@ -361,11 +361,11 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
         await start(ringing.channelId);
       },
       attachVideo,
-      level: (identity) => media.current?.level(identity) ?? ZERO,
+      level,
       shown,
       markShown,
     }),
-    [api, attachVideo, available, leave, markShown, orgId, ringing, shown, start, stay, store, toggle],
+    [api, attachVideo, available, leave, level, markShown, orgId, ringing, shown, start, stay, store, toggle],
   );
 
   const calls = useValueStore<CallsValue | null>(value);
