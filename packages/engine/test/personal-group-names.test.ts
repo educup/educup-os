@@ -74,7 +74,9 @@ test("a name typed by an agent or a person finds the conversation in any case", 
     ValidationError,
   );
   await deleteChannel({ db: f.db, pubsub: f.pubsub }, me.id, org.id, trip.id, "viagem PRA lisboa");
-  expect((await listChannels(f.db, me.id, org.id, { people: true })).map((c) => c.name)).not.toContain("Viagem pra Lisboa");
+  expect((await listChannels(f.db, me.id, org.id, { people: true })).map((c) => c.name)).not.toContain(
+    "Viagem pra Lisboa",
+  );
 });
 
 test("the channel list names each channel's first four agents and how many it has", async () => {
