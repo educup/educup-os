@@ -1728,7 +1728,7 @@ route	GET /.well-known/oauth-protected-resource/mcp	not-personal-reachable	sourc
 route	GET /.well-known/openid-configuration	not-personal-reachable	source:9d9f624d14d6	Publishes service metadata, protocol discovery or a health response.
 route	GET /api/app/account/deletion	personal-safe	guard:accountDeletionPlan	The signed-in person's deletion plan includes workspace-wide closure totals and their own transfer decisions.
 route	GET /api/app/agent-images/{orgId}/{agentId}/{file}	personal-safe	guard:getMembership	getMembership is called on this path.
-route	GET /api/app/auth-config	not-personal-reachable	source:07e77d7f3347	account serves its own account, integration or system resource under its route permissions
+route	GET /api/app/auth-config	not-personal-reachable	source:3c50b45367fd	account serves its own account, integration or system resource under its route permissions
 route	GET /api/app/authorize/{req}	personal-safe	test:personal-external-consent	Connect as lists only the person's own personal external agents and the workspace's they manage, never someone else's.
 route	GET /api/app/avatars/{userId}/{file}	not-personal-reachable	source:7351ac785d5e	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
 route	GET /api/app/connector-icons/{orgId}/{connectionId}/{file}	personal-safe	guard:getMembership	getMembership is called on this path.
