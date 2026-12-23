@@ -1,5 +1,5 @@
 import { Outlet, useRouterState } from "@tanstack/react-router";
-import { Activity, type ComponentType, lazy, Suspense, useState } from "react";
+import { Activity, type ComponentType, lazy, memo, Suspense, useState } from "react";
 import type { ChannelPage as ChannelPageFn } from "@/pages/ChannelPage";
 import type { DmPage as DmPageFn } from "@/pages/DmPage";
 
@@ -37,21 +37,31 @@ function ConversationLoadingShell() {
   );
 }
 
-function PooledChannel({ channelId }: { channelId: string }) {
+/**
+ * One kept conversation. `visit` changes each time it comes on screen: it draws then, with what came while it was away,
+ * in the commit that shows it. Going away, or another one coming and going, draws it no more: every switch drew the one
+ * left behind and each one kept, all unseen.
+ */
+const PooledConversation = memo(function PooledConversation({
+  kind,
+  id,
+}: {
+  kind: PoolEntry["kind"];
+  id: string;
+  visit: number;
+}) {
+  // Not compiled: the compiler keeps the page's element while `kind` and `id` hold, and a new visit would draw nothing.
+  "use no memo";
   return (
     <Suspense fallback={<ConversationLoadingShell />}>
-      <LazyChannelPage channelId={channelId} />
+      {kind === "channel" ? (
+        <LazyChannelPage channelId={id} />
+      ) : (
+        <LazyDmPage target={kind === "dm-agent" ? { agentId: id } : { userId: id }} />
+      )}
     </Suspense>
   );
-}
-
-function PooledDm({ target }: { target: { agentId: string } | { userId: string } }) {
-  return (
-    <Suspense fallback={<ConversationLoadingShell />}>
-      <LazyDmPage target={target} />
-    </Suspense>
-  );
-}
+});
 
 type PoolEntry =
   | { key: string; kind: "channel"; id: string }
@@ -116,11 +126,14 @@ export function ConversationOutlet({ orgId }: { orgId: string }) {
   });
   const { entry: active, evictKey } = parseConversationKey(routeKey);
 
-  const [poolState, setPoolState] = useState<{ orgId: string; entries: PoolEntry[]; order: string[] }>({
-    orgId,
-    entries: [],
-    order: [],
-  });
+  const [poolState, setPoolState] = useState<{
+    orgId: string;
+    entries: PoolEntry[];
+    order: string[];
+    /** The one on screen, and how many times each one came on it (`PooledConversation`'s `visit`). */
+    shown: string | null;
+    visits: ReadonlyMap<string, number>;
+  }>({ orgId, entries: [], order: [], shown: null, visits: new Map() });
 
   // Synchronize pool during render so the active conversation renders on the very first commit frame.
   let entries = poolState.orgId === orgId ? poolState.entries : [];
@@ -151,8 +164,15 @@ export function ConversationOutlet({ orgId }: { orgId: string }) {
     }
   }
 
+  const shown = active?.key ?? null;
+  let { visits } = poolState;
+  if (shown !== poolState.shown) {
+    if (shown) visits = new Map(visits).set(shown, (visits.get(shown) ?? 0) + 1);
+    changed = true;
+  }
+
   if (changed) {
-    setPoolState({ orgId, entries, order });
+    setPoolState({ orgId, entries, order, shown, visits });
   }
 
   // Always in the order they were first opened: bringing the one on screen to the front moved the others in the page,
@@ -166,13 +186,7 @@ export function ConversationOutlet({ orgId }: { orgId: string }) {
         const mode = active?.key === item.key ? "visible" : "hidden";
         return (
           <Activity key={`${orgId}:${item.key}`} mode={mode}>
-            {item.kind === "channel" ? (
-              <PooledChannel channelId={item.id} />
-            ) : item.kind === "dm-agent" ? (
-              <PooledDm target={{ agentId: item.id }} />
-            ) : (
-              <PooledDm target={{ userId: item.id }} />
-            )}
+            <PooledConversation kind={item.kind} id={item.id} visit={visits.get(item.key) ?? 0} />
           </Activity>
         );
       })}
