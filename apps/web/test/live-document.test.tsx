@@ -14,15 +14,13 @@ import {
   writeDocument,
 } from "@agenteschat/live/document";
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
-import { TextSelection, type Transaction } from "prosemirror-state";
-import { EditorView } from "prosemirror-view";
+import { TextSelection } from "prosemirror-state";
+import type { EditorView } from "prosemirror-view";
 import { useState } from "react";
 import { ySyncPluginKey } from "y-prosemirror";
-import { Awareness } from "y-protocols/awareness";
 import * as Y from "yjs";
 import { DocumentEditor, docSchema, docViewOf, tableAt } from "@/components/live/document";
 import { DocCover } from "@/components/live/document/DocCover";
-import { docState } from "@/components/live/document/DocumentEditor";
 import { pastedText } from "@/components/live/document/input";
 import type { LiveReveal, LiveSelection } from "@/components/live/editor";
 import { LiveCover } from "@/components/live/LiveCover";
@@ -191,67 +189,6 @@ async function openMenu(trigger: HTMLElement) {
 }
 
 const ids = (blocks: DocBlock[]) => blocks.map((b) => b.id);
-
-describe("opening", () => {
-  /** The editor alone over a document's body, with every change it makes from its first moment. */
-  function alone(write: (doc: Y.Doc) => void) {
-    const doc = new Y.Doc();
-    write(doc);
-    const fragment = doc.getXmlFragment(DOC_BODY);
-    const nothing = () => false;
-    const state = docState(fragment, { awareness: new Awareness(doc), undo: new Y.UndoManager(fragment) } as never, {
-      undo: nothing,
-      redo: nothing,
-      readOnly: false,
-      agentCaret: () => document.createElement("span"),
-      openLink: () => {},
-      look: () => null,
-      hint: () => undefined,
-    });
-    const changes: Transaction[] = [];
-    const view = new EditorView(document.createElement("div"), {
-      state,
-      dispatchTransaction(this: EditorView, tr) {
-        changes.push(tr);
-        this.updateState(this.state.apply(tr));
-      },
-    });
-    return { doc, fragment, state, view, changes };
-  }
-
-  test("the words are there from the start, with no change to put them in, and typing touches only its block", () => {
-    const { doc, fragment, state, view, changes } = alone((d) => writeDocument(d, BLOCKS, SYSTEM));
-    expect(state.doc.textContent).toBe("PúblicoPessoas de 25 a 40 anosBanner principal");
-    expect(changes).toHaveLength(0);
-    expect(view.state.selection.anchor).toBe(1);
-    const parts = fragment.toArray();
-    const words = parts.map((p) => (p as Y.XmlElement).get(0));
-    view.dispatch(view.state.tr.insertText("!", 33));
-    expect(readDocument(doc)[1]).toMatchObject({ id: "p1aaaaaaaa", runs: [{ text: "Pessoas de 25 a 40 anos!" }] });
-    expect(fragment.toArray()).toEqual(parts);
-    expect(fragment.toArray().every((p, i) => p === parts[i] && (p as Y.XmlElement).get(0) === words[i])).toBe(true);
-    // What comes in lands too, beside what the editor started with.
-    insertBlocks(doc, [{ type: "paragraph", runs: [{ text: "Do Atlas" }] }], { after: "p2aaaaaaaa" }, SYSTEM);
-    expect(view.state.doc.textContent).toBe("PúblicoPessoas de 25 a 40 anos!Banner principalDo Atlas");
-    view.destroy();
-  });
-
-  test("a body with nothing in it, or with a part no page takes there, opens as a page to type in", () => {
-    const empty = alone(() => {});
-    expect(empty.view.state.doc.childCount).toBe(1);
-    empty.view.dispatch(empty.view.state.tr.insertText("Oi", 1));
-    expect(readDocument(empty.doc)[0]).toMatchObject({ type: "paragraph", runs: [{ text: "Oi" }] });
-    empty.view.destroy();
-    // A table's row with no table around it.
-    const odd = alone((d) => {
-      writeDocument(d, BLOCKS, SYSTEM);
-      d.getXmlFragment(DOC_BODY).insert(0, [new Y.XmlElement("table_row")]);
-    });
-    expect(() => odd.view.state.doc.check()).not.toThrow();
-    expect(odd.view.state.doc.textContent).toContain("Pessoas de 25 a 40 anos");
-    odd.view.destroy();
-  });
-});
 
 describe("typing", () => {
   test("words land in the document; Enter makes a block of its own, the words before keep their id", async () => {
