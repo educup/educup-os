@@ -32,7 +32,7 @@ export function PersonPortrait({
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const code = JSON.stringify(recipe);
-  // By `code`, the recipe by value.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `code` is the recipe by value
   useLayoutEffect(() => {
     const el = canvas.current;
     if (!el) return;

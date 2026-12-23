@@ -3641,6 +3641,15 @@ html .ac-tab:focus-visible:not([data-pointed]) {
   z-index: var(--z-scrim);
   background: var(--scrim);
 }
+/* A frame over the page says it answers before Radix does (inline, once it has blocked the page): said only then, all it
+   holds was restyled again as it opened. */
+.ac-dialog,
+.ac-details,
+.ac-palette,
+.ac-mo {
+  pointer-events: auto;
+}
+
 .ac-dialog {
   position: fixed;
   z-index: var(--z-dialog);
