@@ -127,7 +127,8 @@ test("an older /v link goes on to its kind's path, the token stays after the #, 
   );
   // Strict mode mounts twice, and the page moves to its path: the link still opens once.
   expect(calls(state, "views.open")).toHaveLength(1);
-  expect(app.router.state.location.pathname).toBe("/v/board");
+  // Its page's code loads on its own: how soon depends on what ran before in this process.
+  await waitFor(() => expect(app.router.state.location.pathname).toBe("/v/board"));
   expect(app.router.state.location.hash).toBe(`t=${VIEW_TOKEN}`);
   expect(window.location.hash).toBe(`#t=${VIEW_TOKEN}`);
   expect(window.sessionStorage.getItem("agentes.view")).toBe(`${FAKE_VIEW_SESSION}.${VIEW_TOKEN}`);
