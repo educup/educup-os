@@ -198,6 +198,9 @@ async function main() {
     const [a, b] = await Promise.all([until(shell, "0"), until(messages, "0")]);
     keep(`${name}: the sidebar`, a);
     keep(`${name}: the messages`, b);
+    // Without the luck of the line in bringing the page itself.
+    const page = await run<number>("performance.getEntriesByType('navigation')[0].responseEnd");
+    keep(`${name}: the messages, once the page is here`, b - page);
     keep(`${name}: live`, await until("window.__opened.length > 0", "0"));
     await settled(1_500);
     keep(`${name}: last answer`, Math.max(0, ...asked.map((r) => r.done ?? 0)));
