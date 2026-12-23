@@ -161,12 +161,16 @@ async function main() {
     const at = pair.indexOf("=");
     return { name: pair.slice(0, at), value: pair.slice(at + 1), url: base };
   });
-  const ask = async <T>(path: string) =>
-    (await (
-      await fetch(`${base}/api/app/organizations/${seed.orgId}${path}`, {
-        headers: { cookie: cookies.map((c) => `${c.name}=${c.value}`).join("; ") },
-      })
-    ).json()) as T;
+  // A server that has only just started turns some requests away.
+  const ask = async <T>(path: string, tries = 20): Promise<T> => {
+    const r = await fetch(`${base}/api/app/organizations/${seed.orgId}${path}`, {
+      headers: { cookie: cookies.map((c) => `${c.name}=${c.value}`).join("; ") },
+    });
+    if (r.ok) return (await r.json()) as T;
+    if (tries === 0) throw new Error(`${path}: ${r.status} ${await r.text()}`);
+    await Bun.sleep(500);
+    return ask<T>(path, tries - 1);
+  };
 
   // ── The browser ──
   browser = await launch(findChrome(), join(work, "chrome"));
