@@ -55,7 +55,7 @@ import { DocTitle } from "./DocTitle";
 import { ImageView } from "./image";
 import { docInputRules, pastedText } from "./input";
 import { docKeymap } from "./keys";
-import { blockIds, emptyHint, findBlock, findText, listNumbering, revealKey, revealLight } from "./plugins";
+import { blockIds, emptyHint, findBlock, findText, fromOthers, listNumbering, revealKey, revealLight } from "./plugins";
 import { type DocCaretLook, docPresence } from "./presence";
 import { docSchema, M, N } from "./schema";
 import { DocToolbar, type TableAction } from "./Toolbar";
@@ -371,6 +371,11 @@ export function DocumentEditor(props: LiveEditorProps) {
     const undo = undoWith(undoManager);
     const redo = redoWith(undoManager);
     const missing = t("live.doc.image.missing");
+    // Someone else's words coming in may push this person's caret out of sight, and the text scrolls back to it. Where
+    // it stands is asked as the next frame is drawn, once for all that came by then: asked at each letter, the whole
+    // document was laid out in the middle of the change, then again for the frame.
+    let theirs = false;
+    let looking = 0;
     const view: EditorView = new EditorView(el, {
       state: docState(fragment, room, {
         undo,
@@ -412,8 +417,21 @@ export function DocumentEditor(props: LiveEditorProps) {
       }),
       // `this` is the view: a plugin may dispatch while the view is still being made.
       dispatchTransaction(this: EditorView, tr) {
-        this.updateState(this.state.apply(tr));
+        theirs = fromOthers(tr);
+        try {
+          this.updateState(this.state.apply(tr));
+        } finally {
+          theirs = false;
+        }
         tell(this);
+      },
+      handleScrollToSelection(v) {
+        if (!theirs) return false;
+        looking ||= requestAnimationFrame(() => {
+          looking = 0;
+          if (viewRef.current === v) (v as unknown as { scrollToSelection(): void }).scrollToSelection();
+        });
+        return true;
       },
       handleDOMEvents: {
         // The desktop app's Edit menu sends undo and redo this way.
@@ -443,6 +461,7 @@ export function DocumentEditor(props: LiveEditorProps) {
     views.set(view.dom, view);
     tell(view);
     return () => {
+      cancelAnimationFrame(looking);
       views.delete(view.dom);
       view.destroy();
       if (viewRef.current === view) viewRef.current = null;
