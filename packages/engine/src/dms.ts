@@ -391,6 +391,9 @@ export interface DmSummary {
   openedAt: Date;
 }
 
+/** The most unread messages counted in one DM, as in a channel (`MAX_CHANNEL_UNREAD`): the apps say "99+" past 99. */
+export const MAX_DM_UNREAD = 100;
+
 /**
  * My direct conversations, newest activity first (one with no message yet sorts by when it began, so a new one is on
  * top), with unread counts. An empty DM the other person opened isn't one yet: it shows with its first message, or
@@ -478,12 +481,13 @@ export async function listDms(db: Database, actorId: string, orgId: string, only
       .crossJoinLateral(newest),
     // Every DM's unread count in one query, not one per DM: the list is read on every app load, and has a DM per agent
     // and per person. Each is counted from my own read of it on (the beginning where I never read it), so what I read
-    // long ago isn't looked at again: a range of `(channel_id, created_at)`, never the DMs' whole history.
+    // long ago isn't looked at again: a range of `(channel_id, created_at)`, never the DMs' whole history, and no
+    // further than the apps say ("99+").
     db.execute(sql`select dm.id as channel_id, un.n
       from unnest(${`{${ids.join(",")}}`}::uuid[]) as dm(id)
       cross join lateral (select coalesce((select dr.last_read_at from ${channelReads} dr
         where dr.channel_id = dm.id and dr.user_id = ${actorId}), 'epoch'::timestamptz) as at) mine
-      cross join lateral (select count(*)::int as n from ${messages}
+      cross join lateral (select count(*)::int as n from (select 1 from ${messages}
         where ${messages.orgId} = ${orgId}::uuid and ${messages.channelId} = dm.id and ${messages.deletedAt} is null
           and (${messages.authorUserId} is null or ${messages.authorUserId} <> ${actorId})
           and not ${quietNoticeSql(sql`${messages.meta}`)}
@@ -495,7 +499,8 @@ export async function listDms(db: Database, actorId: string, orgId: string, only
               or ${followsThreadSql(orgId, actorId, sql`${messages.threadId}`)})
             and ${landedAfterSql(messages, threadReadAtSql(orgId, actorId, sql`${messages.threadId}`))}))
           -- Nor one more unread (ADR 0091): it is silent.
-          and ${messages.meta}->>'mediaAfter' is null) un`),
+          and ${messages.meta}->>'mediaAfter' is null
+        limit ${MAX_DM_UNREAD}) counted) un`),
   ]);
   const readAt = new Map(reads.map((r) => [r.channelId, r.lastReadAt]));
   const unread = new Map(

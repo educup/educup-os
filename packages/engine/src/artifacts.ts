@@ -2940,19 +2940,38 @@ export async function getArtifactsBatch(
   userId: string,
   orgId: string,
   refs: readonly { id: string; version?: number }[],
+  /** The files' rows, when the caller has just read them (`filesOf`). */
+  known?: readonly ArtifactRow[],
 ): Promise<ArtifactDetailView[]> {
   const { db } = deps;
   const wanted = refs.filter((r) => UUID.test(r.id));
   if (wanted.length === 0) return [];
   const actor: ArtifactActor = { type: "person", userId };
-  const readableById = await readableRows(db, userId, orgId, wanted);
+  await requireMember(db, actor, orgId);
+  const wantedIds = new Set(wanted.map((r) => r.id));
+  const rows = (known ?? (await filesOf(db, orgId, wanted))).filter((a) => !a.deletedAt && wantedIds.has(a.id));
   // A live file without a version asked is read from its head, one document at a time (`getArtifact`).
   const fromHead = (a: ArtifactRow, version?: number) => version === undefined && isLiveArtifactKind(a.kind);
-  const asked = wanted.flatMap((r) => {
-    const a = readableById.get(r.id);
-    return a && !fromHead(a, r.version) ? [{ id: a.id, version: r.version ?? a.currentVersion }] : [];
-  });
-  const versions = new Map((await versionRows(db, asked)).map((v) => [`${v.artifactId}@${v.version}`, v]));
+  const askedOf = (files: ReadonlyMap<string, ArtifactRow>) =>
+    wanted.flatMap((r) => {
+      const a = files.get(r.id);
+      return a && !fromHead(a, r.version) ? [{ id: a.id, version: r.version ?? a.currentVersion }] : [];
+    });
+  // As `personCanRead`: where each lives and its sharing, and never one a reached run holds from them. Their versions
+  // come beside it, and those of a file they may not read are dropped here, unseen.
+  const reads = placeReader(db, userId, orgId);
+  const [places, heldBefore, versionList] = await Promise.all([
+    Promise.all(rows.map((a) => personReadsPlace(db, userId, orgId, a, reads))),
+    heldFileIdsFor(
+      db,
+      rows.map((a) => a.id),
+      userId,
+    ),
+    versionRows(db, askedOf(new Map(rows.map((a) => [a.id, a])))),
+  ]);
+  const readableById = new Map(rows.filter((a, i) => places[i] && !heldBefore.has(a.id)).map((a) => [a.id, a]));
+  const asked = askedOf(readableById);
+  const versions = new Map(versionList.map((v) => [`${v.artifactId}@${v.version}`, v]));
   const missing = (err: unknown) => {
     if (err instanceof NotFoundError || err instanceof ForbiddenError) return null;
     throw err;
@@ -2978,17 +2997,20 @@ export async function getArtifactsBatch(
   return read.filter((a): a is ArtifactDetailView => a !== null && !held.has(a.id));
 }
 
+/** The rows of these files, deleted ones too. */
+export const filesOf = async (db: Database, orgId: string, refs: readonly { id: string }[]): Promise<ArtifactRow[]> =>
+  refs.length === 0
+    ? []
+    : db
+        .select()
+        .from(artifacts)
+        .where(and(eq(artifacts.orgId, orgId), idIn(artifacts.id, refs)));
+
 /** Those of these files a member reads, by id, each check asked of the database once for all of them. */
 async function readableRows(db: Database, userId: string, orgId: string, refs: readonly { id: string }[]) {
   await requireMember(db, { type: "person", userId }, orgId);
   const wanted = refs.filter((r) => UUID.test(r.id));
-  const rows =
-    wanted.length > 0
-      ? await db
-          .select()
-          .from(artifacts)
-          .where(and(eq(artifacts.orgId, orgId), idIn(artifacts.id, wanted), isNull(artifacts.deletedAt)))
-      : [];
+  const rows = (await filesOf(db, orgId, wanted)).filter((a) => !a.deletedAt);
   // As `personCanRead`: where each lives and its sharing, and never one a reached run holds from them.
   const reads = placeReader(db, userId, orgId);
   const [places, held] = await Promise.all([
@@ -4704,7 +4726,22 @@ export async function withDeletedArtifacts<T extends { meta: Record<string, unkn
     if (Array.isArray(files)) for (const f of files) if (f && typeof f.id === "string") ids.add(f.id);
   }
   if (ids.size === 0) return list;
-  const held = await heldFileIdsFor(db, [...ids], viewerId);
+  const [held, gone] = await Promise.all([
+    heldFileIdsFor(db, [...ids], viewerId),
+    db
+      .select({ id: artifacts.id, title: artifacts.title })
+      .from(artifacts)
+      .where(
+        and(
+          eq(artifacts.orgId, orgId),
+          idIn(
+            artifacts.id,
+            [...ids].filter((id) => UUID.test(id)).map((id) => ({ id })),
+          ),
+          sql`${artifacts.deletedAt} is not null`,
+        ),
+      ),
+  ]);
   if (held.size > 0) {
     list = list.map((m) => {
       const files = m.meta.artifacts;
@@ -4712,10 +4749,6 @@ export async function withDeletedArtifacts<T extends { meta: Record<string, unkn
       return { ...m, meta: { ...m.meta, artifacts: files.filter((f) => !held.has(f?.id)) } };
     });
   }
-  const gone = await db
-    .select({ id: artifacts.id, title: artifacts.title })
-    .from(artifacts)
-    .where(and(eq(artifacts.orgId, orgId), inArray(artifacts.id, [...ids]), sql`${artifacts.deletedAt} is not null`));
   if (gone.length === 0) return list;
   const byId = new Map(gone.map((g) => [g.id, g]));
   return list.map((m) => {

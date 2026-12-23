@@ -4,19 +4,32 @@
  *
  *   bun run --cwd apps/web build
  *   bun scripts/ui-bench.ts <seeded folder> [--out <json>] [--against <json>] [--runs 3] [--cpu 4] [--only <text>]
- *     [--latency <ms>] [--through <https address>] [--profile <folder>] [--dist <dir>]
+ *     [--latency <ms>] [--through <https address>] [--profile <folder>] [--dist <dir>] [--components]
  *
  * Each step is done `--runs` times and its median kept: how long until the screen shows what was asked (`ms`), the
  * main thread's work on it (`work`: script, style and layout), the frames it held for over 50 ms (`blocked`), the
  * requests it made and the bytes they answered. `--latency` makes every request wait that long, as a server far away
  * does. `--through` opens the app at that address, an HTTP/2 proxy in front of the bench's server (production has one, and a
  * browser asks for six things at once without it). `--against` prints an earlier file's numbers beside. `--profile` keeps
- * each step's CPU profile, for DevTools. The folder is copied first, so every run starts from the same data.
+ * each step's CPU profile, for DevTools, and how many of each request it made. The folder is copied first, so every run
+ * starts from the same data.
+ *
+ * The last steps are the app open while things happen: messages arriving, agents at work, and nothing at all. Their
+ * server is apps/server/scripts/perf/serve.ts, the same one with a way for this script to write messages and send an
+ * agent's events. `ms` there is from the last thing sent until the screen shows it, and `--only live` runs just them.
+ * The quiet ones count the main thread's wakeups too: the tasks it ran, the timers and the frames among them.
+ *
+ * Compare `work` between two builds with `--cpu 1`. Chrome slows a page by making its thread wait, and some runs count
+ * that wait as work: the same 100 messages read 4 s in one run at `--cpu 4` and 19 s in another, and 1 s in each at 1.
+ *
+ * `--components` counts the React components each step renders instead (mounted or drawn again), by name in `--out`:
+ * counting takes time of its own, so its times say nothing. Names are whole in a build with `--minify false`.
  */
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import type { BenchAnswer, BenchAsk, BenchPost } from "../apps/server/scripts/perf/serve";
 import { findChrome, launch } from "./geometry/check";
 
 const { values: flags, positionals } = parseArgs({
@@ -32,6 +45,7 @@ const { values: flags, positionals } = parseArgs({
     only: { type: "string" },
     profile: { type: "string" },
     dist: { type: "string" },
+    components: { type: "boolean", default: false },
   },
 });
 const seeded = positionals[0];
@@ -45,11 +59,59 @@ const ROOT = resolve(import.meta.dir, "..");
 interface Cost {
   ms: number;
   work: number;
+  /** The part of `work` that is JavaScript. */
+  script: number;
   blocked: number;
   requests: number;
   kb: number;
+  /** Only the quiet steps: what woke the main thread. */
+  tasks?: number;
+  timers?: number;
+  frames?: number;
+  /** With `--components`: how many components rendered. */
+  components: number;
 }
 type Results = Record<string, Cost>;
+
+/**
+ * Runs in the page before anything else: React tells the hook of its developer tools about each commit, and a component
+ * is counted when it was mounted in it or its function ran again. What React skipped keeps the same child as before.
+ */
+function countRenders() {
+  interface Fiber {
+    tag: number;
+    flags: number;
+    // biome-ignore lint/suspicious/noExplicitAny: React's own shapes, a component's type in each of its wrappers
+    type: any;
+    child: Fiber | null;
+    sibling: Fiber | null;
+    alternate: Fiber | null;
+  }
+  const page = window as unknown as { __rendered: Record<string, number>; __REACT_DEVTOOLS_GLOBAL_HOOK__: object };
+  page.__rendered = {};
+  // Functions, classes, forwarded refs and memoized functions (a memo around anything else counts as what it holds).
+  const component = new Set([0, 1, 11, 15]);
+  const PERFORMED_WORK = 1;
+  const walk = (first: Fiber, mounted: boolean) => {
+    for (let fiber: Fiber | null = first; fiber; fiber = fiber.sibling) {
+      const fresh = mounted || fiber.alternate === null;
+      if (component.has(fiber.tag) && (fresh || fiber.flags & PERFORMED_WORK)) {
+        const type = fiber.type?.render ?? fiber.type?.type ?? fiber.type;
+        const name = fiber.type?.displayName || type?.displayName || type?.name || "(no name)";
+        page.__rendered[name] = (page.__rendered[name] ?? 0) + 1;
+      }
+      if (fiber.child && (fresh || fiber.child !== fiber.alternate?.child)) walk(fiber.child, fresh);
+    }
+  };
+  page.__REACT_DEVTOOLS_GLOBAL_HOOK__ = {
+    supportsFiber: true,
+    renderers: new Map(),
+    inject: () => 1,
+    onCommitFiberRoot: (_id: number, root: { current: Fiber }) => walk(root.current, root.current.alternate === null),
+    onCommitFiberUnmount: () => {},
+    onPostCommitFiberRoot: () => {},
+  };
+}
 
 const median = (list: number[]) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)] ?? 0;
 
@@ -59,24 +121,38 @@ const data = join(work, "data");
 cpSync(seeded, data, { recursive: true });
 const base = /^PUBLIC_URL=(.*)$/m.exec(readFileSync(join(data, ".env"), "utf8"))?.[1] ?? "http://127.0.0.1:4310";
 const seed = JSON.parse(readFileSync(join(data, "seed.json"), "utf8")) as Record<string, string>;
-const server = Bun.spawn(
-  [process.execPath, "--no-env-file", join(ROOT, "apps/server/src/native.ts"), "--until-stdin-ends", "--data", data],
-  {
-    env: {
-      PATH: process.env.PATH ?? "",
-      HOME: process.env.HOME ?? "",
-      LOG_LEVEL: "warn",
-      WEB_DIR: resolve(flags.dist ?? join(ROOT, "apps/web/dist")),
-    },
-    stdin: "pipe",
-    stdout: "ignore",
-    stderr: "inherit",
+const asked = new Map<number, { ok: (id: string) => void; fail: (e: Error) => void }>();
+const server = Bun.spawn([process.execPath, "--no-env-file", join(ROOT, "apps/server/scripts/perf/serve.ts"), data], {
+  env: {
+    PATH: process.env.PATH ?? "",
+    HOME: process.env.HOME ?? "",
+    LOG_LEVEL: "warn",
+    WEB_DIR: resolve(flags.dist ?? join(ROOT, "apps/web/dist")),
   },
-);
+  stdin: "ignore",
+  stdout: "ignore",
+  stderr: "inherit",
+  ipc(said: BenchAnswer) {
+    if ("ready" in said) return;
+    const waits = asked.get(said.id);
+    asked.delete(said.id);
+    if (said.error) waits?.fail(new Error(said.error));
+    else waits?.ok(said.ok ?? "");
+  },
+});
+let asks = 0;
+/** Asks the server to make something happen in the workspace (serve.ts); a message answers with its id. */
+const make = (what: BenchAsk extends infer A ? (A extends { id: number } ? Omit<A, "id"> : never) : never) =>
+  new Promise<string>((ok, fail) => {
+    const id = ++asks;
+    asked.set(id, { ok, fail });
+    server.send({ id, ...what });
+  });
 let browser: Awaited<ReturnType<typeof launch>> | undefined;
 async function stop(code: number): Promise<never> {
   browser?.close(9);
-  server.stdin.end();
+  // At once: a stop of its own hands its jobs over first, and its folder is a copy that goes now.
+  server.kill(9);
   await server.exited;
   // Windows holds a file until every process that had it open is gone, a moment after they are killed.
   for (let i = 0; existsSync(work) && i < 60; i++) {
@@ -118,12 +194,16 @@ async function main() {
     const at = pair.indexOf("=");
     return { name: pair.slice(0, at), value: pair.slice(at + 1), url: site };
   });
-  const ask = async <T>(path: string) =>
-    (await (
-      await fetch(`${base}/api/app/organizations/${seed.orgId}${path}`, {
-        headers: { cookie: cookies.map((c) => `${c.name}=${c.value}`).join("; ") },
-      })
-    ).json()) as T;
+  // A server that has only just started turns some requests away.
+  const ask = async <T>(path: string, tries = 20): Promise<T> => {
+    const r = await fetch(`${base}/api/app/organizations/${seed.orgId}${path}`, {
+      headers: { cookie: cookies.map((c) => `${c.name}=${c.value}`).join("; ") },
+    });
+    if (r.ok) return (await r.json()) as T;
+    if (tries === 0) throw new Error(`${path}: ${r.status} ${await r.text()}`);
+    await Bun.sleep(500);
+    return ask<T>(path, tries - 1);
+  };
 
   // ── The browser ──
   browser = await launch(findChrome(), join(work, "chrome"));
@@ -153,10 +233,17 @@ async function main() {
   await cdp("Page.addScriptToEvaluateOnNewDocument", {
     source: `window.__long = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long += e.duration - 50; }).observe({ type: "longtask", buffered: true });`,
   });
+  if (flags.components)
+    await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `(${countRenders.toString()})()` });
   let requests = 0;
   let bytes = 0;
-  on("Network.requestWillBeSent", (_p, s) => {
-    if (s === sessionId) requests += 1;
+  /** Each one of the step's, as "GET /path", ids left out: `--profile` keeps how many of each. */
+  let sent: string[] = [];
+  on("Network.requestWillBeSent", (p, s) => {
+    if (s !== sessionId) return;
+    requests += 1;
+    const { method, url } = p.request as { method: string; url: string };
+    sent.push(`${method} ${new URL(url).pathname.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, "…")}`);
   });
   on("Network.loadingFinished", (p, s) => {
     if (s === sessionId) bytes += Number(p.encodedDataLength ?? 0);
@@ -174,8 +261,10 @@ async function main() {
   const spent = async () => {
     const { metrics } = await cdp<{ metrics: { name: string; value: number }[] }>("Performance.getMetrics");
     const of = (name: string) => metrics.find((m) => m.name === name)?.value ?? 0;
-    return (of("ScriptDuration") + of("LayoutDuration") + of("RecalcStyleDuration")) * 1000;
+    const script = of("ScriptDuration") * 1000;
+    return { script, all: script + (of("LayoutDuration") + of("RecalcStyleDuration")) * 1000 };
   };
+  const rendered = () => run<Record<string, number>>("window.__rendered ?? {}");
   /** `done` (an expression) true, and that frame drawn: how long since `at`, on the page's clock. */
   const until = (done: string, at = "performance.now()", limit = 60_000) =>
     run<number>(`new Promise((ok, fail) => {
@@ -195,10 +284,51 @@ async function main() {
     }
   };
 
+  /** What woke the page's main thread between `start` and `stop`: its tasks, and the timers and frames among them. */
+  const trace = (() => {
+    type Event = { name: string; pid: number; tid: number; dur?: number; args?: { name?: string } };
+    let events: Event[] = [];
+    let done: (() => void) | undefined;
+    on("Tracing.dataCollected", (p) => events.push(...(p.value as Event[])));
+    on("Tracing.tracingComplete", () => done?.());
+    return {
+      async start() {
+        events = [];
+        await send("Tracing.start", {
+          transferMode: "ReportEvents",
+          traceConfig: {
+            includedCategories: ["toplevel", "devtools.timeline", "disabled-by-default-devtools.timeline"],
+          },
+        });
+      },
+      async stop() {
+        const all = new Promise<void>((ok) => {
+          done = ok;
+        });
+        await send("Tracing.end");
+        await all;
+        // The page's thread is the one its timers and frames ran on, else the busiest renderer's main thread.
+        const mains = events.filter((e) => e.name === "thread_name" && e.args?.name === "CrRendererMain");
+        const of = (m: Event) => events.filter((e) => e.pid === m.pid && e.tid === m.tid);
+        const page = mains.map(of).sort((a, b) => b.length - a.length)[0] ?? [];
+        const count = (name: string) => page.filter((e) => e.name === name).length;
+        return { tasks: count("RunTask"), timers: count("TimerFire"), frames: count("FireAnimationFrame") };
+      },
+    };
+  })();
+
   const raw: Record<string, Cost[]> = {};
+  /** With `--components`: each step's components by name, in its last run. */
+  const names: Record<string, [string, number][]> = {};
   /** One thing a person does: `act` starts it and answers how long the screen took. */
-  const step = async (name: string, act: () => Promise<number>, prepare?: () => Promise<unknown>) => {
-    if (flags.only && !name.includes(flags.only)) return;
+  const step = async (
+    name: string,
+    act: () => Promise<number>,
+    prepare?: () => Promise<unknown>,
+    /** `settle`: how long its late work may take to start, in ms. `wakeups`: count what woke the main thread. */
+    { settle = 0, wakeups = false }: { settle?: number; wakeups?: boolean } = {},
+  ) => {
+    if (flags.only && !flags.only.split("|").some((part) => name.includes(part))) return;
     for (let i = 0; i < RUNS; i++) {
       await prepare?.();
       await quiet();
@@ -208,28 +338,41 @@ async function main() {
         await cdp("Profiler.enable");
         await cdp("Profiler.setSamplingInterval", { interval: 250 });
         await cdp("Profiler.start");
+        sent = [];
       }
+      if (wakeups) await trace.start();
+      if (flags.components) await run("window.__rendered && (window.__rendered = {})");
       const before = { spent: await spent(), long: await run<number>("window.__long ?? 0"), requests, bytes };
       const ms = await act();
       // What it goes on doing once shown is its cost too.
-      await quiet();
+      await Bun.sleep(settle);
+      if (!wakeups) await quiet();
       const now = { spent: await spent(), long: await run<number>("window.__long ?? 0") };
+      const woke = wakeups ? await trace.stop() : {};
       if (keep) {
         const { profile } = await cdp<{ profile: object }>("Profiler.stop");
         mkdirSync(flags.profile as string, { recursive: true });
-        const file = `${name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.cpuprofile`;
-        writeFileSync(join(flags.profile as string, file), JSON.stringify(profile));
+        const file = join(flags.profile as string, name.replace(/[^a-z0-9]+/gi, "-").toLowerCase());
+        writeFileSync(`${file}.cpuprofile`, JSON.stringify(profile));
+        const each = Map.groupBy(sent, (r) => r);
+        const lines = [...each].sort((a, b) => b[1].length - a[1].length).map(([r, all]) => `${all.length}  ${r}`);
+        writeFileSync(`${file}.requests.txt`, `${lines.join("\n")}\n`);
       }
       // A page loaded anew counts from nothing.
-      const fresh = now.spent < before.spent;
+      const fresh = now.spent.all < before.spent.all;
+      const drawn = Object.entries(flags.components ? await rendered() : {}).sort((a, b) => b[1] - a[1]);
+      if (flags.components) names[name] = drawn;
       const kept = raw[name] ?? [];
       raw[name] = kept;
       kept.push({
         ms,
-        work: fresh ? now.spent : now.spent - before.spent,
+        work: fresh ? now.spent.all : now.spent.all - before.spent.all,
+        script: fresh ? now.spent.script : now.spent.script - before.spent.script,
         blocked: fresh ? now.long : now.long - before.long,
         requests: requests - before.requests,
         kb: (bytes - before.bytes) / 1024,
+        ...woke,
+        components: drawn.reduce((sum, [, n]) => sum + n, 0),
       });
     }
   };
@@ -357,26 +500,205 @@ async function main() {
         await cdp("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
     },
   );
+
+  // ── What happens while the app is open ──
+  const agents = (await ask<{ agents: { id: string }[] }>("/agents")).agents.map((a) => a.id);
+  const people = (await ask<{ members: { userId: string }[] }>("/members")).members
+    .map((m) => m.userId)
+    .filter((id) => id.startsWith("bench_"));
+  const LINES = [
+    "ok, on it",
+    "Quick update on the release: the migration ran fine on staging, the new billing screen is behind the flag, and the docs are in review. I'd like to cut the tag **tomorrow morning** unless someone objects.",
+    "where are we on this?",
+    "Here is the change:\n\n```ts\nexport function step(input: number): number {\n  return input * 2 + 1;\n}\n```\n\nSee https://example.com/notes for the details.",
+    "nice, `merged`",
+    "What I found:\n\n1. The list renders again on every key\n2. Pictures load at full size\n\n| Screen | Before | After |\n| --- | --- | --- |\n| Channel | 900 ms | 300 ms |",
+  ];
+  const ANSWER = Array.from(
+    { length: 12 },
+    (_, i) =>
+      `## Part ${i + 1}\n\nThe slow part is the **first request**: it waits for the session, then the list, then the counts. Starting them together saves about a second.\n\n- one\n- two with \`code\`\n- three\n\n\`\`\`ts\nexport const part${i} = (n: number) => n * ${i};\n\`\`\``,
+  ).join("\n\n");
+  const orgId = seed.orgId as string;
+  let said = 0;
+  /** The next message of the workspace: people and agents by turns, short and long. */
+  const say = (channelId: string, more: Partial<BenchPost> = {}) => {
+    const n = said++;
+    const who = n % 2 ? { userId: people[n % people.length] } : { agentId: agents[n % agents.length] };
+    return make({ post: { orgId, channelId, body: `${LINES[n % LINES.length]} (${n})`, ...who, ...more } });
+  };
+  /**
+   * `count` things, one every `every` ms, however long each takes to be written. Far enough apart for the slowed page to
+   * be done with one before the next: a page that never catches up is busy all along, however little each one costs it.
+   */
+  const paced = async <T>(count: number, every: number, one: (i: number) => Promise<T>) => {
+    const all: Promise<T>[] = [];
+    for (let i = 0; i < count; i++) {
+      all.push(one(i));
+      await Bun.sleep(every);
+    }
+    return Promise.all(all);
+  };
+  const shown = (id: string) =>
+    until(`document.querySelector('article[data-message-id="${id}"]')`, "performance.now()", 20_000);
+  /** An agent's turn, as its run tells it: it thinks, runs code whose output comes in pieces, calls tools, writes, posts. */
+  const turn = async (agentId: string, channelId: string, pieces: number, calls: number) => {
+    const where = { channelId, threadId: null, agentId, runId: crypto.randomUUID() };
+    const tell = (...events: object[]) => make({ events: events as never });
+    await make({ status: { orgId, agentId } });
+    await tell({ type: "agent.thinking", ...where }, { type: "agent.run", ...where, status: "running" });
+    const code = { language: "python", source: "for i in range(200):\n    print(i)" };
+    await tell({ type: "agent.tool", ...where, tool: "run_code", toolUseId: "code", code });
+    for (let i = 0; i < pieces; i++) {
+      await tell({ type: "agent.tool.output", ...where, toolUseId: "code", stream: "stdout", text: `line ${i}: ok\n` });
+      await Bun.sleep(30);
+    }
+    await tell({ type: "agent.tool", ...where, tool: null, toolUseId: "code" });
+    for (let i = 0; i < calls; i++) {
+      const toolUseId = `call${i}`;
+      await tell({
+        type: "agent.tool",
+        ...where,
+        tool: "web_search",
+        toolUseId,
+        detail: `query ${i}`,
+        said: "I look it up",
+      });
+      await Bun.sleep(120);
+      await tell({ type: "agent.tool", ...where, tool: null, toolUseId });
+      await Bun.sleep(60);
+    }
+    await tell({ type: "agent.typing", ...where });
+    await Bun.sleep(1000);
+    const id = await say(channelId, { agentId, userId: undefined, body: ANSWER, runId: where.runId });
+    await tell({ type: "run.finished", ...where, status: "done" }, { type: "agent.idle", ...where });
+    await make({ status: { orgId, agentId } });
+    return id;
+  };
+  const onBusiest = async () => {
+    if (!(await run<boolean>(at(c(busiest as string)))))
+      await follow(c(busiest as string), inChannel(busiest as string));
+  };
+  /** On the busiest channel, with a few others opened before it, as in a day's work: the app keeps them warm. */
+  const amongOthers = async () => {
+    for (const { id } of others.slice(0, 4)) await follow(c(id), inChannel(id));
+    await follow(c(busiest as string), inChannel(busiest as string));
+  };
+  /** The lists wait up to 5 s for more before they read again (`UNREAD_REFRESH_MS`, `UNREAD_SPREAD_MS`). */
+  const LATE = { settle: 6000 };
+  await step(
+    "live: 30 messages in the channel on screen",
+    async () => {
+      // Every fifth one replies in the thread of the first.
+      const root = say(busiest as string);
+      const ids = await paced(29, 400, async (i) =>
+        say(busiest as string, i % 5 === 2 ? { threadId: await root } : {}),
+      );
+      return shown(ids.at(-1) as string);
+    },
+    onBusiest,
+    LATE,
+  );
+  await step(
+    "live: 100 messages across other channels",
+    async () => {
+      await paced(100, 200, (i) => say(others[i % 20]?.id as string));
+      return 0;
+    },
+    amongOthers,
+    LATE,
+  );
+  await step(
+    "live: an agent works and writes a long answer",
+    async () => shown(await turn(agents[0] as string, busiest as string, 150, 12)),
+    onBusiest,
+    LATE,
+  );
+  await step(
+    "live: five agents at once in different channels",
+    async () => {
+      const rooms = [busiest as string, ...others.slice(0, 4).map((o) => o.id)];
+      const ids = await Promise.all(rooms.map((id, i) => turn(agents[i] as string, id, 60, 8)));
+      return shown(ids[0] as string);
+    },
+    amongOthers,
+    LATE,
+  );
+  const nothing = async () => {
+    await Bun.sleep(30_000);
+    return 0;
+  };
+  await step("live: 30 seconds with nothing happening", nothing, onBusiest, { wakeups: true });
+  const hide = (hidden: boolean) =>
+    run(
+      `(() => { for (const [k, v] of [["visibilityState", "${hidden ? "hidden" : "visible"}"], ["hidden", ${hidden}]]) Object.defineProperty(document, k, { configurable: true, get: () => v }); document.dispatchEvent(new Event("visibilitychange")); })()`,
+    );
+  await step(
+    "live: 30 seconds with the window hidden",
+    nothing,
+    async () => {
+      await onBusiest();
+      await hide(true);
+    },
+    { wakeups: true },
+  );
+  await hide(false);
+  const worker = { channelId: busiest as string, threadId: null, agentId: agents[1] as string };
+  await step(
+    "live: 30 seconds with an agent at work",
+    nothing,
+    async () => {
+      await onBusiest();
+      const events = [
+        { type: "agent.run", ...worker, runId: "0199d0a0-0000-7000-8000-000000000001", status: "running" },
+      ];
+      await make({ events: events as never });
+    },
+    { wakeups: true },
+  );
+
   const results: Results = {};
   for (const [name, list] of Object.entries(raw)) {
-    const of = (k: keyof Cost) => Math.round(median(list.map((r) => r[k])) * 10) / 10;
-    results[name] = { ms: of("ms"), work: of("work"), blocked: of("blocked"), requests: of("requests"), kb: of("kb") };
+    const of = (k: keyof Cost) => Math.round(median(list.map((r) => r[k] ?? 0)) * 10) / 10;
+    results[name] = {
+      ms: of("ms"),
+      work: of("work"),
+      script: of("script"),
+      blocked: of("blocked"),
+      requests: of("requests"),
+      kb: of("kb"),
+      components: of("components"),
+    };
+    if (list[0]?.tasks !== undefined)
+      Object.assign(results[name], { tasks: of("tasks"), timers: of("timers"), frames: of("frames") });
   }
   const memory = await run<number>("performance.memory?.usedJSHeapSize ?? 0");
   const old = flags.against ? (JSON.parse(readFileSync(flags.against, "utf8")) as { results: Results }).results : {};
   const cell = (now: number, was: number | undefined) =>
     was === undefined ? `${Math.round(now)}` : `${Math.round(was)} → ${Math.round(now)}`;
   console.log(
-    "| Step | Shown, ms | Main thread, ms | Blocked, ms | Requests | KB |\n| --- | --- | --- | --- | --- | --- |",
+    `| Step | Shown, ms | Main thread, ms | Script, ms | Blocked, ms | Requests | KB |${flags.components ? " Components |" : ""}\n| --- | --- | --- | --- | --- | --- | --- |${flags.components ? " --- |" : ""}`,
   );
   for (const [name, r] of Object.entries(results)) {
     const w = old[name];
     console.log(
-      `| ${name} | ${cell(r.ms, w?.ms)} | ${cell(r.work, w?.work)} | ${cell(r.blocked, w?.blocked)} | ${cell(r.requests, w?.requests)} | ${cell(r.kb, w?.kb)} |`,
+      `| ${name} | ${cell(r.ms, w?.ms)} | ${cell(r.work, w?.work)} | ${cell(r.script, w?.script)} | ${cell(r.blocked, w?.blocked)} | ${cell(r.requests, w?.requests)} | ${cell(r.kb, w?.kb)} |${flags.components ? ` ${cell(r.components, w?.components)} |` : ""}`,
+    );
+  }
+  const quietOnes = Object.entries(results).filter(([, r]) => r.tasks !== undefined);
+  if (quietOnes.length > 0) console.log("\n| Quiet step | Tasks | Timers | Frames |\n| --- | --- | --- | --- |");
+  for (const [name, r] of quietOnes) {
+    const w = old[name];
+    console.log(
+      `| ${name} | ${cell(r.tasks ?? 0, w?.tasks)} | ${cell(r.timers ?? 0, w?.timers)} | ${cell(r.frames ?? 0, w?.frames)} |`,
     );
   }
   console.log(`\nJS heap at the end: ${Math.round(memory / 1048576)} MB. CPU ×${flags.cpu} slower, median of ${RUNS}.`);
-  if (flags.out) writeFileSync(flags.out, `${JSON.stringify({ cpu: flags.cpu, runs: RUNS, results }, null, 2)}\n`);
+  if (flags.out)
+    writeFileSync(
+      flags.out,
+      `${JSON.stringify({ cpu: flags.cpu, runs: RUNS, results, ...(flags.components ? { names } : {}) }, null, 2)}\n`,
+    );
 }
 
 main().then(

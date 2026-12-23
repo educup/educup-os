@@ -5,6 +5,7 @@
  * the block shows as plain code), formatting values, and the same data as a table (the card's "Tabela" and the full
  * screen).
  */
+import { numberFormat } from "@agenteschat/i18n/format";
 
 export type ChartType = "bar" | "line" | "pie" | "number";
 
@@ -148,7 +149,7 @@ const PREFIX = new Set(["R$", "US$", "$", "€", "£"]);
 
 /** 15 → "15%", 1200 → "R$ 1.200", 6.7 → "6,7%" (pt-BR), 120 with "ms" → "120 ms". */
 export function formatChartValue(value: number, unit: string | undefined, locale: string): string {
-  const n = new Intl.NumberFormat(locale, { maximumFractionDigits: Math.abs(value) < 10 ? 2 : 1 }).format(value);
+  const n = numberFormat(locale, { maximumFractionDigits: Math.abs(value) < 10 ? 2 : 1 }).format(value);
   if (!unit) return n;
   if (unit === "%") return `${n}%`;
   return PREFIX.has(unit) ? `${unit} ${n}` : `${n} ${unit}`;

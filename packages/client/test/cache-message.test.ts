@@ -210,6 +210,28 @@ test("a reply refreshes the thread lists and its own thread's header, no other; 
   expect(stale(task)).toBe(true);
 });
 
+test("a reply reads a channel's archived threads again only when they may hold its thread", () => {
+  const archived = keys.channelThreads("o1", "c1", "archived");
+  const readAgain = (page: object, invalidated = false) => {
+    const qc = new QueryClient();
+    qc.setQueryData(archived, page);
+    if (invalidated) void qc.invalidateQueries({ queryKey: archived });
+    let asked = 0;
+    const off = qc.getQueryCache().subscribe((e) => {
+      if (e.type === "updated" && e.action.type === "invalidate") asked++;
+    });
+    refreshRepliedThread(qc, "o1", "t1");
+    off();
+    return invalidated ? qc.getQueryState(archived)?.isInvalidated : asked > 0;
+  };
+  expect(readAgain({ threads: [{ id: "t2" }], nextCursor: null })).toBe(false);
+  expect(readAgain({ threads: [{ id: "t1" }], nextCursor: null })).toBe(true);
+  // More of them than are loaded: it may be one of those.
+  expect(readAgain({ threads: [{ id: "t2" }], nextCursor: "more" })).toBe(true);
+  // Out of date already: it stays so.
+  expect(readAgain({ threads: [{ id: "t2" }], nextCursor: null }, true)).toBe(true);
+});
+
 test("reading a conversation again (after a reconnect) keeps my messages still sending or waiting to go out, not one the server refused", async () => {
   const qc = new QueryClient();
   const before = msg({ id: "before", createdAt: "2026-10-16T04:10:00.000Z" });
