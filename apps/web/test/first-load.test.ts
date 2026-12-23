@@ -7,7 +7,10 @@ const files = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
     e.isDirectory() ? files(join(dir, e.name)) : /\.tsx?$/.test(e.name) ? [join(dir, e.name)] : [],
   );
-const SOURCES = files(SRC).map((f) => ({ path: relative(SRC, f), code: readFileSync(f, "utf8") }));
+const SOURCES = files(SRC).map((f) => ({
+  path: relative(SRC, f).replaceAll("\\", "/"),
+  code: readFileSync(f, "utf8"),
+}));
 /** The source files that import `name` (a module's file name, by its alias or a relative path). */
 const importers = (name: string) =>
   SOURCES.filter((s) => new RegExp(`from "(?:@/[\\w/-]+|\\.{1,2}(?:/[\\w-]+)*)/${name}"`).test(s.code))
@@ -16,8 +19,8 @@ const importers = (name: string) =>
 
 test("the computers' screens and the import load with their own pages, never with the app (#1)", () => {
   expect(importers("Machines")).toEqual(["components/devices/DevicePage.tsx", "components/devices/DevicesSection.tsx"]);
-  expect(importers("DevicePage")).toEqual(["pages/SettingsPage.tsx"]);
-  expect(importers("DevicesSection")).toEqual(["components/devices/DevicePage.tsx", "pages/SettingsPage.tsx"]);
+  expect(importers("DevicePage")).toEqual([]);
+  expect(importers("DevicesSection")).toEqual(["components/devices/DevicePage.tsx"]);
   // The import's sheet and its steps take the flow's state type from it; the sheet is itself loaded only by the flow,
   // and the steps only by the sheet.
   expect(importers("ImportFlow")).toEqual([
@@ -25,7 +28,6 @@ test("the computers' screens and the import load with their own pages, never wit
     "components/ImportSheet.tsx",
     "components/new-agent/ImportAgentsDialog.tsx",
     "pages/NewAgentPage.tsx",
-    "pages/SettingsPage.tsx",
   ]);
   expect(importers("ImportSheet")).toEqual(["components/ImportFlow.tsx"]);
   expect(importers("ImportChoice")).toEqual(["components/ImportSheet.tsx"]);
@@ -37,6 +39,28 @@ test("the computers' screens and the import load with their own pages, never wit
   // Pages only routes import, which the router splits out of the first load.
   for (const page of ["SettingsPage", "NewAgentPage", "OnboardingPage", "MemberOnboardingPage"])
     for (const by of importers(page)) expect({ page, by }).toEqual({ page, by: expect.stringMatching(/^routes\//) });
+});
+
+test("each section of the settings loads when it opens, never with its page", () => {
+  const code = (path: string) => SOURCES.find((s) => s.path === path)?.code ?? "";
+  // Their list holds only `lazyDialog(() => import(…))`: nothing else than the helper and types comes along.
+  const from = (path: string) => [...code(path).matchAll(/^import (?!type )[^;]*from "([^"]+)";/gm)].map((m) => m[1]);
+  expect(from("pages/settings-code.ts")).toEqual(["@/lib/lazy-dialog"]);
+  // And no page reaches one around its list.
+  const asked = ["pages/settings-code.ts"].flatMap((path) =>
+    [...code(path).matchAll(/import\("([^"]+)"\)/g)].map((m) => (m[1] ?? "").split("/").at(-1) ?? ""),
+  );
+  expect(asked.length).toBeGreaterThan(20);
+  // A module whose small helpers many screens take, the bar of a task's approval too: it is in the first load anyway.
+  const shared = "AccessLevels";
+  for (const page of ["pages/SettingsPage.tsx"])
+    expect({
+      page,
+      brings: from(page).filter((p) => p !== `@/components/${shared}` && asked.includes(p?.split("/").at(-1) ?? "")),
+    }).toEqual({
+      page,
+      brings: [],
+    });
 });
 
 test("the onboarding's import of other agent apps loads when asked for, never with the onboarding's first screens", () => {

@@ -109,6 +109,16 @@ export const SETTINGS_SECTIONS: {
 export const isSettingsSection = (v: unknown): v is SettingsSection => SETTINGS_SECTIONS.some((s) => s.id === v);
 
 /**
+ * The section an address opens: the one it names, for who may open it on this server, else their first one. No section
+ * named opens Geral.
+ */
+export function openedSection(section: SettingsSection | undefined, org: OrgSummary, server: AuthConfig | undefined) {
+  const wanted = section ?? "general";
+  const visible = SETTINGS_SECTIONS.filter((s) => s.allowed(org, server));
+  return visible.some((s) => s.id === wanted) ? wanted : (visible[0]?.id ?? "account");
+}
+
+/**
  * Sections that became another one's: Computers is Devices, AI accounts is part of AI and usage. Their addresses
  * still open, on the section that holds them now.
  */
