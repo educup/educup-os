@@ -242,7 +242,8 @@ html .ac-rings-inside :is(.ac-btn, .ac-select__trigger):focus-visible:not([data-
   ::-webkit-scrollbar-thumb {
     border: 2px solid transparent;
     border-radius: var(--radius-full);
-    background: var(--scroll-thumb) padding-box;
+    /* All of it, or none while the pointer and the keyboard are elsewhere (`--scroll-shown`, apps/web layout.css). */
+    background: color-mix(in srgb, var(--scroll-thumb) var(--scroll-shown, 100%), transparent) padding-box;
   }
   ::-webkit-scrollbar-thumb:vertical {
     min-height: 32px;
@@ -261,19 +262,6 @@ html .ac-rings-inside :is(.ac-btn, .ac-select__trigger):focus-visible:not([data-
       scrollbar-color: var(--scroll-thumb) transparent;
     }
   }
-}
-
-/*
- * Nothing in these scrolls, so the thumb's colour stops here: a column clears it while the pointer is elsewhere
- * (apps/web layout.css), and handed down to every icon and face it had each crossing restyle all the column holds.
- */
-.ac-btn,
-.ac-avatar,
-.ac-msg__actions,
-.ac-msg__avatar,
-.ac-msg__gutter,
-.ac-msg__head {
-  --scroll-thumb: transparent;
 }
 
 /*
@@ -981,9 +969,17 @@ textarea.ac-input--grow {
   max-height: min(50vh, 360px);
   overflow-y: auto;
 }
-/* Its thumb shows on hover or while typing, as a scrolling column's (through the token: see the columns' rule). */
+/* Its thumb shows on hover or while typing, as a scrolling column's (see the columns' rule in apps/web layout.css). */
 textarea.ac-input:not(:hover, :focus-visible) {
-  --scroll-thumb: transparent;
+  column-rule-color: transparent;
+}
+textarea.ac-input:not(:hover, :focus-visible)::-webkit-scrollbar-thumb {
+  --scroll-shown: 0%;
+}
+@supports not selector(::-webkit-scrollbar) {
+  textarea.ac-input:not(:hover, :focus-visible) {
+    --scroll-thumb: transparent;
+  }
 }
 /* Under a field with a limit (`LimitLine`): its own line in any parent, the counter quiet at the field's end. */
 .ac-limit {
@@ -1493,15 +1489,15 @@ textarea.ac-input:not(:hover, :focus-visible) {
   transition: opacity 150ms var(--out);
 }
 .ac-face-edit .ac-avatar__initials {
+  opacity: var(--initials-shown, 1);
   transition: opacity 150ms var(--out);
 }
 .ac-face-edit:hover > .ac-face-edit__glyph,
 .ac-face-edit[data-highlighted] > .ac-face-edit__glyph {
   opacity: 1;
 }
-.ac-face-edit:hover .ac-avatar__initials,
-.ac-face-edit[data-highlighted] .ac-avatar__initials {
-  opacity: 0;
+.ac-face-edit:is(:hover, [data-highlighted]) {
+  --initials-shown: 0;
 }
 html .ac-face-edit:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring);
@@ -14480,7 +14476,7 @@ html .ac-msg__note:focus-visible:not([data-pointed]) {
   width: 20px;
   height: 20px;
   margin: 0;
-  color: var(--ink-muted);
+  color: var(--mo-icon, var(--ink-muted));
 }
 /* An icon on the name's first line, as a menu option's lead is, however many lines the name, its value or the line
    under it (Adicionar workspace, Convidar pessoas) take: never in the middle of them. A described item keeps its own
@@ -14495,9 +14491,8 @@ html .ac-msg__note:focus-visible:not([data-pointed]) {
     translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
   }
 }
-.ac-mo__item:hover > .ac-icon,
-.ac-mo__item:focus-visible > .ac-icon {
-  color: var(--ink);
+.ac-mo__item:is(:hover, :focus-visible) {
+  --mo-icon: var(--ink);
 }
 .ac-mo__item.ac-menu__item--danger > .ac-icon {
   color: currentColor;

@@ -365,10 +365,10 @@ html .roles-back:focus-visible:not([data-pointed]) {
 }
 .roles-head__name > .ac-icon {
   margin-inline-start: 6px;
-  color: var(--faint);
+  color: var(--chevron-ink, var(--faint));
 }
-.roles-head__name:is(:hover, [data-state="open"]) > .ac-icon {
-  color: var(--ink);
+.roles-head__name:is(:hover, [data-state="open"]) {
+  --chevron-ink: var(--ink);
 }
 html .roles-head__name:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring);

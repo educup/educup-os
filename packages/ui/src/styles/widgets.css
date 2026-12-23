@@ -440,10 +440,11 @@ html .wg__resolve:focus-visible:not([data-pointed]) {
   top: calc(100% + 14px);
   left: 4px;
   display: inline-flex;
+  transform: var(--peek-up, none);
   transition: transform 0.45s var(--spring);
 }
-.wg[data-peek]:hover .wg__peek > span {
-  transform: translateY(-28px);
+.wg[data-peek]:hover .wg__peek {
+  --peek-up: translateY(-28px);
 }
 /* A new widget's first build (New widget's card): a dither sweep along its top edge. */
 .wg__sweep {

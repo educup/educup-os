@@ -64,7 +64,7 @@ import {
   presenceOfAvailability,
   statusEndNote,
 } from "@agenteschat/client/lib/presence";
-import { type DmListed } from "@agenteschat/client/lib/recent";
+import type { DmListed } from "@agenteschat/client/lib/recent";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { SERVER_PLACE_ICON } from "@agenteschat/client/lib/server";
 import { inSidebarList, offeredTools, sidebarItemOrder, sidebarPlace } from "@agenteschat/client/lib/sidebar-items";
@@ -2747,6 +2747,9 @@ function PersonRowBody({ member: m, dm, acts, favorite, favoriteDrop, favoriteAc
   const list = listStyleOf(org.chatPrefs);
   const lastLine = useLastLine(dm?.lastMessage);
   const count = useFaceCount(unread);
+  // Worked out here: a choice inside the title's own `||` has React Compiler leave the whole row as written.
+  const covered = count.badge && shown ? word : null;
+  const own = line ? [line.emoji, line.text].filter(Boolean).join(" ") : null;
   return (
     <Link
       onContextMenu={menu.onContextMenu}
@@ -2755,11 +2758,7 @@ function PersonRowBody({ member: m, dm, acts, favorite, favoriteDrop, favoriteAc
       className={cx("sidebar__item", list === "detailed" ? "sidebar__item--lines" : "sidebar__item--line")}
       // Their own line, the one thing about them the row doesn't show; their presence is their face's badge, unless a
       // count covers it.
-      title={
-        [count.badge && shown ? word : null, line ? [line.emoji, line.text].filter(Boolean).join(" ") : null]
-          .filter(Boolean)
-          .join(" · ") || undefined
-      }
+      title={[covered, own].filter(Boolean).join(" · ") || undefined}
       data-unread={unread > 0}
       data-presence={shown?.presence}
       onMouseEnter={prefetch}

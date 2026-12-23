@@ -7,6 +7,7 @@ import { keys } from "@agenteschat/client";
 import { act, cleanup, fireEvent } from "@testing-library/react";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
+import { countDraws } from "./renders";
 
 afterEach(() => {
   cleanup();
@@ -185,4 +186,15 @@ describe("search filters (ADR 0123)", () => {
     await act(async () => fireEvent.keyDown(box(), { key: "Enter" }));
     expect(box().value).toBe("de:");
   });
+});
+
+test("a letter typed draws none of the results on screen again until its own come", async () => {
+  const { container } = await renderApp(`/org/${ORG_ID}/search`, { api: createFakeApi(seedState()) });
+  await settle(4);
+  await typeIn("deploy");
+  const rows = container.querySelectorAll(".search-hit").length;
+  expect(rows).toBeGreaterThan(0);
+  const draws = countDraws(container);
+  await act(async () => fireEvent.change(box(), { target: { value: "deploys" } }));
+  expect([draws.of("SearchPage") > 0, draws.of("HitRow")]).toEqual([true, 0]);
 });

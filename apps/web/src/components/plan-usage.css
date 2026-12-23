@@ -206,11 +206,11 @@ html .plan-row__head:focus-visible:not([data-pointed]) {
   cursor: grab;
 }
 .plan-row__place--grip > .ac-icon {
-  color: var(--faint);
+  color: var(--grip-ink, var(--faint));
 }
 /* No plate on hover: only its words and grip darken, as a header glyph's do. */
-.plan-row__place--grip:hover,
-.plan-row__place--grip:hover > .ac-icon {
+.plan-row__place--grip:hover {
+  --grip-ink: var(--ink);
   color: var(--ink);
 }
 html .plan-row__place--grip:focus-visible:not([data-pointed]) {
@@ -496,9 +496,10 @@ html .plan-row__place--grip:focus-visible:not([data-pointed]) {
   overflow-wrap: anywhere;
   font-weight: 600;
   color: var(--ink);
+  text-decoration: var(--share-line, none);
 }
-.plan-shares__row:hover b {
-  text-decoration: underline;
+.plan-shares__row:hover {
+  --share-line: underline;
 }
 /* A narrow row: the tokens go under the name, so the name keeps its words whole beside its share. */
 @media (max-width: 480px) {
@@ -521,8 +522,8 @@ html .plan-row__place--grip:focus-visible:not([data-pointed]) {
 .plan-kinds .plan-shares__row {
   cursor: default;
 }
-.plan-kinds .plan-shares__row:hover b {
-  text-decoration: none;
+.plan-kinds .plan-shares__row:hover {
+  --share-line: none;
 }
 
 /* The API per agent. */

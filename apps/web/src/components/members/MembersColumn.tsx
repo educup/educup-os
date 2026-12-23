@@ -37,7 +37,7 @@ import { useOrg } from "@/components/org-context";
 import { StatusLine } from "@/components/Presence";
 import { ProfileTrigger } from "@/components/ProfileCard";
 import { unshownRow } from "@/components/Sidebar";
-import { RecentFiles, SideHead, SideSection, useRecentFiles } from "@/components/SideColumn";
+import { markShown, RecentFiles, SideHead, SideSection, useRecentFiles } from "@/components/SideColumn";
 import { ChannelThreadsButton } from "@/components/threads/ThreadLines";
 import { useArrived } from "@/hooks/useArrived";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -91,7 +91,7 @@ export function MembersColumn({
   const above = files.pending || side.pending;
   const waiting = Boolean(pending) || above;
   return (
-    <aside className="members-side" aria-label={t("members.column.label", { channel: channel.name })}>
+    <aside ref={markShown} className="members-side" aria-label={t("members.column.label", { channel: channel.name })}>
       <SideHead onClose={onClose} />
       <div className="side-col__scroll" data-pending={above || undefined}>
         {!hideThreads && <ChannelThreadsSection channelId={channel.id} read={side} />}

@@ -509,9 +509,17 @@ p {
 }
 /* A column that scrolls on its own (the sidebar's list, the work area, a split's columns, the board's columns, the side
    panels, the wiki's and the calendar's) shows its thumb only while the pointer is on it or the keyboard moves through
-   it. The scrollbar is still drawn, clear, so nothing moves when it shows. Through the token: Chrome repaints a
-   scrollbar when its element's style changes, never for a `:hover` that only its pseudo-elements read. A list of
-   columns, not every box: a rule on every box would restyle a long chat's whole subtree on each hover. */
+   it, and what scrolls inside it does as it does. The scrollbar is still drawn, clear, so nothing moves when it shows.
+
+   A pointer crosses columns all day and every Tab moves the focus, so that restyles the scrollers alone. The thumb is
+   told by name (`--scroll-shown`): a custom property on the scroller would have Chrome restyle all its children, and
+   an inherited one all it holds. And the scroller changes too, in a property that draws nothing here
+   (`column-rule-color`): Chrome repaints a scrollbar when its element's style changes, never for a state that only its
+   thumb reads.
+
+   A new scroller inside a column goes in both lists, and a new column in all of them and in lib/column-keys.ts, which
+   says where the keyboard is (`data-keys`) to what a column holds (test/scrollbars-css.test.ts holds them together). A
+   scroller over the page (a dialog, a menu) is in no column. */
 :is(
   .sidebar__scroll,
   .shell__main,
@@ -525,17 +533,255 @@ p {
   .cal-agenda,
   .cal-week__scroll,
   .onb
-):not(:hover, :focus-within:has(:focus-visible)) {
-  --scroll-thumb: transparent;
+):not(:hover, :focus-within:has(:focus-visible)),
+:is(
+    .sidebar__scroll,
+    .shell__main,
+    .shell__main .page-split > *,
+    .issues-col > .issues-col__cards,
+    .side-col__scroll,
+    .thread-panel__page,
+    .wiki-nav,
+    .wiki__center,
+    .cal-side,
+    .cal-agenda,
+    .cal-week__scroll,
+    .onb
+  ):not(:hover, [data-keys])
+  :is(
+    pre,
+    textarea,
+    [data-scrolls],
+    .agora__list,
+    .ap-code,
+    .ap-review__tech,
+    .artifact-diagram,
+    .artifact-table,
+    .artifact-viewer__versions,
+    .brw-dim,
+    .brw-log,
+    .cal-month__grid,
+    .cal-page__body,
+    .call-stage__tiles,
+    .channel-conversations,
+    .channel__messages,
+    .cm-scroller,
+    .cmp-body,
+    .cmp-prep,
+    .cnv-insp__body,
+    .cnv-layers__list,
+    .code-card__code,
+    .code-card__preview,
+    .code-cmds,
+    .code-dscroll,
+    .code-fscroll,
+    .code-list__scroll,
+    .code-media__body,
+    .code-ov__stack,
+    .db-people,
+    .dv-screen__cover,
+    .file-view__text,
+    .forum-board,
+    .forum-filters,
+    .forum-view,
+    .github-comments__feed,
+    .home-native,
+    .ib-list,
+    .ib-read,
+    .issue-tablewrap,
+    .issues-boardwrap,
+    .lf-doc__scroll,
+    .lf-office__view,
+    .lf-versions__body,
+    .live-code__out,
+    .live-code__src,
+    .machine-command__code,
+    .md__code,
+    .md__table,
+    .md__table-scroll,
+    .members-sheet__list,
+    .mf-stage--pdf,
+    .mi-cmd__line,
+    .mi-log,
+    .mi-plan__list,
+    .nac-review,
+    .nac__body,
+    .nac__form,
+    .nac__instr,
+    .nac__list,
+    .nac__what,
+    .newag,
+    .newag__pv-body,
+    .nt-matches,
+    .nt-timeline,
+    .onb-ask__text,
+    .onbx__body,
+    .people-picker__results,
+    .plugin-said,
+    .pu-drawer__body,
+    .pu-table-card,
+    .report-problem__text,
+    .search-panel__list,
+    .sharing-previews,
+    .sharing-tools,
+    .sheet-grid__scroller,
+    .sk-edit__page,
+    .sl-chartdlg__data,
+    .sl-present__notes,
+    .spec-block__table,
+    .sv,
+    .table-card__scroll,
+    .team-tree,
+    .thread-panel__missing,
+    .who-sees__people,
+    .wiki-ask__quote,
+    .wiki-bulk-agents,
+    .wiki-editor__preview,
+    .wiki-history__diff,
+    .wiki-history__list
+  ) {
+  column-rule-color: transparent;
 }
-/* A row holds no scroller of its own: the thumb's colour goes no further down (the kit's rule for its own parts). Else
-   the pointer entering a column, or leaving it, restyles all it holds: every part of every card of the board. */
-.sidebar__row,
-.sidebar__item,
-.side-row,
-.members-side__row,
-.issues-col__slot {
-  --scroll-thumb: transparent;
+:is(
+  .sidebar__scroll,
+  .shell__main,
+  .shell__main .page-split > *,
+  .issues-col > .issues-col__cards,
+  .side-col__scroll,
+  .thread-panel__page,
+  .wiki-nav,
+  .wiki__center,
+  .cal-side,
+  .cal-agenda,
+  .cal-week__scroll,
+  .onb
+):not(:hover, :focus-within:has(:focus-visible))::-webkit-scrollbar-thumb,
+:is(
+    .sidebar__scroll,
+    .shell__main,
+    .shell__main .page-split > *,
+    .issues-col > .issues-col__cards,
+    .side-col__scroll,
+    .thread-panel__page,
+    .wiki-nav,
+    .wiki__center,
+    .cal-side,
+    .cal-agenda,
+    .cal-week__scroll,
+    .onb
+  ):not(:hover, [data-keys])
+  :is(
+    pre,
+    textarea,
+    [data-scrolls],
+    .agora__list,
+    .ap-code,
+    .ap-review__tech,
+    .artifact-diagram,
+    .artifact-table,
+    .artifact-viewer__versions,
+    .brw-dim,
+    .brw-log,
+    .cal-month__grid,
+    .cal-page__body,
+    .call-stage__tiles,
+    .channel-conversations,
+    .channel__messages,
+    .cm-scroller,
+    .cmp-body,
+    .cmp-prep,
+    .cnv-insp__body,
+    .cnv-layers__list,
+    .code-card__code,
+    .code-card__preview,
+    .code-cmds,
+    .code-dscroll,
+    .code-fscroll,
+    .code-list__scroll,
+    .code-media__body,
+    .code-ov__stack,
+    .db-people,
+    .dv-screen__cover,
+    .file-view__text,
+    .forum-board,
+    .forum-filters,
+    .forum-view,
+    .github-comments__feed,
+    .home-native,
+    .ib-list,
+    .ib-read,
+    .issue-tablewrap,
+    .issues-boardwrap,
+    .lf-doc__scroll,
+    .lf-office__view,
+    .lf-versions__body,
+    .live-code__out,
+    .live-code__src,
+    .machine-command__code,
+    .md__code,
+    .md__table,
+    .md__table-scroll,
+    .members-sheet__list,
+    .mf-stage--pdf,
+    .mi-cmd__line,
+    .mi-log,
+    .mi-plan__list,
+    .nac-review,
+    .nac__body,
+    .nac__form,
+    .nac__instr,
+    .nac__list,
+    .nac__what,
+    .newag,
+    .newag__pv-body,
+    .nt-matches,
+    .nt-timeline,
+    .onb-ask__text,
+    .onbx__body,
+    .people-picker__results,
+    .plugin-said,
+    .pu-drawer__body,
+    .pu-table-card,
+    .report-problem__text,
+    .search-panel__list,
+    .sharing-previews,
+    .sharing-tools,
+    .sheet-grid__scroller,
+    .sk-edit__page,
+    .sl-chartdlg__data,
+    .sl-present__notes,
+    .spec-block__table,
+    .sv,
+    .table-card__scroll,
+    .team-tree,
+    .thread-panel__missing,
+    .who-sees__people,
+    .wiki-ask__quote,
+    .wiki-bulk-agents,
+    .wiki-editor__preview,
+    .wiki-history__diff,
+    .wiki-history__list
+  )::-webkit-scrollbar-thumb {
+  --scroll-shown: 0%;
+}
+/* Firefox has no such thumb to tell: the colour it takes from the scroller is handed down. */
+@supports not selector(::-webkit-scrollbar) {
+  :is(
+    .sidebar__scroll,
+    .shell__main,
+    .shell__main .page-split > *,
+    .issues-col > .issues-col__cards,
+    .side-col__scroll,
+    .thread-panel__page,
+    .wiki-nav,
+    .wiki__center,
+    .cal-side,
+    .cal-agenda,
+    .cal-week__scroll,
+    .onb
+  ):not(:hover, :focus-within:has(:focus-visible)) {
+    --scroll-thumb: transparent;
+  }
 }
 /* The list's rows stand as far from the sidebar's right edge as from its left, scrolling or not. The kit's 8px
    scrollbar gets the same room kept on both sides (`both-edges`), 4px of padding beside each for a row's focus ring.
@@ -14366,9 +14612,13 @@ html .app-icons__agent:focus-visible:not([data-pointed]) {
   width: var(--control-h-sm);
   height: var(--control-h-sm);
 }
-.rh-set__face-edit:hover .ac-avatar,
-.opens-agent:hover .ac-avatar {
-  filter: brightness(1.06);
+.rh-set__face-edit:hover,
+.opens-agent:hover {
+  --face-lit: brightness(1.06);
+}
+.rh-set__face-edit .ac-avatar,
+.opens-agent .ac-avatar {
+  filter: var(--face-lit, none);
 }
 html .rh-set__face-edit:focus-visible:not([data-pointed]) {
   outline: none;
@@ -14876,8 +15126,11 @@ html .store-item__open:focus-visible:not([data-pointed]) {
   min-width: 104px;
   justify-content: center;
 }
-.store-item--link:hover .store-item__text b {
-  text-decoration: underline;
+.store-item--link:hover {
+  --store-line: underline;
+}
+.store-item--link .store-item__text b {
+  text-decoration: var(--store-line, none);
   text-underline-offset: 3px;
 }
 .store-who {

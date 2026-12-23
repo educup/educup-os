@@ -128,7 +128,12 @@ describe("the members column", () => {
       await settle(6);
     };
     const all = () => [...document.querySelectorAll<HTMLElement>(".shell__pages > .members-side")];
-    const shown = () => all().filter((el) => el.style.display !== "none");
+    const shown = () => {
+      const seen = all().filter((el) => el.style.display !== "none");
+      // The stylesheet knows it by its mark, on the one on screen alone.
+      expect(all().filter((el) => el.hasAttribute("data-shown"))).toEqual(seen);
+      return seen;
+    };
     const grips = () =>
       [...document.querySelectorAll<HTMLElement>(".side-col-grip")].filter((el) => el.style.display !== "none");
     const eng = column() as HTMLElement;
