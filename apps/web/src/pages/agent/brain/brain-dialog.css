@@ -310,7 +310,7 @@ html .bd-line:focus-visible:not([data-pointed]) {
 /* ---------- the sky ---------- */
 /* A switch done lights the trail anew, one pixel after the other. */
 @media (prefers-reduced-motion: no-preference) {
-  .bd .team-scene__trail[data-lit] i {
+  .bd .team-scene__trail[data-lit] .team-scene__step {
     animation: bd-lit 320ms var(--out) both;
     animation-delay: calc(var(--n) * 60ms + 120ms);
   }

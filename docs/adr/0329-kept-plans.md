@@ -24,3 +24,13 @@ A plan takes 20 KB to 1 MB of its connection's memory. The four together held 20
 A pool under 10 connections has no such connections, and neither does the built-in database (native mode), which plans every call as before. A connection pooler in transaction mode has to support named statements (PgBouncer 1.21 and later, with `max_prepared_statements`); `?prepare=false` in `DATABASE_URL` turns this off.
 
 A statement with a list written out (`in ($1, $2, …)`) is another statement for each length. One read often is worth writing as `= any($1)`.
+
+## Addendum: writes
+
+A person's message is one statement of 95,000 characters and 584 values (`insertMessageWithRuns`). Planned on every call it took 43 to 66 ms; with its plan kept, 6 to 7. PostgreSQL chooses the general plan for it by itself, from its sixth run on a connection.
+
+Two more of the pool's connections (`WRITE_LANE_CONNECTIONS`, from a pool of 16) keep the plans of repeated writes. A write differs from a read in one thing: it may wait for a lock.
+
+- **What is kept.** A write that stands alone, sent three times lately, from 1,500 characters: a shorter one plans in next to nothing. Never one that leaves something on its session (a setting, a lock held past the statement). A transaction's statements stay on the transaction's connection, planned as before: kept there, each plan would be held by every connection of the pool.
+- **One at a time.** A connection has one write at once, and the next waits in the server's memory, not behind it on the connection, where nothing could take it back. When no kept write ends for 50 ms, whatever waits goes to the pool. So a write held up by a lock holds up no other, and a transaction that waits for a write can't be what that write waits for.
+- **Memory.** A plan takes about 110 bytes per character of its statement: 10.7 MB for a message's, on each connection that keeps it. The kept writes' text is 400,000 characters at most, which bounds each of the two connections at about 45 MB.

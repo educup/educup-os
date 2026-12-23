@@ -70,6 +70,7 @@ test("an avatar resize visits only its box and the motion loop visits only faces
     removeTwin();
 
     reads = 0;
+    looks.length = 0;
     page.frames(100);
     see([{ target: box, isIntersecting: true }]);
     page.frames(120);

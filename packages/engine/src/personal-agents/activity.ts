@@ -5,6 +5,7 @@ import { NotFoundError } from "../errors";
 import type { ChannelEvent } from "../events";
 import type { ReactionCount } from "../messages";
 import { getMessage, type Message, type MessageView, messageView } from "../messages";
+import { withWikiLinks } from "../wiki-links";
 import { heldFileAudiences } from "./admit";
 import { heldMetaOf, heldWordsForPeople, openToChannel } from "./held-text";
 import { deliveredAudience } from "./reach";
@@ -330,7 +331,21 @@ export async function channelActivityForViewers(db: Database, orgId: string, eve
   };
 }
 
-async function projectActivity(db: Database, orgId: string, event: ChannelEvent) {
+/**
+ * A new message too big for the pub/sub comes without its words (`publishMessageCreated`). Read here once for every
+ * socket of the replica, and made as its publisher makes one, so the event goes on as any other: without it each open
+ * app reads its whole conversation again at the same moment. One deleted or gone meanwhile stays as it came.
+ */
+async function withItsMessage(db: Database, orgId: string, event: ChannelEvent): Promise<ChannelEvent> {
+  if (event.type !== "message.created" || event.message) return event;
+  const stored = await getMessage(db, orgId, event.messageId);
+  if (!stored || stored.deletedAt || stored.channelId !== event.channelId) return event;
+  const [message] = await withWikiLinks(db, orgId, [messageView(stored)]);
+  return message ? { type: event.type, channelId: event.channelId, messageId: event.messageId, message } : event;
+}
+
+async function projectActivity(db: Database, orgId: string, published: ChannelEvent) {
+  const event = await withItsMessage(db, orgId, published);
   const frame = recordOf(event);
   const nested = ["approval", "question", "secretRequest", "handoff", "task", "work"].map((k) => recordOf(frame[k]));
   const direct = idsOf(frame.agentId, frame.consultedAgentId, frame.stillOutAgentId, ...nested.map((v) => v.agentId));

@@ -1,5 +1,6 @@
 import type {
   Agent,
+  AgentStatus,
   ApiClient,
   Availability,
   Channel,
@@ -14,14 +15,15 @@ import type {
 } from "@agenteschat/client";
 import {
   agentStateIn,
+  agentStatusQuery,
   agentWorkingIn,
   runningAgents,
   useAgentGroups,
-  useAgentStatuses,
   useAllInvitations,
   useArchivedChannels,
   useAuthConfig,
   useChannels,
+  useChannelsPick,
   useConnections,
   useDms,
   useMachineOutages,
@@ -114,10 +116,11 @@ import {
   SkeletonGroup,
   useScrollEdges,
 } from "@agenteschat/ui";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import {
+  type CSSProperties,
   type DragEvent,
   Fragment,
   type HTMLAttributes,
@@ -125,6 +128,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   Suspense,
+  useCallback,
   useEffect,
   useInsertionEffect,
   useLayoutEffect,
@@ -132,6 +136,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { VoiceRoster } from "@/calls/VoiceRoster";
@@ -152,6 +157,7 @@ import {
 import { useServerPlace } from "@/hooks/useServerPlace";
 import { useSidebarFavorites } from "@/hooks/useSidebarPins";
 import { useSignOut } from "@/hooks/useSignOut";
+import { useSteady } from "@/hooks/useSteady";
 import { useUnreadTitle } from "@/hooks/useUnreadTitle";
 import { useWorkspaceGroups } from "@/hooks/useWorkspaceGroups";
 import { switchAccount } from "@/lib/accounts";
@@ -294,10 +300,30 @@ function SidebarNavWatcher({
   return null;
 }
 
+/** Who works for me and who waits, of the agents' statuses (`agentId:state`, sorted). */
+const workKeyOf = (statuses: AgentStatus[]) =>
+  statuses
+    .flatMap((s) => (s.work && s.work.state !== "later" ? [`${s.agentId}:${s.work.state}`] : []))
+    .sort()
+    .join();
+
+type ChannelNames = Readonly<Record<string, string>>;
+const namesOf = (channels: Channel[]): ChannelNames => Object.fromEntries(channels.map((c) => [c.id, c.name]));
+const NO_NAMES: ChannelNames = {};
+
+const item = (id: string, label: string, icon: IconName, run: () => void): MenuEntry => ({
+  kind: "item",
+  id,
+  label,
+  icon,
+  run,
+});
+
 export const Sidebar = memo(function Sidebar() {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const orgId = org.id;
+  const api = useApi();
   const personal = isPersonal(org);
   // How people and agents are listed (the chat settings): the faces' size follows it (`data-list`).
   const listStyle: ChatListStyle = listStyleOf(org.chatPrefs);
@@ -308,94 +334,24 @@ export const Sidebar = memo(function Sidebar() {
   const overview = useOverview(orgId);
   const [creatingChannel, setCreatingChannel] = useState(false);
   // Archived channels this person may bring back: "Canais arquivados" in Canais' + while there are some.
-  const archivedChannels = useArchivedChannels(orgId).data ?? [];
+  const hasArchived = (useArchivedChannels(orgId).data ?? []).length > 0;
   const [showArchived, setShowArchived] = useState(false);
   const [customizing, setCustomizing] = useState(false);
+  const dialogs = {
+    archived: useEverTrue(showArchived),
+    channel: useEverTrue(creatingChannel),
+    setup: useEverTrue(customizing),
+  };
   const navigate = useNavigate();
+  // What the headers' menus and the tools open: steady, so what holds them doesn't draw with the lists.
+  const customize = useCallback(() => setCustomizing(true), []);
+  const createChannel = useCallback(() => setCreatingChannel(true), []);
+  const showArchive = useCallback(() => setShowArchived(true), []);
   useEffect(() => {
     const open = () => setCreatingChannel(true);
     window.addEventListener(NEW_CHANNEL_EVENT, open);
     return () => window.removeEventListener(NEW_CHANNEL_EVENT, open);
   }, []);
-  // The inbox: bold while something in it is unread (live through `notification.counts`).
-  const notificationCount = useNotificationCount(orgId).data;
-  const unreadNotifications = notificationCount?.unread ?? 0;
-  // Everything that waits on me (ADR 0218): Não lidas' count in a team's list, the inbox's in a personal one.
-  const legacyWaiting = useInboxWaiting(orgId);
-  const waitingOnMe = notificationCount?.attention ?? legacyWaiting;
-  // Tarefas: bold (a dot in the column) for a reply I haven't read in a task's conversation, red for a mention of me.
-  const { unread: unreadTasks, mentions: taskMentions } = useTasksUnread(orgId);
-  // The tools, each where I put it (the rest in More); one there "when there's something" while its count is.
-  const sidebarItems = useSidebarItems(orgId).data;
-  const counts: Partial<Record<SidebarItem, number>> = {
-    waiting: waitingOnMe,
-  };
-  // The mode's defaults and order (ADR 0159). Code only where it has anything for me (ADR 0215 §12). The inbox is one
-  // of the tools, first by default (ADR 0310).
-  const toolOrder = offeredTools(sidebarItemOrder(personal), overview.data?.code, sidebarItems);
-  const listed = toolOrder.filter((id) => inSidebarList(sidebarPlace(sidebarItems, id, personal), counts[id] ?? 0));
-  const inMore = toolOrder.filter((id) => !listed.includes(id));
-  const countOf = (id: SidebarItem) =>
-    id === "waiting" && waitingOnMe > 0 ? (
-      <CountBadge aria-label={t("notifications.summaryWaiting", { count: waitingOnMe })}>
-        {badgeCount(waitingOnMe)}
-      </CountBadge>
-    ) : id === "issues" && taskMentions > 0 ? (
-      <UnreadCount count={taskMentions} mentions />
-    ) : null;
-  // The name is on the row (the rail, which hides it, says it in its tip as any cut name): only what it adds.
-  const toolRow = (id: SidebarItem) => (
-    <ToolLink
-      key={id}
-      id={id}
-      className="sidebar__item"
-      data-unread={(id === "waiting" && unreadNotifications > 0) || (id === "issues" && unreadTasks > 0)}
-    >
-      <Icon name={SIDEBAR_TOOLS[id].icon} />
-      <RowLabel>{t(`shell.${id}`)}</RowLabel>
-      {countOf(id)}
-    </ToolLink>
-  );
-  // A tile of the column: its name in the tip, and on its corner how many wait, as the list counts them: red for what
-  // is for me (a mention, something waiting on me), neutral for what is only unread. Said in its label.
-  const markOf = (id: SidebarItem): { kind: "you" | "unread" | "dot"; count: number } | undefined => {
-    const you = id === "issues" ? taskMentions : id === "waiting" ? waitingOnMe : 0;
-    if (you > 0) return { kind: "you", count: you };
-
-    const unread = id === "issues" ? unreadTasks : id === "waiting" ? unreadNotifications : 0;
-    return unread > 0 ? { kind: "unread", count: unread } : undefined;
-  };
-  const toolTile = (id: SidebarItem) => {
-    const mark = markOf(id);
-    const name = t(`shell.${id}`);
-    return (
-      <ToolLink
-        key={id}
-        id={id}
-        className="sidebar__tile"
-        aria-label={
-          mark
-            ? t(`sidebarColumn.${mark.kind === "dot" ? "unread" : mark.kind}Count`, { name, count: mark.count })
-            : name
-        }
-        data-mark={mark?.kind}
-      >
-        <Icon name={SIDEBAR_TOOLS[id].icon} />
-        {mark &&
-          (mark.kind === "dot" ? (
-            <span className="sidebar__tile-dot" aria-hidden="true" />
-          ) : mark.kind === "you" ? (
-            <CountBadge className="sidebar__tile-count" aria-hidden="true">
-              {badgeCount(mark.count)}
-            </CountBadge>
-          ) : (
-            <CountChip className="sidebar__tile-count sidebar__tile-count--quiet" aria-hidden="true">
-              {badgeCount(mark.count)}
-            </CountChip>
-          ))}
-      </ToolLink>
-    );
-  };
   // Agents waiting for an offline computer: "esperando" instead of anything "working".
   const outages = useMachineOutages(orgId);
   const waitingFor = useMemo(() => waitingComputerByAgent(outages.data?.outages), [outages.data]);
@@ -403,11 +359,10 @@ export const Sidebar = memo(function Sidebar() {
   const noInternet = useMemo(() => noInternetAgents(outages.data), [outages.data]);
   // The agents' presence and lines (ADR 0084): the one place that polls them; every face reads the same list. Their
   // work for me, workspace-wide (the addendum of 2026-11-13): who works and who waits, wherever it runs.
-  const agentStatuses = useAgentStatuses(orgId).data;
-  const workKey = (agentStatuses ?? [])
-    .flatMap((s) => (s.work && s.work.state !== "later" ? [`${s.agentId}:${s.work.state}`] : []))
-    .sort()
-    .join();
+  // Read as one key, so a status that moves no one's work leaves the sidebar alone: each face hears its own.
+  const workKey = useQuery({ ...agentStatusQuery(api, orgId), select: workKeyOf }).data ?? "";
+  // The names an agent's line may say (where it works), the same object while no channel changes its name.
+  const channelNames = useChannelsPick(orgId, namesOf) ?? NO_NAMES;
   // The tab's title: "(3) agentes.chat", what the sidebar's numbers add up to (agents it doesn't list left out).
   const hiddenAgents = useMemo(() => hiddenAgentIds(org, dir.agents), [org, dir.agents]);
   useUnreadTitle(orgId, hiddenAgents);
@@ -415,10 +370,21 @@ export const Sidebar = memo(function Sidebar() {
   const dmChannels = new Set((dms.data ?? []).map((d) => d.channelId));
   // Hover, focus, or pointerdown loads the full conversation (and AgentSidebar for agent DMs) with 0ms delay.
   const qc = useQueryClient();
-  const api = useApi();
-  const prefetch = (channelId: string) => prefetchChannel(qc, api, orgId, channelId);
-  const prefetchAgentDm = (agentId: string) => prefetchDm(qc, api, orgId, "agent", agentId);
-  const prefetchPersonDm = (userId: string) => prefetchDm(qc, api, orgId, "person", userId);
+  // The rows' right click menus come with the first one asked for, before it opens.
+  const [menusOn, setMenusOn] = useState(false);
+  const menus = useRef<RowMenus | null>(null);
+  const rowMenus = () => {
+    if (!menus.current) flushSync(() => setMenusOn(true));
+    return menus.current;
+  };
+  const acts = useSteady<RowActs>({
+    prefetchChannel: (channelId) => prefetchChannel(qc, api, orgId, channelId),
+    prefetchAgent: (agentId) => prefetchDm(qc, api, orgId, "agent", agentId),
+    prefetchPerson: (userId) => prefetchDm(qc, api, orgId, "person", userId),
+    channelMenu: (c, extra) => rowMenus()?.channelMenu(c, extra) ?? [],
+    agentMenu: (a) => rowMenus()?.agentMenu(a) ?? [],
+    personMenu: (m) => rowMenus()?.personMenu(m) ?? [],
+  });
   // …and the unread and latest ones as soon as the workspace opens.
   usePrefetchRecent(orgId, 8);
   // The right hand (ADR 0137): the first of the agents; outside its audience, none.
@@ -433,7 +399,8 @@ export const Sidebar = memo(function Sidebar() {
   const sections = useSidebarSections(me.user.id, orgId);
   // Favoritos (ADR 0260): their own part in a team's list; on top of their own lists in a personal workspace.
   const favorites = useSidebarFavorites();
-  const { view, setView, pins } = favorites;
+  const { view, pins } = favorites;
+  const favoriteDrag = useListDrag(favorites.list, favorites.place, favorites.move);
 
   // Who works now: a run this tab hears, or the agents' list (work handed off in two agents' DM too). Who waits on
   // someone or is in line.
@@ -512,58 +479,40 @@ export const Sidebar = memo(function Sidebar() {
     loading: channels.isLoading,
     // A personal workspace keeps its favorite conversations on top of its list (ADR 0159), with no sections.
     pinned: personal ? pins.channels : [],
-    onPrefetch: prefetch,
+    acts,
+    place: favoriteDrag.none,
   });
-  const agentRow = (a: Agent, opts: { move?: HTMLAttributes<HTMLAnchorElement> } = {}) => {
+  const agentRow = (a: Agent, place?: FavoritePlace) => {
     const dm = dmOf.get(a.id);
-    const unread = dm?.unread ?? 0;
     return (
-      <ErrorBoundary
+      <AgentRow
         key={a.id}
-        resetKey={a}
-        fallback={() => (
-          <div className="sidebar__row" data-agent-row={a.id}>
-            <UnshownRow />
-          </div>
-        )}
-      >
-        <AgentRow
-          agent={a}
-          arrival={arrivalProps(arrivedAgents, a.id)}
-          unread={unread}
-          waitingFor={waitingFor.get(a.id)}
-          noInternet={noInternet.get(a.id)}
-          live={busy.has(a.id) || waits.has(a.id) || waitingFor.has(a.id) || noInternet.has(a.id) || unread > 0}
-          dm={dm}
-          onPrefetch={() => prefetchAgentDm(a.id)}
-          onOpen={() => markOpen(dm?.channelId ?? a.id)}
-          drag={opts.move}
-          rail={rail}
-        />
-      </ErrorBoundary>
+        agent={a}
+        dm={dm}
+        waitingFor={waitingFor.get(a.id)}
+        noInternet={noInternet.get(a.id)}
+        live={
+          busy.has(a.id) || waits.has(a.id) || waitingFor.has(a.id) || noInternet.has(a.id) || (dm?.unread ?? 0) > 0
+        }
+        channelNames={channelNames}
+        acts={acts}
+        rail={rail}
+        {...arrivingOf(arrivedAgents, a.id)}
+        {...(place ?? favoriteDrag.none)}
+      />
     );
   };
-  const personRow = (m: Member, move?: HTMLAttributes<HTMLAnchorElement>) => {
-    const dm = dmOf.get(m.userId);
-    return (
-      <ErrorBoundary key={m.userId} resetKey={m} fallback={unshownRow}>
-        <PersonRow
-          member={m}
-          last={dm?.lastMessage}
-          unread={dm?.unread ?? 0}
-          onPrefetch={() => prefetchPersonDm(m.userId)}
-          onOpen={() => markOpen(dm?.channelId ?? m.userId)}
-          rowProps={move}
-        />
-      </ErrorBoundary>
-    );
-  };
+  const personRow = (m: Member, place?: FavoritePlace) => (
+    <PersonRow key={m.userId} member={m} dm={dmOf.get(m.userId)} acts={acts} {...(place ?? favoriteDrag.none)} />
+  );
+  const rightHandRow = rightHand && <RightHandRow key={rightHand.id} agent={rightHand} dm={rightHandDm} acts={acts} />;
   // Only the middle scrolls: the workspace card on top and the foot stay put. The active item paints its own
   // background (no sliding pill).
   const navRef = useRef<HTMLDivElement>(null);
   useRowsDrawIn(navRef);
   // The list fades out at an edge only while there is more to scroll past it (no hard cut); re-checked as lists load.
-  useScrollEdges(navRef, [channels.data, dms.data, shownAgents.length, dir.members.length, rail]);
+  // It watches their size itself, so a count or a last message that moves asks for no layout.
+  useScrollEdges(navRef, [Boolean(channels.data), Boolean(dms.data), shownAgents.length, dir.members.length, rail]);
 
   // A tablet's open sidebar folds back on a new page, a width change, Esc (before the page sees it: Esc in a channel
   // would stop an agent; an open menu closes first), a press outside it and focus leaving it (Tab past its end would
@@ -613,20 +562,20 @@ export const Sidebar = memo(function Sidebar() {
   const sectionMenu = (id: SectionKey) =>
     entityMenu(() => [{ kind: "header", label: sectionName(t, id, personal) }, ...sectionOrder.entries(id)]);
   // What the headers' + and the sidebar's own menu (right click on its empty space) create, each as far as the role allows.
-  const item = (id: string, label: string, icon: IconName, run: () => void): MenuEntry => ({
-    kind: "item",
-    id,
-    label,
-    icon,
-    run,
-  });
-  const newChannelItem = can(org, "create_channels")
-    ? [item("new-channel", t(modeKey(org, "shell.sidebarMenu.newChannel")), "channel", () => setCreatingChannel(true))]
-    : [];
-  const archivedItem =
-    archivedChannels.length > 0
-      ? [item("archived-channels", t("channel.archivedTitle"), "archive", () => setShowArchived(true))]
-      : [];
+  const newChannelItem = useMemo(
+    () =>
+      can(org, "create_channels")
+        ? [item("new-channel", t(modeKey(org, "shell.sidebarMenu.newChannel")), "channel", createChannel)]
+        : [],
+    [org, t, createChannel],
+  );
+  const addEntries = useMemo(
+    () => [
+      ...newChannelItem,
+      ...(hasArchived ? [item("archived-channels", t("channel.archivedTitle"), "archive", showArchive)] : []),
+    ],
+    [newChannelItem, hasArchived, t, showArchive],
+  );
   // Any member of a team makes their own personal agent (ADR 0283 §2), on a server that has them.
   const makesOwnAgent = personalAgentsServed && !personal && !org.deletion;
   const createAgentItem =
@@ -640,7 +589,7 @@ export const Sidebar = memo(function Sidebar() {
   const spaceEvent = (e: { target: EventTarget }) => !(e.target instanceof Element && e.target.closest("a[href]"));
   const sidebarMenu = entityMenu(() => [
     { kind: "header", label: t("shell.sidebarMenu.title") },
-    item("customize", t("shell.customizeSidebar"), "settings", () => setCustomizing(true)),
+    item("customize", t("shell.customizeSidebar"), "settings", customize),
     { kind: "separator" },
     ...newChannelItem,
     { kind: "separator" },
@@ -655,9 +604,9 @@ export const Sidebar = memo(function Sidebar() {
       all={listedChannels}
       loading={channels.isLoading}
       sections={sections}
-      onNewChannel={() => setCreatingChannel(true)}
+      onNewChannel={createChannel}
       headProps={personal ? sectionMenu("channels") : undefined}
-      addEntries={[...newChannelItem, ...archivedItem]}
+      addEntries={addEntries}
       withOthers={personal}
     />
   );
@@ -665,46 +614,6 @@ export const Sidebar = memo(function Sidebar() {
   // ── The tools on top of the panel (ADR 0310), each person's way: a row each, a row of tiles or a block ──
   // The rail lays its tools out alone, as rows without their words.
   const toolsMode: SidebarToolsMode = rail ? "list" : toolsModeOf(view);
-  const customize = () => setCustomizing(true);
-  // Início and the app store are tools like the rest (first and last by default), placed by Personalizar. A team's panel
-  // holds More with its tools; a personal workspace keeps it at its end (ADR 0159).
-  const toolRows = (
-    <>
-      {listed.length > 0 && <ToolList items={listed} row={toolRow} />}
-      {!personal && <MoreTools items={inMore} row={toolRow} countOf={countOf} onCustomize={customize} />}
-    </>
-  );
-  // Closed, the tools' block says how many wait on the person in all of them, as a closed part does.
-  const toolsForYou = toolOrder.reduce((n, id) => {
-    const mark = markOf(id);
-    return mark?.kind === "you" ? n + mark.count : n;
-  }, 0);
-  const toolsPart =
-    toolsMode === "compact" ? (
-      <div
-        className="sidebar__tiles"
-        role="toolbar"
-        aria-orientation="horizontal"
-        aria-label={t("sidebarColumn.label")}
-        onKeyDown={toolbarKeys}
-      >
-        <ToolList items={listed} row={toolTile} />
-        {!personal && <MoreTools items={inMore} row={toolTile} countOf={countOf} onCustomize={customize} tile />}
-      </div>
-    ) : toolsMode === "section" ? (
-      <SidebarSection
-        id="tools"
-        label={t("shell.sidebarSetup.tools")}
-        sections={sections}
-        className="sidebar__section--part sidebar__tools"
-        summary={toolsForYou > 0 && <UnreadCount count={toolsForYou} mentions />}
-      >
-        {toolRows}
-      </SidebarSection>
-    ) : (
-      <div className="sidebar__group sidebar__tools">{toolRows}</div>
-    );
-
   // ── A personal workspace's list (ADR 0159): its tools in sight, its agents and its group conversations ──
   const ownAgents = (() => {
     const { top, rest } = splitPinned(shownAgents, pins.agents, (a) => a.id);
@@ -712,19 +621,11 @@ export const Sidebar = memo(function Sidebar() {
   })();
   const personalBlocks: Record<SectionKey, ReactNode> = {
     // The tools in sight (the app store's row last by default), as the person shows them.
-    tools: toolsPart,
+    tools: <SidebarTools place="block" toolsMode={toolsMode} sections={sections} onCustomize={customize} />,
     channels: channelsPart,
     agents: (dir.loading || rightHand || team.length > 0 || createAgentItem.length > 0) && (
       <div className="sidebar__group sidebar__agents-plain">
-        {rightHand && (
-          <RightHandRow
-            agent={rightHand}
-            last={rightHandDm?.lastMessage}
-            unread={rightHandDm?.unread ?? 0}
-            onPrefetch={() => prefetchAgentDm(rightHand.id)}
-            onOpen={() => rightHandDm && markOpen(rightHandDm.channelId)}
-          />
-        )}
+        {rightHandRow}
         {dir.loading && team.length === 0 && <SidebarSkeleton count={2} avatar label={t("common.loadingList")} />}
         {ownAgents.top.map((a) => agentRow(a))}
         {ownAgents.top.length > 0 && ownAgents.rest.length > 0 && <hr className="sidebar__pins-end" />}
@@ -748,26 +649,25 @@ export const Sidebar = memo(function Sidebar() {
   };
 
   // ── A team's list (ADR 0260): Inbox, Favoritos, Canais, Mensagens diretas ──
-  const favoriteDrag = useListDrag(favorites.list, favorites.place, favorites.move);
   const channelById = new Map(listedChannels.map((c) => [c.id, c]));
   const favoriteRows = personal
     ? []
     : favorites.list.flatMap((key) => {
         const f = favorites.parse(key);
         if (!f) return [];
-        const move = favoriteDrag.row(key);
+        const place = favoriteDrag.place(key);
         if (f.kind === "agent") {
           const a = dir.agentById.get(f.id);
-          return a && (startsDm(org, a) || dmHoldsMessages(dmOf.get(a.id) ?? {})) ? [agentRow(a, { move })] : [];
+          return a && (startsDm(org, a) || dmHoldsMessages(dmOf.get(a.id) ?? {})) ? [agentRow(a, place)] : [];
         }
         if (f.kind === "person") {
           const m = f.id === me.user.id ? undefined : dir.memberById.get(f.id);
-          return m ? [personRow(m, move)] : [];
+          return m ? [personRow(m, place)] : [];
         }
         const alert = allAlerts.find((c) => c.id === f.id);
-        if (alert) return [<AlertChannelRow key={alert.id} channel={alert} onPrefetch={prefetch} move={move} />];
+        if (alert) return [<AlertChannelRow key={alert.id} channel={alert} acts={acts} {...place} />];
         const c = channelById.get(f.id);
-        return c ? [channelRows.row(c, { favorite: move })] : [];
+        return c ? [channelRows.row(c, place)] : [];
       });
   // Mensagens diretas: everyone in the workspace and the agents that talk to me, together (`dmList`), less Favoritos.
   // The person may list the agents apart (the chat settings' `agentList`): Agentes, then a part per sector.
@@ -814,22 +714,7 @@ export const Sidebar = memo(function Sidebar() {
   }, 0);
   /** A person or an agent of Mensagens diretas: the right hand's own row, an agent's, a person's. */
   const dmRowOf = (l: (typeof dmRows)[number]) =>
-    l.agent ? (
-      l.agent === rightHand ? (
-        <RightHandRow
-          key={l.id}
-          agent={l.agent}
-          last={rightHandDm?.lastMessage}
-          unread={rightHandDm?.unread ?? 0}
-          onPrefetch={() => prefetchAgentDm(rightHand.id)}
-          onOpen={() => rightHandDm && markOpen(rightHandDm.channelId)}
-        />
-      ) : (
-        agentRow(l.agent)
-      )
-    ) : (
-      l.member && personRow(l.member)
-    );
+    l.agent ? (l.agent === rightHand ? rightHandRow : agentRow(l.agent)) : l.member && personRow(l.member);
   // Shrunk to its column, a team's sidebar keeps its conversations under the tools, as a personal one's rail does:
   // Favoritos, the channels by their initials, Mensagens diretas; the counts stay on the faces.
   const railList = !personal && rail && (
@@ -842,7 +727,7 @@ export const Sidebar = memo(function Sidebar() {
       {alertChannels.length > 0 && (
         <>
           {alertChannels.map((c) => (
-            <AlertChannelRow key={c.id} channel={c} onPrefetch={prefetch} />
+            <AlertChannelRow key={c.id} channel={c} acts={acts} {...favoriteDrag.none} />
           ))}
           <hr className="sidebar__col-line" />
         </>
@@ -873,20 +758,6 @@ export const Sidebar = memo(function Sidebar() {
   const newAgentRow = createAgentItem.length > 0 && (
     <AddRow icon="plus" label={t("sidebarAgents.newAgent")} onClick={newAgent} />
   );
-  // Its one choice, "Mostrar", filters agents and people alike (apart, the Agentes part has it too).
-  const listMenu = (label: string) => (
-    <MoreMenu label={label} className="sidebar__section-add">
-      <MenuRadioGroup
-        label={t("sidebarDms.show")}
-        value={view.dms ?? "all"}
-        onValueChange={(v) => setView((now) => ({ ...now, dms: v as SidebarDmShow }))}
-        options={(["all", "recent"] as const).map((value) => ({
-          value,
-          label: t(`sidebarDms.shows.${value}`),
-        }))}
-      />
-    </MoreMenu>
-  );
   // Apart (`agentsApart`): the agents in no sector, the right hand first, then each sector's, as Mensagens diretas
   // orders them; Novo agente closes Agentes.
   const agentParts = agentsApart && (
@@ -899,7 +770,7 @@ export const Sidebar = memo(function Sidebar() {
             sections={sections}
             className="sidebar__section--part"
             summary={unreadIn(looseAgents) > 0 && <UnreadCount count={unreadIn(looseAgents)} />}
-            action={listMenu(t("agentGroups.options", { name: t("shell.agents") }))}
+            action={<DmShowMenu label={t("agentGroups.options", { name: t("shell.agents") })} />}
           >
             {looseAgents.map(dmRowOf)}
             {newAgentRow}
@@ -927,7 +798,7 @@ export const Sidebar = memo(function Sidebar() {
     // The tools on top by default; the rail has them in its column.
     tools: !rail && (
       <div className="sidebar__block" data-section="tools" data-tools={toolsMode}>
-        {toolsPart}
+        <SidebarTools place="block" toolsMode={toolsMode} sections={sections} onCustomize={customize} />
       </div>
     ),
     favorites: favoriteRows.length > 0 && (
@@ -960,7 +831,7 @@ export const Sidebar = memo(function Sidebar() {
           summary={alertsUnread && <QuietDot />}
         >
           {alertChannels.map((c) => (
-            <AlertChannelRow key={c.id} channel={c} onPrefetch={prefetch} />
+            <AlertChannelRow key={c.id} channel={c} acts={acts} {...favoriteDrag.none} />
           ))}
         </SidebarSection>
       </div>
@@ -991,7 +862,7 @@ export const Sidebar = memo(function Sidebar() {
             summary={dmsUnread > 0 && <UnreadCount count={dmsUnread} />}
             action={
               <>
-                {listMenu(t("sidebarDms.options"))}
+                <DmShowMenu label={t("sidebarDms.options")} />
                 {/* "Nova mensagem" is Ir para, which finds anyone (people and agents). */}
                 <Button
                   variant="ghost"
@@ -1103,13 +974,14 @@ export const Sidebar = memo(function Sidebar() {
       {/* A personal workspace's end (ADR 0159): one More, holding Início, Go to and every tool not in sight. */}
       {personal && (
         <div className="sidebar__end">
-          <MoreTools items={inMore} row={toolRow} countOf={countOf} onCustomize={customize} home />
+          <SidebarTools place="end" sections={sections} onCustomize={customize} />
         </div>
       )}
 
-      <ArchivedChannelsDialog open={showArchived} onClose={() => setShowArchived(false)} />
-      <NewChannelDialog open={creatingChannel} onOpenChange={setCreatingChannel} />
-      <SidebarSetupDialog open={customizing} onClose={() => setCustomizing(false)} />
+      {/* Each from its first opening on: closed, they read the lists too, and drew with every one that moved. */}
+      {dialogs.archived && <ArchivedChannelsDialog open={showArchived} onClose={() => setShowArchived(false)} />}
+      {dialogs.channel && <NewChannelDialog open={creatingChannel} onOpenChange={setCreatingChannel} />}
+      {dialogs.setup && <SidebarSetupDialog open={customizing} onClose={() => setCustomizing(false)} />}
 
       {/* Beta: the way to the feedback form, a row of its own at the bottom, where this server takes it. Not beside
           the person's name, which it would leave no room for; the rail has no room for a row's words. Settings is on
@@ -1165,8 +1037,7 @@ export const Sidebar = memo(function Sidebar() {
                 <Icon name="search" />
               </button>
               <hr className="sidebar__col-line" />
-              <ToolList items={listed} row={toolTile} />
-              <MoreTools items={inMore} row={toolTile} countOf={countOf} onCustomize={customize} tile />
+              <SidebarTools place="column" sections={sections} onCustomize={customize} />
               {railList}
               <span className="sidebar__col-gap" />
               <AgoraButton className="sidebar__agora" align="end" />
@@ -1178,8 +1049,158 @@ export const Sidebar = memo(function Sidebar() {
         </>
       )}
       {!rail && !compact && !float && <SidebarGrip personal={personal} />}
+      {menusOn && <RowMenusHost into={menus} />}
       <SidebarNavWatcher navRef={navRef} tablet={tablet} listVersion={listVersion} />
     </nav>
+  );
+});
+
+/**
+ * The sidebar's tools, in one of their places: `block`, on top of the panel, each person's way (a row each, a row of
+ * tiles or a block of their own, ADR 0310); `column`, the tiles of a team's collapsed sidebar; `end`, a personal
+ * workspace's More (ADR 0159). They read their own counts, so a message in a conversation draws none of them, and a
+ * count of theirs draws none of the conversations.
+ */
+const SidebarTools = memo(function SidebarTools({
+  place,
+  toolsMode = "list",
+  sections,
+  onCustomize,
+}: {
+  place: "block" | "column" | "end";
+  toolsMode?: SidebarToolsMode;
+  sections: ReturnType<typeof useSidebarSections>;
+  onCustomize: () => void;
+}) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const orgId = org.id;
+  const personal = isPersonal(org);
+  const overview = useOverview(orgId);
+  // The inbox: bold while something in it is unread (live through `notification.counts`).
+  const notificationCount = useNotificationCount(orgId).data;
+  const unreadNotifications = notificationCount?.unread ?? 0;
+  // Everything that waits on me (ADR 0218): Não lidas' count in a team's list, the inbox's in a personal one.
+  const legacyWaiting = useInboxWaiting(orgId);
+  const waitingOnMe = notificationCount?.attention ?? legacyWaiting;
+  // Tarefas: bold (a dot in the column) for a reply I haven't read in a task's conversation, red for a mention of me.
+  const { unread: unreadTasks, mentions: taskMentions } = useTasksUnread(orgId);
+  // The tools, each where I put it (the rest in More); one there "when there's something" while its count is.
+  const sidebarItems = useSidebarItems(orgId).data;
+  const counts: Partial<Record<SidebarItem, number>> = {
+    waiting: waitingOnMe,
+  };
+  // The mode's defaults and order (ADR 0159). Code only where it has anything for me (ADR 0215 §12). The inbox is one
+  // of the tools, first by default (ADR 0310).
+  const toolOrder = offeredTools(sidebarItemOrder(personal), overview.data?.code, sidebarItems);
+  const listed = toolOrder.filter((id) => inSidebarList(sidebarPlace(sidebarItems, id, personal), counts[id] ?? 0));
+  const inMore = toolOrder.filter((id) => !listed.includes(id));
+  const countOf = (id: SidebarItem) =>
+    id === "waiting" && waitingOnMe > 0 ? (
+      <CountBadge aria-label={t("notifications.summaryWaiting", { count: waitingOnMe })}>
+        {badgeCount(waitingOnMe)}
+      </CountBadge>
+    ) : id === "issues" && taskMentions > 0 ? (
+      <UnreadCount count={taskMentions} mentions />
+    ) : null;
+  // The name is on the row (the rail, which hides it, says it in its tip as any cut name): only what it adds.
+  const toolRow = (id: SidebarItem) => (
+    <ToolLink
+      key={id}
+      id={id}
+      className="sidebar__item"
+      data-unread={(id === "waiting" && unreadNotifications > 0) || (id === "issues" && unreadTasks > 0)}
+    >
+      <Icon name={SIDEBAR_TOOLS[id].icon} />
+      <RowLabel>{t(`shell.${id}`)}</RowLabel>
+      {countOf(id)}
+    </ToolLink>
+  );
+  // A tile of the column: its name in the tip, and on its corner how many wait, as the list counts them: red for what
+  // is for me (a mention, something waiting on me), neutral for what is only unread. Said in its label.
+  const markOf = (id: SidebarItem): { kind: "you" | "unread" | "dot"; count: number } | undefined => {
+    const you = id === "issues" ? taskMentions : id === "waiting" ? waitingOnMe : 0;
+    if (you > 0) return { kind: "you", count: you };
+
+    const unread = id === "issues" ? unreadTasks : id === "waiting" ? unreadNotifications : 0;
+    return unread > 0 ? { kind: "unread", count: unread } : undefined;
+  };
+  const toolTile = (id: SidebarItem) => {
+    const mark = markOf(id);
+    const name = t(`shell.${id}`);
+    return (
+      <ToolLink
+        key={id}
+        id={id}
+        className="sidebar__tile"
+        aria-label={
+          mark
+            ? t(`sidebarColumn.${mark.kind === "dot" ? "unread" : mark.kind}Count`, { name, count: mark.count })
+            : name
+        }
+        data-mark={mark?.kind}
+      >
+        <Icon name={SIDEBAR_TOOLS[id].icon} />
+        {mark &&
+          (mark.kind === "dot" ? (
+            <span className="sidebar__tile-dot" aria-hidden="true" />
+          ) : mark.kind === "you" ? (
+            <CountBadge className="sidebar__tile-count" aria-hidden="true">
+              {badgeCount(mark.count)}
+            </CountBadge>
+          ) : (
+            <CountChip className="sidebar__tile-count sidebar__tile-count--quiet" aria-hidden="true">
+              {badgeCount(mark.count)}
+            </CountChip>
+          ))}
+      </ToolLink>
+    );
+  };
+  if (place === "column")
+    return (
+      <>
+        <ToolList items={listed} row={toolTile} />
+        <MoreTools items={inMore} row={toolTile} countOf={countOf} onCustomize={onCustomize} tile />
+      </>
+    );
+  if (place === "end")
+    return <MoreTools items={inMore} row={toolRow} countOf={countOf} onCustomize={onCustomize} home />;
+  // Início and the app store are tools like the rest (first and last by default), placed by Personalizar. A team's panel
+  // holds More with its tools; a personal workspace keeps it at its end (ADR 0159).
+  const toolRows = (
+    <>
+      {listed.length > 0 && <ToolList items={listed} row={toolRow} />}
+      {!personal && <MoreTools items={inMore} row={toolRow} countOf={countOf} onCustomize={onCustomize} />}
+    </>
+  );
+  // Closed, the tools' block says how many wait on the person in all of them, as a closed part does.
+  const toolsForYou = toolOrder.reduce((n, id) => {
+    const mark = markOf(id);
+    return mark?.kind === "you" ? n + mark.count : n;
+  }, 0);
+  return toolsMode === "compact" ? (
+    <div
+      className="sidebar__tiles"
+      role="toolbar"
+      aria-orientation="horizontal"
+      aria-label={t("sidebarColumn.label")}
+      onKeyDown={toolbarKeys}
+    >
+      <ToolList items={listed} row={toolTile} />
+      {!personal && <MoreTools items={inMore} row={toolTile} countOf={countOf} onCustomize={onCustomize} tile />}
+    </div>
+  ) : toolsMode === "section" ? (
+    <SidebarSection
+      id="tools"
+      label={t("shell.sidebarSetup.tools")}
+      sections={sections}
+      className="sidebar__section--part sidebar__tools"
+      summary={toolsForYou > 0 && <UnreadCount count={toolsForYou} mentions />}
+    >
+      {toolRows}
+    </SidebarSection>
+  ) : (
+    <div className="sidebar__group sidebar__tools">{toolRows}</div>
   );
 });
 
@@ -1231,33 +1252,36 @@ function useSidebarSections(userId: string, orgId: string) {
   const [saved, setSaved] = useState(() => ({ key, closed: new Set(storedStrings(key)) }));
   // The sidebar stays mounted when the workspace changes: that one's own state.
   if (saved.key !== key) setSaved({ key, closed: new Set(storedStrings(key)) });
-  const change = (edit: (closed: Set<string>) => void) =>
-    setSaved((prev) => {
-      const closed = new Set(prev.closed);
-      edit(closed);
-      storage.set(prev.key, JSON.stringify([...closed]));
-      return { key: prev.key, closed };
-    });
-  const openIn = (closed: Set<string>, id: SectionId, byDefault: boolean) =>
-    closed.has(id) ? false : closed.has(`+${id}`) || byDefault;
-  const toggle = (id: SectionId, byDefault = true) =>
-    change((closed) => {
-      const open = openIn(closed, id, byDefault);
-      closed.delete(id);
-      closed.delete(`+${id}`);
-      if (open) closed.add(id);
-      else if (!byDefault) closed.add(`+${id}`);
-    });
-  /** "Fechar todas" / "Abrir todas" for the channel categories and the groups of agents. */
-  const setAll = (ids: SectionId[], open: boolean) =>
-    change((closed) => {
-      for (const id of ids) {
+  // The same object until one opens or closes: the parts that take it draw then alone.
+  return useMemo(() => {
+    const change = (edit: (closed: Set<string>) => void) =>
+      setSaved((prev) => {
+        const closed = new Set(prev.closed);
+        edit(closed);
+        storage.set(prev.key, JSON.stringify([...closed]));
+        return { key: prev.key, closed };
+      });
+    const openIn = (closed: Set<string>, id: SectionId, byDefault: boolean) =>
+      closed.has(id) ? false : closed.has(`+${id}`) || byDefault;
+    const toggle = (id: SectionId, byDefault = true) =>
+      change((closed) => {
+        const open = openIn(closed, id, byDefault);
         closed.delete(id);
         closed.delete(`+${id}`);
-        closed.add(open ? `+${id}` : id);
-      }
-    });
-  return { isOpen: (id: SectionId, byDefault = true) => openIn(saved.closed, id, byDefault), toggle, setAll };
+        if (open) closed.add(id);
+        else if (!byDefault) closed.add(`+${id}`);
+      });
+    /** "Fechar todas" / "Abrir todas" for the channel categories and the groups of agents. */
+    const setAll = (ids: SectionId[], open: boolean) =>
+      change((closed) => {
+        for (const id of ids) {
+          closed.delete(id);
+          closed.delete(`+${id}`);
+          closed.add(open ? `+${id}` : id);
+        }
+      });
+    return { isOpen: (id: SectionId, byDefault = true) => openIn(saved.closed, id, byDefault), toggle, setAll };
+  }, [saved]);
 }
 
 /**
@@ -1326,25 +1350,125 @@ function SidebarSection({
   );
 }
 
+/** The conversations' ⋯. Its one choice, "Mostrar", filters agents and people alike (apart, Agentes has it too). */
+const DmShowMenu = memo(function DmShowMenu({ label }: { label: string }) {
+  const { t } = useTranslation();
+  const orgId = useOrg().org.id;
+  const view = useSidebarView(orgId);
+  const setView = useSetSidebarView(orgId);
+  return (
+    <MoreMenu label={label} className="sidebar__section-add">
+      <MenuRadioGroup
+        label={t("sidebarDms.show")}
+        value={view.dms ?? "all"}
+        onValueChange={(v) => setView((now) => ({ ...now, dms: v as SidebarDmShow }))}
+        options={(["all", "recent"] as const).map((value) => ({
+          value,
+          label: t(`sidebarDms.shows.${value}`),
+        }))}
+      />
+    </MoreMenu>
+  );
+});
+
 /** Something new, quietly (ADR 0308): an alerts channel's dot, never bold and never a count. */
 function QuietDot() {
   const { t } = useTranslation();
   return <span className="sidebar__quiet-dot" role="img" aria-label={t("forum.unread")} />;
 }
 
+/**
+ * What the rows do, handed to each as one object that never changes (`useSteady`), so a row draws again for its own data
+ * alone: reading one channel, or a message in it, draws that row and no other.
+ */
+interface RowActs {
+  prefetchChannel: (channelId: string) => void;
+  prefetchAgent: (agentId: string) => void;
+  prefetchPerson: (userId: string) => void;
+  /** A row's right click; `extra`: a channel's "Move to section". */
+  channelMenu: (c: Channel, extra?: MenuEntry[]) => MenuEntry[];
+  agentMenu: (a: Agent) => MenuEntry[];
+  personMenu: (m: Member) => MenuEntry[];
+}
+
+/** The favorites' drag and Alt+Shift+↑/↓ (`useListDrag`), by the row's key. */
+interface ListDragActs {
+  step: (key: string, delta: -1 | 1) => void;
+  start: (e: DragEvent, key: string) => void;
+  over: (e: DragEvent, key: string) => void;
+  drop: (e: DragEvent) => void;
+  end: () => void;
+}
+
+/** A row's place among the favorites: its key, how a dragged row would land on it, and what dragging it does. */
+interface FavoritePlace {
+  favorite?: string | undefined;
+  favoriteDrop?: "before" | "after" | "into" | undefined;
+  favoriteActs: ListDragActs;
+}
+
+/** The drag's props on a favorite's link; none for a row that isn't among them. */
+function favoriteProps({ favorite: key, favoriteDrop, favoriteActs: acts }: FavoritePlace) {
+  if (key === undefined) return undefined;
+  return {
+    draggable: true,
+    "aria-keyshortcuts": "Alt+Shift+ArrowUp Alt+Shift+ArrowDown",
+    "data-drop": favoriteDrop,
+    onKeyDown: (e: ReactKeyboardEvent) => {
+      const step = moveStep(e);
+      if (!step) return;
+      e.preventDefault();
+      acts.step(key, step);
+    },
+    onDragStart: (e: DragEvent) => acts.start(e, key),
+    onDragOver: (e: DragEvent) => acts.over(e, key),
+    onDrop: acts.drop,
+    onDragEnd: acts.end,
+  } as HTMLAttributes<HTMLAnchorElement> & { "data-drop"?: string };
+}
+
+/** A row's marks while it lands (`arrivalProps`), as two numbers: an object would be a new one at every draw. */
+interface Arriving {
+  arriving?: number | undefined;
+  arriveDelay?: string | undefined;
+}
+const arrivingOf = (arrived: ReadonlyMap<string, number>, id: string): Arriving => {
+  const at = arrivalProps(arrived, id);
+  return at.style
+    ? { arriving: at["data-arriving"], arriveDelay: (at.style as Record<string, string>)["--arrive-delay"] }
+    : {};
+};
+const landing = ({ arriving, arriveDelay }: Arriving) =>
+  arriving === undefined
+    ? {}
+    : { "data-arriving": arriving, style: { "--arrive-delay": arriveDelay } as CSSProperties };
+
+type RowMenus = Pick<RowActs, "channelMenu" | "agentMenu" | "personMenu">;
+
+/**
+ * The rows' right click menus. Their hooks (a dozen of mutations and lists each) are asked once for the whole sidebar,
+ * and only from the first right click on: every row used to hold its own.
+ */
+function RowMenusHost({ into }: { into: { current: RowMenus | null } }) {
+  const channelMenu = useChannelMenu();
+  const agentMenu = useAgentMenu();
+  const personMenu = usePersonMenu();
+  useInsertionEffect(() => {
+    into.current = { channelMenu, agentMenu, personMenu };
+  });
+  return null;
+}
+
 /** An alerts channel's row (ADR 0308): its name and a quiet dot for what is new; muted, it rests dim. */
-function AlertChannelRow({
+const AlertChannelRow = memo(function AlertChannelRow({
   channel: c,
-  onPrefetch,
-  move,
-}: {
-  channel: Channel;
-  onPrefetch: (channelId: string) => void;
-  move?: HTMLAttributes<HTMLAnchorElement>;
-}) {
-  const entries = useChannelMenu();
-  const menu = entityMenu(() => entries(c));
+  acts,
+  ...place
+}: { channel: Channel; acts: RowActs } & FavoritePlace) {
+  const menu = entityMenu(() => acts.channelMenu(c));
+  const move = favoriteProps(place);
   const { org } = useOrg();
+  const prefetch = () => acts.prefetchChannel(c.id);
   return (
     <Link
       to="/org/$orgId/c/$channelId"
@@ -1356,8 +1480,8 @@ function AlertChannelRow({
       onContextMenu={menu.onContextMenu}
       onKeyDown={keysInTurn(move?.onKeyDown, menu.onKeyDown)}
       data-muted={c.muted || undefined}
-      onMouseEnter={() => onPrefetch(c.id)}
-      onFocus={() => onPrefetch(c.id)}
+      onMouseEnter={prefetch}
+      onFocus={prefetch}
       onClick={() => markOpen(c.id)}
     >
       <Icon name="bell" className="sidebar__channel-icon" />
@@ -1368,10 +1492,10 @@ function AlertChannelRow({
       {looksUnread(c) && <QuietDot />}
     </Link>
   );
-}
+});
 
 /** A part header's +: a menu of what it creates (none of it allowed: no +). */
-function SectionAdd({ label, entries }: { label: string; entries: MenuEntry[] }) {
+const SectionAdd = memo(function SectionAdd({ label, entries }: { label: string; entries: MenuEntry[] }) {
   if (!entries.length) return null;
   return (
     <Menu
@@ -1392,7 +1516,7 @@ function SectionAdd({ label, entries }: { label: string; entries: MenuEntry[] })
       <MenuEntries entries={entries} />
     </Menu>
   );
-}
+});
 
 /** A button over a row's end on hover or focus (`.sidebar__row-acts`), in place of its count or role. */
 function RowAction({ icon, label, onClick }: { icon: IconName; label: string; onClick: () => void }) {
@@ -1419,7 +1543,7 @@ const half = (e: DragEvent) => {
 
 /**
  * A list the person orders (Favoritos): a row dragged onto another goes before or after it, and Alt+Shift+↑/↓ on a
- * focused one moves it past its neighbour. `row(key)` gives each row's props.
+ * focused one moves it past its neighbour. `place(key)` gives each row's props (`favoriteProps`).
  */
 function useListDrag(
   keys: readonly string[],
@@ -1432,43 +1556,41 @@ function useListDrag(
     dragging.current = null;
     setMark(null);
   };
+  const acts = useSteady<ListDragActs>({
+    step: move,
+    start: (e, key) => {
+      dragging.current = key;
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("application/x-agentes-favorite", key);
+    },
+    over: (e, key) => {
+      const from = dragging.current;
+      if (!from || from === key) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const where = half(e);
+      if (mark?.key !== key || mark.where !== where) setMark({ key, where });
+    },
+    drop: (e) => {
+      const from = dragging.current;
+      const m = mark;
+      end();
+      if (!from || !m) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const i = keys.indexOf(m.key);
+      place(from, m.where === "before" ? m.key : (keys[i + 1] ?? null));
+    },
+    end,
+  });
   return {
-    row: (key: string) =>
-      ({
-        draggable: true,
-        "aria-keyshortcuts": "Alt+Shift+ArrowUp Alt+Shift+ArrowDown",
-        "data-drop": mark?.key === key ? mark.where : undefined,
-        onKeyDown: (e: ReactKeyboardEvent) => {
-          const step = moveStep(e);
-          if (!step) return;
-          e.preventDefault();
-          move(key, step);
-        },
-        onDragStart: (e: DragEvent) => {
-          dragging.current = key;
-          e.dataTransfer.effectAllowed = "move";
-          e.dataTransfer.setData("application/x-agentes-favorite", key);
-        },
-        onDragOver: (e: DragEvent) => {
-          const from = dragging.current;
-          if (!from || from === key) return;
-          e.preventDefault();
-          e.stopPropagation();
-          const where = half(e);
-          if (mark?.key !== key || mark.where !== where) setMark({ key, where });
-        },
-        onDrop: (e: DragEvent) => {
-          const from = dragging.current;
-          const m = mark;
-          end();
-          if (!from || !m) return;
-          e.preventDefault();
-          e.stopPropagation();
-          const i = keys.indexOf(m.key);
-          place(from, m.where === "before" ? m.key : (keys[i + 1] ?? null));
-        },
-        onDragEnd: end,
-      }) as HTMLAttributes<HTMLAnchorElement> & { "data-drop"?: string },
+    /** A row outside the favorites: no place, the same acts. */
+    none: { favoriteActs: acts } as FavoritePlace,
+    place: (key: string): FavoritePlace => ({
+      favorite: key,
+      favoriteDrop: mark?.key === key ? mark.where : undefined,
+      favoriteActs: acts,
+    }),
   };
 }
 
@@ -1501,6 +1623,131 @@ function toolbarKeys(e: ReactKeyboardEvent<HTMLDivElement>) {
   tiles.at(to === -1 ? tiles.length - 1 : Math.min(Math.max(to, 0), tiles.length - 1))?.focus();
 }
 
+/** What a channel's row does with the person's sections: its place among them, and dragging it (`useChannelSections`). */
+interface ChannelRowActs {
+  sectionEntries: (c: Channel) => MenuEntry[];
+  step: (c: Channel, delta: -1 | 1) => void;
+  start: (e: DragEvent, c: Channel) => void;
+  over: (e: DragEvent, c: Channel) => void;
+  drop: (e: DragEvent) => void;
+  end: () => void;
+}
+
+/** A channel's row. `top`: a personal workspace's favorite conversation, on top of its list. */
+const ChannelRow = memo(function ChannelRow({
+  channel: c,
+  top,
+  inSection,
+  drop,
+  acts,
+  own,
+  arriving,
+  arriveDelay,
+  favorite,
+  favoriteDrop,
+  favoriteActs,
+}: {
+  channel: Channel;
+  top: boolean;
+  /** It is in one of the person's sections, where Alt+Shift+↑/↓ moves it. */
+  inSection: boolean;
+  /** How a dragged channel would land on it. */
+  drop: "before" | "after" | "into" | undefined;
+  acts: RowActs;
+  own: ChannelRowActs;
+} & Arriving &
+  FavoritePlace) {
+  const { t } = useTranslation();
+  const { org, me } = useOrg();
+  const orgId = org.id;
+  const navigate = useNavigate();
+  const personal = isPersonal(org);
+  // The usual marks: something new makes the row bold (a pill on its left edge) with no count; only a mention of me
+  // gets the red one. Muted, it rests dim whatever comes, but a mention still shows.
+  const unread = looksUnread(c);
+  const mentions = c.mentionCount ?? 0;
+  const outer = { "data-channel-row": c.id, ...landing({ arriving, arriveDelay }) };
+  const plain = !managesChannel(c, me.user.id, org);
+  const moves: HTMLAttributes<HTMLAnchorElement> & { "data-drop"?: string | undefined } =
+    favoriteProps({ favorite, favoriteDrop, favoriteActs }) ??
+    (personal || top
+      ? {}
+      : {
+          "data-drop": drop,
+          draggable: true,
+          "aria-keyshortcuts": inSection ? "Alt+Shift+ArrowUp Alt+Shift+ArrowDown" : undefined,
+          onKeyDown: (e: ReactKeyboardEvent) => {
+            const step = moveStep(e);
+            if (!step || !inSection) return;
+            e.preventDefault();
+            own.step(c, step);
+          },
+          onDragStart: (e: DragEvent) => own.start(e, c),
+          onDragEnd: own.end,
+          onDragOver: (e: DragEvent) => own.over(e, c),
+          onDrop: own.drop,
+        });
+  const menu = entityMenu(() => acts.channelMenu(c, favorite === undefined ? own.sectionEntries(c) : []));
+  const prefetch = () => acts.prefetchChannel(c.id);
+  const link = (
+    <Link
+      to="/org/$orgId/c/$channelId"
+      params={{ orgId, channelId: c.id }}
+      className={personal ? "sidebar__item sidebar__group-row" : "sidebar__item"}
+      {...(plain ? outer : {})}
+      data-kind="channel"
+      data-unread={unread}
+      data-muted={c.muted || undefined}
+      {...moves}
+      onMouseEnter={prefetch}
+      onPointerDown={prefetch}
+      onFocus={prefetch}
+      onClick={() => markOpen(c.id)}
+      onContextMenu={menu.onContextMenu}
+      onKeyDown={keysInTurn(moves.onKeyDown, menu.onKeyDown)}
+    >
+      {personal ? (
+        <GroupFace agentIds={c.agentIds ?? []} count={c.agentCount} />
+      ) : (
+        <>
+          <Icon
+            name={c.voice ? "volume" : c.visibility === "private" ? "lock" : "channel"}
+            className="sidebar__channel-icon"
+          />
+          <span className="sidebar__channel-abbr" aria-hidden="true">
+            {channelInitials(c.name)}
+          </span>
+        </>
+      )}
+      <RowLabel whole={personal ? c.name : `#${c.name}`}>{c.name}</RowLabel>
+      {mentions > 0 ? <UnreadCount count={mentions} mentions /> : top && !unread && <PinnedMark />}
+    </Link>
+  );
+  const openIt = (ask: "details" | "add") => () => {
+    requestChannelDetails(c.id, ask);
+    void navigate({ to: "/org/$orgId/c/$channelId", params: { orgId, channelId: c.id } });
+  };
+  return (
+    <>
+      {plain ? (
+        link
+      ) : (
+        // On hover or focus, like Discord's invite and settings: who manages the channel adds members or opens its
+        // details.
+        <div className="sidebar__row" data-unread={unread} data-acts={2} {...outer}>
+          {link}
+          <span className="sidebar__row-acts">
+            <RowAction icon="personAdd" label={t("shell.sidebarMenu.addMembers")} onClick={openIt("add")} />
+            <RowAction icon="cog" label={t("shell.sidebarMenu.channelSettings")} onClick={openIt("details")} />
+          </span>
+        </div>
+      )}
+      {/* A voice channel: who is in its call, under its row. */}
+      {c.voice && <VoiceRoster channelId={c.id} />}
+    </>
+  );
+});
+
 const SECTION_KEY = "section:";
 /** Canais' own key among the drop marks: the channels in no section. */
 const LOOSE = "loose";
@@ -1516,17 +1763,19 @@ function useChannelSections({
   channels: all,
   loading,
   pinned,
-  onPrefetch,
+  acts,
+  place,
 }: {
   channels: Channel[];
   loading: boolean;
   pinned: readonly string[];
-  onPrefetch: (channelId: string) => void;
+  acts: RowActs;
+  /** The place of a row outside the favorites (`useListDrag`). */
+  place: FavoritePlace;
 }) {
   const { t } = useTranslation();
-  const { org, me } = useOrg();
+  const { org } = useOrg();
   const orgId = org.id;
-  const navigate = useNavigate();
   const view = useSidebarView(orgId);
   const setView = useSetSidebarView(orgId);
   const personal = isPersonal(org);
@@ -1623,7 +1872,6 @@ function useChannelSections({
   });
 
   // ── Menus: a channel's right click (lib/entity-menu.ts) with its "Mover para a seção" ──
-  const channelEntries = useChannelMenu();
   const sectionEntries = (c: Channel): MenuEntry[] => {
     if (personal) return [];
     const current = sectionOf(c.id);
@@ -1655,105 +1903,38 @@ function useChannelSections({
     ];
   };
 
-  const row = (c: Channel, opts: { top?: boolean; favorite?: HTMLAttributes<HTMLAnchorElement> } = {}) => {
-    // The usual marks: something new makes the row bold (a pill on its left edge) with no count; only a mention of me
-    // gets the red one. Muted, it rests dim whatever comes, but a mention still shows.
-    const unread = looksUnread(c);
-    const mentions = c.mentionCount ?? 0;
-    const outer = { "data-channel-row": c.id, ...arrivalProps(arrived, c.id) };
-    const plain = !managesChannel(c, me.user.id, org);
-    const inSection = sectionOf(c.id);
-    const moves: HTMLAttributes<HTMLAnchorElement> & { "data-drop"?: string } =
-      opts.favorite ??
-      (personal || opts.top
-        ? {}
-        : {
-            "data-drop": dropMark(`channel:${c.id}`),
-            draggable: true,
-            "aria-keyshortcuts": inSection ? "Alt+Shift+ArrowUp Alt+Shift+ArrowDown" : undefined,
-            onKeyDown: (e: ReactKeyboardEvent) => {
-              const step = moveStep(e);
-              if (!step || !inSection) return;
-              e.preventDefault();
-              save((now) => moveChannelBy(now, c.id, step));
-            },
-            onDragStart: (e: DragEvent) => {
-              drag.current = c.id;
-              e.dataTransfer.effectAllowed = "move";
-              // Firefox starts a drag only with some data set. Not text, or a text field it's dropped on types the id.
-              e.dataTransfer.setData("application/x-agentes-channel", c.id);
-            },
-            onDragEnd: endDrag,
-            onDragOver: (e: DragEvent) => overChannel(e, c),
-            onDrop: drop,
-          });
-    const menu = entityMenu(() => channelEntries(c, opts.favorite ? [] : sectionEntries(c)));
-    const link = (
-      <Link
-        key={c.id}
-        to="/org/$orgId/c/$channelId"
-        params={{ orgId, channelId: c.id }}
-        className={personal ? "sidebar__item sidebar__group-row" : "sidebar__item"}
-        {...(plain ? outer : {})}
-        data-kind="channel"
-        data-unread={unread}
-        data-muted={c.muted || undefined}
-        {...moves}
-        onMouseEnter={() => onPrefetch(c.id)}
-        onPointerDown={() => onPrefetch(c.id)}
-        onFocus={() => onPrefetch(c.id)}
-        onClick={() => markOpen(c.id)}
-        onContextMenu={menu.onContextMenu}
-        onKeyDown={keysInTurn(moves.onKeyDown, menu.onKeyDown)}
-      >
-        {personal ? (
-          <GroupFace agentIds={c.agentIds ?? []} count={c.agentCount} />
-        ) : (
-          <>
-            <Icon
-              name={c.voice ? "volume" : c.visibility === "private" ? "lock" : "channel"}
-              className="sidebar__channel-icon"
-            />
-            <span className="sidebar__channel-abbr" aria-hidden="true">
-              {channelInitials(c.name)}
-            </span>
-          </>
-        )}
-        <RowLabel whole={personal ? c.name : `#${c.name}`}>{c.name}</RowLabel>
-        {mentions > 0 ? <UnreadCount count={mentions} mentions /> : opts.top && !unread && <PinnedMark />}
-      </Link>
-    );
-    // A voice channel: who is in its call, under its row.
-    const withRoster = (row: ReactNode) =>
-      c.voice ? (
-        <Fragment key={c.id}>
-          {row}
-          <VoiceRoster channelId={c.id} />
-        </Fragment>
-      ) : (
-        row
-      );
-    // On hover or focus, like Discord's invite and settings: who manages the channel adds members or opens its details.
-    if (plain) return withRoster(link);
-    const openIt = (ask: "details" | "add") => () => {
-      requestChannelDetails(c.id, ask);
-      void navigate({ to: "/org/$orgId/c/$channelId", params: { orgId, channelId: c.id } });
-    };
-    return withRoster(
-      <div key={c.id} className="sidebar__row" data-unread={unread} data-acts={2} {...outer}>
-        {link}
-        <span className="sidebar__row-acts">
-          <RowAction icon="personAdd" label={t("shell.sidebarMenu.addMembers")} onClick={openIt("add")} />
-          <RowAction icon="cog" label={t("shell.sidebarMenu.channelSettings")} onClick={openIt("details")} />
-        </span>
-      </div>,
-    );
-  };
+  const own = useSteady<ChannelRowActs>({
+    sectionEntries,
+    step: (c, step) => save((now) => moveChannelBy(now, c.id, step)),
+    start: (e, c) => {
+      drag.current = c.id;
+      e.dataTransfer.effectAllowed = "move";
+      // Firefox starts a drag only with some data set. Not text, or a text field it's dropped on types the id.
+      e.dataTransfer.setData("application/x-agentes-channel", c.id);
+    },
+    over: overChannel,
+    drop,
+    end: endDrag,
+  });
+
+  const row = (c: Channel, at: FavoritePlace = place, top = false) => (
+    <ChannelRow
+      key={c.id}
+      channel={c}
+      top={top}
+      inSection={sectionOf(c.id) !== null}
+      drop={dropMark(`channel:${c.id}`)}
+      acts={acts}
+      own={own}
+      {...arrivingOf(arrived, c.id)}
+      {...at}
+    />
+  );
   /** Canais' own rows: a personal workspace's favorite conversations on top, a thin line, the rest. */
   const looseRows = () => {
     const { top, rest } = splitPinned(loose, pinned, (c) => c.id);
     return [
-      ...top.map((c) => row(c, { top: true })),
+      ...top.map((c) => row(c, place, true)),
       ...(top.length && rest.length ? [<hr key="pins-end" className="sidebar__pins-end" />] : []),
       ...rest.map((c) => row(c)),
     ];
@@ -2110,37 +2291,57 @@ function PinnedMark() {
  * role as a tag at the end. `drag`: its place among the favorites.
  * `live`: it works, waits or wrote to me. `rail`: the icon rail, which hides its lines.
  */
-function AgentRow({
+const AgentRow = memo(function AgentRow(props: AgentRowProps) {
+  return (
+    <ErrorBoundary
+      resetKey={props.agent}
+      fallback={() => (
+        <div className="sidebar__row" data-agent-row={props.agent.id}>
+          <UnshownRow />
+        </div>
+      )}
+    >
+      <AgentRowBody {...props} />
+    </ErrorBoundary>
+  );
+});
+
+type AgentRowProps = {
+  agent: Agent;
+  /** The offline computer it waits for (its brain runs there). */
+  waitingFor: WaitingComputer | undefined;
+  /** Its computer has no internet now (`noInternetAgents`). */
+  noInternet: "offline" | "reconnecting" | undefined;
+  live: boolean;
+  /** Its own DM, for its unread count, its last message and any return scheduled here. */
+  dm: DirectMessage | undefined;
+  channelNames: ChannelNames;
+  acts: RowActs;
+  rail: boolean;
+} & Arriving &
+  FavoritePlace;
+
+function AgentRowBody({
   agent: a,
-  arrival,
-  unread,
   waitingFor,
   noInternet,
   live,
   dm,
-  onPrefetch,
-  onOpen,
-  drag,
-  rail = false,
-}: {
-  agent: Agent;
-  /** Its marks while it lands in the sidebar (`arrivalProps`). */
-  arrival?: ReturnType<typeof arrivalProps>;
-  unread: number;
-  /** The offline computer it waits for (its brain runs there). */
-  waitingFor?: WaitingComputer;
-  /** Its computer has no internet now (`noInternetAgents`). */
-  noInternet?: "offline" | "reconnecting";
-  live?: boolean;
-  /** Its own DM, for its last message and any return scheduled here. */
-  dm?: DirectMessage;
-  onPrefetch: () => void;
-  onOpen: () => void;
-  drag?: HTMLAttributes<HTMLAnchorElement>;
-  rail?: boolean;
-}) {
+  channelNames,
+  acts,
+  rail,
+  arriving,
+  arriveDelay,
+  favorite,
+  favoriteDrop,
+  favoriteActs,
+}: AgentRowProps) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
+  const unread = dm?.unread ?? 0;
+  const drag = favoriteProps({ favorite, favoriteDrop, favoriteActs });
+  const prefetch = () => acts.prefetchAgent(a.id);
+  const open = () => markOpen(dm?.channelId ?? a.id);
   const { state, workingIn } = useStreams((st) => ({
     state: agentStateIn(st, a.id),
     workingIn: agentWorkingIn(st, a.id),
@@ -2156,9 +2357,8 @@ function AgentRow({
   const word = shown ? agentFaceWord(t, shown.presence) : null;
   const line = agentLine(t, shown?.line ?? null, i18n.language);
   const dir = useDirectory(org.id);
-  const channelList = useChannels(org.id).data;
-  const here = workingIn ? channelList?.find((c) => c.id === workingIn)?.name : undefined;
-  const channelName = (id: string) => channelList?.find((c) => c.id === id)?.name;
+  const here = workingIn ? channelNames[workingIn] : undefined;
+  const channelName = (id: string) => channelNames[id];
   const out = shown?.presence === "out" && line ? line.text : null;
   // Under its name: for whom or where it works, what it waits on, and for how long; a return it set comes after why it
   // is out.
@@ -2167,8 +2367,7 @@ function AgentRow({
       ? null
       : workLine(t, i18n.language, work, { agentName: (id) => dir.liveAgentName(id), channelName }, clock);
   const navigate = useNavigate();
-  const agentEntries = useAgentMenu();
-  const rowMenu = entityMenu(() => agentEntries(a));
+  const rowMenu = entityMenu(() => acts.agentMenu(a));
   // Its owner and who manages it (ADR 0085 addendum of 2026-11-17): its settings on hover, like a channel's.
   const edits = managesAgent(a) || ownsAgentAs(a, me.user.id, dir.rolesOf(me.user.id));
   // Working: its face wears its aura (what it is on is in the row's title), so the row never changes height; the aura
@@ -2229,7 +2428,7 @@ function AgentRow({
       data-agent-row={a.id}
       data-live={live || work?.state === "later" || undefined}
       data-acts={edits ? 1 : undefined}
-      {...arrival}
+      {...landing({ arriving, arriveDelay })}
     >
       <Link
         onContextMenu={rowMenu.onContextMenu}
@@ -2237,10 +2436,10 @@ function AgentRow({
         params={{ orgId: org.id, agentId: a.id }}
         className={cx("sidebar__item", list === "detailed" ? "sidebar__item--lines" : "sidebar__item--line")}
         title={rowTitle && upperFirst(rowTitle, i18n.language)}
-        onMouseEnter={onPrefetch}
-        onPointerDown={onPrefetch}
-        onFocus={onPrefetch}
-        onClick={onOpen}
+        onMouseEnter={prefetch}
+        onPointerDown={prefetch}
+        onFocus={prefetch}
+        onClick={open}
         data-unread={unread > 0}
         data-busy={busy}
         data-presence={shown?.presence}
@@ -2292,7 +2491,7 @@ function AgentRow({
             label={t("shell.sidebarMenu.agentSettings", { name: a.name })}
             onClick={() => {
               if (requestAgentPanel(a.id, "settings")) return;
-              onOpen();
+              open();
               void navigate({ to: "/org/$orgId/dm/agent/$agentId", params: { orgId: org.id, agentId: a.id } });
             }}
           />
@@ -2307,26 +2506,24 @@ function AgentRow({
  * over its label as a tag ("your right hand") and its DM's unread count. It opens the person's DM with it. Never
  * sorted, pinned, dragged or hidden; a closed AGENTES still shows it.
  */
-function RightHandRow({
+const RightHandRow = memo(function RightHandRow({
   agent: a,
-  unread,
-  last,
-  onPrefetch,
-  onOpen,
+  dm,
+  acts,
 }: {
   agent: Agent;
-  unread: number;
-  /** Its DM's last message, under its name in the detailed list. */
-  last?: DirectMessage["lastMessage"];
-  onPrefetch: () => void;
-  onOpen: () => void;
+  /** Its DM, for its unread count and its last message, under its name in the detailed list. */
+  dm: DirectMessage | undefined;
+  acts: RowActs;
 }) {
+  const unread = dm?.unread ?? 0;
+  const prefetch = () => acts.prefetchAgent(a.id);
   const { t } = useTranslation();
   const { org } = useOrg();
   const shown = useAgentPresence(a.id);
   const label = t("rightHand.label");
   const list = listStyleOf(org.chatPrefs);
-  const lastLine = useLastLine(last);
+  const lastLine = useLastLine(dm?.lastMessage);
   const count = useFaceCount(unread);
   const word = shown ? agentFaceWord(t, shown.presence) : undefined;
   // Its name and label are on the row (said whole in its tip when cut, `RowName`), its presence on its face's badge,
@@ -2337,10 +2534,10 @@ function RightHandRow({
       params={{ orgId: org.id, agentId: a.id }}
       className={cx("sidebar__item", list === "detailed" ? "sidebar__item--lines" : "sidebar__item--line")}
       title={count.badge && shown?.presence !== "working" ? word : undefined}
-      onMouseEnter={onPrefetch}
-      onPointerDown={onPrefetch}
-      onFocus={onPrefetch}
-      onClick={onOpen}
+      onMouseEnter={prefetch}
+      onPointerDown={prefetch}
+      onFocus={prefetch}
+      onClick={() => dm && markOpen(dm.channelId)}
       data-unread={unread > 0}
       data-right-hand=""
     >
@@ -2365,35 +2562,36 @@ function RightHandRow({
       {count.words}
     </Link>
   );
-}
+});
 
 /** A person under "Mensagens diretas": their face with its presence badge, the name; their line in the title (ADR 0084). */
-function PersonRow({
-  member: m,
-  unread,
-  last,
-  onPrefetch,
-  onOpen,
-  rowProps,
-}: {
+const PersonRow = memo(function PersonRow(props: PersonRowProps) {
+  return (
+    <ErrorBoundary resetKey={props.member} fallback={unshownRow}>
+      <PersonRowBody {...props} />
+    </ErrorBoundary>
+  );
+});
+
+type PersonRowProps = {
   member: Member;
-  unread: number;
-  /** Our DM's last message, under the name in the detailed list. */
-  last?: DirectMessage["lastMessage"];
-  onPrefetch: () => void;
-  onOpen: () => void;
-  /** Its place among the favorites: dragging and Alt+Shift+↑/↓. */
-  rowProps?: HTMLAttributes<HTMLAnchorElement>;
-}) {
+  /** Our DM, for its unread count and its last message, under the name in the detailed list. */
+  dm: DirectMessage | undefined;
+  acts: RowActs;
+} & FavoritePlace;
+
+function PersonRowBody({ member: m, dm, acts, ...place }: PersonRowProps) {
+  const unread = dm?.unread ?? 0;
+  const rowProps = favoriteProps(place);
+  const prefetch = () => acts.prefetchPerson(m.userId);
   const { t } = useTranslation();
   const { org } = useOrg();
   const shown = usePersonPresence(m.userId);
   const word = shown ? t(`presence.${shown.presence}`) : null;
   const line = shown?.status ? personLine(shown.status) : null;
-  const personEntries = usePersonMenu();
-  const menu = entityMenu(() => personEntries(m));
+  const menu = entityMenu(() => acts.personMenu(m));
   const list = listStyleOf(org.chatPrefs);
-  const lastLine = useLastLine(last);
+  const lastLine = useLastLine(dm?.lastMessage);
   const count = useFaceCount(unread);
   return (
     <Link
@@ -2410,10 +2608,10 @@ function PersonRow({
       }
       data-unread={unread > 0}
       data-presence={shown?.presence}
-      onMouseEnter={onPrefetch}
-      onPointerDown={onPrefetch}
-      onFocus={onPrefetch}
-      onClick={onOpen}
+      onMouseEnter={prefetch}
+      onPointerDown={prefetch}
+      onFocus={prefetch}
+      onClick={() => markOpen(dm?.channelId ?? m.userId)}
       {...rowProps}
       onKeyDown={keysInTurn(rowProps?.onKeyDown, menu.onKeyDown)}
     >

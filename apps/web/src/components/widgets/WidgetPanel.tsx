@@ -122,6 +122,7 @@ export function WidgetPanel({
       closeLabel={t("common.close")}
       size="sm"
       className="wd"
+      scrimClassName="wd-scrim"
       actions={
         widget?.canEdit ? (
           <>

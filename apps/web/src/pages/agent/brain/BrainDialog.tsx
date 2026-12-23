@@ -1475,7 +1475,7 @@ function BrainFlow({ view, onClose, at: link }: { view: AgentBrain; onClose: () 
                 data-lit={switched ? true : undefined}
               >
                 {[0, 1, 2, 3, 4].map((n) => (
-                  <i key={n} style={{ "--n": n } as CSSProperties} />
+                  <i className="team-scene__step" key={n} style={{ "--n": n } as CSSProperties} />
                 ))}
               </span>
               {/* Another account's mark comes in where the last one stood; while one is chosen, an empty place. */}

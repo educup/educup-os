@@ -65,6 +65,103 @@ samp {
 }
 
 /*
+ * Where a menu, a list or a popover stands and the room it has, which Radix writes on it each time it places it: only
+ * its own box reads them, and handed down each placing restyled all it holds (the emoji picker's thousand cells, three
+ * times as it opened). The first five go from Radix's wrapper to that box, and the emoji's own list reads its room.
+ */
+@property --radix-popper-anchor-width {
+  syntax: "*";
+  inherits: false;
+}
+@property --radix-popper-anchor-height {
+  syntax: "*";
+  inherits: false;
+}
+@property --radix-popper-available-width {
+  syntax: "*";
+  inherits: false;
+}
+@property --radix-popper-available-height {
+  syntax: "*";
+  inherits: false;
+}
+@property --radix-popper-transform-origin {
+  syntax: "*";
+  inherits: false;
+}
+@property --radix-popover-content-available-width {
+  syntax: "*";
+  inherits: false;
+}
+@property --radix-popover-content-available-height {
+  syntax: "*";
+  inherits: false;
+}
+@property --radix-popover-content-transform-origin {
+  syntax: "*";
+  inherits: false;
+}
+@property --radix-popover-trigger-width {
+  syntax: "*";
+  inherits: false;
+}
+@property --radix-popover-trigger-height {
+  syntax: "*";
+  inherits: false;
+}
+@property --radix-dropdown-menu-content-available-width {
+  syntax: "*";
+  inherits: false;
+}
+@property --radix-dropdown-menu-content-available-height {
+  syntax: "*";
+  inherits: false;
+}
+@property --radix-dropdown-menu-content-transform-origin {
+  syntax: "*";
+  inherits: false;
+}
+@property --radix-dropdown-menu-trigger-width {
+  syntax: "*";
+  inherits: false;
+}
+@property --radix-dropdown-menu-trigger-height {
+  syntax: "*";
+  inherits: false;
+}
+@property --radix-select-content-available-width {
+  syntax: "*";
+  inherits: false;
+}
+@property --radix-select-content-available-height {
+  syntax: "*";
+  inherits: false;
+}
+@property --radix-select-content-transform-origin {
+  syntax: "*";
+  inherits: false;
+}
+@property --radix-select-trigger-width {
+  syntax: "*";
+  inherits: false;
+}
+@property --radix-select-trigger-height {
+  syntax: "*";
+  inherits: false;
+}
+[data-radix-popper-content-wrapper] > * {
+  --radix-popper-anchor-width: inherit;
+  --radix-popper-anchor-height: inherit;
+  --radix-popper-available-width: inherit;
+  --radix-popper-available-height: inherit;
+  --radix-popper-transform-origin: inherit;
+}
+.ac-emoji-popover > .ac-emoji,
+.ac-emoji-popover > .ac-emoji > .ac-emoji__scroll {
+  --radix-popover-content-available-height: inherit;
+}
+
+/*
  * Focus rings only for the keys: what a mouse, a finger or a pen focused, or a script did meanwhile, has data-pointed
  * until a key moves the focus (`trackInput`). A browser's :focus-visible also matches what a script focuses after any
  * key, typing included (the button a dialog gives the focus back to once Enter sent its form), so every rule that
@@ -3544,6 +3641,15 @@ html .ac-tab:focus-visible:not([data-pointed]) {
   z-index: var(--z-scrim);
   background: var(--scrim);
 }
+/* A frame over the page says it answers before Radix does (inline, once it has blocked the page): said only then, all it
+   holds was restyled again as it opened. */
+.ac-dialog,
+.ac-details,
+.ac-palette,
+.ac-mo {
+  pointer-events: auto;
+}
+
 .ac-dialog {
   position: fixed;
   z-index: var(--z-dialog);
@@ -8101,6 +8207,12 @@ html .ac-hint:focus-visible:not([data-pointed]) {
   width: 118.75%;
   height: 200%;
   pointer-events: none;
+}
+/* A drawing that stands still is this picture behind its empty canvas (`still.ts`), printed too, as a canvas is. */
+.ac-avatar__canvas,
+.ac-portrait {
+  background-size: 100% 100%;
+  print-color-adjust: exact;
 }
 /* That room is drawn, never laid out (layout containment makes it ink overflow): a face by a scroll area's edge doesn't
    scroll the area by its accessories' reach. */
