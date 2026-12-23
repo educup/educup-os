@@ -73,13 +73,20 @@ function getObserver(): ResizeObserver | null {
  * `max-height` depends on the answer, which would otherwise stay cut after its content shrank back under the limit.
  * Once cut, such a box shows whole again only under `under`: content near `over` at one width and under it at another
  * flipped it on every frame when cutting it took the conversation's scrollbar away and widened the column.
+ * Shown again as it was (a conversation kept behind another), it keeps its answer and asks for no layout: the shared
+ * observer checks it against the frame's own, before it is drawn.
  */
 export function useOverflows(box: RefObject<HTMLElement | null>, active = true, over?: number, under = over): boolean {
   const [cut, setCut] = useState(false);
   const cutRef = useRef(false);
+  // The box and limits measured last.
+  const measured = useRef<Pick<Entry, "el" | "over" | "under"> | null>(null);
   useLayoutEffect(() => {
     const el = box.current;
-    if (!el || !active) return;
+    if (!el || !active) {
+      measured.current = null;
+      return;
+    }
     const applyCut = (next: boolean) => {
       if (next === cutRef.current) return;
       cutRef.current = next;
@@ -94,8 +101,11 @@ export function useOverflows(box: RefObject<HTMLElement | null>, active = true, 
     // A conversation's rows are skipped while off screen (`content-visibility: auto` in layout.css): measuring one
     // lays it out anyway. Visible rows measure in React's single useLayoutEffect read pass (zero interleaved writes);
     // skipped rows are measured in one shared ResizeObserver batch once they come on screen.
-    if (el.checkVisibility?.({ contentVisibilityAuto: true }) !== false) measure();
+    const last = measured.current;
+    const again = last?.el === el && last.over === over && last.under === under;
+    measured.current = { el, over, under };
     const ro = getObserver();
+    if (!(again && ro) && el.checkVisibility?.({ contentVisibilityAuto: true }) !== false) measure();
     if (!ro) return;
     const child = el.firstElementChild;
     const item: Entry = { el, child, over, under, getCut: () => cutRef.current, applyCut };
