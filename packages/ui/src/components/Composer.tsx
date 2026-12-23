@@ -7,6 +7,7 @@ import {
   useEffect,
   useId,
   useImperativeHandle,
+  useInsertionEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -436,9 +437,10 @@ function FormatBar({
   onLeave: (to: EventTarget | null, back?: boolean) => void;
 }) {
   const [focus, setFocus] = useState(0);
-  const used = useRef(false);
   const open = range !== null;
-  if (open) used.current = true;
+  // Nothing of it until the first selection.
+  const [used, setUsed] = useState(open);
+  if (open && !used) setUsed(true);
   const start = range?.[0] ?? 0;
   const end = range?.[1] ?? 0;
   const mod = modKey();
@@ -466,7 +468,7 @@ function FormatBar({
       window.removeEventListener("resize", place);
     };
   }, [open, start, end, value, field, card, barRef]);
-  if (!used.current) return null;
+  if (!used) return null;
   const move = (i: number) => {
     const next = (i + FORMAT_KINDS.length) % FORMAT_KINDS.length;
     setFocus(next);
@@ -539,6 +541,10 @@ function FormatRow({ children }: { children: ReactNode }) {
   );
 }
 
+/** What is being typed after a "@", a "#", a ":" or a "[[": where it starts, and its letters. */
+type Token = { start: number; query: string } | null;
+const sameToken = (a: Token, b: Token) => a?.start === b?.start && a?.query === b?.query;
+
 /** "[[que" right before the caret (no "]]" or line break yet). */
 export function linkQuery(text: string, caret: number): { start: number; query: string } | null {
   const before = text.slice(0, caret);
@@ -585,6 +591,7 @@ function useOneLinePlaceholder(ref: RefObject<HTMLTextAreaElement | null>, place
     const el = ref.current;
     if (!el || !placeholder?.includes(" · ")) return;
     let live = true;
+    let waiting = false;
     const look = () => {
       // Hidden (a closed panel): it keeps the last answer.
       if (!live || !el.clientWidth) return;
@@ -593,6 +600,14 @@ function useOneLinePlaceholder(ref: RefObject<HTMLTextAreaElement | null>, place
       const room = el.clientWidth - (Number.parseFloat(s.paddingLeft) || 0) - (Number.parseFloat(s.paddingRight) || 0);
       // No slack: the words are laid out as the box draws them, so words that end flush with its edge still draw whole.
       const now = wordsWidth(placeholder, s) <= room;
+      // Laid out, the words asked for their web font: it may land after this, a little wider than the fallback.
+      if (document.fonts?.status === "loading" && !waiting) {
+        waiting = true;
+        void document.fonts.ready.then(() => {
+          waiting = false;
+          look()?.();
+        });
+      }
       const last = answer.current;
       if (last?.el === el && last.placeholder === placeholder && last.fits === now) return;
       return () => {
@@ -600,11 +615,9 @@ function useOneLinePlaceholder(ref: RefObject<HTMLTextAreaElement | null>, place
         setFits(now);
       };
     };
-    const known = answer.current?.el === el && answer.current.placeholder === placeholder;
+    // First looked at with the frame's own layout, before it is seen; with no ResizeObserver, now.
     const stop = watchSize(el, look);
-    if (!known || !stop) look()?.();
-    // The web font may land after the first measure, a little wider than the fallback.
-    if (document.fonts?.status === "loading") void document.fonts.ready.then(() => look()?.());
+    if (!stop) look()?.();
     return () => {
       live = false;
       stop?.();
@@ -897,23 +910,23 @@ export function Composer({
   const track = (text: string, caret: number) => {
     if (links) {
       const nextLink = linkQuery(text, caret);
-      if (nextLink?.start !== linkToken?.start || nextLink?.query !== linkToken?.query) {
+      if (!sameToken(nextLink, linkToken)) {
         setLinkToken(nextLink);
         setActive(0);
       }
     }
     const nextChannel = channels ? channelQuery(text, caret) : null;
-    if (channels && (nextChannel?.start !== channelToken?.start || nextChannel?.query !== channelToken?.query)) {
+    if (channels && !sameToken(nextChannel, channelToken)) {
       setChannelToken(nextChannel);
       setActive(0);
     }
     const nextEmoji = emoji ? emojiQuery(text, caret) : null;
-    if (emoji && (nextEmoji?.start !== emojiToken?.start || nextEmoji?.query !== emojiToken?.query)) {
+    if (emoji && !sameToken(nextEmoji, emojiToken)) {
       setEmojiToken(nextEmoji);
       setActive(0);
     }
     const next = mentions ? mentionQuery(text, caret) : null;
-    if (mentions && (next?.start !== token?.start || next?.query !== token?.query)) {
+    if (mentions && !sameToken(next, token)) {
       setToken(next);
       setActive(0);
     }
@@ -1096,7 +1109,7 @@ export function Composer({
     setAsking(false);
     ref.current?.focus();
   };
-  keyOwner.current = (e) => {
+  const ownsKey = (e: globalThis.KeyboardEvent) => {
     const target = e.target instanceof Element ? e.target : null;
     // The open picker closes on it first.
     if (picking && e.key === "Escape") return true;
@@ -1132,6 +1145,10 @@ export function Composer({
     }
     return false;
   };
+  // As the draw commits, never while it renders (`useLatest`).
+  useInsertionEffect(() => {
+    keyOwner.current = ownsKey;
+  });
   const hasMic = Boolean(voice) && !disabled && voiceRecordingSupported();
   const countdown = VOICE_LIMIT_S - rec.seconds;
   const counting = recording && countdown <= VOICE_COUNTDOWN_S;

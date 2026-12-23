@@ -9,7 +9,7 @@ import {
   useContext,
 } from "react";
 import { cx } from "../cx";
-import { Icon, type IconName } from "../icons/Icon";
+import { glyph, type IconName } from "../icons/Icon";
 import { Kbd } from "./Kbd";
 import { Spinner } from "./Skeleton";
 
@@ -142,7 +142,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       {...rest}
     >
       {/* The label stays (invisible) while loading, so the width never changes. */}
-      {leading && <Icon name={leading} />}
+      {leading && glyph({ name: leading })}
       {(!iconOnly || !leading) && (isWords(children) ? <span className="ac-btn__label">{children}</span> : children)}
       {!iconOnly && kbd && kbd.length > 0 && (
         <span className="ac-btn__kbd" aria-hidden="true">
@@ -177,11 +177,11 @@ export function SwapLabel({
   return (
     <span className="ac-swap">
       <span aria-hidden={showAlt || undefined}>
-        {icon && <Icon name={icon} />}
+        {icon && glyph({ name: icon })}
         {label}
       </span>
       <span aria-hidden={!showAlt || undefined}>
-        {altIcon && <Icon name={altIcon} />}
+        {altIcon && glyph({ name: altIcon })}
         {alt}
       </span>
     </span>

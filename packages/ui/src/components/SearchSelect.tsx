@@ -47,6 +47,8 @@ export interface SearchSelectProps<V extends string = string, O extends SelectOp
   className?: string;
 }
 
+const asWritten = (group: string) => group;
+
 const defaultMatches = (o: SelectOption, query: string) =>
   matchesWords(`${o.label} ${o.value} ${o.group ?? ""}`, query);
 
@@ -85,7 +87,7 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
   onValueChange,
   options,
   labels,
-  groupLabel = (group) => group,
+  groupLabel = asWritten,
   matches = defaultMatches,
   renderOption,
   renderValue,
@@ -101,7 +103,11 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
   const listId = useId();
   const [open, setOpen] = useState(false);
   // Its rows whole where the window holds them, as `Menu`'s: on the other side, else over the trigger.
-  const fit = usePullToFit("--radix-popover-content-available-height", { scroller: ".ac-tz__list" });
+  const {
+    ref: layer,
+    side,
+    pull,
+  } = usePullToFit("--radix-popover-content-available-height", { scroller: ".ac-tz__list" });
   // Asked to open shown: once, as soon as it can be used (a list still loading starts disabled).
   const shownOnce = useRef(false);
   useEffect(() => {
@@ -154,7 +160,6 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
     e.preventDefault();
   };
 
-  let index = -1;
   return (
     <div className={cx("ac-select", className)}>
       <RPopover.Root open={open} onOpenChange={setOpen}>
@@ -196,11 +201,11 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
         </RPopover.Trigger>
         <RPopover.Portal>
           <RPopover.Content
-            ref={fit.ref}
+            ref={layer}
             className="ac-menu ac-tz__menu"
             align="start"
-            side={fit.side}
-            sideOffset={4 - fit.pull}
+            side={side}
+            sideOffset={4 - pull}
             collisionPadding={EDGE_ROOM}
           >
             <div className="ac-tz__searchrow">
@@ -226,9 +231,9 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
                 <p className="ac-tz__empty">{query.trim() ? labels.noResults : (labels.empty ?? labels.noResults)}</p>
               )}
               {groups.map(([group, list], g) => {
-                const rows = list.map((o) => {
-                  index += 1;
-                  const i = index;
+                const before = groups.slice(0, g).reduce((n, [, l]) => n + l.length, 0);
+                const rows = list.map((o, at) => {
+                  const i = before + at;
                   return (
                     // biome-ignore lint/a11y/useFocusableInteractive: options are reached through aria-activedescendant
                     // biome-ignore lint/a11y/useKeyWithClickEvents: the search field handles the keys
