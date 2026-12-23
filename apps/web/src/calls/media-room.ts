@@ -154,9 +154,11 @@ export async function connectRoom(join: CallJoin, options: { on: CallMediaHandle
     })
     .on(RoomEvent.TrackUnsubscribed, (track, _pub, p) => {
       const key = track.sid ?? p.identity;
-      // Its sound's element goes; a tile's `<video>` stays on the page, for what the person shows next.
+      // A tile's `<video>` stays on the page, for what the person shows next.
       for (const view of views) if (view.track === track) show(view, undefined);
-      for (const el of track.detach()) el.remove();
+      // The room detached the track already: which element was its sound's is known only here.
+      track.detach();
+      audio.get(key)?.remove();
       audio.delete(key);
       meters.delete(key);
       tick();

@@ -216,6 +216,20 @@ describe("a camera or a shared screen in a call", () => {
     expect(letGo).toBe(0);
   });
 
+  test("a person's sound plays from an element that goes when they do", async () => {
+    has(joao, "microphone");
+    has(rui, "microphone");
+    await join();
+    const sounds = () => document.querySelectorAll("audio[hidden]").length;
+    await says(() => room().arrives(joao, "microphone"));
+    await says(() => room().arrives(rui, "microphone"));
+    expect(sounds()).toBe(2);
+    await says(() => room().stops(joao, "microphone"));
+    expect(sounds()).toBe(1);
+    await click(screen().getByRole("button", { name: "Sair" }));
+    expect(sounds()).toBe(0);
+  });
+
   test("leaving lets go of every picture", async () => {
     has(joao, "camera");
     await join();
