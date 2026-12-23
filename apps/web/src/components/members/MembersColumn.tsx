@@ -411,17 +411,23 @@ function AgentRow({
   const work = workForConversation(shown?.work, channelId);
   // The name of where it works alone: the whole list moves with every message's unread count.
   const workChannel = useChannelName(org.id, work?.channelId);
-  const clock = useNow(work !== null, WORK_TICK_MS);
-  const now = workLine(
-    t,
-    i18n.language,
-    work,
-    {
-      agentName: (id) => dir.liveAgentName(id),
-      channelName: () => workChannel,
-      here: channelId,
-    },
-    clock,
+  const workAt = (at: number) =>
+    workLine(
+      t,
+      i18n.language,
+      work,
+      {
+        agentName: (id) => dir.liveAgentName(id),
+        channelName: () => workChannel,
+        here: channelId,
+      },
+      at,
+    );
+  const now = workAt(
+    useNow(work !== null, WORK_TICK_MS, (at) => {
+      const line = workAt(at);
+      return `${line?.text}|${line?.time}`;
+    }),
   );
   const word = shown ? agentFaceWord(t, shown.presence) : null;
   // One short line here; the whole one in the row's title and on its profile card.
