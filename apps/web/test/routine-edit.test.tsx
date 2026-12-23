@@ -326,7 +326,7 @@ describe("Rotinas: the routine's page, edited where it is", () => {
 
 describe("routine titles", () => {
   test("a name that is the whole prompt becomes a short title from its first line", async () => {
-    const { routineTitle } = await import("@/pages/RoutinesPage");
+    const { routineTitle } = await import("@/components/routine-bits");
     expect(routineTitle({ name: "Resumo da semana", prompt: "Resuma a semana." })).toBe("Resumo da semana");
     const prompt =
       "Relatório de visitantes do site com origem, páginas mais vistas e conversões da semana passada\nDetalhes: …";

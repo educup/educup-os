@@ -43,11 +43,15 @@ export const preloadAgentTab = (tab: AgentTab, external = false) =>
 
 /** How long after the page is up the other tabs' code is asked for: its own lists come first. */
 const AFTER_MS = 1500;
-/** Asks for every tab's code once the page has settled; the returned function calls it off. */
+let following = false;
+/**
+ * Asks for every tab's code, once, soon after an agent's page first opens. Leaving the page doesn't call it off: the
+ * next tab opened, from a link too, would wait for its code.
+ */
 export function preloadAgentTabs() {
-  if (import.meta.env.MODE === "test") return;
-  const timer = setTimeout(() => {
+  if (following || import.meta.env.MODE === "test") return;
+  following = true;
+  setTimeout(() => {
     for (const tab of Object.keys(CODE) as AgentTab[]) void preloadAgentTab(tab);
   }, AFTER_MS);
-  return () => clearTimeout(timer);
 }

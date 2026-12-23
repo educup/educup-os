@@ -26,11 +26,11 @@ import { ResourceIcon, resourceName, useConnectedById } from "@/components/Acces
 import { usd } from "@/components/AgentFields";
 import { LoadingLine } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
+import { isDoneOnce, useRoutineControls, useWhen } from "@/components/routine-bits";
 import { useDirectory } from "@/hooks/useDirectory";
 import { usePersonalView } from "@/hooks/usePersonalView";
 import type { Field } from "@/lib/agent-edit";
 import { planMeterText, usageShown } from "@/lib/plan-usage";
-import { isDoneOnce, useRoutineControls, useWhen } from "@/pages/RoutinesPage";
 import { AgentAsksLine, agentConnectorTools } from "./AgentTools";
 import { ComputerNow } from "./ComputerNow";
 import { useAgentEdit } from "./context";

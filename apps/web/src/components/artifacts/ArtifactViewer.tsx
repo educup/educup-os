@@ -45,7 +45,7 @@ import { lazyDialog } from "@/lib/lazy-dialog";
 import type { FilePanelPlace } from "@/lib/open-param";
 import { useToast } from "@/lib/toast";
 import { type DownloadFormat, useArtifactDownload, useArtifactEntries, useDeleteArtifact } from "./ArtifactActions";
-import { useFirstPicture } from "./FileView";
+import { useFirstPicture } from "./file-parts";
 import { fileSaver } from "./fileSaver";
 import { markColor } from "./kind-mark";
 import { useDriveUpload, useFilePicker } from "./Upload";

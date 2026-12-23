@@ -1073,8 +1073,8 @@ describe("selective live subscriptions", () => {
     const store = createStreamsStore();
     const run = { ...base, toolUseId: "t1" };
     store.apply({ type: "agent.run", ...base, status: "running" });
-    store.apply({ type: "agent.tool", ...run, tool: "run_code" });
-    store.apply({ type: "agent.tool", ...run, tool: null });
+    store.apply({ type: "agent.tool", ...run, tool: "run_code" } as unknown as ChannelEvent);
+    store.apply({ type: "agent.tool", ...run, tool: null } as unknown as ChannelEvent);
     store.apply({ type: "agent.tool.output", ...run, stream: "stdout", text: "ok" } as unknown as ChannelEvent);
     store.apply({ type: "agent.idle", ...base });
     expect(store.get().streams.runs[base.runId]).toBeUndefined();

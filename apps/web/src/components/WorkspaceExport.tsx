@@ -3,7 +3,6 @@ import { errorText } from "@agenteschat/client/lib/errors";
 import { Alert } from "@agenteschat/ui";
 import { useMutation } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { saveExport } from "@/lib/workspace-export";
 
 /**
  * The workspace's export as a file (Importar e exportar, and the dialog that deletes the workspace): `save` reads it
@@ -12,7 +11,11 @@ import { saveExport } from "@/lib/workspace-export";
 export function useWorkspaceExport(orgId: string) {
   const api = useApi();
   const { t } = useTranslation();
-  const run = useMutation({ mutationFn: () => saveExport(api, orgId, t), meta: { silent: true } });
+  // What reads and packs a whole workspace comes when one is asked for: this hook is in dialogs the app opens with.
+  const run = useMutation({
+    mutationFn: async () => (await import("@/lib/workspace-export")).saveExport(api, orgId, t),
+    meta: { silent: true },
+  });
   return {
     save: () => run.mutate(),
     reset: run.reset,

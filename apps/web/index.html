@@ -132,9 +132,9 @@
         if (/^\/org\/[^/]+\/(c|dm)\//.test(place)) files = files.concat(opening.chat || []);
         for (const file of files) {
           const link = document.createElement("link");
-          const css = file.endsWith(".css");
-          link.rel = css ? "preload" : "modulepreload";
-          if (css) link.as = "style";
+          const kind = file.endsWith(".css") ? "style" : file.endsWith(".woff2") ? "font" : null;
+          link.rel = kind ? "preload" : "modulepreload";
+          if (kind) link.as = kind;
           link.crossOrigin = "";
           link.href = file;
           document.head.append(link);

@@ -23,6 +23,22 @@ let host: HTMLElement | null = null;
 let listening: FontFaceSet | null = null;
 
 /**
+ * The box the words are measured in. A new child of the page's root has the browser style the whole page again: the app
+ * makes it before it draws anything (`main.tsx`), and one gone or never made is made here.
+ */
+export function wordsBox(): HTMLElement {
+  if (host?.ownerDocument === document && host.isConnected) return host;
+  host = document.createElement("div");
+  host.setAttribute("aria-hidden", "true");
+  host.style.cssText =
+    "position:fixed;top:0;left:0;width:0;height:0;contain:strict;visibility:hidden;pointer-events:none";
+  host.attachShadow({ mode: "open" });
+  // Beside the body, not in it: nothing that counts or hides the body's children meets it.
+  document.documentElement.append(host);
+  return host;
+}
+
+/**
  * How wide `words` are on one line in the type of `style`, laid out by the browser. A canvas can't stand in for it: it
  * knows neither the app's font-size-adjust nor its font features, so it measured them narrower than a box draws them.
  * Measured once per words and type, in a box of its own out of the page's tree (a shadow root, contained): the page
@@ -38,20 +54,12 @@ export function wordsWidth(words: string, style: CSSStyleDeclaration): number {
   const key = [words, document.documentElement.lang, ...TYPE.map((name) => style[name])].join("\n");
   const known = widths.get(key);
   if (known !== undefined) return known;
-  if (host?.ownerDocument !== document || !host.isConnected) {
-    host = document.createElement("div");
-    host.setAttribute("aria-hidden", "true");
-    host.style.cssText =
-      "position:fixed;top:0;left:0;width:0;height:0;contain:strict;visibility:hidden;pointer-events:none";
-    host.attachShadow({ mode: "open" });
-    // Beside the body, not in it: nothing that counts or hides the body's children meets it.
-    document.documentElement.append(host);
-  }
+  const box = wordsBox();
   const probe = document.createElement("span");
   probe.textContent = words;
   Object.assign(probe.style, { position: "absolute", whiteSpace: "pre" });
   for (const name of TYPE) if (style[name]) probe.style[name] = style[name];
-  host.shadowRoot?.append(probe);
+  box.shadowRoot?.append(probe);
   const { width } = probe.getBoundingClientRect();
   probe.remove();
   // Laid out, the words asked for their font: one still on its way isn't what they will be drawn in.
