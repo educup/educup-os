@@ -10663,16 +10663,17 @@ html:not([data-pointer]) .ac-msg:focus-within .ac-react--add,
   cursor: pointer;
   font-size: 14px;
 }
+/* With no row leading with a mark, no empty column for one. Said by the list and read by the marks: asked in front of
+   them, WebKit went through the whole page for each list that came. */
+.ac-palette__list:has(.ac-palette__mark:not(:empty)) {
+  --palette-mark: inline-flex;
+}
 .ac-palette__mark {
   width: var(--option-face);
-  display: inline-flex;
+  display: var(--palette-mark, none);
   justify-content: center;
   color: var(--faint);
   flex: none;
-}
-/* With no row leading with a mark, no empty column for one. */
-.ac-palette__list:not(:has(.ac-palette__mark:not(:empty))) .ac-palette__mark {
-  display: none;
 }
 /* The name, then what or where it is, on one line: the place gives way first ("…"), the name only past the row's width,
    as an option row's. */

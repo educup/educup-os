@@ -603,7 +603,7 @@ html .issue-card:focus-visible:not([data-pointed]) {
 .issue-faces .ac-avatar-stack > .ac-avatar + .ac-avatar {
   margin-inline-start: -6px;
 }
-.issue-faces .ac-avatar-stack > .ac-avatar[data-kind="person"]:not(:has(img)) + .ac-avatar {
+.issue-faces .ac-avatar-stack > .ac-avatar[data-kind="person"]:where(:not([data-photo])) + .ac-avatar {
   margin-inline-start: 0;
 }
 /* Each face is cut out of what it stands on: the card's own face, a field's. */

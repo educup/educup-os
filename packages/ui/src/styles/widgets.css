@@ -858,7 +858,7 @@ html .wg__resolve:focus-visible:not([data-pointed]) {
 }
 
 /* Being built on a card (its words are in the agent's balloon): the agent's dither wave, taller. */
-.wk-build:not(:has(p)) .wk-build__dither {
+.wk-build > .wk-build__dither:where(:only-child) {
   height: 104px;
 }
 

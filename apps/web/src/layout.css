@@ -12830,12 +12830,13 @@ html .channel-perms__target:focus-visible:not([data-pointed]) {
   /* Hidden, they don't catch the pointer: a drag over another row's end lands before/after it, not in its part. */
   pointer-events: none;
 }
-.sidebar__row[data-acts]:is(:hover, :focus-within, :has([data-state="open"])) > .sidebar__row-acts {
+.sidebar__row[data-acts]:is(:hover, :focus-within, :has(> .sidebar__row-acts [data-state="open"]))
+  > .sidebar__row-acts {
   opacity: 1;
   pointer-events: auto;
 }
 .sidebar:not([data-rail="true"])
-  .sidebar__row[data-acts]:is(:hover, :focus-within, :has([data-state="open"]))
+  .sidebar__row[data-acts]:is(:hover, :focus-within, :has(> .sidebar__row-acts [data-state="open"]))
   > .sidebar__item
   > :is(.sidebar__item-meta, .sidebar__unread) {
   visibility: hidden;
@@ -12844,7 +12845,7 @@ html .channel-perms__target:focus-visible:not([data-pointed]) {
    covering their ends; on a two-line row they sit on the name's line, beside the face. The rail has no such buttons:
    room kept for them there would push the row's mark out of its 40px plate. */
 .sidebar:not([data-rail="true"])
-  .sidebar__row[data-acts]:is(:hover, :focus-within, :has([data-state="open"]))
+  .sidebar__row[data-acts]:is(:hover, :focus-within, :has(> .sidebar__row-acts [data-state="open"]))
   > .sidebar__item {
   padding-right: var(--acts-room, 32px);
 }
@@ -15594,12 +15595,12 @@ html .sidebar__tile:focus-visible:not([data-pointed]) {
 /* The lists' rows keep their width on hover: the buttons stand over the row's end (the count), hidden meanwhile, so
    the tags and the words don't slide. */
 .sidebar:not([data-rail="true"])
-  .sidebar__row[data-acts]:is(:hover, :focus-within, :has([data-state="open"]))
+  .sidebar__row[data-acts]:is(:hover, :focus-within, :has(> .sidebar__row-acts [data-state="open"]))
   > .sidebar__item:is(.sidebar__item--line, .sidebar__item--lines) {
   padding-right: 8px;
 }
 .sidebar:not([data-rail="true"])
-  .sidebar__row[data-acts]:is(:hover, :focus-within, :has([data-state="open"]))
+  .sidebar__row[data-acts]:is(:hover, :focus-within, :has(> .sidebar__row-acts [data-state="open"]))
   > .sidebar__item
   .sidebar__unread {
   visibility: hidden;
@@ -15623,7 +15624,7 @@ html .sidebar__tile:focus-visible:not([data-pointed]) {
   top: calc(100% - 16px);
 }
 .sidebar:not([data-rail="true"])
-  .sidebar__row[data-acts]:is(:hover, :focus-within, :has([data-state="open"]))
+  .sidebar__row[data-acts]:is(:hover, :focus-within, :has(> .sidebar__row-acts [data-state="open"]))
   > .sidebar__item--lines
   .sidebar__lines-sub {
   padding-right: calc(var(--acts-room, 32px) - 8px);
