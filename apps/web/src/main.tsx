@@ -37,9 +37,9 @@ import {
   checkAppVersion,
   createVersionWatch,
   fetchIndexHtml,
+  fileMissing,
   loadedBuild,
   loadedEntry,
-  reloadForNewVersion,
   reloadOnNavigation,
   reloadWhenSafe,
   startVersionWatch,
@@ -350,7 +350,7 @@ const renderError = (error: unknown) => {
 };
 
 // A page's code from before a deploy is gone: the new version, with the boot sky in between (ErrorScreen).
-window.addEventListener("vite:preloadError", () => void reloadForNewVersion());
+window.addEventListener("vite:preloadError", () => void fileMissing());
 
 // The account the address names comes first, however long its answer takes: the page never opens as another one.
 void arrived
