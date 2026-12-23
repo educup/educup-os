@@ -92,6 +92,8 @@ interface Lane {
   sql: postgres.Sql;
   /** What the reads on it are to take: the one running and those behind it. */
   busyMs: number;
+  /** How many those are. */
+  waiting: number;
   /** When its last one ended: the next one's start, if it was already waiting. */
   ended: number;
   sent: Map<string, number>;
@@ -126,7 +128,7 @@ export function withKeptPlans(
   options?: KeptPlansOptions,
 ): postgres.Sql {
   const chooser = keptPlanChooser(options);
-  const lanes = connections.map((sql): Lane => ({ sql, busyMs: 0, ended: 0, sent: new Map() }));
+  const lanes = connections.map((sql): Lane => ({ sql, busyMs: 0, waiting: 0, ended: 0, sent: new Map() }));
   const unsafe: postgres.Sql["unsafe"] = (text, args, settings) => {
     const lane = args?.length && chooser.keeps(text) ? laneFor(lanes, text) : null;
     if (!lane) return client.unsafe(text, args, settings);
@@ -135,13 +137,16 @@ export function withKeptPlans(
     lane.sent.set(text, (lane.sent.get(text) ?? 0) + 1);
     const takes = chooser.takes(text);
     lane.busyMs += takes;
+    lane.waiting += 1;
     const asked = performance.now();
     const query = lane.sql.unsafe(text, args, { ...settings, prepare: true });
     const done = () => {
       const now = performance.now();
       chooser.ran(text, now - Math.max(asked, lane.ended));
       lane.ended = now;
-      lane.busyMs = Math.max(0, lane.busyMs - takes);
+      lane.waiting -= 1;
+      // None left is no wait at all: fractions added and taken away don't come back to 0 by themselves.
+      lane.busyMs = lane.waiting === 0 ? 0 : Math.max(0, lane.busyMs - takes);
     };
     // Sent now, and counted by its own promise: Drizzle awaits this same query, its rows' shape already asked for.
     query.then(done, done);
