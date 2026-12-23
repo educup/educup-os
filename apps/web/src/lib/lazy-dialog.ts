@@ -1,4 +1,4 @@
-import { type ComponentProps, type ComponentType, createElement, lazy } from "react";
+import { type ComponentProps, type ComponentType, createElement, lazy, useState } from "react";
 
 const loaders = new Set<() => Promise<unknown>>();
 const coming = new Set<Promise<unknown>>();
@@ -54,10 +54,20 @@ export function lazyDialog<T extends ComponentType<any>>(
   const renew = () => {
     Lazy = fresh();
   };
+  /**
+   * Which of the two it is drawn with is chosen once for as long as it is open: its code may come while a page change is
+   * being drawn, and `lazy` one time and the component itself the next are two different things to React, which would
+   * start it over, with what was typed in it lost. A part of its own, so a boundary that draws it again after a failure
+   * has it choose again.
+   */
+  function Kept(props: ComponentProps<T>) {
+    "use no memo";
+    const [Shown] = useState(() => (loaded ?? Lazy) as ComponentType<ComponentProps<T>>);
+    return createElement(Shown, props);
+  }
   function Dialog(props: ComponentProps<T>) {
     "use no memo";
-    const Shown = (loaded ?? Lazy) as ComponentType<ComponentProps<T>>;
-    return createElement(Shown, props);
+    return createElement(Kept as ComponentType<ComponentProps<T>>, props);
   }
   // Its code alone, ahead of its first render (a page's section, asked for with the page).
   return Object.assign(Dialog, { preload: get });
