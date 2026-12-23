@@ -134,10 +134,8 @@ test("the pointer going down the sidebar and back up asks for no conversation", 
   const links = [...nav.querySelectorAll("a[href]")];
   expect(links.length).toBeGreaterThan(state.channels.filter((c) => c.isMember).length);
   await act(async () => {
-    for (const link of [...links, ...links.toReversed()]) {
-      fireEvent.pointerOver(link, { pointerType: "mouse" });
-      await Bun.sleep(4);
-    }
+    // With no real wait between two rows, which a busy machine would stretch into a rest: `ahead.test.ts` has the times.
+    for (const link of [...links, ...links.toReversed()]) fireEvent.pointerOver(link, { pointerType: "mouse" });
     fireEvent.pointerOut(links[0] as Element, { pointerType: "mouse", relatedTarget: null });
   });
   await act(() => Bun.sleep(REST_MS + 40));
