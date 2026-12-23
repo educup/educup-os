@@ -1,9 +1,10 @@
-import { useApi } from "@agenteschat/client";
+import { conversationKept, useApi } from "@agenteschat/client";
 import { movesByKeys } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import {
   type Ahead,
+  aheadPane,
   type ConversationPlace,
   conversationAt,
   createAhead,
@@ -11,7 +12,7 @@ import {
   REST_MS,
   thriftyLink,
 } from "@/lib/ahead";
-import { prefetchPlace } from "@/lib/prefetch";
+import { channelOfPlace, prefetchPlace, rowStamp } from "@/lib/prefetch";
 
 let current: Ahead<ConversationPlace> | null = null;
 
@@ -22,10 +23,10 @@ export function litConversation(place: ConversationPlace | null) {
 }
 
 /**
- * Reads a conversation while the pointer or the keys rest on a link to it, and as it
+ * Reads a conversation, and draws its page out of sight, while the pointer or the keys rest on a link to it, and as it
  * is pressed (a finger has no rest before its press). One pair of ears for every link in the workspace, the sidebar's
- * rows included: `createAhead` says when. It only reads: nothing
- * is marked as here, seen or read, and no call is joined.
+ * rows included: `createAhead` says when. It only reads: what marks a message as here, seen or read, and what joins a
+ * call, are effects, which React runs once the page shows.
  */
 export function useAheadOfPress(orgId: string) {
   const api = useApi();
@@ -34,7 +35,12 @@ export function useAheadOfPress(orgId: string) {
     const ahead = createAhead<ConversationPlace>({
       keyOf: (p) => `${p.kind}:${p.id}`,
       read: (place, pressed) => prefetchPlace(qc, api, place, !pressed),
-      ready: () => {},
+      ready: (place) => {
+        const channelId = channelOfPlace(qc, place);
+        // Whole, or it would be drawn as its skeleton and again as it opens.
+        if (!place.within && channelId && conversationKept(qc, orgId, channelId, null, true))
+          aheadPane.draw(place, rowStamp(qc, place));
+      },
     });
     current = ahead;
     const placeOf = (target: EventTarget | null) => {
@@ -80,6 +86,7 @@ export function useAheadOfPress(orgId: string) {
       document.removeEventListener("focusin", focus, how);
       document.removeEventListener("pointerdown", down, how);
       ahead.leave();
+      aheadPane.drop();
       if (current === ahead) current = null;
     };
   }, [qc, api, orgId]);

@@ -2073,6 +2073,14 @@ function ChannelView({
     ];
   };
   const openedAt = useRef(Date.now());
+  // Drawn ahead of its opening (`aheadPane`), it opens as it first shows: no effect ran before.
+  const opened = useRef(false);
+  useLayoutEffect(() => {
+    if (opened.current) return;
+    opened.current = true;
+    openedAt.current = Date.now();
+    if (readyAt.current) readyAt.current = openedAt.current;
+  }, []);
   // A new message came while the person was scrolled up and idle: go to it once the divider is drawn.
   const catchUp = useRef(false);
   /** Scrolled up but not reading: no gesture on the list for a while, or the window elsewhere; never mid-selection. */

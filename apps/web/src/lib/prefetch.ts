@@ -172,8 +172,18 @@ const channelRowOf = (qc: QueryClient, { orgId, id }: ConversationPlace) =>
   qc.getQueryData<Channel[]>(keys.channels(orgId))?.find((c) => c.id === id);
 
 /** The conversation behind a place of the lists: undefined for one they don't have (a DM never opened). */
-const channelOfPlace = (qc: QueryClient, place: ConversationPlace): string | undefined =>
+export const channelOfPlace = (qc: QueryClient, place: ConversationPlace): string | undefined =>
   place.kind === "channel" ? channelRowOf(qc, place)?.id : dmOfPlace(qc, place)?.channelId;
+
+/** What a conversation's list row says of it: other news there, and a page drawn before them is old. */
+export function rowStamp(qc: QueryClient, place: ConversationPlace): string {
+  if (place.kind === "channel") {
+    const c = channelRowOf(qc, place);
+    return [c?.lastMessage?.id, c?.unreadCount, c?.lastReadAt, c?.isMember].join();
+  }
+  const d = dmOfPlace(qc, place);
+  return [d?.lastMessage?.id, d?.unread, d?.lastReadAt].join();
+}
 
 /**
  * What a conversation opens with, before its opening: null, with nothing asked, when all of it is kept and holds the

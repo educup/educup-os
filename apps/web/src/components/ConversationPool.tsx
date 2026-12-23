@@ -1,5 +1,8 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { Outlet, useRouterState } from "@tanstack/react-router";
-import { Activity, type ComponentType, lazy, memo, Suspense, useState } from "react";
+import { Activity, type ComponentType, lazy, memo, Suspense, useEffect, useState, useSyncExternalStore } from "react";
+import { aheadPane } from "@/lib/ahead";
+import { rowStamp } from "@/lib/prefetch";
 import { VisitContext } from "@/lib/visit";
 import type { ChannelPage as ChannelPageFn } from "@/pages/ChannelPage";
 import type { DmPage as DmPageFn } from "@/pages/DmPage";
@@ -24,7 +27,7 @@ const loadDm = () => {
 };
 const LazyDmPage = lazy(loadDm);
 
-/** Preloads the conversation page chunks on sidebar hover so cold first clicks don't wait on module fetch. */
+/** Preloads the conversation page chunks ahead of a press so cold first clicks don't wait on module fetch. */
 export function preloadConversationChunk(kind: "channel" | "dm") {
   if (kind === "channel") void loadChannel().catch(() => undefined);
   else void loadDm().catch(() => undefined);
@@ -67,10 +70,15 @@ const PooledConversation = memo(function PooledConversation({
   );
 });
 
-type PoolEntry =
-  | { key: string; kind: "channel"; id: string }
-  | { key: string; kind: "dm-agent"; id: string }
-  | { key: string; kind: "dm-person"; id: string };
+interface PoolEntry {
+  key: string;
+  kind: "channel" | "dm-agent" | "dm-person";
+  id: string;
+  /** The drawing made ahead of its opening that it opened with (`AheadPane`); none: drawn as it opened. */
+  born?: number;
+}
+
+const KEY_OF = { channel: "c", "dm-agent": "dm-agent", "dm-person": "dm-person" } as const;
 
 interface RouteMatch {
   entry: PoolEntry | null;
@@ -119,6 +127,8 @@ function parseConversationKey(routeKey: string): RouteMatch {
 
 /**
  * Keeps the last `POOL_MAX` visited conversations mounted inside React 19 `<Activity mode="visible" | "hidden">`.
+ * The one a press is about to open is drawn there too, ahead of it (`aheadPane`): hidden, it runs no effect, so nothing
+ * in it is said to be here, seen or read, and nothing is joined, until it shows.
  * Switching back to a recent conversation flips `mode="visible"` in a single frame — zero DOM teardown/rebuild,
  * zero Markdown re-parsing, zero GC pause — while inactive conversations have their effects paused and zero layout cost.
  */
@@ -139,6 +149,10 @@ export function ConversationOutlet({ orgId }: { orgId: string }) {
     visits: ReadonlyMap<string, number>;
   }>({ orgId, entries: [], order: [], shown: null, visits: new Map() });
 
+  const qc = useQueryClient();
+  const ahead = useSyncExternalStore(aheadPane.subscribe, aheadPane.get);
+  const aheadKey = ahead?.orgId === orgId ? `${KEY_OF[ahead.kind]}:${ahead.id}` : null;
+
   // Synchronize pool during render so the active conversation renders on the very first commit frame.
   let entries = poolState.orgId === orgId ? poolState.entries : [];
   let order = poolState.orgId === orgId ? poolState.order : [];
@@ -155,7 +169,9 @@ export function ConversationOutlet({ orgId }: { orgId: string }) {
     const alreadyNewest = order[order.length - 1] === active.key;
     if (!exists || !alreadyNewest) {
       const nextOrder = [...order.filter((k) => k !== active.key), active.key];
-      let nextEntries = exists ? entries : [...entries, active];
+      // Drawn ahead, and nothing new there since: it only has to show.
+      const drawn = ahead && aheadKey === active.key && ahead.stamp === rowStamp(qc, ahead) ? ahead.born : undefined;
+      let nextEntries = exists ? entries : [...entries, { ...active, born: drawn }];
       // Preserve DOM order of kept entries (never reorder siblings in JSX, which resets WebKit scrollTop)
       // and evict only the least recently used entry when exceeding `POOL_MAX`.
       while (nextOrder.length > POOL_MAX) {
@@ -179,6 +195,15 @@ export function ConversationOutlet({ orgId }: { orgId: string }) {
     setPoolState({ orgId, entries, order, shown, visits });
   }
 
+  const pooled = aheadKey !== null && entries.some((e) => e.key === aheadKey);
+  useEffect(() => {
+    if (pooled) aheadPane.drop();
+  }, [pooled]);
+  const panes: PoolEntry[] =
+    ahead && aheadKey !== null && !pooled
+      ? [...entries, { key: aheadKey, kind: ahead.kind, id: ahead.id, born: ahead.born }]
+      : entries;
+
   // Always in the order they were first opened: bringing the one on screen to the front moved the others in the page,
   // and the browser took each moved conversation apart and styled it again, on every switch. The hidden ones are out
   // of the accessibility tree and of the tab order wherever they stand. Whoever looks one up in the whole document
@@ -186,10 +211,10 @@ export function ConversationOutlet({ orgId }: { orgId: string }) {
   return (
     <>
       {active === null && <Outlet />}
-      {entries.map((item) => {
+      {panes.map((item) => {
         const mode = active?.key === item.key ? "visible" : "hidden";
         return (
-          <Activity key={`${orgId}:${item.key}`} mode={mode}>
+          <Activity key={`${orgId}:${item.key}:${item.born ?? ""}`} mode={mode}>
             <PooledConversation kind={item.kind} id={item.id} visit={visits.get(item.key) ?? 0} />
           </Activity>
         );

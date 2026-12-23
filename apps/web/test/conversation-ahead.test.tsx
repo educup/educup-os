@@ -5,13 +5,14 @@ setupDom();
 
 import { type Channel, keys, type Message } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { KEYS_REST_MS, REST_MS } from "@/lib/ahead";
+import { aheadPane, KEYS_REST_MS, REST_MS } from "@/lib/ahead";
 import { ADA_ID, createFakeApi, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 const connection = Object.getOwnPropertyDescriptor(navigator, "connection");
 afterEach(() => {
   cleanup();
+  aheadPane.drop();
   if (connection) Object.defineProperty(navigator, "connection", connection);
   else Reflect.deleteProperty(navigator, "connection");
 });
@@ -62,26 +63,63 @@ async function away() {
     within(screen().getByRole("navigation", { name: "Navegação do workspace" })).getByRole("link", { name: /general/ });
   return { ...app, state, asked, told, link };
 }
+const rows = () => [...document.querySelectorAll<HTMLElement>("article[data-message-id]")];
 const rest = async (el: Element, ms = REST_MS) => {
   await act(async () => fireEvent.pointerOver(el, { pointerType: "mouse" }));
   await act(() => Bun.sleep(ms + 20));
   await settle(6);
 };
 
-test("a rest on its row reads a conversation, and tells nobody", async () => {
-  const { asked, told, link } = await away();
-  await rest(link());
-  expect(asked).toEqual([GENERAL_ID]);
-  // "Got here" is said this long after the fact.
-  await act(() => Bun.sleep(SAID_AFTER_MS));
-  expect(told).toEqual([]);
-  await act(async () => fireEvent.click(link()));
-  await settle(6);
-  await act(() => Bun.sleep(SAID_AFTER_MS));
-  expect(told).toContain("markRead");
-  expect(told).toContain("acknowledge");
-  // Not read twice.
-  expect(asked).toEqual([GENERAL_ID]);
+describe("a conversation is drawn before its press", () => {
+  test("out of sight and without a word to anyone; the press shows that very drawing, and only then it is read", async () => {
+    const { asked, told, link } = await away();
+    await rest(link());
+    expect(asked).toEqual([GENERAL_ID]);
+    const drawn = rows();
+    expect(drawn.map((row) => row.dataset.messageId)).toEqual(["a", "b", "c"]);
+    // Nor for a screen reader or the keys: hidden, not only unseen.
+    expect(drawn[0]?.closest<HTMLElement>("main")?.style.display).toBe("none");
+    await act(() => Bun.sleep(SAID_AFTER_MS));
+    expect(told).toEqual([]);
+    await act(async () => fireEvent.click(link()));
+    await settle(6);
+    expect(rows()).toEqual(drawn);
+    expect(drawn[0]?.closest<HTMLElement>("main")?.style.display).not.toBe("none");
+    await act(() => Bun.sleep(SAID_AFTER_MS));
+    expect(told).toContain("markRead");
+    expect(told).toContain("acknowledge");
+    expect(asked).toEqual([GENERAL_ID]);
+  });
+
+  test("left for another place, it goes with nothing told of it", async () => {
+    const { told, link } = await away();
+    await rest(link());
+    expect(rows()).toHaveLength(3);
+    await act(async () => aheadPane.drop());
+    await settle();
+    expect(rows()).toHaveLength(0);
+    await act(() => Bun.sleep(SAID_AFTER_MS));
+    expect(told).toEqual([]);
+  });
+
+  test("with news there since, it is drawn anew as it opens", async () => {
+    const { link, services } = await away();
+    await rest(link());
+    const [first] = rows();
+    await act(async () => {
+      services.queryClient.setQueryData<Message[]>(keys.messages(ORG_ID, GENERAL_ID), (list) => [
+        ...(list ?? []),
+        said("d", 3),
+      ]);
+      services.queryClient.setQueryData<Channel[]>(keys.channels(ORG_ID), (list) =>
+        list?.map((c) => (c.id === GENERAL_ID ? { ...c, unreadCount: 3 } : c)),
+      );
+    });
+    await act(async () => fireEvent.click(link()));
+    await settle(6);
+    expect(rows().map((row) => row.dataset.messageId)).toEqual(["a", "b", "c", "d"]);
+    expect(rows()[0]).not.toBe(first);
+  });
 });
 
 describe("what asks for it", () => {

@@ -152,6 +152,8 @@ test("the conversation an address opens", () => {
   expect(at("/org/o1/c/c1")).toEqual({ orgId: "o1", kind: "channel", id: "c1" });
   expect(at("https://app.example.com/org/o1/dm/agent/a1")).toEqual({ orgId: "o1", kind: "dm-agent", id: "a1" });
   expect(at("/org/o1/dm/person/u1")).toEqual({ orgId: "o1", kind: "dm-person", id: "u1" });
+  // At a message or in a thread: read as ever, but not drawn, which would be its end.
+  expect(at("/org/o1/c/c1?m=m1")?.within).toBe(true);
   for (const other of [
     "/org/o1/issues",
     "/org/o1/c/c1/settings",

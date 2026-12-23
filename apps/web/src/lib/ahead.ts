@@ -119,6 +119,8 @@ export interface ConversationPlace {
   orgId: string;
   kind: "channel" | "dm-agent" | "dm-person";
   id: string;
+  /** Its address also names what opens in it (a message, a thread): its page isn't drawn ahead. */
+  within?: boolean;
 }
 
 const KINDS = { c: "channel", "dm/agent": "dm-agent", "dm/person": "dm-person" } as const;
@@ -134,5 +136,53 @@ export function conversationAt(href: string, base: string): ConversationPlace | 
   if (url.origin !== new URL(base).origin) return null;
   const [, orgId, kind, id] = /^\/org\/([^/]+)\/(c|dm\/agent|dm\/person)\/([^/]+)\/?$/.exec(url.pathname) ?? [];
   if (!orgId || !kind || !id) return null;
-  return { orgId, kind: KINDS[kind as keyof typeof KINDS], id: decodeURIComponent(id) };
+  const place = { orgId, kind: KINDS[kind as keyof typeof KINDS], id: decodeURIComponent(id) };
+  return url.search || url.hash ? { ...place, within: true } : place;
 }
+
+/** A conversation's page drawn before its opening, out of sight (`ConversationPool`). */
+export interface AheadPane {
+  orgId: string;
+  kind: ConversationPlace["kind"];
+  id: string;
+  /** What its list row said as it was drawn (`rowStamp`): with other news since, it is drawn anew. */
+  stamp: string;
+  /** Tells this drawing from any other of the same conversation. */
+  born: number;
+}
+
+/** One left unopened goes after this: what it shows of now (times, who is here) would be old. */
+export const AHEAD_KEPT_MS = 30_000;
+
+let pane: AheadPane | null = null;
+let births = 0;
+let expiry: ReturnType<typeof setTimeout> | undefined;
+const listeners = new Set<() => void>();
+const put = (next: AheadPane | null) => {
+  if (pane === next) return;
+  pane = next;
+  for (const listener of [...listeners]) listener();
+};
+
+/** The one page drawn ahead, at most. */
+export const aheadPane = {
+  get: () => pane,
+  subscribe(listener: () => void) {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  },
+  draw(place: ConversationPlace, stamp: string) {
+    const { orgId, kind, id } = place;
+    if (pane?.orgId === orgId && pane.kind === kind && pane.id === id && pane.stamp === stamp) return;
+    births += 1;
+    put({ orgId, kind, id, stamp, born: births });
+    clearTimeout(expiry);
+    expiry = setTimeout(() => put(null), AHEAD_KEPT_MS);
+  },
+  drop() {
+    clearTimeout(expiry);
+    put(null);
+  },
+};
