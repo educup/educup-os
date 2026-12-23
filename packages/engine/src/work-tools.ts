@@ -243,6 +243,7 @@ export function createWorkToolSource(deps: { pubsub?: PubSub }): ToolSource {
   };
   return {
     name: "work",
+    mayList: (name) => [WORK_IN_BACKGROUND_TOOL, POST_UPDATE_TOOL, STEER_WORK_TOOL, STOP_WORK_TOOL].includes(name),
     async tools(ctx) {
       // A run that lists every tool has both whatever the run is: each says why when it doesn't apply.
       const every = listsEveryTool(ctx);

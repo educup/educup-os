@@ -18,7 +18,7 @@ import { runAuthorityById, UUID } from "./authority";
 import { type BlockStateView, getBlockState } from "./block-state";
 import { requireChannelAccess } from "./channels";
 import { deliverNotice, publishDelivery } from "./delivery";
-import { inAgentOnlyDm, isAgentOnlyDm } from "./dms";
+import { channelParties, inAgentOnlyDm, isAgentOnlyDm } from "./dms";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent } from "./events";
 import { cutText } from "./format";
@@ -646,10 +646,7 @@ export async function answerChoices(
 /** Choices need someone to pick: a run a person is behind, where people read (ADR 0124). */
 export async function someoneAnswers(ctx: ToolContext) {
   if (ctx.background || !ctx.runId) return false;
-  const [channel] = await ctx.db
-    .select({ kind: channels.kind, dmKey: channels.dmKey })
-    .from(channels)
-    .where(and(eq(channels.id, ctx.channelId), eq(channels.orgId, ctx.orgId)));
+  const channel = await channelParties(ctx);
   if (!channel || isAgentOnlyDm(channel)) return false;
   return (await runAuthorityById(ctx.db, ctx.orgId, ctx.runId)).kind === "person";
 }
@@ -850,6 +847,7 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
 
   return {
     name: "blocks",
+    mayList: (name) => name === SHOW_BLOCK_TOOL || name === START_POLL_TOOL || name === ASK_CHOICES_TOOL,
     tools: async (ctx) =>
       listsEveryTool(ctx)
         ? [showBlock, startPoll, choices]

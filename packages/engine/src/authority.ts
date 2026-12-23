@@ -3,6 +3,7 @@ import { caches, cachesEnabled } from "./cache";
 import { threadIsConfidential } from "./confidential";
 import { ownTyped } from "./message-origin";
 import { OPEN_MISSION_STATUSES } from "./mission-limits";
+import { onceInRead } from "./one-read";
 import { getMembership } from "./organizations";
 import { type RoutineBrief, routineBriefOf } from "./routine-brief";
 import { RUN_STATE_KEYS, runState } from "./run-state";
@@ -505,6 +506,10 @@ export async function appConversationOfRun(db: Executor, orgId: string, runId: s
 /** Who is behind a run, by its id (the tool context's `runId`); unattended when the run is gone. */
 export async function runAuthorityById(db: Executor, orgId: string, runId: string): Promise<RunAuthority> {
   if (!UUID.test(runId)) return { kind: "unattended", personId: null, reason: "agent" };
+  return onceInRead(db, `run-authority:${orgId}:${runId}`, () => authorityById(db, orgId, runId));
+}
+
+async function authorityById(db: Executor, orgId: string, runId: string): Promise<RunAuthority> {
   const [run] = await db
     .select({
       id: agentRuns.id,
