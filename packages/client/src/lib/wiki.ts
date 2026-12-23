@@ -1,5 +1,6 @@
 import type { WikiAudience, WikiBulkTarget, WikiImportSource, WikiPageSummary } from "../api/types";
 import { headingId, parseMarkdown, wikiLinksIn } from "./markdown";
+import { nameOrder } from "./order";
 
 /** "Guia de deploy" → "guia-de-deploy" (unique in the org, like the backend; the folder isn't in it). */
 export const wikiSlug = (title: string) =>
@@ -76,8 +77,8 @@ export function wikiTree<T extends { folder: string; title: string }>(pages: T[]
     node.pages.push(p);
   }
   const sort = (f: WikiFolder<T>) => {
-    f.folders.sort((a, b) => a.name.localeCompare(b.name));
-    f.pages.sort((a, b) => a.title.localeCompare(b.title));
+    f.folders.sort((a, b) => nameOrder()(a.name, b.name));
+    f.pages.sort((a, b) => nameOrder()(a.title, b.title));
     f.folders.forEach(sort);
   };
   sort(root);

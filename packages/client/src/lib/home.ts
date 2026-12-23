@@ -2,6 +2,7 @@ import type { AppNotification, CalendarEvent, Issue, Routine, StartChoice } from
 import { type AgentOwnerLike, ownsAgentMe } from "./agent-owner";
 import { toYmd } from "./format";
 import { isVisible, sortWaiting } from "./notifications";
+import { byMoment } from "./order";
 import { can } from "./permissions";
 
 /**
@@ -46,7 +47,7 @@ export const homeWaiting = (items: AppNotification[], now = Date.now()) =>
 export const homeWidgetFailures = (items: AppNotification[], now = Date.now()) =>
   items
     .filter((n) => !n.waiting && n.kind === "widget_failed" && isVisible(n, now))
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    .sort((a, b) => byMoment(b.updatedAt, a.updatedAt));
 
 /** Mentions of me not read yet. */
 export const homeMentions = (items: AppNotification[], now = Date.now()) =>
@@ -66,7 +67,7 @@ export const homeDone = (items: AppNotification[], now = Date.now()) =>
         isVisible(n, now) &&
         now - new Date(n.updatedAt).getTime() <= DONE_MS,
     )
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    .sort((a, b) => byMoment(b.updatedAt, a.updatedAt));
 
 /**
  * The next runs of active scheduled routines, soonest first. A widget's own routine (ADR 0135) is left out: it redoes
@@ -129,6 +130,6 @@ export function priorities<T extends Pick<Issue, "status" | "priority" | "dueDat
     .sort(
       (a, b) =>
         Number(b.priority === "high") - Number(a.priority === "high") ||
-        (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"),
+        byMoment(a.dueDate ?? "9999", b.dueDate ?? "9999"),
     );
 }

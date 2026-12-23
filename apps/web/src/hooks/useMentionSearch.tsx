@@ -1,6 +1,7 @@
 import type { ChannelMember } from "@agenteschat/client";
 import { canTalk } from "@agenteschat/client/lib/audience";
 import { everyoneSuggestion, isEveryoneWord } from "@agenteschat/client/lib/everyone";
+import { nameOrder } from "@agenteschat/client/lib/order";
 import { mentionReaches } from "@agenteschat/client/lib/right-hand";
 import { Avatar, type ComposerSuggestion, Icon } from "@agenteschat/ui";
 import { useCallback } from "react";
@@ -80,7 +81,7 @@ export function useMentionSearch(members?: ChannelMember[], kind: "channel" | "d
           exact(b) - exact(a) ||
           Number(b.inChannel) - Number(a.inChannel) ||
           a.rank - b.rank ||
-          a.label.localeCompare(b.label),
+          nameOrder()(a.label, b.label),
       );
       const listed = sorted.slice(0, LIMIT).map(({ inChannel: on, rank: _r, hay: _h, ...s }) => ({
         ...s,
