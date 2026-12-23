@@ -600,10 +600,12 @@ sudo sysctl --system
 docker compose up -d --force-recreate caddy   # with Caddy: a container takes the setting as it starts
 ```
 
-`docker compose exec caddy cat /proc/sys/net/ipv4/tcp_congestion_control` says `bbr` once it is on. It covers HTTP/2 and
-the live connection. HTTP/3, which Caddy also offers, does its own and doesn't use it (24 and 32 seconds in the same
-test): where most people are on such lines, `servers { protocols h1 h2 }` in the global options of your Caddyfile leaves
-it out. With a CDN in front, the CDN's own setting is the one that counts for people, not this one.
+`docker compose exec caddy cat /proc/sys/net/ipv4/tcp_congestion_control` says `bbr` once it is on.
+It covers HTTP/2 and the live connection. HTTP/3, which Caddy also offers, does its own and doesn't
+use it (24 and 32 seconds in the same test): where most people are on such lines, `servers {
+protocols h1 h2 }` in the global options of the Caddyfile (the `caddyfile` config in
+`docker-compose.yml`) leaves it out. With a CDN in front, the CDN's own setting is the one that
+counts for people, not this one.
 
 </details>
 
