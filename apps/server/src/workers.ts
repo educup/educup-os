@@ -1,5 +1,5 @@
 import type { ErrorReporter, PubSub, PushSender } from "@agenteschat/adapters";
-import { type Database, ensureMessagePartitions } from "@agenteschat/db";
+import { analyzeGrownTables, type Database, ensureMessagePartitions } from "@agenteschat/db";
 import {
   type ArtifactDeps,
   type BrowserLive,
@@ -301,6 +301,8 @@ export const WORKER_INTERVALS_MS = {
   /** Snoozed notifications whose time came back to the inbox. */
   notifications: 30_000,
   computerOutages: 60_000,
+  /** The built-in database's tables that grew, looked at for its planner (`analyzeGrownTables`). */
+  tableStatistics: 10 * 60_000,
   /** Runs whose worker died (deploy, crash): also once at boot. */
   recovery: 60_000,
   /** Ended runs still holding unread messages (safety net: they get a run of their own); routine runs left open. */
@@ -465,6 +467,11 @@ export function startWorkers(deps: WorkerDeps) {
   });
 
   every("apps", WORKER_INTERVALS_MS.apps, () => purgeApps(db));
+  if (deps.builtInDatabase) {
+    // Half a minute in: the first screen of whoever just opened the app goes first.
+    const look = async () => void (await analyzeGrownTables(db));
+    every("tableStatistics", WORKER_INTERVALS_MS.tableStatistics, look, 30_000);
+  }
   const errors = deps.errors;
   if (errors) {
     every("phoneSetups", WORKER_INTERVALS_MS.phoneSetups, async () => {
