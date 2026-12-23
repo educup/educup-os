@@ -3,13 +3,12 @@ import { ApiError, isLiveFileKind, keys } from "@agenteschat/client";
 import { fileName } from "@agenteschat/client/lib/artifacts";
 import { artifactPlace } from "@agenteschat/client/lib/drive";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { Button, Dialog, DialogFooter, type IconName, MoreMenu } from "@agenteschat/ui";
+import { Button, Dialog, DialogFooter, type IconName } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
-import { MenuEntries } from "@/components/DesktopMenus";
 import { goToTarget } from "@/components/NotificationOpen";
 import { useOrg } from "@/components/org-context";
 import type { MenuEntry } from "@/lib/context-menu";
@@ -275,27 +274,4 @@ export interface ArtifactMenuOptions {
   /** The Drive's own: "Renomear" and "Mover para" (who adds to the Drive). */
   onRename?: () => void;
   onMove?: () => void;
-}
-
-/** "…" on a file (viewer header, Drive rows, the details): its actions (`useArtifactEntries`). */
-export function ArtifactMoreMenu({
-  artifact,
-  plain,
-  ...options
-}: {
-  artifact: Artifact;
-  /** A full-size bordered button, matching the plain buttons it sits beside (the details' actions). */
-  plain?: boolean;
-} & ArtifactMenuOptions) {
-  const { t } = useTranslation();
-  const entries = useArtifactEntries();
-  const label = t("artifacts.more", { title: artifact.title });
-  return (
-    <>
-      <MoreMenu label={label} title={t("artifacts.moreShort")} plain={plain}>
-        <MenuEntries entries={entries(artifact, options)} />
-      </MoreMenu>
-      {entries.dialog}
-    </>
-  );
 }
