@@ -2,10 +2,12 @@ import { expect, test } from "bun:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import type { ApiClient, Message, WorkspaceBoot } from "../src/index";
 import {
+  catchUpShown,
   catchUpWorkspace,
   channelsQuery,
   conversationKept,
   dmsQuery,
+  keepSavedChats,
   keys,
   markFileDeleted,
   messagesQuery,
@@ -14,6 +16,7 @@ import {
   readBoot,
   rememberWorkspace,
   seedCards,
+  warmConversation,
 } from "../src/index";
 
 /*
@@ -166,6 +169,74 @@ test("a catch-up reads the shared lists in one go and the open conversation; the
   close();
 });
 
+test("the web's catch-up: the shared lists and the open conversation first, then only what is still marked", async () => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+  const { api, reads, release } = countingApi({ channels: ok({ channels: [] }), dms: ok({ dms: [] }) });
+  const close = openConversation(qc, "o1", "c1");
+  const shown = (queryKey: readonly unknown[], name: string, read = () => {}) => {
+    qc.setQueryData(queryKey, (was: unknown) => was ?? []);
+    return new QueryObserver(qc, {
+      queryKey,
+      queryFn: () => {
+        reads.push(name);
+        read();
+        return [];
+      },
+    }).subscribe(() => {});
+  };
+  for (const id of ["c1", "c2", "c3"]) qc.setQueryData(keys.messages("o1", id), [msg({ id: "m-1", channelId: id })]);
+  qc.setQueryData(keys.issues("o1"), []);
+  qc.setQueryData(keys.channels("o1"), []);
+  const offs = [
+    new QueryObserver(qc, channelsQuery(api, "o1")).subscribe(() => {}),
+    // The conversation's read brings its card's file along.
+    shown(keys.messages("o1", "c1"), "messages:c1", () => qc.setQueryData(keys.artifact("o1", "a1"), {})),
+    shown(keys.artifact("o1", "a1"), "card"),
+    shown(keys.overview("o1"), "overview"),
+  ];
+  const caught = catchUpShown(qc, api, "o1", true);
+  await until(() => reads.includes("messages:c1"));
+  // The rest waits for them.
+  expect(reads).not.toContain("overview");
+  // Opened before its turn: its deleted messages are looked for as it opens, and not a second time.
+  const closeSecond = openConversation(qc, "o1", "c2");
+  await until(() => reads.includes("messages:c2:deleted"));
+  release();
+  await caught;
+  expect(reads.toSorted()).toEqual([
+    "boot",
+    "messages:c1",
+    "messages:c1:deleted",
+    "messages:c2:deleted",
+    "messages:c3:deleted",
+    "overview",
+  ]);
+  // Not on screen: read when it shows.
+  expect(qc.getQueryState(keys.issues("o1"))?.isInvalidated).toBe(true);
+  for (const off of offs) off();
+  close();
+  closeSecond();
+});
+
+test("a short gap marks only what is on screen", async () => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const { api, release } = countingApi({ channels: ok({ channels: [] }) });
+  let reads = 0;
+  qc.setQueryData(keys.issues("o1"), []);
+  qc.setQueryData(keys.overview("o1"), 1);
+  const off = new QueryObserver(qc, {
+    queryKey: keys.overview("o1"),
+    queryFn: () => ++reads,
+    staleTime: 60_000,
+  }).subscribe(() => {});
+  const caught = catchUpShown(qc, api, "o1", false);
+  release();
+  await caught;
+  expect(reads).toBe(1);
+  expect(qc.getQueryState(keys.issues("o1"))?.isInvalidated).toBe(false);
+  off();
+});
+
 test("with no workspace remembered, a catch-up reads what is shown, as before", async () => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   let reads = 0;
@@ -193,6 +264,37 @@ test("a conversation kept up to its newest message isn't warmed again on start",
   qc.setQueryData(keys.channelThreads("o1", "c1", "all"), { threads: [] });
   qc.setQueryData(keys.consultations("o1", "c1"), []);
   expect(conversationKept(qc, "o1", "c1", "m-2", true)).toBe(true);
+});
+
+test("warming a conversation takes what this device saved, and asks only for what is newer or was never saved", () => {
+  const saved = (id: string | null) => {
+    const qc = new QueryClient();
+    const { api, reads } = countingApi(null);
+    const looked: string[] = [];
+    keepSavedChats(qc, (orgId, channelId) => {
+      looked.push(`${orgId}/${channelId}`);
+      // As a restored copy comes back: shown at once, and read again when it is asked for (`snapshot.ts`).
+      if (id) {
+        qc.setQueryData(keys.messages(orgId, channelId), [msg({ id })]);
+        void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
+      }
+      return id !== null;
+    });
+    warmConversation(qc, api, "o1", "c1", "m-2");
+    return { looked, reads };
+  };
+  expect(saved("m-2")).toEqual({ looked: ["o1/c1"], reads: [] });
+  // Saved before the newest message, or not at all: read.
+  expect(saved("m-1")).toEqual({ looked: ["o1/c1"], reads: ["messages:c1"] });
+  expect(saved(null)).toEqual({ looked: ["o1/c1"], reads: ["messages:c1"] });
+  // Held already: neither. And an app that keeps none (the phone) reads as ever.
+  const qc = new QueryClient();
+  const { api, reads } = countingApi(null);
+  qc.setQueryData(keys.messages("o1", "c1"), [msg({ id: "m-2" })]);
+  warmConversation(qc, api, "o1", "c1", "m-2");
+  expect(reads).toEqual([]);
+  warmConversation(qc, api, "o1", "c2", "m-9");
+  expect(reads).toEqual(["messages:c2"]);
 });
 
 test("a deleted file's cards say so in the lists that hold it, which aren't read again", () => {

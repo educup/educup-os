@@ -1,8 +1,9 @@
 import { isEveryoneWord } from "@agenteschat/client/lib/everyone";
 import { type AgentColor, Mention } from "@agenteschat/ui";
-import { type ReactNode, useCallback } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 import { ChannelRef } from "@/chat/ChannelRef";
 import { renderIdRef } from "@/chat/IdRef";
+import { isLanding } from "@/chat/landing";
 import { ChartAccent, ChartMessage } from "@/components/ChartBlock";
 import { type ChannelRenderer, Markdown, type WikiLinkRenderer } from "@/lib/markdown";
 
@@ -58,6 +59,7 @@ export function MessageBody({
     (name, text, key) => <ChannelRef key={key} name={name} text={text} refs={channelRefs} />,
     [channelRefs],
   );
+  const [landing] = useState(() => pinFrom !== null && isLanding(pinFrom.messageId));
   return (
     <ChartAccent.Provider value={accent}>
       <ChartMessage.Provider value={pinFrom}>
@@ -68,6 +70,7 @@ export function MessageBody({
           channel={channel}
           wikiLink={wikiLink}
           idRef={renderIdRef}
+          inParts={landing}
           className={className}
         />
       </ChartMessage.Provider>

@@ -109,6 +109,25 @@ describe("live unread on my own topic", () => {
     expect(stale(qc, keys.channels(ORG))).toBe(true);
   });
 
+  test("my own thread read, heard before its answer, reads nothing: the answer has the lists read", async () => {
+    const qc = seeded();
+    const answer = Promise.withResolvers<void>();
+    const sending = qc
+      .getMutationCache()
+      .build(qc, { mutationKey: ["thread-read", ORG], mutationFn: (_: string) => answer.promise })
+      .execute("t1");
+    const read = (threadId: string) =>
+      applyUnreadEvent(qc, ORG, { type: "thread.read", threadId, channelId: "c1", lastReadAt: "" } as never);
+    read("t1");
+    expect(qc.getQueryData<ThreadInfo>(keys.threadInfo(ORG, "t1"))?.unread).toBe(0);
+    expect(stale(qc, keys.channels(ORG))).toBe(false);
+    // Another thread's, read on another device.
+    read("t2");
+    expect(stale(qc, keys.channels(ORG))).toBe(true);
+    answer.resolve();
+    await sending;
+  });
+
   test("a thread's reply in a DM reads the DMs again, as its other messages do", () => {
     const qc = seeded();
     applyUnreadEvent(qc, ORG, { type: "channel.activity", channelId: "d1", threadId: "t1", dm: true } as never);
@@ -344,7 +363,7 @@ describe("a message's line patches its row instead of reading the list again", (
     const list = keys.channelThreads(ORG, "c1", "all");
     const reply = (id: string) => heard("c1", line(id, at(5)), { threadId: "t1" });
     qc.setQueryData(list, { threads: [], nextCursor: null });
-    refreshRepliedThread(qc, ORG, "t1", "r1");
+    refreshRepliedThread(qc, ORG, "t1", { messageId: "r1" });
     expect(stale(qc, list)).toBe(true);
     qc.setQueryData(list, { threads: [], nextCursor: null });
     applyUnreadEvent(qc, ORG, reply("r1"));

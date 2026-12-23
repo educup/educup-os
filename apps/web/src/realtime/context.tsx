@@ -62,6 +62,7 @@ import {
   cacheTeamCard,
   callRecapUpdateOf,
   catchUpChannel,
+  catchUpShown,
   consultSeeds,
   createBrowserLiveConnection,
   desktopPointerOf,
@@ -86,7 +87,6 @@ import {
   recheckRuns,
   reconcileConsults,
   reconcileRuns,
-  reconcileWorkspaceDeletions,
   refreshMission,
   refreshProposals,
   refreshRepliedThread,
@@ -136,6 +136,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
+import { noteLanding } from "@/chat/landing";
 import { subscribeWindow, windowActive } from "@/hooks/useWindowActive";
 import { checkAppVersion } from "@/lib/app-version";
 import { desktopNotice, desktopRelays, inDesktopApp, thisMac } from "@/lib/desktop";
@@ -266,12 +267,15 @@ export function createStreamsStore(
   // Streaming deltas arrive many times a frame: their notifications wait for the next frame (one render
   // per frame, `get()` is always current). Anything else notifies at once, with whatever was waiting.
   let frame: number | null = null;
+  // What a command prints comes many times a second and shows only where its output is open (`useDrawsOutput`): with
+  // none open it goes into the state, told with whatever comes next, and nothing is drawn for it.
+  let outputDrawn = 0;
   const flush = () => {
     if (frame !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(frame);
     frame = null;
     notify();
   };
-  const set = (next: LiveState, batched = false) => {
+  const set = (next: LiveState, batched = false, output = false) => {
     if (
       next.streams === state.streams &&
       next.receipts === state.receipts &&
@@ -284,7 +288,10 @@ export function createStreamsStore(
       next.consults === state.consults
     )
       return;
+    // Only the runs changed, and only by what one of them printed.
+    const unseen = output && outputDrawn === 0 && next.receipts === state.receipts && next.typing === state.typing;
     state = next;
+    if (unseen) return;
     if (batched && batchFrames()) {
       frame ??= requestAnimationFrame(() => {
         frame = null;
@@ -360,7 +367,17 @@ export function createStreamsStore(
           typing,
         },
         streaming,
+        event.type === ("agent.tool.output" as string),
       );
+    },
+    /** Someone draws what commands print, from now until the answer is called: they hear of it as it comes. */
+    drawOutput: () => {
+      outputDrawn++;
+      // Printed since the last word, while nobody drew it.
+      if (state !== notified && frame === null) flush();
+      return () => {
+        outputDrawn--;
+      };
     },
     /**
      * Messages loaded over HTTP: start the person messages' receipts, and drop the live memory cards an agent's
@@ -546,18 +563,11 @@ export function RealtimeProvider({
     });
     // Catch up over HTTP after a reconnect or a server's resync: events sent meanwhile are gone.
     const offCatchUp = conn.onCatchUp((full) => {
-      void reconcileWorkspaceDeletions(api, qc, orgId);
-      if (!full) {
-        void qc.refetchQueries({ queryKey: keys.org(orgId), type: "active" });
-        void qc.refetchQueries({ queryKey: keys.me, type: "active" });
-        return;
-      }
       // Reactions heard live may be stale now: the refetched message lists carry them again.
-      qc.removeQueries({ queryKey: ["org", orgId, "reactions"] });
+      if (full) qc.removeQueries({ queryKey: ["org", orgId, "reactions"] });
       // Nothing sent while the socket was down reached this tab, so everything the workspace holds may be old: what
       // is on screen reads again now, the rest when it is shown.
-      void qc.invalidateQueries({ queryKey: keys.org(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.me });
+      void catchUpShown(qc, api, orgId, full);
     });
     // The first open too, for what a return from the billing service changes: a new plan's limits, standing and
     // computer can land in core between this page's first reads and the socket's open, and that event reaches no one.
@@ -1089,6 +1099,7 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
       if (event.type === "message.created") {
         if (event.message) {
           heard.current.add(event.message.id);
+          if (batchFrames()) noteLanding(event.message);
           cacheMessage(qc, orgId, event.message);
         }
         // A return set, canceled or come: the bar's list reads again.
@@ -1103,7 +1114,8 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
         // A new top-level message may get agent replies in its thread: start watching it.
         if (event.message) startThreadCache(qc, orgId, event.message);
         const threadId = repliedThread(event);
-        if (threadId) refreshRepliedThread(qc, orgId, threadId, event.messageId);
+        if (threadId)
+          refreshRepliedThread(qc, orgId, threadId, { messageId: event.messageId, channelId: event.channelId });
       }
     });
     return () => {
@@ -1208,6 +1220,12 @@ export function useLiveEntry<K extends EntryGroup>(group: K, id: string | undefi
   );
   const read = () => (id === undefined ? undefined : (store.get()[group][id] as LiveState[K][string] | undefined));
   return useSyncExternalStore(subscribe, read, read);
+}
+
+/** While mounted, this component draws what commands print as it comes (`StreamsStore.drawOutput`). */
+export function useDrawsOutput() {
+  const store = useContext(RealtimeContext)?.streams;
+  useEffect(() => store?.drawOutput(), [store]);
 }
 
 export function useLiveStore() {

@@ -25,8 +25,10 @@ export const BUDGET = {
    * met at 807.4 and takes to 807.8: Agentes as a tool and a missing tool back in its default place, in the shared
    * client code the shell loads (the panel itself is in the sidebar's own chunk). 812: headroom the owner chose on
    * 2026-12-15 so small fork features stop failing on fractions of a KiB; `next` measures 807.8 at this raise.
+   * 690: the start in a dozen files, each kit's door open only as far as the start looks through it, measures 653 from
+   * 763. The engines of live files no longer come with it.
    */
-  startJs: 812,
+  startJs: 690,
   /** The stylesheets index.html loads (119: the widgets' six kinds and their agent's foot, ADR 0135). */
   startCss: 119,
   /**
@@ -37,6 +39,13 @@ export const BUDGET = {
    * their contents folded on a phone, each number in a column of its own, and a server's missing page with its way back).
    */
   chunk: 248,
+  /**
+   * The build's other pages, each with its scripts: small ones, opened on their own, that share the app's libraries. A
+   * file they share with the app that holds more than they need brings them the rest of it (a drive's public page went
+   * from 185 to 770 as the app's start became a few files, before what they share stood apart; 203 since, and the
+   * screen and the terminal 265 from 247).
+   */
+  pages: { "public-drive.html": 210, "screen.html": 272, "terminal.html": 272 },
   /** One shipped language's words, loaded alongside the app. Mobile-only labels live in the phone catalog. */
   locale: 328,
 } as const;
@@ -55,8 +64,8 @@ function gzip(file: string) {
 
 export function weigh(dist: string) {
   const html = readFileSync(join(dist, "index.html"), "utf8");
-  const scripts = [
-    ...html.matchAll(/<(?:script[^>]+src|link[^>]+rel="modulepreload"[^>]+href)="\/(assets\/[^"]+\.js)"/g),
+  const scriptsOf = (page: string) => [
+    ...page.matchAll(/<(?:script[^>]+src|link[^>]+rel="modulepreload"[^>]+href)="\/(assets\/[^"]+\.js)"/g),
   ];
   const styles = [...html.matchAll(/<link[^>]+rel="stylesheet"[^>]+href="\/(assets\/[^"]+\.css)"/g)];
   const all = readdirSync(join(dist, "assets")).filter((f) => f.endsWith(".js"));
@@ -64,8 +73,14 @@ export function weigh(dist: string) {
   const locale = new RegExp(`^(${SHIPPED_LOCALES.join("|")})-[\\w-]+\\.js$`);
   const biggest = (filter: (f: string) => boolean) =>
     [...sizes].filter(([f]) => filter(f)).reduce((a, b) => (b[1] > a[1] ? b : a), ["", 0] as [string, number]);
+  const weight = (page: string) =>
+    kib(scriptsOf(page).reduce((s, m) => s + (sizes.get((m[1] ?? "").slice(7)) ?? 0), 0));
   return {
-    startJs: kib(scripts.reduce((s, m) => s + (sizes.get((m[1] ?? "").slice(7)) ?? 0), 0)),
+    startJs: weight(html),
+    pages: Object.keys(BUDGET.pages).flatMap((name) => {
+      const file = join(dist, name);
+      return existsSync(file) ? [[name, weight(readFileSync(file, "utf8"))] as const] : [];
+    }),
     startCss: kib(styles.reduce((s, m) => s + gzip(join(dist, m[1] ?? "")), 0)),
     // Mermaid's two files run only in the diagram's sandboxed frame (apps/web/src/lib/mermaid.ts).
     chunk: biggest((f) => !locale.test(f) && !/^mermaid(\.min|-frame)-/.test(f)),
@@ -78,6 +93,12 @@ if (import.meta.main) {
   const rows: [string, number, number, string][] = [
     ["start JS", w.startJs, BUDGET.startJs, ""],
     ["start CSS", w.startCss, BUDGET.startCss, ""],
+    ...w.pages.map(([name, size]): [string, number, number, string] => [
+      name,
+      size,
+      BUDGET.pages[name as keyof typeof BUDGET.pages],
+      "",
+    ]),
     ["biggest chunk", kib(w.chunk[1]), BUDGET.chunk, w.chunk[0]],
     ["biggest locale", kib(w.locale[1]), BUDGET.locale, w.locale[0]],
   ];

@@ -1,4 +1,4 @@
-import type { ArtifactContent, ArtifactDetail } from "@agenteschat/client";
+import type { ArtifactContent, ArtifactDetail, ArtifactFileContent } from "@agenteschat/client";
 import {
   isLiveFileKind,
   useArtifact,
@@ -45,6 +45,7 @@ import { lazyDialog } from "@/lib/lazy-dialog";
 import type { FilePanelPlace } from "@/lib/open-param";
 import { useToast } from "@/lib/toast";
 import { type DownloadFormat, useArtifactDownload, useArtifactEntries, useDeleteArtifact } from "./ArtifactActions";
+import { useFirstPicture } from "./FileView";
 import { fileSaver } from "./fileSaver";
 import { markColor } from "./kind-mark";
 import { useDriveUpload, useFilePicker } from "./Upload";
@@ -366,11 +367,6 @@ export function ArtifactViewer({
             {place}
           </span>
         )}
-        {set?.map((item, i) =>
-          Math.abs(i - at) <= PRELOAD_AHEAD ? (
-            <Preload key={item.id} item={item} bytes={item === prev || item === next} />
-          ) : null,
-        )}
       </div>
       {panel ??
         (sideVersions && <Versions artifact={shown} onVersion={onVersion} onClose={() => setVersionsOpen(false)} />)}
@@ -502,6 +498,8 @@ export function ArtifactViewer({
               null,
             )
           ))}
+        {/* After the file itself, which is asked for first, and kept from one to the next. */}
+        {a && many && set && <PreloadSet set={set} at={at} shown={a} />}
         {remover.dialog}
         {fileEntries.dialog}
         {picker.input}
@@ -545,15 +543,51 @@ function FileSender({
 const PRELOAD_AHEAD = 3;
 
 /**
- * A file of the set near the one shown loads ahead: its details (the head follows at once, however fast the moves),
- * and a picture's bytes when it is beside the one shown (the picture is there at once too). A video's never: it loads
- * on its own page.
+ * The files of the set near the one shown load ahead: their details (the head follows at once, however fast the moves)
+ * and the pictures' small copies, then, once the one shown is here, the bytes of those beside it (the picture is there
+ * at once too). The one shown is among them, so the bytes already coming go on as it takes its place. One left behind
+ * stops loading: what is looked at has the connection. A video's never: it loads on its own page.
  */
+function PreloadSet({ set, at, shown }: { set: ViewerItem[]; at: number; shown: ArtifactDetail }) {
+  const { org } = useOrg();
+  const picture = shown.content.kind === "file" && isPreviewImage(shown.content);
+  // Asked by the stage (and by its own `Preload`): only looked at here.
+  const { data, isError } = useArtifactBlob(org.id, shown.id, shown.shownVersion, false);
+  const coming = picture && !data && !isError;
+  return set.map((item, i) => {
+    const away = Math.abs(i - at);
+    return away <= PRELOAD_AHEAD ? (
+      <Preload key={item.id} item={item} bytes={away === 0 || (away === 1 && !coming)} />
+    ) : null;
+  });
+}
+
+/** One of them. */
 function Preload({ item, bytes }: { item: ViewerItem; bytes: boolean }) {
   const { org } = useOrg();
   const a = useArtifact(org.id, item.id, item.version).data;
-  const picture = a?.content.kind === "file" && isPreviewImage(a.content);
-  useArtifactBlob(org.id, item.id, a?.shownVersion ?? 0, bytes && picture);
+  if (a?.content.kind !== "file" || !isPreviewImage(a.content)) return null;
+  return (
+    <>
+      <PreloadSmall content={a.content} id={item.id} version={a.shownVersion} />
+      {bytes && <PreloadBytes id={item.id} version={a.shownVersion} />}
+    </>
+  );
+}
+
+/** Loaded into the browser's cache, never drawn here. */
+function PreloadSmall({ content, id, version }: { content: ArtifactFileContent; id: string; version: number }) {
+  const first = useFirstPicture(content, id, version);
+  useEffect(() => {
+    for (const src of first?.srcs ?? []) new Image().src = src;
+  }, [first]);
+  return null;
+}
+
+/** A picture's bytes, for as long as this is here. */
+function PreloadBytes({ id, version }: { id: string; version: number }) {
+  const { org } = useOrg();
+  useArtifactBlob(org.id, id, version, true);
   return null;
 }
 

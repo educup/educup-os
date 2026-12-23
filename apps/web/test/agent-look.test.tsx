@@ -119,7 +119,7 @@ describe("the agent's own image (ADR 0282)", () => {
         <Avatar kind="agent" name="Lodi" size={size} state="thinking" appearance={{ color: "sky", image: IMAGE }} />,
       );
       const a = container.querySelector(".ac-avatar") as HTMLElement;
-      expect(a.querySelector("img")?.getAttribute("src")).toBe(IMAGE);
+      expect(a.querySelector("img")?.getAttribute("src")).toBe(size === "xl" ? IMAGE : `${IMAGE}?w=96`);
       expect(a.querySelector("canvas")).toBeNull();
       expect(a.className).toContain("ac-avatar--framed");
       expect(a.className).toContain("ac-avatar--image");

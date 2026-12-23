@@ -169,6 +169,17 @@ export async function reloadIfStale(): Promise<boolean> {
   return current?.stale === true && reloadForNewVersion();
 }
 
+/**
+ * A file of the app that didn't load (`vite:preloadError`): from before a deploy, or no connection, where a reload
+ * would leave the browser's own error page. So the server is asked first, and nothing typed is lost to a page loaded
+ * ahead: that tab moves later (`reloadWhenSafe`), or from the error screen if it is the page the person went to.
+ */
+export async function fileMissing(): Promise<boolean> {
+  if (!reloadWouldCut()) return reloadIfStale();
+  await checkAppVersion();
+  return false;
+}
+
 /** Not reloading: the page stayed, or a test starts. */
 export function resetVersionReload() {
   clearTimeout(stayed);

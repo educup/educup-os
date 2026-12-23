@@ -50,6 +50,34 @@ export function markDrawn(list: HTMLElement) {
   return () => list.removeEventListener("contentvisibilityautostatechange", drawn, true);
 }
 
+const places = new WeakMap<HTMLElement, number>();
+const looking = new WeakSet<HTMLElement>();
+
+/**
+ * Where each list is scrolled to, kept for the moment it is hidden. The page that takes its place is in the document by
+ * then, and reading `scrollTop` lays out both side by side: slow, and wrong, as the rows wrap in half the width and the
+ * browser moves the list to hold its place among them. Called where the layout is fresh: a scroll, a change of size,
+ * right after the list was scrolled by hand (its own event comes a frame later).
+ */
+export const rememberPlace = (list: HTMLElement) => void places.set(list, list.scrollTop);
+
+/** Its rows changed, and the browser may move it for that: until the frame after says where it stands, `placeOf` reads it. */
+export function forgetPlace(list: HTMLElement) {
+  places.delete(list);
+  if (looking.has(list) || typeof requestAnimationFrame === "undefined") return;
+  looking.add(list);
+  requestAnimationFrame(() =>
+    setTimeout(() => {
+      looking.delete(list);
+      // Hidden since (no height), it reads as scrolled to its top.
+      if (list.clientHeight > 0) rememberPlace(list);
+    }, 0),
+  );
+}
+
+/** Where the list is scrolled to, laying nothing out when that is known. */
+export const placeOf = (list: HTMLElement) => places.get(list) ?? list.scrollTop;
+
 /** Where `row` stands in `list`'s content (0 = its top): what scrolling never changes, nor a held shift. */
 export const topInList = (list: HTMLElement, row: HTMLElement) =>
   row.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop + (movers.get(list)?.held ?? 0);
@@ -115,6 +143,7 @@ export function listMover(list: HTMLElement, env: MoverEnv = browserEnv): ListMo
     held = 0;
     paint();
     list.scrollTop += dy;
+    rememberPlace(list);
   };
   const settleSoon = () => {
     if (waiting) return;
@@ -152,6 +181,7 @@ export function listMover(list: HTMLElement, env: MoverEnv = browserEnv): ListMo
       if (dy === 0) return;
       if (!touchScroll) {
         list.scrollTop += dy;
+        rememberPlace(list);
         return;
       }
       held += dy;

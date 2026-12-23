@@ -959,7 +959,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         (await request<{ view: IssuesView }>(`${org(orgId)}/me/issues-view`, { method: "PUT", json: { view } })).view,
       sidebarView: async (orgId) => (await request<{ view: SidebarView }>(`${org(orgId)}/me/sidebar/view`)).view,
       boot: (orgId, parts) =>
-        request<WorkspaceBoot>(`${org(orgId)}/boot`, { query: { parts: parts?.length ? parts.join(",") : undefined } }),
+        // `personal=1`: its agents as `agents.list` and `agents.former` read them, whose lists it stands for.
+        request<WorkspaceBoot>(`${org(orgId)}/boot`, {
+          query: { personal: "1", parts: parts?.length ? parts.join(",") : undefined },
+        }),
       setSidebarView: async (orgId, view, favorite) =>
         (
           await request<{ view: SidebarView }>(`${org(orgId)}/me/sidebar/view`, {
@@ -2143,8 +2146,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         if (options.note) form.append("note", options.note);
         return files.upload<ArtifactDetail>(`${org(orgId)}/artifacts/${enc(id)}/files`, form);
       },
-      fileBlob: (orgId, id, version) =>
-        files.blob(`${org(orgId)}/artifacts/${enc(id)}/file${version ? `?version=${version}` : ""}`),
+      fileBlob: (orgId, id, version, signal) =>
+        files.blob(`${org(orgId)}/artifacts/${enc(id)}/file${version ? `?version=${version}` : ""}`, signal),
       create: (orgId, input) => request<ArtifactDetail>(`${org(orgId)}/artifacts`, { json: input }),
       update: (orgId, id, input) =>
         request<ArtifactDetail>(`${org(orgId)}/artifacts/${enc(id)}/versions`, { json: input }),

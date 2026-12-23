@@ -101,6 +101,16 @@ describe("a conversation draws only when it has something to draw", () => {
     expect(within(screen().getByRole("main")).getByRole("img", { name: /3$/ }).textContent).toContain("3");
   });
 
+  test("its lists read again with the same answer draw nothing", async () => {
+    const { services, draws } = await bothKept();
+    for (const queryKey of [keys.channelThreads(ORG_ID, ENG_ID, "all"), keys.messages(ORG_ID, ENG_ID)]) {
+      draws.forget();
+      await act(() => services.queryClient.invalidateQueries({ queryKey }));
+      await settle(6);
+      expect([queryKey, draws.of("ChannelView")]).toEqual([queryKey, 0]);
+    }
+  });
+
   test("back on screen, it shows what came while it was away", async () => {
     const { go, services, state } = await bothKept();
     await go(GENERAL_ID);
