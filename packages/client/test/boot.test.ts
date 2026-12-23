@@ -195,8 +195,9 @@ test("the web's catch-up: the shared lists and the open conversation first, then
     shown(keys.overview("o1"), "overview"),
   ];
   const caught = catchUpShown(qc, api, "o1", true);
-  await until(() => reads.includes("messages:c1"));
-  // The rest waits for them.
+  // What was said meanwhile goes ahead of everything; the lists and the rest wait for it.
+  expect(reads).toEqual(["messages:c1"]);
+  await until(() => reads.includes("boot"));
   expect(reads).not.toContain("overview");
   // One kept behind is looked in at once too, and opening it doesn't look a second time.
   const closeSecond = openConversation(qc, "o1", "c2");
@@ -205,8 +206,8 @@ test("the web's catch-up: the shared lists and the open conversation first, then
   await caught;
   expect(reads.toSorted()).toEqual([
     "boot",
+    // Read whole (and empty here): no message of before is held to be looked for.
     "messages:c1",
-    "messages:c1:deleted",
     "messages:c2:deleted",
     "messages:c3:deleted",
     "overview",

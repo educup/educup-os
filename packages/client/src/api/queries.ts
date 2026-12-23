@@ -3218,13 +3218,16 @@ export function catchUpWorkspace(qc: QueryClient, full: boolean): Promise<unknow
 
 /** The longest the second reads of `catchUpShown` wait for the first: a request that hangs holds nothing else back. */
 const FIRST_READS_MS = 3000;
+/** And the longest those wait for the open conversations' own pages. */
+const SAID_FIRST_MS = 1500;
 
 /**
  * What the web reads again when its socket comes back (`RealtimeConnection.onCatchUp`). Its page stays on screen whole,
  * the sidebar, the columns and the open pages, so all of it reads again; asking for each part at once was over a
  * hundred requests that the conversation being read had to queue among. So, in order:
  * - everything is marked out of date (after a short gap, only what is on screen);
- * - the lists every screen shares, in one request (`readBoot`), `me` and the open conversations read now;
+ * - the open conversations' pages, alone: what was said meanwhile is what the person came back for;
+ * - the lists every screen shares, in one request (`readBoot`), `me` and the rest of the open conversations;
  * - then whatever on screen is still marked: a file's card or a list those reads brought isn't asked for again.
  * Deleted messages are looked for at once in every conversation held, open or kept behind, in one request.
  */
@@ -3238,13 +3241,18 @@ export async function catchUpShown(qc: QueryClient, api: ApiClient, orgId: strin
   const mark = { refetchType: "none", ...(full ? {} : { type: "active" as const }) } as const;
   void qc.invalidateQueries({ queryKey: org, ...mark });
   void qc.invalidateQueries({ queryKey: keys.me, ...mark });
+  const page = (q: Query) => conversation(q) && q.queryKey[2] === "channel" && q.queryKey[4] === "messages";
+  const within = (work: Promise<unknown>, ms: number) => Promise.race([work, new Promise((r) => setTimeout(r, ms))]);
+  const said = qc.refetchQueries({ queryKey: org, type: "active", predicate: page });
+  await within(said, SAID_FIRST_MS);
   const looked = reconcileWorkspaceDeletions(api, qc, orgId);
   const first = Promise.allSettled([
+    said,
     readBoot(qc, api, orgId, { force: true }),
     qc.refetchQueries({ queryKey: keys.me, type: "active" }),
-    qc.refetchQueries({ queryKey: org, type: "active", predicate: conversation }),
+    qc.refetchQueries({ queryKey: org, type: "active", predicate: (q) => conversation(q) && !page(q) }),
   ]);
-  await Promise.race([first, new Promise((r) => setTimeout(r, FIRST_READS_MS))]);
+  await within(first, FIRST_READS_MS);
   await qc.refetchQueries(
     { queryKey: org, type: "active", predicate: (q) => q.state.isInvalidated && q.state.fetchStatus === "idle" },
     { cancelRefetch: false },
