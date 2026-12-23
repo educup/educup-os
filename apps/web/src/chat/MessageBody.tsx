@@ -1,9 +1,10 @@
 import { isEveryoneWord } from "@agenteschat/client/lib/everyone";
 import { type AgentColor, Mention } from "@agenteschat/ui";
-import { type ReactNode, useCallback, useState } from "react";
+import { type ReactNode, useCallback, useContext, useState } from "react";
 import { ChannelRef } from "@/chat/ChannelRef";
 import { renderIdRef } from "@/chat/IdRef";
 import { isLanding } from "@/chat/landing";
+import { WordsRoot } from "@/chat/words-root";
 import { ChartAccent, ChartMessage } from "@/components/ChartBlock";
 import { type ChannelRenderer, Markdown, type WikiLinkRenderer } from "@/lib/markdown";
 
@@ -60,6 +61,7 @@ export function MessageBody({
     [channelRefs],
   );
   const [landing] = useState(() => pinFrom !== null && isLanding(pinFrom.messageId));
+  const root = useContext(WordsRoot);
   return (
     <ChartAccent.Provider value={accent}>
       <ChartMessage.Provider value={pinFrom}>
@@ -72,6 +74,7 @@ export function MessageBody({
           idRef={renderIdRef}
           inParts={landing}
           className={className}
+          root={root}
         />
       </ChartMessage.Provider>
     </ChartAccent.Provider>

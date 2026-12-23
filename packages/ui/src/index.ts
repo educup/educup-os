@@ -279,6 +279,7 @@ export {
   type MessageLook,
   MessageLookContext,
   type MessageProps,
+  MessageRowContext,
   MessageText,
 } from "./components/Message";
 export { stopPlayback } from "./components/media-playback";

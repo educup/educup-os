@@ -5,6 +5,7 @@ import {
   isValidElement,
   type PointerEvent,
   type ReactNode,
+  type RefObject,
   useContext,
   useEffect,
   useId,
@@ -159,6 +160,9 @@ function momentOf(time: ReactNode): { dateTime?: string; words: ReactNode } {
   const { dateTime, children, ...more } = time.props;
   return dateTime === undefined || Object.keys(more).length > 0 ? { words: time } : { dateTime, words: children };
 }
+
+/** The row a part of a message stands in, for what watches the row and draws nothing of its own in it. */
+export const MessageRowContext = createContext<RefObject<HTMLElement | null> | null>(null);
 
 /** A chat line: avatar, author, time and text. Agents are told apart by the avatar only. */
 export function Message({
@@ -364,7 +368,7 @@ export function Message({
     ...(mine && drawn === "bubbles" ? { "--msg-mine": look?.mine } : {}),
     ...(nameColor && drawn === "bubbles" ? { "--msg-name": nameColor[0], "--msg-name-dark": nameColor[1] } : {}),
   };
-  return (
+  const drawnRow = (
     <article
       ref={row}
       className={cx(
@@ -531,6 +535,7 @@ export function Message({
         )}
     </article>
   );
+  return <MessageRowContext.Provider value={row}>{drawnRow}</MessageRowContext.Provider>;
 }
 
 export interface MessageTextProps extends HTMLAttributes<HTMLDivElement> {
