@@ -456,6 +456,10 @@ describe("Tarefas: moving a card", () => {
       for (const m of list) added.push(...m.addedNodes, ...m.removedNodes);
     });
     for (const zone of document.querySelectorAll("[data-drop]")) watch.observe(zone, { childList: true });
+    // The hand is on what the pointer is over alone.
+    const marked = () => [...document.querySelectorAll("[data-grabbing]")];
+    await act(async () => fireEvent.pointerMove(cardOf(131), at(600, 760)));
+    expect(marked()).toEqual([cardOf(131)]);
     /** What a column shows from top to bottom: a card's number, or the well. */
     const seen = (name: string) =>
       [...(column(name).querySelector("[data-drop]")?.children ?? [])]
@@ -481,7 +485,7 @@ describe("Tarefas: moving a card", () => {
     watch.disconnect();
     expect(added).toEqual([]);
     await drop(400, 245);
-    expect(document.querySelector("[data-spot], .issue-spot")).toBeNull();
+    expect(document.querySelector("[data-spot], .issue-spot, [data-grabbing]")).toBeNull();
   });
 
   test("grouped by assignee: a task several have is under each of them; dragged from one to another, that one gives its place", async () => {

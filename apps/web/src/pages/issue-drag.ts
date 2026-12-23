@@ -106,6 +106,8 @@ const SCROLL_STEP = 12;
 const CARD_LEAN = 6;
 const ROW_LEAN = 1.2;
 const DRAGGING = "issues-dragging";
+/** On what the pointer is over while a card is carried: the hand, over a cursor of its own (issues.css). */
+const UNDER = "data-grabbing";
 
 const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -286,6 +288,20 @@ function createEngine<T extends { id: string }>(ctx: EngineContext<T>) {
     swallow = null;
   };
 
+  let under: Element | null = null;
+  const hold = (el: EventTarget | null) => {
+    const next = el instanceof Element ? el : null;
+    if (next === under) return;
+    under?.removeAttribute(UNDER);
+    under = next;
+    under?.setAttribute(UNDER, "");
+  };
+  /** The page as it was before a card was lifted: its cursors and its selection. */
+  const letGo = () => {
+    document.body.classList.remove(DRAGGING);
+    hold(null);
+  };
+
   const groups = () => ctx.options().groups;
   const itemOf = (id: string) => {
     for (const g of groups()) {
@@ -453,7 +469,7 @@ function createEngine<T extends { id: string }>(ctx: EngineContext<T>) {
     if (!g) return;
     gesture = null;
     cancelFrame(g.raf);
-    document.body.classList.remove(DRAGGING);
+    letGo();
     if (cancel || (g.to === g.from && g.index === g.fromIndex)) return home(g);
     const spot = ctx.root.current?.querySelector<HTMLElement>("[data-spot]")?.getBoundingClientRect();
     fly(g.ghost, spot, 220, () => commit(g, spot));
@@ -628,6 +644,7 @@ function createEngine<T extends { id: string }>(ctx: EngineContext<T>) {
           // The page's boxes are read before the copy moves: a read after a write would lay the page out again.
           place();
           lean();
+          hold(e.target);
           return;
         }
         const p = press;
@@ -643,6 +660,7 @@ function createEngine<T extends { id: string }>(ctx: EngineContext<T>) {
         if (distance > MOUSE_SLOP) {
           press = null;
           start(p, e.clientX, e.clientY);
+          if (gesture) hold(e.target);
         }
       };
       const onUp = () => {
@@ -732,7 +750,7 @@ function createEngine<T extends { id: string }>(ctx: EngineContext<T>) {
         if (g) {
           cancelFrame(g.raf);
           g.ghost.remove();
-          document.body.classList.remove(DRAGGING);
+          letGo();
         }
       };
     },
