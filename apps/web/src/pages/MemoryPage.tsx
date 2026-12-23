@@ -1,7 +1,7 @@
 import type { Agent, Memory, MemoryKind } from "@agenteschat/client";
 import { useMemory, useMemoryAction } from "@agenteschat/client";
 import { FIELD_LIMITS } from "@agenteschat/client/lib/field-limits";
-import { daysBetween, relativeTime } from "@agenteschat/client/lib/format";
+import { daysBetween } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { readsMemoryOf } from "@agenteschat/client/lib/personal-agents";
 import { memoryLine } from "@agenteschat/client/lib/proposals";
@@ -35,6 +35,7 @@ import { AskAgentButton } from "@/components/AskAgentButton";
 import { HelpLink } from "@/components/HelpLink";
 import { ErrorState, LoadingPage } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
+import { useAgo } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { useLandOn } from "@/lib/land-on";
@@ -189,6 +190,7 @@ export function NoMemories({
 
 function MemoryView({ agent, item }: { agent: Agent; item?: string }) {
   const { t, i18n } = useTranslation();
+  const ago = useAgo();
   const { org, me } = useOrg();
   const memory = useMemory(org.id, agent.id);
   const action = useMemoryAction(org.id, agent.id);
@@ -283,7 +285,7 @@ function MemoryView({ agent, item }: { agent: Agent; item?: string }) {
             <div className="row">
               <span className="memory-item__source small muted">
                 {m.editedByUserId === me.user.id
-                  ? t("memory.editedByYou", { when: relativeTime(t, i18n.language, m.updatedAt) })
+                  ? t("memory.editedByYou", { when: ago(m.updatedAt) })
                   : memorySource(t, i18n.language, m)}
               </span>
               <span className="memory-item__used">{usageLabel(t, m)}</span>

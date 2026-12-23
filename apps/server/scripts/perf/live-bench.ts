@@ -37,6 +37,7 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { and, createDatabase, type DatabaseHandle, eq, pgliteUrl, rowsOf, schema, sql } from "@agenteschat/db";
 import { deriveSecret, percentile } from "@agenteschat/engine";
+import { gatherStatistics } from "./statistics";
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -88,6 +89,7 @@ if (values.postgres) {
   databaseUrl = url.href;
 } else {
   cpSync(join(seeded, "db"), join(work, "db"), { recursive: true });
+  gatherStatistics(work);
   databaseUrl = pgliteUrl(join(work, "db"));
 }
 

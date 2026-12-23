@@ -1,10 +1,11 @@
 import { useImageModels } from "@agenteschat/client";
-import { formatInt, whenAt } from "@agenteschat/client/lib/format";
+import { formatInt } from "@agenteschat/client/lib/format";
 import type { ShapeView } from "@agenteschat/live/canvas";
 import { Button, CloseButton, Icon } from "@agenteschat/ui";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
+import { useWhenAt } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 
 /**
@@ -31,6 +32,7 @@ export function ImageInspector({
   onClose(): void;
 }) {
   const { t, i18n } = useTranslation();
+  const when = useWhenAt();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const models = useImageModels(org.id, { enabled: !readOnly });
@@ -79,7 +81,7 @@ export function ImageInspector({
                   ) : (
                     <PersonAvatar id={by.id} name={name} size="xs" />
                   )}
-                  <span>{t("live.canvas.inspector.byAt", { name, when: whenAt(t, i18n.language, gen.at) })}</span>
+                  <span>{t("live.canvas.inspector.byAt", { name, when: when(gen.at) })}</span>
                 </dd>
               </>
             )}

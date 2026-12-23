@@ -1,5 +1,6 @@
 import { type Channel, channelsQuery, type DirectMessage, dmsQuery, keys, useApi } from "@agenteschat/client";
 import { dmHoldsMessages } from "@agenteschat/client/lib/audience";
+import { pickedFrom } from "@agenteschat/client/lib/picked-from";
 import { type DmListed, dmList } from "@agenteschat/client/lib/recent";
 import { hashKey, type QueryClient, type QueryKey, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
@@ -10,14 +11,16 @@ import { useCallback, useMemo, useSyncExternalStore } from "react";
  * own (`useLiveRow`), each count's (`useOfLive`) and the order's (`useDmOrder`).
  */
 
-const laidOut = (list: Channel[]) =>
-  list.map((c) => ({
+const laidOut = pickedFrom(
+  (c: Channel) => ({
     ...c,
     unreadCount: undefined,
     mentionCount: undefined,
     lastMessage: undefined,
     lastReadAt: undefined,
-  }));
+  }),
+  (channels) => channels,
+);
 
 /** The channels for the sidebar's own drawing. `whole`: with their counts too, for a list that depends on them. */
 export function useChannelLayout(orgId: string, whole: boolean) {
@@ -25,8 +28,10 @@ export function useChannelLayout(orgId: string, whole: boolean) {
 }
 
 /** Which direct conversations there are, whose, and whether each holds anything. */
-const talks = (list: DirectMessage[]) =>
-  list.map((d) => ({ channelId: d.channelId, withId: d.with.id, holds: dmHoldsMessages(d) }));
+const talks = pickedFrom(
+  (d: DirectMessage) => ({ channelId: d.channelId, withId: d.with.id, holds: dmHoldsMessages(d) }),
+  (dms) => dms,
+);
 
 export function useDmLayout(orgId: string) {
   return useQuery({ ...dmsQuery(useApi(), orgId), select: talks });

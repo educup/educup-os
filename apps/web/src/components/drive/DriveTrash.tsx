@@ -1,7 +1,6 @@
 import { type TrashedArtifact, useArtifactTrash } from "@agenteschat/client";
 import { daysLeft } from "@agenteschat/client/lib/drive";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { relativeTime } from "@agenteschat/client/lib/format";
 import { Button, Chip, Dialog, DialogFooter, EmptyState, Icon } from "@agenteschat/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,6 +11,7 @@ import { itemIcon } from "@/components/artifacts/kind-mark";
 import { useAuthorName } from "@/components/artifacts/viewer-context";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
+import { useAgo } from "@/hooks/useAgo";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useToast } from "@/lib/toast";
 
@@ -24,6 +24,7 @@ const SOON_DAYS = 3;
  */
 export function DriveTrash() {
   const { t, i18n } = useTranslation();
+  const ago = useAgo();
   const { org } = useOrg();
   const api = useApi();
   const toast = useToast();
@@ -77,7 +78,7 @@ export function DriveTrash() {
                 <span className="drive-trash__by">
                   {t("drive.trashBy", {
                     name: authorName(a.createdBy),
-                    when: relativeTime(t, i18n.language, a.deletedAt),
+                    when: ago(a.deletedAt),
                   })}
                 </span>
               </small>

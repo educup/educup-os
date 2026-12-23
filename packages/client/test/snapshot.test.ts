@@ -597,3 +597,26 @@ test("tiered snapshot keeps the startup shell lightweight and hydrates each chat
   expect(shell).toBeNull();
   expect(chatBlobs.size).toBe(0);
 });
+
+test("the copy of somebody else is never put under who the server says is here, however early it answered", async () => {
+  const store = memory();
+  const before = new QueryClient();
+  before.setQueryData(keys.me, me("u1"));
+  before.setQueryData(keys.channels("o1"), [{ id: "secret", name: "only-u1-reads-this" }]);
+  await createSnapshot(before, store).flush();
+  expect(store.value()).toContain("only-u1-reads-this");
+  // The page asks who is signed in before it reads the disk: another account, since the browser was last open here.
+  for (const restore of ["restore", "restoreSaved"] as const) {
+    const qc = new QueryClient();
+    const snapshot = createSnapshot(qc, store);
+    snapshot.start();
+    qc.setQueryData(keys.me, me("u2"));
+    if (restore === "restore") await snapshot.restore();
+    else {
+      const saved = readSnapshot(store.value());
+      if (saved) snapshot.restoreSaved(saved);
+    }
+    expect(qc.getQueryData<Me>(keys.me)?.user.id).toBe("u2");
+    expect(qc.getQueryData(keys.channels("o1"))).toBeUndefined();
+  }
+});

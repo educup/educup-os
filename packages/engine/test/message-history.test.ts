@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { channelTopic } from "@agenteschat/adapters";
-import { and, eq, schema } from "@agenteschat/db";
+import { and, eq, rowsOf, type SQL, schema, sql } from "@agenteschat/db";
 import {
   acknowledgeMessages,
   addReceiptSummaries,
   type ChannelEvent,
   channelActivityForViewers,
+  createAgent,
   deleteMessage,
   insertMessage,
   messageHistory,
@@ -15,6 +16,7 @@ import {
   resetWorkspace,
   reviseMessage,
 } from "../src";
+import { messageDeliveries } from "../src/message-deliveries";
 import { addMember, type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
@@ -250,4 +252,119 @@ test("an edit tells the message it made, its words as quotes and lists say them,
   await Bun.sleep(1);
   off();
   expect(heard[1]).toEqual({ type: "message.revised", channelId });
+});
+
+test("an edit is told to each person as the message was: no run of another person's agent, no words outside its audience", async () => {
+  const { orgId, channelId, reader, m } = await seed();
+  const mine = await createAgent(
+    f.db,
+    f.owner.id,
+    orgId,
+    { name: "Mine", handle: "mine", scope: "personal" },
+    { model: "claude-sonnet-5-5" },
+  );
+  const [run] = await f.db
+    .insert(schema.agentRuns)
+    .values({
+      orgId,
+      agentId: mine.id,
+      channelId,
+      threadRootId: m.id,
+      triggerMessageId: m.id,
+      status: "done",
+      trigger: "mention",
+      hop: 0,
+    } as never)
+    .returning();
+  const message = { ...messageView(m), body: "Second", meta: { steeredRunIds: [run?.id] } };
+  const event = { type: "message.revised", channelId, messageId: m.id, message, excerpt: "Second" } as ChannelEvent;
+  const told = async (viewerId: string) => (await channelActivityForViewers(f.db, orgId, event))(viewerId);
+  expect(await told(f.owner.id)).toMatchObject({ message: { body: "Second", meta: { steeredRunIds: [run?.id] } } });
+  expect(await told(reader.id)).toMatchObject({ message: { body: "Second", meta: {} } });
+  expect(JSON.stringify(await told(reader.id))).not.toContain(run?.id ?? "no run");
+  // Held to an audience: who is outside it hears that the conversation changed, and reads what they may see.
+  const held = await insertMessage(f.db, {
+    orgId,
+    channelId,
+    author: { type: "person", userId: f.owner.id },
+    body: "Held",
+    audience: [f.owner.id, reader.id],
+  });
+  const later = await addMember(f.db, orgId, "member", "Later");
+  await f.db.insert(schema.channelMembers).values({ orgId, channelId, userId: later.id });
+  const kept = { ...event, messageId: held.id, message: messageView(held), excerpt: "Held" } as ChannelEvent;
+  const toldHeld = async (viewerId: string) => (await channelActivityForViewers(f.db, orgId, kept))(viewerId);
+  expect(await toldHeld(later.id)).toEqual({ type: "message.revised", channelId } as never);
+  expect(await toldHeld(f.owner.id)).toMatchObject({ messageId: held.id });
+});
+
+test("how far messages got is read from their own versions, and is what reading it from every version says", async () => {
+  const { orgId, channelId, reader, m, ack, edit } = await seed();
+  const say = (body: string, author = f.owner.id) =>
+    insertMessage(f.db, { orgId, channelId, author: { type: "person", userId: author }, body });
+  const got = await say("Only got here");
+  const unread = await say("Nobody saw it");
+  const edited = await say("Before");
+  const deleted = await say("Gone");
+  const left = await say("Read by who left");
+  const notAsked = await say("Not asked about");
+  const theirs = await say("From the reader", reader.id);
+  const gone = await addMember(f.db, orgId, "member", "Gone");
+  await f.db.insert(schema.channelMembers).values({ orgId, channelId, userId: gone.id });
+  const afterGone = await say("After one more came");
+  const at = (x: { id: string; createdAt: Date }, read: boolean) => ({
+    id: x.id,
+    version: x.createdAt.toISOString(),
+    read,
+  });
+  const seen = [ack, at(got, false), at(edited, true), at(deleted, true), at(left, true), at(notAsked, true)];
+  await acknowledgeMessages(f, reader.id, orgId, channelId, [...seen, at(afterGone, true)]);
+  await acknowledgeMessages(f, gone.id, orgId, channelId, [at(afterGone, true)]);
+  await acknowledgeMessages(f, f.owner.id, orgId, channelId, [at(theirs, true)]);
+  // Edited: a version of its own, which nobody read yet.
+  await reviseMessage(f, f.owner.id, orgId, edited.id, { ...edit, version: edited.createdAt.toISOString() });
+  await deleteMessage(f, f.owner.id, orgId, deleted.id);
+  await f.db
+    .delete(schema.channelMembers)
+    .where(and(eq(schema.channelMembers.channelId, channelId), eq(schema.channelMembers.userId, gone.id)));
+
+  const ids = [m, got, unread, edited, deleted, left, theirs, afterGone].map((x) => x.id);
+  let sent: SQL | undefined;
+  const told = {
+    execute: (query: SQL) => {
+      sent = query;
+      return f.db.execute(query);
+    },
+  } as unknown as typeof f.db;
+  /** The same question with nothing said of the versions but that they are a message's. */
+  const plainly = async (viewerId: string | null) =>
+    rowsOf<{ id: string; delivered: string | null; seen: string | null; count: number }>(
+      await f.db.execute(sql`
+        select m.id, min(r.delivered_at) delivered, min(r.read_at) seen, count(r.read_at)::int as count
+        from messages m join message_versions v on v.org_id=m.org_id and v.message_id=m.id
+          and v.version=date_trunc('milliseconds',coalesce(m.edited_at,m.created_at))
+        left join message_receipts r on r.org_id=v.org_id and r.message_id=v.message_id and r.version=v.version
+          and exists(select 1 from channel_members cm join organization_members om on om.org_id=cm.org_id
+            and om.user_id=cm.user_id join users u on u.id=cm.user_id and u.blocked_at is null
+            and u.deletion_due_at is null where cm.channel_id=m.channel_id and cm.org_id=m.org_id and cm.user_id=r.user_id)
+        where m.org_id=${orgId}::uuid and m.id=any(${sql.param(ids)}::uuid[]) and m.deleted_at is null
+          and m.author_type='person' and m.audience is null
+          and ${viewerId === null ? sql`true` : sql`${viewerId}=any(v.readers)`}
+        group by m.id order by m.id`),
+    ).map((r) => {
+      const iso = (when: string | null) => (when ? new Date(when).toISOString() : null);
+      return { id: r.id, delivery: { readCount: r.count, readAt: iso(r.seen), deliveredAt: iso(r.delivered) } };
+    });
+  for (const viewerId of [null, f.owner.id, reader.id, gone.id]) {
+    const now = (await messageDeliveries(told, orgId, ids, viewerId)).map(({ id, delivery }) => ({ id, delivery }));
+    expect(now).toEqual(await plainly(viewerId));
+  }
+  const all = new Map((await messageDeliveries(told, orgId, ids, null)).map((d) => [d.id, d.delivery]));
+  expect(ids.map((id) => all.get(id)?.readCount)).toEqual([1, 0, 0, 0, undefined, 1, 1, 1]);
+  expect([all.get(got.id)?.deliveredAt === null, all.get(unread.id)?.deliveredAt]).toEqual([false, null]);
+  // By its key, whatever the planner knows of the tables.
+  const plan = rowsOf<Record<string, string>>(await f.db.execute(sql`explain ${sent}`))
+    .map((r) => Object.values(r)[0])
+    .join("\n");
+  expect(plan).toMatch(/message_versions[\s\S]*?message_id = ANY/);
 });

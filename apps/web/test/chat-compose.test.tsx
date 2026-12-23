@@ -453,6 +453,35 @@ describe("attachments", () => {
     }
   });
 
+  test("a file taken out of the box once all of it went is let end, then taken out of the Drive too", async () => {
+    const api = createFakeApi(seedState());
+    const complete = api.artifacts.upload;
+    const removed: string[] = [];
+    api.artifacts.remove = async (_org, id) => void removed.push(id);
+    let going: { signal?: AbortSignal; finish: () => Promise<string> } | undefined;
+    api.artifacts.upload = (...args) =>
+      new Promise((resolve) => {
+        args[3]?.onProgress?.(1);
+        const finish = async () => {
+          const saved = await complete(...args);
+          resolve(saved);
+          return saved.id;
+        };
+        going = { ...(args[3]?.signal ? { signal: args[3].signal } : {}), finish };
+      });
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+    const file = new File(["text"], "pending.txt", { type: "text/plain" });
+    await act(async () => fireEvent.paste(composer(), { clipboardData: { files: [file] } }));
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Remover pending.txt" })));
+    // Stopped here, the server would save it all the same, and nobody would know.
+    expect(going?.signal?.aborted).toBe(false);
+    let id = "";
+    await act(async () => {
+      id = (await going?.finish()) ?? "";
+    });
+    expect(removed).toEqual([id]);
+  });
+
   test("an expired session clears the file drafts and aborts outstanding uploads", async () => {
     const state = seedState();
     const api = createFakeApi(state);

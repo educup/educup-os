@@ -91,6 +91,8 @@ export function MessageHistoryDialog({
     leave();
     if (!same) revise({ body, notify, attachments, files });
   };
+  const words = useRef<HTMLTextAreaElement>(null);
+  const started = useRef(false);
   const time = (at: string) => new Date(at).toLocaleString(i18n.language);
   return (
     <Dialog
@@ -100,11 +102,19 @@ export function MessageHistoryDialog({
       }}
       title={t(editing ? "messageHistory.edit" : "messageHistory.info")}
       closeLabel={t("common.close")}
+      initialFocus={editing ? words : undefined}
     >
       <DialogBody>
         {editing ? (
           <>
             <Textarea
+              ref={words}
+              // It opens on the words, ready to go on after the last one.
+              onFocus={(e) => {
+                if (started.current) return;
+                started.current = true;
+                e.currentTarget.setSelectionRange(body.length, body.length);
+              }}
               aria-label={t("messageHistory.edit")}
               rows={5}
               value={body}
