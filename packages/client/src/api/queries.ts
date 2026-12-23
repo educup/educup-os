@@ -6918,19 +6918,19 @@ export function useUploadFile(orgId: string) {
   });
 }
 
-/** The bytes of a file version as an object URL (previews); never refetched (versions don't change). */
-export const useArtifactBlob = (orgId: string, id: string, version: number, enabled: boolean) => {
-  const api = useApi();
-  return useQuery({
+/** `useArtifactBlob`'s query, also for what asks for a file's bytes ahead of the viewer. */
+export const artifactBlobQuery = (api: ApiClient, orgId: string, id: string, version: number) =>
+  queryOptions({
     queryKey: keys.artifactBlob(orgId, id, version),
     queryFn: () => api.artifacts.fileBlob(orgId, id, version),
-    enabled,
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 60_000,
     retry: false,
     meta: { quiet: true },
   });
-};
+/** The bytes of a file version as an object URL (previews); never refetched (versions don't change). */
+export const useArtifactBlob = (orgId: string, id: string, version: number, enabled: boolean) =>
+  useQuery({ ...artifactBlobQuery(useApi(), orgId, id, version), enabled });
 
 // ── Issues ───────────────────────────────────────────────────────────────────
 

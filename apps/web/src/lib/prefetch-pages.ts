@@ -6,6 +6,7 @@ import {
   agentDetailQuery,
   agentReposQuery,
   agentSkillsQuery,
+  artifactBlobQuery,
   artifactListQuery,
   artifactQuery,
   calendarQuery,
@@ -28,12 +29,15 @@ import {
   wikiTreeQuery,
 } from "@agenteschat/client";
 import { seesDetails } from "@agenteschat/client/lib/audience";
+import { isPreviewImage, previewKind } from "@agenteschat/client/lib/files";
 import type { membershipIn } from "@agenteschat/client/lib/guards";
 import type { InboxFilter } from "@agenteschat/client/lib/notifications";
 import { readsMemoryOf } from "@agenteschat/client/lib/personal-agents";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import type { QueryClient } from "@tanstack/react-query";
+import { preloadArtifactViewer } from "@/components/artifacts/viewer-context";
 import { type AgentTab, shownAgentTab } from "@/lib/hub-tabs";
+import { pdfJs } from "@/lib/pdf";
 import { preloadAgentTab } from "@/pages/agent/tab-code";
 import {
   calendarOpensOn,
@@ -108,8 +112,19 @@ export const prefetchDrive = (route: Ask, search: { folder?: string; in?: string
     const filters = driveFilters({ folder: search.folder ?? null, channelIds: search.in ? [search.in] : [] });
     void qc.prefetchInfiniteQuery(ahead(artifactListQuery(api, orgId, filters)));
     void qc.prefetchQuery(ahead(driveFoldersQuery(api, orgId)));
-    // A shared link's file, over the Drive.
-    if (search.artifact) void qc.prefetchQuery(ahead(artifactQuery(api, orgId, search.artifact, search.v)));
+    // A shared link's file, over the Drive: the viewer, and what draws it once its type is known.
+    if (!search.artifact) return;
+    preloadArtifactViewer();
+    const file = artifactQuery(api, orgId, search.artifact, search.v);
+    void qc.prefetchQuery(ahead(file)).then(() => {
+      const shown = qc.getQueryData(file.queryKey);
+      if (shown?.content.kind !== "file") return;
+      if (previewKind(shown.content.contentType, shown.content.name) === "pdf")
+        void pdfJs.load().catch(() => undefined);
+      // Its bytes only for a page that opens: they are the whole picture, too much for passing over a link.
+      else if (route.cause === "enter" && isPreviewImage(shown.content))
+        void qc.prefetchQuery(ahead(artifactBlobQuery(api, orgId, shown.id, shown.shownVersion)));
+    });
   });
 
 export const prefetchCalendar = (route: Ask, search: { day?: string }) =>

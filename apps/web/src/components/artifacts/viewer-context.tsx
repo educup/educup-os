@@ -29,6 +29,9 @@ import { lazyDialog } from "@/lib/lazy-dialog";
 
 const LazyArtifactViewer = lazyDialog(() => import("./ArtifactViewer").then((m) => m.ArtifactViewer));
 
+/** Asks for the viewer's code ahead of the file it opens. A failure is nobody's news: opening it asks again. */
+export const preloadArtifactViewer = () => void LazyArtifactViewer.preload().catch(() => undefined);
+
 /** Link to an artifact (opens Drive with the viewer). */
 export const artifactLink = (origin: string, orgId: string, id: string, version?: number) =>
   `${origin}${filePath(orgId, id, version)}`;
