@@ -52,6 +52,8 @@ export const PART_PATHS: Record<string, string> = {
 
 /** What a boot asks its parts with, for the paths above to be theirs. */
 export const BOOT_QUERY = "personal=1&people=0";
+/** The channels with their people, as an app that draws them asks (`channelPeople`): the same part, asked without `people=0`. */
+const WHOLE_CHANNELS = "{org}/channels";
 
 /** A refusal is the route's answer; what broke is asked again by its own route. */
 export const partStands = (part: ReadAnswer | undefined) =>
@@ -69,6 +71,8 @@ type Parts = Partial<Record<string, ReadAnswer>>;
 interface Group {
   org: string;
   channel: string | null;
+  /** The channels were asked for with their people. */
+  people?: boolean;
   waiting: Map<string, ((answer: ReadAnswer | undefined) => void)[]>;
 }
 
@@ -90,7 +94,7 @@ export function createReadJoiner(ask: (path: string) => Promise<{ parts: Parts }
     let parts: Parts = {};
     if (names.length > 1) {
       const query = [
-        group.channel === null ? BOOT_QUERY : `channelId=${group.channel}`,
+        group.channel === null ? (group.people ? "personal=1" : BOOT_QUERY) : `channelId=${group.channel}`,
         `parts=${encodeURIComponent(names.join(","))}`,
       ];
       try {
@@ -110,7 +114,8 @@ export function createReadJoiner(ask: (path: string) => Promise<{ parts: Parts }
       if (!org || !rest || now() < refusedUntil) return undefined;
       const channel = /^\/channels\/([^/?]+)\/|[?&]channelId=([^&]+)/.exec(rest);
       const id = channel?.[1] ?? channel?.[2] ?? null;
-      const name = NAMES.get(`{org}${id ? rest.replace(id, "{channel}") : rest}`);
+      const own = `{org}${id ? rest.replace(id, "{channel}") : rest}`;
+      const name = own === WHOLE_CHANNELS ? "channels" : NAMES.get(own);
       if (!name || ALONE.has(name) || unknown.has(name)) return undefined;
       const key = `${org} ${id ?? ""}`;
       let group = groups.get(key);
@@ -123,6 +128,7 @@ export function createReadJoiner(ask: (path: string) => Promise<{ parts: Parts }
           void send(leaving);
         }, 0);
       }
+      if (own === WHOLE_CHANNELS) group.people = true;
       const { waiting } = group;
       return new Promise((answer) => {
         waiting.set(name, [...(waiting.get(name) ?? []), answer]);
