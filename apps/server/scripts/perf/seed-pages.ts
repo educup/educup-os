@@ -158,6 +158,16 @@ const document = await call<{ id: string }>(o("/artifacts"), {
 const form = new FormData();
 form.set("file", new File([pdf(30)], "quarter-report.pdf", { type: "application/pdf" }));
 const report = await call<{ id: string }>(o("/artifacts/files"), form);
+// A conversation that names a task by its id: its link opens the task over the conversation.
+const tasks = await call<{ id: string }>(o("/channels"), {
+  name: "task-links",
+  topic: "Tasks named.",
+  visibility: "public",
+});
+const named = await fetch(base + o("/issues/by-number/5"), { headers: { cookie } });
+const { id: taskId } = (await named.json()) as { id: string };
+for (let i = 0; i < 9; i++)
+  await call(o(`/channels/${tasks.id}/messages`), { body: `Notes on ${taskId}, part ${i + 1}` });
 server.stdin.end();
 await server.exited;
 
@@ -384,6 +394,6 @@ await db.execute(sql`delete from outbox where status = 'pending'`);
 await close();
 writeFileSync(
   join(dir, "seed.json"),
-  `${JSON.stringify({ ...seed, agentId: agent.id, wikiSlug: long.slug, boardId: board.id, documentId: document.id, pdfId: report.id, pictureId: picture.id, canvasId: canvas.id, slidesId: deck.id }, null, 2)}\n`,
+  `${JSON.stringify({ ...seed, agentId: agent.id, wikiSlug: long.slug, boardId: board.id, documentId: document.id, pdfId: report.id, pictureId: picture.id, canvasId: canvas.id, slidesId: deck.id, taskChannelId: tasks.id }, null, 2)}\n`,
 );
 console.log(`the folder is ready: ${dir}`);

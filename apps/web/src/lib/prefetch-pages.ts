@@ -6,10 +6,12 @@ import {
   agentDetailQuery,
   agentReposQuery,
   agentSkillsQuery,
+  aiAccountsQuery,
   artifactBlobQuery,
   artifactListQuery,
   artifactQuery,
   calendarQuery,
+  composioUsageQuery,
   dashboardListQuery,
   dashboardQuery,
   driveFoldersQuery,
@@ -24,7 +26,9 @@ import {
   type Me,
   missionListQuery,
   notificationListQuery,
+  planUsageQuery,
   threadListQuery,
+  usageOverviewQuery,
   wikiPageQuery,
   wikiTreeQuery,
 } from "@agenteschat/client";
@@ -36,6 +40,7 @@ import { readsMemoryOf } from "@agenteschat/client/lib/personal-agents";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import type { QueryClient } from "@tanstack/react-query";
 import { preloadArtifactViewer } from "@/components/artifacts/viewer-context";
+import { askLiveState } from "@/components/live/state-ahead";
 import { type AgentTab, shownAgentTab } from "@/lib/hub-tabs";
 import { pdfJs } from "@/lib/pdf";
 import { preloadAgentTab } from "@/pages/agent/tab-code";
@@ -203,16 +208,32 @@ export const prefetchDashboard = (route: Ask, dashboardId: string) =>
     void qc.prefetchQuery(ahead(dashboardListQuery(api, orgId)));
   });
 
-/** A file's own page (a document, a sheet, a deck, a canvas): what it is; its content comes by its own socket. */
-export const prefetchFile = (route: Ask, fileId: string) =>
-  opening(route, (qc, api, orgId) => void qc.prefetchQuery(ahead(artifactQuery(api, orgId, fileId))));
+/** A file's own page (a document, a sheet, a deck, a canvas): what it is and its content, unless a saved version opens. */
+export const prefetchFile = (route: Ask, fileId: string, version?: number) =>
+  opening(route, (qc, api, orgId) => {
+    void qc.prefetchQuery(ahead(artifactQuery(api, orgId, fileId)));
+    if (version === undefined) askLiveState(api, orgId, fileId);
+  });
 
-/** The settings: the code of the section that opens, beside the page's own, and its list where it has one. */
-export const prefetchSettings = (route: Ask, section?: SettingsSection) =>
+/**
+ * The settings: the code of the section that opens, beside the page's own, and its lists where it has them. `search`:
+ * the part of Uso the address opens, whose own tabs read other lists than the workspace's month.
+ */
+export const prefetchSettings = (
+  route: Ask,
+  section?: SettingsSection,
+  search: { tab?: unknown; person?: unknown } = {},
+) =>
   opening(route, (qc, api, orgId, org) => {
     const opens = openedSection(section, org, qc.getQueryData<AuthConfig>(keys.authConfig));
     const code = preloadSettingsSection(opens);
     if (opens === "integrations") void qc.prefetchQuery(ahead(integrationAppsQuery(api, orgId)));
+    if (opens === "usage") {
+      void qc.prefetchQuery(ahead(aiAccountsQuery(api, orgId)));
+      void qc.prefetchQuery(ahead(planUsageQuery(api, orgId)));
+      void qc.prefetchQuery(ahead(composioUsageQuery(api, orgId)));
+      if (!search.tab && !search.person) void qc.prefetchQuery(ahead(usageOverviewQuery(api, orgId)));
+    }
     return code;
   });
 

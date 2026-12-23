@@ -61,7 +61,11 @@ export const Route = createFileRoute("/org/$orgId/settings_/$section")({
     }
   },
   loader: (route) =>
-    prefetchSettings(route, isSettingsSection(route.params.section) ? route.params.section : undefined),
+    prefetchSettings(
+      route,
+      isSettingsSection(route.params.section) ? route.params.section : undefined,
+      settingsSearch(route.location.search),
+    ),
   component: function SettingsSectionRoute() {
     const { section } = Route.useParams();
     const { connected, outcome, review, mail, account, agent, person, tab, create, service } = Route.useSearch();

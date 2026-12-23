@@ -5327,15 +5327,14 @@ export const useUsageReport = (orgId: string, enabled = true) => {
 };
 
 /** The workspace's Composio calls this month (Uso, and Conectores past 80%). */
-export const useComposioUsage = (orgId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
+export const useComposioUsage = (orgId: string, enabled = true) =>
+  useQuery({ ...composioUsageQuery(useApi(), orgId), enabled });
+export const composioUsageQuery = (api: ApiClient, orgId: string) =>
+  queryOptions({
     queryKey: keys.composioUsage(orgId),
     queryFn: () => api.connectors.composioUsage(orgId),
-    enabled,
     staleTime: 60_000,
   });
-};
 
 /** Configurações › Auditoria: pages of 50, newest first (admins). */
 export function useAudit(orgId: string, query: AuditQuery, enabled = true) {
@@ -5366,21 +5365,19 @@ export function useAuditRow(orgId: string, id: string): AuditRow | null {
 }
 
 /** Configurações › Uso: every plan account by computer and the API per agent (ADR 0063). */
-export const usePlanUsage = (orgId: string) => {
-  const api = useApi();
-  return useQuery({ queryKey: keys.planUsage(orgId), queryFn: () => api.orgs.planUsage(orgId) });
-};
+export const usePlanUsage = (orgId: string) => useQuery(planUsageQuery(useApi(), orgId));
+export const planUsageQuery = (api: ApiClient, orgId: string) =>
+  queryOptions({ queryKey: keys.planUsage(orgId), queryFn: () => api.orgs.planUsage(orgId) });
 
 /** Configurações › IA e uso › Uso (ADR 0296): will the AI last until it renews, and a period's use. */
-export const useUsageOverview = (orgId: string, period: UsageOverviewPeriod = "month") => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.usageOverview(orgId, period),
-    queryFn: () => api.orgs.usageOverview(orgId, period),
+export const useUsageOverview = (orgId: string, period: UsageOverviewPeriod = "month") =>
+  useQuery({
+    ...usageOverviewQuery(useApi(), orgId, period),
     // Another period keeps the last one's numbers on screen until its own come.
     placeholderData: (previous) => previous,
   });
-};
+export const usageOverviewQuery = (api: ApiClient, orgId: string, period: UsageOverviewPeriod = "month") =>
+  queryOptions({ queryKey: keys.usageOverview(orgId, period), queryFn: () => api.orgs.usageOverview(orgId, period) });
 
 /** Uso › Pessoas (ADR 0141): each person's use; "Agora" stays live while the page is open. */
 export const usePeopleUsage = (orgId: string, period: { since?: string; until?: string } = {}, enabled = true) => {
@@ -8231,15 +8228,10 @@ export const useSetupPreview = (orgId: string, setup: AgentSetup | null, agentId
 };
 
 /** "Contas de IA": the viewer's AI accounts on every computer, and where they can add one. */
-export const useAiAccounts = (orgId: string, enabled = true, pollMs: number | false = false) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.aiAccounts(orgId),
-    queryFn: () => api.machines.aiAccounts(orgId),
-    enabled,
-    refetchInterval: pollMs,
-  });
-};
+export const useAiAccounts = (orgId: string, enabled = true, pollMs: number | false = false) =>
+  useQuery({ ...aiAccountsQuery(useApi(), orgId), enabled, refetchInterval: pollMs });
+export const aiAccountsQuery = (api: ApiClient, orgId: string) =>
+  queryOptions({ queryKey: keys.aiAccounts(orgId), queryFn: () => api.machines.aiAccounts(orgId) });
 
 /** "Ordem de uso" (ADR 0041 §6): every computer's Claude and ChatGPT accounts in their order, by computer and kind. */
 export const useAccountOrder = (orgId: string, enabled = true) => {
