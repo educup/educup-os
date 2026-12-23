@@ -150,11 +150,11 @@ html .onbw__me:focus-visible:not([data-pointed]) {
   margin-inline-start: calc(-1 * var(--space-2));
 }
 /* On the page's own ground the trail and its walk take the ink, not the sky's white. */
-.onbw__cast .team-scene__trail i {
+.onbw__cast .team-scene__trail .team-scene__step {
   background: color-mix(in srgb, var(--ink) 16%, transparent);
   animation-name: onbw-walk;
 }
-.onbw__cast .team-scene__trail[data-state="done"] i {
+.onbw__cast .team-scene__trail[data-state="done"] .team-scene__step {
   background: color-mix(in srgb, var(--ink) 70%, transparent);
   animation: none;
 }
@@ -651,7 +651,7 @@ html .onbx__back:focus-visible:not([data-pointed]) {
   .onbw__cast:has(.team-scene__trail) .onbw__agent:nth-child(n + 3) {
     display: none;
   }
-  .onbw__cast .team-scene__trail i:nth-child(n + 4) {
+  .onbw__cast .team-scene__trail .team-scene__step:nth-child(n + 4) {
     display: none;
   }
   /* The team at the box's start, so the bubble has the width of the screen beside it. */
@@ -707,7 +707,7 @@ html .onbx__back:focus-visible:not([data-pointed]) {
 
 @media (prefers-reduced-motion: reduce) {
   .onbw__cast[data-awake] .onbw__agent,
-  .onbw__cast .team-scene__trail i {
+  .onbw__cast .team-scene__trail .team-scene__step {
     animation: none;
   }
   @starting-style {

@@ -94,7 +94,7 @@ export function BandDialog({
             <>
               <span className="team-scene__trail" data-state={scene.trail}>
                 {[0, 1, 2, 3, 4].map((n) => (
-                  <i key={n} style={{ "--n": n } as CSSProperties} />
+                  <i className="team-scene__step" key={n} style={{ "--n": n } as CSSProperties} />
                 ))}
               </span>
               <span className="team-scene__mark" data-state={scene.trail === "failed" ? "failed" : undefined}>

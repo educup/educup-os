@@ -18,7 +18,7 @@ import {
 } from "@agenteschat/client";
 import { ErrorBoundary } from "@agenteschat/client/lib/error-boundary";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { holdSkies, installTitleTips, trackInput, watchSight } from "@agenteschat/ui";
+import { holdSkies, installTitleTips, shieldPresses, trackInput, watchSight } from "@agenteschat/ui";
 import { notifyManager } from "@tanstack/react-query";
 import { AppProviders, type AppServices } from "./app/providers";
 import { createQueryClient } from "./app/query-client";
@@ -300,6 +300,8 @@ if (confirmation) {
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root element missing from index.html");
+// A menu or a dialog takes the presses over the page without every element of it hearing so.
+shieldPresses(root);
 
 // The address names an account. In the desktop app, whose window the app itself steers, the browser moves to it
 // before anything is read; refused (not signed in on this window any more), the page opens as whoever is. In a

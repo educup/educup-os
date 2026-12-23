@@ -39,3 +39,14 @@
    */
   --window-corner: 0px;
 }
+/* The page under a modal menu or dialog (`shieldPresses`): a value of its own, so what blocks <body> stops here, and
+   a layer over everything in it that takes the presses meanwhile. */
+[data-presses] {
+  pointer-events: visiblePainted;
+}
+[data-presses="held"]::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-scrim);
+}
