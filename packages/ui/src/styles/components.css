@@ -1430,8 +1430,14 @@ textarea.ac-input:not(:hover, :focus-visible)::-webkit-scrollbar-thumb {
 .ac-presence__mark {
   fill: #ffffff;
 }
-.ac-presence__ring {
+.ac-presence__under {
   fill: var(--presence-ring, var(--raised));
+}
+/* One cell out of the shape (half of the stroke), painted before its fill. */
+.ac-presence__ring {
+  stroke: var(--presence-ring, var(--raised));
+  stroke-width: 2;
+  paint-order: stroke;
 }
 /* On the face's corner, a little past it. */
 .ac-avatar__badge {
