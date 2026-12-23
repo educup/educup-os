@@ -7,6 +7,7 @@ import {
   type ChannelEvent,
   channelActivityForViewers,
   createAgent,
+  createWikiPage,
   deleteMessage,
   insertMessage,
   messageHistory,
@@ -252,6 +253,16 @@ test("an edit tells the message it made, its words as quotes and lists say them,
   await Bun.sleep(1);
   off();
   expect(heard[1]).toEqual({ type: "message.revised", channelId });
+});
+
+test("an edit tells which wiki pages its new words link to, as a new message does", async () => {
+  const { orgId, m, edit } = await seed();
+  await createWikiPage({ db: f.db } as never, { type: "person", userId: f.owner.id }, orgId, {
+    title: "Deploy",
+    body: "How it goes out.",
+  });
+  const saved = await reviseMessage(f, f.owner.id, orgId, m.id, { ...edit, body: "See [[Deploy]] first" });
+  expect(saved.meta.wikiLinks).toMatchObject([{ slug: "deploy", exists: true }]);
 });
 
 test("an edit is told to each person as the message was: no run of another person's agent, no words outside its audience", async () => {

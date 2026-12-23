@@ -15,7 +15,7 @@ import {
   useWorkspaceLimits,
 } from "@agenteschat/client";
 import { errorCode } from "@agenteschat/client/lib/errors";
-import { formatShortDate, joinNames, timeLeft } from "@agenteschat/client/lib/format";
+import { formatShortDate, joinNames } from "@agenteschat/client/lib/format";
 import { approvalCargos, linkNeedsAttention } from "@agenteschat/client/lib/invite-start";
 import { approvalNews, JOIN_REASON_MAX, sendsEmail, waitsForRoom } from "@agenteschat/client/lib/join-requests";
 import { approveWaitsText, membersFull } from "@agenteschat/client/lib/limits";
@@ -46,6 +46,7 @@ import {
   Toolbar,
 } from "@agenteschat/ui";
 import { useSearch } from "@tanstack/react-router";
+import type { TFunction } from "i18next";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usePlanHold } from "@/components/ai/plan-hold";
@@ -61,7 +62,7 @@ import { useOrg } from "@/components/org-context";
 import { RolesPicker } from "@/components/roles/RolesPicker";
 import { SettingsHeadActions } from "@/components/SettingsHead";
 import { useSupportChat } from "@/components/SupportChat";
-import { useAgo, useTimeWords } from "@/hooks/useAgo";
+import { useAgo, useTimeLeft, useTimeWords } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { copyText } from "@/lib/context-menu";
@@ -542,6 +543,11 @@ function WaitingRequests({
 /** Newest first. */
 const newestFirst = (a: { createdAt: string }, b: { createdAt: string }) => b.createdAt.localeCompare(a.createdAt);
 
+const linkEndsSoon = (_t: TFunction, _locale: string, link: InviteLink, now: Date) => linkNeedsAttention(link, now);
+/** An invitation in its last two days. */
+const invitationEndsSoon = (_t: TFunction, _locale: string, expiresAt: string, now: Date) =>
+  new Date(expiresAt).getTime() - now.getTime() < 2 * 86_400_000;
+
 /**
  * Links (ADR 0068, 0184): each link with its first cargo's mark, its cargos as its name ("Membro" with none), what it
  * gives, how many it took and until when, whose it is when not the viewer's; "Copiar link" and ⋯ (Editar, Desativar
@@ -550,6 +556,8 @@ const newestFirst = (a: { createdAt: string }, b: { createdAt: string }) => b.cr
 function InviteLinks({ links, look }: { links: readonly InviteLink[]; look: Look }) {
   const { t, i18n } = useTranslation();
   const ago = useAgo();
+  const leftOf = useTimeLeft();
+  const endsSoon = useTimeWords(linkEndsSoon);
   const { org, me } = useOrg();
   const turnOff = useTurnOffInviteLink(org.id);
   const [copied, copy] = useCopied();
@@ -567,8 +575,8 @@ function InviteLinks({ links, look }: { links: readonly InviteLink[]; look: Look
         {shown.rows.map((l) => {
           const cargos = sortRoles(look.roles.filter((r) => (l.roleIds ?? []).includes(r.id))).map((r) => r.name);
           const title = cargos.length ? joinNames(cargos, t) : t("roles.member");
-          const left = l.neverExpires ? null : timeLeft(t, l.expiresAt);
-          const soon = linkNeedsAttention(l);
+          const left = l.neverExpires ? null : leftOf(l.expiresAt);
+          const soon = endsSoon(l);
           const uses = l.uses ?? 0;
           const mine = l.createdByUserId ? l.createdByUserId === me.user.id : l.createdBy === me.user.name;
           const state = [
@@ -735,6 +743,8 @@ function EmailInvitations({
 }) {
   const { t, i18n } = useTranslation();
   const said = useTimeWords(whenWords);
+  const leftOf = useTimeLeft();
+  const endsSoon = useTimeWords(invitationEndsSoon);
   const { org, me } = useOrg();
   const toast = useToast();
   const resend = useResendInvitation(org.id);
@@ -793,11 +803,11 @@ function EmailInvitations({
       <GroupHeading title={t("invites.emails")} count={rows.length || undefined} />
       <List>
         {shown.rows.map((inv) => {
-          const left = timeLeft(t, inv.expiresAt);
+          const left = leftOf(inv.expiresAt);
           // Past its date it no longer opens, whatever the list said when it loaded.
           const off = inv.status === "expired" || !left;
           const again = resent[inv.id];
-          const soon = !off && new Date(inv.expiresAt).getTime() - Date.now() < 2 * 86_400_000;
+          const soon = !off && endsSoon(inv.expiresAt);
           const by = inv.invitedBy && inv.invitedBy !== me.user.name ? t("invites.by", { name: inv.invitedBy }) : null;
           const sub = [
             inv.role === "owner"

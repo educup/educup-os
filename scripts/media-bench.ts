@@ -377,6 +377,10 @@ async function main() {
     () => inApp(`/c/${photos.id}`),
     () => appOnly(""),
   );
+  // The clips come first, at the bottom: the photos above them are drawn a moment later, and there is nothing to scroll to
+  // until then.
+  for (let i = 0; i < 50 && !(await run<boolean>(`!!document.querySelector(".artifact-tile__picture")`)); i++)
+    await Bun.sleep(100);
   await step("its 20 photos", ".artifact-tile__picture img", 4, () =>
     run(
       `(() => { const t = [...document.querySelectorAll(".artifact-tile__picture")]; t[Math.floor(t.length / 2)]?.scrollIntoView({ block: "center" }); })()`,

@@ -29,8 +29,10 @@ import {
   Switch,
   Toolbar,
 } from "@agenteschat/ui";
+import type { TFunction } from "i18next";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useTimeWords } from "@/hooks/useAgo";
 import { onAlertRules, takeAlertRules } from "@/lib/channel-details";
 import { Controls, Details, SettingsFold } from "./Forum";
 import { ErrorState, LoadingList } from "./Loading";
@@ -178,6 +180,8 @@ function Detail({ row, alerts, open }: { row: AlertRow; alerts: Alerts; open: (i
   );
 }
 
+const agoOf = (_t: TFunction, locale: string, iso: string, now: Date) => relativeTime(iso, locale, now.getTime());
+
 /** An alerts channel (ADR 0308): compact rows, the newest activity first, triaged like forum posts. */
 export function AlertsView({
   org,
@@ -191,6 +195,7 @@ export function AlertsView({
   selected?: string;
 }) {
   const { t, i18n } = useTranslation();
+  const ago = useTimeWords(agoOf);
   const alerts = useAlerts(org, channel);
   const { f, filters, setFilters } = alerts;
   const triage = useTriage(t, f, alerts.rows);
@@ -318,7 +323,7 @@ export function AlertsView({
                   {a.source && <span className="forum-tag">{a.source}</span>}
                   {a.count > 1 && <strong className="forum-count">{t("alerts.count", { n: a.count })}</strong>}
                   <time dateTime={a.lastAt} title={new Date(a.lastAt).toLocaleString(i18n.language)}>
-                    {relativeTime(a.lastAt, i18n.language)}
+                    {ago(a.lastAt)}
                   </time>
                   {status === "event" && <span>{t("alerts.status.event")}</span>}
                   <QuickActions triage={triage} row={row} />

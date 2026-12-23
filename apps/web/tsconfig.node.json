@@ -13,6 +13,7 @@
   },
   "include": [
     "vite.config.ts",
+    "vite-quiet-styles.ts",
     "vite-compile-hints.ts",
     "vite-door-words.ts",
     "vite-import-map.ts",
