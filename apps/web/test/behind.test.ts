@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
@@ -10,6 +10,8 @@ const add = (parent: Element = document.body) => parent.appendChild(document.cre
 /** Whatever of these is in reach, as a sheet looks for what is behind it. */
 const inReach = (els: HTMLElement[]) => () => els.filter((el) => !el.inert);
 
+// Closed by the pointer unless a test presses a key: another file's last key is remembered in the same run.
+beforeEach(() => void document.dispatchEvent(new Event("pointerdown")));
 afterEach(async () => {
   await later();
   document.body.replaceChildren();
