@@ -54,6 +54,8 @@ describe("the sidebar draws the row that changed", () => {
     expect(await set({ unreadCount: 0, mentionCount: 0 })).toEqual({ ChannelRow: 1 });
     expect(row()?.dataset.unread).toBe("false");
     expect(draws.of("Sidebar")).toBe(0);
+    // Nor the workspace's search, held around every page.
+    expect(draws.of("HeaderSearchProvider")).toBe(0);
   });
 
   test("what stands around the rows, and the dialogs not opened yet, draw nothing for a message", async () => {
@@ -76,13 +78,33 @@ describe("the sidebar draws the row that changed", () => {
   });
 
   test("a message in one DM draws that row alone", async () => {
-    const { change } = await open();
+    const { change, draws } = await open();
     const set = (withId: string, over: Partial<DirectMessage>) =>
       change<DirectMessage>(keys.dms(ORG_ID), (list) =>
         list.map((d) => (d.with.id === withId ? { ...d, ...over } : d)),
       );
     expect(await set("u-joao", { unread: 2 })).toEqual({ PersonRowBody: 1 });
     expect(await set(ADA_ID, { unread: 0 })).toEqual({ AgentRowBody: 1 });
+    // Newer, but its place is the one it had: only its row says so.
+    const last = { id: "m-9", body: "Agora", createdAt: new Date(Date.now() + 1000).toISOString() };
+    expect(await set(ADA_ID, { lastMessage: last as DirectMessage["lastMessage"] })).toEqual({ AgentRowBody: 1 });
+    expect([draws.of("Sidebar"), draws.of("DmRows"), draws.of("HeaderSearchProvider")]).toEqual([0, 0, 0]);
+  });
+
+  test("a message that moves a DM to the top draws the list's order and that row, no other", async () => {
+    const { change, draws } = await open();
+    const order = () =>
+      [...nav().querySelectorAll('[data-section="people"] a[href*="/dm/"]')].map((a) => a.getAttribute("href"));
+    const joao = `/org/${ORG_ID}/dm/person/u-joao`;
+    const at = order().indexOf(joao);
+    expect(at).toBeGreaterThan(0);
+    const last = { id: "m-9", body: "Cheguei", createdAt: new Date(Date.now() + 1000).toISOString() };
+    const drawn = await change<DirectMessage>(keys.dms(ORG_ID), (list) =>
+      list.map((d) => (d.with.id === "u-joao" ? { ...d, unread: 1, lastMessage: last as never } : d)),
+    );
+    expect(drawn).toEqual({ PersonRowBody: 1 });
+    expect(order().indexOf(joao)).toBeLessThan(at);
+    expect([draws.of("Sidebar"), draws.of("DmRows")]).toEqual([0, 1]);
   });
 
   test("a presence change draws the one whose presence it is", async () => {

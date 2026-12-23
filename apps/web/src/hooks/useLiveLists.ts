@@ -1,11 +1,15 @@
-import { type Channel, channelsQuery, keys, useApi } from "@agenteschat/client";
-import { hashKey, type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type Channel, channelsQuery, type DirectMessage, dmsQuery, keys, useApi } from "@agenteschat/client";
+import { dmHoldsMessages } from "@agenteschat/client/lib/audience";
+import { type DmListed, dmList } from "@agenteschat/client/lib/recent";
+import { hashKey, type QueryClient, type QueryKey, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 
-/**
- * The channels as the sidebar lays them out, without what every message moves (the last one, how many are unread):
- * the same list until a channel comes, goes, is renamed or changes hands. The rest is each row's own (`useLiveChannel`).
+/*
+ * The conversations as the sidebar lays them out, apart from what every message moves (the last one, how many are
+ * unread): the lists here stay the same until a conversation comes, goes or changes hands, and the rest is each row's
+ * own (`useLiveRow`), each count's (`useOfLive`) and the order's (`useDmOrder`).
  */
+
 const laidOut = (list: Channel[]) =>
   list.map((c) => ({
     ...c,
@@ -20,24 +24,32 @@ export function useChannelLayout(orgId: string, whole: boolean) {
   return useQuery({ ...channelsQuery(useApi(), orgId), select: whole ? undefined : laidOut });
 }
 
+/** Which direct conversations there are, whose, and whether each holds anything. */
+const talks = (list: DirectMessage[]) =>
+  list.map((d) => ({ channelId: d.channelId, withId: d.with.id, holds: dmHoldsMessages(d) }));
+
+export function useDmLayout(orgId: string) {
+  return useQuery({ ...dmsQuery(useApi(), orgId), select: talks });
+}
+
 type Listener = () => void;
 
-/** The cached channels by id, with one subscription to them for every row: a message tells its own channel's row. */
-function createLiveChannels(qc: QueryClient, orgId: string) {
-  const queryKey = keys.channels(orgId);
+/** A cached list by id, with one subscription to it for every row: a change tells its own row. */
+function createLive<T>(qc: QueryClient, queryKey: QueryKey, idOf: (item: T) => string) {
   const hash = hashKey(queryKey);
-  let list: Channel[] | undefined;
-  let byId: ReadonlyMap<string, Channel> = new Map();
+  const none: T[] = [];
+  let list: T[] | undefined;
+  let byId: ReadonlyMap<string, T> = new Map();
   const read = () => {
-    const now = qc.getQueryData<Channel[]>(queryKey);
+    const now = qc.getQueryData<T[]>(queryKey);
     if (now !== list) {
       list = now;
-      byId = new Map((now ?? []).map((c) => [c.id, c]));
+      byId = new Map((now ?? none).map((item) => [idOf(item), item]));
     }
     return byId;
   };
   const rows = new Map<string, Set<Listener>>();
-  const all = new Set<Listener>();
+  const any = new Set<Listener>();
   let told = byId;
   let stop: Listener | null = null;
   const hear = () => {
@@ -46,7 +58,7 @@ function createLiveChannels(qc: QueryClient, orgId: string) {
     const before = told;
     told = now;
     for (const [id, listeners] of rows) if (before.get(id) !== now.get(id)) for (const l of listeners) l();
-    for (const l of all) l();
+    for (const l of any) l();
   };
   const listen = (to: Set<Listener>, listener: Listener, empty?: () => void) => {
     if (!stop) {
@@ -59,41 +71,68 @@ function createLiveChannels(qc: QueryClient, orgId: string) {
     return () => {
       to.delete(listener);
       if (to.size === 0) empty?.();
-      if (rows.size > 0 || all.size > 0) return;
+      if (rows.size > 0 || any.size > 0) return;
       stop?.();
       stop = null;
     };
   };
   return {
     get: (id: string) => read().get(id),
+    list: () => {
+      read();
+      return list ?? none;
+    },
     row(id: string, listener: Listener) {
       const listeners = rows.get(id) ?? new Set<Listener>();
       rows.set(id, listeners);
       return listen(listeners, listener, () => rows.get(id) === listeners && rows.delete(id));
     },
-    any: (listener: Listener) => listen(all, listener),
+    any: (listener: Listener) => listen(any, listener),
   };
 }
 
-export type LiveChannels = ReturnType<typeof createLiveChannels>;
+export type Live<T> = ReturnType<typeof createLive<T>>;
+export type LiveChannels = Live<Channel>;
+/** By whom the conversation is with. */
+export type LiveDms = Live<DirectMessage>;
 
-export function useLiveChannels(orgId: string): LiveChannels {
+export function useLiveLists(orgId: string): { channels: LiveChannels; dms: LiveDms } {
   const qc = useQueryClient();
-  return useMemo(() => createLiveChannels(qc, orgId), [qc, orgId]);
+  return useMemo(
+    () => ({
+      channels: createLive<Channel>(qc, keys.channels(orgId), (c) => c.id),
+      dms: createLive<DirectMessage>(qc, keys.dms(orgId), (d) => d.with.id),
+    }),
+    [qc, orgId],
+  );
 }
 
-/** A row's channel as it is now, drawn again when that channel alone changes. */
-export function useLiveChannel(live: LiveChannels, channel: Channel): Channel {
-  const { id } = channel;
+/** A row's own conversation as it is now, drawn again when that one alone changes. */
+export function useLiveRow<T>(live: Live<T>, id: string): T | undefined {
   const subscribe = useCallback((listener: Listener) => live.row(id, listener), [live, id]);
-  return useSyncExternalStore(subscribe, () => live.get(id)) ?? channel;
+  return useSyncExternalStore(subscribe, () => live.get(id));
 }
 
-/** A number (or a yes or no) of some of the channels, drawn again when it changes. */
-export function useOfChannels<T extends number | boolean>(
-  live: LiveChannels,
+/** A number (or a yes or no) of some of them, drawn again when it changes. */
+export function useOfLive<T, V extends number | boolean>(
+  live: Live<T>,
   ids: readonly string[],
-  of: (channels: Channel[]) => T,
-): T {
+  of: (items: T[]) => V,
+): V {
   return useSyncExternalStore(live.any, () => of(ids.flatMap((id) => live.get(id) ?? [])));
+}
+
+/** Who Mensagens diretas lists, in its order (`dmList`): drawn again when someone's place changes, not at a message. */
+export function useDmOrder<L extends DmListed>(
+  live: LiveDms,
+  listed: readonly L[],
+  { show, first, locale }: { show: "all" | "recent"; first?: string | undefined; locale: string },
+): L[] {
+  const order = useSyncExternalStore(live.any, () =>
+    dmList(listed, live.list(), { show, ...(first ? { first } : {}), locale })
+      .map((l) => l.id)
+      .join("\n"),
+  );
+  const byId = new Map(listed.map((l) => [l.id, l]));
+  return order.split("\n").flatMap((id) => byId.get(id) ?? []);
 }
