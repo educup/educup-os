@@ -1,5 +1,6 @@
 import type { Channel, DirectMessage } from "../api/types";
 import { hiddenDm } from "./audience";
+import { byMoment, nameOrder } from "./order";
 
 /**
  * The conversations to load as soon as the app opens: unread ones first, then
@@ -19,7 +20,7 @@ export function recentConversations(
     if (d.lastMessage) all.set(d.channelId, { at: d.lastMessage.createdAt, unread: d.unread });
   }
   return [...all]
-    .sort(([, a], [, b]) => Number(b.unread > 0) - Number(a.unread > 0) || b.at.localeCompare(a.at))
+    .sort(([, a], [, b]) => Number(b.unread > 0) - Number(a.unread > 0) || byMoment(b.at, a.at))
     .slice(0, count)
     .map(([id]) => id);
 }
@@ -46,7 +47,7 @@ export const recentDms = <D extends Pick<DirectMessage, "with" | "lastMessage" |
         !hiddenDm(d, hiddenAgents) &&
         (d.lastMessage !== null || now - Date.parse(d.openedAt ?? "") < EMPTY_DM_SHOWN_MS),
     )
-    .sort((a, b) => (dmActivityAt(b) ?? "").localeCompare(dmActivityAt(a) ?? ""));
+    .sort((a, b) => byMoment(dmActivityAt(b) ?? "", dmActivityAt(a) ?? ""));
 
 /** Someone Mensagens diretas lists (ADR 0260): a person or an agent, by id and name. */
 export interface DmListed {
@@ -78,12 +79,13 @@ export function dmList<L extends DmListed>(
     return now - Date.parse(d.openedAt ?? "") < EMPTY_DM_SHOWN_MS ? dmActivityAt(d) : null;
   };
   const kept = show === "all" ? listed : listed.filter((l) => l.id === first || at(l) !== null);
+  const byName = nameOrder(locale);
   return [...kept].sort((a, b) => {
     if (a.id === first || b.id === first) return a.id === first ? -1 : 1;
     const x = at(a);
     const y = at(b);
-    if (x && y) return y.localeCompare(x);
+    if (x && y) return byMoment(y, x);
     if (x || y) return x ? -1 : 1;
-    return a.name.localeCompare(b.name, locale);
+    return byName(a.name, b.name);
   });
 }

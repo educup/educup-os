@@ -8,6 +8,7 @@ import { useRoles } from "../api/queries";
 import type { Channel, Message } from "../api/types";
 import { type Forum, postOf, useForum } from "./forum";
 import type { Control } from "./forum-controls";
+import { byMoment } from "./order";
 
 export type * from "../api/alerts";
 export const ALERT_TABS = ["open", "resolved", "all"] as const;
@@ -48,8 +49,8 @@ export function visibleAlerts(rows: AlertRow[], f: AlertFilters) {
     .sort(
       (x, y) =>
         Number(y.p.pinned) - Number(x.p.pinned) ||
-        latest(y).localeCompare(latest(x)) ||
-        y.m.createdAt.localeCompare(x.m.createdAt),
+        byMoment(latest(y), latest(x)) ||
+        byMoment(y.m.createdAt, x.m.createdAt),
     );
 }
 const latest = (r: AlertRow) => {

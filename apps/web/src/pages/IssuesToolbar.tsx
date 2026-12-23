@@ -13,6 +13,7 @@ import {
   PRIORITY_ORDER,
   SPRINT_FILTERS,
 } from "@agenteschat/client/lib/issues-view";
+import { nameOrder } from "@agenteschat/client/lib/order";
 import {
   Button,
   cx,
@@ -70,13 +71,13 @@ export function IssueFilters({
   const others = [...keys]
     .map((k) => actorFromKey(k))
     .filter((a): a is Actor => a !== null)
-    .sort((a, b) => kind(a) - kind(b) || actors.name(a).localeCompare(actors.name(b), i18n.language));
+    .sort((a, b) => kind(a) - kind(b) || nameOrder(i18n.language)(actors.name(a), actors.name(b)));
   const nameOf = (key: string) => {
     const actor = actorFromKey(key);
     return actor ? actors.name(actor) : t("issues.noAssignee");
   };
   const labels = [...new Set([...issues.flatMap((i) => i.labels), ...view.labels])].sort((a, b) =>
-    a.localeCompare(b, i18n.language),
+    nameOrder(i18n.language)(a, b),
   );
   const who: { key: string; label: string; actor: Actor | null }[] = [
     { key: actorKey(mine), label: t("issues.me"), actor: mine },

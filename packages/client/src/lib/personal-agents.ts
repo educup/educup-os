@@ -1,6 +1,7 @@
 import type { TFunction } from "i18next";
 import type { Agent, AppNotification } from "../api/types";
 import { formatShortDate } from "./format";
+import { nameOrder } from "./order";
 
 /*
  * Personal agents in the apps (ADR 0283): which are the reader's own, what its owner changes, its hold, and the words
@@ -50,7 +51,7 @@ export function ownPersonalAgents<A extends Scoped & { name: string }>(
   agents: readonly A[],
   readerId: string | null | undefined,
 ): A[] {
-  return agents.filter((a) => ownPersonalAgent(a, readerId)).sort((x, y) => x.name.localeCompare(y.name));
+  return agents.filter((a) => ownPersonalAgent(a, readerId)).sort((x, y) => nameOrder()(x.name, y.name));
 }
 
 /**

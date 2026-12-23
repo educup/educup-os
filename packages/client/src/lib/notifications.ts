@@ -5,6 +5,7 @@
  * it, and the "Lembrar depois" times. No React, no i18n: the page turns these
  * into words.
  */
+
 import type {
   AiStatus,
   AppNotification,
@@ -14,6 +15,7 @@ import type {
   NotificationPage,
 } from "../api/types";
 import { billingHoldOf } from "./billing";
+import { byMoment } from "./order";
 import type { Words } from "./routine-view";
 import { secretNoticeLine } from "./secret-requests";
 
@@ -110,16 +112,16 @@ export function matchesFilter(n: AppNotification, filter: NotificationFilter, no
 /** Server order: waiting first, then the most recently updated. */
 export function compareNotifications(a: AppNotification, b: AppNotification) {
   if (a.waiting !== b.waiting) return a.waiting ? -1 : 1;
-  return b.updatedAt.localeCompare(a.updatedAt);
+  return byMoment(b.updatedAt, a.updatedAt);
 }
 
 /** "Concluídas": the latest marked done first. */
-const compareDone = (a: AppNotification, b: AppNotification) => (b.doneAt ?? "").localeCompare(a.doneAt ?? "");
+const compareDone = (a: AppNotification, b: AppNotification) => byMoment(b.doneAt ?? "", a.doneAt ?? "");
 
 /** The waiting section's order (question, approval), the newest first within a kind. */
 export function sortWaiting(list: AppNotification[]) {
   return [...list].sort(
-    (a, b) => WAITING_ORDER.indexOf(a.kind) - WAITING_ORDER.indexOf(b.kind) || b.updatedAt.localeCompare(a.updatedAt),
+    (a, b) => WAITING_ORDER.indexOf(a.kind) - WAITING_ORDER.indexOf(b.kind) || byMoment(b.updatedAt, a.updatedAt),
   );
 }
 
@@ -231,7 +233,7 @@ export function groupByDay(
   at: (n: AppNotification) => string = (n) => n.updatedAt,
 ): [DayGroup, AppNotification[]][] {
   const out = new Map<DayGroup, AppNotification[]>(DAY_GROUPS.map((g) => [g, []]));
-  for (const n of [...list].sort((a, b) => at(b).localeCompare(at(a)))) out.get(dayGroupOf(at(n), now))?.push(n);
+  for (const n of [...list].sort((a, b) => byMoment(at(b), at(a)))) out.get(dayGroupOf(at(n), now))?.push(n);
   return [...out].filter(([, l]) => l.length > 0);
 }
 
@@ -836,7 +838,7 @@ export function inboxConversations(items: readonly AppNotification[]) {
   for (const group of groups.values()) {
     // For availability the newest transition is the only useful headline, even after reading it.
     const availability = group[0]?.kind === "computer_down" || group[0]?.kind === "computer_back";
-    group.sort((a, b) => (availability ? 0 : priority(a) - priority(b)) || b.updatedAt.localeCompare(a.updatedAt));
+    group.sort((a, b) => (availability ? 0 : priority(a) - priority(b)) || byMoment(b.updatedAt, a.updatedAt));
     const first = group[0];
     if (!first) continue;
     heads.push(first);

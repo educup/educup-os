@@ -1,5 +1,6 @@
 import type { ArtifactContent, ArtifactKind, ArtifactRef } from "../api/types";
 import { isLiveFileKind } from "../live/types";
+import { nameOrder } from "./order";
 
 /**
  * What the Drive filters by, in its order (the server's `sort: "kind"` mirrors it): a block or a poll lives in its
@@ -184,7 +185,7 @@ export function sortRows(rows: string[][], col: number, dir: "asc" | "desc", loc
     const y = b[col] ?? "";
     const nx = num(x);
     const ny = num(y);
-    const c = nx !== null && ny !== null ? nx - ny : x.localeCompare(y, locale, { sensitivity: "base" });
+    const c = nx !== null && ny !== null ? nx - ny : nameOrder(locale, { sensitivity: "base" })(x, y);
     return dir === "asc" ? c : -c;
   });
   return sorted;

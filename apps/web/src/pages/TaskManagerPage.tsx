@@ -4,6 +4,7 @@ import { returnClock, returnWhen } from "@agenteschat/client/lib/agent-work";
 import { listsAgent } from "@agenteschat/client/lib/audience";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { formatLineTime } from "@agenteschat/client/lib/format";
+import { byMoment, nameOrder } from "@agenteschat/client/lib/order";
 import {
   type AgentTasks,
   agentCardLine,
@@ -182,7 +183,7 @@ export function TaskManagerPage({
   const worked = Object.entries(activity ?? {})
     .filter(([, line]) => line.some((n) => n > 0))
     .map(([id]) => id)
-    .sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+    .sort((a, b) => nameOrder()(nameOf(a), nameOf(b)));
   for (const id of worked) addCard(id);
   if (card) addCard(card);
 
@@ -361,7 +362,7 @@ export function TaskManagerPage({
         />
       ),
     })),
-  ].sort((a, b) => b.at.localeCompare(a.at));
+  ].sort((a, b) => byMoment(b.at, a.at));
 
   return (
     <OpenQueue.Provider value={setQueueOf}>

@@ -3,6 +3,7 @@ import type { Artifact, ArtifactAuthor, ArtifactKind, DriveFolder } from "../api
 import { ARTIFACT_KINDS } from "./artifacts";
 import { daysBetween, joinNames } from "./format";
 import type { OpenTarget } from "./notifications";
+import { byMoment, nameOrder } from "./order";
 
 /** The Drive's arrangement. */
 export type DriveView = "grid" | "list";
@@ -15,13 +16,13 @@ export const DRIVE_SORTS: DriveSort[] = ["recent", "name", "kind"];
 
 export const isDriveView = (v: unknown): v is DriveView => v === "grid" || v === "list";
 
-const newest = (a: Artifact, b: Artifact) => b.updatedAt.localeCompare(a.updatedAt);
+const newest = (a: Artifact, b: Artifact) => byMoment(b.updatedAt, a.updatedAt);
 
 export function sortArtifacts(list: Artifact[], sort: DriveSort, locale: string): Artifact[] {
   const kindOrder = (k: ArtifactKind) => ARTIFACT_KINDS.indexOf(k);
   return [...list].sort(
     sort === "name"
-      ? (a, b) => a.title.localeCompare(b.title, locale, { sensitivity: "base" }) || newest(a, b)
+      ? (a, b) => nameOrder(locale, { sensitivity: "base" })(a.title, b.title) || newest(a, b)
       : sort === "kind"
         ? (a, b) => kindOrder(a.kind) - kindOrder(b.kind) || newest(a, b)
         : newest,

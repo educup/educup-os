@@ -1,5 +1,6 @@
 import type { TFunction } from "i18next";
 import type { OrgRole, PermissionArea, Person, RowHolders } from "../api/types";
+import { nameOrder } from "./order";
 import { can, type RolePermission } from "./permissions";
 
 /**
@@ -377,7 +378,7 @@ export const roleName = (t: TFunction, r: Pick<OrgRole, "kind" | "name">) =>
 export const sortRoles = (roles: readonly OrgRole[]) =>
   [...roles].sort(
     (a, b) =>
-      (isEveryone(a) ? 1 : 0) - (isEveryone(b) ? 1 : 0) || a.position - b.position || a.name.localeCompare(b.name),
+      (isEveryone(a) ? 1 : 0) - (isEveryone(b) ? 1 : 0) || a.position - b.position || nameOrder()(a.name, b.name),
   );
 
 /** What `everyone` already gives (for a role that isn't it). */

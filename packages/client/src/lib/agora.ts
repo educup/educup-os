@@ -2,6 +2,7 @@ import type { TFunction } from "i18next";
 import type { AgentStatus, AgentWorkState, ManagedTask, PendingReturn, TaskManagerView } from "../api/types";
 import { returnWhen, WAIT_WORDS, workTime } from "./agent-work";
 import { agentGrammar } from "./grammar";
+import { byMoment } from "./order";
 import { returnPlace, taskSince, taskTitle, taskWhere } from "./task-manager";
 
 /**
@@ -47,8 +48,8 @@ export function agoraSections(
     const since = task.work?.since ?? task.wait?.since ?? new Date(taskSince(task)).toISOString();
     return { kind: "task", key: task.runId, agentId: task.agentId, state: taskWorkState(task), since, task };
   });
-  for (const item of tasks.sort((a, b) => a.since.localeCompare(b.since))) out[agoraSection(item.state)].push(item);
-  const returns = [...(view?.followUps ?? [])].sort((a, b) => a.at.localeCompare(b.at));
+  for (const item of tasks.sort((a, b) => byMoment(a.since, b.since))) out[agoraSection(item.state)].push(item);
+  const returns = [...(view?.followUps ?? [])].sort((a, b) => byMoment(a.at, b.at));
   for (const ret of returns)
     out.waiting.push({ kind: "return", key: ret.messageId, agentId: ret.agentId, state: "later", since: ret.at, ret });
   return out;
@@ -134,7 +135,7 @@ export function agoraGlyph(
 ): AgoraGlyph {
   const atWork = (statuses ?? [])
     .filter((s) => s.work?.state === "working")
-    .sort((a, b) => (a.work?.since ?? "").localeCompare(b.work?.since ?? ""));
+    .sort((a, b) => byMoment(a.work?.since ?? "", b.work?.since ?? ""));
   const working = new Set([...atWork.map((s) => s.agentId), ...live]);
   const yours = (statuses ?? []).filter((s) => s.work?.state === "you").length;
   const waiting = Math.max(waitingOnYou, yours);

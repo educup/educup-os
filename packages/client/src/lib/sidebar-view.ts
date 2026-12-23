@@ -8,6 +8,7 @@ import type {
   SidebarView,
 } from "../api/types";
 import { groupOf } from "./agent-groups";
+import { byMoment } from "./order";
 
 /** At most this many pinned rows on top of each section (`SIDEBAR_PIN_LIMIT`, packages/engine/src/sidebar-items.ts). */
 export const SIDEBAR_PIN_LIMIT = 5;
@@ -42,7 +43,7 @@ export function dayOnePins(
     agents
       // A personal agent has its own section, "Seus agentes" (ADR 0283 §12).
       .filter((a) => a.ownerUserId === myUserId && a.scope !== "personal" && !groupOf(groups, a.id))
-      .sort((a, b) => (lastActive.get(b.id) ?? "").localeCompare(lastActive.get(a.id) ?? ""))
+      .sort((a, b) => byMoment(lastActive.get(b.id) ?? "", lastActive.get(a.id) ?? ""))
       .slice(0, SIDEBAR_PIN_LIMIT)
       .map((a) => a.id)
   );

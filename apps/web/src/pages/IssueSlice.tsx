@@ -1,6 +1,7 @@
 import type { Actor, Issue, IssueColumn, IssuesView, ProjectField } from "@agenteschat/client";
 import { byUrgency, fieldKey, fieldOfKey, priorityScale } from "@agenteschat/client/lib/issue-fields";
 import { ISSUES_SLICES, PRIORITY_ORDER, sliceCounts } from "@agenteschat/client/lib/issues-view";
+import { nameOrder } from "@agenteschat/client/lib/order";
 import { bySprintStart } from "@agenteschat/client/lib/sprints";
 import { Button, ColorDot, Icon, ListRow, Menu, MenuCheckboxItem, MenuSeparator, ScrollArea } from "@agenteschat/ui";
 import { type ReactNode, useState } from "react";
@@ -67,7 +68,7 @@ export function SlicePanel({
   const field = fields.find((f) => f.id === fieldOfKey(slice));
   const counts = sliceCounts(issues, slice, scale);
   const all = sliceCounts(every, slice, scale);
-  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, i18n.language);
+  const byName = (a: { name: string }, b: { name: string }) => nameOrder(i18n.language)(a.name, b.name);
   type Value = { key: string; name: string; lead?: ReactNode };
   const none = (name: string): Value => ({ key: "none", name });
   const valuesOf = (): Value[] => {

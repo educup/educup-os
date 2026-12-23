@@ -74,6 +74,7 @@ import {
   widgetNoticeOf,
   workspaceHeadline,
 } from "@agenteschat/client/lib/notifications";
+import { byMoment } from "@agenteschat/client/lib/order";
 import { can } from "@agenteschat/client/lib/permissions";
 import { usageLimitLine } from "@agenteschat/client/lib/person-usage";
 import { postDisplay } from "@agenteschat/client/lib/post-display";
@@ -1617,7 +1618,7 @@ export function NotificationsPage({
     filter === "requests"
       ? (approvals.data ?? [])
           .filter((a) => a.status !== "pending")
-          .sort((a, b) => approvalDecidedAt(b).localeCompare(approvalDecidedAt(a)))
+          .sort((a, b) => byMoment(approvalDecidedAt(b), approvalDecidedAt(a)))
       : [];
   // A stale improvement changed nothing. Keep it while open so the person can see what happened.
   const improvements = useMemo(
@@ -1625,7 +1626,7 @@ export function NotificationsPage({
       filter === "proposals"
         ? (proposals.data ?? [])
             .filter((p) => !p.stale || p.id === historyId)
-            .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+            .sort((a, b) => byMoment(b.createdAt, a.createdAt))
         : [],
     [filter, proposals.data, historyId],
   );

@@ -1,4 +1,5 @@
 import type { Mission, WorkingRun } from "../api/types";
+import { byMoment } from "./order";
 
 /**
  * Who is working now, the same on every app: runs in progress in the conversations the person is in and active
@@ -68,7 +69,7 @@ export function workingNow(runs: WorkingRun[] | undefined, missions: Mission[] |
     seen.add(spot(m.agentId, m.channelId, m.threadId));
   }
   const newest = (r: WorkingRun) => r.startedAt ?? r.createdAt;
-  for (const r of [...(runs ?? [])].sort((a, b) => newest(b).localeCompare(newest(a)))) {
+  for (const r of [...(runs ?? [])].sort((a, b) => byMoment(newest(b), newest(a)))) {
     const at = spot(r.agentId, r.channelId, r.threadId);
     // A routine's background run holds no conversation: never "trabalhando" (its report comes as a notice).
     if (r.background || !ACTIVE.has(r.status) || seen.has(at)) continue;

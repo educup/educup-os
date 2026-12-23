@@ -1,5 +1,6 @@
 import type { Issue, IssueCardField, IssueListColumn, IssuePriority, IssuesView } from "../api/types";
 import { fieldValueOf, ownPriority } from "./issue-fields";
+import { byMoment } from "./order";
 import type { SprintMark } from "./sprints";
 
 /** What a card can show besides its number and title, in the order the screen offers them. */
@@ -159,9 +160,9 @@ export function sortIssues<T extends { priority: IssuePriority; dueDate: string 
   urgency: (issue: T) => number = (i) => PRIORITY_RANK[i.priority],
 ): T[] {
   if (sort === "stage") return [...list].sort((a, b) => place(a) - place(b) || urgency(a) - urgency(b));
-  if (sort === "updated") return [...list].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  if (sort === "updated") return [...list].sort((a, b) => byMoment(b.updatedAt, a.updatedAt));
   if (sort === "priority") return [...list].sort((a, b) => urgency(a) - urgency(b));
-  if (sort === "due") return [...list].sort((a, b) => (a.dueDate ?? NO_DUE).localeCompare(b.dueDate ?? NO_DUE));
+  if (sort === "due") return [...list].sort((a, b) => byMoment(a.dueDate ?? NO_DUE, b.dueDate ?? NO_DUE));
   return list;
 }
 

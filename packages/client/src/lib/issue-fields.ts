@@ -7,6 +7,7 @@ import type {
   ProjectField,
   ProjectSprints,
 } from "../api/types";
+import { nameOrder } from "./order";
 
 /** The name a group, a slice or a value of one of a project's own fields goes by. */
 export const fieldKey = (id: string): `field:${string}` => `field:${id}`;
@@ -97,7 +98,7 @@ export function labelChoices(fields: readonly ProjectField[] | undefined, issues
     known.set(o.id, { name: o.name, color: o.color });
   for (const l of issues.flatMap((i) => i.labels))
     if (!known.has(l.toLowerCase())) known.set(l.toLowerCase(), { name: l });
-  return [...known].map(([id, l]) => ({ id, ...l })).sort((a, b) => a.name.localeCompare(b.name));
+  return [...known].map(([id, l]) => ({ id, ...l })).sort((a, b) => nameOrder()(a.name, b.name));
 }
 /** A label as a task keeps it (mirror of `cleanLabels`, packages/engine/src/issues.ts). */
 export const LABEL_MAX = 40;

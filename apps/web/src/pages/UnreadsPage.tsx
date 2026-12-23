@@ -11,6 +11,7 @@ import { isAlertsChannel } from "@agenteschat/client/lib/alerts";
 import { formatTime } from "@agenteschat/client/lib/format";
 import { previewBody } from "@agenteschat/client/lib/message-body";
 import { allItems, sortWaiting } from "@agenteschat/client/lib/notifications";
+import { byMoment } from "@agenteschat/client/lib/order";
 import { badgeCount, looksUnread } from "@agenteschat/client/lib/unread";
 import {
   Button,
@@ -113,7 +114,7 @@ export function UnreadsPage() {
           ]
         : [],
     ),
-  ].sort((a, b) => Number(b.forMe) - Number(a.forMe) || b.at.localeCompare(a.at));
+  ].sort((a, b) => Number(b.forMe) - Number(a.forMe) || byMoment(b.at, a.at));
 
   const loaded = channels.isSuccess && dms.isSuccess && notifications.isSuccess;
   const failed = [channels, dms, notifications].find((q) => q.isError && !q.data);
