@@ -3076,22 +3076,29 @@ export function catchUpWorkspace(qc: QueryClient, full: boolean, { onScreen = fa
   const lists = readBoot(qc, api, orgId, { force: true }).then((read) =>
     read ? undefined : qc.refetchQueries({ type: "active", predicate: (q) => covered.has(q.queryHash) }, options),
   );
-  const now = (k: readonly unknown[]) =>
-    conversation(k) || tabs(k) || (onScreen && inOrg(k) && !covered.has(hashKey(k)) && !isCard(k));
-  const shownNow = qc.refetchQueries(
-    { type: "active", predicate: (q) => q.queryHash === ME_HASH || now(q.queryKey) },
-    options,
-  );
-  const cards = async () => {
-    // Joins the read above: a page asks once.
-    await qc.refetchQueries({ type: "active", predicate: (q) => page(q.queryKey) }, options);
-    await qc.refetchQueries(
-      { type: "active", predicate: (q) => q.state.isInvalidated && inOrg(q.queryKey) && isCard(q.queryKey) },
-      options,
-    );
-  };
-  return Promise.all([lists, reconcileWorkspaceDeletions(api, qc, orgId), shownNow, onScreen ? cards() : undefined]);
+  const read = (which: (q: Query) => boolean) => qc.refetchQueries({ type: "active", predicate: which }, options);
+  const rest = () =>
+    Promise.all([
+      reconcileWorkspaceDeletions(api, qc, orgId),
+      read(
+        ({ queryKey: k, queryHash }) =>
+          queryHash === ME_HASH ||
+          (conversation(k) && !(onScreen && page(k))) ||
+          tabs(k) ||
+          (onScreen && inOrg(k) && !covered.has(queryHash) && !isCard(k) && !page(k)),
+      ),
+    ]);
+  if (!onScreen) return Promise.all([lists, rest()]);
+  // What was said meanwhile first, alone with the lists: sixty reads at once had it wait its turn among them. Not for
+  // long, though: a page that doesn't come (a slow server, the network gone again) holds back nothing else.
+  const said = read((q) => page(q.queryKey));
+  const cards = () => said.then(() => read((q) => q.state.isInvalidated && inOrg(q.queryKey) && isCard(q.queryKey)));
+  const soon = Promise.race([said, new Promise((resolve) => setTimeout(resolve, SAID_FIRST_MS))]);
+  return Promise.all([lists, soon.then(rest), cards()]);
 }
+
+/** The longest an open conversation's page goes ahead of the other reads of a catch-up. */
+const SAID_FIRST_MS = 1500;
 
 /** What a page of messages brings with it (`seedCards`): files, polls, choices, blocks and single approvals. */
 const isCard = (k: readonly unknown[]) =>
