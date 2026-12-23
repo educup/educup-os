@@ -385,7 +385,6 @@ import {
 } from "@/components/code/PhoneScreenLine";
 import { DatePill, type DatePillHandle } from "@/components/DatePill";
 import { DeleteChannelDialog } from "@/components/DeleteChannelDialog";
-import { MenuEntries } from "@/components/DesktopMenus";
 import { DeviceWaitCard } from "@/components/devices/DeviceWaitCard";
 import { WaitToolOffAction } from "@/components/devices/ToolOneClick";
 import { useArchiveChannelWithUndo } from "@/components/entity-menus";
@@ -410,7 +409,13 @@ import { useMediaTabs } from "@/components/MediaPicker";
 import { MemberPickerRows, memberOf, type PickKey, useMemberRows } from "@/components/MemberPicker";
 import { MessageFeedback } from "@/components/MessageFeedback";
 import { MessageExposure } from "@/components/MessageHistory";
-import { MessageMoreMenu, PersonMessageActions, ReplyButtons, useMessageMenu } from "@/components/MessageMore";
+import {
+  BuiltEntries,
+  MessageMoreMenu,
+  PersonMessageActions,
+  ReplyButtons,
+  useMessageMenu,
+} from "@/components/MessageMore";
 import { MessageReceipts, SeenMark } from "@/components/MessageReceipts";
 import { MembersColumn, MembersSheet } from "@/components/members/MembersColumn";
 import { MissionPanelProvider } from "@/components/missions/MissionBits";
@@ -459,6 +464,7 @@ import {
   WaitMark,
 } from "@/components/RequestCard";
 import { ReturnLine } from "@/components/ReturnLine";
+import { RowBar } from "@/components/RowBar";
 import { SecretItemsCard } from "@/components/SecretItemsCard";
 import { SectorSelect } from "@/components/SectorSelect";
 import { SideSheet } from "@/components/SideColumn";
@@ -6159,8 +6165,8 @@ function MessageRow({
           ) : undefined
         }
         menu={
-          barred && menu.touch.length > 0
-            ? { label: t("channel.actions", { name }), items: <MenuEntries entries={menu.touch} /> }
+          barred && menu.touch
+            ? { label: t("channel.actions", { name }), items: <BuiltEntries entries={menu.touch} /> }
             : undefined
         }
         stacked={Boolean(card)}
@@ -6430,22 +6436,26 @@ function MessageRow({
               {/* A comment on a picture, a video or a PDF that was resolved (ADR 0208): by whom, when. */}
               {liveRef && <ResolvedLine message={m} />}
               {feedback && (
-                <MessageFeedback
-                  messageId={m.id}
-                  agentName={agent?.name ?? t("channel.unknownAgent")}
-                  reactions={reactions}
-                  quick={
-                    <>
-                      <ReplyButtons message={m} />
-                      <ResolveButton message={m} />
-                    </>
-                  }
-                  more={<MessageMoreMenu entries={menu.more} />}
-                />
+                <RowBar label={t("channel.actions", { name: agent?.name ?? t("channel.unknownAgent") })}>
+                  <MessageFeedback
+                    messageId={m.id}
+                    agentName={agent?.name ?? t("channel.unknownAgent")}
+                    reactions={reactions}
+                    quick={
+                      <>
+                        <ReplyButtons message={m} />
+                        <ResolveButton message={m} />
+                      </>
+                    }
+                    more={<MessageMoreMenu entries={menu.more} />}
+                  />
+                </RowBar>
               )}
               {feedback && <CorrectionAsk message={m} agentName={agent?.name ?? t("channel.unknownAgent")} />}
               {personBar && !(mediaAfter && readOnly) && (
-                <PersonMessageActions message={m} authorName={name} reactions={reactions} more={menu.more} />
+                <RowBar label={t("channel.actions", { name })}>
+                  <PersonMessageActions message={m} authorName={name} reactions={reactions} more={menu.more} />
+                </RowBar>
               )}
               {menu.deletable && !personBar && !feedback && !live && (
                 <div className="ac-msg__actions">

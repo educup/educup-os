@@ -1,3 +1,4 @@
+import { afterEach, beforeEach } from "bun:test";
 import type { ApiClient, SocketFactory } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { shownWhole } from "@agenteschat/client/lib/message-length";
@@ -18,6 +19,7 @@ import type { RouterContext } from "@/app/router-context";
 import { backToSignIn } from "@/app/unauthorized";
 import type { AuthClient } from "@/auth/client";
 import { OrgProvider } from "@/components/org-context";
+import { rowBars } from "@/components/RowBar";
 import { forgetComposerDrafts } from "@/hooks/useComposerDraft";
 import { forgetFileDrafts } from "@/hooks/useFileDraft";
 import { createI18n, type LocaleCode, setLocale } from "@/i18n";
@@ -119,6 +121,19 @@ export async function openChannelSettings(scope: HTMLElement = screen().getByRol
   await act(async () => fireEvent.click(item));
   await settle(4);
   return screen().getByRole("dialog");
+}
+
+/**
+ * Every message of this file's tests has its bar of actions from the start, as if the pointer had been over each row
+ * (`RowBar` builds it then; `row-bar.test.tsx` is about that).
+ */
+export function barsFromTheStart() {
+  beforeEach(() => {
+    rowBars.onDemand = false;
+  });
+  afterEach(() => {
+    rowBars.onDemand = true;
+  });
 }
 
 /** The header of the conversation on screen: the ones opened before it are kept in the page, unseen. */
