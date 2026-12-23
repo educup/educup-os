@@ -264,6 +264,11 @@ export function IssuesPage() {
   const toggle = (n: number) => setOpenParam(openNumber === n ? null : n);
   // The saved view decides the layout: until it comes, the skeleton (not the default board, then the list).
   const viewLoading = viewQuery.isLoading;
+  const loading = issues.isLoading || viewLoading || (!columns && columnsQuery.isLoading);
+  const tasksShown = !viewLoading && filtered.length > 0 && columns !== undefined;
+  // What holds the board or the table (`.page-split`) hands the window's height down to it (over-pages.css).
+  const tasksSplit = tasksShown && sliced.length > 0 && "holds-split";
+  const holdsSplit = tasksSplit || (loading && view.layout === "board" && "holds-split");
   // "N" opens "Nova issue", "/" the search (not while typing or in a dialog; the details dialog closes itself on Esc).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -283,8 +288,8 @@ export function IssuesPage() {
   }, [adds]);
   return (
     <IssueDeleteProvider onDeleted={() => setOpenParam(null)}>
-      <div className="page issues">
-        <div className="issues__main">
+      <div className={cx("page issues", holdsSplit)}>
+        <div className={cx("issues__main", holdsSplit)}>
           <PageHeader
             className="issues-head"
             title={
@@ -510,7 +515,7 @@ export function IssuesPage() {
               </div>
             </section>
           )}
-          {(issues.isLoading || viewLoading || (!columns && columnsQuery.isLoading)) &&
+          {loading &&
             (view.layout === "board" ? (
               // In the board's own frame and sideways scroller, so it loads where it will stay.
               <div className="issues-boardframe page-split">
@@ -531,7 +536,7 @@ export function IssuesPage() {
               <LoadingList count={5} avatar={false} trailing />
             ))}
           {issues.isError && !issues.data && <ErrorState error={issues.error} onRetry={() => void issues.refetch()} />}
-          <Refreshing busy={issues.isPlaceholderData} label={t("common.loading")}>
+          <Refreshing busy={issues.isPlaceholderData} label={t("common.loading")} className={tasksSplit || undefined}>
             {noIssues && (
               <EmptyState
                 size="page"
@@ -592,8 +597,9 @@ export function IssuesPage() {
             {columnsQuery.isError && !columns && (
               <ErrorState error={columnsQuery.error} onRetry={() => void columnsQuery.refetch()} />
             )}
-            {!viewLoading && filtered.length > 0 && columns && (
+            {tasksShown && (
               <Sliced
+                holdsSplit={sliced.length > 0}
                 panel={
                   view.slice !== "none" && (
                     <SlicePanel
@@ -690,10 +696,10 @@ export function IssuesPage() {
 }
 
 /** The panel that splits the tasks and the tasks beside it; under 941px it stands over them. */
-function Sliced({ panel, children }: { panel: ReactNode; children: ReactNode }) {
+function Sliced({ panel, holdsSplit, children }: { panel: ReactNode; holdsSplit: boolean; children: ReactNode }) {
   if (!panel) return children;
   return (
-    <div className="issues-sliced">
+    <div className={cx("issues-sliced", holdsSplit && "holds-split")}>
       {panel}
       {children}
     </div>
@@ -1036,7 +1042,7 @@ function IssuesBody({
   return (
     <BoardColumns value={byId}>
       <Colors value={sprints.colors}>
-        <div ref={dnd.root} className="issues-body">
+        <div ref={dnd.root} className="issues-body holds-split">
           <p id={helpId} className="ac-visually-hidden">
             {t("issues.drag.help")}
           </p>

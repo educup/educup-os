@@ -104,7 +104,7 @@ describe("a connect flow's title", () => {
     expect(rule(".cflow__title > :first-child")).toContain("translate: 0 calc(-1 * var(--title-cap-mid))");
     const app = await Bun.file(new URL("../src/styles.css", import.meta.url).pathname).text();
     expect(app).toContain("--title-cap-mid: 1.19px;");
-    expect(rule(".cflow__title:has(> .ac-captop)")).toContain("align-items: flex-start");
-    expect(rule(".cflow__title:has(> .ac-captop) > :first-child")).toContain("translate: none");
+    expect(rule(".cflow__title[data-wraps]")).toContain("align-items: flex-start");
+    expect(rule(".cflow__title[data-wraps] > :first-child")).toContain("translate: none");
   });
 });

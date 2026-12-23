@@ -164,7 +164,7 @@
 .conn-tools__grid > li > * {
   width: calc(100% + var(--space-2));
 }
-.conn-tools__grid > li:nth-child(odd) > * {
+.conn-tools__grid > li:nth-child(odd) > :where([class], button, div, span) {
   margin-inline-start: calc(-1 * var(--space-2));
 }
 @media (max-width: 640px) {
@@ -172,7 +172,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
   /* One column: each reaches out on both sides. */
-  .conn-tools__grid > li:nth-child(n) > * {
+  .conn-tools__grid > li:nth-child(n) > :where([class], button, div, span) {
     width: calc(100% + 2 * var(--space-2));
     margin-inline-start: calc(-1 * var(--space-2));
   }

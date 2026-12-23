@@ -1689,7 +1689,10 @@ html:not([data-pointer]) .ac-msg--grouped:focus-within .ac-msg__gutter--aside > 
   margin-block: 0;
 }
 /* Out of the flow or unseen: they neither take the gap nor make the next part take it. */
-.ac-msg .ac-msg__body > :not(.ac-visually-hidden, .ac-msg__actions) ~ :not(.ac-visually-hidden, .ac-msg__actions) {
+.ac-msg
+  .ac-msg__body
+  > :not(.ac-visually-hidden, .ac-msg__actions)
+  ~ :where([class], div, span, p, section, ul, ol, button, a):not(.ac-visually-hidden, .ac-msg__actions) {
   margin-top: var(--msg-part-gap);
 }
 /* A card stands apart from the words above it. */
@@ -1998,7 +2001,10 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
 }
 /* A thin caret in the agent's color, after the last block only (the live text is a settled part + a tail). */
 .ac-msg--streaming .ac-msg__text::after,
-.ac-msg--streaming .ac-msg__text > .md:last-child > :last-child::after {
+.ac-msg--streaming
+  .ac-msg__text
+  > .md:last-child
+  > :last-child:where([class], p, ul, ol, div, blockquote, pre, table, details, hr, img, figure, span, a)::after {
   content: "";
   display: inline-block;
   width: 2px;
@@ -2010,7 +2016,10 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
 }
 @media (prefers-reduced-motion: no-preference) {
   .ac-msg--streaming .ac-msg__text::after,
-  .ac-msg--streaming .ac-msg__text > .md:last-child > :last-child::after {
+  .ac-msg--streaming
+    .ac-msg__text
+    > .md:last-child
+    > :last-child:where([class], p, ul, ol, div, blockquote, pre, table, details, hr, img, figure, span, a)::after {
     animation: ac-blink 1s steps(2) infinite;
   }
 }
@@ -2232,13 +2241,13 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
 }
 /* While it shows: the room a list keeps under its last row, and toasts above it. The room outranks a page's own bottom
    padding (`.page`, a lone class in the same layer, later); with no bar the list keeps its own. */
-:root:has(.ac-bulkbar) {
+:root[data-bulkbar] {
   --bulkbar-room: calc(var(--space-6) + var(--control-h-sm) + 2 * var(--action-clear) + var(--space-4));
 }
-:root:has(.ac-bulkbar) .ac-bulkbar-room {
+:root[data-bulkbar] .ac-bulkbar-room {
   padding-bottom: var(--bulkbar-room);
 }
-:root:has(.ac-bulkbar) .ac-toasts {
+:root[data-bulkbar] .ac-toasts {
   bottom: var(--bulkbar-room);
 }
 @media (max-width: 640px) {
@@ -3108,6 +3117,7 @@ html:not([data-pointer]) .ac-menu__item:focus-visible,
   margin-top: 0;
 }
 :is(.ac-menu, .ac-palette__list):has(.ac-menu__leading > .ac-avatar) .ac-menu__label {
+  --menu-name-flex: none;
   flex-direction: row;
   align-items: baseline;
   column-gap: 0.4em;
@@ -3119,8 +3129,8 @@ html:not([data-pointer]) .ac-menu__item:focus-visible,
 :is(.ac-menu, .ac-palette__list):has(.ac-menu__leading > .ac-avatar) .ac-menu__hint {
   flex: none;
 }
-:is(.ac-menu, .ac-palette__list):has(.ac-menu__leading > .ac-avatar) .ac-menu__label > :first-child {
-  flex: none;
+:where(.ac-menu__label > :first-child) {
+  flex: var(--menu-name-flex, 0 1 auto);
 }
 :is(.ac-menu, .ac-palette__list):has(.ac-menu__leading > .ac-avatar) .ac-menu__desc {
   flex-shrink: 1;
@@ -4344,7 +4354,7 @@ html:not([data-pointer]) .ac-row:focus-visible {
   color: var(--muted);
 }
 /* What ends the row (a status chip) keeps its whole word: the title wraps instead. */
-.ac-row__text ~ * {
+.ac-row__text ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong) {
   flex: none;
 }
 .ac-row__text {
@@ -4482,7 +4492,11 @@ html:not([data-pointer]) .ac-row:focus-visible {
 .ac-notice.ac-actline {
   align-items: center;
 }
-.ac-notice.ac-actline:has(> .ac-iconline) > :not(:first-child) {
+.ac-notice.ac-actline
+  > .ac-iconline
+  ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong):not(
+    :first-child
+  ) {
   margin-inline-start: calc(var(--control-icon-sm) + var(--icon-gap));
 }
 /* The notice's end keeps 8 for a button beside the words: wrapped, they end 12 from it, as they start. */
@@ -4531,7 +4545,11 @@ html:not([data-pointer]) .ac-row:focus-visible {
   .ac-notice.ac-actline > :first-child {
     flex-basis: 100%;
   }
-  .ac-notice.ac-actline:has(> .ac-iconline) > :not(:first-child) {
+  .ac-notice.ac-actline
+    > .ac-iconline
+    ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong):not(
+      :first-child
+    ) {
     margin-inline-start: 0;
   }
   /* Two plated ways out share the line, or take one each once they wrap: never two widths under each other. Grown,
@@ -10809,7 +10827,7 @@ html:not([data-pointer]) .ac-tools--one button.ac-tools__row:focus-visible {
   font-weight: 400;
   color: var(--faint);
 }
-.ac-tools__io b + * {
+.ac-tools__io b + :where([class], pre, div, span, p, code, ul) {
   margin-bottom: 8px;
 }
 .ac-tools__note {
@@ -11726,10 +11744,10 @@ html:not([data-pointer]) .ac-grouphead__title > button:focus-visible {
   margin-left: -4px;
   padding-left: 4px;
 }
-.ac-toolbar[data-stack="split"]:not(:has(> .ac-toolbar__filters)) > .ac-toolbar__actions {
+.ac-toolbar[data-stack="split"] > .ac-toolbar__search + .ac-toolbar__actions {
   flex: 1 1 100%;
 }
-.ac-toolbar[data-stack="split"]:not(:has(> .ac-toolbar__filters)) > .ac-toolbar__actions > :only-child {
+.ac-toolbar[data-stack="split"] > .ac-toolbar__search + .ac-toolbar__actions > :only-child {
   flex: 1 1 auto;
 }
 /*
@@ -12512,13 +12530,42 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
     flex-wrap: nowrap;
     align-items: stretch;
   }
+  /* Each thing in a foot with two buttons or more. Asked of the thing itself: `foot:has(…) > *` would have any change
+     on any page restyle everything around it (apps/web/test/restyle-css.test.ts). */
   :is(.ac-dialog, .ac-details)
-    :is(.ac-dialog__foot, .ac-dialog__foot-acts, .ac-details__foot, .ac-discard__acts):has(> .ac-btn ~ .ac-btn)
-    > * {
+    :is(.ac-dialog__foot, .ac-dialog__foot-acts, .ac-details__foot, .ac-discard__acts)
+    > .ac-btn
+    ~ .ac-btn,
+  :is(.ac-dialog, .ac-details)
+    :is(.ac-dialog__foot, .ac-dialog__foot-acts, .ac-details__foot, .ac-discard__acts)
+    > .ac-btn:has(~ .ac-btn),
+  :is(.ac-dialog, .ac-details)
+    :is(.ac-dialog__foot, .ac-dialog__foot-acts, .ac-details__foot, .ac-discard__acts)
+    > .ac-btn
+    ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong):has(~ .ac-btn),
+  :is(.ac-dialog, .ac-details)
+    :is(.ac-dialog__foot, .ac-dialog__foot-acts, .ac-details__foot, .ac-discard__acts)
+    > .ac-btn
+    ~ .ac-btn
+    ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong),
+  :is(.ac-dialog, .ac-details)
+    :is(.ac-dialog__foot, .ac-dialog__foot-acts, .ac-details__foot, .ac-discard__acts)
+    > :has(~ .ac-btn ~ .ac-btn) {
     margin-inline: 0;
     max-width: none;
   }
-  :is(.ac-dialog, .ac-details) :is(.ac-dialog__foot, .ac-details__foot):has(> .ac-btn ~ .ac-btn) > :not(.ac-btn) {
+  :is(.ac-dialog, .ac-details)
+    :is(.ac-dialog__foot, .ac-details__foot)
+    > .ac-btn
+    ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong):not(
+      .ac-btn
+    ):has(~ .ac-btn),
+  :is(.ac-dialog, .ac-details)
+    :is(.ac-dialog__foot, .ac-details__foot)
+    > .ac-btn
+    ~ .ac-btn
+    ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong):not(.ac-btn),
+  :is(.ac-dialog, .ac-details) :is(.ac-dialog__foot, .ac-details__foot) > :not(.ac-btn):has(~ .ac-btn ~ .ac-btn) {
     order: 1;
   }
 }
@@ -13536,14 +13583,19 @@ html:not([data-pointer]) .ac-optlinks--flat > .ac-optrow--link:has(.ac-optrow__h
     inset 0 0 0 1px var(--line),
     var(--top);
 }
-.ac-optlinks--flat > .ac-optrow--link > .ac-optrow__lead > .ac-brand-stack > * + * {
+.ac-optlinks--flat > .ac-optrow--link > .ac-optrow__lead > .ac-brand-stack > :where(:not(:first-child)) {
   /* A 20px tile, a step (4px) past the one before. */
   margin-inline-start: calc(-1 * var(--space-4));
 }
 .ac-optlinks--flat > .ac-optrow--link > .ac-optrow__lead > .ac-brand-stack > :first-child {
   z-index: var(--z-lifted);
 }
-.ac-optlinks--flat > .ac-optrow--link > .ac-optrow__lead > .ac-brand-stack > :not(:first-child) > * {
+.ac-optlinks--flat
+  > .ac-optrow--link
+  > .ac-optrow__lead
+  > .ac-brand-stack
+  > :not(:first-child)
+  > :where([class], svg, img, span) {
   visibility: hidden;
 }
 .ac-optlinks--flat > .ac-optrow--link > .ac-optrow__lead > .ac-brand-stack > :nth-child(2) {
@@ -15125,7 +15177,9 @@ html:not([data-pointer]) .ac-carousel__arrow:focus-visible {
   order: 2;
   margin-inline-start: 0;
 }
-.ac-tailrow > .ac-tail ~ * {
+.ac-tailrow
+  > .ac-tail
+  ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong) {
   order: 3;
 }
 /* Nothing in it is wider than the row: what comes before the tail and is wider (a name longer than a narrow popover's

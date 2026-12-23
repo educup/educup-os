@@ -252,7 +252,7 @@ export function ComputerTitle({ children, name }: { children: ReactNode; name: s
  */
 export function SetupWait({ view, reader, said }: { view: SetupView; reader: WaitReader; said?: boolean }) {
   return (
-    <div className="setup-wait">
+    <div className="setup-wait" data-stepless={!view.step || undefined}>
       <SetupProgress view={view} said={said} />
       <SetupWaitLines view={view} reader={reader} />
       <SetupFacts view={view} />
