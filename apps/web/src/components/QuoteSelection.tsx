@@ -3,7 +3,7 @@ import { type CSSProperties, type RefObject, useCallback, useEffect, useRef, use
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { matchesNow, TOUCH } from "@/hooks/useMatchMedia";
-import { inTextField } from "@/lib/context-menu";
+import { inTextField, nothingSelected } from "@/lib/context-menu";
 import { typingInField } from "@/lib/keys";
 import "./quote-selection.css";
 
@@ -21,7 +21,7 @@ interface Picked {
 /** The words selected inside one message of `scope` (none across messages, in a field or elsewhere). */
 function pickedIn(scope: HTMLElement | null): Picked | null {
   const selection = typeof window.getSelection === "function" ? window.getSelection() : null;
-  if (!scope || !selection || selection.isCollapsed || selection.rangeCount === 0) return null;
+  if (!scope || !selection || nothingSelected(selection) || selection.isCollapsed) return null;
   const range = selection.getRangeAt(0);
   const node = range.commonAncestorContainer;
   const el = node instanceof Element ? node : node.parentElement;

@@ -102,10 +102,15 @@ export function selectedTextAt(target: EventTarget | null): string {
   return selection.toString().trim();
 }
 
+/** No selection, or a mere caret: known without laying the page out, as `isCollapsed` does. */
+export const nothingSelected = (selection: Selection) => selection.rangeCount === 0 || selection.type === "Caret";
+
 /** Text is being selected inside `el` (a drag, or a selection left there). */
 export function selectingIn(el: Node | null): boolean {
   const selection = typeof window.getSelection === "function" ? window.getSelection() : null;
-  return !!el && !!selection && !selection.isCollapsed && el.contains(selection.anchorNode);
+  // `isCollapsed` last: it lays the page out to answer, and this is asked at every message that comes.
+  if (!el || !selection || nothingSelected(selection)) return false;
+  return el.contains(selection.anchorNode) && !selection.isCollapsed;
 }
 
 export interface OpenMenu {
