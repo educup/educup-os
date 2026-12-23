@@ -67,7 +67,7 @@ test("the next page takes in what a closed one left, in its place, and leaves an
   localStorage.setItem("agentes.outbox.broken", "{");
   qc.setQueryData(["org", "o1", "channel", "c1", "messages"], []);
 
-  await adoptLeftOutboxes(qc, "u1");
+  expect(await adoptLeftOutboxes(qc, "u1")).toBe(2);
 
   expect(outbox.of("o1").map((m) => m.clientId)).toEqual(["k1", "k2"]);
   expect(qc.getQueryData<Message[]>(["org", "o1", "channel", "c1", "messages"])?.map((m) => m.clientId)).toEqual([
@@ -80,7 +80,7 @@ test("the next page takes in what a closed one left, in its place, and leaves an
       .sort(),
   ).toEqual(["agentes.outbox.open", "agentes.outbox.theirs"]);
   // Taken once: a second look finds nothing new.
-  await adoptLeftOutboxes(qc, "u1");
+  expect(await adoptLeftOutboxes(qc, "u1")).toBe(0);
   expect(outbox.size).toBe(2);
 });
 

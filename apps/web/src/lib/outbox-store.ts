@@ -54,13 +54,16 @@ const leftHere = () => {
 /**
  * Takes in what pages of this browser that are gone left waiting, mine alone (`me`; another account's stays for it).
  * One still open holds its lock. Without locks an open one's may be taken too: the server writes a message sent from
- * two pages once, by its `clientId`.
+ * two pages once, by its `clientId`. How many it took in.
  */
-export async function adoptLeftOutboxes(qc: QueryClient, me: string) {
+export async function adoptLeftOutboxes(qc: QueryClient, me: string): Promise<number> {
+  let adopted = 0;
   for (const name of leftHere()) {
     const take = () => {
       const value = storage.get(name);
-      const mine = outbox.adopt(value, me) > 0;
+      const count = outbox.adopt(value, me);
+      const mine = count > 0;
+      adopted += count;
       // Somebody else's alone: kept for when they are back.
       if (mine || !holdsOthers(value, me)) storage.remove(name);
       if (mine) outbox.show(qc);
@@ -69,6 +72,7 @@ export async function adoptLeftOutboxes(qc: QueryClient, me: string) {
     if (all) await all.request(name, { ifAvailable: true }, (lock) => void (lock && take())).catch(() => {});
     else take();
   }
+  return adopted;
 }
 
 function holdsOthers(value: string | null, me: string): boolean {

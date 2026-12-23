@@ -75,6 +75,7 @@ import {
   dropProvisional,
   emptyStreams,
   expectReply,
+  flushOutbox,
   followSleep,
   guessedFrom,
   guessReceipt,
@@ -813,22 +814,28 @@ export function RealtimeProvider({
     };
   }, [streams, qc, orgId, api]);
 
+  // One the server refuses is said here, since its conversation may not be on screen.
+  const refused = useRef((_error: unknown) => {});
+  refused.current = (error) =>
+    toast.show(knownErrorText(tRef.current, error) ?? tRef.current("channel.sendFailed"), "error");
+
   // What another tab left unsent as it closed goes out from here: as this one opens, and when it is looked at again.
+  // Now where the connection is up already, else as it opens.
   useEffect(() => {
-    const adopt = () => {
+    const adopt = async () => {
       const me = qc.getQueryData<Me | null>(keys.me)?.user.id;
-      if (me && document.visibilityState === "visible") void adoptLeftOutboxes(qc, me);
+      if (!me || document.visibilityState !== "visible" || !(await adoptLeftOutboxes(qc, me))) return;
+      if (connection?.isOpen) await flushOutbox(api, qc, orgId, (error) => refused.current(error));
     };
-    adopt();
-    document.addEventListener("visibilitychange", adopt);
-    return () => document.removeEventListener("visibilitychange", adopt);
-  }, [qc]);
+    const look = () => void adopt();
+    look();
+    document.addEventListener("visibilitychange", look);
+    return () => document.removeEventListener("visibilitychange", look);
+  }, [qc, api, orgId, connection]);
 
   // What I sent while the connection was down (or the server restarting) goes out once it's back, whatever page
-  // is open. One the server then refuses is said here, since its conversation may not be on screen.
-  useSendWaiting(orgId, connection, (error) =>
-    toast.show(knownErrorText(tRef.current, error) ?? tRef.current("channel.sendFailed"), "error"),
-  );
+  // is open.
+  useSendWaiting(orgId, connection, refused.current);
 
   // Stable across the layout's re-renders (every navigation): only a new socket changes it.
   const value = useMemo(() => ({ connection, streams }), [connection, streams]);
