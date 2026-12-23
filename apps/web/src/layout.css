@@ -6349,7 +6349,7 @@ html .tr-subj__h:focus-visible:not([data-pointed]) {
   translate: 0 var(--anchor-held);
 }
 /*
- * Keep the last four rows laid out, including the greeting above a first question, answer and follow-up card.
+ * Keep the last four rows (`data-latest`: `markLatest`, chat/anchor.ts) laid out, including the greeting above a first question, answer and follow-up card.
  * Otherwise the opening scroll can miss the greeting’s height and jump a frame later. In general, a row that just came in starts skipped, at the 56px
  * placeholder, until the next frame finds it on screen. The glide down to a message I sent reads the list's end in
  * that state, stops short of the row's real height (a bubble and its time: ~72px), and the end is caught up with a
@@ -6359,7 +6359,8 @@ html .tr-subj__h:focus-visible:not([data-pointed]) {
  */
 .channel__messages .ac-msg:is(:hover, :focus-within, .ac-msg--streaming),
 .channel__messages .ac-msg:has(.ac-msg__actions[data-open="true"], [aria-expanded="true"]),
-.channel__messages > .ac-msg:nth-last-of-type(-n + 4) {
+.channel__messages > .ac-msg--local,
+.channel__messages > .ac-msg[data-latest] {
   content-visibility: visible;
   overflow-anchor: auto;
 }

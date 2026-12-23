@@ -312,7 +312,7 @@ html .search-box__x:focus-visible:not([data-pointed]) {
       order: 1;
     }
     .search-panel__filters,
-    .search-panel__head > :nth-last-child(2) {
+    .search-panel__head > .search-panel__sort {
       order: 2;
     }
     /* Its line is what was searched, not the channel a thread's narrow head drops. */

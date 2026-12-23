@@ -282,10 +282,12 @@ import {
   forgetPlace,
   listMover,
   markDrawn,
+  markLatest,
   placeOf,
   type RowResize,
   rememberPlace,
   topInList,
+  watchLatest,
 } from "@/chat/anchor";
 import { tokenizeBody } from "@/chat/body";
 import { ChatMedia } from "@/chat/ChatMedia";
@@ -2156,11 +2158,15 @@ function ChannelView({
   }, [isMember]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: rows that came, went or changed can move the list
   useLayoutEffect(() => {
-    if (scroller.current) forgetPlace(scroller.current);
+    if (!scroller.current) return;
+    markLatest(scroller.current);
+    forgetPlace(scroller.current);
   }, [timeline]);
   // Listening before the first paint: it draws the rows then on screen.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the list only exists for members; re-attach when it appears
   useLayoutEffect(() => (scroller.current ? markDrawn(scroller.current) : undefined), [isMember]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the list only exists for members; re-attach when it appears
+  useLayoutEffect(() => (scroller.current ? watchLatest(scroller.current) : undefined), [isMember]);
   // Pinned to the bottom: anything that grows (an agent's words, images, cards, the skeleton turning
   // into messages, fonts, or `content-visibility: auto` rows expanding on first layout) keeps the latest
   // message in view before the first paint (`useLayoutEffect`, not passive `useEffect`).

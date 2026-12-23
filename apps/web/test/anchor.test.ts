@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { anchorShift, listMover, markDrawn, SCROLL_QUIET_MS, topInList } from "@/chat/anchor";
+import { setupDom } from "@agenteschat/ui/testing/dom";
+
+setupDom();
+
+import { anchorShift, listMover, markDrawn, markLatest, SCROLL_QUIET_MS, topInList, watchLatest } from "@/chat/anchor";
 
 describe("the list holds its place without scroll anchoring", () => {
   test("a row above the top edge that grows from its placeholder moves the list by as much", () => {
@@ -219,5 +223,63 @@ describe("only rows the browser has drawn keep the place", () => {
     expect(markDrawn(el)).toBeUndefined();
     expect(list.dataset.anchorDrawn).toBeUndefined();
     expect(on.size).toBe(0);
+  });
+});
+
+describe("the list says which rows are its last", () => {
+  const row = (id: string) => {
+    const el = document.createElement("article");
+    el.className = "ac-msg";
+    el.id = id;
+    return el;
+  };
+  const list = (ids: string[]) => {
+    const el = document.createElement("section");
+    el.append(...ids.map(row));
+    document.body.append(el);
+    return el;
+  };
+  const marked = (el: Element, mark: string) => [...el.querySelectorAll(`[${mark}]`)].map((r) => r.id);
+
+  test("the last four messages, lines between them or not, and only they as rows come and go", () => {
+    const el = list(["a", "b", "c", "d", "e"]);
+    const line = document.createElement("div");
+    line.id = "line";
+    el.append(line);
+    markLatest(el);
+    expect(marked(el, "data-latest")).toEqual(["b", "c", "d", "e"]);
+    el.append(row("f"));
+    markLatest(el);
+    expect(marked(el, "data-latest")).toEqual(["c", "d", "e", "f"]);
+    el.querySelector("#f")?.remove();
+    markLatest(el);
+    expect(marked(el, "data-latest")).toEqual(["b", "c", "d", "e"]);
+    // Only a side panel's lines rise in turn.
+    expect(marked(el, "data-rise")).toEqual([]);
+  });
+
+  test("a row put in by a card of its own is marked too, until the list is let go", async () => {
+    const el = list(["a", "b", "c", "d"]);
+    const stop = watchLatest(el);
+    el.append(row("e"));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(marked(el, "data-latest")).toEqual(["b", "c", "d", "e"]);
+    stop?.();
+    el.append(row("f"));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(marked(el, "data-latest")).toEqual(["b", "c", "d", "e"]);
+  });
+
+  test("in a side panel its last eight lines are numbered from the end", () => {
+    const panel = document.createElement("div");
+    panel.className = "thread-panel";
+    const el = list(Array.from({ length: 10 }, (_, i) => `r${i}`));
+    panel.append(el);
+    const numbers = () => [...el.children].map((r) => (r as HTMLElement).dataset.rise ?? "");
+    markLatest(el);
+    expect(numbers()).toEqual(["", "", "8", "7", "6", "5", "4", "3", "2", "1"]);
+    el.append(row("new"));
+    markLatest(el);
+    expect(numbers()).toEqual(["", "", "", "8", "7", "6", "5", "4", "3", "2", "1"]);
   });
 });

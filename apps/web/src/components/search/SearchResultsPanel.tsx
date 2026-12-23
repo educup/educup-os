@@ -196,7 +196,15 @@ export function SearchResultsPanel({
           <Menu
             align="end"
             label={t("searchPage.sort.label")}
-            trigger={<Button size="sm" icon="swap" iconOnly aria-label={t("searchPage.sort.label")} />}
+            trigger={
+              <Button
+                size="sm"
+                icon="swap"
+                iconOnly
+                className="search-panel__sort"
+                aria-label={t("searchPage.sort.label")}
+              />
+            }
           >
             <MenuRadioGroup
               label={t("searchPage.sort.label")}
@@ -208,6 +216,7 @@ export function SearchResultsPanel({
         ) : (
           <Select
             size="sm"
+            className="search-panel__sort"
             aria-label={t("searchPage.sort.label")}
             value={ws.sort}
             onValueChange={ws.setSort}
