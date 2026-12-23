@@ -14365,9 +14365,13 @@ html .app-icons__agent:focus-visible:not([data-pointed]) {
   width: var(--control-h-sm);
   height: var(--control-h-sm);
 }
-.rh-set__face-edit:hover .ac-avatar,
-.opens-agent:hover .ac-avatar {
-  filter: brightness(1.06);
+.rh-set__face-edit:hover,
+.opens-agent:hover {
+  --face-lit: brightness(1.06);
+}
+.rh-set__face-edit .ac-avatar,
+.opens-agent .ac-avatar {
+  filter: var(--face-lit, none);
 }
 html .rh-set__face-edit:focus-visible:not([data-pointed]) {
   outline: none;
@@ -14875,8 +14879,11 @@ html .store-item__open:focus-visible:not([data-pointed]) {
   min-width: 104px;
   justify-content: center;
 }
-.store-item--link:hover .store-item__text b {
-  text-decoration: underline;
+.store-item--link:hover {
+  --store-line: underline;
+}
+.store-item--link .store-item__text b {
+  text-decoration: var(--store-line, none);
   text-underline-offset: 3px;
 }
 .store-who {

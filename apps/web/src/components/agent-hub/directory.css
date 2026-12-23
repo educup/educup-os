@@ -22,8 +22,11 @@
   text-decoration: none;
 }
 
-.agent-directory__profile:hover strong {
-  text-decoration: underline;
+.agent-directory__profile:hover {
+  --profile-line: underline;
+}
+.agent-directory__profile strong {
+  text-decoration: var(--profile-line, none);
 }
 
 .agent-directory__copy {

@@ -126,6 +126,27 @@ function restylesPage(selector: Part[]) {
 }
 
 /**
+ * What is all over a page. `:hover` keeps one list for the app too: one rule from a hovered part to a tag or a class of
+ * these, and every box with a hover of its own restyles each of them it holds, as the pointer enters and leaves it. The
+ * hovered part sets a property on itself instead, and what it holds reads it.
+ */
+const COMMON = new Set("ac-icon ac-avatar ac-avatar__initials ac-avatar__canvas ac-btn ac-chip ac-check".split(" "));
+const RARE = new Set(["pre", "textarea"]);
+function hoversAll(selector: Part[]) {
+  const { parts } = split(selector);
+  const last = parts.at(-1) ?? [];
+  const own = (part: Part[]): boolean =>
+    part.some(
+      (p) =>
+        ["id", "attribute"].includes(p.type) ||
+        (p.type === "type" && RARE.has(p.name ?? "")) ||
+        (p.type === "class" && !COMMON.has(p.name ?? "")) ||
+        (isAny(p) && (p.selectors ?? []).every((s) => own(lastOf(s)))),
+    );
+  return !own(last) && parts.slice(0, -1).some((part) => shared(part).includes(":hover"));
+}
+
+/**
  * What a menu or a dialog changes on itself as it opens and closes: a rule from one of these to a tag that is
  * everywhere looks at every such tag in all it holds, whatever the rule was written for.
  */
@@ -201,6 +222,16 @@ test("the check tells a rule that restyles everything from its narrow twin", () 
 
 test("no rule makes every change on a page restyle all it holds: what follows `:has()`, a pseudo-class or a bare sibling names a class, an attribute or a tag", async () => {
   expect(await offenders(restylesAll)).toEqual([]);
+});
+
+test("no hover restyles every word, icon or face a page holds: what follows `:hover` names a class of its own", async () => {
+  const verdicts: boolean[] = [];
+  selectorsOf(
+    ".row:hover b {top: 0} .row:hover > .ac-icon {top: 0} .row:hover :is(b, .words) {top: 0} .row:hover .words {top: 0} .row:hover {top: 0} .row b:hover {top: 0}",
+    (s) => verdicts.push(hoversAll(s)),
+  );
+  expect(verdicts).toEqual([true, true, true, false, false, false]);
+  expect(await offenders(hoversAll)).toEqual([]);
 });
 
 test("a sibling rule whose last part could be anything names the box it is in", async () => {

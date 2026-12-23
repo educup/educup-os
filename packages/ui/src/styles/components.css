@@ -1493,15 +1493,15 @@ textarea.ac-input:not(:hover, :focus-visible) {
   transition: opacity 150ms var(--out);
 }
 .ac-face-edit .ac-avatar__initials {
+  opacity: var(--initials-shown, 1);
   transition: opacity 150ms var(--out);
 }
 .ac-face-edit:hover > .ac-face-edit__glyph,
 .ac-face-edit[data-highlighted] > .ac-face-edit__glyph {
   opacity: 1;
 }
-.ac-face-edit:hover .ac-avatar__initials,
-.ac-face-edit[data-highlighted] .ac-avatar__initials {
-  opacity: 0;
+.ac-face-edit:is(:hover, [data-highlighted]) {
+  --initials-shown: 0;
 }
 html .ac-face-edit:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring);
@@ -14476,7 +14476,7 @@ html .ac-msg__note:focus-visible:not([data-pointed]) {
   width: 20px;
   height: 20px;
   margin: 0;
-  color: var(--ink-muted);
+  color: var(--mo-icon, var(--ink-muted));
 }
 /* An icon on the name's first line, as a menu option's lead is, however many lines the name, its value or the line
    under it (Adicionar workspace, Convidar pessoas) take: never in the middle of them. A described item keeps its own
@@ -14491,9 +14491,8 @@ html .ac-msg__note:focus-visible:not([data-pointed]) {
     translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
   }
 }
-.ac-mo__item:hover > .ac-icon,
-.ac-mo__item:focus-visible > .ac-icon {
-  color: var(--ink);
+.ac-mo__item:is(:hover, :focus-visible) {
+  --mo-icon: var(--ink);
 }
 .ac-mo__item.ac-menu__item--danger > .ac-icon {
   color: currentColor;
