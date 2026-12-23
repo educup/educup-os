@@ -74,6 +74,18 @@ export function restylesAll(selector: Part[]): string | null {
 }
 
 /**
+ * A sibling rule Chrome tries in every box: its last part names no class, and no class stands over the siblings to rule
+ * a box out. Tried once in a box, whatever is added to it later restyles what follows (a menu's focus guard at the top
+ * of the body: the whole page).
+ */
+export function siblingAnywhere(selector: Part[]) {
+  const { parts, combinators } = split(selector);
+  if (!combinators.at(-1)?.endsWith("sibling") || names(parts.at(-1) ?? [], false)) return false;
+  const over = combinators.findLastIndex((c) => !c.endsWith("sibling"));
+  return !parts.slice(0, over + 1).some((part) => names(part, false));
+}
+
+/**
  * The boxes that hold a whole page: a rule under one that asks `:has()` looks through the page on every change. So does
  * a bare `:has()`, which every box asks.
  */
@@ -134,6 +146,15 @@ test("the check tells a rule that restyles everything from its narrow twin", () 
 
 test("no rule makes every change on a page restyle all it holds: what follows `:has()`, a pseudo-class or a bare sibling names a class, an attribute or a tag", async () => {
   expect(await offenders(restylesAll)).toEqual([]);
+});
+
+test("a sibling rule whose last part could be anything names the box it is in", async () => {
+  const verdicts: boolean[] = [];
+  selectorsOf(".text ~ * {top: 0} .row > .text ~ * {top: 0} .text ~ .chip {top: 0} div + div {top: 0}", (s) =>
+    verdicts.push(siblingAnywhere(s)),
+  );
+  expect(verdicts).toEqual([true, false, false, true]);
+  expect(await offenders(siblingAnywhere)).toEqual([]);
 });
 
 test("no rule under a box that holds the whole page asks it `:has()`: the state is a class or an attribute there, or the asking is done on the part that changes", async () => {

@@ -518,6 +518,13 @@ p {
 ):not(:hover, :focus-within:has(:focus-visible)) {
   --scroll-thumb: transparent;
 }
+/* A row holds no scroller of its own: the thumb's colour goes no further down (the kit's rule for its own parts). */
+.sidebar__row,
+.sidebar__item,
+.side-row,
+.members-side__row {
+  --scroll-thumb: transparent;
+}
 /* The list's rows stand as far from the sidebar's right edge as from its left, scrolling or not. The kit's 8px
    scrollbar gets the same room kept on both sides (`both-edges`), 4px of padding beside each for a row's focus ring.
    An engine that can't keep that room (the Mac app's WebKit) draws no scrollbar here: one only while the list

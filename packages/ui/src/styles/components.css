@@ -155,6 +155,19 @@ html:not([data-pointer]) .ac-rings-inside :is(.ac-btn, .ac-select__trigger):focu
 }
 
 /*
+ * Nothing in these scrolls, so the thumb's colour stops here: a column clears it while the pointer is elsewhere
+ * (apps/web layout.css), and handed down to every icon and face it had each crossing restyle all the column holds.
+ */
+.ac-btn,
+.ac-avatar,
+.ac-msg__actions,
+.ac-msg__avatar,
+.ac-msg__gutter,
+.ac-msg__head {
+  --scroll-thumb: transparent;
+}
+
+/*
  * A column that scrolls under a fixed head and over a fixed foot (`ScrollArea`: every dialog's, sheet's and details
  * dialog's body): what it holds fades out over `--ac-fade` at the top once it has scrolled and at the bottom while more
  * is under it, so nothing is cut hard under the head or the foot. Masked only while one of its ends has more past it: a
@@ -4342,8 +4355,11 @@ html:not([data-pointer]) .ac-row:focus-visible {
   min-width: 20px;
   color: var(--muted);
 }
-/* What ends the row (a status chip) keeps its whole word: the title wraps instead. */
-.ac-row__text ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong) {
+/* What ends the row (a status chip) keeps its whole word: the title wraps instead. Under the row by name: a sibling rule
+   with nothing over it is tried in every box, and then each thing a menu or a tip adds to the page restyles it all. */
+.ac-row
+  > .ac-row__text
+  ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong) {
   flex: none;
 }
 .ac-row__text {
