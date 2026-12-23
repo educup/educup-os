@@ -17,6 +17,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  isOneOf,
   not,
   or,
   rowsOf,
@@ -2974,12 +2975,14 @@ export async function getArtifactsBatch(
   refs: readonly { id: string; version?: number }[],
   /** The files' rows, when the caller has just read them (`filesOf`). */
   known?: readonly ArtifactRow[],
+  /** That they are a member, when the caller asked it beside those rows (`filesReader`). */
+  member: Promise<unknown> = filesReader(deps.db, userId, orgId),
 ): Promise<ArtifactDetailView[]> {
   const { db } = deps;
   const wanted = refs.filter((r) => UUID.test(r.id));
   if (wanted.length === 0) return [];
   const actor: ArtifactActor = { type: "person", userId };
-  await requireMember(db, actor, orgId);
+  await member;
   const wantedIds = new Set(wanted.map((r) => r.id));
   const rows = (known ?? (await filesOf(db, orgId, wanted))).filter((a) => !a.deletedAt && wantedIds.has(a.id));
   // A live file without a version asked is read from its head, one document at a time (`getArtifact`).
@@ -3027,6 +3030,13 @@ export async function getArtifactsBatch(
     userId,
   );
   return read.filter((a): a is ArtifactDetailView => a !== null && !held.has(a.id));
+}
+
+/** Whoever reads a page of files is a member (`getArtifactsBatch`): refused where it is waited for. */
+export function filesReader(db: Database, userId: string, orgId: string): Promise<unknown> {
+  const member = requireMember(db, { type: "person", userId }, orgId);
+  member.catch(() => {});
+  return member;
 }
 
 /** The rows of these files, deleted ones too. */
@@ -3460,7 +3470,7 @@ export async function artifactOrigins(
       ? db
           .select({ id: channels.id, kind: channels.kind, name: channels.name })
           .from(channels)
-          .where(and(eq(channels.orgId, orgId), inArray(channels.id, channelIds)))
+          .where(and(eq(channels.orgId, orgId), isOneOf(channels.id, channelIds)))
       : Promise.resolve([]),
     channelIds.length
       ? db
@@ -3832,7 +3842,7 @@ async function deletableIds(db: Database, userId: string, orgId: string, list: O
         and(
           eq(schema.agents.orgId, orgId),
           ownsAgentSql("agents", sql`${userId}::text`),
-          inArray(schema.agents.id, [...new Set(byAgent.map((a) => a.createdById))]),
+          isOneOf(schema.agents.id, [...new Set(byAgent.map((a) => a.createdById))]),
         ),
       ),
     // The person behind the run that made the first version.
@@ -3846,7 +3856,7 @@ async function deletableIds(db: Database, userId: string, orgId: string, list: O
       )
       .where(
         and(
-          inArray(
+          isOneOf(
             artifactVersions.artifactId,
             byAgent.map((a) => a.id),
           ),
@@ -3971,7 +3981,7 @@ export async function withPersonFacts<
           db
             .select({ id: channels.id, kind: channels.kind, name: channels.name, visibility: channels.visibility })
             .from(channels)
-            .where(and(eq(channels.orgId, orgId), inArray(channels.id, channelIds))),
+            .where(and(eq(channels.orgId, orgId), isOneOf(channels.id, channelIds))),
         )
       : Promise.resolve([]),
     fileConversationSummaries(
@@ -3985,7 +3995,7 @@ export async function withPersonFacts<
     ? await db
         .select({ channelId: channelMembers.channelId, userId: channelMembers.userId, agentId: channelMembers.agentId })
         .from(channelMembers)
-        .where(inArray(channelMembers.channelId, dmIds))
+        .where(isOneOf(channelMembers.channelId, dmIds))
     : [];
   const others = dmMembers.filter((m) => m.userId !== userId);
   const otherAgents = [...new Set(others.flatMap((m) => (m.agentId ? [m.agentId] : [])))];
@@ -3999,7 +4009,7 @@ export async function withPersonFacts<
           .where(
             and(
               eq(schema.agents.orgId, orgId),
-              inArray(schema.agents.id, otherAgents),
+              isOneOf(schema.agents.id, otherAgents),
               isNull(schema.agents.archivedAt),
             ),
           )
@@ -4012,7 +4022,7 @@ export async function withPersonFacts<
           .where(
             and(
               eq(schema.organizationMembers.orgId, orgId),
-              inArray(schema.organizationMembers.userId, otherPeople),
+              isOneOf(schema.organizationMembers.userId, otherPeople),
               accountInUse,
             ),
           )

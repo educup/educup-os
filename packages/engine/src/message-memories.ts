@@ -1,5 +1,5 @@
 import type { PubSub } from "@agenteschat/adapters";
-import { and, arrayOverlaps, type Database, eq, inArray, isNotNull, isNull, ne, schema } from "@agenteschat/db";
+import { and, type Database, eq, inArray, isNotNull, isNull, ne, schema, sharesOneOf } from "@agenteschat/db";
 import { publishChannelEvent } from "./events";
 
 const { contextItems, messages } = schema;
@@ -53,7 +53,7 @@ export async function memoriesFor(
         // What the agent learned on its own stays quiet: a receipt with Undo, no mark (ADR 0120).
         ne(contextItems.createdByKind, "agent"),
         inArray(contextItems.kind, [...SHOWN]),
-        arrayOverlaps(contextItems.sourceIds, [...byId.keys()]),
+        sharesOneOf(contextItems.sourceIds, [...byId.keys()]),
       ),
     );
   rows.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());

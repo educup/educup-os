@@ -18,6 +18,7 @@ import { resolveDefaultBudgetPaused } from "./budget-paused-rows";
 import { caches } from "./cache";
 import { noteJoined, writeLeftLine } from "./channel-joins";
 import {
+  AS_THEY_JOINED,
   announceChannelLeavers,
   channelNameFor,
   channelRoleIds,
@@ -819,7 +820,7 @@ export async function channelMembersDetail(db: Database, orgId: string, channelI
     .leftJoin(users, eq(users.id, channelMembers.userId))
     .leftJoin(agents, eq(agents.id, channelMembers.agentId))
     .where(and(eq(channelMembers.orgId, orgId), eq(channelMembers.channelId, channelId), isNull(agents.archivedAt)))
-    .orderBy(asc(channelMembers.createdAt));
+    .orderBy(...AS_THEY_JOINED);
 }
 
 // ── Runs and usage ───────────────────────────────────────────────────────────

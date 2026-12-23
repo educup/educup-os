@@ -391,6 +391,7 @@ export async function reviseMessage(
   return messageView(result);
 }
 
+/** Puts on each of these messages how far it got, for the person who reads them (`messageDeliveries`). */
 export async function addReceiptSummaries(
   db: Database,
   userId: string,
@@ -398,8 +399,15 @@ export async function addReceiptSummaries(
   list: ReturnType<typeof messageView>[],
 ) {
   const ids = list.filter((m) => !m.deletedAt && m.author.type === "person").map((m) => m.id);
-  if (!ids.length) return;
-  const byId = new Map((await messageDeliveries(db, orgId, ids, userId)).map((r) => [r.id, r.delivery]));
+  putDeliveries(list, await messageDeliveries(db, orgId, ids, userId));
+}
+
+/** `addReceiptSummaries`, from what `messageDeliveries` answered while the messages themselves were being read. */
+export function putDeliveries(
+  list: ReturnType<typeof messageView>[],
+  deliveries: Awaited<ReturnType<typeof messageDeliveries>>,
+) {
+  const byId = new Map(deliveries.map((r) => [r.id, r.delivery]));
   for (const m of list) {
     const delivery = byId.get(m.id);
     if (delivery) m.delivery = delivery;

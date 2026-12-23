@@ -14,6 +14,7 @@ import { type PreviewMeta, previewMediaKind, previewMeta, readableBody } from ".
 import { requireUnblockedPair, unsuspendedMember } from "./moderation-guards";
 import { quietNoticeSql } from "./notices";
 import { readConversationNotifications, resolveNotifications, unaskedGroup } from "./notifications";
+import { onceInRead } from "./one-read";
 import { can, getMembership, type Membership, requirePermission } from "./organizations";
 import { isRightHand } from "./right-hand";
 import { accountInUse, closedRefusal } from "./standing";
@@ -318,11 +319,19 @@ export const isAgentOnlyDm = (channel: { kind: string; dmKey: string | null }) =
 
 /** The run's conversation is a DM between agents only (`isAgentOnlyDm`). */
 export async function inAgentOnlyDm(ctx: { db: Executor; orgId: string; channelId: string }) {
-  const [channel] = await ctx.db
-    .select({ kind: schema.channels.kind, dmKey: schema.channels.dmKey })
-    .from(schema.channels)
-    .where(and(eq(schema.channels.orgId, ctx.orgId), eq(schema.channels.id, ctx.channelId)));
+  const channel = await channelParties(ctx);
   return Boolean(channel && isAgentOnlyDm(channel));
+}
+
+/** What kind of conversation it is and, of a direct one, between whom. */
+export async function channelParties(ctx: { db: Executor; orgId: string; channelId: string }) {
+  const [channel] = await onceInRead(ctx.db, `channel-parties:${ctx.orgId}:${ctx.channelId}`, async () =>
+    ctx.db
+      .select({ kind: schema.channels.kind, dmKey: schema.channels.dmKey })
+      .from(schema.channels)
+      .where(and(eq(schema.channels.orgId, ctx.orgId), eq(schema.channels.id, ctx.channelId))),
+  );
+  return channel;
 }
 
 /**

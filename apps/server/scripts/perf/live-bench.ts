@@ -65,6 +65,10 @@ const SETTLE_MS = 2_500;
 /** An event that hasn't reached everyone by then never will. */
 const LOST_MS = 15_000;
 const ANSWER_WORDS = 2_000;
+/** Agents at work at the same time, the calls each makes and the words it then writes (`agents`). */
+const WORKING = 5;
+const CALLS = ["search_wiki", "search_context", "search_wiki", "search_context"];
+const WORKING_WORDS = 150;
 
 const { orgId, channelId: generalId } = JSON.parse(readFileSync(join(seeded, "seed.json"), "utf8")) as {
   orgId: string;
@@ -112,7 +116,7 @@ let channelIds: string[] = [];
     .select({ id: schema.organizationMembers.userId })
     .from(schema.organizationMembers)
     .where(eq(schema.organizationMembers.orgId, orgId))
-    .orderBy(schema.organizationMembers.userId);
+    .orderBy(sql`(${schema.organizationMembers.role} = 'owner') desc`, schema.organizationMembers.userId);
   const ids = members.map((m) => m.id).slice(0, PEOPLE);
   for (let i = ids.length; i < PEOPLE; i++) {
     const id = `bench_more_${i}`;
@@ -151,6 +155,8 @@ let channelIds: string[] = [];
 
 // ── A model that writes 2,000 words, a word at a time ──
 let modelDone = 0;
+/** When the model said each thing of an agent at work: its calls in order, then its last word. By the ask's own mark. */
+const saidAt = new Map<string, number[]>();
 const model = Bun.serve({
   hostname: "127.0.0.1",
   port: MODEL_PORT,
@@ -158,6 +164,8 @@ const model = Bun.serve({
   async fetch(req) {
     if (!req.url.endsWith("/chat/completions")) return Response.json({ data: [{ id: "bench" }] });
     const asked = await req.text();
+    const working = asked.includes('"search_wiki"') ? asked.match(/agents-at-work-[0-9]+-[0-9]+/g)?.at(-1) : undefined;
+    if (working) return workingTurn(working);
     // Only the turn that has the bench's own words writes the long answer: tests of the key and side calls end at once.
     const words = asked.includes("two thousand words") ? ANSWER_WORDS : 1;
     const line = (delta: object, finish: string | null = null) =>
@@ -186,6 +194,48 @@ const model = Bun.serve({
     );
   },
 });
+
+/** One turn of an agent at work: a few words and its next call, or, with its calls made, the answer. */
+function workingTurn(mark: string) {
+  const said = saidAt.get(mark) ?? [];
+  saidAt.set(mark, said);
+  const call = CALLS[said.length];
+  const text = new TextEncoder();
+  const chunk = (choices: object[], usage?: object) =>
+    text.encode(
+      `data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 0, model: "bench", choices, ...(usage ? { usage } : {}) })}\n\n`,
+    );
+  const words = call ? 12 : WORKING_WORDS;
+  return new Response(
+    new ReadableStream({
+      async start(out) {
+        for (let i = 0; i < words; i++) {
+          out.enqueue(chunk([{ index: 0, delta: { content: `word${i % 97} ` }, finish_reason: null }]));
+          if (i % 5 === 4) await Bun.sleep(10);
+        }
+        if (call) {
+          const input = JSON.stringify({ query: `plan ${said.length}` });
+          const tool = { index: 0, id: `call_${mark}_${said.length}`, type: "function" };
+          out.enqueue(
+            chunk([
+              {
+                index: 0,
+                delta: { tool_calls: [{ ...tool, function: { name: call, arguments: input } }] },
+                finish_reason: null,
+              },
+            ]),
+          );
+        }
+        out.enqueue(chunk([{ index: 0, delta: {}, finish_reason: call ? "tool_calls" : "stop" }]));
+        out.enqueue(chunk([], { prompt_tokens: 1000, completion_tokens: words, total_tokens: 1000 + words }));
+        said.push(performance.now());
+        out.enqueue(text.encode("data: [DONE]\n\n"));
+        out.close();
+      },
+    }),
+    { headers: { "content-type": "text/event-stream" } },
+  );
+}
 
 // ── The server ──
 const profiling = values.profile ? ["--cpu-prof", "--cpu-prof-dir", resolve(values.profile)] : [];
@@ -461,16 +511,8 @@ const cases: Record<string, () => Promise<unknown>> = {
     );
   },
   async answer() {
-    const owner = people.find((p) => !p.id.startsWith("bench_")) as Reader;
-    const key = await api(owner, "POST", "/credentials", {
-      provider: "custom",
-      label: "Bench",
-      apiKey: "",
-      endpoint: { style: "openai", baseURL: `http://127.0.0.1:${MODEL_PORT}/v1`, models: [{ id: "bench" }] },
-    });
-    const { agents } = await api(owner, "GET", "/agents");
-    const agent = agents.find((a: { handle: string }) => a.handle === "ada");
-    await api(owner, "PATCH", `/agents/${agent.id}`, { model: `custom:${key.id}:bench`, credentialId: key.id });
+    const { owner, agents } = await onTheModel(["ada"]);
+    const agent = agents[0] as { id: string };
     const ask = async (times: Times) => {
       const said = arrival(
         everyone,
@@ -502,7 +544,78 @@ const cases: Record<string, () => Promise<unknown>> = {
       await ask(times);
     });
   },
+  /**
+   * Five agents asked at once, each in a channel of its own, each making its calls and then answering. Per run: its
+   * statements, CPU and bytes. Two times of it: from the model's call to its line at the last person, and (a row of its
+   * own) from its last word to the message at the last person.
+   */
+  async agents() {
+    const { owner, agents } = await onTheModel(null);
+    for (const [i, agent] of agents.entries())
+      await api(owner, "POST", `/channels/${channelIds[i]}/members`, { agentId: agent.id });
+    const steps: Times = { firstMs: [], lastMs: [] };
+    const round = async (n: number, times: Times) => {
+      await Promise.all(
+        agents.slice(0, WORKING).map(async (agent, a) => {
+          const mark = `agents-at-work-${n}-${a}`;
+          const lines = CALLS.map(() => new Map<number, number>());
+          const listener = (person: number, f: Frame, when: number) => {
+            const id = f.event?.type === "agent.tool" && f.event.tool ? String(f.event.toolUseId) : "";
+            if (id.startsWith(`call_${mark}_`)) lines[Number(id.slice(mark.length + 6))]?.set(person, when);
+          };
+          listeners.add(listener);
+          const said = arrival(
+            everyone,
+            (f) => f.event?.type === "message.created" && f.event.message?.author?.id === agent.id,
+          );
+          await api(owner, "POST", `/channels/${channelIds[a]}/messages`, {
+            body: `@${agent.handle} ${mark}: go through it, please`,
+          });
+          const { first, last } = await said;
+          listeners.delete(listener);
+          const model = saidAt.get(mark) ?? [];
+          times.firstMs.push(first - (model.at(-1) ?? 0));
+          times.lastMs.push(last - (model.at(-1) ?? 0));
+          for (const [i, seen] of lines.entries()) {
+            if (seen.size === 0) continue;
+            steps.firstMs.push(Math.min(...seen.values()) - (model[i] ?? 0));
+            steps.lastMs.push(Math.max(...seen.values()) - (model[i] ?? 0));
+          }
+        }),
+      );
+    };
+    await round(0, { firstMs: [], lastMs: [] });
+    await Bun.sleep(SETTLE_MS);
+    await round(1, { firstMs: [], lastMs: [] });
+    await Bun.sleep(SETTLE_MS);
+    steps.firstMs.length = steps.lastMs.length = 0;
+    const rounds = 4;
+    await measure(`${WORKING} agents at once, per run (last word)`, WORKING * rounds, async (times) => {
+      for (let n = 0; n < rounds; n++) await round(n + 2, times);
+    });
+    const { result } = await measure("  their calls, from the model's", 1, async () => {}, 0);
+    Object.assign(result, steps);
+  },
 };
+
+/** Puts agents (the named ones, or all) on the bench's own model, as their owner does. */
+async function onTheModel(handles: string[] | null) {
+  const owner = people[0] as Reader;
+  const key = await api(owner, "POST", "/credentials", {
+    provider: "custom",
+    label: "Bench",
+    apiKey: "",
+    endpoint: { style: "openai", baseURL: `http://127.0.0.1:${MODEL_PORT}/v1`, models: [{ id: "bench" }] },
+  });
+  const all = (await api(owner, "GET", "/agents")).agents as { id: string; handle: string; builtin?: string | null }[];
+  // Never the right hand, which answers in its own way.
+  const agents = all
+    .filter((a) => (handles ? handles.includes(a.handle) : !a.builtin))
+    .slice(0, handles?.length ?? WORKING);
+  for (const agent of agents)
+    await api(owner, "PATCH", `/agents/${agent.id}`, { model: `custom:${key.id}:bench`, credentialId: key.id });
+  return { owner, agents };
+}
 
 function post(i: number, channelId: string, threadId: string | null, words: string) {
   const clientId = crypto.randomUUID();

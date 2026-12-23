@@ -1291,6 +1291,7 @@ export function createBrowserHandoffToolSource(
   };
   return {
     name: "browser-handoff",
+    mayList: (name) => name === ASK_PERSON_TOOL || name === DESKTOP_ASK_PERSON_TOOL,
     // Offered with the screen's other tools: only when the agent may use it and its computer serves it.
     async tools(ctx) {
       if (!hub) return [];

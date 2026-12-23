@@ -1,5 +1,5 @@
 import type { ErrorReporter, PubSub, PushSender } from "@agenteschat/adapters";
-import { analyzeGrownTables, type Database, ensureMessagePartitions } from "@agenteschat/db";
+import { type Database, ensureMessagePartitions, tableUpkeep } from "@agenteschat/db";
 import {
   type ArtifactDeps,
   type BrowserLive,
@@ -202,6 +202,8 @@ export interface WorkerDeps {
   liveActivityChannels?: { push?: PushSender | null; relay?: PushSender | null };
   /** The database is the built-in one (one process): the alarms advise what fits it. */
   builtInDatabase?: boolean;
+  /** How long nobody has asked this server for anything, in ms: when the built-in database's long upkeep may run. */
+  idleMs?: () => number;
   /**
    * `SERVER_ROLE`. A worker does the database's daily sweeps and boot work; an app process does them only while no
    * worker runs on the database (a single process, as self-hosting has it).
@@ -301,8 +303,10 @@ export const WORKER_INTERVALS_MS = {
   /** Snoozed notifications whose time came back to the inbox. */
   notifications: 30_000,
   computerOutages: 60_000,
-  /** The built-in database's tables that grew, looked at for its planner (`analyzeGrownTables`). */
+  /** The built-in database's tables that grew, looked at for its planner (`tableUpkeep`). */
   tableStatistics: 10 * 60_000,
+  /** Whether enough was written to it for the room of old rows to be given back: often, so each time takes little. */
+  tableSpace: 5_000,
   /** Runs whose worker died (deploy, crash): also once at boot. */
   recovery: 60_000,
   /** Ended runs still holding unread messages (safety net: they get a run of their own); routine runs left open. */
@@ -468,9 +472,22 @@ export function startWorkers(deps: WorkerDeps) {
 
   every("apps", WORKER_INTERVALS_MS.apps, () => purgeApps(db));
   if (deps.builtInDatabase) {
+    const upkeep = tableUpkeep(db);
     // Half a minute in: the first screen of whoever just opened the app goes first.
-    const look = async () => void (await analyzeGrownTables(db));
+    const look = async () => void (await upkeep.analyze(await claimSweep(db, "table-statistics", DAILY_SWEEP_GAP_MS)));
     every("tableStatistics", WORKER_INTERVALS_MS.tableStatistics, look, 30_000);
+    let waitingSince: number | null = null;
+    const startedAt = Date.now();
+    const reclaim = async () => {
+      if (Date.now() - startedAt < 45_000) return;
+      // A day of waiting for ten minutes with nobody there: half a minute will do.
+      const longWait = waitingSince !== null && Date.now() - waitingSince > 24 * 3600_000;
+      const quiet = (deps.idleMs?.() ?? 0) >= (longWait ? 30_000 : 10 * 60_000);
+      if (quiet && upkeep.waits()) log.info("giving back the room of old rows in the database, once");
+      await upkeep.reclaim(quiet);
+      waitingSince = upkeep.waits() ? (waitingSince ?? Date.now()) : null;
+    };
+    every("tableSpace", WORKER_INTERVALS_MS.tableSpace, reclaim);
   }
   const errors = deps.errors;
   if (errors) {

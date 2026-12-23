@@ -315,6 +315,7 @@ export function createSayNowToolSource(deps: { pubsub?: PubSub }): ToolSource {
   };
   return {
     name: "say-now",
+    mayList: (name) => name === SAY_NOW_TOOL,
     async tools(ctx) {
       // The same list in every run but a background one or one between agents: where it doesn't apply, it says why.
       return ctx.runId && !ctx.background && (listsEveryTool(ctx) || !(await inAgentOnlyDm(ctx))) ? [tool] : [];
