@@ -6,6 +6,7 @@ setupDom();
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
+import { countDraws } from "./renders";
 
 /* The ⌘K palette exists only while it is open: closed, it asks for nothing and keeps nothing of the last search. */
 
@@ -80,5 +81,24 @@ describe("the command menu", () => {
     await settle(4);
     expect(field()).toBeNull();
     expect(screen().getByRole("dialog")).toBeTruthy();
+  });
+
+  test("an arrow draws the row it leaves and the one it reaches; a word typed after an agent's name finds its options", async () => {
+    const api = createFakeApi(seedState());
+    const { container } = await renderApp(`/org/${ORG_ID}/issues`, { api });
+    await settle(6);
+    await press("k");
+    await settle(4);
+    const chosen = () => options().findIndex((o) => o.getAttribute("aria-selected") === "true");
+    expect(options().length).toBeGreaterThan(10);
+    const draws = countDraws(container);
+    await press("ArrowDown", field() as HTMLElement);
+    expect([chosen(), draws.of("PaletteRow")]).toEqual([1, 2]);
+    // Options of agents, made only now.
+    expect(options().some((o) => o.textContent?.includes("Ada ·"))).toBe(false);
+    await act(async () => fireEvent.change(field() as HTMLElement, { target: { value: "ada memória" } }));
+    expect(options().some((o) => o.textContent?.includes("Ada ·"))).toBe(true);
+    await act(async () => fireEvent.change(field() as HTMLElement, { target: { value: "" } }));
+    expect(options().some((o) => o.textContent?.includes("Ada ·"))).toBe(false);
   });
 });

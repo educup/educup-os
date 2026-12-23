@@ -410,6 +410,16 @@ describe("Tarefas: + in a column's head", () => {
   });
 });
 
+test("a long column shows a screen of cards at once and all of them right after, once each", async () => {
+  const state = seedState();
+  const api = createFakeApi(state);
+  const made: number[] = [];
+  for (let n = 0; n < 40; n++) made.push((await api.issues.create(ORG_ID, { title: `Longa ${n}` })).number);
+  const { container } = await go(state, api);
+  const shown = [...container.querySelectorAll("[data-card]")].map((c) => Number(c.getAttribute("data-card")));
+  expect(shown.filter((n) => made.includes(n)).sort((a, b) => a - b)).toEqual(made);
+});
+
 describe("Tarefas: moving a card", () => {
   test("grouped by assignee: dropped in another column, the task changes hands, with Desfazer", async () => {
     const { api } = await go(seedState({ issuesView: view({ group: "assignee" }) }));
