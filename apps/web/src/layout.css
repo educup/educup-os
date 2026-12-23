@@ -6359,8 +6359,7 @@ html .tr-subj__h:focus-visible:not([data-pointed]) {
  */
 .channel__messages .ac-msg:is(:hover, :focus-within, .ac-msg--streaming),
 .channel__messages .ac-msg:has(.ac-msg__actions[data-open="true"], [aria-expanded="true"]),
-.channel__messages > .ac-msg--local,
-.channel__messages > .ac-msg[data-latest] {
+.channel__messages > .ac-msg:is([data-latest], .ac-msg--local) {
   content-visibility: visible;
   overflow-anchor: auto;
 }
