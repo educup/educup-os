@@ -181,6 +181,19 @@ export function firstUnreadId(
 }
 
 /**
+ * Whether something unread may sit above the oldest of `messages`: that one landed after `lastReadAt` already, mine or
+ * not. A device keeps a conversation's newest messages only (`SNAPSHOT_MESSAGES`), so opened from there the "Novas" line
+ * has its place for good once the page is read whole.
+ */
+export function unreadMayBeginAbove(
+  messages: readonly Pick<Message, "id" | "createdAt">[],
+  lastReadAt: string | null | undefined,
+): boolean {
+  const oldest = messages[0];
+  return oldest !== undefined && landedAfter(oldest, lastReadAt ? Date.parse(lastReadAt) : -Infinity);
+}
+
+/**
  * A conversation opened with something unread and nothing new at its end: the unread is a reply in a thread, which
  * the conversation shows as one line under the thread's root, maybe far above. The root to bring into view: the
  * thread whose last reply (not mine) is the latest after `lastReadAt`. Null: something new is in the conversation

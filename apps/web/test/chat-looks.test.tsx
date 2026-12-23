@@ -460,38 +460,42 @@ describe("opening at the last read message", () => {
     expect(document.querySelector(".channel__unread")?.nextElementSibling).toBe(row("a1"));
   });
 
-  test("a copy this browser kept holds the newest only: the line goes to the first unread as the whole page lands", async () => {
-    const said3 = [
-      said(ENG_ID, "a0", ADA_ID, "Lida.", 60),
-      said(ENG_ID, "a1", ADA_ID, "Nova um.", 10),
-      said(ENG_ID, "a2", ADA_ID, "Nova dois.", 5),
-    ];
-    const state = withChatPrefs(seedState({ messages: said3 }), { openAt: "read" });
-    const eng = state.channels.find((c) => c.id === ENG_ID);
-    if (eng) Object.assign(eng, { unreadCount: 2, lastReadAt: ago(30) });
-    const api = createFakeApi(state);
-    let land = () => {};
-    const landed = new Promise<void>((resolve) => {
-      land = resolve;
+  for (const first of ["theirs first", "mine first"])
+    test(`a copy this browser kept holds the newest only: the line goes to the first unread as the whole page lands (${first})`, async () => {
+      const said3 = [
+        said(ENG_ID, "a0", ADA_ID, "Lida.", 60),
+        said(ENG_ID, "a1", ADA_ID, "Nova um.", 10),
+        said(ENG_ID, "a2", ADA_ID, "Nova dois.", 5),
+      ];
+      const seeded = seedState();
+      const mine = { ...said(ENG_ID, "a1b", ADA_ID, "Minha.", 7), author: { type: "person", id: seeded.me?.user.id } };
+      if (first === "mine first") said3.splice(2, 0, mine as (typeof said3)[0]);
+      const state = withChatPrefs(seedState({ messages: said3 }), { openAt: "read" });
+      const eng = state.channels.find((c) => c.id === ENG_ID);
+      if (eng) Object.assign(eng, { unreadCount: 2, lastReadAt: ago(30) });
+      const api = createFakeApi(state);
+      let land = () => {};
+      const landed = new Promise<void>((resolve) => {
+        land = resolve;
+      });
+      const read = api.chat.messages;
+      api.chat.messages = async (...args) => {
+        if (args[1] === ENG_ID) await landed;
+        return read(...args);
+      };
+      const { router, services } = await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api });
+      await settle(10);
+      await act(async () => {
+        services.queryClient.setQueryData(keys.messages(ORG_ID, ENG_ID), said3.slice(2), { updatedAt: 1 });
+        await router.navigate({ to: "/org/$orgId/c/$channelId", params: { orgId: ORG_ID, channelId: ENG_ID } });
+      });
+      await settle(10);
+      expect(document.querySelector(".channel__unread")?.nextElementSibling).toBe(row("a2"));
+      await act(async () => land());
+      await settle(10);
+      expect(document.querySelectorAll(".channel__unread")).toHaveLength(1);
+      expect(document.querySelector(".channel__unread")?.nextElementSibling).toBe(row("a1"));
     });
-    const read = api.chat.messages;
-    api.chat.messages = async (...args) => {
-      if (args[1] === ENG_ID) await landed;
-      return read(...args);
-    };
-    const { router, services } = await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api });
-    await settle(10);
-    await act(async () => {
-      services.queryClient.setQueryData(keys.messages(ORG_ID, ENG_ID), said3.slice(2), { updatedAt: 1 });
-      await router.navigate({ to: "/org/$orgId/c/$channelId", params: { orgId: ORG_ID, channelId: ENG_ID } });
-    });
-    await settle(10);
-    expect(document.querySelector(".channel__unread")?.nextElementSibling).toBe(row("a2"));
-    await act(async () => land());
-    await settle(10);
-    expect(document.querySelectorAll(".channel__unread")).toHaveLength(1);
-    expect(document.querySelector(".channel__unread")?.nextElementSibling).toBe(row("a1"));
-  });
 
   test("by default it opens there too: the line before the first unread message", async () => {
     await openUnread({});
