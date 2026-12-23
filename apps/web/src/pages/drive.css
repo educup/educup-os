@@ -52,15 +52,15 @@
   inset: 0;
   border-radius: inherit;
 }
-html:not([data-pointer]) .drive-hit:focus-visible {
+html .drive-hit:focus-visible:not([data-pointed]) {
   outline: none;
 }
-html:not([data-pointer]) .drive-card:has(.drive-hit:focus-visible),
-html:not([data-pointer]) .drive-row:has(.drive-hit:focus-visible) {
+html .drive-card:has(.drive-hit:focus-visible:not([data-pointed])),
+html .drive-row:has(.drive-hit:focus-visible:not([data-pointed])) {
   box-shadow: var(--focus-ring);
 }
 /* A table's rows fill it, and it clips at its rounded edge: their ring goes inside. */
-html:not([data-pointer]) .drive-table .drive-row:has(.drive-hit:focus-visible) {
+html .drive-table .drive-row:has(.drive-hit:focus-visible:not([data-pointed])) {
   box-shadow: var(--focus-ring-inset);
 }
 
@@ -664,7 +664,7 @@ html:not([data-pointer]) .drive-table .drive-row:has(.drive-hit:focus-visible) {
   background: var(--chosen-bg);
   box-shadow: var(--chosen-shadow);
 }
-html:not([data-pointer]) .drive-folder:has(.drive-hit:focus-visible) {
+html .drive-folder:has(.drive-hit:focus-visible:not([data-pointed])) {
   box-shadow: var(--focus-ring);
 }
 

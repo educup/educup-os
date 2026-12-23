@@ -29,10 +29,10 @@
 .talk-line__open[aria-pressed="true"] {
   color: var(--ink);
 }
-html:not([data-pointer]) .talk-line__open:focus-visible {
+html .talk-line__open:focus-visible:not([data-pointed]) {
   outline: none;
 }
-html:not([data-pointer]) .talk-line__open:focus-visible::after {
+html .talk-line__open:focus-visible:not([data-pointed])::after {
   box-shadow: var(--focus-ring);
 }
 /* Each face right before its name; the names in the line's ink, as every automatic line's words. */

@@ -39,7 +39,7 @@
 button.dv-status-tip {
   cursor: pointer;
 }
-html:not([data-pointer]) .dv-status-tip:focus-visible {
+html .dv-status-tip:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -1174,7 +1174,7 @@ a.dv-chiplink:hover {
   padding: var(--space-4);
   outline: none;
 }
-html:not([data-pointer]) .dv-screen:focus-visible {
+html .dv-screen:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring);
 }
 .dv-screen__frame {

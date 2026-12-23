@@ -91,7 +91,7 @@
   color: var(--ink);
   text-decoration: none;
 }
-html:not([data-pointer]) .sv-card:focus-visible {
+html .sv-card:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }

@@ -130,7 +130,7 @@ button.mh__people:hover {
 [data-theme="dark"] button.mh__people:hover {
   --stack-ring: color-mix(in srgb, var(--ink) 19%, var(--pane));
 }
-html:not([data-pointer]) button.mi-pill:focus-visible {
+html button.mi-pill:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -1304,7 +1304,7 @@ a.mi-pr:hover {
   text-decoration-color: var(--line2);
   text-underline-offset: 3px;
 }
-html:not([data-pointer]) .mi-quiet:focus-visible {
+html .mi-quiet:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }

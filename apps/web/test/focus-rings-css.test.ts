@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { Glob } from "bun";
 
 const ROOT = new URL("../../../", import.meta.url).pathname;
-/** While a mouse, a finger or a pen leads, <html> has data-pointer (`trackInput`): no rule draws a ring then. */
+/** While a mouse, a finger or a pen leads, what has the focus has data-pointed (`trackInput`): no rule draws a ring then. */
+const POINTED = ":not([data-pointed])";
+/** For what stands around the focus, <html> has data-pointer. */
 const KEYS_ONLY = "html:not([data-pointer]) ";
 /** Ink, or a color of its own, where the design system's gray ring belongs. */
 const OWN_COLOR = /var\(--(ink|ink2|frame-ink|sky-ink)\)|#[0-9a-f]{3,8}\b|rgba?\(/i;
@@ -41,8 +43,8 @@ describe("focus rings", () => {
         if (rings.length === 0) continue;
         for (const selector of selectors(list)) {
           if (!selector.replace(/:not\((?:[^()]|\([^()]*\))*\)/g, "").includes(":focus-visible")) continue;
-          if (selector.startsWith("html[data-pointer]")) continue;
-          if (!selector.startsWith(KEYS_ONLY) && !selector.startsWith(`:where(${KEYS_ONLY.trim()})`))
+          if (selector === "html [data-pointed]:focus-visible") continue;
+          if (!selector.startsWith(KEYS_ONLY) && !selector.includes(`:focus-visible${POINTED}`))
             ungated.push(`${path}: ${selector}`);
           if (!OWN_SURFACES.some((s) => selector.includes(s)))
             for (const ring of rings) if (OWN_COLOR.test(ring)) colored.push(`${path}: ${selector} { ${ring.trim()} }`);
@@ -70,7 +72,8 @@ describe("focus rings", () => {
             )
           )
             continue;
-          if (!selector.startsWith(KEYS_ONLY)) ungated.push(`${path}: ${selector}`);
+          if (!selector.startsWith(KEYS_ONLY) && !selector.includes(`:focus-visible${POINTED}`))
+            ungated.push(`${path}: ${selector}`);
         }
       }
     }

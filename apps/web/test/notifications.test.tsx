@@ -1707,7 +1707,7 @@ describe("Esperando você: what only points somewhere opens beside the list, wit
     expect(value(".ib--open > .ib-read", "display", narrow)).toBe("block");
     expect(value(".ib-read__back", "display", narrow)).toBe("inline-flex");
     // A row clips its lines: its focus ring goes inside.
-    expect(value("html:not([data-pointer]) .ib-row:focus-visible", "box-shadow")).toBe("var(--focus-ring-inset)");
+    expect(value("html .ib-row:focus-visible:not([data-pointed])", "box-shadow")).toBe("var(--focus-ring-inset)");
   });
 });
 

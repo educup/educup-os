@@ -82,7 +82,7 @@
   /* A plate over its own face: the page's color was no change on the white page in light. */
   background: linear-gradient(var(--plate-soft), var(--plate-soft)), var(--raised);
 }
-html:not([data-pointer]) .apps-client:focus-visible {
+html .apps-client:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }

@@ -427,7 +427,7 @@
 .rq__more:hover {
   color: var(--ink);
 }
-html:not([data-pointer]) .rq__more:focus-visible {
+html .rq__more:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -655,7 +655,7 @@ html:not([data-pointer]) .rq__more:focus-visible {
 .rq__choice:disabled {
   cursor: default;
 }
-html:not([data-pointer]) .rq__choice:focus-visible {
+html .rq__choice:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -1212,7 +1212,7 @@ html:not([data-pointer]) .rq__choice:focus-visible {
   cursor: default;
   opacity: 0.6;
 }
-html:not([data-pointer]) .rh-intro__preset:focus-visible {
+html .rh-intro__preset:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }

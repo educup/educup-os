@@ -69,7 +69,7 @@
 .onbw__me:hover {
   background: var(--plate);
 }
-html:not([data-pointer]) .onbw__me:focus-visible {
+html .onbw__me:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -320,7 +320,7 @@ html:not([data-pointer]) .onbw__me:focus-visible {
   background: var(--plate);
   color: var(--ink);
 }
-html:not([data-pointer]) .onbx__back:focus-visible {
+html .onbx__back:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }

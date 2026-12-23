@@ -993,7 +993,7 @@ describe("Menu", () => {
     expect(css).toContain(
       ".ac-face-edit:hover > .ac-face-edit__glyph,\n.ac-face-edit[data-highlighted] > .ac-face-edit__glyph {\n  opacity: 1;",
     );
-    expect(css).toContain("html:not([data-pointer]) .ac-face-edit:focus-visible {\n  box-shadow: var(--focus-ring);");
+    expect(css).toContain("html .ac-face-edit:focus-visible:not([data-pointed]) {\n  box-shadow: var(--focus-ring);");
     // Initials give way to the glyph, at the same pace; a photo stays under the scrim.
     expect(css).toContain(
       ".ac-face-edit:hover .ac-avatar__initials,\n.ac-face-edit[data-highlighted] .ac-avatar__initials {\n  opacity: 0;",
