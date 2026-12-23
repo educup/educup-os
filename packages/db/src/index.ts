@@ -34,3 +34,4 @@ export * from "./one-of";
 export * from "./pglite";
 export * as schema from "./schema";
 export * from "./trace";
+export * from "./upkeep";

@@ -290,30 +290,6 @@ function createPgliteDatabase(folder: string, idleInTransactionMs?: number): Dat
   };
 }
 
-/** Below this many pages (32 KB) a table costs little to read whole, whatever the planner believes of it. */
-const ANALYZE_FROM_PAGES = 4;
-
-/**
- * Tells the built-in database's planner what its tables hold. A Postgres server does it by itself (autovacuum); PGlite
- * is one process with nothing behind it, so its planner took every table for a nearly empty one for good, and read a
- * busy workspace's threads in 700 ms where 50 do. PGlite counts no changed rows either, so a table is due when it was
- * never looked at or has grown by a fifth since. One table at a time: other queries run between two of them.
- * Returns the tables it looked at.
- */
-export async function analyzeGrownTables(db: Database): Promise<string[]> {
-  const due = rowsOf<{ name: string }>(
-    await db.execute<{ name: string }>(sql`
-      select format('%I.%I', n.nspname, c.relname) as name
-      from pg_class c join pg_namespace n on n.oid = c.relnamespace
-      where c.relkind = 'r' and n.nspname = 'public'
-        and pg_relation_size(c.oid) >= ${ANALYZE_FROM_PAGES}::int * current_setting('block_size')::int
-        and (c.reltuples < 0 or pg_relation_size(c.oid) >= 1.2 * c.relpages * current_setting('block_size')::int)
-      order by c.relname`),
-  );
-  for (const { name } of due) await db.execute(sql.raw(`analyze ${name}`));
-  return due.map((t) => t.name);
-}
-
 /**
  * Creates monthly `messages` partitions for the current month and the next
  * `monthsAhead` (docs/adr/0009). Called on boot and daily by the workers.
