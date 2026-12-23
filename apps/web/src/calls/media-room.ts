@@ -10,7 +10,15 @@ import {
 } from "@agenteschat/client/lib/call-faces";
 import type { CallAgentActivity, CallMember } from "@agenteschat/client/lib/call-store";
 import { followLevel } from "@agenteschat/ui/agent/engine";
-import { type Participant, type RemoteParticipant, type RemoteTrack, Room, RoomEvent, Track } from "livekit-client";
+import {
+  type LocalTrack,
+  type Participant,
+  type RemoteParticipant,
+  type RemoteTrack,
+  Room,
+  RoomEvent,
+  Track,
+} from "livekit-client";
 import { type CallMedia, CallMediaError, type CallMediaHandlers, isMicBlocked } from "./media";
 
 /** How often voices' levels are measured (ms). */
@@ -193,16 +201,41 @@ export async function connectRoom(join: CallJoin, options: { on: CallMediaHandle
     void ctx?.close().catch(() => {});
   };
 
-  // The microphone opens while the room connects, and joins with it: asked for after, the others heard this person only
-  // once the device had opened and a second round with the server was over. Whether it opened is said by `setMic`.
-  let opening: Promise<unknown> | null = room.localParticipant.setMicrophoneEnabled(true);
-  opening.catch(() => {});
+  // The microphone is the slowest to open: asked for while the room connects, it is ready to be heard as soon as there is
+  // someone to hear it. It joins after, never with the room, which would keep everyone's voices waiting for it.
+  let device: Promise<LocalTrack[]> | null = room.localParticipant.createTracks({ audio: true });
+  device.catch(() => {});
+  /** What was opened and isn't the room's yet: the room lets go of its own. */
+  const letDeviceGo = () => {
+    device?.then((tracks) => tracks.forEach((track) => void track.stop())).catch(() => {});
+    device = null;
+  };
+  let wanted = true;
+  let turn: Promise<unknown> = Promise.resolve();
+  const setMicrophone = async (on: boolean) => {
+    if (!device) return void (await room.localParticipant.setMicrophoneEnabled(on));
+    let tracks: LocalTrack[] = [];
+    try {
+      tracks = await device;
+      if (leaving) return;
+      device = null;
+      for (const track of tracks) {
+        // Muted while it opened: nobody hears a word of it.
+        if (!wanted) await track.mute();
+        await room.localParticipant.publishTrack(track);
+      }
+    } catch (error) {
+      for (const track of tracks) track.stop();
+      // One that didn't open is asked for again next time.
+      device = null;
+      throw error;
+    }
+  };
   try {
     await room.connect(join.url, join.token);
   } catch {
     cleanup();
-    // A microphone opening for a room that isn't there is let go.
-    void room.disconnect();
+    letDeviceGo();
     throw new CallMediaError("connect");
   }
   // Voices play as they come: who is here shows meanwhile.
@@ -211,10 +244,12 @@ export async function connectRoom(join: CallJoin, options: { on: CallMediaHandle
 
   const media: CallMedia = {
     async setMic(next) {
+      wanted = next;
+      // One at a time: what is pressed while the device opens waits for it.
+      const mine = turn.catch(() => {}).then(() => setMicrophone(next));
+      turn = mine;
       try {
-        const first = next ? opening : null;
-        opening = null;
-        await (first ?? room.localParticipant.setMicrophoneEnabled(next));
+        await mine;
       } catch (error) {
         throw isMicBlocked(error) ? new CallMediaError("mic_blocked") : error;
       } finally {
@@ -240,6 +275,7 @@ export async function connectRoom(join: CallJoin, options: { on: CallMediaHandle
     disconnect() {
       leaving = true;
       cleanup();
+      letDeviceGo();
       void room.disconnect();
     },
   };

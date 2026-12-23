@@ -12,8 +12,12 @@ export class FakeTrack {
   readonly sid = `TR_${++sids}`;
   readonly attachedElements: HTMLMediaElement[] = [];
   readonly mediaStreamTrack = {} as MediaStreamTrack;
+  isMuted = false;
   stopped = false;
   constructor(readonly kind: Kind = "video") {}
+  async mute() {
+    this.isMuted = true;
+  }
   stop() {
     this.stopped = true;
   }
@@ -72,33 +76,27 @@ class FakeLocalParticipant extends FakeParticipant {
       this.room.emit("localTrackPublished");
     } else if (this.publications.delete(source)) this.room.emit("localTrackUnpublished");
   }
-  private opening: Promise<void> | null = null;
-  /** As the real one: opened once (`roomPlan.mic`), off waits for it to open, and a room left meanwhile lets it go. */
+  /** The device opens (`roomPlan.mic`), for a track not in the room yet. */
+  createTracks = async () => {
+    this.room.asked.push("device");
+    await roomPlan.mic?.();
+    const track = new FakeTrack("audio");
+    this.room.opened.push(track);
+    return [track];
+  };
+  publishTrack = async (track: FakeTrack) => {
+    this.room.asked.push(track.isMuted ? "publish muted" : "publish");
+    this.publications.set("microphone", { track, isMuted: track.isMuted });
+    this.room.emit("localTrackPublished");
+  };
   setMicrophoneEnabled = async (on: boolean) => {
     this.room.asked.push(on ? "mic on" : "mic off");
-    if (this.opening) await this.opening;
     const pub = this.publications.get("microphone");
     if (pub) {
       pub.isMuted = !on;
       this.room.emit(on ? "trackUnmuted" : "trackMuted");
-    } else if (on) {
-      this.opening = this.open();
-      await this.opening.finally(() => {
-        this.opening = null;
-      });
-    }
+    } else if (on) for (const track of await this.createTracks()) await this.publishTrack(track);
   };
-  private async open() {
-    await roomPlan.mic?.();
-    const track = new FakeTrack("audio");
-    this.room.opened.push(track);
-    if (this.room.asked.includes("disconnect")) {
-      track.stop();
-      throw new Error("the room is gone");
-    }
-    this.publications.set("microphone", { track, isMuted: false });
-    this.room.emit("localTrackPublished");
-  }
   setCameraEnabled = (on: boolean) => this.set("camera", on);
   setScreenShareEnabled = (on: boolean) => this.set("screen_share", on);
 }
