@@ -1139,8 +1139,14 @@ html .issue-table__sort:focus-visible:not([data-pointed]) {
    workspace as it came and as it went, a stall at the lift and at the drop. */
 body.issues-dragging [data-grabbing] {
   cursor: grabbing;
-  -webkit-user-select: none;
-  user-select: none;
+}
+/* The hand over a gap of the board stops at what is in it: the board's own cursor, said here so that a mark on the
+   board, or on a column's list, doesn't come down to every card as the pointer crosses it. */
+.issues-stage,
+.issues-col,
+.issues-col__slot,
+.issue-spot {
+  cursor: auto;
 }
 .issues [data-slot][hidden] {
   display: none;
