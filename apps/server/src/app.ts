@@ -16,6 +16,7 @@ import { helpDocsUrl } from "@agenteschat/i18n/help";
 import { DEFAULT_LOCALE, resolveLocale } from "@agenteschat/i18n/locale";
 import type { AgentesModule, Edition, ModuleContext } from "@agenteschat/modules";
 import { OpenAPIHono } from "@hono/zod-openapi";
+import type { Context } from "hono";
 import { serveStatic } from "hono/bun";
 import { requestId } from "hono/request-id";
 import composeFile from "../../../docker-compose.yml" with { type: "text" };
@@ -206,6 +207,43 @@ const APP_CSP =
 export function createApp(options: AppOptions) {
   const log = options.log ?? createLogger("warn");
   const version = options.services?.config.APP_VERSION ?? options.version;
+  /** The answer of an error a route threw, `route` as registered: a refusal it expects, or a failure, logged. */
+  function failed(error: unknown, c: Context, route: string) {
+    // A typed-in address refused for being on a private network says so in the log too: a self-hoster who meant
+    // to reach it sees which host and which settings allow it (ADR 0210).
+    if (error instanceof ValidationError && error.code === "url.internal") {
+      log.warn("outbound address refused: private network", {
+        host: error.params?.host,
+        route,
+        orgId: c.req.param("orgId"),
+        allowWith: "OUTBOUND_ALLOW_HOSTS or OUTBOUND_ALLOW_CIDRS",
+      });
+    }
+    const mapped = domainErrorResponse(error, c);
+    if (mapped) return mapped;
+    // The file storage failing on its own side (after the adapter's tries again) is ours to report, the person's
+    // to try again: the apps say that, not "something went wrong".
+    const storageDown =
+      error instanceof StorageError && (error.code === "network" || (error.status ?? 0) >= 500 || error.status === 429);
+    log.error("unhandled error", {
+      method: c.req.method,
+      path: loggedPath(c.req.path),
+      route,
+      status: storageDown ? 503 : 500,
+      requestId: c.get("requestId"),
+      orgId: c.req.param("orgId"),
+      userId: (c.var as { user?: { id: string } }).user?.id,
+      error,
+      stack: error instanceof Error ? error.stack : undefined,
+    });
+    // Reported like any failure, but the apps can say what's wrong and who fixes it.
+    if (error instanceof MisconfiguredError) return apiError(c, 500, error.code, error.message, error.params);
+    if (storageDown) {
+      return apiError(c, 503, "storage.unavailable", "The file storage didn't answer. Try again in a moment");
+    }
+    return apiError(c, 500, "internal_error", "Something went wrong on our side");
+  }
+
   const api = new OpenAPIHono({ defaultHook: validationHook() });
   api.openAPIRegistry.registerComponent("securitySchemes", "session", {
     type: "apiKey",
@@ -256,8 +294,8 @@ export function createApp(options: AppOptions) {
     api.use("/app/organizations/:orgId/agents/:agentId/:part", agentDetailsGate(deps));
     api.use("/app/organizations/:orgId/*", readOnlyWhileDeleting(deps));
     mount(accountRoutes(deps));
-    // A workspace's first screen in one read, each part through its own route on this app (ADR 0268).
-    mount(bootRoutes(deps, async (request) => app.request(request)));
+    // A workspace's first screen in one read, each part by its own route's handler here (ADR 0268, 0330).
+    mount(bootRoutes(deps, { api, ask: async (request) => app.request(request), failed }));
     mount(accessRoutes(deps));
     mount(agentRoutes(deps));
     mount(personalKeyRoutes(deps));
@@ -430,41 +468,7 @@ export function createApp(options: AppOptions) {
   }
 
   const app = new OpenAPIHono();
-  app.onError((error, c) => {
-    // A typed-in address refused for being on a private network says so in the log too: a self-hoster who meant
-    // to reach it sees which host and which settings allow it (ADR 0210).
-    if (error instanceof ValidationError && error.code === "url.internal") {
-      log.warn("outbound address refused: private network", {
-        host: error.params?.host,
-        route: routeOf(c),
-        orgId: c.req.param("orgId"),
-        allowWith: "OUTBOUND_ALLOW_HOSTS or OUTBOUND_ALLOW_CIDRS",
-      });
-    }
-    const mapped = domainErrorResponse(error, c);
-    if (mapped) return mapped;
-    // The file storage failing on its own side (after the adapter's tries again) is ours to report, the person's
-    // to try again: the apps say that, not "something went wrong".
-    const storageDown =
-      error instanceof StorageError && (error.code === "network" || (error.status ?? 0) >= 500 || error.status === 429);
-    log.error("unhandled error", {
-      method: c.req.method,
-      path: loggedPath(c.req.path),
-      route: routeOf(c),
-      status: storageDown ? 503 : 500,
-      requestId: c.get("requestId"),
-      orgId: c.req.param("orgId"),
-      userId: (c.var as { user?: { id: string } }).user?.id,
-      error,
-      stack: error.stack,
-    });
-    // Reported like any failure, but the apps can say what's wrong and who fixes it.
-    if (error instanceof MisconfiguredError) return apiError(c, 500, error.code, error.message, error.params);
-    if (storageDown) {
-      return apiError(c, 503, "storage.unavailable", "The file storage didn't answer. Try again in a moment");
-    }
-    return apiError(c, 500, "internal_error", "Something went wrong on our side");
-  });
+  app.onError((error, c) => failed(error, c, routeOf(c)));
   // Ties a request's failure in the log to its report, and to what the client saw (`X-Request-Id`).
   app.use("/api/*", requestId());
   // Each route's p95 over the minute, on the operator's `GET /vitals` (`route-times.ts`, `process-health.ts`).

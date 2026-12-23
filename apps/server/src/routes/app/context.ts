@@ -172,6 +172,20 @@ export const MULTIPART_SLACK_BYTES = 64 * 1024;
 const originGuards = new WeakMap<AppDeps, MiddlewareHandler<AppEnv>>();
 const sessionGuards = new WeakMap<Auth, MiddlewareHandler<AppEnv>>();
 const guards = new WeakSet<object>();
+/** Middlewares with nothing to say to a signed-in person's read (`passesReads`). */
+const readsPass = new WeakSet<object>();
+
+/** Marks a middleware that lets every read by a signed-in person through, or treats alike all those of one request. */
+export function letsReadsPass<H extends object>(middleware: H): H {
+  readsPass.add(middleware);
+  return middleware;
+}
+
+/**
+ * Whether a handler has nothing left to check of a read whose person is already known: `boot` runs a route's own handler
+ * without the ones before it only when each of them is such a one (ADR 0330).
+ */
+export const passesReads = (handler: unknown) => guards.has(handler as object) || readsPass.has(handler as object);
 
 function guardOf<K extends object>(
   made: WeakMap<K, MiddlewareHandler<AppEnv>>,
@@ -306,19 +320,21 @@ const OPEN_WHILE_DELETING =
  */
 export function readOnlyWhileDeleting(deps: Pick<AppDeps, "auth" | "db">) {
   const session = requireSession(deps.auth);
-  return createMiddleware<AppEnv>(async (c, next) => {
-    const orgId = c.req.param("orgId");
-    if (c.req.method === "GET" || c.req.method === "HEAD" || !orgId || !z.uuid().safeParse(orgId).success)
-      return next();
-    const refusal = closedRefusal(await orgStanding(deps.db, orgId));
-    if (!(refusal instanceof OrgDeletingError) || OPEN_WHILE_DELETING.test(c.req.path)) return next();
-    return session(c, async () => {
-      const me = c.get("user").id;
-      const leaving = c.req.method === "DELETE" && c.req.path.endsWith(`/members/${me}`);
-      if (leaving || !(await getMembership(deps.db, me, orgId))) return next();
-      throw refusal;
-    });
-  });
+  return letsReadsPass(
+    createMiddleware<AppEnv>(async (c, next) => {
+      const orgId = c.req.param("orgId");
+      if (c.req.method === "GET" || c.req.method === "HEAD" || !orgId || !z.uuid().safeParse(orgId).success)
+        return next();
+      const refusal = closedRefusal(await orgStanding(deps.db, orgId));
+      if (!(refusal instanceof OrgDeletingError) || OPEN_WHILE_DELETING.test(c.req.path)) return next();
+      return session(c, async () => {
+        const me = c.get("user").id;
+        const leaving = c.req.method === "DELETE" && c.req.path.endsWith(`/members/${me}`);
+        if (leaving || !(await getMembership(deps.db, me, orgId))) return next();
+        throw refusal;
+      });
+    }),
+  );
 }
 
 /** The sign-in page, coming back to this request's path once signed in (on the origin the browser asked). */
