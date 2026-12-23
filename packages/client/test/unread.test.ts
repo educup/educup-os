@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, jest, spyOn, test } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
 import { keys } from "../src/api/keys";
-import { applyUnreadEvent, readConversationListsNow, UNREAD_REFRESH_MS, UNREAD_SPREAD_MS } from "../src/api/queries";
+import {
+  applyUnreadEvent,
+  readConversationListsNow,
+  refreshRepliedThread,
+  UNREAD_REFRESH_MS,
+  UNREAD_SPREAD_MS,
+} from "../src/api/queries";
 import type { ActivityLine, Channel, DirectMessage, ThreadInfo } from "../src/api/types";
 import { looksUnread, othersWroteLast, titledWithUnread, unreadTotal } from "../src/lib/unread";
 
@@ -331,6 +337,22 @@ describe("a message's line patches its row instead of reading the list again", (
     expect(stale(qc, keys.archivedChannels(ORG))).toBe(false);
     expect(stale(qc, keys.dms(ORG))).toBe(false);
     await other();
+  });
+
+  test("a reply whose message had the thread lists read asks for them no more; one heard only here does", () => {
+    const qc = seeded();
+    const list = keys.channelThreads(ORG, "c1", "all");
+    const reply = (id: string) => heard("c1", line(id, at(5)), { threadId: "t1" });
+    qc.setQueryData(list, { threads: [], nextCursor: null });
+    refreshRepliedThread(qc, ORG, "t1", "r1");
+    expect(stale(qc, list)).toBe(true);
+    qc.setQueryData(list, { threads: [], nextCursor: null });
+    applyUnreadEvent(qc, ORG, reply("r1"));
+    pastBurst();
+    expect(stale(qc, list)).toBe(false);
+    applyUnreadEvent(qc, ORG, reply("r2"));
+    pastBurst();
+    expect(stale(qc, list)).toBe(true);
   });
 
   // A UUIDv7 as the server makes it: its first 48 bits are when it was posted.

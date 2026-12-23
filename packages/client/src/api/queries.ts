@@ -2867,11 +2867,33 @@ export function repliedThread(event: Extract<ChannelEvent, { type: "message.crea
   return threadId && !isMediaAfterReply(event.message?.meta) ? threadId : null;
 }
 
-/** A reply landed: the lists behind the thread lines, and that thread's header (count, last reply, who is in it). */
-export function refreshRepliedThread(qc: ReturnType<typeof useQueryClient>, orgId: string, threadId: string) {
+/** The replies whose `message.created` had the thread lists read again: their `channel.activity` asks nothing more. */
+const repliesRead = new BoundedMap<string, true>(500);
+
+/**
+ * A channel's archived threads, all loaded, without this one: a reply to it changes nothing there. (One that opens an
+ * archived thread again says so on its own: `thread.updated`.)
+ */
+const archivedWithout = (q: Query, threadId: string) => {
+  if (q.queryKey[3] !== "channel" || q.queryKey[5] !== "archived") return false;
+  const page = q.state.data as ThreadPage | undefined;
+  return page?.nextCursor === null && !q.state.isInvalidated && !page.threads.some((t) => t.id === threadId);
+};
+
+/**
+ * A reply landed: the lists behind the thread lines, and that thread's header (count, last reply, who is in it).
+ * `messageId`: the reply, whose `channel.activity` then doesn't have them read a second time.
+ */
+export function refreshRepliedThread(
+  qc: ReturnType<typeof useQueryClient>,
+  orgId: string,
+  threadId: string,
+  messageId?: string,
+) {
+  if (messageId) repliesRead.set(messageId, true);
   void qc.invalidateQueries({
     queryKey: keys.threads(orgId),
-    predicate: (q) => q.queryKey[3] !== "one" || q.queryKey[4] === threadId,
+    predicate: (q) => (q.queryKey[3] !== "one" || q.queryKey[4] === threadId) && !archivedWithout(q, threadId),
   });
   // A task's conversation: its count and last line on the task's dialog.
   if (qc.getQueryData<ThreadInfo>(keys.threadInfo(orgId, threadId))?.channelKind === "task")
@@ -10379,6 +10401,7 @@ export function applyUnreadEvent(qc: QueryClient, orgId: string, event: { type: 
       const key = `${orgId}:${e.channelId}`;
       store.counts.set(key, (store.counts.get(key) ?? 0) + 1);
       for (const heard of store.heard) heard();
+      if (e.message && repliesRead.has(e.message.id)) return;
       readOncePerBurst(
         `${orgId}:threads`,
         () => void qc.invalidateQueries({ queryKey: keys.threads(orgId), predicate: (q) => q.queryKey[3] !== "one" }),
