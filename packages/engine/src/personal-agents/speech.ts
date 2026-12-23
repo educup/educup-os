@@ -1,6 +1,7 @@
 import type { SpeechEngine } from "@agenteschat/adapters";
 import { type Database, type Executor, rowsOf, sql } from "@agenteschat/db";
 import { fileHasHeldProducer } from "./admit";
+import { dispatchHeld } from "./dispatch";
 import { fileHeldLocked } from "./files";
 
 /**
@@ -34,8 +35,8 @@ export class PrivateAudioError extends Error {
 
 /**
  * `engine`, an outside one, whose every request is decided at its dispatch (ADR 0283 R3/R6, twenty-second round): under
- * share locks on the run's row and the file's (and its producers'), held through the request, the audio is still not
- * private; else `PrivateAudioError` and nothing is sent.
+ * share locks on the run's row and the file's (and its producers'), held through the request (`dispatchHeld`), the
+ * audio is still not private; else `PrivateAudioError` and nothing is sent.
  */
 function dispatchedChecked(
   db: Database,
@@ -45,10 +46,13 @@ function dispatchedChecked(
   return {
     ...engine,
     file: (input) =>
-      db.transaction(async (tx) => {
-        if (await privateAudio(tx, at, true)) throw new PrivateAudioError();
-        return engine.file(input);
-      }),
+      dispatchHeld(
+        db,
+        async (tx) => {
+          if (await privateAudio(tx, at, true)) throw new PrivateAudioError();
+        },
+        () => engine.file(input),
+      ),
   };
 }
 

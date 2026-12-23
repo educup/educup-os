@@ -9,6 +9,7 @@ import { recordAudit } from "../audit";
 import { recordCodeSessionPush } from "../code-sessions";
 import { connectorScope } from "../connectors/catalog";
 import { type ConnectorDeps, GITHUB_APP_AUTH } from "../connectors/connections";
+import { dispatchHeld } from "../personal-agents/dispatch";
 import { place } from "../places";
 import { isRightHand } from "../right-hand";
 import { rightHandPlaceOn } from "../right-hand-seats";
@@ -611,21 +612,28 @@ async function proxyGit(
     person?.host === host.id ? await hostConnectionToken(deps.connectors, person.connection).catch(() => null) : null;
   /**
    * One forwarding of the pack, decided with it (R6, eighteenth round): a personal agent's runs are read `for share` in
-   * the transaction that forwards it, so none becomes reached, nor ends, between the decision and the send. Every
+   * the transaction that forwards it (`dispatchHeld`), so none becomes reached, nor ends, between the decision and the send. Every
    * attempt is decided again.
    */
   const forwardJudged = async (authorization?: string): Promise<Response | { refused: Response }> => {
     if (!personalPush) return authorization ? forward(body, authorization) : forward(body);
     let refused: Extract<PersonalPush, { ok: false }> | null = null;
-    const sent = await deps.db.transaction(async (tx) => {
-      const now = await personalPushRun(tx, { ...claims, machineId: machine.id, lock: true });
-      if (!now.ok) {
-        refused = now;
-        return null;
-      }
-      return authorization ? forward(body, authorization) : forward(body);
-    });
-    return refused ? { refused: await refusedPush(refused) } : (sent as Response);
+    class Refused extends Error {}
+    try {
+      return await dispatchHeld(
+        deps.db,
+        async (tx) => {
+          const now = await personalPushRun(tx, { ...claims, machineId: machine.id, lock: true });
+          if (now.ok) return;
+          refused = now;
+          throw new Refused();
+        },
+        () => (authorization ? forward(body, authorization) : forward(body)),
+      );
+    } catch (error) {
+      if (error instanceof Refused && refused) return { refused: await refusedPush(refused) };
+      throw error;
+    }
   };
   const first = personToken ? await forwardJudged(basic(host.gitLogin(personToken))) : null;
   if (first && "refused" in first) return first.refused;
