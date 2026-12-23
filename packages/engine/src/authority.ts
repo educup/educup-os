@@ -1,4 +1,4 @@
-import { and, type Executor, eq, gte, inArray, schema, sql } from "@agenteschat/db";
+import { and, type Executor, eq, gte, inArray, inTransaction, schema, sql } from "@agenteschat/db";
 import { caches, cachesEnabled } from "./cache";
 import { threadIsConfidential } from "./confidential";
 import { ownTyped } from "./message-origin";
@@ -126,7 +126,8 @@ export async function messageRoot(db: Executor, orgId: string, messageId: string
 
 /** `messageRoot`, null when the chain is broken or too long (nobody, for authority; unknown, for a principal). */
 async function readRoot(db: Executor, orgId: string, messageId: string): Promise<MessageRoot | null> {
-  if (!cachesEnabled()) return walkAndRemember(db, orgId, messageId);
+  // On its own inside a transaction: a walk started outside may be waiting for the very connection this one holds.
+  if (!cachesEnabled() || inTransaction()) return walkAndRemember(db, orgId, messageId);
   // A run's parallel reads ask for the same root at once: one walk answers them all.
   const key = `${orgId}:${messageId}`;
   let walk = walking.get(key);
