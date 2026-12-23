@@ -10124,6 +10124,14 @@ export function addDm(qc: QueryClient, orgId: string, dm: DirectMessage) {
   void qc.refetchQueries({ queryKey: key, exact: true, fetchStatus: "fetching" }, { cancelRefetch: false }).then(add);
 }
 
+/** Up to when the lists' row of a conversation counts as read, in ms: 0 for never, or for no row. */
+function rowReadAt(qc: QueryClient, orgId: string, channelId: string): number {
+  const row =
+    qc.getQueryData<Channel[]>(keys.channels(orgId))?.find((c) => c.id === channelId) ??
+    qc.getQueryData<DirectMessage[]>(keys.dms(orgId))?.find((d) => d.channelId === channelId);
+  return row?.lastReadAt ? Date.parse(row.lastReadAt) || 0 : 0;
+}
+
 /**
  * A conversation shows nothing unread in the cached lists (read here or on another device), read up to `lastReadAt`
  * when the server said (`channel.read`). The list where its last line came after that read, null for none: something
@@ -10617,15 +10625,32 @@ export function applyUnreadEvent(qc: QueryClient, orgId: string, event: { type: 
     // read of it on its way that may predate this one, or a last line that came after the read. Not that line while a
     // newer read of mine is on its way: messages coming faster than their reads' answers would have every one read the
     // lists again, for a count the next answer clears.
+    const at = Date.parse(e.lastReadAt);
+    // Moved back ("Marcar como não lida"): only the server knows how much is unread again.
+    const movedBack = rowReadAt(qc, orgId, e.channelId) > at;
     const after = clearUnread(qc, orgId, e.channelId, e.lastReadAt);
     const unsure = after !== null && !markingRead(qc, orgId, e.channelId) ? after : null;
     // `exact`: a read of mine changes nothing in the archived channels, which sit under the channels' key.
     for (const [list, queryKey] of [
       ["channels", keys.channels(orgId)],
       ["dms", keys.dms(orgId)],
-    ] as const)
-      if (unsure === list || qc.isFetching({ queryKey, exact: true }) > 0)
-        void qc.invalidateQueries({ queryKey, exact: true });
+    ] as const) {
+      const again = () => void qc.invalidateQueries({ queryKey, exact: true });
+      const query = qc.getQueryCache().find({ queryKey, exact: true });
+      const reading = query?.state.fetchStatus === "fetching";
+      if (unsure === list || (reading && movedBack)) again();
+      // An answer on its way may be from before this read: it is told of it as it lands, instead of asked for again.
+      else if (reading)
+        void query.promise?.then(
+          () => {
+            const said = rowReadAt(qc, orgId, e.channelId);
+            if (said === at) return;
+            const left = said > at ? list : clearUnread(qc, orgId, e.channelId, e.lastReadAt);
+            if (left === list && !markingRead(qc, orgId, e.channelId)) again();
+          },
+          () => {},
+        );
+    }
   } else if (e.type === "channel.muted") setMuted(qc, orgId, e.channelId, e.muted);
   else if (e.type === "chat.prefs") {
     putChatPrefs(qc, orgId, e.chatPrefs);
