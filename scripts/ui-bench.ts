@@ -18,6 +18,9 @@
  * server is apps/server/scripts/perf/serve.ts, the same one with a way for this script to write messages and send an
  * agent's events. `ms` there is from the last thing sent until the screen shows it, and `--only live` runs just them.
  * The quiet ones count the main thread's wakeups too: the tasks it ran, the timers and the frames among them.
+ *
+ * Compare `work` between two builds with `--cpu 1`. Chrome slows a page by making its thread wait, and some runs count
+ * that wait as work: the same 100 messages read 4 s in one run at `--cpu 4` and 19 s in another, and 1 s in each at 1.
  */
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
