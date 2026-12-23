@@ -3,7 +3,7 @@ import { billingHoldOf } from "@agenteschat/client/lib/billing";
 import { can } from "@agenteschat/client/lib/permissions";
 import { Button, type ButtonProps } from "@agenteschat/ui";
 import { useMutation } from "@tanstack/react-query";
-import { useRouterState } from "@tanstack/react-router";
+import { useRouter } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { navigateAway } from "@/lib/navigate";
@@ -18,9 +18,11 @@ export function useOpenBilling(orgId: string, from: BillingFrom, plan?: string) 
   const { t } = useTranslation();
   const api = useApi();
   const toast = useToast();
-  const here = useRouterState({ select: (s) => s.location.pathname });
+  // Read when pressed, never watched: every conversation holds this for its toasts, and drew itself whole again at each
+  // page the person went to.
+  const router = useRouter();
   return useMutation({
-    mutationFn: () => api.orgs.billingLink(orgId, from, here, plan),
+    mutationFn: () => api.orgs.billingLink(orgId, from, router.state.location.pathname, plan),
     onSuccess: ({ url }) => navigateAway(withTheme(url)),
     onError: () => toast.show(t("billing.failed"), "error"),
     meta: { silent: true },
