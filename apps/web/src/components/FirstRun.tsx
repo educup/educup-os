@@ -52,10 +52,10 @@ import { SetupAsks, SetupCardView, StepDialog, useDoneSay } from "@/components/A
 import { usePlanHold } from "@/components/ai/plan-hold";
 import { useOpenAppStore } from "@/components/app-store-context";
 import { BillingLinkButton } from "@/components/BillingLinkButton";
-import { ConnectFlow, type FlowState } from "@/components/ConnectFlow";
 import { ConnectorIcon } from "@/components/ConnectorIcon";
 import { useChannelActions } from "@/components/channel-actions";
 import { useConnectAi } from "@/components/connect-ai-context";
+import { ConnectFlow, type FlowState } from "@/components/connect-flow";
 import { useInviteDialog } from "@/components/invite/InviteDialog";
 import { useOrg } from "@/components/org-context";
 import { useFirstRunPowers } from "@/components/Standing";

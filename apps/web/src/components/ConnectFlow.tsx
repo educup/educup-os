@@ -80,6 +80,7 @@ import { BrandArt } from "@/components/BrandArt";
 import { ConnectorDialog, connectionLook, HeaderNames } from "@/components/ConnectorDialog";
 import { ConnectorIcon } from "@/components/ConnectorIcon";
 import { offerTaken, useRoutineOffer, useStartRoutine } from "@/components/ConnectRoutine";
+import { type ConnectFlowProps, type FlowState, useSignInLeftOffer } from "@/components/connect-flow";
 import { useConnectHere } from "@/components/connect-here";
 import { FlowTitle } from "@/components/FlowTitle";
 import { useStepText } from "@/components/Loading";
@@ -92,7 +93,7 @@ import { inDesktopApp, oauthReturnPath } from "@/lib/desktop";
 import { forgetGithubOrgs, keepGithubOrgs, readGithubOrgs } from "@/lib/github-orgs";
 import { inlineWords } from "@/lib/markdown";
 import { navigateAway } from "@/lib/navigate";
-import { rememberSignIn, takeUnfinishedSignIn } from "@/lib/relay-retry";
+import { rememberSignIn } from "@/lib/relay-retry";
 import { useToast } from "@/lib/toast";
 import "./connectors.css";
 
@@ -102,53 +103,19 @@ import "./connectors.css";
  * page; every agent uses it, sensitive actions ask; the app's routine on. Back from there, one notice says it connected,
  * with "Ajustar", which opens the connection's dialog, where each of those is changed.
  */
-export type FlowState =
-  /**
-   * Connecting: a catalog entry, or `null` for any MCP server by address. `add`: another account of `item`'s server
-   * (an MCP server takes several); `reconnect`: a new sign-in for `item`, whose name, tools and agents stay. `url`: the
-   * address already typed in (an agent's card). `account`: GitHub's sign-in alone, without the agentes.chat app first.
-   * `personal`: a connection of the person's own (who may not add the team's always connects their own). `dialog`: the
-   * form, not straight to the service's page (the store's "Configurações avançadas"; GitHub's organizations after a
-   * new sign-in). `viaComputer`: its sign-in comes back through the desktop app (ADR 0299), asked after the server
-   * refused our return address.
-   */
-  | {
-      step: 0;
-      def: ConnectorDef | null;
-      mode?: "add" | "reconnect";
-      item?: ConnectedItem;
-      url?: string;
-      account?: boolean;
-      personal?: boolean;
-      /** A package requires a separate personal sign-in for the agents named on its card. */
-      initialAgentIds?: string[];
-      dialog?: boolean;
-      viaComputer?: boolean;
-    }
-  /** Connected: a notice says it (with "Ajustar") and the app's routine starts; nothing to press. */
-  | { step: "done"; item: ConnectedItem }
-  /** A connection's dialog (`page`: who uses it, or what they can do). */
-  | { step: "open"; item: ConnectedItem; page?: "who" | "tools" };
-
 /** Back from OAuth the app lands here; the server adds `?connected=…`. In the desktop app, through its window. */
 const returnPath = (orgId: string) => oauthReturnPath(`/org/${orgId}/settings/connectors`);
 
-export function ConnectFlow({
-  flow,
-  onChange,
-  onClose,
-  returnTo,
-}: {
-  flow: FlowState | null;
-  onChange: (flow: FlowState) => void;
-  onClose: () => void;
-  /** Where signing in elsewhere comes back to (a path on the site); Conectores by default. */
-  returnTo?: string;
-}) {
+export function ConnectFlow(props: ConnectFlowProps) {
+  useSignInLeftOffer(props.onChange);
+  return <ConnectFlowSteps {...props} />;
+}
+
+/** The flow itself, without the offer of a sign-in left halfway (`connect-flow.tsx`, which makes it before this loads). */
+export function ConnectFlowSteps({ flow, onChange, onClose, returnTo }: ConnectFlowProps) {
   // Each flow its own: picking the same service again (the desktop app stays while its browser signs in) starts anew.
   const seq = useRef({ flow, n: 0 });
   if (seq.current.flow !== flow) seq.current = { flow, n: seq.current.n + 1 };
-  useSignInLeftOffer(onChange);
   if (!flow) return null;
   if (flow.step === "done")
     return (
@@ -239,45 +206,6 @@ function Connected({ item, onAdjust, onClose }: { item: ConnectedItem; onAdjust:
     end.current();
   }, [offer.loading]);
   return null;
-}
-
-/**
- * Back from a server's own page without connecting (Back from its error page): it may have refused our return address,
- * so one notice offers to connect through the desktop app instead (ADR 0299). Once per sign-in left, also when the
- * browser shows the page again from its cache.
- */
-function useSignInLeftOffer(onChange: (flow: FlowState) => void) {
-  const { t } = useTranslation();
-  const { org, me } = useOrg();
-  const toast = useToast();
-  const catalog = useCatalog();
-  const offer = useRef(() => {});
-  offer.current = () => {
-    const left = takeUnfinishedSignIn(window.location.search);
-    if (!left) return;
-    const access = left.packageAccess;
-    if (access && (access.orgId !== org.id || access.userId !== me.user.id)) return;
-    const def = catalog.data?.connectors.find((c) => c.id === left.defId) ?? null;
-    toast.show(t("connectFlow.computer.retry", { name: left.name }), "neutral", {
-      label: t("connectFlow.computer.retryAction"),
-      run: () =>
-        onChange({
-          step: 0,
-          def,
-          url: access || !def ? left.serverUrl : undefined,
-          viaComputer: true,
-          ...(access ? { personal: true, initialAgentIds: access.agentIds } : {}),
-        }),
-    });
-  };
-  useEffect(() => {
-    offer.current();
-    const shown = (e: PageTransitionEvent) => {
-      if (e.persisted) offer.current();
-    };
-    window.addEventListener("pageshow", shown);
-    return () => window.removeEventListener("pageshow", shown);
-  }, []);
 }
 
 type Way = "auto" | "key" | "own";
