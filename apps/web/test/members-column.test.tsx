@@ -4,7 +4,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 setupDom();
 
 import type { AiStatus } from "@agenteschat/client";
-import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { COMPACT_QUERY, DESKTOP_QUERY } from "@/components/NavDrawer";
 import { TABLET_QUERY } from "@/components/sidebar-state";
 import { STORAGE_KEYS } from "@/lib/storage";
@@ -117,6 +117,47 @@ describe("the members column", () => {
     await act(async () => fireEvent.click(toggle()));
     await act(async () => fireEvent.click(toggle()));
     expect(column()?.hasAttribute("data-entering")).toBe(true);
+  });
+
+  test("as the column glides, the messages stand at the width they end with, and are let go of after", async () => {
+    widthIs(DESKTOP_QUERY);
+    // The page 1108 wide: the column takes 300 of it, and the 8 before it are the sheets' gap.
+    const box = spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const width = this.matches(".members-side")
+        ? 300
+        : this.matches(".channel__messages")
+          ? column()
+            ? 800
+            : 1108
+          : 0;
+      return new DOMRect(0, 0, width, 0);
+    });
+    const gap = document.head.appendChild(document.createElement("style"));
+    gap.textContent = ".members-side { margin-left: 8px }";
+    try {
+      await open();
+      const list = document.querySelector(".channel__messages") as HTMLElement;
+      // Where the glide holds the messages: 0 when nothing does.
+      const held = () => Number.parseFloat(list.style.width) || 0;
+      expect(held()).toBe(0);
+      await act(async () => fireEvent.click(toggle()));
+      expect(held()).toBe(1108);
+      // Opened again before it was let go of: the width it ends with now.
+      await act(async () => fireEvent.click(toggle()));
+      expect(held()).toBe(800);
+      const ended = new Event("animationend", { bubbles: true });
+      // What moves inside the column ends nothing.
+      column()?.firstElementChild?.dispatchEvent(new Event("animationend", { bubbles: true }));
+      expect(held()).toBe(800);
+      column()?.dispatchEvent(ended);
+      expect(list.getAttribute("style") ?? "").toBe("");
+      await act(async () => fireEvent.click(toggle()));
+      expect(held()).toBe(1108);
+      await waitFor(() => expect(list.getAttribute("style") ?? "").toBe(""));
+    } finally {
+      box.mockRestore();
+      gap.remove();
+    }
   });
 
   test("a kept conversation's column stays in the page, unseen, and the one on screen is the one that acts", async () => {

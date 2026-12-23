@@ -241,6 +241,39 @@ export function markShown(column: HTMLElement | null) {
 const SHOWN = ':not([style*="display: none"])';
 const shownIn = (pages: HTMLElement, selector: string) =>
   pages.querySelector<HTMLElement>(`:scope > ${selector}${SHOWN}`);
+
+/** How long a leaving column's copy stays (`leaveAnimated`), a little over its glide. */
+const LEFT_MS = 400;
+/** The messages held at a width (`holdMessages`), and what lets go of each. */
+const held = new WeakMap<HTMLElement, () => void>();
+
+/** Its width to the fraction: rounded, words that just fit would wrap once more as the glide ends. */
+const widthOf = (el: HTMLElement | null | undefined) => el?.getBoundingClientRect().width ?? 0;
+
+/** The messages beside the column, in the conversation on screen. */
+const messagesIn = (pages: HTMLElement) =>
+  shownIn(pages, ".shell__main")?.querySelector<HTMLElement>(
+    ":scope > .channel__body > .channel__col > .channel__messages",
+  );
+
+/**
+ * While the column glides, the messages beside it stand at the `width` they end with: they are laid out once, and only
+ * the sheet around them, its header and the composer follow the column's edge. Laid out at every width on the way, each
+ * frame of the glide cost a long conversation its whole screen. Returns what lets go of them.
+ */
+function holdMessages(list: HTMLElement | null | undefined, width: number): () => void {
+  // No layout (a test's page): nothing to hold.
+  if (!list || width <= 0) return () => {};
+  held.get(list)?.();
+  Object.assign(list.style, { boxSizing: "border-box", width: `${width}px`, contain: "size" });
+  const letGo = () => {
+    if (held.get(list) !== letGo) return;
+    held.delete(list);
+    for (const name of ["box-sizing", "width", "contain"]) list.style.removeProperty(name);
+  };
+  held.set(list, letGo);
+  return letGo;
+}
 /** The grip measures the column on screen, among the ones kept. */
 const SHOWN_COLUMN_DOCK: GripDock = { ...SIDE_COLUMN_DOCK, panel: `${SIDE_COLUMN_DOCK.panel}${SHOWN}` };
 
@@ -285,20 +318,34 @@ export function SideSheet({
     // Never pressed (0): a page drawn within its first 600 ms of `performance.now()` would read as just toggled.
     const byHand = () => moved.current > 0 && performance.now() - moved.current < MOVED_MS;
     // Only its own glide ends it: what moves inside it (a row coming in) bubbles up here too.
+    let letGo = () => {};
     const entered = (e: AnimationEvent) => {
-      if (sheet && e.target === sheet) delete sheet.dataset.entering;
+      if (!sheet || e.target !== sheet) return;
+      delete sheet.dataset.entering;
+      letGo();
     };
     if (sheet && byHand()) {
+      const list = messagesIn(pages);
+      if (list) held.get(list)?.();
+      // Beside another column still on its way out, the room the messages end with isn't the room they have now.
+      if (!pages.querySelector(":scope > .members-side[data-leaving]")) letGo = holdMessages(list, widthOf(list));
       sheet.dataset.entering = "";
       sheet.addEventListener("animationend", entered);
     }
     return () => {
       sheet?.removeEventListener("animationend", entered);
+      letGo();
       if (!sheet || !byHand()) return;
+      // All read before anything changes: the room the column gives back is its own and the gap before it.
+      const list = messagesIn(pages);
+      const gap = Number.parseFloat(getComputedStyle(sheet).marginLeft) || 0;
+      const own = sheet.offsetWidth;
+      const width = list ? widthOf(list) + widthOf(sheet) + gap : 0;
       // Its width and its header's height stay with the copy that leaves: the work's sheet loses both as it goes.
-      sheet.style.setProperty("--side-col-w", `${sheet.offsetWidth}px`);
+      sheet.style.setProperty("--side-col-w", `${own}px`);
       sheet.style.setProperty("--side-head-h", pages.style.getPropertyValue("--side-head-h"));
       leaveAnimated([sheet]);
+      setTimeout(holdMessages(list, width), LEFT_MS);
     };
   }, [pages, moved]);
   // Its header as tall as the page's (`SideHead`), followed as that one grows or another takes its place.
@@ -309,16 +356,20 @@ export function SideSheet({
     head.current?.stop();
     head.current = null;
     if (!(of instanceof HTMLElement)) return;
-    const fit = () => {
-      const next = `${of.offsetHeight}px`;
+    const fit = (height: number) => {
+      const next = `${Math.round(height)}px`;
       if (next === lastHeadH.current) return;
       lastHeadH.current = next;
       pages.style.setProperty("--side-head-h", next);
     };
-    // First with the frame's own layout, before it is drawn: read here, it was one of the page's own, and one more after.
-    const watch = typeof ResizeObserver === "function" ? new ResizeObserver(fit) : null;
+    // First with the frame's own layout, before it is drawn. The height it is told, never one asked for: on each frame of
+    // a glide or a drag, asking laid the page out again.
+    const watch =
+      typeof ResizeObserver === "function"
+        ? new ResizeObserver(([entry]) => fit(entry?.borderBoxSize?.[0]?.blockSize ?? of.offsetHeight))
+        : null;
     if (watch) watch.observe(of);
-    else fit();
+    else fit(of.offsetHeight);
     head.current = { of, stop: () => watch?.disconnect() };
   });
   useLayoutEffect(
