@@ -1,4 +1,5 @@
 import { type ComponentProps, type ComponentType, createElement, lazy } from "react";
+import { quietly } from "./quiet-styles";
 
 const loaders = new Set<() => Promise<unknown>>();
 const coming = new Set<Promise<unknown>>();
@@ -48,7 +49,15 @@ export function lazyDialog<T extends ComponentType<any>>(
     asked.then(settled, settled);
     return loading;
   };
-  if (preload === "idle") loaders.add(get);
+  /** Its stylesheets, kept off while it came ahead of time, turned on. */
+  let show: (() => void) | null = null;
+  if (preload === "idle")
+    loaders.add(() => {
+      if (loading) return loading;
+      const ahead = quietly(get);
+      show = ahead.show;
+      return ahead.asked;
+    });
   const fresh = () => lazy(() => get().then((component) => ({ default: component })));
   let Lazy = fresh();
   const renew = () => {
@@ -56,6 +65,9 @@ export function lazyDialog<T extends ComponentType<any>>(
   };
   function Dialog(props: ComponentProps<T>) {
     "use no memo";
+    // Before its elements are in the page: what it measures as it opens is measured with its styles.
+    show?.();
+    show = null;
     const Shown = (loaded ?? Lazy) as ComponentType<ComponentProps<T>>;
     return createElement(Shown, props);
   }
