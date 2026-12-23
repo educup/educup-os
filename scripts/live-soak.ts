@@ -181,7 +181,7 @@ const inPage = `(() => {
     did() { return (window.__aim?.did ?? []).join("; ") + (window.__aim?.e?.isConnected ? "" : "; replaced since"); },
     slip() {
       const { e, on } = window.__aim ?? {};
-      if (!e || !on || e.contains(on) || on.contains(e)) return "";
+      if (!e || !on || e.contains(on)) return "";
       const now = e.getBoundingClientRect();
       const { x, y } = window.__aim.at;
       return "fell on " + on.tagName + " " + words(on).slice(0, 30) + ", " + (e.isConnected ? "now " + Math.round(now.x + now.width / 2 - x) + "," + Math.round(now.y + now.height / 2 - y) + " from there" : "gone meanwhile");
@@ -452,8 +452,8 @@ class Person {
       await this.page.cdp("Input.insertText", { text: " " });
     await this.key("Enter", "Enter", 13, "\r");
     const written = { tag, channelId: this.at?.id ?? "", thread, body, gone: false };
-    this.written.push(written);
     if (!(await this.comes(`${box}?.value === ""`, 2_000))) throw new Miss(`${tag} stayed in the box`);
+    this.written.push(written);
     note(this, `  wrote ${body.slice(0, 40)}`);
     return written;
   }
@@ -499,8 +499,15 @@ class Person {
       `(() => { const r = ${row}; if (!r) return "the row is gone"; const b = r.querySelector("[role=toolbar]"); const over = [...document.querySelectorAll(":hover")].at(-1); return JSON.stringify({ hovered: r.matches(":hover"), over: over && over.tagName + "." + over.className, bar: b && { opacity: getComputedStyle(b).opacity, events: getComputedStyle(b).pointerEvents, visibility: getComputedStyle(b).visibility, buttons: [...b.querySelectorAll("button")].map((x) => x.getAttribute("aria-label")) }, row: { ...r.dataset }, cls: r.className, above: r.closest("[data-scrolling], [data-quiet], [inert]")?.outerHTML.slice(0, 200) }); })()`,
     );
 
-  /** Closes whatever is open over the page. */
+  /** Closes whatever is open over the page, and a thread a press that fell on its line opened. */
   async clear() {
+    if (
+      this.at &&
+      (await this.run<boolean>(
+        "Boolean([...document.querySelectorAll('.thread-panel')].find((p) => p.checkVisibility()))",
+      ))
+    )
+      await this.go(this.at).catch(() => {});
     for (let i = 0; i < 4; i++) {
       if (
         !(await this.run<boolean>("Boolean(document.querySelector('[role=dialog], .ac-menu, .ac-emoji, .ac-popover'))"))
@@ -534,7 +541,11 @@ async function act(who: Person, id: string, name: string, what: string) {
     try {
       return await who.press(button(who.row(id), name), what, 700);
     } catch (error) {
-      if (error instanceof Slip || tries === 4 || !(await who.over(id))) throw error;
+      if (error instanceof Slip) throw error;
+      if (tries < 4 && (await who.over(id))) continue;
+      // Its first line, where its actions are, went out of view as the conversation followed what came.
+      const top = await who.run<number | null>(`${who.row(id)}?.getBoundingClientRect().top ?? null`);
+      throw top === null || top < 160 || top > 800 ? new Slip(`${what}: it scrolled away`) : error;
     }
   }
 }
