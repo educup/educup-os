@@ -946,6 +946,8 @@ export function applyTaskEvent(qc: ReturnType<typeof useQueryClient>, orgId: str
 
 /** A tab away at least this long reads its open conversation again when it comes back (a quick switch doesn't). */
 export const RESYNC_AFTER_HIDDEN_MS = 10_000;
+/** How long a socket replaced on waking has to come back before the page reads without it. */
+export const REOPEN_GRACE_MS = 3_000;
 
 /**
  * Events already applied. A thread open beside its channel is a second view of that channel, and every listener gets
@@ -985,7 +987,14 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
       // On reconnect or return after being hidden, refresh computer queues too (a missed `computer.queue` event).
       if (reconnect) void qc.invalidateQueries({ queryKey: [...keys.machines(orgId), "queue"] });
     };
+    // What the reconnect reads anyway, for a socket that doesn't come back.
+    let alone: ReturnType<typeof setTimeout> | undefined;
+    const checkRest = () => {
+      check();
+      void qc.invalidateQueries({ queryKey: ["org", orgId, "threads", "channel", channelId] });
+    };
     const confirmed = (missedNothing: boolean) => {
+      clearTimeout(alone);
       const isReconnect = subscribedOnce;
       subscribedOnce = true;
       if (missedNothing) heard.current = new Set();
@@ -1006,13 +1015,17 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
       const away = hiddenAt === null ? 0 : Date.now() - hiddenAt;
       hiddenAt = null;
       if (away < RESYNC_AFTER_HIDDEN_MS) return;
-      check();
+      // What was said is read now whatever the socket's state. Found dead (`checkAlive`, which hears this event first),
+      // its replacement reads the rest as it opens, so here that waits: asking now had it all asked twice.
       resync(true);
-      void qc.invalidateQueries({ queryKey: ["org", orgId, "threads", "channel", channelId] });
+      clearTimeout(alone);
+      if (connection.isOpen) checkRest();
+      else alone = setTimeout(checkRest, REOPEN_GRACE_MS);
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       generation++;
+      clearTimeout(alone);
       offSubscribed();
       document.removeEventListener("visibilitychange", onVisibility);
     };
