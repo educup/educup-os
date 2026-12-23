@@ -41,7 +41,7 @@ const pickEmoji = async (trigger: HTMLElement, name: string) => {
   await act(async () => fireEvent.click(trigger));
   await settle(1);
   const picker = screen().getByRole("dialog", { name: "Emojis" });
-  await act(async () => fireEvent.click(within(picker).getByRole("button", { name })));
+  await act(async () => fireEvent.click(await within(picker).findByRole("button", { name })));
   await settle(3);
 };
 
