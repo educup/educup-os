@@ -3,6 +3,7 @@ import { brandHtml } from "@agenteschat/i18n/brand";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { splitCssLists } from "./vite-css-lists.ts";
 import { preloadLocale } from "./vite-locale-preload.ts";
 import { scopedReactCompiler } from "./vite-react-compiler.ts";
 
@@ -20,6 +21,7 @@ export default defineConfig({
     react(),
     ...scopedReactCompiler(),
     preloadLocale(),
+    splitCssLists(),
     { name: "educup-brand", transformIndexHtml: brandHtml },
     // When this build was made, on its pages: a later build's `agentes-oldest-good` (index.html) is compared with it.
     {

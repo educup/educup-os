@@ -19,6 +19,7 @@ import {
   PixelSky,
   pixelBurst,
   pixelOf,
+  SKY_FRAME_MS,
   SKY_TONES,
   type SkyOptions,
   skyHourOf,
@@ -525,6 +526,9 @@ export function prepareBurst(from: HTMLElement): () => void {
 
 /* ---------- Sidebar ---------- */
 
+/** How much of the way to its new level a horizon goes in `seconds`: 4% a frame, whatever time a frame takes. */
+const eased = (seconds: number) => 1 - 0.96 ** (Math.max(0, seconds) / (SKY_FRAME_MS / 1000));
+
 /** The sky rising from the sidebar's bottom: fuller the more agents are working. No pixel agents (product decision: they drew the eye for nothing). */
 export function SidebarHorizon({ working, total }: { working: number; total: number }) {
   const share = total > 0 ? Math.min(1, working / Math.min(total, 3)) : 0;
@@ -534,7 +538,9 @@ export function SidebarHorizon({ working, total }: { working: number; total: num
   const level = useRef({ now: target, target });
   level.current.target = target;
   if (reduced) level.current.now = target;
+  const at = useRef(0);
   const opts: SkyOptions = {
+    drift: true,
     pixel: 4,
     surface: "--side",
     palette: (bg) => softTones("sky", bg),
@@ -549,7 +555,8 @@ export function SidebarHorizon({ working, total }: { working: number; total: num
     },
     blobs: (tt) => {
       const l = level.current;
-      l.now += (l.target - l.now) * 0.04;
+      l.now += (l.target - l.now) * eased(tt - at.current);
+      at.current = tt;
       return [
         [0.3 + 0.2 * S(tt * 0.2), 0.95, 0.05, 0.1 * l.now],
         [0.75 + 0.15 * C(tt * 0.17), 0.9, 0.04, 0.1 * l.now],
@@ -592,6 +599,7 @@ export function WorkspaceSky({ part, rail = false }: { part: "bar" | "side"; rai
     };
   }, [part]);
   const opts: SkyOptions = {
+    drift: true,
     pixel: WORKSPACE_SKY_PX,
     // The icon rail is its own glass; the title bar keeps the sidebar's paper.
     surface: rail && part === "side" ? "--glass-solid" : "--side",
@@ -636,6 +644,7 @@ export function WorkspaceSky({ part, rail = false }: { part: "bar" | "side"; rai
 /** Under the workspace's full-screen menu (MenuOverlay): a calm horizon in soft tones, no sprites. */
 export function MenuHorizon() {
   const opts: SkyOptions = {
+    drift: true,
     pixel: 4,
     surface: "--bg",
     palette: (bg) => softTones("sky", bg),

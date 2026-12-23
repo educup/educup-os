@@ -7,11 +7,23 @@
  * everything back.
  */
 import { spyOn } from "bun:test";
+import { sleeper } from "../src/frame-clock";
 
 export function canvasPage({ width, height, reduced = false }: { width: number; height: number; reduced?: boolean }) {
   let size = { width, height };
   let clock = 0;
   let queue: FrameRequestCallback[] = [];
+  // The clock's sleeps between frames, by when they end.
+  let sleeps: { id: number; at: number; wake: () => void }[] = [];
+  let slept = 0;
+  const { set, clear } = sleeper;
+  sleeper.set = (wake, ms) => {
+    sleeps.push({ id: ++slept, at: clock + ms, wake });
+    return slept as unknown as ReturnType<typeof setTimeout>;
+  };
+  sleeper.clear = (id) => {
+    sleeps = sleeps.filter((s) => s.id !== (id as unknown as number));
+  };
   const g = globalThis as unknown as Record<string, unknown>;
   const saved = {
     requestAnimationFrame: g.requestAnimationFrame,
@@ -60,6 +72,7 @@ export function canvasPage({ width, height, reduced = false }: { width: number; 
     ({ x: 0, y: 0, left: 0, top: 0, right: size.width, bottom: size.height, ...size }) as DOMRect;
   Object.defineProperty(canvas, "offsetParent", { get: () => host });
   let draws = 0;
+  let woke = 0;
   let last: ImageData | null = null;
   canvas.getContext = (() => ({
     createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
@@ -80,14 +93,23 @@ export function canvasPage({ width, height, reduced = false }: { width: number; 
       size = { width: w, height: h };
       for (const cb of resized) cb();
     },
-    /** Animation frames asked for and not run yet. */
-    pending: () => queue.length,
+    /** The clock, in ms since the page opened. */
+    now: () => clock,
+    /** Frames asked for and not run yet, a sleep that ends in one included. */
+    pending: () => queue.length + sleeps.length,
+    /** Frames run so far that something had asked for: how often the page woke. */
+    woke: () => woke,
     /** Runs `ms` of a 60 Hz screen. */
     frames(ms: number) {
       for (const end = clock + ms; clock < end; ) {
         clock += 1000 / 60;
+        // The sleeps that ended since the last frame ask for this one.
+        const over = sleeps.filter((s) => s.at <= clock - 1);
+        sleeps = sleeps.filter((s) => !over.includes(s));
+        for (const s of over) s.wake();
         const due = queue;
         queue = [];
+        if (due.length) woke++;
         for (const cb of due) cb(clock);
       }
     },
@@ -105,6 +127,8 @@ export function canvasPage({ width, height, reduced = false }: { width: number; 
       now.mockRestore();
       media.mockRestore();
       Object.assign(g, saved);
+      sleeper.set = set;
+      sleeper.clear = clear;
     },
   };
 }

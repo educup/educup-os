@@ -34,6 +34,8 @@ import { type CalmZone, lightToward, opaque, placeSprite, riseColumn, spriteNear
 afterEach(() => cleanup());
 
 const opts = { palette: SKY_TONES, base: () => 0.5 };
+/** A field that turns in every frame: a loop's frames show in what it draws. */
+const moving = { palette: SKY_TONES, base: (_u: number, v: number, t: number) => 0.5 + 0.5 * Math.sin(v * 9 + t * 7) };
 
 describe("sky tones", () => {
   test("parses hex (short and long) and rgb(); anything else is mid gray", () => {
@@ -191,10 +193,10 @@ describe("the sky's loop", () => {
    * A sky on a page whose frames run by hand. The page's own frames asked for before (the other tests' skies) run
    * first: the loop is one for the whole page.
    */
-  async function skyPage(reduced: boolean) {
+  async function skyPage(reduced: boolean, extra: Partial<SkyOptions> = {}) {
     await new Promise((r) => setTimeout(r, 100));
     const page = canvasPage({ width: 40, height: 40, reduced });
-    const stop = startSky(page.canvas, () => opts);
+    const stop = startSky(page.canvas, () => ({ ...moving, ...extra }));
     const close = page.close;
     return Object.assign(page, {
       close() {
@@ -261,6 +263,114 @@ describe("the sky's loop", () => {
       page.onScreen(true);
       page.frames(500);
       expect(page.draws()).toBeGreaterThan(drawn + 10);
+    } finally {
+      page.close();
+    }
+  });
+
+  test("a sky that only drifts draws 4 times a second, and the page wakes for that alone", async () => {
+    // A cell turns now and then, as the sidebar's horizon.
+    const base = (u: number, v: number, t: number) => 0.4 * v + 0.02 * Math.sin(u * 5 + t * 0.6);
+    const page = await skyPage(false, { base, drift: true, light: 0 });
+    try {
+      page.frames(500);
+      const [drawn, woke] = [page.draws(), page.woke()];
+      page.frames(4000);
+      expect(page.woke() - woke).toBeLessThanOrEqual(17);
+      expect(page.draws() - drawn).toBeLessThanOrEqual(17);
+      expect(page.draws()).toBeGreaterThan(drawn);
+    } finally {
+      page.close();
+    }
+  });
+
+  test("a drifting sky shows the picture the full rate shows at that moment, cell for cell", async () => {
+    const random = spyOn(Math, "random").mockReturnValue(0.4);
+    const base = (u: number, v: number, t: number) => 0.7 * v + 0.05 * Math.sin(u * 5 + v * 3 + t * 0.6);
+    const seen: number[][] = [];
+    try {
+      for (const drift of [true, false]) {
+        const page = await skyPage(false, { base, drift, light: 0 });
+        try {
+          for (let i = 0; i < 6; i++) {
+            // Right after a drifting frame: the clock is at a multiple of its 250 ms.
+            page.frames(500 - (page.now() % 500) + 1);
+            seen.push([...(page.image()?.pixels ?? [])]);
+          }
+        } finally {
+          page.close();
+        }
+      }
+    } finally {
+      random.mockRestore();
+    }
+    expect(seen.slice(0, 6).flat().length).toBe(600);
+    const off = seen
+      .slice(0, 6)
+      .flat()
+      .filter((cell, i) => cell !== seen.slice(6).flat()[i]).length;
+    // The full rate's own frame is up to 32 ms away.
+    expect(off).toBeLessThanOrEqual(3);
+  });
+
+  test("a drifting sky whose level rises follows it at the full rate, then rests again", async () => {
+    let level = 0.1;
+    let to = 0.1;
+    let at = 0;
+    const base = (_u: number, v: number) => level * v;
+    const blobs = (t: number) => {
+      level += (to - level) * (at ? 1 - 0.4 ** (t - at) : 0);
+      at = t;
+      return [];
+    };
+    const page = await skyPage(false, { base, blobs, drift: true, light: 0 });
+    try {
+      page.frames(1000);
+      to = 0.9;
+      page.frames(300);
+      const rising = page.woke();
+      page.frames(500);
+      expect(page.woke() - rising).toBeGreaterThanOrEqual(10);
+      page.frames(6000);
+      const woke = page.woke();
+      page.frames(2000);
+      expect(page.woke() - woke).toBeLessThanOrEqual(9);
+    } finally {
+      page.close();
+    }
+  });
+
+  test("the pointer's light on a drifting sky follows at the full rate; far from the sky it wakes nothing", async () => {
+    const page = await skyPage(false, { base: () => 0.4, drift: true, lightR: 0.1 });
+    const point = (clientX: number, clientY: number) => {
+      const e = new Event("pointermove");
+      window.dispatchEvent(Object.assign(e, { clientX, clientY }));
+    };
+    try {
+      point(2000, 20);
+      page.frames(3000);
+      let woke = page.woke();
+      for (let i = 0; i < 20; i++) {
+        point(2000 + i, 400);
+        page.frames(50);
+      }
+      expect(page.woke() - woke).toBeLessThanOrEqual(5);
+      woke = page.woke();
+      point(20, 20);
+      page.frames(500);
+      expect(page.woke() - woke).toBeGreaterThanOrEqual(12);
+    } finally {
+      page.close();
+    }
+  });
+
+  test("the same picture again is not painted: nothing on the page to draw", async () => {
+    const page = await skyPage(false, { base: () => 0.4, light: 0 });
+    try {
+      page.frames(200);
+      const drawn = page.draws();
+      page.frames(1000);
+      expect(page.draws()).toBe(drawn);
     } finally {
       page.close();
     }
