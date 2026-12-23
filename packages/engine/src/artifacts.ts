@@ -831,6 +831,13 @@ export async function withFileFacts<T extends { id: string; version: number }>(
   });
 }
 
+/** The `fileFacts` of the uploaded files of a list, by file, at the version each one is listed at, in one read. */
+export async function fileFactsOf(db: Database, orgId: string, list: readonly ArtifactView[]) {
+  const refs = list.filter((a) => a.kind === "file").map((a) => ({ id: a.id, version: a.version }));
+  const rows = await versionRows(db, refs);
+  return new Map(rows.filter((v) => v.orgId === orgId).map((v) => [v.artifactId, fileFacts(v)]));
+}
+
 /** Whether a `file` version's bytes are worth reading for `text`. */
 const wantsFileText = (v: Pick<VersionRow, "fileName" | "contentType" | "size">) =>
   v.size <= TEXT_READ_BYTES && isTextFile(v.fileName ?? "", v.contentType);
@@ -2658,7 +2665,7 @@ async function versionRow(db: Database, a: ArtifactRow, version?: number) {
         .from(artifactVersions)
         .where(and(eq(artifactVersions.artifactId, a.id), eq(artifactVersions.version, wanted)))
     : [];
-  if (!v) throw new NotFoundError("Version not found", "artifact.version_not_found", { latest: a.currentVersion });
+  if (!v) throw versionGone(a);
   return v;
 }
 
@@ -2710,16 +2717,49 @@ export async function storedFileOfArtifact(
   version?: number,
 ) {
   const a = await readable(deps, actor, orgId, artifactId);
+  return whereStored(await versionRow(deps.db, uploaded(a), version));
+}
+
+const uploaded = (a: ArtifactRow) => {
   if (a.kind !== "file") throw new ValidationError(`this artifact is a ${a.kind}, not an uploaded file`);
-  const v = await versionRow(deps.db, a, version);
-  return {
-    version: v.version,
-    name: v.fileName ?? "file",
-    storageConfigId: v.storageConfigId,
-    blobKey: v.blobKey,
-    size: v.size,
-    sha256: v.sha256,
-  };
+  return a;
+};
+
+const versionGone = (a: ArtifactRow) =>
+  new NotFoundError("Version not found", "artifact.version_not_found", { latest: a.currentVersion });
+
+const whereStored = (v: VersionRow) => ({
+  version: v.version,
+  name: v.fileName ?? "file",
+  storageConfigId: v.storageConfigId,
+  blobKey: v.blobKey,
+  size: v.size,
+  sha256: v.sha256,
+});
+
+/**
+ * `storedFileOfArtifact` for many versions a person asks for at once (a grid's thumbnails): the same checks, each asked
+ * of the database once for all of them. What may not be had comes back as the error it would have thrown, in its place.
+ */
+export async function storedFilesOfArtifacts(
+  deps: ArtifactDeps,
+  userId: string,
+  orgId: string,
+  refs: readonly { id: string; version: number }[],
+): Promise<(ReturnType<typeof whereStored> | Error)[]> {
+  const rows = await readableRows(deps.db, userId, orgId, refs);
+  const wanted = refs.filter((r) => rows.has(r.id.toLowerCase()));
+  const versions = new Map((await versionRows(deps.db, wanted)).map((v) => [`${v.artifactId}@${v.version}`, v]));
+  return refs.map(({ id, version }) => {
+    const a = rows.get(id.toLowerCase());
+    if (!a) return new NotFoundError("Artifact not found");
+    try {
+      const v = versions.get(`${uploaded(a).id}@${version}`);
+      return v ? whereStored(v) : versionGone(a);
+    } catch (error) {
+      return error as Error;
+    }
+  });
 }
 
 /** An uploaded file's bytes as the actor reads it, for a connector that posts it elsewhere (ADR 0170). */
@@ -2965,6 +3005,24 @@ export const filesOf = async (db: Database, orgId: string, refs: readonly { id: 
         .select()
         .from(artifacts)
         .where(and(eq(artifacts.orgId, orgId), idIn(artifacts.id, refs)));
+
+/** Those of these files a member reads, by id, each check asked of the database once for all of them. */
+async function readableRows(db: Database, userId: string, orgId: string, refs: readonly { id: string }[]) {
+  await requireMember(db, { type: "person", userId }, orgId);
+  const wanted = refs.filter((r) => UUID.test(r.id));
+  const rows = (await filesOf(db, orgId, wanted)).filter((a) => !a.deletedAt);
+  // As `personCanRead`: where each lives and its sharing, and never one a reached run holds from them.
+  const reads = placeReader(db, userId, orgId);
+  const [places, held] = await Promise.all([
+    Promise.all(rows.map((a) => personReadsPlace(db, userId, orgId, a, reads))),
+    heldFileIdsFor(
+      db,
+      rows.map((a) => a.id),
+      userId,
+    ),
+  ]);
+  return new Map(rows.filter((a, i) => places[i] && !held.has(a.id)).map((a) => [a.id, a]));
+}
 
 /** These versions of these files, in one read. */
 async function versionRows(db: Database, asked: { id: string; version: number }[]): Promise<VersionRow[]> {

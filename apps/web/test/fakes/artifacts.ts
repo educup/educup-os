@@ -273,13 +273,24 @@ export function createMockArtifacts(
       const at = Number(cursor ?? 0);
       const counts: Partial<Record<ArtifactKind, number>> = {};
       if (!cursor) for (const a of await listed(orgId, filters, true)) counts[a.kind] = (counts[a.kind] ?? 0) + 1;
+      // As the server's list: what each uploaded file is, enough to draw its card.
+      const withFile = async (a: Artifact): Promise<Artifact> => {
+        const s = await find(orgId, a.id);
+        const content = s.versions.find((v) => v.version === a.version)?.content;
+        if (content?.kind !== "file") return a;
+        const { name, contentType, size, width, height } = content;
+        return { ...a, file: { name, contentType, size, ...(width && height ? { width, height } : {}) } };
+      };
       return {
-        artifacts: all.slice(at, at + PAGE),
+        artifacts: await Promise.all(all.slice(at, at + PAGE).map(withFile)),
         nextCursor: at + PAGE < all.length ? String(at + PAGE) : null,
         ...(cursor ? {} : { counts }),
       };
     },
-    get: async (orgId, id, version) => detail(orgId, await find(orgId, id), version),
+    get: async (orgId, id, version) => {
+      record("artifacts.get", orgId, id, version);
+      return detail(orgId, await find(orgId, id), version);
+    },
     // A live file's conversation (ADR 0199): a stable channel and root per file, as the server makes on first use.
     conversation: async (orgId, id) => {
       record("artifacts.conversation", orgId, id);
@@ -452,7 +463,8 @@ export function createMockArtifacts(
       Object.assign(s.meta, { version, updatedBy: author, updatedAt: at });
       return detail(orgId, s);
     },
-    fileBlob: async (orgId, id, version) => {
+    fileBlob: async (orgId, id, version, signal) => {
+      signal?.throwIfAborted();
       record("artifacts.fileBlob", orgId, id, version);
       const s = await find(orgId, id);
       const v = s.versions.find((x) => x.version === (version ?? s.meta.version));

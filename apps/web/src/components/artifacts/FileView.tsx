@@ -4,6 +4,7 @@ import {
   extensionOf,
   fileIcon,
   formatBytes,
+  hasThumbnail,
   isCodeName,
   isJsonFile,
   isMarkdownFile,
@@ -24,7 +25,7 @@ import { objectUrls } from "@/lib/object-urls";
 import { FileAudio } from "./FileAudio";
 import { fileSaver } from "./fileSaver";
 import { PageView } from "./HtmlFrame";
-import { ImageZoom } from "./ImageZoom";
+import { type FirstPicture, ImageZoom } from "./ImageZoom";
 import { markColor } from "./kind-mark";
 
 export { objectUrls } from "@/lib/object-urls";
@@ -75,18 +76,45 @@ export const MAX_THUMB_BYTES = 8 * 1024 * 1024;
 export function usePreviewUrl(artifactId: string, version: number, contentType: string, enabled: boolean) {
   const { org } = useOrg();
   const blob = useArtifactBlob(org.id, artifactId, version, enabled);
-  const [url, setUrl] = useState<string | null>(null);
+  const [made, setMade] = useState<{ url: string | null; of: Blob } | null>(null);
   useEffect(() => {
     if (!blob.data) return;
     // Exactly the allowed type, whatever the server or the bytes say.
     const typed = new Blob([blob.data], { type: previewType(contentType) });
     const next = objectUrls.create(typed);
-    setUrl(next);
+    setMade({ url: next, of: blob.data });
     return () => {
       if (next) objectUrls.revoke(next);
     };
   }, [blob.data, contentType]);
-  return { url, failed: blob.isError };
+  // Never the last file's while the next one's bytes are on their way.
+  return { url: made && made.of === blob.data ? made.url : null, failed: blob.isError };
+}
+
+/** Below this a picture arrives about as soon as a sharper small copy of it would. */
+const SMALL_PICTURE_BYTES = 200 * 1024;
+
+/**
+ * A picture's small copies for the viewer to show until the picture is here (`ImageZoom`'s `first`): the tile's, which
+ * the browser has, then one sharp enough for the stage. Undefined where the server makes none or its size isn't known.
+ */
+export function useFirstPicture(
+  content: ArtifactFileContent,
+  artifactId: string,
+  version: number,
+): FirstPicture | undefined {
+  const { org } = useOrg();
+  const api = useApi();
+  const { width, height, contentType, size } = content;
+  return useMemo(() => {
+    if (!width || !height || !hasThumbnail(contentType)) return undefined;
+    const widths = size > SMALL_PICTURE_BYTES ? ([480, 960] as const) : ([480] as const);
+    return {
+      srcs: widths.map((w) => api.artifacts.thumbUrl(org.id, artifactId, { version, width: w })),
+      width,
+      height,
+    };
+  }, [api, org.id, artifactId, version, contentType, size, width, height]);
 }
 
 /**
@@ -198,6 +226,7 @@ export function FileView({
     content.contentType,
     canPreview && !streams && kind !== "page",
   );
+  const first = useFirstPicture(content, artifactId, version);
   const [mediaFailed, setMediaFailed] = useState(false);
   const videoLabels = useVideoLabels();
 
@@ -251,7 +280,13 @@ export function FileView({
   if (kind === "image" && canPreview && !failed) {
     return (
       <div className="file-view file-view--image">
-        <ImageZoom key={url} src={url} alt={t("files.imageAlt", { title })} onSwipe={onSwipe} />
+        <ImageZoom
+          key={`${artifactId}:${version}`}
+          src={url}
+          first={first}
+          alt={t("files.imageAlt", { title })}
+          onSwipe={onSwipe}
+        />
       </div>
     );
   }

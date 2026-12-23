@@ -64,3 +64,12 @@ This adds to ADR 0268 (`GET …/boot`).
 
 - The first opening is one request, or two, where it was about 48.
 - A new read of the first screen gets a line in `BOOT_PARTS` with its route's path, and nothing else.
+
+## Addendum (2026-12-23): a page of files
+
+A page that shows files asked for each of them on its own: the Drive's grid read every file's details, then the whole photo behind each card, and each small picture of a page checked its reader's access by itself. Now:
+
+1. **The list says what each uploaded file is.** `GET …/artifacts` gives an uploaded file's name, type, size and a picture's own size (`file`), as a message's card has them. A picture's, a video's, a PDF's or a page's card is drawn from these with no request for its details, and a picture always from the server's small copy (`…/thumb`).
+2. **One check for the pictures asked together.** The thumbnails one person asks for in one workspace at about the same time are checked in one read (`together` in `apps/server/src/http/together.ts`, `storedFilesOfArtifacts`), by the same rules as one alone. A question that comes while a read is under way waits for the next read. No answer is kept after it is given, so an access that was lost is refused at the very next ask, as before.
+3. **Small copies are made as the photo arrives,** at 960 and 480 px from one decode (`thumbnailAhead`), and kept in the process's memory up to 32 MB. Nothing is stored: a restart makes them again on their first view.
+4. **A PDF's cover reads its first page alone** (`firstPageParts`): the file's start and end at once, and the page tree cut to one page before pdf.js reads it, because pdf.js otherwise looks for the last page first and, in a file whose pages are one flat list, reads every page's object on the way.
