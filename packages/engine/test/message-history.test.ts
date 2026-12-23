@@ -161,6 +161,7 @@ test("the event of a receipt tells each person the counts the message's own read
   // There since, but not when the message was written: nothing says to them who read it.
   const later = await addMember(f.db, orgId, "member", "After");
   await f.db.insert(schema.channelMembers).values({ orgId, channelId, userId: later.id });
+  const newest = await addMember(f.db, orgId, "member", "Newest");
   const agents = await insertMessage(f.db, {
     orgId,
     channelId,
@@ -192,6 +193,20 @@ test("the event of a receipt tells each person the counts the message's own read
     }
   expect(await read(f.owner.id)).toMatchObject([{ id: m.id, delivery: { readCount: 1 } }]);
   expect(await read(later.id)).toEqual([]);
+
+  // Two in a row for the same people, then one for one person more: each is told of theirs.
+  const two = [];
+  for (const body of ["Before", "Still before", "After they came"]) {
+    if (body === "After they came")
+      await f.db.insert(schema.channelMembers).values({ orgId, channelId, userId: newest.id });
+    two.push(await insertMessage(f.db, { orgId, channelId, author: { type: "person", userId: f.owner.id }, body }));
+  }
+  const ids = two.map((row) => row.id);
+  const event = { type: "message.receipts" as const, channelId, messageIds: ids };
+  const idsTold = async (viewerId: string) =>
+    ((await told(event, viewerId)) as { receipts: { id: string }[] }).receipts.map((r) => r.id);
+  expect(await idsTold(reader.id)).toEqual(ids);
+  expect(await idsTold(newest.id)).toEqual(ids.slice(2));
 
   // Turned off since: no counts for anyone, as no read shows them.
   await messageReceiptSetting(f.db, f.owner.id, orgId, false);
