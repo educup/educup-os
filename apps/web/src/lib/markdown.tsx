@@ -16,7 +16,7 @@ import { splitPhones } from "@agenteschat/client/lib/phones";
 import { CLOSE_QUOTE, OPEN_QUOTE, splitQuoted, wholeQuote } from "@agenteschat/client/lib/quoted-words";
 import { t3Thread } from "@agenteschat/client/lib/t3-links";
 import { BoundedMap } from "@agenteschat/ui";
-import { memo, type ReactNode, useEffect, useMemo, useState } from "react";
+import { memo, type ReactNode, type RefObject, useEffect, useMemo, useState } from "react";
 import { AppLink } from "@/chat/AppLink";
 import { FileRef } from "@/chat/FileRef";
 import { LinkPill, SitePill } from "@/chat/LinkPill";
@@ -334,6 +334,8 @@ export interface MarkdownProps {
    * after. Read when it is first drawn. Only where its start is what shows (a long answer lands by its first line).
    */
   inParts?: boolean;
+  /** Gets the root the text stands in (none with `bare`). */
+  root?: RefObject<HTMLDivElement | null> | null;
 }
 
 const TASK = /^\[( |x|X)\]\s+(.*)$/;
@@ -564,6 +566,7 @@ export function Markdown({
   bare,
   first: only,
   inParts = false,
+  root,
 }: MarkdownProps) {
   const message = variant === "message";
   const activeMention = message && source.length > MAX_ACTIVE_MENTION_MARKDOWN ? undefined : mention;
@@ -591,10 +594,12 @@ export function Markdown({
   const extra = className ? ` ${className}` : "";
   // One to three emojis and nothing else: they are the message, so they draw large, the fewer the larger.
   return message ? (
-    <div className={`md md--message${extra}`} data-emojis={loneEmojis(source) || undefined}>
+    <div ref={root} className={`md md--message${extra}`} data-emojis={loneEmojis(source) || undefined}>
       {blocks}
     </div>
   ) : (
-    <div className={`md${extra}`}>{blocks}</div>
+    <div ref={root} className={`md${extra}`}>
+      {blocks}
+    </div>
   );
 }

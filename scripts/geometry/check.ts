@@ -247,6 +247,9 @@ export async function launch(bin: string, profile: string, touch = false) {
       "--disable-threaded-animation",
       "--disable-threaded-scrolling",
       "--num-raster-threads=1",
+      // On Windows any program that reads other windows has Chrome build its accessibility tree: a third of a conversation's
+      // opening on one computer and none on the next.
+      "--disable-platform-accessibility-integration",
       "--no-first-run",
       "--no-sandbox",
       "about:blank",
