@@ -1559,7 +1559,7 @@ route	ALL /.well-known/oauth-protected-resource	not-personal-reachable	source:50
 route	ALL /.well-known/oauth-protected-resource/mcp	not-personal-reachable	source:50401f19db47	Publishes service metadata, protocol discovery or a health response.
 route	ALL /.well-known/openid-configuration	not-personal-reachable	source:50401f19db47	Publishes service metadata, protocol discovery or a health response.
 route	ALL /*	not-personal-reachable	source:2e02823e1ace	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/*	not-personal-reachable	source:3e6388f33827	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/*	not-personal-reachable	source:382940dcd30f	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/*	not-personal-reachable	source:fb72c50fab6d	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/account	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/account/*	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
@@ -2883,6 +2883,7 @@ event-type	message.revised	not-personal-reachable	source:643d54371042	Protocol n
 model	packages/engine/src/calls/bridge.ts#result/complete:1	not-personal-reachable	source:d217fa407855	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 model	packages/engine/src/calls/recap.ts#result/complete:1	not-personal-reachable	source:bbb59b3269a7	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 model	packages/engine/src/executor.ts#r/complete:1	personal-safe	guard:checkOrgModelSource	The in-run summary goes through the gateway's checkOrgModelSource: no confidential thread or personal DM, and a personal agent's key rules.
+model	packages/engine/src/net-guard.ts#source/stream:1	not-personal-reachable	source:526cbab5a4c4	Sends a stored file's bytes to a workspace's own bucket, not model data.
 route	ALL /api/browser-devices/*	not-personal-reachable	source:0562c6ddd3b1	The owner's own paired browser (ADR 0303): pairing, settings and signals with ids. A run reaches it only through `ownerOnlyPerson`, its owner's.
 route	ALL /oauth/connector-client	not-personal-reachable	source:50401f19db47	Connector sign-in through the person's own computer (ADR 0299, 0297): ids and a callback, no agent content.
 route	DELETE /api/app/organizations/{orgId}/calls/{callId}/agents/{agentId}	not-personal-reachable	source:dcf98a2eddb6	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
