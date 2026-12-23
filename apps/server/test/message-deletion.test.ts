@@ -81,10 +81,9 @@ test("only readers with deletion rights can delete, leaving one audit record and
   const all = await member(`${base}/deleted-messages`, { json: { conversations } });
   expect(all.status).toBe(200);
   const answer = (await all.json()) as { conversations: { channelId: string }[] };
-  expect(answer.conversations.toSorted((a, b) => (a.channelId === channelId ? -1 : b.channelId ? 1 : 0))).toEqual([
-    { channelId, messages: [tombstone] },
-    { channelId: open?.id, messages: [] },
-  ]);
+  expect(answer.conversations).toHaveLength(2);
+  expect(answer.conversations).toContainEqual({ channelId, messages: [tombstone] });
+  expect(answer.conversations).toContainEqual({ channelId: open?.id as string, messages: [] });
   expect((await outsider(`${base}/deleted-messages`, { json: { conversations } })).status).toBe(403);
   expect(events).toContainEqual(expect.objectContaining({ type: "message.deleted", message: tombstone }));
   const thread = await (await member(`${base}/channels/${channelId}/messages?threadId=${root.id}`)).json();

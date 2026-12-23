@@ -15,8 +15,7 @@ const REVIEWED: Record<string, string> = {
   "packages/engine/src/web-push.ts loading": "a push's own send and a route, outside any transaction",
   "packages/engine/src/desktop.ts capturing": "a route, outside any transaction",
   "packages/engine/src/connectors/composio.ts toolLists": "the service's answer: no database in it",
-  "packages/engine/src/credentials.ts listingNow":
-    "the model pickers' list, read outside any transaction",
+  "packages/engine/src/credentials.ts listingNow": "the model pickers' list, read outside any transaction",
   "packages/engine/src/first-agents.ts firstAgentTurns": "routes; each turn opens its transactions inside",
   "packages/engine/src/context/summaries.ts summaryWrites": "a turn and its tool, which call a model: never in one",
   "packages/engine/src/databases/connections.ts clients": "connections to people's own databases, not this one",
@@ -38,5 +37,5 @@ test("every piece of work shared by a process says why nobody waits for it insid
       for (const [, name] of text.matchAll(/^(?:export )?const (\w+)[^=\n]* = new (?:Weak)?Map<[^=\n]*Promise</gm))
         found.push(`${dir}/${file} ${name}`);
     }
-  expect(found.toSorted()).toEqual(Object.keys(REVIEWED).toSorted());
+  expect(found.sort()).toEqual(Object.keys(REVIEWED).sort());
 });
