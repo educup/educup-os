@@ -5,7 +5,7 @@
  * channel and to type, against the first minute.
  *
  *   bun run --cwd apps/web build
- *   bun scripts/ui-bench-session.ts <seeded folder> [--rounds 8] [--messages 2000] [--out <json>] [--against <json>]
+ *   bun scripts/ui-bench-session.ts <seeded folder> [--rounds 5] [--messages 2000] [--out <json>] [--against <json>]
  *     [--snapshots <folder>] [--dist <dir>] [--only talk|pages|page:<name>|chats] [--day 100]
  *
  * One round is an hour or so of work: 40 conversations (channels and direct messages), some of their threads, every
@@ -20,7 +20,9 @@
  * `--snapshots` keeps the heap after the second round and after the last, for DevTools and `ui-bench-heap.ts`: on a
  * build of `--minify false`, whose names can be read. `--only` lives a round of one thing alone, to tell which leaks.
  */
+
 import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { openApp } from "./ui-bench-app";
@@ -29,7 +31,7 @@ const { values: flags, positionals } = parseArgs({
   args: process.argv.slice(2),
   allowPositionals: true,
   options: {
-    rounds: { type: "string", default: "8" },
+    rounds: { type: "string", default: "5" },
     messages: { type: "string", default: "2000" },
     out: { type: "string" },
     against: { type: "string" },
@@ -269,13 +271,42 @@ async function main() {
   const messages =
     "[...document.querySelectorAll('article[data-message-id]')].filter((a) => a.checkVisibility()).length > 0";
   const at = (path: string) => `location.pathname === ${JSON.stringify(path.split("?")[0])}`;
+  let requests = 0;
+  /** Asked and not answered yet: the address, and since when. */
+  const waiting = new Map<string, [string, number]>();
+  on("Network.requestWillBeSent", (p, s) => {
+    if (s !== app.sessionId) return;
+    requests += 1;
+    const { requestId, request } = p as { requestId: string; request: { url: string } };
+    waiting.set(requestId, [request.url, Date.now()]);
+  });
+  for (const done of ["Network.loadingFinished", "Network.loadingFailed"])
+    on(done, (p) => waiting.delete((p as { requestId: string }).requestId));
+  /** A page that never came: what is there instead. A person can't go on from there, and neither can the numbers. */
+  let losses = 0;
+  const lost = async (path: string, why: string) => {
+    const {
+      at: where,
+      state,
+      text,
+    } = await run<{ at: string; state: string; text: string }>(
+      "({ at: location.href, state: navigator.onLine + ' ' + JSON.stringify((window.__bench.client()?.getQueryCache().getAll() ?? []).filter((q) => q.state.fetchStatus !== 'idle').reduce((m, q) => { const k = q.state.fetchStatus + ' ' + q.state.status + ' ' + q.queryKey[2] + '/' + (q.queryKey[4] ?? ''); m[k] = (m[k] ?? 0) + 1; return m; }, {})), text: [...document.querySelectorAll('[role=dialog], [role=alert], main')].map((e) => e.tagName + ' ' + e.className + ': ' + e.innerText.slice(0, 200)).join(' | ').replace(/\\s+/g, ' ') })",
+    );
+    console.error(`  ${path} never came (${why.slice(-60)})\n    at ${where}: ${text.slice(0, 900)}`);
+    console.error(`    online ${state}`);
+    for (const [url, at] of [...waiting.values()].slice(0, 25))
+      console.error(`    waits ${Math.round((Date.now() - at) / 1000)} s: ${url.slice(-110)}`);
+    if (++losses === 1) {
+      const { data } = await cdp<{ data: string }>("Page.captureScreenshot", { format: "png" });
+      writeFileSync(join(os.tmpdir(), "ui-bench-lost.png"), Buffer.from(data, "base64"));
+    }
+  };
   const go = async (path: string, done = "true") => {
     await run(
       `(() => { window.__at = performance.now(); const a = document.querySelector('a[href="${path}"]'); if (a) a.click(); else { history.pushState({}, "", ${JSON.stringify(path)}); dispatchEvent(new PopStateEvent("popstate")); } })()`,
     );
     return until(`${at(path)} && ${done}`, "window.__at", 20_000).catch((error) => {
-      console.error(`  ${path}: ${error.message.slice(0, 120)}`);
-      return Number.NaN;
+      return lost(path, error.message).then(() => Number.NaN);
     });
   };
   const inChannel = (name: string) =>
@@ -306,9 +337,9 @@ async function main() {
   const { artifacts } = await owner(api("/artifacts?kind=document&limit=5"));
   const { threads } = (await owner(api("/threads"))) as { threads: { id: string }[] };
   const { messages: latest } = (await owner(api(`/channels/${seed.channelId}/messages?limit=100`))) as {
-    messages: { id: string; artifacts?: unknown[] }[];
+    messages: { id: string; meta?: { artifacts?: unknown[] } }[];
   };
-  const pictured = latest.filter((m) => m.artifacts?.length);
+  const pictured = latest.filter((m) => m.meta?.artifacts?.length);
   const PAGES: [string, string][] = [
     ["home", "/home"],
     ["issues", "/issues"],
@@ -422,11 +453,7 @@ async function main() {
   };
 
   // ── What is left once it is all closed ──
-  let requests = 0;
   let layers = 0;
-  on("Network.requestWillBeSent", (_p, s) => {
-    if (s === app.sessionId) requests += 1;
-  });
   on("LayerTree.layerTreeDidChange", (p, s) => {
     const list = (p as { layers?: unknown[] }).layers;
     if (s === app.sessionId && list) layers = list.length;
@@ -485,11 +512,15 @@ async function main() {
       "attached" | "observers" | "observed" | "gone" | "timers" | "queries" | "unwatched" | "data" | "saved",
       number
     >;
-    const { byKey, waiting, ...in_ } = await run<
-      Counts & { byKey: (typeof kinds)[number]; waiting: Record<string, number> }
-    >("window.__bench.counts()");
+    const {
+      byKey,
+      waiting: clock,
+      ...in_
+    } = await run<Counts & { byKey: (typeof kinds)[number]; waiting: Record<string, number> }>(
+      "window.__bench.counts()",
+    );
     kinds.push(byKey);
-    clocks.push(waiting);
+    clocks.push(clock);
     const mb = (x: number) => Math.round((x / 1048576) * 100) / 100;
     const sample: Sample = {
       round: n,
