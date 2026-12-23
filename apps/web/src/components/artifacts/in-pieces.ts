@@ -2,8 +2,8 @@ import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "re
 
 /** The longest a piece waits for the frame before it to be painted (ms): a computer slow to paint still gets the rest. */
 const PAINT_WAIT_MS = 32;
-/** How long a box's width stands still before its pieces are measured again (ms). */
-const WIDTH_STILL_MS = 200;
+/** How long a box's width stands still before its pieces are measured again (ms): past a drag, not in the middle of one. */
+const WIDTH_STILL_MS = 600;
 
 /**
  * A long list drawn in pieces: the first one at once, then one more after each paint, so what is on screen shows in a
@@ -31,10 +31,9 @@ export function useInPieces(total: number, way: unknown, box: RefObject<HTMLElem
       clearTimeout(timer);
     };
   }, [laying, total]);
-  const long = total > 1;
   useEffect(() => {
     const el = box.current;
-    if (!long || !el || typeof ResizeObserver === "undefined") return;
+    if (total < 2 || !el || typeof ResizeObserver === "undefined") return;
     let width: number | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const observer = new ResizeObserver(([entry]) => {
@@ -42,15 +41,18 @@ export function useInPieces(total: number, way: unknown, box: RefObject<HTMLElem
       if (next === width) return;
       const first = width === undefined;
       width = next;
+      if (first) return;
       clearTimeout(timer);
-      if (!first) timer = setTimeout(() => setTurn((t) => ({ ...t, laying: 0 })), WIDTH_STILL_MS);
+      // Measured again at a width already gone: those turns stop, and start over once this one stays.
+      setTurn((t) => (t.drawn >= total && t.laying < total ? { ...t, laying: total } : t));
+      timer = setTimeout(() => setTurn((t) => ({ ...t, laying: 0 })), WIDTH_STILL_MS);
     });
     observer.observe(el);
     return () => {
       observer.disconnect();
       clearTimeout(timer);
     };
-  }, [long, box]);
+  }, [total, box]);
   return now;
 }
 

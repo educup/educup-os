@@ -49,6 +49,37 @@ describe("a long diff", () => {
     expect(document.querySelectorAll(".artifact-lines")).toHaveLength(3);
   });
 
+  test("another width gives every piece its turn to be measured again, once the width stays", async () => {
+    let resized: (width: number) => void = () => {};
+    const real = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(says: ResizeObserverCallback) {
+        resized = (width) => says([{ contentRect: { width } } as ResizeObserverEntry], this as never);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as never;
+    try {
+      const page = await show([{ path: "src/a.ts", patch: patch(300) }]);
+      await until(() => lines().length === 300 && !document.querySelector("[data-laying]"));
+      const measured = new Set<Node>();
+      const turns = new MutationObserver((changes) => {
+        for (const c of changes) measured.add(c.target);
+      });
+      turns.observe(document.body, { subtree: true, attributeFilter: ["data-laying"] });
+      act(() => resized(600));
+      act(() => resized(500));
+      await frame();
+      expect(measured.size).toBe(0);
+      await until(() => measured.size === 3 && !document.querySelector("[data-laying]"));
+      turns.disconnect();
+      page.unmount();
+    } finally {
+      globalThis.ResizeObserver = real;
+    }
+  });
+
   test("a short one is its lines in their box, with no piece around them", async () => {
     await show([{ path: "src/a.ts", patch: patch(40) }]);
     expect(lines()).toHaveLength(40);
