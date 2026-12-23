@@ -1,7 +1,8 @@
 import { LONG_MESSAGE, shownWhole } from "@agenteschat/client/lib/message-length";
 import { Icon } from "@agenteschat/ui";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { WordsRoot } from "@/chat/words-root";
 import { useChannelActions } from "@/components/channel-actions";
 import { useOrg } from "@/components/org-context";
 import { useOverflows } from "@/hooks/useOverflows";
@@ -30,12 +31,7 @@ export function ClippedBody({
   const { t } = useTranslation();
   const actions = useChannelActions();
   const fullMessages = useOrg().org.chatPrefs?.fullMessages === true;
-  const foot = useRef<HTMLDivElement>(null);
-  const words = useRef<HTMLElement | null>(null);
-  useLayoutEffect(() => {
-    const el = foot.current?.previousElementSibling;
-    words.current = el instanceof HTMLElement ? el : null;
-  }, []);
+  const words = useRef<HTMLDivElement>(null);
   // An agent's message to another folded to its lead is not the reader's answer: only "Ver mais" opens it.
   if (addressed && lead === undefined) shownWhole.add(id);
   const [open, setOpen] = useState(() => shownWhole.has(id));
@@ -45,10 +41,11 @@ export function ClippedBody({
   const folded = !expanded && (cut || lead !== undefined);
   return (
     <>
-      {children(cut ? "msg-clip msg-clip--cut" : "msg-clip", expanded ? undefined : lead)}
-      {/* Always there, to find the words by; empty under a message that shows whole, so its text reads as its words alone. */}
-      <div ref={foot} className="msg-clip__foot" hidden={!folded}>
-        {folded && (
+      <WordsRoot.Provider value={words}>
+        {children(cut ? "msg-clip msg-clip--cut" : "msg-clip", expanded ? undefined : lead)}
+      </WordsRoot.Provider>
+      {folded && (
+        <div className="msg-clip__foot">
           <button
             type="button"
             className="ac-link msg-clip__more"
@@ -62,8 +59,8 @@ export function ClippedBody({
             {t("channel.long.more")}
             <Icon name="chevronDown" size={16} inline />
           </button>
-        )}
-      </div>
+        </div>
+      )}
     </>
   );
 }
