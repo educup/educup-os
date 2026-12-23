@@ -31,7 +31,8 @@
 .agent-package__card + .agent-package__card {
   margin-inline-start: max(calc(-1 * var(--space-8)), -9%);
 }
-.agent-package__hand:has(:nth-child(3)) .agent-package__card + .agent-package__card {
+/* Three cards or more: any after the first, but a second that is the last. */
+.agent-package__card + .agent-package__card:not(:nth-child(2):last-child) {
   margin-inline-start: max(calc(-1 * var(--space-8)), -6%);
 }
 .agent-package__card[data-front="true"] {

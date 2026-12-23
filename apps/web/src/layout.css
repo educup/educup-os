@@ -1390,7 +1390,7 @@ html .member-row--add:focus-visible:not([data-pointed]) {
 .ac-list__row > .ac-avatar:first-child:has(+ .list-col > :nth-child(2)) {
   translate: 0 calc(11px - var(--cap-mid) - 50%);
 }
-:where(.ac-list__row > :not(.ac-avatar, .list-col)) {
+:where(.ac-list__row) > :where(:not(.ac-avatar, .list-col)) {
   align-self: var(--row-end-align, auto);
 }
 
@@ -3699,7 +3699,7 @@ html .table-card__more:focus-visible:not([data-pointed]) {
   /* From the list's own first number when it isn't 1 (`counter-reset` on the list, markdown.tsx). */
   counter-reset: md-ol;
 }
-.md--message li + li {
+.md--message li:not(:first-child) {
   margin-top: 6px;
 }
 .md--message ul > li:not(.md__task) {
@@ -3853,7 +3853,7 @@ html .profile-trigger:focus-visible:not([data-pointed]) {
   font-size: 12px;
   line-height: 16px;
 }
-.profile-card__facts dd + dt {
+.profile-card__facts dt:not(:first-child) {
   margin-top: 8px;
 }
 .profile-card__facts dd {
@@ -12832,12 +12832,13 @@ html .channel-perms__target:focus-visible:not([data-pointed]) {
   /* Hidden, they don't catch the pointer: a drag over another row's end lands before/after it, not in its part. */
   pointer-events: none;
 }
-.sidebar__row[data-acts]:is(:hover, :focus-within, :has([data-state="open"])) > .sidebar__row-acts {
+.sidebar__row[data-acts]:is(:hover, :focus-within, :has(> .sidebar__row-acts [data-state="open"]))
+  > .sidebar__row-acts {
   opacity: 1;
   pointer-events: auto;
 }
 .sidebar:not([data-rail="true"])
-  .sidebar__row[data-acts]:is(:hover, :focus-within, :has([data-state="open"]))
+  .sidebar__row[data-acts]:is(:hover, :focus-within, :has(> .sidebar__row-acts [data-state="open"]))
   > .sidebar__item
   > :is(.sidebar__item-meta, .sidebar__unread) {
   visibility: hidden;
@@ -12846,7 +12847,7 @@ html .channel-perms__target:focus-visible:not([data-pointed]) {
    covering their ends; on a two-line row they sit on the name's line, beside the face. The rail has no such buttons:
    room kept for them there would push the row's mark out of its 40px plate. */
 .sidebar:not([data-rail="true"])
-  .sidebar__row[data-acts]:is(:hover, :focus-within, :has([data-state="open"]))
+  .sidebar__row[data-acts]:is(:hover, :focus-within, :has(> .sidebar__row-acts [data-state="open"]))
   > .sidebar__item {
   padding-right: var(--acts-room, 32px);
 }
@@ -14971,7 +14972,7 @@ html .store-back:focus-visible:not([data-pointed]) {
   gap: 3px;
   padding: 16px 20px;
 }
-.store-strip > div + div {
+.store-strip > div:not(:first-child) {
   box-shadow: inset 1px 0 0 var(--line);
 }
 .store-strip > div:first-child {
@@ -15103,7 +15104,7 @@ html .store-back:focus-visible:not([data-pointed]) {
   .store-strip > div {
     padding-inline: 0;
   }
-  .store-strip > div + div {
+  .store-strip > div:not(:first-child) {
     box-shadow: inset 0 1px 0 var(--line);
   }
   .store-page__head {
@@ -15596,12 +15597,12 @@ html .sidebar__tile:focus-visible:not([data-pointed]) {
 /* The lists' rows keep their width on hover: the buttons stand over the row's end (the count), hidden meanwhile, so
    the tags and the words don't slide. */
 .sidebar:not([data-rail="true"])
-  .sidebar__row[data-acts]:is(:hover, :focus-within, :has([data-state="open"]))
+  .sidebar__row[data-acts]:is(:hover, :focus-within, :has(> .sidebar__row-acts [data-state="open"]))
   > .sidebar__item:is(.sidebar__item--line, .sidebar__item--lines) {
   padding-right: 8px;
 }
 .sidebar:not([data-rail="true"])
-  .sidebar__row[data-acts]:is(:hover, :focus-within, :has([data-state="open"]))
+  .sidebar__row[data-acts]:is(:hover, :focus-within, :has(> .sidebar__row-acts [data-state="open"]))
   > .sidebar__item
   .sidebar__unread {
   visibility: hidden;
@@ -15625,7 +15626,7 @@ html .sidebar__tile:focus-visible:not([data-pointed]) {
   top: calc(100% - 16px);
 }
 .sidebar:not([data-rail="true"])
-  .sidebar__row[data-acts]:is(:hover, :focus-within, :has([data-state="open"]))
+  .sidebar__row[data-acts]:is(:hover, :focus-within, :has(> .sidebar__row-acts [data-state="open"]))
   > .sidebar__item--lines
   .sidebar__lines-sub {
   padding-right: calc(var(--acts-room, 32px) - 8px);
