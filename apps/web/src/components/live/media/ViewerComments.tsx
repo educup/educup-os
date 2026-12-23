@@ -10,7 +10,8 @@ import { type MouseEvent, type ReactNode, useCallback, useEffect, useMemo, useRe
 import { useTranslation } from "react-i18next";
 import { useInCall } from "@/calls/CallProvider";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { FileView, useFirstPicture, usePageText, usePreviewUrl } from "@/components/artifacts/FileView";
+import { FileView } from "@/components/artifacts/FileView";
+import { useFirstPicture, usePageText, usePreviewUrl } from "@/components/artifacts/file-parts";
 import { ImageZoom } from "@/components/artifacts/ImageZoom";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
