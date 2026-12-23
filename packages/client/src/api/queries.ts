@@ -9409,15 +9409,17 @@ export function useAskAdmins(orgId: string) {
   return useMutation({ mutationFn: (ask: AdminAsk) => api.notifications.askAdmins(orgId, ask) });
 }
 
+export const talkAsksQuery = (api: ApiClient, orgId: string, channelId: string) =>
+  queryOptions({
+    queryKey: keys.talkAsks(orgId, channelId),
+    queryFn: () => api.notifications.talkAsks(orgId, channelId).then((r) => r.asks),
+    staleTime: 60_000,
+  });
+
 /** "Pedir para falar" in a conversation (`TalkAsk`): my own asks and the waiting ones I may decide. */
 export function useTalkAsks(orgId: string, channelId: string | undefined) {
   const api = useApi();
-  return useQuery({
-    queryKey: keys.talkAsks(orgId, channelId ?? ""),
-    queryFn: () => api.notifications.talkAsks(orgId, channelId ?? "").then((r) => r.asks),
-    enabled: Boolean(channelId),
-    staleTime: 60_000,
-  });
+  return useQuery({ ...talkAsksQuery(api, orgId, channelId ?? ""), enabled: Boolean(channelId) });
 }
 
 /** "Pedir para falar" from my message that named the agent: the ask goes to whoever looks after it. */
