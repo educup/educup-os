@@ -2,7 +2,14 @@ import { afterEach, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 import postgres from "postgres";
 import { createDatabase, type DatabaseHandle, rowsOf } from "../src/client";
-import { keptPlanChooser, LANE_CONNECTIONS, LANE_MIN_POOL, withKeptPlans } from "../src/kept-plans";
+import {
+  keptPlanChooser,
+  LANE_CONNECTIONS,
+  LANE_MIN_POOL,
+  WRITE_LANE_CONNECTIONS,
+  WRITE_LANE_MIN_POOL,
+  withKeptPlans,
+} from "../src/kept-plans";
 
 test("a read is kept once it came back enough times, and never a write, a lock or a session's own setting", () => {
   const keep = keptPlanChooser({ sightings: 3, minLength: 0 }).keeps;
@@ -102,6 +109,80 @@ test("a kept read goes to the lane that has its plan, waits there for a few, and
   expect(log.splice(0)).toEqual(["pool: select a", "pool: insert into t values ($1)"]);
 });
 
+const EAGER = { sightings: 1, minLength: 0 };
+
+test("a kept write takes a free connection of the writes', the next one waits here, and answers reach their own", async () => {
+  const log: string[] = [];
+  const pool = fake("pool", log);
+  const lane = fake("lane", log);
+  const db = withKeptPlans(pool.sql, [], EAGER, [lane.sql], EAGER);
+  const ended: number[] = [];
+  const write = (n: number) =>
+    Promise.resolve(db.unsafe("insert into t values ($1)", [n])).then(() => void ended.push(n));
+  const all = [1, 2, 3].map(write);
+  await Bun.sleep(0);
+  expect(log).toEqual(["lane kept: insert into t values ($1)"]);
+  for (let i = 0; i < 3; i++) {
+    lane.finish();
+    await Bun.sleep(1);
+  }
+  await Promise.all(all);
+  expect(ended).toEqual([1, 2, 3]);
+  expect(log).toHaveLength(3);
+  // A session's own setting, and a lock held past its statement, stay where they were sent.
+  for (const text of [
+    "with x as (select set_config('a', $1, false)) insert into t select 1",
+    "select pg_advisory_lock($1)",
+  ])
+    void db.unsafe(text, [1]);
+  expect(log.slice(3).every((l) => l.startsWith("pool: "))).toBe(true);
+});
+
+test("a write held up on a lock holds nobody: those waiting behind it go to the pool", async () => {
+  const log: string[] = [];
+  const pool = fake("pool", log);
+  const lane = fake("lane", log);
+  const db = withKeptPlans(pool.sql, [], EAGER, [lane.sql], EAGER);
+  const write = (n: number) => Promise.resolve(db.unsafe("insert into t values ($1)", [n]));
+  const held = write(1);
+  const behind = [write(2), write(3)];
+  await Bun.sleep(90);
+  expect(log).toEqual([
+    "lane kept: insert into t values ($1)",
+    "pool: insert into t values ($1)",
+    "pool: insert into t values ($1)",
+  ]);
+  pool.finish();
+  await Promise.all(behind);
+  lane.finish();
+  await held;
+});
+
+test("a kept write that fails says so to its sender alone, once, and its connection goes on", async () => {
+  let sent = 0;
+  const failing = {
+    unsafe: () => (++sent === 1 ? Promise.reject(new Error("duplicate key")) : Promise.resolve(["ok"])),
+  } as unknown as postgres.Sql;
+  const db = withKeptPlans(failing, [], EAGER, [failing], EAGER);
+  const [first, second] = await Promise.allSettled(
+    [1, 2].map((n) => Promise.resolve(db.unsafe("insert into t values ($1)", [n]))),
+  );
+  expect(first).toMatchObject({ status: "rejected", reason: { message: "duplicate key" } });
+  expect(second).toMatchObject({ status: "fulfilled", value: ["ok"] });
+  expect(sent).toBe(2);
+});
+
+test("the kept writes' text is bounded, as each one's plan is as big as its text", () => {
+  const { keeps } = keptPlanChooser(
+    { ...EAGER, maxLength: 60 },
+    () => 0,
+    () => true,
+  );
+  expect(keeps(`insert ${"a".repeat(40)}`)).toBe(true);
+  expect(keeps(`insert ${"b".repeat(40)}`)).toBe(false);
+  expect(keeps("insert c")).toBe(true);
+});
+
 const URL_OF_NONE = "postgres://u:p@127.0.0.1:1/x";
 let handle: DatabaseHandle | undefined;
 afterEach(async () => {
@@ -112,7 +193,10 @@ afterEach(async () => {
 test("the lanes come out of the pool's own connections; a small pool has none", async () => {
   // postgres.js connects on the first query: none is sent here.
   handle = createDatabase({ url: URL_OF_NONE, poolMax: 20 });
-  expect(handle.client?.options.max).toBe(20 - LANE_CONNECTIONS);
+  expect(handle.client?.options.max).toBe(20 - LANE_CONNECTIONS - WRITE_LANE_CONNECTIONS);
+  await handle.close();
+  handle = createDatabase({ url: URL_OF_NONE, poolMax: WRITE_LANE_MIN_POOL - 1 });
+  expect(handle.client?.options.max).toBe(WRITE_LANE_MIN_POOL - 1 - LANE_CONNECTIONS);
   await handle.close();
   handle = createDatabase({ url: URL_OF_NONE, poolMax: LANE_MIN_POOL - 1 });
   expect(handle.client?.options.max).toBe(LANE_MIN_POOL - 1);
@@ -150,6 +234,46 @@ test.skipIf(!server)(
     } finally {
       await admin`drop table if exists kept_plans_test`;
       await admin.end({ timeout: 5 });
+    }
+  },
+);
+
+test.skipIf(!server)(
+  "a kept write writes once, answers as an unnamed one, and one blocked by a transaction holds up no other",
+  async () => {
+    handle = createDatabase({ url: server as string, poolMax: 20 });
+    const { db } = handle;
+    const long = sql.raw(`/* ${"-".repeat(1600)} */`);
+    try {
+      await db.execute(sql`drop table if exists kept_writes_test`);
+      await db.execute(
+        sql`create table kept_writes_test (id int primary key, data jsonb, at timestamptz, n int default 0)`,
+      );
+      const at = new Date("2026-01-02T03:04:05.678Z");
+      const add = (id: number) =>
+        db.execute(sql`insert into kept_writes_test (id, data, at)
+          values (${id}, ${JSON.stringify({ id })}::jsonb, ${at}) returning id, data, at ${long}`);
+      for (let id = 1; id <= 12; id++)
+        expect([...rowsOf(await add(id))]).toEqual([{ id, data: { id }, at: "2026-01-02 03:04:05.678+00" }]);
+      await expect(add(12)).rejects.toThrow();
+      const bump = (id: number) =>
+        db.execute(sql`update kept_writes_test set n = n + 1 where id = ${id} returning n ${long}`);
+      for (let i = 0; i < 6; i++) await bump(1);
+      await db
+        .transaction(async (tx) => {
+          await tx.execute(sql`update kept_writes_test set n = 100 where id in (2, 3)`);
+          // Both connections of the writes wait for this transaction, which itself waits for a third write.
+          const blocked = [bump(2), bump(3)];
+          expect([...rowsOf(await bump(4))]).toEqual([{ n: 1 }]);
+          return blocked;
+        })
+        .then((blocked) => Promise.all(blocked));
+      const rows = rowsOf<{ n: number }>(
+        await db.execute(sql`select n from kept_writes_test where id <= 4 order by id`),
+      );
+      expect(rows.map((r) => r.n)).toEqual([6, 101, 101, 1]);
+    } finally {
+      await db.execute(sql`drop table if exists kept_writes_test`);
     }
   },
 );

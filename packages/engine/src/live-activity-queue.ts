@@ -1,4 +1,4 @@
-import { type Executor, eq, schema } from "@agenteschat/db";
+import { type Executor, eq, inArray, schema } from "@agenteschat/db";
 import { caches } from "./cache";
 import { enqueue } from "./outbox";
 
@@ -63,6 +63,16 @@ export async function queueLiveActivity(
     runAt: new Date(time),
     maxAttempts: 4,
   });
+}
+
+/** Of these people, the ones `queueLiveActivity` has something to queue for. */
+export async function withLiveActivity(db: Executor, userIds: readonly string[]): Promise<Set<string>> {
+  if (userIds.length === 0) return new Set();
+  const rows = await db
+    .selectDistinct({ userId: liveActivityDevices.userId })
+    .from(liveActivityDevices)
+    .where(inArray(liveActivityDevices.userId, [...userIds]));
+  return new Set(rows.map((r) => r.userId));
 }
 
 /**

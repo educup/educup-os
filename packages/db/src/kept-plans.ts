@@ -16,6 +16,9 @@ import type postgres from "postgres";
 export const LANE_CONNECTIONS = 4;
 /** Below this pool there are none: a script's, or a server told to use few connections. */
 export const LANE_MIN_POOL = 10;
+/** Connections for writes whose plan is kept, out of the pool's own maximum too, and the least pool that has them. */
+export const WRITE_LANE_CONNECTIONS = 2;
+export const WRITE_LANE_MIN_POOL = 16;
 /** Postgres looks at a named statement's general plan from its sixth run on a connection. */
 const WARM_RUNS = 6;
 /** The reads before one on its lane are to take no longer than this, going by what each took: less than planning it again. */
@@ -36,6 +39,8 @@ export interface KeptPlansOptions {
   remembered?: number;
   /** How often the kept ones are chosen again, so what is no longer sent makes room. */
   renewMs?: number;
+  /** The kept ones' text in all, in characters: a plan takes about 110 bytes of each connection per character. */
+  maxLength?: number;
 }
 
 /** A read and nothing else: no lock taken, nothing written, no session state touched. */
@@ -44,11 +49,31 @@ const NOT_A_READ =
   /\b(?:insert\s+into|update\s+(?:only\s+)?"?\w|delete\s+from|merge\s+into|for\s+(?:no\s+key\s+)?update|for\s+(?:key\s+)?share|pg_\w*advisory\w*|pg_notify|nextval|setval|set_config)\b/i;
 
 /**
+ * A write whole in itself. Not one that leaves something on its session (a setting, a lock held past the statement, a
+ * temporary table): it goes to a connection of its own, where whoever sent it would not find it.
+ */
+const WRITE = /^\s*(?:insert\s+into|update|delete\s+from|with)\b/i;
+const NOT_A_WRITE = /\b(?:set_config|pg_(?:try_)?advisory_(?:lock|unlock)\w*|currval|lastval|create\s+temp\w*)\b/i;
+const isRead = (text: string) => READ.test(text) && !NOT_A_READ.test(text);
+const isWrite = (text: string) => WRITE.test(text) && !isRead(text) && !NOT_A_WRITE.test(text);
+
+/** Writes: only the long ones, whose plan costs far more than running them, and only a few, as those plans are big. */
+export const KEPT_WRITES: KeptPlansOptions = { minLength: 1500, max: 60, maxLength: 400_000 };
+/** With no kept write ended for this long, the lanes are held up (a lock): the ones waiting go to the pool. */
+const STUCK_MS = 50;
+
+/**
  * Which statements this process sends often enough to keep, by their text. The same words with another number of
  * values (`in ($1, $2)`) are another statement to Postgres: such ones rarely come back, so they are rarely kept.
  */
-export function keptPlanChooser(options: KeptPlansOptions = {}, now: () => number = Date.now) {
+export function keptPlanChooser(
+  options: KeptPlansOptions = {},
+  now: () => number = Date.now,
+  fits: (text: string) => boolean = isRead,
+) {
   const { sightings = 3, minLength = 100, slowMs = 100, max = 300, remembered = 1000, renewMs = 60 * 60_000 } = options;
+  const { maxLength = Number.POSITIVE_INFINITY } = options;
+  let length = 0;
   /** The kept ones, each with how long it runs (ms), the latest runs weighing most. */
   const kept = new Map<string, number>();
   const slow = new Set<string>();
@@ -60,19 +85,22 @@ export function keptPlanChooser(options: KeptPlansOptions = {}, now: () => numbe
       if (now() - renewed > renewMs) {
         kept.clear();
         slow.clear();
+        length = 0;
         renewed = now();
       }
       if (kept.has(text)) return true;
       if (slow.has(text)) return false;
       const times = (seen.get(text) ?? 0) + 1;
       seen.delete(text);
-      if (times < sightings || kept.size + slow.size >= max || !READ.test(text) || NOT_A_READ.test(text)) {
+      const full = kept.size + slow.size >= max || length + text.length > maxLength;
+      if (times < sightings || full || !fits(text)) {
         // The one sent longest ago makes room.
         if (seen.size >= remembered) seen.delete(seen.keys().next().value as string);
         seen.set(text, times);
         return false;
       }
       kept.set(text, FIRST_GUESS_MS);
+      length += text.length;
       return true;
     },
     /** How long a kept one takes. */
@@ -117,6 +145,93 @@ function laneFor(lanes: readonly Lane[], text: string): Lane | null {
   return best;
 }
 
+/** As postgres.js's own query is to Drizzle: something to await, its rows as arrays when `values` is asked for. */
+class WaitingQuery {
+  private rows = false;
+  private sent: Promise<unknown> | null = null;
+  constructor(private readonly send: (rows: boolean) => Promise<unknown>) {}
+  values() {
+    this.rows = true;
+    return this;
+  }
+  // biome-ignore lint/suspicious/noThenProperty: awaited in place of a postgres.js query, which is sent once awaited.
+  then(done?: (value: unknown) => unknown, failed?: (error: unknown) => unknown) {
+    this.sent ??= this.send(this.rows);
+    return this.sent.then(done, failed);
+  }
+  catch(failed: (error: unknown) => unknown) {
+    return this.then(undefined, failed);
+  }
+  finally(done: () => void) {
+    this.sent ??= this.send(this.rows);
+    return this.sent.finally(done);
+  }
+}
+
+/**
+ * Repeated writes that stand alone (no transaction around them), their plan kept as the reads' are. A connection runs
+ * one at a time and the next waits here, not behind it there: a write may wait for a lock, and one already sent after it
+ * would wait too, even when the lock's holder is waiting for that very one. While the lanes move, waiting is far
+ * shorter than planning again; when none ends for `STUCK_MS`, whatever waits goes to the pool, planned as before.
+ */
+export function keptWrites(client: postgres.Sql, connections: readonly postgres.Sql[], options = KEPT_WRITES) {
+  type Settings = Parameters<postgres.Sql["unsafe"]>[2];
+  type Args = Parameters<postgres.Sql["unsafe"]>[1];
+  const chooser = keptPlanChooser(options, Date.now, isWrite);
+  const lanes = connections.map((sql) => ({ sql, busy: false, sent: new Map<string, number>() }));
+  const queue: { text: string; run: (on: postgres.Sql, kept: boolean) => Promise<unknown> }[] = [];
+  let watch: ReturnType<typeof setTimeout> | null = null;
+  const look = () => {
+    if (watch) clearTimeout(watch);
+    watch = null;
+    if (queue.length === 0) return;
+    watch = setTimeout(() => {
+      watch = null;
+      for (const waiting of queue.splice(0)) void waiting.run(client, false);
+    }, STUCK_MS);
+  };
+  const next = () => {
+    while (queue.length > 0) {
+      const text = queue[0]?.text ?? "";
+      const free = lanes.filter((l) => !l.busy);
+      const lane = free.sort((a, b) => (b.sent.get(text) ?? 0) - (a.sent.get(text) ?? 0))[0];
+      if (!lane) return;
+      const taken = queue.shift();
+      if (lane.sent.size > 1000) lane.sent.clear();
+      lane.sent.set(text, Math.min(WARM_RUNS, (lane.sent.get(text) ?? 0) + 1));
+      lane.busy = true;
+      const started = performance.now();
+      void taken?.run(lane.sql, true).then(() => {
+        chooser.ran(text, performance.now() - started);
+        lane.busy = false;
+        next();
+        look();
+      });
+    }
+  };
+  /** The write as a query to await, or null when it isn't one to keep. */
+  return (text: string, args: Args, settings: Settings): WaitingQuery | null => {
+    if (lanes.length === 0 || !args?.length || !chooser.keeps(text)) return null;
+    return new WaitingQuery((rows) => {
+      const answer = Promise.withResolvers<unknown>();
+      queue.push({
+        text,
+        run: async (on, kept) => {
+          try {
+            const query = on.unsafe(text, args, kept ? { ...settings, prepare: true } : settings);
+            answer.resolve(await (rows ? query.values() : query));
+          } catch (error) {
+            answer.reject(error);
+          }
+        },
+      });
+      next();
+      if (!watch) look();
+      return answer.promise;
+    });
+  };
+}
+
 /**
  * `client` as Drizzle uses it, its repeated reads sent through `connections` (see above), each a client of one
  * connection. With a long wait on every lane, a read takes the pool. A transaction's statements stay on the transaction's
@@ -126,12 +241,15 @@ export function withKeptPlans(
   client: postgres.Sql,
   connections: readonly postgres.Sql[],
   options?: KeptPlansOptions,
+  writeConnections: readonly postgres.Sql[] = [],
+  writeOptions?: KeptPlansOptions,
 ): postgres.Sql {
+  const writes = keptWrites(client, writeConnections, writeOptions);
   const chooser = keptPlanChooser(options);
   const lanes = connections.map((sql): Lane => ({ sql, busyMs: 0, waiting: 0, ended: 0, sent: new Map() }));
   const unsafe: postgres.Sql["unsafe"] = (text, args, settings) => {
     const lane = args?.length && chooser.keeps(text) ? laneFor(lanes, text) : null;
-    if (!lane) return client.unsafe(text, args, settings);
+    if (!lane) return (writes(text, args, settings) as never) ?? client.unsafe(text, args, settings);
     // Its connection ends within the hour (postgres.js's `max_lifetime`) and its plans with it: counted again then.
     if (lane.sent.size > 1000) lane.sent.clear();
     lane.sent.set(text, (lane.sent.get(text) ?? 0) + 1);
