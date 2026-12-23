@@ -1028,9 +1028,13 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
         if (current() && dropped) void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
       });
     };
-    const resync = (reconnect: boolean) => {
+    const resync = (reconnect: boolean, reconnectedAt?: number) => {
       heard.current = new Set();
-      catchUpLists(api, qc, streams, orgId, channelId, { recent: CATCH_UP_RECENT, heard: heard.current });
+      catchUpLists(api, qc, streams, orgId, channelId, {
+        recent: CATCH_UP_RECENT,
+        heard: heard.current,
+        reconnectedAt,
+      });
       // On reconnect or return after being hidden, refresh computer queues too (a missed `computer.queue` event).
       if (reconnect) void qc.invalidateQueries({ queryKey: [...keys.machines(orgId), "queue"] });
     };
@@ -1040,12 +1044,12 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
       check();
       void qc.invalidateQueries({ queryKey: ["org", orgId, "threads", "channel", channelId] });
     };
-    const confirmed = (missedNothing: boolean) => {
+    const confirmed = (missedNothing: boolean, reconnectedAt?: number) => {
       clearTimeout(alone);
       const isReconnect = subscribedOnce;
       subscribedOnce = true;
       if (missedNothing) heard.current = new Set();
-      else resync(isReconnect);
+      else resync(isReconnect, reconnectedAt);
     };
     // A run shown here that the server no longer has is checked whatever it says.
     const upToDate = () =>
@@ -1209,7 +1213,7 @@ function catchUpLists(
   streams: StreamsStore,
   orgId: string,
   channelId: string,
-  options?: { recent?: number; heard?: ReadonlySet<string> },
+  options?: Parameters<typeof catchUpChannel>[4],
 ) {
   const before = streams.get().receipts;
   void catchUpChannel(api, qc, orgId, channelId, options).then((read) => {

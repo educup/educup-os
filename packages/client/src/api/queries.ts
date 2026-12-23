@@ -116,9 +116,10 @@ import { type AgentReactionEffect, useAgentReaction, useApi, useCardVia } from "
 import { refreshGithubCards, useGithubRead, useGithubReader } from "./github-reader";
 import { ApiError, type UploadOptions } from "./http";
 import { keys, ME_HASH } from "./keys";
+import { applyReceipts } from "./message-history";
 import { keepSending, outbox, showsTo } from "./outbox";
 import { usePrivateActions } from "./private-project-actions";
-import { onRevision, withRevisions } from "./revisions";
+import { applyRevised, onRevision, versionOf, withRevisions } from "./revisions";
 import { useTaskRepository as taskRepository, useTeamBoardSteps } from "./team-board";
 import type {
   AccountOrderGroup,
@@ -2389,17 +2390,21 @@ export const messagesQuery = (api: ApiClient, orgId: string, channelId: string) 
       noteAsked(client, queryKey);
       const start = client.getQueryData<Message[]>(queryKey);
       const onCards = cardsInto(client, orgId);
+      const asked = Date.now();
       const session = liveSession(client, orgId, channelId);
       const newest = keptLive(client, orgId, channelId) ? newestKept(start) : null;
       if (newest && start) {
         const after = new Date(Date.parse(newest.createdAt) - NEWER_READ_MARGIN_MS).toISOString();
         const newer = await api.chat.messages(orgId, channelId, { after, limit: MESSAGES_PAGE, onCards });
         if (newer.length < MESSAGES_PAGE) {
+          settleReactions(client, orgId, newer, asked);
           const now = client.getQueryData<Message[]>(queryKey);
           return withRevisions(client, orgId, withLocalCopies(withNewer(now ?? start, newer), now, outbox.has, start));
         }
       }
       const read = await api.chat.messages(orgId, channelId, { limit: MESSAGES_PAGE, onCards });
+      settleReactions(client, orgId, read, asked);
+      noteWhole(client, `${orgId}:${channelId}`, asked);
       // Read whole while a screen keeps it current: from now on, until that screen closes, only what is new is read.
       if (session !== null && liveSession(client, orgId, channelId) === session)
         wholeReads(client).set(`${orgId}:${channelId}`, session);
@@ -3096,20 +3101,26 @@ const idsInLists = (qc: QueryClient, prefix: readonly unknown[]) =>
 /**
  * Reads a channel's open lists again once its events reach us (`subscribed`: what happened there before was
  * never sent to us) and adds what they lack, taking nothing away: a message heard live while this read was on
- * its way stays. A read already on its way lands first, so it can't put an older list back over what this one
+ * its way stays. What it says of the ones they hold (words edited, who read them, reactions) goes into them. A read already on its way lands first, so it can't put an older list back over what this one
  * adds. Returns what it read.
  *
  * `recent`: each list reads only its latest `recent` messages first (a page of the conversation was just read; what
  * it may lack is the little said since). That read covers the gap when its oldest message is one the list already
  * held from before the subscription (`heard`: the ids heard live since, which prove nothing about what came before
- * them); otherwise the whole page is read, as without it.
+ * them); otherwise the whole page is read, as without it. So it is when the socket had gone and came back at
+ * `reconnectedAt` after a gap too short for the page to be read again whole (`catchUpWorkspace`): an older message
+ * edited or reacted to meanwhile would stay as it was.
  */
 export async function catchUpChannel(
   api: ApiClient,
   qc: ReturnType<typeof useQueryClient>,
   orgId: string,
   channelId: string,
-  { recent, heard }: { recent?: number; heard?: ReadonlySet<string> } = {},
+  {
+    recent,
+    heard,
+    reconnectedAt,
+  }: { recent?: number; heard?: ReadonlySet<string>; reconnectedAt?: number | undefined } = {},
 ): Promise<Message[]> {
   const prefix = ["org", orgId, "channel", channelId];
   // An in-flight page can be a snapshot taken before subscribe. Let it settle before
@@ -3119,6 +3130,11 @@ export async function catchUpChannel(
     { cancelRefetch: false },
   );
   const held = recent ? idsInLists(qc, prefix) : null;
+  const asked = Date.now();
+  const missed =
+    reconnectedAt !== undefined &&
+    keptLive(qc, orgId, channelId) &&
+    (wholeAskedAt.get(qc)?.get(`${orgId}:${channelId}`) ?? 0) < reconnectedAt;
   const read = (rootId: string | null, page: number) => {
     const ask = (limit: number) =>
       api.chat.messages(orgId, channelId, {
@@ -3126,7 +3142,7 @@ export async function catchUpChannel(
         limit,
         onCards: cardsInto(qc, orgId),
       });
-    if (!recent || !held) return ask(page);
+    if (!recent || !held || (rootId === null && missed)) return ask(page);
     return ask(recent).then((latest) => {
       // A thread's read starts with its root whatever the limit: only its replies tell how far back it reached.
       const said = rootId ? latest.filter((m) => m.id !== rootId) : latest;
@@ -3160,11 +3176,43 @@ export async function catchUpChannel(
   );
   const known = idsInLists(qc, prefix);
   const added = got.filter((m) => !known.has(m.id));
+  catchUpHeld(
+    qc,
+    orgId,
+    channelId,
+    got.filter((m) => known.has(m.id) && !m.deletedAt),
+    asked,
+  );
   for (const m of added) cacheMessage(qc, orgId, m);
   // Only what it added: this runs on every channel opened, and a reconnect reads the thread lists on its own.
   for (const threadId of new Set(added.flatMap((m) => m.threadId ?? [])))
     refreshRepliedThread(qc, orgId, threadId, { channelId });
   return got;
+}
+
+/** What a read asked for at `asked` says of messages the lists already hold, into their copies. */
+function catchUpHeld(qc: QueryClient, orgId: string, channelId: string, read: readonly Message[], asked: number) {
+  for (const m of read) {
+    const held = m.editedAt ? cachedMessage(qc, orgId, channelId, m.id) : undefined;
+    if (held && versionOf(held) < versionOf(m))
+      applyRevised(qc, orgId, { type: "message.revised", channelId, message: m });
+  }
+  settleReactions(qc, orgId, read, asked);
+  const receipts = read.flatMap((m) => (m.delivery ? [{ id: m.id, version: versionOf(m), delivery: m.delivery }] : []));
+  applyReceipts(qc, orgId, { type: "message.receipts", channelId, receipts });
+  // With none kept, a row shows the reactions of its list's copy: the read's, then, in every list.
+  const reacted = new Map(read.map((m) => [m.id, m.reactions] as const));
+  const same = (m: Message) =>
+    !reacted.has(m.id) || JSON.stringify(m.reactions ?? []) === JSON.stringify(reacted.get(m.id) ?? []);
+  for (const query of qc.getQueryCache().findAll({
+    queryKey: ["org", orgId, "channel", channelId],
+    predicate: (q) => isMessageList(q.queryKey),
+  })) {
+    const list = query.state.data as Message[] | undefined;
+    // As old, and as marked, as it was.
+    if (Array.isArray(list) && !list.every(same))
+      query.setState({ data: list.map((m) => (same(m) ? m : { ...m, reactions: reacted.get(m.id) })) });
+  }
 }
 
 /** How long nothing has happened in a channel the server calls quiet (the engine's `QUIET_MS`). */
@@ -3230,6 +3278,13 @@ const wholeReads = (qc: QueryClient) => {
   const map = wholeReadSessions.get(qc) ?? new Map<string, number>();
   wholeReadSessions.set(qc, map);
   return map;
+};
+/** When each conversation's latest page was last asked for whole (`messagesQuery`), by the device's clock. */
+const wholeAskedAt = new WeakMap<QueryClient, Map<string, number>>();
+const noteWhole = (qc: QueryClient, conversation: string, at: number) => {
+  const map = wholeAskedAt.get(qc) ?? new Map<string, number>();
+  wholeAskedAt.set(qc, map);
+  map.set(conversation, at);
 };
 /** The conversation's current stretch of being open, or null while no screen keeps it current. */
 const liveSession = (qc: QueryClient, orgId: string, channelId: string) =>
@@ -6189,14 +6244,21 @@ export function useToggleReaction(orgId: string, messageId: string) {
       void qc.cancelQueries({ queryKey });
       const before = knownReactions(qc, orgId, messageId);
       applyReactions(qc, orgId, messageId, setMyReaction(before, reaction, meId, on), onAgentReaction);
-      return { before };
+      return { meId, shown: qc.getQueryState(queryKey)?.dataUpdateCount };
     },
-    onError: (_error, _input, context) => {
-      if (context) qc.setQueryData(queryKey, context.before);
+    // Only mine is taken back: what others did meanwhile stays.
+    onError: (_error, { reaction, on }, context) => {
+      if (context)
+        qc.setQueryData(queryKey, setMyReaction(knownReactions(qc, orgId, messageId), reaction, context.meId, !on));
     },
     // An earlier answer mustn't undo a later tap (👍 then 👎 is two calls): only the last one in flight is the truth.
-    onSuccess: (reactions) => {
-      if (qc.isMutating({ mutationKey }) <= 1) applyReactions(qc, orgId, messageId, reactions, onAgentReaction);
+    onSuccess: (reactions, { reaction, on }, context) => {
+      if (qc.isMutating({ mutationKey }) > 1) return;
+      // Told over the socket already, with mine in it: this answer may be from before someone else's that came since.
+      const now = qc.getQueryState<ReactionCount[]>(queryKey);
+      const mine = now?.data?.find((r) => r.reaction === reaction)?.userIds.includes(context?.meId ?? "") ?? false;
+      if (context && now?.dataUpdateCount !== context.shown && mine === on) return;
+      applyReactions(qc, orgId, messageId, reactions, onAgentReaction);
     },
   });
 }
@@ -6211,6 +6273,24 @@ function knownReactions(qc: ReturnType<typeof useQueryClient>, orgId: string, me
     if (m) return m.reactions ?? [];
   }
   return [];
+}
+
+/**
+ * A page of messages just read, asked for at `asked`: the reactions kept of its messages (`keys.reactions`, what a tap
+ * or an event wrote last) are what it says, where nothing was heard of them since. Kept ones win over a list's, and
+ * what others did while the conversation was closed, or the connection down, was never heard: theirs stayed hidden
+ * behind an older list for as long as the app was open. One of mine on its way stays, and its answer settles it.
+ */
+export function settleReactions(qc: QueryClient, orgId: string, read: readonly Message[], asked: number) {
+  const cache = qc.getQueryCache();
+  for (const m of read) {
+    const queryKey = keys.reactions(orgId, m.id);
+    const kept = cache.get<ReactionCount[]>(hashKey(queryKey))?.state;
+    if (!kept?.data || kept.dataUpdatedAt >= asked) continue;
+    const now = m.reactions ?? [];
+    if (JSON.stringify(kept.data) === JSON.stringify(now)) continue;
+    if (qc.isMutating({ mutationKey: ["reaction", orgId, m.id] }) === 0) qc.setQueryData(queryKey, now);
+  }
 }
 
 /**
@@ -9305,11 +9385,13 @@ export const threadMessagesQuery = (api: ApiClient, orgId: string, channelId: st
     queryFn: async ({ client, queryKey }) => {
       noteAsked(client, queryKey);
       const start = client.getQueryData<Message[]>(queryKey);
+      const asked = Date.now();
       const read = await api.chat.messages(orgId, channelId, {
         threadId: rootId,
         limit: THREAD_PAGE,
         onCards: cardsInto(client, orgId),
       });
+      settleReactions(client, orgId, read, asked);
       return withRevisions(
         client,
         orgId,

@@ -258,13 +258,18 @@ export function seedSteerMessages(state: SteerStoreState, channelId: string, lis
   let continued = state.continued;
   for (const m of list) {
     const runIds = m.meta?.steeredRunIds;
-    if (m.author?.type === "person" && Array.isArray(runIds) && runIds.length > 0 && !seeded[m.id]) {
+    const agentOf = (runId: string) =>
+      [...(m.receipts?.handled ?? []), ...(m.receipts?.steered ?? [])].find((h) => h.runId === runId)?.agentId ?? null;
+    const known = seeded[m.id];
+    if (known?.runs.some((r) => !r.agentId && agentOf(r.runId))) {
+      // Read before its run was said to be anyone's: whose it is, now.
+      if (seeded === state.seeded) seeded = { ...state.seeded };
+      seeded[m.id] = { ...known, runs: known.runs.map((r) => ({ ...r, agentId: r.agentId ?? agentOf(r.runId) })) };
+    }
+    if (m.author?.type === "person" && Array.isArray(runIds) && runIds.length > 0 && !known) {
       const runs = runIds
         .filter((id): id is string => typeof id === "string")
-        .map((runId) => ({
-          runId,
-          agentId: m.receipts?.handled.find((h) => h.runId === runId)?.agentId ?? null,
-        }));
+        .map((runId) => ({ runId, agentId: agentOf(runId) }));
       if (seeded === state.seeded) seeded = { ...state.seeded };
       seeded[m.id] = { channelId, runs };
     }
