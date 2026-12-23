@@ -381,8 +381,12 @@ export function Popover() {
         )
         .catch(() => {});
     });
-    // Requests the site sent while this window was starting were waiting for this (main_window.rs).
-    void host.thisMacListening().catch(() => {});
+    // Requests the site sent while this window was starting were waiting for this (main_window.rs), and so was what the
+    // app told it (popover.rs), for every subscription this window makes as it starts.
+    void host
+      .subscribed()
+      .then(() => host.thisMacListening())
+      .catch(() => {});
     return off;
   }, [host, store]);
 

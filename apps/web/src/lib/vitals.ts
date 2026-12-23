@@ -1,5 +1,6 @@
 import type { ApiClient } from "@agenteschat/client";
-import { type AppPresence, createVitals, type VitalsHost } from "@agenteschat/client/lib/vitals";
+import { type AppPresence, createVitals, type Stall, type VitalsHost } from "@agenteschat/client/lib/vitals";
+import { onSight, sight } from "@agenteschat/ui";
 import type { QueryClient } from "@tanstack/react-query";
 import { type DesktopVitals, desktopPlatform, pageReady, thisMac } from "./desktop";
 
@@ -15,13 +16,32 @@ import { type DesktopVitals, desktopPlatform, pageReady, thisMac } from "./deskt
 const OPENING_MAX_MS = 600_000;
 const DESKTOP_PLATFORMS = { mac: "macos", windows: "windows", linux: "linux" } as const;
 
+/** The browser tells when its main thread was busy for 50 ms or more: Chromium does, WebKit and Firefox don't. */
+const hearsStalls = () =>
+  typeof PerformanceObserver === "function" && Boolean(PerformanceObserver.supportedEntryTypes?.includes("longtask"));
+
+function hearStalls(heard: (stall: Stall) => void) {
+  const tell = (list: PerformanceEntryList) => {
+    for (const { startTime, duration } of list) heard({ from: startTime, to: startTime + duration });
+  };
+  const observer = new PerformanceObserver((list) => tell(list.getEntries()));
+  observer.observe({ type: "longtask" });
+  return { flush: () => tell(observer.takeRecords()), stop: () => observer.disconnect() };
+}
+
 /** This page's side of the measures, read from the window as it is now. */
 export function webVitalsHost(): VitalsHost {
   const desktop = desktopPlatform();
   // A desktop window hidden to the tray or minimised can keep its page visible (WebView2 is never told, as `sight`
   // says, packages/ui/src/sight.ts): there a window without focus is in between, no stall probe and no return counted.
+  // So is a page nobody has touched for a while where the probe is a timer: it would wake the page for no one.
+  const timer = !hearsStalls();
   const presence = (): AppPresence =>
-    document.visibilityState === "hidden" ? "away" : !desktop || document.hasFocus() ? "front" : "between";
+    document.visibilityState === "hidden"
+      ? "away"
+      : (desktop && !document.hasFocus()) || (timer && sight() === "idle")
+        ? "between"
+        : "front";
   // A page loaded hidden (a tab opened in the background) paints only once it shows: that opening isn't timed.
   let timed = document.visibilityState !== "hidden";
   document.addEventListener("visibilitychange", () => {
@@ -33,13 +53,16 @@ export function webVitalsHost(): VitalsHost {
     // `performance.now()` counts from the navigation's start.
     startedAt: () => (timed ? 0 : null),
     heapBytes: () => (performance as { memory?: { usedJSHeapSize?: number } }).memory?.usedJSHeapSize,
+    ...(!timer && { stalls: hearStalls }),
     presence,
     onPresence: (listener) => {
       const changed = () => listener(presence());
       document.addEventListener("visibilitychange", changed);
       window.addEventListener("focus", changed);
       window.addEventListener("blur", changed);
+      const offSight = timer ? onSight(changed) : undefined;
       return () => {
+        offSight?.();
         document.removeEventListener("visibilitychange", changed);
         window.removeEventListener("focus", changed);
         window.removeEventListener("blur", changed);

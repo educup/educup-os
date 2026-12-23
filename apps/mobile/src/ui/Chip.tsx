@@ -1,5 +1,6 @@
+import { chipTones } from "@agenteschat/ui/chip-tones";
 import type { ReactNode } from "react";
-import { Platform, Text as RNText, useWindowDimensions, View } from "react-native";
+import { Platform, Text as RNText, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Icon, type IconName } from "./Icon";
 import { systemText } from "./Text";
 import { useTheme } from "./theme";
@@ -17,6 +18,11 @@ export interface ChipProps {
   trailing?: string;
   /** `wait`: it waits on a person (amber words on an amber tint, the one color for that). */
   tone?: "neutral" | "wait";
+  /**
+   * A value with a color of its own (a task's stage, priority or label, as GitHub draws them): one of the agents'
+   * colors or `#rrggbb`. Null is the gray of the same look, for one with none.
+   */
+  color?: string | null;
 }
 
 /**
@@ -36,11 +42,12 @@ const CORNER = ANDROID ? 8 : HEIGHT / 2;
  * ending in "…", its icon staying on the first line; on one line it is the 24 pill (on Android its corners are
  * Material's 8: it stays 24 tall, a tag nobody presses).
  */
-export function Chip({ icon, label, leading, trailing, tone = "neutral" }: ChipProps) {
-  const { colors } = useTheme();
+export function Chip({ icon, label, leading, trailing, tone = "neutral", color }: ChipProps) {
+  const { colors, scheme } = useTheme();
+  const own = color === undefined ? null : chipTones(color, scheme);
   // The label's line as the system's text size draws it (chrome stops growing at CHROME_MAX_SCALE).
   const line = LINE * Math.min(useWindowDimensions().fontScale, CHROME_MAX_SCALE);
-  const ink = tone === "wait" ? colors.amberInk : colors.muted;
+  const ink = own ? own.ink : tone === "wait" ? colors.amberInk : colors.muted;
   return (
     <View
       style={{
@@ -51,7 +58,8 @@ export function Chip({ icon, label, leading, trailing, tone = "neutral" }: ChipP
         paddingHorizontal: 10,
         paddingVertical: (HEIGHT - LINE) / 2,
         borderRadius: CORNER,
-        backgroundColor: tone === "wait" ? `${colors.amber}22` : colors.chip,
+        ...(own ? { borderWidth: StyleSheet.hairlineWidth * 2, borderColor: own.line } : null),
+        backgroundColor: own ? own.fill : tone === "wait" ? `${colors.amber}22` : colors.chip,
         alignSelf: "flex-start",
         maxWidth: "100%",
       }}

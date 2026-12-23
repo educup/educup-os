@@ -188,7 +188,7 @@ describe("message Markdown", () => {
   test("a message's blocks keep their rhythm; its numbers stay faint and a quote is a plate with no bar", () => {
     const css = readFileSync(join(import.meta.dir, "../src/layout.css"), "utf8");
     const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("}")[0] ?? "";
-    expect(rule(".md--message > * + *")).toContain("margin-top: 12px;");
+    expect(rule(".md--message > :where(:not(:first-child))")).toContain("margin-top: 12px;");
     expect(rule(".md--message li + li")).toContain("margin-top: 6px;");
     expect(rule(".md--message > .md__h")).toContain("margin: 20px 0 4px;");
     expect(rule(".md--message ol > li:not(.md__task)::before")).toContain("color: var(--faint);");

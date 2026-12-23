@@ -10,7 +10,7 @@ use std::sync::Mutex;
 
 use serde::Deserialize;
 use tauri::menu::{AboutMetadataBuilder, Menu, MenuItemBuilder, PredefinedMenuItem, Submenu, SubmenuBuilder};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
 use crate::main_window;
 
@@ -44,7 +44,16 @@ pub struct MenuParts {
     orgs: Mutex<Vec<(String, String)>>,
 }
 
-/// The labels the popover sent last (empty before it did).
+/// At start: what the popover said the last time the app ran, until its page loads and says it again.
+pub fn recall(app: &AppHandle) {
+    let said = crate::popover::said(app);
+    *app.state::<MenuParts>().labels.lock().unwrap_or_else(|e| e.into_inner()) = said.labels;
+    if let Some(on) = said.site_notify {
+        crate::notices::turn_on(app, on);
+    }
+}
+
+/// The labels the popover sent last (empty before it ever did).
 pub fn labels(app: &AppHandle) -> HashMap<String, String> {
     app.state::<MenuParts>().labels.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
@@ -159,7 +168,7 @@ pub fn on_event(app: &AppHandle, id: &str) {
         // Servers tab and pausing.
         "updates" | "quit" | "requests" | "thisMac" | "servers" | "pause1h" | "pauseTomorrow" | "pauseManual"
         | "resume" | "hereRestart" => {
-            let _ = app.emit_to("popover", "menu://action", action);
+            crate::popover::act(app, "menu://action", action);
         }
         "reload" => to_site(app, "location.reload()".into()),
         "print" => {
@@ -394,7 +403,9 @@ pub fn app_menu_set(app: AppHandle, window: tauri::Window, labels: HashMap<Strin
     if labels.len() > 100 || labels.iter().any(|(k, v)| k.len() > 40 || v.chars().count() > MAX_LABEL) {
         return Err("bad labels".into());
     }
-    *app.state::<MenuParts>().labels.lock().unwrap_or_else(|e| e.into_inner()) = labels;
+    *app.state::<MenuParts>().labels.lock().unwrap_or_else(|e| e.into_inner()) = labels.clone();
+    crate::popover::remember(&app, move |said| said.labels = labels);
+    crate::bench::step("popover up");
     crate::tray::refresh(&app);
     rebuild(&app)
 }

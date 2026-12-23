@@ -393,7 +393,7 @@ describe("Tarefas: projects", () => {
     await click(toggle);
     await settle(5);
     expect(state.issuesView?.fields.project).toBe(false);
-    expect(facts(cardOf(131))[1]).toBe("produto");
+    expect(facts(cardOf(131))[1]).toBe("produtoagendamento");
   });
 });
 

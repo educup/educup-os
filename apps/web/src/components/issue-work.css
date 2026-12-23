@@ -94,7 +94,7 @@
 .iw-chip:hover {
   background: var(--raised-2);
 }
-html:not([data-pointer]) .iw-chip:focus-visible {
+html .iw-chip:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -117,7 +117,8 @@ html:not([data-pointer]) .iw-chip:focus-visible {
     align-items: flex-start;
     padding-block: calc((var(--space-8) + var(--space-1) - 1lh) / 2);
   }
-  .iw-chip:has(> .iw-chip__t--wrap) > :first-child {
+  .iw-chip > .iw-chip__t--wrap:first-child,
+  .iw-chip > :first-child:has(~ .iw-chip__t--wrap) {
     flex: none;
     translate: 0 calc((1lh - 100%) / 2);
   }

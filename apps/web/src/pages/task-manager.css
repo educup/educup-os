@@ -147,7 +147,7 @@
   background: var(--chosen-bg);
   box-shadow: var(--chosen-shadow);
 }
-html:not([data-pointer]) .tm-row:has(.tm-hit:focus-visible) {
+html .tm-row:has(.tm-hit:focus-visible:not([data-pointed])) {
   box-shadow: var(--focus-ring-inset);
 }
 .tm-cell {
@@ -284,7 +284,7 @@ html:not([data-pointer]) .tm-row:has(.tm-hit:focus-visible) {
 .tm-more:hover {
   color: var(--ink);
 }
-html:not([data-pointer]) .tm-more:focus-visible {
+html .tm-more:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }

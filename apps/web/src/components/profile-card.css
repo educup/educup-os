@@ -126,7 +126,7 @@
 .mcard__edit[data-state="open"] {
   color: var(--ink);
 }
-html:not([data-pointer]) .mcard__edit:focus-visible {
+html .mcard__edit:focus-visible:not([data-pointed]) {
   outline: none;
   border-radius: var(--radius-sm);
   box-shadow: var(--focus-ring);
@@ -208,7 +208,7 @@ html:not([data-pointer]) .mcard__edit:focus-visible {
 .mcard__emoji:hover {
   color: var(--ink);
 }
-html:not([data-pointer]) .mcard__emoji:focus-visible {
+html .mcard__emoji:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }

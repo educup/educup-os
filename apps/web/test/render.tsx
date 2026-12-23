@@ -1,3 +1,4 @@
+import { afterEach, beforeEach } from "bun:test";
 import type { ApiClient, SocketFactory } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { shownWhole } from "@agenteschat/client/lib/message-length";
@@ -13,11 +14,12 @@ import {
 import { act, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { type ReactNode, StrictMode } from "react";
 import { AppProviders, type AppServices } from "@/app/providers";
-import { createQueryClient } from "@/app/query-client";
+import { createQueryClient, STALE_MS } from "@/app/query-client";
 import type { RouterContext } from "@/app/router-context";
 import { backToSignIn } from "@/app/unauthorized";
 import type { AuthClient } from "@/auth/client";
 import { OrgProvider } from "@/components/org-context";
+import { rowBars } from "@/components/RowBar";
 import { forgetComposerDrafts } from "@/hooks/useComposerDraft";
 import { forgetFileDrafts } from "@/hooks/useFileDraft";
 import { createI18n, type LocaleCode, setLocale } from "@/i18n";
@@ -121,8 +123,25 @@ export async function openChannelSettings(scope: HTMLElement = screen().getByRol
   return screen().getByRole("dialog");
 }
 
+/**
+ * Every message of this file's tests has its bar of actions from the start, as if the pointer had been over each row
+ * (`RowBar` builds it then; `row-bar.test.tsx` is about that).
+ */
+export function barsFromTheStart() {
+  beforeEach(() => {
+    rowBars.onDemand = false;
+  });
+  afterEach(() => {
+    rowBars.onDemand = true;
+  });
+}
+
+/** The header of the conversation on screen: the ones opened before it are kept in the page, unseen. */
+export const shownHeader = () =>
+  document.querySelector<HTMLElement>('.shell__main:not([style*="display: none"]) .channel__header') as HTMLElement;
+
 /** A conversation header's search field, opened from its icon when it is still closed. */
-export function headerSearchBox(header = document.querySelector(".channel__header") as HTMLElement) {
+export function headerSearchBox(header = shownHeader()) {
   const field = () => within(header).queryByRole("combobox", { name: "Buscar" }) as HTMLInputElement | null;
   if (!field()) fireEvent.click(within(header).getByRole("button", { name: "Buscar" }));
   return field() as HTMLInputElement;
@@ -260,6 +279,8 @@ export async function renderApp(
     strict?: boolean;
     /** A reload of the same browser: keep what this browser wrote down (unsent composer text). */
     reload?: boolean;
+    /** A read stays fresh as long as in the app (`STALE_MS`): in a test it is old at once, and a screen reads it again. */
+    fresh?: boolean;
   },
 ) {
   // Unsent composer text lives in localStorage, a flow's way back in sessionStorage: an app starts like a fresh
@@ -280,6 +301,10 @@ export async function renderApp(
   const services: AppServices = makeServices(options.api, options.auth, options.createSocket ?? sockets.factory, () =>
     backToSignIn({ router, ...services }),
   );
+  if (options.fresh) {
+    const defaults = services.queryClient.getDefaultOptions();
+    services.queryClient.setDefaultOptions({ ...defaults, queries: { ...defaults.queries, staleTime: STALE_MS } });
+  }
   const router = createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: [path] }),

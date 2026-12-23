@@ -742,14 +742,17 @@ export function chatRoutes(deps: AppDeps) {
         limit: q.limit,
         includeReplies: include.includes("replies"),
       });
-      await addReceiptSummaries(db, userId, orgId, messages);
       const artifacts = deps.extras?.artifacts;
-      if (!include.includes("cards") || !artifacts) return c.json({ messages }, 200);
-      const cards = await messageCards(artifacts, userId, orgId, messages);
-      return c.json(
-        { messages, cards: { ...cards, artifacts: await withPersonFacts(db, userId, orgId, cards.artifacts) } },
-        200,
-      );
+      const withCards = async (deps: NonNullable<typeof artifacts>) => {
+        const cards = await messageCards(deps, userId, orgId, messages);
+        return { ...cards, artifacts: await withPersonFacts(db, userId, orgId, cards.artifacts) };
+      };
+      // The receipts and the cards know nothing of each other.
+      const [cards] = await Promise.all([
+        include.includes("cards") && artifacts ? withCards(artifacts) : null,
+        addReceiptSummaries(db, userId, orgId, messages),
+      ]);
+      return c.json(cards ? { messages, cards } : { messages }, 200);
     },
   );
 

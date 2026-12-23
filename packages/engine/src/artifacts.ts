@@ -1055,13 +1055,44 @@ async function personCanRead(db: Database, userId: string, orgId: string, a: Pic
   return (await personReadsPlace(db, userId, orgId, a)) && !(await fileHeldFromPerson(db, userId, a.id));
 }
 
+/** What `personReadsPlace` asks the database, so a page of files can ask each thing once (`placeReader`). */
+interface PlaceReads {
+  /** `readsWhereItLives` for this conversation. */
+  conversation: (channelId: string) => Promise<boolean>;
+  /** `sharedByRole` for these roles. */
+  roles: (roleIds: string[]) => Promise<boolean>;
+}
+
 /** `personCanRead` by where the file lives and its sharing alone. */
-async function personReadsPlace(db: Database, userId: string, orgId: string, a: Readable) {
+async function personReadsPlace(
+  db: Database,
+  userId: string,
+  orgId: string,
+  a: Readable,
+  reads: PlaceReads = {
+    conversation: (channelId) => readsWhereItLives(db, userId, orgId, channelId),
+    roles: (roleIds) => sharedByRole(db, userId, orgId, roleIds),
+  },
+) {
   if (a.share === "everyone" || (a.share === "people" && a.shareUserIds.includes(userId))) return true;
-  if (a.channelId ? await readsWhereItLives(db, userId, orgId, a.channelId) : madeByPerson(a, userId)) return true;
+  if (a.channelId ? await reads.conversation(a.channelId) : madeByPerson(a, userId)) return true;
   // A list's roles, and administrators, who always see a list and a file of the Drive itself.
   const roles = a.share === "people" ? a.shareRoleIds : [];
-  return (a.share === "people" || !a.channelId) && sharedByRole(db, userId, orgId, roles);
+  return (a.share === "people" || !a.channelId) && reads.roles(roles);
+}
+
+/** One read's `PlaceReads`: each conversation and each set of roles is asked of the database once, however many files. */
+function placeReader(db: Database, userId: string, orgId: string): PlaceReads {
+  const asked = new Map<string, Promise<boolean>>();
+  const once = (key: string, read: () => Promise<boolean>) => {
+    const answer = asked.get(key) ?? read();
+    asked.set(key, answer);
+    return answer;
+  };
+  return {
+    conversation: (id) => once(`c:${id}`, () => readsWhereItLives(db, userId, orgId, id)),
+    roles: (ids) => once(`r:${[...ids].sort().join(",")}`, () => sharedByRole(db, userId, orgId, ids)),
+  };
 }
 
 /** Whether a person reads the file where it lives: its conversation, or keeping a file of the Drive itself. */
@@ -2860,9 +2891,9 @@ export async function admitReadAs(
 }
 
 /**
- * Batch version of `getArtifact` for a person (used by `messageCards` on `GET …/messages?include=cards`): checks
- * membership once and leaves out any artifact that is missing or unreadable. EducUp fork: each file goes through
- * `getArtifact`, so a card reads only what `readable` and the held-words checks (ADR 0283 §13) let this person read.
+ * `getArtifact` for the files of a page of messages (`messageCards` on `GET …/messages?include=cards`), for a person:
+ * the same checks in the same order, each asked of the database once for the page, never once per file. A file that is
+ * missing or that they may not read is left out.
  */
 export async function getArtifactsBatch(
   deps: ArtifactDeps,
@@ -2870,20 +2901,75 @@ export async function getArtifactsBatch(
   orgId: string,
   refs: readonly { id: string; version?: number }[],
 ): Promise<ArtifactDetailView[]> {
-  if (refs.length === 0) return [];
-  const actor: ArtifactActor = { type: "person", userId };
-  await requireMember(deps.db, actor, orgId);
+  const { db } = deps;
   const wanted = refs.filter((r) => UUID.test(r.id));
-  const read = await Promise.all(
-    wanted.map((r) =>
-      getArtifact(deps, actor, orgId, r.id, r.version).catch((err: unknown) => {
-        if (err instanceof NotFoundError || err instanceof ForbiddenError) return null;
-        throw err;
-      }),
+  if (wanted.length === 0) return [];
+  const actor: ArtifactActor = { type: "person", userId };
+  await requireMember(db, actor, orgId);
+  const rows = await db
+    .select()
+    .from(artifacts)
+    .where(and(eq(artifacts.orgId, orgId), idIn(artifacts.id, wanted), isNull(artifacts.deletedAt)));
+  // As `personCanRead`: where each lives and its sharing, and never one a reached run holds from them.
+  const reads = placeReader(db, userId, orgId);
+  const [places, heldBefore] = await Promise.all([
+    Promise.all(rows.map((a) => personReadsPlace(db, userId, orgId, a, reads))),
+    heldFileIdsFor(
+      db,
+      rows.map((a) => a.id),
+      userId,
     ),
+  ]);
+  const readableById = new Map(rows.filter((a, i) => places[i] && !heldBefore.has(a.id)).map((a) => [a.id, a]));
+  // A live file without a version asked is read from its head, one document at a time (`getArtifact`).
+  const fromHead = (a: ArtifactRow, version?: number) => version === undefined && isLiveArtifactKind(a.kind);
+  const asked = wanted.flatMap((r) => {
+    const a = readableById.get(r.id);
+    return a && !fromHead(a, r.version) ? [{ id: a.id, version: r.version ?? a.currentVersion }] : [];
+  });
+  const versions = new Map((await versionRows(db, asked)).map((v) => [`${v.artifactId}@${v.version}`, v]));
+  const missing = (err: unknown) => {
+    if (err instanceof NotFoundError || err instanceof ForbiddenError) return null;
+    throw err;
+  };
+  const read = await Promise.all(
+    wanted.map(async (r) => {
+      const a = readableById.get(r.id);
+      if (!a) return null;
+      if (fromHead(a, r.version)) return getArtifact(deps, actor, orgId, a.id).catch(missing);
+      const v = versions.get(`${a.id}@${r.version ?? a.currentVersion}`);
+      if (!v) return null;
+      const content = await contentOf(deps, a, v).catch(missing);
+      return content && detail(view(a, editableKind(a.kind)), v.version, content);
+    }),
   );
-  return read.filter((a): a is ArtifactDetailView => a !== null);
+  // What was read, admitted after the read, as `admitReadAs` does for one file: a version written since the check
+  // above is decided too, before anything of it is returned.
+  const held = await heldFileIdsFor(
+    db,
+    asked.map((v) => v.id),
+    userId,
+  );
+  return read.filter((a): a is ArtifactDetailView => a !== null && !held.has(a.id));
 }
+
+/** These versions of these files, in one read. */
+async function versionRows(db: Database, asked: { id: string; version: number }[]): Promise<VersionRow[]> {
+  // A version no column holds names none.
+  const list = asked.filter((v) => Number.isInteger(v.version) && Math.abs(v.version) < 2 ** 31);
+  if (list.length === 0) return [];
+  return db
+    .select()
+    .from(artifactVersions)
+    .where(
+      sql`(${artifactVersions.artifactId}, ${artifactVersions.version}) in (select w.id, w.version
+        from unnest(${`{${list.map((v) => v.id).join(",")}}`}::uuid[], ${`{${list.map((v) => v.version).join(",")}}`}::int[]) w(id, version))`,
+    );
+}
+
+/** `column` is one of these ids, as one value: the statement reads the same for any number of them. */
+const idIn = (column: typeof artifacts.id, list: readonly { id: string }[]) =>
+  sql`${column} = any(${`{${[...new Set(list.map((r) => r.id))].join(",")}}`}::uuid[])`;
 
 /** Longest sound a wave is kept for: past it, what an app sent is not a length. */
 const WAVE_MAX_MS = 24 * 3600_000;

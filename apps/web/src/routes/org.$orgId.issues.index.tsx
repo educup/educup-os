@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Main } from "@/components/Main";
 import { boardSearch } from "@/lib/open-param";
+import { prefetchTasks } from "@/lib/prefetch-pages";
 import { IssuesPage } from "@/pages/IssuesPage";
 
 /**
@@ -10,6 +11,7 @@ import { IssuesPage } from "@/pages/IssuesPage";
  */
 export const Route = createFileRoute("/org/$orgId/issues/")({
   validateSearch: boardSearch,
+  loader: (route) => prefetchTasks(route, boardSearch(route.location.search)),
   component: () => (
     <Main>
       <IssuesPage />

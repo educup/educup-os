@@ -161,18 +161,19 @@
 }
 /* A cell's button reaches out by its padding on the grid's outer sides only: the names start under the group's head and
    the last column's chevrons end on the dialog's edge, while between the columns the plates keep the grid's gap. */
-.conn-tools__grid > li > * {
-  width: calc(100% + var(--space-2));
+.conn-tools__grid > li:nth-child(odd) {
+  --tool-reach: calc(-1 * var(--space-2));
 }
-.conn-tools__grid > li:nth-child(odd) > * {
-  margin-inline-start: calc(-1 * var(--space-2));
+.conn-tools__grid > li > .conn-tool {
+  width: calc(100% + var(--space-2));
+  margin-inline-start: var(--tool-reach, 0);
 }
 @media (max-width: 640px) {
   .conn-tools__grid {
     grid-template-columns: minmax(0, 1fr);
   }
   /* One column: each reaches out on both sides. */
-  .conn-tools__grid > li:nth-child(n) > * {
+  .conn-tools__grid > li > .conn-tool {
     width: calc(100% + 2 * var(--space-2));
     margin-inline-start: calc(-1 * var(--space-2));
   }

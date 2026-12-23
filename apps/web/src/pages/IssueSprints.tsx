@@ -14,6 +14,7 @@ import {
   sprintEnd,
   sprintMarks,
 } from "@agenteschat/client/lib/sprints";
+import { taskColors } from "@agenteschat/client/lib/task-colors";
 import {
   Button,
   Chip,
@@ -55,6 +56,8 @@ export function useSprints(orgId: string) {
       marks: sprintMarks(projects),
       /** How urgent each option of a project's own scale is. */
       ranks: urgencies(projects),
+      /** The colors of the stages and labels. */
+      colors: taskColors(projects),
       planned: projects.some((p) => p.sprints.length > 0),
       of: (projectId: string | null | undefined) => projects.find((p) => p.projectId === projectId),
     };

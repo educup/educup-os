@@ -225,9 +225,9 @@
   color: var(--ink);
   background: var(--plate);
 }
-html:not([data-pointer]) .auth__who-change:focus-visible,
-html:not([data-pointer]) .auth__fix:focus-visible,
-html:not([data-pointer]) .auth__quiet:focus-visible {
+html .auth__who-change:focus-visible:not([data-pointed]),
+html .auth__fix:focus-visible:not([data-pointed]),
+html .auth__quiet:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }

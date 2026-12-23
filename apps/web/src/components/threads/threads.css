@@ -35,7 +35,7 @@
   text-decoration-color: var(--line2);
   text-underline-offset: 3px;
 }
-html:not([data-pointer]) .thread-marker__open:focus-visible {
+html .thread-marker__open:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -161,7 +161,7 @@ html:not([data-pointer]) .thread-marker__open:focus-visible {
   cursor: pointer;
 }
 .thread-pop__row:hover,
-html:not([data-pointer]) .thread-pop__row:focus-visible {
+html .thread-pop__row:focus-visible:not([data-pointed]) {
   outline: none;
   background: var(--plate);
 }
@@ -210,7 +210,7 @@ html:not([data-pointer]) .thread-pop__row:focus-visible {
   padding-right: calc(2 * var(--space-2) + var(--control-h-sm));
 }
 .pins-pop__item:hover,
-html:not([data-pointer]) .pins-pop__item:has(> .thread-pop__row:focus-visible) {
+html .pins-pop__item:has(> .thread-pop__row:focus-visible:not([data-pointed])) {
   background: var(--plate);
 }
 .pins-pop__item > .thread-pop__row {
@@ -469,7 +469,7 @@ html:not([data-pointer]) .pins-pop__item:has(> .thread-pop__row:focus-visible) {
 .thread-title__button:hover {
   background: var(--tray, var(--sunken));
 }
-html:not([data-pointer]) .thread-title__button:focus-visible {
+html .thread-title__button:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -509,7 +509,7 @@ html:not([data-pointer]) .thread-title__button:focus-visible {
 .thread-context__head:hover {
   background: var(--plate-soft);
 }
-html:not([data-pointer]) .thread-context__head:focus-visible {
+html .thread-context__head:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring-inset);
 }
@@ -562,7 +562,7 @@ html:not([data-pointer]) .thread-context__head:focus-visible {
 .thread-context__link:hover {
   color: var(--ink);
 }
-html:not([data-pointer]) .thread-context__link:focus-visible {
+html .thread-context__link:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
   border-radius: var(--radius-sm);
@@ -845,7 +845,7 @@ html:not([data-pointer]) .thread-context__link:focus-visible {
 .thsel-cap__handle:hover {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 35%, transparent);
 }
-html:not([data-pointer]) .thsel-cap__handle:focus-visible,
+html .thsel-cap__handle:focus-visible:not([data-pointed]),
 .thsel-cap.is-dragging .thsel-cap__handle {
   outline: none;
   transform: scale(1.06);
@@ -995,7 +995,7 @@ html:not([data-pointer]) .thsel-cap__handle:focus-visible,
 .thread-line[aria-pressed="true"] {
   background: var(--plate);
 }
-html:not([data-pointer]) .thread-line:focus-visible {
+html .thread-line:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -1205,7 +1205,7 @@ html:not([data-pointer]) .thread-line:focus-visible {
 /* Under the panel the whole window dims like under a dialog (`--scrim`, so both read the same in each theme), the
    sidebar too, and a click there closes the panel. */
 /* A pointer's way out of the panel (Esc is the keys'): never ringed, it covers the window. */
-html:not([data-pointer]) .thread-panel__scrim:focus-visible {
+html .thread-panel__scrim:focus-visible:not([data-pointed]) {
   outline: none;
 }
 .thread-panel__scrim {
@@ -1347,7 +1347,7 @@ html:not([data-pointer]) .thread-panel__scrim:focus-visible {
 }
 /* The pinned bar: one slim line under the conversation's header, the latest pin; a click lists them all. As wide as the
    conversation, which clips: its ring goes inside. */
-html:not([data-pointer]) .pinbar:focus-visible {
+html .pinbar:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring-inset);
 }

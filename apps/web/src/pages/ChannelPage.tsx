@@ -275,11 +275,13 @@ import {
   memo,
   type ReactElement,
   type ReactNode,
+  type Ref,
   Suspense,
   startTransition,
   useCallback,
   useContext,
   useEffect,
+  useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -383,7 +385,6 @@ import {
 } from "@/components/code/PhoneScreenLine";
 import { DatePill, type DatePillHandle } from "@/components/DatePill";
 import { DeleteChannelDialog } from "@/components/DeleteChannelDialog";
-import { MenuEntries } from "@/components/DesktopMenus";
 import { DeviceWaitCard } from "@/components/devices/DeviceWaitCard";
 import { WaitToolOffAction } from "@/components/devices/ToolOneClick";
 import { useArchiveChannelWithUndo } from "@/components/entity-menus";
@@ -408,7 +409,13 @@ import { useMediaTabs } from "@/components/MediaPicker";
 import { MemberPickerRows, memberOf, type PickKey, useMemberRows } from "@/components/MemberPicker";
 import { MessageFeedback } from "@/components/MessageFeedback";
 import { MessageExposure } from "@/components/MessageHistory";
-import { MessageMoreMenu, PersonMessageActions, ReplyButtons, useMessageMenu } from "@/components/MessageMore";
+import {
+  BuiltEntries,
+  MessageMoreMenu,
+  PersonMessageActions,
+  ReplyButtons,
+  useMessageMenu,
+} from "@/components/MessageMore";
 import { MessageReceipts, SeenMark } from "@/components/MessageReceipts";
 import { MembersColumn, MembersSheet } from "@/components/members/MembersColumn";
 import { MissionPanelProvider } from "@/components/missions/MissionBits";
@@ -457,6 +464,7 @@ import {
   WaitMark,
 } from "@/components/RequestCard";
 import { ReturnLine } from "@/components/ReturnLine";
+import { RowBar } from "@/components/RowBar";
 import { SecretItemsCard } from "@/components/SecretItemsCard";
 import { SectorSelect } from "@/components/SectorSelect";
 import { SideSheet } from "@/components/SideColumn";
@@ -503,7 +511,7 @@ import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { useAgentLines } from "@/hooks/usePresence";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { subscribeWindow, windowActive } from "@/hooks/useWindowActive";
-import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
+import { useSearchCarry } from "@/hooks/useWorkspaceSearch";
 import { TYPED_VALUES } from "@/i18n";
 import { onAgentPanel, takeAgentPanel } from "@/lib/agent-panel-ask";
 import { onChannelDetails, takeChannelDetails } from "@/lib/channel-details";
@@ -542,6 +550,23 @@ import {
   useTypingSender,
 } from "@/realtime/context";
 import { ThreadPage } from "./ThreadPage";
+
+// Parts of the page that draw again only when what they are given changes, not each time the conversation around them
+// does (a list read again, a panel, a message): the header, the right column and the dialogs were most of what a draw of
+// the page cost. What they are handed to call goes through `useSteady`.
+const PageHeader = memo(ChannelHeader);
+const PageMembers = memo(MembersColumn);
+const PageAgent = memo(AgentSidebar);
+const PagePins = memo(ChannelPinnedBar);
+const PageCall = memo(ConversationCall);
+const PageNoAi = memo(NoAiBanner);
+
+/** `fn` as it is now, in a function that stays the same one. For what a person does, never called while drawing. */
+function useSteady<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
+  const now = useRef(fn);
+  now.current = fn;
+  return useCallback((...args: A) => now.current(...args), []);
+}
 
 /** A live file beside the conversation: its editors come when one first opens (or in the background before). */
 const FilePanel = lazyDialog(() => import("@/components/live/FilePanel").then((m) => m.FilePanel));
@@ -1159,9 +1184,9 @@ function ChannelView({
     return () => window.removeEventListener("keydown", onKey);
   });
   // "Ir para" from another conversation's results: they stay open here.
-  const headerSearch = useHeaderSearch();
+  const carry = useSearchCarry();
   const [carried] = useState(() => {
-    const search = headerSearch?.carry.current;
+    const search = carry?.current;
     return search?.channelId === channel.id && !thread ? search : null;
   });
   // The thread open in the panel beside the channel ("Responder", a thread's line); `reply`: to its composer.
@@ -1195,7 +1220,6 @@ function ChannelView({
   const [searchOpen, setSearchOpen] = useState(Boolean(carried));
   // The thread a hit opened: it goes over the results, where any other thread takes their place.
   const hitThread = useRef(carried?.thread);
-  const carry = headerSearch?.carry;
   // Sync carried search results when a pooled `<Activity>` conversation re-activates (or clear stale ones on return).
   useEffect(() => {
     if (thread || !carry) return;
@@ -1372,7 +1396,9 @@ function ChannelView({
   const columnMoved = useRef(0);
   const pageRef = useCallback((el: HTMLElement | null) => {
     root.current = el;
-    setPage(el);
+    // A kept conversation leaving the screen (React `<Activity>`) lets go of its refs: its page is the same element when
+    // it comes back. Forgetting it took the right column out of the page and built it anew on every switch.
+    if (el) setPage(el);
   }, []);
   // Opened from a sidebar row's "Adicionar pessoas ou agentes": straight to adding, and closing that closes it all.
   const [addFirst, setAddFirst] = useState(false);
@@ -1562,7 +1588,6 @@ function ChannelView({
     org.chatPrefs?.channelViews?.[channel.id] === "conversations" &&
     !focusMessageId &&
     !adjustThreadId;
-  const markChannelRead = useMarkChannelRead(org.id).mutate;
   // Behind another of its session's conversations (ADR 0215 §16): not on screen, so it is neither read nor held.
   const away = Boolean(chrome?.away);
   // On screen, this conversation raises no notice on the island (ADR 0071 §9): its messages already show here.
@@ -1574,29 +1599,19 @@ function ChannelView({
   const lastId = lastPostedId(channelMessages.data);
   // A reply in one of its threads counts in the channel's mark and is no message of this timeline: read again on it.
   const threadReplies = useThreadActivity(org.id, channel.id);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a thread's reply marks the channel read again
-  useEffect(() => {
-    if (away || conversations || !isMember || !lastId) return;
-    const mark = () => {
-      // On screen and looked at: read in a window behind another, it would never ring on their phone.
-      if (windowActive()) markChannelRead(channel.id);
-    };
-    mark();
-    return subscribeWindow(mark);
-  }, [markChannelRead, channel.id, isMember, lastId, threadReplies, away, conversations]);
-  // A thread open in view: its replies are read (its unread and the Threads mark clear, on every device).
-  const markThreadRead = useMarkThreadRead(org.id).mutate;
   const threadId = thread?.id;
   const lastReplyId = threadId && !threadMessages.isPlaceholderData ? lastPostedId(threadMessages.data) : undefined;
-  useEffect(() => {
-    if (away || !threadId || !isMember || !lastReplyId) return;
-    const mark = () => {
-      // On screen and looked at: read in a window behind another, it would never ring on their phone.
-      if (windowActive()) markThreadRead(threadId);
-    };
-    mark();
-    return subscribeWindow(mark);
-  }, [markThreadRead, threadId, isMember, lastReplyId, away]);
+  const readMarks = useRef<ReadMarksHandle>(null);
+  const marksRead = (
+    <ReadMarks
+      ref={readMarks}
+      orgId={org.id}
+      channelId={away || conversations || !isMember ? undefined : channel.id}
+      seen={lastId && `${lastId} ${threadReplies}`}
+      threadId={away || !isMember ? undefined : threadId}
+      seenReply={lastReplyId}
+    />
+  );
 
   // Person messages loaded over HTTP start their receipts.
   useEffect(() => {
@@ -2613,7 +2628,8 @@ function ChannelView({
         setAround({ id: focusTarget, done: true });
       })
       .catch(missing);
-  }, [found, focusDone, focusTarget, serverRead, introPending, around, messages.isFetching]);
+    // Watched only while a message is on its way: a list read again that says the same draws nothing.
+  }, [found, focusDone, focusTarget, serverRead, introPending, around, !focusDone && messages.isFetching]);
   /** A quote was clicked: the original on screen, or paged in like `?m=`. */
   const jumpTo = (messageId: string) => {
     if (highlightMessage(scroller.current, messageId)) {
@@ -3090,7 +3106,8 @@ function ChannelView({
     landingAtRead.current = true;
     catchUp.current = true;
     markUnseen(key);
-  }, [serverRead, messages.isFetching, readFrom]);
+    // Watched only until it landed, as above.
+  }, [serverRead, !atReadDone.current && readFrom !== null && messages.isFetching, readFrom]);
   // The latest page read whole (back in the conversation, a while away, a change to its threads) can start past the
   // message the older pages lead into: what came between them shows in neither. Read up there, they stay, apart, as
   // the page around a message does (the round button, newer pages as the person scrolls down); else they leave, as in
@@ -3343,6 +3360,14 @@ function ChannelView({
           toggle: () => toggleColumn(dmSidebar),
         }
       : null;
+  const steadySearch = useSteady(openSearch);
+  const steadyColumn = useSteady(() => toggleColumn(membersColumn));
+  const steadySide = useSteady(() => side?.toggle());
+  const steadyAdd = useSteady(addMembers);
+  const agentIds = useMemo(() => channelAgents.map((a) => a.id), [channelAgents]);
+  // Its settings are built once first asked for, and stay for the closing to play.
+  const detailsAsked = useRef(false);
+  detailsAsked.current ||= detailsOpen;
   // It takes over from the conversation's skeleton (`ChannelSkeleton`): no second entrance of the whole view.
   const [continues] = useState(skeletonOnScreen);
   // Beside the conversation: a DM's details, else a channel's members, unless a file docked there takes the room.
@@ -3353,17 +3378,17 @@ function ChannelView({
   const pages = page?.parentElement?.classList.contains("shell__pages") ? page.parentElement : null;
   const sideColumn =
     dmDocked && dmAgent ? (
-      <AgentSidebar agent={dmAgent} channelId={channel.id} onClose={side?.toggle} />
+      <PageAgent agent={dmAgent} channelId={channel.id} onClose={steadySide} />
     ) : (
-      <MembersColumn
+      <PageMembers
         channel={channel}
         hideThreads={conversations}
         isMember={readable}
         people={channelPeople}
         agents={channelAgents}
         pending={!members.data || dir.loading}
-        onClose={() => toggleColumn(membersColumn)}
-        {...(addsMembers ? { onAdd: addMembers } : {})}
+        onClose={steadyColumn}
+        {...(addsMembers ? { onAdd: steadyAdd } : {})}
       />
     );
 
@@ -3382,6 +3407,7 @@ function ChannelView({
                 className={cx("shell__main shell__main--chat", chrome?.panel && "thread-panel__chat")}
                 data-continues={continues || undefined}
               >
+                {marksRead}
                 {/* A page's own header (a DM's) gets the agent's tasks for its pill (`AgentTasksPill`). */}
                 {chrome?.header ? (
                   <AgentTasksContext.Provider value={tasksControl}>
@@ -3392,15 +3418,15 @@ function ChannelView({
                     </AgentPanelShownContext.Provider>
                   </AgentTasksContext.Provider>
                 ) : (
-                  <ChannelHeader
+                  <PageHeader
                     channel={channel}
                     isMember={readable}
                     queueMachine={queueMachine}
                     people={channelPeople}
                     agents={channelAgents}
                     columnOpen={!paneOpen && membersColumn.open}
-                    onColumn={() => toggleColumn(membersColumn)}
-                    onSearch={openSearch}
+                    onColumn={steadyColumn}
+                    onSearch={steadySearch}
                     searching={searchOpen}
                   />
                 )}
@@ -3499,8 +3525,8 @@ function ChannelView({
                         onClick={() => {
                           setReadHere(true);
                           setQueue({ pending: [], seen: new Set(targets.map((t) => t.messageId)) });
-                          markChannelRead(channel.id);
-                          for (const row of activity.updated) markThreadRead(row.id);
+                          readMarks.current?.channel(channel.id);
+                          for (const row of activity.updated) readMarks.current?.thread(row.id);
                         }}
                       />
                     )}
@@ -3529,11 +3555,9 @@ function ChannelView({
                     {!forum && wallpaper && (
                       <ChatWallpaper wallpaper={wallpaper.wallpaper} strength={wallpaper.strength} />
                     )}
-                    {!forum && isMember && !chrome?.panel && (
-                      <ConversationCall channelId={channel.id} voice={channel.voice} />
-                    )}
+                    {!forum && isMember && !chrome?.panel && <PageCall channelId={channel.id} voice={channel.voice} />}
                     {!forum && isMember && (
-                      <ChannelPinnedBar
+                      <PagePins
                         channelId={channel.id}
                         channelName={chrome ? undefined : channel.name}
                         threadId={thread?.id}
@@ -3898,7 +3922,7 @@ function ChannelView({
                         <div className="channel__composer">
                           {chrome?.composerSky}
                           {!chrome?.intro && !org.deletion && (
-                            <NoAiBanner agentIds={channelAgents.map((a) => a.id)} dmAgentId={chrome?.dmAgentId} />
+                            <PageNoAi agentIds={agentIds} dmAgentId={chrome?.dmAgentId} />
                           )}
                           {channel.name === "general" && !thread && !chrome?.dmAgentId && !org.deletion && (
                             <TeamStalledBanner />
@@ -4137,7 +4161,7 @@ function ChannelView({
                       </>
                     )}
 
-                    {!chrome?.header && (
+                    {!chrome?.header && detailsAsked.current && (
                       <ChannelDetails
                         open={detailsOpen}
                         onOpenChange={(open) => {
@@ -4317,6 +4341,52 @@ function ChannelView({
       </AgentPanelContext.Provider>
     </PushAskContext.Provider>
   );
+}
+
+interface ReadMarksHandle {
+  channel: (channelId: string) => void;
+  thread: (threadId: string) => void;
+}
+
+/**
+ * Marks what is on screen read, drawing nothing: a mark goes through three states (asked, on its way, done), and the
+ * conversation holding it drew itself three times on every visit. `seen` and `seenReply`: the newest message each mark
+ * covers; undefined marks nothing.
+ */
+function ReadMarks({
+  orgId,
+  channelId,
+  seen,
+  threadId,
+  seenReply,
+  ref,
+}: {
+  orgId: string;
+  channelId: string | undefined;
+  seen: string | undefined;
+  /** A thread open in view: its replies are read (its unread and the Threads mark clear, on every device). */
+  threadId: string | undefined;
+  seenReply: string | undefined;
+  ref: Ref<ReadMarksHandle>;
+}) {
+  const markChannel = useMarkChannelRead(orgId).mutate;
+  const markThread = useMarkThreadRead(orgId).mutate;
+  useImperativeHandle(ref, () => ({ channel: markChannel, thread: markThread }), [markChannel, markThread]);
+  useMarkWhileActive(markChannel, channelId, seen);
+  useMarkWhileActive(markThread, threadId, seenReply);
+  return null;
+}
+
+/** On screen and looked at: read in a window behind another, it would never ring on their phone. */
+function useMarkWhileActive(markRead: (id: string) => void, id: string | undefined, seen: string | undefined) {
+  useEffect(() => {
+    if (!id || !seen) return;
+    const mark = () => {
+      if (windowActive()) markRead(id);
+    };
+    mark();
+    return subscribeWindow(mark);
+  }, [markRead, id, seen]);
 }
 
 /** Rows right after a thread marker or a closed thread's line keep their own header. */
@@ -5499,7 +5569,26 @@ function WorkingApp({ app }: { app: ToolLine }) {
  * answer while it works (its steps, its words arriving, how to stop it): the same component, so the
  * final message takes over in place (`RunBlock`).
  */
-export const TimelineMessage = memo(function TimelineMessage({
+type RowProps = Parameters<typeof MessageRow>[0];
+/**
+ * Whether a row would draw the same. What changes most in a message is who it was delivered to and who read it: my own
+ * reading of a page just opened comes back as news of every message in it, twice. Of that a row shows only how many read
+ * it, except mine in a DM with a person, whose ticks tell all three.
+ */
+function sameRow(was: RowProps, now: RowProps): boolean {
+  for (const key of new Set([...Object.keys(was), ...Object.keys(now)]) as Set<keyof RowProps>) {
+    if (key !== "message" && !Object.is(was[key], now[key])) return false;
+  }
+  const [a, b] = [was.message, now.message];
+  if (a === b) return true;
+  if (now.dmPersonId !== undefined || (a.delivery?.readCount ?? 0) !== (b.delivery?.readCount ?? 0)) return false;
+  for (const key of new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof MessageType>) {
+    if (key !== "delivery" && !Object.is(a[key], b[key])) return false;
+  }
+  return true;
+}
+
+function MessageRow({
   message: m,
   grouped,
   entering,
@@ -6076,8 +6165,8 @@ export const TimelineMessage = memo(function TimelineMessage({
           ) : undefined
         }
         menu={
-          barred && menu.touch.length > 0
-            ? { label: t("channel.actions", { name }), items: <MenuEntries entries={menu.touch} /> }
+          barred && menu.touch
+            ? { label: t("channel.actions", { name }), items: <BuiltEntries entries={menu.touch} /> }
             : undefined
         }
         stacked={Boolean(card)}
@@ -6347,22 +6436,26 @@ export const TimelineMessage = memo(function TimelineMessage({
               {/* A comment on a picture, a video or a PDF that was resolved (ADR 0208): by whom, when. */}
               {liveRef && <ResolvedLine message={m} />}
               {feedback && (
-                <MessageFeedback
-                  messageId={m.id}
-                  agentName={agent?.name ?? t("channel.unknownAgent")}
-                  reactions={reactions}
-                  quick={
-                    <>
-                      <ReplyButtons message={m} />
-                      <ResolveButton message={m} />
-                    </>
-                  }
-                  more={<MessageMoreMenu entries={menu.more} />}
-                />
+                <RowBar label={t("channel.actions", { name: agent?.name ?? t("channel.unknownAgent") })}>
+                  <MessageFeedback
+                    messageId={m.id}
+                    agentName={agent?.name ?? t("channel.unknownAgent")}
+                    reactions={reactions}
+                    quick={
+                      <>
+                        <ReplyButtons message={m} />
+                        <ResolveButton message={m} />
+                      </>
+                    }
+                    more={<MessageMoreMenu entries={menu.more} />}
+                  />
+                </RowBar>
               )}
               {feedback && <CorrectionAsk message={m} agentName={agent?.name ?? t("channel.unknownAgent")} />}
               {personBar && !(mediaAfter && readOnly) && (
-                <PersonMessageActions message={m} authorName={name} reactions={reactions} more={menu.more} />
+                <RowBar label={t("channel.actions", { name })}>
+                  <PersonMessageActions message={m} authorName={name} reactions={reactions} more={menu.more} />
+                </RowBar>
               )}
               {menu.deletable && !personBar && !feedback && !live && (
                 <div className="ac-msg__actions">
@@ -6383,7 +6476,8 @@ export const TimelineMessage = memo(function TimelineMessage({
     </>
   );
   return helpingLook ? <MessageLookContext.Provider value={helpingLook}>{row}</MessageLookContext.Provider> : row;
-});
+}
+export const TimelineMessage = memo(MessageRow, sameRow);
 
 function isSecretRequest(v: unknown): v is SecretRequest {
   if (!v || typeof v !== "object") return false;

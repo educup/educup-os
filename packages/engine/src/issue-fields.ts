@@ -20,10 +20,14 @@ export interface FieldOption {
   level?: IssuePriority;
 }
 
+/** The ones a task has one choice of: the labels are many, and its status is its column. */
+export type ChoiceKind = Exclude<FieldKind, "labels" | "status">;
+const isChoice = (kind: FieldKind): kind is ChoiceKind => kind !== "labels" && kind !== "status";
+
 /** A field as its project's tasks offer it. */
 export interface ProjectField {
   id: string;
-  kind: FieldKind;
+  kind: Exclude<FieldKind, "status">;
   name: string;
   options: FieldOption[];
 }
@@ -31,12 +35,18 @@ export interface ProjectField {
 /** What a task has in one of its project's fields. */
 export interface IssueFieldValue {
   id: string;
-  kind: Exclude<FieldKind, "labels">;
+  kind: ChoiceKind;
   name: string;
   value: FieldOption;
 }
 
-export const fieldRef = ({ id, kind, name, options }: IssueFieldRow): ProjectField => ({ id, kind, name, options });
+/** A project's fields as the apps read them, its status apart (`statusColors`). */
+export const fieldRefs = (rows: readonly IssueFieldRow[]): ProjectField[] =>
+  rows.flatMap(({ id, kind, name, options }) => (kind === "status" ? [] : [{ id, kind, name, options }]));
+
+/** The color each board column has in the project on GitHub: its status's options are kept by the column they are. */
+export const statusColors = (rows: readonly IssueFieldRow[]) =>
+  (rows.find((f) => f.kind === "status")?.options ?? []).map((o) => ({ columnId: o.id, color: o.color }));
 
 export const projectFields = (db: Executor, orgId: string, projectId: string) =>
   db
@@ -60,7 +70,7 @@ export async function fieldsByProject(db: Executor, projectIds: (string | null)[
 export const fieldValuesOf = (fields: readonly IssueFieldRow[], values: Record<string, string>): IssueFieldValue[] =>
   fields.flatMap(({ id, kind, name, options }) => {
     const value = options.find((o) => o.id === values[id]);
-    return kind !== "labels" && value ? [{ id, kind, name, value }] : [];
+    return isChoice(kind) && value ? [{ id, kind, name, value }] : [];
   });
 
 /** The option a level is chosen as: the first that reads as it. */
@@ -88,7 +98,7 @@ export function fieldChange(
     changed.push({ field, value });
   };
   for (const [id, option] of Object.entries(chosen ?? {})) {
-    const field = fields.find((f) => f.id === id && f.kind !== "labels");
+    const field = fields.find((f) => f.id === id && isChoice(f.kind));
     const value = option === null ? null : field?.options.find((o) => o.id === option);
     if (!field || value === undefined)
       throw new ValidationError("That option isn't one of this project's anymore", "issue_field.not_found");

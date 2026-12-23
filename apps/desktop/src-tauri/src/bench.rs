@@ -4,7 +4,8 @@
 //! step of its opening came, from the top of `run`: its setup done, the main window built, the site's first screen
 //! painted (`page_ready`), the cover gone. Once the page settled it measures the whole app (vitals.rs `tree`) at the
 //! start and end of an idle stretch with the window shown, hides the window as closing it does, does the same after a
-//! while hidden, writes the file and quits.
+//! while hidden, writes the file and quits. With `AGENTES_BENCH_OPENING=1` it measures the opening alone: the file is
+//! written and the app quits a moment after the site painted, so many openings can be compared in a few minutes.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -23,12 +24,15 @@ const IDLE: Duration = Duration::from_secs(30);
 const HIDDEN: Duration = Duration::from_secs(30);
 /// An opening that never reaches the site's first screen ends here, written as it got.
 const DEADLINE: Duration = Duration::from_secs(180);
+/// The opening alone (`AGENTES_BENCH_OPENING`): long enough for the cover to go and the opening's last steps.
+const OPENING_END: Duration = Duration::from_secs(2);
 /// The one-time sign-in on the way to the bench's page: its screen ends no opening.
 const SIGN_IN: &str = "/desktop/handover";
 
 struct Bench {
     out: PathBuf,
     url: Option<Url>,
+    opening_only: bool,
     record: Mutex<Record>,
 }
 
@@ -43,6 +47,8 @@ struct Record {
     window_ms: Option<u64>,
     page_ready_ms: Option<u64>,
     cover_gone_ms: Option<u64>,
+    /// Each step of the opening, by name, and when it was done.
+    steps: Vec<(&'static str, u64)>,
     /// Every screen the site said it painted: its page's path, and when.
     paints: Vec<(String, u64)>,
     /// The whole app at the start and the end of the idle stretch shown, then of the one hidden.
@@ -66,7 +72,8 @@ fn bench() -> Option<&'static Bench> {
         .get_or_init(|| {
             let out = std::env::var_os("AGENTES_BENCH_OUT").filter(|v| !v.is_empty())?;
             let url = std::env::var("AGENTES_BENCH_URL").ok().and_then(|u| u.parse().ok());
-            Some(Bench { out: out.into(), url, record: Mutex::default() })
+            let opening_only = std::env::var_os("AGENTES_BENCH_OPENING").is_some_and(|v| !v.is_empty());
+            Some(Bench { out: out.into(), url, opening_only, record: Mutex::default() })
         })
         .as_ref()
 }
@@ -104,6 +111,16 @@ pub fn setup_done(app: &AppHandle) {
         }
         finish(&app);
     });
+}
+
+/// A step of the opening is done (the first time it is said).
+pub fn step(name: &'static str) {
+    let Some(bench) = bench() else { return };
+    let ms = now_ms();
+    let mut record = record(bench);
+    if !record.steps.iter().any(|(said, _)| *said == name) {
+        record.steps.push((name, ms));
+    }
 }
 
 pub fn window_built() {
@@ -146,6 +163,10 @@ pub fn cover_gone() {
 }
 
 fn measure(app: &AppHandle, bench: &Bench) {
+    if bench.opening_only {
+        std::thread::sleep(OPENING_END);
+        return finish(app);
+    }
     let sample = || Sample { ms: now_ms(), tree: crate::vitals::tree() };
     std::thread::sleep(SETTLE);
     let mut shown = vec![sample()];
@@ -199,6 +220,7 @@ mod tests {
             started_at_ms: 1_700_000_000_000,
             setup_ms: Some(150),
             page_ready_ms: Some(2_400),
+            steps: vec![("tray", 90)],
             paints: vec![(SIGN_IN.into(), 1_100), ("/org/o/c/c".into(), 2_400)],
             shown: vec![sample],
             ..Record::default()
@@ -207,6 +229,7 @@ mod tests {
         assert_eq!(json["startedAtMs"], 1_700_000_000_000_u64);
         assert_eq!((json["setupMs"].as_u64(), json["windowMs"].as_u64()), (Some(150), None));
         assert_eq!((json["pageReadyMs"].as_u64(), json["coverGoneMs"].as_u64()), (Some(2_400), None));
+        assert_eq!(json["steps"][0], serde_json::json!(["tray", 90]));
         assert_eq!(json["paints"][0], serde_json::json!([SIGN_IN, 1_100]));
         assert_eq!(
             json["shown"][0],

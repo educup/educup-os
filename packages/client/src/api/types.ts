@@ -5507,6 +5507,8 @@ export interface ProjectSprints {
   sprints: IssueSprintRef[];
   /** Its GitHub project's fields (a server from before them sends nothing). */
   fields?: ProjectField[];
+  /** The color each board column has in its GitHub project (a server from before them sends nothing). */
+  columnColors?: { columnId: string; color: string }[];
 }
 
 /** A project in the projects menu, with the open tasks in it that I see. */

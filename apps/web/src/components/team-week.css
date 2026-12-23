@@ -89,7 +89,7 @@
   padding-block-end: 0;
 }
 /* Approvals opened under their row stay in its room. */
-.tw__list > * + :not(.tw__approvals) {
+.tw__list > :not(.tw__approvals):where(:not(:first-child)) {
   border-top: 1px solid var(--line);
 }
 .tw__list > .tw__approvals {
@@ -120,7 +120,7 @@ button.tw__go {
 button.tw__go:hover > .tw__chev {
   color: var(--ink);
 }
-html:not([data-pointer]) button.tw__go:focus-visible {
+html button.tw__go:focus-visible:not([data-pointed]) {
   outline: none;
   border-radius: var(--radius-sm);
   box-shadow: var(--focus-ring);

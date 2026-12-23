@@ -149,8 +149,8 @@ describe("the DM's search is the channel's, held to the DM", () => {
       router.navigate({ to: "/org/$orgId/dm/person/$userId", params: { orgId: ORG_ID, userId: "u-joao" } }),
     );
     await settle(8);
-    const header = document.querySelector(".channel__header") as HTMLElement;
-    const box = headerSearchBox(header);
+    // The DM's own: the channel it was opened from is kept in the page, unseen.
+    const box = headerSearchBox();
     await act(async () => fireEvent.change(box, { target: { value: "zebra" } }));
     await act(async () => fireEvent.keyDown(box, { key: "Enter" }));
     await act(() => new Promise((r) => setTimeout(r, 300)));

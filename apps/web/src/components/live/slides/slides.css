@@ -355,7 +355,7 @@
 .sl-rail__item.is-hidden .sl-rail__thumb .sl-thumb {
   opacity: 0.45;
 }
-html:not([data-pointer]) .sl-rail__thumb:focus-visible {
+html .sl-rail__thumb:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow:
     0 0 0 2px var(--surface),
@@ -391,7 +391,7 @@ html:not([data-pointer]) .sl-rail__thumb:focus-visible {
   display: flex;
   pointer-events: none;
 }
-.sl-rail__faces > * + * {
+.sl-rail__faces > :where(:not(:first-child)) {
   margin-left: calc(-1 * var(--space-1));
 }
 .sl-rail__drop {
@@ -425,7 +425,7 @@ html:not([data-pointer]) .sl-rail__thumb:focus-visible {
   user-select: none;
   -webkit-user-select: none;
 }
-html:not([data-pointer]) .sl-stage:focus-visible {
+html .sl-stage:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring-inset);
 }
 .sl-stage[data-active] {
@@ -601,7 +601,7 @@ html:not([data-pointer]) .sl-stage:focus-visible {
 .sl-notes__head:hover {
   color: var(--ink);
 }
-html:not([data-pointer]) .sl-notes__head:focus-visible {
+html .sl-notes__head:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring-inset);
 }
@@ -827,7 +827,7 @@ html:not([data-pointer]) .sl-notes__head:focus-visible {
   background: var(--tray, var(--surface-sunken));
   color: var(--ink);
 }
-html:not([data-pointer]) .sl-pick:focus-visible {
+html .sl-pick:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -859,7 +859,7 @@ html:not([data-pointer]) .sl-pick:focus-visible {
   border-radius: var(--radius-sm);
   outline: none;
 }
-html:not([data-pointer]) .sl-tablepick__grid:focus-visible {
+html .sl-tablepick__grid:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring);
 }
 .sl-tablepick__cell {
@@ -931,7 +931,7 @@ html:not([data-pointer]) .sl-tablepick__grid:focus-visible {
     0 0 0 2px var(--surface-raised),
     0 0 0 4px var(--ink);
 }
-html:not([data-pointer]) .sl-swatch:focus-visible {
+html .sl-swatch:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow:
     0 0 0 2px var(--surface-raised),
@@ -997,7 +997,7 @@ html:not([data-pointer]) .sl-swatch:focus-visible {
 .sl-drivepick__item:hover {
   background: var(--tray, var(--surface-sunken));
 }
-html:not([data-pointer]) .sl-drivepick__item:focus-visible {
+html .sl-drivepick__item:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }

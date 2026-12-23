@@ -6,8 +6,9 @@
  * pixel agent is drawn near them. Ported from the landing page's sky (now in lp-agentes.chat)
  * and made palette-agnostic: any agent color, faded from any surface token.
  *
- * One animation loop runs for every sky on the page, about 30 frames a
- * second, and only while a sky moves: a sky off screen costs nothing, and the
+ * One loop runs for every sky on the page (`frame-clock`), about 30 frames a
+ * second, 4 for a sky that only drifts (`drift`), and only while a sky moves:
+ * a sky off screen costs nothing, and the
  * browser holds the loop while the page is hidden. With reduced motion a sky
  * is drawn once (and again on resize or a theme change), with no loop between,
  * and nothing in it moves between those frames, the pointer included.
@@ -15,6 +16,7 @@
  * element's CSS background shows.
  */
 import { onScreenNow } from "../device";
+import { clockNow, drawAt, dropDraw } from "../frame-clock";
 import { rng } from "../person/engine.js";
 import { onSight } from "../sight";
 import { PAINT_ATTRS } from "../theme";
@@ -90,6 +92,12 @@ export interface SkyOptions {
   seeThrough?: boolean;
   /** Draws one frame (and again on resize/theme/options change) with no 30fps loop in between. */
   still?: boolean;
+  /**
+   * Only its field moves, by itself and slowly: a cell or two of a thousand turn in a frame of 32 ms, so it draws
+   * `SKY_DRIFT_MS` apart and each turns that much later at most. While more of it changes (a level that rises, the
+   * pointer's light on it, pixel agents) it draws at the full rate.
+   */
+  drift?: boolean;
   /** Draws over the field (e.g. one sprite of its own) before the frame is shown. */
   after?: (frame: SkyFrame) => void;
 }
@@ -126,6 +134,7 @@ let pointerUsers = 0;
 const onPointer = (e: PointerEvent) => {
   pointer.x = e.clientX;
   pointer.y = e.clientY;
+  for (const s of live) s.lit();
 };
 function trackPointer(): () => void {
   if (typeof window === "undefined") return () => {};
@@ -187,32 +196,43 @@ export function holdSkies(hold = true) {
 
 export const skiesHeld = () => held || away;
 
+/** Between two frames of a sky that only drifts. */
+export const SKY_DRIFT_MS = 250;
+/** The share of a sky's cells that may turn in a full rate's frame while it only drifts. More is a change to follow. */
+const DRIFT_SHARE = 0.004;
+
 interface Sky {
+  /** To draw again, moving or still (`again`). */
   dirty: boolean;
   /** It draws on a coming frame: it moves and is on screen, or it is still and was asked to draw again. */
   wanted(): boolean;
-  step(dt: number): void;
+  /** When it draws next. */
+  due: number;
+  step(now: number): void;
+  /** The pointer moved: a sky its light reaches follows it from the next frame. */
+  lit(): void;
 }
 const live = new Set<Sky>();
+/** Has a sky draw on the next frame, whatever it draws. */
+function again(sky: Sky) {
+  sky.dirty = true;
+  sky.due = 0;
+}
 const skyByCanvas = new WeakMap<HTMLCanvasElement, Sky>();
 /** How often moving skies re-measure DOM geometry (host/clear/calm rects) instead of forcing layout every 32ms frame. */
 const BOX_CACHE_MS = 400;
-let raf = 0;
-let last = 0;
-const hasRaf = () => typeof requestAnimationFrame === "function";
+/** A frame that starts this little before a sky is due draws it. */
+const EARLY_MS = 4;
 function tick(now: number) {
-  if (now - last >= SKY_FRAME_MS) {
-    const dt = Math.min(0.05, (now - last) / 1000);
-    last = now;
-    for (const s of live) s.step(dt);
-  }
-  // With nothing to draw the loop stops; a sky that has something again wakes it (`wake`).
-  raf = hasRaf() && [...live].some((s) => s.wanted()) ? requestAnimationFrame(tick) : 0;
+  for (const s of live) if (s.due <= now + EARLY_MS && s.wanted()) s.step(now);
+  wake();
 }
+/** Has the clock draw the first sky due; with nothing to draw the loop stops. */
 function wake() {
-  if (raf || !hasRaf()) return;
-  last = performance.now();
-  raf = requestAnimationFrame(tick);
+  let next = Number.POSITIVE_INFINITY;
+  for (const s of live) if (s.wanted()) next = Math.min(next, s.due);
+  if (next === Number.POSITIVE_INFINITY) dropDraw(tick);
+  else drawAt(tick, next);
 }
 
 function context2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D | null {
@@ -247,6 +267,9 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
   let px = 0;
   let img: ImageData | null = null;
   let buf = new Uint32Array(0);
+  /** The frame on the canvas. */
+  let shown = new Uint32Array(0);
+  let drawnAt: number | null = null;
   let visible = true;
   // Still, the sky draws from its own seeded numbers: the same picture on every load, whatever else on the page drew
   // from Math.random before it. Moving, it keeps Math.random.
@@ -322,9 +345,10 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
     canvas.height = h;
     img = ctx.createImageData(w, h);
     buf = new Uint32Array(img.data.buffer);
+    shown = new Uint32Array(buf.length);
     // The agents keep their places: a new size (a scrollbar, a font arriving) never moves them about.
     refit = true;
-    sky.dirty = true;
+    again(sky);
   };
   /** The elements' boxes in sky pixels of `r` (the host's box). */
   const boxesOf = (els: readonly (Element | null | undefined)[], r: DOMRect) => {
@@ -338,8 +362,27 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
     return out;
   };
 
-  function draw(dt: number) {
-    if (!img) return;
+  /** Whether the pointer's light, on its way from `light` to the pointer, touches the sky at all. */
+  const lightReaches = (o: SkyOptions, tx: number, ty: number) => {
+    const strength = o.light ?? 0.22;
+    if (!strength || !w) return false;
+    const reach = (o.lightR ?? 0.32) * h;
+    // How far the way from one to the other passes from the sky, in sky pixels.
+    const off = (a: number, b: number, size: number) => {
+      const to = Math.min(1.3, Math.max(-0.3, b));
+      return Math.max(0, -Math.max(a, to), Math.min(a, to) - 1) * size;
+    };
+    const dx = off(light.x, tx, w);
+    const dy = off(light.y, ty, h);
+    return strength * Math.exp(-(dx * dx + dy * dy) / (reach * reach)) > 0.002;
+  };
+  const lightRests = (tx: number, ty: number) =>
+    Math.abs(lightToward(light.x, tx, 60) - light.x) < 0.002 &&
+    Math.abs(lightToward(light.y, ty, 60) - light.y) < 0.002;
+
+  /** Draws a frame `dt` seconds on. Returns how long it holds, in ms. */
+  function draw(dt: number): number {
+    if (!img) return SKY_FRAME_MS;
     const o = get();
     const still = reduced || Boolean(o.still);
     if ((o.pixel ?? 4) !== px) resize();
@@ -481,16 +524,40 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
       drawSprite({ buf, w, h }, ox, oy, p.k, p.ghost ? ghostBody : body, WHITE, p.blink < 0, skip);
     }
     o.after?.({ buf, w, h, t, tones, still });
-    ctx?.putImageData(img, 0, 0);
+    let turned = 0;
+    for (let i = 0; i < buf.length; i++) if (buf[i] !== shown[i]) turned++;
+    // The same picture again is not drawn: the page has nothing to paint.
+    if (turned || sky.dirty) {
+      ctx?.putImageData(img, 0, 0);
+      shown.set(buf);
+    }
+    const drifts =
+      o.drift &&
+      !flock.length &&
+      Math.abs(deep - end) < 0.002 &&
+      (lightRests(tx, ty) || !lightReaches(o, tx, ty)) &&
+      turned <= buf.length * DRIFT_SHARE * Math.max(1, (dt * 1000) / SKY_FRAME_MS);
+    return drifts ? SKY_DRIFT_MS : SKY_FRAME_MS;
   }
 
+  let pace = SKY_FRAME_MS;
   const isStill = () => reduced || Boolean(get().still);
   const sky: Sky = {
     dirty: true,
+    due: 0,
     wanted: () => visible && (!isStill() || sky.dirty),
-    step(dt) {
+    lit() {
+      if (!cachedHostRect || drawnAt === null || sky.due <= drawnAt + SKY_FRAME_MS || !sky.wanted()) return;
+      const r = cachedHostRect;
+      if (!lightReaches(get(), (pointer.x - r.left) / (r.width || 1), (pointer.y - r.top) / (r.height || 1))) return;
+      sky.due = drawnAt + SKY_FRAME_MS;
+      wake();
+    },
+    step(frame) {
+      const now = clockNow();
+      // Nothing to draw now (behind a menu, not laid out): it looks again when it reads its boxes.
+      sky.due = frame + BOX_CACHE_MS;
       if (!visible || !canvas.isConnected) return;
-      const now = typeof performance !== "undefined" ? performance.now() : Date.now();
       if (boxesAt < 0 || sky.dirty || now - boxesAt >= BOX_CACHE_MS) {
         cachedShown = canvas.offsetParent !== null;
       }
@@ -502,7 +569,13 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
       if (!img) resize();
       const still = isStill();
       if (still && !sky.dirty) return;
-      draw(still ? 0 : dt);
+      // The time since its last frame, never a jump after a rest.
+      const since = drawnAt === null ? 0 : (frame - drawnAt) / 1000;
+      const dt = Math.max(0, Math.min(since, Math.max(0.05, (pace * 1.6) / 1000)));
+      pace = draw(still ? 0 : dt);
+      drawnAt = frame;
+      // Skies that drift draw together: one frame for all of them, and two parts of one sky never apart.
+      sky.due = pace === SKY_DRIFT_MS ? (Math.floor((frame + EARLY_MS) / pace) + 1) * pace : frame + pace;
       sky.dirty = false;
     },
   };
@@ -512,7 +585,7 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
   // The setting can change while the page is open: a still sky starts moving, a moving one stops.
   const onMotion = () => {
     reduced = skiesHeld() || motion?.matches === true;
-    sky.dirty = true;
+    again(sky);
     wake();
   };
   motion?.addEventListener?.("change", onMotion);
@@ -524,7 +597,7 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
       resize();
       // A new size has cleared the canvas, and this frame paints before the loop's next one: drawn here, never shown
       // blank in between (a window resized, a screenshot of the full page).
-      if (sky.dirty) sky.step(0);
+      if (sky.dirty) sky.step(clockNow());
       wake();
     });
     ro.observe(host);
@@ -540,10 +613,11 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
   }
   live.add(sky);
   skyByCanvas.set(canvas, sky);
+  sky.step(clockNow());
   wake();
-  sky.step(0);
   return () => {
     live.delete(sky);
+    wake();
     skyByCanvas.delete(canvas);
     untrack();
     motion?.removeEventListener?.("change", onMotion);
@@ -557,12 +631,12 @@ export function redrawSky(canvas: HTMLCanvasElement | null) {
   if (!canvas) return;
   const s = skyByCanvas.get(canvas);
   if (!s) return;
-  s.dirty = true;
+  again(s);
   wake();
 }
 
 /** Marks every sky for a redraw (reduced motion draws only on demand). */
 export function redrawSkies() {
-  for (const s of live) s.dirty = true;
+  for (const s of live) again(s);
   wake();
 }

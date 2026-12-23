@@ -1217,11 +1217,15 @@
           continue;
         if (words(el).length <= 3 || el.clientWidth >= 2.5 * parseFloat(s.fontSize)) continue;
         // Its words' own width: with an ellipsis `scrollWidth` can stay a pixel past the box however much it cut ("Otto" in
-        // 34px read "O…" with 35).
-        let natural = el.scrollWidth;
+        // 34px read "O…" with 35). `clientWidth` is a whole number: words 21.7 wide in a box as wide read 21, so they are
+        // held against the box as it is drawn too.
+        const rect = el.getBoundingClientRect();
+        const sides = ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"];
+        const room = Math.max(el.clientWidth, rect.width - sides.reduce((n, k) => n + parseFloat(s[k]), 0));
+        let own = 0;
         for (const n of el.childNodes)
-          if (n.nodeType === 3) natural = Math.max(natural, textRange(n).getBoundingClientRect().width);
-        if (natural - el.clientWidth > 0.5)
+          if (n.nodeType === 3) own = Math.max(own, textRange(n).getBoundingClientRect().width);
+        if (el.scrollWidth - el.clientWidth > 0.5 || own - room > 0.5)
           out.push({ rule: "stub", node: el, el: sig(el), box: placeOf(el), px: el.clientWidth, text: words(el) });
       }
     },
@@ -3799,6 +3803,8 @@
       const root = document.documentElement;
       const pointer = root.hasAttribute("data-pointer");
       root.removeAttribute("data-pointer");
+      // What the test's own pointer focused as the screen was saved: here the keys lead.
+      for (const el of document.querySelectorAll("[data-pointed]")) el.removeAttribute("data-pointed");
       document.activeElement?.blur?.();
       // Each box's rings at rest, with nothing focused: a ring the focus draws is one that differs from it.
       const rest = new Map();

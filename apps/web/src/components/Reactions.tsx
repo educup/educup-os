@@ -11,7 +11,7 @@ import {
   Reaction,
   Reactions,
 } from "@agenteschat/ui";
-import { useMemo } from "react";
+import { type ComponentProps, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useDirectory } from "@/hooks/useDirectory";
 import { AgentAvatar } from "./AgentAvatar";
@@ -83,19 +83,22 @@ export function useMessageReactions(
     }
     mutation.mutate({ reaction, on: !mine });
   };
-  const labels = useEmojiLabels();
-  return { list, toggle, pending: mutation.isPending, userId: me.user.id, labels };
+  return { list, toggle, pending: mutation.isPending, userId: me.user.id };
 }
 
 /** The row's menu, toolbar and pills all act on the same snapshot and pending mutation. */
 export type MessageReactionState = ReturnType<typeof useMessageReactions>;
 
+/** The emoji picker with its words, which are put together only where a picker stands. */
+export function ReactionPicker(props: Omit<ComponentProps<typeof EmojiPickerPopover>, "labels">) {
+  return <EmojiPickerPopover labels={useEmojiLabels()} {...props} />;
+}
+
 /** "Reagir" on the hover bar: the picker; picking an emoji I already gave takes it back. */
 export function ReactButton({ reactions }: { reactions: MessageReactionState }) {
   const { t } = useTranslation();
   return (
-    <EmojiPickerPopover
-      labels={reactions.labels}
+    <ReactionPicker
       onPick={(emoji) => reactions.toggle(reactionOf(emoji))}
       align="end"
       trigger={<Button variant="ghost" size="sm" iconOnly icon="smile" aria-label={t("reactions.react")} />}
@@ -111,7 +114,7 @@ export function MessageReactions({ reactions }: { reactions: MessageReactionStat
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  const { list, toggle, userId, labels } = reactions;
+  const { list, toggle, userId } = reactions;
   const shown = list.filter((r) => r.count > 0);
   if (shown.length === 0) return null;
   const nameOf = (id: string) =>
@@ -151,8 +154,7 @@ export function MessageReactions({ reactions }: { reactions: MessageReactionStat
           </Reaction>
         );
       })}
-      <EmojiPickerPopover
-        labels={labels}
+      <ReactionPicker
         onPick={(emoji) => toggle(reactionOf(emoji))}
         side="top"
         align="start"

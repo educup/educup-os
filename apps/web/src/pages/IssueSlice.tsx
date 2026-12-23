@@ -7,10 +7,11 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { actorFromKey, useActors } from "@/components/actors";
-import { STATUS_ICON, useColumnTitle } from "@/lib/issues";
+import { useColumnTitle } from "@/lib/issues";
 import { useOpenParam } from "@/lib/open-param";
 import type { useSprints } from "./IssueSprints";
 import { PRIORITY_ICON } from "./IssuesToolbar";
+import { StageIcon } from "./TaskColors";
 
 type Slice = IssuesView["slice"];
 
@@ -88,7 +89,7 @@ export function SlicePanel({
         return columns.map((c) => ({
           key: c.id,
           name: title(c),
-          lead: <Icon name={STATUS_ICON[c.stage]} size={16} />,
+          lead: <StageIcon stage={c.stage} color={sprints.colors.column(c, projectId)} />,
         }));
       case "priority":
         if (scale)
@@ -122,7 +123,11 @@ export function SlicePanel({
         return [
           ...[...all.keys()]
             .filter((k) => k !== "none")
-            .map((key) => ({ key, name: key.slice("label:".length) }))
+            .map((key) => {
+              const name = key.slice("label:".length);
+              const color = every.find((i) => i.labels.includes(name))?.project?.id;
+              return { key, name, lead: <ColorDot color={sprints.colors.label(name, color)} /> };
+            })
             .sort(byName),
           none(t("issues.slice.noLabel")),
         ];

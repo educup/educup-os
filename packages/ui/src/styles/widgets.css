@@ -122,7 +122,7 @@ button.wg__title {
 button.wg__title:hover {
   color: var(--ink2);
 }
-html:not([data-pointer]) button.wg__title:focus-visible {
+html button.wg__title:focus-visible:not([data-pointed]) {
   outline: none;
   border-radius: 4px;
   box-shadow: var(--focus-ring);
@@ -368,7 +368,7 @@ html:not([data-pointer]) button.wg__title:focus-visible {
   text-decoration: none;
   cursor: default;
 }
-html:not([data-pointer]) .wg__resolve:focus-visible {
+html .wg__resolve:focus-visible:not([data-pointed]) {
   outline: none;
   border-radius: 4px;
   box-shadow: var(--focus-ring);
@@ -1358,7 +1358,7 @@ body.wb-dragging * {
 .wg__size:active {
   transform: scale(0.9);
 }
-html:not([data-pointer]) :is(.wg__size, .wg__grip):focus-visible {
+html :is(.wg__size, .wg__grip):focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }

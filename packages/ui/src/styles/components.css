@@ -56,16 +56,28 @@ samp {
 }
 
 /*
- * Focus rings only for the keys: from a press of a mouse, a finger or a pen until a key moves the focus, <html> has
- * data-pointer (`trackInput`). A browser's :focus-visible also matches what a script focuses after any key, typing
- * included (the button a dialog gives the focus back to once Enter sent its form), so every rule that draws a ring
- * starts with html:not([data-pointer]): with the pointer, a focused control looks as it does unfocused.
+ * What the library that locks the page's scroll under a dialog or a menu says on <body>, for boxes fixed to the window.
+ * Nothing here reads it, and handed down it had every element on the page restyled as each one opened and closed.
  */
-html[data-pointer] :focus-visible {
+@property --removed-body-scroll-bar-size {
+  syntax: "*";
+  inherits: false;
+}
+
+/*
+ * Focus rings only for the keys: what a mouse, a finger or a pen focused, or a script did meanwhile, has data-pointed
+ * until a key moves the focus (`trackInput`). A browser's :focus-visible also matches what a script focuses after any
+ * key, typing included (the button a dialog gives the focus back to once Enter sent its form), so every rule that
+ * draws a ring asks for `:focus-visible:not([data-pointed])`: with the pointer, a focused control looks as it does
+ * unfocused. The mark is on the focused control alone: on <html>, going from the keys to the pointer had the browser
+ * look again at every control on the page. <html data-pointer> says the same for what stands around the focus
+ * (`:focus-within`).
+ */
+html [data-pointed]:focus-visible {
   outline: none;
 }
 /* Whatever has no ring of its own takes the design system's, never the browser's (no weight: any rule wins). */
-:where(html:not([data-pointer])) :where(:focus-visible) {
+:where(:focus-visible:not([data-pointed])) {
   outline: 2px solid var(--focus-color);
   outline-offset: 1px;
 }
@@ -80,7 +92,7 @@ html[data-pointer] :focus-visible {
 }
 /* A bar that clips its controls and is only as tall as their line (an editor's toolbar that scrolls sideways) has no
    room to keep: its controls' rings are drawn inside. */
-html:not([data-pointer]) .ac-rings-inside :is(.ac-btn, .ac-select__trigger):focus-visible {
+html .ac-rings-inside :is(.ac-btn, .ac-select__trigger):focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring-inset);
 }
 
@@ -152,6 +164,19 @@ html:not([data-pointer]) .ac-rings-inside :is(.ac-btn, .ac-select__trigger):focu
       scrollbar-color: var(--scroll-thumb) transparent;
     }
   }
+}
+
+/*
+ * Nothing in these scrolls, so the thumb's colour stops here: a column clears it while the pointer is elsewhere
+ * (apps/web layout.css), and handed down to every icon and face it had each crossing restyle all the column holds.
+ */
+.ac-btn,
+.ac-avatar,
+.ac-msg__actions,
+.ac-msg__avatar,
+.ac-msg__gutter,
+.ac-msg__head {
+  --scroll-thumb: transparent;
 }
 
 /*
@@ -453,14 +478,14 @@ html:not([data-pointer]) .ac-rings-inside :is(.ac-btn, .ac-select__trigger):focu
   position: relative;
 }
 .ac-btn--ghost.ac-btn--glyph:hover,
-html:not([data-pointer]) .ac-btn--ghost.ac-btn--glyph:focus-visible {
+html .ac-btn--ghost.ac-btn--glyph:focus-visible:not([data-pointed]) {
   background: transparent;
   box-shadow: none;
 }
 .ac-btn--ghost.ac-btn--glyph:hover::before {
   background: var(--plate);
 }
-html:not([data-pointer]) .ac-btn--ghost.ac-btn--glyph:focus-visible::before {
+html .ac-btn--ghost.ac-btn--glyph:focus-visible:not([data-pointed])::before {
   box-shadow: var(--focus-ring-inset);
 }
 
@@ -491,7 +516,7 @@ html:not([data-pointer]) .ac-btn--ghost.ac-btn--glyph:focus-visible::before {
 .ac-btn:hover {
   background: var(--surface);
 }
-html:not([data-pointer]) .ac-btn:focus-visible {
+html .ac-btn:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -674,7 +699,7 @@ html[data-desktop]
     inset: calc(-1 * var(--space-3)) 0;
   }
 }
-html:not([data-pointer]) .ac-link:focus-visible {
+html .ac-link:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
   border-radius: var(--radius-cut);
@@ -1381,7 +1406,7 @@ textarea.ac-input:not(:hover, :focus-visible) {
 .ac-face-edit[data-highlighted] .ac-avatar__initials {
   opacity: 0;
 }
-html:not([data-pointer]) .ac-face-edit:focus-visible {
+html .ac-face-edit:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring);
 }
 /* A touch screen has no hover to show the glyph: a small photo badge stays on the face's top corner instead (the
@@ -1689,7 +1714,10 @@ html:not([data-pointer]) .ac-msg--grouped:focus-within .ac-msg__gutter--aside > 
   margin-block: 0;
 }
 /* Out of the flow or unseen: they neither take the gap nor make the next part take it. */
-.ac-msg .ac-msg__body > :not(.ac-visually-hidden, .ac-msg__actions) ~ :not(.ac-visually-hidden, .ac-msg__actions) {
+.ac-msg
+  .ac-msg__body
+  > :not(.ac-visually-hidden, .ac-msg__actions)
+  ~ :where([class], div, span, p, section, ul, ol, button, a):not(.ac-visually-hidden, .ac-msg__actions) {
   margin-top: var(--msg-part-gap);
 }
 /* A card stands apart from the words above it. */
@@ -1736,7 +1764,7 @@ html:not([data-pointer]) .ac-msg--grouped:focus-within .ac-msg__gutter--aside > 
   cursor: default;
   border-radius: var(--radius-cut);
 }
-html:not([data-pointer]) .ac-msg__time--details:focus-visible {
+html .ac-msg__time--details:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -1827,7 +1855,8 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
 /* New rows slide in a little (opacity/transform only) */
 @media (prefers-reduced-motion: no-preference) {
   .ac-msg--enter {
-    animation: ac-msg-enter 180ms ease-out both;
+    /* Lets go once in (`backwards`): held, each message that came while the page was open kept a layer of its own. */
+    animation: ac-msg-enter 180ms ease-out backwards;
   }
 }
 @keyframes ac-msg-enter {
@@ -1997,9 +2026,20 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
   content: none;
 }
 /* A thin caret in the agent's color, after the last block only (the live text is a settled part + a tail). */
+.ac-msg__text > .md:last-child {
+  --caret: "";
+}
+/* A table draws its edge there: only one that is the last block takes the caret on it. */
+.ac-msg--streaming .ac-msg__text > .md > :last-child:not(.table-card)::after {
+  content: var(--caret, none);
+}
 .ac-msg--streaming .ac-msg__text::after,
-.ac-msg--streaming .ac-msg__text > .md:last-child > :last-child::after {
+.ac-msg--streaming .ac-msg__text > .md:last-child > .table-card:last-child::after {
   content: "";
+}
+.ac-msg--streaming .ac-msg__text::after,
+.ac-msg--streaming .ac-msg__text > .md:last-child > .table-card:last-child::after,
+.ac-msg--streaming .ac-msg__text > .md > :last-child:not(.table-card)::after {
   display: inline-block;
   width: 2px;
   height: 1.05em;
@@ -2010,7 +2050,8 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
 }
 @media (prefers-reduced-motion: no-preference) {
   .ac-msg--streaming .ac-msg__text::after,
-  .ac-msg--streaming .ac-msg__text > .md:last-child > :last-child::after {
+  .ac-msg--streaming .ac-msg__text > .md:last-child > .table-card:last-child::after,
+  .ac-msg--streaming .ac-msg__text > .md > :last-child:not(.table-card)::after {
     animation: ac-blink 1s steps(2) infinite;
   }
 }
@@ -2232,13 +2273,13 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
 }
 /* While it shows: the room a list keeps under its last row, and toasts above it. The room outranks a page's own bottom
    padding (`.page`, a lone class in the same layer, later); with no bar the list keeps its own. */
-:root:has(.ac-bulkbar) {
+:root[data-bulkbar] {
   --bulkbar-room: calc(var(--space-6) + var(--control-h-sm) + 2 * var(--action-clear) + var(--space-4));
 }
-:root:has(.ac-bulkbar) .ac-bulkbar-room {
+:root[data-bulkbar] .ac-bulkbar-room {
   padding-bottom: var(--bulkbar-room);
 }
-:root:has(.ac-bulkbar) .ac-toasts {
+:root[data-bulkbar] .ac-toasts {
   bottom: var(--bulkbar-room);
 }
 @media (max-width: 640px) {
@@ -2402,7 +2443,7 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
   cursor: progress;
   opacity: 0.6;
 }
-html:not([data-pointer]) .ac-eventpill__action:focus-visible {
+html .ac-eventpill__action:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -2444,6 +2485,17 @@ html:not([data-pointer]) .ac-eventpill__action:focus-visible {
 .ac-chip--saving {
   background: color-mix(in srgb, var(--ok) 14%, transparent);
   color: color-mix(in srgb, var(--ok) 80%, var(--ink));
+}
+/* In a color of its own (`color`): its soft fill, its edge and its words, worked out for each theme. */
+.ac-chip--color {
+  background: var(--chip-light-fill);
+  color: var(--chip-light-ink);
+  box-shadow: inset 0 0 0 1px var(--chip-light-line);
+}
+[data-theme="dark"] .ac-chip--color {
+  background: var(--chip-dark-fill);
+  color: var(--chip-dark-ink);
+  box-shadow: inset 0 0 0 1px var(--chip-dark-line);
 }
 .ac-chip .ac-icon {
   flex: none;
@@ -2507,7 +2559,7 @@ html:not([data-pointer]) .ac-eventpill__action:focus-visible {
   background: var(--tray-hover, color-mix(in srgb, var(--ink) 10%, var(--surface-sunken)));
   color: var(--ink);
 }
-html:not([data-pointer]) .ac-chip--button:focus-visible {
+html .ac-chip--button:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -2672,7 +2724,7 @@ html:not([data-pointer]) .ac-chip--button:focus-visible {
 .ac-select__trigger:hover {
   border-color: var(--field-line-hover);
 }
-html:not([data-pointer]) .ac-select__trigger:focus-visible,
+html .ac-select__trigger:focus-visible:not([data-pointed]),
 .ac-select__trigger[aria-expanded="true"] {
   outline: none;
   background: var(--raised);
@@ -2923,7 +2975,7 @@ html:not([data-pointer]) .ac-select__trigger:focus-visible,
   user-select: none;
 }
 .ac-menu__item:hover,
-html:not([data-pointer]) .ac-menu__item:focus-visible,
+html .ac-menu__item:focus-visible:not([data-pointed]),
 .ac-menu__item[data-highlighted] {
   background: var(--tray, var(--surface-sunken));
   outline: none;
@@ -3097,6 +3149,7 @@ html:not([data-pointer]) .ac-menu__item:focus-visible,
   margin-top: 0;
 }
 :is(.ac-menu, .ac-palette__list):has(.ac-menu__leading > .ac-avatar) .ac-menu__label {
+  --menu-name-flex: none;
   flex-direction: row;
   align-items: baseline;
   column-gap: 0.4em;
@@ -3108,8 +3161,8 @@ html:not([data-pointer]) .ac-menu__item:focus-visible,
 :is(.ac-menu, .ac-palette__list):has(.ac-menu__leading > .ac-avatar) .ac-menu__hint {
   flex: none;
 }
-:is(.ac-menu, .ac-palette__list):has(.ac-menu__leading > .ac-avatar) .ac-menu__label > :first-child {
-  flex: none;
+:where(.ac-menu__label > :first-child) {
+  flex: var(--menu-name-flex, 0 1 auto);
 }
 :is(.ac-menu, .ac-palette__list):has(.ac-menu__leading > .ac-avatar) .ac-menu__desc {
   flex-shrink: 1;
@@ -3221,8 +3274,8 @@ html:not([data-pointer]) .ac-menu__item:focus-visible,
   background: var(--action);
   border-color: var(--action);
 }
-html:not([data-pointer]) .ac-check:focus-visible,
-html:not([data-pointer]) .ac-radio:focus-visible {
+html .ac-check:focus-visible:not([data-pointed]),
+html .ac-radio:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -3309,14 +3362,14 @@ html:not([data-pointer]) .ac-radio:focus-visible {
 [data-theme="dark"] .ac-option[aria-pressed="true"]::after {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111110' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 12.5 4 4L18 8.5'/%3E%3C/svg%3E");
 }
-html:not([data-pointer]) .ac-option:focus-visible,
-html:not([data-pointer]) .ac-option:has(:focus-visible) {
+html .ac-option:focus-visible:not([data-pointed]),
+html .ac-option:has(:focus-visible:not([data-pointed])) {
   outline: none;
   box-shadow: var(--e1), var(--field-ring);
 }
-html:not([data-pointer]) .ac-option[aria-pressed="true"]:has(:focus-visible),
-html:not([data-pointer]) .ac-option[data-state="checked"]:has(:focus-visible),
-html:not([data-pointer]) .ac-option[aria-pressed="true"]:focus-visible {
+html .ac-option[aria-pressed="true"]:has(:focus-visible:not([data-pointed])),
+html .ac-option[data-state="checked"]:has(:focus-visible:not([data-pointed])),
+html .ac-option[aria-pressed="true"]:focus-visible:not([data-pointed]) {
   box-shadow: var(--pressed), var(--field-ring);
 }
 /* A word longer than the card (an address, an account's id) breaks inside it instead of running out of the card. */
@@ -3407,10 +3460,10 @@ html:not([data-pointer]) .ac-option[aria-pressed="true"]:focus-visible {
     translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
   }
 }
-html:not([data-pointer]) .ac-pill:has(:focus-visible) {
+html .ac-pill:has(:focus-visible:not([data-pointed])) {
   box-shadow: var(--focus-ring);
 }
-html:not([data-pointer]) .ac-pill:has(:focus-visible) .ac-check {
+html .ac-pill:has(:focus-visible:not([data-pointed])) .ac-check {
   box-shadow: none;
 }
 
@@ -3456,7 +3509,7 @@ html:not([data-pointer]) .ac-pill:has(:focus-visible) .ac-check {
   display: none;
 }
 /* The panel itself takes the focus (Tab from its tabs): its ring is drawn inside, where no box around it can cut it. */
-html:not([data-pointer]) .ac-tabpanel:focus-visible {
+html .ac-tabpanel:focus-visible:not([data-pointed]) {
   outline-offset: -2px;
 }
 /* Inside the strip, which clips at its hairline: the tab ends on it (a pixel less under its words keeps the strip's
@@ -3478,7 +3531,7 @@ html:not([data-pointer]) .ac-tabpanel:focus-visible {
   border-bottom-color: var(--ink);
   color: var(--ink);
 }
-html:not([data-pointer]) .ac-tab:focus-visible {
+html .ac-tab:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring-inset);
   border-radius: var(--radius-sm) var(--radius-sm) 0 0;
@@ -3905,7 +3958,7 @@ html:not([data-pointer]) .ac-tab:focus-visible {
   font-weight: 600;
   background: var(--plate);
 }
-html:not([data-pointer]) .ac-dialog__navitem:focus-visible {
+html .ac-dialog__navitem:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring-inset);
 }
@@ -4287,7 +4340,7 @@ a.ac-list__row:hover {
   background: var(--plate-soft);
 }
 /* The list clips at its rounded edge (`overflow: hidden`), where its rows' sides are: their ring goes inside. */
-html:not([data-pointer]) a.ac-list__row:focus-visible {
+html a.ac-list__row:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring-inset);
 }
@@ -4319,7 +4372,7 @@ html:not([data-pointer]) a.ac-list__row:focus-visible {
   color: var(--muted);
   cursor: not-allowed;
 }
-html:not([data-pointer]) .ac-row:focus-visible {
+html .ac-row:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -4332,8 +4385,11 @@ html:not([data-pointer]) .ac-row:focus-visible {
   min-width: 20px;
   color: var(--muted);
 }
-/* What ends the row (a status chip) keeps its whole word: the title wraps instead. */
-.ac-row__text ~ * {
+/* What ends the row (a status chip) keeps its whole word: the title wraps instead. Under the row by name: a sibling rule
+   with nothing over it is tried in every box, and then each thing a menu or a tip adds to the page restyles it all. */
+.ac-row
+  > .ac-row__text
+  ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong) {
   flex: none;
 }
 .ac-row__text {
@@ -4471,7 +4527,11 @@ html:not([data-pointer]) .ac-row:focus-visible {
 .ac-notice.ac-actline {
   align-items: center;
 }
-.ac-notice.ac-actline:has(> .ac-iconline) > :not(:first-child) {
+.ac-notice.ac-actline
+  > .ac-iconline
+  ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong):not(
+    :first-child
+  ) {
   margin-inline-start: calc(var(--control-icon-sm) + var(--icon-gap));
 }
 /* The notice's end keeps 8 for a button beside the words: wrapped, they end 12 from it, as they start. */
@@ -4520,7 +4580,11 @@ html:not([data-pointer]) .ac-row:focus-visible {
   .ac-notice.ac-actline > :first-child {
     flex-basis: 100%;
   }
-  .ac-notice.ac-actline:has(> .ac-iconline) > :not(:first-child) {
+  .ac-notice.ac-actline
+    > .ac-iconline
+    ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong):not(
+      :first-child
+    ) {
     margin-inline-start: 0;
   }
   /* Two plated ways out share the line, or take one each once they wrap: never two widths under each other. Grown,
@@ -4651,7 +4715,7 @@ html:not([data-pointer]) .ac-row:focus-visible {
 .ac-back:hover {
   color: var(--ink);
 }
-html:not([data-pointer]) .ac-back:focus-visible {
+html .ac-back:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
   border-radius: var(--radius-cut);
@@ -4973,7 +5037,7 @@ html:not([data-pointer]) .ac-back:focus-visible {
 .ac-details__name[data-state="open"] {
   background: var(--plate);
 }
-html:not([data-pointer]) .ac-details__name:focus-visible {
+html .ac-details__name:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -5077,7 +5141,7 @@ html:not([data-pointer]) .ac-details__name:focus-visible {
   box-shadow: var(--chosen-shadow);
   transform: var(--chosen-lift);
 }
-html:not([data-pointer]) .ac-navcard:focus-visible {
+html .ac-navcard:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -5221,7 +5285,7 @@ html:not([data-pointer]) .ac-msg:focus-within .ac-msg__actions,
 .ac-receipt__action > .ac-pixspin {
   margin-inline-end: 4px;
 }
-html:not([data-pointer]) .ac-receipt__action:focus-visible {
+html .ac-receipt__action:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
   border-radius: var(--radius-cut);
@@ -5350,8 +5414,8 @@ html:not([data-pointer]) .ac-receipt__action:focus-visible {
   font-variant-ligatures: none;
   text-transform: lowercase;
 }
-html:not([data-pointer]) .ac-color__area:focus-visible,
-html:not([data-pointer]) .ac-color__hue:focus-visible {
+html .ac-color__area:focus-visible:not([data-pointed]),
+html .ac-color__hue:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -5577,7 +5641,7 @@ html:not([data-pointer]) .ac-color__hue:focus-visible {
 .ac-receipt__check:hover {
   color: var(--ink);
 }
-html:not([data-pointer]) .ac-receipt__check:focus-visible {
+html .ac-receipt__check:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -5712,7 +5776,7 @@ html:not([data-pointer]) .ac-receipt__check:focus-visible {
   color: var(--surface-raised);
   font-weight: 600;
 }
-html:not([data-pointer]) .ac-date__day:focus-visible {
+html .ac-date__day:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -5808,7 +5872,7 @@ html:not([data-pointer]) .ac-date__day:focus-visible {
   position: absolute;
   inset: -4px -2px;
 }
-html:not([data-pointer]) .ac-token__remove:focus-visible {
+html .ac-token__remove:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -5902,7 +5966,7 @@ html:not([data-pointer]) .ac-token__remove:focus-visible {
   box-shadow: none;
   color: var(--ink);
 }
-html:not([data-pointer]) .ac-token__choice .ac-select__trigger:focus-visible {
+html .ac-token__choice .ac-select__trigger:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring);
 }
 .ac-token__choice .ac-select__chev {
@@ -6038,10 +6102,10 @@ html:not([data-pointer]) .ac-token__choice .ac-select__trigger:focus-visible {
   background: var(--action);
   box-shadow: none;
 }
-html:not([data-pointer]) .ac-switch:focus-visible {
+html .ac-switch:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring);
 }
-html:not([data-pointer]) .ac-switch:not([data-state="checked"]):focus-visible {
+html .ac-switch:not([data-state="checked"]):focus-visible:not([data-pointed]) {
   box-shadow:
     inset 0 0 0 1.5px var(--line-strong),
     var(--focus-ring);
@@ -6814,13 +6878,13 @@ html:not([data-pointer]) .ac-switch:not([data-state="checked"]):focus-visible {
   background: var(--plate);
   box-shadow: none;
 }
-html:not([data-pointer]) .ac-btn:focus-visible {
+html .ac-btn:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
 /* A ghost reaches out by its plate to its row's or card's edge (`--ghost-plate`), inside what clips: its ring is drawn
    inside, on the plate's edge. */
-html:not([data-pointer]) .ac-btn--ghost:focus-visible {
+html .ac-btn--ghost:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring-inset);
 }
 .ac-btn--primary {
@@ -6832,7 +6896,7 @@ html:not([data-pointer]) .ac-btn--ghost:focus-visible {
   background: var(--b1-face-hover) var(--b1-ground);
   box-shadow: none;
 }
-html:not([data-pointer]) .ac-btn--primary:focus-visible {
+html .ac-btn--primary:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring);
 }
 .ac-btn--ghost {
@@ -7358,7 +7422,7 @@ html:not([data-pointer]) .ac-btn--primary:focus-visible {
 .ac-seg__item[data-on] {
   color: var(--ink);
 }
-html:not([data-pointer]) .ac-seg__item:focus-visible {
+html .ac-seg__item:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -7799,7 +7863,7 @@ html:not([data-pointer]) .ac-seg__item:focus-visible {
  * The target reaches 1px into the label, so the ring is drawn well inside it (20px across, clear of the glyph), not
  * around it, where it would cover the label's last letter.
  */
-html:not([data-pointer]) .ac-hint:focus-visible {
+html .ac-hint:focus-visible:not([data-pointed]) {
   outline: 2px solid var(--focus-color);
   outline-offset: -4px;
 }
@@ -8553,7 +8617,7 @@ html:not([data-pointer]) .ac-msg:focus-within .ac-msg__actions,
 .ac-workline__action:hover {
   text-decoration-color: currentColor;
 }
-html:not([data-pointer]) .ac-workline__action:focus-visible {
+html .ac-workline__action:focus-visible:not([data-pointed]) {
   outline: 2px solid var(--focus-color);
   outline-offset: 2px;
   border-radius: 4px;
@@ -8648,7 +8712,7 @@ html:not([data-pointer]) .ac-workline__action:focus-visible {
     inset 0 1px 3px rgba(23, 23, 22, 0.12),
     inset 0 0 0 1px var(--line);
 }
-html:not([data-pointer]) .ac-react:focus-visible {
+html .ac-react:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -8928,7 +8992,7 @@ html:not([data-pointer]) .ac-react:focus-visible {
 .ac-composer__send:active:not(:disabled) {
   transform: scale(0.96);
 }
-html:not([data-pointer]) .ac-composer__send:focus-visible {
+html .ac-composer__send:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -9682,8 +9746,8 @@ button.ac-voice__play:active {
     display: none;
   }
 }
-html:not([data-pointer]) .ac-video :is(.ac-video__btn, .ac-video__speed, .ac-video__big, .ac-video__open):focus-visible,
-html:not([data-pointer]) .ac-video__rail:focus-visible .ac-video__knob {
+html .ac-video :is(.ac-video__btn, .ac-video__speed, .ac-video__big, .ac-video__open):focus-visible:not([data-pointed]),
+html .ac-video__rail:focus-visible:not([data-pointed]) .ac-video__knob {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -9805,7 +9869,7 @@ html:not([data-pointer]) .ac-video__rail:focus-visible .ac-video__knob {
 .ac-formatbar__btn:active {
   transform: scale(0.94);
 }
-html:not([data-pointer]) .ac-formatbar__btn:focus-visible {
+html .ac-formatbar__btn:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -9942,7 +10006,7 @@ html:not([data-pointer]) .ac-formatbar__btn:focus-visible {
 .ac-composer__file-remove:hover {
   background: var(--raised);
 }
-html:not([data-pointer]) .ac-composer__file-remove:focus-visible {
+html .ac-composer__file-remove:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -10074,7 +10138,7 @@ html:not([data-pointer]) .ac-composer__file-remove:focus-visible {
 .ac-emoji__cell:hover {
   transform: scale(1.12);
 }
-html:not([data-pointer]) .ac-emoji__cell:focus-visible {
+html .ac-emoji__cell:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -10120,7 +10184,7 @@ html:not([data-pointer]) .ac-emoji__cell:focus-visible {
   min-height: 0;
   border-radius: var(--radius-item);
 }
-html:not([data-pointer]) .ac-picker__panel:focus-visible {
+html .ac-picker__panel:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -10233,7 +10297,7 @@ html:not([data-pointer]) .ac-picker__panel:focus-visible {
   object-fit: cover;
 }
 .ac-gifs__cell:hover,
-html:not([data-pointer]) .ac-gifs__cell:focus-visible {
+html .ac-gifs__cell:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -10276,7 +10340,7 @@ html:not([data-pointer]) .ac-gifs__cell:focus-visible {
 .ac-stickers__cell:hover {
   background: rgba(127, 127, 127, 0.12);
 }
-html:not([data-pointer]) .ac-stickers__cell:focus-visible {
+html .ac-stickers__cell:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -10321,7 +10385,7 @@ html:not([data-pointer]) .ac-stickers__cell:focus-visible {
   height: 100%;
   object-fit: cover;
 }
-html:not([data-pointer]) .ac-gif:focus-visible {
+html .ac-gif:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -10563,7 +10627,7 @@ html:not([data-pointer]) .ac-msg:focus-within .ac-react--add,
   background: var(--plate-soft);
 }
 /* Inside the card's clip: the ring goes inward, along the card's corners (its foot square while the lines show). */
-html:not([data-pointer]) .ac-tools__head:focus-visible {
+html .ac-tools__head:focus-visible:not([data-pointed]) {
   outline: 2px solid var(--focus-color);
   outline-offset: -2px;
 }
@@ -10696,12 +10760,12 @@ button.ac-tools__row {
 button.ac-tools__row:hover {
   background: var(--plate-soft);
 }
-html:not([data-pointer]) button.ac-tools__row:focus-visible {
+html button.ac-tools__row:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
 /* One call: its line is the card, 2 inside the card's clip, so its ring goes inside. */
-html:not([data-pointer]) .ac-tools--one button.ac-tools__row:focus-visible {
+html .ac-tools--one button.ac-tools__row:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring-inset);
 }
 /* One column for the logo on every line, with a logo or without: the words, the why and the open view start on one
@@ -10798,7 +10862,7 @@ html:not([data-pointer]) .ac-tools--one button.ac-tools__row:focus-visible {
   font-weight: 400;
   color: var(--faint);
 }
-.ac-tools__io b + * {
+.ac-tools__io b + :where([class], pre, div, span, p, code, ul) {
   margin-bottom: 8px;
 }
 .ac-tools__note {
@@ -10811,19 +10875,19 @@ html:not([data-pointer]) .ac-tools--one button.ac-tools__row:focus-visible {
 }
 @media (prefers-reduced-motion: no-preference) {
   .ac-tools {
-    animation: ac-rise 0.3s var(--out) both;
+    animation: ac-rise 0.3s var(--out) backwards;
   }
   .ac-tools__fold {
     transition: grid-template-rows 0.45s var(--out);
   }
   .ac-tools__text {
-    animation: ac-tools-swap 0.35s var(--out) both;
+    animation: ac-tools-swap 0.35s var(--out) backwards;
   }
   .ac-tools__shimmer {
     animation: ac-tools-shimmer 1.6s var(--shine-ease, linear) infinite;
   }
   .ac-tools__line {
-    animation: ac-rise 0.25s var(--out) both;
+    animation: ac-rise 0.25s var(--out) backwards;
   }
 }
 @keyframes ac-tools-swap {
@@ -11047,7 +11111,7 @@ html:not([data-pointer]) .ac-tools--one button.ac-tools__row:focus-visible {
   box-shadow: var(--chosen-shadow);
   transform: var(--chosen-lift);
 }
-html:not([data-pointer]) .ac-recur__day:focus-visible {
+html .ac-recur__day:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--field-ring);
 }
@@ -11490,7 +11554,7 @@ html:not([data-pointer]) .ac-recur__day:focus-visible {
 .ac-grouphead__title > button > .ac-icon {
   color: var(--faint);
 }
-html:not([data-pointer]) .ac-grouphead__title > button:focus-visible {
+html .ac-grouphead__title > button:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
   border-radius: var(--radius-sm);
@@ -11715,10 +11779,10 @@ html:not([data-pointer]) .ac-grouphead__title > button:focus-visible {
   margin-left: -4px;
   padding-left: 4px;
 }
-.ac-toolbar[data-stack="split"]:not(:has(> .ac-toolbar__filters)) > .ac-toolbar__actions {
+.ac-toolbar[data-stack="split"] > .ac-toolbar__search + .ac-toolbar__actions {
   flex: 1 1 100%;
 }
-.ac-toolbar[data-stack="split"]:not(:has(> .ac-toolbar__filters)) > .ac-toolbar__actions > :only-child {
+.ac-toolbar[data-stack="split"] > .ac-toolbar__search + .ac-toolbar__actions > :only-child {
   flex: 1 1 auto;
 }
 /*
@@ -11955,7 +12019,7 @@ html:not([data-pointer]) .ac-grouphead__title > button:focus-visible {
 .ac-searchfield__clear:hover {
   background: var(--tray-hover, var(--plate));
 }
-html:not([data-pointer]) .ac-searchfield__clear:focus-visible {
+html .ac-searchfield__clear:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--field-ring);
 }
@@ -11995,7 +12059,7 @@ html:not([data-pointer]) .ac-searchfield__clear:focus-visible {
 .ac-filtertoggle:active {
   transform: scale(0.97);
 }
-html:not([data-pointer]) .ac-filtertoggle:focus-visible {
+html .ac-filtertoggle:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--field-ring);
 }
@@ -12079,8 +12143,8 @@ html:not([data-pointer]) .ac-filtertoggle:focus-visible {
 .ac-filter--active .ac-filter__trigger {
   padding-right: 4px;
 }
-html:not([data-pointer]) .ac-filter__trigger:focus-visible,
-html:not([data-pointer]) .ac-filter__clear:focus-visible {
+html .ac-filter__trigger:focus-visible:not([data-pointed]),
+html .ac-filter__clear:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--field-ring);
 }
@@ -12158,7 +12222,7 @@ html:not([data-pointer]) .ac-filter__clear:focus-visible {
   cursor: pointer;
 }
 .ac-filter__option:hover,
-html:not([data-pointer]) .ac-filter__option:focus-visible {
+html .ac-filter__option:focus-visible:not([data-pointed]) {
   background: var(--plate-soft);
   outline: none;
 }
@@ -12501,13 +12565,42 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
     flex-wrap: nowrap;
     align-items: stretch;
   }
+  /* Each thing in a foot with two buttons or more. Asked of the thing itself: `foot:has(…) > *` would have any change
+     on any page restyle everything around it (apps/web/test/restyle-css.test.ts). */
   :is(.ac-dialog, .ac-details)
-    :is(.ac-dialog__foot, .ac-dialog__foot-acts, .ac-details__foot, .ac-discard__acts):has(> .ac-btn ~ .ac-btn)
-    > * {
+    :is(.ac-dialog__foot, .ac-dialog__foot-acts, .ac-details__foot, .ac-discard__acts)
+    > .ac-btn
+    ~ .ac-btn,
+  :is(.ac-dialog, .ac-details)
+    :is(.ac-dialog__foot, .ac-dialog__foot-acts, .ac-details__foot, .ac-discard__acts)
+    > .ac-btn:has(~ .ac-btn),
+  :is(.ac-dialog, .ac-details)
+    :is(.ac-dialog__foot, .ac-dialog__foot-acts, .ac-details__foot, .ac-discard__acts)
+    > .ac-btn
+    ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong):has(~ .ac-btn),
+  :is(.ac-dialog, .ac-details)
+    :is(.ac-dialog__foot, .ac-dialog__foot-acts, .ac-details__foot, .ac-discard__acts)
+    > .ac-btn
+    ~ .ac-btn
+    ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong),
+  :is(.ac-dialog, .ac-details)
+    :is(.ac-dialog__foot, .ac-dialog__foot-acts, .ac-details__foot, .ac-discard__acts)
+    > :has(~ .ac-btn ~ .ac-btn) {
     margin-inline: 0;
     max-width: none;
   }
-  :is(.ac-dialog, .ac-details) :is(.ac-dialog__foot, .ac-details__foot):has(> .ac-btn ~ .ac-btn) > :not(.ac-btn) {
+  :is(.ac-dialog, .ac-details)
+    :is(.ac-dialog__foot, .ac-details__foot)
+    > .ac-btn
+    ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong):not(
+      .ac-btn
+    ):has(~ .ac-btn),
+  :is(.ac-dialog, .ac-details)
+    :is(.ac-dialog__foot, .ac-details__foot)
+    > .ac-btn
+    ~ .ac-btn
+    ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong):not(.ac-btn),
+  :is(.ac-dialog, .ac-details) :is(.ac-dialog__foot, .ac-details__foot) > :not(.ac-btn):has(~ .ac-btn ~ .ac-btn) {
     order: 1;
   }
 }
@@ -12870,7 +12963,7 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
 .ac-run-bars__bar:hover {
   background: color-mix(in srgb, var(--ink) 10%, transparent);
 }
-html:not([data-pointer]) .ac-run-bars__bar:focus-visible {
+html .ac-run-bars__bar:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -13037,7 +13130,7 @@ html:not([data-pointer]) .ac-run-bars__bar:focus-visible {
 .ac-optrow:active {
   transform: scale(0.993);
 }
-html:not([data-pointer]) .ac-optrow:focus-visible {
+html .ac-optrow:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow:
     inset 0 0 0 1px var(--line2),
@@ -13050,7 +13143,7 @@ html:not([data-pointer]) .ac-optrow:focus-visible {
   background: var(--chosen-bg);
   transform: var(--chosen-lift);
 }
-html:not([data-pointer]) .ac-optrow[data-state="checked"]:focus-visible {
+html .ac-optrow[data-state="checked"]:focus-visible:not([data-pointed]) {
   box-shadow: var(--optrow-chosen), var(--field-ring);
 }
 .ac-optrow__lead {
@@ -13154,7 +13247,7 @@ html:not([data-pointer]) .ac-optrow[data-state="checked"]:focus-visible {
   box-shadow: none;
   transform: none;
 }
-html:not([data-pointer]) .ac-optlist--list .ac-optrow:focus-visible {
+html .ac-optlist--list .ac-optrow:focus-visible:not([data-pointed]) {
   box-shadow: var(--field-ring);
 }
 .ac-optlist--list .ac-optrow__title {
@@ -13226,7 +13319,7 @@ html:not([data-pointer]) .ac-optlist--list .ac-optrow:focus-visible {
   box-shadow: none;
   transform: none;
 }
-html:not([data-pointer]) .ac-optcard > .ac-optrow:focus-visible {
+html .ac-optcard > .ac-optrow:focus-visible:not([data-pointed]) {
   box-shadow: var(--field-ring);
 }
 .ac-optlist--attached .ac-optrow--lead {
@@ -13364,10 +13457,10 @@ html:not([data-pointer]) .ac-optcard > .ac-optrow:focus-visible {
   inset: 0;
   border-radius: inherit;
 }
-html:not([data-pointer]) .ac-optrow__hit:focus-visible {
+html .ac-optrow__hit:focus-visible:not([data-pointed]) {
   outline: none;
 }
-html:not([data-pointer]) .ac-optrow--link:has(.ac-optrow__hit:focus-visible) {
+html .ac-optrow--link:has(.ac-optrow__hit:focus-visible:not([data-pointed])) {
   box-shadow:
     inset 0 0 0 1px var(--line2),
     var(--field-ring);
@@ -13493,10 +13586,10 @@ html:not([data-pointer]) .ac-optrow--link:has(.ac-optrow__hit:focus-visible) {
 .ac-optlinks--flat > .ac-optrow--link:not([data-disabled]):hover::before {
   opacity: 1;
 }
-html:not([data-pointer]) .ac-optlinks--flat > .ac-optrow--link:has(.ac-optrow__hit:focus-visible) {
+html .ac-optlinks--flat > .ac-optrow--link:has(.ac-optrow__hit:focus-visible:not([data-pointed])) {
   box-shadow: none;
 }
-html:not([data-pointer]) .ac-optlinks--flat > .ac-optrow--link:has(.ac-optrow__hit:focus-visible)::before {
+html .ac-optlinks--flat > .ac-optrow--link:has(.ac-optrow__hit:focus-visible:not([data-pointed]))::before {
   opacity: 1;
   box-shadow: var(--field-ring);
 }
@@ -13525,15 +13618,18 @@ html:not([data-pointer]) .ac-optlinks--flat > .ac-optrow--link:has(.ac-optrow__h
     inset 0 0 0 1px var(--line),
     var(--top);
 }
-.ac-optlinks--flat > .ac-optrow--link > .ac-optrow__lead > .ac-brand-stack > * + * {
+.ac-optlinks--flat > .ac-optrow--link > .ac-optrow__lead > .ac-brand-stack > :where(:not(:first-child)) {
   /* A 20px tile, a step (4px) past the one before. */
   margin-inline-start: calc(-1 * var(--space-4));
 }
 .ac-optlinks--flat > .ac-optrow--link > .ac-optrow__lead > .ac-brand-stack > :first-child {
   z-index: var(--z-lifted);
 }
-.ac-optlinks--flat > .ac-optrow--link > .ac-optrow__lead > .ac-brand-stack > :not(:first-child) > * {
-  visibility: hidden;
+.ac-optlinks--flat > .ac-optrow--link > .ac-optrow__lead > .ac-brand-stack > :not(:first-child) {
+  --tile-mark: hidden;
+}
+.ac-optlinks--flat > .ac-optrow--link > .ac-optrow__lead > .ac-brand-stack > * > * {
+  visibility: var(--tile-mark, inherit);
 }
 .ac-optlinks--flat > .ac-optrow--link > .ac-optrow__lead > .ac-brand-stack > :nth-child(2) {
   z-index: var(--z-raised);
@@ -13610,10 +13706,10 @@ html:not([data-pointer]) .ac-optlinks--flat > .ac-optrow--link:has(.ac-optrow__h
 .ac-dialog__body .ac-optlinks--flat > .ac-optrow--link {
   padding-inline: var(--card-pad);
 }
-html:not([data-pointer])
+html
   .ac-dialog__body
   .ac-optlinks--flat
-  > .ac-optrow--link:has(.ac-optrow__hit:focus-visible)::before {
+  > .ac-optrow--link:has(.ac-optrow__hit:focus-visible:not([data-pointed]))::before {
   box-shadow: var(--focus-ring-inset);
 }
 .ac-optrow__more--cards {
@@ -13908,7 +14004,7 @@ button.ac-setrow--open {
   text-align: left;
   cursor: pointer;
 }
-html:not([data-pointer]) .ac-setrow--open:focus-visible {
+html .ac-setrow--open:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring-inset);
 }
@@ -14100,7 +14196,7 @@ html:not([data-pointer]) .ac-setrow--open:focus-visible {
   border-bottom: 1px dotted var(--line2);
   cursor: default;
 }
-html:not([data-pointer]) .ac-msg__note:focus-visible {
+html .ac-msg__note:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
   border-radius: 4px;
@@ -14499,7 +14595,7 @@ hr.ac-menu__separator {
   opacity: 0;
   pointer-events: none;
 }
-html:not([data-pointer]) .ac-carousel__arrow:focus-visible {
+html .ac-carousel__arrow:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--e1), var(--field-ring);
 }
@@ -15114,7 +15210,9 @@ html:not([data-pointer]) .ac-carousel__arrow:focus-visible {
   order: 2;
   margin-inline-start: 0;
 }
-.ac-tailrow > .ac-tail ~ * {
+.ac-tailrow
+  > .ac-tail
+  ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong) {
   order: 3;
 }
 /* Nothing in it is wider than the row: what comes before the tail and is wider (a name longer than a narrow popover's
@@ -15311,7 +15409,7 @@ html:not([data-pointer]) .ac-carousel__arrow:focus-visible {
   background: var(--plate-soft);
 }
 /* The list clips at its rounded edge: the ring goes inside, as its link rows' does. */
-html:not([data-pointer]) .ac-foldrow__head:focus-visible {
+html .ac-foldrow__head:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring-inset);
 }
@@ -15420,7 +15518,7 @@ html:not([data-pointer]) .ac-foldrow__head:focus-visible {
 .ac-disclosure__reset {
   display: flex;
 }
-html:not([data-pointer]) .ac-disclosure__summary:not(.ac-foldrow__head):focus-visible {
+html .ac-disclosure__summary:not(.ac-foldrow__head):focus-visible:not([data-pointed]) {
   outline: none;
   border-radius: var(--radius-sm);
   box-shadow: var(--focus-ring);
@@ -15574,12 +15672,12 @@ html:not([data-pointer]) .ac-disclosure__summary:not(.ac-foldrow__head):focus-vi
   background: var(--ink);
 }
 /* A handle stands on a pane's edge or runs the panes' whole height, inside what clips them: its ring goes inside. */
-html:not([data-pointer]) .ac-resize:focus-visible {
+html .ac-resize:focus-visible:not([data-pointed]) {
   outline: none;
   border-radius: var(--radius-sm);
   box-shadow: var(--focus-ring-inset);
 }
-html:not([data-pointer]) .ac-resize:focus-visible::after {
+html .ac-resize:focus-visible:not([data-pointed])::after {
   background: var(--ink);
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -15725,7 +15823,7 @@ html:not([data-pointer]) .ac-resize:focus-visible::after {
   color: var(--on-dark-danger);
   border-radius: var(--radius-xs);
 }
-html:not([data-pointer]) .ac-call-tile__muted:focus-visible {
+html .ac-call-tile__muted:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }

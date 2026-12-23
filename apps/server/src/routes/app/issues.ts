@@ -1822,6 +1822,9 @@ export function issueRoutes(deps: AppDeps) {
                     options: z.array(FieldOption),
                   }),
                 ),
+                columnColors: z
+                  .array(z.object({ columnId: z.string(), color: z.string() }))
+                  .openapi({ description: "The color each board column has in the GitHub project." }),
               }),
             ),
           }),

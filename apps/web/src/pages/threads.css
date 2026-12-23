@@ -197,7 +197,7 @@
   color: var(--muted);
   font-weight: 500;
 }
-html:not([data-pointer]) .thread-row__name:focus-visible {
+html .thread-row__name:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
   border-radius: var(--radius-sm);
@@ -250,7 +250,7 @@ html:not([data-pointer]) .thread-row__name:focus-visible {
   background: var(--tray, var(--sunken));
   color: var(--ink);
 }
-html:not([data-pointer]) .thread-row__resolved:focus-visible {
+html .thread-row__resolved:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }

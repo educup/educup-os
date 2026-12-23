@@ -80,7 +80,7 @@
 .members-side__add:hover .member-row__plus {
   border-color: var(--line-strong);
 }
-html:not([data-pointer]) .members-side__add:focus-visible {
+html .members-side__add:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -112,7 +112,7 @@ html:not([data-pointer]) .members-side__add:focus-visible {
 .members-side__row.profile-trigger[data-state="open"] {
   background: var(--side-chosen);
 }
-html:not([data-pointer]) .members-side__row.profile-trigger:focus-visible {
+html .members-side__row.profile-trigger:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }

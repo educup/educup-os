@@ -44,7 +44,7 @@
     var(--e2),
     0 0 0 1.5px var(--ink);
 }
-html:not([data-pointer]) .mf-pin:focus-visible {
+html .mf-pin:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }

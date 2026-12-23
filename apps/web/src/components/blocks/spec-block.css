@@ -120,7 +120,7 @@
 .spec-block__slider input[type="range"]:active::-webkit-slider-thumb {
   transform: scale(1.1);
 }
-html:not([data-pointer]) .spec-block__slider input[type="range"]:focus-visible {
+html .spec-block__slider input[type="range"]:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -285,7 +285,7 @@ html:not([data-pointer]) .spec-block__slider input[type="range"]:focus-visible {
 .spec-block__card[data-on] {
   box-shadow: 0 0 0 1.6px var(--ink);
 }
-html:not([data-pointer]) .spec-block__card:focus-visible {
+html .spec-block__card:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }

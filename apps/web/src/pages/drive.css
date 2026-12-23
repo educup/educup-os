@@ -28,7 +28,7 @@
 .drive-group__stack {
   display: inline-flex;
 }
-.drive-group__stack > * + * {
+.drive-group__stack > :where(:not(:first-child)) {
   margin-left: -5px;
 }
 .drive-group__stack > * {
@@ -52,15 +52,15 @@
   inset: 0;
   border-radius: inherit;
 }
-html:not([data-pointer]) .drive-hit:focus-visible {
+html .drive-hit:focus-visible:not([data-pointed]) {
   outline: none;
 }
-html:not([data-pointer]) .drive-card:has(.drive-hit:focus-visible),
-html:not([data-pointer]) .drive-row:has(.drive-hit:focus-visible) {
+html .drive-card:has(.drive-hit:focus-visible:not([data-pointed])),
+html .drive-row:has(.drive-hit:focus-visible:not([data-pointed])) {
   box-shadow: var(--focus-ring);
 }
 /* A table's rows fill it, and it clips at its rounded edge: their ring goes inside. */
-html:not([data-pointer]) .drive-table .drive-row:has(.drive-hit:focus-visible) {
+html .drive-table .drive-row:has(.drive-hit:focus-visible:not([data-pointed])) {
   box-shadow: var(--focus-ring-inset);
 }
 
@@ -514,7 +514,9 @@ html:not([data-pointer]) .drive-table .drive-row:has(.drive-hit:focus-visible) {
 
 @media (prefers-reduced-motion: no-preference) {
   .drive-group {
-    animation: drive-in 0.3s var(--out) both;
+    /* It lets go once in (`backwards`): held, the browser keeps the whole list on a layer of its own, and one more for
+       each file's name and picture over it. */
+    animation: drive-in 0.3s var(--out) backwards;
   }
   .drive-dropzone {
     animation: drive-in 0.18s var(--out) both;
@@ -664,7 +666,7 @@ html:not([data-pointer]) .drive-table .drive-row:has(.drive-hit:focus-visible) {
   background: var(--chosen-bg);
   box-shadow: var(--chosen-shadow);
 }
-html:not([data-pointer]) .drive-folder:has(.drive-hit:focus-visible) {
+html .drive-folder:has(.drive-hit:focus-visible:not([data-pointed])) {
   box-shadow: var(--focus-ring);
 }
 

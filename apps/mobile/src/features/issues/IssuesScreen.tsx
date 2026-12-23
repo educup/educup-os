@@ -15,7 +15,7 @@ import { dueLabel } from "@agenteschat/client/lib/format";
 import { githubFilters, githubStateKey } from "@agenteschat/client/lib/github-filters";
 import { githubLinkLabel } from "@agenteschat/client/lib/github-link";
 import { dueToday } from "@agenteschat/client/lib/home";
-import { urgencies } from "@agenteschat/client/lib/issue-fields";
+import { ownPriority, urgencies } from "@agenteschat/client/lib/issue-fields";
 import { liveProjectFilter, NO_PROJECT } from "@agenteschat/client/lib/issue-projects";
 import { assigneeNames } from "@agenteschat/client/lib/issues";
 import {
@@ -27,8 +27,10 @@ import {
 } from "@agenteschat/client/lib/issues-view";
 import { can } from "@agenteschat/client/lib/permissions";
 import { type SprintMark, sprintDates, sprintMarks } from "@agenteschat/client/lib/sprints";
+import { STAGE_COLOR, taskColors } from "@agenteschat/client/lib/task-colors";
+import { bodyTones } from "@agenteschat/ui/agent/engine";
 import { useLocalSearchParams } from "expo-router";
-import { Fragment, memo, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useContext, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, type ScrollViewInstance, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
@@ -68,11 +70,13 @@ import { PrivateIssue } from "./PrivateIssue";
 import {
   AssigneeFace,
   BoardCard,
+  Colors,
   ColumnHeader,
   ProjectDot,
   ProjectName,
   PropChip,
   StateWords,
+  TaskChips,
   useCardState,
   useColumnLabel,
 } from "./parts";
@@ -175,6 +179,7 @@ export function IssuesScreen() {
   const projectSprints = useIssueSprints(orgId).data ?? NO_SPRINTS;
   const marks = useMemo(() => sprintMarks(projectSprints), [projectSprints]);
   const ranks = useMemo(() => urgencies(projectSprints), [projectSprints]);
+  const colors = useMemo(() => taskColors(projectSprints), [projectSprints]);
   const planned = projectSprints.some((p) => p.sprints.length > 0);
   const [sprint, setSprint] = useState<(typeof SPRINT_FILTERS)[number] | "">("");
   const [bySprint, setBySprint] = useState(false);
@@ -395,23 +400,25 @@ export function IssuesScreen() {
             <LoadFailed onRetry={() => void issues.refetch()} size="panel" />
           ) : (
             <Refreshing busy={issues.isPlaceholderData} label={t("common.loading")}>
-              {view === "board" ? (
-                <Board issues={list} columns={columns.data ?? []} mayNew={mayNew} project={shown} />
-              ) : (
-                <TaskList
-                  issues={list}
-                  project={shown}
-                  columns={columns.data ?? []}
-                  marks={bySprint && planned ? marks : null}
-                  ranks={ranks}
-                  narrowed={Boolean(shown || who || (sprint && planned))}
-                  onAll={() => {
-                    setFilter("");
-                    setPicked("");
-                    setSprint("");
-                  }}
-                />
-              )}
+              <Colors value={colors}>
+                {view === "board" ? (
+                  <Board issues={list} columns={columns.data ?? []} mayNew={mayNew} project={shown} />
+                ) : (
+                  <TaskList
+                    issues={list}
+                    project={shown}
+                    columns={columns.data ?? []}
+                    marks={bySprint && planned ? marks : null}
+                    ranks={ranks}
+                    narrowed={Boolean(shown || who || (sprint && planned))}
+                    onAll={() => {
+                      setFilter("");
+                      setPicked("");
+                      setSprint("");
+                    }}
+                  />
+                )}
+              </Colors>
             </Refreshing>
           )}
         </>
@@ -471,9 +478,13 @@ function TaskList({
   const reveal = useRevealCount();
   let row = 0;
   // By sprint, a task says the stage its section no longer does.
+  const colors = useContext(Colors);
   const stageOf = (i: Issue) => {
     const column = columnOfIssue(i, columns);
-    return column ? columnLabel(column) : t(`issues.status.${i.status}`);
+    return {
+      label: column ? columnLabel(column) : t(`issues.status.${i.status}`),
+      color: column ? colors.column(column, i.project?.id) : STAGE_COLOR[i.status],
+    };
   };
   return (
     <>
@@ -501,6 +512,7 @@ function TaskList({
               <SectionHeader title={s.note ? `${s.title} · ${s.note}` : s.title} count={s.items.length} />
               {s.items.map((i, n) => {
                 row += 1;
+                const stage = stageOf(i);
                 return row > reveal ? null : (
                   <TaskRow
                     key={i.id}
@@ -508,7 +520,9 @@ function TaskList({
                     divider={n > 0}
                     live={row <= LIVE_CARDS}
                     project={project === ""}
-                    stage={marks ? stageOf(i) : ""}
+                    stage={stage.label}
+                    color={stage.color}
+                    says={marks !== null}
                   />
                 );
               })}
@@ -521,7 +535,7 @@ function TaskList({
 }
 
 /**
- * A task in the list, in the app's list row: the check in the lead column (green once done, faint before), the title in
+ * A task in the list, in the app's list row: the check in the lead column in its stage's color, the title in
  * the row's own type on two lines at most (its screen says it whole), then who has it (the agent's face, moving while
  * it works) and its one state in the board card's words ("Pergunta algo" in the attention color), else its due date in
  * words. A long name wraps beside its face, and a state that doesn't fit goes under it, whole. Drawn again only when
@@ -533,12 +547,17 @@ const TaskRow = memo(function TaskRow({
   live,
   project,
   stage,
+  color,
+  says,
 }: {
   issue: Issue;
   divider: boolean;
   live: boolean;
-  /** Its column's name, where the sections don't say it. */
+  /** Its column's name and color. */
   stage: string;
+  color: string;
+  /** The row says its stage: its section doesn't. */
+  says: boolean;
   /** Its project after who has it. A project's own list leaves it out. */
   project: boolean;
 }) {
@@ -563,12 +582,13 @@ const TaskRow = memo(function TaskRow({
           i.assignees.map((a) => dir.nameOf(a)),
         )
       : t("mobile.issues.nobody");
+  const priority = ownPriority(i)?.name ?? (i.priority === "normal" ? null : t(`issues.priority.${i.priority}`));
   const due = i.dueDate && !done ? dueLabel(t, i18n.language, i.dueDate) : null;
   const axis = mediaRowAxis(16, textLineOf("small", useFontScale(), LIST_PREVIEW));
   return (
     <ListRow
       divider={divider}
-      leading={<Icon name={done ? "checkc" : "circle"} size={CHECK} color={done ? c.ok : c.faint} />}
+      leading={<Icon name={done ? "checkc" : "circle"} size={CHECK} color={bodyTones(color)[2] ?? c.faint} />}
       leadingSize={CHECK}
       title={title}
       titleLines={2}
@@ -586,17 +606,26 @@ const TaskRow = memo(function TaskRow({
             ) : null}
             <Text variant="small" tone="muted" style={[LIST_PREVIEW, styles.shrink, { paddingTop: axis.words }]}>
               {who}
-              {stage ? ` · ${stage}` : ""}
               {github ? ` · ${github}` : ""}
               {!state && due ? ` · ${due}` : ""}
             </Text>
           </View>
           {project && i.project ? <ProjectName project={i.project} variant="small" /> : null}
           {state && words ? <StateWords state={state} words={words} /> : null}
+          <TaskChips issue={i} stage={says ? { label: stage, color } : undefined} />
         </View>
       }
       accessibilityRole="button"
-      accessibilityLabel={[title, who, stage, github, project ? i.project?.name : null, words ?? due]
+      accessibilityLabel={[
+        title,
+        who,
+        says ? stage : null,
+        priority,
+        i.labels.join(", "),
+        github,
+        project ? i.project?.name : null,
+        words ?? due,
+      ]
         .filter(Boolean)
         .join(", ")}
       onPress={() => router.push(`/issues/${i.number}`)}

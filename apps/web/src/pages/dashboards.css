@@ -38,7 +38,7 @@
   color: inherit;
   text-decoration: none;
 }
-html:not([data-pointer]) .db-card:focus-visible {
+html .db-card:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -201,7 +201,7 @@ html:not([data-pointer]) .db-card:focus-visible {
   box-shadow: inset 0 0 0 1px var(--line);
   overflow: hidden;
 }
-.db-opts > * + * {
+.db-opts > :where(:not(:first-child)) {
   border-top: 1px solid var(--line);
 }
 /* Each a MediaRow: the audience's tile, its name and its radio on one line, who it covers under them. */
@@ -272,7 +272,7 @@ html:not([data-pointer]) .db-card:focus-visible {
 .db-role[aria-pressed="true"] .ac-rolemark {
   opacity: 1;
 }
-html:not([data-pointer]) :is(.db-role, .db-sug, .db-pick):focus-visible {
+html :is(.db-role, .db-sug, .db-pick):focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -384,7 +384,7 @@ html:not([data-pointer]) :is(.db-role, .db-sug, .db-pick):focus-visible {
 .nw-quiet:hover {
   color: var(--ink);
 }
-html:not([data-pointer]) .nw-quiet:focus-visible {
+html .nw-quiet:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -544,7 +544,7 @@ html:not([data-pointer]) .nw-quiet:focus-visible {
   font-weight: 500;
   color: var(--faint);
 }
-html:not([data-pointer]) .nwc-ask:focus-visible {
+html .nwc-ask:focus-visible:not([data-pointed]) {
   border-radius: 6px;
   box-shadow: var(--focus-ring);
 }
@@ -595,7 +595,7 @@ html:not([data-pointer]) .nwc-ask:focus-visible {
 .nwc-asked:hover {
   color: var(--ink);
 }
-html:not([data-pointer]) .nwc-asked:focus-visible {
+html .nwc-asked:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -622,7 +622,7 @@ html:not([data-pointer]) .nwc-asked:focus-visible {
   color: var(--ink);
   box-shadow: none;
 }
-html:not([data-pointer]) .nwc-pk .ac-select__trigger:focus-visible {
+html .nwc-pk .ac-select__trigger:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring);
 }
 .nwc-pk .ac-select__chev {
@@ -687,7 +687,7 @@ html:not([data-pointer]) .nwc-pk .ac-select__trigger:focus-visible {
 button.nwc-who:hover {
   color: var(--ink);
 }
-html:not([data-pointer]) button.nwc-who:focus-visible {
+html button.nwc-who:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -735,7 +735,7 @@ html:not([data-pointer]) button.nwc-who:focus-visible {
   width: 26px;
   padding: 0;
 }
-html:not([data-pointer]) .nwc-bell:focus-visible {
+html .nwc-bell:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -836,7 +836,7 @@ html:not([data-pointer]) .nwc-bell:focus-visible {
   color: var(--ink);
   box-shadow: inset 0 0 0 1.5px var(--wg-s);
 }
-html:not([data-pointer]) :is(.nw-sug, .nw-pick, .nw-alert__sugs button):focus-visible {
+html :is(.nw-sug, .nw-pick, .nw-alert__sugs button):focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -912,7 +912,7 @@ html:not([data-pointer]) :is(.nw-sug, .nw-pick, .nw-alert__sugs button):focus-vi
   border-bottom-left-radius: inherit;
   border-bottom-right-radius: inherit;
 }
-html:not([data-pointer]) .nw-picks > .nw-pick:focus-visible {
+html .nw-picks > .nw-pick:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring-inset);
 }
 .nw-pick:hover {

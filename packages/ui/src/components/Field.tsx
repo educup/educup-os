@@ -12,6 +12,7 @@ import {
   useRef,
 } from "react";
 import { cx } from "../cx";
+import { watchSize } from "../hooks/sizeWatch";
 import { InfoHint } from "./InfoHint";
 import { SearchField } from "./Toolbar";
 
@@ -200,17 +201,20 @@ export function Locked({ when, children }: { when: boolean; children: ReactNode 
  * everything around the box twice per key.
  * Shrunk to be measured, the box would give its room back for that one layout, and WebKit clamps a scroller at every
  * layout, a forced one too: a conversation pinned to its end beside the composer jumped up by as much on a key that
- * took text away (or an accent typed with a dead key). Its parent holds the room meanwhile.
+ * took text away (or an accent typed with a dead key). Its parent holds the room meanwhile; a box never measured has
+ * none to give back. Answers the width it was measured at.
  */
-function fitText(el: HTMLTextAreaElement, grows = false) {
+function fitText(el: HTMLTextAreaElement, grows = false): number {
   const border = el.offsetHeight - el.clientHeight;
-  const room = grows ? null : el.parentElement;
+  const width = el.clientWidth;
+  const room = grows || !el.style.height ? null : el.parentElement;
   const was = room?.style.minHeight ?? "";
   if (room) room.style.minHeight = getComputedStyle(room).height;
   if (!grows) el.style.height = "auto";
   const height = `${el.scrollHeight + border}px`;
   if (el.style.height !== height) el.style.height = height;
   if (room) room.style.minHeight = was;
+  return width;
 }
 
 /**
@@ -226,29 +230,53 @@ export function PickerHeading({ label, description }: { label: ReactNode; descri
   );
 }
 
+/** The letters a box's text is measured in: other ones (Tamanho do texto, a web font that has landed) measure anew. */
+function lettersOf(el: HTMLElement): string {
+  const { fontSize, lineHeight, fontFamily } = getComputedStyle(el);
+  return [fontSize, lineHeight, fontFamily, document.fonts?.status].join(" ");
+}
+
 /**
  * A textarea as tall as its text (up to its CSS max-height), measured again when the text changes and when a new
- * width rewraps it (a window resize, a sidebar opening). `on` false leaves its height alone.
+ * width rewraps it (a window resize, a sidebar opening). `on` false leaves its height alone. Shown again as it was (a
+ * conversation kept behind another), it asks for no layout: it is checked against the frame's own, before it is drawn.
  */
 export function useAutoGrow(ref: RefObject<HTMLTextAreaElement | null>, value: string, on = true) {
-  const measured = useRef<string | null>(null);
+  // The text measured last, in which box, the width it was wrapped at and its letters.
+  const measured = useRef<{ el: HTMLTextAreaElement; value: string; width: number; letters: string } | null>(null);
   useLayoutEffect(() => {
-    if (!on || !ref.current) return;
+    const el = ref.current;
+    if (!on || !el) return;
     const before = measured.current;
-    fitText(ref.current, before !== null && value.startsWith(before));
-    measured.current = value;
+    const same = before?.el === el;
+    if (same && before.value === value && typeof ResizeObserver !== "undefined") return;
+    const grows = before !== null && value.startsWith(before.value);
+    const width = fitText(el, grows);
+    // Added to at another width or in other letters, the lines it no longer needs are still to be taken away (below).
+    measured.current = same && grows ? { ...before, value } : { el, value, width, letters: lettersOf(el) };
   }, [ref, value, on]);
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!on || !el || typeof ResizeObserver === "undefined") return;
-    let width = el.clientWidth;
-    const observer = new ResizeObserver(() => {
-      if (el.clientWidth === width) return;
-      width = el.clientWidth;
-      fitText(el);
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
+    if (!on || !el) return;
+    let shown = false;
+    return (
+      watchSize(el, () => {
+        const last = measured.current;
+        const width = el.clientWidth;
+        if (!last || !width) return;
+        const showing = !shown;
+        shown = true;
+        if (!showing && last.width === width) return;
+        // As it shows, its letters may have changed too since it was last measured.
+        const letters = lettersOf(el);
+        if (last.width !== width || last.letters !== letters) {
+          measured.current = { ...last, width, letters };
+          return () => void fitText(el);
+        }
+        if (`${el.scrollHeight + el.offsetHeight - el.clientHeight}px` === el.style.height) return;
+        return () => void fitText(el, true);
+      }) ?? undefined
+    );
   }, [ref, on]);
 }
 

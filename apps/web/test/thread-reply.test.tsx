@@ -6,7 +6,9 @@ setupDom();
 import type { Message } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ADA_ID, createFakeApi, ENG_ID, NOW, ORG_ID, seedDm, seedState } from "./fake-api";
-import { headerSearchBox, renderApp, screen, settle } from "./render";
+import { barsFromTheStart, headerSearchBox, renderApp, screen, settle } from "./render";
+
+barsFromTheStart();
 
 afterEach(() => cleanup());
 

@@ -26,7 +26,7 @@
 .ap-waiters__faces {
   display: flex;
 }
-.ap-waiters__faces > * + * {
+.ap-waiters__faces > :where(:not(:first-child)) {
   margin-left: -6px;
 }
 .ap-waiters__text {
@@ -68,7 +68,7 @@
 .ap-card:hover {
   box-shadow: var(--e2), var(--top);
 }
-html:not([data-pointer]) .ap-card:focus-visible {
+html .ap-card:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring);
 }
 .ap-card.is-selected {
@@ -189,7 +189,7 @@ html:not([data-pointer]) .ap-card:focus-visible {
   border-radius: 7px;
   font-size: 10.5px;
 }
-html:not([data-pointer]) .ap-conn-mark:focus-visible {
+html .ap-conn-mark:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -368,7 +368,7 @@ html:not([data-pointer]) .ap-conn-mark:focus-visible {
   color: var(--faint);
   cursor: not-allowed;
 }
-html:not([data-pointer]) .ap-refuse__suggest button:focus-visible {
+html .ap-refuse__suggest button:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -410,7 +410,7 @@ html:not([data-pointer]) .ap-refuse__suggest button:focus-visible {
 .ap-row:hover {
   background: color-mix(in srgb, var(--tray, var(--sunken)) 45%, transparent);
 }
-html:not([data-pointer]) .ap-row:focus-visible {
+html .ap-row:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring-inset);
 }
 .ap-row.is-selected {
@@ -444,7 +444,7 @@ html:not([data-pointer]) .ap-row:focus-visible {
   text-decoration-color: var(--line2);
   text-underline-offset: 3px;
 }
-html:not([data-pointer]) .ap-mi__mission:focus-visible {
+html .ap-mi__mission:focus-visible:not([data-pointed]) {
   border-radius: 4px;
   box-shadow: var(--focus-ring);
 }
@@ -496,7 +496,7 @@ html:not([data-pointer]) .ap-mi__mission:focus-visible {
 .ap-link:hover {
   color: var(--ink);
 }
-html:not([data-pointer]) .ap-link:focus-visible {
+html .ap-link:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -629,7 +629,7 @@ html:not([data-pointer]) .ap-link:focus-visible {
   background: color-mix(in srgb, var(--ink) 4%, transparent);
 }
 /* The list scrolls with no room on its left (the rows' plates start on the page's edge): the ring goes inside. */
-html:not([data-pointer]) .ap-li:focus-visible {
+html .ap-li:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring-inset);
 }

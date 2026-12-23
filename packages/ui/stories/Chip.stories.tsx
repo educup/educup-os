@@ -48,6 +48,24 @@ export const Counts: Story = {
     </div>
   ),
 };
+/** A value in a color of its own, readable in both themes even in the hardest ones; none is the gray. */
+export const InItsColor: Story = {
+  name: "In its own color",
+  render: () => (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+      {["sky", "indigo", "violet", "rose", "amber", "green", "teal", "graphite", "#a2eeef", "#ffffff", "#000000"].map(
+        (c) => (
+          <Chip key={c} color={c}>
+            {c}
+          </Chip>
+        ),
+      )}
+      <Chip color={null} icon="repeat">
+        No color
+      </Chip>
+    </div>
+  ),
+};
 export const LongText: Story = {
   name: "Long text",
   render: () => (

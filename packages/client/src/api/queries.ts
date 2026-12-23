@@ -7,6 +7,7 @@ import {
   focusManager,
   hashKey,
   type InfiniteData,
+  infiniteQueryOptions,
   mutationOptions,
   notifyManager,
   onlineManager,
@@ -6410,19 +6411,22 @@ export function useStartMigration(orgId: string) {
   });
 }
 
+/** `useArtifacts`'s query, also for what asks for the Drive ahead of its page. */
+export const artifactListQuery = (api: ApiClient, orgId: string, filters: ArtifactFilters) =>
+  infiniteQueryOptions({
+    queryKey: keys.artifactList(orgId, filters),
+    queryFn: ({ pageParam }) => api.artifacts.page(orgId, filters, pageParam || undefined),
+    initialPageParam: "",
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+  });
+
 /**
  * The Drive's files for `filters`, a page of 100 at a time (`fetchNextPage` while `hasNextPage`): `artifacts` is what
  * loaded so far, `counts` how many each kind has for these filters (kinds left out), from the first page.
  */
 export function useArtifacts(orgId: string, filters: ArtifactFilters) {
   const api = useApi();
-  const query = useInfiniteQuery({
-    queryKey: keys.artifactList(orgId, filters),
-    queryFn: ({ pageParam }) => api.artifacts.page(orgId, filters, pageParam || undefined),
-    initialPageParam: "",
-    getNextPageParam: (page) => page.nextCursor ?? undefined,
-    placeholderData: (prev) => prev,
-  });
+  const query = useInfiniteQuery({ ...artifactListQuery(api, orgId, filters), placeholderData: (prev) => prev });
   const pages = query.data?.pages;
   // A file that moved to another page while the next one loaded comes once, where it came first.
   const artifacts = useMemo(
@@ -6433,10 +6437,9 @@ export function useArtifacts(orgId: string, filters: ArtifactFilters) {
 }
 
 /** Every Drive folder of the workspace (the apps build the tree from `parentId`). */
-export const useDriveFolders = (orgId: string) => {
-  const api = useApi();
-  return useQuery({ queryKey: keys.driveFolders(orgId), queryFn: () => api.artifacts.folders(orgId) });
-};
+export const driveFoldersQuery = (api: ApiClient, orgId: string) =>
+  queryOptions({ queryKey: keys.driveFolders(orgId), queryFn: () => api.artifacts.folders(orgId) });
+export const useDriveFolders = (orgId: string) => useQuery(driveFoldersQuery(useApi(), orgId));
 
 /**
  * Arranging the Drive: folders made, renamed, moved and deleted, files moved and renamed. Each refreshes the Drive's
@@ -6922,6 +6925,18 @@ export const useArtifactBlob = (orgId: string, id: string, version: number, enab
 
 // ── Issues ───────────────────────────────────────────────────────────────────
 
+/** `useIssues`'s query, also for what asks for the tasks ahead of their page. */
+export const issueListQuery = (api: ApiClient, orgId: string, q = "", project = "", mine = false) =>
+  queryOptions({
+    queryKey: [...keys.issueList(orgId, q, project), ...(mine ? ["mine"] : [])],
+    queryFn: () =>
+      api.issues.list(orgId, {
+        ...(q ? { q } : {}),
+        ...(project ? { projectId: project } : {}),
+        ...(mine ? { mine: true } : {}),
+      }),
+  });
+
 /** `project`: only a project's tasks (its id), or `none` for the ones with no project. The server filters. */
 /**
  * The tasks I can see (`q` and `project` filter them). `poll: false` for a screen that only counts them (a tab's badge):
@@ -6935,13 +6950,7 @@ export const useIssues = (
 ) => {
   const api = useApi();
   return useQuery({
-    queryKey: [...keys.issueList(orgId, q, project), ...(mine ? ["mine"] : [])],
-    queryFn: () =>
-      api.issues.list(orgId, {
-        ...(q ? { q } : {}),
-        ...(project ? { projectId: project } : {}),
-        ...(mine ? { mine: true } : {}),
-      }),
+    ...issueListQuery(api, orgId, q, project, mine),
     placeholderData: (prev, query) => ((query?.queryKey.at(-1) === "mine") === mine ? prev : undefined),
     // While an agent works on an issue its steps change without an event: look again every 10 s.
     refetchInterval: (query) =>
@@ -7183,10 +7192,9 @@ export function useStartAgentOnTask(orgId: string) {
 }
 
 /** The board's columns; they live under the issues key, so any issue change refreshes them too. */
-export const useIssueColumns = (orgId: string) => {
-  const api = useApi();
-  return useQuery({ queryKey: keys.issueColumns(orgId), queryFn: () => api.issues.columns(orgId) });
-};
+export const issueColumnsQuery = (api: ApiClient, orgId: string) =>
+  queryOptions({ queryKey: keys.issueColumns(orgId), queryFn: () => api.issues.columns(orgId) });
+export const useIssueColumns = (orgId: string) => useQuery(issueColumnsQuery(useApi(), orgId));
 
 type IssueColumnChange =
   | { type: "add"; name: string; stage: IssueStatus; afterId?: string | null }
@@ -7231,16 +7239,14 @@ export function useIssueColumnAction(orgId: string) {
 }
 
 /** The tasks' projects; they live under the issues key, so their counts follow every task change. */
-export const useIssueProjects = (orgId: string) => {
-  const api = useApi();
-  return useQuery({ queryKey: keys.issueProjects(orgId), queryFn: () => api.issues.projects(orgId) });
-};
+export const issueProjectsQuery = (api: ApiClient, orgId: string) =>
+  queryOptions({ queryKey: keys.issueProjects(orgId), queryFn: () => api.issues.projects(orgId) });
+export const useIssueProjects = (orgId: string) => useQuery(issueProjectsQuery(useApi(), orgId));
 
 /** Each project's sprints; they live under the issues key, as the projects do. */
-export const useIssueSprints = (orgId: string) => {
-  const api = useApi();
-  return useQuery({ queryKey: keys.issueSprints(orgId), queryFn: () => api.issues.sprints(orgId) });
-};
+export const issueSprintsQuery = (api: ApiClient, orgId: string) =>
+  queryOptions({ queryKey: keys.issueSprints(orgId), queryFn: () => api.issues.sprints(orgId) });
+export const useIssueSprints = (orgId: string) => useQuery(issueSprintsQuery(useApi(), orgId));
 
 /** Saves a project's own sprints, the whole list. */
 export function useSaveSprints(orgId: string, projectId: string) {
@@ -7572,14 +7578,14 @@ export function useRoutineAction(orgId: string) {
 
 // ── Calendar ─────────────────────────────────────────────────────────────────
 
-export const useCalendar = (orgId: string, from: string, to: string) => {
-  const api = useApi();
-  return useQuery({
+/** `useCalendar`'s query, also for what asks for the calendar ahead of its page. */
+export const calendarQuery = (api: ApiClient, orgId: string, from: string, to: string) =>
+  queryOptions({
     queryKey: keys.calendarRange(orgId, from),
     queryFn: () => api.calendar.range(orgId, from, to),
-    placeholderData: (prev) => prev,
   });
-};
+export const useCalendar = (orgId: string, from: string, to: string) =>
+  useQuery({ ...calendarQuery(useApi(), orgId, from, to), placeholderData: (prev) => prev });
 
 type CalendarChange =
   | { type: "create"; input: CalendarEventInput }
@@ -8773,18 +8779,20 @@ export function useSetWikiFolderAudience(orgId: string) {
 
 // ── Threads (ADR 0029) ──────────────────────────────────────────────────────
 
-/** The Threads page: one page per cursor, most recent activity first. */
-export function useThreadList(orgId: string, filters: ThreadFilters, enabled = true) {
-  const api = useApi();
-  return useInfiniteQuery({
-    enabled,
+/** `useThreadList`'s query, also for what asks for the threads ahead of their page. */
+export const threadListQuery = (api: ApiClient, orgId: string, filters: ThreadFilters) =>
+  infiniteQueryOptions({
     queryKey: keys.threadList(orgId, filters),
     queryFn: ({ pageParam }) => api.threads.list(orgId, { ...filters, ...(pageParam ? { cursor: pageParam } : {}) }),
     initialPageParam: "",
     getNextPageParam: (page) => page.nextCursor ?? undefined,
-    placeholderData: (prev) => prev,
     staleTime: 15_000,
   });
+
+/** The Threads page: one page per cursor, most recent activity first. */
+export function useThreadList(orgId: string, filters: ThreadFilters, enabled = true) {
+  const api = useApi();
+  return useInfiniteQuery({ ...threadListQuery(api, orgId, filters), enabled, placeholderData: (prev) => prev });
 }
 
 /** A channel's threads (its "Threads (N)", closed lines and context marks). One page of 100. */
@@ -9081,10 +9089,9 @@ export function useThreadMutation(orgId: string) {
 
 type QC = ReturnType<typeof useQueryClient>;
 
-/** One filter's list (pages of 50), with the counts of every filter on the first page. */
-export function useNotifications(orgId: string, filter: NotificationFilter, scope = "") {
-  const api = useApi();
-  return useInfiniteQuery({
+/** `useNotifications`'s query, also for what asks for the inbox ahead of its page. */
+export const notificationListQuery = (api: ApiClient, orgId: string, filter: NotificationFilter, scope = "") =>
+  infiniteQueryOptions({
     queryKey: scope ? [...keys.notificationList(orgId, filter), scope] : keys.notificationList(orgId, filter),
     queryFn: ({ pageParam }) =>
       api.notifications.list(orgId, {
@@ -9095,8 +9102,15 @@ export function useNotifications(orgId: string, filter: NotificationFilter, scop
       }),
     initialPageParam: "",
     getNextPageParam: (page) => page.nextCursor ?? undefined,
-    placeholderData: (prev, q) => (q?.queryKey[1] === orgId && (q.queryKey[5] ?? "") === scope ? prev : undefined),
     staleTime: 30_000,
+  });
+
+/** One filter's list (pages of 50), with the counts of every filter on the first page. */
+export function useNotifications(orgId: string, filter: NotificationFilter, scope = "") {
+  const api = useApi();
+  return useInfiniteQuery({
+    ...notificationListQuery(api, orgId, filter, scope),
+    placeholderData: (prev, q) => (q?.queryKey[1] === orgId && (q.queryKey[5] ?? "") === scope ? prev : undefined),
   });
 }
 
@@ -9367,15 +9381,14 @@ export function useSetSidebarView(orgId: string) {
 }
 
 /** How I look at Tarefas in this workspace (the default until it loads, or when it can't). */
-export const useIssuesView = (orgId: string) => {
-  const api = useApi();
-  return useQuery({
+export const useIssuesView = (orgId: string) => useQuery(issuesViewQuery(useApi(), orgId));
+export const issuesViewQuery = (api: ApiClient, orgId: string) =>
+  queryOptions({
     queryKey: keys.issuesView(orgId),
     // Whole even from a server of before a part of it.
     queryFn: async () => withIssuesView(await api.orgs.issuesView(orgId), {}),
     staleTime: 60_000,
   });
-};
 
 /**
  * Changes how I look at Tarefas (`null`: back to the default): the screen changes at once and the whole view goes to

@@ -519,7 +519,7 @@
   position: absolute;
   inset: 0;
 }
-html:not([data-pointer]) .tm-hit:focus-visible {
+html .tm-hit:focus-visible:not([data-pointed]) {
   outline: none;
 }
 /* A name with its face in the line ("ajudando a Ada") stays on it: in running text it would wrap between its words. */

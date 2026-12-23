@@ -64,7 +64,7 @@
 .channel__name-menu[aria-expanded="true"] {
   background: var(--plate);
 }
-html:not([data-pointer]) .channel__name-menu:focus-visible {
+html .channel__name-menu:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -151,7 +151,7 @@ html:not([data-pointer]) .channel__name-menu:focus-visible {
 .channel__icon.ac-btn[aria-expanded="true"] {
   color: var(--ink);
 }
-html:not([data-pointer]) .channel__icon.ac-btn:focus-visible {
+html .channel__icon.ac-btn:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring);
 }
 /* An ink pill (the page's color on the ink), as the sidebar's red one but neutral: a count of threads, not a call on
@@ -193,7 +193,12 @@ html:not([data-pointer]) .channel__icon.ac-btn:focus-visible {
 .channel__acts > .channel__search.search-box {
   min-width: 120px;
 }
-.channel__acts:has(> .channel__search) > :not(.channel__search) {
+.channel__acts > :not(.channel__search):has(~ .channel__search),
+.channel__acts
+  > .channel__search
+  ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong):not(
+    .channel__search
+  ) {
   flex-shrink: 0;
 }
 .channel__search .search-box__field {

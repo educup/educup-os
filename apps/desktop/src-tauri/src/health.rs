@@ -5,7 +5,7 @@
 
 use std::io::Write;
 use std::path::Path;
-use std::sync::{mpsc, Mutex};
+use std::sync::{mpsc, Condvar, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use tauri::{AppHandle, Manager};
@@ -19,8 +19,64 @@ const STALL: Duration = Duration::from_secs(1);
 /// A stall still going after this is logged at once, so a main thread that never answers again leaves its line too.
 const STUCK: Duration = Duration::from_secs(5);
 
-/// What the main thread was last asked to do: an app command, or a window's event.
-static LAST: Mutex<String> = Mutex::new(String::new());
+/// What the main thread was last asked to do, and whether the watch has anything to look at.
+static WATCHED: Watched = Watched::new();
+
+struct Watched {
+    seen: Mutex<Seen>,
+    /// Rung when a watch with nothing to look at has something again.
+    ring: Condvar,
+}
+
+struct Seen {
+    /// An app command, or a window's event.
+    last: String,
+    /// The main thread was asked something since the watch last looked.
+    asked: bool,
+    /// One of the app's windows has the focus: the person works in it, and the system asks the main thread things that
+    /// no mark says (drawing, scrolling).
+    focused: bool,
+}
+
+impl Watched {
+    const fn new() -> Self {
+        Self {
+            seen: Mutex::new(Seen { last: String::new(), asked: false, focused: false }),
+            ring: Condvar::new(),
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Seen> {
+        self.seen.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn mark(&self, what: &str) {
+        let mut seen = self.lock();
+        seen.last.clear();
+        seen.last.push_str(what);
+        if !std::mem::replace(&mut seen.asked, true) {
+            self.ring.notify_one();
+        }
+    }
+
+    fn focus(&self, on: bool) {
+        self.lock().focused = on;
+        self.ring.notify_one();
+    }
+
+    /// Waits until the main thread was asked something, or a window has the focus: nothing else can stall it. Whether
+    /// it had to wait: what woke it is running now.
+    fn wait(&self) -> bool {
+        let mut seen = self.lock();
+        let mut waited = false;
+        while !seen.asked && !seen.focused {
+            waited = true;
+            seen = self.ring.wait(seen).unwrap_or_else(|e| e.into_inner());
+        }
+        seen.asked = false;
+        waited
+    }
+}
 
 /// One line in the log.
 pub fn note(app: &AppHandle, what: &str) {
@@ -44,14 +100,16 @@ fn write_line(dir: &Path, version: &str, what: &str) {
 
 /// Records what the main thread is about to do, for the stall line.
 pub fn mark(what: &str) {
-    if let Ok(mut last) = LAST.lock() {
-        last.clear();
-        last.push_str(what);
-    }
+    WATCHED.mark(what);
+}
+
+/// One of the app's windows took or lost the focus.
+pub fn focused(on: bool) {
+    WATCHED.focus(on);
 }
 
 fn last() -> String {
-    LAST.lock().map(|l| l.clone()).unwrap_or_default()
+    WATCHED.lock().last.clone()
 }
 
 /// Every app command marked before it runs (`mark`).
@@ -80,14 +138,24 @@ pub fn start(app: &AppHandle) {
     std::thread::spawn(move || watch(&app));
 }
 
-/// Asks the main thread for an empty turn every second and logs every answer that took longer than `STALL`.
+/// Asks the main thread for an empty turn, at most once a second, and logs every answer that took longer than `STALL`.
+/// Only while there is something to watch (`Watched::wait`): with the app in the background and nothing asked of it,
+/// neither this thread nor the main one wakes.
 fn watch(app: &AppHandle) {
+    let mut woken = false;
     loop {
-        let slept = Instant::now();
-        std::thread::sleep(STALL);
-        // Woken this late, the whole app was paused (the computer slept, App Nap): not the main thread's doing.
-        if slept.elapsed() > STALL * 2 {
-            continue;
+        if woken {
+            std::thread::sleep(STALL);
+        }
+        // Woken by something the main thread is doing now: looked at from its start.
+        woken = WATCHED.wait();
+        if !woken {
+            let slept = Instant::now();
+            std::thread::sleep(STALL);
+            // Woken this late, the whole app was paused (the computer slept, App Nap): not the main thread's doing.
+            if slept.elapsed() > STALL * 2 {
+                continue;
+            }
         }
         let (tx, rx) = mpsc::channel::<()>();
         let asked = Instant::now();
@@ -144,6 +212,35 @@ mod tests {
         assert!(std::fs::read_to_string(dir.join(FILE)).unwrap().ends_with(" 0.9.0 after\n"));
         assert_eq!(std::fs::metadata(dir.join(OLD_FILE)).unwrap().len(), MAX_BYTES + 1);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_watch_sleeps_until_the_main_thread_is_asked_something_or_a_window_has_the_focus() {
+        use std::sync::Arc;
+        let watched = Arc::new(Watched::new());
+        let (tx, looks) = mpsc::channel();
+        let watching = watched.clone();
+        std::thread::spawn(move || loop {
+            watching.wait();
+            if tx.send(()).is_err() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        });
+        let quiet = Duration::from_millis(150);
+        let soon = Duration::from_secs(5);
+        assert!(looks.recv_timeout(quiet).is_err(), "nothing asked: it never looks");
+        watched.mark("menu");
+        assert!(looks.recv_timeout(soon).is_ok());
+        assert!(looks.recv_timeout(quiet).is_err(), "once for what was asked");
+        assert_eq!(watched.lock().last, "menu");
+        watched.focus(true);
+        for _ in 0..3 {
+            assert!(looks.recv_timeout(soon).is_ok(), "again and again while a window has the focus");
+        }
+        watched.focus(false);
+        while looks.recv_timeout(quiet).is_ok() {}
+        assert!(looks.recv_timeout(quiet).is_err());
     }
 
     #[test]

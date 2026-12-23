@@ -181,8 +181,15 @@ pub fn setup(app: &AppHandle) {
     if let Ok(Some(urls)) = app.deep_link().get_current() {
         receive(app, urls);
     }
+    // It runs `update-desktop-database` and `xdg-mime` (a shell script of several programs) and waits for them: never on
+    // the main thread, which is about to open the window.
     #[cfg(target_os = "linux")]
-    let _ = app.deep_link().register_all();
+    {
+        let app = app.clone();
+        std::thread::spawn(move || {
+            let _ = app.deep_link().register_all();
+        });
+    }
 }
 
 /// A second launch carrying a link (Windows, Linux): the link is handled, the main window stays as it is.

@@ -43,8 +43,8 @@ export const DONE_RECENT_DAYS = 7;
 export const ISSUE_COLUMN_WIDTHS: Readonly<Record<IssueListColumn, { base: number; min: number; max: number }>> = {
   title: { base: 240, min: 200, max: 960 },
   project: { base: 120, min: 80, max: 320 },
-  label: { base: 128, min: 96, max: 320 },
-  priority: { base: 104, min: 72, max: 220 },
+  label: { base: 224, min: 96, max: 480 },
+  priority: { base: 112, min: 72, max: 220 },
   due: { base: 104, min: 80, max: 220 },
   criteria: { base: 88, min: 72, max: 220 },
   pullRequest: { base: 116, min: 80, max: 320 },

@@ -494,7 +494,7 @@
 .sheet-tabs__tab.is-dragging {
   opacity: 0.5;
 }
-html:not([data-pointer]) .sheet-tabs__tab:focus-visible {
+html .sheet-tabs__tab:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -611,8 +611,8 @@ html:not([data-pointer]) .sheet-tabs__tab:focus-visible {
     0 0 0 2px var(--raised),
     0 0 0 4px var(--ink);
 }
-html:not([data-pointer]) .sheet-colors__swatch:focus-visible,
-html:not([data-pointer]) .sheet-colors__auto:focus-visible {
+html .sheet-colors__swatch:focus-visible:not([data-pointed]),
+html .sheet-colors__auto:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }

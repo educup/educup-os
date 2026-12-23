@@ -18,6 +18,10 @@ const opening = (kind: Run["kind"], ready: number, extra: Partial<Run> = {}): Ru
   windowMs: 180,
   pageReadyMs: ready,
   coverGoneMs: ready + 300,
+  steps: [
+    ["tray", 90],
+    ["page arrived", ready - 800],
+  ],
   paints: [["/org/o/c/c", ready]],
   // 30 s shown: 300 ms of CPU, 1 %; 30 s hidden: 60 ms, 0.2 %.
   shown: [sample(ready + 20_000, 80, 300, 1_000, 2_000), sample(ready + 50_000, 82, 310, 1_100, 2_200)],
@@ -57,6 +61,8 @@ describe("the bench's summary", () => {
     ];
     const row = (label: string) => summarize(runs).find((r) => r.label.includes(label));
     expect(row("Opening")).toMatchObject({ first: 4_100, median: 2_300, p95: 2_900, floor: 600 });
+    expect(row("page arrived")).toMatchObject({ first: 3_300, median: 1_500 });
+    expect(row("popover's page")).toMatchObject({ median: null });
     expect(row("The system starts")).toMatchObject({ first: 40, median: 40 });
     expect(row("Memory shown: total")).toMatchObject({ first: 392 * MB, floor: 132 * MB });
     expect(row("Memory hidden: web view")).toMatchObject({ median: 240 * MB, floor: null });
