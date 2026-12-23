@@ -137,6 +137,19 @@ export function decidedByOf(strategy: string, authorUserId: string | null): Deci
  * database is the source of truth; events only tell clients what changed.
  * Documented for the web app in docs/adr/0010-realtime.md.
  */
+/** How far a person's message got: the first device that got it, the first person who read it, how many did. */
+export interface MessageDelivery {
+  readCount: number;
+  readAt: string | null;
+  deliveredAt: string | null;
+}
+/** A message's delivery, of its words as of `version` (when it was written or last edited). */
+export interface MessageReceipt {
+  id: string;
+  version: string;
+  delivery: MessageDelivery;
+}
+
 /** `threadId` null on agent events = the main timeline (DMs are flat). */
 export type ChannelEvent =
   /**
@@ -154,7 +167,13 @@ export type ChannelEvent =
       /** With `message` left out: the person who wrote it (null for an agent), so their typing line ends with it. */
       authorUserId?: string | null;
     }
-  | { type: "message.revised" | "message.receipts"; channelId: string }
+  | { type: "message.revised"; channelId: string }
+  /**
+   * Devices got or read messages. Published with their ids alone (`messageIds`); the sockets' process reads how far each
+   * got, once, and tells each person those they may see (`receipts`, none of the ids). Without `receipts` (an older
+   * process published it) the app reads the conversation again.
+   */
+  | { type: "message.receipts"; channelId: string; messageIds?: string[]; receipts?: MessageReceipt[] }
   | { type: "message.deleted"; channelId: string; message: MessageView }
   /** An agent run changed state (`running` = typing indicator). */
   | {

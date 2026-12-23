@@ -119,8 +119,9 @@ export function CommandApprovalSelect({
   );
 }
 
-/** Re-renders every `ms` while `active` (live durations); still while the page is hidden. */
-export const useNow = (active: boolean, ms = 1000) => useClock(active ? ms : false);
+/** Re-renders every `ms` while `active` (live durations); still while the page is hidden. `says`: as the kit's clock. */
+export const useNow = (active: boolean, ms = 1000, says?: (now: number) => string) =>
+  useClock(active ? ms : false, says);
 
 /** A clock for "há 58 s": every second at first, coarser as the time grows (`tickFor`). */
 export function useElapsedNow(since: string | null | undefined, active: boolean) {

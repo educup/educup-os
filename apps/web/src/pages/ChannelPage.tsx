@@ -28,10 +28,13 @@ import {
   browserShownAt,
   browserTrailOf,
   cardsInto,
+  channelsQuery,
   codeSessionNoticeOf,
   codeSuggestionOf,
   consultsIn,
+  type DirectMessage,
   desktopTrailOf,
+  dmsQuery,
   dropLocalVoice,
   failureSaidUnder,
   fileConversationOf,
@@ -59,12 +62,10 @@ import {
   useCachedMessages,
   useCardApprovals,
   useChannelMembers,
-  useChannels,
   useChannelThreads,
   useConsultations,
   useCreateMission,
   useDmReads,
-  useDms,
   useFollowUps,
   useHeldPlaces,
   useJoinChannel,
@@ -266,7 +267,7 @@ import {
   skeletonOnScreen,
   type VoiceNotice,
 } from "@agenteschat/ui";
-import { type QueryKey, useMutation, useQueryClient } from "@tanstack/react-query";
+import { type QueryKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   Children,
@@ -513,7 +514,7 @@ import { useChannelSearch } from "@/hooks/useChannelSearch";
 import { useChatPaste } from "@/hooks/useChatPaste";
 import { type DraftStore, useComposerDraft, useDraftText } from "@/hooks/useComposerDraft";
 import { useDirectory } from "@/hooks/useDirectory";
-import { useFetchingWhile } from "@/hooks/useFetchingWhile";
+import { isFetchingKey, useFetchingWhile } from "@/hooks/useFetchingWhile";
 import { draftThumbnail, type PendingFile, useFileDraft } from "@/hooks/useFileDraft";
 import { useFileDrop } from "@/hooks/useFileDrop";
 import { useDmSidebar, useMembersColumn } from "@/hooks/useMembersColumn";
@@ -876,6 +877,13 @@ function QuotedMessage({ reply }: { reply: ReplyRef }) {
   );
 }
 
+/** The direct conversation held in a channel, or null: its own row of the list, so what comes in another draws nothing. */
+const useDmOf = (orgId: string, channelId: string) =>
+  useQuery({
+    ...dmsQuery(useApi(), orgId),
+    select: useCallback((list: DirectMessage[]) => list.find((d) => d.channelId === channelId) ?? null, [channelId]),
+  });
+
 /** A channel with real-time messages, streaming agent replies and inline approvals. */
 export function ChannelPage({
   channelId,
@@ -899,11 +907,16 @@ export function ChannelPage({
   const { t } = useTranslation();
   const { org } = useOrg();
   const router = useRouter();
-  const channels = useChannels(org.id);
-  const channel = channels.data?.find((c) => c.id === channelId) ?? fallback;
+  // This one's row alone: read whole, both lists drew the page at each message that came in any other conversation.
+  const channels = useQuery({
+    ...channelsQuery(useApi(), org.id),
+    select: useCallback((list: Channel[]) => list.find((c) => c.id === channelId) ?? null, [channelId]),
+  });
+  const channel = channels.data ?? fallback;
   // A DM's link (a message link copied there) names its channel: the DM's own page opens it, at the message.
-  const dms = useDms(org.id);
-  const dm = channel ? undefined : dms.data?.find((d) => d.channelId === channelId);
+  // Read whether it is needed or not: a query nobody reads a field of tells of every change.
+  const { data: held, isPending: dmsPending } = useDmOf(org.id, channelId);
+  const dm = channel ? undefined : held;
   // "#loja · Acme": the window's name in the app (Window menu, Mission Control), the tab's in a browser.
   // A personal workspace's group conversation goes by its name as written (ADR 0159).
   useDocumentTitle(
@@ -934,7 +947,7 @@ export function ChannelPage({
       />
     );
   }
-  if (!channel && dms.isPending) return <ChannelSkeleton />;
+  if (!channel && dmsPending) return <ChannelSkeleton />;
   if (!channel) {
     return (
       <main className="shell__main">
@@ -1952,7 +1965,7 @@ function ChannelView({
   const datePill = useRef<DatePillHandle>(null);
   // "Última mensagem lida" with something unread: it opens at the "Novas" line, kept as it was on opening because
   // reading moves it. Threads open at their end. Re-evaluated when a pooled `<Activity>` conversation re-activates.
-  const dmRead = useDms(org.id).data?.find((d) => d.channelId === channel.id);
+  const dmRead = useDmOf(org.id, channel.id).data ?? undefined;
   const computeReadFrom = () => {
     const unread = channel.unreadCount ?? dmRead?.unread ?? 0;
     return !thread && !focusMessageId && !adjustThreadId && opensAtLastRead(org.chatPrefs, unread)
@@ -2608,7 +2621,7 @@ function ChannelView({
   // skeleton, then show landed at it, never first somewhere else to jump from. A jump from here keeps them.
   const seeking = serverRead && !focusDone && !found && !jumping.current;
   const messagesKey = thread ? keys.thread(org.id, channel.id, thread.id) : keys.messages(org.id, channel.id);
-  const readingNow = (key: QueryKey) => qc.isFetching({ queryKey: key, exact: true }) > 0;
+  const readingNow = (key: QueryKey) => isFetchingKey(qc, key);
   const reading = useFetchingWhile(messagesKey, !focusDone);
   // Before paint: the rows show at the message in the frame they first draw.
   // biome-ignore lint/correctness/useExhaustiveDependencies: steps while the timeline grows
@@ -4506,7 +4519,7 @@ function Parts({ resetKey, children }: { resetKey: unknown; children: ReactNode 
  */
 /** The rows a conversation opening at its end draws first: enough to fill a tall screen without mounting 100 rows on click. */
 const FIRST_ROWS = 20;
-/** How many rows of an older page are drawn at a time. */
+/** How many more it draws at a time, up to the rest of the page or to an older one's start. */
 const DRAW_STEP = 10;
 
 const Timeline = memo(function Timeline({
@@ -4558,11 +4571,16 @@ const Timeline = memo(function Timeline({
   const { t, i18n } = useTranslation();
   // A conversation opening at its end shows its last rows: they are drawn first and the rest in a transition, which
   // yields to the page, instead of a hundred rows in one task that holds the page still for most of a second.
-  const [whole, setWhole] = useState(!progressive);
+  // Then `DRAW_STEP` at a time, from the last rows up: all the rest at once was one long task of its own as it landed.
+  // `undrawn`: how many of the first items wait, counted once the page is in; what comes at the end changes none of it.
+  const [undrawn, setUndrawn] = useState<number | null>(progressive ? null : 0);
+  const fill = Math.max(0, items.length - FIRST_ROWS);
+  const waiting = drawAll ? 0 : Math.min(undrawn ?? fill, fill);
   useEffect(() => {
-    if (!whole && ready) startTransition(() => setWhole(true));
-  }, [whole, ready]);
-  const waiting = whole || drawAll ? 0 : Math.max(0, items.length - FIRST_ROWS);
+    if (waiting === 0 || !ready) return;
+    const timer = setTimeout(() => startTransition(() => setUndrawn(Math.max(0, waiting - DRAW_STEP))), 0);
+    return () => clearTimeout(timer);
+  }, [waiting, ready]);
   const [step, setStep] = useState<{ of: string[] | null; at: number }>({ of: null, at: 0 });
   const at = step.of === olderSteps ? step.at : 0;
   const drawnFrom = olderSteps?.[at];

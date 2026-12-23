@@ -37,7 +37,7 @@ import { useOrg } from "@/components/org-context";
 import { StatusLine } from "@/components/Presence";
 import { ProfileTrigger } from "@/components/ProfileCard";
 import { unshownRow } from "@/components/Sidebar";
-import { RecentFiles, SideHead, SideSection, useRecentFiles } from "@/components/SideColumn";
+import { markShown, RecentFiles, SideHead, SideSection, useRecentFiles } from "@/components/SideColumn";
 import { ChannelThreadsButton } from "@/components/threads/ThreadLines";
 import { useArrived } from "@/hooks/useArrived";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -91,7 +91,7 @@ export function MembersColumn({
   const above = files.pending || side.pending;
   const waiting = Boolean(pending) || above;
   return (
-    <aside className="members-side" aria-label={t("members.column.label", { channel: channel.name })}>
+    <aside ref={markShown} className="members-side" aria-label={t("members.column.label", { channel: channel.name })}>
       <SideHead onClose={onClose} />
       <div className="side-col__scroll" data-pending={above || undefined}>
         {!hideThreads && <ChannelThreadsSection channelId={channel.id} read={side} />}
@@ -411,17 +411,23 @@ function AgentRow({
   const work = workForConversation(shown?.work, channelId);
   // The name of where it works alone: the whole list moves with every message's unread count.
   const workChannel = useChannelName(org.id, work?.channelId);
-  const clock = useNow(work !== null, WORK_TICK_MS);
-  const now = workLine(
-    t,
-    i18n.language,
-    work,
-    {
-      agentName: (id) => dir.liveAgentName(id),
-      channelName: () => workChannel,
-      here: channelId,
-    },
-    clock,
+  const workAt = (at: number) =>
+    workLine(
+      t,
+      i18n.language,
+      work,
+      {
+        agentName: (id) => dir.liveAgentName(id),
+        channelName: () => workChannel,
+        here: channelId,
+      },
+      at,
+    );
+  const now = workAt(
+    useNow(work !== null, WORK_TICK_MS, (at) => {
+      const line = workAt(at);
+      return `${line?.text}|${line?.time}`;
+    }),
   );
   const word = shown ? agentFaceWord(t, shown.presence) : null;
   // One short line here; the whole one in the row's title and on its profile card.

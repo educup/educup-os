@@ -4,7 +4,7 @@ import type * as Y from "yjs";
 import { useApi } from "../api/context";
 import { withoutTrailingSlashes } from "../lib/server";
 import type { SocketBase, SocketFactory } from "../realtime/connection";
-import { loadLiveState } from "./api";
+import { type LiveLoadedState, loadLiveState } from "./api";
 import { type LiveConnectionState, liveSocketUrl } from "./connection";
 import { LiveRoom, type LiveRoomOptions } from "./room";
 import { acquireLiveRoom, liveRoomKey, releaseLiveRoom } from "./rooms";
@@ -32,6 +32,8 @@ export interface UseLiveRoomOptions {
   kind?: LiveKind | null;
   /** False keeps the file closed (a card that isn't on screen). */
   enabled?: boolean;
+  /** The document's first read, for who asked for it ahead of the page (`loadLiveState` unless given). */
+  loadState?: () => Promise<LiveLoadedState>;
   /** Tests: the connection's clock and waits. */
   connection?: Pick<
     LiveRoomOptions,
@@ -104,7 +106,7 @@ export function useLiveRoom(orgId: string, fileId: string, options: UseLiveRoomO
         kind: o.kind ?? null,
         url: liveSocketUrl(o.baseUrl, orgId, fileId, { textFrames: o.textFrames }),
         createSocket: o.socketFactory,
-        loadState: () => loadLiveState(client.live, orgId, fileId),
+        loadState: () => latest.current.options.loadState?.() ?? loadLiveState(client.live, orgId, fileId),
         ...(o.textFrames ? { textFrames: true } : {}),
         ...o.connection,
       });

@@ -1097,10 +1097,10 @@
 /* The fill's end (an animationend on the bar, from its ::after) moves the frames on. */
 .ifr__bar[data-on] i::after {
   animation: ifr-fill 4.2s linear forwards;
+  animation-play-state: var(--ifr-play, running);
 }
-.ifr:hover .ifr__bar[data-on] i::after,
-.ifr:focus-within .ifr__bar[data-on] i::after {
-  animation-play-state: paused;
+.ifr:is(:hover, :focus-within) {
+  --ifr-play: paused;
 }
 @keyframes ifr-fill {
   to {

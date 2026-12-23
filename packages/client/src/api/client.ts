@@ -1438,6 +1438,14 @@ export interface ApiClient {
         onCards?: (cards: MessageCards) => void;
       },
     ): Promise<Message[]>;
+    /**
+     * Of the messages held, by conversation, the placeholders of those deleted since; one that can't be read any more
+     * is left out. Null from a server without it: each conversation asks with `deletedIds`.
+     */
+    deletedMessages?(
+      orgId: string,
+      held: { channelId: string; ids: string[] }[],
+    ): Promise<{ channelId: string; messages: Message[] }[] | null>;
     post(
       orgId: string,
       channelId: string,

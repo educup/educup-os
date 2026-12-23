@@ -39,7 +39,7 @@ const press = async (el: Element, key: string) => {
  */
 const openDialog = async () => {
   const row = account();
-  row.focus();
+  await act(async () => row.focus());
   await press(row, "Enter");
   await press(document.activeElement as HTMLElement, "ArrowDown");
   await press(document.activeElement as HTMLElement, "ArrowRight");

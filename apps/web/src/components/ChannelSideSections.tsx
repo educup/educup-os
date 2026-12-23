@@ -54,8 +54,15 @@ export function ChannelThreadsSection({ channelId, read }: { channelId: string; 
   const dir = useDirectory(org.id);
   const navigate = useNavigate();
   const actions = useChannelActions();
-  const now = useNow(60_000);
   const { threads } = read;
+  const whenOf = (thread: ThreadInfo, at: number) =>
+    relativeTime(t, i18n.language, thread.lastActivityAt, new Date(at));
+  const now = useNow(60_000, (at) =>
+    threads
+      .slice(0, THREADS)
+      .map((thread) => whenOf(thread, at))
+      .join(),
+  );
   const starter = (thread: ThreadInfo) => dir.authorName(thread.rootAuthor as Parameters<typeof dir.authorName>[0]);
   // No title and a first message with no words (a file, a GIF, a card): named by who started it.
   const titleOf = (thread: ThreadInfo) => threadTitle(thread) || t("sideColumn.threadBy", { name: starter(thread) });
@@ -89,7 +96,7 @@ export function ChannelThreadsSection({ channelId, read }: { channelId: string; 
             authorName={starter(thread)}
             title={titleOf(thread)}
             at={thread.lastActivityAt}
-            when={relativeTime(t, i18n.language, thread.lastActivityAt, new Date(now))}
+            when={whenOf(thread, now)}
             sub={t("threads.messages", { count: threadMessageCount(thread) })}
             onOpen={() => go(thread.id)}
           />
@@ -109,8 +116,9 @@ export function ChannelPinsSection({ read }: { read: ChannelSideRead }) {
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const actions = useChannelActions();
-  const now = useNow(60_000);
   const { pins } = read;
+  const whenOf = (p: MessagePin, at: number) => relativeTime(t, i18n.language, p.message.createdAt, new Date(at));
+  const now = useNow(60_000, (at) => pins.map((p) => whenOf(p, at)).join());
   if (pins.length === 0) return null;
   const go = (p: MessagePin) => {
     if (p.threadId && actions?.openThread) actions.openThread(p.threadId, p.messageId);
@@ -126,7 +134,7 @@ export function ChannelPinsSection({ read }: { read: ChannelSideRead }) {
             authorName={dir.authorName(p.message.author, p.message.meta)}
             title={pinPreview(t, p)}
             at={p.message.createdAt}
-            when={relativeTime(t, i18n.language, p.message.createdAt, new Date(now))}
+            when={whenOf(p, now)}
             sub={dir.authorName(p.message.author, p.message.meta)}
             onOpen={() => go(p)}
           />

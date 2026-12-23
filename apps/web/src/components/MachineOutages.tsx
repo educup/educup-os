@@ -445,7 +445,7 @@ function useWaitState(notice: BrainUnavailable, agentId: string | null, runId: s
 export function AwayPill({ notice, agentId, runId }: WaitingNoteProps) {
   const { t } = useTranslation();
   const { outage, state } = useWaitState(notice, agentId, runId);
-  const now = useNow(30_000);
+  const now = useNow(30_000, (at) => (outage ? awayText(t, outage.offlineSince, at) : ""));
   if (state !== "waiting" || !outage) return null;
   return (
     <Chip tone="waiting" className="cq-away">

@@ -1,7 +1,13 @@
 import { expect, jest, test } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
 import { keys } from "../src/api/keys";
-import { mayReviseMessage, queueMessageAck, receiptGroups, reloadReceipts } from "../src/api/message-history";
+import {
+  applyReceipts,
+  mayReviseMessage,
+  queueMessageAck,
+  receiptGroups,
+  reloadReceipts,
+} from "../src/api/message-history";
 import type { Ack } from "../src/api/message-history-api";
 import type { ApiClient, Message } from "../src/index";
 
@@ -66,6 +72,47 @@ test("a burst of receipts reads a conversation at its start and at its end; an e
     jest.runAllTimers();
     jest.useRealTimers();
   }
+});
+test("receipts that bring their counts go into the lists, which aren't read again nor taken for fresh", async () => {
+  const qc = new QueryClient();
+  const list = keys.messages("org", "channel");
+  const thread = keys.thread("org", "channel", "message");
+  const { createdAt: version } = incoming;
+  const delivery = { readCount: 2, readAt: version, deliveredAt: version };
+  const other = { ...incoming, id: "other" };
+  qc.setQueryData(list, [incoming, other], { updatedAt: 1000 });
+  qc.setQueryData(thread, [{ ...incoming, delivery: { ...delivery, readCount: 3 } }], { updatedAt: 1000 });
+  const event = (receipts?: { id: string; version: string; delivery: typeof delivery }[]) =>
+    ({ type: "message.receipts", channelId: "channel", receipts }) as const;
+  applyReceipts(qc, "org", event([{ id: "message", version, delivery }]));
+  const [changed, same] = qc.getQueryData<Message[]>(list) ?? [];
+  expect(changed?.delivery).toEqual(delivery);
+  expect(same).toBe(other);
+  expect(qc.getQueryState(list)).toMatchObject({ isInvalidated: false, dataUpdatedAt: 1000 });
+  // A later read already said more, and an edit's words have receipts of their own.
+  expect(qc.getQueryData<Message[]>(thread)?.[0]?.delivery?.readCount).toBe(3);
+  applyReceipts(qc, "org", event([{ id: "other", version: "2025-01-01T00:00:10.123Z", delivery }]));
+  expect(qc.getQueryData<Message[]>(list)?.[1]).toBe(other);
+
+  // Marked out of date, it stays so.
+  void qc.invalidateQueries({ queryKey: list, refetchType: "none" });
+  applyReceipts(qc, "org", event([{ id: "other", version, delivery }]));
+  expect(qc.getQueryData<Message[]>(list)?.[1]?.delivery).toEqual(delivery);
+  expect(qc.getQueryState(list)?.isInvalidated).toBe(true);
+
+  // A read that left before them lands without them: they go in again.
+  const answer = Promise.withResolvers<Message[]>();
+  const reading = qc.fetchQuery({ queryKey: list, queryFn: () => answer.promise });
+  applyReceipts(qc, "org", event([{ id: "message", version, delivery }]));
+  answer.resolve([incoming, other]);
+  await reading;
+  await Bun.sleep(1);
+  expect(qc.getQueryData<Message[]>(list)?.[0]?.delivery).toEqual(delivery);
+
+  // An older server brings none: the conversation reads.
+  expect(qc.getQueryState(list)?.isInvalidated).toBe(false);
+  applyReceipts(qc, "org", event());
+  expect(qc.getQueryState(list)?.isInvalidated).toBe(true);
 });
 test("the human author can edit remotely persisted messages, not other people's or an agent's", () => {
   expect(mayReviseMessage(incoming, "writer")).toBe(true);

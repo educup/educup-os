@@ -970,7 +970,7 @@ describe("Menu", () => {
       </Menu>,
     );
     const trigger = body().getByRole("button", { name: "Walter" });
-    trigger.focus();
+    await act(async () => trigger.focus());
     await act(async () => fireEvent.keyDown(trigger, { key: "Enter" }));
     const items = within(body().getByRole("menu")).getAllByRole("menuitem");
     expect(items.map((i) => i.getAttribute("aria-label") ?? i.textContent)).toEqual(["Trocar foto", "Sair"]);
@@ -995,10 +995,10 @@ describe("Menu", () => {
     );
     expect(css).toContain("html .ac-face-edit:focus-visible:not([data-pointed]) {\n  box-shadow: var(--focus-ring);");
     // Initials give way to the glyph, at the same pace; a photo stays under the scrim.
+    expect(css).toContain(".ac-face-edit:is(:hover, [data-highlighted]) {\n  --initials-shown: 0;");
     expect(css).toContain(
-      ".ac-face-edit:hover .ac-avatar__initials,\n.ac-face-edit[data-highlighted] .ac-avatar__initials {\n  opacity: 0;",
+      ".ac-face-edit .ac-avatar__initials {\n  opacity: var(--initials-shown, 1);\n  transition: opacity 150ms var(--out);",
     );
-    expect(css).toContain(".ac-face-edit .ac-avatar__initials {\n  transition: opacity 150ms var(--out);");
     const glyph = css.split(".ac-face-edit__glyph {")[1]?.split("}")[0] ?? "";
     expect(glyph).toContain("z-index: var(--z-raised);");
     expect(glyph).toContain("opacity: 0;");

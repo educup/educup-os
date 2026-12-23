@@ -224,7 +224,7 @@ function blockLine(t: TFunction, locale: string, l: ToolLine, logo: ReactNode, p
   ) : output.length > 0 ? (
     <OutputView output={output} live={l.state === "run"} />
   ) : l.input || answered ? (
-    <div className="ac-tools__io">
+    <div className="ac-tools__io" data-scrolls="">
       {l.input && (
         <>
           <b>{t("chat.work.gave")}</b>

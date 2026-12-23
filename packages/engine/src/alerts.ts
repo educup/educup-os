@@ -258,10 +258,15 @@ export async function upsertAlert(
     const claimed = await claimImport(tx, p, channelId, `alert:${key}`);
     // The assigned agent is asked in the alert's thread, as forum automation asks one (ADR 0295).
     const askAgent = async (id: string, event: AlertEvent, agentId: string) => {
-      await consumeIntegration(deps.rateLimiter, p.appId, [
-        ["pm", INTEGRATION_RATE.postsMinute],
-        ["pd", INTEGRATION_RATE.postsDay],
-      ]);
+      await consumeIntegration(
+        deps.rateLimiter,
+        p.appId,
+        [
+          ["pm", INTEGRATION_RATE.postsMinute],
+          ["pd", INTEGRATION_RATE.postsDay],
+        ],
+        tx,
+      );
       posted.push(
         await insertMessageWithRuns(
           tx,
@@ -304,10 +309,15 @@ export async function upsertAlert(
         post.status = "resolved";
         alert.history = [...alert.history, { at, event: "resolved", count: 1 }];
       }
-      await consumeIntegration(deps.rateLimiter, p.appId, [
-        ["pm", INTEGRATION_RATE.postsMinute],
-        ["pd", INTEGRATION_RATE.postsDay],
-      ]);
+      await consumeIntegration(
+        deps.rateLimiter,
+        p.appId,
+        [
+          ["pm", INTEGRATION_RATE.postsMinute],
+          ["pd", INTEGRATION_RATE.postsDay],
+        ],
+        tx,
+      );
       const saved = await insertMessageWithRuns(
         tx,
         {

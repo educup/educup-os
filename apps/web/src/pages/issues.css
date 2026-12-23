@@ -27,14 +27,12 @@
 }
 .issues-stalledcount > span {
   text-decoration: underline;
-  text-decoration-color: var(--line2);
+  text-decoration-color: var(--stalled-line, var(--line2));
   text-underline-offset: 3px;
 }
 .issues-stalledcount:hover {
+  --stalled-line: currentColor;
   color: var(--ink);
-}
-.issues-stalledcount:hover > span {
-  text-decoration-color: currentColor;
 }
 /* A finger's target past the line's own height, as the kit's link actions have. */
 @media (pointer: coarse) {

@@ -430,6 +430,7 @@ const APP_ONLY: Record<string, string> = {
   "POST /moderation/resolve": "An administrator reviews the report and chooses an action in the app (ADR 0320)",
   "POST /moderation/restore": "An administrator explicitly restores suspended access in workspace settings (ADR 0320)",
   "PUT /message-receipts": "Administrators control workspace read receipt privacy in the app.",
+  "POST /deleted-messages": "The app asks which of the messages it keeps were deleted meanwhile; it changes nothing.",
   "POST /channels/:channelId/receipts": "Only the person's device can attest to delivery and on-screen reading.",
   "PATCH /messages/:messageId": "Only the human author may edit their own message and attachments.",
   "POST /data-sharing/agents/:agentId": "Only the signed-in person may manage sharing or decide an exact preview.",

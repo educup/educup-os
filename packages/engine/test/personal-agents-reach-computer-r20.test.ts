@@ -6,7 +6,7 @@ import {
   type MachineRequest,
   type SpeechEngine,
 } from "@agenteschat/adapters";
-import { eq, schema } from "@agenteschat/db";
+import { eq, outsideTransaction, schema } from "@agenteschat/db";
 import {
   addAgentReaction,
   addChannelMember,
@@ -383,7 +383,7 @@ describe("twentieth round: a file going out, guarded through its send (M, files 
       ...fx().artifactDeps,
       fetch: (async () => {
         let marked = false;
-        void reach(ctx).then(() => {
+        void outsideTransaction(() => reach(ctx)).then(() => {
           marked = true;
         });
         await Bun.sleep(150);

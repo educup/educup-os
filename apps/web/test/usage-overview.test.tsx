@@ -179,7 +179,7 @@ test("the period is the one choice: another one asks for its own numbers", async
     asked.push(period ?? "month");
     return overview(orgId, period);
   };
-  await renderApp(`/org/${ORG_ID}/settings/usage`, { api });
+  await renderApp(`/org/${ORG_ID}/settings/usage`, { api, fresh: true });
   await settle(6);
   const used = screen().getByRole("region", { name: "Quanto foi usado" });
   expect(within(used).queryAllByRole("radiogroup")).toHaveLength(0);
