@@ -1,0 +1,14 @@
+diff --git a/src/connection.js b/src/connection.js
+index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..ea47a4d8e5600a1188c1cdf77c8010ed8f6926b5 100644
+--- a/src/connection.js
++++ b/src/connection.js
+@@ -245,7 +245,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+ 
+   function write(x, fn) {
+     chunk = chunk ? Buffer.concat([chunk, x]) : Buffer.from(x)
+-    if (fn || chunk.length >= 1024)
++    // What one turn sends goes in one write, large values included: each write is a system call.
++    if (fn || chunk.length >= 65536)
+       return nextWrite(fn)
+     nextWriteTimer === null && (nextWriteTimer = setImmediate(nextWrite))
+     return true
