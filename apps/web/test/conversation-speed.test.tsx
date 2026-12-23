@@ -53,21 +53,23 @@ describe("conversations load fast", () => {
   test("hovering a channel in the sidebar loads its messages before the click", async () => {
     const state = seedState();
     const api = createFakeApi(state);
-    const asked: string[] = [];
+    const asked = new Map<string, number>();
     const real = api.chat.messages;
     api.chat.messages = (orgId, channelId, options) => {
-      if (!options?.threadId) asked.push(channelId);
+      if (!options?.threadId && !asked.has(channelId)) asked.set(channelId, performance.now());
       return real(orgId, channelId, options);
     };
     await renderApp(`/org/${ORG_ID}/issues`, { api });
     await settle(6);
     const nav = screen().getByRole("navigation", { name: "Navegação do workspace" });
     const link = within(nav).getByRole("link", { name: /general/ });
+    expect(asked.has(GENERAL_ID)).toBe(false);
+    // By the clock and not by looking in between: on a busy machine the rest is over before there is time to look.
+    const reached = performance.now();
     await act(async () => fireEvent.pointerOver(link, { pointerType: "mouse" }));
-    expect(asked).not.toContain(GENERAL_ID);
     await act(() => Bun.sleep(REST_MS + 20));
     await settle(3);
-    expect(asked).toContain(GENERAL_ID);
+    expect((asked.get(GENERAL_ID) ?? 0) - reached).toBeGreaterThanOrEqual(REST_MS - 1);
   });
 
   test("scrolling to the top loads the previous page, older first, without losing the newer ones; its rows add no cache listeners", async () => {
