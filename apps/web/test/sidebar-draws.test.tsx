@@ -55,6 +55,15 @@ describe("the sidebar draws the row that changed", () => {
     expect(row()?.dataset.unread).toBe("false");
   });
 
+  test("what stands around the rows, and the dialogs not opened yet, draw nothing for a message", async () => {
+    const { change, draws } = await open();
+    await change<Channel>(keys.channels(ORG_ID), (list) =>
+      list.map((c) => (c.id === ENG_ID ? { ...c, unreadCount: 3 } : c)),
+    );
+    const still = ["NewChannelDialog", "SidebarSetupDialog", "ArchivedChannelsDialog", "RowMenusHost"];
+    expect(still.filter((name) => draws.of(name) > 0)).toEqual([]);
+  });
+
   test("a message in one DM draws that row alone", async () => {
     const { change } = await open();
     const set = (withId: string, over: Partial<DirectMessage>) =>

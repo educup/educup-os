@@ -328,6 +328,11 @@ export const Sidebar = memo(function Sidebar() {
   const archivedChannels = useArchivedChannels(orgId).data ?? [];
   const [showArchived, setShowArchived] = useState(false);
   const [customizing, setCustomizing] = useState(false);
+  const dialogs = {
+    archived: useEverTrue(showArchived),
+    channel: useEverTrue(creatingChannel),
+    setup: useEverTrue(customizing),
+  };
   const navigate = useNavigate();
   useEffect(() => {
     const open = () => setCreatingChannel(true);
@@ -1093,9 +1098,10 @@ export const Sidebar = memo(function Sidebar() {
         </div>
       )}
 
-      <ArchivedChannelsDialog open={showArchived} onClose={() => setShowArchived(false)} />
-      <NewChannelDialog open={creatingChannel} onOpenChange={setCreatingChannel} />
-      <SidebarSetupDialog open={customizing} onClose={() => setCustomizing(false)} />
+      {/* Each from its first opening on: closed, they read the lists too, and drew with every one that moved. */}
+      {dialogs.archived && <ArchivedChannelsDialog open={showArchived} onClose={() => setShowArchived(false)} />}
+      {dialogs.channel && <NewChannelDialog open={creatingChannel} onOpenChange={setCreatingChannel} />}
+      {dialogs.setup && <SidebarSetupDialog open={customizing} onClose={() => setCustomizing(false)} />}
 
       {/* Beta: the way to the feedback form, a row of its own at the bottom, where this server takes it. Not beside
           the person's name, which it would leave no room for; the rail has no room for a row's words. Settings is on
