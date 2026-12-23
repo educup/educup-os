@@ -7,6 +7,7 @@ import { can } from "@agenteschat/client/lib/permissions";
 import { Button, Icon } from "@agenteschat/ui";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
+import { useExpired } from "@/components/RequestCard";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 
@@ -45,14 +46,11 @@ export function DelegateUndo({ d, agentId }: { d: CardDelegate | null | undefine
   const dir = useDirectory(org.id);
   const toast = useToast();
   const undo = useUndoRightHand(org.id);
+  const late = useExpired(d?.undoUntil);
   const target = agentId ? dir.agentById.get(agentId) : undefined;
   const manages = target ? managesAgent(target) : can(org, "manage_agents");
   const open =
-    d?.state === "approved" &&
-    d.decisionId &&
-    d.undoUntil &&
-    Date.parse(d.undoUntil) > Date.now() &&
-    (d.forUserId === me.user.id || manages);
+    d?.state === "approved" && d.decisionId && d.undoUntil && !late && (d.forUserId === me.user.id || manages);
   if (!open || !d.decisionId) return null;
   const id = d.decisionId;
   return (

@@ -6,7 +6,8 @@ const EXPORT = "export const __vitePreload = ";
 
 /**
  * That module, which now also says which stylesheets each part came with, once they are asked for
- * (src/lib/quiet-styles.ts). In the build's small pages nobody listens.
+ * (src/lib/quiet-styles.ts), and waits for the ones that failed before and come again with it. In the build's small
+ * pages nobody listens.
  */
 export function tellStyles(code: string): string {
   if (code.split(EXPORT).length !== 2 || !code.includes("assetsURL") || !code.includes("isCssPreloadUrl"))
@@ -17,7 +18,8 @@ export const __vitePreload = (part, deps, importer) => {
   const told = globalThis.__agentesStyles;
   if (told && deps && deps.length > 0) {
     const files = deps.map((dep) => new URL(import.meta.resolve(assetsURL(dep, importer))));
-    told(files.filter(isCssPreloadUrl).map((file) => file.href));
+    const styles = told(files.filter(isCssPreloadUrl).map((file) => file.href));
+    if (styles) return Promise.all([asked, styles]).then(([loaded]) => loaded);
   }
   return asked;
 };`;

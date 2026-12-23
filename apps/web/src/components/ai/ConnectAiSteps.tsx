@@ -123,6 +123,7 @@ import { useOrg } from "@/components/org-context";
 import { KeyMismatch, KeyRefused, ProviderSelect } from "@/components/ProviderKey";
 import { managedOf, SetupProgress, useSetupWait, useWaitReader } from "@/components/WorkspaceComputer";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useNow } from "@/hooks/useNow";
 import { useRenameAccount } from "@/hooks/useRenameAccount";
 import { useToast } from "@/lib/toast";
 import { AddAccount, OpenPage, Step, StepTitle } from "./AddAccountFlow";
@@ -444,6 +445,7 @@ export function ExistingRows({
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const machines = useMachines(org.id, gates.edition !== null);
+  const now = useNow(60_000);
   const {
     rows: found,
     busy,
@@ -471,6 +473,7 @@ export function ExistingRows({
       edition: gates.edition,
       computer: computerName(t, org.name, managedNamed(view.computer), isPersonal(org)),
       machine: dimmedOn,
+      now,
     });
   // A program off there: its way out under the line, as in its plan's panel.
   const dimmedOff =
@@ -849,6 +852,9 @@ export function useGatesWithoutAgent(orgId: string, on: boolean, poll: number | 
   return { at, edition, accounts: ai.data?.accounts, reading };
 }
 
+/** How often a computer that connects is asked whether it takes too long. */
+const CONNECT_CLOCK_MS = 15_000;
+
 export type GatesWithoutAgent = ReturnType<typeof useGatesWithoutAgent>;
 
 /**
@@ -886,6 +892,7 @@ export function PlanWithoutAgent({
   const machines = useMachines(org.id, gates.edition !== null);
   const [signingIn, setSigningIn] = useState(false);
   const [added, setAdded] = useState<MachineAccount | null>(null);
+  const now = useNow(CONNECT_CLOCK_MS);
   const { gate, computer } = gates.at(choice);
   // An account of this plan they already have (their agents deleted) thinks for the next one: no second sign-in.
   const has = added ?? (plain ? null : freePlanAccount(gates.accounts, choice));
@@ -901,7 +908,7 @@ export function PlanWithoutAgent({
   const steps =
     gate.state === "ready" ||
     gate.state === "preparing" ||
-    (gate.state === "offline" && (signingIn || hostConnecting(gate, row)));
+    (gate.state === "offline" && (signingIn || hostConnecting(gate, row, now)));
   // Only whoever connected the computers there signs a plan in on them: a computer of their own is the way on.
   const elsewhere = gate.state === "locked" && !cloud;
   const pairsOwn = elsewhere && can(org, "pair_computers");
@@ -1249,6 +1256,7 @@ function PlanSteps({
     if (gate.state === "preparing") markWaited();
   }, [gate.state, markWaited]);
 
+  const now = useNow(CONNECT_CLOCK_MS);
   const machineRow = machines.data?.find((m) => m.id === view?.computer?.machineId);
   // The server's own computer has no name until its runner's first sync: said as that computer meanwhile.
   const computer =
@@ -1471,7 +1479,7 @@ function PlanSteps({
   const steps =
     ready ||
     gate.state === "preparing" ||
-    (gate.state === "offline" && (signingIn || hostConnecting(gate, machineRow)));
+    (gate.state === "offline" && (signingIn || hostConnecting(gate, machineRow, now)));
   const ownable = ready && !login && ownSignInFor(choice, view, gates.row);
   // The shared sign-in's plan, where the computer says it ("Claude Max").
   const ownPlan = planWordOf(gates.row?.own?.[kind]?.plan ?? null);
@@ -1778,6 +1786,7 @@ function GateWait({
   const { org } = useOrg();
   const reader = useWaitReader();
   const machines = useMachines(org.id, edition !== null);
+  const now = useNow(CONNECT_CLOCK_MS);
   const preparing = gate.state === "preparing" ? gate.view : null;
   const { eta, email } = useSetupWait(preparing, reader.held);
   const keyButton =
@@ -1796,7 +1805,7 @@ function GateWait({
   const hold = holdText(t, org.standing);
   const row = machines.data?.find((m) => m.id === machineId);
   // Offline or unsupported: what's going on there and what comes next (on the Cloud, by itself as events arrive).
-  const why = gateLine(t, { gate, edition, kind, computer, hold, machine: row });
+  const why = gateLine(t, { gate, edition, kind, computer, hold, machine: row, now });
   let wait: ReactNode = null;
   if (gate.state === "loading") wait = <Spinner />;
   else if (gate.state === "billing") {
@@ -1843,7 +1852,7 @@ function GateWait({
         )}
       </div>
     );
-  } else if (hostConnecting(gate, row) && !signingIn && !hold) {
+  } else if (hostConnecting(gate, row, now) && !signingIn && !hold) {
     // The server's own computer, just added with the workspace: it connects by itself, so no key is offered yet.
     wait = line(<Spinner size={14} />, t("connectAi.wait.connecting"));
   } else if (

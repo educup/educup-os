@@ -33,6 +33,7 @@ import { useTranslation } from "react-i18next";
 import { useDeleteArtifact } from "@/components/artifacts/ArtifactActions";
 import { useFileShare } from "@/components/artifacts/ShareDialog";
 import { useOrg } from "@/components/org-context";
+import { useDay } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useDocumentTitle } from "@/lib/desktop";
 import { useToast } from "@/lib/toast";
@@ -595,8 +596,9 @@ function VersionBanner({
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const versions = useArtifactVersions(org.id, fileId);
+  const day = useDay();
   const at = versions.data?.find((v) => v.version === version)?.createdAt;
-  const today = at ? dayLabel(t, i18n.language, at) === t("common.today") : false;
+  const today = at ? dayLabel(t, i18n.language, at, day) === t("common.today") : false;
   const when = at
     ? today
       ? formatTime(i18n.language, at)

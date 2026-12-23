@@ -47,6 +47,7 @@ import { HostComputerCard } from "@/components/Machines";
 import { MaintenanceHint } from "@/components/machine-bits";
 import { useOrg } from "@/components/org-context";
 import { useComputerEdition, WorkspaceComputerCard } from "@/components/WorkspaceComputer";
+import { useNow } from "@/hooks/useNow";
 import { useToast } from "@/lib/toast";
 import { BrowserRow } from "./BrowserDevice";
 import { ConnectDialog, type ConnectStart } from "./ConnectDialog";
@@ -289,11 +290,13 @@ export function DeviceRowView({
   const d = row.device;
   const host = row.kind === "phone" ? row.host : null;
   const maintenance = row.kind === "computer" ? (row.device.maintenance ?? null) : null;
+  const now = useNow(60_000);
   const detail = statusDetail(t, i18n.language, d.status, {
     host: host?.name,
     hostOs: host?.os,
     ios: iosOf(d),
     maintenance,
+    now: new Date(now),
   });
   const target: Target =
     row.kind === "computer" ? { kind: "computer", device: row.device } : { kind: "phone", device: row.device };

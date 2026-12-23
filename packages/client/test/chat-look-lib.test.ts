@@ -12,6 +12,7 @@ import {
   openAtOf,
   opensAtLastRead,
   textSizeOf,
+  unreadMayBeginAbove,
   unreadThreadRootId,
 } from "../src/lib/chat-look";
 
@@ -108,6 +109,11 @@ test("the first unread message is past the read mark and not mine", () => {
   expect(firstUnreadId(list, "2026-11-05T10:30:00.000Z", "me")).toBe("c");
   expect(firstUnreadId(list, "2026-11-05T12:30:00.000Z", "me")).toBeNull();
   expect(firstUnreadId(list, null, "me")).toBe("a");
+  // More may be unread above the oldest one here only when that one came after the last read.
+  expect(unreadMayBeginAbove(list, "2026-11-05T10:30:00.000Z")).toBe(false);
+  expect(unreadMayBeginAbove(list, "2026-11-01T10:30:00.000Z")).toBe(true);
+  expect(unreadMayBeginAbove(list, null)).toBe(true);
+  expect(unreadMayBeginAbove([], null)).toBe(false);
 });
 
 test("opened with an unread reply in a thread and nothing new at the end: the thread's root to bring into view", () => {

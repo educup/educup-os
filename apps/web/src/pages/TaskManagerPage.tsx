@@ -84,6 +84,7 @@ import {
   WaitLeads,
 } from "@/components/tasks/TaskBits";
 import { TaskPanel } from "@/components/tasks/TaskPanel";
+import { useDay } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useNow } from "@/hooks/useNow";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
@@ -120,7 +121,7 @@ export function TaskManagerPage({
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
   const look = useRightHandLook();
-  const view = useTaskManager(org.id, { since: todayStart() });
+  const view = useTaskManager(org.id, { since: todayStart(useDay()) });
   const now = useNow(1_000);
   const programText = useProgramText();
   const { stop, stopping, said } = useTaskStop();

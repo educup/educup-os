@@ -10,12 +10,20 @@ import type {
 } from "@agenteschat/client";
 import { agentWorkingIn, keys, useApi } from "@agenteschat/client";
 import { agentWork } from "@agenteschat/client/lib/agent-work";
-import { type AgentFace, agentFaceOf, agentStatusText, isAgentOff, liveLine } from "@agenteschat/client/lib/presence";
+import {
+  type AgentFace,
+  agentFaceOf,
+  agentStatusShort,
+  agentStatusText,
+  isAgentOff,
+  liveLine,
+} from "@agenteschat/client/lib/presence";
 import { useQuery } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { useCallback, useMemo } from "react";
 import { useOrg } from "@/components/org-context";
 import { usePresenceEntry } from "@/hooks/presence-queries";
+import { useTimeWords } from "@/hooks/useAgo";
 import { useStreams } from "@/realtime/context";
 
 /*
@@ -195,6 +203,12 @@ export function useAgentLines(): ReadonlyMap<string, AgentStatusLine | null> {
   );
 }
 
-/** An agent's line in words with its emoji, or null; `locale` words when an agent out of office is back. */
-export const agentLine = (t: TFunction, line: AgentStatusLine | null, locale?: string) =>
-  line ? agentStatusText(t, line, locale) : null;
+const lineWords = (t: TFunction, locale: string, line: AgentStatusLine | null, now: Date) =>
+  line ? agentStatusText(t, line, locale, now) : null;
+const shortWords = (t: TFunction, locale: string, line: AgentStatusLine | null, now: Date) =>
+  line ? agentStatusShort(t, line, locale, now) : null;
+
+/** Says an agent's line in words with its icon, or null; its minutes move on ("Working for 20 min"). */
+export const useAgentLine = () => useTimeWords(lineWords);
+/** `useAgentLine` where one short line fits. */
+export const useAgentLineShort = () => useTimeWords(shortWords);

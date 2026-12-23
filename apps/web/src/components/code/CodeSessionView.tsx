@@ -14,7 +14,7 @@ import { errorText } from "@agenteschat/client/lib/errors";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { messagePath } from "@agenteschat/client/lib/message-links";
 import { can } from "@agenteschat/client/lib/permissions";
-import { planMeterText, usageShown } from "@agenteschat/client/lib/plan-usage";
+import { usageShown } from "@agenteschat/client/lib/plan-usage";
 import {
   AvatarStack,
   Button,
@@ -43,6 +43,7 @@ import { ModelPickerButton } from "@/components/ai/ModelPicker";
 import { ScreenPanelContext } from "@/components/browser/screen-panel";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
+import { usePlanText } from "@/hooks/usePlanText";
 import { useToast } from "@/lib/toast";
 import { ChannelPage, ChannelSkeleton } from "@/pages/ChannelPage";
 import { CodeFileTab } from "./CodeFileTab";
@@ -392,13 +393,13 @@ function CodeOrigin({ from }: { from: CodeSessionOrigin }) {
  * DM's own picker) and how much of its plan's limits it has used.
  */
 function AgentStatus({ session }: { session: CodeSession }) {
-  const { t, i18n } = useTranslation();
+  const { text, now } = usePlanText();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const agent = dir.agentById.get(session.agentId);
   if (!agent) return null;
   const plan = usageShown(agent.brain, 0).plan;
-  const meter = plan ? planLine(plan.usage, planMeterText(t, i18n.language)) : null;
+  const meter = plan ? planLine(plan.usage, text, now) : null;
   return (
     <span className="code-status">
       <ModelPickerButton

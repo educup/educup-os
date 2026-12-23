@@ -1,6 +1,16 @@
-import { agentStatusQuery, aiStatusQuery, peopleQuery, useApi } from "@agenteschat/client";
+import { agentStatusQuery, aiStatusQuery, type Person, peopleQuery, useApi } from "@agenteschat/client";
 import { QueryObserver, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useSyncExternalStore } from "react";
+
+/** The longest a timer waits. */
+const LONGEST_WAIT = 2 ** 31 - 1;
+/** Milliseconds until the next line's end; a while for one already past, whose clock the server is behind. */
+function nextEnd(people: readonly Person[] | undefined): number | false {
+  const ends = (people ?? []).flatMap((p) => (p.status?.until ? [Date.parse(p.status.until)] : []));
+  if (ends.length === 0) return false;
+  const wait = Math.min(...ends) - Date.now();
+  return wait > 0 ? Math.min(wait + 1000, LONGEST_WAIT) : 15_000;
+}
 
 /**
  * One observer per workspace list. The first visible reader subscribes to the query, the last one releases it.
@@ -14,6 +24,8 @@ export function usePresenceQueries(orgId: string) {
     () => ({
       people: new QueryObserver(client, {
         ...peopleQuery(api, orgId),
+        // A line's end tells nobody: the list is read again then, without it.
+        refetchInterval: ({ state }) => nextEnd(state.data),
         select: (rows) => new Map(rows.map((person) => [person.userId, person])),
       }),
       agents: new QueryObserver(client, {

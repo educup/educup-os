@@ -62,6 +62,7 @@ import { dropKeylessKeyEvents, tolerateForeignDomEdits } from "./lib/dom-guard";
 import { dropEarlyOnSignOut, dropEarlyUnlessSignedIn, earlyReads } from "./lib/early-reads";
 import { announceConfirmation, emailConfirmedToast } from "./lib/email-confirmation";
 import { catchEarlyErrors, reportError, setErrorScope, startErrorReports } from "./lib/error-reports";
+import { keepFocusOnReturn } from "./lib/focus-on-return";
 import { webOutboxStore } from "./lib/outbox-store";
 import { pageScrollReset } from "./lib/page-scroll";
 import { rememberPublicUrl } from "./lib/public-origin";
@@ -256,6 +257,7 @@ router.subscribe("onResolved", () => {
 // A deploy while this tab is open: say so, and load the new app at the first moment nothing would be lost and nobody
 // is using the tab (`reloadWhenSafe`); an urgent one also at the next page change.
 watchTyping();
+keepFocusOnReturn();
 const versionWatch = startVersionWatch(
   createVersionWatch({
     loaded: loadedFiles(),

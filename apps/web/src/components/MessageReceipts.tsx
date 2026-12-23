@@ -40,6 +40,7 @@ import { useConnectAi } from "@/components/connect-ai-context";
 import { HelpLink } from "@/components/HelpLink";
 import { FailedRunFix, useFailedRunFix } from "@/components/NoAi";
 import { ReportProblem, useProblemReports } from "@/components/ReportProblem";
+import { useTimeWords } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
@@ -446,7 +447,8 @@ function ReceiptDetails({
   steerText,
   statusText,
 }: ReceiptProps & { steered: SteerState | null; steerText?: string; statusText: string }) {
-  const { t, i18n, org, name } = useReceiptWords();
+  const { t, org, name } = useReceiptWords();
+  const sentAt = useTimeWords(sentAtLine);
   const actions = useChannelActions();
   const held = usePlanHold() !== null;
   const status = view.status;
@@ -524,7 +526,7 @@ function ReceiptDetails({
           <HelpLink slug="who-answers">{t("routing.how")}</HelpLink>
         </div>
       )}
-      <div className="receipt-sent">{sentAtLine(t, i18n.language, message.createdAt)}</div>
+      <div className="receipt-sent">{sentAt(message.createdAt)}</div>
     </>
   );
 }

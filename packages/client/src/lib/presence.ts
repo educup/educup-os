@@ -97,8 +97,14 @@ export function clearsText(t: TFunction, language: string, until: string, now = 
  * The line under a status: when it clears. With no end, "Até você mudar" talks to its owner about their own choice:
  * for anyone else's status, nothing.
  */
-export function statusEndNote(t: TFunction, language: string, until: string | null, own: boolean): string | null {
-  if (until) return clearsText(t, language, until);
+export function statusEndNote(
+  t: TFunction,
+  language: string,
+  until: string | null,
+  own: boolean,
+  now = new Date(),
+): string | null {
+  if (until) return clearsText(t, language, until, now);
   return own ? t("presence.untilChanged") : null;
 }
 
@@ -169,7 +175,7 @@ export function agentStatusText(
 ): AgentLineShown | null {
   if (line.text) return { icon: agentStatusIconOf(line.icon) ?? AGENT_KIND_ICON.task, text: line.text };
   if (!line.kind) return null;
-  if (line.kind === "work") return { icon: iconOf(line, "work"), text: workStatusText(t, line) };
+  if (line.kind === "work") return { icon: iconOf(line, "work"), text: workStatusText(t, line, now) };
   if (isOutOfOffice(line)) {
     const what = t(`presence.agent.${line.kind}`);
     const back = line.until ? t("presence.agent.backAt", { when: usageWhen(t, locale, line.until, now) }) : null;

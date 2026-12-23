@@ -6,7 +6,7 @@ setupDom();
 import type { Message } from "@agenteschat/client";
 import { act, cleanup, fireEvent } from "@testing-library/react";
 import * as React from "react";
-import { createFakeApi, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
+import { createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 const START = Date.UTC(2026, 9, 1, 8, 0);
@@ -97,7 +97,7 @@ async function open(unread: number) {
     await asked;
     return read(...args);
   };
-  await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api });
+  const { router } = await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api });
   await settle(6);
   const transitions = spyOn(React, "startTransition").mockImplementation((run) => void held.push(run));
   undo.push(() => transitions.mockRestore());
@@ -113,7 +113,23 @@ async function open(unread: number) {
     });
     await settle(4);
   };
-  return { list, ids, line, land };
+  /** Away to another channel before the others are in, which land there or never, and back. */
+  const awayAndBack = async (lands: boolean) => {
+    const rest = held.splice(0);
+    transitions.mockRestore();
+    const go = async (channelId: string) => {
+      await act(() => router.navigate({ to: "/org/$orgId/c/$channelId", params: { orgId: ORG_ID, channelId } }));
+      await settle(10);
+    };
+    await go(ENG_ID);
+    await act(async () => {
+      if (lands) for (const run of rest) run();
+    });
+    // The browser puts a hidden list at its top.
+    list.scrollTop = 0;
+    await go(GENERAL_ID);
+  };
+  return { list, ids, line, land, awayAndBack };
 }
 
 describe("a channel opened at its first unread message", () => {
@@ -143,6 +159,28 @@ describe("a channel opened at its first unread message", () => {
     await settle(2);
     expect(ids().at(-1)).toBe(89);
     expect(ids()).toHaveLength(90);
+    expect(line().getBoundingClientRect().top).toBe(0);
+  });
+
+  test("a finger on the list itself brings them too, before it reaches the last row drawn", async () => {
+    const { list, ids, line } = await open(60);
+    await act(async () => {
+      fireEvent.pointerDown(list);
+      fireEvent.touchMove(list);
+    });
+    await settle(2);
+    expect(ids()).toHaveLength(90);
+    expect(line().getBoundingClientRect().top).toBe(0);
+  });
+
+  test.each([
+    ["land while it is hidden", true],
+    ["had not been asked for", false],
+  ])("left before the others are in, it comes back at the line: they %s", async (_, lands) => {
+    const { ids, line, awayAndBack } = await open(60);
+    await awayAndBack(lands);
+    expect(ids()).toHaveLength(90);
+    expect(line().nextElementSibling?.getAttribute("data-message-id")).toBe("h-30");
     expect(line().getBoundingClientRect().top).toBe(0);
   });
 

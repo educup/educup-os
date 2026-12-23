@@ -68,7 +68,7 @@ import { ErrorState, LoadingList } from "@/components/Loading";
 import { SignedOutLines } from "@/components/NoAi";
 import { useOrg } from "@/components/org-context";
 import { OpenThisMacButton, ToolsOffHereNote, useIsThisMac } from "@/components/ThisMac";
-import { useTimeWords } from "@/hooks/useAgo";
+import { useDay, useTimed, useTimeWords } from "@/hooks/useAgo";
 import { useToast } from "@/lib/toast";
 import { BrowserProfilesCard } from "./browser/BrowserProfiles";
 import { MachineBrowserCard } from "./browser/MachineBrowserCard";
@@ -100,11 +100,11 @@ export function PausedChip({ paused }: { paused: MachinePause | null | undefined
   );
 }
 
-function seenText(t: TFunction, locale: string, m: Machine) {
+function seenText(t: TFunction, locale: string, m: Machine, now: Date) {
   return m.online
     ? t("machines.seenNow")
     : m.lastSeenAt
-      ? t("devices.detail.lastSeen", { time: clockAt(locale, m.lastSeenAt) })
+      ? t("devices.detail.lastSeen", { time: clockAt(locale, m.lastSeenAt, now) })
       : t("machines.neverSeen");
 }
 
@@ -148,16 +148,18 @@ function MachineRow({
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
+  const day = useDay();
+  const stateOf = useTimed(computerState);
   const facts = [
     t(`machines.os.${osOf(m.os)}`),
     m.runnerVersion ? t("machines.versionShort", { version: m.runnerVersion }) : null,
-    seenText(t, i18n.language, m),
+    seenText(t, i18n.language, m, day),
     m.pairedBy ? t("machines.pairedBy", { name: m.pairedBy.name }) : null,
   ].filter(Boolean);
   return (
     <div className="ac-list__row machine-row ac-mediarow">
       <span className="machine-row__pic ac-mediarow__face">
-        <ComputerPortrait kind={computerKind(m.os)} state={computerState(m)} />
+        <ComputerPortrait kind={computerKind(m.os)} state={stateOf(m)} />
       </span>
       <span className="ac-mediarow__head">
         <span className="list-title">
@@ -906,6 +908,8 @@ export function MachinePage({ machineId }: { machineId: string }) {
   const [removing, setRemoving] = useState<Machine | null>(null);
   const setup = useSetupView(org.id);
   const pausedNow = useTimeWords(isPausedAt);
+  const day = useDay();
+  const stateOf = useTimed(computerState);
   const m = machines.data?.find((x) => x.id === machineId);
   const back = (
     <Button asChild size="sm" variant="ghost" className="machine-page__back">
@@ -981,12 +985,7 @@ export function MachinePage({ machineId }: { machineId: string }) {
       {back}
       <Card aria-labelledby="sec-machine">
         <div className="row machine-page__head">
-          <ComputerPortrait
-            className="machine-page__icon"
-            kind={computerKind(m.os)}
-            state={computerState(m)}
-            size={96}
-          />
+          <ComputerPortrait className="machine-page__icon" kind={computerKind(m.os)} state={stateOf(m)} size={96} />
           <span className="list-col machine-page__title">
             {managed ? <ComputerTitle name={title}>{heading}</ComputerTitle> : heading}
             {/* One status word: paused outranks online. */}
@@ -1004,11 +1003,11 @@ export function MachinePage({ machineId }: { machineId: string }) {
           {managed ? (
             <>
               {setup && <SetupFacts view={setup} />}
-              {!m.online && <span className="small muted">{seenText(t, i18n.language, m)}</span>}
+              {!m.online && <span className="small muted">{seenText(t, i18n.language, m, day)}</span>}
             </>
           ) : (
             <span className="small muted">
-              {[t(`machines.os.${osOf(m.os)}`), m.arch, seenText(t, i18n.language, m)].filter(Boolean).join(" · ")}
+              {[t(`machines.os.${osOf(m.os)}`), m.arch, seenText(t, i18n.language, m, day)].filter(Boolean).join(" · ")}
             </span>
           )}
           {paused && <span className="small muted">{t("machines.pausedHint")}</span>}

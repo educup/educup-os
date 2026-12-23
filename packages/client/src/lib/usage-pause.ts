@@ -65,7 +65,7 @@ export const usageWindowText = (t: TFunction, window: string) =>
   });
 
 /** The card's title and its line ("Ada pausou este trabalho · plano do Claude em 96% das 5 horas", "Retoma às 15:40…"). */
-export function usagePauseText(t: TFunction, locale: string, card: UsagePauseCard, agent: string) {
+export function usagePauseText(t: TFunction, locale: string, card: UsagePauseCard, agent: string, now = new Date()) {
   const say = t as unknown as (key: string, o: Record<string, unknown>) => string;
   const title =
     card.percent === null
@@ -78,7 +78,7 @@ export function usagePauseText(t: TFunction, locale: string, card: UsagePauseCar
             percent: card.percent,
             window: card.window ? usageWindowText(t, card.window) : "",
           }).trim();
-  const when = card.resetsAt ? usageWhen(t, locale, card.resetsAt) : null;
+  const when = card.resetsAt ? usageWhen(t, locale, card.resetsAt, now) : null;
   const line =
     card.source === "budget"
       ? say("usageCard.lineBudget", { when: when ?? "" })
