@@ -3703,15 +3703,17 @@ function ChannelView({
                       </div>
                     ) : (
                       <>
-                        {olderState === "loading" && (
-                          <div className="channel__older" role="status">
+                        {/* Both stand there from the start, empty (no height of their own): one coming in beside the
+                            list had the browser style every row again, in the middle of a scroll. */}
+                        <div className="channel__older" role="status">
+                          {olderState === "loading" && (
                             <span className="channel__older-pill">
                               <Spinner size={14} />
                               {t("channel.loadingOlder")}
                             </span>
-                          </div>
-                        )}
-                        {olderState !== "loading" && <DatePill scroller={scroller} ref={datePill} />}
+                          )}
+                        </div>
+                        <div>{olderState !== "loading" && <DatePill scroller={scroller} ref={datePill} />}</div>
                         <RowsProvider
                           asks={askRegistry}
                           stop={stopTarget?.runId}
