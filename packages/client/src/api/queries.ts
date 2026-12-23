@@ -2216,6 +2216,18 @@ export function useAgentsBulk(orgId: string) {
 
 export const useChannels = (orgId: string) => useQuery(channelsQuery(useApi(), orgId));
 
+/**
+ * A query's result with fields of a hook's own. A result draws its reader again only when a field it read changes: a
+ * spread (`{ ...query, more }`) reads them all, so each reading of the list, its start and its end, drew everything
+ * around a list that said the same.
+ */
+export function queryWith<Q extends object, F extends object>(query: Q, fields: F): Omit<Q, keyof F> & F {
+  return new Proxy(query, {
+    get: (q, key) => (key in fields ? Reflect.get(fields, key) : Reflect.get(q, key)),
+    has: (q, key) => key in fields || key in q,
+  }) as unknown as Omit<Q, keyof F> & F;
+}
+
 /** Whether I hide here the private channels I see only as an administrator (ADR 0151 addendum of 2026-12-14). */
 export const useHidesAdminChannels = (orgId: string) =>
   hidesAdminChannels(useMe().data?.organizations.find((o) => o.id === orgId)?.chatPrefs);
@@ -5536,7 +5548,7 @@ export const useExchangeConversation = (
   });
   const own = useMemo(() => new Set(exchange.data?.messages.map((m) => m.id)), [exchange.data]);
   const messages = (whole && all.data?.messages) || exchange.data?.messages;
-  return { ...exchange, messages, own, all };
+  return queryWith(exchange, { messages, own, all });
 };
 
 export const useRoster = (orgId: string, channelId: string, enabled = true) => {
@@ -6433,7 +6445,7 @@ export function useArtifacts(orgId: string, filters: ArtifactFilters) {
     () => [...new Map((pages ?? []).flatMap((p) => p.artifacts).map((a) => [a.id, a])).values()],
     [pages],
   );
-  return { ...query, artifacts: query.data ? artifacts : undefined, counts: pages?.[0]?.counts ?? null };
+  return queryWith(query, { artifacts: query.data ? artifacts : undefined, counts: pages?.[0]?.counts ?? null });
 }
 
 /** Every Drive folder of the workspace (the apps build the tree from `parentId`). */
@@ -8816,22 +8828,25 @@ export function useChannelThreads(orgId: string, channelId: string, tab: "all" |
     queryFn: ({ pageParam }) => api.threads.inChannel(orgId, channelId, { tab, limit: 100, cursor: pageParam }),
     getNextPageParam: (page) => page.nextCursor ?? undefined,
   });
+  // When the first page was read only matters once more pages stand after it: watched always, each reading of the list
+  // drew whoever holds it, the same rows or not.
+  const readAt = tail.data ? first.dataUpdatedAt : 0;
   const data = useMemo(() => {
-    if (!first.data || !cursor || !tail.data || tail.dataUpdatedAt < first.dataUpdatedAt || tail.isError)
-      return first.data;
+    if (!first.data || !cursor || !tail.data || tail.dataUpdatedAt < readAt || tail.isError) return first.data;
     const rows = new Map(first.data.threads.map((r) => [r.id, r]));
     for (const page of tail.data.pages) for (const row of page.threads) if (!rows.has(row.id)) rows.set(row.id, row);
     return { threads: [...rows.values()], nextCursor: tail.data.pages.at(-1)?.nextCursor ?? null };
-  }, [first.data, first.dataUpdatedAt, cursor, tail.data, tail.dataUpdatedAt, tail.isError]);
-  return {
-    ...first,
+  }, [first.data, readAt, cursor, tail.data, tail.dataUpdatedAt, tail.isError]);
+  return queryWith(first, {
     data,
-    loadingMore: tail.isFetching,
+    get loadingMore() {
+      return tail.isFetching;
+    },
     more: () => {
       if (enabled && cursor && !tail.isFetching)
         void (tail.data && data === first.data ? tail.refetch() : tail.fetchNextPage());
     },
-  };
+  });
 }
 
 /** A top-level message some channel's cache already holds (its first page or the older ones). */
@@ -10804,7 +10819,7 @@ export const useServerDatabases = (orgId: string, connectionId: string, enabled 
     mutationFn: () => api.databases.serverDatabases(orgId, connectionId, true),
     onSuccess: (names) => qc.setQueryData(keys.serverDatabases(orgId, connectionId), names),
   });
-  return { ...query, refresh };
+  return queryWith(query, { refresh });
 };
 
 /** An agent's access and rules per database. */
