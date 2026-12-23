@@ -167,10 +167,12 @@ describe("the composer's emoji button", () => {
     await tick();
     return picker() as HTMLElement;
   };
-  const cell = (name: string) => within(picker() as HTMLElement).getByRole("button", { name });
+  // Drawn a category a frame, the first ones at once.
+  const cell = (name: string) => within(picker() as HTMLElement).findByRole("button", { name });
   /** A press of the mouse or a finger (`detail` 1), or the keys' click (0). */
   const press = async (name: string, detail = 1) => {
-    await act(async () => fireEvent.click(cell(name), { detail }));
+    const emoji = await cell(name);
+    await act(async () => fireEvent.click(emoji, { detail }));
     await tick();
   };
   const caretAt = (at: number) => {
