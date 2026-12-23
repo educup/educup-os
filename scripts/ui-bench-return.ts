@@ -9,6 +9,7 @@
  * - `tab`: the page was hidden for an hour, its connection up all along;
  * - `sleep`: the computer slept for an hour. Its connection died without a word: the page still has it as open, and
  *   nothing comes nor goes through it.
+ * `--who <text>` also prints who asked for each address that holds it (a build of `--minify false`).
  * The hour is the page's clock moved on, not waited. Someone writes in that channel and in another one meanwhile.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -24,6 +25,7 @@ const { values: flags, positionals } = parseArgs({
     dist: { type: "string" },
     out: { type: "string" },
     against: { type: "string" },
+    who: { type: "string" },
   },
 });
 const seeded = positionals[0];
@@ -102,9 +104,25 @@ async function main() {
 
   const asked = new Map<string, { url: string; at: number }>();
   let list: { path: string; ms: number; kb: number }[] = [];
+  /** When the page showed again; 0 before the first time. */
   let began = 0;
+  type Stack = { callFrames: { functionName: string; lineNumber: number }[]; parent?: Stack };
+  const callers = (stack?: Stack): string[] =>
+    stack ? [...stack.callFrames.map((f) => f.functionName || `line ${f.lineNumber}`), ...callers(stack.parent)] : [];
+  if (flags.who) {
+    await app.cdp("Debugger.enable");
+    await app.cdp("Debugger.setAsyncCallStackDepth", { maxDepth: 12 });
+  }
   on("Network.requestWillBeSent", (p, s) => {
     const { requestId, request } = p as { requestId: string; request: { url: string; method: string } };
+    if (flags.who && began && s === app.sessionId && request.url.includes(flags.who))
+      console.log(
+        `  ${Date.now() - began} ms ${request.url.slice(-60)}\n    ${callers(
+          (p as { initiator: { stack?: Stack } }).initiator.stack,
+        )
+          .join(" < ")
+          .slice(0, 900)}`,
+      );
     if (s === app.sessionId && request.url.includes("/api/"))
       asked.set(requestId, { url: `${request.method} ${request.url}`, at: Date.now() });
   });
@@ -158,6 +176,11 @@ async function main() {
       await say(others[0].id, `elsewhere ${n}`);
       await Bun.sleep(700);
       await run("window.__away.later(3_600_000)");
+      // A hidden tab still hears its server, once a minute at the least.
+      if (how === "tab") {
+        await say(others[0].id, `still here ${n}`);
+        await Bun.sleep(700);
+      }
       asked.clear();
       list = [];
       began = Date.now();
