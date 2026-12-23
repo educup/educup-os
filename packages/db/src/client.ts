@@ -126,7 +126,7 @@ export const MIGRATIONS_LOCK = 4_242_017;
 /** A Postgres server for a `postgres://` URL, the built-in database for `pglite:///folder` (`pglite.ts`). */
 export function createDatabase(options: DatabaseOptions): DatabaseHandle {
   const folder = pgliteFolder(options.url);
-  if (folder) return createPgliteDatabase(folder);
+  if (folder) return createPgliteDatabase(folder, options.timeouts?.idleInTransactionMs);
   // Postgres keeps the first 63 bytes.
   const name = (suffix = "") => `${options.applicationName ?? "agentes"}${suffix}`.slice(0, 63);
   const pool = (max: number, suffix?: string) =>
@@ -250,8 +250,8 @@ export function serializeDates(client: postgres.Sql) {
   for (const type of ["1082", "1114", "1184"]) client.options.serializers[type as unknown as number] = text;
 }
 
-function createPgliteDatabase(folder: string): DatabaseHandle {
-  const { pg, ready } = openPglite(folder);
+function createPgliteDatabase(folder: string, idleInTransactionMs?: number): DatabaseHandle {
+  const { pg, ready } = openPglite(folder, { idleInTransactionMs });
   const db = trackTransactions(writeFast(drizzlePglite(pg, { schema, casing: "snake_case", logger: tracingLogger })));
   return {
     db: db as unknown as Database,
