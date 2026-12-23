@@ -536,6 +536,7 @@ export {
   swatchOf as personSwatchOf,
 } from "./person/engine.js";
 export { PersonPortrait } from "./person/PersonPortrait";
+export { shieldPresses } from "./press-shield";
 export {
   BUSINESS_DAYS,
   nextOccurrences,
