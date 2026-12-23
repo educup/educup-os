@@ -28,6 +28,7 @@ import { useFileAgentHere } from "../talk";
 import { FileFontsDialog, useFontFromDrive } from "../type/FileFonts";
 import { type FontChoices, fontWeights } from "../type/FontPicker";
 import { TYPE_WEIGHTS, type TypePatch } from "../type/TypeMenus";
+import { caretSight } from "./caret-sight";
 import {
   addDocColumn,
   addDocRow,
@@ -397,6 +398,8 @@ export function DocumentEditor(props: LiveEditorProps) {
     // document was laid out in the middle of the change, then again for the frame.
     let theirs = false;
     let looking = 0;
+    // A plugin may dispatch while the view is still being made.
+    let sight: ReturnType<typeof caretSight> | null = null;
     const view: EditorView = new EditorView(el, {
       state: docState(fragment, room, {
         undo,
@@ -439,18 +442,22 @@ export function DocumentEditor(props: LiveEditorProps) {
       // `this` is the view: a plugin may dispatch while the view is still being made.
       dispatchTransaction(this: EditorView, tr) {
         theirs = fromOthers(tr);
+        const mine = !theirs && (tr.docChanged || tr.selectionSet);
         try {
           this.updateState(this.state.apply(tr));
         } finally {
           theirs = false;
         }
+        if (mine) sight?.mine(tr.scrolledIntoView);
         tell(this);
       },
       handleScrollToSelection(v) {
         if (!theirs) return false;
         looking ||= requestAnimationFrame(() => {
           looking = 0;
-          if (viewRef.current === v) (v as unknown as { scrollToSelection(): void }).scrollToSelection();
+          if (viewRef.current !== v) return;
+          (v as unknown as { scrollToSelection(): void }).scrollToSelection();
+          sight?.look();
         });
         return true;
       },
@@ -478,11 +485,13 @@ export function DocumentEditor(props: LiveEditorProps) {
         },
       },
     });
+    sight = caretSight(view);
     viewRef.current = view;
     views.set(view.dom, view);
     tell(view);
     return () => {
       cancelAnimationFrame(looking);
+      sight?.destroy();
       views.delete(view.dom);
       view.destroy();
       if (viewRef.current === view) viewRef.current = null;

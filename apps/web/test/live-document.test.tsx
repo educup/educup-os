@@ -394,6 +394,42 @@ describe("the toolbar", () => {
     }
   });
 
+  test("whether my caret is on screen is asked once for a burst of someone else's words, again after I scroll", async () => {
+    const { view, live, file } = await setup();
+    const v = view();
+    // The binding's own question, which it asks at each change that comes in (in a browser only: never in these tests).
+    const { binding } = ySyncPluginKey.getState(v.state) as { binding: { _isDomSelectionInView(): boolean } };
+    expect(Object.getPrototypeOf(binding)._isDomSelectionInView).toBeFunction();
+    await act(async () => v.focus());
+    act(() => select(v, 20));
+    const asked = spyOn(document, "getSelection");
+    try {
+      const comes = (text: string) =>
+        act(async () => {
+          live.server.edit(file.id, (d) => insertBlocks(d, [{ type: "paragraph", runs: [{ text }] }], {}, SYSTEM));
+          await live.server.settle();
+        });
+      const ask = () => {
+        const before = asked.mock.calls.length;
+        binding._isDomSelectionInView();
+        return asked.mock.calls.length - before;
+      };
+      await comes("one");
+      expect(ask() + ask()).toBeLessThanOrEqual(1);
+      expect(ask()).toBe(0);
+      window.dispatchEvent(new Event("scroll"));
+      expect(ask()).toBe(1);
+      expect(ask()).toBe(0);
+      // A caret I move without the page following it is asked about; one my typing brought on screen isn't.
+      act(() => select(v, 12));
+      expect(ask()).toBe(1);
+      act(() => v.dispatch(v.state.tr.insertText("x").scrollIntoView()));
+      expect(ask()).toBe(0);
+    } finally {
+      asked.mockRestore();
+    }
+  });
+
   test("the style menu makes a heading of the block (keeping its id); Bold marks the selection", async () => {
     const { view, doc } = await setup();
     act(() => select(view(), 12));
