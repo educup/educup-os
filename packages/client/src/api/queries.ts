@@ -6912,12 +6912,15 @@ export function useUploadFile(orgId: string) {
   });
 }
 
-/** The bytes of a file version as an object URL (previews); never refetched (versions don't change). */
+/**
+ * The bytes of a file version (previews); never refetched (versions don't change). Whoever asked gone before they are
+ * here, they stop coming.
+ */
 export const useArtifactBlob = (orgId: string, id: string, version: number, enabled: boolean) => {
   const api = useApi();
   return useQuery({
     queryKey: keys.artifactBlob(orgId, id, version),
-    queryFn: () => api.artifacts.fileBlob(orgId, id, version),
+    queryFn: ({ signal }) => api.artifacts.fileBlob(orgId, id, version, signal),
     enabled,
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 60_000,

@@ -312,11 +312,12 @@ export function createFileRequester(options: TransportOptions = {}) {
       }
     },
     /** The bytes of a download. */
-    async blob(path: string): Promise<Blob> {
+    async blob(path: string, signal?: AbortSignal): Promise<Blob> {
       const res = await t.fetch(t.base + path, {
         method: "GET",
         headers: t.headers ? await t.headers() : {},
         credentials: t.credentials,
+        ...(signal ? { signal } : {}),
       });
       if (!res.ok) await parseResponse<never>(res);
       // Bun's and React Native's Blob types differ from the DOM's; the value is the platform's Blob.

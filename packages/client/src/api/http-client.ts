@@ -2143,8 +2143,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         if (options.note) form.append("note", options.note);
         return files.upload<ArtifactDetail>(`${org(orgId)}/artifacts/${enc(id)}/files`, form);
       },
-      fileBlob: (orgId, id, version) =>
-        files.blob(`${org(orgId)}/artifacts/${enc(id)}/file${version ? `?version=${version}` : ""}`),
+      fileBlob: (orgId, id, version, signal) =>
+        files.blob(`${org(orgId)}/artifacts/${enc(id)}/file${version ? `?version=${version}` : ""}`, signal),
       create: (orgId, input) => request<ArtifactDetail>(`${org(orgId)}/artifacts`, { json: input }),
       update: (orgId, id, input) =>
         request<ArtifactDetail>(`${org(orgId)}/artifacts/${enc(id)}/versions`, { json: input }),
