@@ -221,16 +221,21 @@ async function main() {
     const of = (name: string) => metrics.find((m) => m.name === name)?.value ?? 0;
     return (of("ScriptDuration") + of("LayoutDuration") + of("RecalcStyleDuration")) * 1000;
   };
-  /** `done` true, and that frame drawn: how long since `at`, on the page's clock. NaN when it never is. */
+  /**
+   * `done` true: how long since `at`, on the page's clock. -1 when it never is. It looks right after each frame, when the
+   * page's layout is done already: looked at in between, it would ask the page for a layout of its own each time.
+   */
   const until = (done: string, at: string, limit = 20_000) =>
     run<number>(`new Promise((ok) => {
       const at = ${at};
-      const look = () => {
-        if (${done}) return requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = () => ok(performance.now() - at); c.port2.postMessage(0); });
+      const c = new MessageChannel();
+      const next = () => requestAnimationFrame(() => c.port2.postMessage(0));
+      c.port1.onmessage = () => {
+        if (${done}) return ok(performance.now() - at);
         if (performance.now() - at > ${limit}) return ok(-1);
-        setTimeout(look, 16);
+        next();
       };
-      look();
+      next();
     })`);
   const quiet = async () => {
     let last = -1;
