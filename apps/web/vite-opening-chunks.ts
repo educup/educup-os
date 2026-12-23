@@ -15,7 +15,7 @@ import type { Plugin } from "vite";
 export interface GraphModule {
   importedIds: readonly string[];
   dynamicallyImportedIds: readonly string[];
-  /** Its code as the bundler has it, and the names it hands out: what a kit's door is read by (`throughDoors`). */
+  /** Its code as the bundler has it, and the names it hands out: what a door is read by (`throughDoors`). */
   code?: string | null;
   exports?: readonly string[];
 }
@@ -40,16 +40,35 @@ const ENTRY = /\/index\.html$|\/src\/main\.tsx$|^\0/;
 const WORDS = /\/packages\/i18n\/src\/(?:locales\/|en\.ts$|pt-BR\.ts$)/;
 const QUERIES = /\/packages\/client\/src\/api\/queries\.ts$/;
 
-/** A kit's one door: a module that only hands on what others make, and does nothing by itself (`sideEffects`). */
-const DOOR = /\/packages\/(ui|client)\/src\/index\.ts$/;
-const doorNames = (code: string, kit: string) => {
+/**
+ * A door: a module that only hands on what others make, and does nothing by itself (`sideEffects`). Each package's, and
+ * each kind of live file's: a card in a conversation takes a canvas's small map from one, not its editor.
+ */
+const DOOR =
+  /\/packages\/(?:(?:ui|client)\/src|live\/src(?:\/[\w-]+)?)\/index\.ts$|\/src\/components\/live\/[\w-]+\/index\.ts$/;
+const bare = (path: string) => path.replace(/(?:\/index)?(?:\.[cm]?[jt]sx?)?$/, "");
+
+/** Whether `spec`, written in the module `from`, is the way to `door`. */
+function leadsTo(spec: string, door: string, from: string): boolean {
+  if (spec.startsWith(".")) return bare(join(dirname(from), spec)) === bare(door);
+  const kit = /^@agenteschat\/([\w-]+)(?:\/(.+))?$/.exec(spec);
+  if (kit) return bare(door).endsWith(`/packages/${kit[1]}/src${kit[2] ? `/${kit[2]}` : ""}`);
+  return spec.startsWith("@/") && bare(door).endsWith(`/src/${bare(spec.slice(2))}`);
+}
+
+/** The names `from` takes through `door`; null when they can't be told: everything behind it. */
+function doorNames(code: string, door: string, from: string): Set<string> | null {
   const names = new Set<string>();
-  let whole = true;
-  for (const [, list = ""] of code.matchAll(
-    new RegExp(`(?:import|export)\\s*\\{([^}]*)\\}\\s*from\\s*["']@agenteschat/${kit}["']`, "g"),
+  let found = false;
+  for (const [, what = "", spec = ""] of code.matchAll(
+    /(?:^|[;\n}])\s*(?:import|export)\s*([^"';]*?)\s*from\s*["']([^"']+)["']/g,
   )) {
-    whole = false;
-    for (const item of list.split(",")) {
+    if (!leadsTo(spec, door, from)) continue;
+    found = true;
+    const list = /^\{([^}]*)\}$/.exec(what.trim());
+    // `import * as ui`, a default, a form not known here.
+    if (!list) return null;
+    for (const item of (list[1] ?? "").split(",")) {
       const name = item
         .trim()
         .split(/\s+as\s+/)[0]
@@ -57,15 +76,8 @@ const doorNames = (code: string, kit: string) => {
       if (name) names.add(name);
     }
   }
-  // `import * as ui`, a default, a form not known here: everything behind the door.
-  if (
-    new RegExp(
-      `(?:\\*\\s*(?:as\\s+[\\w$]+\\s*)?|import\\s+[\\w$]+\\s*(?:,[^;]*)?)from\\s*["']@agenteschat/${kit}["']`,
-    ).test(code)
-  )
-    whole = true;
-  return whole ? null : names;
-};
+  return found ? names : null;
+}
 
 /** Whether a module hands out `name`: makes it, or passes on all that another one hands out (`export * from`). */
 function hands(id: string, name: string, graph: Graph, seen = new Set<string>()): boolean {
@@ -81,9 +93,10 @@ function hands(id: string, name: string, graph: Graph, seen = new Set<string>())
 function behind(door: string, graph: Graph) {
   const module = graph(door);
   const code = module?.code ?? "";
-  const byPath = new Map((module?.importedIds ?? []).map((id) => [id.replace(/(?:\/index)?\.[cm]?[jt]sx?$/, ""), id]));
-  const at = (spec: string) => byPath.get(join(dirname(door), spec).replace(/(?:\/index)?\.[cm]?[jt]sx?$/, ""));
-  const makers = new Map<string, string>();
+  const byPath = new Map((module?.importedIds ?? []).map((id) => [bare(id), id]));
+  const at = (spec: string) => byPath.get(bare(join(dirname(door), spec)));
+  /** Who makes each name, and what they call it. */
+  const makers = new Map<string, [id: string, name: string]>();
   const stars: string[] = [];
   const handed = new Set<string>();
   for (const [, list = "", spec = ""] of code.matchAll(/export\s*\{([^}]*)\}\s*from\s*["']([^"']+)["']/g)) {
@@ -91,12 +104,8 @@ function behind(door: string, graph: Graph) {
     if (!id) continue;
     handed.add(id);
     for (const item of list.split(",")) {
-      const name = item
-        .trim()
-        .split(/\s+as\s+/)
-        .at(-1)
-        ?.trim();
-      if (name) makers.set(name, id);
+      const [name = "", as = name] = item.trim().split(/\s+as\s+/);
+      if (name) makers.set(as, [id, name]);
     }
   }
   for (const [, spec = ""] of code.matchAll(/export\s*\*\s*from\s*["']([^"']+)["']/g)) {
@@ -109,30 +118,47 @@ function behind(door: string, graph: Graph) {
     [...code.matchAll(/import\s+[^"';]*?\sfrom\s*["']([^"']+)["']/g)].flatMap(([, spec = ""]) => at(spec) ?? []),
   );
   return {
-    /** The modules `names` come from; null when one can't be told. */
-    of(names: Iterable<string>): Set<string> | null {
-      const out = new Set<string>();
+    /** The modules `names` come from, each with the names it is asked for; null when one can't be told. */
+    of(names: Iterable<string>): Map<string, Set<string>> | null {
+      const out = new Map<string, Set<string>>();
+      const ask = (id: string, name?: string) => {
+        const asked = out.get(id) ?? new Set();
+        if (name) asked.add(name);
+        out.set(id, asked);
+      };
       for (const name of names) {
-        const id = makers.get(name) ?? stars.find((star) => hands(star, name, graph));
-        if (id) out.add(id);
+        const star = makers.has(name) ? undefined : stars.find((id) => hands(id, name, graph));
+        const [id, made] = makers.get(name) ?? [star, name];
+        if (id) ask(id, made);
         // Made in the door itself, from what it imports for that.
-        else if (module?.exports?.includes(name)) for (const need of own) out.add(need);
+        else if (module?.exports?.includes(name)) for (const need of own) ask(need);
         else return null;
       }
       // What the door imports and doesn't hand on: a stylesheet, code run for its effect.
-      for (const id of module?.importedIds ?? []) if (!handed.has(id) && !own.has(id)) out.add(id);
+      for (const id of module?.importedIds ?? []) if (!handed.has(id) && !own.has(id)) ask(id);
       return out;
     },
   };
 }
 
 /**
- * The graph with each kit's door open only as far as each module looks through it. The start imports `@agenteschat/ui`
+ * The graph with each door open only as far as each module looks through it. The start imports `@agenteschat/ui`
  * for a few of its parts and the bundler leaves out the rest; by the door alone it would seem to hold the whole kit.
  */
 export function throughDoors(graph: Graph): Graph {
   const doors = new Map<string, ReturnType<typeof behind>>();
   const known = new Map<string, GraphModule | null>();
+  /** The modules behind `next` that make `names`, through as many doors as it takes. */
+  const through = (next: string, names: ReadonlySet<string> | null): string[] => {
+    let door = doors.get(next);
+    if (!door) {
+      door = behind(next, graph);
+      doors.set(next, door);
+    }
+    const makers = names && door.of(names);
+    if (!makers) return [next];
+    return [...makers].flatMap(([id, asked]) => (DOOR.test(id) && asked.size > 0 ? through(id, asked) : [id]));
+  };
   return (id) => {
     const kept = known.get(id);
     if (kept !== undefined) return kept;
@@ -141,18 +167,9 @@ export function throughDoors(graph: Graph): Graph {
       known.set(id, module);
       return module;
     }
-    const importedIds = module.importedIds.flatMap((next) => {
-      const kit = DOOR.exec(next)?.[1];
-      if (!kit) return [next];
-      let door = doors.get(next);
-      if (!door) {
-        door = behind(next, graph);
-        doors.set(next, door);
-      }
-      const names = module.code ? doorNames(module.code, kit) : null;
-      const makers = names && door.of(names);
-      return makers ? [...makers] : [next];
-    });
+    const importedIds = module.importedIds.flatMap((next) =>
+      DOOR.test(next) ? through(next, module.code ? doorNames(module.code, next, id) : null) : [next],
+    );
     const seen = { importedIds, dynamicallyImportedIds: module.dynamicallyImportedIds };
     known.set(id, seen);
     return seen;
