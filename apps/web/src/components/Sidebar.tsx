@@ -57,6 +57,7 @@ import { type WaitingComputer, waitingComputerByAgent } from "@agenteschat/clien
 import { previewBody } from "@agenteschat/client/lib/message-body";
 import { noInternetAgents, noInternetTip } from "@agenteschat/client/lib/outages";
 import { can, makesAgents, managesChannel } from "@agenteschat/client/lib/permissions";
+import { pickedFrom } from "@agenteschat/client/lib/picked-from";
 import {
   AVAILABILITIES,
   agentFaceWord,
@@ -335,7 +336,10 @@ const workKeyOf = (statuses: AgentStatus[]) =>
     .join();
 
 type ChannelNames = Readonly<Record<string, string>>;
-const namesOf = (channels: Channel[]): ChannelNames => Object.fromEntries(channels.map((c) => [c.id, c.name]));
+const namesOf = pickedFrom(
+  (c: Channel) => [c.id, c.name] as const,
+  (names): ChannelNames => Object.fromEntries(names),
+);
 const NO_NAMES: ChannelNames = {};
 
 const item = (id: string, label: string, icon: IconName, run: () => void): MenuEntry => ({
