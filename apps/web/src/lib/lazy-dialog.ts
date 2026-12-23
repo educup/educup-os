@@ -35,7 +35,8 @@ export function lazyDialog<T extends ComponentType<any>>(
     const Shown = (loaded ?? Lazy) as ComponentType<ComponentProps<T>>;
     return createElement(Shown, props);
   }
-  return Dialog;
+  // Its code alone, ahead of its first render (a page's section, asked for with the page).
+  return Object.assign(Dialog, { preload: get });
 }
 
 /** How long after the workspace's first page dialog chunks begin preloading while idle. */
