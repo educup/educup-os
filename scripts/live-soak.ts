@@ -890,6 +890,18 @@ const thread = async (who: Person, channel: Channel, id: string) =>
     (m) => m.id !== id && !m.meta?.notice,
   );
 
+/** What each page holds once its garbage is collected: MB of memory, and nodes. */
+async function weighs(): Promise<string> {
+  const each = [];
+  for (const p of people) {
+    await p.page.cdp("HeapProfiler.collectGarbage");
+    const { usedSize } = await p.page.cdp<{ usedSize: number }>("Runtime.getHeapUsage");
+    const { nodes } = await p.page.cdp<{ nodes: number }>("Memory.getDOMCounters");
+    each.push(`${p.name} ${Math.round(usedSize / 1048576)} MB ${nodes} nodes`);
+  }
+  return each.join(", ");
+}
+
 /** Everything on its way is there: the agents silent, nothing waiting to be sent, and the server's list still. */
 async function calm(channel: Channel) {
   for (const p of people) {
@@ -902,10 +914,11 @@ async function calm(channel: Channel) {
   for (let still = 0; still < 8; ) {
     await Bun.sleep(500);
     const now = JSON.stringify([answers, await read(people[0] as Person, channel.id)]);
+    // On screen alone: a conversation left with a message on its way keeps the row as it was, hidden, until shown again.
     const unsent = await Promise.all(
       people.map((p) =>
         p.run<string[]>(
-          `[...document.querySelectorAll('article[data-message-id^="local-"]')].map((a) => a.textContent.slice(0, 80) + (a.querySelector('.ac-msg__unsent') ? ' (says it didn\\'t go)' : ''))`,
+          `[...document.querySelectorAll('article[data-message-id^="local-"]')].filter((a) => a.checkVisibility()).map((a) => a.textContent.slice(0, 80))`,
         ),
       ),
     );
@@ -1150,7 +1163,9 @@ async function soak() {
     const until = Math.min(end, Date.now() + Number(flags.round) * 1000);
     await Promise.all(people.map((p) => live(p, side, until)));
     const had = problems.length;
+    const settling = Date.now();
     await calm(channel);
+    const settled = Math.round((Date.now() - settling) / 1000);
     await watched(`round ${round}`);
     for (const p of people) {
       await p.go(channel);
@@ -1180,7 +1195,7 @@ async function soak() {
     await watched(`round ${round}, at rest`);
     const count = (await read(ana, channel.id)).length;
     console.log(
-      `${clock()} round ${round}: ${count} messages, ${answers} answers so far, ${problems.length - had ? `${problems.length - had} problems` : "all as the server says"}`,
+      `${clock()} round ${round}: ${count} messages, ${answers} answers so far, at rest in ${settled} s, ${problems.length - had ? `${problems.length - had} problems` : "all as the server says"}; ${await weighs()}`,
     );
     writeFileSync(join(OUT, "deeds.log"), `${log.join("\n")}\n`);
   }
