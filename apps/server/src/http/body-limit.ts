@@ -81,6 +81,10 @@ export const UPLOAD_WAIT_MS = 30_000;
 
 /** A file's form is read as it arrives, all but its start kept on the disk (`readUpload`). */
 const SPOOLED = /\/organizations\/[^/]+\/artifacts(\/[^/]+)?\/files$/;
+/** Seconds an upload's connection may stay silent: while its file is stored nothing is said, however slow the bucket. */
+export const UPLOAD_IDLE_S = 255;
+export const isFileUpload = (req: Pick<Request, "method" | "url">) =>
+  req.method === "POST" && SPOOLED.test(new URL(req.url).pathname);
 /**
  * The most such an upload holds: its file until it goes to the disk, and the form's text. So twelve large files come in
  * at once, whatever their size, and at most twelve wait on the disk (3 GB).

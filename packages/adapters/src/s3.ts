@@ -30,7 +30,15 @@ export interface S3Settings {
  */
 const RETRY_MS = [300, 1500];
 
-/** How long a streamed object may take: the whole read, at the pace of whoever receives it. */
+/** How long a bucket has to answer, whatever is asked of it. */
+const ANSWER_MS = 15_000;
+/**
+ * The slowest a bucket may take or give an object: 10 Mbit/s. A request's time is `ANSWER_MS` and its bytes at that
+ * pace, so 200 MB have 183 seconds and the largest file (256 MB) 230: under the 255 an upload's connection may stay
+ * silent for while its file is stored (`start.ts`).
+ */
+const LEAST_BYTES_PER_SECOND = 1_250_000;
+/** How long a streamed object may take once it is answered: the whole read, at the pace of whoever receives it. */
 const STREAM_TIMEOUT_MS = 10 * 60_000;
 
 export type StorageErrorCode =
@@ -52,6 +60,13 @@ export class StorageError extends Error {
   ) {
     super(message);
     this.name = "StorageError";
+  }
+}
+
+/** The storage didn't answer, or didn't take what was sent, in the time that deserved. */
+class TooSlow extends StorageError {
+  constructor() {
+    super("network", "Could not reach the storage endpoint: it took too long");
   }
 }
 
@@ -137,7 +152,9 @@ export function createS3BlobStore(
   options: {
     fetch?: S3Fetch;
     now?: () => Date;
+    /** `ANSWER_MS` and `LEAST_BYTES_PER_SECOND`, shorter in tests. */
     timeoutMs?: number;
+    bytesPerSecond?: number;
     presign?: boolean;
     retryMs?: readonly number[];
   } = {},
@@ -145,6 +162,9 @@ export function createS3BlobStore(
   const http: S3Fetch = options.fetch ?? ((url, init) => fetch(url, init));
   const retryMs = options.retryMs ?? RETRY_MS;
   const now = options.now ?? (() => new Date());
+  const answerMs = options.timeoutMs ?? ANSWER_MS;
+  /** The time `bytes` deserve, past the answer. */
+  const bytesMs = (bytes: number) => (bytes / (options.bytesPerSecond ?? LEAST_BYTES_PER_SECOND)) * 1000;
   let endpoint: URL;
   try {
     endpoint = new URL(settings.endpoint);
@@ -159,11 +179,15 @@ export function createS3BlobStore(
     body?: Uint8Array;
     contentType?: string;
     range?: ByteRange;
-    timeoutMs?: number;
+    /** The answer is streamed, at its receiver's pace (`STREAM_TIMEOUT_MS`), not read here at once. */
+    streamed?: boolean;
     signal?: AbortSignal;
   };
 
-  /** `sendOnce`, tried again after a moment while the storage fails for a moment; its last answer or error. */
+  /**
+   * `sendOnce`, tried again after a moment while the storage fails for a moment; its last answer or error. One that ran
+   * out of the time a large body had isn't: it would take as long again, to the same end.
+   */
   async function send(method: "GET" | "PUT" | "DELETE" | "HEAD", key: string, init: SendInit = {}) {
     for (let attempt = 0; ; attempt++) {
       init.signal?.throwIfAborted();
@@ -174,6 +198,7 @@ export function createS3BlobStore(
         await res.body?.cancel().catch(() => {});
       } catch (error) {
         if (wait === undefined || !(error instanceof StorageError && error.code === "network")) throw error;
+        if (error instanceof TooSlow && bytesMs(init.body?.byteLength ?? 0) > answerMs) throw error;
       }
       await new Promise((go) => setTimeout(go, wait));
     }
@@ -202,17 +227,30 @@ export function createS3BlobStore(
     const authorization = `AWS4-HMAC-SHA256 ${fields.join(", ")}`;
     // `host` is signed but set by the transport.
     const sendHeaders = Object.fromEntries(Object.entries(headers).filter(([n]) => n !== "host"));
-    const timeout = AbortSignal.timeout(init.timeoutMs ?? options.timeoutMs ?? 15_000);
+    // Its time runs from here: to send its body and be answered, then, once it is, to read what the answer holds.
+    const late = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const within = (ms: number) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => late.abort(new DOMException("The storage took too long", "TimeoutError")), ms);
+      timer.unref?.();
+    };
+    within(answerMs + bytesMs(init.body?.byteLength ?? 0));
     try {
-      return await http(`${origin}${path}${qs ? `?${qs}` : ""}`, {
+      const res = await http(`${origin}${path}${qs ? `?${qs}` : ""}`, {
         method,
         headers: { ...sendHeaders, authorization },
         body: fileInstead(init.body),
         redirect: "manual",
-        signal: init.signal ? AbortSignal.any([init.signal, timeout]) : timeout,
+        signal: init.signal ? AbortSignal.any([init.signal, late.signal]) : late.signal,
       });
+      const length = Number(res.headers.get("content-length") ?? 0);
+      within(init.streamed ? STREAM_TIMEOUT_MS : answerMs + bytesMs(length));
+      return res;
     } catch (error) {
+      clearTimeout(timer);
       init.signal?.throwIfAborted();
+      if (late.signal.aborted) throw new TooSlow();
       const reason = error instanceof Error ? error.message : String(error);
       throw new StorageError("network", `Could not reach the storage endpoint: ${reason}`);
     }
@@ -220,8 +258,8 @@ export function createS3BlobStore(
 
   const fail = async (res: Response) => s3Error(res.status, await res.text().catch(() => ""));
 
-  async function object(key: string, timeoutMs?: number, range?: ByteRange) {
-    const res = await send("GET", key, { ...(timeoutMs ? { timeoutMs } : {}), ...(range ? { range } : {}) });
+  async function object(key: string, streamed = false, range?: ByteRange) {
+    const res = await send("GET", key, { streamed, ...(range ? { range } : {}) });
     if (res.status === 404) {
       const err = await fail(res);
       if (err.code === "not_found") return null;
@@ -246,12 +284,17 @@ export function createS3BlobStore(
       const res = await object(key);
       if (!res) return null;
       return {
-        body: new Uint8Array(await res.arrayBuffer()),
+        body: await res.arrayBuffer().then(
+          (bytes) => new Uint8Array(bytes),
+          () => {
+            throw new StorageError("network", "The storage stopped answering before the whole object was here");
+          },
+        ),
         contentType: res.headers.get("content-type") ?? "application/octet-stream",
       };
     },
     async stream(key, range) {
-      return (await object(key, STREAM_TIMEOUT_MS, range))?.body ?? null;
+      return (await object(key, true, range))?.body ?? null;
     },
     async delete(key) {
       const res = await send("DELETE", key);

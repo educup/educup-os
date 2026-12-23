@@ -131,6 +131,7 @@ import { buildEngine } from "./engine";
 import { watchEventLoopLag } from "./event-loop-lag";
 import { FORK_PRIVACY, loadServerConfig } from "./fork-privacy";
 import { startFreezeWatch } from "./freeze-watch";
+import { isFileUpload, UPLOAD_IDLE_S } from "./http/body-limit";
 import { trustPeer } from "./http/client-ip";
 import { checkHumanCheckAtBoot, createHumanCheck } from "./http/human-check";
 import { loopbackCookies, withLoopbackCookies } from "./http/loopback-cookies";
@@ -849,6 +850,8 @@ async function boot(
         maxRequestBodySize: DRIVE_FILE_BYTES + 1024 * 1024,
         fetch: (req, srv) => {
           trustPeer(req.headers, srv.requestIP(req)?.address, config.TRUSTED_PROXIES);
+          // This Bun doesn't count the wait after a body, but nothing says it never will.
+          if (isFileUpload(req)) srv.timeout(req, UPLOAD_IDLE_S);
           return ownHostAnswer(req) ?? serveHere(req, srv);
         },
         websocket: realtime.websocket,
