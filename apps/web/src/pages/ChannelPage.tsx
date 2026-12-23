@@ -44,6 +44,7 @@ import {
   type LiveRun,
   MESSAGES_PAGE,
   messageLiveRef,
+  newClientId,
   newestCodeSessionNotices,
   OPEN_THREAD,
   PAGE_AHEAD_SCREENS,
@@ -51,6 +52,7 @@ import {
   runsInChannel,
   type StreamsState,
   sendHelpers,
+  uploadUntilAnswered,
   useAddChannelMember,
   useAgentGroups,
   useAiStatus,
@@ -510,6 +512,7 @@ import type { AgentTab } from "@/lib/hub-tabs";
 import { holdOnScreen } from "@/lib/island";
 import { composes, typingInField } from "@/lib/keys";
 import { lazyDialog } from "@/lib/lazy-dialog";
+import { holdPage } from "@/lib/leave-guard";
 import { lookOf } from "@/lib/look";
 import { objectUrls } from "@/lib/object-urls";
 import {
@@ -2758,27 +2761,26 @@ function ChannelView({
         void draftThumbnail(file, upload.signal).then((preview) => {
           if (preview && !update({ preview })) objectUrls.revoke(preview);
         });
-      api.artifacts
-        .upload(
-          org.id,
-          file,
-          { channelId: channel.id },
-          { signal: upload.signal, onProgress: (progress) => update({ progress }) },
-        )
-        .then(
-          (saved) => {
-            const kept = update({
-              status: "done",
-              upload: undefined,
-              ref: { id: saved.id, version: saved.version, title: saved.title },
-            });
-            // This response is for a new file. If its draft vanished while the server was committing it, undo that upload.
-            if (!kept) void api.artifacts.remove(org.id, saved.id).catch(() => {});
-          },
-          (error) => {
-            if (!upload.signal.aborted && update({ status: "failed", upload: undefined })) uploadFailed(error);
-          },
-        );
+      const id = newClientId();
+      uploadUntilAnswered((how) => api.artifacts.upload(org.id, file, { id, channelId: channel.id }, how), {
+        signal: upload.signal,
+        onProgress: (progress) => update({ progress }),
+        onWaiting: (waiting) => update({ waiting, progress: undefined }),
+      }).then(
+        (saved) => {
+          const kept = update({
+            status: "done",
+            waiting: undefined,
+            upload: undefined,
+            ref: { id: saved.id, version: saved.version, title: saved.title },
+          });
+          // This response is for a new file. If its draft vanished while the server was committing it, undo that upload.
+          if (!kept) void api.artifacts.remove(org.id, saved.id).catch(() => {});
+        },
+        (error) => {
+          if (!upload.signal.aborted && update({ status: "failed", upload: undefined })) uploadFailed(error);
+        },
+      );
     }
     composer.current?.focus();
   };
@@ -2897,7 +2899,8 @@ function ChannelView({
       // "Parar e mandar" (⌘↵): the agent drops the step it is on and reads this now.
       send(text, thread ? thread.id : null, meta, opts?.interrupt ? { steer: "now" } : undefined);
     });
-    dropFiles(() => false);
+    // One the server refused stays in the box, marked: the message went without it, and nothing else would say so.
+    dropFiles((f) => f.status === "failed");
   };
   // About what is selected in the file beside it (ADR 0199): whatever is sent next carries it (text, a recording, a
   // GIF), then the chip goes. A comment on a picture, a video or a PDF uploads its pictures of the place first
@@ -2969,6 +2972,7 @@ function ChannelView({
             else if (text) setDraft("");
             const sentFiles = files.filter((f) => f.status === "done" && f.ref);
             const uploading = setInterval(() => sendTyping(undefined, "voice", true), 1000);
+            const release = holdPage();
             const meta = localMeta(quote, quote ? dir.authorName(quote.author, quote.meta) : "", attached);
             const openThread = Boolean(thread && chrome?.openThread);
             // A failed send keeps the recording, with what was typed and attached, on its own "Não enviada" row.
@@ -2985,7 +2989,10 @@ function ChannelView({
                 meta,
                 liveRef: liveRef ? { artifactId: liveRef.artifactId, selection: liveRef.selection } : null,
                 openThread,
-              }).finally(() => clearInterval(uploading));
+              }).finally(() => {
+                clearInterval(uploading);
+                release();
+              });
             });
             for (const f of sentFiles) if (f.ref) sentWithVoice.current.set(f.ref.id, f);
             if (sentFiles.length > 0) dropFiles((f) => !sentFiles.includes(f));
@@ -4094,7 +4101,7 @@ function ChannelView({
                                           progress={f.progress}
                                           statusLabel={
                                             f.status === "uploading"
-                                              ? t("channel.uploading")
+                                              ? t(f.waiting ? "channel.sendingOffline" : "channel.uploading")
                                               : f.status === "failed"
                                                 ? t("channel.uploadFailed")
                                                 : undefined
