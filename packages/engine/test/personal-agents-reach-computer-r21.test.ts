@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createSpeechEngine, type SpeechEngine } from "@agenteschat/adapters";
-import { eq, schema } from "@agenteschat/db";
+import { eq, outsideTransaction, schema } from "@agenteschat/db";
 import { createFileArtifact, insertMessage, openPersonAgentDm, type ToolContext } from "../src";
 import { clearCaches } from "../src/cache";
 import { keepComposioFiles, uploadComposioFiles } from "../src/connectors/mcp";
@@ -232,7 +232,9 @@ describe("twenty-first round: a media link answers with its decision (M5)", () =
       ...base.blobs,
       forConfig: async (...args: Parameters<typeof base.blobs.forConfig>) => {
         let marked = false;
-        void absorb(fx().db, fx().org.id, ctx.runId, { audience: [fx().owner.id], reached: true }).then(() => {
+        void outsideTransaction(() =>
+          absorb(fx().db, fx().org.id, ctx.runId, { audience: [fx().owner.id], reached: true }),
+        ).then(() => {
           marked = true;
         });
         await Bun.sleep(150);
