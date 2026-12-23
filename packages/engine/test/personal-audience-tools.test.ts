@@ -36,8 +36,9 @@ function toolNames() {
     for (const m of text.matchAll(/\bname: (?:"([a-z_][a-z0-9_]*)"|([A-Z_][A-Z0-9_]*)),\s*\n/g)) {
       const name = m[1] ?? constants.get(m[2] ?? "");
       const after = text.slice((m.index ?? 0) + m[0].length, (m.index ?? 0) + 3000);
-      // A tool source's own name (`name: "git", async tools(…)`) is no tool.
-      if (name && after.includes("inputSchema") && !/^\s*async tools\(/.test(after)) names.add(name);
+      // A tool source's own name (`name: "git", async tools(…)`, `mayList` before it or not) is no tool.
+      if (name && after.includes("inputSchema") && !/^\s*(?:mayList:[^\n]*\n\s*)?async tools\(/.test(after))
+        names.add(name);
     }
   return [...names].sort();
 }
