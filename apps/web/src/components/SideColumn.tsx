@@ -315,9 +315,10 @@ export function SideSheet({
       lastHeadH.current = next;
       pages.style.setProperty("--side-head-h", next);
     };
-    fit();
+    // First with the frame's own layout, before it is drawn: read here, it was one of the page's own, and one more after.
     const watch = typeof ResizeObserver === "function" ? new ResizeObserver(fit) : null;
-    watch?.observe(of);
+    if (watch) watch.observe(of);
+    else fit();
     head.current = { of, stop: () => watch?.disconnect() };
   });
   useLayoutEffect(
