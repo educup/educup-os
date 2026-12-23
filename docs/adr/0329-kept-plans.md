@@ -13,7 +13,7 @@ A named statement keeps its plan, but with its connection alone. PostgreSQL also
 Four of the pool's connections (`LANE_CONNECTIONS`, out of `DATABASE_POOL_MAX`, never on top of it) are for reads whose plan is kept (`packages/db/src/kept-plans.ts`). Everything else goes through the pool as before.
 
 - **What is kept.** A read this process sent three times lately, by its exact text: `select` or `with`, nothing written, no lock, no session setting. At most 300 at once, chosen again every hour. No query says so itself.
-- **Where it goes.** To the connection that ran it most, where its plan is. If the reads before it would take over 25 ms, to another of the four, and then to the pool, planned as before. So no read waits long, and one that turns out slow (over 100 ms on average) stops being kept, as its plan isn't what it waits for.
+- **Where it goes.** To the connection that ran it most, where its plan is. If the reads before it would take over 100 ms (25 at first: see the last addendum), to another of the four, and then to the pool, planned as before. So no read waits long, and one that turns out slow (over 100 ms on average) stops being kept, as its plan isn't what it waits for.
 - **Which plan.** PostgreSQL's own choice (`plan_cache_mode` stays `auto`): the general plan only where it doesn't cost more than the ones made for the values. A changed table or new statistics plan it again.
 - **Transactions** keep their own connection.
 
@@ -36,3 +36,11 @@ Two more of the pool's connections (`WRITE_LANE_CONNECTIONS`, from a pool of 16)
 - **What is kept.** A write that stands alone, sent three times lately, from 1,500 characters: a shorter one plans in next to nothing. Never one that leaves something on its session (a setting, a lock held past the statement). A transaction's statements stay on the transaction's connection, planned as before: kept there, each plan would be held by every connection of the pool.
 - **One at a time.** A connection has one write at once, and the next waits in the server's memory, not behind it on the connection, where nothing could take it back. When no kept write ends for 50 ms, whatever waits goes to the pool. So a write held up by a lock holds up no other, and a transaction that waits for a write can't be what that write waits for.
 - **Memory.** A plan takes 110 to 160 bytes per character of its statement: 2.4 to 4.5 MB for a message's, on each connection that keeps it (12 before it got shorter). The kept writes' text is 250,000 characters at most, which bounds each of the two connections at about 40 MB.
+
+## Addendum: many people opening conversations at once
+
+Measured with people opening different conversations, 1, 10 and 50 at the same moment, the server and PostgreSQL sharing two cores, on the busy workspace with a run, its usage and its receipts behind each agent's message.
+
+- **Lists as one value.** Most of what a page of messages reads is for a list of ids, written `in ($1, $2, …)`: a page with 37 agents' messages and one with 38 sent different statements, so in real use hardly any was kept. Each was planned again and took two round trips, since a statement seen for the first time asks for its values' types before it sends them. `isOneOf` and `sharesOneOf` (`packages/db/src/one-of.ts`) send the list as one value, and the text is the same for any page.
+- **100 ms of wait, not 25.** The lanes fill only when many ask at once, which is when the processor is what everyone waits for. A read sent to the pool then is planned there, on that same processor: with 50 people opening at once, half of the database's work was planning the channel check again and again (10,000 characters). Waiting up to 100 ms for a lane halved the database's processor time and shortened everyone's wait. At 400 ms the slowest answers got longer.
+- **A stuck lane.** With a longer wait allowed, a lane whose current read has run for 50 ms gets no more until it ends.
