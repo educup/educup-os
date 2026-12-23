@@ -114,7 +114,7 @@ describe("the server doesn't pay for the rows the pointer crosses", () => {
   test("crossing without stopping, however slowly: none", async () => {
     for (const ms of [16, 50, 100, 400]) expect(await cross(ms, true)).toEqual({ asked: 0, most: 0, ready: 0 });
     // Nor stopping on each for less than a rest.
-    expect(await cross(50, false)).toEqual({ asked: 0, most: 0, ready: 0 });
+    expect(await cross(REST_MS - 10, false)).toEqual({ asked: 0, most: 0, ready: 0 });
   });
 
   test("stopping 100 ms on each of the fifty-nine rows of the way: one at a time, one row in three", async () => {
