@@ -32,7 +32,8 @@ import { AgentAvatar } from "@/components/AgentAvatar";
 import { BrandArt } from "@/components/BrandArt";
 import { DatabaseIcon } from "@/components/DatabaseConnect";
 import { FlowTitle } from "@/components/FlowTitle";
-import { MailIcon, mailAuthKind, mailChoiceName } from "@/components/MailConnect";
+import { mailAuthKind, mailChoiceName } from "@/components/MailConnect";
+import { MailIcon } from "@/components/MailIcon";
 import { useOrg } from "@/components/org-context";
 import {
   KindTag,

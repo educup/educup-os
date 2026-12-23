@@ -2,8 +2,9 @@ import { type Artifact, useBringFont } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { type FontRef, fontAssetRef } from "@agenteschat/live";
 import { Button, Dialog, DialogBody, DialogFooter, Field } from "@agenteschat/ui";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useRowAction } from "@/hooks/useRowAction";
 import { useToast } from "@/lib/toast";
 import { DrivePicker } from "../slides/DrivePicker";
 import { type FontChoices, FontPicker } from "./FontPicker";
@@ -88,7 +89,8 @@ export function useFontFromDrive(
   const bring = useBringFont(orgId, fileId);
   const [shown, setShown] = useState(false);
   const then = useRef<((ref: FontRef) => void) | null>(null);
-  const pick = async (artifact: Artifact) => {
+  const onClose = useCallback(() => setShown(false), []);
+  const onPick = useRowAction(async (artifact: Artifact) => {
     setShown(false);
     try {
       const asset = await bring.mutateAsync(artifact.id);
@@ -101,20 +103,12 @@ export function useFontFromDrive(
     } catch (error) {
       toast.show(errorText(t, error, i18n.language, { maxMb: 25 }), "error");
     }
-  };
+  });
   return {
     open: (next) => {
       then.current = next ?? null;
       setShown(true);
     },
-    picker: (
-      <DrivePicker
-        orgId={orgId}
-        accept="font"
-        open={shown}
-        onClose={() => setShown(false)}
-        onPick={(artifact) => void pick(artifact)}
-      />
-    ),
+    picker: <DrivePicker orgId={orgId} accept="font" open={shown} onClose={onClose} onPick={onPick} />,
   };
 }

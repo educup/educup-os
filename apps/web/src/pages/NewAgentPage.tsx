@@ -107,7 +107,7 @@ import { ConnectFlow, type FlowState } from "@/components/ConnectFlow";
 import { ConnectorIcon } from "@/components/ConnectorIcon";
 import { useConnectAi } from "@/components/connect-ai-context";
 import { ImportFlow, useImportFlow } from "@/components/ImportFlow";
-import { MailIcon } from "@/components/MailConnect";
+import { MailIcon } from "@/components/MailIcon";
 import { useMediaQuery } from "@/components/NavDrawer";
 import { AppsPickerDialog } from "@/components/new-agent/AppsPicker";
 import { useOrg } from "@/components/org-context";

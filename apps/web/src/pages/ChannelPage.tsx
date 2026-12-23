@@ -560,7 +560,7 @@ function useSteady<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) 
 }
 
 /** A live file beside the conversation: its editors come when one first opens (or in the background before). */
-const FilePanel = lazyDialog(() => import("@/components/live/FilePanel").then((m) => m.FilePanel));
+const FilePanel = lazyDialog(() => import("@/components/live/FilePanel").then((m) => m.FilePanel), "idle");
 /** An alerts channel's board (ADR 0308): loaded when one opens. */
 const AlertsView = lazyDialog(() => import("@/components/Alerts").then((m) => m.AlertsView));
 

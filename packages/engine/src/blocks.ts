@@ -9,6 +9,7 @@ import {
   type ChoiceQuestion,
   createConversationArtifact,
   filesOf,
+  filesReader,
   getArtifact,
   getArtifactsBatch,
   updateArtifact,
@@ -17,7 +18,7 @@ import { runAuthorityById, UUID } from "./authority";
 import { type BlockStateView, getBlockState } from "./block-state";
 import { requireChannelAccess } from "./channels";
 import { deliverNotice, publishDelivery } from "./delivery";
-import { inAgentOnlyDm, isAgentOnlyDm } from "./dms";
+import { channelParties, inAgentOnlyDm, isAgentOnlyDm } from "./dms";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent } from "./events";
 import { cutText } from "./format";
@@ -645,10 +646,7 @@ export async function answerChoices(
 /** Choices need someone to pick: a run a person is behind, where people read (ADR 0124). */
 export async function someoneAnswers(ctx: ToolContext) {
   if (ctx.background || !ctx.runId) return false;
-  const [channel] = await ctx.db
-    .select({ kind: channels.kind, dmKey: channels.dmKey })
-    .from(channels)
-    .where(and(eq(channels.id, ctx.channelId), eq(channels.orgId, ctx.orgId)));
+  const channel = await channelParties(ctx);
   if (!channel || isAgentOnlyDm(channel)) return false;
   return (await runAuthorityById(ctx.db, ctx.orgId, ctx.runId)).kind === "person";
 }
@@ -849,6 +847,7 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
 
   return {
     name: "blocks",
+    mayList: (name) => name === SHOW_BLOCK_TOOL || name === START_POLL_TOOL || name === ASK_CHOICES_TOOL,
     tools: async (ctx) =>
       listsEveryTool(ctx)
         ? [showBlock, startPoll, choices]
@@ -903,12 +902,13 @@ export async function listMessagesWithCards(
   userId: string,
   orgId: string,
   channelId: string,
-  options: Omit<NonNullable<Parameters<typeof listMessages>[4]>, "onRows"> = {},
+  options: NonNullable<Parameters<typeof listMessages>[4]> = {},
 ): Promise<{ messages: MessageView[]; cards: MessageCards }> {
   let early: { asks: string; cards: Promise<MessageCards> } | undefined;
   const messages = await listMessages(deps.db, userId, orgId, channelId, {
     ...options,
     onRows: (rows) => {
+      options.onRows?.(rows);
       const refs = cardRefs(rows);
       const cards = cardsOf(deps, userId, orgId, refs);
       // Said by the read that counts: this one may be left aside.
@@ -965,6 +965,7 @@ async function cardsOf(
     out.approvals = await approvalsRead;
     return out;
   }
+  const member = filesReader(deps.db, userId, orgId);
   const rows = await filesOf(deps.db, orgId, refs);
   const kinds = new Map(rows.map((r) => [r.id, r.kind]));
   const cards = refs.filter((r) => CARD_KINDS.includes(kinds.get(r.id) as (typeof CARD_KINDS)[number]));
@@ -972,7 +973,7 @@ async function cardsOf(
   const batchRefs = [...cards.slice(0, MAX_PAGE_CARDS), ...files];
   const [approvalViews, loadedArtifacts] = await Promise.all([
     approvalsRead,
-    getArtifactsBatch(deps, userId, orgId, batchRefs, rows),
+    getArtifactsBatch(deps, userId, orgId, batchRefs, rows, member),
   ]);
   out.artifacts = loadedArtifacts;
   out.approvals = approvalViews;

@@ -6,7 +6,7 @@ import {
   useArtifactVersions,
   useFileConversation,
   useFileUnread,
-  useLivePeers,
+  useLivePeer,
   useRestoreLiveVersion,
   useSaveLiveVersion,
 } from "@agenteschat/client";
@@ -28,7 +28,7 @@ import {
   useMatchMedia,
 } from "@agenteschat/ui";
 import { useNavigate } from "@tanstack/react-router";
-import { type ComponentType, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentType, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDeleteArtifact } from "@/components/artifacts/ArtifactActions";
 import { useFileShare } from "@/components/artifacts/ShareDialog";
@@ -78,12 +78,15 @@ export interface LiveFileSearch extends LiveEditorSearch {
  */
 export const LIVE_COMPACT_QUERY = "(max-width: 760px)";
 
-/** The editor of each kind; a kind this build has none for says so instead of opening. */
+/**
+ * The editor of each kind; a kind this build has none for says so instead of opening. Each draws for its own props:
+ * what turns on the page around it (a face that comes, the talk that opens) never draws the file again.
+ */
 const EDITORS: Partial<Record<LiveKind, ComponentType<LiveEditorProps>>> = {
-  spreadsheet: Spreadsheet,
-  slides: Slides,
-  canvas: Canvas,
-  document: DocumentEditor,
+  spreadsheet: memo(Spreadsheet),
+  slides: memo(Slides),
+  canvas: memo(Canvas),
+  document: memo(DocumentEditor),
 };
 
 /**
@@ -119,7 +122,6 @@ export function LiveFilePage({
   const kind: LiveKind | null = artifact && isLiveFileKind(artifact.kind) ? artifact.kind : null;
   const live = useLiveRoomWeb(org.id, fileId, { kind });
   const version = useLiveVersionRoom(org.id, fileId, search.v, kind);
-  const peers = useLivePeers(live.room);
   const looks = usePeerLooks();
   const pageRef = useRef<HTMLDivElement | null>(null);
   // The page's element as state too: its width is watched once it is there (`usePageRoom`).
@@ -133,6 +135,8 @@ export function LiveFilePage({
   const [saveOpen, setSaveOpen] = useState(false);
   const [keysOpen, setKeysOpen] = useState(false);
   const [followId, setFollowId] = useState<number | null>(null);
+  // Whom the person follows alone: everyone's moves are the header's faces' and the editor's to draw.
+  const following = useLivePeer(live.room, followId);
   const save = useSaveLiveVersion(org.id, fileId);
   const restore = useRestoreLiveVersion(org.id, fileId);
   const share = useFileShare();
@@ -174,7 +178,6 @@ export function LiveFilePage({
   }, [live.room, t, toast]);
 
   // Whom the person follows: their presence says so, and the island shows while they are here.
-  const following = followId === null ? null : (peers.find((p) => p.clientId === followId) ?? null);
   const followedName = useRef<string | null>(null);
   if (following) followedName.current = looks(following.user).name;
   useEffect(() => {
@@ -189,6 +192,8 @@ export function LiveFilePage({
   }, [followId, following, live.status, toast, t]);
   const follow = useCallback((peer: Peer | null) => setFollowId(peer ? peer.clientId : null), []);
   const stopFollowing = useCallback(() => setFollowId(null), []);
+
+  const toggleVersions = useCallback(() => setVersionsOpen((o) => !o), []);
 
   const readOnlyNow = live.loaded && live.mode === "view";
   const previewing = search.v !== undefined;
@@ -429,7 +434,6 @@ export function LiveFilePage({
                 live={live}
                 previewing={previewing}
                 compact={folded}
-                peers={peers}
                 followId={followId}
                 onFollow={follow}
                 talk={
@@ -445,7 +449,7 @@ export function LiveFilePage({
                 onShare={() => artifact && share.open(artifact)}
                 onCopyLink={() => artifact && share.copyLink(artifact)}
                 onPresent={present}
-                onVersions={() => setVersionsOpen((o) => !o)}
+                onVersions={toggleVersions}
                 onSave={openSave}
                 onShortcuts={() => setKeysOpen(true)}
                 onDelete={() => artifact && remover.ask(artifact)}
@@ -502,7 +506,7 @@ export function LiveFilePage({
                       onAsk={previewing ? undefined : ask}
                       onQuote={previewing ? undefined : quote}
                       reveal={previewing ? null : reveal}
-                      onVersions={() => setVersionsOpen((o) => !o)}
+                      onVersions={toggleVersions}
                     />
                   </div>
                 ) : (

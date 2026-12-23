@@ -37,6 +37,8 @@ export interface TipProps extends HTMLAttributes<HTMLElement> {
    * screen reader hears the words as the button's description. A finger opens it with a long press, since a tap acts.
    */
   button?: boolean;
+  /** The element is a `<time>` of this moment (its `dateTime`), its words the `children`; a `<span>` without it. */
+  dateTime?: string;
 }
 
 type Sent =
@@ -121,6 +123,7 @@ export function Tip({
   delay = TIP_OPEN_MS,
   open: held = false,
   button = false,
+  dateTime,
   children,
   ...rest
 }: TipProps) {
@@ -197,6 +200,13 @@ export function Tip({
         {dressed}
         {layer}
       </>
+    );
+  if (dateTime !== undefined)
+    return (
+      <time ref={attach} dateTime={dateTime} {...props}>
+        {children}
+        {layer}
+      </time>
     );
   return (
     <span ref={attach} {...props}>

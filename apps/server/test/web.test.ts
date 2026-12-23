@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { brotliDecompressSync, gunzipSync } from "node:zlib";
 import { createApp } from "../src/app";
 import { createTestServer } from "./harness";
 
@@ -39,7 +40,7 @@ describe("web app serving", () => {
     expect(res.headers.get("cross-origin-resource-policy")).toBeNull();
   });
 
-  test("a script goes compressed when the build wrote it so and the browser takes it; the page never does", async () => {
+  test("a script goes compressed when the build wrote it so and the browser takes it", async () => {
     writeFileSync(join(dir, "assets", "app.js.br"), "brotli bytes");
     writeFileSync(join(dir, "assets", "app.js.gz"), "gzip bytes");
     const br = await app.request("/assets/app.js", { headers: { "accept-encoding": "gzip, deflate, br" } });
@@ -52,10 +53,67 @@ describe("web app serving", () => {
     const plain = await app.request("/assets/app.js");
     expect(plain.headers.get("content-encoding")).toBeNull();
     expect(await plain.text()).toBe("console.log(1)");
-    const page = await app.request("/org/abc", { headers: { "accept-encoding": "br" } });
-    expect(page.headers.get("content-encoding")).toBeNull();
     rmSync(join(dir, "assets", "app.js.br"));
     rmSync(join(dir, "assets", "app.js.gz"));
+  });
+
+  test("the page goes compressed too, in one trip, and whole to who can't read it so", async () => {
+    const whole = `<!doctype html><div id="root"></div><!-- ${"boot ".repeat(3000)} -->`;
+    const before = readFileSync(join(dir, "index.html"), "utf8");
+    writeFileSync(join(dir, "index.html"), whole);
+    try {
+      const ask = (encoding?: string, path = "/org/abc") =>
+        app.request(path, encoding ? { headers: { "accept-encoding": encoding } } : undefined);
+      const br = await ask("gzip, deflate, br, zstd");
+      expect(br.headers.get("content-encoding")).toBe("br");
+      expect(br.headers.get("content-type")).toContain("text/html");
+      expect(br.headers.get("cache-control")).toBe("no-cache");
+      expect(br.headers.get("x-robots-tag")).toBe("noindex");
+      const bytes = await br.bytes();
+      expect(br.headers.get("content-length")).toBe(String(bytes.byteLength));
+      expect(brotliDecompressSync(bytes).toString()).toBe(whole);
+      const gz = await ask("gzip;q=0.8, br;q=0");
+      expect(gz.headers.get("content-encoding")).toBe("gzip");
+      expect(gunzipSync(await gz.bytes()).toString()).toBe(whole);
+      for (const refused of [undefined, "identity", "br;q=0, gzip;q=0"]) {
+        const plain = await ask(refused);
+        expect(plain.headers.get("content-encoding")).toBeNull();
+        expect(await plain.text()).toBe(whole);
+      }
+      // A cache in front keeps one of each.
+      for (const res of [await ask("br"), await ask()]) expect(res.headers.get("vary")).toContain("Accept-Encoding");
+      // The next build's page, never the one kept from before.
+      writeFileSync(join(dir, "index.html"), whole.replaceAll("boot", "next"));
+      expect(brotliDecompressSync(await (await ask("br")).bytes()).toString()).toContain("next next");
+    } finally {
+      writeFileSync(join(dir, "index.html"), before);
+    }
+  });
+
+  test("an icon is kept for a day, then only asked about; the service worker and the page are asked for each time", async () => {
+    const icon = await app.request("/favicon.svg");
+    expect(icon.headers.get("cache-control")).toBe("public, max-age=86400, stale-while-revalidate=604800");
+    expect(icon.headers.get("content-type")).toContain("image/svg+xml");
+    expect(await icon.text()).toContain("<svg");
+    const etag = icon.headers.get("etag") ?? "";
+    const same = await app.request("/favicon.svg", { headers: { "if-none-match": `"other", ${etag}` } });
+    expect(same.status).toBe(304);
+    expect(await same.text()).toBe("");
+    expect(same.headers.get("etag")).toBe(etag);
+    const before = readFileSync(join(dir, "favicon.svg"), "utf8");
+    writeFileSync(join(dir, "favicon.svg"), "<svg><!-- new --></svg>");
+    try {
+      const changed = await app.request("/favicon.svg", { headers: { "if-none-match": etag } });
+      expect(changed.status).toBe(200);
+      expect(await changed.text()).toContain("new");
+    } finally {
+      writeFileSync(join(dir, "favicon.svg"), before);
+    }
+    for (const path of ["/sw.js", "/", "/unavailable.html", "/runner/agentes-runner.mjs"])
+      expect({ path, cache: (await app.request(path)).headers.get("cache-control") }).toEqual({
+        path,
+        cache: "no-cache",
+      });
   });
 
   test("the extension link downloads this build's ZIP and never serves the app in its place", async () => {

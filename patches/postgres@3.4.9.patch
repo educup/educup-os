@@ -1,0 +1,44 @@
+diff --git a/src/connection.js b/src/connection.js
+index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..6a6622b585c964e3e112877c33353ae599bb877e 100644
+--- a/src/connection.js
++++ b/src/connection.js
+@@ -49,6 +49,8 @@ const errorFields = {
+   82  : 'routine'            // R
+ }
+ 
++const plainValue = x => x === null || typeof x !== 'object'
++
+ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose = noop } = {}) {
+   const {
+     sslnegotiation,
+@@ -172,6 +174,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+       build(q)
+       return write(toBuffer(q))
+         && !q.describeFirst
++        && !q.unseen
+         && !q.cursorFn
+         && sent.length < max_pipeline
+         && (!q.options.onexecute || q.options.onexecute(connection))
+@@ -235,7 +238,11 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     q.onlyDescribe && (delete statements[q.signature])
+     q.parameters = q.parameters || parameters
+     q.prepared = q.prepare && q.signature in statements
+-    q.describeFirst = q.onlyDescribe || (parameters.length && !q.prepared)
++    // The first time a statement is sent, postgres.js asks for its values' types and waits for them. Where every value is
++    // text, a number, a boolean or null they are written the same whatever the type, so one trip is enough
++    // (`options.plain_values`, set by a client whose serializers leave text as it is).
++    q.unseen = parameters.length && !q.prepared
++    q.describeFirst = q.onlyDescribe || (q.unseen && !(options.plain_values && parameters.every(plainValue)))
+     q.statement = q.prepared
+       ? statements[q.signature]
+       : { string, types, name: q.prepare ? statementId + statementCount++ : '' }
+@@ -245,7 +252,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+ 
+   function write(x, fn) {
+     chunk = chunk ? Buffer.concat([chunk, x]) : Buffer.from(x)
+-    if (fn || chunk.length >= 1024)
++    // What one turn sends goes in one write, large values included: each write is a system call.
++    if (fn || chunk.length >= 65536)
+       return nextWrite(fn)
+     nextWriteTimer === null && (nextWriteTimer = setImmediate(nextWrite))
+     return true

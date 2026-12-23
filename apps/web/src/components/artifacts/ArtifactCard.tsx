@@ -26,10 +26,11 @@ import { useOpenLive } from "@/components/live/open";
 import { useOrg } from "@/components/org-context";
 import { canCopyImage, contextMenuHandler, copyImage, type MenuEntry } from "@/lib/context-menu";
 import { Markdown } from "@/lib/markdown";
+import { pictureWidth } from "@/lib/picture-width";
 import { useToast } from "@/lib/toast";
 import { useArtifactDownload, useDeleteArtifact } from "./ArtifactActions";
 import { FileAudio } from "./FileAudio";
-import { FileVideo, MAX_THUMB_BYTES, usePageText, usePreviewUrl } from "./FileView";
+import { FileVideo, MAX_THUMB_BYTES, usePageText, usePreviewUrl } from "./file-parts";
 import { HtmlFrame } from "./HtmlFrame";
 import { MermaidDiagram } from "./Mermaid";
 import { PdfCover } from "./PdfCover";
@@ -614,13 +615,11 @@ function PictureCover({
     ) : (
       <TypeCover content={content} />
     );
-  const src = (width: 480 | 960) => api.artifacts.thumbUrl(org.id, artifactId, { version, width });
+  const width = pictureWidth([480, 960], alone ? 400 : 206);
   return (
     <span className="artifact-tile__picture">
       <img
-        src={src(480)}
-        srcSet={`${src(480)} 480w, ${src(960)} 960w`}
-        sizes={alone ? "400px" : "206px"}
+        src={api.artifacts.thumbUrl(org.id, artifactId, { version, width })}
         alt={t("files.imageAlt", { title })}
         loading="lazy"
         decoding="async"

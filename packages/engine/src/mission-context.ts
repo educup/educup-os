@@ -1,6 +1,7 @@
 import { and, type Executor, eq, inArray, schema } from "@agenteschat/db";
 import { taskRequester } from "./machine-tasks";
 import { getMessage } from "./messages";
+import { onceInRead } from "./one-read";
 import type { ToolContext } from "./tools/types";
 
 const { missions, missionParticipants } = schema;
@@ -15,27 +16,29 @@ export async function missionOfRun(
   ctx: Pick<ToolContext, "db" | "orgId" | "agentId" | "threadRootId">,
 ): Promise<RunMission | null> {
   if (!/^[0-9a-f-]{36}$/i.test(ctx.threadRootId)) return null;
-  const [row] = await ctx.db
-    .select({
-      id: missions.id,
-      orgId: missions.orgId,
-      agentId: missions.agentId,
-      ownerId: missions.ownerId,
-      machineId: missions.machineId,
-      status: missions.status,
-      executor: missions.executor,
-      threadRootId: missions.threadRootId,
-      channelId: missions.channelId,
-      title: missions.title,
-    })
-    .from(missions)
-    .where(
-      and(
-        eq(missions.orgId, ctx.orgId),
-        eq(missions.threadRootId, ctx.threadRootId),
-        inArray(missions.status, ["proposed", "active", "paused", "awaiting_close"]),
+  const [row] = await onceInRead(ctx.db, `thread-mission:${ctx.orgId}:${ctx.threadRootId}`, async () =>
+    ctx.db
+      .select({
+        id: missions.id,
+        orgId: missions.orgId,
+        agentId: missions.agentId,
+        ownerId: missions.ownerId,
+        machineId: missions.machineId,
+        status: missions.status,
+        executor: missions.executor,
+        threadRootId: missions.threadRootId,
+        channelId: missions.channelId,
+        title: missions.title,
+      })
+      .from(missions)
+      .where(
+        and(
+          eq(missions.orgId, ctx.orgId),
+          eq(missions.threadRootId, ctx.threadRootId),
+          inArray(missions.status, ["proposed", "active", "paused", "awaiting_close"]),
+        ),
       ),
-    );
+  );
   return row && row.agentId === ctx.agentId ? row : null;
 }
 

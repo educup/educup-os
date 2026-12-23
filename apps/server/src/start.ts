@@ -682,6 +682,8 @@ async function boot(
   if (config.FONTS_DIR && !hasFontFiles()) log.warn("fonts", { dir: config.FONTS_DIR, found: false });
   // SVG pictures drawn as PNGs for exports and models (ADR 0196 §8); without it they are left out of those.
   if (!(await enableSvgRasterizer())) log.warn("svg pictures", { drawn: false, because: "resvg didn't load" });
+  /** When someone last asked this server for something, a health check aside. */
+  let lastAskedAt = Date.now();
   const workers = startWorkers({
     db: database.db,
     handlers: engine.handlers,
@@ -717,6 +719,7 @@ async function boot(
       : {}),
     outbox,
     builtInDatabase: !database.client,
+    idleMs: () => Date.now() - lastAskedAt,
     role: config.SERVER_ROLE,
     bootTasks,
     errors,
@@ -849,6 +852,7 @@ async function boot(
         // The largest file plus framing. Each route still applies its own narrower limit.
         maxRequestBodySize: DRIVE_FILE_BYTES + 1024 * 1024,
         fetch: (req, srv) => {
+          if (!req.url.endsWith("/api/health")) lastAskedAt = Date.now();
           trustPeer(req.headers, srv.requestIP(req)?.address, config.TRUSTED_PROXIES);
           // This Bun doesn't count the wait after a body, but nothing says it never will.
           if (isFileUpload(req)) srv.timeout(req, UPLOAD_IDLE_S);

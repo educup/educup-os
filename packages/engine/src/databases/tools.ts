@@ -460,6 +460,7 @@ export function createDatabaseToolSource(deps: DatabaseToolDeps): ToolSource {
 
   return {
     name: "databases",
+    mayList: (name) => name.startsWith("pg_"),
     async tools(ctx) {
       if (!deps.databases) return [];
       const connections = await orgDbConnections(ctx.db, ctx.orgId);

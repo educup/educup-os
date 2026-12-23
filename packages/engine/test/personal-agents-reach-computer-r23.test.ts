@@ -353,8 +353,8 @@ describe("twenty-third round: a Drive file's id, however it is cased (L5)", () =
       },
       { a: doc.id, b: doc.id.toUpperCase() },
     );
-    // One read and the dispatch guard: never a second read of the same file.
-    expect(transactions).toBe(2);
+    // One read, and a dispatch guard for each of the two uploads: never a second read of the same file.
+    expect(transactions).toBe(3);
     expect(sent).toEqual(["v1", "v1"]);
   });
 });

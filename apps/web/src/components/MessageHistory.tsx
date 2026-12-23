@@ -12,18 +12,24 @@ import {
   useUploadFile,
 } from "@agenteschat/client";
 import { saveErrorText } from "@agenteschat/client/lib/errors";
-import { Button, Checkbox, Dialog, DialogBody, DialogFooter, Icon, Textarea } from "@agenteschat/ui";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { Button, Checkbox, Dialog, DialogBody, DialogFooter, Icon, MessageRowContext, Textarea } from "@agenteschat/ui";
+import { useContext, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import "./message-history.css";
 import { UploadButton } from "./artifacts/Upload";
 import { observeMessage } from "./message-exposure";
 import { useOrg } from "./org-context";
 
+/**
+ * Says that a message reached this person, and was seen once its row was on screen a moment. It draws nothing: only one
+ * the reader may still edit has an element, which the composer's ArrowUp finds (`data-edit-own`), or one outside a row
+ * of the kit's, to find its row by.
+ */
 export function MessageExposure({ message, edit }: { message: Message; edit?: () => void }) {
   const { org, me } = useOrg();
   const api = useApi();
   const ref = useRef<HTMLSpanElement>(null);
+  const inRow = useContext(MessageRowContext);
   const editable = Boolean(edit && mayReviseMessage(message, me.user.id));
   const trigger = useEffectEvent(() => edit?.());
   useEffect(() => {
@@ -39,13 +45,14 @@ export function MessageExposure({ message, edit }: { message: Message; edit?: ()
   const eligible = !message.local && !message.deletedAt && message.author.id !== me.user.id;
   const receiptKey = eligible ? JSON.stringify([message.channelId, message.id, version]) : null;
   useEffect(() => {
-    const row = ref.current?.closest("[data-message-id]");
+    const row = (inRow ?? ref).current?.closest("[data-message-id]");
     if (!row || !receiptKey) return;
     const message = currentMessage();
     queueMessageAck(api, org.id, me.user.id, message, false);
     if (typeof IntersectionObserver === "undefined") return;
     return observeMessage(row, () => queueMessageAck(api, org.id, me.user.id, message, true));
-  }, [api, org.id, me.user.id, receiptKey]);
+  }, [api, org.id, me.user.id, receiptKey, inRow]);
+  if (inRow && !editable) return null;
   return <span hidden ref={ref} data-edit-own={editable ? (message.threadId ?? message.channelId) : undefined} />;
 }
 

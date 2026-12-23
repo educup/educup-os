@@ -98,6 +98,7 @@ export async function missingPermissions(ctx: Pick<ToolContext, "db" | "orgId" |
 export function createPermissionToolSource(): ToolSource {
   return {
     name: "permissions",
+    mayList: (name) => name === REQUEST_PERMISSION_TOOL,
     async tools(ctx) {
       if ((await getAgentCached(ctx.db, ctx.orgId, ctx.agentId))?.scope === "personal") return [];
       const missing = await missingPermissions(ctx).catch(() => []);

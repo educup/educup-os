@@ -1,4 +1,4 @@
-import { and, type Database, eq, inArray, schema, sql } from "@agenteschat/db";
+import { and, type Database, eq, inArray, isOneOf, schema, sql } from "@agenteschat/db";
 import { getAgentCached } from "../agents";
 import { personalDmSql } from "../dms";
 import { NotFoundError } from "../errors";
@@ -63,7 +63,7 @@ export async function personalAgentOwners(db: Database, orgId: string, ids?: rea
       and(
         eq(agents.orgId, orgId),
         eq(agents.scope, "personal"),
-        ids ? inArray(agents.id, [...new Set(ids)]) : undefined,
+        ids ? isOneOf(agents.id, [...new Set(ids)]) : undefined,
       ),
     );
   return new Map(rows.map((a) => [a.id, a.owner]));
@@ -114,7 +114,7 @@ export async function personalRunOwners(db: Database, orgId: string, metas: Reco
     .select({ id: agentRuns.id, owner: agents.ownerUserId })
     .from(agentRuns)
     .innerJoin(agents, and(eq(agents.orgId, agentRuns.orgId), eq(agents.id, agentRuns.agentId)))
-    .where(and(eq(agentRuns.orgId, orgId), inArray(agentRuns.id, ids), eq(agents.scope, "personal")));
+    .where(and(eq(agentRuns.orgId, orgId), isOneOf(agentRuns.id, ids), eq(agents.scope, "personal")));
   return new Map(rows.map((run) => [run.id, run.owner]));
 }
 

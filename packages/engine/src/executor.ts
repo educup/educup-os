@@ -445,7 +445,7 @@ import {
 } from "./run-inbox";
 import { recordRunMessageSources } from "./run-message-sources";
 import { deliverNoticeToRun } from "./run-resume";
-import { runState } from "./run-state";
+import { runColumns, runState, withOwnTranscript } from "./run-state";
 import { issueRunToolToken, revokeRunToolTokens } from "./run-tool-tokens";
 import {
   type ArtifactLink,
@@ -7591,7 +7591,8 @@ async function executeRunInner(
           .update(agentRuns)
           .set({ turns: sql`${agentRuns.turns} + 1` })
           .where(eq(agentRuns.id, run.id))
-          .returning(),
+          // Never its transcript, tens of KB on every turn: this process holds it.
+          .returning(runColumns),
         addRunStep(db, run, "model_call", {
           model: result.model,
           ...(ranItself > 0 ? { executed: ranItself } : {}),
@@ -7605,7 +7606,11 @@ async function executeRunInner(
           ...(narration ? { narration: cutText(narration, 4000) } : {}),
         }),
       ]);
-      if (counted[0]) run = counted[0];
+      if (counted[0]) {
+        // While a computer brain worked, its bridge wrote to the row: that one is read back whole.
+        const own = turnPlan.kind === "model" ? withOwnTranscript(run, counted[0], transcript) : null;
+        run = own ?? (await db.select().from(agentRuns).where(eq(agentRuns.id, run.id)))[0] ?? run;
+      }
       // A computer brain's call through the bridge paused the run during the turn: it waits now.
       if (turnPlan.kind !== "model" && (run.status === "waiting_approval" || run.status === "waiting_input")) {
         return suspendedByBridge(run.status, turnText, deltas.text() ? deltas.textBefore : undefined);

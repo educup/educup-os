@@ -7,11 +7,12 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { FileAudio } from "@/components/artifacts/FileAudio";
-import { MAX_THUMB_BYTES, usePreviewUrl } from "@/components/artifacts/FileView";
+import { MAX_THUMB_BYTES, usePreviewUrl } from "@/components/artifacts/file-parts";
 import { MermaidDiagram } from "@/components/artifacts/Mermaid";
 import { PdfCover } from "@/components/artifacts/PdfCover";
 import { LiveCover } from "@/components/live/LiveCover";
 import { useOrg } from "@/components/org-context";
+import { pictureWidth } from "@/lib/picture-width";
 import { VideoCover } from "./VideoCover";
 
 const DOC_LINES = 8;
@@ -33,7 +34,7 @@ function listedFile(artifact: Artifact): ArtifactFileContent | null {
 }
 
 /** About how wide each size's picture is drawn, for the browser to pick the small copy that fits the screen. */
-const SHOWN_WIDTH: Record<PreviewSize, string> = { xs: "32px", sm: "54px", md: "300px", lg: "480px" };
+const SHOWN_WIDTH: Record<PreviewSize, number> = { xs: 32, sm: 54, md: 300, lg: 480 };
 
 const extensionOf = (name: string) => (/\.([a-z0-9]{1,8})$/i.exec(name)?.[1] ?? "").slice(0, 4).toUpperCase();
 
@@ -223,14 +224,10 @@ function FilePreview({
   const { url, failed } = usePreviewUrl(artifact.id, artifact.version, content.contentType, image);
   const ext = extensionOf(content.name) || t("drive.fileBadge");
   if (small) {
-    const src = (width: 96 | 480 | 960) =>
-      api.artifacts.thumbUrl(org.id, artifact.id, { version: artifact.version, width });
-    const tiny = size === "xs" || size === "sm";
+    const width = pictureWidth(size === "xs" || size === "sm" ? [96, 480] : [480, 960], SHOWN_WIDTH[size]);
     return (
       <img
-        src={src(tiny ? 96 : 480)}
-        srcSet={tiny ? `${src(96)} 96w, ${src(480)} 480w` : `${src(480)} 480w, ${src(960)} 960w`}
-        sizes={SHOWN_WIDTH[size]}
+        src={api.artifacts.thumbUrl(org.id, artifact.id, { version: artifact.version, width })}
         alt=""
         decoding="async"
         onError={() => setNoSmall(true)}

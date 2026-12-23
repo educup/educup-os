@@ -82,6 +82,18 @@ const withProgressNote = (schema: ToolDefinition["inputSchema"]): ToolDefinition
   properties: { ...(schema.properties as Record<string, unknown>), progress_note: { type: "string" } },
 });
 
+/** Every tool the missions' source may list. */
+const MISSION_TOOLS: ReadonlySet<string> = new Set([
+  "propose_mission",
+  "update_plan",
+  "record_findings",
+  "report",
+  "ask_decision",
+  "request_review",
+  "complete_mission",
+  "request_approval",
+]);
+
 /**
  * The agent's side of missions (ADR 0029), scope `sandbox:run`:
  * `propose_mission` (the work is planned before the person presses Start).
@@ -434,6 +446,7 @@ export function createMissionToolSource(deps: Omit<MissionDeps, "db">): ToolSour
 
   return {
     name: "missions",
+    mayList: (name) => MISSION_TOOLS.has(name),
     async tools(ctx) {
       const keys = await grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId);
       const names = ["propose_mission", "update_plan", "report", "ask_decision", "request_review", "complete_mission"];

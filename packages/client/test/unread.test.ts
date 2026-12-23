@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, jest, spyOn, test } from "bun:test";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { keys } from "../src/api/keys";
 import {
   applyUnreadEvent,
@@ -356,6 +356,40 @@ describe("a message's line patches its row instead of reading the list again", (
     expect(stale(qc, keys.archivedChannels(ORG))).toBe(false);
     expect(stale(qc, keys.dms(ORG))).toBe(false);
     await other();
+  });
+
+  test("a read heard while its list is being read is told to the answer, which is asked for again only when unsure", async () => {
+    const answerTo = async (readAt: number, answer: Partial<Channel>, before = at(0)) => {
+      const qc = seeded();
+      qc.setQueryData(keys.channels(ORG), [
+        channel("c1", { unreadCount: 1, lastMessage: shown("m0", at(0)), lastReadAt: before }),
+      ]);
+      const answers = [Promise.withResolvers<Channel[]>(), Promise.withResolvers<Channel[]>()];
+      let asked = 0;
+      const observer = new QueryObserver<Channel[]>(qc, {
+        queryKey: keys.channels(ORG),
+        queryFn: () => answers[asked++]?.promise ?? [],
+        staleTime: Number.POSITIVE_INFINITY,
+      });
+      const off = observer.subscribe(() => {});
+      void qc.refetchQueries({ queryKey: keys.channels(ORG), exact: true });
+      const event = { type: "channel.read", channelId: "c1", userId: "me", lastReadAt: at(readAt) };
+      applyUnreadEvent(qc, ORG, event as never);
+      answers[0]?.resolve([channel("c1", { lastMessage: shown("m0", at(0)), ...answer })]);
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+      const held = row(qc);
+      off();
+      return { asked, held };
+    };
+    // From before the read, and from after it.
+    const older = await answerTo(3, { unreadCount: 1, lastReadAt: at(0) });
+    expect(older).toMatchObject({ asked: 1, held: { unreadCount: 0, lastReadAt: at(3) } });
+    expect((await answerTo(3, { lastReadAt: at(3) })).asked).toBe(1);
+    // Something was said after the read, or the answer knows of another one: only the server can tell.
+    expect((await answerTo(3, { unreadCount: 2, lastMessage: shown("m1", at(5)), lastReadAt: at(0) })).asked).toBe(2);
+    expect((await answerTo(3, { lastReadAt: at(8) })).asked).toBe(2);
+    // Marked as unread again.
+    expect((await answerTo(3, { lastReadAt: at(8) }, at(8))).asked).toBe(2);
   });
 
   test("a reply whose message had the thread lists read asks for them no more; one heard only here does", () => {

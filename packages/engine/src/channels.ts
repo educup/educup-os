@@ -1,6 +1,7 @@
 import type { PubSub } from "@agenteschat/adapters";
 import {
   and,
+  asc,
   type Database,
   desc,
   type Executor,
@@ -1157,13 +1158,21 @@ export async function setChannelAgentAutoReply(
   await publishChannelsChanged(options.pubsub, orgId);
 }
 
+/**
+ * A channel's members in the order they joined, as its details show them. Those who came in the same statement (a
+ * channel made with its people and agents) share their moment: people first, then agents, each by id, so the order is
+ * the same on every read.
+ */
+export const AS_THEY_JOINED = [asc(channelMembers.createdAt), asc(channelMembers.userId), asc(channelMembers.agentId)];
+
 export async function listChannelMembers(db: Database, actorId: string, orgId: string, channelId: string) {
   await requireChannelAccess(db, actorId, orgId, channelId);
   const rows = await db
     .select({ userId: channelMembers.userId, agentId: channelMembers.agentId })
     .from(channelMembers)
     .leftJoin(agents, eq(agents.id, channelMembers.agentId))
-    .where(and(eq(channelMembers.orgId, orgId), eq(channelMembers.channelId, channelId), isNull(agents.archivedAt)));
+    .where(and(eq(channelMembers.orgId, orgId), eq(channelMembers.channelId, channelId), isNull(agents.archivedAt)))
+    .orderBy(...AS_THEY_JOINED);
   return rows.map((r) =>
     r.userId ? { type: "person" as const, id: r.userId } : { type: "agent" as const, id: r.agentId ?? "" },
   );

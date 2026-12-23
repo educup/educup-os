@@ -2217,6 +2217,7 @@ export function createBrowserToolSource(
 
   return {
     name: "browser",
+    mayList: (name) => name.startsWith("browser_") || name === REQUEST_SECRET_TOOL,
     readPage,
     screens,
     async tools(ctx) {

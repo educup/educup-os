@@ -81,6 +81,7 @@ export function createWithdrawRequestToolSource(deps: { pubsub?: PubSub } = {}):
   };
   return {
     name: "withdraw-request",
+    mayList: (name) => name === WITHDRAW_REQUEST_TOOL,
     async tools(ctx) {
       // A routine's background run keeps to its task, as in its context.
       if (ctx.background) return [];

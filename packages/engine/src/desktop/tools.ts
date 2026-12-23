@@ -579,6 +579,7 @@ export function createDesktopToolSource(deps: DesktopToolDeps): ToolSource {
 
   return {
     name: "desktop",
+    mayList: (name) => name.startsWith("desktop_"),
     async tools(ctx) {
       if (!hub) return [];
       // Most agents have no desktop: the cached grants decide before any lookup. Without them (its own, or

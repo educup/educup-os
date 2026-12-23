@@ -13,8 +13,8 @@ import {
   routineReplyOf,
 } from "@agenteschat/client/lib/routines";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { isDoneOnce } from "@/components/routine-bits";
 import { createI18n } from "@/i18n";
-import { isDoneOnce } from "@/pages/RoutinesPage";
 import { ADA_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
