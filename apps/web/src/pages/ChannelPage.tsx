@@ -124,6 +124,7 @@ import {
   firstUnreadId,
   mentionQueue,
   opensAtLastRead,
+  unreadMayBeginAbove,
   unreadThreadRootId,
 } from "@agenteschat/client/lib/chat-look";
 import { draftKeyOf } from "@agenteschat/client/lib/composer-drafts";
@@ -3176,9 +3177,10 @@ function ChannelView({
       followRef.current();
       return;
     }
-    // This browser keeps the newest messages only (`SNAPSHOT_MESSAGES`): the first of those is unread, and so may be
-    // some before it, which the page being read now brings. The line goes there meanwhile, and to its place then.
-    const cut = timeline.find((i) => i.kind === "message")?.key === key && readingNow(messagesKey);
+    // A copy this browser kept may start past the first unread one, which the page being read now brings: the line goes
+    // to the copy's first meanwhile, and to its place then.
+    const oldest = timeline.find((i) => i.kind === "message");
+    const cut = readingNow(messagesKey) && unreadMayBeginAbove(oldest ? [oldest.message] : [], readAt);
     atReadDone.current = !cut;
     if (put?.key === key) return;
     lineInCut.current = cut ? { key, at: Date.now() } : null;
