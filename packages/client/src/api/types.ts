@@ -2222,6 +2222,8 @@ export interface MessageReceipts {
     /** It ended without answering: passed and posted nothing, or canceled before it started. */
     passed?: true;
   }[];
+  /** Tasks at work it was sent into, of agents whose entry in `handled` is another run: whose they were. */
+  steered?: { runId: string; agentId: string }[];
   /** Agents it mentions that won't answer (they don't reply to this person). */
   blocked?: string[];
   /** Agents it only references as part of the request to another agent: no run, by design. */
