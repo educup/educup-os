@@ -586,6 +586,7 @@ const APP_ONLY: Record<string, string> = {
   "PUT /api/app/speech-local": INSTALL_LEVEL,
   "PUT /api/app/telemetry": INSTALL_LEVEL,
   // MEASUREMENT
+  "PUT /artifacts/:artifactId/stills": MEASUREMENT,
   "PUT /artifacts/:artifactId/wave": MEASUREMENT,
   // NOT_MEMBER
   "POST /api/app/invitations/:token/accept": NOT_MEMBER,

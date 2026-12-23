@@ -1,4 +1,5 @@
 import { withoutTrailingSlashes } from "../lib/server";
+import type { VideoStills } from "./types";
 
 /**
  * Fetch wrapper for the private app API. The web app calls it on the same
@@ -82,6 +83,8 @@ export interface TransportOptions {
   readTimeoutMs?: number;
   /** Answers already on their way (the web's page asks for what its address names before the app has loaded). */
   early?: EarlyAnswers;
+  /** Draws a video's stills before it is uploaded, where the platform can; null when it can't. */
+  stillsOf?: (file: File) => Promise<VideoStills | null>;
 }
 
 /** A route's answer as read: its status and its JSON body. */

@@ -2,6 +2,8 @@ import {
   type ArtifactActor,
   type ArtifactDeps,
   type ArtifactView,
+  isStill,
+  stillKey,
   storedFileOfArtifact,
   storedFilesOfArtifacts,
 } from "@agenteschat/engine";
@@ -72,6 +74,26 @@ export function thumbRoutes(deps: AppDeps) {
     const small = await thumbnail(key, width, read);
     if (!small) return apiError(c, 415, "artifact.no_thumbnail", "This file has no small picture");
     return imageFile({ body: small, contentType: "image/webp" });
+  });
+  // A video's still (`setVideoStills`), for who may read the video: asked with the grid's pictures, checked with them.
+  app.get("/organizations/:orgId/artifacts/:artifactId/still", async (c) => {
+    const of = c.req.query("of");
+    const version = Number(c.req.query("version"));
+    if (!isStill(of) || !Number.isSafeInteger(version) || version < 1) {
+      return apiError(c, 400, "invalid_request", "Ask for a version and `of` start or cover");
+    }
+    const orgId = c.req.param("orgId");
+    const userId = c.get("user").id;
+    const asked = { id: c.req.param("artifactId"), version };
+    const file = await stored(`${orgId}/${userId}`, asked, (refs) =>
+      storedFilesOfArtifacts(engine(), userId, orgId, refs),
+    );
+    if (file instanceof Error) throw file;
+    const none = () => apiError(c, 404, "artifact.no_still", "This video has no such still");
+    if (!file.video?.[of]) return none();
+    const store = await engine().blobs.forConfig(orgId, file.storageConfigId);
+    const object = await store.get(stillKey(file.blobKey, of));
+    return object ? imageFile({ body: object.body, contentType: "image/webp" }) : none();
   });
   return app;
 }

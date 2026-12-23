@@ -610,6 +610,6 @@ export type {
 } from "./vault/types";
 
 /** The client the web app uses: the real backend on the same origin (`/api/health`, `/api/app/*`). */
-export function createApiClient(options: Pick<TransportOptions, "fetch" | "early"> = {}): ApiClient {
+export function createApiClient(options: Pick<TransportOptions, "fetch" | "early" | "stillsOf"> = {}): ApiClient {
   return createHttpApi(options);
 }
