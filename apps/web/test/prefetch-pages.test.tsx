@@ -56,56 +56,57 @@ async function start(path = ELSEWHERE) {
   await settle(6);
   return { ...app, api, calls };
 }
-type Go = Parameters<Awaited<ReturnType<typeof start>>["router"]["navigate"]>[0];
+/** Where a link of the workspace goes, by the route: the router types each address apart. */
+type Go = never;
 const params = { orgId: ORG_ID };
 
 const PAGES: [name: string, to: Go, asks: RegExp[]][] = [
-  ["Threads", { to: "/org/$orgId/threads", params } as Go, [/^threads\.list \[\{"tab":"following"\}\]/]],
+  ["Threads", { to: "/org/$orgId/threads", params } as never, [/^threads\.list \[\{"tab":"following"\}\]/]],
   [
     "a channel's threads",
-    { to: "/org/$orgId/threads", params, search: { channel: ENG_ID } } as Go,
+    { to: "/org/$orgId/threads", params, search: { channel: ENG_ID } } as never,
     [new RegExp(`^threads\\.list .*"tab":"all","channelId":"${ENG_ID}"`)],
   ],
   [
     "the missions",
-    { to: "/org/$orgId/threads", params, search: { tab: "missions" } } as Go,
+    { to: "/org/$orgId/threads", params, search: { tab: "missions" } } as never,
     [/^missions\.list .*"open"/, /^missions\.list .*"closed"/],
   ],
   [
     "Tarefas",
-    { to: "/org/$orgId/issues", params } as Go,
+    { to: "/org/$orgId/issues", params } as never,
     [/^issues\.list \[\{\}\]/, /^issues\.columns/, /^issues\.projects/, /^issues\.sprints/, /^orgs\.issuesView/],
   ],
   [
     "my tasks",
-    { to: "/org/$orgId/issues", params, search: { scope: "mine" } } as Go,
+    { to: "/org/$orgId/issues", params, search: { scope: "mine" } } as never,
     [/^issues\.list \[\{"mine":true\}\]/, /^issues\.columns/],
   ],
   [
     "Drive",
-    { to: "/org/$orgId/drive", params } as Go,
+    { to: "/org/$orgId/drive", params } as never,
     [/^artifacts\.page \[\{"folderId":null\}/, /^artifacts\.folders/],
   ],
   [
     "a conversation's files",
-    { to: "/org/$orgId/drive", params, search: { in: ENG_ID } } as Go,
+    { to: "/org/$orgId/drive", params, search: { in: ENG_ID } } as never,
     [new RegExp(`^artifacts\\.page \\[\\{"channelIds":\\["${ENG_ID}"\\]\\}`)],
   ],
-  ["Calendário", { to: "/org/$orgId/calendar", params } as Go, [/^calendar\.range/]],
+  ["Calendário", { to: "/org/$orgId/calendar", params } as never, [/^calendar\.range/]],
   [
     "the calendar on a day",
-    { to: "/org/$orgId/calendar", params, search: { day: "2026-03-10" } } as Go,
+    { to: "/org/$orgId/calendar", params, search: { day: "2026-03-10" } } as never,
     [/^calendar\.range \["2026-03-(09|10|08)T/],
   ],
-  ["the inbox", { to: "/org/$orgId/notifications", params } as Go, [/^notifications\.list .*"filter":"forYou"/]],
+  ["the inbox", { to: "/org/$orgId/notifications", params } as never, [/^notifications\.list .*"filter":"forYou"/]],
   [
     "the inbox on a filter and a scope",
-    { to: "/org/$orgId/notifications", params, search: { filter: "all", scope: "agent" } } as Go,
+    { to: "/org/$orgId/notifications", params, search: { filter: "all", scope: "agent" } } as never,
     [/^notifications\.list .*"scope":"agent","filter":"all"/],
   ],
   [
     "Início",
-    { to: "/org/$orgId/home", params } as Go,
+    { to: "/org/$orgId/home", params } as never,
     [
       /^notifications\.list .*"waiting"/,
       /^notifications\.list .*"all"/,
