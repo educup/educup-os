@@ -242,51 +242,73 @@ describe("a camera or a shared screen in a call", () => {
 });
 
 describe("joining", () => {
-  test("the microphone is asked for before the room is connected, once", async () => {
-    let ready: () => void = () => {};
-    roomPlan.ready = new Promise<void>((ok) => {
-      ready = ok;
+  /** A promise and its end, for a room or a device that takes its time. */
+  const later = () => {
+    let ok: () => void = () => {};
+    let no: (error: Error) => void = () => {};
+    const wait = new Promise<void>((yes, fail) => {
+      ok = yes;
+      no = fail;
     });
+    wait.catch(() => {});
+    return { wait, ok: () => ok(), no: (error: Error) => no(error) };
+  };
+  const mute = () => click(screen().getByRole("button", { name: "Silenciar" }));
+
+  test("the microphone's device opens while the room connects, and joins once it is", async () => {
+    const connected = later();
+    roomPlan.ready = connected.wait;
     await join();
-    expect(room().asked).toEqual(["mic on", "connect"]);
-    await says(() => ready());
-    expect(room().asked).toEqual(["mic on", "connect"]);
-    // Muting and coming back are asked of the room as they come.
-    await click(screen().getByRole("button", { name: "Silenciar" }));
-    await click(screen().getByRole("button", { name: "Silenciar" }));
-    expect(room().asked.slice(2)).toEqual(["mic off", "mic on"]);
+    expect(room().asked).toEqual(["device", "connect"]);
+    await says(() => connected.ok());
+    expect(room().asked).toEqual(["device", "connect", "publish"]);
+    // From then on it is the room's, muted and back without opening another.
+    await mute();
+    await mute();
+    expect(room().asked.slice(3)).toEqual(["mic off", "mic on"]);
+    expect(room().opened).toHaveLength(1);
   });
 
-  test("a blocked microphone says so, and the call goes on without it", async () => {
+  test("muted while the device opens: it joins muted, never heard", async () => {
+    const device = later();
+    roomPlan.mic = () => device.wait;
+    await join();
+    await mute();
+    expect(room().asked).toEqual(["device", "connect"]);
+    await says(() => device.ok());
+    expect(room().asked[2]).toBe("publish muted");
+    expect(room().localParticipant.isMicrophoneEnabled).toBe(false);
+  });
+
+  test("a blocked microphone says so, the call goes on without it, and trying again asks the device again", async () => {
     roomPlan.mic = () => Promise.reject(new DOMException("denied", "NotAllowedError"));
     await join();
     expect(screen().getByRole("alert").textContent).toContain("microfone");
-    expect(room().asked).toEqual(["mic on", "connect"]);
-    // Trying again asks the device again.
+    expect(room().asked).toEqual(["device", "connect"]);
     roomPlan.mic = undefined;
     await click(within(screen().getByRole("alert")).getAllByRole("button")[0] as HTMLElement);
-    expect(room().asked).toEqual(["mic on", "connect", "mic on"]);
+    expect(room().asked.slice(2)).toEqual(["mic on", "device", "publish"]);
     expect(document.querySelector(".call-stage")).toBeTruthy();
   });
 
-  test("leaving while the microphone is still opening says I left, not that the call failed", async () => {
-    let refuse: (error: Error) => void = () => {};
-    roomPlan.mic = () =>
-      new Promise((_, no) => {
-        refuse = no;
-      });
+  test("leaving while the device opens lets it go once it does, and says I left, not that the call failed", async () => {
+    const device = later();
+    roomPlan.mic = () => device.wait;
     await join();
     await click(screen().getByRole("button", { name: "Sair" }));
-    await says(() => refuse(new Error("the room is gone")));
+    await says(() => device.ok());
+    expect(room().opened.map((t) => t.stopped)).toEqual([true]);
+    expect(room().asked).toEqual(["device", "connect", "disconnect"]);
     expect(screen().queryByRole("alert")).toBeNull();
     expect(screen().getByText("Você saiu da chamada.")).toBeTruthy();
   });
 
-  test("a room that can't be reached lets go of the microphone opened for it", async () => {
-    roomPlan.ready = Promise.reject(new Error("unreachable"));
-    roomPlan.ready.catch(() => {});
+  test("a room that can't be reached lets go of the device opened for it", async () => {
+    const connected = later();
+    roomPlan.ready = connected.wait;
     await join();
+    await says(() => connected.no(new Error("unreachable")));
     expect(screen().getByRole("alert")).toBeTruthy();
-    expect(room().asked).toEqual(["mic on", "connect", "disconnect"]);
+    expect(room().opened.map((t) => t.stopped)).toEqual([true]);
   });
 });

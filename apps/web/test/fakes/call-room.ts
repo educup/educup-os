@@ -12,7 +12,15 @@ export class FakeTrack {
   readonly sid = `TR_${++sids}`;
   readonly attachedElements: HTMLMediaElement[] = [];
   readonly mediaStreamTrack = {} as MediaStreamTrack;
+  isMuted = false;
+  stopped = false;
   constructor(readonly kind: Kind = "video") {}
+  async mute() {
+    this.isMuted = true;
+  }
+  stop() {
+    this.stopped = true;
+  }
   attach(el: HTMLMediaElement = document.createElement(this.kind)) {
     if (!this.attachedElements.includes(el)) this.attachedElements.push(el);
     el.dataset.track = this.sid;
@@ -68,10 +76,26 @@ class FakeLocalParticipant extends FakeParticipant {
       this.room.emit("localTrackPublished");
     } else if (this.publications.delete(source)) this.room.emit("localTrackUnpublished");
   }
+  /** The device opens (`roomPlan.mic`), for a track not in the room yet. */
+  createTracks = async () => {
+    this.room.asked.push("device");
+    await roomPlan.mic?.();
+    const track = new FakeTrack("audio");
+    this.room.opened.push(track);
+    return [track];
+  };
+  publishTrack = async (track: FakeTrack) => {
+    this.room.asked.push(track.isMuted ? "publish muted" : "publish");
+    this.publications.set("microphone", { track, isMuted: track.isMuted });
+    this.room.emit("localTrackPublished");
+  };
   setMicrophoneEnabled = async (on: boolean) => {
     this.room.asked.push(on ? "mic on" : "mic off");
-    if (on) await roomPlan.mic?.();
-    await this.set("microphone", on, "audio");
+    const pub = this.publications.get("microphone");
+    if (pub) {
+      pub.isMuted = !on;
+      this.room.emit(on ? "trackUnmuted" : "trackMuted");
+    } else if (on) for (const track of await this.createTracks()) await this.publishTrack(track);
   };
   setCameraEnabled = (on: boolean) => this.set("camera", on);
   setScreenShareEnabled = (on: boolean) => this.set("screen_share", on);
@@ -92,6 +116,8 @@ export class FakeRoom {
   readonly handlers = new Map<string, Set<Handler>>();
   /** What the page asked of the room, in order. */
   readonly asked: string[] = [];
+  /** The microphone's tracks its device gave. */
+  readonly opened: FakeTrack[] = [];
   constructor() {
     rooms.push(this);
   }
