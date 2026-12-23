@@ -43,6 +43,17 @@ export const MessageLookContext = createContext<MessageLook | null>(null);
 /** What a row's `MessageText` holds besides its words in `bubbles`: the name on top, the time at the end. */
 const BubbleContext = createContext<{ head: ReactNode; tail: ReactNode; quote?: ReactNode } | null>(null);
 
+/** The row put no element around its foot: the `MessageFoot` in it brings its own. */
+const FootPlacesItself = createContext(false);
+
+/**
+ * What a row's `foot` holds that may have nothing to show: where the row lets it (`selfPlaced`), the line under the
+ * message comes with it, and there is none while it draws nothing.
+ */
+export function MessageFoot({ children }: { children: ReactNode }) {
+  return useContext(FootPlacesItself) ? <div className="ac-msg__foot">{children}</div> : children;
+}
+
 export interface MessageProps extends Omit<HTMLAttributes<HTMLElement>, "children"> {
   /** The avatar element. Omitted for grouped (continuation) messages. */
   avatar?: ReactNode;
@@ -103,6 +114,12 @@ export interface MessageProps extends Omit<HTMLAttributes<HTMLElement>, "childre
   cardHead?: boolean;
   /** The name's color in `bubbles`, on a light and on a dark surface. */
   nameColor?: readonly [string, string];
+  /**
+   * Parts that need no element of the row's around them: an `avatar` whose own root is the column (it carries
+   * `ac-msg__avatar`), a `foot` that is one `MessageFoot`. The same all along for a row: a part that changes place is
+   * drawn anew, and what was open in it closes.
+   */
+  selfPlaced?: { avatar?: boolean; foot?: boolean };
   /** Lays the body out as a column (approval cards). */
   stacked?: boolean;
   /** Muted, at the end of the header's line, or in a grouped message's gutter (e.g. the receipt check). */
@@ -186,6 +203,7 @@ export function Message({
   bare,
   cardHead: headOnCard = false,
   nameColor,
+  selfPlaced,
   stacked,
   aside,
   foot,
@@ -246,6 +264,7 @@ export function Message({
   const markNode = mark && <span className="ac-msg__mark">{mark}</span>;
   const gutterAside = groupedAside && look?.faces !== false;
   const footAside = groupedAside && look?.faces === false;
+  const ownFoot = Boolean(selfPlaced?.foot) && look?.faces !== false;
   // The keys' focus in my row: its head is hidden, so its time's details open under its bubble.
   const [keysIn, setKeysIn] = useState(false);
   useEffect(() => {
@@ -468,6 +487,8 @@ export function Message({
             </span>
           )}
         </span>
+      ) : selfPlaced?.avatar ? (
+        avatar
       ) : (
         <span className="ac-msg__avatar">{avatar}</span>
       )}
@@ -512,17 +533,19 @@ export function Message({
           </div>
         )}
         {mine && !inBubble && !footed && markNode && <div className="ac-msg__own-foot">{markNode}</div>}
-        {(foot || footAside) && (
-          <div className="ac-msg__foot">
-            {footAside && (
-              <span className="ac-msg__aside">
-                {markNode}
-                {aside}
-              </span>
+        {ownFoot
+          ? foot
+          : (foot || footAside) && (
+              <div className="ac-msg__foot">
+                {footAside && (
+                  <span className="ac-msg__aside">
+                    {markNode}
+                    {aside}
+                  </span>
+                )}
+                {foot}
+              </div>
             )}
-            {foot}
-          </div>
-        )}
       </div>
       {menu &&
         menuAt &&
@@ -535,7 +558,11 @@ export function Message({
         )}
     </article>
   );
-  return <MessageRowContext.Provider value={row}>{drawnRow}</MessageRowContext.Provider>;
+  return (
+    <MessageRowContext.Provider value={row}>
+      <FootPlacesItself.Provider value={ownFoot}>{drawnRow}</FootPlacesItself.Provider>
+    </MessageRowContext.Provider>
+  );
 }
 
 export interface MessageTextProps extends HTMLAttributes<HTMLDivElement> {
