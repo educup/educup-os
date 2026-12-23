@@ -1,11 +1,22 @@
-import { type Query, type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { BoundedMap } from "@agenteschat/ui/bounded-map";
+import {
+  mutationOptions,
+  type Query,
+  type QueryClient,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { useRef } from "react";
+import { answerWithin, errorCode, sendWaits } from "../lib/errors";
 import { githubCommentOf } from "../lib/github-comment";
 import { pacer } from "../lib/pace";
 import type { ApiClient } from "./client";
 import { useApi } from "./context";
 import { keys } from "./keys";
 import type { Ack, Edit } from "./message-history-api";
-import { cacheMessage } from "./queries";
+import { SEND_ANSWER_MS } from "./queries";
+import { applyRevised, baseVersion, beginRevision, settleRevision, withRevisions } from "./revisions";
 import type { ChannelEvent, Message } from "./types";
 
 /** How far apart the reads of a burst of receipts are: one at its start, one at its end. */
@@ -96,15 +107,83 @@ export function useMessageHistory(orgId: string, m: Message, enabled = true) {
     gcTime: 0,
     retry: false,
   });
-  const edit = useMutation({
-    mutationFn: (input: Omit<Edit, "version">) =>
-      api.messageHistory.edit(orgId, m.id, { ...input, version: m.editedAt ?? m.createdAt }),
-    onSuccess: (updated) => {
-      cacheMessage(qc, orgId, updated);
-      reloadReceipts(qc, orgId, m.channelId, true);
+  const edit = useMutation(reviseMutation(api, qc, orgId, m));
+  return { history, edit };
+}
+
+/** The conversation's messages and its threads', and nothing else of it. */
+const readMessagesAgain = (qc: QueryClient, orgId: string, channelId: string) =>
+  void qc.invalidateQueries({
+    queryKey: ["org", orgId, "channel", channelId],
+    predicate: (q) => q.queryKey[4] === "messages" || q.queryKey[4] === "thread",
+  });
+
+/** An edit as its editor gives it. `files`: what it holds, by name, for the editor to open again on them. */
+export type Revise = Omit<Edit, "version"> & { files?: { id: string; title: string }[] };
+
+/** Edits the server refused, or never answered, by message: their editor opens again on what was written, and why. */
+const refused = new BoundedMap<string, { input: Revise; error: unknown }>(50);
+export const refusedRevision = (messageId: string) => refused.get(messageId);
+export const forgetRefusedRevision = (messageId: string) => void refused.delete(messageId);
+
+/**
+ * An edit shows at once in every copy of the message here, as a message sent does, and is the server's from its answer
+ * on. Refused, or with no answer, the words from before come back and what was written is kept (`refusedRevision`):
+ * never lost, and never shown as saved. Several edits of one message go one after the other, each against the version
+ * the one before it made.
+ */
+export function reviseMutation(api: ApiClient, qc: QueryClient, orgId: string, m: Message, onRefused?: () => void) {
+  return mutationOptions({
+    scope: { id: `revise:${m.id}` },
+    // Offline it fails at once, with what was written still in hand, and not whenever the connection is back.
+    networkMode: "always",
+    mutationFn: ({ files: _, ...input }: Revise) =>
+      answerWithin(
+        api.messageHistory.edit(orgId, m.id, { ...input, version: baseVersion(qc, orgId, m) }),
+        SEND_ANSWER_MS,
+      ),
+    onMutate: (input) => {
+      refused.delete(m.id);
+      return { token: beginRevision(qc, orgId, m, input) };
+    },
+    onSuccess: (updated: Message, _input: Revise, { token }) => settleRevision(qc, orgId, m, token, updated),
+    onError: (error, input, context) => {
+      if (context) settleRevision(qc, orgId, m, context.token);
+      refused.set(m.id, { input, error });
+      // Written all the same, maybe, or edited elsewhere: what the server has now is read.
+      if (sendWaits(error) || errorCode(error) === "version_conflict") readMessagesAgain(qc, orgId, m.channelId);
+      onRefused?.();
     },
   });
-  return { history, edit };
+}
+
+/**
+ * An edit of this message by an editor that closes with it. `onRefused`: with the message as it is now, for the editor
+ * to open again on what was written (`refusedRevision`).
+ */
+export function useRevise(orgId: string, m: Message, onRefused: (message: Message) => void) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const heard = useRef(onRefused);
+  heard.current = onRefused;
+  return (input: Revise) => {
+    const options = reviseMutation(api, qc, orgId, m, () => heard.current(withRevisions(qc, orgId, [m])[0] ?? m));
+    void qc
+      .getMutationCache()
+      .build(qc, options)
+      .execute(input)
+      .catch(() => {});
+  };
+}
+
+/** `message.revised`: the message it brings goes into its copies here; from an older server the conversation reads. */
+export function reviseMessages(
+  qc: QueryClient,
+  orgId: string,
+  event: Extract<ChannelEvent, { type: "message.revised" }>,
+) {
+  if (!applyRevised(qc, orgId, event)) return reloadReceipts(qc, orgId, event.channelId, true);
+  if (event.more) readMessagesAgain(qc, orgId, event.channelId);
 }
 
 export function useReceiptPreference(orgId: string) {

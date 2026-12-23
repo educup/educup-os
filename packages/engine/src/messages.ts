@@ -2966,10 +2966,21 @@ export async function getMessageFor(
   messageId: string,
   viewerId: string,
 ): Promise<Message | null> {
-  const row = await getMessage(db, orgId, messageId);
-  if (!row) return null;
-  const [shown] = await heldWordsForPeople(db, orgId, [row], viewerId);
-  return shown ?? null;
+  return (await getMessagesFor(db, orgId, [messageId], viewerId)).get(messageId) ?? null;
+}
+
+/** Several messages, each as `getMessageFor` gives it, by id: one that isn't there or is held from them is left out. */
+export async function getMessagesFor(
+  db: Executor,
+  orgId: string,
+  messageIds: readonly string[],
+  viewerId: string,
+): Promise<Map<string, Message>> {
+  const rows = await db
+    .select()
+    .from(messages)
+    .where(and(eq(messages.orgId, orgId), inArray(messages.id, [...new Set(messageIds)])));
+  return new Map((await heldWordsForPeople(db, orgId, rows, viewerId)).map((m) => [m.id, m]));
 }
 
 /**

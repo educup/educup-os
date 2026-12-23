@@ -45,7 +45,7 @@ import { confidentialThreadSql, threadIsConfidential } from "./confidential";
 import { answersAgentsOnly, peopleSee } from "./consultations";
 import { isAgentOnlyDm, openDm } from "./dms";
 import { markdownToDocx } from "./docx";
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
+import { ConflictError, ForbiddenError, isUniqueViolation, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent, publishListChanged } from "./events";
 import { MODEL_FILE_READ_BYTES, type ModelFile, openForModel, tooBigToReadNote, transcriptKey } from "./file-reader";
 import { FontError, fontMediaType, readFont, sniffFont } from "./fonts/sfnt";
@@ -132,6 +132,7 @@ import {
   fileConversationReaderSql,
   fileSeenSql,
   fileSharedSql,
+  readsByWhatItStandsFor,
   taskReaderSql,
 } from "./task-access";
 
@@ -1220,18 +1221,15 @@ async function readsWhereItLives(db: Database, userId: string, orgId: string, ch
       visibility: channels.visibility,
       kind: channels.kind,
       memberId: channelMembers.id,
-      // A task's conversation: whoever sees the task (ADR 0145).
-      taskReader: taskReaderSql(sql`${channels.id}`, sql`${userId}::text`),
-      // A live file's conversation: whoever reads the file (ADR 0199).
-      fileReader: sql<boolean>`${channels.kind} = 'file' and ${fileConversationReaderSql(sql`${channels.id}`, sql`${userId}::text`)}`,
       admin: sql<boolean>`${adminChannelSql(sql`${orgId}::uuid`, sql`${userId}::text`)}`,
     })
     .from(channels)
     .leftJoin(channelMembers, and(eq(channelMembers.channelId, channels.id), eq(channelMembers.userId, userId)))
     .where(and(eq(channels.id, channelId), eq(channels.orgId, orgId)));
   if (!row) return false;
-  if (row.kind === "task") return row.taskReader === true || String(row.taskReader) === "t";
-  if (row.kind === "file") return row.fileReader === true || String(row.fileReader) === "t";
+  // A task's conversation, or a live file's: whoever sees the task or reads the file.
+  const standsFor = await readsByWhatItStandsFor(db, userId, { id: channelId, kind: row.kind });
+  if (standsFor !== null) return standsFor;
   return (
     row.memberId !== null ||
     (row.visibility === "public" && row.kind === "channel") ||
@@ -2439,13 +2437,21 @@ export async function createFileArtifact(
     signal?: AbortSignal;
     /** What a tool brought back for the agent to work on, not saved for anyone: it stays in the run's conversation. */
     byProduct?: boolean;
+    /**
+     * The id a person's app chose for it: sent again with the same one (the first answer was lost on the way), it is the
+     * file already here, never a second one.
+     */
+    id?: string;
   },
 ): Promise<ArtifactDetailView> {
   input.signal?.throwIfAborted();
+  const sent = input.id ? await fileSentAs(deps, actor, orgId, input.id) : null;
+  if (sent) return sent;
   const place = await (input.byProduct ? placeNew : placeFile)(deps.db, actor, orgId, input);
   const file = fileInput(input);
-  const { artifact, blob } = await insertArtifact(deps, actor, orgId, {
+  const inserting = insertArtifact(deps, actor, orgId, {
     ...place,
+    ...(input.id ? { id: input.id } : {}),
     kind: "file",
     untrusted: true,
     excerpt: file.name,
@@ -2454,7 +2460,32 @@ export async function createFileArtifact(
     author: input.author,
     signal: input.signal,
   });
-  return detail(artifact, 1, storedFileContent(file.name, blob, input.bytes));
+  try {
+    const { artifact, blob } = await inserting;
+    return detail(artifact, 1, storedFileContent(file.name, blob, input.bytes));
+  } catch (error) {
+    // Both tries were here at once, and the other one landed first.
+    const first = input.id && isUniqueViolation(error) ? await fileSentAs(deps, actor, orgId, input.id) : null;
+    if (first) return first;
+    throw error;
+  }
+}
+
+/** The file this person already sent under `id`, null when none has it. Anything else under it is refused unsaid. */
+async function fileSentAs(deps: ArtifactDeps, actor: ArtifactActor, orgId: string, id: string) {
+  const [row] = await deps.db
+    .select({
+      orgId: artifacts.orgId,
+      kind: artifacts.kind,
+      byType: artifacts.createdByType,
+      byId: artifacts.createdById,
+    })
+    .from(artifacts)
+    .where(eq(artifacts.id, id));
+  if (!row) return null;
+  const mine = row.orgId === orgId && row.kind === "file" && row.byType === "person" && actor.type === "person";
+  if (!mine || row.byId !== actor.userId) throw new ConflictError("This id can't be used", "artifact.id_taken");
+  return getArtifact(deps, actor, orgId, id);
 }
 
 /** A new version of a `file` artifact from bytes (who may: like documents and tables). */

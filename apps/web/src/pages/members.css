@@ -181,6 +181,34 @@
   }
 }
 
+/* Rows off screen wait for their styles and layout, in the page all the same: find in page, the keyboard and a screen
+   reader reach them, and each keeps its measured height once seen (the Inbox and Threads do the same). On screen only
+   (paper has no scroll), and whole while it is hovered, focused or holds an open menu or card, so nothing is clipped.
+   The heights are a row's own without its padding and hairline: off by one, the scroll bar moved as the list was read. */
+@supports (overflow-anchor: auto) {
+  @media screen {
+    .ac-list__row:is(.members-person, .members-agent) {
+      content-visibility: auto;
+      contain-intrinsic-block-size: auto 54px;
+    }
+    .ac-list__row.members-agent {
+      contain-intrinsic-block-size: auto 48px;
+    }
+    /* A narrow list's rows, with a line of their own for when they were last here. */
+    @container (max-width: 479px) {
+      .ac-list__row.members-person {
+        contain-intrinsic-block-size: auto 84px;
+      }
+      .ac-list__row.members-agent {
+        contain-intrinsic-block-size: auto 56px;
+      }
+    }
+    .ac-list__row:is(.members-person, .members-agent):is(:hover, :focus-within, :has([aria-expanded="true"])) {
+      content-visibility: visible;
+    }
+  }
+}
+
 /* An agent, the kit's FoldRow: its glyph, its name and who answers for it on one line, its plan's word at the end only
    when it needs someone. Its account and usage open under it. */
 .ac-list:has(> .members-agent) {

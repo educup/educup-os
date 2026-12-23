@@ -41,20 +41,19 @@ export function watchLoad(
     if (sockets > 0 && deps.sockets() >= sockets) return "sockets";
     return null;
   };
-  const timer = setInterval(() => {
-    lagMs = histogram.count > 0 ? histogram.percentile(99) / 1e6 : 0;
-    histogram.reset();
-    if (pingSince === null) {
-      const since = performance.now();
-      pingSince = since;
-      void deps
-        .ping()
-        .catch(() => {})
-        .finally(() => {
-          dbMs = performance.now() - since;
-          pingSince = null;
-        });
-    }
+  const ping = () => {
+    if (pingSince !== null) return;
+    const since = performance.now();
+    pingSince = since;
+    void deps
+      .ping()
+      .catch(() => {})
+      .finally(() => {
+        dbMs = performance.now() - since;
+        pingSince = null;
+      });
+  };
+  const say = () => {
     const now = overloaded();
     if (now !== was) {
       deps.log.warn(now ? "overloaded: turning new sockets and reads away" : "no longer overloaded", {
@@ -65,10 +64,35 @@ export function watchLoad(
       });
       was = now;
     }
-  }, sampleMs);
-  timer.unref();
+  };
+  let timer: ReturnType<typeof setInterval>;
+  const start = () => {
+    timer = setInterval(() => {
+      lagMs = histogram.count > 0 ? histogram.percentile(99) / 1e6 : 0;
+      histogram.reset();
+      ping();
+      say();
+    }, sampleMs);
+    timer.unref();
+  };
+  start();
   return {
     overloaded,
+    /** Nobody asks for anything (`watchActivity`): there is no one to turn away. */
+    rest() {
+      clearInterval(timer);
+      histogram.disable();
+      lagMs = 0;
+      dbMs = 0;
+      say();
+    },
+    /** Someone does: the database is asked at once, as nothing was known of it meanwhile. */
+    wake() {
+      histogram.reset();
+      histogram.enable();
+      ping();
+      start();
+    },
     stop() {
       clearInterval(timer);
       histogram.disable();

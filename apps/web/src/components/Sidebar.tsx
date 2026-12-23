@@ -198,7 +198,7 @@ import { arrivalProps, useArrivals } from "./lodi-cursor/arrivals";
 import { useRowsDrawIn } from "./lodi-cursor/runner";
 import { useNow } from "./missions/MissionBits";
 import { COMPACT_QUERY, useMediaQuery, useNavDrawer } from "./NavDrawer";
-import { NewChannelDialog } from "./NewChannelDialog";
+import { NewChannelDialog } from "./new-channel";
 import { useOrg } from "./org-context";
 import { StatusLine } from "./Presence";
 import { MyFace, OrgMark } from "./ProfilePhoto";
@@ -1021,7 +1021,11 @@ export const Sidebar = memo(function Sidebar() {
 
       {/* Each from its first opening on: closed, they read the lists too, and drew with every one that moved. */}
       {dialogs.archived && <ArchivedChannelsDialog open={showArchived} onClose={() => setShowArchived(false)} />}
-      {dialogs.channel && <NewChannelDialog open={creatingChannel} onOpenChange={setCreatingChannel} />}
+      {dialogs.channel && (
+        <Suspense fallback={null}>
+          <NewChannelDialog open={creatingChannel} onOpenChange={setCreatingChannel} />
+        </Suspense>
+      )}
       {dialogs.setup && <SidebarSetupDialog open={customizing} onClose={() => setCustomizing(false)} />}
 
       {/* Beta: the way to the feedback form, a row of its own at the bottom, where this server takes it. Not beside

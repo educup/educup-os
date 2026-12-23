@@ -8,6 +8,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -15,6 +16,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useWaitingTotal } from "@/hooks/useInboxWaiting";
+import { putBehind } from "@/lib/behind";
 import { droppedCount, useArrivals } from "./lodi-cursor/arrivals";
 import { OnMove } from "./OnMove";
 import { useOrg } from "./org-context";
@@ -61,7 +63,8 @@ interface NavDrawer {
   /** Handlers for the sidebar: a link closes it; swiping left closes it. */
   navProps: {
     id: string;
-    "data-open": boolean;
+    /** Not `data-open`: a section's own rules on that one would restyle every row of the drawer. */
+    "data-drawer": "open" | "closed";
     tabIndex: -1;
     onClick: (e: { target: EventTarget }) => void;
     onTouchStart: (e: TouchEvent) => void;
@@ -74,7 +77,7 @@ const NavDrawerContext = createContext<NavDrawer | null>(null);
 /** The drawer state, or null outside the workspace shell. */
 export const useNavDrawer = () => useContext(NavDrawerContext);
 
-/** How long the drawer takes to come in (responsive.css). */
+/** How long the drawer takes to come in, or to go (responsive.css). */
 const SLIDE_MS = 240;
 /** Swipes shorter than this (px) don't close the drawer. */
 const SWIPE = 48;
@@ -92,6 +95,8 @@ export function NavDrawerProvider({ children }: { children: ReactNode }) {
 
   // Where focus goes once the page behind is reachable again.
   const restore = useRef<HTMLElement | null>(null);
+  /** A link closes it: its page comes in the same commit. */
+  const followed = useRef(false);
   const close = useCallback((options?: { restoreFocus?: boolean }) => {
     restore.current = options?.restoreFocus ? opener.current : null;
     opener.current = null;
@@ -128,29 +133,45 @@ export function NavDrawerProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [open, close]);
 
-  // Open: focus moves into the navigation, and (as a drawer) the page behind can't be reached.
+  // On its way out it stays seen, by a mark of its own (`data-closing`): what it holds is hidden once, as it ends. Set
+  // in the same commit, so the rows are not styled again as it starts.
+  const gone = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useLayoutEffect(() => {
+    const nav = document.getElementById(NAV_ID);
+    if (!open || !compact || !nav) return;
+    clearTimeout(gone.current);
+    delete nav.dataset.closing;
+    return () => {
+      nav.dataset.closing = "";
+      gone.current = setTimeout(() => delete nav.dataset.closing, SLIDE_MS);
+    };
+  }, [open, compact]);
+
+  // Open: focus moves into the navigation, and (as a drawer) the page behind can't be reached (`putBehind`).
   useEffect(() => {
     if (!open) return;
     const nav = document.getElementById(NAV_ID);
-    nav?.focus({ preventScroll: true });
-    const behind =
-      compact && nav?.parentElement
-        ? Array.from(nav.parentElement.children).filter(
-            (el): el is HTMLElement =>
-              el !== nav && el instanceof HTMLElement && !el.classList.contains("shell__scrim"),
-          )
-        : [];
-    // Once it stands open: `inert` is handed down, and restyling the whole page held up the drawer's first frame. Until
-    // then its scrim takes every touch, and the focus is already in it.
-    const still = setTimeout(() => {
-      for (const el of behind) el.inert = true;
-    }, SLIDE_MS);
+    if (!nav) return;
+    nav.focus({ preventScroll: true });
+    const giveBack = putBehind(
+      nav,
+      () =>
+        compact
+          ? Array.from(nav.parentElement?.children ?? []).filter(
+              (el): el is HTMLElement =>
+                el !== nav && el instanceof HTMLElement && !el.classList.contains("shell__scrim"),
+            )
+          : [],
+      // Once it stands open: its rows are styled as it comes in, enough for one frame.
+      SLIDE_MS,
+    );
     return () => {
-      clearTimeout(still);
-      for (const el of behind) el.inert = false;
       const back = restore.current;
       restore.current = null;
-      if (back?.isConnected) back.focus();
+      giveBack(() => {
+        if (back?.isConnected) back.focus();
+      }, followed.current);
+      followed.current = false;
     };
   }, [open, compact]);
 
@@ -163,11 +184,14 @@ export function NavDrawerProvider({ children }: { children: ReactNode }) {
       toggle,
       navProps: {
         id: NAV_ID,
-        "data-open": open,
+        "data-drawer": open ? "open" : "closed",
         tabIndex: -1,
         onClick: (e) => {
           // Following a link closes it even when the page doesn't change (the current channel).
-          if (open && e.target instanceof Element && e.target.closest("a[href]")) close();
+          if (!open || !(e.target instanceof Element)) return;
+          if (!e.target.closest("a[href]")) return;
+          followed.current = true;
+          close();
         },
         onTouchStart: (e) => {
           const t = e.touches[0];

@@ -1,5 +1,7 @@
 import type { SnapshotStorage } from "@agenteschat/client";
 import { desktopCache, hasDesktopCache } from "./desktop";
+import { lastPlace } from "./start";
+import { STORAGE_KEYS, storage } from "./storage";
 
 const DB = "agentes";
 const DB_VERSION = 2;
@@ -69,6 +71,14 @@ async function run<T>(
 /** Counts the wipes: chats still being read from the disk while one ran belong to whoever left, and are let go. */
 let wipes = 0;
 
+/** The page the app is about to show: its address's, or where the last visit ended when the address names none. */
+function openingPath(): string {
+  const { pathname } = window.location;
+  const org =
+    /^\/org\/([\w-]+)\/?$/.exec(pathname)?.[1] ?? (pathname === "/" ? storage.get(STORAGE_KEYS.lastOrg) : null);
+  return (org && lastPlace(org)) || pathname;
+}
+
 /** Loads persisted browser IndexedDB tier-2 chats into `chatMemory` in the background so switches hydrate synchronously. */
 async function warmBrowserChats() {
   const at = wipes;
@@ -115,10 +125,21 @@ export const snapshotStore: SnapshotStorage = {
         return native;
       }
     }
-    const value = await run<unknown>(STORE, "readonly", (s) => s.get(KEY));
+    // The conversation being opened comes with the lists: it is drawn with them, and asks for its saved messages once.
+    // The rest follow (`warmBrowserChats`): in time for a click, too late for the first screen.
+    const at = wipes;
+    const path = openingPath();
+    const chat = /^\/org\/([\w-]+)\/c\/([\w-]+)/.exec(path)?.slice(1, 3).join("/");
+    const [value, saved] = await Promise.all([
+      run<unknown>(STORE, "readonly", (s) => s.get(KEY)),
+      chat ? run<unknown>(CHATS_STORE, "readonly", (s) => s.get(chat)) : null,
+    ]);
     if (typeof value === "string") {
       shellMemory = value;
-      void warmBrowserChats();
+      if (chat && typeof saved === "string" && at === wipes) chatMemory.set(chat, saved);
+      const rest = warmBrowserChats();
+      // A direct message's address names who it is with, not its conversation: any of them may be the one.
+      if (/^\/org\/[\w-]+\/dm\//.test(path)) await rest;
       return value;
     }
     return null;

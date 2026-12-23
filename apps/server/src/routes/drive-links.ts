@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import {
   attachmentDisposition,
@@ -18,6 +19,7 @@ import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { rangedResponse, storedResponse } from "../http/byte-range";
 import { requestLimitIp } from "../http/client-ip";
+import { pageResponse } from "../http/web-files";
 import {
   type AppDeps,
   body,
@@ -126,21 +128,30 @@ const privateHeaders = {
   "x-robots-tag": "noindex, nofollow, noarchive",
 };
 const unavailable = () => new Response("Not found", { status: 404, headers: privateHeaders });
-const viewerPolicy =
-  "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src blob: data: 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+/**
+ * The page runs the build's own scripts and nothing written in it, but for its map of their names
+ * (apps/web/vite-import-map.ts), let in by its exact text.
+ */
+export function viewerPolicy(page: string) {
+  const map = /<script type="importmap">([\s\S]*?)<\/script>/.exec(page)?.[1];
+  const scripts = map === undefined ? "" : ` 'sha256-${createHash("sha256").update(map).digest("base64")}'`;
+  return `default-src 'none'; script-src 'self'${scripts}; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src blob: data: 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`;
+}
 
 /** Anonymous reads have their own projection. The visitor's session never grants access, even to a signed-in member. */
 export function registerDriveShortLinks(app: OpenAPIHono, deps: AppDeps, webDir?: string) {
-  const viewer = (c: Context, status: number) => {
-    if (webDir)
-      return new Response(Bun.file(join(webDir, "public-drive.html")), {
+  const viewer = async (c: Context, status: number) => {
+    if (webDir) {
+      const page = await Bun.file(join(webDir, "public-drive.html")).text();
+      return pageResponse(page, c.req.header("accept-encoding"), {
         status,
         headers: {
           ...privateHeaders,
           "content-type": "text/html; charset=utf-8",
-          "content-security-policy": viewerPolicy,
+          "content-security-policy": viewerPolicy(page),
         },
       });
+    }
     // In the local two-process setup Vite owns the HTML. The fragment keeps the code out of
     // the dev asset request. Don't forward links from a deployed or custom public origin.
     const code = c.req.param("code") ?? "";

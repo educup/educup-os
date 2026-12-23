@@ -997,11 +997,15 @@ describe("RealtimeConnection", () => {
     expect(sockets[0]?.sent.at(-1)).toEqual({ type: "ping" });
     sockets[0]?.push({ type: "pong" });
     // An hour asleep: no ping, no wait. The new one is dialed in the same breath.
+    expect(conn.waking).toBe(false);
     now += 3_600_000;
+    expect(conn.waking).toBe(true);
     conn.checkAlive();
     expect(sockets[0]?.closed).toBe(true);
     expect(sockets).toHaveLength(2);
+    expect(conn.waking).toBe(true);
     sockets[1]?.open();
+    expect(conn.waking).toBe(false);
     expect(sockets[1]?.sent).toEqual([{ type: "subscribe", channelId: "c1" }]);
     expect(clock.pending.map((p) => p.ms)).toEqual([0]);
     clock.runNext();
@@ -1011,6 +1015,7 @@ describe("RealtimeConnection", () => {
     conn.checkAlive();
     expect(sockets).toHaveLength(3);
     sockets[2]?.drop();
+    expect(conn.waking).toBe(false);
     expect(clock.pending.map((p) => p.ms)).toEqual([1000]);
     clock.runNext();
     sockets[3]?.open();

@@ -680,11 +680,12 @@ describe("the phone's members sheet: a dialog over the channel", () => {
   test("focus goes in, the channel behind is inert; Esc closes it and focus is back on the toggle", async () => {
     const panel = await openSheet();
     expect(panel.contains(document.activeElement)).toBe(true);
-    expect((screen().getByRole("main") as HTMLElement).inert).toBe(true);
+    // Once the sheet is drawn: until then its scrim takes every touch.
+    await waitFor(() => expect((screen().getByRole("main") as HTMLElement).inert).toBe(true));
     await act(async () => fireEvent.keyDown(window, { key: "Escape" }));
     await settle(1);
     expect(sheet()).toBeNull();
-    expect((screen().getByRole("main") as HTMLElement).inert).toBe(false);
+    await waitFor(() => expect((screen().getByRole("main") as HTMLElement).inert).toBe(false));
     expect(document.activeElement === toggle()).toBe(true);
   });
 

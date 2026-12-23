@@ -6,7 +6,7 @@ import { COMPACT_QUERY, NAV_ID } from "@/components/NavDrawer";
  * What a history Back closes before it leaves the page: a dialog, a menu, a picker's list, a side pane (`SidePanel`),
  * the phone's navigation drawer. One Radix keeps through its exit (`data-state="closed"`) is already going.
  */
-const OVERLAYS = `[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], dialog[open], .thread-panel, #${NAV_ID}[data-open="true"]`;
+const OVERLAYS = `[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], dialog[open], .thread-panel, #${NAV_ID}[data-drawer="open"]`;
 
 /** The open overlays, bottom first: each opens after (and portals after) the one it opened from. */
 export function openOverlays(doc: Document = document): Element[] {

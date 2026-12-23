@@ -15,7 +15,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { openApp } from "./ui-bench-app";
+import { AWAY, openApp } from "./ui-bench-app";
 
 const { values: flags, positionals } = parseArgs({
   args: process.argv.slice(2),
@@ -36,39 +36,7 @@ if (!seeded || !existsSync(join(seeded, "seed.json"))) {
   process.exit(2);
 }
 
-/** In the page before the app: a clock that can be moved on, a page that can be hidden, a socket that can die quietly. */
-const before = `(() => {
-  let ahead = 0;
-  const now = Date.now.bind(Date);
-  const Real = Date;
-  window.Date = class extends Real {
-    constructor(...a) { if (a.length) super(...a); else super(now() + ahead); }
-    static now() { return now() + ahead; }
-  };
-  let hidden = false;
-  Object.defineProperty(Document.prototype, "hidden", { configurable: true, get: () => hidden });
-  Object.defineProperty(Document.prototype, "visibilityState", { configurable: true, get: () => (hidden ? "hidden" : "visible") });
-  const sockets = new Set();
-  const Socket = window.WebSocket;
-  window.__opened = [];
-  window.WebSocket = class extends Socket {
-    constructor(...a) {
-      super(...a);
-      sockets.add(this);
-      this.addEventListener("message", (e) => { if (this.dead) e.stopImmediatePropagation(); });
-      this.addEventListener("open", () => window.__opened.push(performance.now()));
-      this.addEventListener("close", () => sockets.delete(this));
-    }
-    send(...a) { if (!this.dead) super.send(...a); }
-  };
-  window.__away = {
-    hide(on) { hidden = on; document.dispatchEvent(new Event("visibilitychange", { bubbles: true })); window.dispatchEvent(new Event(on ? "blur" : "focus")); },
-    kill() { for (const s of sockets) s.dead = true; },
-    later(ms) { ahead += ms; },
-  };
-})();`;
-
-const app = await openApp({ seeded, dist: flags.dist, cpu: 1, before });
+const app = await openApp({ seeded, dist: flags.dist, cpu: 1, before: AWAY });
 const { run, until, seed, on, owner, person } = app;
 
 interface Back {
@@ -123,6 +91,10 @@ async function main() {
           .join(" < ")
           .slice(0, 900)}`,
       );
+    // The page's own timings, sent ten seconds in, and the look at who is in its live files, every fifteen: neither is
+    // part of coming back, and nobody waits for them.
+    const every = request.url.includes("/live/presence") && began && Date.now() - began > 10_000;
+    if (every || request.url.includes("/client-vitals")) return;
     if (s === app.sessionId && request.url.includes("/api/"))
       asked.set(requestId, { url: `${request.method} ${request.url}`, at: Date.now() });
   });
@@ -130,13 +102,19 @@ async function main() {
   on("Network.loadingFailed", (p, s) => {
     if (s === app.sessionId) asked.delete((p as { requestId: string }).requestId);
   });
+  // An empty answer nobody reads ends for Chrome only as it cleans up, up to 16 s later: it was here as it arrived.
+  const empty = new Map<string, number>();
+  on("Network.responseReceived", (p) => {
+    const { requestId, response } = p as { requestId: string; response: { status: number } };
+    if (response.status === 204) empty.set(requestId, Date.now());
+  });
   on("Network.loadingFinished", (p, s) => {
     const { requestId, encodedDataLength } = p as { requestId: string; encodedDataLength: number };
     const one = asked.get(requestId);
     if (s !== app.sessionId || !one) return;
     asked.delete(requestId);
     const path = one.url.replace(app.base, "").replaceAll(String(seed.orgId), ":org");
-    list.push({ path, ms: Date.now() - began, kb: encodedDataLength / 1024 });
+    list.push({ path, ms: (empty.get(requestId) ?? Date.now()) - began, kb: encodedDataLength / 1024 });
   });
 
   const messages = "[...document.querySelectorAll('article[data-message-id]')].some((a) => a.checkVisibility())";

@@ -77,7 +77,7 @@ test("a thread floats over a scrim: everything behind it is out of reach, the to
   expect(members()).toBeTruthy();
   // The sidebar, the conversation and the members are inert; the toasts (a Desfazer) stay live.
   const sidebar = document.querySelector(".sidebar") as HTMLElement;
-  expect(sidebar.closest("[inert]")).toBeTruthy();
+  await waitFor(() => expect(sidebar.closest("[inert]")).toBeTruthy());
   expect((document.querySelector(".channel__col") as HTMLElement).closest("[inert]")).toBeTruthy();
   expect(side.closest("[inert]")).toBeNull();
   await act(async () => services.toasts.show("Salvo"));
@@ -89,7 +89,7 @@ test("a thread floats over a scrim: everything behind it is out of reach, the to
   await settle(3);
   expect(thread()).toBeNull();
   expect(document.querySelector(".thread-panel__scrim")).toBeNull();
-  expect(sidebar.closest("[inert]")).toBeNull();
+  await waitFor(() => expect(sidebar.closest("[inert]")).toBeNull());
   expect((document.querySelector(".channel__col") as HTMLElement).closest("[inert]")).toBeNull();
   expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${ENG_ID}`);
 });
@@ -111,7 +111,7 @@ test("a click on the scrim closes it, and so does Esc, the focus back where it w
   await act(async () => fireEvent.keyDown(document.activeElement as Element, { key: "Escape" }));
   await settle(3);
   expect(thread()).toBeNull();
-  expect(document.activeElement).toBe(reply);
+  await waitFor(() => expect(document.activeElement).toBe(reply));
 });
 
 test("over the agent's page with unsaved edits, a click on the scrim or leaving its address asks first and keeps the page", async () => {
@@ -161,7 +161,7 @@ test("in <body>, over everything: a page's entrance can't hold it inside the pag
   expect(side.parentElement).toBe(document.body);
   expect(side.previousElementSibling?.classList.contains("thread-panel__scrim")).toBe(true);
   expect((document.querySelector(".ac-toasts") as HTMLElement).parentElement).toBe(document.body);
-  expect((document.querySelector(".shell") as HTMLElement).closest("[inert]")).toBeTruthy();
+  await waitFor(() => expect((document.querySelector(".shell") as HTMLElement).closest("[inert]")).toBeTruthy());
 });
 
 test("Ver perfil from a thread, then closed: the focus goes back to what opened the thread", async () => {
@@ -189,5 +189,5 @@ test("Ver perfil from a thread, then closed: the focus goes back to what opened 
   await click(document.querySelector(".thread-panel__scrim") as HTMLElement);
   await settle(4);
   expect(document.querySelector(".thread-panel")).toBeNull();
-  expect(document.activeElement).toBe(reply);
+  await waitFor(() => expect(document.activeElement).toBe(reply));
 });

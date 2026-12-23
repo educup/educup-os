@@ -1,4 +1,4 @@
-import { PART_PATHS, partStands, type ReadAnswer } from "@agenteschat/client";
+import { BOOT_QUERY, PART_PATHS, partStands, type ReadAnswer } from "@agenteschat/client";
 
 /**
  * What the page's address names, asked by index.html before any of the app has loaded: the person and the server, each
@@ -18,10 +18,17 @@ declare global {
   }
 }
 
-/** An answer nobody took this long after it was asked for (the page's own: after its navigation) is too old by then. */
-export const EARLY_MAX_MS = 10_000;
+/**
+ * An answer nobody took this long after it was asked for (the page's own: after its navigation) is too old by then.
+ * Two minutes: far from the server on a poor line the app's own files take most of one, and asking again would keep the
+ * person waiting for what is here already.
+ */
+export const EARLY_MAX_MS = 120_000;
+/** One taken later than this may miss what happened since: once live, what is on screen is read again (`tookLate`). */
+const EARLY_LATE_MS = 10_000;
 /** Until when the answers on their way are good, on the page's clock. */
 let until = EARLY_MAX_MS;
+let late = false;
 
 type Parts = Partial<Record<string, ReadAnswer>>;
 /** Each address with an answer on its way, and that answer. Null until the first read asks. */
@@ -52,7 +59,7 @@ function spread(asked: Map<string, Promise<Response>>) {
     }
     // The shell's own first read (`readBoot`) asks for the lists it seeds without naming them: they are all here.
     if (names.includes("channels"))
-      out.set(`${pathname}?personal=1`, async () => {
+      out.set(`${pathname}?${BOOT_QUERY}`, async () => {
         const all = await parts();
         return all.channels ? { status: 200, body: { parts: all } } : undefined;
       });
@@ -70,7 +77,16 @@ export const earlyReads = {
     const answer = answers.get(url);
     if (!answer) return undefined;
     answers.delete(url);
-    return performance.now() < until ? answer() : undefined;
+    const now = performance.now();
+    if (now >= until) return undefined;
+    late ||= now >= until - EARLY_MAX_MS + EARLY_LATE_MS;
+    return answer();
+  },
+  /** Whether an answer was taken long after it was asked for. Said once. */
+  tookLate() {
+    const was = late;
+    late = false;
+    return was;
   },
   /** Lets go of them all. */
   drop() {
@@ -92,7 +108,7 @@ export const earlyReads = {
       asked.set(url, answer);
     };
     for (const id of channelIds) ask(`channelId=${encodeURIComponent(id)}`, CHANNEL_PARTS);
-    ask("personal=1", ORG_PARTS);
+    ask(BOOT_QUERY, ORG_PARTS);
     answers = spread(asked);
     until = performance.now() + EARLY_MAX_MS;
   },
@@ -101,7 +117,10 @@ export const earlyReads = {
 const partsAt = (is: (path: string) => boolean) => Object.keys(PART_PATHS).filter((name) => is(PART_PATHS[name] ?? ""));
 const CHANNEL_PARTS = partsAt((path) => path.includes("{channel}"));
 /** The person's own (`models`, `speechKey`) don't change while the line is down. */
-const ORG_PARTS = partsAt((path) => path.startsWith("{org}") && !path.includes("{channel}"));
+const ORG_PARTS = partsAt(
+  // The wiki's whole list is its own screens' alone: every other one has its titles.
+  (path) => path.startsWith("{org}") && !path.includes("{channel}") && path !== PART_PATHS.wikiPages,
+);
 
 /**
  * Nobody signed in, or no answer: the rest were refused too, and whoever signs in next, on this same page, must read

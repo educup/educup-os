@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
-import { QueryClient } from "@tanstack/react-query";
+import { MutationObserver, QueryClient } from "@tanstack/react-query";
 import type { ApiClient, ConnectionStatus, Me, Message, OutboxStorage } from "../src/index";
-import { ApiError, flushOutbox, keepSending, keys, outbox } from "../src/index";
+import { ApiError, flushOutbox, keepSending, keys, outbox, postMessageMutation } from "../src/index";
 import { sendWaits } from "../src/lib/errors";
 
 const msg = (clientId: string, over: Partial<Message> = {}): Message => ({
@@ -198,4 +198,49 @@ test("what the device kept that can't be sent is left out, and what's behind it 
   expect(await flushOutbox(api, qc, "o1")).toBe(false);
   expect(posts.map((p) => p.clientId)).toEqual(["k2"]);
   stop();
+});
+
+test("a message is kept from the moment it goes, waits only once no answer came, and keeps its place", () => {
+  const qc = new QueryClient();
+  const store = memory();
+  const stop = outbox.keep(qc, store);
+  const kept = () => (JSON.parse(store.value() ?? "[]") as { message: Message }[]).map((w) => w.message.clientId);
+  outbox.sending("o1", msg("k1", { local: "pending" }));
+  outbox.sending("o1", msg("k2", { local: "pending" }));
+  expect(kept()).toEqual(["k1", "k2"]);
+  // On its way isn't waiting: nothing says so, and nothing sends it a second time.
+  expect([outbox.size, outbox.has("k1"), outbox.of("o1").length]).toEqual([0, false, 0]);
+  // The second one's connection fails first: the first still goes ahead of it.
+  outbox.add("o1", msg("k2"));
+  outbox.add("o1", msg("k1"));
+  expect(outbox.of("o1").map((m) => m.clientId)).toEqual(["k1", "k2"]);
+  outbox.remove("k1");
+  outbox.remove("k2");
+  expect(kept()).toEqual([]);
+  stop();
+});
+
+test("what I write while an earlier message waits goes after it, or waits behind it", async () => {
+  const qc = new QueryClient();
+  qc.setQueryData(keys.me, me("u1"));
+  qc.setQueryData(keys.messages("o1", "c1"), [msg("k1")]);
+  outbox.add("o1", msg("k1"));
+  let down = true;
+  const { api, posts } = fakeApi(() => (down ? new TypeError("Failed to fetch") : null));
+  const send = (clientId: string) =>
+    new MutationObserver(qc, postMessageMutation(api, qc, "o1", "c1", { me: { id: "u1" } }))
+      .mutate({ body: clientId, clientId })
+      .catch(() => {});
+  await send("k2");
+  // The earlier one was tried, not this one ahead of it.
+  expect(posts.map((p) => p.clientId)).toEqual(["k1"]);
+  expect(outbox.of("o1").map((m) => m.clientId)).toEqual(["k1", "k2"]);
+  down = false;
+  await send("k3");
+  expect(posts.map((p) => p.clientId)).toEqual(["k1", "k1", "k2", "k3"]);
+  expect(outbox.size).toBe(0);
+  // Another conversation waits for nobody.
+  outbox.add("o1", msg("k4", { channelId: "c2" }));
+  await send("k5");
+  expect(posts.at(-1)?.clientId).toBe("k5");
 });

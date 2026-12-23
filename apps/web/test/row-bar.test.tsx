@@ -131,3 +131,14 @@ describe("a row nobody reached yet", () => {
     expect(client.getQueryCache().find({ queryKey: key })?.getObserversCount()).toBe(1);
   });
 });
+
+test("a message just sent has its bar under the pointer too: it had none while it was on its way", async () => {
+  const box = screen().getByRole("combobox", { name: "Mensagem para #eng" });
+  await act(async () => fireEvent.change(box, { target: { value: "subo as dez" } }));
+  await act(async () => fireEvent.keyDown(box, { key: "Enter" }));
+  await settle(4);
+  const row = screen().getByText("subo as dez").closest("article") as HTMLElement;
+  await act(async () => fireEvent.pointerOver(row));
+  await settle(1);
+  expect(within(row).getByRole("button", { name: "Reagir" })).toBeTruthy();
+});

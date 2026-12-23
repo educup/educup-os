@@ -2464,7 +2464,20 @@ export type ChannelEvent =
       /** With `message` left out: the person who wrote it (null for an agent), so their typing line ends with it. */
       authorUserId?: string | null;
     }
-  | { type: "message.revised"; channelId: string }
+  /**
+   * A message was edited. With `message` its copies here take the new words and nothing is read again; `excerpt`: as
+   * the quotes of it say them, `line`: as the lists of conversations do; `more`: the edit changed other messages too.
+   * An older server, or one too large for the event, says the channel alone: the conversation is read again.
+   */
+  | {
+      type: "message.revised";
+      channelId: string;
+      messageId?: string;
+      message?: Message;
+      excerpt?: string;
+      line?: { preview: string; body: string; meta: PreviewMeta | null; mediaKind: MediaKind | null };
+      more?: boolean;
+    }
   /** How far messages got (`receipts`: those this person may see); an older server says only that some changed. */
   | {
       type: "message.receipts";
@@ -7212,6 +7225,9 @@ export interface WikiPageSummary {
   deletedAt?: string | null;
 }
 
+/** What names a page: all a link to it, a suggestion of it or a search by name needs. */
+export type WikiPageTitle = Pick<WikiPageSummary, "slug" | "title" | "folder" | "tags">;
+
 /** Agents that used pages (in their context or reading them), last 7 days. */
 export interface WikiAgentReads {
   total: number;
@@ -7608,6 +7624,7 @@ export interface ThreadInfo {
     mediaKind?: MediaKind | null;
     createdAt: string;
   } | null;
+  /** Who wrote in it, whoever opened it first; in a channel's list (`threads.inChannel`) only the first four. */
   participants: ThreadActor[];
   /** An agent run is queued or running in this thread, or one a run here handed work to is. */
   working: boolean;

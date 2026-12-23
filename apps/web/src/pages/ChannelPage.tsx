@@ -46,6 +46,7 @@ import {
   mayDeleteMessage,
   mayReviseMessage,
   messageLiveRef,
+  newClientId,
   newestCodeSessionNotices,
   OPEN_THREAD,
   PAGE_AHEAD_SCREENS,
@@ -53,6 +54,7 @@ import {
   runsInChannel,
   type StreamsState,
   sendHelpers,
+  uploadUntilAnswered,
   useAddChannelMember,
   useAgentGroups,
   useAiStatus,
@@ -88,7 +90,7 @@ import {
   useUpdateChannel,
   useWaiting,
   useWaitingOnMe,
-  useWikiTree,
+  useWikiTitles,
   type WaitingItem,
 } from "@agenteschat/client";
 import { actionCardOf, cardKeepsWords } from "@agenteschat/client/lib/action-cards";
@@ -284,10 +286,12 @@ import {
   forgetPlace,
   listMover,
   markDrawn,
+  markLatest,
   placeOf,
   type RowResize,
   rememberPlace,
   topInList,
+  watchLatest,
 } from "@/chat/anchor";
 import { tokenizeBody } from "@/chat/body";
 import { ChatMedia } from "@/chat/ChatMedia";
@@ -328,6 +332,7 @@ import { HeldBrowserCard, RunBrowserCard, useHeldTakeover } from "@/components/b
 import { BrowserHandoffCard } from "@/components/browser/BrowserHandoffCard";
 import { BrowserTrailCard } from "@/components/browser/BrowserTrailCard";
 import { ScreenPanelContext } from "@/components/browser/screen-panel";
+import { ChannelAccessChoice, channelNameError, toChannelName, toGroupName } from "@/components/ChannelAccessChoice";
 import { ChannelHeader } from "@/components/ChannelHeader";
 import { ChannelPermissions } from "@/components/ChannelPermissions";
 import { ChannelPinnedBar } from "@/components/ChannelPins";
@@ -424,7 +429,6 @@ import {
 import { MissionCommandCard } from "@/components/missions/MissionCommandCard";
 import { NewMissionDialog } from "@/components/missions/MissionDialogs";
 import { NavToggle } from "@/components/NavDrawer";
-import { ChannelAccessChoice, channelNameError, toChannelName, toGroupName } from "@/components/NewChannelDialog";
 import { FailedRunFix, KeyGuardDialog, NoAiBanner, NoAiCard, useNoAiAutoOpen } from "@/components/NoAi";
 import { NoInternetFoot } from "@/components/NoInternet";
 import { JUMP_TO_MESSAGE, useNotificationOpener } from "@/components/NotificationOpen";
@@ -506,6 +510,7 @@ import type { AgentTab } from "@/lib/hub-tabs";
 import { holdOnScreen } from "@/lib/island";
 import { composes, typingInField } from "@/lib/keys";
 import { lazyDialog } from "@/lib/lazy-dialog";
+import { holdPage } from "@/lib/leave-guard";
 import { lookOf } from "@/lib/look";
 import { objectUrls } from "@/lib/object-urls";
 import {
@@ -2156,11 +2161,15 @@ function ChannelView({
   }, [isMember]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: rows that came, went or changed can move the list
   useLayoutEffect(() => {
-    if (scroller.current) forgetPlace(scroller.current);
+    if (!scroller.current) return;
+    markLatest(scroller.current);
+    forgetPlace(scroller.current);
   }, [timeline]);
   // Listening before the first paint: it draws the rows then on screen.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the list only exists for members; re-attach when it appears
   useLayoutEffect(() => (scroller.current ? markDrawn(scroller.current) : undefined), [isMember]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the list only exists for members; re-attach when it appears
+  useLayoutEffect(() => (scroller.current ? watchLatest(scroller.current) : undefined), [isMember]);
   // Pinned to the bottom: anything that grows (an agent's words, images, cards, the skeleton turning
   // into messages, fonts, or `content-visibility: auto` rows expanding on first layout) keeps the latest
   // message in view before the first paint (`useLayoutEffect`, not passive `useEffect`).
@@ -2380,7 +2389,7 @@ function ChannelView({
   }, [timeline.length > 0, serverRead, channel.id, channel.name]);
 
   // `[[` in the composer links wiki pages.
-  const wikiPages = useWikiTree(org.id);
+  const wikiPages = useWikiTitles(org.id);
   const dmAgent = chrome?.dmAgentId ? dir.agentById.get(chrome.dmAgentId) : undefined;
   const look = useConversationLook(
     Boolean(chrome?.dmAgentId || chrome?.dmPersonId || thread?.channelKind === "dm"),
@@ -2758,27 +2767,26 @@ function ChannelView({
         void draftThumbnail(file, upload.signal).then((preview) => {
           if (preview && !update({ preview })) objectUrls.revoke(preview);
         });
-      api.artifacts
-        .upload(
-          org.id,
-          file,
-          { channelId: channel.id },
-          { signal: upload.signal, onProgress: (progress) => update({ progress }) },
-        )
-        .then(
-          (saved) => {
-            const kept = update({
-              status: "done",
-              upload: undefined,
-              ref: { id: saved.id, version: saved.version, title: saved.title },
-            });
-            // This response is for a new file. If its draft vanished while the server was committing it, undo that upload.
-            if (!kept) void api.artifacts.remove(org.id, saved.id).catch(() => {});
-          },
-          (error) => {
-            if (!upload.signal.aborted && update({ status: "failed", upload: undefined })) uploadFailed(error);
-          },
-        );
+      const id = newClientId();
+      uploadUntilAnswered((how) => api.artifacts.upload(org.id, file, { id, channelId: channel.id }, how), {
+        signal: upload.signal,
+        onProgress: (progress) => update({ progress }),
+        onWaiting: (waiting) => update({ waiting, progress: undefined }),
+      }).then(
+        (saved) => {
+          const kept = update({
+            status: "done",
+            waiting: undefined,
+            upload: undefined,
+            ref: { id: saved.id, version: saved.version, title: saved.title },
+          });
+          // This response is for a new file. If its draft vanished while the server was committing it, undo that upload.
+          if (!kept) void api.artifacts.remove(org.id, saved.id).catch(() => {});
+        },
+        (error) => {
+          if (!upload.signal.aborted && update({ status: "failed", upload: undefined })) uploadFailed(error);
+        },
+      );
     }
     composer.current?.focus();
   };
@@ -2897,7 +2905,8 @@ function ChannelView({
       // "Parar e mandar" (⌘↵): the agent drops the step it is on and reads this now.
       send(text, thread ? thread.id : null, meta, opts?.interrupt ? { steer: "now" } : undefined);
     });
-    dropFiles(() => false);
+    // One the server refused stays in the box, marked: the message went without it, and nothing else would say so.
+    dropFiles((f) => f.status === "failed");
   };
   // About what is selected in the file beside it (ADR 0199): whatever is sent next carries it (text, a recording, a
   // GIF), then the chip goes. A comment on a picture, a video or a PDF uploads its pictures of the place first
@@ -2969,6 +2978,7 @@ function ChannelView({
             else if (text) setDraft("");
             const sentFiles = files.filter((f) => f.status === "done" && f.ref);
             const uploading = setInterval(() => sendTyping(undefined, "voice", true), 1000);
+            const release = holdPage();
             const meta = localMeta(quote, quote ? dir.authorName(quote.author, quote.meta) : "", attached);
             const openThread = Boolean(thread && chrome?.openThread);
             // A failed send keeps the recording, with what was typed and attached, on its own "Não enviada" row.
@@ -2985,7 +2995,10 @@ function ChannelView({
                 meta,
                 liveRef: liveRef ? { artifactId: liveRef.artifactId, selection: liveRef.selection } : null,
                 openThread,
-              }).finally(() => clearInterval(uploading));
+              }).finally(() => {
+                clearInterval(uploading);
+                release();
+              });
             });
             for (const f of sentFiles) if (f.ref) sentWithVoice.current.set(f.ref.id, f);
             if (sentFiles.length > 0) dropFiles((f) => !sentFiles.includes(f));
@@ -4098,7 +4111,7 @@ function ChannelView({
                                           progress={f.progress}
                                           statusLabel={
                                             f.status === "uploading"
-                                              ? t("channel.uploading")
+                                              ? t(f.waiting ? "channel.sendingOffline" : "channel.uploading")
                                               : f.status === "failed"
                                                 ? t("channel.uploadFailed")
                                                 : undefined
@@ -4418,8 +4431,12 @@ function ReadMarks({
 function useMarkWhileActive(markRead: (id: string) => void, id: string | undefined, seen: string | undefined) {
   useEffect(() => {
     if (!id || !seen) return;
+    // Once each time it comes to be looked at: a window shown says so three times (shown, in sight, in front).
+    let looked = false;
     const mark = () => {
-      if (windowActive()) markRead(id);
+      const now = windowActive();
+      if (now && !looked) markRead(id);
+      looked = now;
     };
     mark();
     return subscribeWindow(mark);
@@ -4562,6 +4579,7 @@ const Timeline = memo(function Timeline({
   // whoever's header is above. ponytail: never cleared, so a row that draws again leaves the next one its header until
   // the conversation is reopened.
   const [unshown, setUnshown] = useState<ReadonlySet<string>>(() => new Set());
+  const keptRows = useRef(new Map<string | null, { row: ReactElement; shown: ReactElement }>());
   const markUnshown = (key: string | null) => key !== null && setUnshown((s) => (s.has(key) ? s : new Set(s).add(key)));
   // Keys of the first load (idempotent, so a double render in StrictMode agrees).
   const initialKeys = useRef<Set<string> | null>(null);
@@ -4838,14 +4856,18 @@ const Timeline = memo(function Timeline({
   const placed = new Set([...blocksBefore.values()].flat());
   for (const slot of drawn) if (!placed.has(slot)) rows.push(blockRow(slot));
   for (const place of held) rows.push(<HeldBrowserRow key={`held-${place.runId}`} place={place} />);
-  // A row that fails to draw (data this build doesn't expect) is one quiet line: the rest of the conversation, the
-  // sidebar and the composer keep working. Its message changing draws it again: a live block that broke has none,
-  // so streaming never retries it, and its final message landing does.
-  return (
-    <OpenThreadContext.Provider value={openThreadId}>
-      <ConsultGroupsProvider value={consultGroups}>
-        <StopsProvider value={stops}>
-          {rows.map((row) => (
+  // A message or a day that would draw the same keeps the very element it had, its boundary with it: a hundred of them
+  // were gone through for each message sent, before it was on screen.
+  const before = keptRows.current;
+  const next: typeof before = new Map();
+  const shownRows = rows.map((row) => {
+    const had = before.get(row.key);
+    const same = had && had.row.type === row.type && sameLine(had.row, row);
+    const kept = same
+      ? had
+      : {
+          row,
+          shown: (
             <ErrorBoundary
               key={row.key}
               resetKey={row.props.message}
@@ -4854,8 +4876,19 @@ const Timeline = memo(function Timeline({
             >
               {row}
             </ErrorBoundary>
-          ))}
-        </StopsProvider>
+          ),
+        };
+    next.set(row.key, kept);
+    return kept.shown;
+  });
+  keptRows.current = next;
+  // A row that fails to draw (data this build doesn't expect) is one quiet line: the rest of the conversation, the
+  // sidebar and the composer keep working. Its message changing draws it again: a live block that broke has none,
+  // so streaming never retries it, and its final message landing does.
+  return (
+    <OpenThreadContext.Provider value={openThreadId}>
+      <ConsultGroupsProvider value={consultGroups}>
+        <StopsProvider value={stops}>{shownRows}</StopsProvider>
       </ConsultGroupsProvider>
     </OpenThreadContext.Provider>
   );
@@ -6310,6 +6343,14 @@ function MessageRow({
   return helpingLook ? <MessageLookContext.Provider value={helpingLook}>{row}</MessageLookContext.Provider> : row;
 }
 export const TimelineMessage = memo(MessageRow, sameRow);
+
+/** Whether a line of the list, of one kind, would draw the same: a message's own rule, a day by its date. */
+function sameLine(was: ReactElement, now: ReactElement): boolean {
+  if (now.type === TimelineMessage) return sameRow(was.props as RowProps, now.props as RowProps);
+  if (now.type !== DayDivider) return false;
+  const [a, b] = [was.props, now.props] as Parameters<typeof DayDivider>[0][];
+  return a?.day === b?.day && a?.children === b?.children;
+}
 
 function isSecretRequest(v: unknown): v is SecretRequest {
   if (!v || typeof v !== "object") return false;
