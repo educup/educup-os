@@ -95,7 +95,7 @@
 .onb__logo:hover {
   background: var(--plate);
 }
-html:not([data-pointer]) .onb__logo:focus-visible {
+html .onb__logo:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }

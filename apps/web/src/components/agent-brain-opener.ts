@@ -4,7 +4,7 @@ import { ownsAgentAs } from "@agenteschat/client/lib/agent-owner";
 import { managesAgent } from "@agenteschat/client/lib/audience";
 import { aiStateOf } from "@agenteschat/client/lib/no-ai";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
-import { useNavigate, useRouterState } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useAgentBrainPanel } from "@/components/agent-brain-panel-context";
 import { type AgentPanelOpener, useOpenAgentPanel } from "@/components/agent-panel-context";
@@ -42,7 +42,8 @@ export function useAgentBrainOpener(panel?: AgentPanelOpener | null) {
   const shown = useOpenAgentPanel();
   const openPanel = panel === undefined ? shown : panel;
   const host = useAgentBrainPanel();
-  const path = useRouterState({ select: (s) => s.location.pathname });
+  // Its path is read when pressed, never watched: the conversation and the rows with a notice drew again at each page.
+  const router = useRouter();
   const navigate = useNavigate();
   return (agentId: string | undefined, link: BrainLink, from?: string) => {
     const agent = agentId ? dir.agentById.get(agentId) : undefined;
@@ -50,6 +51,7 @@ export function useAgentBrainOpener(panel?: AgentPanelOpener | null) {
     if (!managesAgent(agent) && !ownsAgentAs(agent, me.user.id, dir.rolesOf(me.user.id))) return null;
     const page = `/org/${org.id}/agents/${agent.id}`;
     return () => {
+      const path = router.state.location.pathname;
       if (from) sessionStore.set(openedFromKey(from), "1");
       if (openPanel) openPanel(agent.id, "settings", `brain:${link}`);
       else if (host && path !== page && !path.startsWith(`${page}/`)) host(agent.id, "settings", `brain:${link}`);

@@ -130,7 +130,7 @@
   color: var(--ink);
   text-decoration-color: var(--ink);
 }
-html:not([data-pointer]) .setup-row__link:focus-visible {
+html .setup-row__link:focus-visible:not([data-pointed]) {
   border-radius: 4px;
   box-shadow: var(--field-ring);
 }
@@ -232,7 +232,7 @@ html:not([data-pointer]) .setup-row__link:focus-visible {
   background: var(--plate);
   color: var(--ink);
 }
-html:not([data-pointer]) .setup-task:focus-visible {
+html .setup-task:focus-visible:not([data-pointed]) {
   box-shadow: var(--field-ring);
 }
 

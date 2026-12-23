@@ -7,7 +7,9 @@ import { ApiError, type Message } from "@agenteschat/client";
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { stepAt } from "@/components/Loading";
 import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { barsFromTheStart, renderApp, screen, settle } from "./render";
+
+barsFromTheStart();
 
 afterEach(() => cleanup());
 

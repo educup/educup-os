@@ -123,10 +123,10 @@
 .sk-row:has(.sk-row__link):hover {
   background: color-mix(in srgb, var(--ink) 3%, transparent);
 }
-html:not([data-pointer]) .sk-row__link:focus-visible {
+html .sk-row__link:focus-visible:not([data-pointed]) {
   outline: none;
 }
-html:not([data-pointer]) .sk-row__link:focus-visible::after {
+html .sk-row__link:focus-visible:not([data-pointed])::after {
   box-shadow: var(--focus-ring);
 }
 .sk-row__text small {
@@ -622,7 +622,7 @@ html:not([data-pointer]) .sk-row__link:focus-visible::after {
 .sk-line__open:hover {
   text-decoration: underline;
 }
-html:not([data-pointer]) .sk-line__open:focus-visible {
+html .sk-line__open:focus-visible:not([data-pointed]) {
   border-radius: 4px;
   box-shadow: var(--focus-ring);
 }

@@ -12,7 +12,9 @@ import { backToSignIn } from "@/app/unauthorized";
 import { objectUrls } from "@/components/artifacts/FileView";
 import { draftThumbnail, forgetFileDrafts, type PendingFile, useFileDraft } from "@/hooks/useFileDraft";
 import { ADA_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { barsFromTheStart, renderApp, screen, settle } from "./render";
+
+barsFromTheStart();
 
 afterEach(() => {
   cleanup();

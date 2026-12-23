@@ -529,7 +529,7 @@
   font-size: var(--text-xs);
   font-weight: 600;
 }
-html:not([data-pointer]) .lf-stack:focus-visible {
+html .lf-stack:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -822,7 +822,7 @@ html:not([data-pointer]) .lf-stack:focus-visible {
 .lf-version.is-current {
   background: var(--plate);
 }
-html:not([data-pointer]) .lf-version:focus-visible {
+html .lf-version:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring-inset);
 }

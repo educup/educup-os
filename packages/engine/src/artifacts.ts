@@ -1084,8 +1084,8 @@ async function personReadsPlace(
 /** One read's `PlaceReads`: each conversation and each set of roles is asked of the database once, however many files. */
 function placeReader(db: Database, userId: string, orgId: string): PlaceReads {
   const asked = new Map<string, Promise<boolean>>();
-  const once = (key: string, ask: () => Promise<boolean>) => {
-    const answer = asked.get(key) ?? ask();
+  const once = (key: string, read: () => Promise<boolean>) => {
+    const answer = asked.get(key) ?? read();
     asked.set(key, answer);
     return answer;
   };

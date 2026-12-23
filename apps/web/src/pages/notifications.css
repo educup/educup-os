@@ -100,10 +100,10 @@
 .nt-wi.is-cur > :is(.rq, .nt-wr__main) {
   box-shadow: 0 0 0 1px var(--line-strong);
 }
-html:not([data-pointer]) .nt-wi:focus-visible {
+html .nt-wi:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring);
 }
-html:not([data-pointer]) .nt-item:focus-visible {
+html .nt-item:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring-inset);
 }
 .nt-ctx {
@@ -358,7 +358,7 @@ html:not([data-pointer]) .nt-item:focus-visible {
 .nt-more:hover {
   color: var(--ink);
 }
-html:not([data-pointer]) .nt-more:focus-visible {
+html .nt-more:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -518,7 +518,7 @@ html:not([data-pointer]) .nt-more:focus-visible {
 .nt-nb:active {
   transform: scale(0.92);
 }
-html:not([data-pointer]) .nt-nb:focus-visible {
+html .nt-nb:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -769,7 +769,7 @@ html:not([data-pointer]) .nt-nb:focus-visible {
 .nt-fails .nt-rep:hover {
   background: rgba(127, 127, 127, 0.08);
 }
-html:not([data-pointer]) .nt-fails .nt-rep:focus-visible {
+html .nt-fails .nt-rep:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -903,7 +903,7 @@ html:not([data-pointer]) .nt-fails .nt-rep:focus-visible {
   background: color-mix(in srgb, var(--info) 10%, var(--pane));
   box-shadow: inset 3px 0 var(--info);
 }
-html:not([data-pointer]) .ib-row:focus-visible {
+html .ib-row:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring-inset);
 }

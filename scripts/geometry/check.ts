@@ -293,7 +293,18 @@ export async function launch(bin: string, profile: string, touch = false) {
   /** A DevTools event, from any tab, with the tab's session (`shifts.ts` counts each tab's requests in flight). */
   const on = (method: string, fn: (params: Record<string, unknown>, sessionId?: string) => void) =>
     listeners.set(method, [...(listeners.get(method) ?? []), fn]);
-  return { send, on, close: (signal?: number) => chrome.kill(signal) };
+  // On Windows the process started hands over to another and goes: that one, by the id it gives itself, is the browser.
+  const own =
+    process.platform === "win32"
+      ? (await send<{ processInfo: { type: string; id: number }[] }>("SystemInfo.getProcessInfo")).processInfo.find(
+          (p) => p.type === "browser",
+        )?.id
+      : undefined;
+  const close = (signal?: number) => {
+    if (own) Bun.spawnSync(["taskkill", "/T", "/F", "/PID", String(own)]);
+    chrome.kill(signal);
+  };
+  return { send, on, close };
 }
 
 type Send = Awaited<ReturnType<typeof launch>>["send"];

@@ -203,7 +203,7 @@
 }
 
 /* A wiki link's focus ring, over its chip in the prose (wiki.css's `.wiki-prose .wiki-link`). */
-html:not([data-pointer]) .wiki-link:focus-visible {
+html .wiki-link:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }

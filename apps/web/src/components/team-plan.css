@@ -51,7 +51,7 @@
 .tp-chip:disabled:not([aria-pressed="true"]) {
   opacity: 0.7;
 }
-html:not([data-pointer]) .tp-chip:focus-visible {
+html .tp-chip:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -208,7 +208,7 @@ html:not([data-pointer]) .tp-chip:focus-visible {
 .tp-gallery__item[aria-pressed="true"] {
   box-shadow: 0 0 0 2px var(--ink);
 }
-html:not([data-pointer]) .tp-gallery__item:focus-visible {
+html .tp-gallery__item:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }

@@ -136,7 +136,7 @@
 .routines-horizon__label:hover b {
   color: var(--ink);
 }
-html:not([data-pointer]) .routines-horizon__label:focus-visible {
+html .routines-horizon__label:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -298,7 +298,7 @@ html:not([data-pointer]) .routines-horizon__label:focus-visible {
   cursor: pointer;
   border-radius: 4px;
 }
-html:not([data-pointer]) .routine-row__title:focus-visible {
+html .routine-row__title:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }

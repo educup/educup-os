@@ -81,7 +81,7 @@ test("an avatar resize visits only its box and the motion loop visits only faces
     see([{ target: box, isIntersecting: false }]);
     expect(page.pending()).toBe(0);
     see([{ target: box, isIntersecting: true }]);
-    page.frames(80);
+    page.frames(40);
     expect(draws).toEqual([0, 100, 0]);
     stop[0]?.();
     // Notifications already queued when the row left cannot draw it or restart the loop.

@@ -51,7 +51,7 @@
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-html:not([data-pointer]) .cn-line__toggle:focus-visible {
+html .cn-line__toggle:focus-visible:not([data-pointed]) {
   outline: none;
   border-radius: 2px;
   box-shadow: var(--focus-ring);

@@ -220,7 +220,7 @@
 .bd-lines--add > .bd-line:last-child {
   border-bottom: 1px solid var(--line);
 }
-html:not([data-pointer]) .bd-line:focus-visible {
+html .bd-line:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
   border-radius: 8px;

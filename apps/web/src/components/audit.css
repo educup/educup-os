@@ -43,7 +43,7 @@
   background: var(--plate);
 }
 /* A row reaches out by its plate (10) to the column's edge, which scrolls and clips: its ring goes inside. */
-html:not([data-pointer]) .audit-row:focus-visible {
+html .audit-row:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring-inset);
 }

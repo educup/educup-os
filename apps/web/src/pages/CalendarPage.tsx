@@ -18,10 +18,9 @@ import {
   toItems,
   upcomingItems,
   viewDays,
-  viewRange,
 } from "@agenteschat/client/lib/calendar";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { dateOnly, formatTime, joinNames, toYmd } from "@agenteschat/client/lib/format";
+import { formatTime, joinNames, toYmd } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
 import { browserTimezone } from "@agenteschat/client/lib/routines";
 import {
@@ -52,12 +51,11 @@ import { Owners } from "@/components/calendar/Owners";
 import { SeriesPrompt } from "@/components/calendar/SeriesPrompt";
 import { TimeGrid } from "@/components/calendar/TimeGrid";
 import { ErrorState, LoadingList } from "@/components/Loading";
-import { PHONE_QUERY } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { ZoneSelect } from "@/components/ZoneSelect";
-import { matchesNow } from "@/hooks/useMatchMedia";
 import { useOpenParam } from "@/lib/open-param";
 import { useToast } from "@/lib/toast";
+import { calendarOpensOn, calendarReads } from "./opens-on";
 import "./calendar.css";
 
 export { mondayOf } from "@agenteschat/client/lib/calendar";
@@ -105,11 +103,11 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
   const reminders = useReminderAction(org.id);
   const [today] = useState(() => todayProp ?? new Date());
   const [now, setNow] = useState(() => new Date());
-  // A phone's width holds one day's column, not a week of seven unreadable ones.
-  const [view, setView] = useState<CalendarView>(() => (matchesNow(PHONE_QUERY) ? "day" : "week"));
   // A link to an event (an invitation's email) says its day, so the view starts on its week.
+  const [opens] = useState(() => calendarOpensOn(day, today));
+  const [view, setView] = useState<CalendarView>(opens.view);
   const [linked, setLinked] = useOpenParam("open", WITH_OPEN);
-  const [focus, setFocus] = useState(() => startOfDay(day ? dateOnly(day) : today));
+  const [focus, setFocus] = useState(opens.focus);
   const [businessOnly, setBusinessOnly] = useState(false);
   // Beside a week only from 1440: under it the panel would leave the week columns too narrow for a name.
   const [panel, setPanel] = useState(() => typeof window === "undefined" || window.innerWidth >= 1440);
@@ -127,15 +125,18 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
   }, []);
 
   const days = viewDays(view, focus, businessOnly);
-  const { from, to } = viewRange(view, focus);
-  const range = useCalendar(org.id, from.toISOString(), to.toISOString());
-  const soon = useCalendar(org.id, startOfDay(now).toISOString(), addDays(startOfDay(now), 14).toISOString());
+  const reads = calendarReads(view, focus, now);
+  const range = useCalendar(org.id, ...reads.range);
+  const soon = useCalendar(org.id, ...reads.soon);
   // The calendar can be read in another zone: items are shown at that zone's wall-clock time.
   const [viewZone, setViewZone] = useState(() => browserTimezone() ?? "UTC");
-  const toView = (d: Date) => new Date(d.getTime() + (offsetMinutes(viewZone, d) + d.getTimezoneOffset()) * 60_000);
-  const fromView = (d: Date) => new Date(d.getTime() - (offsetMinutes(viewZone, d) + d.getTimezoneOffset()) * 60_000);
+  // In this browser's own zone, as it opens, nothing moves: the offset costs a date formatter, two for every item.
+  const elsewhere = viewZone !== browserTimezone();
+  const shift = (d: Date) => (offsetMinutes(viewZone, d) + d.getTimezoneOffset()) * 60_000;
+  const toView = (d: Date) => (elsewhere ? new Date(d.getTime() + shift(d)) : d);
+  const fromView = (d: Date) => (elsewhere ? new Date(d.getTime() - shift(d)) : d);
   const shiftItems = (list: CalItem[]) =>
-    list.map((it) => (it.allDay ? it : { ...it, start: toView(it.start), end: toView(it.end) }));
+    elsewhere ? list.map((it) => (it.allDay ? it : { ...it, start: toView(it.start), end: toView(it.end) })) : list;
   // biome-ignore lint/correctness/useExhaustiveDependencies: toView only depends on the zone
   const all = useMemo(() => shiftItems(toItems(range.data)), [range.data, viewZone]);
   const sourced = all.filter((it) => filters[it.source]);
@@ -146,8 +147,10 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
     SOURCES.map(({ source }) => [source, all.filter((it) => it.source === source).length]),
   );
   const events = useMemo(() => eventsByKey(range.data), [range.data]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: toView only depends on the zone
+  const next = useMemo(() => shiftItems(toItems(soon.data)), [soon.data, viewZone]);
   const upcoming = upcomingItems(
-    shiftItems(toItems(soon.data)).filter((it) => filters[it.source] && ownerShown(it)),
+    next.filter((it) => filters[it.source] && ownerShown(it)),
     now,
   );
   // Once the linked event has loaded, its details open; closing them drops the link.

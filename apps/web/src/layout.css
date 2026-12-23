@@ -518,6 +518,13 @@ p {
 ):not(:hover, :focus-within:has(:focus-visible)) {
   --scroll-thumb: transparent;
 }
+/* A row holds no scroller of its own: the thumb's colour goes no further down (the kit's rule for its own parts). */
+.sidebar__row,
+.sidebar__item,
+.side-row,
+.members-side__row {
+  --scroll-thumb: transparent;
+}
 /* The list's rows stand as far from the sidebar's right edge as from its left, scrolling or not. The kit's 8px
    scrollbar gets the same room kept on both sides (`both-edges`), 4px of padding beside each for a row's focus ring.
    An engine that can't keep that room (the Mac app's WebKit) draws no scrollbar here: one only while the list
@@ -653,7 +660,7 @@ button.sidebar__item {
 .sidebar__item:hover {
   background: var(--surface);
 }
-html:not([data-pointer]) .sidebar__item:focus-visible {
+html .sidebar__item:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -729,7 +736,7 @@ html:not([data-pointer]) .sidebar__item:focus-visible {
 .sidebar__user:hover {
   background: var(--surface);
 }
-html:not([data-pointer]) .sidebar__user:focus-visible {
+html .sidebar__user:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -791,15 +798,13 @@ html:not([data-pointer]) .sidebar__user:focus-visible {
   /* Faces stacked in its rows are cut out of its face, not the page's (the kit's `--stack-ring`). */
   --stack-ring: var(--raised);
 }
-/* It clips its rows at its rounded corners: the first and last rows (or the one thing in a first or last item) take
-   them, so a row's focus ring or plate there is drawn whole, not cut square. */
-.list-card > :first-child,
-.list-card > li:first-child > :only-child:where([class], a, button, div) {
+/* It clips its rows at its rounded corners: the first and last take them, so a row's focus ring or plate there is drawn
+   whole, not cut square. */
+.list-card > :first-child {
   border-top-left-radius: inherit;
   border-top-right-radius: inherit;
 }
-.list-card > :last-child,
-.list-card > li:last-child > :only-child:where([class], a, button, div) {
+.list-card > :last-child {
   border-bottom-left-radius: inherit;
   border-bottom-right-radius: inherit;
 }
@@ -1130,7 +1135,7 @@ span.work-line {
 }
 @media (prefers-reduced-motion: no-preference) {
   .work-line__words {
-    animation: work-line-in var(--dur-base) var(--out) both;
+    animation: work-line-in var(--dur-base) var(--out) backwards;
   }
 }
 @keyframes work-line-in {
@@ -1256,7 +1261,7 @@ span.work-line {
   cursor: not-allowed;
   opacity: 0.6;
 }
-html:not([data-pointer]) .member-row--add:focus-visible {
+html .member-row--add:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--field-ring);
 }
@@ -1553,7 +1558,7 @@ html:not([data-pointer]) .member-row--add:focus-visible {
     0 0 0 1px var(--line2),
     var(--e2);
 }
-html:not([data-pointer]) .artifact-tile:has(.artifact-tile__open:focus-visible) {
+html .artifact-tile:has(.artifact-tile__open:focus-visible:not([data-pointed])) {
   box-shadow: var(--focus-ring);
 }
 /* Lengths, never `min(100%, …)`: a percentage counts as no cap while my own row sizes to what it holds. */
@@ -1581,7 +1586,7 @@ html:not([data-pointer]) .artifact-tile:has(.artifact-tile__open:focus-visible) 
   background: color-mix(in srgb, var(--ink) 8%, var(--plate));
   box-shadow: inset 0 0 0 1px var(--line2);
 }
-html:not([data-pointer]) .artifact-tile--more:focus-visible {
+html .artifact-tile--more:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -1601,7 +1606,7 @@ html:not([data-pointer]) .artifact-tile--more:focus-visible {
   background: none;
   cursor: pointer;
 }
-html:not([data-pointer]) .artifact-tile__open:focus-visible {
+html .artifact-tile__open:focus-visible:not([data-pointed]) {
   outline: none;
 }
 /* Under the pointer a file's tile takes the rows' plate over its cover and name, as well as its lift: the lift alone
@@ -1949,7 +1954,7 @@ html:not([data-pointer]) .artifact-tile__open:focus-visible {
 }
 @media (prefers-reduced-motion: no-preference) {
   .artifact-tile__picture img[data-fresh] {
-    animation: picture-in 0.7s var(--out) both;
+    animation: picture-in 0.7s var(--out) backwards;
   }
 }
 .image-making__label {
@@ -2185,7 +2190,7 @@ html:not([data-pointer]) .artifact-tile__open:focus-visible {
   color: inherit;
   cursor: pointer;
 }
-html:not([data-pointer]) .artifact-table__sort:focus-visible {
+html .artifact-table__sort:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
   border-radius: 4px;
@@ -2541,7 +2546,7 @@ html:not([data-pointer]) .artifact-table__sort:focus-visible {
 }
 /* "See all N rows" under a long table in a message: the card's whole width, under a hairline. */
 /* The card's foot, inside the card's clip: its ring goes inside, in the card's lower corners. */
-html:not([data-pointer]) .table-card__more:focus-visible {
+html .table-card__more:focus-visible:not([data-pointed]) {
   outline: none;
   border-bottom-left-radius: inherit;
   border-bottom-right-radius: inherit;
@@ -3770,7 +3775,7 @@ html:not([data-pointer]) .table-card__more:focus-visible {
   cursor: pointer;
   border-radius: var(--radius-sm);
 }
-html:not([data-pointer]) .profile-trigger:focus-visible {
+html .profile-trigger:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -3899,7 +3904,7 @@ html:not([data-pointer]) .profile-trigger:focus-visible {
 .channel-ref:hover {
   text-decoration: underline;
 }
-html:not([data-pointer]) .channel-ref:focus-visible {
+html .channel-ref:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -4032,7 +4037,7 @@ html:not([data-pointer]) .channel-ref:focus-visible {
 .link-preview:hover {
   border-color: var(--line2);
 }
-html:not([data-pointer]) .link-preview:focus-visible {
+html .link-preview:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -4407,7 +4412,7 @@ html:not([data-pointer]) .link-preview:focus-visible {
   width: 14px;
   height: 14px;
 }
-html:not([data-pointer]) .level-pill:focus-visible {
+html .level-pill:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -4571,7 +4576,7 @@ html:not([data-pointer]) .level-pill:focus-visible {
 .sidebar__org-button:hover {
   background: var(--surface-raised);
 }
-html:not([data-pointer]) .sidebar__org-button:focus-visible {
+html .sidebar__org-button:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -4713,7 +4718,7 @@ button.settings__link {
 .settings__link[aria-current="page"] > .ac-icon {
   color: var(--ink);
 }
-html:not([data-pointer]) .settings__link:focus-visible {
+html .settings__link:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -4933,7 +4938,7 @@ html:not([data-pointer]) .settings__link:focus-visible {
     white-space: nowrap;
   }
   /* The strip clips what it holds, 2 over its links: their ring goes inside. */
-  html:not([data-pointer]) .settings__link:focus-visible {
+  html .settings__link:focus-visible:not([data-pointed]) {
     box-shadow: var(--focus-ring-inset);
   }
 }
@@ -5657,7 +5662,7 @@ html:not([data-pointer]) .settings__link:focus-visible {
 .tr-subj__h:hover {
   background: var(--plate-soft);
 }
-html:not([data-pointer]) .tr-subj__h:focus-visible {
+html .tr-subj__h:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -6270,10 +6275,10 @@ html:not([data-pointer]) .tr-subj__h:focus-visible {
   inset: 0 0 13px;
   border-radius: 6px;
 }
-html:not([data-pointer]) .msg-head__open:focus-visible {
+html .msg-head__open:focus-visible:not([data-pointed]) {
   outline: none;
 }
-html:not([data-pointer]) .msg-head__open:focus-visible::after {
+html .msg-head__open:focus-visible:not([data-pointed])::after {
   box-shadow: var(--focus-ring);
 }
 .msg-head__name {
@@ -6311,7 +6316,7 @@ html:not([data-pointer]) .msg-head__open:focus-visible::after {
 .msg-head__report:hover {
   color: var(--ink);
 }
-html:not([data-pointer]) .msg-head__report:focus-visible {
+html .msg-head__report:focus-visible:not([data-pointed]) {
   outline: none;
   border-radius: 2px;
   box-shadow: var(--focus-ring);
@@ -6409,7 +6414,7 @@ html:not([data-pointer]) .msg-head__report:focus-visible {
   border-color: var(--line-strong);
   background: var(--raised);
 }
-html:not([data-pointer]) .photo-drop:focus-visible {
+html .photo-drop:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -6658,10 +6663,10 @@ html:not([data-pointer]) .photo-drop:focus-visible {
     0 0 0 4px var(--ink);
 }
 /* From the keyboard the ring goes around the face, not the tile and its name. */
-html:not([data-pointer]) .avatar-builder__option:focus-visible {
+html .avatar-builder__option:focus-visible:not([data-pointed]) {
   outline: none;
 }
-html:not([data-pointer]) .avatar-builder__option:focus-visible .avatar-builder__face {
+html .avatar-builder__option:focus-visible:not([data-pointed]) .avatar-builder__face {
   box-shadow:
     0 0 0 2px var(--raised),
     var(--focus-ring);
@@ -6690,7 +6695,7 @@ html:not([data-pointer]) .avatar-builder__option:focus-visible .avatar-builder__
     0 0 0 2px var(--raised),
     0 0 0 4px var(--ink);
 }
-html:not([data-pointer]) .avatar-builder__swatch:focus-visible {
+html .avatar-builder__swatch:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow:
     0 0 0 2px var(--raised),
@@ -6949,7 +6954,7 @@ html:not([data-pointer]) .avatar-builder__swatch:focus-visible {
   background: var(--plate);
 }
 /* The list scrolls with its rows at its edges: the ring goes inside, where the list can't clip it. */
-html:not([data-pointer]) .save-wiki__page:focus-visible {
+html .save-wiki__page:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring-inset);
 }
@@ -6981,7 +6986,7 @@ html:not([data-pointer]) .save-wiki__page:focus-visible {
   background: var(--plate);
   color: var(--ink);
 }
-html:not([data-pointer]) .composer-reply__close:focus-visible {
+html .composer-reply__close:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -7046,7 +7051,7 @@ html:not([data-pointer]) .composer-reply__close:focus-visible {
 .msg-quote:hover {
   color: var(--ink2);
 }
-html:not([data-pointer]) .msg-quote:focus-visible {
+html .msg-quote:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -7162,7 +7167,7 @@ html:not([data-pointer]) .msg-quote:focus-visible {
   background: color-mix(in srgb, var(--danger) 12%, transparent);
   color: var(--danger);
 }
-html:not([data-pointer]) .stop-run:focus-visible {
+html .stop-run:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--field-ring);
 }
@@ -7203,7 +7208,7 @@ p.run-canceled {
 .run-continue:hover:not(:disabled) {
   box-shadow: var(--card-shadow-hover);
 }
-html:not([data-pointer]) .run-continue:focus-visible {
+html .run-continue:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--card-shadow), var(--focus-ring);
 }
@@ -7881,7 +7886,7 @@ html:not([data-pointer]) .run-continue:focus-visible {
   box-shadow: 0 0 0 1px var(--sky-line);
 }
 /* The sky's own ink on its light sky, in both themes. */
-html:not([data-pointer]) .sky-welcome__close:focus-visible {
+html .sky-welcome__close:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow:
     0 0 0 2px #fff,
@@ -7933,7 +7938,7 @@ html:not([data-pointer]) .sky-welcome__close:focus-visible {
   border-radius: inherit;
 }
 /* The button fills the header, which clips at its corner: its ring goes inside. */
-html:not([data-pointer]) .sidebar__org:not(.sidebar__org--person) .sidebar__org-button:focus-visible {
+html .sidebar__org:not(.sidebar__org--person) .sidebar__org-button:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring-inset);
 }
 .sidebar__org .sidebar__org-meta {
@@ -8127,7 +8132,7 @@ html:not([data-pointer]) .sidebar__org:not(.sidebar__org--person) .sidebar__org-
 .izoom__stage[data-dragging] {
   cursor: grabbing;
 }
-html:not([data-pointer]) .izoom__stage:focus-visible {
+html .izoom__stage:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -8811,7 +8816,7 @@ a.machine-row__name:hover {
 .machine-page__agent-row > .machine-page__agent {
   border-radius: inherit;
 }
-html:not([data-pointer]) .machine-page__agent:focus-visible {
+html .machine-page__agent:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring-inset);
 }
@@ -9144,7 +9149,7 @@ html:not([data-pointer]) .machine-page__agent:focus-visible {
   color: var(--ink);
   box-shadow: var(--card-shadow);
 }
-html:not([data-pointer]) .onb__step:focus-visible {
+html .onb__step:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -9269,7 +9274,7 @@ html:not([data-pointer]) .onb__step:focus-visible {
     scrollbar-width: none;
   }
   /* The strip clips its steps on the page's edge: their ring goes inside. */
-  html:not([data-pointer]) .onb__step:focus-visible {
+  html .onb__step:focus-visible:not([data-pointed]) {
     box-shadow: var(--focus-ring-inset);
   }
   .onb__steps::-webkit-scrollbar {
@@ -9571,11 +9576,11 @@ html:not([data-pointer]) .onb__step:focus-visible {
   box-shadow: var(--chosen-shadow);
   transform: var(--chosen-lift);
 }
-html:not([data-pointer]) .newag__role:focus-visible,
-html:not([data-pointer]) .newag__opt:focus-visible,
-html:not([data-pointer]) .newag__swatch:focus-visible,
-html:not([data-pointer]) .newag__tog:focus-visible,
-html:not([data-pointer]) .newag__addrow:focus-visible {
+html .newag__role:focus-visible:not([data-pointed]),
+html .newag__opt:focus-visible:not([data-pointed]),
+html .newag__swatch:focus-visible:not([data-pointed]),
+html .newag__tog:focus-visible:not([data-pointed]),
+html .newag__addrow:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -10007,7 +10012,7 @@ html:not([data-pointer]) .newag__addrow:focus-visible {
     flex: none;
   }
   /* The strip clips its steps, 2 around them: their ring goes inside. */
-  html:not([data-pointer]) .newag .onb__step:focus-visible {
+  html .newag .onb__step:focus-visible:not([data-pointed]) {
     box-shadow: var(--focus-ring-inset);
   }
   .newag .onb__step {
@@ -10311,7 +10316,7 @@ html:not([data-pointer]) .newag__addrow:focus-visible {
 .agp-cell:hover:not(.agp-cell--ro) {
   background: color-mix(in srgb, var(--tray, var(--sunken)) 80%, transparent);
 }
-html:not([data-pointer]) .agp-cell:focus-visible {
+html .agp-cell:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--field-ring);
 }
@@ -10710,7 +10715,7 @@ html:not([data-pointer]) .agp-cell:focus-visible {
 }
 @media (prefers-reduced-motion: no-preference) {
   .agp-view {
-    animation: agp-in var(--dur-base) var(--out) both;
+    animation: agp-in var(--dur-base) var(--out) backwards;
   }
 }
 @keyframes agp-in {
@@ -11062,7 +11067,7 @@ html:not([data-pointer]) .agp-cell:focus-visible {
   color: var(--ink);
   text-decoration: underline;
 }
-html:not([data-pointer]) .agp-asks__see:focus-visible {
+html .agp-asks__see:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring);
 }
 .agp-tools {
@@ -11298,7 +11303,7 @@ html:not([data-pointer]) .agp-asks__see:focus-visible {
 .agp-chipbtn:hover {
   color: var(--ink);
 }
-html:not([data-pointer]) .agp-chipbtn:focus-visible {
+html .agp-chipbtn:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -11658,7 +11663,7 @@ html:not([data-pointer]) .agp-chipbtn:focus-visible {
   color: var(--ink);
   font-weight: 600;
 }
-html:not([data-pointer]) .agp-subnav__item:focus-visible {
+html .agp-subnav__item:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -11872,7 +11877,7 @@ html:not([data-pointer]) .agp-subnav__item:focus-visible {
   text-align: left;
   cursor: pointer;
 }
-html:not([data-pointer]) .agp-changes__jump:focus-visible {
+html .agp-changes__jump:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -12043,7 +12048,7 @@ html:not([data-pointer]) .agp-changes__jump:focus-visible {
 .agp-inplace:hover {
   background: var(--tray, var(--sunken));
 }
-html:not([data-pointer]) .agp-inplace:focus-visible {
+html .agp-inplace:focus-visible:not([data-pointed]) {
   outline: none;
   background: var(--tray, var(--sunken));
   box-shadow: var(--focus-ring);
@@ -12071,7 +12076,7 @@ html:not([data-pointer]) .agp-inplace:focus-visible {
   }
 }
 .agp-inplace:hover .agp-inplace__pen,
-html:not([data-pointer]) .agp-inplace:focus-visible .agp-inplace__pen {
+html .agp-inplace:focus-visible:not([data-pointed]) .agp-inplace__pen {
   width: 14px;
   margin-left: 6px;
   opacity: 1;
@@ -12150,7 +12155,7 @@ button.agp-roletag {
 button.agp-roletag:hover {
   background: color-mix(in srgb, var(--ink) 10%, transparent);
 }
-html:not([data-pointer]) button.agp-roletag:focus-visible {
+html button.agp-roletag:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -12170,7 +12175,7 @@ html:not([data-pointer]) button.agp-roletag:focus-visible {
     opacity 0.15s;
 }
 button.agp-roletag:hover .agp-roletag__pen,
-html:not([data-pointer]) button.agp-roletag:focus-visible .agp-roletag__pen {
+html button.agp-roletag:focus-visible:not([data-pointed]) .agp-roletag__pen {
   width: 14px;
   margin-left: 0;
   opacity: 1;
@@ -12491,7 +12496,7 @@ html[data-menu-overlay] .shell {
   text-align: left;
   cursor: pointer;
 }
-html:not([data-pointer]) .sidebar__section-toggle:focus-visible {
+html .sidebar__section-toggle:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -12717,7 +12722,7 @@ html:not([data-pointer]) .sidebar__section-toggle:focus-visible {
   color: var(--ink);
   font-weight: 600;
 }
-html:not([data-pointer]) .channel-perms__target:focus-visible {
+html .channel-perms__target:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -12929,7 +12934,7 @@ html:not([data-pointer]) .channel-perms__target:focus-visible {
   text-align: left;
   cursor: pointer;
 }
-html:not([data-pointer]) .sidebar__more:focus-visible {
+html .sidebar__more:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -13043,7 +13048,7 @@ html:not([data-pointer]) .sidebar__more:focus-visible {
 .sidebar[data-rail="true"] .sidebar__tool-grip {
   display: none;
 }
-html:not([data-pointer]) .sidebar__grip:focus-visible {
+html .sidebar__grip:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -13142,7 +13147,7 @@ html:not([data-pointer]) .sidebar__grip:focus-visible {
 .sidebar__find.ac-searchfield:hover {
   background: var(--side-hover);
 }
-html:not([data-pointer]) .sidebar__find:focus-visible {
+html .sidebar__find:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -13401,7 +13406,7 @@ html:not([data-pointer]) .sidebar__find:focus-visible {
   border-color: var(--line);
   box-shadow: var(--overlay);
 }
-html:not([data-pointer]) .channel__latest-btn.ac-btn:focus-visible {
+html .channel__latest-btn.ac-btn:focus-visible:not([data-pointed]) {
   box-shadow: var(--overlay), var(--focus-ring);
 }
 .channel__latest-count {
@@ -13507,7 +13512,7 @@ html:not([data-pointer]) .channel__latest-btn.ac-btn:focus-visible {
   text-decoration-color: var(--line2);
   cursor: pointer;
 }
-html:not([data-pointer]) .ac-typing__see:focus-visible {
+html .ac-typing__see:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
   border-radius: 4px;
@@ -14225,7 +14230,7 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
   background: linear-gradient(180deg, var(--card-face-top), var(--raised));
   box-shadow: var(--card-key);
 }
-html:not([data-pointer]) .app-icons__item:focus-visible {
+html .app-icons__item:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring);
 }
 .app-icons__name {
@@ -14265,7 +14270,7 @@ html:not([data-pointer]) .app-icons__item:focus-visible {
   background: var(--chosen-bg);
   box-shadow: var(--chosen-shadow);
 }
-html:not([data-pointer]) .app-icons__agent:focus-visible {
+html .app-icons__agent:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring);
 }
 .app-icons__agent .app-icon-pic {
@@ -14352,7 +14357,7 @@ html:not([data-pointer]) .app-icons__agent:focus-visible {
 .opens-agent:hover .ac-avatar {
   filter: brightness(1.06);
 }
-html:not([data-pointer]) .rh-set__face-edit:focus-visible {
+html .rh-set__face-edit:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -14636,7 +14641,7 @@ html:not([data-pointer]) .rh-set__face-edit:focus-visible {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-html:not([data-pointer]) .store-open:focus-visible {
+html .store-open:focus-visible:not([data-pointed]) {
   outline: none;
   border-radius: 4px;
   box-shadow: var(--focus-ring);
@@ -14775,7 +14780,7 @@ html:not([data-pointer]) .store-open:focus-visible {
 .store-item__open:disabled {
   cursor: default;
 }
-html:not([data-pointer]) .store-item__open:focus-visible {
+html .store-item__open:focus-visible:not([data-pointed]) {
   outline: none;
   border-radius: 10px;
   box-shadow: var(--focus-ring);
@@ -14902,7 +14907,7 @@ html:not([data-pointer]) .store-item__open:focus-visible {
 .store-back:hover {
   color: var(--ink);
 }
-html:not([data-pointer]) .store-back:focus-visible {
+html .store-back:focus-visible:not([data-pointed]) {
   outline: none;
   border-radius: 6px;
   box-shadow: var(--focus-ring);
@@ -15391,7 +15396,7 @@ html:not([data-pointer]) .store-back:focus-visible {
   background: var(--side-chosen);
   color: var(--ink);
 }
-html:not([data-pointer]) .sidebar__tile:focus-visible {
+html .sidebar__tile:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -15727,7 +15732,7 @@ html:not([data-pointer]) .sidebar__tile:focus-visible {
   font-size: 13px;
   font-weight: 600;
 }
-html:not([data-pointer]) .sidebar__section-name:focus-visible,
+html .sidebar__section-name:focus-visible:not([data-pointed]),
 .sidebar__section-name:focus {
   outline: none;
   box-shadow: var(--focus-ring);

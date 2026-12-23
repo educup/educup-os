@@ -7,7 +7,7 @@ import { cleanup, render } from "@testing-library/react";
 import { PixelSpinner } from "../src/components/PixelSpinner";
 import { useCanvas } from "../src/components/RunPixels";
 
-test("fifty pairs of indicators share two clocks and sleep when hidden", () => {
+test("fifty pairs of indicators share one clock and sleep when hidden", () => {
   jest.useFakeTimers();
   let paints = 0;
   const context = spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation((() => ({
@@ -55,7 +55,7 @@ test("fifty pairs of indicators share two clocks and sleep when hidden", () => {
     expect(targets.size).toBe(100);
     for (const [target, cb] of targets)
       cb([{ target, isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
-    expect(jest.getTimerCount() - base).toBe(2);
+    expect(jest.getTimerCount() - base).toBe(1);
     function hide(value: boolean) {
       Object.defineProperty(document, "hidden", { configurable: true, value });
       document.dispatchEvent(new Event("visibilitychange"));
@@ -65,14 +65,14 @@ test("fifty pairs of indicators share two clocks and sleep when hidden", () => {
     jest.advanceTimersByTime(5000);
     expect(paints).toBe(100);
     hide(false);
-    expect(jest.getTimerCount() - base).toBe(2);
+    expect(jest.getTimerCount() - base).toBe(1);
     motion.matches = true;
     motion.dispatchEvent(new Event("change"));
     expect(jest.getTimerCount() - base).toBe(0);
     expect(paints).toBe(200);
     motion.matches = false;
     motion.dispatchEvent(new Event("change"));
-    expect(jest.getTimerCount() - base).toBe(2);
+    expect(jest.getTimerCount() - base).toBe(1);
     view.rerender(list(false));
     expect(targets.size).toBe(50);
     expect(jest.getTimerCount() - base).toBe(1);

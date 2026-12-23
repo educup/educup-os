@@ -34,8 +34,9 @@ export function createQueryClient(handlers: {
       },
     },
     queryCache: new QueryCache({
-      onError: (error) => {
-        if (sessionEnded(error)) handlers.onUnauthorized();
+      onError: (error, query) => {
+        // Asked ahead of a page (`lib/prefetch-pages.ts`), nobody is waiting for it: the page asks again and says so.
+        if (sessionEnded(error) && !query.meta?.ahead) handlers.onUnauthorized();
       },
     }),
     mutationCache: new MutationCache({

@@ -4,8 +4,11 @@ import "@tanstack/react-query";
 declare module "@tanstack/react-query" {
   interface Register {
     mutationMeta: { silent?: boolean };
-    /** `quiet`: refetches (polling, background) don't show the top progress bar. */
-    queryMeta: { quiet?: boolean };
+    /**
+     * `quiet`: refetches (polling, background) don't show the top progress bar. `ahead`: asked before its page opens
+     * (`lib/prefetch-pages.ts`), so the end of the session is the page's to find, not this read's.
+     */
+    queryMeta: { quiet?: boolean; ahead?: boolean };
   }
 }
 

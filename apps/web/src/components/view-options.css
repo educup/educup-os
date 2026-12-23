@@ -53,7 +53,7 @@
   box-shadow: var(--chosen-shadow);
   color: var(--ink);
 }
-html:not([data-pointer]) .view-layout:focus-visible {
+html .view-layout:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }

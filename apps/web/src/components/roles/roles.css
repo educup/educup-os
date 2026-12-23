@@ -71,7 +71,7 @@
 .roles-row__grip:active {
   cursor: grabbing;
 }
-html:not([data-pointer]) .roles-row__grip:focus-visible {
+html .roles-row__grip:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring);
 }
 /* Lifted by the keys (Space): the row stands on the page while the arrows move it. */
@@ -114,7 +114,7 @@ html:not([data-pointer]) .roles-row__grip:focus-visible {
   line-height: 20px;
   cursor: pointer;
 }
-html:not([data-pointer]) .roles-row__open:focus-visible {
+html .roles-row__open:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring-inset);
 }
 .roles-row__mark {
@@ -286,7 +286,7 @@ html:not([data-pointer]) .roles-row__open:focus-visible {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-html:not([data-pointer]) .roles-glance button:focus-visible {
+html .roles-glance button:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring);
 }
 
@@ -310,7 +310,7 @@ html:not([data-pointer]) .roles-glance button:focus-visible {
   background: var(--plate);
   color: var(--ink);
 }
-html:not([data-pointer]) .roles-back:focus-visible {
+html .roles-back:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring);
 }
 /* The head: the 64 mark, the name (a heading holding the switcher to the other cargos), and under it the glance line
@@ -370,7 +370,7 @@ html:not([data-pointer]) .roles-back:focus-visible {
 .roles-head__name:is(:hover, [data-state="open"]) > .ac-icon {
   color: var(--ink);
 }
-html:not([data-pointer]) .roles-head__name:focus-visible {
+html .roles-head__name:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring);
 }
 .roles-head__acts {
@@ -651,7 +651,7 @@ html:not([data-pointer]) .roles-head__name:focus-visible {
   text-underline-offset: 3px;
   cursor: default;
 }
-html:not([data-pointer]) .roles-names__more:focus-visible {
+html .roles-names__more:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -760,7 +760,7 @@ html:not([data-pointer]) .roles-names__more:focus-visible {
     0 0 0 2px var(--stack-ring, var(--raised)),
     0 0 0 4px var(--ink);
 }
-html:not([data-pointer]) .roles-color:focus-visible {
+html .roles-color:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring);
 }
 .roles-color:disabled {
@@ -792,7 +792,7 @@ html:not([data-pointer]) .roles-color:focus-visible {
   box-shadow: var(--chosen-shadow);
   color: var(--ink);
 }
-html:not([data-pointer]) .roles-iconpick:focus-visible {
+html .roles-iconpick:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring);
 }
 .roles-iconpick:disabled {

@@ -352,10 +352,14 @@
     translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
   }
 }
+/* A reply being written keeps its caret (the kit's) after its last block with the time under it. */
+.ac-msg[data-look="bubbles"] .ac-msg__text[data-stamped] > .md:nth-last-child(2) {
+  --caret: "";
+}
 .ac-msg--streaming[data-look="bubbles"]
   .ac-msg__text[data-stamped]
   > .md:nth-last-child(2)
-  > :last-child:where([class], p, ul, ol, div, blockquote, pre, table, details, hr, img, figure, span, a)::after {
+  > .table-card:last-child::after {
   content: "";
   display: inline-block;
   width: 2px;
@@ -369,7 +373,7 @@
   .ac-msg--streaming[data-look="bubbles"]
     .ac-msg__text[data-stamped]
     > .md:nth-last-child(2)
-    > :last-child:where([class], p, ul, ol, div, blockquote, pre, table, details, hr, img, figure, span, a)::after {
+    > .table-card:last-child::after {
     animation: ac-blink 1s steps(2) infinite;
   }
 }

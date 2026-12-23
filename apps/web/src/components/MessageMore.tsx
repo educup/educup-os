@@ -4,7 +4,7 @@ import { messagePath } from "@agenteschat/client/lib/message-links";
 import { can } from "@agenteschat/client/lib/permissions";
 import { threadStarted } from "@agenteschat/client/lib/threads";
 import { listedText } from "@agenteschat/client/lib/voice";
-import { Button, Dialog, DialogFooter, EmojiPickerPopover, MoreMenu } from "@agenteschat/ui";
+import { Button, Dialog, DialogFooter, MoreMenu } from "@agenteschat/ui";
 import { chartBlocksOf, chartBlockToWidgetSpec } from "@agenteschat/ui/widgets/spec";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -28,7 +28,7 @@ import { useToast } from "@/lib/toast";
 import { CorrectionDialog } from "./MessageFeedback";
 import { MessageHistoryDialog } from "./MessageHistory";
 import { SafetyDialog } from "./Moderation";
-import { DOWN, type MessageReactionState, ReactButton, reactionOf } from "./Reactions";
+import { DOWN, type MessageReactionState, ReactButton, ReactionPicker, reactionOf } from "./Reactions";
 import { SaveToWikiDialog } from "./SaveToWiki";
 
 /** A message's address (`messagePath`): its conversation, or a reply's thread, with `?m=` (it scrolls to it). */
@@ -39,14 +39,22 @@ export const messageLink = (
 ) => `${origin}${messagePath(orgId, m)}`;
 
 /** "…" on any message: the same list as its right click (`useMessageMenu`'s `more`). */
-export function MessageMoreMenu({ entries }: { entries: MenuEntry[] }) {
+export function MessageMoreMenu({ entries }: { entries: BuildEntries }) {
   const { t } = useTranslation();
-  if (!entries.length) return null;
+  if (!entries) return null;
   return (
     <MoreMenu label={t("channel.more")}>
-      <MenuEntries entries={entries} />
+      <BuiltEntries entries={entries} />
     </MoreMenu>
   );
+}
+
+/** A message's entries, built as their menu opens (null: it has none). */
+export type BuildEntries = (() => MenuEntry[]) | null;
+
+/** The entries themselves, inside an open menu. */
+export function BuiltEntries({ entries }: { entries: NonNullable<BuildEntries> }) {
+  return <MenuEntries entries={entries()} />;
 }
 
 /**
@@ -110,7 +118,7 @@ export function PersonMessageActions({
   message: Message;
   authorName: string;
   reactions: MessageReactionState;
-  more: MenuEntry[];
+  more: BuildEntries;
 }) {
   const { t } = useTranslation();
   return (
@@ -375,8 +383,10 @@ export function useMessageMenu(
     ];
   };
   const onContextMenu = contextMenuHandler((e) => entries(selectedTextAt(e.target)));
-  const more = tidy(entries(""));
-  const touch = options.feedback ? tidy(entries("", true)) : more;
+  // Each row holds these and few are ever opened: their words are put together then.
+  const none = Boolean(message.local || message.deletedAt);
+  const more: BuildEntries = none ? null : () => tidy(entries(""));
+  const touch: BuildEntries = none ? null : () => tidy(entries("", options.feedback));
   const dialog = (
     <>
       {reporting && (
@@ -411,10 +421,9 @@ export function useMessageMenu(
         />
       )}
       {picking && (
-        <EmojiPickerPopover
+        <ReactionPicker
           open
           onOpenChange={setPicking}
-          labels={reactions.labels}
           onPick={(emoji) => reactions.toggle(reactionOf(emoji))}
           side="bottom"
           align="end"

@@ -3,6 +3,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
+import { watchSight } from "@agenteschat/ui";
 import { webVitalsHost } from "@/lib/vitals";
 
 /**
@@ -111,6 +112,71 @@ describe("the web's speed reports", () => {
       expect(webVitalsHost().presence()).toBe("front");
     } finally {
       hasFocus.mockRestore();
+    }
+  });
+
+  test("where the browser tells of long tasks the lag comes from them, and nobody at the page changes nothing", async () => {
+    const saved = globalThis.PerformanceObserver;
+    let tell!: (list: { getEntries(): unknown[] }) => void;
+    const asked: unknown[] = [];
+    let left: unknown[] = [{ startTime: 900, duration: 60 }];
+    class Observer {
+      static supportedEntryTypes = ["longtask", "paint"];
+      constructor(cb: typeof tell) {
+        tell = cb;
+      }
+      observe(what: unknown) {
+        asked.push(what);
+      }
+      takeRecords() {
+        const taken = left;
+        left = [];
+        return taken;
+      }
+      disconnect() {
+        asked.push("stop");
+      }
+    }
+    globalThis.PerformanceObserver = Observer as unknown as typeof PerformanceObserver;
+    const stop = watchSight(20);
+    try {
+      const host = webVitalsHost();
+      const heard: unknown[] = [];
+      const listening = host.stalls?.((stall) => heard.push(stall));
+      tell({ getEntries: () => [{ startTime: 100, duration: 250 }] });
+      listening?.flush();
+      listening?.stop();
+      expect(heard).toEqual([
+        { from: 100, to: 350 },
+        { from: 900, to: 960 },
+      ]);
+      expect(asked).toEqual([{ type: "longtask" }, "stop"]);
+      await new Promise((r) => setTimeout(r, 60));
+      expect(document.documentElement.dataset.sight).toBe("idle");
+      expect(host.presence()).toBe("front");
+    } finally {
+      stop();
+      globalThis.PerformanceObserver = saved;
+    }
+  });
+
+  test("where it doesn't, the timer that asks stops while nobody touches the page, and that is no return to it", async () => {
+    const saved = globalThis.PerformanceObserver;
+    Reflect.deleteProperty(globalThis, "PerformanceObserver");
+    const stop = watchSight(20);
+    try {
+      const host = webVitalsHost();
+      expect(host.stalls).toBeUndefined();
+      const seen: string[] = [];
+      const off = host.onPresence((p) => seen.push(p));
+      expect(host.presence()).toBe("front");
+      await new Promise((r) => setTimeout(r, 60));
+      window.dispatchEvent(new Event("pointerdown"));
+      expect(seen).toEqual(["between", "front"]);
+      off();
+    } finally {
+      stop();
+      globalThis.PerformanceObserver = saved;
     }
   });
 });
