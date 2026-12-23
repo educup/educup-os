@@ -222,3 +222,32 @@ test("the event of a receipt tells each person the counts the message's own read
   });
   off();
 });
+
+test("an edit tells the message it made, its words as quotes and lists say them, and whether others changed", async () => {
+  const { orgId, channelId, m, edit } = await seed();
+  const heard: Extract<ChannelEvent, { type: "message.revised" }>[] = [];
+  const off = f.pubsub.subscribe(channelTopic(channelId), (event) => {
+    const e = event as ChannelEvent;
+    if (e.type === "message.revised") heard.push(e);
+  });
+  const saved = await reviseMessage(f, f.owner.id, orgId, m.id, { ...edit, body: "Second **words**" });
+  await Bun.sleep(1);
+  expect(heard).toHaveLength(1);
+  expect(heard[0]).toMatchObject({
+    channelId,
+    messageId: m.id,
+    message: { id: m.id, body: "Second **words**", editedAt: saved.editedAt },
+    excerpt: "Second words",
+    line: { preview: "Second words" },
+  });
+  expect(heard[0]?.more).toBeUndefined();
+  // Too large for the event: the conversation alone, which the apps read again.
+  await reviseMessage(f, f.owner.id, orgId, m.id, {
+    ...edit,
+    body: "word ".repeat(1500).trim(),
+    version: saved.editedAt ?? "",
+  });
+  await Bun.sleep(1);
+  off();
+  expect(heard[1]).toEqual({ type: "message.revised", channelId });
+});
