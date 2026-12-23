@@ -501,7 +501,13 @@ export function ForumView({
   const { fields, chips, clear, search, sort, sorts } = filterControls(t, f);
   return (
     <div className="forum-stack forum-view">
-      {revision && <MessageHistoryDialog {...revision} close={() => setRevision(null)} />}
+      {revision && (
+        <MessageHistoryDialog
+          {...revision}
+          close={() => setRevision(null)}
+          reopen={(message) => setRevision({ message, editing: true })}
+        />
+      )}
       <Toolbar
         label={t("forum.filters")}
         search={

@@ -118,6 +118,7 @@ import { ApiError, type UploadOptions } from "./http";
 import { keys, ME_HASH } from "./keys";
 import { keepSending, outbox, showsTo } from "./outbox";
 import { usePrivateActions } from "./private-project-actions";
+import { onRevision, withRevisions } from "./revisions";
 import { useTaskRepository as taskRepository, useTeamBoardSteps } from "./team-board";
 import type {
   AccountOrderGroup,
@@ -2395,7 +2396,7 @@ export const messagesQuery = (api: ApiClient, orgId: string, channelId: string) 
         const newer = await api.chat.messages(orgId, channelId, { after, limit: MESSAGES_PAGE, onCards });
         if (newer.length < MESSAGES_PAGE) {
           const now = client.getQueryData<Message[]>(queryKey);
-          return withLocalCopies(withNewer(now ?? start, newer), now, outbox.has, start);
+          return withRevisions(client, orgId, withLocalCopies(withNewer(now ?? start, newer), now, outbox.has, start));
         }
       }
       const read = await api.chat.messages(orgId, channelId, { limit: MESSAGES_PAGE, onCards });
@@ -2403,7 +2404,7 @@ export const messagesQuery = (api: ApiClient, orgId: string, channelId: string) 
       if (session !== null && liveSession(client, orgId, channelId) === session)
         wholeReads(client).set(`${orgId}:${channelId}`, session);
       const list = withLocalCopies(read, client.getQueryData(queryKey), outbox.has, start);
-      return withWaiting(client, orgId, channelId, list);
+      return withRevisions(client, orgId, withWaiting(client, orgId, channelId, list));
     },
     staleTime: 30_000,
     gcTime: 30 * 60_000,
@@ -2825,7 +2826,11 @@ export function useRedactedPages(orgId: string, channelId: string, list: Message
     queryFn: () => ({}) as Record<string, Message>,
     enabled: false,
   });
-  return useMemo(() => scrubDeletedMessages(list, data), [list, data]);
+  // An edit since the page was read, one of mine on its way included.
+  const [revised, tell] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => onRevision(qc, tell), [qc]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `revised` says the edits known changed
+  return useMemo(() => withRevisions(qc, orgId, scrubDeletedMessages(list, data)), [qc, orgId, list, data, revised]);
 }
 
 function scrubDeletedMessages(list: Message[], deleted: Record<string, Message> | undefined): Message[] {
@@ -3585,16 +3590,32 @@ function cacheSent(qc: QueryClient, orgId: string, message: Message, { clientId,
  */
 export function usePostMessage(orgId: string, channelId: string, options: PostMessageOptions) {
   const [, drawn] = useReducer((n: number) => n + 1, 0);
-  const { onOptimistic } = options;
-  return useMutation(
-    postMessageMutation(useApi(), useQueryClient(), orgId, channelId, {
-      ...options,
-      onOptimistic: (local) => {
-        drawn();
-        onOptimistic?.(local);
-      },
-    }),
-  );
+  const api = useApi();
+  const qc = useQueryClient();
+  const latest = useRef(options);
+  latest.current = options;
+  // Not `useMutation`: how a send goes is on its message, and hearing each step of it drew the whole conversation
+  // again, once before the words were on screen and once more after the answer.
+  return useMemo(() => {
+    const mutateAsync = (input: PostInput) => {
+      const { onOptimistic } = latest.current;
+      const options = postMessageMutation(api, qc, orgId, channelId, {
+        ...latest.current,
+        onOptimistic: (local) => {
+          drawn();
+          onOptimistic?.(local);
+        },
+        onSent: (message, local) => latest.current.onSent?.(message, local),
+        onFailed: (error, failed) => latest.current.onFailed?.(error, failed),
+      });
+      return qc.getMutationCache().build(qc, options).execute(input);
+    };
+    return {
+      mutateAsync,
+      // What failed is said by `onFailed` and on the message.
+      mutate: (input: PostInput) => void mutateAsync(input).catch(() => {}),
+    };
+  }, [api, qc, orgId, channelId]);
 }
 
 export interface PostMessageOptions {
@@ -3619,6 +3640,24 @@ export function postMessageMutation(
   options: PostMessageOptions,
 ) {
   const key = keys.messages(orgId, channelId);
+  const send = (input: PostInput, local?: Message) =>
+    inTurn(qc, `${orgId}:${channelId}`, async () => {
+      // What I wrote before it here still waits: it goes first, or this one waits behind it. Never out of order.
+      const before = () => outbox.in(orgId, channelId).some((m) => m.clientId !== input.clientId);
+      if (before()) {
+        await flushOutbox(api, qc, orgId);
+        if (before()) throw new TypeError("Failed to fetch: an earlier message still waits");
+      }
+      try {
+        return await answerWithin(api.chat.post(orgId, channelId, postBody(input)), SEND_ANSWER_MS);
+      } catch (error) {
+        // It waits from this moment, before the next one's turn: `onError` comes later, and that one would go ahead.
+        if (local && sendWaits(error)) outbox.add(orgId, local);
+        throw error;
+      }
+    });
+  /** The requests `onMutate` made, each of the very message it was asked to send, until its mutation takes it. */
+  const leaving = new WeakMap<PostInput, Promise<Message>>();
   return mutationOptions({
     meta: { silent: true },
     // Always tried: paused while the browser says offline, it would stay "enviando…" (and out of the outbox) until an
@@ -3626,16 +3665,13 @@ export function postMessageMutation(
     networkMode: "always",
     // A POST a dead connection holds would keep it "enviando…" for good: past `SEND_ANSWER_MS` it waits in the outbox
     // and goes again with the same `clientId` (written once), unless its copy comes over the socket first.
-    mutationFn: async (input: PostInput) => {
-      // What I wrote before it here still waits: it goes first, or this one waits behind it. Never out of order.
-      const before = () => outbox.in(orgId, channelId).some((m) => m.clientId !== input.clientId);
-      if (before()) {
-        await flushOutbox(api, qc, orgId);
-        if (before()) throw new TypeError("Failed to fetch: an earlier message still waits");
-      }
-      return answerWithin(api.chat.post(orgId, channelId, postBody(input)), SEND_ANSWER_MS);
+    mutationFn: (input: PostInput) => {
+      const answer = leaving.get(input);
+      leaving.delete(input);
+      return answer ?? send(input);
     },
-    onMutate: ({ body, clientId, threadId, meta }) => {
+    onMutate: (input: PostInput) => {
+      const { body, clientId, threadId, meta } = input;
       const local: Message = {
         id: `local-${clientId}`,
         channelId,
@@ -3655,7 +3691,10 @@ export function postMessageMutation(
           local,
         ),
       );
+      // Kept before it goes, so a page closed right after the key doesn't lose it.
       outbox.sending(orgId, local);
+      // With the key, not once the conversation was drawn: its answer comes as much sooner.
+      leaving.set(input, send(input, local));
       options.onOptimistic?.(local);
       playSound("send");
       return { local };
@@ -3681,6 +3720,34 @@ export function postMessageMutation(
       );
     },
   });
+}
+
+/** How long a message waits for the one sent before it in the same conversation to be answered. */
+const TURN_MS = 1000;
+const atMost = (wait: Promise<unknown>, ms: number) => {
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise((done) => {
+    timer = setTimeout(done, ms);
+  });
+  return Promise.race([wait.catch(() => {}), late]).finally(() => clearTimeout(timer));
+};
+const turns = new WeakMap<QueryClient, Map<string, Promise<unknown>>>();
+
+/**
+ * Posts of one conversation go one after the other: two sent together travel at once, and whichever the server got
+ * first came first for everyone. With none on its way it goes right now; behind one that hangs, after a moment.
+ */
+function inTurn<T>(qc: QueryClient, conversation: string, post: () => Promise<T>): Promise<T> {
+  const last = turns.get(qc) ?? new Map<string, Promise<unknown>>();
+  turns.set(qc, last);
+  const before = last.get(conversation);
+  const answer = before ? atMost(before, TURN_MS).then(post) : post();
+  last.set(conversation, answer);
+  const over = () => {
+    if (last.get(conversation) === answer) last.delete(conversation);
+  };
+  answer.then(over, over);
+  return answer;
 }
 
 /** How long a send waits for the server's answer before it counts as unanswered (`answerWithin`). */
@@ -9243,7 +9310,11 @@ export const threadMessagesQuery = (api: ApiClient, orgId: string, channelId: st
         limit: THREAD_PAGE,
         onCards: cardsInto(client, orgId),
       });
-      return withLocalCopies(read, client.getQueryData<Message[]>(queryKey), outbox.has, start);
+      return withRevisions(
+        client,
+        orgId,
+        withLocalCopies(read, client.getQueryData<Message[]>(queryKey), outbox.has, start),
+      );
     },
     staleTime: 30_000,
   });
