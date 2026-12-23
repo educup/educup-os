@@ -1,5 +1,5 @@
-import type { SearchHit, SearchKind, SearchSort } from "@agenteschat/client";
-import { useChannels, useDms, useSearch } from "@agenteschat/client";
+import type { Channel, DirectMessage, SearchHit, SearchKind, SearchSort } from "@agenteschat/client";
+import { dmsQuery, useApi, useChannelsPick, useSearch } from "@agenteschat/client";
 import {
   formatSearch,
   hasSearch,
@@ -12,6 +12,7 @@ import {
   searchSortFor,
   searchWords,
 } from "@agenteschat/client/lib/search-filters";
+import { useQuery } from "@tanstack/react-query";
 import { linkOptions } from "@tanstack/react-router";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -62,6 +63,11 @@ export function hitLink(
   return linkOptions({ to: "/org/$orgId/c/$channelId", params: { orgId, channelId }, search });
 }
 
+/** My channels, as places to search in. */
+const placesIn = (list: Channel[]) => list.filter((c) => c.isMember).map((c) => ({ id: c.id, name: c.name }));
+/** Who each direct conversation is with. */
+const talksWith = (list: DirectMessage[]) => list.map((d) => ({ channelId: d.channelId, with: d.with }));
+
 /**
  * The workspace search (`GET …/search`, ADR 0123): words and filter chips, recent searches, the kind and sort, the
  * search as you type and its hits. The search page and the channel header's field each hold one.
@@ -70,16 +76,15 @@ export function useWorkspaceSearch(lazy = false) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const viewerId = me.user.id;
-  const channels = useChannels(org.id);
-  const dms = useDms(org.id);
+  // Which conversations there are, not what is new in them: every message moves the lists, and this is held by the
+  // workspace's shell, around every page.
+  const channels = useChannelsPick(org.id, placesIn);
+  const dms = useQuery({ ...dmsQuery(useApi(), org.id), select: talksWith }).data;
   const dir = useDirectory(org.id);
   const words = useMemo(() => searchWords(t), [t]);
   const places = useMemo<SearchPlace[]>(
-    () => [
-      ...(channels.data ?? []).filter((c) => c.isMember).map((c) => ({ id: c.id, name: c.name })),
-      ...(dms.data ?? []).map((d) => ({ id: d.channelId, name: d.with.name, dm: true })),
-    ],
-    [channels.data, dms.data],
+    () => [...(channels ?? []), ...(dms ?? []).map((d) => ({ id: d.channelId, name: d.with.name, dm: true }))],
+    [channels, dms],
   );
   const directory = useMemo<SearchDirectory>(
     () => ({
@@ -150,7 +155,7 @@ export function useWorkspaceSearch(lazy = false) {
     filtered,
     setShown,
     placeOf: (id: string | undefined) => places.find((p) => p.id === id),
-    dmWith: (id: string | undefined) => dms.data?.find((d) => d.channelId === id)?.with,
+    dmWith: (id: string | undefined) => dms?.find((d) => d.channelId === id)?.with,
     /** The search as typed, kept with the recent ones. */
     remember: () => {
       const text = formatSearch(chips, parseSearch(input, directory, words).text);
