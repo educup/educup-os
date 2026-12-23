@@ -1433,7 +1433,7 @@ mcp	person.workspace_admin	personal-safe	guard:canViewCost	canViewCost is called
 model	apps/server/src/http/byte-range.ts#storedResponse/stream:1	not-personal-reachable	source:b4292d7e6e14	Streams byte ranges from storage, not model data.
 model	apps/server/src/http/compress.ts#compressJson/stream:1	not-personal-reachable	source:743160ccec02	Compresses the HTTP response stream.
 model	apps/server/src/pool-watch.ts#answersWithin/ask:1	not-personal-reachable	source:4f45d8e8bd81	provider health probe with a constant input, without conversation data
-model	apps/server/src/routes/app/boot.ts#res/ask:1	not-personal-reachable	source:8358bca3a50a	boot checks the configured judge with a constant input
+model	apps/server/src/routes/app/boot.ts#res/ask:1	not-personal-reachable	source:9c7767a2125d	boot asks this server's own route in-process, no model
 model	packages/engine/src/agent-media.ts#answers/ask:1	personal-safe	guard:standingJudge	standingJudge verifies run and agent provenance before the shared model
 model	packages/engine/src/agent-status.ts#answers/ask:1	personal-safe	guard:standingJudge	standingJudge checks run and agent provenance; personal status goes to the owner
 model	packages/engine/src/agent-status.ts#answers/ask:2	personal-safe	guard:standingJudge	standingJudge checks run and agent provenance; personal status goes to the owner
@@ -1556,7 +1556,7 @@ route	ALL /.well-known/oauth-protected-resource	not-personal-reachable	source:50
 route	ALL /.well-known/oauth-protected-resource/mcp	not-personal-reachable	source:50401f19db47	Publishes service metadata, protocol discovery or a health response.
 route	ALL /.well-known/openid-configuration	not-personal-reachable	source:50401f19db47	Publishes service metadata, protocol discovery or a health response.
 route	ALL /*	not-personal-reachable	source:2e02823e1ace	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/*	not-personal-reachable	source:2bf8f880e7e6	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/*	not-personal-reachable	source:3e6388f33827	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/*	not-personal-reachable	source:fb72c50fab6d	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/account	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/account/*	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
@@ -1814,7 +1814,7 @@ route	GET /api/app/organizations/{orgId}/artifacts/{artifactId}/versions	persona
 route	GET /api/app/organizations/{orgId}/audit	personal-safe	test:wiki-purge-audit,workspace-audit	Executed owner and third-party comparisons cover this privacy boundary.
 route	GET /api/app/organizations/{orgId}/billing-offer	not-personal-reachable	source:b1bdacb02dc6	billing serves its own account, integration or system resource under its route permissions
 route	GET /api/app/organizations/{orgId}/blocks/{artifactId}/state	personal-safe	guard:getArtifact	getArtifact is called on this path.
-route	GET /api/app/organizations/{orgId}/boot	not-personal-reachable	source:b0e65bf2be10	boot serves its own account, integration or system resource under its route permissions
+route	GET /api/app/organizations/{orgId}/boot	not-personal-reachable	source:d8540320edf6	boot answers with the handlers of its parts' own routes, each classified in its own row
 route	GET /api/app/organizations/{orgId}/brain-machines	personal-safe	guard:getMembership	getMembership is called on this path.
 route	GET /api/app/organizations/{orgId}/browser-profiles	personal-safe	guard:getMembership	getMembership is called on this path.
 route	GET /api/app/organizations/{orgId}/browser/handoffs/{handoffId}	personal-safe	guard:requireBrowserAccess	requireBrowserAccess and requireBrowserControl check personal ownership first

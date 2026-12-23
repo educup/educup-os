@@ -24,18 +24,24 @@ export async function timeRoutes(c: Context, next: Next) {
   try {
     await next();
   } finally {
-    const ms = performance.now() - started;
-    const route = `${c.req.method} ${routeOf(c)}`;
-    const t = times.get(route) ?? { count: 0, totalMs: 0, maxMs: 0, samples: [] };
+    noteRoute(`${c.req.method} ${routeOf(c)}`, performance.now() - started);
+  }
+}
+
+/** One request `route` took `ms` to answer; a boot's parts count as their own routes'. */
+export function noteRoute(route: string, ms: number) {
+  let t = times.get(route);
+  if (!t) {
+    t = { count: 0, totalMs: 0, maxMs: 0, samples: [] };
     times.set(route, t);
-    t.count++;
-    t.totalMs += ms;
-    t.maxMs = Math.max(t.maxMs, ms);
-    if (t.samples.length < SAMPLES) t.samples.push(ms);
-    else {
-      const i = Math.floor(Math.random() * t.count);
-      if (i < SAMPLES) t.samples[i] = ms;
-    }
+  }
+  t.count++;
+  t.totalMs += ms;
+  t.maxMs = Math.max(t.maxMs, ms);
+  if (t.samples.length < SAMPLES) t.samples.push(ms);
+  else {
+    const i = Math.floor(Math.random() * t.count);
+    if (i < SAMPLES) t.samples[i] = ms;
   }
 }
 
