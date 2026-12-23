@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, jest, spyOn, test } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
 import { keys } from "../src/api/keys";
-import { applyUnreadEvent, readConversationListsNow, UNREAD_REFRESH_MS, UNREAD_SPREAD_MS } from "../src/api/queries";
+import {
+  applyUnreadEvent,
+  readConversationListsNow,
+  refreshRepliedThread,
+  UNREAD_REFRESH_MS,
+  UNREAD_SPREAD_MS,
+} from "../src/api/queries";
 import type { ActivityLine, Channel, DirectMessage, ThreadInfo } from "../src/api/types";
 import { looksUnread, othersWroteLast, titledWithUnread, unreadTotal } from "../src/lib/unread";
 
@@ -296,6 +302,57 @@ describe("a message's line patches its row instead of reading the list again", (
     expect(stale(qc, keys.channels(ORG))).toBe(true);
     // A read moved back (Marcar como não lida) leaves the row unread until the list says how much: no blink to 0.
     expect(row(qc)).toMatchObject({ unreadCount: 1, lastReadAt: at(4) });
+  });
+
+  test("a line after my read reads nothing while a newer read of mine is on its way, and once it isn't, again", async () => {
+    const qc = seeded();
+    qc.setQueryData(keys.archivedChannels(ORG), []);
+    const read = (s: number) =>
+      applyUnreadEvent(qc, ORG, { type: "channel.read", channelId: "c1", userId: "me", lastReadAt: at(s) } as never);
+    // My read of the conversation as the app sends it, held until its answer.
+    const sending = (channelId: string) => {
+      const answer = Promise.withResolvers<void>();
+      const options = { mutationKey: ["channel-read", ORG], mutationFn: (_: string) => answer.promise };
+      const done = qc.getMutationCache().build(qc, options).execute(channelId);
+      return () => {
+        answer.resolve();
+        return done;
+      };
+    };
+    applyUnreadEvent(qc, ORG, heard("c1", line("m1", at(5))));
+    const mine = sending("c1");
+    read(4);
+    // The row keeps what it says until the answer on its way.
+    expect(row(qc)).toMatchObject({ unreadCount: 2, lastReadAt: at(4) });
+    expect(stale(qc, keys.channels(ORG))).toBe(false);
+    await mine();
+    read(6);
+    expect(row(qc)).toMatchObject({ unreadCount: 0, lastReadAt: at(6) });
+    expect(stale(qc, keys.channels(ORG))).toBe(false);
+    // Another conversation's read on its way says nothing of this one: its list reads again, and only that one.
+    const other = sending("d1");
+    applyUnreadEvent(qc, ORG, heard("c1", line("m2", at(9))));
+    read(8);
+    expect(stale(qc, keys.channels(ORG))).toBe(true);
+    expect(stale(qc, keys.archivedChannels(ORG))).toBe(false);
+    expect(stale(qc, keys.dms(ORG))).toBe(false);
+    await other();
+  });
+
+  test("a reply whose message had the thread lists read asks for them no more; one heard only here does", () => {
+    const qc = seeded();
+    const list = keys.channelThreads(ORG, "c1", "all");
+    const reply = (id: string) => heard("c1", line(id, at(5)), { threadId: "t1" });
+    qc.setQueryData(list, { threads: [], nextCursor: null });
+    refreshRepliedThread(qc, ORG, "t1", "r1");
+    expect(stale(qc, list)).toBe(true);
+    qc.setQueryData(list, { threads: [], nextCursor: null });
+    applyUnreadEvent(qc, ORG, reply("r1"));
+    pastBurst();
+    expect(stale(qc, list)).toBe(false);
+    applyUnreadEvent(qc, ORG, reply("r2"));
+    pastBurst();
+    expect(stale(qc, list)).toBe(true);
   });
 
   // A UUIDv7 as the server makes it: its first 48 bits are when it was posted.

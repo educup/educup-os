@@ -2,6 +2,7 @@ import { ApiError } from "@agenteschat/client";
 import { busyRetryDelay, retryBusy } from "@agenteschat/client/lib/busy-retry";
 import { sessionEnded } from "@agenteschat/client/lib/errors";
 import { LiveQueryClient } from "@agenteschat/client/lib/live-query-client";
+import { shareEqual } from "@agenteschat/client/lib/share-equal";
 import { MutationCache, QueryCache } from "@tanstack/react-query";
 
 /** How long a read counts as fresh: shown again within it, a page asks the server nothing. */
@@ -26,6 +27,8 @@ export function createQueryClient(handlers: {
         retry: retryBusy((count, error) => !(error instanceof ApiError && error.status < 500) && count < 2),
         retryDelay: busyRetryDelay,
         refetchOnWindowFocus: false,
+        // A list read again keeps every item that didn't change, wherever it moved to: only what changed draws again.
+        structuralSharing: shareEqual,
         // The socket keeps what is cached current (its events update or invalidate it, and a reconnect reads it all
         // again), so a page shown again within this window shows what it has without asking the server once more.
         staleTime: STALE_MS,
