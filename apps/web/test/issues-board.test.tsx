@@ -460,6 +460,9 @@ describe("Tarefas: moving a card", () => {
     const marked = () => [...document.querySelectorAll("[data-grabbing]")];
     await act(async () => fireEvent.pointerMove(cardOf(131), at(600, 760)));
     expect(marked()).toEqual([cardOf(131)]);
+    // And on what comes under it as the board scrolls, the pointer still.
+    await act(async () => fireEvent.pointerOver(cardOf(132), at(600, 760)));
+    expect(marked()).toEqual([cardOf(132)]);
     /** What a column shows from top to bottom: a card's number, or the well. */
     const seen = (name: string) =>
       [...(column(name).querySelector("[data-drop]")?.children ?? [])]
