@@ -17,17 +17,32 @@ import { useReveal } from "@/hooks/useReveal";
  * of the message's text. One `addressed` to the reader (their answer, `answerIds`, or a mention of them) shows whole
  * however long, and so does one shown whole before in this session (`shownWhole`).
  */
-export function ClippedBody({
-  id,
-  addressed = false,
-  lead,
-  children,
-}: {
+export function ClippedBody({ body, ...rest }: ClippedProps & { body: string }) {
+  if (rest.lead !== undefined || !neverLong(body)) return <MeasuredBody {...rest} />;
+  if (rest.addressed) shownWhole.add(rest.id);
+  return (
+    <>
+      {rest.children("msg-clip")}
+      <div className="msg-clip__foot" hidden />
+    </>
+  );
+}
+
+/**
+ * Words that can't reach `LONG_MESSAGE.over` however narrow the page: a few lines, with nothing drawn taller than its
+ * text (a picture, a block of code, a formula, a table). Nearly every message is: it is not measured.
+ */
+const neverLong = (body: string) =>
+  body.length <= 280 && !/!\[|```|~~~|\$\$|\|/.test(body) && (body.match(/\n/g)?.length ?? 0) <= 8;
+
+interface ClippedProps {
   id: string;
   addressed?: boolean;
   lead?: string | undefined;
   children: (className: string, lead?: string) => ReactNode;
-}) {
+}
+
+function MeasuredBody({ id, addressed = false, lead, children }: ClippedProps) {
   const { t } = useTranslation();
   const actions = useChannelActions();
   const fullMessages = useOrg().org.chatPrefs?.fullMessages === true;

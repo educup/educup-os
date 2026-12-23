@@ -23,11 +23,14 @@ const ICONS: Record<ReturnType<typeof targetKind>, IconName> = {
  * line (`EventPill`), what it found and where in a tip.
  */
 export function TeamChecks({ message }: { message: Message }) {
+  const list = teamChecksOf(message.meta);
+  return message.author.type === "agent" && list.length > 0 ? <CheckLines message={message} list={list} /> : null;
+}
+
+function CheckLines({ message, list }: { message: Message; list: TeamCheck[] }) {
   const { t } = useTranslation();
   const box = useRef<HTMLDivElement>(null);
   useMorph(box);
-  const list = teamChecksOf(message.meta);
-  if (message.author.type !== "agent" || list.length === 0) return null;
   return (
     // biome-ignore lint/a11y/useSemanticElements: a labelled group inside a message, not a fieldset
     <div ref={box} className="ag-lines" role="group" aria-label={t("teamChecks.group")}>

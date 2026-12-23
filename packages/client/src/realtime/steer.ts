@@ -437,6 +437,14 @@ export function useSteerState(_orgId: string, _channelId: string, messageId: str
   }, [key]);
 }
 
+/** Whether this message went into a task at work (`useSteerState` says what became of it). */
+export const useSteered = (messageId: string): boolean =>
+  useSyncExternalStore(
+    subscribe,
+    () => steerStateOf(messageId) !== null,
+    () => false,
+  );
+
 /** "Continuar" was used on this stopped reply (here or on another device): the new run's id, or null. */
 export function useContinuedRun(messageId: string): string | null {
   return useSyncExternalStore(

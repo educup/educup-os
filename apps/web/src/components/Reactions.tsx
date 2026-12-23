@@ -1,5 +1,5 @@
-import type { ReactionCount } from "@agenteschat/client";
-import { useReactions, useToggleReaction } from "@agenteschat/client";
+import type { Message, ReactionCount } from "@agenteschat/client";
+import { keys, useKept, useReactions, useToggleReaction } from "@agenteschat/client";
 import { formatInt, joinNames, keepWhole } from "@agenteschat/client/lib/format";
 import {
   Button,
@@ -11,6 +11,7 @@ import {
   Reaction,
   Reactions,
 } from "@agenteschat/ui";
+import { useIsMutating } from "@tanstack/react-query";
 import { type ComponentProps, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -70,6 +71,8 @@ export function useMessageReactions(
   const loaded = useReactions(org.id, messageId, Boolean(options.load));
   const mutation = useToggleReaction(org.id, messageId);
   const ask = useCorrectionAsk();
+  // The pills' and the bar's alike: each has its own mutation, and a tap on one holds the other.
+  const pending = useIsMutating({ mutationKey: ["reaction", org.id, messageId] }) > 0;
   const list = loaded.data ?? initial ?? [];
   const toggle = (reaction: string) => {
     const mine = reactionState(list, reaction, me.user.id).mine;
@@ -83,10 +86,10 @@ export function useMessageReactions(
     }
     mutation.mutate({ reaction, on: !mine });
   };
-  return { list, toggle, pending: mutation.isPending, userId: me.user.id };
+  return { list, toggle, pending, userId: me.user.id };
 }
 
-/** The row's menu, toolbar and pills all act on the same snapshot and pending mutation. */
+/** What the row's menu, toolbar and pills act on. */
 export type MessageReactionState = ReturnType<typeof useMessageReactions>;
 
 /** The emoji picker with its words, which are put together only where a picker stands. */
@@ -107,10 +110,24 @@ export function ReactButton({ reactions }: { reactions: MessageReactionState }) 
 }
 
 /**
+ * A message's pills, from the reactions it came with or any this client heard of since. A row with none holds neither
+ * the query nor the mutation behind them.
+ */
+export function RowReactions({ message, feedback }: { message: Message; feedback: boolean }) {
+  const { org } = useOrg();
+  const newer = useKept<ReactionCount[]>(keys.reactions(org.id, message.id));
+  return newer || message.reactions?.length ? <ShownReactions message={message} feedback={feedback} /> : null;
+}
+
+function ShownReactions({ message, feedback }: { message: Message; feedback: boolean }) {
+  return <MessageReactions reactions={useMessageReactions(message.id, message.reactions, { feedback })} />;
+}
+
+/**
  * Pills under a message (people's and agents'): emoji + count, pressed when
  * mine, who reacted in the tooltip and the accessible name; "+" adds another.
  */
-export function MessageReactions({ reactions }: { reactions: MessageReactionState }) {
+function MessageReactions({ reactions }: { reactions: MessageReactionState }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);

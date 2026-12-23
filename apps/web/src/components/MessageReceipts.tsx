@@ -9,6 +9,7 @@ import {
   useAiStatus,
   useApi,
   useReactions,
+  useSteered,
   useSteerState,
 } from "@agenteschat/client";
 import { errorText, runFailureParts } from "@agenteschat/client/lib/errors";
@@ -19,7 +20,7 @@ import { can } from "@agenteschat/client/lib/permissions";
 import { retryAnswer } from "@agenteschat/client/lib/retry-answer";
 import { deciderOf, everyoneLineOf } from "@agenteschat/client/lib/routing";
 import { AvatarStack, Button, HintLine, Icon, type IconName, PixelSpinner, Popover } from "@agenteschat/ui";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useId, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
 import { brainLinkFor, useAgentBrainOpener, useAnswerOnceConnected } from "@/components/agent-brain-opener";
@@ -33,7 +34,7 @@ import { ReportProblem, useProblemReports } from "@/components/ReportProblem";
 import { useDirectory } from "@/hooks/useDirectory";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
-import { useLiveEntry } from "@/realtime/context";
+import { useLiveEntry, useLiveStore } from "@/realtime/context";
 import { CallAgentMenu, useChannelActions } from "./channel-actions";
 import { useOrg } from "./org-context";
 
@@ -111,6 +112,23 @@ function KeptAnswer({ message, kept, children }: { message: Message; kept: boole
       )}
     </span>
   );
+}
+
+/**
+ * Whether `MessageReceipts` could have anything to show for this message: news of who got it, in a task at work or not,
+ * a call to everyone, or an agent's to several. Most were answered long ago and have none, and mount neither part.
+ */
+export function useReceiptKnown(message: Message, receipted: boolean): boolean {
+  const store = useLiveStore();
+  const id = receipted ? message.id : undefined;
+  const subscribe = useCallback(
+    (listener: () => void) => (id === undefined ? () => {} : store.subscribeEntry("receipts", id, listener)),
+    [store, id],
+  );
+  const heard = useSyncExternalStore(subscribe, () => id !== undefined && store.get().receipts[id] !== undefined);
+  const steered = useSteered(id ?? "");
+  const several = message.author.type === "agent" && message.mentionedAgentIds.length > 1;
+  return receipted && (heard || steered || several || Boolean(message.meta?.everyoneShape));
 }
 
 /**
