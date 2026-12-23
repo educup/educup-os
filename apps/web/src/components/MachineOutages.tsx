@@ -136,7 +136,7 @@ function OutageNotice({
           {here
             ? t("machines.thisMac.outageTitle", { ago: timeAgo(t, o.offlineSince, now) })
             : away
-              ? maintenanceLine(t, away)
+              ? maintenanceLine(t, away, new Date(now))
               : cloud
                 ? t("outage.titleCloud", { name: o.name, ago: timeAgo(t, o.offlineSince, now) })
                 : t("outage.title", { name: o.name, ago: timeAgo(t, o.offlineSince, now) })}
@@ -354,6 +354,7 @@ export function WaitingCard({ notice, agentId, runId }: WaitingNoteProps) {
   const agent = useDirectory(org.id).agentById.get(who ?? "");
   const switches = selfHost && managesAgent(agent);
   const [open, setOpen] = useState(false);
+  const now = useNow(60_000);
   const { outages, outage, mine, state, name, away, lastSeenAt } = useWaitState(notice, agentId, runId);
   const waiting = mine ? waitingText(t, mine.waiting) : null;
   if (state !== "waiting") {
@@ -364,7 +365,7 @@ export function WaitingCard({ notice, agentId, runId }: WaitingNoteProps) {
       </RequestDone>
     );
   }
-  const title = away ? maintenanceNamed(t, away, name) : t("outage.card.waiting", { name });
+  const title = away ? maintenanceNamed(t, away, name, new Date(now)) : t("outage.card.waiting", { name });
   return (
     <>
       <RequestOpen

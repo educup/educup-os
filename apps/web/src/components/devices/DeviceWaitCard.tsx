@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { useChannelActions } from "@/components/channel-actions";
 import { useOrg } from "@/components/org-context";
 import { RequestDone, RequestOpen } from "@/components/RequestCard";
+import { useDay } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 import { useDevices, useDeviceWait } from "./queries";
@@ -21,6 +22,7 @@ export function DeviceWaitCard({ wait, message }: { wait: DeviceWait; message: P
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
+  const day = useDay();
   const devices = useDevices(org.id);
   const act = useDeviceWait(org.id);
   const actions = useChannelActions();
@@ -33,7 +35,7 @@ export function DeviceWaitCard({ wait, message }: { wait: DeviceWait; message: P
       <RequestDone
         done={wait.state === "back" || wait.state === "allowed" || wait.state === "retried"}
         label={text}
-        time={wait.endedAt ? clockAt(i18n.language, wait.endedAt) : undefined}
+        time={wait.endedAt ? clockAt(i18n.language, wait.endedAt, day) : undefined}
       >
         {text}
       </RequestDone>
@@ -97,7 +99,7 @@ export function DeviceWaitCard({ wait, message }: { wait: DeviceWait; message: P
       below={
         <p className="ac-iconline">
           {wait.platform && <ProviderLogo id={wait.platform === "ios" ? "apple" : "android"} size="xs" />}
-          {waitText(t, i18n.language, wait, { owner })}
+          {waitText(t, i18n.language, wait, { owner, now: day })}
         </p>
       }
     >

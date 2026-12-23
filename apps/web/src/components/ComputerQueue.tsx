@@ -160,7 +160,7 @@ export function QueueDialog({
       closeLabel={t("common.close")}
       size="sm"
       className="cq-dialog"
-      subtitle={queue ? queueStatusText(t, queueView(queue, names.viewerId), queue) : undefined}
+      subtitle={queue ? queueStatusText(t, queueView(queue, names.viewerId), queue, new Date(now)) : undefined}
     >
       <DialogBody>
         {queue ? (
