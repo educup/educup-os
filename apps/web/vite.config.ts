@@ -4,6 +4,7 @@ import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { splitCssLists } from "./vite-css-lists.ts";
+import { doorWordsPlugin } from "./vite-door-words.ts";
 import { importMapFirst } from "./vite-import-map.ts";
 import { preloadLocale } from "./vite-locale-preload.ts";
 import { openingChunks, preloadOpening } from "./vite-opening-chunks.ts";
@@ -23,6 +24,7 @@ export default defineConfig({
     react(),
     ...scopedReactCompiler(),
     preloadLocale(),
+    doorWordsPlugin(),
     splitCssLists(),
     preloadOpening(),
     importMapFirst(),

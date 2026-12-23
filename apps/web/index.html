@@ -82,15 +82,27 @@
           const tags = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language];
           return tags.map(known).find(Boolean) || (tags.some((tag) => tag?.trim() && tag.trim() !== "*") ? "en" : "es");
         };
+        const place = location.pathname || "";
+        let lastOrg = null;
+        try {
+          lastOrg = localStorage.getItem("agentes.lastOrg");
+        } catch {}
+        // Someone who had no workspace open in this browser, at the sign-in: its words alone, not the whole language's
+        // (src/i18n/door.ts). An answer from a provider (`?error=`), another account and the desktop app say more.
+        const words = (/* DOOR_FILES */ {})[language()];
+        const door =
+          words && !lastOrg && !window.__agentesDesktop && !document.documentElement.hasAttribute("data-unknown-host") &&
+          /^\/(login\/?|signup\/?)?$/.test(place) &&
+          !/[?&](?!(redirect|email|access)=)[^&]/.test(location.search || "");
+        if (door) window.__agentesDoor = true;
         // The language's file loads beside the app's own, not after it: the build fills the map (vite-locale-preload.ts).
-        const file = (/* LOCALE_FILES */ {})[language()];
+        const file = door ? words : (/* LOCALE_FILES */ {})[language()];
         if (file) {
           const link = document.createElement("link");
           link.rel = "modulepreload";
           link.href = file;
           document.head.append(link);
         }
-        const place = location.pathname || "";
         // What the address names is asked now, not once the app has loaded, started and read its session: the app takes
         // each answer where it would ask (src/lib/early-reads.ts). Not for an address that names an account (`?as=`):
         // the browser may move to it first. Nor on a hostname the server doesn't know.
@@ -125,20 +137,21 @@
         // What a workspace and a conversation open with, asked for now instead of once the app has started and read its
         // address (vite-opening-chunks.ts). The app's own address opens the last workspace.
         const opening = /* OPENING_FILES */ {};
-        let files = [];
-        try {
-          if (place.startsWith("/org/") || (place === "/" && localStorage.getItem("agentes.lastOrg"))) files = opening.shell || [];
-        } catch {}
-        if (/^\/org\/[^/]+\/(c|dm)\//.test(place)) files = files.concat(opening.chat || []);
-        for (const file of files) {
-          const link = document.createElement("link");
-          const kind = file.endsWith(".css") ? "style" : file.endsWith(".woff2") ? "font" : null;
-          link.rel = kind ? "preload" : "modulepreload";
-          if (kind) link.as = kind;
-          link.crossOrigin = "";
-          link.href = file;
-          document.head.append(link);
-        }
+        const preload = (files) => {
+          for (const file of files || []) {
+            const link = document.createElement("link");
+            const kind = file.endsWith(".css") ? "style" : file.endsWith(".woff2") ? "font" : null;
+            link.rel = kind ? "preload" : "modulepreload";
+            if (kind) link.as = kind;
+            link.crossOrigin = "";
+            link.href = file;
+            document.head.append(link);
+          }
+        };
+        if (place.startsWith("/org/") || (place === "/" && lastOrg)) preload(opening.shell);
+        if (/^\/org\/[^/]+\/(c|dm)\//.test(place)) preload(opening.chat);
+        // From the sign-in, once someone is signing in.
+        if (door) window.__agentesAhead = () => preload(opening.shell);
         const failed = () => {
           const boot = document.querySelector("#root > .boot");
           if (!boot || reloaded()) return;

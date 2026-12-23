@@ -32,6 +32,7 @@ import { onUnknownHost, showUnknownHost } from "./components/UnknownHost";
 import { overlayEntries } from "./hooks/useBackCloses";
 import { withComposerDraftsSignOut } from "./hooks/useComposerDraft";
 import { brandTabTitle, loadI18n, savedLocale, translateTabTitle } from "./i18n";
+import { openTheDoor } from "./i18n/door";
 import { accountInLink, followAccountChanges, takeAccountMove, watchAccount, withoutAccount } from "./lib/accounts";
 import { showHostIcon, startAppIcon } from "./lib/app-icon";
 import {
@@ -127,6 +128,7 @@ const i18n = await loadI18n(savedLocale()).catch((error: unknown) => {
   throw error;
 });
 document.documentElement.lang = i18n.language;
+openTheDoor();
 translateTabTitle(i18n);
 // A registered host (ADR 0194): its name in the tabs' titles and its logo as their icon, on every page of it.
 void authConfig.then(
