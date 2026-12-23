@@ -2,6 +2,16 @@ import { type ComponentProps, type ComponentType, createElement, lazy } from "re
 
 const loaders = new Set<() => Promise<unknown>>();
 
+const failures = new WeakSet<object>();
+const failed = new Set<() => void>();
+/** Whether this error is a part's file that didn't load (no connection, a deploy in between), not a part that broke. */
+export const codeFailed = (error: unknown) => typeof error === "object" && error !== null && failures.has(error);
+/** Lets every file that didn't load be asked for again the next time its part is drawn. */
+export function askCodeAgain() {
+  for (const renew of failed) renew();
+  failed.clear();
+}
+
 /**
  * A dialog whose code comes when it first renders (React's `lazy`) or optionally during idle time for frequent dialogs.
  * Once its code is here it renders directly: a `lazy` still suspends on its first render even with its code loaded,
@@ -21,15 +31,22 @@ export function lazyDialog<T extends ComponentType<any>>(
         return component;
       },
       (error: unknown) => {
-        // A failed fetch (offline, a deploy in between) tries again on the next open.
+        // A failed fetch (offline, a deploy in between): `askCodeAgain` lets it be tried again. React keeps a `lazy`'s
+        // failure for good, so that takes a new one, and never by itself: drawing would ask again without end.
         loading = null;
+        if (typeof error === "object" && error !== null) failures.add(error);
+        failed.add(renew);
         throw error;
       },
     );
     return loading;
   };
   if (preload === "idle") loaders.add(get);
-  const Lazy = lazy(() => get().then((component) => ({ default: component })));
+  const fresh = () => lazy(() => get().then((component) => ({ default: component })));
+  let Lazy = fresh();
+  const renew = () => {
+    Lazy = fresh();
+  };
   function Dialog(props: ComponentProps<T>) {
     "use no memo";
     const Shown = (loaded ?? Lazy) as ComponentType<ComponentProps<T>>;
