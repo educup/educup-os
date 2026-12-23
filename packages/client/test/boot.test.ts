@@ -198,7 +198,7 @@ test("the web's catch-up: the shared lists and the open conversation first, then
   await until(() => reads.includes("messages:c1"));
   // The rest waits for them.
   expect(reads).not.toContain("overview");
-  // Opened before its turn: its deleted messages are looked for as it opens, and not a second time.
+  // One kept behind is looked in at once too, and opening it doesn't look a second time.
   const closeSecond = openConversation(qc, "o1", "c2");
   await until(() => reads.includes("messages:c2:deleted"));
   release();
@@ -216,6 +216,41 @@ test("the web's catch-up: the shared lists and the open conversation first, then
   for (const off of offs) off();
   close();
   closeSecond();
+});
+
+test("a catch-up looks for deleted messages in every conversation held with one request", async () => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const { api, reads, release } = countingApi({ channels: ok({ channels: [] }) });
+  const asks: { channelId: string; ids: string[] }[][] = [];
+  api.chat.deletedMessages = async (_orgId, held) => {
+    asks.push(held);
+    // The third can't be read any more.
+    return held
+      .filter((h) => h.channelId !== "c3")
+      .map((h) => ({
+        channelId: h.channelId,
+        messages:
+          h.channelId === "c2"
+            ? [msg({ id: "m-2", channelId: "c2", body: "", deletedAt: "2026-11-08T22:00:00Z" })]
+            : [],
+      }));
+  };
+  const close = openConversation(qc, "o1", "c1");
+  for (const id of ["c1", "c2", "c3"])
+    qc.setQueryData(keys.messages("o1", id), [
+      msg({ id: "m-1", channelId: id }),
+      msg({ id: "m-2", channelId: id, body: "gone" }),
+    ]);
+  const caught = catchUpShown(qc, api, "o1", false);
+  release();
+  await caught;
+  expect(asks).toEqual([["c1", "c2", "c3"].map((channelId) => ({ channelId, ids: ["m-1", "m-2"] }))]);
+  expect(reads.filter((r) => r.endsWith(":deleted"))).toEqual([]);
+  const held = (id: string) => qc.getQueryData<Message[]>(keys.messages("o1", id))?.[1];
+  expect(held("c2")).toMatchObject({ body: "", deletedAt: expect.any(String) });
+  expect(held("c1")?.body).toBe("gone");
+  expect(qc.getQueryState(keys.messages("o1", "c3"))?.isInvalidated).toBe(true);
+  close();
 });
 
 test("a short gap marks only what is on screen", async () => {

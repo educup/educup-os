@@ -1494,6 +1494,17 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         if (cards) onCards?.(cards);
         return messages;
       },
+      deletedMessages: async (orgId, held) => {
+        try {
+          const { conversations } = await request<{
+            conversations: { channelId: string; messages: Message[] }[];
+          }>(`${org(orgId)}/deleted-messages`, { json: { conversations: held } });
+          return conversations;
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 404) return null;
+          throw error;
+        }
+      },
       post: async (orgId, channelId, input) => {
         const message = await request<Message>(`${org(orgId)}/channels/${enc(channelId)}/messages`, { json: input });
         steerStore.seed(channelId, [message]);
