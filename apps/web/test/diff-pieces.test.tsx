@@ -1,0 +1,58 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { setupDom } from "@agenteschat/ui/testing/dom";
+
+setupDom();
+
+import { act, cleanup } from "@testing-library/react";
+import { DiffView } from "@/components/artifacts/views";
+import { createFakeApi, seedState } from "./fake-api";
+import { renderPage } from "./render";
+
+/**
+ * A long diff comes in by pieces: what a screen shows at once, the rest after it a piece a frame, every line there in
+ * the end and in order, in one view and in the other. A short one is drawn whole, its lines right in their box.
+ */
+
+afterEach(cleanup);
+
+const patch = (lines: number, from = 0) =>
+  [
+    `@@ -1,${lines} +1,${lines} @@`,
+    ...Array.from({ length: lines - 1 }, (_, i) => `${i % 3 === 1 ? "+" : i % 3 === 2 ? "-" : " "}line ${from + i}`),
+  ].join("\n");
+
+const lines = () => [...document.querySelectorAll<HTMLElement>(".ac-diff__line")];
+const words = () => lines().map((l) => l.querySelector(".ac-diff__text")?.lastChild?.textContent);
+const frame = () => act(async () => new Promise((ok) => requestAnimationFrame(() => setTimeout(ok, 5))));
+async function until(done: () => boolean) {
+  for (let i = 0; i < 200 && !done(); i++) await frame();
+  expect(done()).toBe(true);
+}
+const show = async (files: { path: string; patch: string }[], mode: "unified" | "split" = "unified") => {
+  const page = await renderPage(<DiffView files={files} mode={mode} />, { api: createFakeApi(seedState()) });
+  return page;
+};
+
+describe("a long diff", () => {
+  test("shows its first lines at once and all of them, in order, soon after", async () => {
+    await show([
+      { path: "src/a.ts", patch: patch(300) },
+      { path: "src/b.ts", patch: patch(100, 1000) },
+    ]);
+    expect(lines().length).toBeGreaterThanOrEqual(120);
+    expect(lines().length).toBeLessThan(400);
+    await until(() => lines().length === 400);
+    expect(words().slice(1, 300)).toEqual(Array.from({ length: 299 }, (_, i) => `line ${i}`));
+    expect(words().slice(301)).toEqual(Array.from({ length: 99 }, (_, i) => `line ${1000 + i}`));
+    // Nothing is left having its turn: every piece out of sight may be skipped.
+    await until(() => !document.querySelector("[data-laying]"));
+    expect(document.querySelectorAll(".artifact-lines")).toHaveLength(3);
+  });
+
+  test("a short one is its lines in their box, with no piece around them", async () => {
+    await show([{ path: "src/a.ts", patch: patch(40) }]);
+    expect(lines()).toHaveLength(40);
+    expect(document.querySelector(".artifact-lines")).toBeNull();
+    expect(lines()[0]?.parentElement?.className).toContain("ac-diff");
+  });
+});

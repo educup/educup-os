@@ -1,8 +1,8 @@
 import type { ArtifactContent, ArtifactDiffFile } from "@agenteschat/client";
-import { parsePatch, patchCounts, sideBySide, sortRows } from "@agenteschat/client/lib/artifacts";
+import { type PatchLine, parsePatch, type SideRow, sideBySide, sortRows } from "@agenteschat/client/lib/artifacts";
 import { can } from "@agenteschat/client/lib/permissions";
 import { Button, CloseButton, Icon, Input, Segmented } from "@agenteschat/ui";
-import { useMemo, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChoicesCard } from "@/components/blocks/ChoicesCard";
 import { LiveBlock } from "@/components/blocks/LiveBlock";
@@ -12,6 +12,7 @@ import { useEditAs } from "@/components/live/office/OfficePreview";
 import { useOrg } from "@/components/org-context";
 import { FileSummary, FileView } from "./FileView";
 import { PageView } from "./HtmlFrame";
+import { piecesOf, useInPieces, usePieceHeight } from "./in-pieces";
 import { MermaidOrCode } from "./Mermaid";
 
 /** Read-only view of one artifact version, per kind. `source`: which artifact and version (uploaded files load from it). */
@@ -155,9 +156,28 @@ function TableEditAs({ artifactId }: { artifactId: string }) {
   );
 }
 
+/** Lines of a diff drawn together: more than a screen shows. Smaller pieces cost the browser more in all. */
+const PIECE = 120;
+
+/** A file of a diff, read: its counts and its lines, as each view draws them, in pieces. */
+function readFile(file: ArtifactDiffFile, mode: "unified" | "split") {
+  const lines = parsePatch(file.patch);
+  const count = (kind: PatchLine["kind"]) => lines.reduce((n, l) => (l.kind === kind ? n + 1 : n), 0);
+  return {
+    path: file.path,
+    counts: { added: count("add"), removed: count("del") },
+    pieces:
+      mode === "unified"
+        ? piecesOf(lines, PIECE).map((list) => ({ mode, lines: list }) as const)
+        : piecesOf(sideBySide(lines), PIECE).map((list) => ({ mode, rows: list }) as const),
+  };
+}
+type ReadFile = ReturnType<typeof readFile>;
+
 /**
  * The diff of one or more files. Its own switch (unified or side by side) unless the page that shows it keeps it in
- * its own head (`mode`); `heads: false` leaves out each file's line (a page already naming its one file).
+ * its own head (`mode`); `heads: false` leaves out each file's line (a page already naming its one file). A long one
+ * comes in by pieces, from the top (`useInPieces`).
  */
 export function DiffView({
   files,
@@ -171,8 +191,14 @@ export function DiffView({
   const { t } = useTranslation();
   const [ownMode, setMode] = useState<"unified" | "split">("unified");
   const mode = shownMode ?? ownMode;
+  const read = useMemo(() => files.map((f) => readFile(f, mode)), [files, mode]);
+  // Where each file's pieces end in the whole diff's. One with no line still takes a turn, for its head.
+  let end = 0;
+  const ends = read.map((f) => (end += Math.max(1, f.pieces.length)));
+  const box = useRef<HTMLDivElement>(null);
+  const { drawn, laying } = useInPieces(end, mode, box);
   return (
-    <div className="stack-4" style={{ gap: 16 }}>
+    <div className="stack-4" style={{ gap: 16 }} ref={box}>
       {/* One view of the diff at a time: the app's switch for that. */}
       {!shownMode && (
         <Segmented
@@ -184,21 +210,41 @@ export function DiffView({
           options={(["unified", "split"] as const).map((m) => ({ value: m, label: t(`artifacts.${m}`) }))}
         />
       )}
-      {files.map((f) => (
-        <FileDiff key={f.path} file={f} mode={mode} head={heads} />
-      ))}
+      {read.map((f, i) => {
+        const before = ends[i - 1] ?? 0;
+        // Each file hears only of its own pieces, so one whose turn it isn't stays as it is.
+        const own = laying - before;
+        return drawn > before ? (
+          <FileDiff
+            key={f.path}
+            file={f}
+            mode={mode}
+            head={heads}
+            drawn={Math.min(drawn - before, f.pieces.length)}
+            laying={own >= 0 && own < f.pieces.length ? own : -1}
+          />
+        ) : null;
+      })}
     </div>
   );
 }
 
-function FileDiff({ file, mode, head = true }: { file: ArtifactDiffFile; mode: "unified" | "split"; head?: boolean }) {
+const FileDiff = memo(function FileDiff({
+  file,
+  mode,
+  head,
+  drawn,
+  laying,
+}: {
+  file: ReadFile;
+  mode: "unified" | "split";
+  head: boolean;
+  /** How many of its pieces are drawn, and which one is being laid out now (-1: none). */
+  drawn: number;
+  laying: number;
+}) {
   const { t } = useTranslation();
-  const lines = useMemo(() => parsePatch(file.patch), [file.patch]);
-  const counts = patchCounts(file.patch);
-  const hidden = (kind: string) =>
-    kind === "add" || kind === "del" ? (
-      <span className="ac-visually-hidden">{kind === "add" ? t("artifacts.added") : t("artifacts.removed")}</span>
-    ) : null;
+  const { counts, pieces } = file;
   return (
     <section className="artifact-file" aria-label={t("artifacts.fileDiff", { path: file.path })}>
       {head && (
@@ -209,67 +255,102 @@ function FileDiff({ file, mode, head = true }: { file: ArtifactDiffFile; mode: "
           </span>
         </header>
       )}
-      {mode === "unified" ? (
-        <div className="ac-diff ac-diff--code" data-mode="unified">
-          {lines.map((l, i) => (
-            <div
-              // biome-ignore lint/suspicious/noArrayIndexKey: order is the identity
-              key={i}
-              className={`ac-diff__line${l.kind === "same" ? "" : l.kind === "hunk" ? " ac-diff__line--gap" : ` ac-diff__line--${l.kind}`}`}
-            >
-              <span className="artifact-ln" aria-hidden="true">
-                {l.old ?? ""}
-              </span>
-              <span className="artifact-ln" aria-hidden="true">
-                {l.new ?? ""}
-              </span>
-              <span className="ac-diff__mark" aria-hidden="true">
-                {l.kind === "add" ? "+" : l.kind === "del" ? "−" : ""}
-              </span>
-              <span className="ac-diff__text">
-                {hidden(l.kind)}
-                {l.text}
-              </span>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="ac-diff ac-diff--code artifact-split" data-mode="split">
-          {sideBySide(lines).map((row, i) =>
-            row.hunk !== undefined ? (
-              // biome-ignore lint/suspicious/noArrayIndexKey: order is the identity
-              <div key={i} className="ac-diff__line ac-diff__line--gap artifact-split__hunk">
-                <span className="ac-diff__text">{row.hunk}</span>
-              </div>
-            ) : (
-              // biome-ignore lint/suspicious/noArrayIndexKey: order is the identity
-              <div key={i} className="artifact-split__row">
-                {[row.left, row.right].map((cell, side) => (
-                  <div
-                    // biome-ignore lint/suspicious/noArrayIndexKey: two fixed sides
-                    key={side}
-                    className={`ac-diff__line${!cell ? " artifact-split__empty" : cell.kind === "same" ? "" : ` ac-diff__line--${cell.kind}`}`}
-                  >
-                    <span className="artifact-ln" aria-hidden="true">
-                      {cell?.n ?? ""}
-                    </span>
-                    <span className="ac-diff__mark" aria-hidden="true">
-                      {cell?.kind === "add" ? "+" : cell?.kind === "del" ? "−" : ""}
-                    </span>
-                    <span className="ac-diff__text">
-                      {cell && hidden(cell.kind)}
-                      {cell?.text}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ),
-          )}
-        </div>
-      )}
+      <div className={`ac-diff ac-diff--code${mode === "split" ? " artifact-split" : ""}`} data-mode={mode}>
+        {pieces.slice(0, drawn).map((piece, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: order is the identity
+          <Piece key={i} piece={piece} alone={pieces.length === 1} laying={i === laying} />
+        ))}
+      </div>
     </section>
   );
+});
+
+/**
+ * A piece of a file's lines, the lines alone when they are the whole file. The browser skips it while out of sight, but
+ * for its turn to be laid out (`laying`, layout.css).
+ */
+const Piece = memo(function Piece({
+  piece,
+  alone,
+  laying,
+}: {
+  piece: ReadFile["pieces"][number];
+  alone: boolean;
+  laying: boolean;
+}) {
+  const box = usePieceHeight(laying);
+  const lines = piece.mode === "unified" ? <UnifiedLines lines={piece.lines} /> : <SplitLines rows={piece.rows} />;
+  if (alone) return lines;
+  return (
+    <div ref={box} className="artifact-lines" data-laying={laying ? "" : undefined}>
+      {lines}
+    </div>
+  );
+});
+
+/** What a line's color says, in words. */
+function ChangeWord({ kind }: { kind: string }) {
+  const { t } = useTranslation();
+  return <span className="ac-visually-hidden">{kind === "add" ? t("artifacts.added") : t("artifacts.removed")}</span>;
 }
+const changed = (kind: string) => kind === "add" || kind === "del";
+
+const UnifiedLines = memo(function UnifiedLines({ lines }: { lines: PatchLine[] }) {
+  return lines.map((l, i) => (
+    <div
+      // biome-ignore lint/suspicious/noArrayIndexKey: order is the identity
+      key={i}
+      className={`ac-diff__line${l.kind === "same" ? "" : l.kind === "hunk" ? " ac-diff__line--gap" : ` ac-diff__line--${l.kind}`}`}
+    >
+      <span className="artifact-ln" aria-hidden="true">
+        {l.old ?? ""}
+      </span>
+      <span className="artifact-ln" aria-hidden="true">
+        {l.new ?? ""}
+      </span>
+      <span className="ac-diff__mark" aria-hidden="true">
+        {l.kind === "add" ? "+" : l.kind === "del" ? "−" : ""}
+      </span>
+      <span className="ac-diff__text">
+        {changed(l.kind) && <ChangeWord kind={l.kind} />}
+        {l.text}
+      </span>
+    </div>
+  ));
+});
+
+const SplitLines = memo(function SplitLines({ rows }: { rows: SideRow[] }) {
+  return rows.map((row, i) =>
+    row.hunk !== undefined ? (
+      // biome-ignore lint/suspicious/noArrayIndexKey: order is the identity
+      <div key={i} className="ac-diff__line ac-diff__line--gap artifact-split__hunk">
+        <span className="ac-diff__text">{row.hunk}</span>
+      </div>
+    ) : (
+      // biome-ignore lint/suspicious/noArrayIndexKey: order is the identity
+      <div key={i} className="artifact-split__row">
+        {[row.left, row.right].map((cell, side) => (
+          <div
+            // biome-ignore lint/suspicious/noArrayIndexKey: two fixed sides
+            key={side}
+            className={`ac-diff__line${!cell ? " artifact-split__empty" : cell.kind === "same" ? "" : ` ac-diff__line--${cell.kind}`}`}
+          >
+            <span className="artifact-ln" aria-hidden="true">
+              {cell?.n ?? ""}
+            </span>
+            <span className="ac-diff__mark" aria-hidden="true">
+              {cell?.kind === "add" ? "+" : cell?.kind === "del" ? "−" : ""}
+            </span>
+            <span className="ac-diff__text">
+              {cell && changed(cell.kind) && <ChangeWord kind={cell.kind} />}
+              {cell?.text}
+            </span>
+          </div>
+        ))}
+      </div>
+    ),
+  );
+});
 
 /** Editable table (new version on save). */
 export function TableEditor({
