@@ -477,6 +477,10 @@ export function accountRoutes(deps: AppDeps) {
               description:
                 "Feedback goes to the agentes.chat team rather than to whoever runs this server (no FEEDBACK_EMAIL): the form says so and takes pictures only.",
             }),
+            keepPage: z.boolean().openapi({
+              description:
+                "The web app opens from the page the browser kept when the network is slow or gone (`KEEP_PAGE`).",
+            }),
             workspaceComputer: z.boolean().openapi({
               description:
                 "Every workspace gets a computer of its own (MACHINE_PROVISIONING=external): a new person's setup has none to connect.",
@@ -587,6 +591,7 @@ export function accountRoutes(deps: AppDeps) {
           ownerClaim: users === 0 && Boolean(config.OWNER_CLAIM_SHA256),
           passwordReset: deps.adapters.email.delivers === true,
           ownerOnItsComputer: Boolean(config.OWNER_KEY_SHA256),
+          keepPage: config.KEEP_PAGE === "on",
           workspaceComputer: config.MACHINE_PROVISIONING === "external",
           billingUrl: config.BILLING_URL ?? null,
           referralsUrl: config.REFERRALS_URL ?? null,

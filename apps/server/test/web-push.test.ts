@@ -3,6 +3,7 @@ import { createECDH } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { brotliCompressSync, brotliDecompressSync } from "node:zlib";
 import { createFakeWebPushSender, generateVapidKeys } from "@agenteschat/adapters";
 import { eq, schema } from "@agenteschat/db";
 import { createApp } from "../src/app";
@@ -191,6 +192,33 @@ describe("the service worker", () => {
       expect(res.headers.get("content-type")).toStartWith("text/javascript");
       expect(res.headers.get("cache-control")).toBe("no-cache");
       expect(await res.text()).toContain("addEventListener('push'");
+    } finally {
+      rmSync(web, { recursive: true, force: true });
+    }
+  });
+
+  test("the kept page (`KEEP_PAGE`): said ahead of /sw.js and on the app's page, only where it is on", async () => {
+    const web = mkdtempSync(join(tmpdir(), "agentes-sw-"));
+    writeFileSync(join(web, "index.html"), '<!doctype html><div id="root"></div>');
+    const source = "self.addEventListener('push', () => {});";
+    writeFileSync(join(web, "sw.js"), source);
+    // As the build leaves it, for the browsers that take it so.
+    writeFileSync(join(web, "sw.js.br"), brotliCompressSync(source));
+    try {
+      for (const on of [true, false]) {
+        const t = await createTestServer({ env: { KEEP_PAGE: on ? "on" : "off" }, webDir: web });
+        try {
+          const answer = await t.app.request("/sw.js", { headers: { "accept-encoding": "br" } });
+          const bytes = new Uint8Array(await answer.arrayBuffer());
+          const packed = answer.headers.get("content-encoding") === "br";
+          const worker = new TextDecoder().decode(packed ? brotliDecompressSync(bytes) : bytes);
+          expect(worker.startsWith("self.KEEP_PAGE = true;\n")).toBe(on);
+          expect(worker).toContain("addEventListener('push'");
+          expect((await t.app.request("/org/o1")).headers.get("x-agentes-keep-page")).toBe(on ? "1" : null);
+        } finally {
+          await t.close();
+        }
+      }
     } finally {
       rmSync(web, { recursive: true, force: true });
     }

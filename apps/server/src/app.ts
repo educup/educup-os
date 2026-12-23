@@ -574,12 +574,18 @@ export function createApp(options: AppOptions) {
     });
     // The service worker (browser push, ADR 0071): at the root so it controls the whole app, always
     // revalidated so a new deploy's worker takes over, JavaScript, and never the SPA when missing.
+    const keepsPage = options.services?.config.KEEP_PAGE === "on";
+    // With a line of ours ahead of it, the file itself: never the copy the build compressed.
+    const worker = keepsPage ? serveStatic({ root: options.webDir }) : assets;
     app.get("/sw.js", async (c) => {
-      const res = await assets(c, async () => {});
+      const res = await worker(c, async () => {});
       if (!res) return c.text("Not found", 404);
       res.headers.set("cache-control", "no-cache");
       res.headers.set("content-type", "text/javascript; charset=utf-8");
-      return res;
+      if (!keepsPage) return res;
+      // Browsers ask for this file at each opening and take what changed in it: the switch reaches every one of them.
+      res.headers.delete("content-length");
+      return new Response(`self.KEEP_PAGE = true;\n${await res.text()}`, { headers: res.headers });
     });
     // Emails' pictures and font: fetched by mail clients and Gmail's image proxy, so readable without a
     // session and from any origin; never the SPA when missing. A changed picture gets a new name.
@@ -633,6 +639,7 @@ export function createApp(options: AppOptions) {
       }
       if (html) {
         c.res.headers.set("x-robots-tag", "noindex");
+        if (keepsPage && c.res.ok) c.res.headers.set("x-agentes-keep-page", "1");
         if (c.res.ok && !c.res.headers.has("cache-control")) c.res.headers.set("cache-control", "no-cache");
         return sendPageCompressed(c);
       }

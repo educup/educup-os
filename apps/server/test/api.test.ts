@@ -30,6 +30,7 @@ describe("sign-up policy (self-host)", () => {
       privacyUrl: null,
       supportEmail: null,
       passwordReset: true,
+      keepPage: false,
       workspaceComputer: false,
       cloud: false,
     });
@@ -47,6 +48,7 @@ describe("sign-up policy (self-host)", () => {
       termsUrl: "https://example.com/terms",
       privacyUrl: "https://example.com/privacy",
       supportEmail: "help@example.com",
+      keepPage: false,
       workspaceComputer: true,
     });
   });
