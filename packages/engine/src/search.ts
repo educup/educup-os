@@ -57,7 +57,8 @@ const { messages, channelMembers, channels, contextItems, organizationMembers, r
 export interface SearchDeps {
   db: Database;
   search: SearchIndexResolver;
-  gateway: Pick<ModelGateway, "embed">;
+  /** Without `embeds`, every kind is taken to get vectors. */
+  gateway: Pick<ModelGateway, "embed"> & Partial<Pick<ModelGateway, "embeds">>;
 }
 
 /** Builds the search document of one source, or null when it should not be in the index. */
@@ -180,6 +181,16 @@ export async function indexSource(deps: SearchDeps, input: { orgId: string; kind
  */
 async function upsertWithEmbeddings(deps: SearchDeps, orgId: string, docs: IndexDocument[]) {
   if (docs.length === 0) return;
+  if (docs.every((d) => deps.gateway.embeds?.(d.kind) === false)) {
+    // Nothing to embed, so no time passes and no words leave between reading a source and writing its document, and the
+    // write locks the source and reads it again itself (`sourceStillCurrent`).
+    return writeDocuments(
+      deps,
+      orgId,
+      docs,
+      docs.map(({ modelAgentId, threadRootId, ...doc }) => ({ ...doc, embedding: null, embeddingModel: null })),
+    );
+  }
   const stale = new Set((await deletedSources(deps.db, orgId, docs)).map(indexedRef));
   const live = docs.filter((doc) => !stale.has(indexedRef(doc)));
   if (live.length === 0) return;
@@ -228,9 +239,19 @@ async function upsertWithEmbeddings(deps: SearchDeps, orgId: string, docs: Index
       withVectors.push({ ...d, embedding: embedded?.vectors[i] ?? null, embeddingModel: embedded?.model ?? null });
     }
   }
-  const index = await deps.search.forOrg(orgId);
   const beforeWrite = new Set((await deletedSources(deps.db, orgId, withVectors)).map(indexedRef));
-  const current = withVectors.filter((doc) => !beforeWrite.has(indexedRef(doc)));
+  await writeDocuments(
+    deps,
+    orgId,
+    docs,
+    withVectors.filter((doc) => !beforeWrite.has(indexedRef(doc))),
+  );
+  if (failed) throw failure;
+}
+
+/** Writes documents built from `docs`, each while its source is locked and still says the same, and none of one gone since. */
+async function writeDocuments(deps: SearchDeps, orgId: string, docs: IndexDocument[], current: SearchDocument[]) {
+  const index = await deps.search.forOrg(orgId);
   const originals = new Map(docs.map((doc) => [`${doc.kind}:${doc.sourceId}`, doc]));
   if (current.length)
     await index.upsert(current, (tx, doc) => sourceStillCurrent(tx, originals.get(`${doc.kind}:${doc.sourceId}`)));
@@ -241,7 +262,6 @@ async function upsertWithEmbeddings(deps: SearchDeps, orgId: string, docs: Index
     // A quote redaction changes an otherwise live source. Its replacement may have raced this delete.
     for (const ref of obsolete.filter((ref) => ref.kind === "message")) await enqueueIndex(deps.db, { orgId, ...ref });
   }
-  if (failed) throw failure;
 }
 
 const sourceTables = {
@@ -860,7 +880,6 @@ function redactedSearchMessages(db: Database, orgId: string, refs: SearchRef[]) 
 
 async function deletedSources(db: Database, orgId: string, refs: SearchRef[]) {
   const sources = [
-    { kind: "message", table: messages, live: searchableMessage },
     { kind: "file", table: schema.artifacts, live: isNull(schema.artifacts.deletedAt) },
     { kind: "context_item", table: contextItems, live: eq(contextItems.status, "active") },
   ] as const;
@@ -876,14 +895,40 @@ async function deletedSources(db: Database, orgId: string, refs: SearchRef[]) {
       return ids.filter((id) => !visible.has(id)).map((sourceId) => ({ kind, sourceId }));
     }),
   );
-  const docs = refs.filter((ref) => ref.body !== undefined);
-  const changed = new Map((await redactedSearchMessages(db, orgId, docs)).map((m) => [m.id, m.body]));
-  return [
-    ...hidden.flat(),
-    ...docs
-      .filter((ref) => ref.kind === "message" && changed.has(ref.sourceId) && changed.get(ref.sourceId) !== ref.body)
-      .map(({ kind, sourceId }) => ({ kind, sourceId })),
-  ];
+  return [...hidden.flat(), ...(await goneMessages(db, orgId, refs))];
+}
+
+/** Of these, the messages no longer to be found, and the ones a quote's redaction changed since their words were read. */
+async function goneMessages(db: Database, orgId: string, refs: SearchRef[]) {
+  const asked = refs.filter((ref) => ref.kind === "message");
+  if (asked.length === 0) return [];
+  const redacted = sql`${messages.meta}->'quotesRedacted' = 'true'::jsonb`;
+  const rows = await db
+    .select({
+      id: messages.id,
+      // Read only where it changed: the words of every other message stay in the database.
+      body: sql<string | null>`case when ${redacted} then ${messages.body} end`,
+      meta: sql<Record<string, unknown> | string | null>`case when ${redacted} then ${messages.meta} end`,
+    })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.orgId, orgId),
+        inArray(
+          messages.id,
+          asked.map((ref) => ref.sourceId),
+        ),
+        searchableMessage,
+      ),
+    );
+  const live = new Map(rows.map((m) => [m.id, m]));
+  return asked.flatMap(({ kind, sourceId, body }) => {
+    const m = live.get(sourceId);
+    if (!m) return [{ kind, sourceId }];
+    if (body === undefined || m.body === null) return [];
+    const meta = typeof m.meta === "string" ? (JSON.parse(m.meta) as Record<string, unknown>) : (m.meta ?? {});
+    return publicUsageBody(m.body, meta) === body ? [] : [{ kind, sourceId }];
+  });
 }
 
 /** A person's search filters (ADR 0123): what `searchForUser` takes besides the words. */
