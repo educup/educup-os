@@ -909,7 +909,7 @@ describe("receipts: who picked the agents for a message nobody mentioned", () =>
     const clock = receiptOf("revisa o PR?").querySelector(".ac-receipt__check") as HTMLElement;
     expect(clock.getAttribute("aria-label")).toBe("Escolhendo quem responde");
     expect(clock.querySelector("path")?.getAttribute("d")).toBe("M10 6v4l2.6 1.8");
-    expect(rowsWith("revisa o PR?")[0]?.querySelector(".ac-msg__foot")?.textContent).toBe("");
+    expect(rowsWith("revisa o PR?")[0]?.querySelector(".ac-msg__foot")).toBeNull();
     const picking = await popoverOf("revisa o PR?");
     expect(picking.querySelector(".who-by")?.textContent).toBe("Escolhendo quem responde·Chamar um agente");
     await act(async () => {

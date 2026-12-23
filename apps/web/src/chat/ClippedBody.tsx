@@ -20,12 +20,7 @@ import { useReveal } from "@/hooks/useReveal";
 export function ClippedBody({ body, ...rest }: ClippedProps & { body: string }) {
   if (rest.lead !== undefined || !neverLong(body)) return <MeasuredBody {...rest} />;
   if (rest.addressed) shownWhole.add(rest.id);
-  return (
-    <>
-      {rest.children("msg-clip")}
-      <div className="msg-clip__foot" hidden />
-    </>
-  );
+  return rest.children("msg-clip");
 }
 
 /**
