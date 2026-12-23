@@ -1,4 +1,4 @@
-import { keys, type Me } from "@agenteschat/client";
+import { keys, useMe } from "@agenteschat/client";
 import { errorCode, errorText, REAUTH_SIGN_IN } from "@agenteschat/client/lib/errors";
 import { passwordState } from "@agenteschat/client/lib/text";
 import { Alert, Button, Dialog, DialogBody, DialogFooter, Field, Input, Locked } from "@agenteschat/ui";
@@ -25,9 +25,12 @@ export function AddPasswordDialog({ open, onClose }: { open: boolean; onClose: (
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [reauth, setReauth] = useState(false);
-  const me = qc.getQueryData<Me | null>(keys.me);
+  const me = useMe().data;
   // An account with a password: a new one in its place (ADR 0158). Only `false` means none, as on its Sua conta row.
-  const replaces = me?.user.hasPassword !== false;
+  const has = me?.user.hasPassword !== false;
+  // The one just saved doesn't change its words as it closes.
+  const [replaces, setReplaces] = useState(has);
+  if (open && replaces !== has) setReplaces(has);
   useEffect(() => {
     if (!open) return;
     setPassword("");

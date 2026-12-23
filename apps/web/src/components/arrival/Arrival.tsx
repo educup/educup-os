@@ -2,7 +2,7 @@ import { useAiStatus } from "@agenteschat/client";
 import { teamThinks } from "@agenteschat/client/lib/no-ai";
 import { rightHandOf } from "@agenteschat/client/lib/right-hand";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useConnectAi, useMayConnectAi } from "@/components/connect-ai-context";
 import { useOrg } from "@/components/org-context";
@@ -16,6 +16,13 @@ import { PaidCard, PaidDialog, type PaidNext } from "./PaidMoment";
 
 /** Its code (the pictures, the first-run list's reads) comes when it first opens, or in the background before. */
 const WelcomeWizard = lazyDialog(() => import("./WelcomeWizard").then((m) => m.WelcomeWizard));
+
+/**
+ * Whether a dialog is open, read again each time this draws (nothing tells of one). As a store's answer, never a plain
+ * read: the build keeps that one as it first was.
+ */
+const dialogOpen = () => document.querySelector("[role='dialog']") !== null;
+const never = () => () => undefined;
 
 /**
  * Right after the onboarding (ADR 0160, addendum of 2026-11-26): the welcome wizard, then Connect an AI with the team
@@ -38,11 +45,8 @@ export function Arrival() {
   const [arrival, setArrival] = useState<string | null>(null);
   // A dialog of the person's own open as the plan turns on: the moment comes as the card, under it. The wizard is
   // this component's, and the moment follows it.
-  const paid = usePaidMoment(
-    org.id,
-    org.standing,
-    arrival === null && document.querySelector("[role='dialog']") !== null,
-  );
+  const dialog = useSyncExternalStore(never, dialogOpen);
+  const paid = usePaidMoment(org.id, org.standing, arrival === null && dialog);
   // The paid moment was there as the wizard was asked for: it comes first. One that comes during the wizard waits.
   const [paidFirst, setPaidFirst] = useState(false);
   const connect = useConnectAi();
