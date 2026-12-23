@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { setupDom } from "@agenteschat/ui/testing/dom";
@@ -38,7 +38,13 @@ function asked(address: string, over: { unknownHost?: boolean } = {}) {
   return { calls, urls: calls.map((c) => c.url), answers: win.__agentesEarly };
 }
 
+// The page has just opened, however long this run of tests has been going: an answer is good for `EARLY_MAX_MS`.
+const clock = performance.now;
+beforeEach(() => {
+  performance.now = () => 100;
+});
 afterEach(() => {
+  performance.now = clock;
   delete window.__agentesEarly;
 });
 
@@ -131,13 +137,8 @@ describe("the app takes each answer once", () => {
       window.__agentesEarly = new Map([["/api/app/me", Promise.resolve(Response.json({}))]]);
     };
     put();
-    const now = performance.now;
     performance.now = () => EARLY_MAX_MS + 1;
-    try {
-      expect(takeEarly("/api/app/me")).toBeUndefined();
-    } finally {
-      performance.now = now;
-    }
+    expect(takeEarly("/api/app/me")).toBeUndefined();
   });
 
   test("signed out, the refusals don't wait for whoever signs in next on this page", async () => {
