@@ -20,7 +20,7 @@ import {
   useDragScroll,
 } from "@agenteschat/ui";
 import { type Query, useQueryClient } from "@tanstack/react-query";
-import { type CSSProperties, type ReactNode, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, startTransition, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import {
@@ -123,6 +123,9 @@ const BOARD_SPACE =
 /** How a card shows while one moves: under the pointer (hidden), flying home (landing), picked with Space. */
 export type CardState = Extract<DragEntry<Issue>, { kind: "card" }>["state"];
 
+/** More cards than the tallest window shows of a column. */
+const FIRST_CARDS = 16;
+
 /**
  * The cards of one group as they show now: each card in its slot (hidden while it is under the pointer), the well
  * where a moving card would land, or what an empty group says (only while a card moves: what a drop there does).
@@ -137,7 +140,14 @@ function ColumnCards({
   renderCard: (issue: Issue, group: string, state: CardState) => ReactNode;
 }) {
   const { t } = useTranslation();
-  const entries = dnd.entries(g.id);
+  const all = dnd.entries(g.id);
+  // A screen's worth of cards first, so the board shows at once, then the rest of a long column.
+  const [most, setMost] = useState(FIRST_CARDS);
+  const more = g.items.length > most;
+  useEffect(() => {
+    if (more) startTransition(() => setMost(Number.POSITIVE_INFINITY));
+  }, [more]);
+  const entries = more ? all.filter((e, i) => i < most || e.kind === "spot" || e.state !== undefined) : all;
   const shown = entries.some((e) => (e.kind === "spot" ? !e.hidden : e.state !== "hidden"));
   return (
     <div className="issues-col__cards" data-drop={g.id}>
