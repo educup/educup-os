@@ -335,7 +335,8 @@ async function firefox(env: Record<string, string>): Promise<Page> {
     [
       flags.firefox as string,
       ...["--no-remote", "--profile", profile, "--remote-debugging-port", "0"],
-      ...["--width", `${WIDTH}`, "--height", `${HEIGHT}`, "about:blank"],
+      // On a page from the start, or its address bar keeps the focus and the page hears of none.
+      ...["--width", `${WIDTH}`, "--height", `${HEIGHT}`, `${base}/api/health`],
     ],
     { env: { ...env, MOZ_ENABLE_WAYLAND: "1", MOZ_CRASHREPORTER_DISABLE: "1" }, stdout: "ignore", stderr: "pipe" },
   );
