@@ -1,6 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { schema } from "@agenteschat/db";
-import { createWebToolSource, mayPreviewLink, messageSites, type ToolContext, type ToolOutput } from "../src";
+import { countQueries, schema } from "@agenteschat/db";
+import {
+  createWebToolSource,
+  mayPreviewLink,
+  messageSites,
+  previewScope,
+  type ToolContext,
+  type ToolOutput,
+} from "../src";
 import { type Fixture, setup } from "./fixtures";
 
 // ADR 0278 §8: the server reads only links no agent made up.
@@ -190,4 +197,36 @@ test("the sites a message names for their icons (ADR 0278 §9): a person's typed
     ["browser_open", page],
   ]);
   expect((await sites(id)).sort()).toEqual(["found.example.com", "opened.example.net"]);
+});
+
+test("a page's links are judged by the same rule as each alone, their common reads made once", async () => {
+  const typed = "https://typed.example.com/";
+  const found = "https://found.example.com/";
+  const made = "https://made-up.example.com/";
+  const other = await f.db
+    .insert(schema.channels)
+    .values({ orgId: f.org.id, name: "closed", visibility: "private", kind: "channel" })
+    .returning();
+  const ids = [
+    await post(`see ${typed}`),
+    await post(`again ${typed} and ${made}`),
+    await reply(`${found} and ${made}`, [["web_search", { content: "", data: { urls: [found] } }]]),
+    await reply(`you said ${typed}`),
+    await post(`hidden ${typed}`, { channelId: other[0]?.id as string }),
+    await post(`gone ${typed}`, { deletedAt: new Date() }),
+    Bun.randomUUIDv7(),
+  ];
+  const links = ids.flatMap((id) => [typed, found, made].map((url) => ({ id, url })));
+  const alone: boolean[] = [];
+  const one = await countQueries(async () => {
+    for (const { id, url } of links) alone.push(await may(id, url));
+  });
+  const all = await countQueries(() => {
+    const scope = previewScope(f.db, f.owner.id, f.org.id, ids);
+    return Promise.all(links.map(({ id, url }) => scope(id, url)));
+  });
+  expect(all.result).toEqual(alone);
+  expect(alone.filter(Boolean).length).toBeGreaterThan(3);
+  expect(alone.filter((a) => !a).length).toBeGreaterThan(3);
+  expect(all.queries).toBeLessThan(one.queries / 3);
 });

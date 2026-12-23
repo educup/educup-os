@@ -9,6 +9,7 @@ import {
   githubTaskMatches,
   LINK_PREVIEW_LIMITS,
   mayPreviewLink,
+  previewScope,
   privateGitHubPreview,
   publicGitHubReads,
   publishOrgEvent,
@@ -136,12 +137,13 @@ export function linkPreviewRoutes(deps: AppDeps) {
     userId: string,
     url: string,
     messageId: string | undefined,
+    may = (id: string, link: string) => mayPreviewLink(deps.db, userId, orgId, id, link),
   ): Promise<PreviewAnswer | "limited"> {
     if (!deps.config.LINK_PREVIEWS) return { preview: null };
     if (!(await deps.adapters.rateLimiter.consume(`link-previews:${userId}`, LINK_PREVIEWS_PER_PERSON)).allowed)
       return "limited";
     // An app from before `messageId` gets no card: only a message's own link is ever read.
-    const allowed = messageId ? await mayPreviewLink(deps.db, userId, orgId, messageId, url) : false;
+    const allowed = messageId ? await may(messageId, url) : false;
     if (!allowed || !messageId) return { preview: null };
     const ref = githubRef(url);
     if (ref && !(await githubCardsEnabled(deps.db, orgId, userId))) return { preview: null };
@@ -351,12 +353,20 @@ export function linkPreviewRoutes(deps: AppDeps) {
       if (!(await getMembership(deps.db, user.id, orgId)))
         return apiError(c, 403, "forbidden", "You are not a member of this organization");
       const answers: (PreviewAnswer | null)[] = links.map(() => null);
+      const may = previewScope(
+        deps.db,
+        user.id,
+        orgId,
+        links.map((link) => link.messageId),
+      );
       let next = 0;
-      // A few at a time, as a browser asks: each one's checks read the database.
+      // A few at a time, as a browser asks.
       const worker = async () => {
         for (let i = next++; i < links.length; i = next++) {
           const link = links[i] as (typeof links)[number];
-          const answer = await previewFor(orgId, user.id, link.url, link.messageId).catch(() => "limited" as const);
+          const answer = await previewFor(orgId, user.id, link.url, link.messageId, may).catch(
+            () => "limited" as const,
+          );
           if (answer !== "limited") answers[i] = answer;
         }
       };

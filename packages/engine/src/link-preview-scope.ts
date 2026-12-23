@@ -8,8 +8,9 @@ import { ForbiddenError, NotFoundError } from "./errors";
 import { linkPreviewKey } from "./link-previews";
 import { ownTyped } from "./message-origin";
 import { postedBySql } from "./message-place";
-import { getMessage, getMessageFor, type Message } from "./messages";
+import { getMessage, type Message } from "./messages";
 import { personalAgentOwners, privateAgentFor, requirePersonalCardRead } from "./personal-agents/activity";
+import { heldWordsForPeople } from "./personal-agents/held-text";
 import { WEB_FETCH_TOOL, WEB_SEARCH_TOOL } from "./web-tools";
 
 const { agentRunSteps, channels, messages } = schema;
@@ -44,32 +45,66 @@ const typedWords = (m: Pick<Message, "authorType" | "origin" | "meta" | "body">)
  * address from a web search or opened it. Anything else a tool returned doesn't: an agent can write an address
  * somewhere and read it back.
  */
-export async function mayPreviewLink(
-  db: Database,
-  userId: string,
-  orgId: string,
-  messageId: string,
-  url: string,
-): Promise<boolean> {
-  const key = sourceKey(url);
-  if (!key) return false;
-  const m = await getMessageFor(db, orgId, messageId, userId);
-  const includes = (body: string) => writtenUrls(body).some((href) => sourceKey(href) === key);
-  if (!m || m.deletedAt || !includes(m.body)) return false;
-  if (Array.isArray(m.meta.suppressedPreviews) && m.meta.suppressedPreviews.includes(url)) return false;
-  try {
-    await requireChannelAccess(db, userId, orgId, m.channelId, { fresh: true });
-    await requirePersonalCardRead(db, orgId, m, userId);
-  } catch (error) {
-    if (error instanceof ForbiddenError || error instanceof NotFoundError) return false;
-    throw error;
-  }
-  if (includes(typedWords(m))) return true;
-  if (m.authorAgentId && m.agentRunId) {
-    const owners = await personalAgentOwners(db, orgId, [m.authorAgentId]);
-    if (!privateAgentFor(owners, m.authorAgentId, userId) && (await runReached(db, m, key))) return true;
-  }
-  return typedBefore(db, m, key);
+export const mayPreviewLink = (db: Database, userId: string, orgId: string, messageId: string, url: string) =>
+  previewScope(db, userId, orgId, [messageId])(messageId, url);
+
+/** `read`'s answer for each key, asked for once. */
+function once<K, V>(read: (key: K) => Promise<V>): (key: K) => Promise<V> {
+  const asked = new Map<K, Promise<V>>();
+  return (key) => {
+    const answer = asked.get(key) ?? read(key);
+    asked.set(key, answer);
+    return answer;
+  };
+}
+
+/**
+ * `mayPreviewLink` for the links one request asks for together, in these messages: the same rule for each, and what
+ * several of them ask alike (the messages, their channel, what a run reached) read once. For that request alone: made
+ * again for the next one, and for a check after a site answered, so an access lost meanwhile is a refusal.
+ */
+export function previewScope(db: Database, userId: string, orgId: string, messageIds: readonly string[]) {
+  let asked: Promise<Map<string, Message>> | undefined;
+  const messagesOf = async () => {
+    const rows = await db
+      .select()
+      .from(messages)
+      .where(and(eq(messages.orgId, orgId), inArray(messages.id, [...new Set(messageIds)])));
+    return new Map((await heldWordsForPeople(db, orgId, rows, userId)).map((m) => [m.id, m]));
+  };
+  const allowed = async (check: Promise<unknown>) => {
+    try {
+      await check;
+      return true;
+    } catch (error) {
+      if (error instanceof ForbiddenError || error instanceof NotFoundError) return false;
+      throw error;
+    }
+  };
+  const inChannel = once((channelId: string) =>
+    allowed(requireChannelAccess(db, userId, orgId, channelId, { fresh: true })),
+  );
+  const ownersOf = once((agentId: string) => personalAgentOwners(db, orgId, [agentId]));
+  const reached = once((m: Message) => reachedByRun(db, m));
+  const typed = once((m: Message) => typedBefore(db, m));
+  return async (messageId: string, url: string): Promise<boolean> => {
+    const key = sourceKey(url);
+    if (!key) return false;
+    asked ??= messagesOf();
+    const m = (await asked).get(messageId);
+    const includes = (body: string) => writtenUrls(body).some((href) => sourceKey(href) === key);
+    if (!m || m.deletedAt || !includes(m.body)) return false;
+    if (Array.isArray(m.meta.suppressedPreviews) && m.meta.suppressedPreviews.includes(url)) return false;
+    if (!(await inChannel(m.channelId))) return false;
+    if (!(await allowed(requirePersonalCardRead(db, orgId, m, userId)))) return false;
+    if (includes(typedWords(m))) return true;
+    if (m.authorAgentId && m.agentRunId) {
+      const owners = await ownersOf(m.authorAgentId);
+      if (!privateAgentFor(owners, m.authorAgentId, userId) && (await reached(m)).some((r) => r.key === key))
+        return true;
+    }
+    return (await typed(m)).has(key);
+  };
 }
 
 /** The most links of one message whose sites are named (`messageSites`). */
@@ -96,9 +131,6 @@ export async function messageSites(db: Database, orgId: string, messageId: strin
   }
   return [...new Set([...keys].map((key) => new URL(key).hostname))].slice(0, SITES_PER_MESSAGE);
 }
-
-const runReached = async (db: Database, m: Message, key: string) =>
-  (await reachedByRun(db, m)).some((reached) => reached.key === key);
 
 /** The addresses an agent's run got from a web search or opened; `page`: its browser showed it. */
 async function reachedByRun(db: Database, m: Message): Promise<{ key: string; page: boolean }[]> {
@@ -127,7 +159,8 @@ async function reachedByRun(db: Database, m: Message): Promise<{ key: string; pa
   });
 }
 
-async function typedBefore(db: Database, m: Message, key: string): Promise<boolean> {
+/** The addresses people typed in this conversation before the message. */
+async function typedBefore(db: Database, m: Message): Promise<Set<string>> {
   const before = (place: SQL | undefined, limit: number) =>
     db
       .select({ authorType: messages.authorType, origin: messages.origin, meta: messages.meta, body: messages.body })
@@ -147,5 +180,5 @@ async function typedBefore(db: Database, m: Message, key: string): Promise<boole
     m.threadId ? before(or(eq(messages.id, m.threadId), eq(messages.threadId, m.threadId)), THREAD_LIMIT) : [],
     before(isNull(messages.threadId), CHANNEL_LIMIT),
   ]);
-  return found.flat().some((b) => writtenUrls(typedWords(b)).some((u) => sourceKey(u) === key));
+  return new Set(found.flat().flatMap((b) => writtenUrls(typedWords(b)).flatMap((u) => sourceKey(u) ?? [])));
 }
