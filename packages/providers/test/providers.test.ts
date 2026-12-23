@@ -222,6 +222,19 @@ describe("pricing", () => {
       null,
     ]);
     const line = (provider: string) => MODEL_TIERS.map((tier) => modelForTier(provider, tier));
+    // A line read at run time is known as soon as its list is, and gone with it.
+    const nova = {
+      ...(MODEL_CATALOG["claude-haiku-5-5"] as NonNullable<(typeof MODEL_CATALOG)[string]>),
+      provider: "vercel" as const,
+      tier: "small" as const,
+    };
+    expect(line("vercel")).toEqual([null, null, null]);
+    setListedModels({ "vercel:nova": nova }, "vercel");
+    expect(line("vercel")).toEqual(["vercel:nova", "vercel:nova", "vercel:nova"]);
+    setListedModels({ "vercel:nova-2": nova }, "vercel");
+    expect(line("vercel")).toEqual(["vercel:nova-2", "vercel:nova-2", "vercel:nova-2"]);
+    setListedModels({}, "vercel");
+    expect(line("vercel")).toEqual([null, null, null]);
     expect(line("gemini")).toEqual(["gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-4-argon"]);
     expect(line("deepseek")).toEqual(["deepseek-flash", "deepseek-flash", "deepseek-v4-pro"]);
     expect(line("moonshot")).toEqual(["kimi-k3.1-pro", "kimi-k3.1-pro", "kimi-k3.1-pro"]);

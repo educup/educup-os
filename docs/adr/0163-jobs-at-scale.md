@@ -142,3 +142,11 @@ slow jobs then held them, and the database connections behind them, while other 
 
 Tests: engine `outbox.test.ts` (a burst of 500 against another workspace's jobs, the pump's default cap),
 `calm-wakes.test.ts` (a busy room gate, a busy parked wake), `key-line.test.ts` (a busy line).
+
+## Addendum: a server at rest
+
+With nobody using it, a server ran 171 statements a minute and spent some 500 ms of its processor, with 7,800 wake-ups. The statements are the sweeps and polls of jobs, a few hundred microseconds each. Most of the rest was what measures the process: the gauges of the event loop (load shedding, the lag of `/health`) run on a timer of 10 ms, and the job slots' beat on one of 100 ms, day and night. On someone's own computer (native mode) that is what keeps the processor from resting.
+
+They now rest once nothing was asked for 30 seconds and no job runs (`watchActivity`, `apps/server/src/activity.ts`). The next request wakes them before it is answered, and a running job within 5 seconds; the database is asked again at once, as nothing was known of it meanwhile. Their precision is the same as before: a slower timer would have changed what counts as overloaded. A health check asks for nothing. What stays awake: the outbox's look every second, which jobs due later and other processes' jobs count on, and the freeze watch.
+
+Measured in 45 seconds each: with nobody, 546 to 197 ms of processor a minute and 7,800 to 1,060 wake-ups of all threads; with 20 people connected and quiet, 453 to 227 ms, and 6,850 to 350 wake-ups of the main thread.

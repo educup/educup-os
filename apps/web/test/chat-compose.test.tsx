@@ -3,7 +3,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
-import { meQuery } from "@agenteschat/client";
+import { ApiError, meQuery } from "@agenteschat/client";
 import { localMeta, quoteExcerpt, replyOf } from "@agenteschat/client/lib/reply";
 import { installTitleTips, TITLE_TIP_ID, TITLE_TIP_OPEN_MS } from "@agenteschat/ui";
 import { act, cleanup, fireEvent, renderHook, within } from "@testing-library/react";
@@ -25,12 +25,21 @@ afterEach(() => {
 });
 
 const open = async (state = seedState()) => {
-  const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
+  const api = createFakeApi(state);
+  const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
   await settle(6);
   const socket = r.sockets.last();
   await act(async () => socket.open());
   await settle(2);
-  return { ...r, socket, state };
+  return { ...r, api, socket, state };
+};
+
+/** Picks a file with the composer's own button. */
+const attach = async (file: File) => {
+  const input = document.querySelector('.channel__composer input[type="file"]') as HTMLInputElement;
+  Object.defineProperty(input, "files", { configurable: true, value: [file] });
+  await act(async () => fireEvent.change(input));
+  await settle(4);
 };
 const composer = () => screen().getByRole("combobox", { name: /Mensagem para/ }) as HTMLTextAreaElement;
 const article = (text: string) =>
@@ -304,7 +313,7 @@ describe("attachments", () => {
     await act(async () => fireEvent.drop(history, { dataTransfer }));
     await settle(4);
     expect(state.calls.filter((call) => call.method === "artifacts.upload").map((call) => call.args.slice(1))).toEqual([
-      ["proposta.pdf", { channelId }],
+      ["proposta.pdf", { id: expect.any(String), channelId }],
     ]);
     expect(screen().getByRole("button", { name: "Remover proposta.pdf" })).toBeTruthy();
     expect(state.calls.some((call) => call.method === "chat.post")).toBe(false);
@@ -570,7 +579,7 @@ describe("attachments", () => {
     await settle(4);
     expect(state.calls.find((c) => c.method === "artifacts.upload")?.args.slice(1)).toEqual([
       "notas.txt",
-      { channelId: ENG_ID },
+      { id: expect.any(String), channelId: ENG_ID },
     ]);
     expect(screen().getByRole("button", { name: "Remover notas.txt" })).toBeTruthy();
     // Files alone can be sent.
@@ -579,6 +588,49 @@ describe("attachments", () => {
     const post = state.calls.find((c) => c.method === "chat.post")?.args[2] as { attachments?: string[] };
     expect(post.attachments).toHaveLength(1);
     expect(screen().queryByRole("button", { name: "Remover notas.txt" })).toBeNull();
+  });
+
+  test("the connection goes with a file halfway: its tile says it waits, the page asks before closing, and it goes again as the same file", async () => {
+    const { state, api } = await open();
+    const upload = api.artifacts.upload;
+    const ids: unknown[] = [];
+    api.artifacts.upload = async (...args) => {
+      ids.push(args[2]?.id);
+      if (ids.length === 1) throw new TypeError("Failed to fetch");
+      return upload(...args);
+    };
+    const asks = () => {
+      const leaving = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(leaving);
+      return leaving.defaultPrevented;
+    };
+    expect(asks()).toBe(false);
+    await attach(new File(["oi"], "notas.txt", { type: "text/plain" }));
+    const tile = () => document.querySelector(".ac-composer__attachments > .ac-composer__file");
+    expect(tile()?.getAttribute("data-status")).toBe("uploading");
+    expect(tile()?.textContent).toContain("sai quando a conexão voltar");
+    expect(asks()).toBe(true);
+    // Back on a network.
+    await act(async () => void window.dispatchEvent(new Event("online")));
+    await settle(4);
+    expect(tile()?.getAttribute("data-status")).toBe("done");
+    expect(ids).toEqual([expect.any(String), ids[0]]);
+    expect(state.calls.filter((c) => c.method === "artifacts.upload")).toHaveLength(1);
+    expect(asks()).toBe(false);
+  });
+
+  test("a file the server refused stays in the box, marked, when the message goes without it", async () => {
+    const { state, api } = await open();
+    api.artifacts.upload = async () => {
+      throw new ApiError(413, "file.too_large", "Too large");
+    };
+    await attach(new File(["oi"], "notas.txt", { type: "text/plain" }));
+    const el = composer();
+    await act(async () => fireEvent.change(el, { target: { value: "segue o arquivo" } }));
+    await act(async () => fireEvent.keyDown(el, { key: "Enter" }));
+    await settle(4);
+    expect(state.calls.filter((c) => c.method === "chat.post")).toHaveLength(1);
+    expect(document.querySelector(".ac-composer__file")?.getAttribute("data-status")).toBe("failed");
   });
 
   test("files sit side by side: an image shows its thumbnail, others their size; the thumbnail is freed on remove", async () => {

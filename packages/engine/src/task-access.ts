@@ -67,6 +67,25 @@ export const conversationReaderSql = (channelId: SQL, userId: SQL) =>
   sql`(${taskReaderSql(channelId, userId)} or ${fileConversationReaderSql(channelId, userId)})`;
 
 /**
+ * Whether a person reads a conversation no person is a member of: a task's by whoever sees the task (ADR 0145), a live
+ * file's by whoever reads the file (ADR 0199), always checked again. Null for any other channel, whose own rules say.
+ * Asked by itself, once the channel's kind is known: each rule is thousands of characters, and in the channel's own
+ * statement Postgres planned both, most of the check's cost, for every channel that is neither.
+ */
+export async function readsByWhatItStandsFor(
+  db: Executor,
+  userId: string,
+  channel: { id: string; kind: string },
+): Promise<boolean | null> {
+  if (channel.kind !== "task" && channel.kind !== "file") return null;
+  const rule = channel.kind === "task" ? taskReaderSql : fileConversationReaderSql;
+  const [row] = rowsOf<{ reads: boolean | string }>(
+    await db.execute(sql`select ${rule(sql`${channel.id}::uuid`, sql`${userId}::text`)} as reads`),
+  );
+  return row?.reads === true || row?.reads === "t";
+}
+
+/**
  * Whether `userId` reads the channel `channelId`, by the rule of `requireChannelAccess` and `readableChannelIds`: a
  * member, an administrator in a channel (public or private, never a DM), who sees the task of a task's conversation,
  * or who reads the file of a live file's conversation (`depth`: see `FILE_CONVERSATION_DEPTH`).

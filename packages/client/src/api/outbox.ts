@@ -8,6 +8,8 @@ import type { Message } from "./types";
 interface Waiting {
   orgId: string;
   message: Message;
+  /** On its way, its answer not here yet: kept in case the page or the app goes before it comes, and shown as sending. */
+  going?: true;
 }
 
 /** Where the outbox is kept between loads: the tab's session storage on the web, a file on the phone. Never throws. */
@@ -16,6 +18,7 @@ export interface OutboxStorage {
   write(value: string): void;
 }
 
+/** Every message of mine without the server's answer: the ones on their way (`going`) and the ones that wait. */
 let waiting: readonly Waiting[] = [];
 let storage: OutboxStorage | null = null;
 const listeners = new Set<() => void>();
@@ -26,26 +29,67 @@ function set(next: readonly Waiting[]) {
   for (const l of listeners) l();
 }
 
+/** What `value` holds, of what `flushOutbox` can send and isn't here already. */
+function readable(value: string | null): Waiting[] {
+  let saved: unknown;
+  try {
+    saved = JSON.parse(value ?? "[]");
+  } catch {
+    saved = [];
+  }
+  // One it can't read would stop every message behind it, and a file saved by another version of the app may hold
+  // anything. One that was on its way waits now: whether it got there, nobody here knows (its `clientId` does).
+  return (Array.isArray(saved) ? (saved as Partial<Waiting>[]) : []).flatMap((w) =>
+    typeof w?.orgId === "string" &&
+    typeof w.message?.clientId === "string" &&
+    typeof w.message.channelId === "string" &&
+    typeof w.message.body === "string" &&
+    typeof w.message.author?.id === "string" &&
+    !waiting.some((held) => held.message.clientId === w.message?.clientId)
+      ? [{ orgId: w.orgId, message: { ...w.message, local: "failed" } satisfies Message }]
+      : [],
+  );
+}
+
 /**
  * My messages that wait for the connection (`sendWaits`): "sai quando a conexão voltar" instead of "Não enviada".
  * One outbox for the whole app, each message its local copy as it was sent, so they go out again from whatever
  * screen is open (`flushOutbox`), with the same `clientId`, which the server writes once.
  */
 export const outbox = {
-  /** My message (its local copy) waits, in `orgId`. */
+  /**
+   * My message (its local copy) goes out now, in `orgId`: kept from this moment, so a reload or the system closing the
+   * app before the answer sends it again instead of losing it. It doesn't wait (`has`, `of`) unless `add` says so.
+   */
+  sending(orgId: string, message: Message) {
+    const clientId = message.clientId;
+    if (!clientId || outbox.has(clientId)) return;
+    set([...waiting.filter((w) => w.message.clientId !== clientId), { orgId, message, going: true }]);
+  },
+  /** My message (its local copy) waits, in `orgId`, in the place it was sent. */
   add(orgId: string, message: Message) {
     if (!message.clientId || outbox.has(message.clientId)) return;
-    set([...waiting, { orgId, message: { ...message, local: "failed" } }]);
+    const kept: Waiting = { orgId, message: { ...message, local: "failed" } };
+    const sent = waiting.some((w) => w.message.clientId === message.clientId);
+    set(sent ? waiting.map((w) => (w.message.clientId === message.clientId ? kept : w)) : [...waiting, kept]);
   },
+  /** The server answered, whatever it said: nothing of it is kept. */
   remove(clientId: string) {
-    if (outbox.has(clientId)) set(waiting.filter((w) => w.message.clientId !== clientId));
+    if (waiting.some((w) => w.message.clientId === clientId))
+      set(waiting.filter((w) => w.message.clientId !== clientId));
   },
   has: (clientId: string | null | undefined) =>
-    Boolean(clientId) && waiting.some((w) => w.message.clientId === clientId),
+    Boolean(clientId) && waiting.some((w) => !w.going && w.message.clientId === clientId),
   /** What waits in an organization, in the order it was sent. */
-  of: (orgId: string) => waiting.flatMap((w) => (w.orgId === orgId ? [w.message] : [])),
+  of: (orgId: string) => waiting.flatMap((w) => (w.orgId === orgId && !w.going ? [w.message] : [])),
   get size() {
-    return waiting.length;
+    return waiting.filter((w) => !w.going).length;
+  },
+  /** Takes in what another page of this browser left behind as it closed (`value`, as it was kept), mine alone. */
+  adopt(value: string | null, me: string) {
+    const left = readable(value).filter((w) => w.message.author.id === me);
+    if (left.length > 0) set([...left, ...waiting]);
+    return left.length;
   },
   subscribe(listener: () => void) {
     listeners.add(listener);
@@ -58,23 +102,7 @@ export const outbox = {
    * alone: it empties when the signed-in person leaves `qc` (sign-out, another sign-in, a 401). Returns the stop.
    */
   keep(qc: QueryClient, store: OutboxStorage) {
-    let saved: unknown;
-    try {
-      saved = JSON.parse(store.read() ?? "[]");
-    } catch {
-      saved = [];
-    }
-    // Only what `flushOutbox` can send: one it can't read would stop every message behind it, and a file saved by
-    // another version of the app may hold anything.
-    const kept = (Array.isArray(saved) ? (saved as Partial<Waiting>[]) : []).filter(
-      (w): w is Waiting =>
-        typeof w?.orgId === "string" &&
-        typeof w.message?.clientId === "string" &&
-        typeof w.message.channelId === "string" &&
-        typeof w.message.body === "string" &&
-        typeof w.message.author?.id === "string" &&
-        !outbox.has(w.message.clientId),
-    );
+    const kept = readable(store.read());
     storage = store;
     set([...waiting, ...kept]);
     const off = qc.getQueryCache().subscribe((event) => {
@@ -85,6 +113,8 @@ export const outbox = {
       if (storage === store) storage = null;
     };
   },
+  /** What waits in one conversation, for a list just read that doesn't hold it (left by a page that closed). */
+  in: (orgId: string, channelId: string) => outbox.of(orgId).filter((m) => m.channelId === channelId),
   /** Puts what waits back in its conversation's list when that list is there (restored from the device's snapshot). */
   show(qc: QueryClient) {
     for (const { orgId, message } of waiting) {

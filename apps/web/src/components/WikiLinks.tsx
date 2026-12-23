@@ -1,4 +1,4 @@
-import { useWikiPage, useWikiTree } from "@agenteschat/client";
+import { useWikiPage, useWikiTitles } from "@agenteschat/client";
 import { readsAsPageTitle } from "@agenteschat/client/lib/markdown";
 import { resolveWikiLink, splitSection } from "@agenteschat/client/lib/wiki";
 import { movesByKeys, Popover, useHoverCard } from "@agenteschat/ui";
@@ -39,8 +39,8 @@ function WikiLinkChip({ title, label }: { title: string; label: string }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const navigate = useNavigate();
-  const tree = useWikiTree(org.id);
-  const page = resolveWikiLink(tree.data ?? [], title);
+  const titles = useWikiTitles(org.id);
+  const page = resolveWikiLink(titles.data ?? [], title);
   const { section } = splitSection(title);
   // Under a mouse it opens at once. Focus on the link holds it open like a press, until the link's blur.
   const card = useHoverCard(0);
@@ -92,7 +92,7 @@ function WikiLinkChip({ title, label }: { title: string; label: string }) {
   );
 }
 
-/** Only actual links observe the wiki tree. A plain message needs no subscription. */
+/** Only actual links observe the wiki's titles. A plain message needs no subscription. */
 export const renderWikiLink: WikiLinkRenderer = (title, label, key) => (
   <WikiLinkChip key={key} title={title} label={label} />
 );

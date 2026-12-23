@@ -57,12 +57,13 @@ const bootOf = async (b: Browser, query = "") => {
 };
 
 /** Each part of one boot beside its own route's answer, to the byte. */
-async function compare(b: Browser, channelId: string, personal: boolean) {
-  const boot = await bootOf(b, `?parts=${ALL.join(",")}&channelId=${channelId}${personal ? "&personal=1" : ""}`);
+async function compare(b: Browser, channelId: string, personal: boolean, people = true) {
+  const query = `${personal ? "&personal=1" : ""}${people ? "" : "&people=0"}`;
+  const boot = await bootOf(b, `?parts=${ALL.join(",")}&channelId=${channelId}${query}`);
   expect(Object.keys(boot.parts).sort()).toEqual([...ALL].sort());
   const statuses: Record<string, number> = {};
   for (const part of ALL) {
-    const own = await b(`/api/app${bootPartPath(part, { orgId, channelId, personal })}`);
+    const own = await b(`/api/app${bootPartPath(part, { orgId, channelId, personal, people })}`);
     const answered = boot.parts[part];
     expect({ part, status: answered?.status, body: JSON.stringify(answered?.body) }).toEqual({
       part,
@@ -91,12 +92,54 @@ test("the same for a member: what they may not read is refused in its part, with
 
 test("a channel one isn't in answers nothing of it, as its routes", async () => {
   const { statuses, boot } = await compare(people.carla, secret, true);
-  for (const part of ["messages", "threads", "archivedThreads", "channelMembers", "pins", "channelWorking"])
+  for (const part of [
+    "messages",
+    "threads",
+    "threadLines",
+    "archivedThreadLines",
+    "channelMembers",
+    "pins",
+    "channelWorking",
+  ])
     expect({ part, refused: (statuses[part] ?? 0) >= 403 }).toEqual({ part, refused: true });
   const all = JSON.stringify(boot);
   expect(all).not.toContain("diretoria");
   expect(all).not.toContain("Só entre nós");
   expect(all).not.toContain("Só minhas.");
+});
+
+test("the short lists are the whole ones', less what a first screen doesn't show", async () => {
+  type Thread = { id: string; participants: unknown[] };
+  type Page = { slug: string; title: string; folder: string; tags: string[] };
+  for (const b of [people.owner, people.bruno, people.carla]) {
+    const { parts } = await bootOf(b, `?parts=threads,threadLines,wikiPages,wikiTitles&channelId=${general}`);
+    const whole = parts.threads?.body as { threads: Thread[] };
+    expect(whole.threads.length).toBeGreaterThan(0);
+    expect(parts.threadLines?.body).toEqual({
+      ...whole,
+      threads: whole.threads.map((x) => ({ ...x, participants: x.participants.slice(0, 4) })),
+    });
+    const pages = (parts.wikiPages?.body as { pages: Page[] } | undefined)?.pages ?? [];
+    expect(pages.length).toBeGreaterThan(0);
+    expect(parts.wikiTitles?.body).toEqual({
+      pages: pages.map(({ slug, title, folder, tags }) => ({ slug, title, folder, tags })),
+    });
+  }
+});
+
+test("the channels without their people are the same channels", async () => {
+  type Channel = { personIds?: string[]; personCount?: number };
+  for (const b of [people.owner, people.bruno, people.carla]) {
+    const [whole, short] = await Promise.all(
+      ["", "&people=0"].map(async (query) => {
+        const { parts } = await bootOf(b, `?parts=channels${query}`);
+        return (parts.channels?.body as { channels: Channel[] } | undefined)?.channels;
+      }),
+    );
+    expect(whole?.some((c) => c.personCount === 2 && c.personIds?.length === 2)).toBe(true);
+    expect(short).toEqual(whole?.map(({ personIds: _, personCount: __, ...c }) => c) ?? []);
+  }
+  await compare(people.bruno, general, true, false);
 });
 
 test("without `personal`, the lists as an older app reads them", async () => {
@@ -175,9 +218,9 @@ test("a gate this file doesn't know puts the part back through the whole app", (
     );
     return made;
   };
-  expect(partRoute(api(false), "dms", false)?.route).toBe("GET /api/app/organizations/:orgId/dms");
-  expect(partRoute(api(true), "dms", false)).toBeNull();
-  expect(partRoute(api(false), "channels", false)).toBeNull();
+  expect(partRoute(api(false), "dms")?.route).toBe("GET /api/app/organizations/:orgId/dms");
+  expect(partRoute(api(true), "dms")).toBeNull();
+  expect(partRoute(api(false), "channels")).toBeNull();
 });
 
 // Last: it breaks the wiki.

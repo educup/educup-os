@@ -21,6 +21,7 @@ import {
   reopenThread,
   returnContextToChannel,
   THREAD_ASSESS_DELAY_MS,
+  THREAD_FACES,
   unarchiveThread,
   updateThread,
 } from "../src";
@@ -314,6 +315,23 @@ test("the list shows threads of the channels you read: private channel members a
     { type: "person", id: f.owner.id },
     { type: "person", id: caio.id },
   ]);
+});
+
+test("`participants: faces` cuts each thread's participants to the first ones, and nothing else", async () => {
+  const root = await post(f.owner.id, f.general.id, "who is in?");
+  await post(f.owner.id, f.general.id, "a second question");
+  for (let i = 0; i < 6; i++) {
+    const { id } = await addMember(f.db, f.org.id, "member", `m${i}`);
+    await f.db.insert(schema.channelMembers).values({ orgId: f.org.id, channelId: f.general.id, userId: id });
+    await post(id, f.general.id, "me", root.id);
+  }
+  const read = async (participants?: "faces") =>
+    (await listThreads(f.db, f.owner.id, { orgId: f.org.id, channelId: f.general.id, participants })).threads;
+  const whole = await read();
+  expect(whole.find((t) => t.id === root.id)?.participants).toHaveLength(7);
+  expect(await read("faces")).toEqual(
+    whole.map((t) => ({ ...t, participants: t.participants.slice(0, THREAD_FACES) })),
+  );
 });
 
 test("opening a thread under a channel request leaves the agent's work in the channel", async () => {

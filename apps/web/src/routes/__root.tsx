@@ -7,6 +7,8 @@ import { ContextMenuHost } from "@/components/DesktopMenus";
 import { ErrorScreen, NotFoundScreen } from "@/components/ErrorScreen";
 import { AccountDeletingScreen } from "@/components/Standing";
 import { useBackCloses } from "@/hooks/useBackCloses";
+import { atTheDoor } from "@/i18n/door";
+import { WholeWords } from "@/i18n/WholeWords";
 import { switchAccount } from "@/lib/accounts";
 import { useAnalytics } from "@/lib/analytics/root";
 import { trackColumnKeys } from "@/lib/column-keys";
@@ -69,7 +71,15 @@ function Root() {
     <>
       {inDesktopApp() && !inWorkspace && <DesktopDragStrip />}
       <ContextMenuHost />
-      {deletion ? <AccountDeletingScreen dueAt={deletion.dueAt} /> : <Outlet />}
+      {deletion ? (
+        <AccountDeletingScreen dueAt={deletion.dueAt} />
+      ) : atTheDoor() ? (
+        <WholeWords>
+          <Outlet />
+        </WholeWords>
+      ) : (
+        <Outlet />
+      )}
     </>
   );
 }

@@ -54,6 +54,7 @@ import { handKeyToConnectAi } from "../../ai/connect-flow";
 import { openConnectAi } from "../../ai/NoAiCard";
 import { isLocalMedia, LOCAL_FILES, type LocalFile, localFilesOf } from "../../files/local-files";
 import { rememberLocalCopy } from "../../files/source";
+import { uploaded, uploadIdOf } from "../../files/upload-id";
 import { uploadPart } from "../../files/upload-part";
 import { chatHref } from "../../links/logic";
 import { LiveQuoteBar } from "../../live-files/talk/AboutLine";
@@ -713,11 +714,13 @@ export function useChatSend({
     file.write(text);
     addPending([{ uri: file.uri, name: file.name, type: "text/plain" }]);
   };
+  const uploadPlace = `${orgId}/${channelId}/${threadId ?? ""}`;
   const uploadOne = async (picked: LocalFile): Promise<ArtifactRef> => {
     try {
       // A photo from the panel's grid goes up as the JPEG made from it (`readyToUpload`); anything else as it is.
       const file = await readyToUpload(picked);
       const saved: ArtifactDetail = await api.artifacts.upload(orgId, uploadPart(file), {
+        id: uploadIdOf(uploadPlace, picked),
         channelId,
         ...(threadId ? { threadId } : {}),
       });
@@ -743,6 +746,7 @@ export function useChatSend({
       toast({ title: said && said !== t("common.unknownError") ? said : t("mobile.chat.uploadFailed"), icon: "x" });
       return null;
     }
+    uploaded(uploadPlace, files);
     return results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
   };
   // Sent with files, the message is in the conversation at once, its files drawn from the phone (`LocalFiles`), and
@@ -813,6 +817,7 @@ export function useChatSend({
       toast({ title: said !== t("common.unknownError") ? said : t("mobile.chat.uploadFailed"), icon: "x" });
       return;
     }
+    uploaded(uploadPlace, files);
     const refs = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
     // The phone's own copies stand in for the server's: the sent pictures never fade out and back in.
     results.forEach((r, i) => {

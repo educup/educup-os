@@ -56,7 +56,7 @@ import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useAppStore } from "@/components/app-store-context";
 import { ConnectedRow } from "@/components/ConnectedRow";
-import { ConnectFlow, type FlowState, useConnectorReturn } from "@/components/ConnectFlow";
+import { ConnectFlow, useConnectorReturn } from "@/components/ConnectFlow";
 import {
   ConnectedSkeleton,
   StoreBack,
@@ -67,6 +67,7 @@ import {
 } from "@/components/ConnectorCatalog";
 import { AgentFaces, ConnectorDialog, DisconnectDialog, whoUsesText } from "@/components/ConnectorDialog";
 import { ConnectorIcon } from "@/components/ConnectorIcon";
+import type { FlowState } from "@/components/connect-flow";
 import {
   DatabaseConnectFlow,
   DatabaseDisconnectDialog,
