@@ -38,6 +38,7 @@ import {
   applyTypingEvent,
   applyUnreadEvent,
   applyWorkspaceEvent,
+  askedWhileQuiet,
   type BrowserFrame,
   type BrowserInputEvent,
   type BrowserLiveStatus,
@@ -984,11 +985,16 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
       // On reconnect or return after being hidden, refresh computer queues too (a missed `computer.queue` event).
       if (reconnect) void qc.invalidateQueries({ queryKey: [...keys.machines(orgId), "queue"] });
     };
-    const offSubscribed = watchChannelSync(connection, channelId, check, () => {
+    const confirmed = (missedNothing: boolean) => {
       const isReconnect = subscribedOnce;
       subscribedOnce = true;
-      resync(isReconnect);
-    });
+      if (missedNothing) heard.current = new Set();
+      else resync(isReconnect);
+    };
+    // A run shown here that the server no longer has is checked whatever it says.
+    const upToDate = () =>
+      askedWhileQuiet(qc, orgId, channelId) && runsInChannel(streams.get().streams, channelId).length === 0;
+    const offSubscribed = watchChannelSync(connection, channelId, check, confirmed, upToDate);
     // Back to the tab after a while: read it again at once. The socket may have died in the meantime (its check takes
     // seconds), or stayed up while events never reached it (a sleeping tab, the server's pub/sub reconnecting).
     let hiddenAt: number | null = null;
