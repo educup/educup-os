@@ -14,7 +14,7 @@ import {
 import { act, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { type ReactNode, StrictMode } from "react";
 import { AppProviders, type AppServices } from "@/app/providers";
-import { createQueryClient } from "@/app/query-client";
+import { createQueryClient, STALE_MS } from "@/app/query-client";
 import type { RouterContext } from "@/app/router-context";
 import { backToSignIn } from "@/app/unauthorized";
 import type { AuthClient } from "@/auth/client";
@@ -279,6 +279,8 @@ export async function renderApp(
     strict?: boolean;
     /** A reload of the same browser: keep what this browser wrote down (unsent composer text). */
     reload?: boolean;
+    /** A read stays fresh as long as in the app (`STALE_MS`): in a test it is old at once, and a screen reads it again. */
+    fresh?: boolean;
   },
 ) {
   // Unsent composer text lives in localStorage, a flow's way back in sessionStorage: an app starts like a fresh
@@ -299,6 +301,10 @@ export async function renderApp(
   const services: AppServices = makeServices(options.api, options.auth, options.createSocket ?? sockets.factory, () =>
     backToSignIn({ router, ...services }),
   );
+  if (options.fresh) {
+    const defaults = services.queryClient.getDefaultOptions();
+    services.queryClient.setDefaultOptions({ ...defaults, queries: { ...defaults.queries, staleTime: STALE_MS } });
+  }
   const router = createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: [path] }),

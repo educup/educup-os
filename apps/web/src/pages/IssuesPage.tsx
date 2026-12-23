@@ -108,6 +108,7 @@ import { ErrorState, LoadingCards, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { CardSky } from "@/components/Sky";
 import { TaskMentions, useTaskLive } from "@/components/TaskConversation";
+import { rowsOnScreen, useNearRow } from "@/hooks/useNearRow";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { copyText } from "@/lib/context-menu";
 import { entityMenu } from "@/lib/entity-menu";
@@ -1028,9 +1029,15 @@ function IssuesBody({
   });
   const onFold = (group: string, folded: boolean) =>
     onChange({ collapsed: folded ? [...view.collapsed, group] : view.collapsed.filter((g) => g !== group) });
+  // The cards each column opens on, and the ones drawn whole since: a card dropped in another column stays whole there.
+  const [drawn] = useState(() => new Set<string>());
+  const onScreen = rowsOnScreen(CARD_HEIGHT);
+  const opensOn = new Map(groups.map((g) => [g.id, new Set(g.items.slice(0, onScreen).map((i) => i.id))]));
   const renderCard = (i: Issue, group: string, state: CardState) => (
     <IssueCard
       issue={i}
+      first={Boolean(opensOn.get(group)?.has(i.id))}
+      drawn={drawn}
       selected={i.number === openNumber}
       onOpen={openCard}
       drag={dnd.card(i, group)}
@@ -1804,14 +1811,22 @@ function withMenuKeys(menu: ReturnType<ReturnType<typeof useIssueMenu>>, drag: C
   };
 }
 
+/** A card at its shortest with the room under it: a title of one line and its facts (`.issue-card`, issues.css). */
+const CARD_HEIGHT = 80;
+const keepDrawn = (drawn: Set<string>, id: string) => void drawn.add(id);
+
 /**
  * A task on the board, in three parts on the card's left edge: the title, whole; one line of facts; who has it and
  * the one thing it needs or does now. An agent waiting on a person gives the card its sky; while it works, its sweep.
  * Memoized, its props the same from render to render (`onOpen` and `drag` included): while a card moves, the board
  * renders on every place it passes, and a column of a hundred tasks would render each of them every time.
+ * Far down its column a card is its title and its link, whose name says the rest; its facts and faces wait until it is
+ * near the screen.
  */
 const IssueCard = memo(function IssueCard({
   issue: i,
+  first,
+  drawn,
   selected,
   onOpen: openNumber,
   drag,
@@ -1820,6 +1835,10 @@ const IssueCard = memo(function IssueCard({
   fields,
 }: {
   issue: Issue;
+  /** One of those its column opens on: whole from the start (`useNearRow`). */
+  first: boolean;
+  /** The board's cards drawn whole so far, by task. */
+  drawn: Set<string>;
   selected: boolean;
   /** Opens a task by its number. */
   onOpen: (n: number) => void;
@@ -1835,8 +1854,13 @@ const IssueCard = memo(function IssueCard({
   const { state, label, who, describedBy } = useTaskCard(i);
   const onOpen = () => openNumber(i.number);
   const menu = useIssueMenu()(i, () => !selected && onOpen());
+  const { ref, near } = useNearRow(first || picked || drawn.has(i.id));
+  useEffect(() => {
+    if (near) keepDrawn(drawn, i.id);
+  }, [near, drawn, i.id]);
   return (
     <Link
+      ref={ref}
       to="/org/$orgId/issues/$number"
       params={{ orgId: org.id, number: String(i.number) }}
       className={cx("issue-card", selected && "is-on", picked && "is-picked")}
@@ -1853,11 +1877,17 @@ const IssueCard = memo(function IssueCard({
       data-status={i.status}
       data-card={i.number}
     >
-      {cardWaits(state) && <CardSky color={color(i) ?? "sky"} />}
+      {near && cardWaits(state) && <CardSky color={color(i) ?? "sky"} />}
       <span className="issue-card__title">{codeAndBold(i.title)}</span>
-      <CardFacts issue={i} fields={fields} light />
-      <CardResult issue={i} />
-      <CardWho issue={i} state={state} assignee={fields.assignee} />
+      {near ? (
+        <>
+          <CardFacts issue={i} fields={fields} light />
+          <CardResult issue={i} />
+          <CardWho issue={i} state={state} assignee={fields.assignee} />
+        </>
+      ) : (
+        <span className="ac-factline issue-card__facts">#{i.number}</span>
+      )}
       {who}
     </Link>
   );
