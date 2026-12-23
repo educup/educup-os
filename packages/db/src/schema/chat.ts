@@ -393,6 +393,13 @@ export const threadActivity = pgTable(
     rootMessageId: uuid().primaryKey(),
     orgId: uuid().notNull(),
     channelId: uuid().notNull(),
+    /** When the root was written: with its id, the one partition of `messages` it is in. */
+    rootAt: timestamp({ withTimezone: true }),
+    /** Who wrote the root, as in `participants`, and whether a routine posted it for them (they don't follow it then). */
+    rootAuthor: text(),
+    rootRoutine: boolean().notNull().default(false),
+    /** The root is no thread's any more: deleted with no line left in its place, or moved into another thread. */
+    rootGone: boolean().notNull().default(false),
     /** Replies people see, those of one question or hand-off (`talks`) left out. */
     replies: integer().notNull().default(0),
     /** The questions and hand-offs whose updates and answer count as one reply each. */

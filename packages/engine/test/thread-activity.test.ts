@@ -140,6 +140,29 @@ test("a thread with a state of its own is there with no reply, in its root's pla
   expect(await kept(root.id)).toBeUndefined();
 });
 
+test("a root deleted, with a line left in its place or none, and a root that is a routine's", async () => {
+  const facts = async (id: string) => {
+    const [row] = await f.db.select().from(threadActivity).where(eq(threadActivity.rootMessageId, id));
+    return row && [row.rootAuthor, row.rootRoutine, row.rootGone];
+  };
+  const root = await post("root");
+  await post("1", root.id);
+  expect(await facts(root.id)).toEqual([`person:${f.owner.id}`, false, false]);
+  await f.db.update(messages).set({ deletedAt: new Date() }).where(eq(messages.id, root.id));
+  expect((await facts(root.id))?.[2]).toBe(true);
+  await f.db
+    .update(messages)
+    .set({ meta: { messageDeleted: true } })
+    .where(eq(messages.id, root.id));
+  expect((await facts(root.id))?.[2]).toBe(false);
+  await f.db.delete(messages).where(eq(messages.id, root.id));
+  expect((await facts(root.id))?.[2]).toBe(true);
+  await f.db.delete(messages).where(eq(messages.threadId, root.id));
+  const routine = await post("call", null, { routine: { id: Bun.randomUUIDv7() } });
+  await post("1", routine.id, {}, true);
+  expect(await facts(routine.id)).toEqual([`person:${f.owner.id}`, true, false]);
+});
+
 test("a person who leaves the server, and a channel deleted with all of it", async () => {
   const ben = await addMember(f.db, f.org.id, "member", "ben");
   const root = await post("root");
@@ -151,6 +174,13 @@ test("a person who leaves the server, and a channel deleted with all of it", asy
     author: { type: "person", userId: ben.id },
     body: "2",
   });
+  const theirs = await insertMessage(f.db, {
+    orgId: f.org.id,
+    channelId: f.general.id,
+    author: { type: "person", userId: ben.id },
+    body: "ben's root",
+  });
+  await post("1", theirs.id);
   await f.db.delete(schema.users).where(eq(schema.users.id, ben.id));
   expect(await kept(root.id)).toMatchObject({ n: 2, who: [`person:${f.owner.id}`] });
   await f.db.transaction(async (tx) => {
@@ -184,6 +214,7 @@ test("the migration's fill counts what the triggers do", async () => {
         last: threadActivity.lastReplyId,
         at: threadActivity.lastAt,
         who: threadActivity.participants,
+        root_: sql<string>`(${threadActivity.rootAt}, ${threadActivity.rootAuthor}, ${threadActivity.rootRoutine}, ${threadActivity.rootGone})::text`,
       })
       .from(threadActivity)
       .orderBy(threadActivity.rootMessageId);

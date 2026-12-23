@@ -5,6 +5,10 @@ CREATE TABLE "thread_activity" (
 	"root_message_id" uuid PRIMARY KEY NOT NULL,
 	"org_id" uuid NOT NULL,
 	"channel_id" uuid NOT NULL,
+	"root_at" timestamp with time zone,
+	"root_author" text,
+	"root_routine" boolean DEFAULT false NOT NULL,
+	"root_gone" boolean DEFAULT false NOT NULL,
 	"replies" integer DEFAULT 0 NOT NULL,
 	"talks" text[] DEFAULT '{}'::text[] NOT NULL,
 	"last_reply_id" uuid,
@@ -40,6 +44,11 @@ CREATE FUNCTION "thread_reply_author"(author_type author_type, author_user_id te
   SELECT CASE WHEN author_type = 'person' THEN 'person:' || author_user_id
     ELSE author_type::text || ':' || author_agent_id::text END
 $$;--> statement-breakpoint
+-- Whether a root is no thread's any more: deleted with no line left in its place, or moved into another thread.
+CREATE FUNCTION "thread_root_gone"(thread_id uuid, deleted_at timestamptz, meta jsonb) RETURNS boolean
+  LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+  SELECT thread_id IS NOT NULL OR (deleted_at IS NOT NULL AND meta->'messageDeleted' IS DISTINCT FROM 'true'::jsonb)
+$$;--> statement-breakpoint
 -- This transaction, apart from any other there was, also one of a cluster this database was copied from.
 CREATE FUNCTION "thread_activity_transaction"() RETURNS text LANGUAGE sql STABLE AS $$
   SELECT pg_current_xact_id()::text || '@' || extract(epoch FROM now())::text
@@ -54,6 +63,9 @@ DECLARE
   newest_id uuid;
   newest_at timestamptz;
   began timestamptz;
+  starter text;
+  routine boolean;
+  gone boolean;
 BEGIN
   -- Its channel went in this same transaction: the row goes with it.
   IF NOT EXISTS (SELECT 1 FROM channels c WHERE c.id = p_channel) THEN RETURN; END IF;
@@ -72,16 +84,17 @@ BEGIN
   SELECT m.id, m.created_at INTO newest_id, newest_at FROM messages m
     WHERE m.thread_id = p_root AND m.deleted_at IS NULL AND thread_reply_mark(m.meta) IS NOT NULL
     ORDER BY m.created_at DESC, m.id DESC LIMIT 1;
-  IF newest_id IS NULL THEN
-    SELECT m.created_at INTO began FROM messages m
-      WHERE m.id = p_root AND EXISTS (SELECT 1 FROM threads t WHERE t.org_id = p_org AND t.root_message_id = p_root);
-    -- No reply people see and no state of its own: no thread.
-    IF began IS NULL THEN
-      DELETE FROM thread_activity a WHERE a.root_message_id = p_root;
-      RETURN;
-    END IF;
+  SELECT m.created_at, thread_reply_author(m.author_type, m.author_user_id, m.author_agent_id),
+      m.meta->'routine' IS NOT NULL, thread_root_gone(m.thread_id, m.deleted_at, m.meta)
+    INTO began, starter, routine, gone FROM messages m WHERE m.id = p_root;
+  -- No reply people see and no state of its own: no thread.
+  IF newest_id IS NULL AND (began IS NULL
+    OR NOT EXISTS (SELECT 1 FROM threads t WHERE t.org_id = p_org AND t.root_message_id = p_root)) THEN
+    DELETE FROM thread_activity a WHERE a.root_message_id = p_root;
+    RETURN;
   END IF;
-  UPDATE thread_activity a SET replies = n, talks = folded, participants = who, last_reply_id = newest_id,
+  UPDATE thread_activity a SET root_at = began, root_author = starter,
+    root_routine = coalesce(routine, false), root_gone = coalesce(gone, true), replies = n, talks = folded, participants = who, last_reply_id = newest_id,
     last_reply_at = newest_at, last_at = coalesce(newest_at, began), counted_by = thread_activity_transaction()
     WHERE a.root_message_id = p_root;
 END $$;--> statement-breakpoint
@@ -125,6 +138,18 @@ BEGIN
   PERFORM thread_activity_count(NEW.org_id, NEW.channel_id, NEW.thread_id);
   RETURN NULL;
 END $$;--> statement-breakpoint
+-- A root deleted, or put in another thread, and back, or whose author left the server.
+CREATE FUNCTION "thread_activity_root"() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    UPDATE thread_activity a SET root_gone = true WHERE a.root_message_id = OLD.id;
+  ELSE
+    UPDATE thread_activity a SET root_gone = thread_root_gone(NEW.thread_id, NEW.deleted_at, NEW.meta),
+        root_author = thread_reply_author(NEW.author_type, NEW.author_user_id, NEW.author_agent_id)
+      WHERE a.root_message_id = NEW.id;
+  END IF;
+  RETURN NULL;
+END $$;--> statement-breakpoint
 CREATE FUNCTION "thread_activity_state"() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF TG_OP = 'DELETE' THEN
@@ -152,5 +177,15 @@ CREATE CONSTRAINT TRIGGER "thread_activity_changed"
 CREATE CONSTRAINT TRIGGER "thread_activity_removed" AFTER DELETE ON "messages" DEFERRABLE INITIALLY DEFERRED
   FOR EACH ROW WHEN (OLD.thread_id IS NOT NULL AND OLD.deleted_at IS NULL AND thread_reply_mark(OLD.meta) IS NOT NULL)
   EXECUTE FUNCTION thread_activity_reply();--> statement-breakpoint
+CREATE CONSTRAINT TRIGGER "thread_activity_root" 
+  AFTER UPDATE OF "thread_id", "deleted_at", "meta", "author_user_id", "author_agent_id" ON "messages"
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW WHEN (thread_root_gone(OLD.thread_id, OLD.deleted_at, OLD.meta)
+      <> thread_root_gone(NEW.thread_id, NEW.deleted_at, NEW.meta)
+    OR (NEW.thread_id IS NULL AND (OLD.author_user_id IS DISTINCT FROM NEW.author_user_id
+      OR OLD.author_agent_id IS DISTINCT FROM NEW.author_agent_id)))
+  EXECUTE FUNCTION thread_activity_root();--> statement-breakpoint
+CREATE CONSTRAINT TRIGGER "thread_activity_root_removed" AFTER DELETE ON "messages" DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW WHEN (OLD.thread_id IS NULL) EXECUTE FUNCTION thread_activity_root();--> statement-breakpoint
 CREATE CONSTRAINT TRIGGER "thread_activity_state" AFTER INSERT OR DELETE ON "threads" DEFERRABLE INITIALLY DEFERRED
   FOR EACH ROW EXECUTE FUNCTION thread_activity_state();

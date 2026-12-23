@@ -35,11 +35,17 @@ export async function threadActivityDrift(
         select coalesce(r.root_id, t.root_message_id) as root_id, coalesce(r.org_id, t.org_id) as org_id,
           coalesce(r.channel_id, t.channel_id) as channel_id, coalesce(r.replies, 0) as replies, r.last_id,
           coalesce(r.last_at, (select root.created_at from ${messages} root where root.id = t.root_message_id)) as last_at,
-          coalesce(r.participants, '{}') as participants
+          coalesce(r.participants, '{}') as participants,
+          (select root.created_at from ${messages} root where root.id = coalesce(r.root_id, t.root_message_id)) as root_at,
+          coalesce((select jsonb_build_array(case when root.author_type = 'person' then 'person:' || root.author_user_id
+              else root.author_type || ':' || root.author_agent_id end, root.meta->'routine' is not null,
+              root.thread_id is not null or (root.deleted_at is not null and root.meta->'messageDeleted' is distinct from 'true'::jsonb))
+            from ${messages} root where root.id = coalesce(r.root_id, t.root_message_id)), '[null, false, true]') as root
         from replied r full join (select * from ${threads} s where ${mine(sql`s.org_id`)}) t on t.root_message_id = r.root_id
       ), kept as (
         select a.root_message_id as root_id, a.org_id, a.channel_id, a.replies + cardinality(a.talks) as replies,
-          a.last_reply_id as last_id, a.last_at, array(select x from unnest(a.participants) x order by x) as participants
+          a.last_reply_id as last_id, a.last_at, array(select x from unnest(a.participants) x order by x) as participants, a.root_at,
+          jsonb_build_array(a.root_author, a.root_routine, a.root_gone) as root
         from ${threadActivity} a where ${mine(sql`a.org_id`)}
       )
       select coalesce(c.root_id, k.root_id) as root_id, to_jsonb(k) as kept, to_jsonb(c) as counted

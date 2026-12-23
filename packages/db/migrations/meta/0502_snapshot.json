@@ -7028,6 +7028,32 @@
           "primaryKey": false,
           "notNull": true
         },
+        "root_at": {
+          "name": "root_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "root_author": {
+          "name": "root_author",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "root_routine": {
+          "name": "root_routine",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "root_gone": {
+          "name": "root_gone",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "replies": {
           "name": "replies",
           "type": "integer",
