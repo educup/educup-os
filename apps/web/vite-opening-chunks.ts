@@ -331,6 +331,18 @@ export function filesOf(modules: readonly string[], bundle: Record<string, Built
   return [...scripts, ...styles];
 }
 
+/**
+ * The type a workspace draws its words in, and the one its messages draw code in. Left to its stylesheet, a font is
+ * asked for once words in it are laid out, and coming after them has the browser style and lay out the whole page again.
+ */
+const FONTS = { shell: "source-sans-3-latin-wght-normal", chat: "jetbrains-mono-latin-wght-normal" };
+
+/** The file the build made of a font. */
+export function fontIn(name: string, files: Iterable<string>): string {
+  for (const file of files) if (/^-[\w-]{8}\.woff2$/.test(file.split(`/${name}`)[1] ?? "")) return file;
+  throw new Error(`vite-opening-chunks: ${name} is not in the build`);
+}
+
 /** Files that import each other, directly or through others: the first such ring found, or null. */
 export function ringOf(bundle: Record<string, BuiltChunk>): string[] | null {
   const imports = new Map(Object.values(bundle).map((c) => [c.fileName, c.imports ?? []]));
@@ -389,7 +401,9 @@ export function preloadOpening(): Plugin {
             .filter((f) => !html.includes(`"${f}"`) && !less.includes(f));
         const shell = files([SHELL]);
         const chat = files([`src/routes/org.$orgId.c.$channelId.tsx${SPLIT}`, ...CHAT], shell);
-        return html.replace(OPENING_FILES, () => JSON.stringify({ shell, chat }));
+        const font = (name: string) => base + fontIn(name, Object.keys(bundle));
+        const opening = { shell: [...shell, font(FONTS.shell)], chat: [...chat, font(FONTS.chat)] };
+        return html.replace(OPENING_FILES, () => JSON.stringify(opening));
       },
     },
   };
