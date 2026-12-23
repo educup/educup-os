@@ -91,6 +91,8 @@ async function main() {
           .join(" < ")
           .slice(0, 900)}`,
       );
+    // The page's own timings, sent ten seconds in: nobody waits for them, and their empty answer ends late.
+    if (request.url.includes("/client-vitals")) return;
     if (s === app.sessionId && request.url.includes("/api/"))
       asked.set(requestId, { url: `${request.method} ${request.url}`, at: Date.now() });
   });

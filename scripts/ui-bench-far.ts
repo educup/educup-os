@@ -2,10 +2,11 @@
  * The web app far from its server on a poor network: real delay, a slow line and lost packets under HTTP/2, on a busy
  * workspace (apps/server/scripts/perf/seed.ts). What a person waits for, in ms from what they did.
  *
- *   sudo bash scripts/far-network.sh up 300 3 2
+ *   sudo bash scripts/far-network.sh up
  *   bun run --cwd apps/web build
  *   bun scripts/ui-bench-far.ts <seeded folder> [--times 8] [--only open|again|channel|send|wake] [--dist <dir>]
  *     [--out <json>] [--against <json>] [--trace <step>]
+ *     [--line "300 3 2"]
  *   sudo bash scripts/far-network.sh down
  *
  * - `open`: a first visit to a channel's address with nothing kept: the shell, the messages, the live connection;
@@ -13,6 +14,7 @@
  * - `channel`: another channel from the sidebar, the first time and the second;
  * - `send`: from Enter until the message is on screen, and until the server has it;
  * - `wake`: an hour asleep: what was said meanwhile is on screen, and live again.
+ * `--line` is the round trip in ms, the Mbit/s and the % lost each way. What only prepares a step goes on a clear one.
  * Losses fall where they fall, so the middle one is kept and the slowest beside it. `--trace` prints each request of a
  * step: when it was asked and answered.
  */
@@ -33,6 +35,7 @@ const { values: flags, positionals } = parseArgs({
     out: { type: "string" },
     against: { type: "string" },
     trace: { type: "string" },
+    line: { type: "string", default: "300 3 2" },
   },
 });
 const seeded = positionals[0];
@@ -95,6 +98,19 @@ const keep = (name: string, ms: number) => {
 };
 const middle = (list: number[]) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)] ?? 0;
 const wants = (step: string) => !flags.only || flags.only.split(",").includes(step);
+
+const line = (values: string) => {
+  const set = Bun.spawnSync([
+    "sudo",
+    "-n",
+    "bash",
+    join(import.meta.dir, "far-network.sh"),
+    "shape",
+    ...values.split(" "),
+  ]);
+  if (set.exitCode !== 0) throw new Error(`far-network.sh isn't up: ${set.stderr}`);
+};
+const CLEAR = "2 1000 0";
 
 let began = 0;
 let asked: { id: string; path: string; at: number; first?: number; done?: number; kb?: number; how?: string }[] = [];
@@ -187,6 +203,7 @@ async function main() {
     trace(name);
   };
 
+  line(flags.line);
   if (wants("open"))
     for (let n = 0; n < Math.max(1, Math.ceil(TIMES / 2)); n++) {
       await cdp("Network.clearBrowserCache");
@@ -196,7 +213,11 @@ async function main() {
       });
       await load("open");
     }
-  else await load("warm up");
+  else {
+    line(CLEAR);
+    await load("warm up");
+  }
+  line(flags.line);
   if (wants("again")) for (let n = 0; n < Math.max(1, Math.ceil(TIMES / 2)); n++) await load("again");
 
   if (wants("channel"))
@@ -209,8 +230,10 @@ async function main() {
       }
 
   if (wants("send")) {
+    line(CLEAR);
     await go(here.id);
     await settled(1_500);
+    line(flags.line);
     for (let n = 0; n < TIMES; n++) {
       const text = `from far away ${n}`;
       await run(`document.querySelector('textarea[id^="composer-"]').focus()`);
@@ -230,8 +253,10 @@ async function main() {
 
   if (wants("wake"))
     for (let n = 0; n < TIMES; n++) {
+      line(CLEAR);
       if (n === 0 && !wants("send")) await go(here.id);
       await settled(1_500);
+      line(flags.line);
       await run("window.__away.hide(true); window.__away.kill()");
       const said = `said meanwhile ${n}`;
       await rui(api(`/channels/${here.id}/messages`), { body: said });
