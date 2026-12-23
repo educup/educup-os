@@ -7,10 +7,11 @@ import type { CallRecapCard, Message } from "@agenteschat/client";
 import { callIdentity } from "@agenteschat/client/lib/call-card";
 import type { CallMember } from "@agenteschat/client/lib/call-store";
 import { act, cleanup, fireEvent, renderHook, waitFor, within } from "@testing-library/react";
+import { keepRoom } from "@/calls/CallStage";
 import { useUntil } from "@/calls/CallTile";
-import type { CallMediaHandlers, ConnectCallMedia } from "@/calls/media";
+import { type CallMedia, type CallMediaHandlers, type ConnectCallMedia, voiceLevels } from "@/calls/media";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, NOW, ORG_ID, seedState } from "./fake-api";
-import { type FakeRoom, fakeVoiceCalls } from "./fakes/calls";
+import { type FakeRoom, fakeCallMedia, fakeVoiceCalls } from "./fakes/calls";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => {
@@ -278,6 +279,24 @@ describe("a call ringing me from a DM I don't have yet", () => {
   });
 });
 
+test("the room's code is asked for at the press, before the server has answered", async () => {
+  const api = createFakeApi(withCall(seedState()));
+  const order: string[] = [];
+  const start = api.calls.start;
+  api.calls.start = async (...args) => {
+    order.push("server asked");
+    const answer = await start(...args);
+    order.push("server answered");
+    return answer;
+  };
+  const connect: ConnectCallMedia = Object.assign(fakeCallMedia(api), { prepare: () => void order.push("code") });
+  await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api, connectCall: connect });
+  await settle(6);
+  await click(screen().getByRole("button", { name: "Entrar" }));
+  expect(order).toEqual(["code", "server asked", "server answered"]);
+  expect(stage().textContent).toContain("Ada");
+});
+
 describe("a call that goes on", () => {
   /** In #eng's call with Ada, João and Rui, and the room in the test's hands. */
   async function going() {
@@ -341,6 +360,55 @@ describe("a call that goes on", () => {
     await says(null);
     expect(tile("u-joao")?.dataset.speaking).toBeUndefined();
     expect(marked()).toEqual([]);
+  });
+
+  test("a face drawn before there is a room moves with its voice once there is one", () => {
+    let room: CallMedia | null = null;
+    const level = voiceLevels(() => room);
+    const face = level(`a:${ADA_ID}`);
+    expect(face.current).toBe(0);
+    const voice = { current: 0.6 };
+    room = { level: (identity: string) => (identity === `a:${ADA_ID}` ? voice : { current: 0 }) } as CallMedia;
+    expect(face.current).toBe(0.6);
+    voice.current = 0.2;
+    expect(level(`a:${ADA_ID}`)).toBe(face);
+    expect(face.current).toBe(0.2);
+    room = null;
+    expect(face.current).toBe(0);
+  });
+
+  test("captions keep the room they needed, so shorter ones move nothing; another width is read again", () => {
+    let laid: (width: number, height: number) => void = () => {};
+    const real = globalThis.ResizeObserver;
+    let watching = 0;
+    globalThis.ResizeObserver = class {
+      constructor(says: ResizeObserverCallback) {
+        laid = (width, height) => says([{ contentRect: { width, height } } as ResizeObserverEntry], this as never);
+      }
+      observe() {
+        watching++;
+      }
+      unobserve() {}
+      disconnect() {
+        watching--;
+      }
+    } as never;
+    try {
+      const box = document.createElement("section");
+      const end = keepRoom(box);
+      laid(600, 24);
+      laid(600, 80);
+      expect(box.style.minHeight).toBe("80px");
+      // Narrower: the words wrap otherwise, and the room they need there is the one kept.
+      laid(400, 80);
+      expect(box.style.minHeight).toBe("");
+      laid(400, 104);
+      expect(box.style.minHeight).toBe("104px");
+      end?.();
+      expect(watching).toBe(0);
+    } finally {
+      globalThis.ResizeObserver = real;
+    }
   });
 
   test("an agent's happy face ends when it is over, with nothing else drawing its tile", async () => {
