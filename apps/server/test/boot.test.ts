@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, setSystemTime, test } from "bun:test";
 import { sql } from "@agenteschat/db";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { BOOT_PARTS, type BootPart, bootPartPath, DEFAULT_BOOT_PARTS, partRoute } from "../src/routes/app/boot";
@@ -40,8 +40,11 @@ beforeAll(async () => {
   await post(owner, `/channels/${secret}/messages`, { body: "Só entre nós" });
   await post(bruno, `/channels/${dm}/messages`, { body: "Oi, Carla" });
   await post(owner, "/wiki/pages", { title: "Férias", body: "Como pedir." });
+  // One moment for a boot and for the routes read after it: a model's price changes with the hour.
+  setSystemTime(new Date());
 });
 afterAll(async () => {
+  setSystemTime();
   await t.close();
 });
 
