@@ -119,6 +119,64 @@ describe("the members column", () => {
     expect(column()?.hasAttribute("data-entering")).toBe(true);
   });
 
+  test("a kept conversation's column stays in the page, unseen, and the one on screen is the one that acts", async () => {
+    widthIs(DESKTOP_QUERY);
+    await open();
+    const nav = screen().getByRole("navigation", { name: "Navegação do workspace" });
+    const go = async (name: RegExp) => {
+      await act(async () => fireEvent.click(within(nav).getByRole("link", { name })));
+      await settle(6);
+    };
+    const all = () => [...document.querySelectorAll<HTMLElement>(".shell__pages > .members-side")];
+    const shown = () => all().filter((el) => el.style.display !== "none");
+    const grips = () =>
+      [...document.querySelectorAll<HTMLElement>(".side-col-grip")].filter((el) => el.style.display !== "none");
+    const eng = column() as HTMLElement;
+    // The channel's own link and its details': the name alone.
+    await go(/^general/);
+    expect(shown().map((el) => el.getAttribute("aria-label"))).toEqual(["Membros de #general"]);
+    expect(grips()).toHaveLength(1);
+    // Folded here and dragged wider here: every conversation's column follows.
+    const members = () => within(shown()[0] as HTMLElement).getByRole("button", { name: /^Membros/ });
+    await act(async () => fireEvent.click(members()));
+    expect(members().getAttribute("aria-expanded")).toBe("false");
+    localStorage.setItem(`${STORAGE_KEYS.sideColumnWidth}.u-walter.${ORG_ID}`, "300");
+    for (const row of eng.querySelectorAll(".members-side__row")) row.setAttribute("data-arriving", "0");
+    await go(/^eng/);
+    // The same column, not one built again; what was chosen meanwhile holds, and nobody arrives a second time.
+    expect(shown()).toEqual([eng]);
+    expect(grips()).toHaveLength(1);
+    expect(members().getAttribute("aria-expanded")).toBe("false");
+    expect(eng.querySelector("[data-arriving]")).toBeNull();
+    const pages = document.querySelector<HTMLElement>(".shell__pages");
+    expect(pages?.style.getPropertyValue("--side-col-w")).not.toBe("");
+    // Going between kept conversations takes nothing out of the page and puts nothing in: each moved page or column was
+    // styled and laid out again.
+    await go(/^general/);
+    const moved: MutationRecord[] = [];
+    const watch = new MutationObserver((records) => void moved.push(...records));
+    watch.observe(pages as HTMLElement, { childList: true });
+    await go(/^eng/);
+    moved.push(...watch.takeRecords());
+    watch.disconnect();
+    expect(moved).toHaveLength(0);
+    expect(shown()).toEqual([eng]);
+    // Pressed, the one on screen glides in; the kept one doesn't move.
+    const press = async () => {
+      const buttons = screen().getAllByRole("button", { name: "Detalhes" });
+      expect(buttons).toHaveLength(1);
+      await act(async () => fireEvent.click(buttons[0] as HTMLElement));
+    };
+    await press();
+    expect(shown()).toEqual([]);
+    expect(grips()).toEqual([]);
+    expect(pages?.style.getPropertyValue("--side-col-w")).toBe("");
+    await press();
+    expect(shown()).toHaveLength(1);
+    expect(shown()[0]?.hasAttribute("data-entering")).toBe(true);
+    expect(all().filter((el) => el.hasAttribute("data-entering"))).toHaveLength(1);
+  });
+
   test("a personal workspace starts it closed on a desktop; opening it is remembered (ADR 0159)", async () => {
     widthIs(DESKTOP_QUERY);
     const personal = () => {

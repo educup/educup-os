@@ -6,7 +6,7 @@ setupDom();
 import { keys, messagesQuery } from "@agenteschat/client";
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { ADA_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedDm, seedState } from "./fake-api";
-import { headerSearchBox, renderApp, screen, settle } from "./render";
+import { headerSearchBox, renderApp, screen, settle, shownHeader } from "./render";
 
 afterEach(() => {
   cleanup();
@@ -486,7 +486,7 @@ describe("the header search (Discord's)", () => {
     await settle(6);
     const chip = () => {
       box();
-      return document.querySelector(".channel__header .ac-token")?.textContent;
+      return shownHeader().querySelector(".ac-token")?.textContent;
     };
     expect(chip()).toBe("em: #eng");
     // The starting chip alone runs no search until the results show.
