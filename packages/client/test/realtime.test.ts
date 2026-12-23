@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { ChannelEvent, LiveRun, Message } from "../src/index";
 import {
+  ASLEEP_MS,
   agentStateIn,
   agentStateOfRun,
   agentWorkingIn,
@@ -969,6 +970,58 @@ describe("RealtimeConnection", () => {
     const event = { type: "agent.thinking", channelId: "c1", threadId: null, agentId: "a", runId: "r" };
     sockets[1]?.push({ type: "event", channelId: "c1", event });
     expect(got).toEqual([event]);
+  });
+
+  test("a socket silent since before a sleep is replaced at once, and what was missed is read at once", () => {
+    const { factory, sockets } = fakeSockets();
+    const clock = manualTimers();
+    let now = 1_000_000;
+    let hidden = false;
+    const conn = new RealtimeConnection({
+      url: "ws://x",
+      createSocket: factory,
+      timers: clock.timers,
+      now: () => now,
+      hidden: () => hidden,
+      random: () => 0.5,
+    });
+    const caughtUp: boolean[] = [];
+    conn.onCatchUp((full) => caughtUp.push(full));
+    conn.subscribe("c1", () => {});
+    conn.start();
+    sockets[0]?.open();
+    // A glance away: asked, and given its time to answer.
+    now += ASLEEP_MS - 1;
+    conn.checkAlive();
+    expect(sockets).toHaveLength(1);
+    expect(sockets[0]?.sent.at(-1)).toEqual({ type: "ping" });
+    sockets[0]?.push({ type: "pong" });
+    // An hour asleep: no ping, no wait. The new one is dialed in the same breath.
+    now += 3_600_000;
+    conn.checkAlive();
+    expect(sockets[0]?.closed).toBe(true);
+    expect(sockets).toHaveLength(2);
+    sockets[1]?.open();
+    expect(sockets[1]?.sent).toEqual([{ type: "subscribe", channelId: "c1" }]);
+    expect(clock.pending.map((p) => p.ms)).toEqual([0]);
+    clock.runNext();
+    expect(caughtUp).toEqual([true]);
+    // Its network not back yet: the usual waits, and the catch-up spread out like everyone's.
+    now += 3_600_000;
+    conn.checkAlive();
+    expect(sockets).toHaveLength(3);
+    sockets[2]?.drop();
+    expect(clock.pending.map((p) => p.ms)).toEqual([1000]);
+    clock.runNext();
+    sockets[3]?.open();
+    expect(clock.pending.map((p) => p.ms)).toEqual([CATCH_UP_SPREAD_MS / 2]);
+    clock.runNext();
+    // Awake behind another window: a background tab's wait.
+    hidden = true;
+    now += 3_600_000;
+    conn.checkAlive();
+    expect(sockets).toHaveLength(4);
+    expect(clock.pending.map((p) => p.ms)).toEqual([30_000]);
   });
 
   test("a channel the server drops or refuses on a live socket is asked for again and caught up", () => {
