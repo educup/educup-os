@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
-import type { ApiClient, Message, WorkspaceBoot } from "../src/index";
+import type { ApiClient, Message, MessageCards, WorkspaceBoot } from "../src/index";
 import {
   catchUpWorkspace,
   channelsQuery,
@@ -162,6 +162,43 @@ test("a catch-up reads the shared lists in one go and the open conversation; the
   // Marked: each one reads when it shows next.
   expect(qc.getQueryState(keys.agentDetail("o1", "a1"))?.isInvalidated).toBe(true);
   expect(qc.getQueryState(keys.issues("o1"))?.isInvalidated).toBe(true);
+  for (const off of offs) off();
+  close();
+});
+
+test("on the web what is on screen reads too, but a card its conversation's page brings asks for nothing", async () => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+  const { api, reads, release } = countingApi({ channels: ok({ channels: [] }), dms: ok({ dms: [] }) });
+  const brought = { id: "f1", version: 2, shownVersion: 2, title: "new" };
+  const read = api.chat.messages.bind(api.chat);
+  api.chat.messages = ((orgId: string, channelId: string, options: Parameters<typeof read>[2]) => {
+    options?.onCards?.({ artifacts: [brought], polls: [], choices: [], blocks: [] } as unknown as MessageCards);
+    return read(orgId, channelId, options);
+  }) as typeof read;
+  rememberWorkspace(qc, api, "o1");
+  const close = openConversation(qc, "o1", "c1");
+  const shown = (queryKey: readonly unknown[], name: string) => {
+    qc.setQueryData(queryKey, []);
+    return new QueryObserver(qc, { queryKey, queryFn: () => reads.push(name) }).subscribe(() => {});
+  };
+  qc.setQueryData(keys.messages("o1", "c1"), [msg({ id: "m-1" })]);
+  const offs = [
+    new QueryObserver(qc, messagesQuery(api, "o1", "c1")).subscribe(() => {}),
+    new QueryObserver(qc, channelsQuery(api, "o1")).subscribe(() => {}),
+    shown(keys.issues("o1"), "issues"),
+    shown(keys.artifact("o1", "f1", 2), "card:brought"),
+    shown(keys.artifact("o1", "f2", 1), "card:older"),
+  ];
+  // Kept from a page left earlier: marked, and read when it shows.
+  qc.setQueryData(keys.agentDetail("o1", "a1"), {});
+  await until(() => reads.includes("channels"));
+  reads.length = 0;
+  const caught = catchUpWorkspace(qc, true, { onScreen: true });
+  release();
+  await caught;
+  expect(reads.sort()).toEqual(["boot", "card:older", "issues", "messages:c1", "messages:c1:deleted"]);
+  expect(qc.getQueryData(keys.artifact("o1", "f1", 2))).toMatchObject({ title: "new" });
+  expect(qc.getQueryState(keys.agentDetail("o1", "a1"))?.isInvalidated).toBe(true);
   for (const off of offs) off();
   close();
 });

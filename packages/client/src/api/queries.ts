@@ -3051,10 +3051,12 @@ export function openConversationIds(qc: QueryClient, orgId: string): string[] {
  * - `me`, the open conversations (their pages, thread lines, questions, members), and the inbox and thread lists a tab
  *   shows read now. An open conversation's page kept current reads only what is new (`messagesQuery`); after a long
  *   gap it reads whole.
+ * `onScreen` (the web, where what is mounted is what the person sees): everything else shown reads now too. The cards
+ * of an open conversation wait for its page, which brings them: only one it didn't bring asks on its own.
  * Without a workspace remembered (`rememberWorkspace`), as before: everything shown reads now, after a long gap the
  * rest when shown.
  */
-export function catchUpWorkspace(qc: QueryClient, full: boolean): Promise<unknown> {
+export function catchUpWorkspace(qc: QueryClient, full: boolean, { onScreen = false } = {}): Promise<unknown> {
   const options = { cancelRefetch: false };
   const shown = workspaces.get(qc);
   if (!shown) return full ? qc.invalidateQueries(undefined, options) : qc.refetchQueries({ type: "active" }, options);
@@ -3074,15 +3076,30 @@ export function catchUpWorkspace(qc: QueryClient, full: boolean): Promise<unknow
   const lists = readBoot(qc, api, orgId, { force: true }).then((read) =>
     read ? undefined : qc.refetchQueries({ type: "active", predicate: (q) => covered.has(q.queryHash) }, options),
   );
-  return Promise.all([
-    lists,
-    reconcileWorkspaceDeletions(api, qc, orgId),
-    qc.refetchQueries(
-      { type: "active", predicate: (q) => q.queryHash === ME_HASH || conversation(q.queryKey) || tabs(q.queryKey) },
+  const now = (k: readonly unknown[]) =>
+    conversation(k) || tabs(k) || (onScreen && inOrg(k) && !covered.has(hashKey(k)) && !isCard(k));
+  const shownNow = qc.refetchQueries(
+    { type: "active", predicate: (q) => q.queryHash === ME_HASH || now(q.queryKey) },
+    options,
+  );
+  const cards = async () => {
+    // Joins the read above: a page asks once.
+    await qc.refetchQueries({ type: "active", predicate: (q) => page(q.queryKey) }, options);
+    await qc.refetchQueries(
+      { type: "active", predicate: (q) => q.state.isInvalidated && inOrg(q.queryKey) && isCard(q.queryKey) },
       options,
-    ),
-  ]);
+    );
+  };
+  return Promise.all([lists, reconcileWorkspaceDeletions(api, qc, orgId), shownNow, onScreen ? cards() : undefined]);
 }
+
+/** What a page of messages brings with it (`seedCards`): files, polls, choices, blocks and single approvals. */
+const isCard = (k: readonly unknown[]) =>
+  (k[2] === "artifacts" && k[3] === "one") ||
+  k[2] === "polls" ||
+  k[2] === "choices" ||
+  k[2] === "blocks" ||
+  (k[2] === "approvals" && k.length > 3);
 
 /**
  * Whether a conversation's latest page is as current as its live events made it: a screen has kept it open since its
