@@ -15,9 +15,10 @@ test("a column is marked while what has the focus in it shows it, and not again 
   // Stands in for the browser's own judgement: what the keyboard reached.
   const seen = new Set<Element>();
   const matches = Element.prototype.matches;
-  Element.prototype.matches = function (this: Element, selector: string) {
+  const judged = function (this: Element, selector: string) {
     return selector === ":focus-visible" ? seen.has(this) : matches.call(this, selector);
   };
+  Element.prototype.matches = judged as typeof matches;
   try {
     document.body.innerHTML = `
       <div class="sidebar__scroll"><a href="#s" id="side"></a></div>

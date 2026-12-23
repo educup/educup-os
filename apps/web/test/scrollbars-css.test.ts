@@ -425,7 +425,7 @@ describe("columns that scroll on their own", () => {
         .filter((q) => q.includes("[data-scrolls]"))
         .filter((q) => q.startsWith(`:is(${COLUMNS.join(",")}):not(:hover,[data-keys]):is(`))
         .map((q) => q.slice(q.lastIndexOf(":is(") + 4, -end.length).split(","));
-    const [named = []] = inside("column-rule-color,transparent", ")");
+    const named: string[] = inside("column-rule-color,transparent", ")")[0] ?? [];
     // The scroller and its thumb, both by name: a custom property on the scroller restyles its children.
     expect(inside("--scroll-shown,0%", ")::-webkit-scrollbar-thumb")).toEqual([named]);
     expect(layout.filter((r) => r.declarations.some(([p]) => p === "--scroll-shown")).length).toBe(1);
