@@ -1,5 +1,5 @@
 import type { Actor, CalendarEvent, CalendarRange, RoutineTarget } from "../api/types";
-import { formatTime, uses12h } from "./format";
+import { dateFormat, formatTime, uses12h } from "./format";
 
 export { uses12h };
 
@@ -436,6 +436,6 @@ export function upcomingItems(items: CalItem[], now: Date, n = 5) {
 
 /** The grid's hour label: "1 AM" … "12 PM" in 12-hour locales, "01:00" … "23:00" otherwise. */
 export function hourLabel(locale: string, h: number) {
-  if (uses12h(locale)) return new Intl.DateTimeFormat(locale, { hour: "numeric" }).format(new Date(2000, 0, 1, h));
+  if (uses12h(locale)) return dateFormat(locale, { hour: "numeric" }).format(new Date(2000, 0, 1, h));
   return `${String(h).padStart(2, "0")}:00`;
 }
