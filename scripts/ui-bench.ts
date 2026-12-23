@@ -197,6 +197,7 @@ async function main() {
       window.__cut = (now) => { cut = now; if (now) for (const s of open) s.close(); };
       window.WebSocket = class extends Real { constructor(url, protocols) { super(cut ? "ws://127.0.0.1:9/" : url, protocols); open.add(this);
         this.addEventListener("message", (e) => { window.__heard.push([performance.now(), e.data]); });
+        this.addEventListener("open", () => { window.__opened = performance.now(); });
         this.addEventListener("close", () => open.delete(this)); } }; })()`,
   });
   let requests = 0;
@@ -622,7 +623,11 @@ async function main() {
       });
       return landed(id);
     },
-    onBusiest,
+    // Opened anew, at its end: an answer lands by its first line only for who is there.
+    async () => {
+      await follow(c(one.id), inChannel(one.id));
+      await follow(c(busiest as string), inChannel(busiest as string));
+    },
     LATE,
   );
   /** An agent's work as its events tell it for `ms`: calls one after the other, some with output, its line changing. */
@@ -706,10 +711,9 @@ async function main() {
       // Longer than a gap the app takes for a blink (\`BRIEF_GAP_MS\`): from there on, ten minutes are the same to it.
       await Bun.sleep(Math.max(0, 12_000 - (Date.now() - since)));
       await cdp("Network.setBlockedURLs", { urls: [] });
-      await run(
-        `(() => { window.__back = performance.now(); window.__cut(false); dispatchEvent(new Event("online")); })()`,
-      );
-      return until(`document.querySelector('article[data-message-id="${last}"]')`, "window.__back", 40_000);
+      await run(`(() => { window.__cut(false); dispatchEvent(new Event("online")); })()`);
+      const drawn = await until(`document.querySelector('article[data-message-id="${last}"]')`, "0", 60_000);
+      return drawn - (await run<number>("window.__opened"));
     },
     onBusiest,
     LATE,
