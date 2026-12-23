@@ -113,6 +113,8 @@ export const BRIEF_GAP_MS = 10_000;
  * holds back) and the server closes one it hears nothing from in 120. Only a sleep leaves one like it here.
  */
 export const ASLEEP_MS = 150_000;
+/** How long the socket has to answer after the device changed networks: past it, it stayed on the one before. */
+export const NETWORK_CHANGED_PONG_MS = 4_000;
 /** Close codes with which the server says this socket missed events: 1012 (a restart, events missed), 1013 (behind). */
 const MISSED_CLOSE_CODES = new Set([1012, 1013]);
 /** How long after a notification its message's own `message.created` may still come (it is normally first). */
@@ -664,9 +666,11 @@ export class RealtimeConnection {
 
   /**
    * Pings now and replaces the socket if nothing comes back in time (`pongTimeoutMs`). Runs on the ping interval;
-   * call it too when the page may have slept or changed networks (visible again, back online).
+   * call it too when the page may have slept or changed networks (visible again, back online). `within`: how long the
+   * answer may take (`NETWORK_CHANGED_PONG_MS` once the device is on another network, which the old socket seldom
+   * survives).
    */
-  checkAlive() {
+  checkAlive(within = this.options.pongTimeoutMs ?? 10_000) {
     if (this.retryTimer !== null) {
       // Shown again or back online while waiting to dial: this device's own moment, not a restart's wave, so the dial
       // comes within the first step if that's sooner (a server's retry-after still holds).
@@ -695,7 +699,7 @@ export class RealtimeConnection {
       // Its close event may never come (or come late, after the new socket opened): detached first.
       this.dropSocket(4000, "no pong");
       this.lost();
-    }, this.options.pongTimeoutMs ?? 10_000);
+    }, within);
   }
 
   /** Whether frames can go out now. */

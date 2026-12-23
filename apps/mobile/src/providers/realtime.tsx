@@ -4,6 +4,7 @@ import { createContext, type ReactNode, useContext, useEffect, useState } from "
 import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
 import { lastCookie, readCookie } from "@/lib/auth";
+import { checkOnNetworkChange } from "@/lib/network-change";
 import { serverUrl } from "@/lib/server";
 import { createSocketFactory } from "@/lib/socket";
 import { keepWhileActive } from "@/lib/useAppActive";
@@ -57,6 +58,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       }),
     ];
     const offActive = keepWhileActive(c, readCookie);
+    offs.push(checkOnNetworkChange(c));
     setState({ connection: c, status: c.status });
     return () => {
       offActive();

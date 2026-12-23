@@ -593,9 +593,9 @@ export function RealtimeProvider({
       void qc.invalidateQueries({ queryKey: keys.limits(orgId) });
       void qc.invalidateQueries({ queryKey: keys.me });
       void qc.invalidateQueries({ queryKey: keys.computerSetup(orgId) });
-    });
       // A slow line: the page opened with answers from well before this, and nothing since then was heard.
       if (earlyReads.tookLate()) void catchUpShown(qc, api, orgId, false);
+    });
     // Approvals I can decide arrive here even when I'm not in that channel (sidebar badge, Aprovações).
     const offUser = conn.onUserEvent((event) => {
       // Who answered a sign-in through the computer, for the dialog that waits on it (ADR 0299).
@@ -739,12 +739,15 @@ export function RealtimeProvider({
       if (document.visibilityState === "visible") conn.checkAlive();
     };
     document.addEventListener("visibilitychange", wake);
-    window.addEventListener("online", wake);
+    const online = () => {
+      if (document.visibilityState === "visible") conn.checkAlive(NETWORK_CHANGED_PONG_MS);
+    };
+    window.addEventListener("online", online);
     return () => {
       // Another workspace (or none): its notices go with it.
       island.clear();
       document.removeEventListener("visibilitychange", wake);
-      window.removeEventListener("online", wake);
+      window.removeEventListener("online", online);
       offLook();
       offReconnect();
       offCatchUp();
@@ -794,9 +797,6 @@ export function RealtimeProvider({
     };
   }, [streams, qc, orgId, api]);
 
-  // What I sent while the connection was down (or the server restarting) goes out once it's back, whatever page
-  // is open. One the server then refuses is said here, since its conversation may not be on screen.
-  useSendWaiting(orgId, connection, (error) =>
   // What another tab left unsent as it closed goes out from here: as this one opens, and when it is looked at again.
   useEffect(() => {
     const adopt = () => {
@@ -808,6 +808,9 @@ export function RealtimeProvider({
     return () => document.removeEventListener("visibilitychange", adopt);
   }, [qc]);
 
+  // What I sent while the connection was down (or the server restarting) goes out once it's back, whatever page
+  // is open. One the server then refuses is said here, since its conversation may not be on screen.
+  useSendWaiting(orgId, connection, (error) =>
     toast.show(knownErrorText(tRef.current, error) ?? tRef.current("channel.sendFailed"), "error"),
   );
 
