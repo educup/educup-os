@@ -15,7 +15,7 @@
     "windows": [
       {
         "label": "popover",
-        "url": "index.html",
+        "url": "blank.html",
         "title": "EducUp OS",
         "width": 380,
         "height": 520,

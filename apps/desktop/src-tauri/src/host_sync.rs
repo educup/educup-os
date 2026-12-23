@@ -11,7 +11,7 @@ use std::sync::{Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
 use crate::local_server;
 
@@ -105,7 +105,7 @@ pub fn sync_now(app: &AppHandle, rotate: &[String]) {
     }
     for (org, fresh) in homes {
         if fresh && runners.has(&org) {
-            let _ = app.emit_to("popover", NEW_HOME_EVENT, org);
+            crate::popover::tell(app, NEW_HOME_EVENT, Value::from(org));
         }
     }
 }

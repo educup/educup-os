@@ -727,6 +727,7 @@ export function createFakeHost(
     setAppMenu: async () => {},
     onMenuAction: () => () => {},
     thisMacListening: async () => {},
+    subscribed: async () => {},
     setSiteNotify: async () => {},
     onBadge: (cb) => {
       const timer = setTimeout(() => cb({ waiting: 3, unread: 5 }), 50);

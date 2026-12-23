@@ -280,6 +280,8 @@ export interface Host {
   onMenuAction(cb: (action: MenuAction) => void): () => void;
   /** The popover listens for the site's requests now (requests sent before that wait, main_window.rs). */
   thisMacListening(): Promise<void>;
+  /** Once every subscription made in this turn (`on…`) is in place: an event sent before that is lost. */
+  subscribed(): Promise<void>;
   /** Preferences › "Let me know about messages and requests": whether the site's notifications show. */
   setSiteNotify(on: boolean): Promise<void>;
   /** The Dock's counts whenever the site changes them. */

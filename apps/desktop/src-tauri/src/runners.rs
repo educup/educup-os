@@ -150,6 +150,10 @@ impl Runners {
         self.lock().values().any(|r| paired_home(&r.dir))
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.lock().is_empty()
+    }
+
     pub fn is_shut_down(&self) -> bool {
         self.shut_down.load(Ordering::SeqCst)
     }
@@ -286,6 +290,8 @@ impl Runners {
             });
         }
         emit_state(app, home_id, true, false);
+        // It owns the runners: its page is there while one runs.
+        crate::popover::load(app);
         Ok(())
     }
 

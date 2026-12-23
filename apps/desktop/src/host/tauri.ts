@@ -44,14 +44,25 @@ export function windowNameOf(label: string): WindowName {
   return (WINDOW_NAMES as readonly string[]).includes(label) ? (label as WindowName) : "popover";
 }
 
+/** The subscriptions Rust hasn't answered yet: an event sent before it does is lost. */
+const subscribing = new Set<Promise<void>>();
+
+async function subscribed(): Promise<void> {
+  // The rest of this turn's subscriptions first (the effects that run after the caller's).
+  await Promise.resolve();
+  await Promise.allSettled(subscribing);
+}
+
 /** Tauri's `listen` is async; this returns a plain unsubscribe that also works before it resolves. */
 function subscribe<T>(event: string, cb: (payload: T) => void): () => void {
   let off: UnlistenFn | null = null;
   let stopped = false;
-  void listen<T>(event, (e) => cb(e.payload)).then((fn) => {
+  const asked = listen<T>(event, (e) => cb(e.payload)).then((fn) => {
     if (stopped) fn();
     else off = fn;
   });
+  subscribing.add(asked);
+  void asked.finally(() => subscribing.delete(asked));
   return () => {
     stopped = true;
     off?.();
@@ -136,6 +147,7 @@ export function createTauriHost(): Host {
     thisMacReply: (id, ok, data) => invoke<void>("this_mac_reply", { id, ok, data }),
     setAppMenu: (labels) => invoke<void>("app_menu_set", { labels }),
     onMenuAction: (cb) => subscribe<MenuAction>("menu://action", cb),
+    subscribed,
     thisMacListening: () => invoke<void>("this_mac_listening"),
     setSiteNotify: (on) => invoke<void>("notify_site_set", { on }),
     onBadge: (cb) => subscribe<BadgeCounts>("badge://counts", cb),
