@@ -56,6 +56,7 @@ import { HelpLink } from "@/components/HelpLink";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { CommandBlock, useCopy } from "@/components/machine-bits";
 import { useOrg } from "@/components/org-context";
+import { useTimeWords } from "@/hooks/useAgo";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useToast } from "@/lib/toast";
 import { manifestUrl } from "./agent-hub/policy";
@@ -108,7 +109,8 @@ export function ExternalAgentsSection({
   const [made, setMade] = useState<{ id: string; url: string } | null>(null);
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const facts = useTimeWords(externalAgentFacts);
   const { org } = useOrg();
   const toast = useToast();
   const list = useExternalAgents(org.id);
@@ -234,7 +236,7 @@ export function ExternalAgentsSection({
                     onQuota={() => setQuotaOf(x)}
                   />
                   <div className="ac-mediarow__body">
-                    <span className="small muted">{externalAgentFacts(t, i18n.language, x)}</span>
+                    <span className="small muted">{facts(x)}</span>
                     <T3Destination x={x} open={() => setT3(x)} />
                   </div>
                 </div>

@@ -26,6 +26,7 @@ import { queueOnRun } from "./run-inbox";
 import { accountInUse, closedRefusal } from "./standing";
 
 import { commentChanged, githubCommentOf } from "./task-comments";
+import { withWikiLinks } from "./wiki-links";
 
 const { messages, receiptPreferences, messageVersions, messageReceipts, channelMembers, organizationMembers, users } =
   schema;
@@ -392,7 +393,8 @@ export async function reviseMessage(
       deliverLive({ db, pubsub }, { id: runId, status: "running" }, { messageId: id, urgent: true }),
     ),
   ]);
-  const view = messageView(result);
+  // As its other publishers make it: with the pages its words link to.
+  const [view] = (await withWikiLinks(db, orgId, [messageView(result)])) as [ReturnType<typeof messageView>];
   await publishMessageRevised(pubsub, view, {
     excerpt: isConfidential(result.meta) ? "" : replyExcerpt(result.body),
     more,

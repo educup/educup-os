@@ -154,6 +154,22 @@ describe("route guards", () => {
     expect(nav.querySelector(".sidebar__org-where")?.textContent).toBe("Seu servidor");
   });
 
+  test("until the server says where it lives, the line says nothing: the counts, for a server that doesn't, take two", async () => {
+    const api = createFakeApi(seedState());
+    let answer: (instance: { cloud?: boolean }) => void = () => {};
+    api.system.instance = () =>
+      new Promise((ok) => {
+        answer = ok as typeof answer;
+      });
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+    await settle(6);
+    const nav = screen().getByRole("navigation", { name: "Navegação do workspace" });
+    expect(nav.querySelector(".sidebar__org-line")).toBeNull();
+    await act(async () => answer({}));
+    await settle();
+    expect(nav.querySelector(".sidebar__org-line")?.textContent).toContain("membros");
+  });
+
   test("the sidebar lists channels, DMs (people and agents) and what waits on me, proposals never in it", async () => {
     const state = seedState();
     for (const id of [ADA_ID, ATLAS_ID]) seedDm(state, { type: "agent", id });

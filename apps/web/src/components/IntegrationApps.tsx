@@ -29,6 +29,7 @@ import { HelpLink } from "@/components/HelpLink";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { CommandBlock } from "@/components/machine-bits";
 import { useOrg } from "@/components/org-context";
+import { useTimeWords } from "@/hooks/useAgo";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { publicOrigin } from "@/lib/public-origin";
 import { useToast } from "@/lib/toast";
@@ -45,7 +46,8 @@ type Shown = { kind: "token" | "secret"; name: string; value: string };
  * and its webhook's signing secret show once, in a dialog closed only after copying.
  */
 export function IntegrationAppsSection() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const facts = useTimeWords(integrationFacts);
   const { org } = useOrg();
   const list = useIntegrationApps(org.id);
   const look = useRightHandLook();
@@ -117,7 +119,7 @@ export function IntegrationAppsSection() {
                   onQuota={() => setQuotaOf(app)}
                 />
               </span>
-              <span className="ac-mediarow__body small muted">{integrationFacts(t, i18n.language, app)}</span>
+              <span className="ac-mediarow__body small muted">{facts(app)}</span>
             </div>
           ))}
         </List>

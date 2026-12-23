@@ -1,12 +1,12 @@
 import { useArtifact } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { relativeTime } from "@agenteschat/client/lib/format";
 import { Button, PixelSpinner } from "@agenteschat/ui";
 import { useTranslation } from "react-i18next";
 import { useArtifactDownload } from "@/components/artifacts/ArtifactActions";
 import { FileView } from "@/components/artifacts/FileView";
 import type { PhoneMediaRef } from "@/components/browser/screen-panel";
 import { useOrg } from "@/components/org-context";
+import { useAgo } from "@/hooks/useAgo";
 
 /**
  * A phone's recording or screenshot in a tab of its code session (ADR 0215 §18), opened from its line in the
@@ -14,7 +14,8 @@ import { useOrg } from "@/components/org-context";
  * drawn as the Drive draws it (the video player, or the picture with its zoom).
  */
 export function CodeMediaTab({ media }: { media: PhoneMediaRef }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const ago = useAgo();
   const { org } = useOrg();
   const artifact = useArtifact(org.id, media.id, media.version);
   const download = useArtifactDownload();
@@ -31,7 +32,7 @@ export function CodeMediaTab({ media }: { media: PhoneMediaRef }) {
     <div className="code-media">
       <div className="code-fhead">
         <span className="code-media__phone">{media.capture.device}</span>
-        <span className="code-fhead__n">{relativeTime(t, i18n.language, a.createdAt)}</span>
+        <span className="code-fhead__n">{ago(a.createdAt)}</span>
         <span className="code-fhead__r">
           <Button
             size="sm"

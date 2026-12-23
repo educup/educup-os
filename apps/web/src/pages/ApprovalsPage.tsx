@@ -40,7 +40,7 @@ import {
   requesterDecidesLine,
 } from "@agenteschat/client/lib/approval-words";
 import { fromServer, itemName } from "@agenteschat/client/lib/connected";
-import { daysBetween, formatTime, nextLabel, relativeTime, whenAt } from "@agenteschat/client/lib/format";
+import { daysBetween, formatTime, nextLabel } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { connectorName } from "@agenteschat/client/lib/scopes";
 import { sentText } from "@agenteschat/client/lib/text";
@@ -98,6 +98,7 @@ import { EmailLetter } from "@/components/EmailLetter";
 import { useOrg } from "@/components/org-context";
 import { colorOf, prepareBurst } from "@/components/Sky";
 import { TaskStepsBlock, useCallLogo } from "@/components/ToolCalls";
+import { useAgo, useWhenAt } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useReveal } from "@/hooks/useReveal";
 import { useTextLimit } from "@/hooks/useTextLimit";
@@ -673,6 +674,7 @@ function ReqRow({
   clock?: boolean;
 }) {
   const { t, i18n } = useTranslation();
+  const ago = useAgo();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
   const agent = dir.agentById.get(a.agentId);
@@ -736,9 +738,7 @@ function ReqRow({
           <span className="ap-li__when">
             {/* Its place on its card, in the order the agent asked, when it shares one. */}
             {place && place.count > 1 && `${t("approvals.position", { n: place.position, total: place.count })} · `}
-            {live
-              ? relativeTime(t, i18n.language, a.createdAt)
-              : decisionLabel(t, i18n.language, a, me.user.id, dir.memberById, { clock })}
+            {live ? ago(a.createdAt) : decisionLabel(t, i18n.language, a, me.user.id, dir.memberById, { clock })}
           </span>
         </span>
       </span>
@@ -775,6 +775,7 @@ function UndoChip({ approval: a }: { approval: Approval }) {
  */
 function ReviewBody({ approval: a, channel }: { approval: Approval; channel: string }) {
   const { t, i18n } = useTranslation();
+  const when = useWhenAt();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const agent = dir.agentById.get(a.agentId);
@@ -823,7 +824,7 @@ function ReviewBody({ approval: a, channel }: { approval: Approval; channel: str
           label: a.canDecide ? t("approvals.review.deadline") : t("approvals.review.decides"),
           // Until when it is valid, never the time left (ADR 0273).
           value: a.canDecide
-            ? whenAt(t, i18n.language, a.expiresAt)
+            ? when(a.expiresAt)
             : waits
               ? t("approval.waitingFor", { name: waits })
               : t("approval.waitingAdmin"),
@@ -1219,7 +1220,8 @@ function ApprovalDetails({
   onCancelRefuse: () => void;
   onClose: () => void;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const ago = useAgo();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const agent = dir.agentById.get(a.agentId);
@@ -1258,9 +1260,7 @@ function ApprovalDetails({
         <span>
           <b className="ap-dialog__who">{name}</b>
           {" · "}
-          {[agent?.role, channel ? `#${channel}` : "", relativeTime(t, i18n.language, a.createdAt)]
-            .filter(Boolean)
-            .join(" · ")}
+          {[agent?.role, channel ? `#${channel}` : "", ago(a.createdAt)].filter(Boolean).join(" · ")}
         </span>
       }
       footer={<DecisionBar approval={a} refusing={refusing} onRefuse={onRefuse} onCancelRefuse={onCancelRefuse} />}
@@ -1274,6 +1274,7 @@ function ApprovalDetails({
  * still offers (cancel a scheduled one, ask again), and what the action returned behind a link. */
 function Outcome({ approval: a, agent }: { approval: Approval; agent: Agent | undefined }) {
   const { t, i18n } = useTranslation();
+  const ago = useAgo();
   const { org, me } = useOrg();
   const zone = useRoutineZone(org.id, a.routineId);
   const dir = useDirectory(org.id);
@@ -1289,7 +1290,7 @@ function Outcome({ approval: a, agent }: { approval: Approval; agent: Agent | un
     a.decidedByUserId === me.user.id
       ? t("approvals.panel.youLower")
       : (dir.memberById.get(a.decidedByUserId ?? "")?.name ?? "");
-  const when = a.decidedAt ? relativeTime(t, i18n.language, a.decidedAt) : "";
+  const when = a.decidedAt ? ago(a.decidedAt) : "";
   const approvedBy = t("approvals.panel.approvedBy", { name: who, when });
   const notRunLine = a.result?.notRunReason
     ? t("routines.code.chat_sources_unavailable")

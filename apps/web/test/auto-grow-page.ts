@@ -93,6 +93,37 @@ Object.assign(window, {
     look("at rest");
     return wrong;
   },
+  /**
+   * Each box written in and emptied, a few times and at two widths: where it is not as tall as its twin, and which had
+   * to be laid out to know its height the second time.
+   */
+  async emptied() {
+    const wrong = [], asked = new Set();
+    const all = (text) => flushSync(() => { for (const to of Object.values(set)) to(text); });
+    for (const width of [640, 300]) {
+      room.style.width = width + "px";
+      await frame();
+      for (let times = 0; times < 3; times++) {
+        for (const text of ["On it", LINE + " " + LINE]) {
+          all(text);
+          await frame();
+          if (times > 0)
+            for (const { name, box } of pairs())
+              Object.defineProperty(box, "scrollHeight", { configurable: true, get() { asked.add(name); delete box.scrollHeight; return box.scrollHeight; } });
+          all("");
+          for (const { box } of pairs()) delete box.scrollHeight;
+          for (const { name, box, twin } of pairs()) {
+            const [is, must] = [box.offsetHeight, anew(twin)];
+            if (is !== must) wrong.push(name + " emptied at " + width + ": " + is + ", not " + must);
+          }
+        }
+      }
+    }
+    for (const [name, to] of Object.entries(set)) flushSync(() => to(TEXTS[name.split(": ")[1]]));
+    room.style.width = "640px";
+    await frame();
+    return { wrong, asked: [...asked] };
+  },
   /** The composers whose own style a glide wrote to, of the one whose words fit on one line all along and of the rest. */
   async touched() {
     const found = { still: new Set(), moved: new Set() };

@@ -8,7 +8,7 @@ import {
   useUndoProposal,
 } from "@agenteschat/client";
 import { questionWaitsOn } from "@agenteschat/client/lib/agent-questions";
-import { formatTime, whenAt } from "@agenteschat/client/lib/format";
+import { formatTime } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { MAX_MESSAGE_LENGTH } from "@agenteschat/client/lib/message-length";
 import { messagePath } from "@agenteschat/client/lib/message-links";
@@ -30,6 +30,7 @@ import type { TFunction } from "i18next";
 import { useEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
+import { useWhenAt } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { TYPED_VALUES } from "@/i18n";
@@ -277,7 +278,8 @@ export function QuestionCard({ question, asker }: { question: AgentQuestion; ask
  * it never depends on which composer is on screen.
  */
 function WordsQuestionCard({ question, asker }: { question: AgentQuestion; asker?: string }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const when = useWhenAt();
   const { org, me } = useOrg();
   const api = useApi();
   const dir = useDirectory(org.id);
@@ -374,7 +376,7 @@ function WordsQuestionCard({ question, asker }: { question: AgentQuestion; asker
             {...TYPED_VALUES}
           />
         ),
-        time: current.answeredAt ? whenAt(t, i18n.language, current.answeredAt) : undefined,
+        time: current.answeredAt ? when(current.answeredAt) : undefined,
       }
     : undefined;
   // Open: a request card, the choices a list in its body, each with its number key, and "Outra resposta" the list's
@@ -535,7 +537,8 @@ function currentLocation(): Promise<GeolocationPosition> {
  * it; answered in words in the conversation, it says so. Anyone else reads who it waits for, with no buttons.
  */
 function LocationCard({ question, asker }: { question: AgentQuestion; asker?: string }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const when = useWhenAt();
   const { org, me } = useOrg();
   const api = useApi();
   const dir = useDirectory(org.id);
@@ -630,7 +633,7 @@ function LocationCard({ question, asker }: { question: AgentQuestion; asker?: st
           ? { done: false, text: t("question.alreadyAnswered") }
           : { done: true, text: t("question.location.answeredInChat") };
   const how: RequestAnswer | undefined = done
-    ? { ...outcome, time: current.answeredAt ? whenAt(t, i18n.language, current.answeredAt) : undefined }
+    ? { ...outcome, time: current.answeredAt ? when(current.answeredAt) : undefined }
     : undefined;
   return (
     <RequestCard
@@ -693,6 +696,7 @@ export function SecretCard({
   runId?: string | null;
 }) {
   const { t, i18n } = useTranslation();
+  const when = useWhenAt();
   const { org, me } = useOrg();
   const api = useApi();
   const toast = useToast();
@@ -850,7 +854,7 @@ export function SecretCard({
             {vaultSave === "saved" && ` · ${t("vault.card.saved")}`}
           </>
         ),
-        time: ended ? whenAt(t, i18n.language, ended) : undefined,
+        time: ended ? when(ended) : undefined,
         action: current.supersededBy ? (
           <Button size="sm" variant="ghost" onClick={() => void showNewer()}>
             {t("secret.seeNewer")}

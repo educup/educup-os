@@ -1,12 +1,13 @@
 import type { Agent, InvitationWithStatus, InviteLink, InviteLinkTtl } from "@agenteschat/client";
 import { useChannels, useEditInviteLink, useUpdateInvitation } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { formatShortDate, timeLeft } from "@agenteschat/client/lib/format";
+import { formatShortDate } from "@agenteschat/client/lib/format";
 import { Button, Dialog, DialogBody, DialogFooter, Field, FormStack, Input, Locked, SwapLabel } from "@agenteschat/ui";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
+import { useTimeLeft } from "@/hooks/useAgo";
 import { softBreaks } from "@/lib/soft-breaks";
 import { useToast } from "@/lib/toast";
 import { useCopied } from "./copied";
@@ -151,6 +152,7 @@ export function EditInvitationDialog({
   const { org } = useOrg();
   const toast = useToast();
   const channels = useChannels(org.id).data ?? [];
+  const left = useTimeLeft();
   const save = useUpdateInvitation(org.id);
   const was = {
     roleIds: invitation.roleIds ?? [],
@@ -160,7 +162,7 @@ export function EditInvitationDialog({
   const choices = useInviteChoices(was, { exact: true });
   const [error, setError] = useState<string | null>(null);
   const goTo = useGoToAgent(onClose);
-  const off = invitation.status === "expired" || !timeLeft(t, invitation.expiresAt);
+  const off = invitation.status === "expired" || !left(invitation.expiresAt);
   const submit = () => {
     setError(null);
     save.mutate(

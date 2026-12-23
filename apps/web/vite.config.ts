@@ -9,6 +9,7 @@ import { doorWordsPlugin } from "./vite-door-words.ts";
 import { importMapFirst } from "./vite-import-map.ts";
 import { preloadLocale } from "./vite-locale-preload.ts";
 import { openingChunks, preloadOpening } from "./vite-opening-chunks.ts";
+import { quietStyles } from "./vite-quiet-styles.ts";
 import { scopedReactCompiler } from "./vite-react-compiler.ts";
 
 // In development the web app runs on Vite (port 5173) and proxies /api,
@@ -30,6 +31,7 @@ export default defineConfig({
     preloadOpening(),
     importMapFirst(),
     compileHints(),
+    quietStyles(),
     { name: "educup-brand", transformIndexHtml: brandHtml },
     // When this build was made, on its pages: a later build's `agentes-oldest-good` (index.html) is compared with it.
     {

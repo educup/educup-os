@@ -265,16 +265,36 @@ function lettersOf(el: HTMLElement): string {
 export function useAutoGrow(ref: RefObject<HTMLTextAreaElement | null>, value: string, on = true) {
   // The text measured last, in which box, the width it was wrapped at and its letters.
   const measured = useRef<{ el: HTMLTextAreaElement; value: string; width: number; letters: string } | null>(null);
+  // How tall it stood while it held nothing, and what that was measured with.
+  const empty = useRef<{ height: string; width: number; letters: string; placeholder: string } | null>(null);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!on || !el) return;
     const before = measured.current;
     const same = before?.el === el;
     if (same && before.value === value && typeof ResizeObserver !== "undefined") return;
+    // Emptied, as a message goes: as tall as it last stood empty, with nothing laid out to know it. A width that changed
+    // in the same draw is the observer's to tell (below).
+    const rest = empty.current;
+    if (
+      same &&
+      value === "" &&
+      rest?.width === before.width &&
+      rest.placeholder === el.placeholder &&
+      rest.letters === lettersOf(el)
+    ) {
+      if (el.style.height !== rest.height) el.style.height = rest.height;
+      measured.current = { ...before, value, letters: rest.letters };
+      return;
+    }
     const grows = before !== null && value.startsWith(before.value);
     const width = fitText(el, grows);
     // Added to at another width or in other letters, the lines it no longer needs are still to be taken away (below).
-    measured.current = same && grows ? { ...before, value } : { el, value, width, letters: lettersOf(el) };
+    const now = same && grows ? { ...before, value } : { el, value, width, letters: lettersOf(el) };
+    measured.current = now;
+    if (!same) empty.current = null;
+    if (value === "")
+      empty.current = { height: el.style.height, width, letters: now.letters, placeholder: el.placeholder };
   }, [ref, value, on]);
   useLayoutEffect(() => {
     const el = ref.current;

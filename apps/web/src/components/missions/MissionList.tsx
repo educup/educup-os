@@ -1,6 +1,6 @@
 import type { Mission } from "@agenteschat/client";
 import { useChannels, useMissionList } from "@agenteschat/client";
-import { formatShortDate, relativeTime } from "@agenteschat/client/lib/format";
+import { formatShortDate } from "@agenteschat/client/lib/format";
 import { isOpenMission, missionCells, missionCellTitles, waitingText } from "@agenteschat/client/lib/missions";
 import { can } from "@agenteschat/client/lib/permissions";
 import { Button, EmptyState, GroupHeading, Icon, MoreMenu, Refreshing } from "@agenteschat/ui";
@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import { MenuEntries } from "@/components/DesktopMenus";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
+import { useAgo } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import type { MenuEntry } from "@/lib/context-menu";
@@ -117,6 +118,7 @@ export function MissionsTab({
 
 function MissionCard({ mission: m }: { mission: Mission }) {
   const { t, i18n } = useTranslation();
+  const ago = useAgo();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const navigate = useNavigate();
@@ -207,7 +209,7 @@ function MissionCard({ mission: m }: { mission: Mission }) {
           {m.status === "paused" && m.pausedAt && (
             <span className="mi-pill">
               <Icon name="clock" size={14} />
-              {t("missions.list.pausedSince", { when: relativeTime(t, i18n.language, m.pausedAt) })}
+              {t("missions.list.pausedSince", { when: ago(m.pausedAt) })}
             </span>
           )}
         </div>

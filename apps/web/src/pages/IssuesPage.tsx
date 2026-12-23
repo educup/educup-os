@@ -22,7 +22,7 @@ import {
   useSetIssuesView,
   useTaskUnread,
 } from "@agenteschat/client";
-import { dueLabel, dueTone, joinNames, stoppedLine } from "@agenteschat/client/lib/format";
+import { dateOnly, dueLabel, dueTone, joinNames, stoppedLine } from "@agenteschat/client/lib/format";
 import { githubFilters, githubStateKey } from "@agenteschat/client/lib/github-filters";
 import { githubLinkLabel } from "@agenteschat/client/lib/github-link";
 import { dueToday } from "@agenteschat/client/lib/home";
@@ -109,6 +109,7 @@ import { ErrorState, LoadingCards, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { CardSky } from "@/components/Sky";
 import { TaskMentions, useTaskLive } from "@/components/TaskConversation";
+import { useTimeWords, useToday } from "@/hooks/useAgo";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { copyText } from "@/lib/context-menu";
 import { entityMenu } from "@/lib/entity-menu";
@@ -1229,7 +1230,8 @@ function StalledDialog({
   resume: ReturnType<typeof useResumeStalled>;
   onOpen: (n: number) => void;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const stopped = useTimeWords(stoppedLine);
   const actors = useActors();
   const stepOf = useTaskStep();
   const groups = stalledByAgent(issues, actors.name);
@@ -1257,7 +1259,7 @@ function StalledDialog({
             {g.issues.map((i) => {
               const asked = resume.isAsked(i);
               const step = stepOf(i);
-              const when = i.work ? stoppedLine(t, i18n.language, i.work.since) : "";
+              const when = i.work ? stopped(i.work.since) : "";
               return (
                 <div key={i.id} className={cx("issues-stalled__task", asked && "is-sent")}>
                   <span className="issues-stalled__tasktext">
@@ -1398,6 +1400,7 @@ function CardFacts({
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const { unread, mentions } = useTaskUnread(org.id, i.id);
+  const today = dateOnly(useToday());
   const keeps = light ? cardKeeps(i, unread, mentions) : { priority: true, criteria: true, talk: true };
   const facts: LineFact[] = [{ key: "number", text: `#${i.number}` }];
   const column = useContext(BoardColumns).get(i.columnId ?? "");
@@ -1477,11 +1480,11 @@ function CardFacts({
       title: `${t("issues.sprints.label")}: ${sprintDates(i.sprint, i18n.language)}`,
     });
   if (fields.due && i.dueDate && isOpen(i)) {
-    const tone = dueTone(i.dueDate);
+    const tone = dueTone(i.dueDate, today);
     facts.push({
       key: "due",
       icon: tone === "late" ? "alert" : "calendar",
-      text: dueLabel(t, i18n.language, i.dueDate),
+      text: dueLabel(t, i18n.language, i.dueDate, today),
       tone: tone ? "warn" : undefined,
       title: t("issues.due"),
     });

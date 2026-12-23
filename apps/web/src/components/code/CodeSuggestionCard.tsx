@@ -5,7 +5,6 @@ import {
   useOpenCodeSuggestion,
 } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { whenAt } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { Button, Icon } from "@agenteschat/ui";
 import { useNavigate } from "@tanstack/react-router";
@@ -13,6 +12,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { type RequestAnswer, RequestCard } from "@/components/RequestCard";
+import { useWhenAt } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import "./code-suggestion.css";
 
@@ -26,6 +26,7 @@ import "./code-suggestion.css";
  */
 export function CodeSuggestionCard({ message, suggestion }: { message: Message; suggestion: CodeSuggestion }) {
   const { t, i18n } = useTranslation();
+  const when = useWhenAt();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
   const navigate = useNavigate();
@@ -55,7 +56,7 @@ export function CodeSuggestionCard({ message, suggestion }: { message: Message; 
             : suggestion.by === me.user.id
               ? t("codeSessions.suggestion.keptHere")
               : t("codeSessions.suggestion.keptHereBy", { name: someone }),
-        ...(suggestion.at ? { time: whenAt(t, i18n.language, suggestion.at) } : {}),
+        ...(suggestion.at ? { time: when(suggestion.at) } : {}),
         ...(suggestion.status === "opened" && suggestion.sessionId
           ? {
               action: (

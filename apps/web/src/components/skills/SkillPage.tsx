@@ -8,7 +8,7 @@ import {
   useSkillSettings,
 } from "@agenteschat/client";
 import { errorText, isGone } from "@agenteschat/client/lib/errors";
-import { joinNames, relativeTime } from "@agenteschat/client/lib/format";
+import { joinNames } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { messagePath } from "@agenteschat/client/lib/message-links";
 import { can } from "@agenteschat/client/lib/permissions";
@@ -54,6 +54,7 @@ import { ErrorState, LoadingLine } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { ProseDiff } from "@/components/ProseDiff";
 import { PendingDiff } from "@/components/Skills";
+import { useAgo } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { Markdown } from "@/lib/markdown";
 import { useToast } from "@/lib/toast";
@@ -115,6 +116,7 @@ function SkillAbout({ s, title }: { s: SkillDetail; title: string }) {
  */
 export function SkillPage({ id }: { id: string }) {
   const { t, i18n } = useTranslation();
+  const ago = useAgo();
   const { org, me } = useOrg();
   const navigate = useNavigate();
   const toast = useToast();
@@ -174,7 +176,7 @@ export function SkillPage({ id }: { id: string }) {
       </div>
     );
 
-  const when = (at: string) => relativeTime(t, i18n.language, at);
+  const when = (at: string) => ago(at);
   const nameOf = (agentId: string) => dir.liveAgentName(agentId) ?? t("channel.unknownAgent");
   const personName = (userId: string) => dir.memberById.get(userId)?.name ?? t("channel.unknownPerson");
   // A personal skill is its person's to change; a team one, who manages agents'. Everyone else reads it.

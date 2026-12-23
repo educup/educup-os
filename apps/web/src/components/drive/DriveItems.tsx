@@ -76,7 +76,7 @@ export const DriveCard = memo(function DriveCard({
   const authorName = useAuthorName();
   const name = authorName(a.createdBy);
   const who = useWhoSees()(a);
-  const when = useAgo(a.updatedAt);
+  const when = useAgo()(a.updatedAt);
   const { ref, near } = useNearRow(first);
   const menu = itemMenu(a, entries, { onOpen, onDelete, onRename, onMove }, selectionMenu);
   return (
@@ -199,7 +199,7 @@ export const DriveRow = memo(function DriveRow({
   const authorName = useAuthorName();
   const name = authorName(a.createdBy);
   const who = useWhoSees()(a);
-  const when = useAgo(a.updatedAt);
+  const when = useAgo()(a.updatedAt);
   const { ref, near } = useNearRow(first);
   const menu = itemMenu(a, entries, { onOpen, onDelete, onRename, onMove }, selectionMenu);
   return (

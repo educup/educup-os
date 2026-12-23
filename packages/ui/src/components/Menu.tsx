@@ -430,10 +430,14 @@ function keepSelection(ranges: Range[]) {
   };
 }
 
+/** A scroll this soon after a wheel or a finger is the person's, the glide it leaves included. */
+const BY_HAND_MS = 400;
+
 /**
  * A menu at a point: the right click of the desktop app. The same items as `Menu`, open at once under the
- * pointer (no grow-in), flipped at the window's edges, closed by Esc, a click outside, scrolling the page or
- * leaving the window. Give it a new `key` for each opening so it is placed again. Given a box (`width`, `height`),
+ * pointer (no grow-in), flipped at the window's edges, closed by Esc, a click outside, the person scrolling the page or
+ * leaving the window. A page that scrolls by itself (a message arriving at the end of a conversation) leaves it open.
+ * Give it a new `key` for each opening so it is placed again. Given a box (`width`, `height`),
  * it opens beside the box instead, under it or over it, never on it. `follows`: the owner keeps `at` on what the menu
  * belongs to as it moves, so scrolling or resizing doesn't close it.
  */
@@ -459,17 +463,26 @@ export function MenuAt({
   useEffect(() => (kept ? keepSelection(kept) : undefined), [kept]);
   useEffect(() => {
     const close = () => onClose();
+    // The last wheel or finger: the keys are the menu's while it is open, and a press outside closes it.
+    let byHand = Number.NEGATIVE_INFINITY;
+    const hand = () => {
+      byHand = performance.now();
+    };
     const onScroll = (e: Event) => {
       // Scrolling a long menu itself keeps it open.
       if (e.target instanceof Element && e.target.closest(".ac-menu--at")) return;
-      onClose();
+      if (performance.now() - byHand < BY_HAND_MS) onClose();
     };
     window.addEventListener("blur", close);
     if (!follows) {
       window.addEventListener("resize", close);
+      window.addEventListener("wheel", hand, { capture: true, passive: true });
+      window.addEventListener("touchmove", hand, { capture: true, passive: true });
       window.addEventListener("scroll", onScroll, true);
     }
     return () => {
+      window.removeEventListener("wheel", hand, true);
+      window.removeEventListener("touchmove", hand, true);
       window.removeEventListener("blur", close);
       window.removeEventListener("resize", close);
       window.removeEventListener("scroll", onScroll, true);
