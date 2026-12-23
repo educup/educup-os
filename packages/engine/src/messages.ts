@@ -9,6 +9,7 @@ import {
   gt,
   inArray,
   isNull,
+  isOneOf,
   lt,
   ne,
   or,
@@ -224,7 +225,7 @@ export async function reactionRowsOf(db: Executor, orgId: string, messageIds: re
     })
     .from(r)
     .leftJoin(run, and(eq(run.orgId, r.orgId), eq(run.id, r.runId)))
-    .where(and(eq(r.orgId, orgId), inArray(r.messageId, [...messageIds])))
+    .where(and(eq(r.orgId, orgId), isOneOf(r.messageId, messageIds)))
     .orderBy(asc(r.createdAt));
 }
 
@@ -375,6 +376,9 @@ export const referencedOf = (meta: Record<string, unknown>) =>
     ? meta.referencedAgentIds.filter((v): v is string => typeof v === "string")
     : [];
 
+/** Runs in the order they started, whatever plan reads them: the agents of a receipt, left to right. */
+const AS_THEY_STARTED = [asc(schema.agentRuns.createdAt), asc(schema.agentRuns.id)];
+
 /**
  * Receipts for messages, from what is already stored: the routing decision
  * (candidates = seen), mentions, the runs each message triggered, the task in
@@ -418,23 +422,25 @@ export async function receiptsFor(
         selected: schema.routingDecisions.selectedAgentIds,
       })
       .from(schema.routingDecisions)
-      .where(and(eq(schema.routingDecisions.orgId, orgId), inArray(schema.routingDecisions.messageId, ids))),
+      .where(and(eq(schema.routingDecisions.orgId, orgId), isOneOf(schema.routingDecisions.messageId, ids))),
     db
       .select(runFields)
       .from(schema.agentRuns)
-      .where(and(eq(schema.agentRuns.orgId, orgId), inArray(schema.agentRuns.triggerMessageId, ids))),
+      .where(and(eq(schema.agentRuns.orgId, orgId), isOneOf(schema.agentRuns.triggerMessageId, ids)))
+      .orderBy(...AS_THEY_STARTED),
     steeredIds.length
       ? db
           .select(runFields)
           .from(schema.agentRuns)
-          .where(and(eq(schema.agentRuns.orgId, orgId), inArray(schema.agentRuns.id, steeredIds)))
+          .where(and(eq(schema.agentRuns.orgId, orgId), isOneOf(schema.agentRuns.id, steeredIds)))
+          .orderBy(...AS_THEY_STARTED)
       : Promise.resolve([]),
     questionIds.length
       ? db
           .select({ questionId: agentQuestions.id, ...runFields })
           .from(agentQuestions)
           .innerJoin(schema.agentRuns, eq(schema.agentRuns.id, agentQuestions.runId))
-          .where(and(eq(agentQuestions.orgId, orgId), inArray(agentQuestions.id, questionIds)))
+          .where(and(eq(agentQuestions.orgId, orgId), isOneOf(agentQuestions.id, questionIds)))
       : Promise.resolve([]),
     // An external agent's run hands off at once (ADR 0281 §2): what its receipt says comes from its wake, "answering"
     // while it said so (`set_working`) and answered once it posted its answer there, else only seen.
@@ -449,7 +455,8 @@ export async function receiptsFor(
       .from(wakes)
       .innerJoin(schema.messages, and(eq(schema.messages.orgId, wakes.orgId), eq(schema.messages.id, wakes.messageId)))
       .innerJoin(schema.channels, eq(schema.channels.id, wakes.channelId))
-      .where(and(eq(wakes.orgId, orgId), inArray(wakes.messageId, ids))),
+      .where(and(eq(wakes.orgId, orgId), isOneOf(wakes.messageId, ids)))
+      .orderBy(asc(wakes.createdAt), asc(wakes.id)),
   ]);
   const runAgentIds = [...new Set([...runs, ...steeredRuns, ...answeredRuns].map((r) => r.agentId))];
   const externalAgents = new Set(
@@ -3011,7 +3018,7 @@ export async function listMessages(
         and(
           eq(messages.orgId, orgId),
           eq(messages.channelId, channelId),
-          inArray(messages.id, options.deletedIds),
+          isOneOf(messages.id, options.deletedIds),
           sql`${messages.deletedAt} is not null and ${messages.meta}->'messageDeleted' = 'true'::jsonb`,
           visibleMessageSql(userId),
         ),
@@ -3182,7 +3189,7 @@ async function usageFor(db: Database, orgId: string, list: Message[]) {
     .where(
       and(
         eq(u.orgId, orgId),
-        inArray(u.runId, runIds),
+        isOneOf(u.runId, runIds),
         eq(u.kind, "agent"),
         sql`${u.provider} <> ${WEB_USAGE_PROVIDER}`,
       ),
@@ -3209,8 +3216,8 @@ async function pinnedOf(db: Database, orgId: string, list: Message[]): Promise<S
     .where(
       and(
         eq(p.orgId, orgId),
-        inArray(p.channelId, [...new Set(list.map((m) => m.channelId))]),
-        inArray(
+        isOneOf(p.channelId, [...new Set(list.map((m) => m.channelId))]),
+        isOneOf(
           p.messageId,
           list.map((m) => m.id),
         ),
@@ -3256,7 +3263,7 @@ async function handedWorksOf(
             and(
               eq(w.orgId, orgId),
               eq(schema.agentConsultations.orgId, orgId),
-              inArray(schema.agentConsultations.askerRunId, [...last.keys()]),
+              isOneOf(schema.agentConsultations.askerRunId, [...last.keys()]),
             ),
           )
       : [],
@@ -3413,7 +3420,7 @@ async function withGoneQuotes(db: Database, orgId: string, views: MessageView[])
   const live = await db
     .select({ id: messages.id })
     .from(messages)
-    .where(and(eq(messages.orgId, orgId), inArray(messages.id, ids), isNull(messages.deletedAt)));
+    .where(and(eq(messages.orgId, orgId), isOneOf(messages.id, ids), isNull(messages.deletedAt)));
   const alive = new Set(live.map((m) => m.id));
   return views.map((v) => {
     const quote = quoteOf(v);

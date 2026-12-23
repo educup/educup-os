@@ -17,6 +17,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  isOneOf,
   not,
   or,
   rowsOf,
@@ -3460,7 +3461,7 @@ export async function artifactOrigins(
       ? db
           .select({ id: channels.id, kind: channels.kind, name: channels.name })
           .from(channels)
-          .where(and(eq(channels.orgId, orgId), inArray(channels.id, channelIds)))
+          .where(and(eq(channels.orgId, orgId), isOneOf(channels.id, channelIds)))
       : Promise.resolve([]),
     channelIds.length
       ? db
@@ -3832,7 +3833,7 @@ async function deletableIds(db: Database, userId: string, orgId: string, list: O
         and(
           eq(schema.agents.orgId, orgId),
           ownsAgentSql("agents", sql`${userId}::text`),
-          inArray(schema.agents.id, [...new Set(byAgent.map((a) => a.createdById))]),
+          isOneOf(schema.agents.id, [...new Set(byAgent.map((a) => a.createdById))]),
         ),
       ),
     // The person behind the run that made the first version.
@@ -3846,7 +3847,7 @@ async function deletableIds(db: Database, userId: string, orgId: string, list: O
       )
       .where(
         and(
-          inArray(
+          isOneOf(
             artifactVersions.artifactId,
             byAgent.map((a) => a.id),
           ),
@@ -3971,7 +3972,7 @@ export async function withPersonFacts<
           db
             .select({ id: channels.id, kind: channels.kind, name: channels.name, visibility: channels.visibility })
             .from(channels)
-            .where(and(eq(channels.orgId, orgId), inArray(channels.id, channelIds))),
+            .where(and(eq(channels.orgId, orgId), isOneOf(channels.id, channelIds))),
         )
       : Promise.resolve([]),
     fileConversationSummaries(
@@ -3985,7 +3986,7 @@ export async function withPersonFacts<
     ? await db
         .select({ channelId: channelMembers.channelId, userId: channelMembers.userId, agentId: channelMembers.agentId })
         .from(channelMembers)
-        .where(inArray(channelMembers.channelId, dmIds))
+        .where(isOneOf(channelMembers.channelId, dmIds))
     : [];
   const others = dmMembers.filter((m) => m.userId !== userId);
   const otherAgents = [...new Set(others.flatMap((m) => (m.agentId ? [m.agentId] : [])))];
@@ -3999,7 +4000,7 @@ export async function withPersonFacts<
           .where(
             and(
               eq(schema.agents.orgId, orgId),
-              inArray(schema.agents.id, otherAgents),
+              isOneOf(schema.agents.id, otherAgents),
               isNull(schema.agents.archivedAt),
             ),
           )
@@ -4012,7 +4013,7 @@ export async function withPersonFacts<
           .where(
             and(
               eq(schema.organizationMembers.orgId, orgId),
-              inArray(schema.organizationMembers.userId, otherPeople),
+              isOneOf(schema.organizationMembers.userId, otherPeople),
               accountInUse,
             ),
           )

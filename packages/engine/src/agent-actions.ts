@@ -1,5 +1,5 @@
 import type { PubSub } from "@agenteschat/adapters";
-import { and, asc, type Database, type Executor, eq, inArray, isNull, schema, sql } from "@agenteschat/db";
+import { and, asc, type Database, type Executor, eq, isNull, isOneOf, schema, sql } from "@agenteschat/db";
 import { personalActivityVisibleSql } from "./audience";
 import { publishChannelEvent } from "./events";
 import { personBehindCall } from "./requester";
@@ -267,7 +267,7 @@ export async function actionsFor(
     .where(
       and(
         eq(agentActions.orgId, orgId),
-        inArray(agentActions.messageId, messageIds),
+        isOneOf(agentActions.messageId, messageIds),
         actorId ? personalActivityVisibleSql(orgId, sql`${agentActions.agentId}`, actorId) : undefined,
       ),
     )

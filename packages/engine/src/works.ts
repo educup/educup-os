@@ -9,6 +9,7 @@ import {
   gte,
   inArray,
   isNull,
+  isOneOf,
   or,
   rowsOf,
   schema,
@@ -267,7 +268,7 @@ export async function workViews(db: Executor, orgId: string, ids: string[]): Pro
   const rows = await db
     .select()
     .from(agentWorks)
-    .where(and(eq(agentWorks.orgId, orgId), inArray(agentWorks.id, unique)));
+    .where(and(eq(agentWorks.orgId, orgId), isOneOf(agentWorks.id, unique)));
   if (rows.length === 0) return out;
   const runs = await db
     .select({
@@ -286,7 +287,7 @@ export async function workViews(db: Executor, orgId: string, ids: string[]): Pro
     .where(
       and(
         eq(agentRuns.orgId, orgId),
-        inArray(
+        isOneOf(
           agentRuns.workId,
           rows.map((r) => r.id),
         ),
