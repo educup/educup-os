@@ -545,6 +545,23 @@ import {
 } from "@/realtime/context";
 import { ThreadPage } from "./ThreadPage";
 
+// Parts of the page that draw again only when what they are given changes, not each time the conversation around them
+// does (a list read again, a panel, a message): the header, the right column and the dialogs were most of what a draw of
+// the page cost. What they are handed to call goes through `useSteady`.
+const PageHeader = memo(ChannelHeader);
+const PageMembers = memo(MembersColumn);
+const PageAgent = memo(AgentSidebar);
+const PagePins = memo(ChannelPinnedBar);
+const PageCall = memo(ConversationCall);
+const PageNoAi = memo(NoAiBanner);
+
+/** `fn` as it is now, in a function that stays the same one. For what a person does, never called while drawing. */
+function useSteady<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
+  const now = useRef(fn);
+  now.current = fn;
+  return useCallback((...args: A) => now.current(...args), []);
+}
+
 /** A live file beside the conversation: its editors come when one first opens (or in the background before). */
 const FilePanel = lazyDialog(() => import("@/components/live/FilePanel").then((m) => m.FilePanel));
 /** An alerts channel's board (ADR 0308): loaded when one opens. */
@@ -3337,6 +3354,14 @@ function ChannelView({
           toggle: () => toggleColumn(dmSidebar),
         }
       : null;
+  const steadySearch = useSteady(openSearch);
+  const steadyColumn = useSteady(() => toggleColumn(membersColumn));
+  const steadySide = useSteady(() => side?.toggle());
+  const steadyAdd = useSteady(addMembers);
+  const agentIds = useMemo(() => channelAgents.map((a) => a.id), [channelAgents]);
+  // Its settings are built once first asked for, and stay for the closing to play.
+  const detailsAsked = useRef(false);
+  detailsAsked.current ||= detailsOpen;
   // It takes over from the conversation's skeleton (`ChannelSkeleton`): no second entrance of the whole view.
   const [continues] = useState(skeletonOnScreen);
   // Beside the conversation: a DM's details, else a channel's members, unless a file docked there takes the room.
@@ -3347,17 +3372,17 @@ function ChannelView({
   const pages = page?.parentElement?.classList.contains("shell__pages") ? page.parentElement : null;
   const sideColumn =
     dmDocked && dmAgent ? (
-      <AgentSidebar agent={dmAgent} channelId={channel.id} onClose={side?.toggle} />
+      <PageAgent agent={dmAgent} channelId={channel.id} onClose={steadySide} />
     ) : (
-      <MembersColumn
+      <PageMembers
         channel={channel}
         hideThreads={conversations}
         isMember={readable}
         people={channelPeople}
         agents={channelAgents}
         pending={!members.data || dir.loading}
-        onClose={() => toggleColumn(membersColumn)}
-        {...(addsMembers ? { onAdd: addMembers } : {})}
+        onClose={steadyColumn}
+        {...(addsMembers ? { onAdd: steadyAdd } : {})}
       />
     );
 
@@ -3376,6 +3401,7 @@ function ChannelView({
                 className={cx("shell__main shell__main--chat", chrome?.panel && "thread-panel__chat")}
                 data-continues={continues || undefined}
               >
+                {marksRead}
                 {/* A page's own header (a DM's) gets the agent's tasks for its pill (`AgentTasksPill`). */}
                 {chrome?.header ? (
                   <AgentTasksContext.Provider value={tasksControl}>
@@ -3386,22 +3412,21 @@ function ChannelView({
                     </AgentPanelShownContext.Provider>
                   </AgentTasksContext.Provider>
                 ) : (
-                  <ChannelHeader
+                  <PageHeader
                     channel={channel}
                     isMember={readable}
                     queueMachine={queueMachine}
                     people={channelPeople}
                     agents={channelAgents}
                     columnOpen={!paneOpen && membersColumn.open}
-                    onColumn={() => toggleColumn(membersColumn)}
-                    onSearch={openSearch}
+                    onColumn={steadyColumn}
+                    onSearch={steadySearch}
                     searching={searchOpen}
                   />
                 )}
                 {listsThreads && isMember && !forum && !chrome && !away && (
                   <div className="channel-activity">
                     {!conversations &&
-                {marksRead}
                       activity.updated
                         .filter((r) => !topLevelIds.has(r.id))
                         .slice(0, 2)
@@ -3525,10 +3550,10 @@ function ChannelView({
                       <ChatWallpaper wallpaper={wallpaper.wallpaper} strength={wallpaper.strength} />
                     )}
                     {!forum && isMember && !chrome?.panel && (
-                      <ConversationCall channelId={channel.id} voice={channel.voice} />
+                      <PageCall channelId={channel.id} voice={channel.voice} />
                     )}
                     {!forum && isMember && (
-                      <ChannelPinnedBar
+                      <PagePins
                         channelId={channel.id}
                         channelName={chrome ? undefined : channel.name}
                         threadId={thread?.id}
@@ -3893,7 +3918,7 @@ function ChannelView({
                         <div className="channel__composer">
                           {chrome?.composerSky}
                           {!chrome?.intro && !org.deletion && (
-                            <NoAiBanner agentIds={channelAgents.map((a) => a.id)} dmAgentId={chrome?.dmAgentId} />
+                            <PageNoAi agentIds={agentIds} dmAgentId={chrome?.dmAgentId} />
                           )}
                           {channel.name === "general" && !thread && !chrome?.dmAgentId && !org.deletion && (
                             <TeamStalledBanner />
@@ -4132,7 +4157,7 @@ function ChannelView({
                       </>
                     )}
 
-                    {!chrome?.header && (
+                    {!chrome?.header && detailsAsked.current && (
                       <ChannelDetails
                         open={detailsOpen}
                         onOpenChange={(open) => {
@@ -4314,31 +4339,6 @@ function ChannelView({
   );
 }
 
-/** Rows right after a thread marker or a closed thread's line keep their own header. */
-function ungroupAfter(items: TimelineItem[], special: (m: MessageType) => boolean): TimelineItem[] {
-  let after = false;
-  return items.map((item) => {
-    if (item.kind !== "message") {
-      after = false;
-      return item;
-    }
-    const out = after && item.grouped ? { ...item, grouped: false } : item;
-    after = special(item.message);
-    return out;
-  });
-}
-
-const unshownLine = () => <UnshownLine />;
-const unshownPart = () => <UnshownLine part />;
-
-/**
- * Each part of a message (its text, a card, its receipts) in its own boundary: one that fails to draw is a quiet line
- * and the text and the other parts stay. The row's boundary still holds the rest (the header).
- */
-function Parts({ resetKey, children }: { resetKey: unknown; children: ReactNode }) {
-  return Children.map(children, (part) => {
-    if (part == null) return null;
-    return (
 interface ReadMarksHandle {
   channel: (channelId: string) => void;
   thread: (threadId: string) => void;
@@ -4385,6 +4385,31 @@ function useMarkWhileActive(markRead: (id: string) => void, id: string | undefin
   }, [markRead, id, seen]);
 }
 
+/** Rows right after a thread marker or a closed thread's line keep their own header. */
+function ungroupAfter(items: TimelineItem[], special: (m: MessageType) => boolean): TimelineItem[] {
+  let after = false;
+  return items.map((item) => {
+    if (item.kind !== "message") {
+      after = false;
+      return item;
+    }
+    const out = after && item.grouped ? { ...item, grouped: false } : item;
+    after = special(item.message);
+    return out;
+  });
+}
+
+const unshownLine = () => <UnshownLine />;
+const unshownPart = () => <UnshownLine part />;
+
+/**
+ * Each part of a message (its text, a card, its receipts) in its own boundary: one that fails to draw is a quiet line
+ * and the text and the other parts stay. The row's boundary still holds the rest (the header).
+ */
+function Parts({ resetKey, children }: { resetKey: unknown; children: ReactNode }) {
+  return Children.map(children, (part) => {
+    if (part == null) return null;
+    return (
       <ErrorBoundary resetKey={resetKey} fallback={unshownPart}>
         {part}
       </ErrorBoundary>
