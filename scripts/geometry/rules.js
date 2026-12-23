@@ -3924,7 +3924,17 @@
       stackToolbars();
       seenOf = new Map();
       const out = [];
-      for (const rule of Object.values(rules)) rule(out);
+      for (const [name, rule] of Object.entries(rules)) {
+        // A list's row that `content-visibility` skips (Members, off screen) stands at its placeholder's height, with
+        // nothing of its own laid out: its room is read with everything rendered.
+        if (name !== "rowpad") {
+          rule(out);
+          continue;
+        }
+        seenOf = new Map();
+        rendered(() => rule(out));
+        seenOf = new Map();
+      }
       return out.map(({ node, ...f }) => (kitOnly(f.el) && kitOnly(f.box) && node ? { ...f, at: placeOf(node) } : f));
     },
     /**
