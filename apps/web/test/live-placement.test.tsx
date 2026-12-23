@@ -467,7 +467,7 @@ describe("live row in the timeline", () => {
     }) as typeof setInterval);
     const stops = spyOn(globalThis, "clearInterval").mockImplementation((timer) => {
       started.delete(timer);
-      stop(timer);
+      stop(timer as number | undefined);
     });
     try {
       const { ev } = await open();
