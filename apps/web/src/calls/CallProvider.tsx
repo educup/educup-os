@@ -239,7 +239,10 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
         setRoom(handle);
         store.set({ status: "connected" });
         void qc.invalidateQueries({ queryKey: callKeys.live(orgId) });
-        await handle.setMic(true).catch((error) => store.set({ micOn: false, problem: problemOf(error) }));
+        await handle.setMic(true).catch((error) => {
+          // Left while the device was opening: the call it didn't open for is over, with nothing to say.
+          if (media.current === handle) store.set({ micOn: false, problem: problemOf(error) });
+        });
       } catch (error) {
         setRoom(null);
         // Started on the server but never connected here: leave it, or it rings and holds a seat for nobody.

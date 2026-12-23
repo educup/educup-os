@@ -269,6 +269,19 @@ describe("joining", () => {
     expect(document.querySelector(".call-stage")).toBeTruthy();
   });
 
+  test("leaving while the microphone is still opening says I left, not that the call failed", async () => {
+    let refuse: (error: Error) => void = () => {};
+    roomPlan.mic = () =>
+      new Promise((_, no) => {
+        refuse = no;
+      });
+    await join();
+    await click(screen().getByRole("button", { name: "Sair" }));
+    await says(() => refuse(new Error("the room is gone")));
+    expect(screen().queryByRole("alert")).toBeNull();
+    expect(screen().getByText("Você saiu da chamada.")).toBeTruthy();
+  });
+
   test("a room that can't be reached lets go of the microphone opened for it", async () => {
     roomPlan.ready = Promise.reject(new Error("unreachable"));
     roomPlan.ready.catch(() => {});
