@@ -194,10 +194,11 @@ test("on the web what is on screen reads too, but a card its conversation's page
   await until(() => reads.includes("channels"));
   reads.length = 0;
   const caught = catchUpWorkspace(qc, true, { onScreen: true });
+  await until(() => reads.includes("boot"));
   release();
   await caught;
-  // The conversation's page goes ahead, with the lists; the rest after it.
-  expect(reads.slice(0, 2).sort()).toEqual(["boot", "messages:c1"]);
+  // The conversation's page goes ahead of everything else.
+  expect(reads[0]).toBe("messages:c1");
   expect(reads.sort()).toEqual(["boot", "card:older", "issues", "messages:c1", "messages:c1:deleted"]);
   expect(qc.getQueryData(keys.artifact("o1", "f1", 2))).toMatchObject({ title: "new" });
   expect(qc.getQueryState(keys.agentDetail("o1", "a1"))?.isInvalidated).toBe(true);
