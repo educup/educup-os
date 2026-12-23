@@ -10118,11 +10118,14 @@ function setMuted(qc: QueryClient, orgId: string, channelId: string, muted: bool
   );
 }
 
+const threadReadKey = (orgId: string) => ["thread-read", orgId] as const;
+
 /** Marks a thread's replies read now (the thread open at its end); its unread and the Threads mark follow. */
 export function useMarkThreadRead(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
+    mutationKey: threadReadKey(orgId),
     meta: { silent: true },
     retry: retryRead,
     // A client without reads (a test's fake) has nothing to mark.
@@ -10432,7 +10435,12 @@ export function applyUnreadEvent(qc: QueryClient, orgId: string, event: { type: 
     void qc.invalidateQueries({ queryKey: keys.notifications(orgId), predicate: (q) => q.queryKey[5] === "tracked" });
   } else if (e.type === "thread.read") {
     clearThreadUnread(qc, orgId, e.threadId);
-    refreshThreadUnread(qc, orgId);
+    // My own read of it from this app, heard before its answer: the answer has the lists read, once.
+    const mine = qc.isMutating({
+      mutationKey: threadReadKey(orgId),
+      predicate: (m) => m.state.variables === e.threadId,
+    });
+    if (mine === 0) refreshThreadUnread(qc, orgId);
   } else if (e.type === "surface_link.changed") void qc.invalidateQueries({ queryKey: keys.surfaceLinks });
   else if (e.type === "place.visited")
     readOncePerBurst(`${orgId}:recents`, () => void qc.invalidateQueries({ queryKey: keys.recents(orgId) }));
