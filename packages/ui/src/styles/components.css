@@ -1548,10 +1548,18 @@ html .ac-face-edit:focus-visible:not([data-pointed]) {
  * page's color drew rings around them there: darker on a dialog in dark (outside the work area `--surface` is the
  * darkest ground), lighter on a menu. A row with a plate of its own sets the ring again.
  */
-:where(.ac-dialog, .ac-details, .ac-card, .ac-list, .ac-composer, .ac-approval, .ac-alert) {
+.ac-dialog,
+.ac-details,
+.ac-card,
+.ac-list,
+.ac-composer,
+.ac-approval,
+.ac-alert {
   --stack-ring: var(--surface-raised);
 }
-:where(.ac-menu, .ac-toast, .ac-glass) {
+.ac-menu,
+.ac-toast,
+.ac-glass {
   --stack-ring: var(--glass-solid);
 }
 /* Every face about a quarter under the next, its ring cutting the one before cleanly. Initials stay whole: one letter
@@ -7158,7 +7166,8 @@ html .ac-btn--primary:focus-visible:not([data-pointed]) {
  * keeps the same padding to the ink at both ends, and the icon's middle on its words' capitals' middle. Unset (a button
  * folded to its icon, say), the box places it.
  */
-:where(.ac-btn > .ac-icon:first-child, .ac-btn > .ac-swap > * > .ac-icon:first-child) {
+:where(.ac-btn) > :where(.ac-icon:first-child),
+:where(.ac-btn) > :where(.ac-swap) > * > :where(.ac-icon:first-child) {
   margin-inline-start: calc(-1 * var(--lead-air));
   translate: 0 calc(-1 * var(--lead-rise));
 }
@@ -7635,7 +7644,7 @@ html .ac-seg__item:focus-visible:not([data-pointed]) {
 }
 @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
   .ac-toast,
-  :where(.ac-glass):not(.ac-hint__bubble, .ac-msg__note-tip, .ac-palette) {
+  .ac-glass:where(:not(.ac-hint__bubble, .ac-msg__note-tip, .ac-palette)) {
     background: var(--glass);
     -webkit-backdrop-filter: blur(18px) saturate(1.6);
     backdrop-filter: blur(18px) saturate(1.6);
@@ -15323,7 +15332,7 @@ html .ac-carousel__arrow:focus-visible:not([data-pointed]) {
 /* Nothing in it is wider than the row: what comes before the tail and is wider (a name longer than a narrow popover's
    line) sits alone on its line, and the spring after it then wraps to the next one, pushing the tail to that line's
    end. No weight, so a part's own max-width wins. */
-:where(.ac-tailrow > :not(.ac-tail)) {
+:where(.ac-tailrow) > :where(:not(.ac-tail)) {
   max-width: 100%;
 }
 

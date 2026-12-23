@@ -1388,7 +1388,7 @@ html .member-row--add:focus-visible:not([data-pointed]) {
 .ac-list__row > .ac-avatar:first-child:has(+ .list-col > :nth-child(2)) {
   translate: 0 calc(11px - var(--cap-mid) - 50%);
 }
-:where(.ac-list__row > :not(.ac-avatar, .list-col)) {
+:where(.ac-list__row) > :where(:not(.ac-avatar, .list-col)) {
   align-self: var(--row-end-align, auto);
 }
 
