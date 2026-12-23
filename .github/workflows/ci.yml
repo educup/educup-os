@@ -126,6 +126,7 @@ jobs:
               - "apps/web/**"
               - "apps/browser-extension/**"
               - "scripts/geometry/**"
+              - "scripts/compiled/**"
               - "scripts/ci-shard.ts"
             mobile:
               - "apps/mobile/**"
@@ -392,6 +393,14 @@ jobs:
           test "$(wc -l <<<"$refs")" -eq 2
           for f in $refs; do test -f "$f"; done
           if grep -l mermaidAPI $(ls assets/*.js | grep -vxF "$refs"); then exit 1; fi
+      # The build runs the app through React Compiler and the tests draw it as written, so an answer kept too long
+      # ("2 min ago", for good) passes them all. A few suites run compiled here (scripts/compiled/run.ts).
+      - name: Tests through React Compiler
+        if: >-
+          (success() || failure()) && steps.build.outcome == 'success' &&
+          (needs.changes.outputs.shared == 'true' || needs.changes.outputs.web == 'true')
+        timeout-minutes: 8
+        run: bun run test:compiled
       # Opens a channel, its thread, a DM and older messages in Chrome, against a local server (PGlite, the fakes) and the
       # build above, at a desktop and a phone size, and fails when anything on screen moves by itself: a placeholder of
       # the wrong size, a card growing when its data comes, a thread jumping to its end (scripts/geometry/shifts.ts).

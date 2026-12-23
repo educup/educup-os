@@ -160,3 +160,25 @@ test("a page was asked for while its channel was quiet: by when it left, whateve
     qc.clear();
   }
 });
+
+test("a vote still open or a live block in it: read again, however quiet, for nobody says what changed there", () => {
+  const qc = new QueryClient();
+  const asked = (kind: string, closedAt: string | null = null) => {
+    const shows = { id: "m1", meta: { artifacts: [{ id: "f1", version: 1 }] } } as unknown as Message;
+    const api = { chat: { messages: () => new Promise<Message[]>(() => {}) } } as unknown as ApiClient;
+    qc.setQueryData(keys.messages("o1", "c1"), [shows], { updatedAt: 1 });
+    qc.setQueryData(keys.artifact("o1", "f1", 1), { id: "f1", kind });
+    qc.setQueryData(keys.poll("o1", "f1"), { id: "f1", votes: [], closedAt });
+    const off = new QueryObserver(qc, messagesQuery(api, "o1", "c1")).subscribe(() => {});
+    const quiet = askedWhileQuiet(qc, "o1", "c1");
+    off();
+    qc.clear();
+    return quiet;
+  };
+  expect(asked("poll")).toBe(false);
+  expect(asked("block")).toBe(false);
+  // A closed vote, an answered card (the answer is a message) and a file say it, or don't change.
+  expect(asked("poll", "2026-12-23T10:00:00Z")).toBe(true);
+  expect(asked("choices")).toBe(true);
+  expect(asked("file")).toBe(true);
+});

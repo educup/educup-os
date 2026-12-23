@@ -48,6 +48,7 @@ import { SupportChatHost } from "@/components/SupportChat";
 import { useWebPushClear, useWebPushRefresh } from "@/components/WebPush";
 import { WereAt } from "@/components/WereAt";
 import { ComputerSetupNotice } from "@/components/WorkspaceComputer";
+import { useAheadOfPress } from "@/hooks/useAheadOfPress";
 import { HeaderSearchProvider } from "@/hooks/useWorkspaceSearch";
 import { useServerLocale } from "@/i18n";
 import { inDesktopApp } from "@/lib/desktop";
@@ -193,6 +194,7 @@ const Workspace = memo(function Workspace({
 });
 
 function Shell({ membership, focused }: { membership: OrgSummary; focused: boolean }) {
+  useAheadOfPress(membership.id);
   return (
     <>
       <RoutePlaceTracker membershipId={membership.id} />

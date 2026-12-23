@@ -11,7 +11,6 @@ import {
   type QuestionDraft,
   toggleOption,
 } from "@agenteschat/client/lib/choices";
-import { whenAt } from "@agenteschat/client/lib/format";
 import { MAX_MESSAGE_LENGTH, tooLongRefusal } from "@agenteschat/client/lib/message-length";
 import {
   Button,
@@ -28,6 +27,7 @@ import { type KeyboardEvent, useId, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { AnswerWords, type RequestAnswer, RequestCard, RequestChoices, RequestKeys } from "@/components/RequestCard";
+import { useWhenAt } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { TYPED_VALUES } from "@/i18n";
@@ -47,6 +47,7 @@ import "./blocks.css";
  */
 export function ChoicesCard({ id, version }: { id: string; version?: number }) {
   const { t, i18n } = useTranslation();
+  const when = useWhenAt();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
   const toast = useToast();
@@ -105,7 +106,7 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
       ) : (
         t("choices.answeredBy", { name })
       ),
-      time: whenAt(t, i18n.language, answered.at),
+      time: when(answered.at),
     };
     return (
       <RequestCard

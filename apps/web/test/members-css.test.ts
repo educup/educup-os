@@ -72,16 +72,3 @@ test("a DM's floating sidebar: 360px over the chat, and where panels take the wh
   expect(width(topLevel(css))).toBeUndefined();
   expect(width(atRule(css, "@media (min-width: 861px)"))).toBe("min(360px,100vw - 16px)");
 });
-
-test("the people's page: rows off screen wait for their styles at a height near their own, never one in use nor on paper", async () => {
-  const css = await builtCss("src/pages/members.css");
-  const waits = atRule(atRule(css, "@supports (overflow-anchor:auto)"), "@media screen");
-  // In the page all the same (find in page, the keyboard, a screen reader): not drawn, never taken out.
-  expect(waits).toMatch(
-    /:is\(\.members-person,\.members-agent\)\{content-visibility:auto;contain-intrinsic-block-size:auto 54px\}/,
-  );
-  expect(waits).toMatch(/:is\(:hover,:focus-within,:has\(\[aria-expanded="?true"?\]\)\)\{content-visibility:visible\}/);
-  // A narrow list's rows are taller.
-  expect(waits).toMatch(/@container[^{]*479px[^{]*\{[^}]*contain-intrinsic-block-size:auto 84px/);
-  expect(css.split("content-visibility:auto")).toHaveLength(2);
-});

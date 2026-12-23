@@ -893,17 +893,19 @@ function AgentProfile({
               {null}
             </Tabs>
           </div>
-          {view === "instructions" ? (
-            <InstructionsTab />
-          ) : view === "access" ? (
-            <AccessTab />
-          ) : view === "skills" ? (
-            <SkillsTab />
-          ) : view === "memory" ? (
-            <MemoryTab item={item} />
-          ) : (
-            <RightHandSettingsSection agent={agent} />
-          )}
+          <PagePart part={view} fallback={<LoadingList count={4} avatar={false} trailing />}>
+            {view === "instructions" ? (
+              <InstructionsTab />
+            ) : view === "access" ? (
+              <AccessTab />
+            ) : view === "skills" ? (
+              <SkillsTab />
+            ) : view === "memory" ? (
+              <MemoryTab item={item} />
+            ) : (
+              <RightHandSettingsSection agent={agent} />
+            )}
+          </PagePart>
           <SaveBar saving={saving} onSave={() => void save()} onDiscard={discard} onJump={(c) => goTo(c.tab, c.sec)} />
         </div>
       ) : (

@@ -4,7 +4,6 @@ import type { BrainScreen } from "@agenteschat/client/lib/agent-edit";
 import { FIX_BRAIN_SCREEN, failedRunFix, runErrorText, runErrorWords } from "@agenteschat/client/lib/errors";
 import {
   capitalize,
-  dayLabel,
   formatInt,
   formatMonth,
   formatPercent,
@@ -39,6 +38,7 @@ import { AskAgentButton } from "@/components/AskAgentButton";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { colorOf } from "@/components/Sky";
+import { useDayLabel } from "@/hooks/useAgo";
 import { groupByDay, isRoutineRun, ownsOrManages, type RunFilter, runMatches } from "@/lib/agent-edit";
 import { lookOf } from "@/lib/look";
 import { usageShown } from "@/lib/plan-usage";
@@ -182,6 +182,7 @@ function MonthStrip({
 /** Atividade: this month's runs by day, with search and filters (all, failures, waiting, routines). */
 export function ActivityTab() {
   const { t, i18n } = useTranslation();
+  const dayOf = useDayLabel();
   const locale = i18n.language;
   const { org } = useOrg();
   const { agent, g, viewer, ownerLabel, saved, can, pickRepos } = useAgentEdit();
@@ -332,8 +333,8 @@ export function ActivityTab() {
         ) : (
           <div className="ac-groups">
             {days.map((d) => (
-              <section key={d.day} aria-label={dayLabel(t, locale, d.runs[0]?.createdAt ?? "")}>
-                <GroupHeading level={3} title={dayLabel(t, locale, d.runs[0]?.createdAt ?? "")} />
+              <section key={d.day} aria-label={dayOf(d.runs[0]?.createdAt ?? "")}>
+                <GroupHeading level={3} title={dayOf(d.runs[0]?.createdAt ?? "")} />
                 <ul className="agp-list">
                   {d.runs.map((r) => {
                     const x = extra(r);

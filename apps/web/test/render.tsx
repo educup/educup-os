@@ -24,6 +24,7 @@ import { rowBars } from "@/components/RowBar";
 import { forgetComposerDrafts } from "@/hooks/useComposerDraft";
 import { forgetFileDrafts } from "@/hooks/useFileDraft";
 import { createI18n, type LocaleCode, setLocale } from "@/i18n";
+import { pageComesBack } from "@/lib/behind";
 import { codeSettled } from "@/lib/lazy-dialog";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { createToastStore } from "@/lib/toast";
@@ -66,6 +67,9 @@ const ticks = async (times: number) => {
  */
 export async function settle(times = 3) {
   await ticks(times);
+  // The page behind a sheet that just closed, and the focus with it, come back a frame after.
+  const page = pageComesBack();
+  if (page) await act(() => page);
   const code = codeSettled();
   if (!code) return;
   // A test that holds a file back is left to it.

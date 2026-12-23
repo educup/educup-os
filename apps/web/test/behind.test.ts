@@ -83,3 +83,24 @@ test("over another sheet, it gives back only what it took itself", async () => {
   await later();
   expect(page.inert).toBe(false);
 });
+
+test("closed with a key, the page and the focus come back at once: what is typed next isn't lost", async () => {
+  const [page, sheet] = [add(), add()];
+  const said: string[] = [];
+  const giveBack = putBehind(sheet, inReach([page]));
+  await later();
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  giveBack(() => said.push("focus"));
+  expect([page.inert, ...said]).toEqual([false, "focus"]);
+  document.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+});
+
+test("a dialog that opens before the page goes out of reach stays in reach", async () => {
+  const [page, sheet] = [add(), add()];
+  const giveBack = putBehind(sheet, () => [...document.body.children].filter((el) => el !== sheet) as HTMLElement[]);
+  const dialog = add();
+  await later();
+  expect([page.inert, dialog.inert]).toEqual([true, false]);
+  giveBack(() => {}, true);
+  expect(page.inert).toBe(false);
+});

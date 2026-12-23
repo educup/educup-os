@@ -1,5 +1,4 @@
 import type { SearchHit } from "@agenteschat/client";
-import { relativeTime } from "@agenteschat/client/lib/format";
 import { hitText } from "@agenteschat/client/lib/media";
 import { formatSearch, groupByChannel, SEARCH_SORTS, searchAuthorName } from "@agenteschat/client/lib/search-filters";
 import {
@@ -20,6 +19,7 @@ import { ActorAvatar } from "@/components/AgentAvatar";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { SearchBox } from "@/components/search/SearchBox";
+import { useAgo } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useRowAction } from "@/hooks/useRowAction";
 import { groupHits, hitLink, SEARCH_PAGE, useWorkspaceSearch } from "@/hooks/useWorkspaceSearch";
@@ -194,14 +194,15 @@ const HitRow = memo(function HitRow({
   channel?: string;
   onOpen: () => void;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const dir = useDirectory(orgId);
+  const when = useAgo()(hit.createdAt);
   // An action's title is the tool's id: people see who did it instead, an agent by the directory's name for it
   // ("Dot (de Ana)" for someone else's personal agent, ADR 0283 §7).
   const meta = [
     hit.kind === "message" || hit.kind === "action" ? (searchAuthorName(hit.author, dir.agentName) ?? null) : hit.title,
     channel ? t("searchPage.inChannel", { channel }) : null,
-    relativeTime(t, i18n.language, hit.createdAt),
+    when,
   ]
     .filter(Boolean)
     .join(" · ");

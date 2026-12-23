@@ -4,6 +4,8 @@ import { putBehind } from "@/lib/behind";
 
 /** The opener of a sheet that just went, for one taking its place in the same commit (opened from inside it). */
 let handedOver: HTMLElement | null = null;
+/** It as it is now. By name (`const replaced = handedOver`) the compiler reads it where it is used: once it is gone. */
+const handedOverNow = () => handedOver;
 
 /** What floats over every sheet, in <body>, and stays in reach while one is open: the toasts and the notices' island. */
 const OVER_SHEETS = ".ac-toasts, .ni-wrap";
@@ -26,7 +28,7 @@ export function useModalSheet(sheet: RefObject<HTMLElement | null>, keep?: strin
   useEffect(() => {
     const el = sheet.current;
     if (!el) return;
-    const replaced = handedOver;
+    const replaced = handedOverNow();
     const behindIt = () => {
       const behind: HTMLElement[] = [];
       for (let node: HTMLElement | null = el; node && node !== document.body; node = node.parentElement) {

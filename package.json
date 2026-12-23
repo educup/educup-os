@@ -12,6 +12,7 @@
     "start": "bun run --filter '@agenteschat/server' start",
     "build": "bun run --filter '@agenteschat/web' build && bun run --filter '@agenteschat/server' build",
     "test": "bun test",
+    "test:compiled": "bun scripts/compiled/run.ts",
     "typecheck": "bun run --filter '*' typecheck",
     "lint": "biome check .",
     "format": "biome check --write .",

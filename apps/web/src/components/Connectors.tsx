@@ -26,7 +26,6 @@ import {
   reconnectAddsText,
 } from "@agenteschat/client/lib/connected";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { relativeTime } from "@agenteschat/client/lib/format";
 import {
   BOT_LOGO_PATH,
   missingEventsText,
@@ -98,6 +97,7 @@ import { type OwnerTab, OwnerTabs, PersonalOf } from "@/components/OwnerScope";
 import { useOrg } from "@/components/org-context";
 import { PluginsSection } from "@/components/plugins/PluginsSection";
 import { useAgentsAccess } from "@/hooks/useAgentsAccess";
+import { useAgo } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useFocusHome } from "@/hooks/useFocusHome";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
@@ -165,6 +165,7 @@ export function ConnectorsSection({
   service?: string;
 }) {
   const { t, i18n } = useTranslation();
+  const ago = useAgo();
   const { org, me } = useOrg();
   const admin = can(org, "manage_connectors");
   const catalog = useCatalog();
@@ -356,7 +357,7 @@ export function ConnectorsSection({
           // A mailbox whose sign-in ended names its address alone: the page says it needs reconnecting.
           text: [
             box.status === "needs_reconnect" ? box.address : t("connectors.connectedAs", { account: box.address }),
-            relativeTime(t, i18n.language, box.createdAt),
+            ago(box.createdAt),
           ].join(" · "),
           action: act(t("mail.reconnect"), t("mail.reconnectName", { name }), signIn, box.status === "needs_reconnect"),
         },
@@ -419,9 +420,7 @@ export function ConnectorsSection({
         {
           id: "account",
           title: t("connectors.store.account"),
-          text: [t("connectors.connectedAs", { account: where }), relativeTime(t, i18n.language, db.createdAt)].join(
-            " · ",
-          ),
+          text: [t("connectors.connectedAs", { account: where }), ago(db.createdAt)].join(" · "),
           action: act(t("mail.reconnect"), t("mail.reconnectName", { name }), signIn),
         },
       ],

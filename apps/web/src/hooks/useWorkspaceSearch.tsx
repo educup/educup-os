@@ -1,5 +1,6 @@
 import type { Channel, DirectMessage, SearchHit, SearchKind, SearchSort } from "@agenteschat/client";
 import { dmsQuery, useApi, useChannelsPick, useSearch } from "@agenteschat/client";
+import { pickedFrom } from "@agenteschat/client/lib/picked-from";
 import {
   formatSearch,
   hasSearch,
@@ -64,9 +65,15 @@ export function hitLink(
 }
 
 /** My channels, as places to search in. */
-const placesIn = (list: Channel[]) => list.filter((c) => c.isMember).map((c) => ({ id: c.id, name: c.name }));
+const placesIn = pickedFrom(
+  (c: Channel) => (c.isMember ? { id: c.id, name: c.name } : null),
+  (channels) => channels.filter((c) => c !== null),
+);
 /** Who each direct conversation is with. */
-const talksWith = (list: DirectMessage[]) => list.map((d) => ({ channelId: d.channelId, with: d.with }));
+const talksWith = pickedFrom(
+  (d: DirectMessage) => ({ channelId: d.channelId, with: d.with }),
+  (dms) => dms,
+);
 
 /**
  * The workspace search (`GET …/search`, ADR 0123): words and filter chips, recent searches, the kind and sort, the

@@ -209,3 +209,48 @@ describe("a person's role on the team", () => {
     expect(topRole(person("ivo"), roles)).toBeUndefined();
   });
 });
+
+test("grouping the same people again, as each message does, reads no name of theirs to put them in order", () => {
+  let reads = 0;
+  const people = ["Zeca", "Ana", "Íris", "ana", "Bruno"].map((name, i) => ({
+    userId: `p${i}`,
+    role: "member" as const,
+    get name() {
+      reads++;
+      return name;
+    },
+  }));
+  const listed = (online: string[]) =>
+    memberGroups({
+      people,
+      agents: [],
+      roles: [],
+      presenceOf: (id) => (online.includes(id) ? "online" : "offline"),
+      busy: () => false,
+    }).map((g) => g.rows.map((r) => r.kind === "person" && r.person.userId));
+  const everyone = people.map((p) => p.userId);
+  expect(listed(everyone)).toEqual([["p3", "p1", "p4", "p2", "p0"]]);
+  reads = 0;
+  expect(listed(everyone)).toEqual([["p3", "p1", "p4", "p2", "p0"]]);
+  expect(reads).toBe(0);
+  expect(listed(["p0", "p1"])).toEqual([
+    ["p1", "p0"],
+    ["p3", "p4", "p2"],
+  ]);
+});
+
+test("agents of the same name keep the order they came in, busy ones first, on and off", () => {
+  const agents = ["a", "b", "c", "d", "e"].map((id) => ({ id, name: id === "e" ? "Ada" : "Rui" }));
+  const groups = memberGroups({
+    people: [],
+    agents,
+    roles: [],
+    presenceOf: () => undefined,
+    busy: (id) => id === "c",
+    agentOff: (id) => id === "b" || id === "d",
+  });
+  expect(groups.map((g) => ids(g))).toEqual([
+    ["c", "e", "a"],
+    ["b", "d"],
+  ]);
+});

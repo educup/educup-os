@@ -26,7 +26,7 @@ import {
   TOOL_CALL,
 } from "@agenteschat/client/lib/audit";
 import { humanize } from "@agenteschat/client/lib/custom-tools";
-import { dayLabel, formatTime, whenAt } from "@agenteschat/client/lib/format";
+import { dayLabel, formatTime } from "@agenteschat/client/lib/format";
 import {
   Button,
   Chip,
@@ -52,6 +52,7 @@ import { ErrorState, LoadingList } from "@/components/Loading";
 import { MetaLine } from "@/components/MetaLine";
 import { useOrg } from "@/components/org-context";
 import { SidePanel } from "@/components/SidePanel";
+import { useWhenAt } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useEscClose } from "@/hooks/useEscClose";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
@@ -248,6 +249,7 @@ function OutcomeChip({ row }: { row: AuditRow }) {
 
 function AuditPanel({ row, onClose }: { row: AuditRow; onClose: () => void }) {
   const { t, i18n } = useTranslation();
+  const when = useWhenAt();
   const { org } = useOrg();
   const toast = useToast();
   useEscClose(onClose);
@@ -298,7 +300,7 @@ function AuditPanel({ row, onClose }: { row: AuditRow; onClose: () => void }) {
   else if (auditUnasked(row))
     facts.push([t("audit.panel.approval"), t("audit.panel.unasked", { level: t("approvalsLevel.never.title") })]);
   if (row.secret) facts.push([t("audit.panel.secret"), auditSecretText(t, row.secret)]);
-  facts.push([t("audit.panel.when"), whenAt(t, i18n.language, row.at)]);
+  facts.push([t("audit.panel.when"), when(row.at)]);
 
   const input = isCall ? (row.details.input as Record<string, unknown> | undefined) : undefined;
   const changeDetails = isCall ? undefined : auditDetailEntries(row.details, row.action);
@@ -315,7 +317,7 @@ function AuditPanel({ row, onClose }: { row: AuditRow; onClose: () => void }) {
           <h1 className="channel__title thread-title">
             <span className="thread-title__text">{auditHint(t, row) ?? auditPhrase(t, row, i18n.language)}</span>
           </h1>
-          <MetaLine where={name} parts={[whenAt(t, i18n.language, row.at)]} />
+          <MetaLine where={name} parts={[when(row.at)]} />
         </div>
         <MoreMenu label={t("audit.panel.more")}>
           <MenuItem

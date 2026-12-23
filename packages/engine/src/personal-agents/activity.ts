@@ -392,6 +392,22 @@ async function projectActivity(db: Database, orgId: string, published: ChannelEv
     };
   }
 
+  if (event.type === "message.revised") {
+    const { message } = event;
+    if (!message) return () => event;
+    // As the message was told when it was posted: its words to whoever may read them, and no other person's agent named
+    // by a run it reached. Outside its audience the conversation alone is, which reads what that person may see.
+    const [audience, runOwners] = await Promise.all([
+      deliveredAudience(db, orgId, message.id),
+      personalRunOwners(db, orgId, [message.meta]),
+    ]);
+    const alone = { type: event.type, channelId: event.channelId };
+    return (viewerId: string) => {
+      if (audience && !audience.has(viewerId)) return alone;
+      return runOwners.size ? { ...event, message: projectMessageRunReferences(message, runOwners, viewerId) } : event;
+    };
+  }
+
   if (event.type === "message.receipts") {
     const { messageIds, ...bare } = event;
     // Unread here (the database is away), it goes without them: each app reads its conversation again.

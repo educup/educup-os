@@ -1,4 +1,8 @@
-import { type ComponentProps, type ComponentType, createElement, lazy } from "react";
+import { ErrorBoundary } from "@agenteschat/client/lib/error-boundary";
+import { type ComponentProps, type ComponentType, createElement, lazy, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useToast } from "@/lib/toast";
+import { quietly } from "./quiet-styles";
 
 const loaders = new Set<() => Promise<unknown>>();
 const coming = new Set<Promise<unknown>>();
@@ -15,10 +19,45 @@ export function askCodeAgain() {
   failed.clear();
 }
 
+/** How what opens over a page is closed by whoever opened it. */
+interface Closable {
+  open?: unknown;
+  onClose?: unknown;
+  onOpenChange?: unknown;
+}
+
+/**
+ * In place of a dialog whose file didn't load: it closes with a word about it, the page under it as it was, and the
+ * next press asks for the file again.
+ */
+function NotOpened({ dialog, again }: { dialog: Closable; again: () => void }) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const { open } = dialog;
+  const close = useRef(() => {});
+  close.current = () => {
+    toast.show(t("common.loadFailed"), "error");
+    askCodeAgain();
+    if (typeof dialog.onOpenChange === "function") dialog.onOpenChange(false);
+    else if (typeof dialog.onClose === "function") dialog.onClose();
+  };
+  useEffect(() => close.current(), []);
+  // One that stays mounted while closed: opened again, it is drawn again.
+  const closed = useRef(false);
+  useEffect(() => {
+    if (open === false) closed.current = true;
+    else if (closed.current) again();
+  }, [open, again]);
+  return null;
+}
+
 /**
  * A dialog whose code comes when it first renders (React's `lazy`) or optionally during idle time for frequent dialogs.
  * Once its code is here it renders directly: a `lazy` still suspends on its first render even with its code loaded,
  * and React holds suspended content back for a moment before showing it.
+ *
+ * One that can be closed (`onClose`, `onOpenChange`) and whose file doesn't load closes with a notice (`NotOpened`);
+ * anything else leaves it to whoever drew it (`PagePart`).
  */
 // biome-ignore lint/suspicious/noExplicitAny: the same bound as React's own `lazy`, any component's props
 export function lazyDialog<T extends ComponentType<any>>(
@@ -48,16 +87,49 @@ export function lazyDialog<T extends ComponentType<any>>(
     asked.then(settled, settled);
     return loading;
   };
-  if (preload === "idle") loaders.add(get);
+  /** Its stylesheets, kept off while it came ahead of time, turned on. */
+  let show: (() => void) | null = null;
+  if (preload === "idle")
+    loaders.add(() => {
+      if (loading) return loading;
+      const ahead = quietly(get);
+      show = ahead.show;
+      return ahead.asked;
+    });
   const fresh = () => lazy(() => get().then((component) => ({ default: component })));
   let Lazy = fresh();
   const renew = () => {
     Lazy = fresh();
   };
+  /**
+   * Which of the two it is drawn with is chosen once for as long as it is open: its code may come while a page change is
+   * being drawn, and `lazy` one time and the component itself the next are two different things to React, which would
+   * start it over, with what was typed in it lost. A part of its own, so a boundary that draws it again after a failure
+   * has it choose again.
+   */
+  function Kept(props: ComponentProps<T>) {
+    "use no memo";
+    const [Shown] = useState(() => (loaded ?? Lazy) as ComponentType<ComponentProps<T>>);
+    return createElement(Shown, props);
+  }
   function Dialog(props: ComponentProps<T>) {
     "use no memo";
-    const Shown = (loaded ?? Lazy) as ComponentType<ComponentProps<T>>;
-    return createElement(Shown, props);
+    // Before its elements are in the page: what it measures as it opens is measured with its styles.
+    show?.();
+    show = null;
+    const shown = createElement(Kept as ComponentType<ComponentProps<T>>, props);
+    const dialog = props as Closable;
+    if (typeof dialog.onOpenChange !== "function" && typeof dialog.onClose !== "function") return shown;
+    return createElement(
+      ErrorBoundary,
+      {
+        fallback: (error, again) => {
+          if (!codeFailed(error)) throw error;
+          return createElement(NotOpened, { dialog, again });
+        },
+      },
+      shown,
+    );
   }
   // Its code alone, ahead of its first render (a page's section, asked for with the page).
   return Object.assign(Dialog, { preload: get });

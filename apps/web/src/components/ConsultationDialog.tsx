@@ -14,7 +14,7 @@ import {
   openableConsultation,
   thoughtWithLine,
 } from "@agenteschat/client/lib/consult-group";
-import { clockAt, dayLabel, firstName, joinNames, namesText } from "@agenteschat/client/lib/format";
+import { clockAt, firstName, joinNames, namesText } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { buildTimeline } from "@agenteschat/client/lib/timeline";
 import { Button, cx, DayDivider, Dialog, DialogFooter, Icon, Segmented } from "@agenteschat/ui";
@@ -31,6 +31,7 @@ import { ErrorState, LoadingConversation } from "@/components/Loading";
 import { MetaLine } from "@/components/MetaLine";
 import { useNow } from "@/components/missions/MissionBits";
 import { useOrg } from "@/components/org-context";
+import { useDayLabel } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 
@@ -71,6 +72,7 @@ export function ConsultationDialog({
   renderMessage: (message: Message, grouped: boolean) => ReactNode;
 }) {
   const { t, i18n } = useTranslation();
+  const dayOf = useDayLabel();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const api = useApi();
@@ -220,7 +222,7 @@ export function ConsultationDialog({
   const firstOwn = list?.find((m) => own.has(m.id))?.id;
   const lastOwn = list?.findLast((m) => own.has(m.id))?.id;
   for (const item of timeline) {
-    if (item.kind === "day") rows.push(<DayDivider key={item.key}>{dayLabel(t, i18n.language, item.iso)}</DayDivider>);
+    if (item.kind === "day") rows.push(<DayDivider key={item.key}>{dayOf(item.iso)}</DayDivider>);
     else if (item.kind === "message") {
       const { id } = item.message;
       if (id === firstOwn) rows.push(<div key="exchange" ref={exchangeTop} />);

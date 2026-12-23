@@ -19,9 +19,11 @@ export const Route = createFileRoute("/org/$orgId/c/$channelId")({
     ...(typeof search.adjust === "string" && search.adjust ? { adjust: search.adjust } : {}),
     ...(isPaidReturn(search) ? { paid: true as const } : {}),
   }),
-  // What the channel opens with, all at once; a hover on a link starts it too (`defaultPreload: "intent"`).
-  loader: ({ context: { queryClient, api }, params: { orgId, channelId } }) =>
-    prefetchChannel(queryClient, api, orgId, channelId),
+  // What the channel opens with, all at once.
+  loader: ({ cause, context: { queryClient, api }, params: { orgId, channelId } }) => {
+    // A link's hover, focus and press are `useAheadOfPress`'s, which waits for a rest.
+    if (cause !== "preload") void prefetchChannel(queryClient, api, orgId, channelId);
+  },
   component: function Channel() {
     const { m, adjust } = Route.useSearch();
     return <ChannelPage channelId={Route.useParams().channelId} focusMessageId={m} adjustThreadId={adjust} />;

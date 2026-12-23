@@ -3,7 +3,7 @@ import { useDuplicateLiveFile, useLivePeers, useLiveSaving, useRenameLiveFile } 
 import { KIND_ICON } from "@agenteschat/client/lib/artifacts";
 import { artifactPlace } from "@agenteschat/client/lib/drive";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { joinNames, relativeTime, whenAt } from "@agenteschat/client/lib/format";
+import { joinNames } from "@agenteschat/client/lib/format";
 import type { Peer } from "@agenteschat/live/awareness";
 import {
   Button,
@@ -24,6 +24,7 @@ import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { useArtifactDownload } from "@/components/artifacts/ArtifactActions";
 import { useOrg } from "@/components/org-context";
+import { useAgo, useWhenAt } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { contextMenuHandler, type MenuEntry } from "@/lib/context-menu";
 import { useToast } from "@/lib/toast";
@@ -360,7 +361,9 @@ function LiveCrumbs({ artifact }: { artifact: Artifact | null }) {
  * document's page shows it under its own title.
  */
 export function LiveMeta({ artifact, onVersions }: { artifact: Artifact; onVersions: () => void }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const when = useWhenAt();
+  const ago = useAgo();
   const made = useMadeFrom(artifact);
   return (
     <div className="wiki-meta lf-meta">
@@ -375,13 +378,8 @@ export function LiveMeta({ artifact, onVersions }: { artifact: Artifact; onVersi
           <span className="wiki-meta__dot" aria-hidden="true" />
         </>
       )}
-      <button
-        type="button"
-        className="wiki-meta__when"
-        title={whenAt(t, i18n.language, artifact.updatedAt)}
-        onClick={onVersions}
-      >
-        {t("live.shell.meta.edited", { when: relativeTime(t, i18n.language, artifact.updatedAt) })}
+      <button type="button" className="wiki-meta__when" title={when(artifact.updatedAt)} onClick={onVersions}>
+        {t("live.shell.meta.edited", { when: ago(artifact.updatedAt) })}
       </button>
     </div>
   );

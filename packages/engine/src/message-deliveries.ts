@@ -9,6 +9,9 @@ import type { MessageDelivery } from "./events";
  */
 export async function messageDeliveries(db: Executor, orgId: string, ids: readonly string[], viewerId: string | null) {
   if (!ids.length) return [];
+  // Said of the messages and of their versions: a planner that knows little of the tables read every version of the
+  // workspace to find these.
+  const asked = sql`any(${sql.param([...ids])}::uuid[])`;
   const rows = rowsOf<{
     id: string;
     version: string;
@@ -27,11 +30,12 @@ export async function messageDeliveries(db: Executor, orgId: string, ids: readon
      min(r.delivered_at) delivered,min(r.read_at) seen,count(r.read_at)::int as count
    from messages m join message_versions v on v.org_id=m.org_id and v.message_id=m.id
      and v.version=date_trunc('milliseconds',coalesce(m.edited_at,m.created_at))
+     and v.message_id=${asked}
    left join message_receipts r on r.org_id=v.org_id and r.message_id=v.message_id and r.version=v.version
      and exists(select 1 from channel_members cm join organization_members om on om.org_id=cm.org_id and om.user_id=cm.user_id
         join users u on u.id=cm.user_id and u.blocked_at is null and u.deletion_due_at is null
         where cm.channel_id=m.channel_id and cm.org_id=m.org_id and cm.user_id=r.user_id)
-   where m.org_id=${orgId}::uuid and m.id=any(${sql.param([...ids])}::uuid[]) and m.deleted_at is null
+   where m.org_id=${orgId}::uuid and m.id=${asked} and m.deleted_at is null
     and m.author_type='person' and m.audience is null
     and ${viewerId === null ? sql`true` : sql`${viewerId}=any(v.readers)`}
     and not exists(select 1 from receipt_preferences p where p.org_id=m.org_id and not p.enabled)
