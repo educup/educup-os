@@ -538,8 +538,9 @@ it("beside: a message arrives while a menu is open, and the menu stays where it 
   return { shown: await there(row("came while a menu was open")), moved: before !== after, inside };
 });
 it("beside: a message arrives while mine is being edited", async () => {
+  await say(owner, quiet.id, "mine, to be edited");
   await visit(channel);
-  await click(row("mine, the first"), "right");
+  await click(row("mine, to be edited"), "right");
   await click(by("menuitem", "^edit", "[role=menu]"));
   await w.settle();
   await type(" and more");
@@ -549,9 +550,7 @@ it("beside: a message arrives while mine is being edited", async () => {
   await Bun.sleep(300);
   const still = await focus();
   const text = await run<string>("document.activeElement?.value ?? ''");
-  await w.key("Enter");
-  await w.settle();
-  await w.key("Enter", MOD.ctrl);
+  await click(by("button", "^save$", "[role=dialog]"));
   await w.settle();
   return {
     editing,
