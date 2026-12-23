@@ -1,4 +1,4 @@
-import type { Artifact, ArtifactFilters, ArtifactKind, DriveFolder } from "@agenteschat/client";
+import type { Artifact, ArtifactKind, DriveFolder } from "@agenteschat/client";
 import { isLiveFileKind, keys as queryKeys, useApi, useArtifacts, useChannels, useDms } from "@agenteschat/client";
 import { ARTIFACT_KINDS } from "@agenteschat/client/lib/artifacts";
 import {
@@ -76,6 +76,7 @@ import { publicOrigin } from "@/lib/public-origin";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
 import { workArea } from "@/lib/work-area";
+import { driveFilters } from "./opens-on";
 import "./drive.css";
 import { typingInField } from "@/lib/keys";
 
@@ -153,22 +154,10 @@ export function DrivePage({
   const filtered = Boolean(search) || kinds.length > 0 || channelIds.length > 0 || authors.length > 0 || who !== "all";
   const arrange = useFolderActions();
   // Every filter and the order go to the server, so each looks at all the files, not the pages loaded.
-  const filters = useMemo<ArtifactFilters>(() => {
-    const f: ArtifactFilters = {};
-    // Browsing shows one folder; a search or a filter looks through the whole Drive, as Google Drive's does.
-    if (!filtered) f.folderId = folder;
-    if (search) f.q = search;
-    if (kinds.length > 0) f.kinds = kinds;
-    if (channelIds.length > 0) f.channelIds = channelIds;
-    const picked = authors.flatMap((key) => {
-      const [type, id] = key.split(":");
-      return (type === "agent" || type === "person") && id ? [{ type, id } as const] : [];
-    });
-    if (picked.length > 0) f.authors = picked;
-    if (who !== "all") f.who = who;
-    if (sort !== "recent") f.sort = sort;
-    return f;
-  }, [search, kinds, channelIds, authors, who, sort, filtered, folder]);
+  const filters = useMemo(
+    () => driveFilters({ folder, search, kinds, channelIds, authors, who, sort }),
+    [folder, search, kinds, channelIds, authors, who, sort],
+  );
   const list = useArtifacts(org.id, filters);
 
   const remover = useDeleteArtifact((ids) => {
