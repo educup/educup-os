@@ -104,6 +104,23 @@ export function useComposerDraft(userId: string, key: string, handed?: string): 
     if (pending.current !== null) flush();
   }, [flush]);
 
+  // The same conversation open in two tabs: what is sent, or typed, in one shows in the other while nobody has typed
+  // there since. Left as it was, words already sent waited in the second box to be sent again.
+  useEffect(() => {
+    const name = bookKey(userId);
+    const heard = (event: StorageEvent) => {
+      if (event.storageArea !== localStorage || (event.key !== null && event.key !== name)) return;
+      const before = readDraftBook(event.oldValue, Date.now())[key]?.text ?? "";
+      const now = readDraftBook(event.newValue, Date.now())[key]?.text ?? "";
+      if (now === before || pending.current !== null || store.get() !== before) return;
+      store.set(now);
+      // It is written down already, by the tab that said it.
+      pending.current = null;
+    };
+    window.addEventListener("storage", heard);
+    return () => window.removeEventListener("storage", heard);
+  }, [userId, key, store]);
+
   useEffect(() => {
     window.addEventListener("pagehide", flush);
     return () => {

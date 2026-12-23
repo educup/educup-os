@@ -60,3 +60,32 @@ test("sending clears the saved text", async () => {
   await wait(500);
   expect(localStorage.getItem(BOOK)).toBeNull();
 });
+
+test("the same conversation in two tabs: words sent from the other leave this box, and what I type here stays", async () => {
+  const state = seedState();
+  await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state), reload: true });
+  await settle(8);
+  const name = `channel:${ENG_ID}`;
+  /** The other tab writes its book down: this one hears it, as browsers tell every tab but the one that wrote. */
+  const other = (text: string) =>
+    act(async () => {
+      const oldValue = localStorage.getItem(BOOK);
+      const newValue = text ? JSON.stringify({ [name]: { text, at: Date.now() } }) : null;
+      if (newValue) localStorage.setItem(BOOK, newValue);
+      else localStorage.removeItem(BOOK);
+      window.dispatchEvent(new StorageEvent("storage", { key: BOOK, oldValue, newValue, storageArea: localStorage }));
+    });
+  const el = box("Mensagem para #eng");
+  await other("bom dia");
+  expect(el.value).toBe("bom dia");
+  // Sent there.
+  await other("");
+  expect(el.value).toBe("");
+  // Mine, typed here meanwhile, is nobody else's to take.
+  await other("bom");
+  await type(el, "bom, e mais isto");
+  await other("");
+  expect(el.value).toBe("bom, e mais isto");
+  await wait(500);
+  expect(JSON.parse(localStorage.getItem(BOOK) ?? "{}")[name]?.text).toBe("bom, e mais isto");
+});
