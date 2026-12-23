@@ -1,5 +1,5 @@
 import type { KeyWrapper } from "@agenteschat/adapters";
-import { and, type Database, type Executor, eq, gte, or, schema, sql } from "@agenteschat/db";
+import { and, type Database, type Executor, eq, gte, inTransaction, or, schema, sql } from "@agenteschat/db";
 import { type AuditEntry, auditEveryOrg } from "./audit";
 import { openSecret, sealSecret } from "./crypto";
 import { ConflictError, ValidationError } from "./errors";
@@ -449,7 +449,9 @@ export function createJevKey(deps: {
     restart(target ? "unchecked" : "invalid");
   }
   const refresh = () => {
-    if (env || now() - readAt < REREAD_MS) return Promise.resolve();
+    // Inside a transaction the key last read answers: this read waits for a connection of its own, and the built-in
+    // database's only one is the transaction's.
+    if (env || now() - readAt < REREAD_MS || inTransaction()) return Promise.resolve();
     reading ??= read().finally(() => {
       reading = null;
     });
