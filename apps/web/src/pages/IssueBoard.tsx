@@ -138,12 +138,19 @@ function ColumnCards({
 }) {
   const { t } = useTranslation();
   const entries = dnd.entries(g.id);
-  const shown = entries.some((e) => e.kind === "spot" || e.state !== "hidden");
+  const shown = entries.some((e) => (e.kind === "spot" ? !e.hidden : e.state !== "hidden"));
   return (
     <div className="issues-col__cards" data-drop={g.id}>
       {entries.map((e) =>
         e.kind === "spot" ? (
-          <div key={e.key} className="issue-spot" data-spot style={e.style} aria-hidden="true" />
+          <div
+            key={e.key}
+            className="issue-spot"
+            data-spot={e.hidden ? undefined : ""}
+            hidden={e.hidden}
+            style={e.style}
+            aria-hidden="true"
+          />
         ) : (
           <div
             key={e.item.id}
@@ -151,6 +158,7 @@ function ColumnCards({
             data-slot={dnd.slot(e.item, g.id)}
             hidden={e.state === "hidden" || undefined}
             data-landing={e.state === "landing" || undefined}
+            style={e.order === undefined ? undefined : { order: e.order }}
           >
             {renderCard(e.item, g.id, e.state)}
           </div>
