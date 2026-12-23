@@ -1103,7 +1103,8 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
         // A new top-level message may get agent replies in its thread: start watching it.
         if (event.message) startThreadCache(qc, orgId, event.message);
         const threadId = repliedThread(event);
-        if (threadId) refreshRepliedThread(qc, orgId, threadId, event.messageId);
+        if (threadId)
+          refreshRepliedThread(qc, orgId, threadId, { messageId: event.messageId, channelId: event.channelId });
       }
     });
     return () => {

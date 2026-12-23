@@ -1,9 +1,10 @@
 import { ApiError } from "@agenteschat/client";
 import { busyRetryDelay, retryBusy } from "@agenteschat/client/lib/busy-retry";
 import { sessionEnded } from "@agenteschat/client/lib/errors";
+import { IndexedQueryCache } from "@agenteschat/client/lib/indexed-query-cache";
 import { LiveQueryClient } from "@agenteschat/client/lib/live-query-client";
 import { shareEqual } from "@agenteschat/client/lib/share-equal";
-import { MutationCache, QueryCache } from "@tanstack/react-query";
+import { MutationCache } from "@tanstack/react-query";
 
 /** How long a read counts as fresh: shown again within it, a page asks the server nothing. */
 export const STALE_MS = 30_000;
@@ -36,7 +37,8 @@ export function createQueryClient(handlers: {
         gcTime: KEEP_MS,
       },
     },
-    queryCache: new QueryCache({
+    // Finds what a key names without walking the rest: a live event costs the same however many conversations are kept.
+    queryCache: new IndexedQueryCache({
       onError: (error, query) => {
         // Asked ahead of a page (`lib/prefetch-pages.ts`), nobody is waiting for it: the page asks again and says so.
         if (sessionEnded(error) && !query.meta?.ahead) handlers.onUnauthorized();

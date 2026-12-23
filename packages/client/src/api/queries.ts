@@ -2885,18 +2885,22 @@ const archivedWithout = (q: Query, threadId: string) => {
 
 /**
  * A reply landed: the lists behind the thread lines, and that thread's header (count, last reply, who is in it).
- * `messageId`: the reply, whose `channel.activity` then doesn't have them read a second time.
+ * `messageId`: the reply, whose `channel.activity` then doesn't have them read a second time. `channelId`: where it
+ * landed, so the other conversations' lines, which it doesn't change, are left alone.
  */
 export function refreshRepliedThread(
   qc: ReturnType<typeof useQueryClient>,
   orgId: string,
   threadId: string,
-  messageId?: string,
+  { messageId, channelId }: { messageId?: string; channelId?: string } = {},
 ) {
   if (messageId) repliesRead.set(messageId, true);
+  const elsewhere = ({ queryKey: k }: Query) =>
+    channelId !== undefined && (k[3] === "channel" || k[3] === "more") && k[4] !== channelId;
   void qc.invalidateQueries({
     queryKey: keys.threads(orgId),
-    predicate: (q) => (q.queryKey[3] !== "one" || q.queryKey[4] === threadId) && !archivedWithout(q, threadId),
+    predicate: (q) =>
+      (q.queryKey[3] !== "one" || q.queryKey[4] === threadId) && !elsewhere(q) && !archivedWithout(q, threadId),
   });
   // A task's conversation: its count and last line on the task's dialog.
   if (qc.getQueryData<ThreadInfo>(keys.threadInfo(orgId, threadId))?.channelKind === "task")
@@ -3035,7 +3039,8 @@ export async function catchUpChannel(
   const added = got.filter((m) => !known.has(m.id));
   for (const m of added) cacheMessage(qc, orgId, m);
   // Only what it added: this runs on every channel opened, and a reconnect reads the thread lists on its own.
-  for (const threadId of new Set(added.flatMap((m) => m.threadId ?? []))) refreshRepliedThread(qc, orgId, threadId);
+  for (const threadId of new Set(added.flatMap((m) => m.threadId ?? [])))
+    refreshRepliedThread(qc, orgId, threadId, { channelId });
   return got;
 }
 
@@ -8861,12 +8866,15 @@ export function useChannelThreads(orgId: string, channelId: string, tab: "all" |
 
 /** A top-level message some channel's cache already holds (its first page or the older ones). */
 function cachedTopLevel(qc: QueryClient, orgId: string, id: string, channelId?: string): Message | undefined {
-  const lists = qc.getQueriesData<Message[] | { pages: Message[] }>({
-    queryKey: ["org", orgId],
-    predicate: (q) =>
-      (q.queryKey[2] === "channel" && q.queryKey[4] === "messages" && (!channelId || q.queryKey[3] === channelId)) ||
-      (q.queryKey[2] === "older-pages" && (!channelId || q.queryKey[3] === channelId)),
-  });
+  type Lists = Message[] | { pages: Message[] };
+  const of = channelId ? [channelId] : [];
+  const lists = [
+    ...qc.getQueriesData<Lists>({
+      queryKey: ["org", orgId, "channel", ...of],
+      predicate: (q) => q.queryKey[4] === "messages",
+    }),
+    ...qc.getQueriesData<Lists>({ queryKey: ["org", orgId, "older-pages", ...of] }),
+  ];
   for (const [, data] of lists) {
     const found = (Array.isArray(data) ? data : data?.pages)?.find((m) => m.id === id && !m.threadId && !m.local);
     if (found) return found;
@@ -10177,18 +10185,11 @@ function queueInboxRefresh(qc: QC, orgId: string) {
 }
 
 function refreshThreadUnread(qc: QC, orgId: string) {
-  const prefixes = [
-    keys.channels(orgId),
-    keys.dms(orgId),
-    keys.unreadTasks(orgId),
-    keys.unreadFiles(orgId),
-    keys.threads(orgId),
-  ];
-  void qc.invalidateQueries({
-    predicate: ({ queryKey }) =>
-      queryKey[1] === orgId &&
-      prefixes.some((prefix) => prefix.every((part, i) => queryKey[i] === part)) &&
-      !(queryKey[2] === "threads" && queryKey[3] === "one"),
+  // One batch: what is drawn from more than one of them draws once.
+  notifyManager.batch(() => {
+    for (const queryKey of [keys.channels(orgId), keys.dms(orgId), keys.unreadTasks(orgId), keys.unreadFiles(orgId)])
+      void qc.invalidateQueries({ queryKey });
+    void qc.invalidateQueries({ queryKey: keys.threads(orgId), predicate: (q) => q.queryKey[3] !== "one" });
   });
 }
 

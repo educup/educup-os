@@ -344,7 +344,7 @@ describe("a message's line patches its row instead of reading the list again", (
     const list = keys.channelThreads(ORG, "c1", "all");
     const reply = (id: string) => heard("c1", line(id, at(5)), { threadId: "t1" });
     qc.setQueryData(list, { threads: [], nextCursor: null });
-    refreshRepliedThread(qc, ORG, "t1", "r1");
+    refreshRepliedThread(qc, ORG, "t1", { messageId: "r1" });
     expect(stale(qc, list)).toBe(true);
     qc.setQueryData(list, { threads: [], nextCursor: null });
     applyUnreadEvent(qc, ORG, reply("r1"));
