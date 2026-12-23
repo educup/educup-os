@@ -3,6 +3,7 @@ import { brandHtml } from "@agenteschat/i18n/brand";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { compileHints } from "./vite-compile-hints.ts";
 import { splitCssLists } from "./vite-css-lists.ts";
 import { doorWordsPlugin } from "./vite-door-words.ts";
 import { importMapFirst } from "./vite-import-map.ts";
@@ -28,6 +29,7 @@ export default defineConfig({
     splitCssLists(),
     preloadOpening(),
     importMapFirst(),
+    compileHints(),
     { name: "educup-brand", transformIndexHtml: brandHtml },
     // When this build was made, on its pages: a later build's `agentes-oldest-good` (index.html) is compared with it.
     {
