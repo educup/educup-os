@@ -98,6 +98,18 @@ describe("a conversation left scrolled up comes back where it was", () => {
     }
   });
 
+  test("only the page on screen is marked so, for the styles: the one left loses it, and has it again on coming back", async () => {
+    const { list, go } = await open(3);
+    const page = list.closest<HTMLElement>(".shell__main") as HTMLElement;
+    const marked = () => [...document.querySelectorAll<HTMLElement>(".shell__main[data-shown]")];
+    expect(marked()).toEqual([page]);
+    await go(ENG_ID);
+    expect(marked()).toHaveLength(1);
+    expect(marked()[0]).not.toBe(page);
+    await go(GENERAL_ID);
+    expect(marked()).toEqual([page]);
+  });
+
   test("Safari: moved by an older page that landed above", async () => {
     const supports = spyOn(Object.getPrototypeOf(CSS) as typeof CSS, "supports").mockImplementation(
       (property: string) => property !== "overflow-anchor",

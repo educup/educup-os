@@ -181,6 +181,7 @@ import { keysInTurn, moveStep } from "@/lib/keys";
 import { lazyDialog } from "@/lib/lazy-dialog";
 import { navigateAway } from "@/lib/navigate";
 import { useOpenParam } from "@/lib/open-param";
+import { OWN_SCROLL } from "@/lib/page-scroll";
 import { markOpen } from "@/lib/perf";
 import { STORAGE_KEYS, sessionStore, storage, storedStrings } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
@@ -1002,6 +1003,7 @@ export const Sidebar = memo(function Sidebar() {
       {/* biome-ignore lint/a11y/noStaticElementInteractions: the right click and Shift+F10 of the sidebar's own menu */}
       <div
         className="sidebar__scroll"
+        {...OWN_SCROLL}
         ref={navRef}
         // Its lists show together once the channels, the agents and the DMs are in: no part pushes the next down.
         data-pending={channels.isLoading || dir.loading || dms.isLoading || undefined}
