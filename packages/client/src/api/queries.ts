@@ -400,7 +400,10 @@ const workspaces = new WeakMap<QueryClient, { api: ApiClient; orgId: string }>()
  * list kept from before (the saved copy, an earlier visit) waits for it rather than asking for the same list again.
  * A list with nothing kept is read as ever.
  */
-export const unlessBooting = (query: Pick<Query, "queryKey">) => !booting.get(String(query.queryKey[1]));
+export const unlessBooting = (query: Pick<Query, "queryKey">) => !isBooting(String(query.queryKey[1]));
+
+/** Whether a workspace's first-screen read is on its way: what it brings needs no read of its own. */
+export const isBooting = (orgId: string) => (booting.get(orgId) ?? 0) > 0;
 
 /** The workspace this query client shows, for its catch-up after the socket was away (`catchUpWorkspace`). */
 export function rememberWorkspace(qc: QueryClient, api: ApiClient, orgId: string) {

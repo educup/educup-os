@@ -69,6 +69,7 @@ describe("what the address names is asked in the first HTML", () => {
     // Every answer was taken: one the app has no use for would be a read for nothing.
     expect([...(answers?.keys() ?? [])]).toEqual([]);
     expect(sent.filter((url) => urls.includes(url))).toEqual([]);
+    expect(sent).toEqual([]);
   });
 
   test("another page of a workspace: the account and the shell; outside one, the account", () => {
