@@ -12,8 +12,8 @@ function readSides(el: HTMLElement): ScrollSides {
 
 /**
  * Which ends of a sideways scroller have more past them, kept as it scrolls or resizes (and as its content does):
- * what fades at its edges and which arrows it offers (a carousel, the task board, a table in a message). Shown again
- * (a conversation kept behind another), it keeps its answer and checks it against the frame's own layout (`watchSize`).
+ * what fades at its edges and which arrows it offers (a carousel, the task board, a table in a message). First looked at
+ * with the frame's own layout (`watchSize`); shown again (a conversation kept behind another), it keeps its answer.
  */
 export function useScrollSides(ref: RefObject<HTMLElement | null>): ScrollSides {
   const [sides, setSides] = useState<ScrollSides>(undefined);
@@ -32,9 +32,8 @@ export function useScrollSides(ref: RefObject<HTMLElement | null>): ScrollSides 
         setSides(now);
       };
     };
-    const again = known.current?.el === el;
     const stops = [el, el.firstElementChild].map((node) => node && watchSize(node, look));
-    if (!again || !stops[0]) look()?.();
+    if (!stops[0]) look()?.();
     const onScroll = () => look()?.();
     el.addEventListener("scroll", onScroll, { passive: true });
     return () => {

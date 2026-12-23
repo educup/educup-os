@@ -11,6 +11,7 @@ import {
 import type { Expression } from "../agent/engine.js";
 import { addLiveAgent, drawLive, type LiveAgent, wakeLiveAgents } from "../agent/live";
 import { cx } from "../cx";
+import { useLatest } from "../hooks/useLatest";
 import { initialsOf } from "../names";
 import { recipeOfUrl } from "../person/engine.js";
 import { canDrawPortraits, PersonPortrait } from "../person/PersonPortrait";
@@ -128,11 +129,13 @@ function AgentBody({
   ground: AvatarProps["ground"];
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const look = useRef<ReturnType<LiveAgent["look"]>>({ state, seed: 0 });
-  look.current = {
-    color: appearance?.color,
-    eyes: appearance?.eyes,
-    accessory: appearance?.accessory && appearance.accessory !== "none" ? appearance.accessory : undefined,
+  const color = appearance?.color;
+  const eyes = appearance?.eyes;
+  const accessory = appearance?.accessory && appearance.accessory !== "none" ? appearance.accessory : undefined;
+  const look = useLatest<ReturnType<LiveAgent["look"]>>({
+    color,
+    eyes,
+    accessory,
     state,
     expression,
     seed: seedOf(name),
@@ -141,7 +144,7 @@ function AgentBody({
     ground,
     gaze,
     level,
-  };
+  });
   const live = useRef<LiveAgent | null>(null);
   useLayoutEffect(() => {
     // The box is the canvas's parent: a parent's ref is not attached yet when a child's layout effect runs.
@@ -154,10 +157,9 @@ function AgentBody({
       live.current = null;
       stop();
     };
-  }, []);
+  }, [look]);
   // The loop stands still (reduced motion, nothing moving): a new look (or face) is drawn at once, and an agent that
   // starts working starts the loop.
-  const { color, eyes, accessory } = look.current;
   // biome-ignore lint/correctness/useExhaustiveDependencies: redraw when what is drawn changes
   useLayoutEffect(() => {
     if (!live.current) return;

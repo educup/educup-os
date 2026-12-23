@@ -1,0 +1,318 @@
+diff --git a/dist/commonjs/I18nextProvider.js b/dist/commonjs/I18nextProvider.js
+index 01a3790a0f665923822c16a8ce3afe95933722ca..fa5f6dfe89ab595ab02c76a5725c657be1f843f9 100644
+--- a/dist/commonjs/I18nextProvider.js
++++ b/dist/commonjs/I18nextProvider.js
+@@ -6,15 +6,18 @@ Object.defineProperty(exports, "__esModule", {
+ exports.I18nextProvider = I18nextProvider;
+ var _react = require("react");
+ var _context = require("./context.js");
++var _shared = require("./shared.js");
+ function I18nextProvider({
+   i18n,
+   defaultNS,
+   children
+ }) {
++  const shared = (0, _shared.useSharedTranslation)(i18n, defaultNS !== undefined);
+   const value = (0, _react.useMemo)(() => ({
+     i18n,
+-    defaultNS
+-  }), [i18n, defaultNS]);
++    defaultNS,
++    shared
++  }), [i18n, defaultNS, shared]);
+   return (0, _react.createElement)(_context.I18nContext.Provider, {
+     value
+   }, children);
+diff --git a/dist/commonjs/shared.js b/dist/commonjs/shared.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..3ea21380d9041a8e2f358015a5fa13a98ec0d00a
+--- /dev/null
++++ b/dist/commonjs/shared.js
+@@ -0,0 +1,114 @@
++"use strict";
++
++Object.defineProperty(exports, "__esModule", {
++  value: true
++});
++exports.useSharedTranslation = void 0;
++var _react = require("react");
++var _context = require("./context.js");
++var _utils = require("./utils.js");
++
++/*
++ * One answer of `useTranslation()` for the whole app, made once per language instead of once per component: the
++ * provider listens to the instance and hands it down (`I18nContext`), so a component that asks for its words reads a
++ * context and nothing else. A new answer (another language, words added later when `react.bindI18nStore` says so) goes
++ * to every component that reads it.
++ */
++const sources = new WeakMap();
++
++const optionsOf = i18n => ({ ...(0, _context.getDefaults)(), ...i18n.options.react });
++const namespacesOf = i18n => {
++  const ns = i18n.options.defaultNS;
++  return typeof ns === 'string' ? [ns] : ns || ['translation'];
++};
++
++/** The instance as it is now, a new object per answer: what reads `i18n.language` sees that it changed. */
++const copyOf = i18n => {
++  const copy = Object.create(Object.getPrototypeOf(i18n), Object.getOwnPropertyDescriptors(i18n));
++  Object.defineProperty(copy, '__original', { value: i18n });
++  return copy;
++};
++
++function sourceOf(i18n) {
++  const known = sources.get(i18n);
++  if (known) return known;
++  const options = optionsOf(i18n);
++  const namespaces = namespacesOf(i18n);
++  const listeners = new Set();
++  // Words with no values to fill in, by key: looked up once per answer.
++  let said = new Map();
++  let now;
++
++  const answer = () => {
++    const fixed = i18n.getFixedT(i18n.language, options.nsMode === 'fallback' ? namespaces : namespaces[0], undefined, {
++      scopeNs: namespaces
++    });
++    const variables = () => i18n.options.interpolation?.defaultVariables;
++    let filledWith = variables();
++    const words = new Map();
++    said = words;
++    const t = (...args) => {
++      const key = args[0];
++      if (typeof key !== 'string' || args[1] !== undefined || args.length > 2) return fixed(...args);
++      // The values every string gets (`{{device}}`) are set again when the app learns them.
++      if (variables() !== filledWith) {
++        filledWith = variables();
++        words.clear();
++      }
++      let text = words.get(key);
++      if (text === undefined) {
++        text = fixed(key);
++        if (typeof text === 'string') words.set(key, text);
++      }
++      return text;
++    };
++    Object.assign(t, fixed);
++    const copy = copyOf(i18n);
++    const all = [t, copy, true];
++    all.t = t;
++    all.i18n = copy;
++    all.ready = true;
++    all.lng = i18n.language;
++    return all;
++  };
++  const redraw = () => {
++    now = undefined;
++    for (const listener of [...listeners]) listener();
++  };
++  if (!i18n.reportNamespaces) i18n.reportNamespaces = new _context.ReportNamespaces();
++  i18n.reportNamespaces.addUsedNamespaces(namespaces);
++  // Added words are found from then on, redrawn or not, as without the memory above.
++  i18n.store.on('added removed', () => said.clear());
++  if (options.bindI18n) i18n.on(options.bindI18n, redraw);
++  if (options.bindI18nStore) i18n.store.on(options.bindI18nStore, redraw);
++
++  const source = {
++    subscribe: listener => {
++      listeners.add(listener);
++      return () => listeners.delete(listener);
++    },
++    read: () => {
++      if (!now || now.lng !== i18n.language) now = answer();
++      return now;
++    }
++  };
++  sources.set(i18n, source);
++  return source;
++}
++
++const nothing = {
++  subscribe: () => () => {},
++  read: () => undefined
++};
++
++/** Whether every word the app asks for is there from the start: one still loading waits as the library does. */
++const ready = i18n =>
++  !!i18n?.store && !!i18n.isInitialized && namespacesOf(i18n).every(n => (0, _utils.hasLoadedNamespace)(n, i18n, optionsOf(i18n)));
++
++/** The instance's answer now, for the provider; undefined when its words aren't in yet. */
++const useSharedTranslation = (i18n, off) => {
++  // Settled once per instance: a component never goes from one kind of hook to the other.
++  const source = (0, _react.useMemo)(() => (!off && ready(i18n) ? sourceOf(i18n) : nothing), [i18n, off]);
++  return (0, _react.useSyncExternalStore)(source.subscribe, source.read, source.read);
++};
++exports.useSharedTranslation = useSharedTranslation;
+diff --git a/dist/commonjs/useTranslation.js b/dist/commonjs/useTranslation.js
+index b56a0255466bf67af7e45052c1dcc2232ddfc55a..d9741db68c37d6121beb242595d134dbeb3eb61c 100644
+--- a/dist/commonjs/useTranslation.js
++++ b/dist/commonjs/useTranslation.js
+@@ -23,7 +23,12 @@ const notReadySnapshot = {
+   ready: false
+ };
+ const dummySubscribe = () => () => {};
+-const useTranslation = (ns, props = {}) => {
++// Asked for the app's own words, as nearly every component does: the provider's one answer (shared.js).
++const useTranslation = (ns, props) => {
++  const shared = (0, _react.useContext)(_context.I18nContext)?.shared;
++  return shared && ns === undefined && props === undefined ? shared : useOwnTranslation(ns, props);
++};
++const useOwnTranslation = (ns, props = {}) => {
+   const {
+     i18n: i18nFromProps
+   } = props;
+diff --git a/dist/es/I18nextProvider.js b/dist/es/I18nextProvider.js
+index c397bda3aa8ab445c137f8bb0e6eb57149b48801..a3bd64ca95f6a57147bde74dbe089e3f3e92d20e 100644
+--- a/dist/es/I18nextProvider.js
++++ b/dist/es/I18nextProvider.js
+@@ -1,14 +1,17 @@
+ import { createElement, useMemo } from 'react';
+ import { I18nContext } from './context.js';
++import { useSharedTranslation } from './shared.js';
+ export function I18nextProvider({
+   i18n,
+   defaultNS,
+   children
+ }) {
++  const shared = useSharedTranslation(i18n, defaultNS !== undefined);
+   const value = useMemo(() => ({
+     i18n,
+-    defaultNS
+-  }), [i18n, defaultNS]);
++    defaultNS,
++    shared
++  }), [i18n, defaultNS, shared]);
+   return createElement(I18nContext.Provider, {
+     value
+   }, children);
+diff --git a/dist/es/shared.js b/dist/es/shared.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..75472076ab01650be2ff592584886bb7c5d78af4
+--- /dev/null
++++ b/dist/es/shared.js
+@@ -0,0 +1,107 @@
++import { useMemo, useSyncExternalStore } from 'react';
++import { getDefaults, ReportNamespaces } from './context.js';
++import { hasLoadedNamespace } from './utils.js';
++
++/*
++ * One answer of `useTranslation()` for the whole app, made once per language instead of once per component: the
++ * provider listens to the instance and hands it down (`I18nContext`), so a component that asks for its words reads a
++ * context and nothing else. A new answer (another language, words added later when `react.bindI18nStore` says so) goes
++ * to every component that reads it.
++ */
++const sources = new WeakMap();
++
++const optionsOf = i18n => ({ ...getDefaults(), ...i18n.options.react });
++const namespacesOf = i18n => {
++  const ns = i18n.options.defaultNS;
++  return typeof ns === 'string' ? [ns] : ns || ['translation'];
++};
++
++/** The instance as it is now, a new object per answer: what reads `i18n.language` sees that it changed. */
++const copyOf = i18n => {
++  const copy = Object.create(Object.getPrototypeOf(i18n), Object.getOwnPropertyDescriptors(i18n));
++  Object.defineProperty(copy, '__original', { value: i18n });
++  return copy;
++};
++
++function sourceOf(i18n) {
++  const known = sources.get(i18n);
++  if (known) return known;
++  const options = optionsOf(i18n);
++  const namespaces = namespacesOf(i18n);
++  const listeners = new Set();
++  // Words with no values to fill in, by key: looked up once per answer.
++  let said = new Map();
++  let now;
++
++  const answer = () => {
++    const fixed = i18n.getFixedT(i18n.language, options.nsMode === 'fallback' ? namespaces : namespaces[0], undefined, {
++      scopeNs: namespaces
++    });
++    const variables = () => i18n.options.interpolation?.defaultVariables;
++    let filledWith = variables();
++    const words = new Map();
++    said = words;
++    const t = (...args) => {
++      const key = args[0];
++      if (typeof key !== 'string' || args[1] !== undefined || args.length > 2) return fixed(...args);
++      // The values every string gets (`{{device}}`) are set again when the app learns them.
++      if (variables() !== filledWith) {
++        filledWith = variables();
++        words.clear();
++      }
++      let text = words.get(key);
++      if (text === undefined) {
++        text = fixed(key);
++        if (typeof text === 'string') words.set(key, text);
++      }
++      return text;
++    };
++    Object.assign(t, fixed);
++    const copy = copyOf(i18n);
++    const all = [t, copy, true];
++    all.t = t;
++    all.i18n = copy;
++    all.ready = true;
++    all.lng = i18n.language;
++    return all;
++  };
++  const redraw = () => {
++    now = undefined;
++    for (const listener of [...listeners]) listener();
++  };
++  if (!i18n.reportNamespaces) i18n.reportNamespaces = new ReportNamespaces();
++  i18n.reportNamespaces.addUsedNamespaces(namespaces);
++  // Added words are found from then on, redrawn or not, as without the memory above.
++  i18n.store.on('added removed', () => said.clear());
++  if (options.bindI18n) i18n.on(options.bindI18n, redraw);
++  if (options.bindI18nStore) i18n.store.on(options.bindI18nStore, redraw);
++
++  const source = {
++    subscribe: listener => {
++      listeners.add(listener);
++      return () => listeners.delete(listener);
++    },
++    read: () => {
++      if (!now || now.lng !== i18n.language) now = answer();
++      return now;
++    }
++  };
++  sources.set(i18n, source);
++  return source;
++}
++
++const nothing = {
++  subscribe: () => () => {},
++  read: () => undefined
++};
++
++/** Whether every word the app asks for is there from the start: one still loading waits as the library does. */
++const ready = i18n =>
++  !!i18n?.store && !!i18n.isInitialized && namespacesOf(i18n).every(n => hasLoadedNamespace(n, i18n, optionsOf(i18n)));
++
++/** The instance's answer now, for the provider; undefined when its words aren't in yet. */
++export const useSharedTranslation = (i18n, off) => {
++  // Settled once per instance: a component never goes from one kind of hook to the other.
++  const source = useMemo(() => (!off && ready(i18n) ? sourceOf(i18n) : nothing), [i18n, off]);
++  return useSyncExternalStore(source.subscribe, source.read, source.read);
++};
+diff --git a/dist/es/useTranslation.js b/dist/es/useTranslation.js
+index 22807a1f0555066816e805ce4d59453ef9504df2..b1773e307131093343692e5efdcb609204ff73bf 100644
+--- a/dist/es/useTranslation.js
++++ b/dist/es/useTranslation.js
+@@ -17,7 +17,12 @@ const notReadySnapshot = {
+   ready: false
+ };
+ const dummySubscribe = () => () => {};
+-export const useTranslation = (ns, props = {}) => {
++// Asked for the app's own words, as nearly every component does: the provider's one answer (shared.js).
++export const useTranslation = (ns, props) => {
++  const shared = useContext(I18nContext)?.shared;
++  return shared && ns === undefined && props === undefined ? shared : useOwnTranslation(ns, props);
++};
++const useOwnTranslation = (ns, props = {}) => {
+   const {
+     i18n: i18nFromProps
+   } = props;

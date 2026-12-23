@@ -5,6 +5,7 @@
  * our own language (`expr.ts`) for whatever follows from it. Nothing in it runs code: the apps draw what
  * `viewBlock` returns, and the agent's words only ever reach the screen as text.
  */
+import { numberFormat } from "@agenteschat/i18n/format";
 
 import {
   createBudget,
@@ -673,8 +674,7 @@ export function formatBlockValue(
   words: BlockWords,
 ) {
   if (v === undefined || v === null || (typeof v === "number" && !Number.isFinite(v))) return "–";
-  const num = (x: number, digits = 1) =>
-    new Intl.NumberFormat(words.locale, { maximumFractionDigits: digits }).format(x);
+  const num = (x: number, digits = 1) => numberFormat(words.locale, { maximumFractionDigits: digits }).format(x);
   const asNumber = typeof v === "number" ? v : toNumber(v);
   const numeric = typeof v === "number" || (format && format !== "number" && Number.isFinite(asNumber));
   if (numeric && format && format !== "number") {

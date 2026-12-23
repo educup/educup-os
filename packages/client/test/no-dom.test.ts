@@ -63,7 +63,7 @@ describe("@agenteschat/client stays platform-neutral", () => {
     ["agent-talk.ts", ["./markdown", "./widgets/spec"]],
     ["widgets/spec.ts", []],
     ["bounded-map.ts", []],
-    ["chart-block.ts", []],
+    ["chart-block.ts", ["@agenteschat/i18n/format"]],
     ["plan-state.ts", []],
     ["presence/status-icons.ts", []],
   ])("@agenteschat/ui's %s, shared with it, holds to the same rules", (file, imports) => {

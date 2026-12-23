@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  dateFormat,
   dayMonthOrder,
   formatList,
   formatMoneyUsd,
@@ -11,6 +12,7 @@ import {
   listParts,
   maskEmail,
   maskPhone,
+  numberFormat,
   plural,
   relativeTime,
 } from "../src/format";
@@ -161,4 +163,43 @@ test("formatSpan: how long something lasted, to the minute, in the language's ow
   expect(formatSpan("pt-BR", 125 * 60_000)).toBe("2 h 5 min");
   // ICU's data spaces Japanese units differently by platform.
   expect(formatSpan("ja", 125 * 60_000)).toMatch(/^2 ?時間 5 ?分$/);
+});
+
+test("a formatter is made once per language and options, and one that can't be made isn't kept", () => {
+  const real = Intl.NumberFormat;
+  let made = 0;
+  Intl.NumberFormat = new Proxy(real, {
+    construct(target, args) {
+      made += 1;
+      return Reflect.construct(target, args) as object;
+    },
+  });
+  try {
+    for (let n = 0; n < 100; n++) numberFormat("pt-BR", { maximumFractionDigits: 7 }).format(n);
+    expect(made).toBe(1);
+    expect(numberFormat("pt-BR", { maximumFractionDigits: 7 }).format(1.5)).toBe("1,5");
+    expect(numberFormat("en", { maximumFractionDigits: 7 }).format(1.5)).toBe("1.5");
+    expect(made).toBe(2);
+    for (let n = 0; n < 2; n++) expect(() => numberFormat("not a language")).toThrow();
+    expect(made).toBe(4);
+  } finally {
+    Intl.NumberFormat = real;
+  }
+});
+
+test("a date's formatter follows a computer that changes zones, unless it names its own", () => {
+  const at = new Date("2026-12-22T23:30:00Z");
+  const zone = process.env.TZ;
+  try {
+    const inZone = (tz: string) => {
+      process.env.TZ = tz;
+      return dateFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at);
+    };
+    expect([inZone("America/Sao_Paulo"), inZone("Asia/Tokyo")]).toEqual(["20:30", "08:30"]);
+    const own = () => dateFormat("en-GB", { hour: "2-digit", timeZone: "UTC" });
+    expect(own()).toBe(own());
+  } finally {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  }
 });

@@ -93,6 +93,8 @@ function groupsOf(options: readonly ChipFieldOption[]) {
   return out;
 }
 
+const asWritten = (group: string) => group;
+
 /**
  * Tokens in a field-like box, an input after the last one (the invite dialog's Para, Canais and Agentes). It grows
  * with its tokens and never scrolls inside. Typed text becomes tokens (`onCommit`), or searches a list that floats
@@ -113,7 +115,7 @@ export function ChipField({
   onPick,
   listLabel,
   empty,
-  groupLabel = (group) => group,
+  groupLabel = asWritten,
   onEnterEmpty,
   onOpenChange,
   inputRef,
@@ -214,7 +216,6 @@ export function ChipField({
     commit(`${draft} ${text}`);
   };
 
-  let index = -1;
   return (
     <RPopover.Root open={shown} onOpenChange={(o) => !o && setOpen(false)}>
       <RPopover.Anchor asChild>
@@ -295,9 +296,9 @@ export function ChipField({
             <div className="ac-tz__list" role="listbox" id={listId} aria-label={listLabel} aria-multiselectable="true">
               {rows.length === 0 && <p className="ac-tz__empty">{empty?.(query)}</p>}
               {groups.map(([group, list], g) => {
-                const items = list.map((o) => {
-                  index += 1;
-                  const i = index;
+                const before = groups.slice(0, g).reduce((n, [, l]) => n + l.length, 0);
+                const items = list.map((o, at) => {
+                  const i = before + at;
                   return (
                     // biome-ignore lint/a11y/useFocusableInteractive: rows are reached through aria-activedescendant
                     // biome-ignore lint/a11y/useKeyWithClickEvents: the input handles the keys

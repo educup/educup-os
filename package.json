@@ -67,7 +67,8 @@
     "@legendapp/list@3.9.2": "patches/@legendapp%2Flist@3.9.2.patch",
     "react-native-pdf-light@3.2.1": "patches/react-native-pdf-light@3.2.1.patch",
     "expo-router@58.0.23": "patches/expo-router@58.0.23.patch",
-    "expo-widgets@58.0.29": "patches/expo-widgets@58.0.29.patch"
+    "expo-widgets@58.0.29": "patches/expo-widgets@58.0.29.patch",
+    "react-i18next@17.0.16": "patches/react-i18next@17.0.16.patch"
   },
   "packageManager": "bun@1.5.0",
   "license": "AGPL-3.0-only"

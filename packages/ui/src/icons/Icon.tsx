@@ -1,4 +1,4 @@
-import { type CSSProperties, createElement, type SVGProps } from "react";
+import { type CSSProperties, createElement, type ReactElement, type SVGProps } from "react";
 import { PixelSpinner } from "../components/PixelSpinner";
 import { cx } from "../cx";
 import { iconShapes } from "./data";
@@ -26,13 +26,21 @@ export interface IconProps extends Omit<SVGProps<SVGSVGElement>, "name"> {
   tone?: IconTone;
 }
 
-/**
- * Our icon set: 20px grid, 1.6 stroke, drawn in `currentColor`. `spinner`
- * is our working indicator wherever it is used (chips, pills, session rows,
- * buttons): the pixel orbit (`PixelSpinner`) in the text's color, never a
- * generic ring. Pass an agent's color with `PixelSpinner` itself.
- */
-export function Icon({ name, size = 20, label, inline, tone, className, style, ...rest }: IconProps) {
+/** Each icon's shapes, made once: the same elements for every glyph drawn, which React then has nothing to compare in. */
+const shapes = new Map<string, ReactElement[]>();
+function shapesOf(name: string): ReactElement[] {
+  let drawn = shapes.get(name);
+  if (!drawn) {
+    const art: IconShape[] = Object.hasOwn(icons, name) ? icons[name as IconName] : UNKNOWN;
+    drawn = art.map(([tag, attrs], i) => createElement(tag, { key: i, ...attrs }));
+    shapes.set(name, drawn);
+  }
+  return drawn;
+}
+
+/** `Icon`'s drawing, called and not mounted: what a part of the kit that always holds one (a button, a chip) uses. */
+export function glyph({ name, size = 20, label, inline, tone, className, style, ...rest }: IconProps): ReactElement {
+  "use no memo";
   const toned = tone && `ac-icon--${tone}`;
   if (name === "spinner") {
     return (
@@ -51,9 +59,17 @@ export function Icon({ name, size = 20, label, inline, tone, className, style, .
       focusable="false"
       {...rest}
     >
-      {(Object.hasOwn(icons, name) ? icons[name] : UNKNOWN).map(([tag, attrs], i) =>
-        createElement(tag, { key: i, ...attrs }),
-      )}
+      {shapesOf(name)}
     </svg>
   );
+}
+
+/**
+ * Our icon set: 20px grid, 1.6 stroke, drawn in `currentColor`. `spinner`
+ * is our working indicator wherever it is used (chips, pills, session rows,
+ * buttons): the pixel orbit (`PixelSpinner`) in the text's color, never a
+ * generic ring. Pass an agent's color with `PixelSpinner` itself.
+ */
+export function Icon(props: IconProps) {
+  return glyph(props);
 }

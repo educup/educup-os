@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes, CSSProperties, HTMLAttributes, ReactNode } from "react";
 import { chipTones } from "../chip-tones";
 import { cx } from "../cx";
-import { Icon, type IconName } from "../icons/Icon";
+import { glyph, type IconName } from "../icons/Icon";
 
 export type ChipTone = "neutral" | "waiting" | "done" | "info" | "saving";
 
@@ -45,7 +45,7 @@ export function Chip({ icon, lead, tone = "neutral", color, className, style, ch
       style={colored ? { ...colorVars(color), ...style } : style}
       {...rest}
     >
-      {lead ?? (icon && <Icon name={icon} size={14} />)}
+      {lead ?? (icon && glyph({ name: icon, size: 14 }))}
       <span className="ac-chip__text">{children}</span>
     </span>
   );
@@ -68,7 +68,7 @@ export function ChipButton({
 }) {
   return (
     <button type="button" className={cx("ac-chip ac-chip--button", className)} {...rest}>
-      {lead ?? (icon && <Icon name={icon} size={14} />)}
+      {lead ?? (icon && glyph({ name: icon, size: 14 }))}
       <span className="ac-chip__text">{children}</span>
     </button>
   );

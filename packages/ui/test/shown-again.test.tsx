@@ -293,3 +293,17 @@ test("focus put in an empty box asks for no layout; a draft still shows its end"
   expect(box.scrollTop).toBe(120);
   box.remove();
 });
+
+test("a board's columns, drawn for the first time, are all looked at in one go before any gets its fade", async () => {
+  render(
+    ["a", "b", "c"].map((id) => (
+      <ScrollArea key={id} data-testid={id}>
+        <p>Linha</p>
+      </ScrollArea>
+    )),
+  );
+  expect(reads).toEqual([]);
+  await frame();
+  const columns = [...document.querySelectorAll<HTMLElement>("[data-scrollfade]")];
+  expect(columns.map((el) => el.dataset.fadeBottom)).toEqual(["true", "true", "true"]);
+});

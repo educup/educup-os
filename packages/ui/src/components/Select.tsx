@@ -188,7 +188,11 @@ export function Select<V extends string = string>({
   const wiring = useFieldControl({ id });
   const chosen = options.find((o) => o.value === value);
   // Its options whole where the window holds them, as `Menu`'s: on the other side, else over the trigger.
-  const fit = usePullToFit("--radix-select-content-available-height", { scroller: "[data-radix-select-viewport]" });
+  const {
+    ref: layer,
+    side,
+    pull,
+  } = usePullToFit("--radix-select-content-available-height", { scroller: "[data-radix-select-viewport]" });
   return (
     <div className={cx("ac-select", size === "sm" && "ac-select--sm", className)}>
       <RSelect.Root
@@ -222,11 +226,11 @@ export function Select<V extends string = string>({
         </RSelect.Trigger>
         <RSelect.Portal>
           <RSelect.Content
-            ref={fit.ref}
+            ref={layer}
             className="ac-menu ac-menu--select"
             position="popper"
-            side={fit.side}
-            sideOffset={4 - fit.pull}
+            side={side}
+            sideOffset={4 - pull}
             collisionPadding={EDGE_ROOM}
             align={align}
             aria-label={listLabel ?? rest["aria-label"]}

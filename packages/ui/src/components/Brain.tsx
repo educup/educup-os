@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 import { addLiveBrain, drawLiveBrain, type LiveBrain } from "../brain/live";
 import { BRAIN_GRID, type BrainPortraitKind, type BrainPortraitState } from "../brain/portrait.js";
 import { cx } from "../cx";
+import { useLatest } from "../hooks/useLatest";
 import { Icon, type IconName } from "../icons/Icon";
 import type { AgentAppearance } from "./AgentLook";
 import { ProviderLogo } from "./ProviderLogo";
@@ -30,8 +31,7 @@ export interface BrainPortraitProps {
  */
 export function BrainPortrait({ kind, state = "idle", size = 48, agent, label, className }: BrainPortraitProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const look = useRef({ kind, state, agentLook: agent });
-  look.current = { kind, state, agentLook: agent };
+  const look = useLatest({ kind, state, agentLook: agent });
   const live = useRef<LiveBrain | null>(null);
   useLayoutEffect(() => {
     const el = canvas.current;
@@ -42,7 +42,7 @@ export function BrainPortrait({ kind, state = "idle", size = 48, agent, label, c
       live.current = null;
       stop();
     };
-  }, []);
+  }, [look]);
   // The loop stands still with reduced motion: a change is drawn at once.
   // biome-ignore lint/correctness/useExhaustiveDependencies: redraw when what is drawn changes
   useLayoutEffect(() => {

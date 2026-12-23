@@ -515,6 +515,8 @@ describe("Tabs", () => {
           .filter((t) => !t.hasAttribute("data-over"))
           .map((t) => t.textContent),
       ).toEqual(["a", "b", "d"]);
+      // Its tabs changed, so it is watched anew: a browser then says its size again, though nothing resized.
+      resize();
       expect(list.dataset.fadeEnd).toBe("false");
     } finally {
       HTMLElement.prototype.getBoundingClientRect = native;
