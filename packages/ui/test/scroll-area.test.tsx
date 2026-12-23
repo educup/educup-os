@@ -29,8 +29,9 @@ describe("a column that scrolls under a fixed head and over a fixed foot", () =>
     );
     const area = view.getByTestId("area");
     expect(area.hasAttribute("data-scrollfade")).toBe(true);
-    expect(area.dataset.fadeTop).toBe("false");
-    expect(area.dataset.fadeBottom).toBe("false");
+    // Looked at with the browser's first layout, which this DOM has none of: no fade until then.
+    expect(area.dataset.fadeTop).not.toBe("true");
+    expect(area.dataset.fadeBottom).not.toBe("true");
 
     size(area, 1000);
     scrollTo(area, 0);
@@ -53,7 +54,7 @@ describe("a column that scrolls under a fixed head and over a fixed foot", () =>
       </ScrollArea>,
     );
     const area = view.getByTestId("area");
-    expect(area.dataset.fadeBottom).toBe("false");
+    expect(area.dataset.fadeBottom).not.toBe("true");
     size(area, 900);
     await act(async () => {
       view.rerender(

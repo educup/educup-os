@@ -1,5 +1,7 @@
-import { expect, test } from "bun:test";
-import { mayReviseMessage, queueMessageAck, receiptGroups } from "../src/api/message-history";
+import { expect, jest, test } from "bun:test";
+import { QueryClient } from "@tanstack/react-query";
+import { keys } from "../src/api/keys";
+import { mayReviseMessage, queueMessageAck, receiptGroups, reloadReceipts } from "../src/api/message-history";
 import type { Ack } from "../src/api/message-history-api";
 import type { ApiClient, Message } from "../src/index";
 
@@ -36,6 +38,34 @@ test("client batches delivery and read by exact version, destination and identit
     },
     { channel: "channel", user: "another", acks: [{ id: "message", version: incoming.createdAt, read: false }] },
   ]);
+});
+test("a burst of receipts reads a conversation at its start and at its end; an edit reads it each time", () => {
+  jest.useFakeTimers();
+  try {
+    const qc = new QueryClient();
+    const list = keys.messages("org", "channel");
+    /** Whether the list was asked for again since the last look. */
+    const asked = () => {
+      const was = qc.getQueryState(list)?.isInvalidated;
+      qc.setQueryData(list, []);
+      return was;
+    };
+    asked();
+    reloadReceipts(qc, "org", "channel", false);
+    expect(asked()).toBe(true);
+    for (let i = 0; i < 20; i++) reloadReceipts(qc, "org", "channel", false);
+    expect(asked()).toBe(false);
+    // Its words changed: at once, whatever the receipts wait for.
+    reloadReceipts(qc, "org", "channel", true);
+    expect(asked()).toBe(true);
+    jest.advanceTimersByTime(500);
+    expect(asked()).toBe(true);
+    jest.advanceTimersByTime(5000);
+    expect(asked()).toBe(false);
+  } finally {
+    jest.runAllTimers();
+    jest.useRealTimers();
+  }
 });
 test("the human author can edit remotely persisted messages, not other people's or an agent's", () => {
   expect(mayReviseMessage(incoming, "writer")).toBe(true);

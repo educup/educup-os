@@ -71,13 +71,15 @@ export function threadReadAtSql(orgId: string, userId: string, root: SQL): SQL {
 /**
  * Who hears a new message's `channel.activity` (their unread marks): the people in its channel, and for a thread's
  * reply only those following the thread or mentioned in it (a reply elsewhere never counts for them). `dm`: the
- * lists to read again.
+ * lists to read again. `delivered`: the people alone the message `messageId` was checked for, read with them
+ * (`deliveredAudience`), or null for one held to nobody.
  */
 export async function activityAudience(
   db: Executor,
   channelId: string,
   threadId: string | null,
   mentioned: readonly string[] = [],
+  messageId: string | null = null,
 ) {
   const named =
     mentioned.length > 0
@@ -89,10 +91,24 @@ export async function activityAudience(
   const inThread = threadId
     ? sql`and (${named}${followsThreadSql(sql`cm.org_id`, sql`cm.user_id`, sql`${threadId}::uuid`)})`
     : sql``;
-  const rows = rowsOf<{ org_id: string; user_id: string; dm: boolean }>(
-    await db.execute(sql`select cm.org_id, cm.user_id, (c.kind = 'dm') as dm from ${schema.channelMembers} cm
+  // Looked up once for all the rows, not once per person: its workspace is compared below.
+  const held = messageId
+    ? sql`(select json_build_object('org', hm.org_id, 'to', hm.audience) from ${messages} hm where hm.id = ${messageId}::uuid)`
+    : sql`null::json`;
+  const rows = rowsOf<{ org_id: string; user_id: string; dm: boolean; held: Held | string | null }>(
+    await db.execute(sql`select cm.org_id, cm.user_id, (c.kind = 'dm') as dm, ${held} as held from ${schema.channelMembers} cm
       join ${schema.channels} c on c.org_id = cm.org_id and c.id = cm.channel_id
       where cm.channel_id = ${channelId}::uuid and cm.user_id is not null ${inThread}`),
   );
-  return { orgId: rows[0]?.org_id ?? null, dm: rows[0]?.dm === true, userIds: new Set(rows.map((r) => r.user_id)) };
+  const [first] = rows;
+  const of = typeof first?.held === "string" ? (JSON.parse(first.held) as Held) : first?.held;
+  return {
+    orgId: first?.org_id ?? null,
+    dm: first?.dm === true,
+    userIds: new Set(rows.map((r) => r.user_id)),
+    delivered: of?.to && of.org === first?.org_id ? new Set(of.to) : null,
+  };
 }
+
+/** A message's workspace, and the people it was checked for when it was held to an audience (`messages.audience`). */
+type Held = { org: string; to: string[] | null };

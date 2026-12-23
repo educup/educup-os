@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { cx } from "../cx";
+import { useLatest } from "../hooks/useLatest";
 import { drawSprite, redrawSky, type SkyOptions, startSky } from "../sky/engine";
 import { glowTones, pixelOf, spriteTone } from "../sky/tones";
 import type { AgentColor } from "./AgentLook";
@@ -12,8 +13,7 @@ import type { AgentColor } from "./AgentLook";
  */
 export function PixelSky({ options, className }: { options: SkyOptions | (() => SkyOptions); className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const opts = useRef(options);
-  opts.current = options;
+  const opts = useLatest(options);
   const mounted = useRef(false);
   useEffect(() => {
     const canvas = ref.current;
@@ -25,7 +25,7 @@ export function PixelSky({ options, className }: { options: SkyOptions | (() => 
       mounted.current = false;
       stop?.();
     };
-  }, []);
+  }, [opts]);
   // With reduced motion or a still sky, only this sky redraws when its options change (never every sky in the window).
   // biome-ignore lint/correctness/useExhaustiveDependencies: options is read through opts.current on the next frame
   useEffect(() => {

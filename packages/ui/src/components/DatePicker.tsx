@@ -1,6 +1,7 @@
+import { dateFormat } from "@agenteschat/i18n/format";
 import { appLocale, localeInfo } from "@agenteschat/i18n/locale";
 import { Popover as RPopover } from "radix-ui";
-import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { cx } from "../cx";
 import { EDGE_ROOM } from "../floating";
 import { Icon } from "../icons/Icon";
@@ -83,7 +84,7 @@ export function DatePicker({
 }: DatePickerProps) {
   const wiring = useFieldControl({ id });
   // One formatter per locale, not one per day cell per render.
-  const fullDate = useMemo(() => new Intl.DateTimeFormat(locale, { dateStyle: "full" }), [locale]);
+  const fullDate = dateFormat(locale, { dateStyle: "full" });
   const selected = parseYmd(value);
   const [open, setOpen] = useState(false);
   const [focus, setFocus] = useState<Date>(() => selected ?? new Date());
@@ -104,7 +105,7 @@ export function DatePicker({
   }, [open, focusKey]);
 
   const label = selected
-    ? new Intl.DateTimeFormat(
+    ? dateFormat(
         locale,
         short
           ? {
@@ -115,14 +116,14 @@ export function DatePicker({
           : { weekday: "short", day: "numeric", month: "short", year: "numeric" },
       ).format(selected)
     : (placeholder ?? "");
-  const monthTitle = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(focus);
+  const monthTitle = dateFormat(locale, { month: "long", year: "numeric" }).format(focus);
   // The week starts where the reader's language starts it (CLDR: Sunday in the US, Brazil, Japan…; else Monday).
   const weekStart = localeInfo(appLocale([locale], true) ?? "en").weekStart;
   const weekdays = monthGrid(focus, weekStart)
     .slice(0, 7)
     .map((d) => ({
-      short: new Intl.DateTimeFormat(locale, { weekday: "narrow" }).format(d),
-      long: new Intl.DateTimeFormat(locale, { weekday: "long" }).format(d),
+      short: dateFormat(locale, { weekday: "narrow" }).format(d),
+      long: dateFormat(locale, { weekday: "long" }).format(d),
     }));
   const days = monthGrid(focus, weekStart);
   const weeks = Array.from({ length: 6 }, (_, w) => days.slice(w * 7, w * 7 + 7));

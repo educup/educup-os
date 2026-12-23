@@ -63,7 +63,7 @@ import { wakeForRuns } from "./machine-wake";
 import { isMediaAfterReply, isStickerMood, type MessageMedia, mediaOf, mediaSettings, type StickerMood } from "./media";
 import { type MessageMemory, memoriesFor } from "./message-memories";
 import { OFFLINE_WAIT_WORDS, offlineWaitMeta, readableBody, voiceOf } from "./message-preview";
-import { agentOnlyNoticeSql, quietNoticeSql, repliesCountSql } from "./notices";
+import { agentOnlyNoticeSql, isQuietNotice, quietNoticeSql, repliesCountSql } from "./notices";
 import { can } from "./organizations";
 import { channelMaySql, maySql } from "./permissions";
 import {
@@ -1016,15 +1016,20 @@ async function insertLongAgentMessage(
   throw new Error("splitMarkdown returned no part");
 }
 
-/**
- * Writes a message in ONE statement (the database may be far away): thread
- * check, mention resolution (active agents that are members of the
- * channel; an agent never mentions itself), the message, its outbox rows
- * (`search.index`, `message.posted`), and, with `startRuns` for a person's
- * message, the runs of the agents that will surely answer (mentioned ones,
- * or the agent of a DM) with their `agent_run.execute` jobs. Atomic like a
- * transaction. No permission checks: callers do them.
- */
+const NOTHING = sql``;
+type ChannelKind = (typeof channels.$inferSelect)["kind"];
+/** A branch of `insertMessageWithRuns` with nothing in it, in the columns the others read of it. */
+const NO_ROWS = {
+  one: sql`select 1 where false`,
+  id: sql`select null::uuid as id where false`,
+  agent: sql`select null::uuid as agent_id where false`,
+  person: sql`select null::text as user_id where false`,
+  run: sql`select null::uuid as id, null::uuid as agent_id where false`,
+  addressed: sql`select null::uuid as agent_id, null::text as trig, false as allowed where false`,
+  mission: sql`select null::uuid as mission_id, null::uuid as agent_id, false as outsider where false`,
+  question: sql`select null::uuid as id, null::uuid as run_id, null::uuid as agent_id where false`,
+};
+
 /**
  * The runs at work in a message's conversation that serve its principal (`principalOfRun`): its person (the mission,
  * for its owner or a deciding participant in its home thread: `missionPrincipal`), or its app's conversation; none for
@@ -1062,6 +1067,15 @@ async function joinableRuns(tx: Executor, input: NewMessage, id: string): Promis
   return `{${ids.join(",")}}`;
 }
 
+/**
+ * Writes a message in ONE statement (the database may be far away): thread
+ * check, mention resolution (active agents that are members of the
+ * channel; an agent never mentions itself), the message, its outbox rows
+ * (`search.index`, `message.posted`), and, with `startRuns` for a person's
+ * message, the runs of the agents that will surely answer (mentioned ones,
+ * or the agent of a DM) with their `agent_run.execute` jobs. Atomic like a
+ * transaction. No permission checks: callers do them.
+ */
 export async function insertMessageWithRuns(
   tx: Executor,
   input: NewMessage,
@@ -1079,6 +1093,8 @@ export async function insertMessageWithRuns(
     handled?: boolean;
     part?: { first: boolean; last: boolean };
     mentions?: ActiveMentions;
+    /** The channel's kind as its row has it, when the caller read it (it never changes): it leaves out what other kinds do. */
+    channelKind?: ChannelKind;
   },
 ): Promise<{
   message: PostedMessage;
@@ -1219,7 +1235,8 @@ export async function insertMessageWithRuns(
   const clientId = person ? normalizeClientId(input.clientId) : null;
   // Where the message may go: no thread, or a top-level message of this channel (`m` checks it too).
   // Who may wake agents here: the person's `talk_to_agents` in this channel (ADR 0134).
-  const inChannel = { channelId: sql`${input.channelId}::uuid` };
+  // Asked of several agents below and the same for each, so `talks_here` works it out once.
+  const inChannel = { channelId: sql`${input.channelId}::uuid`, talks: sql`(select yes from talks_here)` };
   const threadOk = sql`(${threadId}::uuid is null or exists (
           select 1 from ${messages} r where r.id = ${threadId}::uuid and r.org_id = ${input.orgId}::uuid
             and r.channel_id = ${input.channelId}::uuid and r.thread_id is null))`;
@@ -1236,10 +1253,7 @@ export async function insertMessageWithRuns(
       ${person}::boolean and ${a}.owner_user_id = ${userId} and ${a}.archived_at is null
       and ${a}.operator_hold_at is null and ${a}.admin_hold_at is null and not ${personalAgentsOffSql(org)}
       and not ${confidentialThreadSql(org, sql`${threadId}::uuid`)}
-      -- Only where its owner reads as themselves (ADR 0283 §5): never a conversation they reach only as an
-      -- administrator, such as a limited task's they see by role.
-      and exists (select 1 from ${channels} pch where pch.id = ${input.channelId}::uuid
-        and ${ownerReadsSql("pch", sql`${userId}::text`)})
+      and exists (select 1 from owner_here)
     ))`;
   };
   const runThreadSealed = sql`(sr.id = ${ofRunId}::uuid and sr.org_id = ${org}
@@ -1265,9 +1279,18 @@ export async function insertMessageWithRuns(
   // ADR 0311: only the Reply action counts. A quoted passage or an ordinary post in a thread is not a
   // direct request. Resolve the original author under the live source lock, never by a displayed handle.
   const replyId = (input.meta?.replyTo as Partial<ReplyRef> | undefined)?.messageId;
-  const strict = explicitChannelAddress()
-    ? sql`exists (select 1 from ${channels} ca where ca.id = ${input.channelId}::uuid and ca.kind = 'channel')`
-    : sql`false`;
+  /** Whether only what names an agent wakes it here (`EXPLICIT_CHANNEL_ADDRESS`, in channels); null: not known yet. */
+  const strictHere = explicitChannelAddress()
+    ? options.channelKind
+      ? options.channelKind === "channel"
+      : null
+    : false;
+  const strict =
+    strictHere === null
+      ? sql`exists (select 1 from ${channels} ca where ca.id = ${input.channelId}::uuid and ca.kind = 'channel')`
+      : strictHere
+        ? sql`true`
+        : sql`false`;
   const replyAddress =
     person &&
     deliver &&
@@ -1283,12 +1306,60 @@ export async function insertMessageWithRuns(
           where q.id = ${replyId}::uuid and q.channel_id = ${input.channelId}::uuid and q.author_type = 'agent'
             and ch.kind = 'channel' and ch.org_id = ${org}
         ))`
-      : sql``;
+      : NOTHING;
   const sourcesLive = sources.length ? sql`(select count(*) from live_sources) = ${sources.length}` : sql`true`;
   // The runs at work here it may join: only those serving the same principal (ADR 0053 §9, addendum of 2026-12-10).
   const joinable = deliver ? await joinableRuns(tx, input, id) : "{}";
+  /**
+   * Which of the statement's branches can have a row at all for this message, by what is known before it. One that
+   * can't is written as `NO_ROWS`: Postgres would only plan its permission checks to find its switch off (`where
+   * false and …`), which was most of the time a post took. Never by what another statement may change meanwhile.
+   */
+  const kindIn = (...kinds: ChannelKind[]) => !options.channelKind || kinds.includes(options.channelKind);
+  const inThread = threadId !== null;
+  const byName = mentions.length > 0;
+  const forEveryone = everyoneWords.length > 0;
+  const joins = joinable !== "{}";
+  // Where only a name wakes an agent, none answers what names nobody.
+  const freely = strictHere !== true;
+  const named = byName || replyAddress !== NOTHING || Boolean(input.forumAgents?.length);
+  const may = {
+    everyone: forEveryone,
+    everyoneAgents: forEveryone && freely,
+    named,
+    people: byName || forEveryone,
+    readersNamed: byName && kindIn("task", "file"),
+    muted: speaker && !mediaOnly && inThread,
+    answered: answers && (freely || named),
+    workThread: startRuns && inThread && freely && kindIn("channel"),
+    taskAgent: startRuns && kindIn("task", "code"),
+    personalReply: person && inThread && freely,
+    floor: startRuns && deliver && !inThread && joins && freely && kindIn("channel"),
+    sealed: inThread || ofRunId !== null,
+  };
+  const addressed =
+    startRuns &&
+    (may.named || may.everyoneAgents || may.workThread || may.taskAgent || may.personalReply || kindIn("dm"));
+  // A run already going takes the message only for an agent it addresses, where that is what wakes one.
+  const mayJoin = deliver && joins && (freely || addressed);
+  const mayAnswerHeld = startRuns && deliver && inThread && (freely || addressed);
+  // Whether anything below asks who may talk to an agent, or wakes a person's own.
+  const asksOfAgents =
+    addressed || may.named || may.everyoneAgents || may.answered || mayJoin || mayAnswerHeld || may.personalReply;
   const rows = rowsOf<RawMessage>(
     await tx.execute(sql`with ${
+      asksOfAgents
+        ? sql`talks_here as (
+        -- Whether the author may talk to agents in this channel (ADR 0134): the same for every agent.
+        select ${channelMaySql(org, sql`${input.channelId}::uuid`, sql`${userId}::text`, "talk_to_agents")} as yes
+      ), owner_here as (
+        -- A personal agent is woken only where its owner reads as themselves (ADR 0283 §5): never a conversation they
+        -- reach only as an administrator, such as a limited task's they see by role.
+        select 1 from ${channels} pch where pch.id = ${input.channelId}::uuid
+          and ${ownerReadsSql("pch", sql`${userId}::text`)}
+      ),`
+        : sql``
+    } ${
       fileIds.length
         ? sql`live_attachments as (
         select a.id from ${schema.artifacts} a
@@ -1330,15 +1401,21 @@ export async function insertMessageWithRuns(
       ), fresh as (
         -- The write goes ahead: no client id, or this send claimed it.
         select 1 where ${clientId}::text is null or exists (select 1 from claimed)
-      ), task_readers_named as (
+      ), task_readers_named as (${
+        may.readersNamed
+          ? sql`
         -- A task's conversation (ADR 0145) and a live file's (ADR 0199) have no people in them: who is named there and
         -- sees the task, or reads the file, is mentioned.
         select om.user_id from ${schema.organizationMembers} om
         where om.org_id = ${input.orgId}::uuid and om.user_id is distinct from ${userId}
           and om.handle = any(${handles}::text[])
           and exists (select 1 from ${channels} tc where tc.id = ${input.channelId}::uuid and tc.kind in ('task', 'file'))
-          and ${conversationReaderSql(sql`${input.channelId}::uuid`, sql`om.user_id`)}
-      ), muted as (
+          and ${conversationReaderSql(sql`${input.channelId}::uuid`, sql`om.user_id`)}`
+          : NO_ROWS.person
+      }
+      ), muted as (${
+        may.muted
+          ? sql`
         -- A mission's thread (ADR 0029): only its owner and those who can decide make its agent act.
         -- Anyone else addressing it starts nothing: the message becomes a suggestion.
         select mi.id as mission_id, mi.agent_id,
@@ -1350,12 +1427,20 @@ export async function insertMessageWithRuns(
           and mi.thread_root_id = ${threadId}::uuid and mi.status in ('proposed', 'active', 'paused', 'awaiting_close')
           and mi.owner_id is distinct from ${userId}
           and not exists (select 1 from ${schema.missionParticipants} mp
-            where mp.mission_id = mi.id and mp.user_id = ${userId} and mp.role = 'decide')
-      ), everyone as (
+            where mp.mission_id = mi.id and mp.user_id = ${userId} and mp.role = 'decide')`
+          : NO_ROWS.mission
+      }
+      ), everyone as (${
+        may.everyone
+          ? sql`
         select 1 where ${everyoneWords.length > 0}::boolean
           and ${maySql(sql`${input.orgId}::uuid`, sql`${userId}::text`, "mention_everyone")}
-          and exists (select 1 from ${channels} ec where ec.id = ${input.channelId}::uuid and ec.kind <> 'dm')
-      ), named as (
+          and exists (select 1 from ${channels} ec where ec.id = ${input.channelId}::uuid and ec.kind <> 'dm')`
+          : NO_ROWS.one
+      }
+      ), named as (${
+        may.named
+          ? sql`
         -- The shared namespace: a workspace agent of the conversation, or the right hand. A person also names their own
         -- personal agents (ADR 0283 §4), anywhere they write but a confidential thread, never a handle the shared
         -- namespace holds; nobody else's, and never from an agent's or an app's text.
@@ -1368,13 +1453,16 @@ export async function insertMessageWithRuns(
             or ${rightHandReaches(sql`a`, sql`${input.channelId}::uuid`)}))
           or (a.scope = 'personal' and ${person}::boolean and a.owner_user_id = ${userId}
             and not (${threadId}::uuid is not null and ${confidentialThreadSql(org, sql`${threadId}::uuid`)})
-            and exists (select 1 from ${channels} pnc where pnc.id = ${input.channelId}::uuid
-              and ${ownerReadsSql("pnc", sql`${userId}::text`)})
+            and exists (select 1 from owner_here)
             and not exists (select 1 from ${agents} wa where wa.org_id = a.org_id and wa.scope = 'workspace'
               and wa.handle = a.handle)
             and not exists (select 1 from ${schema.organizationMembers} hm where hm.org_id = a.org_id
-              and hm.handle = a.handle)))
-      ), everyone_agents as (
+              and hm.handle = a.handle)))`
+          : NO_ROWS.id
+      }
+      ), everyone_agents as (${
+        may.everyoneAgents
+          ? sql`
         -- The agents that answer this person here (the others aren't "blocked": nobody named them), never Lodi, nor
         -- one held (standing.ts: its run would only fail, as the router leaves it out).
         select a.id from ${agents} a
@@ -1383,10 +1471,14 @@ export async function insertMessageWithRuns(
           and a.operator_hold_at is null and a.builtin is null and a.id not in (select id from named)
           -- Never a personal agent (ADR 0283 §4): only its owner's own mention wakes it.
           and a.scope = 'workspace'
-          and ${audienceSql("a", sql`${userId}::text`, inChannel)}
+          and ${audienceSql("a", sql`${userId}::text`, inChannel)}`
+          : NO_ROWS.id
+      }
       ), mentioned as (
         select id from named union all select id from everyone_agents
-      ), mentioned_people as (
+      ), mentioned_people as (${
+        may.people
+          ? sql`
         select om.user_id from ${schema.organizationMembers} om
         left join ${channelMembers} pcm on pcm.user_id = om.user_id and pcm.channel_id = ${input.channelId}::uuid
         where om.org_id = ${input.orgId}::uuid and om.user_id is distinct from ${userId}
@@ -1394,8 +1486,12 @@ export async function insertMessageWithRuns(
             -- Named, an administrator hears it from a channel they read without being in it (ADR 0151).
             or (om.handle = any(${handles}::text[])
               and exists (select 1 from ${channels} mc where mc.id = ${input.channelId}::uuid and mc.kind = 'channel')
-              and ${maySql(sql`om.org_id`, sql`om.user_id`, "administrator")}))
-      ), answered as (
+              and ${maySql(sql`om.org_id`, sql`om.user_id`, "administrator")}))`
+          : NO_ROWS.person
+      }
+      ), answered as (${
+        may.answered
+          ? sql`
         -- A person's reply where an agent asked something (same channel and thread) answers it, unless it is for
         -- someone else.
         update ${agentQuestions} q set status = 'answered', answer = ${body}, answered_by_user_id = ${userId},
@@ -1430,8 +1526,12 @@ export async function insertMessageWithRuns(
           and (${threadId}::uuid is null or exists (
             select 1 from ${messages} r where r.id = ${threadId}::uuid and r.org_id = ${input.orgId}::uuid
               and r.channel_id = ${input.channelId}::uuid and r.thread_id is null))
-        returning q.id, q.run_id, q.agent_id
-      ), work_thread as (
+        returning q.id, q.run_id, q.agent_id`
+          : NO_ROWS.question
+      }
+      ), work_thread as (${
+        may.workThread
+          ? sql`
         -- A person's reply in the thread where an agent's background work posts (its anchor's, or the thread it was
         -- asked in) is for that agent, as a reply in a thread an agent works in always was: a reply turn of its own
         -- answers it now (ADR 0121 addendum 2026-11-06). In a DM the agent is addressed anyway. Naming a person there
@@ -1447,8 +1547,12 @@ export async function insertMessageWithRuns(
           and not ${forAnother(sql`w.agent_id`)}
           and exists (select 1 from ${channels} wc where wc.id = ${input.channelId}::uuid and wc.kind = 'channel')
           and ${admitsPersonal("wa")}
-          and ${audienceSql("wa", sql`${userId}::text`, inChannel)}
-      ), task_agent as (
+          and ${audienceSql("wa", sql`${userId}::text`, inChannel)}`
+          : NO_ROWS.agent
+      }
+      ), task_agent as (${
+        may.taskAgent
+          ? sql`
         -- A task's conversation is a DM with the task's agent: what names nobody there is for it, an ok or a status
         -- line too ("feito", "pago"), never the router's to drop. Naming a person or quoting another agent goes to
         -- the router.
@@ -1459,8 +1563,12 @@ export async function insertMessageWithRuns(
         where ${startRuns}::boolean and not exists (select 1 from mentioned)
           and not exists (select 1 from mentioned_people) and not exists (select 1 from task_readers_named)
           and (${quotedAgentId}::uuid is null or t.agent_id = ${quotedAgentId}::uuid)
-          and exists (select 1 from ${channels} tc where tc.id = ${input.channelId}::uuid and tc.kind in ('task', 'code'))
-      ), personal_reply as (
+          and exists (select 1 from ${channels} tc where tc.id = ${input.channelId}::uuid and tc.kind in ('task', 'code'))`
+          : NO_ROWS.agent
+      }
+      ), personal_reply as (${
+        may.personalReply
+          ? sql`
         -- With no other addressee, the owner can reply to their agent after its previous run has ended.
         select pa.id from ${agents} pa
         where not ${strict} and pa.org_id = ${org} and pa.scope = 'personal' and ${admitsPersonal("pa")}
@@ -1474,8 +1582,12 @@ export async function insertMessageWithRuns(
               and lm.author_type = 'agent' and lm.deleted_at is null
               and not ${agentOnlyNoticeSql(sql`lm.meta`)}
             order by (lm.thread_id is not null) desc, lm.created_at desc, lm.id desc limit 1
-          ))
-      ), addressed as (
+          ))`
+          : NO_ROWS.id
+      }
+      ), addressed as (${
+        addressed
+          ? sql`
         select a.id as agent_id,
           case when exists (select 1 from mentioned) or a.id in (select agent_id from work_thread) or a.id in (select id from personal_reply) then 'mention'
             else 'dm' end as trig,
@@ -1488,17 +1600,21 @@ export async function insertMessageWithRuns(
             or ${rightHandReaches(sql`a`, sql`${input.channelId}::uuid`)}
             -- A personal agent its owner named (ADR 0283 §4): reached wherever they write, as the right hand is.
             or (a.scope = 'personal' and (a.id in (select id from named) or a.id in (select id from personal_reply))
-              and (not a.external or ${channelMaySql(org, sql`${input.channelId}::uuid`, sql`${userId}::text`, "talk_to_agents")})))
+              and (not a.external or (select yes from talks_here))))
           and a.id not in (select agent_id from answered)
           and a.id <> all(${referenced}::uuid[])
           and (a.id in (select id from mentioned) or a.id in (select id from personal_reply) or a.id in (select agent_id from work_thread)
             or a.id in (select agent_id from task_agent)
             or (not exists (select 1 from mentioned) and not exists (select 1 from answered) and exists (
-              select 1 from ${channels} c where c.id = ${input.channelId}::uuid and c.kind = 'dm')))
+              select 1 from ${channels} c where c.id = ${input.channelId}::uuid and c.kind = 'dm')))`
+          : NO_ROWS.addressed
+      }
       ), answering as (
         -- Who can talk to the agent: the others get no run, only a notice for the sender.
         select agent_id, trig from addressed where allowed and agent_id not in (select agent_id from muted)
-      ), floor_runs as (
+      ), floor_runs as (${
+        may.floor
+          ? sql`
         -- The floor (a follow-up without @ in a channel's main timeline): it goes to the agent still
         -- answering this same person there (who asked it: askedBy), asked within the last minutes. Deterministic,
         -- no router. Only while one agent is at it: with two answering them (a question to each), the next message
@@ -1517,8 +1633,12 @@ export async function insertMessageWithRuns(
           and r.created_at > now() - ${FLOOR_WINDOW_MS / 1000}::int * interval '1 second'
           and ra.archived_at is null
           and exists (select 1 from ${channels} c where c.id = ${input.channelId}::uuid and c.kind = 'channel')
-          and ${audienceSql("ra", sql`${userId}::text`, inChannel)}
-      ), active as (
+          and ${audienceSql("ra", sql`${userId}::text`, inChannel)}`
+          : NO_ROWS.run
+      }
+      ), active as (${
+        mayJoin
+          ? sql`
         -- One active run per agent and conversation: a new message goes to it instead of a second run.
         -- Addressed agents (mention, DM) with a run in this conversation, and, for a reply in a
         -- thread, an agent working in that thread the person talks to (talkingTo: no mention needed). A new
@@ -1566,8 +1686,12 @@ export async function insertMessageWithRuns(
               and ${audienceSql("ra", sql`${userId}::text`, inChannel)})
             or (r.id in (select id from floor_runs) and (select count(distinct agent_id) from floor_runs) = 1)
           )
-        order by r.agent_id, r.created_at desc
-      ), held as (
+        order by r.agent_id, r.created_at desc`
+          : NO_ROWS.run
+      }
+      ), held as (${
+        mayAnswerHeld
+          ? sql`
         -- A reply in a thread where the agent's run waits on an approval (it takes nothing new):
         -- the agent answers it in a run of its own, as that run would have read it.
         select distinct r.agent_id from ${agentRuns} r
@@ -1582,7 +1706,9 @@ export async function insertMessageWithRuns(
           and r.agent_id not in (select agent_id from muted)
           and r.agent_id <> all(${referenced}::uuid[])
           and ${talkingTo(sql`r`)}
-          and ${audienceSql("ra", sql`${userId}::text`, inChannel)}
+          and ${audienceSql("ra", sql`${userId}::text`, inChannel)}`
+          : NO_ROWS.agent
+      }
       ), steered as (
         -- Queued on the run only while it is still active: one that ended since (its unread messages
         -- already handed on) is never appended to; the message starts a run of its own below instead.
@@ -1593,7 +1719,9 @@ export async function insertMessageWithRuns(
           and r.status in ('queued', 'running', 'waiting_input')
           and ${threadOk} and not exists (select 1 from archived) and exists (select 1 from fresh)
         returning r.id, r.agent_id
-      ), sealed as (
+      ), sealed as (${
+        may.sealed
+          ? sql`
         -- A message of a confidential thread, or one a run of such a thread writes anywhere (ADR 0190): its words
         -- are kept apart from its body. Its thread: where that run's message goes when it names none, under the
         -- message that asked it, so nothing it found sits in the main timeline.
@@ -1602,7 +1730,9 @@ export async function insertMessageWithRuns(
           (select sr.thread_root_id from ${agentRuns} sr
             where ${threadId}::uuid is null and ${runThreadSealed} and sr.channel_id = ${input.channelId}::uuid
               and exists (select 1 from ${messages} r where r.id = sr.thread_root_id and r.org_id = ${org}
-                and r.channel_id = ${input.channelId}::uuid and r.thread_id is null)) as thread
+                and r.channel_id = ${input.channelId}::uuid and r.thread_id is null)) as thread`
+          : sql`select false as yes, null::uuid as thread`
+      }
       ), m as (
         insert into ${messages} (id, created_at, org_id, channel_id, thread_id, author_type, author_user_id,
           author_agent_id, agent_run_id, hop, stretch_id, body, mentioned_agent_ids, mentioned_user_ids, meta, origin,
@@ -1702,7 +1832,8 @@ export async function insertMessageWithRuns(
         union all
         select gen_random_uuid(), ${input.orgId}::uuid, 'search.index',
           jsonb_build_object('kind', 'message', 'sourceId', m.id), 'search.index:message:' || m.id, 8 from m
-          where not ${mediaOnly}::boolean and not ${routineInstructionSql(sql`m.author_type`, sql`m.meta`)}
+          -- Nor what the index leaves out anyway: a notice only its agent reads, or one that is never news.
+          where not ${mediaOnly || isQuietNotice(input.meta ?? {})}::boolean and not ${routineInstructionSql(sql`m.author_type`, sql`m.meta`)}
         union all
         select gen_random_uuid(), ${input.orgId}::uuid, 'message.posted', jsonb_build_object('messageId', m.id),
           'message.posted:' || m.id, 8 from m
@@ -2107,7 +2238,7 @@ export async function postPersonMessage(
         )
       : null;
   const save = (db: Executor, forumAgents = input.forumAgents) =>
-    insertMessageWithRuns(db, { ...sent, forumAgents }, { startRuns: true, mentions });
+    insertMessageWithRuns(db, { ...sent, forumAgents }, { startRuns: true, mentions, channelKind: channel.kind });
   let updatedRoot: MessageView | undefined;
   const replyRoot = input.threadId;
   const posted = pickup
@@ -2867,6 +2998,8 @@ export async function listMessages(
     includeReplies?: boolean;
     includeDeleted?: boolean;
     deletedIds?: string[];
+    /** Told the page's own rows as they are read, before what this person may not see is taken out of them. */
+    onRows?: (rows: Message[]) => void;
   } = {},
 ): Promise<MessageView[]> {
   await requireChannelAccess(db, userId, orgId, channelId);
@@ -2912,7 +3045,9 @@ export async function listMessages(
       )
       .orderBy(desc(messages.createdAt), desc(messages.id))
       .limit(limit);
-    return withReceipts(db, orgId, [...(shows(root) ? [root] : []), ...replies.reverse()], userId, root);
+    const list = [...(shows(root) ? [root] : []), ...replies.reverse()];
+    options.onRows?.(list);
+    return withReceipts(db, orgId, list, userId, root);
   }
   const top = and(scope, isNull(messages.threadId), options.forumOnly ? sql`${messages.meta} ? 'forum'` : undefined);
   let rows: Message[];
@@ -2954,6 +3089,7 @@ export async function listMessages(
         .limit(limit)
     ).reverse();
   }
+  options.onRows?.(rows);
   if (!options.includeReplies) return withReceipts(db, orgId, rows, userId);
   const [views, repliesOf] = await Promise.all([
     withReceipts(db, orgId, rows, userId),
@@ -3251,11 +3387,21 @@ async function withReceipts(
     };
   });
   const visible = await hidePersonalActionChecks(db, orgId, views);
-  return withGoneQuotes(
-    db,
-    orgId,
-    await withDeletedArtifacts(db, orgId, await withWikiLinks(db, orgId, visible), viewerId),
-  );
+  // Each looks at one thing of a message's meta and changes that alone.
+  const [linked, filed, quoted] = await Promise.all([
+    withWikiLinks(db, orgId, visible),
+    withDeletedArtifacts(db, orgId, visible, viewerId),
+    withGoneQuotes(db, orgId, visible),
+  ]);
+  return visible.map((v, i) => {
+    const [link, file, quote] = [linked[i], filed[i], quoted[i]];
+    if (link === v && file === v && quote === v) return v;
+    const meta = { ...v.meta };
+    if (link && link !== v) meta.wikiLinks = link.meta.wikiLinks;
+    if (file && file !== v) meta.artifacts = file.meta.artifacts;
+    if (quote && quote !== v) meta.replyTo = quote.meta.replyTo;
+    return { ...v, meta };
+  });
 }
 
 /** Ids of quoted messages that still exist (not deleted); null when none of `list` quotes a message. */
