@@ -10,7 +10,7 @@
  *
  * Everything is timed from inside the page, the same way in both: how long until the screen shows what was asked
  * (`shown`: from the press to the second frame that has it), the longest wait between two frames until the page rests
- * again (`gap`), and the time the main thread couldn't answer a message meanwhile (`busy`: waits of 4 ms and more).
+ * again (`gap`), and how long the main thread kept a message waiting meanwhile (`busy`), asked every few milliseconds.
  * `--desktop` tells the page it is in the desktop app, whose window has its own styles, drawn by the graphics card or
  * by the CPU (Linux's compatibility mode, in WebKit too). Needs Linux with kwin_wayland, python3-gi and
  * gir1.2-webkit2-4.1.
@@ -72,13 +72,16 @@ const DESKTOP = flags.desktop
 /** In the page before anything of its own: `__probe.start()`, then `__probe.stop()` once it rests. */
 const PROBE = `${DESKTOP}
 window.__probe = (() => {
-  let on = false, busy = 0, gap = 0, last = 0, frame = 0, held = 0;
+  let on = false, asking = false, busy = 0, gap = 0, last = 0, frame = 0, held = 0;
   const { port1, port2 } = new MessageChannel();
+  // A question every few ms, never one after another: asked without a pause, they alone slowed WebKit's page by a third.
+  const ask = () => port2.postMessage(0);
   port1.onmessage = () => {
     const now = performance.now();
-    if (now - last >= 4) { busy += now - last; held = now; }
+    if (now - last > 10) { busy += now - last - 6; held = now; }
     last = now;
-    if (on) port2.postMessage(0);
+    if (on) setTimeout(ask, 2);
+    else asking = false;
   };
   const tick = () => {
     if (!on) return;
@@ -89,7 +92,8 @@ window.__probe = (() => {
   };
   const start = () => {
     on = true; busy = gap = frame = 0; last = held = performance.now();
-    port2.postMessage(0); requestAnimationFrame(tick);
+    if (!asking) { asking = true; ask(); }
+    requestAnimationFrame(tick);
   };
   // At rest: half a second with the main thread and the frames free.
   const stop = async () => {
@@ -328,6 +332,19 @@ async function startServer() {
   }
 }
 
+/** Opens a page and waits until it is the one there: right after the order, the window still answers for the last. */
+async function arrive(page: Page, path: string) {
+  await page.goto(base + path);
+  const there = `return location.href.startsWith(${JSON.stringify(base + path)}) && !!window.__probe`;
+  for (let i = 0; i < 200; i++) {
+    await Bun.sleep(30);
+    // Asked of a page on its way out, it may never answer.
+    const asked = page.run<boolean>(there).catch(() => false);
+    if (await Promise.race([asked, Bun.sleep(500).then(() => false)])) return;
+  }
+  throw new Error(`${path} never came`);
+}
+
 /** Signs the window in with a one-time token, from a page of the server's own. */
 async function signIn(page: Page) {
   const minted = await fetch(`${base}/api/auth/owner-key`, {
@@ -340,8 +357,7 @@ async function signIn(page: Page) {
     }),
   });
   const { token } = (await minted.json()) as { token: string };
-  await page.goto(`${base}/api/health`);
-  await Bun.sleep(700);
+  await arrive(page, "/api/health");
   const status = await page.run<number>(`return (await fetch("/api/auth/sign-in/one-time-token", { method: "POST",
     headers: { "content-type": "application/json" }, body: ${JSON.stringify(JSON.stringify({ token }))} })).status`);
   if (status !== 200) throw new Error(`the sign-in was refused: ${status}`);
@@ -381,14 +397,7 @@ async function measure(page: Page): Promise<Results> {
   const until = (done: string, at: string) => page.run<number>(`return await __probe.until(() => ${done}, ${at})`);
   /** A page loaded from nothing, on its own clock. */
   const open = async (path: string, done: string) => {
-    await page.goto(base + path);
-    for (let i = 0; i < 100; i++) {
-      await Bun.sleep(30);
-      const there = await page
-        .run<boolean>(`return location.pathname === "${path}" && !!window.__probe`)
-        .catch(() => 0);
-      if (there) break;
-    }
+    await arrive(page, path);
     return until(done, "0");
   };
   const follow = async (path: string, done: string) => {
@@ -398,7 +407,7 @@ async function measure(page: Page): Promise<Results> {
     return until(`location.pathname === "${path}" && ${done}`, "window.__at");
   };
   const c = (id: string) => `${org}/c/${id}`;
-  const blank = () => page.goto(`${base}/api/health`).then(() => Bun.sleep(300));
+  const blank = () => arrive(page, "/api/health");
 
   await step(
     "open the app, nothing kept",
@@ -445,7 +454,9 @@ async function measure(page: Page): Promise<Results> {
     }
     return (await page.run<number>("return performance.now()")) - start;
   });
-  const main = (chars: number) => `document.querySelector('main')?.innerText.length > ${chars}`;
+  /** The page on screen says something: a conversation kept behind it is a `main` too. */
+  const main = (chars: number) =>
+    `[...document.querySelectorAll('main')].some((m) => m.checkVisibility() && m.innerText.length > ${chars})`;
   const pages: [string, string, string][] = [
     ["open Home", `${org}/home`, main(80)],
     ["open Tasks", `${org}/issues`, "document.querySelectorAll('[data-card]').length > 5"],

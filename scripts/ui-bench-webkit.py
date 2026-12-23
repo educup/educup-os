@@ -33,6 +33,22 @@ def answer(order, **what):
     sys.stdout.flush()
 
 
+def posted(_manager, message):
+    value = message.get_js_value() if hasattr(message, "get_js_value") else message
+    sys.stdout.write(value.to_string() + "\n")
+    sys.stdout.flush()
+
+
+view.get_user_content_manager().connect("script-message-received::bench", posted)
+view.get_user_content_manager().register_script_message_handler("bench")
+
+
+def send(e):
+    Gtk.main_do_event(e)
+    # Freed with its window still set, an event gives up a hold on the window it never had.
+    e.any.window = None
+
+
 def event(kind, **fields):
     e = Gdk.Event.new(kind)
     e.any.window = view.get_window()
@@ -49,7 +65,7 @@ def event(kind, **fields):
     part.time = int(GLib.get_monotonic_time() / 1000)
     for name, value in fields.items():
         setattr(part, name, value)
-    Gtk.main_do_event(e)
+    send(e)
 
 
 def key(name, control):
@@ -63,21 +79,22 @@ def key(name, control):
         e.set_device(Gdk.Display.get_default().get_default_seat().get_keyboard())
         e.key.time = int(GLib.get_monotonic_time() / 1000)
         e.key.keyval, e.key.hardware_keycode, e.key.state = keyval, code, state
-        Gtk.main_do_event(e)
+        send(e)
 
 
 def do(order):
     what = order["do"]
     if what == "run":
-        def ran(_view, result):
-            try:
-                value = view.call_async_javascript_function_finish(result)
-                text = value.to_json(0) if value and not value.is_undefined() else None
-                answer(order, value=json.loads(text) if text else None)
-            except GLib.Error as error:
-                answer(order, error=error.message)
-
-        view.call_async_javascript_function(order["body"], -1, None, None, None, None, ran)
+        # The page posts its answer as text (`posted`): asked for a value, WebKit now and then refuses a plain one.
+        view.evaluate_javascript(
+            """(async () => {
+              const say = (what) => webkit.messageHandlers.bench.postMessage(JSON.stringify({ id: %d, ...what }));
+              try { say({ value: (await (async () => { %s })()) ?? null }); }
+              catch (error) { say({ error: String(error?.message ?? error) }); }
+            })();"""
+            % (order["id"], order["body"]),
+            -1, None, None, None, None,
+        )
         return
     if what == "goto":
         view.load_uri(order["url"])
@@ -139,3 +156,5 @@ def read(channel, _condition):
 
 GLib.io_add_watch(sys.stdin, GLib.PRIORITY_DEFAULT, GLib.IOCondition.IN | GLib.IOCondition.HUP, read)
 Gtk.main()
+# At once: taken apart in whatever order Python picks, GTK and WebKit trip over each other.
+os._exit(0)
