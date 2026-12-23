@@ -1,4 +1,4 @@
-import { getMembership } from "@agenteschat/engine";
+import { getMembership, oneRead } from "@agenteschat/engine";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { apiError, domainErrorResponse } from "../../http/errors";
@@ -158,7 +158,8 @@ export function partRoute(api: OpenAPIHono, part: BootPart, personal: boolean): 
  * `GET …/boot` (ADR 0268, 0330): a first screen in one round trip. Each part is answered by the handler of the route
  * that answers it alone, so its body, its checks and its errors are that route's; what every request goes through before
  * its handler (the session, the body's limit, the headers, compression) ran once, for the boot itself. They run side by
- * side and share what the process keeps of the person: the session, the membership, who may see what. A part that fails
+ * side and share what the process keeps of the person (the session, the membership, who may see what) and what several
+ * of them read (`onceInRead`). A part that fails
  * says its status and the app reads it on its own. The routes stay as they are: they are what refreshes each part.
  *
  * `ask` answers a request through the whole app: for a part whose handler `partRoute` doesn't vouch for.
@@ -279,15 +280,17 @@ export function bootRoutes(
         }
       };
 
-      const answers = await Promise.all(
-        wanted.map(async (part) => {
-          try {
-            return [part, await read(part)] as const;
-          } catch (error) {
-            deps.log?.warn("boot part failed", { part, error });
-            return [part, { status: 500, body: null }] as const;
-          }
-        }),
+      const answers = await oneRead(() =>
+        Promise.all(
+          wanted.map(async (part) => {
+            try {
+              return [part, await read(part)] as const;
+            } catch (error) {
+              deps.log?.warn("boot part failed", { part, error });
+              return [part, { status: 500, body: null }] as const;
+            }
+          }),
+        ),
       );
       return c.json({ parts: Object.fromEntries(answers) }, 200);
     },

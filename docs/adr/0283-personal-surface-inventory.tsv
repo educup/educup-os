@@ -1814,7 +1814,7 @@ route	GET /api/app/organizations/{orgId}/artifacts/{artifactId}/versions	persona
 route	GET /api/app/organizations/{orgId}/audit	personal-safe	test:wiki-purge-audit,workspace-audit	Executed owner and third-party comparisons cover this privacy boundary.
 route	GET /api/app/organizations/{orgId}/billing-offer	not-personal-reachable	source:b1bdacb02dc6	billing serves its own account, integration or system resource under its route permissions
 route	GET /api/app/organizations/{orgId}/blocks/{artifactId}/state	personal-safe	guard:getArtifact	getArtifact is called on this path.
-route	GET /api/app/organizations/{orgId}/boot	not-personal-reachable	source:35584f00279d	boot answers with the handlers of its parts' own routes, each classified in its own row
+route	GET /api/app/organizations/{orgId}/boot	not-personal-reachable	source:d8540320edf6	boot answers with the handlers of its parts' own routes, each classified in its own row
 route	GET /api/app/organizations/{orgId}/brain-machines	personal-safe	guard:getMembership	getMembership is called on this path.
 route	GET /api/app/organizations/{orgId}/browser-profiles	personal-safe	guard:getMembership	getMembership is called on this path.
 route	GET /api/app/organizations/{orgId}/browser/handoffs/{handoffId}	personal-safe	guard:requireBrowserAccess	requireBrowserAccess and requireBrowserControl check personal ownership first
