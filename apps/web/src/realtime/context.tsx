@@ -62,6 +62,7 @@ import {
   cacheTeamCard,
   callRecapUpdateOf,
   catchUpChannel,
+  catchUpShown,
   consultSeeds,
   createBrowserLiveConnection,
   desktopPointerOf,
@@ -86,7 +87,6 @@ import {
   recheckRuns,
   reconcileConsults,
   reconcileRuns,
-  reconcileWorkspaceDeletions,
   refreshMission,
   refreshProposals,
   refreshRepliedThread,
@@ -546,18 +546,11 @@ export function RealtimeProvider({
     });
     // Catch up over HTTP after a reconnect or a server's resync: events sent meanwhile are gone.
     const offCatchUp = conn.onCatchUp((full) => {
-      void reconcileWorkspaceDeletions(api, qc, orgId);
-      if (!full) {
-        void qc.refetchQueries({ queryKey: keys.org(orgId), type: "active" });
-        void qc.refetchQueries({ queryKey: keys.me, type: "active" });
-        return;
-      }
       // Reactions heard live may be stale now: the refetched message lists carry them again.
-      qc.removeQueries({ queryKey: ["org", orgId, "reactions"] });
+      if (full) qc.removeQueries({ queryKey: ["org", orgId, "reactions"] });
       // Nothing sent while the socket was down reached this tab, so everything the workspace holds may be old: what
       // is on screen reads again now, the rest when it is shown.
-      void qc.invalidateQueries({ queryKey: keys.org(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.me });
+      void catchUpShown(qc, api, orgId, full);
     });
     // The first open too, for what a return from the billing service changes: a new plan's limits, standing and
     // computer can land in core between this page's first reads and the socket's open, and that event reaches no one.

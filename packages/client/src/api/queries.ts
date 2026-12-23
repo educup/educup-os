@@ -2839,7 +2839,8 @@ export async function reconcileMessageDeletions(api: ApiClient, qc: QueryClient,
     void qc.invalidateQueries({ queryKey: prefix, predicate: (q) => isMessageList(q.queryKey) });
 }
 
-export function reconcileWorkspaceDeletions(api: ApiClient, qc: QueryClient, orgId: string) {
+/** The conversations whose messages this app holds: cached, or on a screen. */
+function conversationsHeld(qc: QueryClient, orgId: string): string[] {
   const channels = new Set(
     qc
       .getQueryCache()
@@ -2849,7 +2850,13 @@ export function reconcileWorkspaceDeletions(api: ApiClient, qc: QueryClient, org
   for (const page of displayedMessagePages.get(qc) ?? []) {
     if (page.orgId === orgId) channels.add(page.channelId);
   }
-  return Promise.all([...channels].map((channelId) => reconcileMessageDeletions(api, qc, orgId, channelId)));
+  return [...channels];
+}
+
+export function reconcileWorkspaceDeletions(api: ApiClient, qc: QueryClient, orgId: string) {
+  return Promise.all(
+    conversationsHeld(qc, orgId).map((channelId) => reconcileMessageDeletions(api, qc, orgId, channelId)),
+  );
 }
 
 export function useDeleteMessage(orgId: string) {
@@ -3111,6 +3118,59 @@ export function catchUpWorkspace(qc: QueryClient, full: boolean): Promise<unknow
   ]);
 }
 
+/** The longest the second reads of `catchUpShown` wait for the first: a request that hangs holds nothing else back. */
+const FIRST_READS_MS = 3000;
+
+/**
+ * What the web reads again when its socket comes back (`RealtimeConnection.onCatchUp`). Its page stays on screen whole,
+ * the sidebar, the columns and the open pages, so all of it reads again; asking for each part at once was over a
+ * hundred requests that the conversation being read had to queue among. So, in order:
+ * - everything is marked out of date (after a short gap, only what is on screen);
+ * - the lists every screen shares, in one request (`readBoot`), `me` and the open conversations read now;
+ * - then whatever on screen is still marked: a file's card or a list those reads brought isn't asked for again.
+ * Deleted messages are looked for at once in the open conversations and then, one at a time, in the ones kept behind
+ * them; one opened before its turn is looked at as it opens (`openConversation`).
+ */
+export async function catchUpShown(qc: QueryClient, api: ApiClient, orgId: string, full: boolean): Promise<void> {
+  const org = keys.org(orgId);
+  const open = new Set(openConversationIds(qc, orgId));
+  const conversation = ({ queryKey: k }: Query) =>
+    (k[2] === "channel" && open.has(k[3] as string)) ||
+    (k[2] === "threads" && k[3] === "channel" && open.has(k[4] as string)) ||
+    (k[2] === "dmReads" && open.has(k[3] as string));
+  const mark = { refetchType: "none", ...(full ? {} : { type: "active" as const }) } as const;
+  void qc.invalidateQueries({ queryKey: org, ...mark });
+  void qc.invalidateQueries({ queryKey: keys.me, ...mark });
+  const kept = conversationsHeld(qc, orgId).filter((id) => !open.has(id));
+  const looked = Promise.all([...open].map((id) => reconcileMessageDeletions(api, qc, orgId, id)));
+  const first = Promise.allSettled([
+    readBoot(qc, api, orgId, { force: true }),
+    qc.refetchQueries({ queryKey: keys.me, type: "active" }),
+    qc.refetchQueries({ queryKey: org, type: "active", predicate: conversation }),
+  ]);
+  const owed = owedDeletions.get(qc) ?? new Map<string, () => Promise<void>>();
+  owedDeletions.set(qc, owed);
+  for (const id of kept) owed.set(`${orgId}:${id}`, () => reconcileMessageDeletions(api, qc, orgId, id));
+  await Promise.race([first, new Promise((r) => setTimeout(r, FIRST_READS_MS))]);
+  await qc.refetchQueries(
+    { queryKey: org, type: "active", predicate: (q) => q.state.isInvalidated && q.state.fetchStatus === "idle" },
+    { cancelRefetch: false },
+  );
+  await looked;
+  for (const id of kept) await payDeletions(qc, orgId, id);
+}
+
+/** Conversations kept behind the open ones whose deleted messages a catch-up has yet to look for. */
+const owedDeletions = new WeakMap<QueryClient, Map<string, () => Promise<void>>>();
+
+async function payDeletions(qc: QueryClient, orgId: string, channelId: string) {
+  const owed = owedDeletions.get(qc);
+  const look = owed?.get(`${orgId}:${channelId}`);
+  if (!look) return;
+  owed?.delete(`${orgId}:${channelId}`);
+  await look();
+}
+
 /**
  * Whether a conversation's latest page is as current as its live events made it: a screen has kept it open since its
  * last whole read, and nothing marked it out of date since (a long time away, a read that failed).
@@ -3135,6 +3195,7 @@ export function openConversation(qc: QueryClient, orgId: string, channelId: stri
   const sessions = openSessions.get(qc) ?? new Map<string, number>();
   openSessions.set(qc, sessions);
   if (!sessions.has(key)) sessions.set(key, nextSession++);
+  void payDeletions(qc, orgId, channelId);
   let closed = false;
   return () => {
     if (closed) return;
@@ -6946,7 +7007,8 @@ export const useArtifactBlob = (orgId: string, id: string, version: number, enab
     queryKey: keys.artifactBlob(orgId, id, version),
     queryFn: () => api.artifacts.fileBlob(orgId, id, version),
     enabled,
-    staleTime: Number.POSITIVE_INFINITY,
+    // Not even by a catch-up, which marks everything the workspace holds. One that failed is asked for again.
+    staleTime: (q) => (q.state.data === undefined ? Number.POSITIVE_INFINITY : "static"),
     gcTime: 60_000,
     retry: false,
     meta: { quiet: true },
