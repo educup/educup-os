@@ -16,6 +16,7 @@ import { useTranslation } from "react-i18next";
 import { ySyncPlugin, ySyncPluginKey } from "y-prosemirror";
 import type * as Y from "yjs";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { useRowAction } from "@/hooks/useRowAction";
 import { useToast } from "@/lib/toast";
 import type { LiveEditorProps } from "../editor";
 import { FontAssetUrl, fontFamilyCss, loadFontRef } from "../fonts";
@@ -354,6 +355,9 @@ export function DocumentEditor(props: LiveEditorProps) {
     }
   };
 
+  const pickFromDrive = useRowAction((a: Artifact) => void fromDrive(a));
+  const closeDrive = useCallback(() => setDriveOpen(false), []);
+
   // ── The editor ─────────────────────────────────────────────────────────────────────────────────────────────────
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: made once per document and mode; the rest is read live
@@ -449,7 +453,10 @@ export function DocumentEditor(props: LiveEditorProps) {
   // Undo and redo follow the file's history (this person's own steps).
   useEffect(() => {
     const undo = room.undo;
-    const sync = () => setHistory({ undo: undo.canUndo(), redo: undo.canRedo() });
+    const sync = () => {
+      const next = { undo: undo.canUndo(), redo: undo.canRedo() };
+      setHistory((was) => (was.undo === next.undo && was.redo === next.redo ? was : next));
+    };
     sync();
     undo.on("stack-item-added", sync);
     undo.on("stack-item-popped", sync);
@@ -726,12 +733,7 @@ export function DocumentEditor(props: LiveEditorProps) {
             if (files.length) void upload(files);
           }}
         />
-        <DrivePicker
-          orgId={orgId}
-          open={driveOpen}
-          onClose={() => setDriveOpen(false)}
-          onPick={(a) => void fromDrive(a)}
-        />
+        <DrivePicker orgId={orgId} open={driveOpen} onClose={closeDrive} onPick={pickFromDrive} />
         {fontFromDrive.picker}
         {fileFontsOpen && (
           <FileFontsDialog

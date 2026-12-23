@@ -461,8 +461,12 @@ export {
   type LiveRoomView,
   type UseLiveRoomOptions,
   useLiveDocVersion,
+  useLiveLoaded,
+  useLiveMode,
+  useLivePeer,
   useLivePeers,
   useLiveRoom,
+  useLiveSaving,
   useLiveSelector,
 } from "./live/hooks";
 export {

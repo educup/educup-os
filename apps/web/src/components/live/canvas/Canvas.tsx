@@ -1,4 +1,11 @@
-import { useApi, useFileFonts, useLivePeers, useLiveSelector, useRetryImages } from "@agenteschat/client";
+import {
+  useApi,
+  useFileFonts,
+  useLiveLoaded,
+  useLivePeers,
+  useLiveSelector,
+  useRetryImages,
+} from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { type FontWeight, groupMembersOf, LOCAL, outermostGroup } from "@agenteschat/live";
@@ -39,13 +46,13 @@ import {
   type DragEvent,
   type KeyboardEvent,
   type MouseEvent,
+  memo,
   type PointerEvent,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { fileSaver } from "@/components/artifacts/fileSaver";
@@ -53,6 +60,7 @@ import { ImageZoom } from "@/components/artifacts/ImageZoom";
 import { useMaybeArtifactViewer } from "@/components/artifacts/viewer-context";
 import { useOrg } from "@/components/org-context";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
+import { useRowAction } from "@/hooks/useRowAction";
 import { copyImage as copyPicture, type MenuEntry, openContextMenu } from "@/lib/context-menu";
 import { useToast } from "@/lib/toast";
 import type { LiveEditorProps } from "../editor";
@@ -152,8 +160,7 @@ const PEN_TOLERANCE = 0.6;
  * undo each. Presence says where the pointer is, what is chosen and what this person sees (to be followed).
  */
 export function Canvas(props: LiveEditorProps) {
-  const state = useSyncExternalStore(props.room.subscribe, props.room.getState, props.room.getState);
-  if (!state.loaded) return <CanvasSkeleton />;
+  if (!useLiveLoaded(props.room)) return <CanvasSkeleton />;
   return <CanvasEditor {...props} />;
 }
 
@@ -448,10 +455,11 @@ function CanvasEditor({
     if (bounds) glideTo(fitCamera(bounds, stageRef.current, FIT_PADDING, 1), { user: true });
   }, [store, glideTo]);
 
-  const fitSelection = useCallback(() => {
+  // The same for good: what is chosen is another list at every move of a drag.
+  const fitSelection = useRowAction(() => {
     const bounds = boundsOf(sel, store.now().byId);
     if (bounds) glideTo(fitCamera(bounds, stageRef.current, FIT_PADDING, 2), { user: true });
-  }, [sel, store, glideTo]);
+  });
 
   const zoomStep = useCallback(
     (dir: 1 | -1) => {
@@ -2224,6 +2232,11 @@ function CanvasEditor({
     openContextMenu(e.clientX, e.clientY, entries, e.target);
   };
 
+  // The dock's and the zoom island's own: the same for good, so a drag or a pan never draws them.
+  const chooseImage = useCallback(() => fileInput.current?.click(), []);
+  const askHere = useCallback(() => onAsk?.(), [onAsk]);
+  const toggleLayers = useCallback(() => setLayersOpen((open) => !open), []);
+
   // ── Drawing ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
   const view = visibleWorld(cam, stage);
@@ -2453,14 +2466,14 @@ function CanvasEditor({
                 onTool={pickTool}
                 onShape={pickShape}
                 onRoute={pickRoute}
-                onImage={() => fileInput.current?.click()}
-                onAsk={() => onAsk?.()}
+                onImage={chooseImage}
+                onAsk={askHere}
               />
             </div>
             <ZoomIsland
               zoom={cam.z}
               layers={layersOpen}
-              onLayers={() => setLayersOpen((open) => !open)}
+              onLayers={toggleLayers}
               onStep={zoomStep}
               onActual={zoomActual}
               onFit={fitAll}
@@ -2536,16 +2549,26 @@ function CanvasEditor({
   );
 }
 
-/** An arrow with its line worked out from its ends now (a bound end follows its shape). */
-function ArrowOf({
-  arrow,
-  byId,
-  editingLabel,
-}: {
+interface ArrowOfProps {
   arrow: ShapeView;
   byId: ReadonlyMap<string, ShapeView>;
   editingLabel: boolean;
-}) {
+}
+
+/** The shape an arrow's end is bound to, as it is now: all of the canvas its line depends on. */
+const boundTo = ({ arrow, byId }: ArrowOfProps, which: "from" | "to") => {
+  const end = arrow[which];
+  return end && "shape" in end ? byId.get(end.shape) : undefined;
+};
+
+const sameArrow = (a: ArrowOfProps, b: ArrowOfProps) =>
+  a.arrow === b.arrow &&
+  a.editingLabel === b.editingLabel &&
+  boundTo(a, "from") === boundTo(b, "from") &&
+  boundTo(a, "to") === boundTo(b, "to");
+
+/** An arrow with its line worked out from its ends now (a bound end follows its shape): draws as it or they change. */
+const ArrowOf = memo(function ArrowOf({ arrow, byId, editingLabel }: ArrowOfProps) {
   const line = arrowLine(arrow, byId);
   if (!line || arrow.hidden) return null;
   return (
@@ -2558,4 +2581,4 @@ function ArrowOf({
       look={arrow}
     />
   );
-}
+}, sameArrow);
