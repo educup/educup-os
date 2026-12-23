@@ -112,7 +112,7 @@ import { readList, readUnknownMembers, setOrgDeletion } from "../realtime/machin
 import type { ApiClient, ProjectDirection, ProjectMappings } from "./client";
 import { type AgentReactionEffect, useAgentReaction, useApi, useCardVia } from "./context";
 import { refreshGithubCards, useGithubRead, useGithubReader } from "./github-reader";
-import { ApiError, READ_TIMEOUT_MS, type UploadOptions } from "./http";
+import { ApiError, type UploadOptions } from "./http";
 import { keys, ME_HASH } from "./keys";
 import { keepSending, outbox } from "./outbox";
 import { usePrivateActions } from "./private-project-actions";
@@ -2384,6 +2384,7 @@ export const messagesQuery = (api: ApiClient, orgId: string, channelId: string) 
   queryOptions({
     queryKey: keys.messages(orgId, channelId),
     queryFn: async ({ client, queryKey }) => {
+      noteAsked(client, queryKey);
       const start = client.getQueryData<Message[]>(queryKey);
       const onCards = cardsInto(client, orgId);
       const session = liveSession(client, orgId, channelId);
@@ -3159,14 +3160,26 @@ const QUIET_MS = 60_000;
 export function askedWhileQuiet(qc: QueryClient, orgId: string, channelId: string): boolean {
   const lists = qc.getQueryCache().findAll({
     queryKey: ["org", orgId, "channel", channelId],
+/** When each conversation's list was last asked for whole, by the device's clock, per query client. */
+const askTimes = new WeakMap<QueryClient, Map<string, number>>();
+const noteAsked = (qc: QueryClient, queryKey: readonly unknown[]) => {
+  const times = askTimes.get(qc) ?? new Map<string, number>();
+  askTimes.set(qc, times);
+  times.set(hashKey(queryKey), Date.now());
+};
+/** How long before it was noted a read may have left: asked by the page itself, ahead of the app. */
+const ASKED_AHEAD_MS = 10_000;
+
     type: "active",
     predicate: (q) => isMessageList(q.queryKey),
   });
-  const landedSince = Date.now() - (QUIET_MS - READ_TIMEOUT_MS - 5000);
+  const since = Date.now() - (QUIET_MS - ASKED_AHEAD_MS - 5000);
+  const times = askTimes.get(qc);
   return (
     lists.length > 0 &&
     lists.every(
-      ({ state }) => state.fetchStatus === "fetching" || (!state.isInvalidated && state.dataUpdatedAt > landedSince),
+      ({ state, queryHash }) =>
+        (state.fetchStatus === "fetching" || !state.isInvalidated) && (times?.get(queryHash) ?? 0) > since,
     )
   );
 }
@@ -9166,6 +9179,7 @@ export function useThreadMessages(orgId: string, channelId: string | undefined, 
     ...threadMessagesQuery(api, orgId, channelId ?? "", rootId),
     placeholderData: () => {
       const root = channelId ? cachedTopLevel(qc, orgId, rootId, channelId) : undefined;
+      noteAsked(client, queryKey);
       return root ? [root] : undefined;
     },
     enabled: Boolean(channelId),
