@@ -1,7 +1,7 @@
 import type { Artifact } from "@agenteschat/client";
 import { isLiveFileKind } from "@agenteschat/client";
 import type { DriveDrag } from "@agenteschat/client/lib/drive";
-import { keepWhole, relativeTime } from "@agenteschat/client/lib/format";
+import { keepWhole } from "@agenteschat/client/lib/format";
 import { Button, Checkbox, cx, Icon, MoreMenu } from "@agenteschat/ui";
 import { type MouseEvent, memo } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,6 +10,7 @@ import type { ArtifactMenuOptions } from "@/components/artifacts/ArtifactActions
 import { itemIcon } from "@/components/artifacts/kind-mark";
 import { useAuthorName, useWhoSees } from "@/components/artifacts/viewer-context";
 import { MenuEntries } from "@/components/DesktopMenus";
+import { useAgo } from "@/hooks/useAgo";
 import { useNearRow } from "@/hooks/useNearRow";
 import type { MenuEntry } from "@/lib/context-menu";
 import { entityMenu } from "@/lib/entity-menu";
@@ -71,10 +72,11 @@ export const DriveCard = memo(function DriveCard({
   dragging,
   selectionMenu,
 }: ItemProps) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const authorName = useAuthorName();
   const name = authorName(a.createdBy);
   const who = useWhoSees()(a);
+  const when = useAgo(a.updatedAt);
   const { ref, near } = useNearRow(first);
   const menu = itemMenu(a, entries, { onOpen, onDelete, onRename, onMove }, selectionMenu);
   return (
@@ -112,7 +114,7 @@ export const DriveCard = memo(function DriveCard({
           <span className="drive-card__name">{name}</span>
           {!who && <span className="drive-card__where">{where}</span>}
           <time className="drive-card__when tabular" dateTime={a.updatedAt}>
-            {relativeTime(t, i18n.language, a.updatedAt)}
+            {when}
           </time>
         </span>
         {/* A private file: who sees it, on a line of its own so it stays whole, in its where's place. */}
@@ -193,11 +195,11 @@ export const DriveRow = memo(function DriveRow({
   dragging,
   selectionMenu,
 }: ItemProps) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const authorName = useAuthorName();
   const name = authorName(a.createdBy);
   const who = useWhoSees()(a);
-  const when = relativeTime(t, i18n.language, a.updatedAt);
+  const when = useAgo(a.updatedAt);
   const { ref, near } = useNearRow(first);
   const menu = itemMenu(a, entries, { onOpen, onDelete, onRename, onMove }, selectionMenu);
   return (

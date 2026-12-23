@@ -299,6 +299,13 @@ html .tm-more:focus-visible:not([data-pointed]) {
 }
 .tm-row--ended:first-child {
   border-top: 0;
+  /* Its ring (chosen, or reached with the keyboard) turns with the card's corners instead of being cut by them. */
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
+}
+.tm-row--ended:last-child {
+  border-end-start-radius: inherit;
+  border-end-end-radius: inherit;
 }
 .tm-row--ended .tm-hit {
   color: var(--ink2);

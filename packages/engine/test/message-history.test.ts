@@ -6,6 +6,7 @@ import {
   addReceiptSummaries,
   type ChannelEvent,
   channelActivityForViewers,
+  createAgent,
   deleteMessage,
   insertMessage,
   messageHistory,
@@ -250,4 +251,48 @@ test("an edit tells the message it made, its words as quotes and lists say them,
   await Bun.sleep(1);
   off();
   expect(heard[1]).toEqual({ type: "message.revised", channelId });
+});
+
+test("an edit is told to each person as the message was: no run of another person's agent, no words outside its audience", async () => {
+  const { orgId, channelId, reader, m } = await seed();
+  const mine = await createAgent(
+    f.db,
+    f.owner.id,
+    orgId,
+    { name: "Mine", handle: "mine", scope: "personal" },
+    { model: "claude-sonnet-5-5" },
+  );
+  const [run] = await f.db
+    .insert(schema.agentRuns)
+    .values({
+      orgId,
+      agentId: mine.id,
+      channelId,
+      threadRootId: m.id,
+      triggerMessageId: m.id,
+      status: "done",
+      trigger: "mention",
+      hop: 0,
+    } as never)
+    .returning();
+  const message = { ...messageView(m), body: "Second", meta: { steeredRunIds: [run?.id] } };
+  const event = { type: "message.revised", channelId, messageId: m.id, message, excerpt: "Second" } as ChannelEvent;
+  const told = async (viewerId: string) => (await channelActivityForViewers(f.db, orgId, event))(viewerId);
+  expect(await told(f.owner.id)).toMatchObject({ message: { body: "Second", meta: { steeredRunIds: [run?.id] } } });
+  expect(await told(reader.id)).toMatchObject({ message: { body: "Second", meta: {} } });
+  expect(JSON.stringify(await told(reader.id))).not.toContain(run?.id ?? "no run");
+  // Held to an audience: who is outside it hears that the conversation changed, and reads what they may see.
+  const held = await insertMessage(f.db, {
+    orgId,
+    channelId,
+    author: { type: "person", userId: f.owner.id },
+    body: "Held",
+    audience: [f.owner.id, reader.id],
+  });
+  const later = await addMember(f.db, orgId, "member", "Later");
+  await f.db.insert(schema.channelMembers).values({ orgId, channelId, userId: later.id });
+  const kept = { ...event, messageId: held.id, message: messageView(held), excerpt: "Held" } as ChannelEvent;
+  const toldHeld = async (viewerId: string) => (await channelActivityForViewers(f.db, orgId, kept))(viewerId);
+  expect(await toldHeld(later.id)).toEqual({ type: "message.revised", channelId } as never);
+  expect(await toldHeld(f.owner.id)).toMatchObject({ messageId: held.id });
 });

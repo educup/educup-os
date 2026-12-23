@@ -1,4 +1,5 @@
-import { BOOT_QUERY, PART_PATHS, partStands, type ReadAnswer } from "@agenteschat/client";
+import { BOOT_QUERY, keys, PART_PATHS, partStands, type ReadAnswer } from "@agenteschat/client";
+import { hashKey, type QueryClient } from "@tanstack/react-query";
 
 /**
  * What the page's address names, asked by index.html before any of the app has loaded: the person and the server, each
@@ -130,4 +131,16 @@ export function dropEarlyUnlessSignedIn(me: Promise<unknown>) {
   void me.then((person) => {
     if (!person) earlyReads.drop();
   }, earlyReads.drop);
+}
+
+/**
+ * Whoever was signed in leaves (signed out, or the session ended) and the page stays: what was asked for them and
+ * nobody took yet must never answer whoever signs in next here.
+ */
+export function dropEarlyOnSignOut(qc: QueryClient) {
+  const me = hashKey(keys.me);
+  return qc.getQueryCache().subscribe((event) => {
+    if (event.query.queryHash !== me) return;
+    if (event.type === "removed" || (event.type === "updated" && event.query.state.data === null)) earlyReads.drop();
+  });
 }
