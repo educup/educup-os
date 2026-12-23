@@ -54,10 +54,7 @@ export function thumbRoutes(deps: AppDeps) {
     return artifacts;
   };
   /** Whether each of a grid's pictures may be seen, and where it is: one read for those that ask together. */
-  const stored = together((who, refs: { id: string; version: number }[]) => {
-    const [orgId = "", userId = ""] = who.split("/");
-    return storedFilesOfArtifacts(engine(), userId, orgId, refs);
-  });
+  const stored = together<{ id: string; version: number }, StoredFile | Error>();
   app.get("/organizations/:orgId/artifacts/:artifactId/thumb", async (c) => {
     const width = THUMB_WIDTHS.find((w) => String(w) === c.req.query("w"));
     const version = Number(c.req.query("version"));
@@ -65,7 +62,11 @@ export function thumbRoutes(deps: AppDeps) {
       return apiError(c, 400, "invalid_request", "Ask for a version and a width of 96, 480 or 960");
     }
     const orgId = c.req.param("orgId");
-    const file = await stored(`${orgId}/${c.get("user").id}`, { id: c.req.param("artifactId"), version });
+    const userId = c.get("user").id;
+    const asked = { id: c.req.param("artifactId"), version };
+    const file = await stored(`${orgId}/${userId}`, asked, (refs) =>
+      storedFilesOfArtifacts(engine(), userId, orgId, refs),
+    );
     if (file instanceof Error) throw file;
     const { key, read } = pictureOf(engine(), orgId, file);
     const small = await thumbnail(key, width, read);

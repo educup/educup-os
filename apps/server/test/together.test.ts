@@ -4,11 +4,13 @@ import { together } from "../src/http/together";
 test("asked together, read once; asked while a read is under way, read after it", async () => {
   const reads: [string, number[]][] = [];
   let hold: Promise<void> = Promise.resolve();
-  const double = together(async (who, questions: number[]) => {
-    reads.push([who, questions]);
-    await hold;
-    return questions.map((q) => q * 2);
-  }, 3);
+  const line = together<number, number>(3);
+  const double = (who: string, question: number) =>
+    line(who, question, async (questions) => {
+      reads.push([who, questions]);
+      await hold;
+      return questions.map((q) => q * 2);
+    });
   expect(await Promise.all([1, 2].map((q) => double("ana", q)))).toEqual([2, 4]);
   expect(reads).toEqual([["ana", [1, 2]]]);
 
@@ -36,12 +38,14 @@ test("asked together, read once; asked while a read is under way, read after it"
 
 test("a read that fails fails those it was for, and the next ones are read again", async () => {
   let fails = true;
-  const ask = together(async (_who, questions: number[]) => {
-    if (fails) throw new Error("no database");
-    return questions;
-  });
-  const both = await Promise.allSettled([ask("ana", 1), ask("ana", 2)]);
+  const line = together<number, number>();
+  const one = (question: number) =>
+    line("ana", question, async (questions) => {
+      if (fails) throw new Error("no database");
+      return questions;
+    });
+  const both = await Promise.allSettled([one(1), one(2)]);
   expect(both.map((r) => r.status)).toEqual(["rejected", "rejected"]);
   fails = false;
-  expect(await ask("ana", 3)).toBe(3);
+  expect(await one(3)).toBe(3);
 });
