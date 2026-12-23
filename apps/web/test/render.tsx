@@ -29,6 +29,7 @@ import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { createToastStore } from "@/lib/toast";
 import { RealtimeProvider } from "@/realtime/context";
 import { routeTree } from "@/routeTree.gen";
+import type { ConnectCallMedia } from "../src/calls/media";
 import { fakeLiveOf } from "./fake-api";
 import { createFakeAuth } from "./fake-auth";
 import { fakeSockets } from "./fake-socket";
@@ -306,6 +307,8 @@ export async function renderApp(
     api: ApiClient;
     auth?: AuthClient;
     createSocket?: SocketFactory;
+    /** The media side of calls in the test's hands (else the fake server's own, `fakes/calls.ts`). */
+    connectCall?: ConnectCallMedia;
     strict?: boolean;
     /** A reload of the same browser: keep what this browser wrote down (unsent composer text). */
     reload?: boolean;
@@ -331,6 +334,7 @@ export async function renderApp(
   const services: AppServices = makeServices(options.api, options.auth, options.createSocket ?? sockets.factory, () =>
     backToSignIn({ router, ...services }),
   );
+  if (options.connectCall) services.connectCall = options.connectCall;
   if (options.fresh) {
     const defaults = services.queryClient.getDefaultOptions();
     services.queryClient.setDefaultOptions({ ...defaults, queries: { ...defaults.queries, staleTime: STALE_MS } });

@@ -1,9 +1,9 @@
 /**
  * A tab opened before a deploy keeps running the old app: it reads events the new server sends
  * with old code (another agent's answer shown as the agent's raw words), and crashes already fixed
- * keep coming from it. The page's own bundle (`/assets/index-<hash>.js`) is compared with the one
- * the server's index.html names now; once they differ the app is stale: it says so, and loads the new one at the first
- * safe moment (`reloadWhenSafe`), or at the next page change when the version is urgent.
+ * keep coming from it. The mark of the page's own files (`agentes-files`) is compared with the one in the server's
+ * index.html now; once they differ the app is stale: it says so, and loads the new one at the first safe moment
+ * (`reloadWhenSafe`), or at the next page change when the version is urgent.
  */
 import { writesInFlight } from "@agenteschat/client";
 import { lastInputAt, onScreenKeyboard, onSight, recordingVoice, type Sight, sight } from "@agenteschat/ui";
@@ -30,6 +30,12 @@ export function metaOf(html: string, name: string): string | null {
   return null;
 }
 
+/**
+ * Which build a page's HTML is of: the mark of all its files together (vite-import-map.ts). The start's own name says
+ * it only in a build without the mark: a file keeps its name while its own code stays the same.
+ */
+export const filesMarkOf = (html: string): string | null => metaOf(html, "agentes-files") ?? entryOf(html);
+
 /** This many new versions seen since the tab opened: it moves at the first short pause, not only when left alone. */
 export const URGENT_BEHIND = 3;
 
@@ -43,7 +49,7 @@ export interface VersionWatch {
 }
 
 export function createVersionWatch(options: {
-  /** The bundle this page runs (null: unknown, never stale). */
+  /** The build this page runs (`loadedFiles`; null: unknown, never stale). */
   loaded: string | null;
   /** When this page's bundle was built (`agentes-build` in its index.html; null: unknown, never known bad). */
   built?: string | null;
@@ -72,7 +78,7 @@ export function createVersionWatch(options: {
       inFlight ??= options
         .fetchHtml()
         .then((html) => {
-          const current = entryOf(html);
+          const current = filesMarkOf(html);
           if (!current || current === options.loaded) return;
           if (current !== seen) {
             seen = current;
@@ -98,6 +104,10 @@ export function createVersionWatch(options: {
 export function loadedEntry(doc: Document = document): string | null {
   return doc.querySelector<HTMLScriptElement>('script[type="module"][src]')?.getAttribute("src") ?? null;
 }
+
+/** Which build this page is of, as `filesMarkOf` reads it from a page's HTML. */
+export const loadedFiles = (doc: Document = document): string | null =>
+  doc.querySelector<HTMLMetaElement>('meta[name="agentes-files"]')?.content || loadedEntry(doc);
 
 /** When this page's bundle was built, as its index.html says. */
 export function loadedBuild(doc: Document = document): string | null {

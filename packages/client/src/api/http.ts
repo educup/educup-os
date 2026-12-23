@@ -88,6 +88,11 @@ export interface TransportOptions {
   early?: EarlyAnswers;
   /** Joins the reads of one conversation or workspace asked at the same moment in one request (`createReadJoiner`). */
   join?: boolean;
+  /**
+   * False: the channel list comes without each one's first people (`personIds`, `personCount`), for an app that draws
+   * no channel by them: finding them is half of what the list costs the server.
+   */
+  channelPeople?: boolean;
   /** Draws a video's stills before it is uploaded, where the platform can; null when it can't. */
   stillsOf?: (file: File) => Promise<VideoStills | null>;
 }

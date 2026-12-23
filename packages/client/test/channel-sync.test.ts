@@ -1,6 +1,6 @@
 import { expect, setSystemTime, test } from "bun:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
-import { askedWhileQuiet, keys } from "../src/index";
+import { type ApiClient, askedWhileQuiet, keys, type Message, messagesQuery, threadMessagesQuery } from "../src/index";
 import { watchChannelSync } from "../src/lib/channel-sync";
 import { applyChannelEvent, emptyStreams, reconcileRuns } from "../src/realtime/streams";
 
@@ -108,32 +108,51 @@ test("a quiet channel is not read again when what the screen holds was asked for
   s.stop();
 });
 
-test("a page was asked for while its channel was quiet when it is on its way, or landed moments ago", async () => {
+test("a page was asked for while its channel was quiet: by when it left, whatever came to it since", async () => {
   const qc = new QueryClient();
   const list = keys.messages("o1", "c1");
+  let answer = Promise.withResolvers<Message[]>();
+  const api = { chat: { messages: () => answer.promise } } as unknown as ApiClient;
   const asked = () => askedWhileQuiet(qc, "o1", "c1");
-  expect(asked()).toBe(false);
-  let answer = Promise.withResolvers<unknown[]>();
-  const observer = new QueryObserver(qc, { queryKey: list, queryFn: () => answer.promise });
-  const off = observer.subscribe(() => {});
-  expect(asked()).toBe(true);
-  answer.resolve([]);
-  await answer.promise;
-  await Bun.sleep(1);
-  expect(asked()).toBe(true);
-  // Marked by something it missed, then held since a while ago, then on its way again.
-  void qc.invalidateQueries({ queryKey: list, refetchType: "none" });
-  expect(asked()).toBe(false);
-  qc.setQueryData(list, [], { updatedAt: Date.now() - 40_000 });
-  expect(asked()).toBe(false);
-  answer = Promise.withResolvers();
-  void observer.refetch();
-  expect(asked()).toBe(true);
-  // A thread open beside it counts too.
-  qc.setQueryData(keys.thread("o1", "c1", "m1"), [], { updatedAt: 1 });
-  const thread = { queryKey: keys.thread("o1", "c1", "m1"), queryFn: () => [], staleTime: Number.POSITIVE_INFINITY };
-  const offThread = new QueryObserver(qc, thread).subscribe(() => {});
-  expect(asked()).toBe(false);
-  offThread();
-  off();
+  const land = async () => {
+    answer.resolve([]);
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+  };
+  try {
+    setSystemTime(new Date("2026-12-23T10:00:00Z"));
+    const later = (seconds: number) => setSystemTime(new Date(Date.now() + seconds * 1000));
+    expect(asked()).toBe(false);
+    const observer = new QueryObserver(qc, messagesQuery(api, "o1", "c1"));
+    const off = observer.subscribe(() => {});
+    expect(asked()).toBe(true);
+    await land();
+    expect(asked()).toBe(true);
+    // Marked by something it missed, then on its way again.
+    void qc.invalidateQueries({ queryKey: list, refetchType: "none" });
+    expect(asked()).toBe(false);
+    answer = Promise.withResolvers();
+    void observer.refetch();
+    expect(asked()).toBe(true);
+    // The phone slept for an hour with that read on its way: neither on its way nor landed just now does it count.
+    later(3600);
+    expect(asked()).toBe(false);
+    await land();
+    expect(asked()).toBe(false);
+    // Nor does a message of mine put in the list make it a page just read.
+    qc.setQueryData(list, []);
+    expect(asked()).toBe(false);
+    // A thread open beside it counts too.
+    answer = Promise.withResolvers();
+    void observer.refetch();
+    expect(asked()).toBe(true);
+    qc.setQueryData(keys.thread("o1", "c1", "m1"), []);
+    const thread = { ...threadMessagesQuery(api, "o1", "c1", "m1"), staleTime: Number.POSITIVE_INFINITY };
+    const offThread = new QueryObserver(qc, thread).subscribe(() => {});
+    expect(asked()).toBe(false);
+    offThread();
+    off();
+  } finally {
+    setSystemTime();
+    qc.clear();
+  }
 });

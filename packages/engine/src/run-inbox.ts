@@ -229,6 +229,16 @@ export async function takeInbox(
   runId: string,
   options: { awaitTriage?: boolean } = {},
 ): Promise<string[]> {
+  // Every turn asks, and almost always nobody wrote: seen without a lock, that is one trip, not three. What lands a
+  // moment later is found where it always was, at the next step and before the run ends. Not inside a transaction of
+  // the caller's, which counts on the lock.
+  if (!("rollback" in db)) {
+    const [now] = await db
+      .select({ pending: agentRuns.pendingMessageIds })
+      .from(agentRuns)
+      .where(eq(agentRuns.id, runId));
+    if (!now?.pending.length) return [];
+  }
   const deadline = Date.now() + TRIAGE_GRACE_MS;
   for (;;) {
     const taken = await db.transaction(async (tx) => {
@@ -252,7 +262,7 @@ export { BOUNDARY_IN_FLIGHT };
 
 /**
  * Puts what a tool boundary handed a turn and nobody confirmed back at the front of the run's inbox. Returns those ids.
- * `db` should be a transaction: the row is locked between the read and the move.
+ * The row is locked between the read and the move by the statement itself.
  */
 export async function returnInFlight(db: Executor, runId: string): Promise<string[]> {
   // One statement: every turn's end calls this, and almost always nothing is in flight.

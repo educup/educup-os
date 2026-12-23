@@ -1,4 +1,4 @@
-import type { ArtifactRef } from "@agenteschat/client";
+import { type ArtifactRef, newClientId, uploadUntilAnswered } from "@agenteschat/client";
 import { fileIcon, fitsUpload, formatBytes, MAX_UPLOAD_MB, previewKind } from "@agenteschat/client/lib/files";
 import { ComposerFile, type IconName } from "@agenteschat/ui";
 import { useEffect, useRef, useState } from "react";
@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useUploadFailed } from "@/components/Limits";
 import { useOrg } from "@/components/org-context";
+import { holdPage } from "@/lib/leave-guard";
 import { objectUrls } from "@/lib/object-urls";
 import { useToast } from "@/lib/toast";
 
@@ -22,6 +23,8 @@ export interface PendingFile {
   status: "uploading" | "done" | "failed";
   /** The share sent so far, 0 to 1, once the upload reports it. */
   progress?: number;
+  /** Uploading, and the connection is gone: it goes again by itself once it is back. */
+  waiting?: boolean;
   ref?: ArtifactRef;
 }
 
@@ -38,6 +41,12 @@ export function useComposerFiles(channelId: string | null, focus?: () => void, t
   const failed = useUploadFailed();
   const [files, setFiles] = useState<PendingFile[]>([]);
   const previews = useRef(new Set<string>());
+  // The box closed: nothing goes on trying to send a file into it.
+  const gone = useRef(new AbortController());
+  useEffect(() => {
+    if (gone.current.signal.aborted) gone.current = new AbortController();
+    return () => gone.current.abort();
+  }, []);
   const drop = (keep: (f: PendingFile) => boolean) => {
     for (const f of files) {
       if (keep(f) || !f.preview) continue;
@@ -53,6 +62,8 @@ export function useComposerFiles(channelId: string | null, focus?: () => void, t
       urls.clear();
     };
   }, []);
+  const uploading = files.some((f) => f.status === "uploading");
+  useEffect(() => (uploading ? holdPage() : undefined), [uploading]);
   const add = (list: File[]) => {
     const room = MAX_ATTACHMENTS - files.length;
     if (list.length > room) toast.show(t("channel.tooManyFiles", { max: MAX_ATTACHMENTS }), "error");
@@ -70,12 +81,16 @@ export function useComposerFiles(channelId: string | null, focus?: () => void, t
         ...prev,
         { key, name: file.name, icon: fileIcon(file.name, file.type), size: file.size, preview, status: "uploading" },
       ]);
-      api.artifacts
-        .upload(org.id, file, channelId ? { channelId, ...(threadId ? { threadId } : {}) } : {}, {
-          onProgress: (progress) => update({ progress }),
-        })
+      const place = channelId ? { channelId, ...(threadId ? { threadId } : {}) } : {};
+      const id = newClientId();
+      uploadUntilAnswered((how) => api.artifacts.upload(org.id, file, { id, ...place }, how), {
+        signal: gone.current.signal,
+        onProgress: (progress) => update({ progress }),
+        onWaiting: (waiting) => update({ waiting, progress: undefined }),
+      })
         .then((saved) => update({ status: "done", ref: { id: saved.id, version: saved.version, title: saved.title } }))
         .catch((error) => {
+          if (gone.current.signal.aborted) return;
           update({ status: "failed" });
           failed(error);
         });
@@ -88,7 +103,7 @@ export function useComposerFiles(channelId: string | null, focus?: () => void, t
     /** The files as they are now, for a box that draws them its own way (the new-issue form's grid). */
     items: files,
     remove: (key: string) => drop((x) => x.key !== key),
-    uploading: files.some((f) => f.status === "uploading"),
+    uploading,
     onFiles: add,
     clear: () => drop(() => false),
     attachments:
@@ -104,7 +119,7 @@ export function useComposerFiles(channelId: string | null, focus?: () => void, t
               progress={f.progress}
               statusLabel={
                 f.status === "uploading"
-                  ? t("channel.uploading")
+                  ? t(f.waiting ? "channel.sendingOffline" : "channel.uploading")
                   : f.status === "failed"
                     ? t("channel.uploadFailed")
                     : undefined

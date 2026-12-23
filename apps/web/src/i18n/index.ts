@@ -17,6 +17,7 @@ import i18n, { type i18n as I18n, type InitOptions } from "i18next";
 import { useEffect, useState } from "react";
 import { initReactI18next, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
+import { atTheDoor, heldAtTheDoor, loadDoorStrings } from "./door";
 
 export type LocaleCode = AppLocale;
 export { DEFAULT_LOCALE };
@@ -181,10 +182,15 @@ const options = (lng: LocaleCode): InitOptions => ({
 export async function loadI18n(lng: LocaleCode): Promise<I18n> {
   lng = resolveLocale(lng);
   const codes = [...new Set<LocaleCode>(localeInfo(lng).ready ? [lng] : [lng, FALLBACK_LOCALE])];
-  const strings = await Promise.all(codes.map((code) => retryOnce(localeEntry(loadStrings, code))));
+  const door = atTheDoor();
+  const load = (code: LocaleCode) => (door ? loadDoorStrings(code) : localeEntry(loadStrings, code)());
+  const strings = await Promise.all(codes.map((code) => retryOnce(() => load(code))));
   const instance = i18n.createInstance();
+  if (door) heldAtTheDoor(instance, codes);
   void instance.use(initReactI18next).init({
     ...options(lng),
+    // Says which word was missing (`heldAtTheDoor`); a language whole has them all.
+    saveMissing: door,
     resources: Object.fromEntries(codes.map((code, i) => [code, { translation: strings[i] ?? {} }])),
   });
   return instance;

@@ -22,6 +22,7 @@ import {
   registerForPush,
   watchPushToken,
 } from "@/lib/push";
+import { readPushedPlace } from "@/lib/push-fresh";
 import { readPushData } from "@/lib/push-payload";
 import { placeAccounts, placeKey, signedInServers } from "@/lib/server";
 import { pushPlace } from "@/lib/server-choice";
@@ -177,6 +178,7 @@ export function PushProvider({ children }: { children: ReactNode }) {
       }
       const orgId = data.orgId;
       if (orgId && !pushOpens(qc.getQueryData<Me | null>(keys.me)?.organizations ?? [], orgId)) return;
+      readPushedPlace(qc, data);
       // Another workspace of this server: it comes on screen with the notification's screen, in one change (below).
       const switching = Boolean(orgId && orgId !== orgIdRef.current);
       // A button pressed on the notification (Stop, Let it join…): done first, then its screen opens as a tap would.

@@ -291,6 +291,19 @@ describe("moving, resizing, deleting, stacking", () => {
     expectRefused(doc, "invalid", () => resizeShape(doc, outside, { x: 0, y: 0, w: -1, h: 1 }, LOCAL));
   });
 
+  test("a move told every shape there is does what one that reads them does", () => {
+    const doc = canvas();
+    const frame = addShape(doc, { type: "frame", name: "F", x: 0, y: 0, w: 500, h: 500 }, LOCAL);
+    const note = addShape(doc, { type: "note", parent: frame, x: 20, y: 20, w: 50, h: 50 }, LOCAL);
+    const arrow = addShape(doc, { type: "arrow", from: { x: 600, y: 600 }, to: { shape: note } }, LOCAL);
+    const twin = new Y.Doc();
+    Y.applyUpdate(twin, Y.encodeStateAsUpdate(doc));
+    moveShapes(doc, [frame, arrow], 30, -10, LOCAL);
+    moveShapes(twin, [frame, arrow], 30, -10, LOCAL, readShapes(twin).reverse());
+    expect(readShapes(twin)).toEqual(readShapes(doc));
+    expect(readShapeById(twin, note)).toMatchObject({ x: 50, y: 10 });
+  });
+
   test("deleting a frame takes what's in it; arrows keep their free end where the shape was", () => {
     const doc = canvas();
     const frame = addShape(doc, { type: "frame", name: "F", x: 0, y: 0, w: 500, h: 500 }, LOCAL);

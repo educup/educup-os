@@ -75,7 +75,7 @@ export function useIssueFileAdd(issue: Issue, onSent?: (count: number) => void) 
   useEffect(() => {
     if (!doneIds || sending.current) return;
     sending.current = true;
-    const sent = adding.items.map((f) => f.key);
+    const sent = adding.items.filter((f) => f.status !== "failed").map((f) => f.key);
     const ids = doneIds.split(",");
     action.mutate(
       { type: "comment", id: issue.id, text: "", attachmentIds: ids },
@@ -341,7 +341,7 @@ export function PendingTile({ file: f, onRemove }: { file: PendingFile; onRemove
         </span>
         <span className="issue-file__meta">
           {f.status === "uploading"
-            ? t("channel.uploading")
+            ? t(f.waiting ? "channel.sendingOffline" : "channel.uploading")
             : f.status === "failed"
               ? t("channel.uploadFailed")
               : formatBytes(i18n.language, f.size)}

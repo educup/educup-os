@@ -154,10 +154,14 @@ function SessionPage({ session: s }: { session: CodeSession }) {
   }, [focusOn]);
 
   return (
-    <div className="code-session" style={{ "--code-talk": `${layout.talk.size}px` } as CSSProperties}>
+    <div className="code-session">
       <ScreenPanelContext.Provider value={panel}>
         <div className="code-panes">
-          <section className="code-pane code-pane--talk" ref={talkPane}>
+          <section
+            className="code-pane code-pane--talk"
+            ref={talkPane}
+            style={{ "--code-talk": `${layout.talk.size}px` } as CSSProperties}
+          >
             <CodeHeader
               session={s}
               dirty={dirty}

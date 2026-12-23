@@ -4,7 +4,11 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 setupDom();
 
 import type { CallRecapCard, Message } from "@agenteschat/client";
-import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { callIdentity } from "@agenteschat/client/lib/call-card";
+import type { CallMember } from "@agenteschat/client/lib/call-store";
+import { act, cleanup, fireEvent, renderHook, waitFor, within } from "@testing-library/react";
+import { useUntil } from "@/calls/CallTile";
+import type { CallMediaHandlers, ConnectCallMedia } from "@/calls/media";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, NOW, ORG_ID, seedState } from "./fake-api";
 import { type FakeRoom, fakeVoiceCalls } from "./fakes/calls";
 import { renderApp, screen, settle } from "./render";
@@ -271,6 +275,80 @@ describe("a call ringing me from a DM I don't have yet", () => {
     const dialog = screen().getByRole("dialog", { name: "Atlas está ligando" });
     expect(dialog.textContent).toContain("Chamada de voz");
     expect(dialog.textContent).not.toContain("Chamada de voz em");
+  });
+});
+
+describe("a call that goes on", () => {
+  /** In #eng's call with Ada, João and Rui, and the room in the test's hands. */
+  async function going() {
+    const state = withCall(seedState(), {}, [ADA_ID]);
+    state.voiceCalls?.live[0]?.participants.push(
+      ...["u-joao", "u-rui"].map((id) => ({ kind: "person" as const, id, state: "in" as const, voice: null })),
+    );
+    const api = createFakeApi(state);
+    let on: CallMediaHandlers | undefined;
+    const connect: ConnectCallMedia = async (_join, options) => {
+      on = options.on;
+      const level = { current: 0 };
+      return {
+        setMic: async () => {},
+        setCamera: async () => {},
+        setScreen: async () => {},
+        attachVideo: () => () => {},
+        level: () => level,
+        disconnect: () => {},
+      };
+    };
+    const member = (kind: "person" | "agent", id: string, speaking = false): CallMember => ({
+      identity: callIdentity(kind, id),
+      kind,
+      id,
+      speaking,
+      micOn: true,
+      cameraOn: false,
+      screenOn: false,
+      activity: kind === "agent" ? "listening" : null,
+      voice: kind === "agent" ? "on" : null,
+    });
+    /** The room says who is in it, new objects each time, as the real one does. */
+    const says = (speaking: string | null) =>
+      act(async () =>
+        on?.members([
+          member("person", "u-walter", speaking === "u-walter"),
+          member("person", "u-joao", speaking === "u-joao"),
+          member("person", "u-rui", speaking === "u-rui"),
+          member("agent", ADA_ID, speaking === ADA_ID),
+        ]),
+      );
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api, connectCall: connect });
+    await settle(6);
+    await click(screen().getByRole("button", { name: "Entrar" }));
+    await says(null);
+    return { says };
+  }
+  const tile = (id: string) => stage().querySelector<HTMLElement>(`[data-call-identity$="${id}"] .ac-call-tile`);
+
+  test("who speaks is marked on its tile and in the channel's list, and the mark goes when they stop", async () => {
+    const { says } = await going();
+    const marked = () =>
+      [...document.querySelectorAll<HTMLElement>(".voice-roster__row")]
+        .filter((row) => row.querySelector<HTMLElement>(".ac-avatar")?.dataset.speaking !== undefined)
+        .map((row) => row.querySelector(".voice-roster__name")?.textContent);
+    await says("u-joao");
+    expect(tile("u-joao")?.dataset.speaking).toBeDefined();
+    expect(tile("u-walter")?.dataset.speaking).toBeUndefined();
+    expect(new Set(marked())).toEqual(new Set(["João"]));
+    await says(null);
+    expect(tile("u-joao")?.dataset.speaking).toBeUndefined();
+    expect(marked()).toEqual([]);
+  });
+
+  test("an agent's happy face ends when it is over, with nothing else drawing its tile", async () => {
+    expect(renderHook(() => useUntil(0)).result.current).toBe(false);
+    const soon = Date.now() + 60;
+    const happy = renderHook(() => useUntil(soon));
+    expect(happy.result.current).toBe(true);
+    await waitFor(() => expect(happy.result.current).toBe(false));
   });
 });
 

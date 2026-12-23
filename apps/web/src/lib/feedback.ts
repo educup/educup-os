@@ -1,5 +1,5 @@
 import type { FeedbackAbout } from "@agenteschat/client";
-import { loadedEntry } from "./app-version";
+import { loadedFiles } from "./app-version";
 import { desktopPlatform } from "./desktop";
 
 /*
@@ -127,7 +127,7 @@ export function deviceFacts(): [string, string][] {
     }
   })();
   const facts: [string, string][] = [
-    ["Build", loadedEntry() ?? ""],
+    ["Build", loadedFiles() ?? ""],
     ["Browser", navigator.userAgent],
     ["Window", `${window.innerWidth}x${window.innerHeight} @${window.devicePixelRatio || 1}x`],
     ["Theme", document.documentElement.dataset.theme ?? ""],

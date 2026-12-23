@@ -5,8 +5,9 @@ import { Alert, Button } from "@agenteschat/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { failedOffline } from "@/chat/offline";
-import { ConnectFlow, type FlowState } from "@/components/ConnectFlow";
+import { ConnectFlow } from "@/components/ConnectFlow";
 import { ConnectorIcon } from "@/components/ConnectorIcon";
+import type { FlowState } from "@/components/connect-flow";
 import { useOrgIfAny } from "@/components/org-context";
 import { type ImportFailure, importFailureText, retryable } from "@/lib/import-flow";
 

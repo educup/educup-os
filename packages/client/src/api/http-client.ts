@@ -341,6 +341,7 @@ import type {
   WikiImportResult,
   WikiPage,
   WikiPageSummary,
+  WikiPageTitle,
   WikiTopRead,
   WikiVersion,
   WorkingRun,
@@ -413,6 +414,7 @@ const artifactQuery = (f: ArtifactFilters) => ({
 export function createHttpApi(options: TransportOptions = {}): HttpApi {
   const { stillsOf } = options;
   const request = createRequester(options);
+  const people = options.channelPeople === false ? "0" : undefined;
   const joinedPreviews = options.join
     ? createCallJoiner<{ url: string; messageId: string }, { preview: LinkPreview | null }>(async (orgId, links) => {
         const json = { links };
@@ -976,7 +978,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       boot: (orgId, parts) =>
         // `personal=1`: its agents as `agents.list` and `agents.former` read them, whose lists it stands for.
         request<WorkspaceBoot>(`${org(orgId)}/boot`, {
-          query: { personal: "1", parts: parts?.length ? parts.join(",") : undefined },
+          query: { personal: "1", people, parts: parts?.length ? parts.join(",") : undefined },
         }),
       setSidebarView: async (orgId, view, favorite) =>
         (
@@ -1403,7 +1405,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       restore: (id, userId) => request<void>(`${org(id)}/moderation/restore`, { json: { userId } }),
     },
     chat: {
-      channels: async (orgId) => (await request<{ channels: Channel[] }>(`${org(orgId)}/channels`)).channels,
+      channels: async (orgId) =>
+        (await request<{ channels: Channel[] }>(`${org(orgId)}/channels`, { query: { people } })).channels,
       createChannel: (orgId, input) => request<Channel>(`${org(orgId)}/channels`, { json: input }),
       place: (orgId, channelId, input) =>
         request<void>(`${org(orgId)}/channels/${enc(channelId)}/place`, { method: "PUT", json: input }),
@@ -2171,6 +2174,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         const form = new FormData();
         form.append("file", file, file.name);
         if (stills) form.append("stills", JSON.stringify(stills));
+        if (options.id) form.append("id", options.id);
         if (options.title) form.append("title", options.title);
         if (options.channelId) form.append("channelId", options.channelId);
         if (options.threadId) form.append("threadId", options.threadId);
@@ -2312,7 +2316,9 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     threads: {
       list: (orgId, filters = {}) => request<ThreadPage>(`${org(orgId)}/threads`, { query: threadQuery(filters) }),
       inChannel: (orgId, channelId, filters = {}) =>
-        request<ThreadPage>(`${org(orgId)}/channels/${enc(channelId)}/threads`, { query: threadQuery(filters) }),
+        request<ThreadPage>(`${org(orgId)}/channels/${enc(channelId)}/threads`, {
+          query: { ...threadQuery(filters), participants: "faces" },
+        }),
       get: (orgId, threadId) => request<ThreadInfo>(`${org(orgId)}/threads/${enc(threadId)}`),
       create: (orgId, input) => request<ThreadInfo>(`${org(orgId)}/threads`, { json: input }),
       update: (orgId, threadId, patch) =>
@@ -2502,6 +2508,9 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     },
     wiki: {
       tree: async (orgId) => (await request<{ pages: WikiPageSummary[] }>(`${org(orgId)}/wiki/pages`)).pages,
+      // A server from before `fields` answers with the whole pages: these fields among the others.
+      titles: async (orgId) =>
+        (await request<{ pages: WikiPageTitle[] }>(`${org(orgId)}/wiki/pages`, { query: { fields: "titles" } })).pages,
       get: (orgId, slug) => request<WikiPage>(`${org(orgId)}/wiki/pages/${enc(slug)}`),
       search: async (orgId, q) =>
         (await request<{ pages: WikiPageSummary[] }>(`${org(orgId)}/wiki/search`, { query: { q } })).pages,

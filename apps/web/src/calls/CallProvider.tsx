@@ -24,6 +24,7 @@ import {
   type CallSnapshot,
   type CallStore,
   createCallStore,
+  keepMembers,
   peopleIn,
   useCallSnapshot,
   withCaption,
@@ -187,7 +188,7 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
         idle.current = callIdleStart(Date.now());
         const handle = await connect(join, {
           on: {
-            members: (members) => store.set({ members }),
+            members: (list) => store.set((s) => ({ members: keepMembers(s.members, list) })),
             face: (identity, event) =>
               store.set((s) => ({
                 faces: { ...s.faces, [identity]: applyFaceEvent(s.faces[identity] ?? FACE_IDLE, event, Date.now()) },

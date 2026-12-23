@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { eq, schema, sql } from "@agenteschat/db";
 import { grantScopes, purgeDeletedArtifacts, writeXlsx } from "@agenteschat/engine";
+import { viewerPolicy } from "../src/routes/drive-links";
 import {
   type Browser,
   browser,
@@ -146,6 +148,16 @@ test("without a separate public host, the workspace also serves the viewer and d
   expect((await t.app.request(link.viewUrl.replace(/view$/, "file.png"))).status).toBe(404);
 });
 
+test("the public page may run its map of the build's names, by its exact text, and nothing else written in it", () => {
+  const map = '{"imports":{"/assets/a.js":"/assets/b.js"}}';
+  const page = (text: string) => `<head><script type="importmap">${text}</script><script src="/x.js"></script></head>`;
+  const hash = createHash("sha256").update(map).digest("base64");
+  const scripts = (html: string) => /script-src ([^;]*);/.exec(viewerPolicy(html))?.[1];
+  expect(scripts(page(map))).toBe(`'self' 'sha256-${hash}'`);
+  expect(scripts(page(`${map} `))).not.toContain(hash);
+  expect(scripts("<head><script>alert(1)</script></head>")).toBe("'self'");
+});
+
 test("a signed-out media consumer can HEAD and seek the exact approved version. Renewal keeps the short URL and revocation ends every read", async () => {
   const artifactId = await file("clip.mp4", "video/mp4", "test-clip");
   const target = { artifactId };
@@ -159,6 +171,8 @@ test("a signed-out media consumer can HEAD and seek the exact approved version. 
   expect(viewer.headers.get("location")).toBeNull();
   expect(viewer.headers.get("cache-control")).toContain("no-store");
   expect(await viewer.text()).toContain("public-drive");
+  // As the app's own page is: compressed for a browser that takes it (`pageResponse`, web.test.ts).
+  expect(viewer.headers.get("vary")).toContain("Accept-Encoding");
   expect((await t.app.request(`${api}/file.jpg`)).status).toBe(404);
   const range = await t.app.request(`${api}/file.mp4`, { headers: { range: "bytes=2-5" } });
   expect(range.status).toBe(206);

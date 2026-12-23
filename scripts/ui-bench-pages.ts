@@ -2,7 +2,11 @@
  * The pages `ui-bench.ts` never opens, measured the same way (the built app in headless Chrome, its CPU slowed, against
  * a server on a seeded folder): an agent's page and its tabs, a task, the wiki, a dashboard, three sections of the
  * settings, the app store, a document, a canvas and a presentation, a picture and a PDF, and the search. Then what
- * opens over a conversation with a click or a key: the command menu, a new agent, the app store and a task.
+ * opens over a conversation with a click or a key: the command menu, a new agent, the app store and a task. Last, a few
+ * letters typed where a list answers each one (the command menu, the @ list, the search): there `content` is the mean
+ * of a letter, from its key until the next frame is drawn.
+ *
+ * To see what grows with a workspace, run it on the usual folder and on the large one (seed-large.ts), the same build.
  *
  *   bun apps/server/scripts/perf/seed-pages.ts <seeded folder> <folder>
  *   bun run --cwd apps/web build
@@ -108,7 +112,18 @@ const PAGES: [name: string, path: string, content: string][] = [
     ),
   ],
   ["Search", "/search", `document.querySelectorAll(".search-hit").length > 5`],
+  ["Tasks", "/issues", page(`m.querySelectorAll(".issue-card").length > 10`)],
+  ["Drive", "/drive", page(`m.querySelectorAll(".drive-card").length > 10`)],
+  ["Threads", "/threads?tab=all", page(`words.length > 1200`)],
+  // The usual folder's inbox is empty, and says so.
+  ["Inbox", "/notifications?filter=all", page(`words.length > 100 && !m.querySelector("[role=progressbar]")`)],
 ];
+/** Where letters are typed: how to get there, the field, and what is typed. */
+const TYPED: Record<string, { open: "Ctrl+K" | string; field: string; letters: string }> = {
+  "Type: command menu": { open: "Ctrl+K", field: "[role=dialog] input", letters: "luna" },
+  "Type: @ list": { open: "", field: ".composer textarea, textarea", letters: "@luna" },
+  "Type: search": { open: "/search", field: "main input", letters: "deploy" },
+};
 /**
  * What opens over the conversation: pressed as a person does (the pointer gets there first, so what a hover asks for
  * is asked for), and timed from the click or the key itself until `content` is drawn.
@@ -125,6 +140,7 @@ PAGES.push(
   ["Over: app store", "", inDialog(`d.innerText.includes("GitHub") && d.querySelectorAll("button").length > 10`)],
   ["Over: task", "", inDialog(`d.innerText.includes("Steps to reproduce")`)],
 );
+for (const name of Object.keys(TYPED)) PAGES.push([name, "", ""]);
 const wanted = PAGES.filter(([name]) => !flags.only || new RegExp(flags.only).test(name));
 
 // ── The server, on a copy of the folder ──
@@ -300,6 +316,41 @@ async function main() {
     await Bun.sleep(120);
     for (const type of ["mousePressed", "mouseReleased"]) await mouse(type, { button: "left", clickCount: 1 });
   };
+  /** Types where a list answers each letter: the mean of a letter, in ms, from its key to the next frame drawn. */
+  const type = async ({ open, field, letters }: (typeof TYPED)[string]) => {
+    const shown = `[...document.querySelectorAll(${JSON.stringify(field)})].find((e) => e.checkVisibility())`;
+    if (open === "Ctrl+K") await press(open);
+    else if (open) await go(org + open);
+    // The search's own field, not one of the conversation still on screen until its page comes.
+    await until(open.startsWith("/") ? page('m.querySelector("input")') : shown, "performance.now()");
+    await run(`${shown}.focus()`);
+    await quiet();
+    const each: number[] = [];
+    for (const text of letters) {
+      await run(
+        `window.__key = new Promise((ok) => addEventListener("keydown", (e) => { const c = new MessageChannel(); c.port1.onmessage = () => ok(performance.now() - e.timeStamp); requestAnimationFrame(() => requestAnimationFrame(() => c.port2.postMessage(0))); }, { capture: true, once: true })); 0`,
+      );
+      await cdp("Input.dispatchKeyEvent", { type: "keyDown", text, key: text });
+      await cdp("Input.dispatchKeyEvent", { type: "keyUp", key: text });
+      each.push(await run<number>("window.__key"));
+      await Bun.sleep(120);
+    }
+    // Nothing typed is left behind (the composer keeps a draft).
+    await run(`(() => { const el = ${shown}; if (el) { el.focus(); el.select(); } })()`);
+    await cdp("Input.dispatchKeyEvent", {
+      type: "rawKeyDown",
+      key: "Backspace",
+      code: "Backspace",
+      windowsVirtualKeyCode: 8,
+    });
+    await cdp("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: "Backspace",
+      code: "Backspace",
+      windowsVirtualKeyCode: 8,
+    });
+    return each.reduce((sum, ms) => sum + ms, 0) / each.length;
+  };
   async function visit(name: string, path: string, content: string, which: "first" | "second", keep: boolean) {
     const start = OVER[name]?.from;
     if (start) {
@@ -317,7 +368,10 @@ async function main() {
     asked.length = 0;
     zero = Date.now();
     const over = OVER[name];
-    if (over) await press(over.press);
+    const typed = TYPED[name];
+    let letter = 0;
+    if (typed) letter = await type(typed);
+    else if (over) await press(over.press);
     else await go(org + path);
     if (name === "Search") {
       // Its own field, not one of the conversation it was opened from, which is on screen until the page's code comes.
@@ -327,7 +381,7 @@ async function main() {
       );
       await cdp("Input.insertText", { text: "release" });
     }
-    const ms = await until(content, "window.__at");
+    const ms = typed ? letter : await until(content, "window.__at");
     const seen = asked.length;
     // What it goes on doing once shown is its cost too.
     await quiet();

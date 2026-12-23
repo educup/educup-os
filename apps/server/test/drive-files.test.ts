@@ -1,6 +1,15 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { ARTIFACT_LIMITS } from "@agenteschat/engine";
-import { type Browser, browser, createTestServer, ORIGIN, seedOrg, signUp, type TestServer } from "./harness";
+import {
+  type Browser,
+  browser,
+  createTestServer,
+  joinByInvitation,
+  ORIGIN,
+  seedOrg,
+  signUp,
+  type TestServer,
+} from "./harness";
 
 let t: TestServer;
 beforeEach(async () => {
@@ -251,4 +260,28 @@ test("an audio file keeps the wave the first app measured, and a sound stored un
   ).json()) as { id: string };
   expect((await put(pdf.id, { peaks: [0.5], durationMs: 1_000 })).status).toBe(400);
   expect((await put(m4a.id, { peaks: [2], durationMs: 1_000 })).status).toBe(400);
+});
+
+test("an upload sent again under its own id, its answer lost or both at once, is one file; nobody else's id is", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId } = await seedOrg(owner);
+  const base = `/api/app/organizations/${orgId}`;
+  const id = crypto.randomUUID();
+  const send = (b: Browser, path = base) =>
+    upload(b, `${path}/artifacts/files`, { id, file: new File([PDF], "a.pdf", { type: "application/pdf" }) });
+  const both = await Promise.all([send(owner), send(owner)]);
+  expect(both.map((r) => r.status)).toEqual([201, 201]);
+  const again = await send(owner);
+  expect(again.status).toBe(201);
+  expect(await again.json()).toMatchObject({ id, version: 1, content: { name: "a.pdf", size: PDF.byteLength } });
+  const list = (await (await owner(`${base}/artifacts?kind=file`)).json()) as { artifacts: { id: string }[] };
+  expect(list.artifacts.map((a) => a.id)).toEqual([id]);
+  expect(new Uint8Array(await (await owner(`${base}/artifacts/${id}/file`)).arrayBuffer())).toEqual(PDF);
+
+  // Somebody else with that id: refused, and told nothing of whose it is.
+  const other = await joinByInvitation(t, owner, orgId, "other@example.com");
+  const taken = await send(other);
+  expect(taken.status).toBe(409);
+  expect(await taken.json()).toMatchObject({ error: { code: "artifact.id_taken" } });
 });

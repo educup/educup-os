@@ -131,25 +131,25 @@ export function ConversationCall({ channelId, voice = false }: { channelId: stri
   const { org } = useOrg();
   const calls = useCalls();
   const mine = useCallState((s) => s.channelId === channelId);
-  const s = useCallState((x) => x);
+  const callId = useCallState((s) => s.callId);
+  const connecting = useCallState((s) => s.status === "connecting");
+  const expanded = useCallState((s) => s.expanded);
+  const problem = useCallState((s) => s.problem);
+  const ended = useCallState((s) => s.ended);
   const live = useChannelCall(org.id, channelId, Boolean(calls?.available));
   const name = useCallName();
   const title = useCallTitle(channelId);
   const markShown = calls?.markShown;
   useEffect(() => markShown?.(channelId), [markShown, channelId]);
   if (!calls || (!calls.available && !mine)) return null;
-  if (mine && s.problem) return <CallProblemNotice problem={s.problem} channelId={channelId} />;
-  if (mine && (s.callId || s.status === "connecting")) {
-    return s.expanded || voice ? (
-      <CallStage channelId={channelId} />
-    ) : (
-      <CallStrip title={title} channelId={channelId} />
-    );
+  if (mine && problem) return <CallProblemNotice problem={problem} channelId={channelId} />;
+  if (mine && (callId || connecting)) {
+    return expanded || voice ? <CallStage channelId={channelId} /> : <CallStrip title={title} channelId={channelId} />;
   }
-  if (mine && s.ended) {
+  if (mine && ended) {
     return (
       <div className="call-notice" role="status">
-        <p>{t(`call.ended.${s.ended}`)}</p>
+        <p>{t(`call.ended.${ended}`)}</p>
         <div className="call-notice__acts">
           <Button size="sm" icon={"call"} onClick={() => void calls.start(channelId)}>
             {t("call.ended.again")}

@@ -703,6 +703,10 @@ export function artifactRoutes(deps: AppDeps) {
         body: multipart(
           z.object({
             file: fileField,
+            id: z.uuid().optional().openapi({
+              description:
+                "An id of the app's choosing. Sent again with the same one, an upload whose answer was lost is the file already here.",
+            }),
             title: z.string().max(200).optional().openapi({ description: "Default: the file name." }),
             channelId: z.uuid().optional(),
             threadId: z.uuid().optional(),
@@ -723,6 +727,7 @@ export function artifactRoutes(deps: AppDeps) {
       const { orgId } = c.req.valid("param");
       const created = await createFileArtifact(artifacts(), person(userId), orgId, {
         ...file,
+        id: form.id,
         title: form.title?.trim() || file.name,
         channelId: form.channelId ?? null,
         threadId: form.threadId ?? null,
