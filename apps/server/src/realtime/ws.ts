@@ -28,6 +28,7 @@ import {
   browserFrameBytes,
   type ChannelEvent,
   channelActivityForViewers,
+  channelQuiet,
   closesWorkspace,
   ForbiddenError,
   fileConversationReaderSql,
@@ -152,6 +153,8 @@ export interface BrowserSocketData {
    */
   tab: string | null;
   subscriptions: Map<string, Unsubscribe>;
+  /** Subscriptions made whose confirmation is about to go (`QUIET_WAIT_MS`), and what sends it. */
+  confirming: Map<string, (quiet: boolean) => void>;
   /** Org and user topic listeners. */
   system: Unsubscribe[];
   /** Channels being authorized right now; a revocation during the check marks them. */
@@ -214,6 +217,8 @@ export type ClientFrame =
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const MAX_SUBSCRIPTIONS = 200;
+/** The longest a subscription's confirmation waits to say whether the conversation was quiet. */
+const QUIET_WAIT_MS = 300;
 /**
  * Bound the lifetime of an idle socket after its session is revoked. Membership loss arrives at once over pub/sub
  * (`membership.revoked`), so the durable channel re-read, every `MEMBERSHIP_RECHECK_TICKS` ticks, only catches a
@@ -918,6 +923,7 @@ export function createRealtime(deps: RealtimeDeps) {
         orgId,
         tab: tab && /^[\w-]{1,32}$/.test(tab) ? tab : null,
         subscriptions: new Map(),
+        confirming: new Map(),
         system: [],
         pending: new Map(),
         browsers: new Map(),
@@ -1124,6 +1130,8 @@ export function createRealtime(deps: RealtimeDeps) {
           return;
         }
         if (frame.type === "unsubscribe") {
+          // Each frame gets its answer, in order.
+          ws.data.confirming.get(channelId)?.(false);
           ws.data.subscriptions.get(channelId)?.();
           ws.data.subscriptions.delete(channelId);
           return send(ws, { type: "unsubscribed", channelId });
@@ -1174,7 +1182,21 @@ export function createRealtime(deps: RealtimeDeps) {
             .catch(() => {});
         });
         ws.data.subscriptions.set(channelId, off);
-        send(ws, { type: "subscribed", channelId });
+        // Its events reach the app from here on. Nothing for a while before means that the page it just read lacks
+        // nothing; unsaid (busy, or not known in time), the app reads what it may have missed.
+        const confirm = (quiet: boolean) => {
+          if (ws.data.confirming.get(channelId) !== confirm) return;
+          ws.data.confirming.delete(channelId);
+          if (ws.readyState === 1) send(ws, { type: "subscribed", channelId, ...(quiet ? { quiet } : {}) });
+        };
+        ws.data.confirming.set(channelId, confirm);
+        const quiet = await Promise.race([
+          channelQuiet(deps.db, ws.data.user.id, ws.data.orgId, channelId).catch(() => false),
+          Bun.sleep(QUIET_WAIT_MS).then(() => false),
+        ]);
+        // Taken away meanwhile (a removal): it was told so already.
+        if (ws.data.subscriptions.get(channelId) === off) confirm(quiet);
+        else if (ws.data.confirming.get(channelId) === confirm) ws.data.confirming.delete(channelId);
       },
       async close(socket: Bun.ServerWebSocket<SocketData>, code: number, reason?: string) {
         if (isFrames(socket)) return frameSocket.close(socket);

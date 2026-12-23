@@ -7,6 +7,7 @@ import type {
   BudgetEvent,
   ChannelEvent,
   IssueColumn,
+  LiveRun,
   MachineTask,
   Member,
   MemoryUpdate,
@@ -38,6 +39,7 @@ import {
   applyTypingEvent,
   applyUnreadEvent,
   applyWorkspaceEvent,
+  askedWhileQuiet,
   type BrowserFrame,
   type BrowserInputEvent,
   type BrowserLiveStatus,
@@ -122,7 +124,7 @@ import { nextMonthIso, usageWhen } from "@agenteschat/client/lib/plan-usage";
 import { hearRelay } from "@agenteschat/client/lib/relay";
 import { useSeat } from "@agenteschat/client/lib/seat-context";
 import { playSound, soundForEvent } from "@agenteschat/client/lib/sounds";
-import { playAgentReaction } from "@agenteschat/ui";
+import { BoundedMap, playAgentReaction } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import {
@@ -249,6 +251,8 @@ export function createStreamsStore(
     continued: {},
     consults: {},
   };
+  /** Each run as it was last known here, kept a while once it is over: its message, landing, shows the work it did. */
+  const over = new BoundedMap<string, LiveRun>(50);
   const listeners = new Set<Listener>();
   const streamListeners = new Set<Listener>();
   const groups = new Map<EntryGroup, Map<string, Set<Listener>>>();
@@ -291,6 +295,8 @@ export function createStreamsStore(
       next.consults === state.consults
     )
       return;
+    if (next.streams.runs !== state.streams.runs)
+      for (const [id, run] of Object.entries(state.streams.runs)) if (!next.streams.runs[id]) over.set(id, run);
     // Only the runs changed, and only by what one of them printed.
     const unseen = output && outputDrawn === 0 && next.receipts === state.receipts && next.typing === state.typing;
     state = next;
@@ -306,6 +312,8 @@ export function createStreamsStore(
   };
   return {
     get: () => state,
+    /** A run as it is, or as it was when it ended. */
+    lastRun: (runId: string) => state.streams.runs[runId] ?? over.get(runId),
     apply: (event: ChannelEvent) => {
       const typing = applyTypingEvent(state.typing, event, now());
       const memory =
@@ -984,11 +992,16 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
       // On reconnect or return after being hidden, refresh computer queues too (a missed `computer.queue` event).
       if (reconnect) void qc.invalidateQueries({ queryKey: [...keys.machines(orgId), "queue"] });
     };
-    const offSubscribed = watchChannelSync(connection, channelId, check, () => {
+    const confirmed = (missedNothing: boolean) => {
       const isReconnect = subscribedOnce;
       subscribedOnce = true;
-      resync(isReconnect);
-    });
+      if (missedNothing) heard.current = new Set();
+      else resync(isReconnect);
+    };
+    // A run shown here that the server no longer has is checked whatever it says.
+    const upToDate = () =>
+      askedWhileQuiet(qc, orgId, channelId) && runsInChannel(streams.get().streams, channelId).length === 0;
+    const offSubscribed = watchChannelSync(connection, channelId, check, confirmed, upToDate);
     // Back to the tab after a while: read it again at once. The socket may have died in the meantime (its check takes
     // seconds), or stayed up while events never reached it (a sleeping tab, the server's pub/sub reconnecting).
     let hiddenAt: number | null = null;

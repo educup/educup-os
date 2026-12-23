@@ -288,9 +288,17 @@ jobs:
             fi
           fi
           set +e
-          bun scripts/ui-counters.ts "${base[@]}" > "$RUNNER_TEMP/ui-counters.txt"
+          bun scripts/ui-counters.ts "${base[@]}" > "$RUNNER_TEMP/ui-counters.txt" 2> "$RUNNER_TEMP/ui-counters.err"
           status=$?
+          # The checkout holds the merge commit alone: a rise is counted again with the pull request's own messages,
+          # where a commit line may accept it.
+          if [ "$status" -ne 0 ] && [ "$GITHUB_EVENT_NAME" = pull_request ] \
+            && git fetch --no-tags --filter=blob:none --depth=500 origin "$GITHUB_SHA"; then
+            bun scripts/ui-counters.ts "${base[@]}" > "$RUNNER_TEMP/ui-counters.txt" 2> "$RUNNER_TEMP/ui-counters.err"
+            status=$?
+          fi
           cat "$RUNNER_TEMP/ui-counters.txt"
+          cat "$RUNNER_TEMP/ui-counters.err" >&2
           { echo '```'; cat "$RUNNER_TEMP/ui-counters.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
       - name: Dependency licenses (no GPL, AGPL, source-available or unlicensed packages)
