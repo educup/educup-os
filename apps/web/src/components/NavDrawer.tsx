@@ -1,7 +1,6 @@
 import { badgeCount } from "@agenteschat/client/lib/unread";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { Button, CountBadge, OPEN_LAYER, PHONE_QUERY } from "@agenteschat/ui";
-import { useRouterState } from "@tanstack/react-router";
 import {
   createContext,
   type ReactNode,
@@ -17,6 +16,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { useWaitingTotal } from "@/hooks/useInboxWaiting";
 import { droppedCount, useArrivals } from "./lodi-cursor/arrivals";
+import { OnMove } from "./OnMove";
 import { useOrg } from "./org-context";
 import { MyFace, OrgMark } from "./ProfilePhoto";
 import { openPalette } from "./palette";
@@ -87,7 +87,6 @@ export function NavDrawerProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLElement | null>(null);
   const touch = useRef<{ x: number; y: number } | null>(null);
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   // Where focus goes once the page behind is reachable again.
   const restore = useRef<HTMLElement | null>(null);
@@ -103,13 +102,10 @@ export function NavDrawerProvider({ children }: { children: ReactNode }) {
   const toggle = useCallback(() => (open ? close({ restoreFocus: true }) : show()), [open, close, show]);
 
   // A new page closes it (links, the palette, redirects).
-  const lastPath = useRef(pathname);
-  useEffect(() => {
-    if (lastPath.current === pathname) return;
-    lastPath.current = pathname;
+  const leave = useCallback(() => {
     setOpen(false);
     opener.current = null;
-  }, [pathname]);
+  }, []);
 
   // Wide again: the sidebar is back in the layout.
   useEffect(() => {
@@ -182,7 +178,12 @@ export function NavDrawerProvider({ children }: { children: ReactNode }) {
     }),
     [compact, open, show, close, toggle],
   );
-  return <NavDrawerContext.Provider value={value}>{children}</NavDrawerContext.Provider>;
+  return (
+    <NavDrawerContext.Provider value={value}>
+      {children}
+      {open && <OnMove of="pathname" onMove={leave} />}
+    </NavDrawerContext.Provider>
+  );
 }
 
 /**

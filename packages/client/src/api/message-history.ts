@@ -1,12 +1,30 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { githubCommentOf } from "../lib/github-comment";
+import { pacer } from "../lib/pace";
 import type { ApiClient } from "./client";
 import { useApi } from "./context";
 import { keys } from "./keys";
 import type { Ack, Edit } from "./message-history-api";
 import { cacheMessage } from "./queries";
 import type { Message } from "./types";
+
+/** How far apart the reads of a burst of receipts are: one at its start, one at its end. */
+const RECEIPTS_GAP_MS = 500;
+const receiptPacers = new WeakMap<QueryClient, ReturnType<typeof pacer>>();
+
+/**
+ * Who read what changed in a conversation, or (`edit`) a message's words did. The first says nothing else, and every
+ * reader of a message sends one (this app's own among them): a burst of them reads the messages once at its start and
+ * once at its end. An edit reads at once, each time.
+ */
 export function reloadReceipts(qc: QueryClient, orgId: string, channelId: string, edit: boolean) {
+  if (edit) return readReceipts(qc, orgId, channelId, true);
+  const pace = receiptPacers.get(qc) ?? pacer(RECEIPTS_GAP_MS);
+  receiptPacers.set(qc, pace);
+  pace(`${orgId}:${channelId}`, () => readReceipts(qc, orgId, channelId, false));
+}
+
+function readReceipts(qc: QueryClient, orgId: string, channelId: string, edit: boolean) {
   void qc.invalidateQueries({ queryKey: ["org", orgId, "message-history", channelId] });
   void qc.invalidateQueries({
     queryKey: ["org", orgId, "channel", channelId],

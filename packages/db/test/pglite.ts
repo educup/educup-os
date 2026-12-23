@@ -10,6 +10,7 @@ import postgres from "postgres";
 import { type Database, migrateInSteps, migrationsFolder } from "../src/client";
 import { PGLITE_EXTENSIONS } from "../src/pglite";
 import * as schema from "../src/schema";
+import { writeFast } from "../src/sql-writer";
 import { tracingLogger, trackTransactions } from "../src/trace";
 
 /**
@@ -26,7 +27,9 @@ export async function createTestDatabase(): Promise<{ db: Database; close: () =>
   if (serverUrl) return createOnServer(serverUrl);
 
   const client = new PGlite({ extensions: PGLITE_EXTENSIONS, loadDataDir: await migratedTemplate() });
-  const db = trackTransactions(drizzlePglite(client, { schema, casing: "snake_case", logger: tracingLogger }));
+  const db = trackTransactions(
+    writeFast(drizzlePglite(client, { schema, casing: "snake_case", logger: tracingLogger })),
+  );
   return { db: db as unknown as Database, close: () => client.close(), pglite: client };
 }
 
@@ -136,7 +139,9 @@ async function createOnServer(serverUrl: string) {
   const url = new URL(serverUrl);
   url.pathname = `/${name}`;
   const client = postgres(url.toString(), { max: 5, onnotice: () => {} });
-  const db = trackTransactions(drizzlePostgres(client, { schema, casing: "snake_case", logger: tracingLogger }));
+  const db = trackTransactions(
+    writeFast(drizzlePostgres(client, { schema, casing: "snake_case", logger: tracingLogger })),
+  );
   await migrateInSteps(db, migrationsFolder);
 
   return {

@@ -3,7 +3,7 @@ import { setupDom } from "../testing/dom";
 
 setupDom();
 
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { Composer } from "../src/components/Composer";
 
 afterEach(cleanup);
@@ -18,6 +18,28 @@ const box = () => (
     sendLabel="Enviar"
   />
 );
+
+/** The composer drawn, and its size told to what watches it, as a browser does in the same frame, before it is seen. */
+async function drawn() {
+  const native = globalThis.ResizeObserver;
+  const told: (() => void)[] = [];
+  globalThis.ResizeObserver = class {
+    constructor(callback: ResizeObserverCallback) {
+      told.push(() => callback([], this as unknown as ResizeObserver));
+    }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+  try {
+    render(box());
+    await act(async () => {
+      for (const tell of told) tell();
+    });
+  } finally {
+    globalThis.ResizeObserver = native;
+  }
+}
 
 /** A box `width` px wide, its text laid out `char` px a character. */
 function sized(width: number, char = 8) {
@@ -40,34 +62,34 @@ function sized(width: number, char = 8) {
 }
 
 describe("the composer's placeholder", () => {
-  test("whole when it fits on one line; in a narrow box (a phone, a task's panel), without the tip after its ·", () => {
+  test("whole when it fits on one line; in a narrow box (a phone, a task's panel), without the tip after its ·", async () => {
     // 50 characters: 400px of text.
     const wide = sized(600);
-    render(box());
+    await drawn();
     expect(screen.getByRole("textbox").getAttribute("placeholder")).toBe(
       "Mensagem para #geral · use @ para chamar um agente",
     );
     cleanup();
     wide();
     const narrow = sized(300);
-    render(box());
+    await drawn();
     expect(screen.getByRole("textbox").getAttribute("placeholder")).toBe("Mensagem para #geral");
     narrow();
   });
 
-  test("measured in the box's own type: words a canvas calls narrow enough still lose the tip when they aren't", () => {
+  test("measured in the box's own type: words a canvas calls narrow enough still lose the tip when they aren't", async () => {
     // 50 characters: 400px laid out, 368px to a canvas, in a 390px box. The probe leaves nothing behind.
     const tight = sized(390);
-    render(box());
+    await drawn();
     expect(screen.getByRole("textbox").getAttribute("placeholder")).toBe("Mensagem para #geral");
     expect(document.body.querySelector("span[style*='hidden']")).toBeNull();
     tight();
   });
 
-  test("words that end flush with the box's edge keep the tip", () => {
+  test("words that end flush with the box's edge keep the tip", async () => {
     // 50 characters: 400px laid out in a 400px box.
     const flush = sized(400);
-    render(box());
+    await drawn();
     expect(screen.getByRole("textbox").getAttribute("placeholder")).toBe(
       "Mensagem para #geral · use @ para chamar um agente",
     );

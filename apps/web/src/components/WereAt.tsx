@@ -10,7 +10,7 @@ import {
   withTold,
 } from "@agenteschat/client/lib/recents";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { goToTarget } from "@/components/NotificationOpen";
 import { useOrg } from "@/components/org-context";
@@ -26,6 +26,13 @@ import { useToast } from "@/lib/toast";
  * reload. The list is no longer followed after.
  */
 export function WereAt() {
+  const [looked, setLooked] = useState(false);
+  const done = useCallback(() => setLooked(true), []);
+  return looked ? null : <OneLook onDone={done} />;
+}
+
+/** The look itself, gone once taken: it follows the address only until then. */
+function OneLook({ onDone }: { onDone: () => void }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const navigate = useNavigate();
@@ -37,6 +44,9 @@ export function WereAt() {
   const [asked, setAsked] = useState(!started.current);
   // One landing, one look: a later mount on the same page (a workspace switched back to) is no opening.
   useEffect(() => landStart(null), []);
+  useEffect(() => {
+    if (asked) onDone();
+  }, [asked, onDone]);
   const places = useRecents(org.id, !asked).data;
   useEffect(() => {
     if (asked || !places) return;

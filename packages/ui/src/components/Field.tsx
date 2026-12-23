@@ -1,3 +1,4 @@
+import { numberFormat } from "@agenteschat/i18n/format";
 import {
   createContext,
   forwardRef,
@@ -316,7 +317,7 @@ export function LimitLine({ id, value, limit }: { id?: string; value: string; li
         {limit.over(length)}
       </span>
     );
-  const digits = new Intl.NumberFormat(limit.locale);
+  const digits = numberFormat(limit.locale);
   return (
     <span id={id} className="ac-limit ac-limit--count">
       {digits.format(length)} / {digits.format(limit.max)}

@@ -693,7 +693,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     where: Awaited<ReturnType<typeof getChannelCached>>,
     released?: { except: string[] },
   ) {
-    const input = { orgId: message.orgId, messageId: message.id };
+    const input = { orgId: message.orgId, messageId: message.id, message };
     const routed = (
       strategy: "mention" | "dm" | "router" | "none",
       seenBy: string[],
@@ -898,7 +898,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
           if (actingRoutine) return;
           if (!routing || where?.kind !== "channel") return await enqueueAgentMedia(deps.db, message, where);
           if (message.threadId && (await missionOfThread(deps.db, message.orgId, message.threadId))) return;
-          const res = await routeMessage(routing, input);
+          const res = await routeMessage(routing, { ...input, message });
           // Receipts only when someone answers: an agent's message isn't waiting for anyone.
           if (res.runs.length > 0)
             await routed("router", res.seenBy ?? [], res.runs, res.reason, undefined, res.decidedBy);

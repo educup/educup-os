@@ -256,7 +256,8 @@ describe("Tarefas' list as a table", () => {
   test("wider than its box, the table fades at the side with more to see: a column cut at the edge reads as more", async () => {
     await go();
     const wrap = document.querySelector<HTMLElement>(".issue-tablewrap") as HTMLElement;
-    expect([wrap.dataset.fadeStart, wrap.dataset.fadeEnd]).toEqual(["false", "false"]);
+    // No fade until the browser has laid it out once (this DOM never does).
+    expect([wrap.dataset.fadeStart, wrap.dataset.fadeEnd]).not.toContain("true");
     // 1200 wide in a 900 box: at its start the end fades, at its end the start does.
     const box = (scrollLeft: number) =>
       Object.defineProperties(wrap, {

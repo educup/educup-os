@@ -64,8 +64,8 @@ export function FilterChip({
   value,
   onChange,
   multiple,
-  valueText = (o) => `${label}: ${o.label}`,
-  countText = (n) => `${label}: ${n}`,
+  valueText,
+  countText,
   clearLabel,
   searchLabel,
   searchPlaceholder,
@@ -79,14 +79,18 @@ export function FilterChip({
   const [query, setQuery] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
   // Its rows whole where the window holds them, as `Menu`'s: on the other side, else over the trigger.
-  const fit = usePullToFit("--radix-popover-content-available-height", { scroller: ".ac-filter__list" });
+  const {
+    ref: layer,
+    side,
+    pull,
+  } = usePullToFit("--radix-popover-content-available-height", { scroller: ".ac-filter__list" });
   const selected = options.filter((o) => value.includes(o.value));
   const active = selected.length > 0;
   const text = !active
     ? label
     : selected.length === 1 && selected[0]
-      ? valueText(selected[0])
-      : countText(selected.length);
+      ? (valueText?.(selected[0]) ?? `${label}: ${selected[0].label}`)
+      : (countText?.(selected.length) ?? `${label}: ${selected.length}`);
   const shown = useMemo(() => {
     const q = fold(query.trim());
     return q ? options.filter((o) => fold(o.label).includes(q)) : options;
@@ -108,7 +112,6 @@ export function FilterChip({
     next?.focus();
     e.preventDefault();
   };
-  let lastGroup: string | undefined;
   return (
     <span className={cx("ac-filter", active && "ac-filter--active", className)}>
       <RPopover.Root
@@ -136,11 +139,11 @@ export function FilterChip({
         </RPopover.Trigger>
         <RPopover.Portal>
           <RPopover.Content
-            ref={fit.ref}
+            ref={layer}
             className="ac-menu ac-filter__menu"
             align="start"
-            side={fit.side}
-            sideOffset={6 - fit.pull}
+            side={side}
+            sideOffset={6 - pull}
             collisionPadding={EDGE_ROOM}
           >
             {options.length > FILTER_SEARCH_AFTER && (
@@ -173,9 +176,8 @@ export function FilterChip({
               tabIndex={-1}
             >
               {shown.length === 0 && noResults && <p className="ac-tz__empty">{noResults}</p>}
-              {shown.map((o) => {
-                const heading = o.group && o.group !== lastGroup ? o.group : null;
-                lastGroup = o.group;
+              {shown.map((o, i) => {
+                const heading = o.group && o.group !== shown[i - 1]?.group ? o.group : null;
                 const on = value.includes(o.value);
                 return (
                   <div key={o.value} className="ac-filter__item">

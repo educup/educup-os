@@ -45,6 +45,7 @@ function boot(
       getItem: (key: string) => stored.get(key) ?? null,
       setItem: (key: string, value: string) => void (env.keeps !== false && stored.set(key, value)),
     },
+    fetch: () => Promise.resolve(new Response()),
     matchMedia: () => ({ matches: false }),
     Date: { now: () => NOW },
     requestAnimationFrame: (run: () => void) => frames.push(run),

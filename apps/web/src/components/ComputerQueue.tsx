@@ -523,7 +523,7 @@ export function FanOutStrip({ message, otherwise = null }: { message: Message; o
                 data-state={a.state}
                 lead={<AgentAvatar agentId={a.agentId} name={name} size="xs" state="idle" />}
               >
-                {name} <small>{fanChipText(t, i18n.language, a)}</small>
+                {name} <small className="cq-fan__state">{fanChipText(t, i18n.language, a)}</small>
               </Chip>
             </li>
           );

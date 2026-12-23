@@ -15,47 +15,14 @@ import {
   updateArtifact,
 } from "../src";
 import { getArtifactsBatch } from "../src/artifacts";
-import { absorb } from "../src/personal-agents/provenance";
 import { addMember, type Fixture, setup } from "./fixtures";
+import { heldRun } from "./held-run";
 
 let f: Fixture;
 afterEach(() => f?.close());
 
 const person = (userId: string) => ({ type: "person" as const, userId });
 const table = (cell: string) => ({ kind: "table" as const, columns: ["A"], rows: [[cell]] });
-
-/** A run of Bia's that reached something private and kept only her: what it writes is held to her. */
-async function heldRun(ownerId: string) {
-  const agent = await createAgent(
-    f.db,
-    ownerId,
-    f.org.id,
-    { name: "Own", handle: "own", scope: "personal" },
-    { model: "claude-sonnet-5-5" },
-  );
-  const trigger = await insertMessage(f.db, {
-    orgId: f.org.id,
-    channelId: f.general.id,
-    author: { type: "person", userId: ownerId },
-    body: "x",
-  });
-  const [run] = await f.db
-    .insert(schema.agentRuns)
-    .values({
-      orgId: f.org.id,
-      agentId: agent.id,
-      channelId: f.general.id,
-      threadRootId: trigger.id,
-      triggerMessageId: trigger.id,
-      trigger: "mention",
-      hop: 1,
-      status: "running",
-    })
-    .returning();
-  if (!run) throw new Error("no run");
-  await absorb(f.db, f.org.id, run.id, { audience: [ownerId], reached: true });
-  return run.id;
-}
 
 /** `getArtifact` for each ref, a refusal as null: what the page's one read has to answer, file by file. */
 const oneByOne = async (userId: string, refs: { id: string; version?: number }[]) => {
@@ -97,7 +64,7 @@ test("a page's files read at once are what each read alone gives each person", a
   const held = await make("held", f.general.id);
   await f.db
     .update(schema.artifactVersions)
-    .set({ runId: await heldRun(bia.id) })
+    .set({ runId: await heldRun(f, bia.id) })
     .where(eq(schema.artifactVersions.artifactId, held.id));
   const document = await createArtifact(f.artifactDeps, person(bia.id), f.org.id, {
     title: "document",
