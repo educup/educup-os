@@ -543,7 +543,7 @@ export const Sidebar = memo(function Sidebar() {
     acts,
     place: favoriteDrag.none,
   });
-  const agentRow = (a: Agent, place: FavoritePlace = favoriteDrag.none) => {
+  const agentRow = (a: Agent, place?: FavoritePlace) => {
     const dm = dmOf.get(a.id);
     return (
       <AgentRow
@@ -559,12 +559,12 @@ export const Sidebar = memo(function Sidebar() {
         acts={acts}
         rail={rail}
         {...arrivingOf(arrivedAgents, a.id)}
-        {...place}
+        {...(place ?? favoriteDrag.none)}
       />
     );
   };
-  const personRow = (m: Member, place: FavoritePlace = favoriteDrag.none) => (
-    <PersonRow key={m.userId} member={m} dm={dmOf.get(m.userId)} acts={acts} {...place} />
+  const personRow = (m: Member, place?: FavoritePlace) => (
+    <PersonRow key={m.userId} member={m} dm={dmOf.get(m.userId)} acts={acts} {...(place ?? favoriteDrag.none)} />
   );
   const rightHandRow = rightHand && <RightHandRow key={rightHand.id} agent={rightHand} dm={rightHandDm} acts={acts} />;
   // Only the middle scrolls: the workspace card on top and the foot stay put. The active item paints its own
@@ -572,7 +572,8 @@ export const Sidebar = memo(function Sidebar() {
   const navRef = useRef<HTMLDivElement>(null);
   useRowsDrawIn(navRef);
   // The list fades out at an edge only while there is more to scroll past it (no hard cut); re-checked as lists load.
-  useScrollEdges(navRef, [channels.data, dms.data, shownAgents.length, dir.members.length, rail]);
+  // It watches their size itself, so a count or a last message that moves asks for no layout.
+  useScrollEdges(navRef, [Boolean(channels.data), Boolean(dms.data), shownAgents.length, dir.members.length, rail]);
 
   // A tablet's open sidebar folds back on a new page, a width change, Esc (before the page sees it: Esc in a channel
   // would stop an agent; an open menu closes first), a press outside it and focus leaving it (Tab past its end would
