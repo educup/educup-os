@@ -255,10 +255,10 @@ html .cq__open:focus-visible:not([data-pointed]) {
   background: transparent;
   box-shadow: inset 0 0 0 1px var(--line2);
 }
-.cq-fan__chip[data-state="answered"] small {
+.cq-fan__chip[data-state="answered"] .cq-fan__state {
   color: var(--ok);
 }
-.cq-fan__chip[data-state="working"] small {
+.cq-fan__chip[data-state="working"] .cq-fan__state {
   color: var(--agent);
 }
 

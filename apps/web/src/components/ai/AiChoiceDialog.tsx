@@ -115,7 +115,7 @@ function Body({
             <>
               <span className="team-scene__trail" data-state={state.saving ? "walk" : "done"}>
                 {[0, 1, 2, 3, 4].map((n) => (
-                  <i key={n} style={{ "--n": n } as CSSProperties} />
+                  <i className="team-scene__step" key={n} style={{ "--n": n } as CSSProperties} />
                 ))}
               </span>
               <span key={row.key} className="team-scene__mark">
