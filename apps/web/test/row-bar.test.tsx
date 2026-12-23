@@ -127,7 +127,10 @@ describe("a row nobody reached yet", () => {
     await act(async () => box.focus());
     await act(async () => fireEvent.keyDown(box, { key: "ArrowUp" }));
     await settle(4);
-    expect(within(screen().getByRole("dialog")).getByDisplayValue("a minha última")).toBeTruthy();
+    const words = within(screen().getByRole("dialog")).getByDisplayValue<HTMLTextAreaElement>("a minha última");
+    // Ready to type, after the last word.
+    expect(document.activeElement).toBe(words);
+    expect(words.selectionStart).toBe(words.value.length);
   });
 
   test("a reaction that comes shows its pill, and taken back it goes, for good", async () => {
