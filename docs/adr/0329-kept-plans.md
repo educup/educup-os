@@ -47,3 +47,11 @@ Measured with people opening different conversations, 1, 10 and 50 at the same m
 - **One write for what is asked together.** postgres.js sends what one turn asks of a connection in one write, but from 1 KB on it writes at once, which a list of a hundred ids passes. Each write is a system call, and they were the largest single cost of the server's processor time there (14%). `patches/postgres@3.4.9.patch` gathers up to 64 KB; `packages/db/test/one-write.test.ts` fails when an update leaves it out.
 
 Together, per opening: with 50 at once, half the wait (308 to 149 ms at the median), the server's processor time from 6.3 to 3.6 ms and the database's from 9.5 to 3.0; with one person alone, from 17.6 to 14 ms.
+
+## Addendum: one trip for a statement that isn't kept
+
+A turn of an agent is a few hundred short statements, one after another, most of them in transactions or too short to keep. The database worked 10 of the 49 ms between a model's last word and its message on the screens; the rest was trips. postgres.js makes two for each statement with values that its connection hasn't kept: it asks for the values' types, waits, and only then sends them.
+
+The answer is used to write each value. With Drizzle's serializers, text and JSON go as they are, and a number, a boolean and a null are written the same whatever the type, so for those the question changes nothing. `sendsPlainValues` (`packages/db/src/client.ts`) marks our own client, and the patch then sends such a statement whole. A statement with a date or an array still asks. The databases people connect (ADR 0039) go through a client of their own, unmarked, whose serializers are not Drizzle's. The next statement still waits for one that isn't kept, as before: it never queues on a connection behind one that may be waiting for a lock.
+
+Measured with five agents at work at once and 20 people connected, in pairs: from the last word to the message at the last person, 99 to 60 ms and 150 to 82; the server's processor time per run 181 to 146 ms and the database's 195 to 158.

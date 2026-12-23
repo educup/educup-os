@@ -67,7 +67,7 @@ const LOST_MS = 15_000;
 const ANSWER_WORDS = 2_000;
 /** Agents at work at the same time, the calls each makes and the words it then writes (`agents`). */
 const WORKING = 5;
-const CALLS = ["list_issues", "search_context", "list_issues", "search_context"];
+const CALLS = ["search_wiki", "search_context", "search_wiki", "search_context"];
 const WORKING_WORDS = 150;
 
 const { orgId, channelId: generalId } = JSON.parse(readFileSync(join(seeded, "seed.json"), "utf8")) as {
@@ -116,7 +116,7 @@ let channelIds: string[] = [];
     .select({ id: schema.organizationMembers.userId })
     .from(schema.organizationMembers)
     .where(eq(schema.organizationMembers.orgId, orgId))
-    .orderBy(schema.organizationMembers.userId);
+    .orderBy(sql`(${schema.organizationMembers.role} = 'owner') desc`, schema.organizationMembers.userId);
   const ids = members.map((m) => m.id).slice(0, PEOPLE);
   for (let i = ids.length; i < PEOPLE; i++) {
     const id = `bench_more_${i}`;
@@ -164,7 +164,7 @@ const model = Bun.serve({
   async fetch(req) {
     if (!req.url.endsWith("/chat/completions")) return Response.json({ data: [{ id: "bench" }] });
     const asked = await req.text();
-    const working = asked.includes('"list_issues"') ? asked.match(/agents-at-work-[0-9]+-[0-9]+/g)?.at(-1) : undefined;
+    const working = asked.includes('"search_wiki"') ? asked.match(/agents-at-work-[0-9]+-[0-9]+/g)?.at(-1) : undefined;
     if (working) return workingTurn(working);
     // Only the turn that has the bench's own words writes the long answer: tests of the key and side calls end at once.
     const words = asked.includes("two thousand words") ? ANSWER_WORDS : 1;
@@ -214,9 +214,7 @@ function workingTurn(mark: string) {
           if (i % 5 === 4) await Bun.sleep(10);
         }
         if (call) {
-          const input = JSON.stringify(
-            call === "list_issues" ? { limit: 5 + said.length } : { query: `plan ${said.length}` },
-          );
+          const input = JSON.stringify({ query: `plan ${said.length}` });
           const tool = { index: 0, id: `call_${mark}_${said.length}`, type: "function" };
           out.enqueue(
             chunk([
@@ -553,6 +551,8 @@ const cases: Record<string, () => Promise<unknown>> = {
    */
   async agents() {
     const { owner, agents } = await onTheModel(null);
+    for (const [i, agent] of agents.entries())
+      await api(owner, "POST", `/channels/${channelIds[i]}/members`, { agentId: agent.id });
     const steps: Times = { firstMs: [], lastMs: [] };
     const round = async (n: number, times: Times) => {
       await Promise.all(
@@ -600,15 +600,18 @@ const cases: Record<string, () => Promise<unknown>> = {
 
 /** Puts agents (the named ones, or all) on the bench's own model, as their owner does. */
 async function onTheModel(handles: string[] | null) {
-  const owner = people.find((p) => !p.id.startsWith("bench_")) as Reader;
+  const owner = people[0] as Reader;
   const key = await api(owner, "POST", "/credentials", {
     provider: "custom",
     label: "Bench",
     apiKey: "",
     endpoint: { style: "openai", baseURL: `http://127.0.0.1:${MODEL_PORT}/v1`, models: [{ id: "bench" }] },
   });
-  const all = (await api(owner, "GET", "/agents")).agents as { id: string; handle: string }[];
-  const agents = all.filter((a) => !handles || handles.includes(a.handle)).slice(0, handles?.length ?? WORKING);
+  const all = (await api(owner, "GET", "/agents")).agents as { id: string; handle: string; builtin?: string | null }[];
+  // Never the right hand, which answers in its own way.
+  const agents = all
+    .filter((a) => (handles ? handles.includes(a.handle) : !a.builtin))
+    .slice(0, handles?.length ?? WORKING);
   for (const agent of agents)
     await api(owner, "PATCH", `/agents/${agent.id}`, { model: `custom:${key.id}:bench`, credentialId: key.id });
   return { owner, agents };

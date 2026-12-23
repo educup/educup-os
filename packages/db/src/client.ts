@@ -129,8 +129,8 @@ export function createDatabase(options: DatabaseOptions): DatabaseHandle {
   if (folder) return createPgliteDatabase(folder);
   // Postgres keeps the first 63 bytes.
   const name = (suffix = "") => `${options.applicationName ?? "agentes"}${suffix}`.slice(0, 63);
-  const pool = (max: number, suffix?: string) =>
-    postgres(options.url, {
+  const pool = (max: number, suffix?: string) => {
+    const made = postgres(options.url, {
       max,
       // Silence "relation already exists, skipping" notices from migrations.
       onnotice: () => {},
@@ -148,6 +148,8 @@ export function createDatabase(options: DatabaseOptions): DatabaseHandle {
         }),
       },
     });
+    return sendsPlainValues(made);
+  };
   // The reads sent again and again keep their plans on a few connections of their own (`kept-plans.ts`).
   const kept = options.poolMax >= LANE_MIN_POOL ? LANE_CONNECTIONS : 0;
   const keptWrites = options.poolMax >= WRITE_LANE_MIN_POOL ? WRITE_LANE_CONNECTIONS : 0;
@@ -238,6 +240,17 @@ export function untimedTransaction<T>(db: Database, work: (tx: Transaction) => P
     await tx.execute(sql`set local statement_timeout = 0`);
     return work(tx);
   });
+}
+
+/**
+ * A statement is sent whole at once, when its values are text, numbers, booleans or nulls. postgres.js first asks what
+ * types they have and waits, two trips for each statement it hasn't kept; those are written the same whatever the type,
+ * with the serializers Drizzle leaves (text and JSON go as they are). A date or an array still asks. Ours alone, never a
+ * database someone connected: `patches/postgres@3.4.9.patch`, ADR 0329.
+ */
+export function sendsPlainValues(client: postgres.Sql): postgres.Sql {
+  Object.assign(client.options, { plain_values: true });
+  return client;
 }
 
 /**
