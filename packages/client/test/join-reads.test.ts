@@ -75,3 +75,15 @@ test("a server without the boot is asked route by route, and not tried again for
   await read(a, "c2");
   expect(a.asked.sort()).toEqual([`${ORG}/channels/c2/members`, `${ORG}/channels/c2/pins`]);
 });
+
+test("a request that only reads leaves the answers on their way alone; a write lets go of them", async () => {
+  let dropped = 0;
+  const api = createHttpApi({
+    early: { take: () => undefined, drop: () => void dropped++ },
+    fetch: async () => Response.json({ conversations: [], message: {} }),
+  });
+  await api.chat.deletedMessages?.("o1", [{ channelId: "c1", ids: ["m1"] }]);
+  expect(dropped).toBe(0);
+  await api.dms.markRead("o1", "c1");
+  expect(dropped).toBe(1);
+});

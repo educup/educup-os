@@ -45,6 +45,8 @@ export interface RequestOptions {
   method?: Method;
   json?: unknown;
   query?: Record<string, string | number | undefined | null>;
+  /** A `POST` that only reads (what it asks for is too long for an address): waited for as a read, and no write. */
+  reads?: boolean;
   /** This request's own, such as the bot check's token. */
   headers?: Record<string, string>;
   /** Stops a write the caller can stop (a large upload's Cancel). */
@@ -226,16 +228,16 @@ export function createRequester(transportOptions: TransportOptions = {}) {
       if (qs) url += `?${qs}`;
     }
     // Only reads: a write cut short may still have happened on the server.
-    const deadline = method === "GET" ? new AbortController() : null;
+    const reading = method === "GET" || options.reads === true;
+    const deadline = reading ? new AbortController() : null;
     const timer = deadline ? setTimeout(() => deadline.abort(), readTimeoutMs) : null;
     const signal = deadline?.signal ?? options.signal;
     const counted = !deadline && !options.keepalive;
     if (counted) writing++;
-    if (method !== "GET") transportOptions.early?.drop();
+    if (!reading) transportOptions.early?.drop();
     try {
-      const early = deadline
-        ? (transportOptions.early?.take(url) ?? joined?.take(url.slice(t.base.length)))
-        : undefined;
+      const early =
+        method === "GET" ? (transportOptions.early?.take(url) ?? joined?.take(url.slice(t.base.length))) : undefined;
       const answered =
         early &&
         (await orAborted(

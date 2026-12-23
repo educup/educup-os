@@ -1498,7 +1498,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         try {
           const { conversations } = await request<{
             conversations: { channelId: string; messages: Message[] }[];
-          }>(`${org(orgId)}/deleted-messages`, { json: { conversations: held } });
+          }>(`${org(orgId)}/deleted-messages`, { json: { conversations: held }, reads: true });
           return conversations;
         } catch (error) {
           if (error instanceof ApiError && error.status === 404) return null;
