@@ -3,6 +3,7 @@ import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
+import { markKeyedColumns } from "@/lib/column-thumbs";
 import "./styles.css";
 import {
   authConfigQuery,
@@ -155,6 +156,7 @@ followWindowSeen();
 watchSight();
 // Focus rings only while the keys move the focus (`data-pointer` on <html>, read by the stylesheet).
 trackInput();
+markKeyedColumns();
 // Every `title` and icon-only control says its words in the product's tooltip, not the browser's.
 installTitleTips();
 const toasts = createToastStore();

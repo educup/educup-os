@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import { Glob } from "bun";
 import { withShim } from "@/components/artifacts/HtmlFrame";
+import { COLUMNS as columns } from "@/lib/column-thumbs";
 import { atRule, declarations, rules, topLevel } from "./built-css";
 
 const ROOT = path.join(import.meta.dir, "../../..");
@@ -114,7 +115,9 @@ describe("our scrollbars, never the browser's", () => {
     expect(value(kit, "::-webkit-scrollbar-corner", "background")).toBe("transparent");
     expect(value(kit, "::-webkit-scrollbar-button", "display")).toBe("none");
     expect(value(kit, "::-webkit-scrollbar-thumb", "border-radius")).toBe("var(--radius-full)");
-    expect(value(kit, "::-webkit-scrollbar-thumb", "background")).toStartWith("var(--scroll-thumb) ");
+    expect(value(kit, "::-webkit-scrollbar-thumb", "background")).toStartWith(
+      "var(--scroll-thumb, var(--scroll-thumb-ink)) ",
+    );
     expect(value(kit, "::-webkit-scrollbar-thumb:hover", "background-color")).toBe("var(--scroll-thumb-hover)");
     // Mixed from the ink on the page's root and on any subtree with its own theme; stronger under the pointer.
     const tokens = topLevel(source);
@@ -123,11 +126,11 @@ describe("our scrollbars, never the browser's", () => {
       expect(value(tokens, ":root", token)).toBe(mix);
       return Number(mix.match(/^color-mix\(in srgb, var\(--ink\) (\d+)%, transparent\)$/)?.[1]);
     };
-    expect(share("--scroll-thumb")).toBeGreaterThan(0);
-    expect(share("--scroll-thumb-hover")).toBeGreaterThan(share("--scroll-thumb"));
+    expect(share("--scroll-thumb-ink")).toBeGreaterThan(0);
+    expect(share("--scroll-thumb-hover")).toBeGreaterThan(share("--scroll-thumb-ink"));
     expect(declarations(atRule(kit, FIREFOX), "*")).toEqual([
       ["scrollbar-width", "thin"],
-      ["scrollbar-color", "var(--scroll-thumb) transparent"],
+      ["scrollbar-color", "var(--scroll-thumb, var(--scroll-thumb-ink)) transparent"],
     ]);
   });
 
@@ -308,9 +311,7 @@ describe("the collapsed sidebar", () => {
   test("its scrollbar shows only while the pointer is on the list or the keyboard moves through it", async () => {
     const layout = topLevel(await read("apps/web/src/layout.css"));
     // Through the token: Chrome repaints a scrollbar on a change to its element's style, not to its pseudo-elements'.
-    const quiet = rules(layout).find((r) =>
-      r.selectors.some((s) => s.endsWith(":not(:hover,:focus-within:has(:focus-visible))")),
-    );
+    const quiet = rules(layout).find((r) => r.selectors.some((s) => s.endsWith(":not(:hover,[data-keyed])")));
     expect(quiet?.declarations).toEqual([["--scroll-thumb", "transparent"]]);
     expect(quiet?.selectors[0]).toContain(".sidebar__scroll");
   });
@@ -344,31 +345,43 @@ describe("the open sidebar", () => {
 
 describe("columns that scroll on their own", () => {
   /** The work area's columns: each one scrolls by itself, its thumb shows only while the pointer is on it. */
-  const COLUMNS = [
-    ".sidebar__scroll",
-    ".shell__main",
-    ".shell__main .page-split>*",
-    ".issues-col>.issues-col__cards",
-    ".side-col__scroll",
-    ".thread-panel__page",
-    ".wiki-nav",
-    ".wiki__center",
-    ".cal-side",
-    ".cal-agenda",
-    ".cal-week__scroll",
-    ".onb",
-  ];
+  const COLUMNS = columns.map((c) => c.replaceAll(" > ", ">"));
   test("each hides its thumb until the pointer or the keyboard is on it, with its room kept", async () => {
     const layout = topLevel(await read("apps/web/src/layout.css"));
-    const quiet = rules(layout).find((r) =>
-      r.selectors.some((s) => s.endsWith(":not(:hover,:focus-within:has(:focus-visible))")),
-    );
-    const listed = (quiet?.selectors[0] ?? "").replace(
-      /^:is\(|\):not\(:hover,:focus-within:has\(:focus-visible\)\)$/g,
-      "",
-    );
+    const quiet = rules(layout).find((r) => r.selectors.some((s) => s.endsWith(":not(:hover,[data-keyed])")));
+    const listed = (quiet?.selectors[0] ?? "").replace(/^:is\(|\):not\(:hover,\[data-keyed\]\)$/g, "");
     expect(listed.split(",")).toEqual(COLUMNS);
     // The scrollbar stays drawn (clear), so nothing moves when it shows.
     expect(quiet?.declarations).toEqual([["--scroll-thumb", "transparent"]]);
+  });
+
+  test("what scrolls inside one hides its thumb with it, by name: the token handed down would restyle all a column holds", async () => {
+    const source = await read(KIT);
+    expect(source).toMatch(/@property --scroll-thumb \{\s*syntax: "\*";\s*inherits: false;/);
+    // A thumb reads its own box's.
+    expect(value(atRule(source, POINTER), "::-webkit-scrollbar-thumb", "--scroll-thumb")).toBe("inherit");
+    const QUIET = ":not(:hover,[data-keyed])";
+    const layout = topLevel(await read("apps/web/src/layout.css"));
+    const inside = rules(layout).find((r) => r.selectors.some((s) => s.includes(`${QUIET}:is(`)));
+    expect(inside?.declarations).toEqual([["--scroll-thumb", "transparent"]]);
+    const [around = "", list = ""] = (inside?.selectors[0] ?? "").split(`${QUIET}:is(`);
+    expect(around.replace(/^:is\(|\)$/g, "").split(",")).toEqual(COLUMNS);
+    const named = new Set(list.replace(/\)$/, "").split(","));
+    // Every box the stylesheets let scroll with our scrollbar, by the last part of its selector.
+    const scrollers = await selectorsWith((p, v) => /^overflow(-[xy])?$/.test(p) && /auto|scroll/.test(v));
+    const strips = await selectorsWith((p, v) => p === "scrollbar-width" && v === "none");
+    const missing = new Set(scrollers).values().filter((s) => {
+      // The desktop app's own windows have no columns, nor this stylesheet.
+      if (s.startsWith(".dk-")) return false;
+      if (strips.some((h) => covers(h, s)) || COLUMNS.some((c) => covers(c, s))) return false;
+      const last =
+        s
+          .replace(/:(?:not|has)\((?:[^()]|\([^()]*\))*\)/g, "")
+          .split(/[ >]/)
+          .at(-1) ?? "";
+      const parts = [last.match(/^[a-z]+/)?.[0] ?? "", ...(last.match(/\.[\w-]+/g) ?? [])];
+      return !parts.some((part) => named.has(part) || COLUMNS.includes(part)) && !named.has(s);
+    });
+    expect([...missing]).toEqual([]);
   });
 });

@@ -201,9 +201,15 @@ html .ac-rings-inside :is(.ac-btn, .ac-select__trigger):focus-visible:not([data-
  * strip that scrolls by swipe hides its own on every device: `scrollbar-width: none` and its
  * `::-webkit-scrollbar { display: none }` (older Safari has no `scrollbar-width`).
  */
+/* What hides a thumb says so on the box that scrolls, with this: not handed down, so it never restyles what the box
+   holds. */
+@property --scroll-thumb {
+  syntax: "*";
+  inherits: false;
+}
 :root,
 [data-theme] {
-  --scroll-thumb: color-mix(in srgb, var(--ink) 18%, transparent);
+  --scroll-thumb-ink: color-mix(in srgb, var(--ink) 18%, transparent);
   --scroll-thumb-hover: color-mix(in srgb, var(--ink) 36%, transparent);
 }
 /* A scroller that fades its content at an end with a mask adds this layer to it: the fade then spares the strip our
@@ -240,9 +246,11 @@ html .ac-rings-inside :is(.ac-btn, .ac-select__trigger):focus-visible:not([data-
     margin: 0 calc(var(--radius-section) / 2);
   }
   ::-webkit-scrollbar-thumb {
+    /* Its box's own, which isn't handed down by itself. */
+    --scroll-thumb: inherit;
     border: 2px solid transparent;
     border-radius: var(--radius-full);
-    background: var(--scroll-thumb) padding-box;
+    background: var(--scroll-thumb, var(--scroll-thumb-ink)) padding-box;
   }
   ::-webkit-scrollbar-thumb:vertical {
     min-height: 32px;
@@ -258,22 +266,9 @@ html .ac-rings-inside :is(.ac-btn, .ac-select__trigger):focus-visible:not([data-
   @supports not selector(::-webkit-scrollbar) {
     * {
       scrollbar-width: thin;
-      scrollbar-color: var(--scroll-thumb) transparent;
+      scrollbar-color: var(--scroll-thumb, var(--scroll-thumb-ink)) transparent;
     }
   }
-}
-
-/*
- * Nothing in these scrolls, so the thumb's colour stops here: a column clears it while the pointer is elsewhere
- * (apps/web layout.css), and handed down to every icon and face it had each crossing restyle all the column holds.
- */
-.ac-btn,
-.ac-avatar,
-.ac-msg__actions,
-.ac-msg__avatar,
-.ac-msg__gutter,
-.ac-msg__head {
-  --scroll-thumb: transparent;
 }
 
 /*
