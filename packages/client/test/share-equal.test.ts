@@ -93,3 +93,25 @@ describe("shareEqual", () => {
     expect(qc.getQueryData<typeof was>(queryKey)?.[0]).toBe(was[1] as (typeof was)[0]);
   });
 });
+
+test("a list patched in one place compares only that item", () => {
+  let read = 0;
+  /** A row that counts each time something looks into it. */
+  const row = (id: string) =>
+    new Proxy(
+      { id, unread: 0 },
+      {
+        get: (of, field, self) => {
+          read += 1;
+          return Reflect.get(of, field, self);
+        },
+      },
+    );
+  const was = Array.from({ length: 500 }, (_, i) => row(`c${i}`));
+  const next = was.map((r, i) => (i === 250 ? { id: "c250", unread: 1 } : r));
+  read = 0;
+  const kept = shareEqual(was, next) as typeof was;
+  expect(kept[250]).toEqual({ id: "c250", unread: 1 });
+  expect(kept[0] === was[0] && kept[499] === was[499]).toBe(true);
+  expect(read).toBeLessThan(20);
+});
