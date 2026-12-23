@@ -299,7 +299,7 @@ html :is(.db-role, .db-sug, .db-pick):focus-visible:not([data-pointed]) {
 .db-people li {
   padding: 9px 14px;
 }
-.db-people li + li {
+.db-people li:not(:first-child) {
   border-top: 1px solid var(--line);
 }
 .db-people li[data-on="false"] {

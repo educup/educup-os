@@ -691,7 +691,7 @@ describe("reduced motion (2026-10 block)", () => {
     const at = css.indexOf("@supports ((-webkit-backdrop-filter: blur(1px))");
     const selectors = css.slice(css.indexOf("{", at) + 1, css.indexOf("{", css.indexOf("{", at) + 1));
     expect(selectors.replace(/\s+/g, " ").trim()).toBe(
-      ".ac-toast, :where(.ac-glass):not(.ac-hint__bubble, .ac-msg__note-tip, .ac-palette)",
+      ".ac-toast, .ac-glass:where(:not(.ac-hint__bubble, .ac-msg__note-tip, .ac-palette))",
     );
   });
 });

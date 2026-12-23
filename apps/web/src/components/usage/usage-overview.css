@@ -111,7 +111,7 @@
   transition: opacity 0.15s;
 }
 /* A hair of the ground between one agent and the next. */
-.uso-burn__bar > i + i {
+.uso-burn__bar > i:not(:first-child) {
   border-bottom: 1px solid var(--uso-ground);
 }
 .uso-burn__bar > i[data-dim] {
@@ -477,7 +477,7 @@
   transition: opacity 0.15s;
 }
 /* A hair of the ground between one model and the next. */
-.uso-days__stack > i + i {
+.uso-days__stack > i:not(:first-child) {
   border-bottom: 1px solid var(--uso-ground);
 }
 .uso-days__stack > i[data-dim] {
