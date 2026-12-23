@@ -31,20 +31,30 @@ let tracked: Document | null = null;
  * next press of a mouse, a finger or a pen. A key that moves nothing changes nothing (Tab that picks a mention in the
  * box, an arrow that moves the caret or scrolls the page), nor do typing, Enter and Escape. A key held with ⌘, Ctrl or
  * Alt is a shortcut, not a move, except Tab: by default, Safari and the macOS app reach a button only with ⌥Tab.
- * `<html data-pointer>` says the pointer leads, so that only the keys draw focus rings: a browser also draws one on
- * whatever a script focuses after any key, typing included (a dialog that closes on Enter gives the focus back to its
- * button). Also keeps an input method's own Enter from the app (`composes`). Installed once per document, by the
+ * While the pointer leads, whatever has the focus carries `data-pointed`, so that only the keys draw focus rings: a
+ * browser also draws one on whatever a script focuses after any key, typing included (a dialog that closes on Enter
+ * gives the focus back to its button). `<html data-pointer>` says it too, for the few rules about what stands around
+ * the focus. Also keeps an input method's own Enter from the app (`composes`). Installed once per document, by the
  * first caller.
  */
 export function trackInput() {
   if (typeof document === "undefined" || tracked === document) return;
   tracked = document;
   const root = document.documentElement;
+  let marked: Element | null = null;
+  // One element has the focus, so one carries the mark. The focus always says where it goes (`focusin`, also as the
+  // window comes forward, for what took it meanwhile), a shadow root's as its host.
+  const mark = (el: EventTarget | null) => {
+    if (marked !== el) marked?.removeAttribute("data-pointed");
+    marked = el instanceof Element && el !== document.body && el !== root ? el : null;
+    marked?.toggleAttribute("data-pointed", !byKeys);
+  };
   const set = (keys: boolean) => {
     byKeys = keys;
     root.toggleAttribute("data-pointer", !keys);
   };
   set(false);
+  mark(document.activeElement);
   // The Enter that confirms a word in an input method (Japanese, Chinese, Korean) is the input method's: it ends
   // here, so that no field's own Enter (send, pick, save) takes it for the person's.
   document.addEventListener(
@@ -72,8 +82,9 @@ export function trackInput() {
   );
   document.addEventListener(
     "focusin",
-    () => {
+    (e) => {
       if (moving) set(true);
+      mark(e.target);
     },
     true,
   );
@@ -82,6 +93,7 @@ export function trackInput() {
     () => {
       moving = false;
       set(false);
+      mark(document.activeElement);
     },
     true,
   );

@@ -640,12 +640,12 @@
   opacity: 0;
   pointer-events: none;
 }
-html:not([data-pointer]) .arrival-have__row:has(.ac-radio:focus-visible) {
+html .arrival-have__row:has(.ac-radio:focus-visible:not([data-pointed])) {
   box-shadow:
     inset 0 0 0 1px var(--line),
     var(--field-ring);
 }
-html:not([data-pointer]) .arrival-have__row[data-state="checked"]:has(.ac-radio:focus-visible) {
+html .arrival-have__row[data-state="checked"]:has(.ac-radio:focus-visible:not([data-pointed])) {
   box-shadow: var(--have-chosen), var(--field-ring);
 }
 fieldset.arrival-have {
@@ -663,13 +663,13 @@ button.arrival-have__row {
   font: inherit;
   text-align: start;
 }
-html:not([data-pointer]) button.arrival-have__row:focus-visible {
+html button.arrival-have__row:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow:
     inset 0 0 0 1px var(--line),
     var(--field-ring);
 }
-html:not([data-pointer]) button.arrival-have__row[data-state="checked"]:focus-visible {
+html button.arrival-have__row[data-state="checked"]:focus-visible:not([data-pointed]) {
   box-shadow: var(--have-chosen), var(--field-ring);
 }
 .arrival-have__text {
@@ -747,7 +747,7 @@ html:not([data-pointer]) button.arrival-have__row[data-state="checked"]:focus-vi
   background: color-mix(in srgb, var(--ink) 8%, transparent);
   color: var(--ink);
 }
-html:not([data-pointer]) .arrival-have__edit:focus-visible {
+html .arrival-have__edit:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--field-ring);
 }
@@ -834,7 +834,7 @@ html:not([data-pointer]) .arrival-have__edit:focus-visible {
   margin-top: 0;
   border-top: 1px solid var(--line);
 }
-html:not([data-pointer]) .arrival-have__link:focus-visible {
+html .arrival-have__link:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }

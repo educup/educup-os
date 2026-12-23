@@ -354,7 +354,7 @@ describe("the table's CSS", () => {
     const kitTop = topLevel(kit);
     expect(last(declarations(kitTop, ".ac-resize"), "touch-action")).toBe("none");
     expect(last(declarations(kitTop, ".ac-resize--x"), "cursor")).toBe("col-resize");
-    expect(last(declarations(kitTop, "html:not([data-pointer]) .ac-resize:focus-visible"), "box-shadow")).toBe(
+    expect(last(declarations(kitTop, "html .ac-resize:focus-visible:not([data-pointed])"), "box-shadow")).toBe(
       "var(--focus-ring-inset)",
     );
     // Wider where there is no hover to find it by (the kit's bar shows there, faint).

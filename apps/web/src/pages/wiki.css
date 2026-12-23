@@ -114,7 +114,7 @@
 .wiki-row:hover {
   background: var(--plate);
 }
-html:not([data-pointer]) .wiki-row:focus-visible {
+html .wiki-row:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -384,7 +384,7 @@ button.wiki-folder-row__act:hover {
   color: var(--bg);
   box-shadow: none;
 }
-html:not([data-pointer]) .wiki-tag:focus-visible {
+html .wiki-tag:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -397,7 +397,7 @@ html:not([data-pointer]) .wiki-tag:focus-visible {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  animation: wiki-in 0.3s var(--out) both;
+  animation: wiki-in 0.3s var(--out) backwards;
 }
 .wiki-home__sec {
   display: flex;
@@ -434,7 +434,7 @@ html:not([data-pointer]) .wiki-tag:focus-visible {
 .wiki-card:hover {
   box-shadow: var(--e2), var(--top);
 }
-html:not([data-pointer]) .wiki-card:focus-visible {
+html .wiki-card:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -524,7 +524,7 @@ html:not([data-pointer]) .wiki-card:focus-visible {
 .wiki-read:hover {
   background: var(--plate);
 }
-html:not([data-pointer]) .wiki-read:focus-visible {
+html .wiki-read:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -630,7 +630,7 @@ html:not([data-pointer]) .wiki-read:focus-visible {
   overflow: hidden;
   cursor: pointer;
 }
-html:not([data-pointer]) .wiki-minigraph:focus-visible {
+html .wiki-minigraph:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -689,7 +689,7 @@ html:not([data-pointer]) .wiki-minigraph:focus-visible {
 .wiki-doc {
   /* The page's bar: 40px controls and the room under them; the editor's toolbar sticks right under it. */
   --wiki-top-h: 50px;
-  animation: wiki-in 0.25s var(--out) both;
+  animation: wiki-in 0.25s var(--out) backwards;
 }
 .wiki-doc__main {
   min-width: 0;
@@ -837,8 +837,8 @@ html:not([data-pointer]) .wiki-minigraph:focus-visible {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-html:not([data-pointer]) .wiki-tagword:focus-visible,
-html:not([data-pointer]) .wiki-meta__when:focus-visible {
+html .wiki-tagword:focus-visible:not([data-pointed]),
+html .wiki-meta__when:focus-visible:not([data-pointed]) {
   outline: none;
   border-radius: 4px;
   box-shadow: var(--focus-ring);
@@ -904,7 +904,7 @@ button.wiki-chip--line:hover {
 .wiki-chip--line[data-limited] .ac-icon {
   color: var(--ink2);
 }
-html:not([data-pointer]) button.wiki-chip:focus-visible {
+html button.wiki-chip:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -1186,7 +1186,7 @@ a.wiki-embed:hover {
 .wiki-ref:hover {
   background: var(--plate);
 }
-html:not([data-pointer]) .wiki-ref:focus-visible {
+html .wiki-ref:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -1233,7 +1233,7 @@ html:not([data-pointer]) .wiki-ref:focus-visible {
   color: var(--ink);
   font-weight: 600;
 }
-html:not([data-pointer]) .wiki-outline__item:focus-visible {
+html .wiki-outline__item:focus-visible:not([data-pointed]) {
   outline: none;
   border-radius: 4px;
   box-shadow: var(--focus-ring);
@@ -1308,7 +1308,7 @@ html:not([data-pointer]) .wiki-outline__item:focus-visible {
   cursor: pointer;
 }
 /* The list scrolls flush with its rows: their ring is drawn inside. */
-html:not([data-pointer]) .wiki-history__item:focus-visible {
+html .wiki-history__item:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring-inset);
 }
@@ -1423,7 +1423,7 @@ html:not([data-pointer]) .wiki-history__item:focus-visible {
   font-weight: 600;
 }
 /* The list scrolls with its rows at its edges: the ring goes inside, where the list can't clip it. */
-html:not([data-pointer]) .wiki-folders-pop__row:focus-visible {
+html .wiki-folders-pop__row:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring-inset);
 }
@@ -1635,7 +1635,7 @@ p.wiki-rich__raw {
   fill: var(--ink);
   font-weight: 650;
 }
-html:not([data-pointer]) .wiki-graph__node:focus-visible {
+html .wiki-graph__node:focus-visible:not([data-pointed]) {
   outline: none;
 }
 .wiki-graph__node:focus-visible circle {

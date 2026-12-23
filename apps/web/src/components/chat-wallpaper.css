@@ -201,12 +201,12 @@
     0 0 0 2px var(--raised),
     0 0 0 4px var(--ink);
 }
-html:not([data-pointer]) .wallpaper-tile:not([aria-pressed="true"]):focus-visible {
+html .wallpaper-tile:not([aria-pressed="true"]):focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
 /* The chosen tile keeps its ink ring; the keys' ring goes around it, in the focus color. */
-html:not([data-pointer]) .wallpaper-tile[aria-pressed="true"]:focus-visible {
+html .wallpaper-tile[aria-pressed="true"]:focus-visible:not([data-pointed]) {
   outline: 2px solid var(--focus-color);
   outline-offset: 4px;
 }
@@ -351,7 +351,7 @@ html:not([data-pointer]) .wallpaper-tile[aria-pressed="true"]:focus-visible {
     0 0 0 1px rgba(23, 23, 22, 0.14),
     0 2px 5px rgba(23, 23, 22, 0.2);
 }
-html:not([data-pointer]) .wallpaper-dialog__dim input[type="range"]:focus-visible {
+html .wallpaper-dialog__dim input[type="range"]:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }

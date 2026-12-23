@@ -51,6 +51,21 @@ const names = (part: Part[], tags = true): boolean =>
       (isAny(p) && (p.selectors ?? []).every((s) => names(lastOf(s), tags))),
   );
 
+/**
+ * Where a box stands among its siblings changes for boxes that hold whole pages too (a menu's focus guard at the top of
+ * the body), so there a tag that is everywhere, or having any class, names nothing.
+ */
+const PLACE = /^:(?:first|last|nth)-/;
+const EVERYWHERE = new Set(["div", "span", "svg", "path", "img", "a", "b", "i", "p", "button"]);
+const namesOneKind = (part: Part[]): boolean =>
+  part.some(
+    (p) =>
+      ["class", "id"].includes(p.type) ||
+      (p.type === "attribute" && p.name !== "class") ||
+      (p.type === "type" && !EVERYWHERE.has(p.name ?? "")) ||
+      (isAny(p) && (p.selectors ?? []).every((s) => namesOneKind(lastOf(s)))),
+  );
+
 /** The state a part reads whose list is shared by every rule: `:has()` and the pseudo-classes, inside `:not()` too. */
 const shared = (part: Part[]): string[] =>
   part.flatMap((p) => {
@@ -63,7 +78,15 @@ const shared = (part: Part[]): string[] =>
 /** What makes a selector restyle everything inside what changed, or null. */
 export function restylesAll(selector: Part[]): string | null {
   const { parts, combinators } = split(selector);
-  if (names(parts.at(-1) ?? [])) return null;
+  const last = parts.at(-1) ?? [];
+  if (!namesOneKind(last)) {
+    const place = parts
+      .slice(0, -1)
+      .flatMap(shared)
+      .find((state) => PLACE.test(state));
+    if (place) return place;
+  }
+  if (names(last)) return null;
   for (const [i, combinator] of combinators.entries()) {
     const left = parts[i] ?? [];
     if (combinator.endsWith("sibling") && !names(left, false)) return "a sibling with no class";
@@ -141,6 +164,8 @@ test("the check tells a rule that restyles everything from its narrow twin", () 
   expect(verdicts(".io b + * {top: 0}")).toEqual(["a sibling with no class"]);
   expect(verdicts(".faces > :where(:not(:first-child)) {top: 0}")).toEqual([null]);
   expect(verdicts(".list > li:first-child > * {top: 0}")).toEqual([":first-child"]);
+  expect(verdicts(".list > :first-child > :where([class], span) {top: 0}")).toEqual([":first-child"]);
+  expect(verdicts(".list tr:first-child td {top: 0} .list > :first-child > .mark {top: 0}")).toEqual([null, null]);
   expect(verdicts(".md:last-child > :last-child::after {top: 0}")).toEqual([":last-child"]);
 });
 

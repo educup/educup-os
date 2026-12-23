@@ -182,7 +182,7 @@
     opacity: 1;
   }
 }
-html:not([data-pointer]) .code-sec__toggle:focus-visible > .code-sec__grip {
+html .code-sec__toggle:focus-visible:not([data-pointed]) > .code-sec__grip {
   opacity: 1;
 }
 .code-sec.is-dragging .code-sec__grip {

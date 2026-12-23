@@ -39,7 +39,7 @@ test("an event pill is a centred line with no frame: 32 tall, 7 over and under i
   expect(rule(".ac-eventpill__frame")).not.toContain("border");
   expect(rule(".ac-eventpill__action")).not.toContain("border-left");
   expect(rule(".ac-eventpill__actions")).toContain("gap: 0 var(--space-3);");
-  expect(rule("html:not([data-pointer]) .ac-eventpill__action:focus-visible")).toContain("var(--focus-ring)");
+  expect(rule("html .ac-eventpill__action:focus-visible:not([data-pointed])")).toContain("var(--focus-ring)");
 });
 
 describe("worst cases: words and their actions", () => {

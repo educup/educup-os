@@ -120,7 +120,7 @@ button.tw__go {
 button.tw__go:hover > .tw__chev {
   color: var(--ink);
 }
-html:not([data-pointer]) button.tw__go:focus-visible {
+html button.tw__go:focus-visible:not([data-pointed]) {
   outline: none;
   border-radius: var(--radius-sm);
   box-shadow: var(--focus-ring);

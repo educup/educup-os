@@ -164,7 +164,7 @@
   background: var(--plate);
   color: var(--ink);
 }
-html:not([data-pointer]) .status-field__emoji:focus-visible {
+html .status-field__emoji:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }

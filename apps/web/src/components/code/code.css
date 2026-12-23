@@ -810,7 +810,7 @@ span.code-tabs__tab {
 .code-tabs .code-tabs__x.ac-btn:hover {
   color: var(--ink);
 }
-html:not([data-pointer]) .code-tabs :is(.code-tabs__tab, .code-tabs__open):focus-visible {
+html .code-tabs :is(.code-tabs__tab, .code-tabs__open):focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring-inset);
 }
@@ -1350,7 +1350,7 @@ html:not([data-pointer]) .code-tabs :is(.code-tabs__tab, .code-tabs__open):focus
   font-weight: 600;
 }
 /* The list scrolls with its rows at its edges: the ring goes inside, where the list can't clip it. */
-html:not([data-pointer]) .code-repopop__row:focus-visible {
+html .code-repopop__row:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring-inset);
 }
@@ -1477,8 +1477,8 @@ html:not([data-pointer]) .code-repopop__row:focus-visible {
 .code-vcs__row {
   padding: 0 10px 0 6px;
 }
-html:not([data-pointer]) .code-vcs__row:focus-visible,
-html:not([data-pointer]) .code-tree__row:focus-visible {
+html .code-vcs__row:focus-visible:not([data-pointed]),
+html .code-tree__row:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring-inset);
 }

@@ -167,7 +167,7 @@
   border-color: var(--line-strong);
   background: var(--raised);
 }
-html:not([data-pointer]) .imp-drop__area:focus-visible {
+html .imp-drop__area:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -464,7 +464,7 @@ label.imp-row__text {
 .imp-link:hover {
   background: var(--tray, var(--sunken));
 }
-html:not([data-pointer]) .imp-link:focus-visible {
+html .imp-link:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }

@@ -68,7 +68,7 @@
     var(--e1);
   color: var(--ink);
 }
-html:not([data-pointer]) .onb-ask__ai:focus-visible {
+html .onb-ask__ai:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }

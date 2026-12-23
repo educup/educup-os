@@ -225,7 +225,7 @@
 .imp-row__open:hover .imp-row__go {
   color: var(--ink);
 }
-html:not([data-pointer]) .imp-row__open:focus-visible {
+html .imp-row__open:focus-visible:not([data-pointed]) {
   outline: none;
   border-radius: var(--radius-sm);
   box-shadow: var(--focus-ring);

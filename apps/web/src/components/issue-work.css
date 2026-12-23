@@ -94,7 +94,7 @@
 .iw-chip:hover {
   background: var(--raised-2);
 }
-html:not([data-pointer]) .iw-chip:focus-visible {
+html .iw-chip:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
 }
