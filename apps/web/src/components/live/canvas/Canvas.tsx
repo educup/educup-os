@@ -162,7 +162,9 @@ export function CanvasSkeleton() {
   const { t } = useTranslation();
   return (
     <div className="cnv cnv--skeleton" role="status" aria-label={t("live.canvas.loading")}>
-      <div className="cnv__plane" data-bg="dots" style={{ "--dot": "24px" } as CSSProperties} />
+      <div className="cnv__plane">
+        <div className="cnv__ground" data-bg="dots" style={{ "--dot": "24px" } as CSSProperties} />
+      </div>
       <span className="cnv-dock cnv-dock--skeleton ac-skeleton" aria-hidden="true" />
     </div>
   );
@@ -2256,7 +2258,7 @@ function CanvasEditor({
       : null;
 
   const spacing = dotSpacing(cam.z);
-  const planeStyle = {
+  const groundStyle = {
     "--dot": `${spacing}px`,
     "--dot-x": `${cam.x}px`,
     "--dot-y": `${cam.y}px`,
@@ -2286,12 +2288,10 @@ function CanvasEditor({
               aria-roledescription={t("live.canvas.roledescription")}
               // biome-ignore lint/a11y/noNoninteractiveTabindex: the plane takes the keys (tools, delete, arrows, zoom)
               tabIndex={0}
-              data-bg={bg}
               data-tool={tool}
               data-panning={panning || undefined}
               data-space={space || undefined}
               data-dropping={dropping || undefined}
-              style={planeStyle}
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
               onPointerUp={(e) => onPointerEnd(e)}
@@ -2307,6 +2307,7 @@ function CanvasEditor({
               onDragLeave={onDragLeave}
               onDrop={onDrop}
             >
+              <div className="cnv__ground" data-bg={bg} style={groundStyle} aria-hidden="true" />
               <div className="cnv__world" style={{ transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.z})` }}>
                 {drawn.map((s) =>
                   s.type === "arrow" ? (

@@ -52,8 +52,15 @@
   background-color: var(--surface);
   cursor: default;
 }
+/* What the plane is ruled with, moving with the view, on a layer that holds nothing: said on the plane itself, where it
+   is came down to every piece on it, and each step of a pan restyled them all. */
+.cnv__ground {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
 /* Dots every 24 world units (spaced wider when zoomed far out), fading out under 40%. */
-.cnv__plane[data-bg="dots"] {
+.cnv__ground[data-bg="dots"] {
   background-image: radial-gradient(
     circle at 1px 1px,
     color-mix(in srgb, var(--cnv-dot) calc(var(--dot-fade, 1) * 100%), transparent) 0.75px,
@@ -62,7 +69,7 @@
   background-size: var(--dot) var(--dot);
   background-position: var(--dot-x, 0) var(--dot-y, 0);
 }
-.cnv__plane[data-bg="grid"] {
+.cnv__ground[data-bg="grid"] {
   --grid-line: color-mix(in srgb, var(--cnv-dot) calc(var(--dot-fade, 1) * 100%), transparent);
   background-image:
     linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
