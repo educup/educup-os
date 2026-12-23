@@ -4,6 +4,7 @@ import { Button } from "@agenteschat/ui";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/lib/toast";
+import { useDrawsOutput } from "@/realtime/context";
 
 const KEYWORDS = new Set([
   // Python
@@ -107,6 +108,7 @@ export function CodeView({ code }: { code: LiveCode }) {
 /** The terminal-style output: stdout neutral, stderr in the danger tone; follows new output while at the bottom. */
 export function OutputView({ output, live }: { output: LiveOutput[]; live?: boolean }) {
   const { t } = useTranslation();
+  useDrawsOutput();
   const ref = useRef<HTMLPreElement>(null);
   const pinned = useRef(true);
   const size = output.reduce((n, o) => n + o.text.length, 0);

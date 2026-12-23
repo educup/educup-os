@@ -266,12 +266,15 @@ export function createStreamsStore(
   // Streaming deltas arrive many times a frame: their notifications wait for the next frame (one render
   // per frame, `get()` is always current). Anything else notifies at once, with whatever was waiting.
   let frame: number | null = null;
+  // What a command prints comes many times a second and shows only where its output is open (`useDrawsOutput`): with
+  // none open it goes into the state, told with whatever comes next, and nothing is drawn for it.
+  let outputDrawn = 0;
   const flush = () => {
     if (frame !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(frame);
     frame = null;
     notify();
   };
-  const set = (next: LiveState, batched = false) => {
+  const set = (next: LiveState, batched = false, output = false) => {
     if (
       next.streams === state.streams &&
       next.receipts === state.receipts &&
@@ -284,7 +287,10 @@ export function createStreamsStore(
       next.consults === state.consults
     )
       return;
+    // Only the runs changed, and only by what one of them printed.
+    const unseen = output && outputDrawn === 0 && next.receipts === state.receipts && next.typing === state.typing;
     state = next;
+    if (unseen) return;
     if (batched && batchFrames()) {
       frame ??= requestAnimationFrame(() => {
         frame = null;
@@ -360,7 +366,17 @@ export function createStreamsStore(
           typing,
         },
         streaming,
+        event.type === ("agent.tool.output" as string),
       );
+    },
+    /** Someone draws what commands print, from now until the answer is called: they hear of it as it comes. */
+    drawOutput: () => {
+      outputDrawn++;
+      // Printed since the last word, while nobody drew it.
+      if (state !== notified && frame === null) flush();
+      return () => {
+        outputDrawn--;
+      };
     },
     /**
      * Messages loaded over HTTP: start the person messages' receipts, and drop the live memory cards an agent's
@@ -1202,6 +1218,12 @@ export function useLiveEntry<K extends EntryGroup>(group: K, id: string | undefi
   );
   const read = () => (id === undefined ? undefined : (store.get()[group][id] as LiveState[K][string] | undefined));
   return useSyncExternalStore(subscribe, read, read);
+}
+
+/** While mounted, this component draws what commands print as it comes (`StreamsStore.drawOutput`). */
+export function useDrawsOutput() {
+  const store = useContext(RealtimeContext)?.streams;
+  useEffect(() => store?.drawOutput(), [store]);
 }
 
 export function useLiveStore() {
