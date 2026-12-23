@@ -59,7 +59,7 @@ import {
   inDesktopApp,
 } from "./lib/desktop";
 import { dropKeylessKeyEvents, tolerateForeignDomEdits } from "./lib/dom-guard";
-import { dropEarlyUnlessSignedIn, earlyReads } from "./lib/early-reads";
+import { dropEarlyOnSignOut, dropEarlyUnlessSignedIn, earlyReads } from "./lib/early-reads";
 import { announceConfirmation, emailConfirmedToast } from "./lib/email-confirmation";
 import { catchEarlyErrors, reportError, setErrorScope, startErrorReports } from "./lib/error-reports";
 import { webOutboxStore } from "./lib/outbox-store";
@@ -186,6 +186,8 @@ const queryClient = createQueryClient({
   onMutationError: (message) => toasts.show(message, "error"),
   describeError: (error) => errorText(i18n.t, error, i18n.language),
 });
+
+dropEarlyOnSignOut(queryClient);
 
 // How fast the app runs here, for its server (nobody's id): the opening, stalls, the heap, the reads after a return.
 startVitals(api, queryClient);
