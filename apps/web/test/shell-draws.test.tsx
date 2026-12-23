@@ -15,6 +15,7 @@ import { countDraws } from "./renders";
  */
 const SHELL = [
   "Workspace",
+  "Shell",
   "Sidebar",
   "CommandMenu",
   "LodiCursor",
