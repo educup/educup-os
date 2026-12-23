@@ -5,6 +5,7 @@ import type { ForumCreate, ForumPatch, ForumPost, ForumSettings, ForumStatus } f
 import { keys } from "../api/keys";
 import { useChannelThreads, useRedactedPages, useRoster } from "../api/queries";
 import type { Message } from "../api/types";
+import { byMoment } from "./order";
 
 export type * from "../api/forum";
 export const statuses = ["open", "in_progress", "resolved"] as const;
@@ -88,8 +89,8 @@ export function visiblePosts(messages: Message[], filter: Filters, unread: Set<s
             ? (b.m.replies?.count ?? 0) - (a.m.replies?.count ?? 0)
             : 0) ||
         (filter.sort === "newest"
-          ? b.m.createdAt.localeCompare(a.m.createdAt)
-          : (b.m.replies?.lastAt ?? b.m.createdAt).localeCompare(a.m.replies?.lastAt ?? a.m.createdAt)),
+          ? byMoment(b.m.createdAt, a.m.createdAt)
+          : byMoment(b.m.replies?.lastAt ?? b.m.createdAt, a.m.replies?.lastAt ?? a.m.createdAt)),
     );
 }
 export function validPost(draft: ForumCreate, settings: ForumSettings) {

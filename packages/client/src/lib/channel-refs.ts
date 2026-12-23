@@ -8,6 +8,7 @@
 import { CHANNEL_REF } from "@agenteschat/tokens/channel-refs";
 import type { TFunction } from "i18next";
 import type { ChannelCard } from "../api/types";
+import { nameOrder } from "./order";
 
 export { CHANNEL_REF, channelQuery, insertChannelRef } from "@agenteschat/tokens/channel-refs";
 
@@ -77,7 +78,7 @@ export function channelOptions<C extends { name: string; isMember: boolean }>(
     channels
       // A name of digits only would never link (`CHANNEL_REF`).
       .filter((c) => c.name.includes(q) && /[a-z]/.test(c.name))
-      .sort((a, b) => rank(a) - rank(b) || Number(b.isMember) - Number(a.isMember) || a.name.localeCompare(b.name))
+      .sort((a, b) => rank(a) - rank(b) || Number(b.isMember) - Number(a.isMember) || nameOrder()(a.name, b.name))
       .slice(0, limit)
   );
 }

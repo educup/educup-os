@@ -1,5 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { Main } from "@/components/Main";
+import { prefetchSettings } from "@/lib/prefetch-pages";
 import { SettingsPage } from "@/pages/SettingsPage";
 import { settingsSearch } from "@/pages/settings-sections";
 
@@ -18,6 +19,7 @@ export const Route = createFileRoute("/org/$orgId/settings")({
       });
     }
   },
+  loader: (route) => prefetchSettings(route),
   component: function Settings() {
     return (
       <Main>

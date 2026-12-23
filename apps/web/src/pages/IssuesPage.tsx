@@ -48,6 +48,7 @@ import {
   sortIssues,
   withColumnWidth,
 } from "@agenteschat/client/lib/issues-view";
+import { nameOrder } from "@agenteschat/client/lib/order";
 import { can } from "@agenteschat/client/lib/permissions";
 import { bySprintStart, sprintDates } from "@agenteschat/client/lib/sprints";
 import { PRIORITY_COLOR } from "@agenteschat/client/lib/task-colors";
@@ -818,7 +819,7 @@ function IssuesBody({
       .map((k) => actorFromKey(k))
       .filter((a): a is Actor => a !== null)
       .map((a) => ({ actor: a, name: actors.name(a) }))
-      .sort((a, b) => a.name.localeCompare(b.name, i18n.language));
+      .sort((a, b) => nameOrder(i18n.language)(a.name, b.name));
     for (const { actor, name } of people) {
       groups.push({
         id: actorKey(actor),
@@ -1154,7 +1155,7 @@ function stalledByAgent(issues: Issue[], name: (a: Actor) => string) {
     if (g) g.issues.push(i);
     else groups.set(agent.id, { agent, name: name(agent), issues: [i] });
   }
-  return [...groups.values()].sort((a, b) => b.issues.length - a.issues.length || a.name.localeCompare(b.name));
+  return [...groups.values()].sort((a, b) => b.issues.length - a.issues.length || nameOrder()(a.name, b.name));
 }
 
 /**

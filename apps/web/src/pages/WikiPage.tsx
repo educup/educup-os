@@ -90,6 +90,8 @@ export function WikiPage({ slug, newTitle }: { slug?: string; newTitle?: string 
     const title = openPage.title.trim();
     return outlineOf(openPage.body).filter((h) => !(h.level === 1 && h.text.trim() === title));
   }, [openPage]);
+  // The page whose text is all there: the outline follows its headings.
+  const [whole, setWhole] = useState<string | null>(null);
 
   useEffect(() => {
     if (newTitle === undefined) return;
@@ -140,7 +142,8 @@ export function WikiPage({ slug, newTitle }: { slug?: string; newTitle?: string 
     );
   else if (view === "graph") center = <WikiGraphView onOpen={() => setView("home")} />;
   else if (view === "trash") center = <WikiTrash />;
-  else if (slug) center = <WikiReader key={slug} slug={slug} pages={pages} onCreate={startNew} onTag={setTag} />;
+  else if (slug)
+    center = <WikiReader key={slug} slug={slug} pages={pages} onCreate={startNew} onTag={setTag} onWhole={setWhole} />;
   else if (tree.isLoading) center = <LoadingCards count={4} />;
   else if (pages.length === 0)
     center = <WikiEmpty onNew={() => startNew()} onImport={() => setImporting({})} onNav={() => setNavOpen(true)} />;
@@ -162,6 +165,7 @@ export function WikiPage({ slug, newTitle }: { slug?: string; newTitle?: string 
         loading={tree.isLoading}
         current={writing ? undefined : slug}
         outline={writing || view === "graph" ? [] : outline}
+        whole={whole === slug}
         view={writing ? null : view}
         open={navOpen}
         tag={tag}
@@ -214,6 +218,7 @@ function WikiNav({
   loading,
   current,
   outline,
+  whole,
   view,
   open,
   tag,
@@ -229,6 +234,7 @@ function WikiNav({
   loading: boolean;
   current?: string;
   outline: { level: number; text: string; id: string }[];
+  whole: boolean;
   view: View | null;
   open: boolean;
   tag: string | null;
@@ -327,7 +333,7 @@ function WikiNav({
           <span className="wiki-row__t">{p.title}</span>
           {isFresh(p) && <span className="wiki-row__new">{t("wiki.fresh")}</span>}
         </Link>
-        {inTree && p.slug === current && outline.length > 0 && <PageOutline items={outline} />}
+        {inTree && p.slug === current && outline.length > 0 && <PageOutline items={outline} whole={whole} />}
       </Fragment>
     );
   const folderRows = (f: WikiFolder<WikiPageSummary>): ReactNode => {

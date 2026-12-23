@@ -23,6 +23,7 @@ import { rowBars } from "@/components/RowBar";
 import { forgetComposerDrafts } from "@/hooks/useComposerDraft";
 import { forgetFileDrafts } from "@/hooks/useFileDraft";
 import { createI18n, type LocaleCode, setLocale } from "@/i18n";
+import { codeSettled } from "@/lib/lazy-dialog";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { createToastStore } from "@/lib/toast";
 import { RealtimeProvider } from "@/realtime/context";
@@ -54,9 +55,20 @@ export function makeServices(
   return { api, auth, queryClient, i18n, toasts, createSocket, connectCall: fakeCallMedia(api) };
 }
 
-/** Lets pending promises and React updates settle. */
-export async function settle(times = 3) {
+const ticks = async (times: number) => {
   for (let i = 0; i < times; i++) await act(() => new Promise((r) => setTimeout(r, 0)));
+};
+/**
+ * Lets pending promises and React updates settle. A dialog, a section of the settings or a tab of an agent brings its
+ * own code: the first test that opens one waits for the file, which on a loaded machine outlasts any number of ticks.
+ */
+export async function settle(times = 3) {
+  await ticks(times);
+  const code = codeSettled();
+  if (!code) return;
+  // A test that holds a file back is left to it.
+  await act(() => Promise.race([code, new Promise((r) => setTimeout(r, 1000))]).then(() => {}));
+  await ticks(times);
 }
 
 /**
