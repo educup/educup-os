@@ -246,7 +246,8 @@ async function main() {
   };
   const go = (path: string) =>
     run(
-      `(() => { window.__at = performance.now(); history.pushState({}, "", ${JSON.stringify(path)}); dispatchEvent(new PopStateEvent("popstate")); })()`,
+      // A new history entry with the router's own key, as a link makes: some pages open differently on one gone back to.
+      `(() => { window.__at = performance.now(); const key = Math.random().toString(36).slice(2); history.pushState({ key, __TSR_key: key, __TSR_index: (history.state?.__TSR_index ?? 0) + 1 }, "", ${JSON.stringify(path)}); dispatchEvent(new PopStateEvent("popstate")); })()`,
     );
   const messages =
     "[...document.querySelectorAll('article[data-message-id]')].filter((a) => a.checkVisibility()).length > 5";
