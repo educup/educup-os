@@ -69,13 +69,17 @@ export function leaveAnimated(nodes: (Element | null | undefined)[]) {
     }
     const inside = [...copy.querySelectorAll<HTMLElement>("*")];
     for (const { at, away } of lists) {
-      const rows = [...(inside[at]?.children ?? [])] as HTMLElement[];
-      for (const [i, height] of away) {
-        const row = rows[i];
-        if (!row) continue;
-        row.replaceChildren();
-        Object.assign(row.style, { boxSizing: "border-box", height: `${height}px`, flexShrink: "0" });
-      }
+      const gone = new Map(away);
+      ([...(inside[at]?.children ?? [])] as HTMLElement[]).forEach((row, i) => {
+        const height = gone.get(i);
+        // One in sight at its own height from the start: a row the browser may skip (`content-visibility`) counts at a
+        // placeholder's until it draws it, and Safari showed other messages as a thread left.
+        if (height === undefined) row.style.setProperty("content-visibility", "visible");
+        else {
+          row.replaceChildren();
+          Object.assign(row.style, { boxSizing: "border-box", height: `${height}px`, flexShrink: "0" });
+        }
+      });
     }
     (node.parentElement ?? document.body).append(copy);
     for (const [i, top] of scrolled) inside[i]?.scrollTo({ top });

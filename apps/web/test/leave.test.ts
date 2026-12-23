@@ -57,6 +57,10 @@ test("a pane leaves with the rows in sight, the others keeping their room, scrol
   expect(
     [...copied.children].every((row, i) => (i >= 10 && i < 15) !== Boolean((row as HTMLElement).style.height)),
   ).toBe(true);
+  // Those in sight count at their own height from the first frame, never at a skipped row's.
+  expect(
+    [...copied.children].map((row) => (row as HTMLElement).style.getPropertyValue("content-visibility") === "visible"),
+  ).toEqual(Array.from({ length: 30 }, (_, i) => i >= 10 && i < 15));
   // The pane itself is as it was: React takes it away next.
   expect(list.textContent).toContain("Row 29");
   expect(copyOf().querySelector("header")?.textContent).toBe("Thread");
