@@ -884,6 +884,8 @@ event-publisher	packages/engine/src/notifications.ts#snoozeNotification/publishC
 event-publisher	packages/engine/src/notifications.ts#snoozeNotification/publishCounts(dynamic):2	personal-safe	guard:publishUserEvent	publishUserEvent is called on this path.
 event-publisher	packages/engine/src/notifications.ts#snoozeNotification/publishUserEvent(notification.removed):1	personal-safe	guard:publishUserEvent	publishUserEvent addresses the authenticated recipient's topic
 event-publisher	packages/engine/src/notifications.ts#snoozeNotification/publishUserEvent(notification.upserted):1	personal-safe	guard:publishUserEvent	publishUserEvent addresses the authenticated recipient's topic
+event-publisher	packages/engine/src/notifications.ts#tellAll/publishUserEvent(notification.counts):1	personal-safe	guard:publishUserEvent	Each member told of one event receives only their own counts, on their own topic.
+event-publisher	packages/engine/src/notifications.ts#tellAll/publishUserEvent(notification.upserted):1	personal-safe	guard:publishUserEvent	Each member's own committed row goes only to that member's topic.
 event-publisher	packages/engine/src/notifications.ts#wakeSnoozedNotifications/publishCounts(dynamic):1	personal-safe	guard:stillDecides	stillDecides is called on this path.
 event-publisher	packages/engine/src/notifications.ts#wakeSnoozedNotifications/publishUserEvent(notification.upserted):1	personal-safe	guard:stillDecides	stillDecides is called on this path.
 event-publisher	packages/engine/src/organizations.ts#announceMembers/publishOrgEvent(org.broadcast):1	not-personal-reachable	source:c6d9b4588392	Workspace routing signal or workspace configuration change; personal work is sent separately to its owner.
