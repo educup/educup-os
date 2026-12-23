@@ -1,4 +1,4 @@
-import { type ArtifactRef, newClientId, uploadUntilAnswered } from "@agenteschat/client";
+import type { ArtifactRef } from "@agenteschat/client";
 import { fileIcon, fitsUpload, formatBytes, MAX_UPLOAD_MB, previewKind } from "@agenteschat/client/lib/files";
 import { ComposerFile, type IconName } from "@agenteschat/ui";
 import { useEffect, useRef, useState } from "react";
@@ -8,6 +8,7 @@ import { useUploadFailed } from "@/components/Limits";
 import { useOrg } from "@/components/org-context";
 import { holdPage } from "@/lib/leave-guard";
 import { objectUrls } from "@/lib/object-urls";
+import { stoppableUpload } from "@/lib/stoppable-upload";
 import { useToast } from "@/lib/toast";
 
 const MAX_ATTACHMENTS = 10;
@@ -28,6 +29,13 @@ export interface PendingFile {
   ref?: ArtifactRef;
 }
 
+interface Held {
+  upload: ReturnType<typeof stoppableUpload>;
+  /** The file itself when it is an image, for its thumbnail to be made again. */
+  picture: File | undefined;
+  preview: string | undefined;
+}
+
 /**
  * Files for a composer that isn't the chat (an issue comment): each one goes
  * to the Drive right away (in `channelId`, or the org's Drive), sending waits
@@ -40,28 +48,37 @@ export function useComposerFiles(channelId: string | null, focus?: () => void, t
   const toast = useToast();
   const failed = useUploadFailed();
   const [files, setFiles] = useState<PendingFile[]>([]);
-  const previews = useRef(new Set<string>());
-  // The box closed: nothing goes on trying to send a file into it.
-  const gone = useRef(new AbortController());
+  /** Each file in the box, by its key: its upload, and its thumbnail while the box is on screen. */
+  const held = useRef(new Map<string, Held>());
+  // The box went: nothing goes on sending files into it, and its thumbnails are freed. One that was only behind another
+  // conversation comes back as it was, and what was still going up goes again.
   useEffect(() => {
-    if (gone.current.signal.aborted) gone.current = new AbortController();
-    return () => gone.current.abort();
-  }, []);
-  const drop = (keep: (f: PendingFile) => boolean) => {
-    for (const f of files) {
-      if (keep(f) || !f.preview) continue;
-      objectUrls.revoke(f.preview);
-      previews.current.delete(f.preview);
+    const all = held.current;
+    for (const [key, h] of all) {
+      if (h.picture && !h.preview) {
+        const preview = objectUrls.create(h.picture) ?? undefined;
+        h.preview = preview;
+        setFiles((prev) => prev.map((f) => (f.key === key ? { ...f, preview } : f)));
+      }
+      h.upload.resume();
     }
-    setFiles((prev) => prev.filter(keep));
-  };
-  useEffect(() => {
-    const urls = previews.current;
     return () => {
-      for (const url of urls) objectUrls.revoke(url);
-      urls.clear();
+      for (const h of all.values()) {
+        h.upload.stop();
+        if (h.preview) objectUrls.revoke(h.preview);
+        h.preview = undefined;
+      }
     };
   }, []);
+  const drop = (gone: (key: string) => boolean) => {
+    for (const [key, h] of held.current) {
+      if (!gone(key)) continue;
+      h.upload.drop();
+      if (h.preview) objectUrls.revoke(h.preview);
+      held.current.delete(key);
+    }
+    setFiles((prev) => prev.filter((f) => !gone(f.key)));
+  };
   const uploading = files.some((f) => f.status === "uploading");
   useEffect(() => (uploading ? holdPage() : undefined), [uploading]);
   const add = (list: File[]) => {
@@ -75,27 +92,23 @@ export function useComposerFiles(channelId: string | null, focus?: () => void, t
       const key = `${file.name}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const update = (patch: Partial<PendingFile>) =>
         setFiles((prev) => prev.map((f) => (f.key === key ? { ...f, ...patch } : f)));
-      const preview = previewKind(file.type) === "image" ? (objectUrls.create(file) ?? undefined) : undefined;
-      if (preview) previews.current.add(preview);
+      const picture = previewKind(file.type) === "image" ? file : undefined;
+      const preview = picture && (objectUrls.create(picture) ?? undefined);
       setFiles((prev) => [
         ...prev,
         { key, name: file.name, icon: fileIcon(file.name, file.type), size: file.size, preview, status: "uploading" },
       ]);
       const place = channelId ? { channelId, ...(threadId ? { threadId } : {}) } : {};
-      const id = newClientId();
-      const { signal } = gone.current;
-      uploadUntilAnswered((how) => api.artifacts.upload(org.id, file, { id, ...place }, how), {
-        signal,
-        onProgress: (progress) => update({ progress }),
-        onWaiting: (waiting) => update({ waiting, progress: undefined }),
-      })
-        .then((saved) => update({ status: "done", ref: { id: saved.id, version: saved.version, title: saved.title } }))
-        .catch((error) => {
-          // Stopped by its box going away, which nobody needs told. One kept behind another conversation may come back:
-          // the file says there that it didn't go, never that it is still on its way.
-          update({ status: "failed", waiting: undefined });
-          if (!signal.aborted) failed(error);
-        });
+      const upload = stoppableUpload(api, org.id, file, place, {
+        progress: (progress) => update({ progress }),
+        waiting: (waiting) => update({ waiting, progress: undefined }),
+        done: (saved) => update({ status: "done", ref: { id: saved.id, version: saved.version, title: saved.title } }),
+        failed: (error) => {
+          update({ status: "failed" });
+          failed(error);
+        },
+      });
+      held.current.set(key, { upload, picture, preview });
     }
     focus?.();
   };
@@ -104,10 +117,10 @@ export function useComposerFiles(channelId: string | null, focus?: () => void, t
     attached,
     /** The files as they are now, for a box that draws them its own way (the new-issue form's grid). */
     items: files,
-    remove: (key: string) => drop((x) => x.key !== key),
+    remove: (key: string) => drop((x) => x === key),
     uploading,
     onFiles: add,
-    clear: () => drop(() => false),
+    clear: () => drop(() => true),
     attachments:
       files.length > 0
         ? files.map((f) => (
@@ -127,7 +140,7 @@ export function useComposerFiles(channelId: string | null, focus?: () => void, t
                     : undefined
               }
               removeLabel={t("channel.removeFile", { name: f.name })}
-              onRemove={() => drop((x) => x.key !== f.key)}
+              onRemove={() => drop((x) => x === f.key)}
             />
           ))
         : undefined,
