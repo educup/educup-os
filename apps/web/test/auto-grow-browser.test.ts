@@ -47,6 +47,8 @@ test.skipIf(!chrome)(
           sessionId,
         );
         expect(await run<string[]>("differ()")).toEqual([]);
+        // A message sent leaves its box as it stood before: known, not measured.
+        expect(await run<object>("emptied()")).toEqual({ wrong: [], asked: [] });
       }
       const { still, moved } = await run<{ still: string[]; moved: string[] }>("touched()");
       expect(still).toEqual([]);
