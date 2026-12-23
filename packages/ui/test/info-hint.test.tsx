@@ -222,7 +222,7 @@ describe("InfoHint", () => {
       Number(text.match(new RegExp(`(?:^|\\s)${prop}:\\s*(-?[\\d.]+)px`))?.[1]);
     // The 24px target starts this far before the label's end (its first margin).
     const intoLabel = -px(rule(".ac-hintline > .ac-hint"), "margin-inline");
-    const ring = rule(".ac-hint:focus-visible");
+    const ring = rule("html .ac-hint:focus-visible:not([data-pointed])");
     expect(ring).not.toContain("box-shadow");
     // An outline drawn inward: its outer edge sits this far inside the target's.
     const inside = -(px(ring, "outline-offset") + px(ring, "outline"));

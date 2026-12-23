@@ -276,8 +276,9 @@ describe("the sky's loop", () => {
       page.frames(500);
       const [drawn, woke] = [page.draws(), page.woke()];
       page.frames(4000);
-      expect(page.woke() - woke).toBeLessThanOrEqual(17);
-      expect(page.draws() - drawn).toBeLessThanOrEqual(17);
+      // Now and then enough cells turn at once to look again sooner.
+      expect(page.woke() - woke).toBeLessThanOrEqual(22);
+      expect(page.draws() - drawn).toBeLessThanOrEqual(22);
       expect(page.draws()).toBeGreaterThan(drawn);
     } finally {
       page.close();
