@@ -6,10 +6,13 @@ import {
   createVitals,
   FIRST_ROWS_WAIT_MS,
   LAG_PROBE_MS,
+  LAG_TIMER_MS,
   lagStats,
   RETURN_WINDOW_MS,
   STARTUP_WINDOW_MS,
+  type Stall,
   SUSPENDED_MS,
+  turnsLate,
   type VitalsHost,
   type VitalsReport,
 } from "../src/lib/vitals";
@@ -165,9 +168,9 @@ test("the stall probe runs only in front: a late turn is the thread's lag, a hid
   vitals.markLaunchedAt();
   const stop = vitals.start(api, new QueryClient());
   // One turn came 400 ms late: the timer fired on time, the clock says the thread was busy.
-  pass(LAG_PROBE_MS);
+  pass(LAG_TIMER_MS);
   state.now += 400;
-  pass(LAG_PROBE_MS);
+  pass(LAG_TIMER_MS);
   to("away");
   // Hidden for a minute: a browser holds its timers back there, which is no lag of the app's.
   state.now += 60_000;
@@ -184,15 +187,91 @@ test("a turn far later than any stall is the computer asleep: no lag of the thre
   const vitals = createVitals(host);
   vitals.markLaunchedAt();
   const stop = vitals.start(api, new QueryClient());
-  pass(LAG_PROBE_MS);
+  pass(LAG_TIMER_MS);
   state.now += 400;
-  pass(LAG_PROBE_MS);
+  pass(LAG_TIMER_MS);
   // Asleep for an hour with the app in front: its clock counted the hour, its timers didn't run.
   state.now += 60 * SUSPENDED_MS;
-  for (let i = 0; i < 4; i++) pass(LAG_PROBE_MS);
+  for (let i = 0; i < 4; i++) pass(LAG_TIMER_MS);
   expect(sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({ jsLagMaxMs: 400 });
   stop();
+});
+
+test("told of its stalls, an app keeps no timer, and reports what the turns due in them would have said", () => {
+  jest.useFakeTimers();
+  let hear!: (stall: Stall) => void;
+  let untold: Stall[] = [];
+  let stopped = 0;
+  const { host, state, to, pass } = fakeHost({
+    stalls: (heard) => {
+      hear = heard;
+      return {
+        flush: () => {
+          for (const stall of untold) heard(stall);
+          untold = [];
+        },
+        stop: () => stopped++,
+      };
+    },
+  });
+  const { sent, api } = sink();
+  const vitals = createVitals(host);
+  const at = state.now;
+  const stop = vitals.start(api, new QueryClient());
+  // Only the wait for the first rows is left: nothing asks for turns.
+  expect(jest.getTimerCount()).toBe(1);
+  // The turn due at 250 waits for a stall of 700 to end at 900; the next, due at 1150, is on time.
+  hear({ from: at + 200, to: at + 900 });
+  pass(1500);
+  vitals.markLaunchedAt();
+  vitals.markFirstRows();
+  // One it hasn't been told of yet counts too, and one while the app is away doesn't.
+  untold.push({ from: at + 1640, to: at + 1760 });
+  pass(1500);
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({ jsLagMaxMs: 650 });
+  to("away");
+  expect(stopped).toBe(1);
+  pass(5000);
+  to("front");
+  pass(RETURN_WINDOW_MS);
+  expect(sent[1]).toMatchObject({ jsLagP95Ms: 0, jsLagMaxMs: 0 });
+  stop();
+  expect(jest.getTimerCount()).toBe(0);
+});
+
+test("turns worked out from stalls are the ones a timer would have counted", () => {
+  const stalls: Stall[] = [];
+  let seed = 7;
+  const random = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  for (let t = 0; t < 60_000; ) {
+    const from = t + random() * 900;
+    const to = from + 50 + random() * 700;
+    stalls.push({ from, to });
+    t = to;
+  }
+  // A timer of 250 ms, a millisecond at a time: it gives its turn as soon as the thread is free.
+  const timer: number[] = [];
+  let due = LAG_PROBE_MS;
+  for (let now = 0; now <= 60_000; now += 0.25) {
+    if (now < due || stalls.some((s) => s.from < now && now < s.to)) continue;
+    timer.push(now - due);
+    due = now + LAG_PROBE_MS;
+  }
+  const ours = lagStats(turnsLate(0, 60_000, stalls));
+  const its = lagStats(timer);
+  expect(Math.abs((ours.jsLagP95Ms ?? 0) - (its.jsLagP95Ms ?? 0))).toBeLessThanOrEqual(12);
+  expect(Math.abs((ours.jsLagMaxMs ?? 0) - (its.jsLagMaxMs ?? 0))).toBeLessThanOrEqual(12);
+  // The computer asleep is no stall, and only the newest turns are kept.
+  expect(lagStats(turnsLate(0, 10 * SUSPENDED_MS, [{ from: 100, to: 100 + 2 * SUSPENDED_MS }]))).toEqual({
+    jsLagP95Ms: 0,
+    jsLagMaxMs: 0,
+  });
+  expect(turnsLate(0, 3_600_000, [])).toHaveLength(1200);
 });
 
 test("a page loaded hidden keeps no timer going while away; once it shows and paints, its first report goes", () => {
