@@ -20,17 +20,19 @@ function made<T>(kind: string, locale: string | undefined, options: object | und
   return formatter;
 }
 
+/** The device's zone as its offsets tell it: now, and in each half of the year (New York and Bogotá share one in winter). */
+function zoneOffsets() {
+  const now = new Date();
+  const at = (month: number) => new Date(now.getFullYear(), month).getTimezoneOffset();
+  return `${now.getTimezoneOffset()},${at(0)},${at(6)}`;
+}
+
 /**
- * `new Intl.DateTimeFormat(locale, options)`, kept. With no `timeZone` of its own it is kept per the device's offset
- * now, so a computer that changed zones formats in the new one.
+ * `new Intl.DateTimeFormat(locale, options)`, kept. With no `timeZone` of its own it is kept per the device's zone now,
+ * so a computer that changed zones formats in the new one.
  */
 export const dateFormat = (locale: string | undefined, options: Intl.DateTimeFormatOptions = {}) =>
-  made(
-    options.timeZone ? "d" : `d${new Date().getTimezoneOffset()}`,
-    locale,
-    options,
-    () => new Intl.DateTimeFormat(locale, options),
-  );
+  made(options.timeZone ? "d" : `d${zoneOffsets()}`, locale, options, () => new Intl.DateTimeFormat(locale, options));
 
 /** `new Intl.NumberFormat(locale, options)`, kept. */
 export const numberFormat = (locale: string | undefined, options?: Intl.NumberFormatOptions) =>
