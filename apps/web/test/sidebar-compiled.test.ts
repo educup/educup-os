@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
+// @ts-expect-error: @babel/core ships no types (the build's React compiler brings it), and the parse is walked untyped
 import { transformAsync } from "@babel/core";
 import compiler from "babel-plugin-react-compiler";
 

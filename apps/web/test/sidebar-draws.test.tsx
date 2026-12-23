@@ -93,7 +93,7 @@ describe("the sidebar draws the row that changed", () => {
     ).toEqual({ PersonRowBody: 1 });
     expect(
       await change<AgentStatus>(keys.agentStatus(ORG_ID), (list) =>
-        list.map((s) => (s.agentId === ADA_ID ? { ...s, presence: s.presence === "out" ? "free" : "out" } : s)),
+        list.map((s) => (s.agentId === ADA_ID ? { ...s, presence: s.presence === "out" ? "online" : "out" } : s)),
       ),
     ).toEqual({ AgentRowBody: 1 });
   });
