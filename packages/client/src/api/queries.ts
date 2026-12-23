@@ -3073,12 +3073,12 @@ export function catchUpWorkspace(qc: QueryClient, full: boolean, { onScreen = fa
     inOrg(k) && ((k[2] === "notifications" && k[3] === "list") || (k[2] === "threads" && k[3] === "list"));
   const covered = new Set(BOOT_PART_NAMES.map((n) => hashKey(BOOT_SEEDS[n].key(orgId))));
   void qc.invalidateQueries({ refetchType: "none", predicate: (q) => full || !page(q.queryKey) });
+  const lists = readBoot(qc, api, orgId, { force: true }).then((read) =>
+    read ? undefined : qc.refetchQueries({ type: "active", predicate: (q) => covered.has(q.queryHash) }, options),
+  );
   const read = (which: (q: Query) => boolean) => qc.refetchQueries({ type: "active", predicate: which }, options);
   const rest = () =>
     Promise.all([
-      readBoot(qc, api, orgId, { force: true }).then((landed) =>
-        landed ? undefined : read((q) => covered.has(q.queryHash)),
-      ),
       reconcileWorkspaceDeletions(api, qc, orgId),
       read(
         ({ queryKey: k, queryHash }) =>
@@ -3088,13 +3088,13 @@ export function catchUpWorkspace(qc: QueryClient, full: boolean, { onScreen = fa
           (onScreen && inOrg(k) && !covered.has(queryHash) && !isCard(k) && !page(k)),
       ),
     ]);
-  if (!onScreen) return rest();
-  // What was said meanwhile first: sixty reads at once had it wait its turn among them. Not for long, though: a page
-  // that doesn't come (a slow server, the network gone again) holds back nothing else.
+  if (!onScreen) return Promise.all([lists, rest()]);
+  // What was said meanwhile first, alone with the lists: sixty reads at once had it wait its turn among them. Not for
+  // long, though: a page that doesn't come (a slow server, the network gone again) holds back nothing else.
   const said = read((q) => page(q.queryKey));
   const cards = () => said.then(() => read((q) => q.state.isInvalidated && inOrg(q.queryKey) && isCard(q.queryKey)));
   const soon = Promise.race([said, new Promise((resolve) => setTimeout(resolve, SAID_FIRST_MS))]);
-  return Promise.all([soon.then(rest), cards()]);
+  return Promise.all([lists, soon.then(rest), cards()]);
 }
 
 /** The longest an open conversation's page goes ahead of the other reads of a catch-up. */
