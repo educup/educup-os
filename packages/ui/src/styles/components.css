@@ -3258,7 +3258,9 @@ html .ac-menu__item:focus-visible:not([data-pointed]),
 :is(.ac-menu, .ac-palette__list):has(.ac-menu__leading > .ac-avatar) .ac-menu__hint {
   flex: none;
 }
-:where(.ac-menu__label > :first-child) {
+/* Under its label by name: written whole in `:where()`, WebKit tries it on everything, and then a menu's focus guard at
+   the top of the body restyles the page. */
+:where(.ac-menu__label) > :where(:first-child) {
   flex: var(--menu-name-flex, 0 1 auto);
 }
 :is(.ac-menu, .ac-palette__list):has(.ac-menu__leading > .ac-avatar) .ac-menu__desc {
