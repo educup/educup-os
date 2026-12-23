@@ -1,20 +1,40 @@
 import {
+  type Agent,
   type ApiClient,
+  type AuthConfig,
+  agentAccessQuery,
+  agentDetailQuery,
+  agentReposQuery,
+  agentSkillsQuery,
   artifactListQuery,
+  artifactQuery,
   calendarQuery,
+  dashboardListQuery,
+  dashboardQuery,
   driveFoldersQuery,
+  integrationAppsQuery,
   issueColumnsQuery,
   issueListQuery,
   issueProjectsQuery,
+  issueQuery,
   issueSprintsQuery,
   issuesViewQuery,
+  keys,
+  type Me,
   missionListQuery,
   notificationListQuery,
   threadListQuery,
+  wikiPageQuery,
+  wikiTreeQuery,
 } from "@agenteschat/client";
+import { seesDetails } from "@agenteschat/client/lib/audience";
 import type { membershipIn } from "@agenteschat/client/lib/guards";
 import type { InboxFilter } from "@agenteschat/client/lib/notifications";
+import { readsMemoryOf } from "@agenteschat/client/lib/personal-agents";
+import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import type { QueryClient } from "@tanstack/react-query";
+import { type AgentTab, shownAgentTab } from "@/lib/hub-tabs";
+import { preloadAgentTab } from "@/pages/agent/tab-code";
 import {
   calendarOpensOn,
   calendarReads,
@@ -25,6 +45,8 @@ import {
   MISSIONS_WAITING_YOU,
   threadsOpenOn,
 } from "@/pages/opens-on";
+import { preloadDevicePage, preloadSettingsSection } from "@/pages/settings-code";
+import { openedSection, type SettingsSection } from "@/pages/settings-sections";
 import type { ThreadsTab } from "@/pages/thread-tabs";
 
 /**
@@ -46,12 +68,17 @@ interface Ask {
  */
 const ahead = <Q extends object>(query: Q) => ({ ...query, meta: { ahead: true, quiet: true } });
 
-function opening({ context, params, cause }: Ask, ask: (qc: QueryClient, api: ApiClient, orgId: string) => void) {
+type Membership = NonNullable<Ask["context"]["membership"]>;
+
+function opening(
+  { context, params, cause }: Ask,
+  ask: (qc: QueryClient, api: ApiClient, orgId: string, org: Membership) => void,
+) {
   // The page is open already and only its address changed: it asks for what it needs itself.
   if (cause === "stay") return;
   // Not a member, or a suspended workspace: its screen says so, and no page opens.
   if (!context.membership || context.membership.standing?.state === "suspended") return;
-  ask(context.queryClient, context.api, params.orgId);
+  ask(context.queryClient, context.api, params.orgId, context.membership);
 }
 
 export const prefetchThreads = (route: Ask, search: { tab?: ThreadsTab; channel?: string }) =>
@@ -72,11 +99,13 @@ export const prefetchTasks = (route: Ask, search: { project?: string; scope?: "m
     void qc.prefetchQuery(ahead(issueSprintsQuery(api, orgId)));
   });
 
-export const prefetchDrive = (route: Ask, search: { folder?: string; in?: string }) =>
+export const prefetchDrive = (route: Ask, search: { folder?: string; in?: string; artifact?: string; v?: number }) =>
   opening(route, (qc, api, orgId) => {
     const filters = driveFilters({ folder: search.folder ?? null, channelIds: search.in ? [search.in] : [] });
     void qc.prefetchInfiniteQuery(ahead(artifactListQuery(api, orgId, filters)));
     void qc.prefetchQuery(ahead(driveFoldersQuery(api, orgId)));
+    // A shared link's file, over the Drive.
+    if (search.artifact) void qc.prefetchQuery(ahead(artifactQuery(api, orgId, search.artifact, search.v)));
   });
 
 export const prefetchCalendar = (route: Ask, search: { day?: string }) =>
@@ -118,3 +147,53 @@ export const prefetchHome = (route: Ask) =>
     void qc.prefetchQuery(ahead(missionListQuery(api, orgId, MISSIONS_WAITING_YOU)));
     void qc.prefetchQuery(ahead(missionListQuery(api, orgId, MISSIONS_ACTIVE)));
   });
+
+/**
+ * An agent's page: its tab's code and what every tab reads of it. Nothing for an agent this person sees only the card
+ * of, or one not in their list; an admin's view of someone else's personal agent reads its details alone, never what
+ * it uses (ADR 0283 §2).
+ */
+export const prefetchAgent = (route: Ask, agentId: string, tab: AgentTab = "overview") =>
+  opening(route, (qc, api, orgId, org) => {
+    const agent = qc.getQueryData<Agent[]>(keys.agents(orgId))?.find((a) => a.id === agentId);
+    if (!agent || !seesDetails(agent)) return;
+    preloadAgentTab(shownAgentTab(tab, undefined, isPersonal(org)), Boolean(agent.external));
+    void qc.prefetchQuery(ahead(agentDetailQuery(api, orgId, agentId)));
+    if (!readsMemoryOf(agent, qc.getQueryData<Me | null>(keys.me)?.user.id)) return;
+    void qc.prefetchQuery(ahead(agentAccessQuery(api, orgId, agentId)));
+    void qc.prefetchQuery(ahead(agentReposQuery(api, orgId, agentId)));
+    void qc.prefetchQuery(ahead(agentSkillsQuery(api, orgId, agentId)));
+  });
+
+export const prefetchTask = (route: Ask, number: number) =>
+  opening(route, (qc, api, orgId) => {
+    if (Number.isSafeInteger(number) && number > 0) void qc.prefetchQuery(ahead(issueQuery(api, orgId, number)));
+    void qc.prefetchQuery(ahead(issueColumnsQuery(api, orgId)));
+  });
+
+export const prefetchWiki = (route: Ask, slug?: string) =>
+  opening(route, (qc, api, orgId) => {
+    void qc.prefetchQuery(ahead(wikiTreeQuery(api, orgId)));
+    if (slug) void qc.prefetchQuery(ahead(wikiPageQuery(api, orgId, slug)));
+  });
+
+export const prefetchDashboard = (route: Ask, dashboardId: string) =>
+  opening(route, (qc, api, orgId) => {
+    void qc.prefetchQuery(ahead(dashboardQuery(api, orgId, dashboardId)));
+    void qc.prefetchQuery(ahead(dashboardListQuery(api, orgId)));
+  });
+
+/** A file's own page (a document, a sheet, a deck, a canvas): what it is; its content comes by its own socket. */
+export const prefetchFile = (route: Ask, fileId: string) =>
+  opening(route, (qc, api, orgId) => void qc.prefetchQuery(ahead(artifactQuery(api, orgId, fileId))));
+
+/** The settings: the code of the section that opens, beside the page's own, and its list where it has one. */
+export const prefetchSettings = (route: Ask, section?: SettingsSection) =>
+  opening(route, (qc, api, orgId, org) => {
+    const opens = openedSection(section, org, qc.getQueryData<AuthConfig>(keys.authConfig));
+    preloadSettingsSection(opens);
+    if (opens === "integrations") void qc.prefetchQuery(ahead(integrationAppsQuery(api, orgId)));
+  });
+
+/** One device's page, under Devices. */
+export const prefetchDevice = (route: Ask) => opening(route, () => preloadDevicePage());

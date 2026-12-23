@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Main } from "@/components/Main";
 import { agentSearch } from "@/lib/agent-edit";
+import { prefetchAgent } from "@/lib/prefetch-pages";
 import { AgentPage } from "@/pages/AgentPage";
 
 /**
@@ -9,6 +10,7 @@ import { AgentPage } from "@/pages/AgentPage";
  */
 export const Route = createFileRoute("/org/$orgId/agents/$agentId/")({
   validateSearch: agentSearch,
+  loader: (route) => prefetchAgent(route, route.params.agentId, agentSearch(route.location.search).tab),
   component: function Agent() {
     const { agentId } = Route.useParams();
     const { tab, sec, brain } = Route.useSearch();

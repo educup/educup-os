@@ -3,9 +3,9 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
-import { type ApiClient, ApiError } from "@agenteschat/client";
+import { type Agent, type ApiClient, ApiError } from "@agenteschat/client";
 import { act, cleanup } from "@testing-library/react";
-import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, ENG_ID, fakeDashboardsOf, fakeLiveOf, ORG_ID, seedState } from "./fake-api";
 import { renderApp, settle } from "./render";
 
 /* A page's route asks for what the page opens with before it opens (its link's hover, its click): the page then finds
@@ -21,7 +21,21 @@ type Calls = Map<string, number>;
 function counted(api: ApiClient) {
   const calls: Calls = new Map();
   const count = (
-    part: "threads" | "issues" | "artifacts" | "calendar" | "notifications" | "missions" | "orgs",
+    part:
+      | "threads"
+      | "issues"
+      | "artifacts"
+      | "calendar"
+      | "notifications"
+      | "missions"
+      | "orgs"
+      | "agents"
+      | "access"
+      | "repositories"
+      | "skills"
+      | "wiki"
+      | "dashboards"
+      | "integrationApps",
     names: string[],
   ) => {
     const target = api[part] as unknown as Record<string, (...args: unknown[]) => unknown>;
@@ -36,12 +50,19 @@ function counted(api: ApiClient) {
     }
   };
   count("threads", ["list"]);
-  count("issues", ["list", "columns", "projects", "sprints"]);
+  count("issues", ["list", "columns", "projects", "sprints", "get"]);
   count("orgs", ["issuesView"]);
-  count("artifacts", ["page", "folders"]);
+  count("artifacts", ["page", "folders", "get"]);
   count("calendar", ["range"]);
   count("notifications", ["list"]);
   count("missions", ["list"]);
+  count("agents", ["detail"]);
+  count("access", ["get"]);
+  count("repositories", ["get"]);
+  count("skills", ["forAgent"]);
+  count("wiki", ["tree", "get"]);
+  count("dashboards", ["list", "get"]);
+  count("integrationApps", ["list"]);
   return calls;
 }
 const since = (before: Calls, now: Calls) =>
@@ -49,12 +70,17 @@ const since = (before: Calls, now: Calls) =>
 
 /** Somewhere that asks for none of the pages' lists. */
 const ELSEWHERE = `/org/${ORG_ID}/settings/appearance`;
-async function start(path = ELSEWHERE) {
+/** `ada`: what the reader's list says of Ada. */
+async function start(path = ELSEWHERE, ada: Partial<Agent> = {}) {
   const api = createFakeApi(seedState());
+  const { list } = api.agents;
+  api.agents.list = async (...args) => (await list(...args)).map((a) => (a.id === ADA_ID ? { ...a, ...ada } : a));
+  fakeDashboardsOf.get(api)?.addBoard({ id: "dash-m", title: "Metas", audience: "workspace" });
+  const file = await fakeLiveOf.get(api)?.addFile(ORG_ID, { kind: "slides", title: "Resultados" });
   const calls = counted(api);
   const app = await renderApp(path, { api, fresh: true });
   await settle(6);
-  return { ...app, api, calls };
+  return { ...app, api, calls, fileId: file?.id ?? "" };
 }
 /** Where a link of the workspace goes, by the route: the router types each address apart. */
 type Go = never;
@@ -114,6 +140,37 @@ const PAGES: [name: string, to: Go, asks: RegExp[]][] = [
       /^missions\.list .*"limit":50/,
     ],
   ],
+  [
+    "an agent",
+    { to: "/org/$orgId/agents/$agentId", params: { ...params, agentId: ADA_ID } } as never,
+    [/^agents\.detail/, /^access\.get/, /^repositories\.get/, /^skills\.forAgent/],
+  ],
+  [
+    "an agent's memory",
+    { to: "/org/$orgId/agents/$agentId", params: { ...params, agentId: ADA_ID }, search: { tab: "memory" } } as never,
+    [/^agents\.detail/, /^access\.get/],
+  ],
+  [
+    "a task",
+    { to: "/org/$orgId/issues/$number", params: { ...params, number: "128" } } as never,
+    [/^issues\.get \[128\]/, /^issues\.columns/],
+  ],
+  ["the wiki", { to: "/org/$orgId/wiki", params } as never, [/^wiki\.tree/]],
+  [
+    "a page of the wiki",
+    { to: "/org/$orgId/wiki/$slug", params: { ...params, slug: "glossario" } } as never,
+    [/^wiki\.tree/, /^wiki\.get \["glossario"\]/],
+  ],
+  [
+    "a dashboard",
+    { to: "/org/$orgId/dashboards/$dashboardId", params: { ...params, dashboardId: "dash-m" } } as never,
+    [/^dashboards\.get \["dash-m"\]/, /^dashboards\.list/],
+  ],
+  [
+    "the integrations",
+    { to: "/org/$orgId/settings/$section", params: { ...params, section: "integrations" } } as never,
+    [/^integrationApps\.list/],
+  ],
 ];
 
 describe("asked ahead of its page", () => {
@@ -138,11 +195,37 @@ describe("asked ahead of its page", () => {
       expect([...byPage.keys()].filter((k) => ahead.has(k) || asks.some((ask) => ask.test(k)))).toEqual([]);
     });
 
+  for (const [name, link] of [
+    [
+      "a file on its own page",
+      (fileId: string) => ({ to: "/org/$orgId/drive/$fileId", params: { ...params, fileId } }),
+    ],
+    [
+      "a file shown over the Drive",
+      (fileId: string) => ({ to: "/org/$orgId/drive", params, search: { artifact: fileId } }),
+    ],
+  ] as const)
+    test(`${name}: its link's hover asks for it, and the page not again`, async () => {
+      const { router, calls, fileId } = await start();
+      const reads = () => [...calls].filter(([k]) => k.startsWith("artifacts.get")).map(([, n]) => n);
+      expect(reads()).toEqual([]);
+      await act(async () => void (await router.preloadRoute(link(fileId) as never)));
+      await settle(4);
+      expect(reads()).toEqual([1]);
+      await act(async () => void (await router.navigate(link(fileId) as never)));
+      await settle(8);
+      expect(reads()).toEqual([1]);
+    });
+
   for (const [name, path, ask] of [
     ["Threads", "threads", /^threads\.list/],
     ["Tarefas", "issues", /^issues\.list/],
     ["Drive", "drive", /^artifacts\.page/],
     ["the inbox", "notifications", /^notifications\.list .*"forYou"/],
+    ["an agent", `agents/${ADA_ID}`, /^agents\.detail/],
+    ["a task", "issues/128", /^issues\.get/],
+    ["a page of the wiki", "wiki/glossario", /^wiki\.get/],
+    ["a dashboard", "dashboards/dash-m", /^dashboards\.get/],
   ] as const)
     test(`${name}, opened by its address, reads its list once`, async () => {
       const { calls } = await start(`/org/${ORG_ID}/${path}`);
@@ -196,6 +279,21 @@ describe("a read that is refused", () => {
     await settle(8);
     expect(router.state.location.pathname).toBe("/login");
   });
+});
+
+test("an agent I see only the card of is asked for nothing, and someone else's personal one for its details alone", async () => {
+  for (const [patch, asked] of [
+    [{ seesDetails: false }, []],
+    [{ scope: "personal", ownerUserId: "u-joao" }, ["agents.detail"]],
+  ] as const) {
+    const { router, calls } = await start(ELSEWHERE, patch);
+    const before = new Map(calls);
+    const to = { to: "/org/$orgId/agents/$agentId", params: { ...params, agentId: ADA_ID } };
+    await act(async () => void (await router.preloadRoute(to as never)));
+    await settle(4);
+    expect([...since(before, calls).keys()].map((k) => k.split(" ")[0])).toEqual([...asked]);
+    cleanup();
+  }
 });
 
 test("a suspended workspace, and one I'm not in, are asked for nothing", async () => {

@@ -3,6 +3,7 @@ import { createFileRoute, Navigate, redirect } from "@tanstack/react-router";
 import { Main } from "@/components/Main";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
+import { prefetchSettings } from "@/lib/prefetch-pages";
 import { SettingsPage } from "@/pages/SettingsPage";
 import {
   isSettingsSection,
@@ -59,6 +60,8 @@ export const Route = createFileRoute("/org/$orgId/settings_/$section")({
       throw redirect({ to: "/org/$orgId/settings", params: { orgId: params.orgId } });
     }
   },
+  loader: (route) =>
+    prefetchSettings(route, isSettingsSection(route.params.section) ? route.params.section : undefined),
   component: function SettingsSectionRoute() {
     const { section } = Route.useParams();
     const { connected, outcome, review, mail, account, agent, person, tab, create, service } = Route.useSearch();
