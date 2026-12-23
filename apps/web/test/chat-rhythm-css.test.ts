@@ -86,7 +86,13 @@ test("a card under a message stands the card gap off it, in its row or in one of
       (r) => r.selectors.some((x) => x.includes(s)) && r.declarations.some(([k, w]) => k === p && w === v),
     );
   expect(gapped(".ac-msg__text,.ac-msg-media)~:is(.rq,", "margin-top", "var(--msg-card-gap)")).toBe(true);
-  expect(gapped(".ac-msg--grouped:not(:has(.ac-msg__text)):has(.rq,", "--row-gap", "var(--msg-card-gap)")).toBe(true);
+  expect(
+    gapped(
+      ".ac-msg--grouped[data-after=message]:not(:has(.ac-msg__text)):has(.rq,",
+      "--row-gap",
+      "var(--msg-card-gap)",
+    ),
+  ).toBe(true);
   // The agent's own long work under its "Vou cuidar disso" is one of them.
   expect(
     gapped(
@@ -102,7 +108,7 @@ test("the list spends the two gaps: no flex gap, and a row gives its plate's roo
   const row = ".channel__messages > :not(.channel__empty)";
   expect(last(row, "margin-block")).toBe("var(--row-gap) 0");
   expect(last(row, "--row-gap")).toBe("var(--msg-turn-gap)");
-  expect(last(".channel__messages > .ac-msg + .ac-msg--grouped", "--row-gap")).toBe("var(--msg-part-gap)");
+  expect(last('.channel__messages > .ac-msg--grouped[data-after="message"]', "--row-gap")).toBe("var(--msg-part-gap)");
   expect(last(".channel__messages > .ac-msg", "margin-block")).toBe(
     "calc(var(--row-gap) - var(--msg-block)) calc(-1 * var(--msg-block))",
   );
@@ -135,13 +141,19 @@ test("the list's gap is what stands above a row, whatever the row sets outside t
     r.declarations.some(([p, v]) => p === "--row-gap" && v === "var(--msg-part-gap)"),
   );
   expect(quiet?.selectors.join()).toContain(".channel__spacer");
-  const first = rules(css).find((r) => r.selectors.some((x) => /\.channel__spacer\s*\+\s*:is\(/.test(x)));
+  const first = rules(css).find((r) => r.selectors.some((x) => x.endsWith(")[data-after=spacer]")));
   expect(first?.declarations).toEqual([["--row-gap", "0px"]]);
   // The same kinds of line in both, the messages and dividers besides in the first.
-  const kinds = (list = "") => list.slice(list.lastIndexOf(":is(") + 4, -1).split(",");
+  const kinds = (list = "") => list.slice(list.lastIndexOf(":is(") + 4, list.lastIndexOf(")")).split(",");
   const after = kinds(quiet?.selectors.find((x) => x.includes(":is(")));
   expect(after.length).toBeGreaterThan(5);
   expect(kinds(first?.selectors.find((x) => x.includes(":is(")))).toEqual(expect.arrayContaining(after));
+});
+
+test("no rule asks what stands before a thing in the list: Firefox would restyle all after one that comes or goes", () => {
+  const asks = rules(css).flatMap((r) => r.selectors.filter((s) => /\.channel__messages\s*>[^>]*[+~]/.test(s)));
+  // What a rule asks inside `:has()` is about what comes next, for the few rows that mention me.
+  expect(asks.filter((s) => !/:has\(\+/.test(s.replace(/\s/g, "")))).toEqual([]);
 });
 
 test("a row is as tall as what it shows", () => {
