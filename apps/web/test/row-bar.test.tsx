@@ -6,6 +6,7 @@ setupDom();
 import { keys } from "@agenteschat/client";
 import type { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { flushSync } from "react-dom";
 import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 import { countDraws } from "./renders";
@@ -71,6 +72,19 @@ describe("a message's bar of actions", () => {
     await act(async () => stand().focus());
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Mais ações da mensagem");
     expect(bar().contains(document.activeElement)).toBe(true);
+  });
+
+  test("a browser, which draws the bar before the button hears of its focus, lands on the same ends", async () => {
+    // What a browser does between two listeners of one event, and `focus()` from a script never does.
+    const between = () => flushSync(() => {});
+    const composer = document.querySelector<HTMLElement>(".ac-composer textarea") as HTMLElement;
+    const stand = within(bar()).getByRole("button");
+    composer.focus();
+    document.addEventListener("focusin", between, { capture: true, once: true });
+    await act(async () => stand.focus());
+    expect(stand.isConnected).toBe(false);
+    expect(names()).toEqual(WHOLE);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Mais ações da mensagem");
   });
 
   test("pressed by a screen reader, with no focus and no pointer, it builds the bar and enters it", async () => {
