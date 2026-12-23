@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import { ApiError, NetworkError } from "../api/http";
+import { ApiError, EXPO_FETCH_FAILED, NetworkError } from "../api/http";
 import type { AuthConfig, OrgStanding } from "../api/types";
 import { widgetWaitOf, widgetWaitText } from "../dashboards/lib";
 import { refusalText } from "./audience";
@@ -1145,7 +1145,7 @@ export const noAnswer = (error: unknown) => error instanceof NetworkError || ser
 export const networkThrow = (error: unknown) =>
   error instanceof NetworkError ||
   (error instanceof TypeError && /network|fetch/i.test(error.message)) ||
-  (error instanceof Error && error.message.startsWith("fetch failed: "));
+  (error instanceof Error && error.message.startsWith(EXPO_FETCH_FAILED));
 
 /**
  * A failure of the device's own, worth its error report: not an answer of the server's (it reports its own failures),
