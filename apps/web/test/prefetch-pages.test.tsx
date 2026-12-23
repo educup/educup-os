@@ -39,7 +39,8 @@ function counted(api: ApiClient) {
       | "connectors"
       | "customConnectors"
       | "mail"
-      | "databases",
+      | "databases"
+      | "live",
     names: string[],
   ) => {
     const target = api[part] as unknown as Record<string, (...args: unknown[]) => unknown>;
@@ -71,6 +72,7 @@ function counted(api: ApiClient) {
   count("customConnectors", ["list"]);
   count("mail", ["providers", "accounts"]);
   count("databases", ["list"]);
+  count("live", ["state"]);
   return calls;
 }
 const since = (before: Calls, now: Calls) =>
@@ -202,6 +204,27 @@ describe("asked ahead of its page", () => {
       const byPage = since(hovered, calls);
       expect([...byPage.keys()].filter((k) => ahead.has(k) || asks.some((ask) => ask.test(k)))).toEqual([]);
     });
+
+  test("a live file's content is asked for by its link's hover and once: the page takes it, and opens with it", async () => {
+    const { router, calls, fileId, container } = await start();
+    const to = { to: "/org/$orgId/drive/$fileId", params: { ...params, fileId } } as never;
+    const reads = () => [...calls].filter(([k]) => k.startsWith("live.state")).map(([k, n]) => [k, n]);
+    await act(async () => void (await router.preloadRoute(to)));
+    await settle(4);
+    expect(reads()).toEqual([[`live.state ["${fileId}"]`, 1]]);
+    await act(async () => void (await router.navigate(to)));
+    await settle(10);
+    expect(reads()).toEqual([[`live.state ["${fileId}"]`, 1]]);
+    expect(container.querySelector(".lf-editor")).toBeTruthy();
+  });
+
+  test("a saved version's link asks for none of the file as it stands now", async () => {
+    const { router, calls, fileId } = await start();
+    const to = { to: "/org/$orgId/drive/$fileId", params: { ...params, fileId }, search: { v: 1 } } as never;
+    await act(async () => void (await router.preloadRoute(to)));
+    await settle(4);
+    expect([...calls.keys()].filter((k) => k.startsWith("live.state"))).toEqual([]);
+  });
 
   for (const [name, link] of [
     [
