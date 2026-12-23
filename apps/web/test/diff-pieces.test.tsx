@@ -35,13 +35,19 @@ const show = async (files: { path: string; patch: string }[], mode: "unified" | 
 
 describe("a long diff", () => {
   test("shows its first lines at once and all of them, in order, soon after", async () => {
+    // How many lines each change of the page left on it, from the first.
+    const drawn: number[] = [];
+    const seen = new MutationObserver(() => {
+      if (lines().length) drawn.push(lines().length);
+    });
+    seen.observe(document.body, { subtree: true, childList: true });
     await show([
       { path: "src/a.ts", patch: patch(300) },
       { path: "src/b.ts", patch: patch(100, 1000) },
     ]);
-    expect(lines().length).toBeGreaterThanOrEqual(120);
-    expect(lines().length).toBeLessThan(400);
     await until(() => lines().length === 400);
+    seen.disconnect();
+    expect(drawn[0]).toBe(120);
     expect(words().slice(1, 300)).toEqual(Array.from({ length: 299 }, (_, i) => `line ${i}`));
     expect(words().slice(301)).toEqual(Array.from({ length: 99 }, (_, i) => `line ${1000 + i}`));
     // Nothing is left having its turn: every piece out of sight may be skipped.
