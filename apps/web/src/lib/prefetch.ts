@@ -87,7 +87,7 @@ export function prefetchChannel(qc: QueryClient, api: ApiClient, orgId: string, 
   const channels = qc.getQueryData<Channel[]>(keys.channels(orgId));
   if (channels) {
     if (channels.some((c) => c.id === channelId && c.isMember)) prefetchConversation(qc, api, orgId, channelId);
-    void qc.prefetchQuery(channelsQuery(api, orgId));
+    if (!isBooting(orgId)) void qc.prefetchQuery(channelsQuery(api, orgId));
     return;
   }
   // The workspace's first read (`prefetchShell`) brings the list: asked beside it, it would be read twice.

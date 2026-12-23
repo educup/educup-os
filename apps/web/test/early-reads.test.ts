@@ -5,7 +5,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
-import { createApiClient } from "@agenteschat/client";
+import { createApiClient, keys } from "@agenteschat/client";
 import { QueryClient } from "@tanstack/react-query";
 import { dropEarlyUnlessSignedIn, EARLY_MAX_MS, takeEarly } from "@/lib/early-reads";
 import { prefetchChannel, prefetchShell } from "@/lib/prefetch";
@@ -69,6 +69,26 @@ describe("what the address names is asked in the first HTML", () => {
     // Every answer was taken: one the app has no use for would be a read for nothing.
     expect([...(answers?.keys() ?? [])]).toEqual([]);
     expect(sent.filter((url) => urls.includes(url))).toEqual([]);
+    expect(sent).toEqual([]);
+  });
+
+  test("with the lists kept from before, the channel list still waits for the read that brings it", async () => {
+    const { answers } = asked("/org/o1/c/c1");
+    window.__agentesEarly = answers;
+    const sent: string[] = [];
+    const api = createApiClient({
+      early: takeEarly,
+      fetch: async (url) => {
+        sent.push(String(url));
+        return Response.json({});
+      },
+    });
+    const qc = new QueryClient();
+    qc.setQueryData(keys.channels("o1"), [{ id: "c1", isMember: true }]);
+    await qc.invalidateQueries({ queryKey: keys.channels("o1") });
+    prefetchShell(qc, api, "o1");
+    prefetchChannel(qc, api, "o1", "c1");
+    await new Promise((done) => setTimeout(done, 10));
     expect(sent).toEqual([]);
   });
 
