@@ -64,7 +64,7 @@ import {
   NoMemories,
   MemoryState as State,
   MemoryTrust as Trust,
-  usageLabel,
+  useUsageLabel,
 } from "@/pages/MemoryPage";
 import { CardHead, useAgentEdit } from "./context";
 
@@ -103,6 +103,7 @@ function ProposalCard({ proposal }: { proposal: Proposal }) {
  */
 function LearnedRow({ m }: { m: Memory }) {
   const { t, i18n } = useTranslation();
+  const usage = useUsageLabel();
   const { org } = useOrg();
   const { agent } = useAgentEdit();
   const toast = useToast();
@@ -150,7 +151,7 @@ function LearnedRow({ m }: { m: Memory }) {
           </State>
         )}
         <span>
-          {m.howTo ? t("agentPage.memory.howTo") : t(`memory.kinds.${m.kind}`)} · {usageLabel(t, m)} ·{" "}
+          {m.howTo ? t("agentPage.memory.howTo") : t(`memory.kinds.${m.kind}`)} · {usage(m)} ·{" "}
           {m.channelId ? (
             <Link to="/org/$orgId/c/$channelId" params={{ orgId: org.id, channelId: m.channelId }}>
               {memorySource(t, i18n.language, m)}
@@ -591,6 +592,7 @@ function LearnedList({ list }: { list: Memory[] }) {
  */
 export function MemoryTab({ item }: { item?: string }) {
   const { t, i18n } = useTranslation();
+  const usage = useUsageLabel();
   const { org } = useOrg();
   const { agent, g } = useAgentEdit();
   const memory = useMemory(org.id, agent.id);
@@ -732,7 +734,7 @@ export function MemoryTab({ item }: { item?: string }) {
                       {m.pinned && <State icon="pin">{t("memory.pinned")}</State>}
                       <span>
                         {m.kind !== "fact" && kind !== "lessons" && `${t(`memory.kinds.${m.kind}`)} · `}
-                        {usageLabel(t, m)} · {memorySource(t, i18n.language, m)}
+                        {usage(m)} · {memorySource(t, i18n.language, m)}
                       </span>
                     </span>
                   </li>

@@ -2,6 +2,7 @@ import { type TrashedArtifact, useArtifactTrash } from "@agenteschat/client";
 import { daysLeft } from "@agenteschat/client/lib/drive";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { Button, Chip, Dialog, DialogFooter, EmptyState, Icon } from "@agenteschat/ui";
+import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
@@ -11,7 +12,7 @@ import { itemIcon } from "@/components/artifacts/kind-mark";
 import { useAuthorName } from "@/components/artifacts/viewer-context";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
-import { useAgo } from "@/hooks/useAgo";
+import { useAgo, useTimeWords } from "@/hooks/useAgo";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useToast } from "@/lib/toast";
 
@@ -22,9 +23,12 @@ const SOON_DAYS = 3;
  * "Lixeira": deleted files for 30 days, who made each, when it was deleted,
  * the days left (attention at 3 or fewer), Restaurar and Apagar para sempre.
  */
+const daysToPurge = (_t: TFunction, _locale: string, purgeAt: string, now: Date) => daysLeft(purgeAt, now);
+
 export function DriveTrash() {
   const { t, i18n } = useTranslation();
   const ago = useAgo();
+  const leftOf = useTimeWords(daysToPurge);
   const { org } = useOrg();
   const api = useApi();
   const toast = useToast();
@@ -61,7 +65,7 @@ export function DriveTrash() {
     <>
       <ul className="drive-list drive-trash">
         {list.map((a) => {
-          const left = daysLeft(a.purgeAt);
+          const left = leftOf(a.purgeAt);
           const soon = left <= SOON_DAYS;
           return (
             <li key={a.id} className="drive-trash__row ac-mediarow" data-kind={a.kind}>

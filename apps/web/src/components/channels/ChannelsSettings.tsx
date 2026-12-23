@@ -44,6 +44,7 @@ import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { SettingsHeadActions } from "@/components/SettingsHead";
 import { askChannel, NEW_CHANNEL_EVENT } from "@/components/sidebar-state";
+import { useTimeWords } from "@/hooks/useAgo";
 import { useToast } from "@/lib/toast";
 import "./channels.css";
 
@@ -66,7 +67,8 @@ type Asking = { kind: "edit" | "public" | "private" | "archive"; channel: Channe
  * layout through the forum's settings; opening it, its members and an alerts channel's rules on its page.
  */
 export function ChannelsSection({ openChannel }: { openChannel: (channelId: string) => Promise<void> | void }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const facts = useTimeWords(channelOverviewFacts);
   const { org } = useOrg();
   const toast = useToast();
   const overview = useChannelOverview(org.id);
@@ -187,7 +189,7 @@ export function ChannelsSection({ openChannel }: { openChannel: (channelId: stri
                   sub={
                     <>
                       {c.topic && <span className="channels-admin__topic">{c.topic}</span>}
-                      <span>{channelOverviewFacts(t, i18n.language, c)}</span>
+                      <span>{facts(c)}</span>
                     </>
                   }
                   value={

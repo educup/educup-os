@@ -2446,7 +2446,8 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           ? {
               surface: { name: sf.name },
               allowed: sf.allowed ?? true,
-              links: sf.links,
+              // Read anew each time, as from the server: never the list the test goes on changing.
+              links: structuredClone(sf.links),
               ...(sf.workspaces ? { workspaces: sf.workspaces } : {}),
             }
           : { surface: null, allowed: false, links: [] };
