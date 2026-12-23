@@ -1,7 +1,17 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { deflateSync } from "node:zlib";
 import { eq, schema } from "@agenteschat/db";
-import { type Browser, browser, createTestServer, ORIGIN, seedOrg, signUp, type TestServer } from "./harness";
+import { thumbnail, thumbnailAhead } from "../src/http/thumbnail";
+import {
+  type Browser,
+  browser,
+  createTestServer,
+  joinByInvitation,
+  ORIGIN,
+  seedOrg,
+  signUp,
+  type TestServer,
+} from "./harness";
 
 let t: TestServer;
 beforeEach(async () => {
@@ -83,6 +93,45 @@ test("a picture comes small as WebP, kept by the browser for good; anything else
   expect((await thumb("480", "1", stranger)).status).toBe(403);
 });
 
+test("a grid's pictures asked together: each answered as if alone, and one lost is refused at the next ask", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId, channelId } = await seedOrg(owner);
+  const member = await joinByInvitation(t, owner, orgId, "ana@example.com");
+  const put = async (file: File, channel?: string) =>
+    ((await (await upload(owner, orgId, file, channel)).json()) as { id: string }).id;
+  const picture = (n: number) => new File([png(100 + n, 90)], `p${n}.png`, { type: "image/png" });
+  const shared = await put(picture(1), channelId);
+  const own = await put(picture(2));
+  const notes = await put(new File(["one"], "notes.txt", { type: "text/plain" }), channelId);
+  const statuses = (b: Browser) =>
+    Promise.all(
+      [
+        `${shared}/thumb?version=1&w=480`,
+        `${own}/thumb?version=1&w=480`,
+        `${shared}/thumb?version=9&w=480`,
+        `${notes}/thumb?version=1&w=480`,
+        `${crypto.randomUUID()}/thumb?version=1&w=480`,
+        `not-an-id/thumb?version=1&w=480`,
+        `${shared}/thumb?version=1&w=96`,
+      ].map(async (path) => (await b(`/api/app/organizations/${orgId}/artifacts/${path}`)).status),
+    );
+  // A file of the Drive its maker keeps is nobody else's, asked in the same breath as one they see.
+  await owner(`/api/app/organizations/${orgId}/artifacts/${own}/sharing`, {
+    method: "PUT",
+    json: { mode: "conversation", userIds: [], roleIds: [] },
+  });
+  const [mine, theirs] = await Promise.all([statuses(owner), statuses(member)]);
+  expect(mine).toEqual([200, 200, 404, 415, 404, 404, 200]);
+  expect(theirs).toEqual([200, 404, 404, 415, 404, 404, 200]);
+
+  await owner(`/api/app/organizations/${orgId}/artifacts/${shared}`, { method: "DELETE" });
+  expect((await statuses(owner)).filter((s) => s === 200)).toHaveLength(1);
+  const { user } = (await (await member("/api/app/me")).json()) as { user: { id: string } };
+  await owner(`/api/app/organizations/${orgId}/members/${user.id}`, { method: "DELETE" });
+  expect(await statuses(member)).toEqual([403, 403, 403, 403, 403, 403, 403]);
+});
+
 test("a small picture is made from its own stored file: bytes changed behind one file never show for another", async () => {
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
@@ -103,6 +152,61 @@ test("a small picture is made from its own stored file: bytes changed behind one
   // Another file with the same bytes (the same hash) as the first had: its own picture, not what the first now holds.
   const upload2 = (await (await upload(owner, orgId, picture())).json()) as { id: string };
   expect(await size(upload2.id)).toMatchObject({ width: 480, height: 240 });
+});
+
+test("a photo is decoded once: small sizes come from its larger copy, and those who ask together share one", async () => {
+  const bytes = new Uint8Array(png(1200, 900));
+  let reads = 0;
+  const read = async () => {
+    reads++;
+    return bytes;
+  };
+  const wide = async (made: Promise<Uint8Array | null>) =>
+    (await new Bun.Image((await made) as Uint8Array).metadata()).width;
+  await thumbnailAhead("test/ahead", read);
+  expect(reads).toBe(1);
+  expect(await wide(thumbnail("test/ahead", 480, read))).toBe(480);
+  expect(await wide(thumbnail("test/ahead", 96, read))).toBe(96);
+  expect(reads).toBe(1);
+
+  const together = [960, 480, 960, 96].map((w) => wide(thumbnail("test/together", w as 96 | 480 | 960, read)));
+  expect(await Promise.all(together)).toEqual([960, 480, 960, 96]);
+  expect(reads).toBe(2);
+  // What can't be made isn't remembered as made.
+  expect(await thumbnail("test/broken", 480, async () => new Uint8Array([1, 2, 3]))).toBeNull();
+  expect(await wide(thumbnail("test/broken", 480, read))).toBe(480);
+});
+
+test("the Drive's list says what each uploaded file is, at the version listed, and nothing else gains a file", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId } = await seedOrg(owner);
+  const put = async (file: File) => ((await (await upload(owner, orgId, file)).json()) as { id: string }).id;
+  const picture = await put(new File([png(40, 30)], "tela.png", { type: "image/png" }));
+  const notes = await put(new File(["one"], "notes.txt", { type: "text/plain" }));
+  const form = new FormData();
+  form.set("file", new File(["one, two"], "notes-2.txt", { type: "text/plain" }));
+  await t.app.request(`/api/app/organizations/${orgId}/artifacts/${notes}/files`, {
+    method: "POST",
+    headers: { cookie: owner.cookie(), origin: ORIGIN },
+    body: form,
+  });
+  await owner(`/api/app/organizations/${orgId}/artifacts`, {
+    json: { title: "Plano", content: { kind: "document", markdown: "# Plano" } },
+  });
+  const { artifacts } = (await (await owner(`/api/app/organizations/${orgId}/artifacts`)).json()) as {
+    artifacts: { id: string; kind: string; version: number; file?: unknown }[];
+  };
+  const listed = (id: string) => artifacts.find((a) => a.id === id);
+  expect(listed(picture)?.file).toEqual({
+    name: "tela.png",
+    contentType: "image/png",
+    size: expect.any(Number),
+    width: 40,
+    height: 30,
+  });
+  expect(listed(notes)).toMatchObject({ version: 2, file: { name: "notes-2.txt", size: 8 } });
+  expect(artifacts.filter((a) => a.kind !== "file").map((a) => a.file)).toEqual([undefined]);
 });
 
 test("a message's file card carries its name, type and size: the apps draw it without asking for its details", async () => {

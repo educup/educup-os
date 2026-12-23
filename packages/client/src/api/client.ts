@@ -2759,8 +2759,8 @@ export interface ApiClient {
     ): Promise<ArtifactDetail>;
     /** A new version of an uploaded file (multipart, ≤ 256 MB). */
     uploadVersion(orgId: string, id: string, file: File, options?: { note?: string }): Promise<ArtifactDetail>;
-    /** The bytes of a file version (inline previews of images and PDFs). */
-    fileBlob(orgId: string, id: string, version?: number): Promise<Blob>;
+    /** The bytes of a file version (inline previews of images and PDFs), until `signal` gives up on them. */
+    fileBlob(orgId: string, id: string, version?: number, signal?: AbortSignal): Promise<Blob>;
     /** Always a new version. `baseVersion` stale → 409. */
     update(
       orgId: string,

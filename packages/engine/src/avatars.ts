@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { BlobStore, PubSub } from "@agenteschat/adapters";
-import { and, type Database, eq, schema, sql } from "@agenteschat/db";
+import { type Database, eq, schema, sql } from "@agenteschat/db";
 import { isAccentHex } from "@agenteschat/tokens/accent";
 import { contrastOf } from "@agenteschat/ui/agent/engine";
 import { LIGHT_INK, LOGO_PLATES } from "@agenteschat/ui/org-logo";
@@ -12,7 +12,7 @@ import { publishMachineAgentsChanged } from "./machines";
 import { decodePng } from "./office/pdf-images";
 import { getMembership, invitedOrgId, requirePermission } from "./organizations";
 
-const { users, organizationMembers, organizations } = schema;
+const { users, organizations } = schema;
 
 export const AVATAR_LIMITS = { maxBytes: 2 * 1024 * 1024 };
 const TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
@@ -198,30 +198,36 @@ async function removeStored(blobs: BlobStore, userId: string, image: string | nu
 }
 
 /**
- * The stored photo for `GET /api/app/avatars/{userId}/{file}`: only for the
- * person or someone who shares an organization with them.
+ * Where the photo of `GET /api/app/avatars/{userId}/{file}` is stored: only for the person or someone who shares an
+ * organization with them. `current`: it is the photo they have now, so a copy made of it earlier may answer; one they
+ * replaced or removed is only what the store still has.
  */
+export async function avatarAccess(db: Database, viewerId: string, userId: string, file: string) {
+  if (!/^[0-9a-f]{16}\.(jpg|png|webp)$/.test(file)) throw new NotFoundError("Not found");
+  const [person] = await db
+    .select({
+      image: users.image,
+      shared: sql<boolean>`exists (select 1 from organization_members theirs
+        join organization_members mine on mine.org_id = theirs.org_id
+        where theirs.user_id = ${userId} and mine.user_id = ${viewerId})`,
+    })
+    .from(users)
+    .where(eq(users.id, userId));
+  if (viewerId !== userId && !person?.shared) throw new NotFoundError("Not found");
+  return {
+    key: `avatars/${userId}/${file}`,
+    current: (person?.image ? AVATAR_PATH.exec(person.image)?.[2] : null) === file,
+  };
+}
+
+/** The stored photo itself, after `avatarAccess`. */
 export async function avatarFile(
   deps: { db: Database; blobs: BlobStore },
   viewerId: string,
   userId: string,
   file: string,
 ) {
-  if (!/^[0-9a-f]{16}\.(jpg|png|webp)$/.test(file)) throw new NotFoundError("Not found");
-  if (viewerId !== userId) {
-    const [shared] = await deps.db
-      .select({ orgId: organizationMembers.orgId })
-      .from(organizationMembers)
-      .where(
-        and(
-          eq(organizationMembers.userId, userId),
-          sql`${organizationMembers.orgId} in (select org_id from organization_members where user_id = ${viewerId})`,
-        ),
-      )
-      .limit(1);
-    if (!shared) throw new NotFoundError("Not found");
-  }
-  const object = await deps.blobs.get(`avatars/${userId}/${file}`);
+  const object = await deps.blobs.get((await avatarAccess(deps.db, viewerId, userId, file)).key);
   if (!object) throw new NotFoundError("Not found");
   return object;
 }

@@ -7039,12 +7039,15 @@ export function useUploadFile(orgId: string) {
   });
 }
 
-/** The bytes of a file version as an object URL (previews); never refetched (versions don't change). */
+/**
+ * The bytes of a file version (previews); never refetched (versions don't change). Whoever asked gone before they are
+ * here, they stop coming.
+ */
 export const useArtifactBlob = (orgId: string, id: string, version: number, enabled: boolean) => {
   const api = useApi();
   return useQuery({
     queryKey: keys.artifactBlob(orgId, id, version),
-    queryFn: () => api.artifacts.fileBlob(orgId, id, version),
+    queryFn: ({ signal }) => api.artifacts.fileBlob(orgId, id, version, signal),
     enabled,
     // Not even by a catch-up, which marks everything the workspace holds. One that failed is asked for again.
     staleTime: (q) => (q.state.data === undefined ? Number.POSITIVE_INFINITY : "static"),

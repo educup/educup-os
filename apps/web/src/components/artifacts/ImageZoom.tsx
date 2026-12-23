@@ -48,6 +48,13 @@ const SWIPE_MIN = 48;
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const middle = (a: Point, b: Point) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
+/** A picture's small copies, the smallest first, and the size the picture itself has. */
+export interface FirstPicture {
+  srcs: string[];
+  width: number;
+  height: number;
+}
+
 /**
  * A picture filling its box, fitted (never past its real size), with zoom: the hover lens and its magnified pane
  * (mouse only, switchable), a click to zoom in at the pointer and back, the wheel or a pinch around the cursor, a
@@ -55,10 +62,12 @@ const middle = (a: Point, b: Point) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2
  * hover, on focus and while zoomed), and the keys + − 0 1, the arrows and Esc (back to fitted, then the dialog
  * closes). With `onSwipe`, a finger drags a fitted picture sideways to the next or previous one. With `marking` (the
  * file's comments open, ADR 0208), a press on the picture marks a point and a drag an area instead, and the bar says
- * so; the wheel, a pinch and the bar still zoom. No `src` yet: the stage waits for it.
+ * so; the wheel, a pinch and the bar still zoom. No `src` yet: the stage waits for it, with `first` (its small copies)
+ * already where it will be; the zoom, the lens and the marks start with the picture itself.
  */
 export function ImageZoom({
   src,
+  first,
   alt,
   onSwipe,
   overlay,
@@ -66,6 +75,7 @@ export function ImageZoom({
   tools,
 }: {
   src: string | null;
+  first?: FirstPicture | undefined;
   alt: string;
   onSwipe?: ((dir: 1 | -1) => void) | undefined;
   /** Over the picture, in its box as it zooms and moves (a file's comments, ADR 0208): placed in fractions of it. */
@@ -390,6 +400,8 @@ export function ImageZoom({
     hover && lensOn && !marking && !zoomed && !dragging && stage && box && pointer && inBox
       ? lensLayout({ w: stage.w, h: stage.h - BAR_ROOM }, box, pointer, mag)
       : null;
+  // Where the picture will be once it is here: its small copies stand there meanwhile, and nothing moves.
+  const early = !img && !broken && first && stage ? fitView({ w: first.width, h: first.height }, stage) : null;
   const percent = formatPercent(i18n.language, Math.round((view?.scale ?? 1) * 100));
 
   return (
@@ -438,20 +450,46 @@ export function ImageZoom({
             }
             onLoad={(e) => {
               const el = e.currentTarget;
-              // An SVG without a size of its own takes the stage's.
-              const st = stageRef.current;
-              setImg({ w: el.naturalWidth || st?.clientWidth || 1, h: el.naturalHeight || st?.clientHeight || 1 });
+              const show = () => {
+                if (imgRef.current !== el) return;
+                // An SVG without a size of its own takes the stage's.
+                const st = stageRef.current;
+                setImg({ w: el.naturalWidth || st?.clientWidth || 1, h: el.naturalHeight || st?.clientHeight || 1 });
+              };
+              // Its small copy stays until it is decoded too: a big photo would leave the stage empty meanwhile.
+              if (early && el.decode) void el.decode().then(show, show);
+              else show();
             }}
             onError={() => setBroken(true)}
           />
         )}
+        {early &&
+          first?.srcs.map((small) => (
+            <img
+              key={small}
+              className="izoom__img"
+              src={small}
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+              style={{
+                width: first.width,
+                height: first.height,
+                transform: `translate(${early.x + swipe}px, ${early.y}px) scale(${early.scale})`,
+              }}
+            />
+          ))}
         {overlay && box && (
           <div className="izoom__overlay" style={{ left: box.x + swipe, top: box.y, width: box.w, height: box.h }}>
             {overlay}
           </div>
         )}
         {!img && (
-          <span className="izoom__status row small muted" role="status">
+          <span
+            // Over a small copy the words are for screen readers alone.
+            className={early ? "ac-visually-hidden" : "izoom__status row small muted"}
+            role="status"
+          >
             {broken ? (
               t("files.previewFailed")
             ) : (

@@ -80,6 +80,11 @@ test("photo: upload, serve to org members only, on the members list, remove", as
   const stranger = await outsider("stranger@example.com");
   expect((await stranger(avatarUrl)).status).toBe(404);
   expect((await t.app.request(avatarUrl)).status).toBe(401);
+  // Small for where it is drawn small, for the same people and as private.
+  const small = await owner(`${avatarUrl}?w=96`);
+  expect(small.headers.get("cache-control")).toStartWith("private");
+  expect((await stranger(`${avatarUrl}?w=96`)).status).toBe(404);
+  expect((await t.app.request(`${avatarUrl}?w=96`)).status).toBe(401);
   // Nor can they set a photo through an organization they're not in.
   expect(
     (
@@ -172,6 +177,16 @@ test("agent image: set, on the list, served to members only, kept across look ch
     expect((await owner(path)).status).toBe(404);
   const stranger = await outsider("stranger@example.com");
   expect((await stranger(appearance.image)).status).toBe(404);
+  // Small, under a tag of its own; the same people see it.
+  const face = `${appearance.image}?w=96`;
+  const small = await owner(face);
+  expect(small.headers.get("content-type")).toBe("image/webp");
+  expect(small.headers.get("cache-control")).toBe("private, no-cache");
+  const smallTag = small.headers.get("etag") as string;
+  expect(smallTag).not.toBe(etag);
+  expect((await owner(face, { headers: { "if-none-match": smallTag } })).status).toBe(304);
+  expect((await owner(face, { headers: { "if-none-match": etag } })).status).toBe(200);
+  expect((await stranger(face)).status).toBe(404);
   // A member who had it, removed: the copy their app keeps is asked about again and refused, never a 304.
   const ana = await joinByInvitation(t, owner, orgId, "ana@example.com");
   expect((await ana(appearance.image)).status).toBe(200);
@@ -180,6 +195,7 @@ test("agent image: set, on the list, served to members only, kept across look ch
   const asked = await ana(appearance.image, { headers: { "if-none-match": etag } });
   expect(asked.status).toBe(404);
   expect(asked.headers.get("etag")).toBeNull();
+  expect((await ana(face, { headers: { "if-none-match": smallTag } })).status).toBe(404);
   expect((await t.app.request(appearance.image)).status).toBe(401);
   expect(
     (await stranger(`/api/app/organizations/${orgId}/agents/${agentId}/image`, { method: "PUT", json: image })).status,
@@ -196,4 +212,28 @@ test("agent image: set, on the list, served to members only, kept across look ch
   const removed = await api(`/agents/${agentId}/image`, { method: "DELETE" });
   expect(await removed.json()).toEqual({ appearance: look });
   expect((await owner(appearance.image)).status).toBe(404);
+});
+
+test("a photo made small is gone with the photo: removed or replaced, its old address answers nothing", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId } = await seedOrg(owner);
+  const put = async (bytes: Uint8Array) => {
+    const res = await owner(`/api/app/organizations/${orgId}/me/avatar`, {
+      method: "PUT",
+      json: { imageBase64: Buffer.from(bytes).toString("base64"), contentType: "image/png" },
+    });
+    return ((await res.json()) as { avatarUrl: string }).avatarUrl;
+  };
+  const picture = async (px: number) => new Bun.Image(tinyPng()).resize(px, px, { fit: "fill" }).png().bytes();
+  const first = await put(await picture(200));
+  const small = await owner(`${first}?w=96`);
+  expect(small.headers.get("content-type")).toBe("image/webp");
+  expect((await new Bun.Image(new Uint8Array(await small.arrayBuffer())).metadata()).width).toBe(96);
+  const second = await put(await picture(220));
+  expect(second).not.toBe(first);
+  expect((await owner(`${first}?w=96`)).status).toBe(404);
+  expect((await owner(`${second}?w=96`)).status).toBe(200);
+  await owner(`/api/app/organizations/${orgId}/me/avatar`, { method: "DELETE" });
+  expect((await owner(`${second}?w=96`)).status).toBe(404);
 });
