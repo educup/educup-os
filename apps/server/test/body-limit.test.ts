@@ -2,7 +2,13 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { AGENT_IMAGE, ARTIFACT_LIMITS, IMPORT_LIMITS } from "@agenteschat/engine";
 import { SKILL_ZIP_BASE64_CHARS } from "@agenteschat/tokens/skills";
 import { Hono } from "hono";
-import { API_BODY_BYTES, apiBodyMax, uploadRoom } from "../src/http/body-limit";
+import {
+  API_BODY_BYTES,
+  apiBodyMax,
+  SPOOLED_UPLOAD_BYTES,
+  UPLOAD_BUDGET_BYTES,
+  uploadRoom,
+} from "../src/http/body-limit";
 import { createTestServer, ORIGIN, type TestServer } from "./harness";
 
 let t: TestServer | undefined;
@@ -98,6 +104,36 @@ describe("a request body past its path's limit is refused before any route reads
     expect(apiBodyMax("/api/auth/x/feedback/files")).toBe(256 * 1024);
     expect(apiBodyMax("/api/auth/x/organizations/y/imports")).toBe(256 * 1024);
   });
+});
+
+test("a file kept on the disk as it comes takes the room of its start alone; anything held whole, all of its own", async () => {
+  const MIB = 1024 * 1024;
+  const large = 200 * MIB;
+  const count = async (spools: boolean, path: string, asked: number) => {
+    const release: (() => void)[] = [];
+    const app = new Hono().use("*", uploadRoom(undefined, 20, spools)).post("*", async (c) => {
+      await new Promise<void>((resolve) => release.push(resolve));
+      return c.text("stored");
+    });
+    const all = Array.from({ length: asked }, () =>
+      app.request(path, { method: "POST", headers: { "content-length": String(large) } }),
+    );
+    await Bun.sleep(60);
+    const inside = release.length;
+    for (const done of release) done();
+    const statuses = (await Promise.all(all)).map((r) => r.status);
+    expect(statuses.filter((s) => s === 200)).toHaveLength(inside);
+    expect(statuses.filter((s) => s === 503)).toHaveLength(asked - inside);
+    return inside;
+  };
+  const files = "/api/app/organizations/o1/artifacts/files";
+  expect(await count(true, files, 2)).toBe(2);
+  // Twelve at once, a new version of a file among them alike: the bound on memory, and on what waits on the disk.
+  expect(await count(true, files, 15)).toBe(Math.floor(UPLOAD_BUDGET_BYTES / SPOOLED_UPLOAD_BYTES));
+  expect(await count(true, "/api/app/organizations/o1/artifacts/a1/files", 3)).toBe(3);
+  // Kept in Postgres each is held whole; and an import always is.
+  expect(await count(false, files, 3)).toBe(1);
+  expect(await count(true, "/api/app/organizations/o1/imports", 3)).toBe(1);
 });
 
 test("uploads wait for room past the process's budget, then get 503 with a retry-after; one alone may be larger", async () => {

@@ -1,3 +1,4 @@
+import type { BlobStore } from "@agenteschat/adapters";
 import { TRACKER_LIMITS } from "@agenteschat/analytics";
 import { AGENT_IMAGE, FEEDBACK_INBOX_BYTES } from "@agenteschat/engine";
 import { SKILL_ZIP_BASE64_CHARS } from "@agenteschat/tokens/skills";
@@ -6,6 +7,7 @@ import { bodyLimit } from "hono/body-limit";
 import { createMiddleware } from "hono/factory";
 import { MULTIPART_PATHS } from "../routes/app/context";
 import { apiError } from "./errors";
+import { SPOOL_FROM } from "./upload-body";
 
 const KIB = 1024;
 const MIB = 1024 * KIB;
@@ -69,20 +71,33 @@ const limiter = (maxSize: number) => {
 };
 
 /**
- * Upload bodies this process holds at once, by their `Content-Length`: each route reads its body whole (a form, its
- * bytes, a copy for storage), so ten files of 50 MB at once held over a gigabyte. Past it a new upload waits up to
- * `UPLOAD_WAIT_MS` for room, then gets `503 server_busy` with a `Retry-After`; an upload alone may be larger.
+ * Upload bodies this process holds at once, by what each one holds of its `Content-Length`: most routes read their body
+ * whole (a form, its bytes, a copy for storage), so ten files of 50 MB at once held over a gigabyte. Past it a new
+ * upload waits up to `UPLOAD_WAIT_MS` for room, then gets `503 server_busy` with a `Retry-After`; an upload alone may
+ * be larger.
  */
 export const UPLOAD_BUDGET_BYTES = 128 * MIB;
 export const UPLOAD_WAIT_MS = 30_000;
 
-/** Uploads take their declared size from `budget` while their route runs; `apiBodyLimit` holds the process's one. */
-export function uploadRoom(budget = UPLOAD_BUDGET_BYTES, waitMs = UPLOAD_WAIT_MS) {
+/** A file's form is read as it arrives, all but its start kept on the disk (`readUpload`). */
+const SPOOLED = /\/organizations\/[^/]+\/artifacts(\/[^/]+)?\/files$/;
+/**
+ * The most such an upload holds: its file until it goes to the disk, and the form's text. So twelve large files come in
+ * at once, whatever their size, and at most twelve wait on the disk (3 GB).
+ */
+export const SPOOLED_UPLOAD_BYTES = SPOOL_FROM + 2 * MIB;
+
+/**
+ * Uploads take what they hold from `budget` while their route runs; `apiBodyLimit` holds the process's one. `spools`:
+ * a file goes from the disk to where it is kept without being held.
+ */
+export function uploadRoom(budget = UPLOAD_BUDGET_BYTES, waitMs = UPLOAD_WAIT_MS, spools = false) {
   let held = 0;
   const waiting = new Set<() => void>();
   return async (c: Context, next: () => Promise<void>): Promise<void> => {
-    const size = Number(c.req.header("content-length") ?? 0);
-    if (!(size > 0) || !UPLOADS.some((p) => p.test(c.req.path))) return next();
+    const whole = Number(c.req.header("content-length") ?? 0);
+    if (!(whole > 0) || !UPLOADS.some((p) => p.test(c.req.path))) return next();
+    const size = spools && SPOOLED.test(c.req.path) ? Math.min(whole, SPOOLED_UPLOAD_BYTES) : whole;
     const deadline = Date.now() + waitMs;
     while (held > 0 && held + size > budget) {
       const left = deadline - Date.now();
@@ -111,9 +126,8 @@ export function uploadRoom(budget = UPLOAD_BUDGET_BYTES, waitMs = UPLOAD_WAIT_MS
     }
   };
 }
-const withUploadRoom = uploadRoom();
 
-/** The bodies `withUploadRoom` counts: files, imports and another server's feedback. */
+/** The bodies an upload's room counts: files, imports and another server's feedback. */
 const UPLOADS = [
   ...MULTIPART_PATHS,
   /\/organizations\/[^/]+\/imports$/,
@@ -125,12 +139,19 @@ const UPLOADS = [
 
 /**
  * Refuses a body past its path's limit before any route reads it: without it a request nobody signed could make the
- * server hold as much as the HTTP server accepts. Uploads then wait for room (`withUploadRoom`).
+ * server hold as much as the HTTP server accepts. Uploads then wait for room (`uploadRoom`).
+ *
+ * `blobs`: where the server keeps its files. Postgres takes each one whole, and Windows can't map one from the disk:
+ * there a file's upload counts whole, as any other.
  */
-export const apiBodyLimit = createMiddleware((c, next) => {
-  // A read sends none: nothing to look up for its path.
-  if ((c.req.method === "GET" || c.req.method === "HEAD") && !c.req.raw.body) return next();
-  const max = apiBodyMax(c.req.path);
-  const route = () => withUploadRoom(c, next);
-  return max === null ? route() : limiter(max)(c, route);
-});
+export function apiBodyLimit(blobs?: Pick<BlobStore, "kind">) {
+  const spools = blobs !== undefined && blobs.kind !== "postgres" && process.platform !== "win32";
+  const room = uploadRoom(undefined, undefined, spools);
+  return createMiddleware((c, next) => {
+    // A read sends none: nothing to look up for its path.
+    if ((c.req.method === "GET" || c.req.method === "HEAD") && !c.req.raw.body) return next();
+    const max = apiBodyMax(c.req.path);
+    const route = () => room(c, next);
+    return max === null ? route() : limiter(max)(c, route);
+  });
+}
