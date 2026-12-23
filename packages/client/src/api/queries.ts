@@ -248,6 +248,7 @@ import type {
   PersonalAgentsSettings,
   PersonalTokenInput,
   PersonLimits,
+  Poll,
   ProblemReportPreviewInput,
   ProblemReportSendInput,
   ProjectSprints,
