@@ -122,7 +122,7 @@ test("several people told at once get what each gets alone: rows, merges, counts
     await f.db
       .update(notifications)
       .set(set)
-      .where(inArray(notifications.userId, ids as string[]));
+      .where(inArray(notifications.userId, [...ids] as string[]));
   const second = await message("second", root.id);
   await tell(reply(second.id, "second", "another"), "thread");
   const threads = await same("thread");

@@ -726,17 +726,16 @@ export async function notify(deps: NotificationDeps, input: NotifyInput): Promis
     .where(
       and(eq(organizationMembers.orgId, input.orgId), inArray(organizationMembers.userId, wanted), unsuspendedMember),
     );
-  // Several people at once are written in one transaction. Should an event of the same group land in between, nothing of
-  // it stays, and each is written on their own, where a race is retried.
+  // Several people at once are written in one transaction.
   if (members.length > 1 && !deps.afterCommit && !input.recoveryMarker && !ONE_BY_ONE.has(input.kind)) {
     const told = members
       .map((m) => ({ userId: m.userId, prefs: noticePrefsOf(m.prefs) }))
       .filter((m) => !input.latest?.focusOnly || m.prefs.mentionsAndRequestsOnly);
-    const rows = await storeForAll(
+    const rows = await storeTogether(
       deps,
       input,
       told.map((m) => m.userId),
-    ).catch(() => null);
+    );
     if (rows) return tellAll(deps, input, told, rows);
   }
   const out: NotificationView[] = [];
@@ -749,6 +748,26 @@ export async function notify(deps: NotificationDeps, input: NotifyInput): Promis
 
 /** Kinds written under a lock of each person's own (`upsertOne`). */
 const ONE_BY_ONE: ReadonlySet<NotificationKind> = new Set(["computer_down", "computer_back"]);
+
+/** Another event of the same group was written at the same moment. */
+class GroupRace extends Error {}
+/** The first event of a group may collide with others once each; the next time the rows are there, and are waited for. */
+const RACE_TRIES = 5;
+
+/**
+ * `storeForAll`, again when an event of the same group landed at the same moment: the rows are there by then, and it
+ * waits for them and merges. Null when it can't be written together: each person is then written on their own.
+ */
+async function storeTogether(deps: NotificationDeps, input: Omit<NotifyInput, "userIds">, userIds: string[]) {
+  for (let tries = 0; tries < RACE_TRIES; tries++) {
+    try {
+      return await storeForAll(deps, input, userIds);
+    } catch (error) {
+      if (!(error instanceof GroupRace)) return null;
+    }
+  }
+  return null;
+}
 
 /**
  * `storeNotification` for several people, in one transaction and as many statements for twenty as for two: each one's
@@ -790,9 +809,9 @@ async function storeForAll(deps: NotificationDeps, input: Omit<NotifyInput, "use
             .onConflictDoNothing()
             .returning()
         : [];
-    if (added.length !== fresh.length) throw new Error("another event of the group came first");
+    if (added.length !== fresh.length) throw new GroupRace();
     // Each person's first: unread before read, then the latest.
-    const open = [...new Map(found.toReversed().map((r) => [r.userId, r])).values()];
+    const open = [...new Map([...found].reverse().map((r) => [r.userId, r])).values()];
     if (open.length === 0) return added;
     const merges = open.map((r) => {
       const m = mergedInto(r, input, source, latest);
@@ -815,7 +834,7 @@ async function storeForAll(deps: NotificationDeps, input: Omit<NotifyInput, "use
       )
       .where(sql`${notifications.id} = v.id`)
       .returning(getTableColumns(notifications));
-    if (merged.length !== open.length) throw new Error("an open notification changed meanwhile");
+    if (merged.length !== open.length) throw new GroupRace();
     return [...added, ...(merged as Row[])];
   });
 }
