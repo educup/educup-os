@@ -13,7 +13,7 @@ import { EditorView } from "prosemirror-view";
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { ySyncPlugin, ySyncPluginKey } from "y-prosemirror";
+import { initProseMirrorDoc, ySyncPlugin, ySyncPluginKey } from "y-prosemirror";
 import type * as Y from "yjs";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useRowAction } from "@/hooks/useRowAction";
@@ -143,6 +143,21 @@ export interface DocStateOptions {
 }
 
 /**
+ * The body as the editor starts with it, and which of the document's parts each of its nodes is. Null for a body with
+ * nothing in it, or one the schema doesn't take as it is: the binding fits those into an empty page by itself.
+ */
+function startOf(fragment: Y.XmlFragment) {
+  const { doc, mapping } = initProseMirrorDoc(fragment, docSchema);
+  if (!doc.childCount) return null;
+  try {
+    doc.check();
+  } catch {
+    return null;
+  }
+  return { doc, mapping };
+}
+
+/**
  * The editor's state over a document's body: synced with the document, others' carets, the file's undo, the keys and
  * typed shortcuts, block ids, numbered items, the hint, the light on a part shown.
  */
@@ -151,10 +166,16 @@ export function docState(
   room: Pick<LiveEditorProps["room"], "awareness" | "undo">,
   options: DocStateOptions,
 ): EditorState {
+  // Started with its words: from an empty page, the binding puts them in with a change of their own as soon as the
+  // editor is on screen, and every plugin, decoration and block is made a second time.
+  const start = startOf(fragment);
   return EditorState.create({
-    schema: docSchema,
+    ...(start
+      ? // The caret where that change left it: the first position a text has.
+        { doc: start.doc, selection: TextSelection.create(start.doc, Math.min(1, start.doc.content.size)) }
+      : { schema: docSchema }),
     plugins: [
-      ySyncPlugin(fragment),
+      ySyncPlugin(fragment, start ? { mapping: start.mapping } : {}),
       docPresence({
         awareness: room.awareness,
         look: options.look,
