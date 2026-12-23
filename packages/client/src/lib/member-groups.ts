@@ -41,6 +41,17 @@ export function memberRoleColor(person: Pick<GroupPerson, "role" | "roleIds">, r
 export const isConnected = (p: MemberPresence | undefined) => p === "online" || p === "away" || p === "busy";
 const byName = (a: { name: string }, b: { name: string }) => nameOrder()(a.name, b.name);
 
+/** Each list as read, by name: who is here changes at every message, the names of a channel of hundreds don't. */
+const named = new WeakMap<readonly { name: string }[], { name: string }[]>();
+function inNameOrder<T extends { name: string }>(list: readonly T[]): readonly T[] {
+  let sorted = named.get(list) as T[] | undefined;
+  if (!sorted) {
+    sorted = [...list].sort(byName);
+    named.set(list, sorted);
+  }
+  return sorted;
+}
+
 /**
  * A channel's members as the members column lists them: the owners online, each hoisted role (top first) with the
  * online people whose highest hoisted role it is, the agents (the right hand first, then busy ones), everyone else
@@ -68,7 +79,7 @@ export function memberGroups<P extends GroupPerson, A extends GroupAgent>({
   const byRole = new Map<string, P[]>(hoisted.map((r) => [r.id, []]));
   const online: P[] = [];
   const offline: P[] = [];
-  for (const p of [...people].sort(byName)) {
+  for (const p of inNameOrder(people)) {
     if (!isConnected(presenceOf(p.userId))) offline.push(p);
     else if (p.role === "owner") owner.push(p);
     else {
@@ -76,13 +87,13 @@ export function memberGroups<P extends GroupPerson, A extends GroupAgent>({
       (top ? (byRole.get(top.id) as P[]) : online).push(p);
     }
   }
-  const sortedAgents = [...agents].sort(
-    (a, b) =>
-      Number(isRightHand(b)) - Number(isRightHand(a)) || Number(busy(b.id)) - Number(busy(a.id)) || byName(a, b),
+  const agentsByName = inNameOrder(agents);
+  const sortedAgents = [...agentsByName].sort(
+    (a, b) => Number(isRightHand(b)) - Number(isRightHand(a)) || Number(busy(b.id)) - Number(busy(a.id)),
   );
   const person = (ps: P[]) => ps.map((p): MemberRow<P, A> => ({ kind: "person", person: p }));
   const agent = (list: A[]) => list.map((a): MemberRow<P, A> => ({ kind: "agent", agent: a }));
-  const named = (r: MemberRow<P, A>) => (r.kind === "person" ? r.person : r.agent);
+  const who = (r: MemberRow<P, A>) => (r.kind === "person" ? r.person : r.agent);
   const groups: MemberGroup<P, A>[] = [
     { key: "owner", rows: person(owner) },
     ...hoisted.map((r) => ({ key: `role:${r.id}`, role: r, rows: person(byRole.get(r.id) ?? []) })),
@@ -90,8 +101,8 @@ export function memberGroups<P extends GroupPerson, A extends GroupAgent>({
     { key: "online", rows: person(online) },
     {
       key: "offline",
-      rows: [...person(offline), ...agent(agents.filter((a) => agentOff(a.id)))].sort((a, b) =>
-        byName(named(a), named(b)),
+      rows: [...person(offline), ...agent(agentsByName.filter((a) => agentOff(a.id)))].sort((a, b) =>
+        byName(who(a), who(b)),
       ),
     },
   ];

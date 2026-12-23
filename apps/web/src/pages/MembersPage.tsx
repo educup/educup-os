@@ -9,7 +9,7 @@ import {
   useSuggestPerson,
 } from "@agenteschat/client";
 import { errorCode, errorText } from "@agenteschat/client/lib/errors";
-import { formatMonth, formatPercent, formatShortDate, namesText, relativeTime } from "@agenteschat/client/lib/format";
+import { formatMonth, formatPercent, formatShortDate, namesText } from "@agenteschat/client/lib/format";
 import { JOIN_NOTE_MAX, sendsEmail } from "@agenteschat/client/lib/join-requests";
 import { can } from "@agenteschat/client/lib/permissions";
 import { settingsSectionNameKey } from "@agenteschat/client/lib/personal-view";
@@ -62,6 +62,7 @@ import { MailLoss, mailTitle } from "@/components/roles/RolePeople";
 import { RoleChoices } from "@/components/roles/RolesPicker";
 import { RoleChip } from "@/components/roles/RolesSection";
 import { SettingsHeadActions } from "@/components/SettingsHead";
+import { useAgo, useTimeWords } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import type { MenuEntry } from "@/lib/context-menu";
@@ -80,6 +81,7 @@ type MenuItemEntry = Extract<MenuEntry, { kind: "item" }>;
  */
 export function MembersPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { t, i18n } = useTranslation();
+  const ago = useAgo();
   const { org, me } = useOrg();
   const toast = useToast();
   const dir = useDirectory(org.id);
@@ -251,7 +253,7 @@ export function MembersPage({ embedded = false }: { embedded?: boolean } = {}) {
                       {m.online
                         ? t("members.activeNow")
                         : m.lastSeenAt
-                          ? t("members.seen", { when: relativeTime(t, i18n.language, m.lastSeenAt) })
+                          ? t("members.seen", { when: ago(m.lastSeenAt) })
                           : t("members.joined", { when: formatShortDate(i18n.language, m.joinedAt) })}
                     </span>
                   </span>
@@ -488,7 +490,8 @@ const SUGGEST_REFUSALS: Record<string, "member" | "invited" | "waiting" | "full"
  * request, and the suggestions still waiting, each to take back.
  */
 function Suggestions() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const said = useTimeWords(whenWords);
   const { org } = useOrg();
   const toast = useToast();
   const people = usePeople(org.id).data ?? [];
@@ -532,9 +535,7 @@ function Suggestions() {
                   name={s.email}
                   sub={s.note ?? ""}
                 >
-                  <State icon="clock">
-                    {t("members.suggest.waiting", { when: whenWords(t, i18n.language, s.createdAt) })}
-                  </State>
+                  <State icon="clock">{t("members.suggest.waiting", { when: said(s.createdAt) })}</State>
                 </Who>
                 <span className="ac-mediarow__end ac-mediarow__end--wrap members-row__acts ac-acts">
                   <Button

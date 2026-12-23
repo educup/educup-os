@@ -2,7 +2,6 @@ import type { WikiAuthor, WikiPage as WikiPageData, WikiPageSummary, WikiVersion
 import { ApiError, keys, useRoles, useWikiAction, useWikiHistory, useWikiPage } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { fileIcon } from "@agenteschat/client/lib/files";
-import { relativeTime, whenAt } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
 import { type AudienceChoice, EVERYONE } from "@agenteschat/client/lib/who-sees";
 import { isImportedPage, leafTitle, wikiImportOf } from "@agenteschat/client/lib/wiki";
@@ -39,6 +38,7 @@ import { useOrg } from "@/components/org-context";
 import { WhoSeesButton, WhoSeesDialog } from "@/components/WhoSees";
 import { WikiEditor } from "@/components/WikiEditor";
 import { renderWikiLink } from "@/components/WikiLinks";
+import { useAgo, useWhenAt } from "@/hooks/useAgo";
 import { readComposerDraft, writeComposerDraft } from "@/hooks/useComposerDraft";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
@@ -320,7 +320,8 @@ function useAccessLabel(p: WikiPageData) {
 
 /** The agents that used the page this week, one row each, and the last use. */
 function UsesRows({ page }: { page: WikiPageData }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const ago = useAgo();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const reads = page.reads;
@@ -347,10 +348,10 @@ function UsesRows({ page }: { page: WikiPageData }) {
           {last.channelName
             ? t("wiki.uses.lastIn", {
                 name: lastAgent.name,
-                when: relativeTime(t, i18n.language, last.at),
+                when: ago(last.at),
                 channel: last.channelName,
               })
-            : t("wiki.uses.last", { name: lastAgent.name, when: relativeTime(t, i18n.language, last.at) })}
+            : t("wiki.uses.last", { name: lastAgent.name, when: ago(last.at) })}
         </p>
       )}
     </>
@@ -374,7 +375,9 @@ function PageMeta({
   onHistory: () => void;
   onTag: (tag: string) => void;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const when = useWhenAt();
+  const ago = useAgo();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const access = useAccessLabel(page);
@@ -395,13 +398,8 @@ function PageMeta({
   return (
     <div className="wiki-meta">
       <AuthorLine a={page.updatedBy} />
-      <button
-        type="button"
-        className="wiki-meta__when"
-        title={whenAt(t, i18n.language, page.updatedAt)}
-        onClick={onHistory}
-      >
-        {t("wiki.editedWhen", { when: relativeTime(t, i18n.language, page.updatedAt) })}
+      <button type="button" className="wiki-meta__when" title={when(page.updatedAt)} onClick={onHistory}>
+        {t("wiki.editedWhen", { when: ago(page.updatedAt) })}
       </button>
       {chooseAudience ? (
         <button
@@ -554,7 +552,8 @@ function Backlinks({ page }: { page: WikiPageData }) {
 }
 
 function ShortHistory({ page, onOpen }: { page: WikiPageData; onOpen: () => void }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const ago = useAgo();
   const { org } = useOrg();
   const history = useWikiHistory(org.id, page.slug, true);
   const names = useNames();
@@ -574,7 +573,7 @@ function ShortHistory({ page, onOpen }: { page: WikiPageData; onOpen: () => void
                 {behalf ? ` ${t("wiki.atRequestOf")} ${behalf}` : ""}
                 {note(v) ? ` · ${note(v)}` : ""}
                 <small>
-                  v{v.version} · {relativeTime(t, i18n.language, v.at)}
+                  v{v.version} · {ago(v.at)}
                 </small>
               </span>
             </button>
@@ -1288,7 +1287,8 @@ function ConflictDialog({
 
 /** History: every version on the left; the one picked shows what changed from the one before. */
 function HistoryDialog({ page, open, onClose }: { page: WikiPageData; open: boolean; onClose: () => void }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const when = useWhenAt();
   const { org } = useOrg();
   const api = useApi();
   const history = useWikiHistory(org.id, page.slug, open);
@@ -1331,7 +1331,7 @@ function HistoryDialog({ page, open, onClose }: { page: WikiPageData; open: bool
                       <span className="tabular">v{v.version}</span> <b>{name}</b>
                       {behalf ? ` ${t("wiki.atRequestOf")} ${behalf}` : ""}
                       {note(v) && <small>{note(v)}</small>}
-                      <small>{whenAt(t, i18n.language, v.at)}</small>
+                      <small>{when(v.at)}</small>
                     </span>
                   </button>
                 </li>

@@ -1,4 +1,5 @@
-import { PART_PATHS, partStands, type ReadAnswer } from "@agenteschat/client";
+import { BOOT_QUERY, keys, PART_PATHS, partStands, type ReadAnswer } from "@agenteschat/client";
+import { hashKey, type QueryClient } from "@tanstack/react-query";
 
 /**
  * What the page's address names, asked by index.html before any of the app has loaded: the person and the server, each
@@ -59,7 +60,7 @@ function spread(asked: Map<string, Promise<Response>>) {
     }
     // The shell's own first read (`readBoot`) asks for the lists it seeds without naming them: they are all here.
     if (names.includes("channels"))
-      out.set(`${pathname}?personal=1`, async () => {
+      out.set(`${pathname}?${BOOT_QUERY}`, async () => {
         const all = await parts();
         return all.channels ? { status: 200, body: { parts: all } } : undefined;
       });
@@ -108,7 +109,7 @@ export const earlyReads = {
       asked.set(url, answer);
     };
     for (const id of channelIds) ask(`channelId=${encodeURIComponent(id)}`, CHANNEL_PARTS);
-    ask("personal=1", ORG_PARTS);
+    ask(BOOT_QUERY, ORG_PARTS);
     answers = spread(asked);
     until = performance.now() + EARLY_MAX_MS;
   },
@@ -117,7 +118,10 @@ export const earlyReads = {
 const partsAt = (is: (path: string) => boolean) => Object.keys(PART_PATHS).filter((name) => is(PART_PATHS[name] ?? ""));
 const CHANNEL_PARTS = partsAt((path) => path.includes("{channel}"));
 /** The person's own (`models`, `speechKey`) don't change while the line is down. */
-const ORG_PARTS = partsAt((path) => path.startsWith("{org}") && !path.includes("{channel}"));
+const ORG_PARTS = partsAt(
+  // The wiki's whole list is its own screens' alone: every other one has its titles.
+  (path) => path.startsWith("{org}") && !path.includes("{channel}") && path !== PART_PATHS.wikiPages,
+);
 
 /**
  * Nobody signed in, or no answer: the rest were refused too, and whoever signs in next, on this same page, must read
@@ -127,4 +131,16 @@ export function dropEarlyUnlessSignedIn(me: Promise<unknown>) {
   void me.then((person) => {
     if (!person) earlyReads.drop();
   }, earlyReads.drop);
+}
+
+/**
+ * Whoever was signed in leaves (signed out, or the session ended) and the page stays: what was asked for them and
+ * nobody took yet must never answer whoever signs in next here.
+ */
+export function dropEarlyOnSignOut(qc: QueryClient) {
+  const me = hashKey(keys.me);
+  return qc.getQueryCache().subscribe((event) => {
+    if (event.query.queryHash !== me) return;
+    if (event.type === "removed" || (event.type === "updated" && event.query.state.data === null)) earlyReads.drop();
+  });
 }

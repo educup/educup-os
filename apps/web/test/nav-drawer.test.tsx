@@ -50,7 +50,7 @@ describe("the sidebar on a phone (drawer)", () => {
   test("wide screens have no menu button: the sidebar is always there", async () => {
     await go(`c/${GENERAL_ID}`);
     expect(screen().queryByRole("button", { name: "Abrir menu" })).toBeNull();
-    expect(nav().getAttribute("data-open")).toBe("false");
+    expect(nav().getAttribute("data-drawer")).toBe("closed");
   });
 
   test("the menu button in the channel header opens it; Esc closes it and focus goes back", async () => {
@@ -63,7 +63,7 @@ describe("the sidebar on a phone (drawer)", () => {
 
     button.focus();
     await click(button);
-    expect(nav().getAttribute("data-open")).toBe("true");
+    expect(nav().getAttribute("data-drawer")).toBe("open");
     expect(button.getAttribute("aria-expanded")).toBe("true");
     expect(document.activeElement === nav()).toBe(true);
     // The page behind can't be reached while it's open.
@@ -75,8 +75,8 @@ describe("the sidebar on a phone (drawer)", () => {
     await act(async () => {
       fireEvent.keyDown(nav(), { key: "Escape" });
     });
-    expect(nav().getAttribute("data-open")).toBe("false");
-    expect(main.inert).toBe(false);
+    expect(nav().getAttribute("data-drawer")).toBe("closed");
+    await waitFor(() => expect(main.inert).toBe(false));
     expect(document.activeElement === button).toBe(true);
   });
 
@@ -84,9 +84,9 @@ describe("the sidebar on a phone (drawer)", () => {
     onPhone();
     await go(`c/${GENERAL_ID}`);
     await click(menuButton());
-    expect(nav().getAttribute("data-open")).toBe("true");
+    expect(nav().getAttribute("data-drawer")).toBe("open");
     await click(document.querySelector(".shell__scrim") as HTMLElement);
-    expect(nav().getAttribute("data-open")).toBe("false");
+    expect(nav().getAttribute("data-drawer")).toBe("closed");
     expect(document.querySelector(".shell__scrim")).toBeNull();
   });
 
@@ -98,7 +98,7 @@ describe("the sidebar on a phone (drawer)", () => {
     await click(within(nav()).getAllByRole("link", { name: "Drive" })[0] as HTMLElement);
     await settle(6);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/drive`);
-    expect(nav().getAttribute("data-open")).toBe("false");
+    expect(nav().getAttribute("data-drawer")).toBe("closed");
     // Not a chat page: the shell's bar carries the menu, the workspace and search.
     const bar = document.querySelector(".shell__bar") as HTMLElement;
     expect(within(bar).getByRole("button", { name: "Abrir menu" })).toBeTruthy();
@@ -137,10 +137,10 @@ describe("the sidebar on a phone (drawer)", () => {
     onPhone();
     await go("drive");
     await click(menuButton());
-    expect(nav().getAttribute("data-open")).toBe("true");
+    expect(nav().getAttribute("data-drawer")).toBe("open");
     // Docs starts closed: Drive is the icon on its header.
     await click(within(nav()).getAllByRole("link", { name: "Drive" })[0] as HTMLElement);
     await settle();
-    expect(nav().getAttribute("data-open")).toBe("false");
+    expect(nav().getAttribute("data-drawer")).toBe("closed");
   });
 });

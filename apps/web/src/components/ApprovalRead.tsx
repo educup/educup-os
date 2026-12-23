@@ -16,7 +16,7 @@ import {
   decisionOutcome,
   requesterDecidesLine,
 } from "@agenteschat/client/lib/approval-words";
-import { nextLabel, upperFirst, whenAt } from "@agenteschat/client/lib/format";
+import { nextLabel, upperFirst } from "@agenteschat/client/lib/format";
 import { Button, Icon, Locked } from "@agenteschat/ui";
 import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
@@ -25,6 +25,7 @@ import { AheadLine, ApprovalMore, CancelAhead } from "@/components/ApprovalItem"
 import { EmailLetter } from "@/components/EmailLetter";
 import { useOrg } from "@/components/org-context";
 import { RequestMore, useExpired } from "@/components/RequestCard";
+import { useWhenAt } from "@/hooks/useAgo";
 import { TYPED_VALUES } from "@/i18n";
 import { inlineWords } from "@/lib/markdown";
 import { ApproveButton, ConnectorMark, ExactAction, HeldLine, prLink, RefuseBox } from "@/pages/ApprovalsPage";
@@ -46,6 +47,7 @@ export function ApprovalRead({
   members: Map<string, Member>;
 }) {
   const { t, i18n } = useTranslation();
+  const when = useWhenAt();
   const { org, me } = useOrg();
   const deciding = useApprovalsDeciding(org.id, [row.id]);
   const known = useApprovals(org.id).data;
@@ -75,7 +77,7 @@ export function ApprovalRead({
     ahead === "scheduled" && approval.runAt
       ? t("approval.ahead.scheduled", { when: nextLabel(i18n.language, approval.runAt, zone) })
       : ahead === "ran" && approval.executedAt
-        ? t("approval.ahead.ran", { when: whenAt(t, i18n.language, approval.executedAt) })
+        ? t("approval.ahead.ran", { when: when(approval.executedAt) })
         : aheadEndLine(t, approval);
   return (
     <div className="rqp">
@@ -90,7 +92,7 @@ export function ApprovalRead({
           {...TYPED_VALUES}
         />
         {channel ? ` · #${channel.name}` : ""}
-        {` · ${whenAt(t, i18n.language, approval.createdAt)}`}
+        {` · ${when(approval.createdAt)}`}
       </p>
       <h1 className="ib-read__title">{glance.title}</h1>
       {/* The mark only leads the words of where it acts: alone on its line it says nothing. */}
@@ -133,11 +135,7 @@ export function ApprovalRead({
             <ExactAction approval={approval} without={glance.change?.key} />
             {origin && <p className="rq__origin">{tt(origin.key, origin.values)}</p>}
             {requester && <p className="rq__origin">{requester}</p>}
-            {pending && (
-              <p className="rq__origin">
-                {t("approval.validUntil", { when: whenAt(t, i18n.language, approval.expiresAt) })}
-              </p>
-            )}
+            {pending && <p className="rq__origin">{t("approval.validUntil", { when: when(approval.expiresAt) })}</p>}
             {!pending && approval.reason && (
               <p className="rq__origin">{t("approval.reasonLine", { reason: approval.reason })}</p>
             )}
@@ -175,7 +173,7 @@ export function ApprovalRead({
               aheadNote && <small className="rqp__outcome-note">{aheadNote}</small>
             )}
             {ahead === "scheduled" && approval.canCancel && <CancelAhead id={approval.id} />}
-            {ended && <time>{whenAt(t, i18n.language, ended)}</time>}
+            {ended && <time>{when(ended)}</time>}
           </p>
         )}
       </div>

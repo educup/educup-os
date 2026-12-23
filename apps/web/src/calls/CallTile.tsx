@@ -82,11 +82,13 @@ export const CallTile = memo(function CallTile({
   const video = useRef<HTMLVideoElement>(null);
   const showVideo = member.kind === "person" && (member.screenOn || member.cameraOn);
   const source = member.screenOn ? "screen" : "camera";
+  // The function alone: the calls' value is new at every ring, and the picture would go and come back.
+  const attachVideo = calls?.attachVideo;
   useEffect(() => {
     const el = video.current;
-    if (!showVideo || !el || !calls) return;
-    return calls.attachVideo(member.identity, source, el);
-  }, [calls, member.identity, showVideo, source]);
+    if (!showVideo || !el) return;
+    return attachVideo?.(member.identity, source, el);
+  }, [attachVideo, member.identity, showVideo, source]);
   const reactionKey = `call:${member.identity}`;
   const nod = face?.nodKey ?? 0;
   const amp = face?.nodAmp;

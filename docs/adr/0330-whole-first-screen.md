@@ -112,3 +112,15 @@ Measured at 300 ms of round trip, 3 Mbit/s and 2 % of packets lost each way, ove
 3. **An upload has an id of the app's choosing** (`POST …/artifacts/files`, `id`). Without an answer it is sent again by itself (`uploadUntilAnswered`), and the server answers a second one with the file it already has. Someone else's id is refused.
 4. **A file the server refused stays in the box** when the message goes without it, and the browser asks before closing a page with a file or a recording on its way.
 5. **A draft follows what another tab of the same conversation sends or types**, unless this one was typed in since.
+
+## Addendum (2026-12-23): short parts for a large workspace
+
+In a workspace of 400 channels, 200 agents, 300 people and 500 wiki pages the first screen was 1.6 MB, and most of its cost to the server was building lists of which the screen shows little. An app can now ask for less:
+
+1. **`wikiTitles`** (`GET …/wiki/pages?fields=titles`): each page's `slug`, `title`, `folder` and `tags`. A `[[link]]`, the composer's suggestions, "Save to the wiki" and the command menu read nothing else. The wiki's own screens read the whole list, `wikiPages`, and the web's first HTML asks for it only at their addresses. Same pages, same order, same access rule (`listedPages`).
+2. **`threadLines` and `archivedThreadLines`** (`GET …/channels/{channelId}/threads?…&participants=faces`): each thread's first four `participants` (`THREAD_FACES`). A thread's line shows three faces at most, and may leave out the reader or the agent at work. No count goes with them, because no line says how many there are. The Threads page does, and names them all to a screen reader, so its route (`GET …/threads`) still sends everyone.
+3. **`people=0`**, on `GET …/channels` and on the boot: the channels without `personIds` and `personCount`. Only the phone draws a channel by its people, and finding them took half of the list's query. The server's own readers of the list no longer ask for them either.
+
+**Older apps get what they got.** The parts `threads`, `archivedThreads` and `wikiPages`, and every route without the new parameter, answer to the byte as before. A newer app on an older server gets the whole lists, which hold what it needs: a parameter that server doesn't know is ignored, and a part it doesn't know is read by its route.
+
+**Not done: a version of each list, and "nothing changed" for an answer.** A list can be versioned exactly without building it only when all of it comes from a few rows (the wiki's titles, the members, the roles), and those are the cheap ones: a version would save about 1 ms of CPU each. The dear ones change with every message (channels, direct conversations, threads), or hold what isn't in their rows (an agent's spend this month, its computer's state, its account's limits), where a version that misses one source would show something old as if it were new. The browser's own cache (`ETag`) isn't used: it would keep private lists on the disk after a sign-out.

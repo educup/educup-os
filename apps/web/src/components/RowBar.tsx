@@ -58,11 +58,14 @@ export function RowBar<Tools>({
   const { t } = useTranslation();
   const [reach, setReach] = useState<"none" | "built" | "reached">(rowBars.onDemand ? "none" : "built");
   const built = early || reach !== "none";
+  // A message on its way has no bar: once sent it gets one, and only then is there a row to wait for the pointer on.
+  const barred = label !== null;
   const tools = useRef<Tools | null>(null);
   const stand = useRef<HTMLDivElement>(null);
   const row = useRef<Element | null>(null);
   /** Which end of the bar takes the focus the button in its place had. */
   const enter = useRef<"first" | "last" | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `barred` is why it runs again
   useLayoutEffect(() => {
     const reached = () => setReach("reached");
     handle.current = {
@@ -97,11 +100,13 @@ export function RowBar<Tools>({
       }
       reached();
     });
+    // Already under the pointer: it came while the message was on its way, and says nothing more until it moves on.
+    if (at.matches(":hover")) reached();
     return () => {
       gone();
       waiting.delete(at);
     };
-  }, [built, handle]);
+  }, [built, handle, barred]);
   if (built) return children(tools, reach === "reached");
   if (label === null) return null;
   return (

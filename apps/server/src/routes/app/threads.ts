@@ -15,6 +15,7 @@ import {
   reopenThread,
   returnContextToChannel,
   setThreadFollow,
+  THREAD_FACES,
   type ThreadDeps,
   unarchiveThread,
   unreadFileConversations,
@@ -182,7 +183,17 @@ export function threadRoutes(deps: AppDeps) {
       tags,
       security,
       summary: 'A channel\'s threads (its "Threads (N)")',
-      request: { params: ChannelParams, query: ListQuery },
+      request: {
+        params: ChannelParams,
+        query: ListQuery.extend({
+          participants: z
+            .enum(["faces"])
+            .optional()
+            .openapi({
+              description: `\`faces\`: \`participants\` holds only the first ${THREAD_FACES}, for what shows a few faces of each thread. Left out: all of them.`,
+            }),
+        }),
+      },
       responses: { 200: json(ThreadList), ...errors },
     }),
     async (c) => {

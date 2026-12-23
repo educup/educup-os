@@ -7,13 +7,13 @@ import {
   useCodeGitLog,
 } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { relativeTime } from "@agenteschat/client/lib/format";
 import { Button, Icon } from "@agenteschat/ui";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { DiffView } from "@/components/artifacts/views";
 import { useOrg } from "@/components/org-context";
+import { useAgo } from "@/hooks/useAgo";
 import { CodeRowsLoading } from "./CodeRowsLoading";
 
 /** What the Git tab opened: one change not committed, one commit, or the whole branch since its base. */
@@ -87,7 +87,8 @@ export function GitPane({
   /** Where the section's own buttons go, in its header; left out, the refresh stays on the branch's row. */
   acts?: HTMLElement | null;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const ago = useAgo();
   const { org } = useOrg();
   const ready = session.worktree.state === "ready";
   const log = useCodeGitLog(org.id, session.id, ready, session.work === "working");
@@ -205,7 +206,7 @@ export function GitPane({
                       <span className="code-vcs__name">{c.subject}</span>
                       <code className="code-vcs__sha">{c.short}</code>
                       <time className="code-vcs__when" dateTime={c.at}>
-                        {relativeTime(t, i18n.language, c.at)}
+                        {ago(c.at)}
                       </time>
                     </button>
                   </li>

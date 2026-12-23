@@ -412,7 +412,8 @@ describe("a message I send keeps its size when the server has it", () => {
     }
     await settle(2);
     const [first, last] = [rowWith("primeira"), rowWith("segunda")];
-    expect(sent).toBe(2);
+    // The second one's request waits for the first to be answered: it can't reach the server before it.
+    expect(sent).toBe(1);
     expect(last.classList.contains("ac-msg--pending")).toBe(true);
     const before = [shape(first), shape(last)];
     expect(before.map((s) => s.run)).toEqual(["start", "end"]);
@@ -433,6 +434,7 @@ describe("a message I send keeps its size when the server has it", () => {
     expect(first.classList.contains("ac-msg--pending")).toBe(false);
     expect(last.classList.contains("ac-msg--pending")).toBe(true);
     expect([shape(first), shape(last)]).toEqual(before);
+    expect(sent).toBe(2);
     await act(async () => writeSecond.resolve());
     await settle(4);
     expect(rowWith("primeira")).toBe(first);

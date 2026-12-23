@@ -7,7 +7,6 @@ import {
   useSkillSuggestions,
   useSkills,
 } from "@agenteschat/client";
-import { relativeTime } from "@agenteschat/client/lib/format";
 import { Button, Card, EmptyState, GroupHeading, MenuItem, MoreMenu, Switch } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -15,6 +14,7 @@ import { useTranslation } from "react-i18next";
 import { LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { SkillMark, skillLine, skillTitle } from "@/components/skills/common";
+import { useAgo } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
@@ -28,7 +28,8 @@ import "@/components/skills/skills.css";
  * own. "Teach" opens Skills for this agent. Changes apply at once (no save bar), as on Skills.
  */
 export function SkillsCard() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const ago = useAgo();
   const { org, me } = useOrg();
   const navigate = useNavigate();
   const toast = useToast();
@@ -69,8 +70,7 @@ export function SkillsCard() {
   const usage = (s: AgentSkill) => {
     const n = s.agentWeekUses ?? 0;
     if (n > 0) return t("skills.agentTab.week", { count: n });
-    if (s.agentLastUsedAt)
-      return t("skills.agentTab.lastUsed", { when: relativeTime(t, i18n.language, s.agentLastUsedAt) });
+    if (s.agentLastUsedAt) return t("skills.agentTab.lastUsed", { when: ago(s.agentLastUsedAt) });
     return t("skills.agentTab.notYet");
   };
   // A MediaRow, as the other lists in an agent's cards: the face, the name over when to use it, its uses and actions.

@@ -26,7 +26,7 @@ import {
 import { publicOrigin } from "@/lib/public-origin";
 import { useToast } from "@/lib/toast";
 import { CorrectionDialog } from "./MessageFeedback";
-import { MessageHistoryDialog } from "./MessageHistory";
+import { MessageHistoryDialog, useReopensEdit } from "./MessageHistory";
 import { SafetyDialog } from "./Moderation";
 import { DOWN, type MessageReactionState, ReactButton, ReactionPicker, reactionOf } from "./Reactions";
 import { SaveToWikiDialog } from "./SaveToWiki";
@@ -186,6 +186,7 @@ export function useMessageMenu(
   const [correcting, setCorrecting] = useState(false);
   const [picking, setPicking] = useState(false);
   const [revision, setRevision] = useState<{ message: Message; editing: boolean } | null>(null);
+  const reopen = useReopensEdit((message) => setRevision({ message, editing: true }));
   const editMessage =
     !options.readOnly && mayReviseMessage(message, me.user.id)
       ? () => setRevision({ message, editing: true })
@@ -392,7 +393,7 @@ export function useMessageMenu(
       {reporting && (
         <SafetyDialog action={{ kind: "reportMessage", messageId: message.id }} close={() => setReporting(false)} />
       )}
-      {revision && <MessageHistoryDialog {...revision} close={() => setRevision(null)} />}
+      {revision && <MessageHistoryDialog {...revision} close={() => setRevision(null)} reopen={reopen} />}
       {deleting && <DeleteMessageDialog orgId={org.id} messageId={message.id} close={() => setDeleting(false)} />}
       {saving !== null && (
         <SaveToWikiDialog

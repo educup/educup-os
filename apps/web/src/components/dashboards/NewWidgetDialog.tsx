@@ -66,6 +66,7 @@ import { useOrg } from "@/components/org-context";
 import { colorOf } from "@/components/Sky";
 import { failureText, useWidgetAiWay, useWidgetWords } from "@/components/widgets/parts";
 import { ReuseWidget } from "@/components/widgets/ReuseWidget";
+import { type SaysWhen, useAgo } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useMatchMedia } from "@/hooks/useMatchMedia";
 import { useToast } from "@/lib/toast";
@@ -159,6 +160,7 @@ function NewWidgetBody({
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
+  const ago = useAgo();
   const words = useWidgetWords();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
@@ -610,7 +612,7 @@ function NewWidgetBody({
               </span>
               <span className="nw-pick__text">
                 <b>{b.title}</b>
-                <small>{placeOf(t, i18n.language, b, dir.agentName(b.agentId) ?? "")}</small>
+                <small>{placeOf(t, ago, b, dir.agentName(b.agentId) ?? "")}</small>
               </span>
               <span className="nw-radio" aria-hidden="true" />
             </button>
@@ -777,7 +779,7 @@ function NewWidgetBody({
           onClick={() => setBlock(null)}
         >
           <Icon name="pin" size={14} />
-          <span>{placeOf(t, i18n.language, chosen, name)}</span>
+          <span>{placeOf(t, ago, chosen, name)}</span>
           <Icon name="edit" size={14} />
         </button>
       )
@@ -1068,8 +1070,8 @@ function NewWidgetBody({
 }
 
 /** "Nina in #support · yesterday": where an agent sent the chart, and when. */
-function placeOf(t: TFunction, locale: string, b: PinnableBlock, agentName: string): string {
-  const when = relativeTime(t, locale, b.at);
+function placeOf(t: TFunction, ago: SaysWhen, b: PinnableBlock, agentName: string): string {
+  const when = ago(b.at);
   if (b.place.kind === "dm") return t("dashboards.newWidget.place.dm", { name: agentName, when });
   if (!b.place.name) return t("dashboards.newWidget.place.unnamed", { name: agentName, when });
   return t(b.place.kind === "thread" ? "dashboards.newWidget.place.thread" : "dashboards.newWidget.place.channel", {

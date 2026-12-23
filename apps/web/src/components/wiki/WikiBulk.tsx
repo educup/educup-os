@@ -1,6 +1,5 @@
 import { useWikiBulk, useWikiTrash, type WikiBulkFailed, type WikiBulkTarget } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { relativeTime } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
 import { Button, Checkbox, Dialog, DialogBody, DialogFooter, EmptyState, Icon, PageHeader } from "@agenteschat/ui";
 import type { TFunction } from "i18next";
@@ -9,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
+import { useAgo } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 
@@ -190,6 +190,7 @@ export function WikiBulkAgentsDialog({
  */
 export function WikiTrash() {
   const { t, i18n } = useTranslation();
+  const ago = useAgo();
   const { org } = useOrg();
   const toast = useToast();
   const trash = useWikiTrash(org.id);
@@ -297,9 +298,7 @@ export function WikiTrash() {
                   <small>
                     {[
                       p.folder || t("wiki.root"),
-                      p.deletedAt
-                        ? t("wiki.trash.deletedWhen", { when: relativeTime(t, i18n.language, p.deletedAt) })
-                        : "",
+                      p.deletedAt ? t("wiki.trash.deletedWhen", { when: ago(p.deletedAt) }) : "",
                     ]
                       .filter(Boolean)
                       .join(" · ")}

@@ -4,6 +4,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 setupDom();
 
 import { keys } from "@agenteschat/client";
+import { notifyManager } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { rowBars } from "@/components/RowBar";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
@@ -84,6 +85,31 @@ describe("agents' reactions", () => {
     await settle();
     expect(up.getAttribute("aria-pressed")).toBe("false");
     expect(reply.queryByRole("group", { name: "Reações" })).toBeNull();
+  });
+
+  test("a message's first reaction is drawn with the tap, before the cache tells anyone of it", async () => {
+    await open();
+    // A person's: on an agent's reply its face plays too, which draws the row anyway.
+    const message = article("o login está devolvendo 401");
+    await act(async () => fireEvent.mouseEnter(message));
+    const reply = within(message);
+    expect(reply.queryByRole("group", { name: "Reações" })).toBeNull();
+    await act(async () => fireEvent.click(reply.getByRole("button", { name: "Reagir" })));
+    await settle(4);
+    const cell = await screen().findByRole("button", { name: "party popper" });
+    const held: (() => void)[] = [];
+    notifyManager.setScheduler((tell) => void held.push(tell));
+    try {
+      await act(async () => fireEvent.click(cell));
+      expect(reply.getByRole("group", { name: "Reações" }).textContent).toContain("🎉");
+    } finally {
+      notifyManager.setScheduler((tell) => setTimeout(tell, 0));
+      await act(async () => {
+        for (const tell of held) tell();
+      });
+    }
+    await settle();
+    expect(reply.getAllByRole("group", { name: "Reações" })).toHaveLength(1);
   });
 
   test("an agent's reaction is in the same pills, with its mini avatar and its name", async () => {

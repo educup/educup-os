@@ -3,7 +3,6 @@ import { ApiError, useAuthConfig, useConfirmDevice, useDenyDevice, useMachineDev
 import { workspaceLabel, workspaceNotes } from "@agenteschat/client/lib/deletion";
 import { joinLends, lendsInternet, shareInternetHint } from "@agenteschat/client/lib/devices";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { relativeTime } from "@agenteschat/client/lib/format";
 import { computerKind, formatUserCode, locationText } from "@agenteschat/client/lib/machines";
 import { can } from "@agenteschat/client/lib/permissions";
 import {
@@ -27,6 +26,7 @@ import { CenteredLayout } from "@/components/AuthLayout";
 import { useDevices, useUpdateComputer } from "@/components/devices/queries";
 import { LoadingLine } from "@/components/Loading";
 import { osOf } from "@/components/machine-bits";
+import { useAgo } from "@/hooks/useAgo";
 
 /** A code the server no longer knows: expired, used, denied or never made. */
 export const isGoneCode = (error: unknown) =>
@@ -48,6 +48,7 @@ type Outcome =
  */
 export function ConnectPage({ code }: { code: string }) {
   const { t, i18n } = useTranslation();
+  const ago = useAgo();
   const me = useMe();
   const auth = useAuthConfig();
   const device = useMachineDevice(code);
@@ -281,7 +282,7 @@ export function ConnectPage({ code }: { code: string }) {
                   {
                     key: "asked",
                     icon: "clock",
-                    text: t("connect.asked", { when: relativeTime(t, i18n.language, request.createdAt) }),
+                    text: t("connect.asked", { when: ago(request.createdAt) }),
                   },
                 ]}
               />

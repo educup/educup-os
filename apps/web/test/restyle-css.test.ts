@@ -352,6 +352,34 @@ test("in WebKit, no rule goes through the whole page for a thing with no name, n
   expect(await offenders(hidesWay)).toEqual([]);
 });
 
+/**
+ * Counting from the end: every element beside one such a rule was once tried on is worked out again, with all it
+ * holds, each time one is added. Tried on a message, a hundred of them were for each new one (`markLatest` says which
+ * rows are the last).
+ */
+const FROM_END = new Set(["nth-last-child", "nth-last-of-type", "last-of-type", "only-of-type"]);
+const countsRows = (selector: Part[]) =>
+  split(selector).parts.some(
+    (part) =>
+      part.some((p) => p.type === "pseudo-class" && FROM_END.has(p.kind ?? "")) &&
+      (part.some((p) => p.type === "class" && p.name === "ac-msg") ||
+        !part.some(
+          (p) =>
+            ["class", "id", "attribute"].includes(p.type) ||
+            (p.type === "type" && !["article", "div", "section", "p"].includes(p.name ?? "")),
+        )),
+  );
+
+test("no rule counts a conversation's rows from the end", async () => {
+  const verdicts: boolean[] = [];
+  selectorsOf(
+    ".list > .ac-msg:nth-last-of-type(-n + 4) {top: 0} .list > :nth-last-child(2) {top: 0} .card:nth-last-child(2) {top: 0} .list > .ac-msg[data-latest] {top: 0}",
+    (s) => verdicts.push(countsRows(s)),
+  );
+  expect(verdicts).toEqual([true, true, false, false]);
+  expect(await offenders(countsRows)).toEqual([]);
+});
+
 test("a width that a drag changes at every move is handed no further down than the box it is set on", async () => {
   // Each is an inline style of the one box that reads it: inherited, every element inside is restyled at each move.
   const widths = ["--sidebar-w", "--code-list", "--code-talk"];

@@ -14,7 +14,7 @@ import {
   openableConsultation,
   thoughtWithLine,
 } from "@agenteschat/client/lib/consult-group";
-import { clockAt, dayLabel, firstName, joinNames, namesText } from "@agenteschat/client/lib/format";
+import { clockAt, firstName, joinNames, namesText } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { buildTimeline } from "@agenteschat/client/lib/timeline";
 import { Button, cx, DayDivider, Dialog, DialogFooter, Icon, Segmented } from "@agenteschat/ui";
@@ -22,7 +22,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Fragment, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
-import { anchorsScroll } from "@/chat/anchor";
+import { anchorsScroll, watchLatest } from "@/chat/anchor";
 import { MessageBody } from "@/chat/MessageBody";
 import { AgentAvatar, AgentWho } from "@/components/AgentAvatar";
 import { consultLineLabel } from "@/components/ConsultGroup";
@@ -31,8 +31,11 @@ import { ErrorState, LoadingConversation } from "@/components/Loading";
 import { MetaLine } from "@/components/MetaLine";
 import { useNow } from "@/components/missions/MissionBits";
 import { useOrg } from "@/components/org-context";
+import { useDayLabel } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
+
+const watchList = (list: HTMLElement | null) => (list ? watchLatest(list) : undefined);
 
 /**
  * A question an agent asked another from this conversation, opened over it in a dialog ("Theo ⇄ Iris", from its line
@@ -69,6 +72,7 @@ export function ConsultationDialog({
   renderMessage: (message: Message, grouped: boolean) => ReactNode;
 }) {
   const { t, i18n } = useTranslation();
+  const dayOf = useDayLabel();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const api = useApi();
@@ -218,7 +222,7 @@ export function ConsultationDialog({
   const firstOwn = list?.find((m) => own.has(m.id))?.id;
   const lastOwn = list?.findLast((m) => own.has(m.id))?.id;
   for (const item of timeline) {
-    if (item.kind === "day") rows.push(<DayDivider key={item.key}>{dayLabel(t, i18n.language, item.iso)}</DayDivider>);
+    if (item.kind === "day") rows.push(<DayDivider key={item.key}>{dayOf(item.iso)}</DayDivider>);
     else if (item.kind === "message") {
       const { id } = item.message;
       if (id === firstOwn) rows.push(<div key="exchange" ref={exchangeTop} />);
@@ -285,6 +289,7 @@ export function ConsultationDialog({
           />
         )}
         <section
+          ref={watchList}
           className="channel__messages consult-dialog__list"
           // Its rows are drawn whole where the browser can't hold the place (layout.css): it never marks them sized.
           data-manual-anchor={anchorsScroll() ? undefined : ""}

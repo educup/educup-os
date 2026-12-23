@@ -12,7 +12,7 @@ import {
   pictureRefreshMs,
 } from "@agenteschat/client";
 import { pictureWhen } from "@agenteschat/client/lib/agent-computer";
-import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { DM_SIDE_NARROW_QUERY, DM_SIDE_WIDE_QUERY } from "@/hooks/useMembersColumn";
 import { oneColour } from "@/lib/one-colour";
 import { STORAGE_KEYS } from "@/lib/storage";
@@ -208,7 +208,7 @@ describe("the toggle", () => {
     const page = document.querySelector(".thread-panel--wide") as HTMLElement;
     expect(page).toBeTruthy();
     expect(side()).toBe(column);
-    expect(column?.closest("[inert]")).toBeTruthy();
+    await waitFor(() => expect(column?.closest("[inert]")).toBeTruthy());
     await act(async () => fireEvent.click(document.querySelector(".thread-panel__scrim") as HTMLElement));
     await settle(6);
     expect(document.querySelector(".thread-panel--wide")).toBeNull();

@@ -8,7 +8,7 @@ import {
   WORK_TICK_MS,
   workTime,
 } from "@agenteschat/client/lib/agent-work";
-import { formatTime, joinNames, relativeTime } from "@agenteschat/client/lib/format";
+import { formatTime, joinNames } from "@agenteschat/client/lib/format";
 import { threadMessageCount, threadTitle } from "@agenteschat/client/lib/threads";
 import { AvatarStack, Button, CountBadge, Icon } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -21,6 +21,7 @@ import { HeaderList } from "@/components/HeaderList";
 import { useNow } from "@/components/missions/MissionBits";
 import { useOrg } from "@/components/org-context";
 import { WaitMark } from "@/components/RequestCard";
+import { useAgo } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useStorePart, useValueStore, type ValueStore } from "@/lib/value-store";
 import { useStreams } from "@/realtime/context";
@@ -209,6 +210,7 @@ export function ThreadLineBody({
   replying?: boolean;
 }) {
   const { t, i18n } = useTranslation();
+  const ago = useAgo();
   const actors = useActors();
   // While a state shows, how long it has held takes the place of the last reply's time: never two clocks.
   const now = useNow(Boolean(work?.since || work?.laterAt), WORK_TICK_MS, (at) =>
@@ -263,11 +265,7 @@ export function ThreadLineBody({
           <span className="thread-line__dot" aria-hidden="true">
             ·
           </span>
-          {work ? (
-            <span className="thread-line__held">{held}</span>
-          ) : (
-            at && <time dateTime={at}>{relativeTime(t, i18n.language, at)}</time>
-          )}
+          {work ? <span className="thread-line__held">{held}</span> : at && <time dateTime={at}>{ago(at)}</time>}
         </span>
       )}
     </>
@@ -401,7 +399,8 @@ export function ChannelThreadsButton({
   channelName: string;
   sheet?: boolean;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const ago = useAgo();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const navigate = useNavigate();
@@ -470,8 +469,7 @@ export function ChannelThreadsButton({
               <ThreadStatusChip thread={thread} face />
             </span>
             <small className="ac-mediarow__body thread-pop__sub">
-              {t("threads.messages", { count: threadMessageCount(thread) })} ·{" "}
-              {relativeTime(t, i18n.language, thread.lastActivityAt)}
+              {t("threads.messages", { count: threadMessageCount(thread) })} · {ago(thread.lastActivityAt)}
             </small>
           </button>
         ))}

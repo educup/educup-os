@@ -5,7 +5,7 @@ import {
   useRecents,
   useSetChatPrefs,
   useSidebarItems,
-  useWikiTree,
+  useWikiTitles,
 } from "@agenteschat/client";
 import { AGENT_SECTIONS, AGENT_TABS, PERSONAL_AGENT_TABS } from "@agenteschat/client/lib/agent-edit";
 import { ownsAgentAs } from "@agenteschat/client/lib/agent-owner";
@@ -31,8 +31,10 @@ import { useNewAgent } from "@/components/new-agent/new-agent-context";
 import { NewChannelDialog } from "@/components/new-channel";
 import { useOrg } from "@/components/org-context";
 import { MyFace } from "@/components/ProfilePhoto";
+import { litConversation } from "@/hooks/useAheadOfPress";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useEverTrue } from "@/hooks/useEverTrue";
+import type { ConversationPlace } from "@/lib/ahead";
 import { RECENT_ICON } from "@/lib/recents";
 import { type ThemePreference, useTheme } from "@/lib/theme";
 import { SETTINGS_SECTIONS } from "@/pages/settings-sections";
@@ -96,11 +98,11 @@ function Palette({ onOpenChange, onNewChannel }: { onOpenChange: (open: boolean)
   const appStore = useAppStore();
   const theme = useTheme();
   // The wiki only when the palette is open (no request on every page).
-  const wiki = useWikiTree(org.id, true);
+  const wiki = useWikiTitles(org.id, true);
   const recents = useRecents(org.id, true);
 
   const goTo = t("palette.goTo");
-  const items = useMemo<PaletteItem[]>(() => {
+  const items = useMemo(() => {
     const orgId = org.id;
     const list: PaletteItem[] = [];
     const wereGroup = t("recents.palette");
@@ -209,74 +211,81 @@ function Palette({ onOpenChange, onNewChannel }: { onOpenChange: (open: boolean)
         mark: <Icon name="plus" size={16} />,
         onSelect: () => void navigate({ to: "/org/$orgId/wiki", params: { orgId }, search: { new: "" } }),
       });
-    // Each agent's own options, only for a typed query ("ada model", "instructions").
-    const agentsGroup = t("palette.agents");
-    // A personal workspace's bar has fewer tabs (ADR 0159); "advanced" is where its sections land, not a place to name.
-    const tabs = AGENT_TABS.filter(
-      (tab) => tab !== "advanced" && (!isPersonal(org) || (PERSONAL_AGENT_TABS as readonly string[]).includes(tab)),
-    );
-    // The roles I hold: an agent one of them answers for is mine too (ADR 0085, addendum of 2026-11-21).
-    const myRoleIds = dir.members.find((m) => m.userId === me.user.id)?.roleIds ?? [];
-    for (const a of dir.agents) {
-      if (!listsAgent(org, a)) continue;
-      const mark = <AgentAvatar agentId={a.id} size="sm" name={a.name} />;
-      const keywords = [a.handle, t("palette.agentKeywords")].join(" ");
-      // The agent's name alone finds its page; a word past it finds the rest, never a dozen "Ada ·" rows for "ada".
-      const subject = `${a.name} ${a.handle}`;
-      const params = { orgId, agentId: a.id };
-      // Who manages the agent changes everything; its owner who thinks, its look, audience and computer (the server's
-      // rules, per agent: ADR 0085 addendum of 2026-11-17).
-      const manages = managesAgent(a);
-      const edits = manages || ownsAgentAs(a, me.user.id, myRoleIds);
-      if (edits)
-        list.push({
-          key: `am:${a.id}`,
-          group: agentsGroup,
-          label: t("palette.agentOption", { name: a.name, what: t("palette.changeModel") }),
-          keywords: [keywords, t("palette.changeModelKeywords")].join(" "),
-          mark,
-          searchOnly: true,
-          subject,
-          // "Quem pensa" opens from the address (`?sec=brain`).
-          onSelect: () => void navigate({ to: "/org/$orgId/agents/$agentId", params, search: { sec: "brain" } }),
-        });
-      for (const tab of tabs)
-        list.push({
-          key: `at:${a.id}:${tab}`,
-          group: agentsGroup,
-          label: t("palette.agentOption", {
-            name: a.name,
-            what: tab === "overview" ? t("palette.agentPage") : t(`agentPage.tabs.${tab}`),
-          }),
-          keywords,
-          mark,
-          searchOnly: true,
-          subject: tab === "overview" ? undefined : subject,
-          onSelect: () =>
-            void navigate({
-              to: "/org/$orgId/agents/$agentId",
-              params,
-              search: { tab: tab === "overview" ? undefined : tab },
+    // Each agent's own options, only for a typed query ("ada model", "instructions"), and worked out only then: some
+    // twenty for each agent.
+    const agentOptions = () => {
+      const own: PaletteItem[] = [];
+      const agentsGroup = t("palette.agents");
+      // A personal workspace's bar has fewer tabs (ADR 0159); "advanced" is where its sections land, not a place to name.
+      const tabs = AGENT_TABS.filter(
+        (tab) => tab !== "advanced" && (!isPersonal(org) || (PERSONAL_AGENT_TABS as readonly string[]).includes(tab)),
+      );
+      // The roles I hold: an agent one of them answers for is mine too (ADR 0085, addendum of 2026-11-21).
+      const myRoleIds = dir.members.find((m) => m.userId === me.user.id)?.roleIds ?? [];
+      for (const a of dir.agents) {
+        if (!listsAgent(org, a)) continue;
+        const mark = <AgentAvatar agentId={a.id} size="sm" name={a.name} />;
+        const keywords = [a.handle, t("palette.agentKeywords")].join(" ");
+        // The agent's name alone finds its page; a word past it finds the rest, never a dozen "Ada ·" rows for "ada".
+        const subject = `${a.name} ${a.handle}`;
+        const params = { orgId, agentId: a.id };
+        // Who manages the agent changes everything; its owner who thinks, its look, audience and computer (the server's
+        // rules, per agent: ADR 0085 addendum of 2026-11-17).
+        const manages = managesAgent(a);
+        const edits = manages || ownsAgentAs(a, me.user.id, myRoleIds);
+        if (edits)
+          own.push({
+            key: `am:${a.id}`,
+            group: agentsGroup,
+            label: t("palette.agentOption", { name: a.name, what: t("palette.changeModel") }),
+            keywords: [keywords, t("palette.changeModelKeywords")].join(" "),
+            mark,
+            searchOnly: true,
+            subject,
+            // "Quem pensa" opens from the address (`?sec=brain`).
+            onSelect: () => void navigate({ to: "/org/$orgId/agents/$agentId", params, search: { sec: "brain" } }),
+          });
+        for (const tab of tabs)
+          own.push({
+            key: `at:${a.id}:${tab}`,
+            group: agentsGroup,
+            label: t("palette.agentOption", {
+              name: a.name,
+              what: tab === "overview" ? t("palette.agentPage") : t(`agentPage.tabs.${tab}`),
             }),
-        });
-      if (!edits) continue;
-      for (const sec of AGENT_SECTIONS) {
-        // "Quem pensa" is the model item above; archiving is for who manages the agent; the right hand's page has no
-        // "Quem pode editar": who manages agents edits it (ADR 0137).
-        if (sec === "brain" || (sec === "danger" && !manages) || (sec === "editors" && isRightHand(a))) continue;
-        list.push({
-          key: `as:${a.id}:${sec}`,
-          group: agentsGroup,
-          label: t("palette.agentOption", { name: a.name, what: t(`agentPage.settings.${sec}`) }),
-          keywords,
-          mark,
-          searchOnly: true,
-          subject,
-          onSelect: () =>
-            void navigate({ to: "/org/$orgId/agents/$agentId", params, search: { tab: "settings", sec } }),
-        });
+            keywords,
+            mark,
+            searchOnly: true,
+            subject: tab === "overview" ? undefined : subject,
+            onSelect: () =>
+              void navigate({
+                to: "/org/$orgId/agents/$agentId",
+                params,
+                search: { tab: tab === "overview" ? undefined : tab },
+              }),
+          });
+        if (!edits) continue;
+        for (const sec of AGENT_SECTIONS) {
+          // "Quem pensa" is the model item above; archiving is for who manages the agent; the right hand's page has no
+          // "Quem pode editar": who manages agents edits it (ADR 0137).
+          if (sec === "brain" || (sec === "danger" && !manages) || (sec === "editors" && isRightHand(a))) continue;
+          own.push({
+            key: `as:${a.id}:${sec}`,
+            group: agentsGroup,
+            label: t("palette.agentOption", { name: a.name, what: t(`agentPage.settings.${sec}`) }),
+            keywords,
+            mark,
+            searchOnly: true,
+            subject,
+            onSelect: () =>
+              void navigate({ to: "/org/$orgId/agents/$agentId", params, search: { tab: "settings", sec } }),
+          });
+        }
       }
-    }
+      return own;
+    };
+    // After them: the settings and what can be done from here.
+    const rest: PaletteItem[] = [];
     const settingsGroup = t("palette.settingsGroup");
     for (const s of SETTINGS_SECTIONS) {
       if (!s.allowed(org, server)) continue;
@@ -284,7 +293,7 @@ function Palette({ onOpenChange, onNewChannel }: { onOpenChange: (open: boolean)
       // usual name too, and by what it holds ("time zone", "key").
       const label = t(settingsSectionNameKey(org, s.id));
       const usual = t(`settings.section.${s.id}`);
-      list.push({
+      rest.push({
         key: `s:${s.id}`,
         group: settingsGroup,
         label,
@@ -309,7 +318,7 @@ function Palette({ onOpenChange, onNewChannel }: { onOpenChange: (open: boolean)
     ];
     for (const [value, name] of themes) {
       if (value === theme.preference) continue;
-      list.push({
+      rest.push({
         key: `th:${value}`,
         group: settingsGroup,
         label: t("palette.themeOption", { theme: name }),
@@ -321,7 +330,7 @@ function Palette({ onOpenChange, onNewChannel }: { onOpenChange: (open: boolean)
     // The view filter, one click either way, only for whoever sees channels as an administrator.
     if ((channels.data ?? []).some((c) => c.seenAsAdmin)) {
       const hide = !hidesAdminChannels(org.chatPrefs);
-      list.push({
+      rest.push({
         key: "do:hide-admin-channels",
         group: settingsGroup,
         label: t(hide ? "shell.hideAdminChannels" : "shell.showAdminChannels"),
@@ -332,7 +341,7 @@ function Palette({ onOpenChange, onNewChannel }: { onOpenChange: (open: boolean)
     }
     // Things to make: a channel, an agent.
     if (can(org, "create_channels"))
-      list.push({
+      rest.push({
         key: "do:channel",
         group: t("palette.actions"),
         label: t("palette.newChannel"),
@@ -341,7 +350,7 @@ function Palette({ onOpenChange, onNewChannel }: { onOpenChange: (open: boolean)
         onSelect: onNewChannel,
       });
     if (makesAgents(org))
-      list.push({
+      rest.push({
         key: "do:agent",
         group: t("palette.actions"),
         label: t("shell.createAgent"),
@@ -353,7 +362,7 @@ function Palette({ onOpenChange, onNewChannel }: { onOpenChange: (open: boolean)
       });
     // The app store over the page (ADR 0016 addendum of 2026-12-13): an app to find and connect.
     if (appStore)
-      list.push({
+      rest.push({
         key: "do:apps",
         group: t("palette.actions"),
         label: t("appStore.title"),
@@ -363,7 +372,7 @@ function Palette({ onOpenChange, onNewChannel }: { onOpenChange: (open: boolean)
       });
     // Things to do, not places: the workspace's invite dialog (ADR 0090).
     if (invite && can(org, "invite_people"))
-      list.push({
+      rest.push({
         key: "do:invite",
         group: t("palette.actions"),
         label: t("shell.invite"),
@@ -374,7 +383,7 @@ function Palette({ onOpenChange, onNewChannel }: { onOpenChange: (open: boolean)
       });
     // Cargos' "Criar cargo" (ADR 0085), for who manages them.
     if (can(org, "manage_roles"))
-      list.push({
+      rest.push({
         key: "do:role",
         group: t("palette.actions"),
         label: t("rolesPage.create"),
@@ -388,7 +397,12 @@ function Palette({ onOpenChange, onNewChannel }: { onOpenChange: (open: boolean)
             search: { create: 1 },
           }),
       });
-    return list;
+    let options: PaletteItem[] | undefined;
+    return (typed: boolean) => {
+      if (!typed) return [...list, ...rest];
+      options ??= agentOptions();
+      return [...list, ...options, ...rest];
+    };
   }, [
     channels.data,
     recents.data,
@@ -439,9 +453,24 @@ function Palette({ onOpenChange, onNewChannel }: { onOpenChange: (open: boolean)
     [askable, navigate, org.id, t],
   );
 
+  // The conversation the lit row opens, read while it stays lit. Not "Ask": it hands the conversation what was typed.
+  const light = (item: PaletteItem | undefined) => {
+    const [, kind, id] = /^(c|a|p|r):([^:]+)(?:$|:$)/.exec(item?.key ?? "") ?? [];
+    const place = (as: ConversationPlace["kind"], to: string) => ({ orgId: org.id, kind: as, id: to });
+    if (!kind || !id) return litConversation(null);
+    if (kind === "a") return litConversation(place("dm-agent", id));
+    if (kind === "p") return litConversation(place("dm-person", id));
+    const recent = kind === "r" ? recents.data?.find((p) => p.channelId === id && !p.threadId) : undefined;
+    if (kind === "r" && recent?.kind !== "channel" && recent?.kind !== "dm") return litConversation(null);
+    if (recent?.with)
+      return litConversation(place(recent.with.type === "agent" ? "dm-agent" : "dm-person", recent.with.id));
+    litConversation(place("channel", id));
+  };
+
   return (
     <CommandPalette
       open
+      onLit={light}
       onOpenChange={onOpenChange}
       items={items}
       extra={extra}

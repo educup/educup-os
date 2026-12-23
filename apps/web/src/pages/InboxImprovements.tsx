@@ -1,10 +1,8 @@
 import type { Proposal } from "@agenteschat/client";
-import { relativeTime, whenAt } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { proposalTarget, proposalTitle, proposalWhy, proposerOf, reviewWords } from "@agenteschat/client/lib/proposals";
 import { Button, Card, CardHeader, cx, diffLines, Icon, type IconName } from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
-import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import {
@@ -18,15 +16,15 @@ import {
 import type { Dir } from "@/components/NotificationParts";
 import { useOrg } from "@/components/org-context";
 import { ProseDiff } from "@/components/ProseDiff";
+import { type SaysWhen, useAgo, useWhenAt } from "@/hooks/useAgo";
 
 const applied = (p: Proposal) => p.status === "accepted" && !p.stale;
 const mark = (p: Proposal): IconName => (applied(p) ? "check" : p.status === "undone" ? "undo" : "close");
 
 /** How it ended and when, or how long the review has been weighing it. */
-function endText(t: TFunction, locale: string, p: Proposal, outcome: string) {
+function endText(ago: SaysWhen, when: SaysWhen, p: Proposal, outcome: string) {
   const at = proposalEndedAt(p);
-  const when = isReviewing(p) || p.stale || !at ? relativeTime(t, locale, p.createdAt) : whenAt(t, locale, at);
-  return `${outcome} · ${when}`;
+  return `${outcome} · ${isReviewing(p) || p.stale || !at ? ago(p.createdAt) : when(at)}`;
 }
 
 /** The inbox's history rows, like decided requests. An old link from an agent's memory keeps its way back. */
@@ -43,7 +41,9 @@ export function ImprovementRows({
   selected: string | null;
   onSelect: (id: string) => void;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const ago = useAgo();
+  const when = useWhenAt();
   const { org, me } = useOrg();
   const backAgent = agentId ? dir.agentById.get(agentId) : undefined;
   const agentName = (id: string) => dir.liveAgentName(id) ?? t("channel.unknownAgent");
@@ -94,7 +94,7 @@ export function ImprovementRows({
               <span className="ac-mediarow__body">
                 <span className="ap-li__meta">
                   <span className="ap-li__where">{name}</span>
-                  <span className="ap-li__when">{endText(t, i18n.language, p, outcome)}</span>
+                  <span className="ap-li__when">{endText(ago, when, p, outcome)}</span>
                 </span>
               </span>
             </Button>
@@ -107,7 +107,9 @@ export function ImprovementRows({
 
 /** The review, its evidence and the actual change. Actions use the same permissions as the chat card (ADR 0219). */
 export function ImprovementRead({ p, dir }: { p: Proposal; dir: Dir }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const ago = useAgo();
+  const when = useWhenAt();
   const { org, me } = useOrg();
   const agentName = (id: string) => dir.liveAgentName(id) ?? t("channel.unknownAgent");
   const target = proposalTarget(t, p, agentName, org);
@@ -119,9 +121,7 @@ export function ImprovementRead({ p, dir }: { p: Proposal; dir: Dir }) {
   return (
     <article className="ap-review__body" aria-labelledby="prop-title">
       <div>
-        <p className="ib-read__who">
-          {[agentName(proposerOf(p)), target, relativeTime(t, i18n.language, p.createdAt)].join(" · ")}
-        </p>
+        <p className="ib-read__who">{[agentName(proposerOf(p)), target, ago(p.createdAt)].join(" · ")}</p>
         <h2 id="prop-title" className="ib-read__title">
           {proposalTitle(t, p, org, agentName)}
         </h2>
@@ -129,7 +129,7 @@ export function ImprovementRead({ p, dir }: { p: Proposal; dir: Dir }) {
       <Card className={cx("ap-outcome", applied(p) && "ap-outcome--done")}>
         <CardHeader
           icon={isReviewing(p) ? "waiting" : mark(p)}
-          title={p.stale || isReviewing(p) ? outcome : endText(t, i18n.language, p, outcome)}
+          title={p.stale || isReviewing(p) ? outcome : endText(ago, when, p, outcome)}
           subtitle={
             p.stale
               ? t(isText(p) ? "proposals.staleNote" : "proposals.staleNoteAgent")

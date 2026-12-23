@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setSystemTime, test } from "bun:test";
 import {
   dateFormat,
   dayMonthOrder,
@@ -188,17 +188,22 @@ test("a formatter is made once per language and options, and one that can't be m
 });
 
 test("a date's formatter follows a computer that changes zones, unless it names its own", () => {
-  const at = new Date("2026-12-22T23:30:00Z");
   const zone = process.env.TZ;
   try {
-    const inZone = (tz: string) => {
+    setSystemTime(new Date("2026-12-22T23:30:00Z"));
+    const inZone = (tz: string, at: string) => {
       process.env.TZ = tz;
-      return dateFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at);
+      return dateFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(at));
     };
-    expect([inZone("America/Sao_Paulo"), inZone("Asia/Tokyo")]).toEqual(["20:30", "08:30"]);
+    const now = "2026-12-22T23:30:00Z";
+    expect([inZone("America/Sao_Paulo", now), inZone("Asia/Tokyo", now)]).toEqual(["20:30", "08:30"]);
+    // The same time today, and an hour apart in summer.
+    const july = "2026-07-22T12:30:00Z";
+    expect([inZone("America/New_York", july), inZone("America/Bogota", july)]).toEqual(["08:30", "07:30"]);
     const own = () => dateFormat("en-GB", { hour: "2-digit", timeZone: "UTC" });
     expect(own()).toBe(own());
   } finally {
+    setSystemTime();
     if (zone === undefined) delete process.env.TZ;
     else process.env.TZ = zone;
   }

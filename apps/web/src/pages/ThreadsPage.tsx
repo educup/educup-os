@@ -7,7 +7,6 @@ import {
   useUnreadThreads,
 } from "@agenteschat/client";
 import { threadWorkState } from "@agenteschat/client/lib/agent-work";
-import { relativeTime } from "@agenteschat/client/lib/format";
 import { previewBody } from "@agenteschat/client/lib/message-body";
 import type { InboxFilter } from "@agenteschat/client/lib/notifications";
 import { can } from "@agenteschat/client/lib/permissions";
@@ -47,6 +46,7 @@ import { useOrg } from "@/components/org-context";
 import { UnreadCount } from "@/components/Sidebar";
 import { SidePanel } from "@/components/SidePanel";
 import { ThreadStatusChip, useThreadControls } from "@/components/threads/ThreadBits";
+import { useAgo } from "@/hooks/useAgo";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useRowAction } from "@/hooks/useRowAction";
 import { useRowPaint } from "@/hooks/useRowPaint";
@@ -528,7 +528,8 @@ const ThreadRow = memo(function ThreadRow({
   const onGo = () => goRow(thread);
   const onPick = () => pickRow(thread);
   const onAction = (action: RowAction) => actRow(thread, action);
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const ago = useAgo();
   const actors = useActors();
   const title = threadTitle(thread, actors.dir.mentionName);
   const people = actorsOf(thread);
@@ -631,7 +632,7 @@ const ThreadRow = memo(function ThreadRow({
           </AvatarStack>
           {people.length > 3 && <span className="thread-row__more">+{people.length - 3}</span>}
         </span>
-        <span className="thread-row__ago">{relativeTime(t, i18n.language, thread.lastActivityAt)}</span>
+        <span className="thread-row__ago">{ago(thread.lastActivityAt)}</span>
         <span className="thread-row__actions">
           {quickActions(thread).map((a) => (
             <Button

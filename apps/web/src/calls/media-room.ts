@@ -10,7 +10,15 @@ import {
 } from "@agenteschat/client/lib/call-faces";
 import type { CallAgentActivity, CallMember } from "@agenteschat/client/lib/call-store";
 import { followLevel } from "@agenteschat/ui/agent/engine";
-import { type Participant, type RemoteParticipant, type RemoteTrack, Room, RoomEvent, Track } from "livekit-client";
+import {
+  type LocalTrack,
+  type Participant,
+  type RemoteParticipant,
+  type RemoteTrack,
+  Room,
+  RoomEvent,
+  Track,
+} from "livekit-client";
 import { type CallMedia, CallMediaError, type CallMediaHandlers, isMicBlocked } from "./media";
 
 /** How often voices' levels are measured (ms). */
@@ -35,6 +43,14 @@ function memberOf(p: Participant): CallMember | null {
   };
 }
 
+/** A `<video>` on screen, whose picture it asks for, and the track it shows now (none: not here, or not yet). */
+interface VideoView {
+  identity: string;
+  source: "camera" | "screen";
+  el: HTMLVideoElement;
+  track: Track | undefined;
+}
+
 /** Joins the call's room on the media server: everyone's audio plays, my mic publishes, faces and captions arrive. */
 export async function connectRoom(join: CallJoin, options: { on: CallMediaHandlers }): Promise<CallMedia> {
   const { on } = options;
@@ -45,6 +61,7 @@ export async function connectRoom(join: CallJoin, options: { on: CallMediaHandle
     { analyser: AnalyserNode; bytes: Uint8Array<ArrayBuffer>; ref: { current: number } }
   >();
   const levels = new Map<string, { current: number }>();
+  const views = new Set<VideoView>();
   let ctx: AudioContext | null = null;
   let leaving = false;
 
@@ -55,6 +72,32 @@ export async function connectRoom(join: CallJoin, options: { on: CallMediaHandle
       levels.set(identity, ref);
     }
     return ref;
+  };
+  /** Puts a view on the track its person has now, letting go of the one it had. */
+  const show = (view: VideoView, track: Track | undefined) => {
+    if (view.track === track) return;
+    view.track?.detach(view.el);
+    view.track = track;
+    track?.attach(view.el);
+  };
+  /**
+   * Every view asks again: a person's camera or screen is known before its track arrives, and the track goes, comes back
+   * and is replaced by another while the tile stays where it is.
+   */
+  const showAll = () => {
+    for (const view of views) {
+      const p =
+        view.identity === room.localParticipant.identity
+          ? room.localParticipant
+          : room.remoteParticipants.get(view.identity);
+      const source = view.source === "camera" ? Track.Source.Camera : Track.Source.ScreenShare;
+      show(view, p?.getTrackPublication(source)?.track);
+    }
+  };
+  /** Who is here and what each shows, after anything that may have changed either. */
+  const changed = () => {
+    publish();
+    showAll();
   };
   const publish = () => {
     const list = [room.localParticipant, ...room.remoteParticipants.values()].flatMap((p) => memberOf(p) ?? []);
@@ -94,13 +137,15 @@ export async function connectRoom(join: CallJoin, options: { on: CallMediaHandle
     }
   };
   room
-    .on(RoomEvent.ParticipantConnected, publish)
-    .on(RoomEvent.ParticipantDisconnected, publish)
+    .on(RoomEvent.ParticipantConnected, changed)
+    .on(RoomEvent.ParticipantDisconnected, changed)
     .on(RoomEvent.ParticipantAttributesChanged, publish)
-    .on(RoomEvent.TrackMuted, publish)
-    .on(RoomEvent.TrackUnmuted, publish)
-    .on(RoomEvent.LocalTrackPublished, publish)
-    .on(RoomEvent.LocalTrackUnpublished, publish)
+    .on(RoomEvent.TrackMuted, changed)
+    .on(RoomEvent.TrackUnmuted, changed)
+    // A share that stops: only by this one is it off the person's list (`TrackUnsubscribed` comes while it is still on it).
+    .on(RoomEvent.TrackUnpublished, changed)
+    .on(RoomEvent.LocalTrackPublished, changed)
+    .on(RoomEvent.LocalTrackUnpublished, changed)
     .on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
       if (speakers.some((s) => s.identity === room.localParticipant.identity)) on.speaking();
       publish();
@@ -113,11 +158,15 @@ export async function connectRoom(join: CallJoin, options: { on: CallMediaHandle
         audio.set(track.sid ?? p.identity, el);
         meter(track, p);
       }
-      publish();
+      changed();
     })
     .on(RoomEvent.TrackUnsubscribed, (track, _pub, p) => {
       const key = track.sid ?? p.identity;
-      for (const el of track.detach()) el.remove();
+      // A tile's `<video>` stays on the page, for what the person shows next.
+      for (const view of views) if (view.track === track) show(view, undefined);
+      // The room detached the track already: which element was its sound's is known only here.
+      track.detach();
+      audio.get(key)?.remove();
       audio.delete(key);
       meters.delete(key);
       tick();
@@ -138,7 +187,7 @@ export async function connectRoom(join: CallJoin, options: { on: CallMediaHandle
     .on(RoomEvent.Reconnecting, () => on.status("reconnecting"))
     .on(RoomEvent.Reconnected, () => {
       on.status("connected");
-      publish();
+      changed();
     })
     .on(RoomEvent.Disconnected, () => {
       if (!leaving) on.status("ended");
@@ -152,19 +201,55 @@ export async function connectRoom(join: CallJoin, options: { on: CallMediaHandle
     void ctx?.close().catch(() => {});
   };
 
+  // The microphone is the slowest to open: asked for while the room connects, it is ready to be heard as soon as there is
+  // someone to hear it. It joins after, never with the room, which would keep everyone's voices waiting for it.
+  let device: Promise<LocalTrack[]> | null = room.localParticipant.createTracks({ audio: true });
+  device.catch(() => {});
+  /** What was opened and isn't the room's yet: the room lets go of its own. */
+  const letDeviceGo = () => {
+    device?.then((tracks) => tracks.forEach((track) => void track.stop())).catch(() => {});
+    device = null;
+  };
+  let wanted = true;
+  let turn: Promise<unknown> = Promise.resolve();
+  const setMicrophone = async (on: boolean) => {
+    if (!device) return void (await room.localParticipant.setMicrophoneEnabled(on));
+    let tracks: LocalTrack[] = [];
+    try {
+      tracks = await device;
+      if (leaving) return;
+      device = null;
+      for (const track of tracks) {
+        // Muted while it opened: nobody hears a word of it.
+        if (!wanted) await track.mute();
+        await room.localParticipant.publishTrack(track);
+      }
+    } catch (error) {
+      for (const track of tracks) track.stop();
+      // One that didn't open is asked for again next time.
+      device = null;
+      throw error;
+    }
+  };
   try {
     await room.connect(join.url, join.token);
   } catch {
     cleanup();
+    letDeviceGo();
     throw new CallMediaError("connect");
   }
-  await room.startAudio().catch(() => {});
+  // Voices play as they come: who is here shows meanwhile.
+  void room.startAudio().catch(() => {});
   publish();
 
   const media: CallMedia = {
     async setMic(next) {
+      wanted = next;
+      // One at a time: what is pressed while the device opens waits for it.
+      const mine = turn.catch(() => {}).then(() => setMicrophone(next));
+      turn = mine;
       try {
-        await room.localParticipant.setMicrophoneEnabled(next);
+        await mine;
       } catch (error) {
         throw isMicBlocked(error) ? new CallMediaError("mic_blocked") : error;
       } finally {
@@ -178,26 +263,19 @@ export async function connectRoom(join: CallJoin, options: { on: CallMediaHandle
       await room.localParticipant.setScreenShareEnabled(next, { audio: false }).finally(publish);
     },
     attachVideo(identity, source, el) {
-      // The tile shows as soon as the camera is on, often before its track arrives here: attach it when it does.
-      let track: Track | undefined;
-      const tryAttach = () => {
-        if (track) return;
-        const p =
-          identity === room.localParticipant.identity ? room.localParticipant : room.remoteParticipants.get(identity);
-        track = p?.getTrackPublication(source === "camera" ? Track.Source.Camera : Track.Source.ScreenShare)?.track;
-        track?.attach(el);
-      };
-      tryAttach();
-      room.on(RoomEvent.TrackSubscribed, tryAttach).on(RoomEvent.LocalTrackPublished, tryAttach);
+      const view: VideoView = { identity, source, el, track: undefined };
+      views.add(view);
+      showAll();
       return () => {
-        room.off(RoomEvent.TrackSubscribed, tryAttach).off(RoomEvent.LocalTrackPublished, tryAttach);
-        track?.detach(el);
+        views.delete(view);
+        show(view, undefined);
       };
     },
     level: levelRef,
     disconnect() {
       leaving = true;
       cleanup();
+      letDeviceGo();
       void room.disconnect();
     },
   };

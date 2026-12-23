@@ -18,6 +18,7 @@ mod bench;
 mod cache;
 mod cookies;
 mod cover;
+mod decoders;
 mod deep_link;
 mod discover;
 mod dock;
@@ -816,6 +817,8 @@ pub fn run() {
     identity::migrate(&context.config().identifier);
     // Before any thread starts: WebKitGTK reads how to draw once.
     graphics::choose(&context.config().identifier);
+    // As early, and for the same reason: GStreamer reads which decoders it may use as each web process starts.
+    decoders::choose();
     // Taken once: a later reopen for an update keeps a start at login in the background.
     let reopened = std::env::var_os(REOPENED_VAR).is_some() || std::env::args().any(|a| a == REOPENED_ARG);
     std::env::remove_var(REOPENED_VAR);

@@ -147,6 +147,10 @@ describe("Adicionar uma senha (Configurações › Sua conta)", () => {
     await settle(4);
     expect(state.calls.filter((c) => c.method === "account.addPassword")).toHaveLength(1);
     expect(screen().queryByRole("dialog", { name: "Adicionar uma senha" })).toBeNull();
+    // It has one now: opened again, the same dialog makes a new one in its place.
+    await click(screen().getByRole("button", { name: /^Criar uma senha nova/ }));
+    await settle(4);
+    expect(screen().getByRole("dialog", { name: "Criar uma senha nova" })).toBeTruthy();
   });
 
   test("an account with a password creates a new one instead (ADR 0158), and says what it ends", async () => {

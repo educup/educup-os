@@ -55,9 +55,9 @@ import {
   reconcileConsults,
   reconcileRuns,
   refreshRepliedThread,
-  reloadReceipts,
   repliedThread,
   retargetProvisional,
+  reviseMessages,
   runsInChannel,
   type SecretRequest,
   type StreamsState,
@@ -322,7 +322,7 @@ function applyToCache(qc: QueryClient, orgId: string, channelId: string, event: 
       applyReceipts(qc, orgId, event);
       break;
     case "message.revised":
-      reloadReceipts(qc, orgId, channelId, true);
+      reviseMessages(qc, orgId, event);
       break;
     case "message.deleted":
       cacheDeletedMessage(qc, orgId, event.message);

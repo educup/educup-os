@@ -144,11 +144,19 @@ export function chatRoutes(deps: AppDeps) {
       security,
       summary:
         "Public channels, the private ones you belong to and those limited to a role you hold, with your unread count and the last message",
-      request: { params: OrgParams },
+      request: {
+        params: OrgParams,
+        query: z.object({
+          people: z.enum(["0", "1"]).optional().openapi({
+            description: "`0`: without `personIds` and `personCount`, for an app that doesn't show a channel's people.",
+          }),
+        }),
+      },
       responses: { 200: json(z.object({ channels: z.array(Channel) })), ...errors },
     }),
     async (c) => {
-      const rows = await listChannels(db, c.get("user").id, c.req.valid("param").orgId);
+      const people = c.req.valid("query").people !== "0";
+      const rows = await listChannels(db, c.get("user").id, c.req.valid("param").orgId, { people });
       return c.json(
         {
           channels: rows.map((r) => ({

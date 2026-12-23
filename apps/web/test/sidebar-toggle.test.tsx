@@ -130,10 +130,10 @@ describe("the sidebar's toggle stays in one place at every width", () => {
     widthIs(COMPACT_QUERY);
     await open();
     await click(screen().getAllByRole("button", { name: "Abrir menu" })[0] as HTMLElement);
-    expect(nav().dataset.open).toBe("true");
+    expect(nav().dataset.drawer).toBe("open");
     expect(place()).toEqual(expanded);
     await click(toggle());
-    expect(nav().dataset.open).toBe("false");
+    expect(nav().dataset.drawer).toBe("closed");
   });
 
   test("in the Mac app the title bar carries it at a tablet's width too, and it opens the drawer when the window is that narrow", async () => {
@@ -159,13 +159,13 @@ describe("the sidebar's toggle stays in one place at every width", () => {
       await open();
       expect(barToggle()?.getAttribute("aria-label")).toBe("Abrir menu");
       await click(barToggle() as Element);
-      expect(nav().dataset.open).toBe("true");
+      expect(nav().dataset.drawer).toBe("open");
       // The View menu's item does what the title bar's button does there.
       const menu = (window as { __agentesMenu?: (action: string) => void }).__agentesMenu;
       await act(async () => menu?.("toggleSidebar"));
-      expect(nav().dataset.open).toBe("false");
+      expect(nav().dataset.drawer).toBe("closed");
       await act(async () => menu?.("toggleSidebar"));
-      expect(nav().dataset.open).toBe("true");
+      expect(nav().dataset.drawer).toBe("open");
     } finally {
       delete w.__agentesDesktop;
       delete w.__TAURI_INTERNALS__;

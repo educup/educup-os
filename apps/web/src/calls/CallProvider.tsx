@@ -37,7 +37,7 @@ import { holdReload } from "@/lib/app-version";
 import { useStorePart, useValueStore, type ValueStore } from "@/lib/value-store";
 import { useWhileShown } from "@/lib/visit";
 import { useRealtimeConnection } from "@/realtime/context";
-import { type CallMedia, CallMediaContext, CallMediaError } from "./media";
+import { type CallMedia, CallMediaContext, CallMediaError, voiceLevels } from "./media";
 import "./calls.css";
 
 /** How often an unanswered call rings again (ms). */
@@ -65,7 +65,7 @@ export interface CallsValue {
   ringing: CallRinging | null;
   decline(): void;
   answer(): Promise<void>;
-  /** Shows a participant's camera or screen (from the room), or nothing yet. */
+  /** Keeps a participant's camera or screen in a `<video>`, from when there is a room; the same function for good. */
   attachVideo(identity: string, source: "camera" | "screen", el: HTMLVideoElement): () => void;
   level(identity: string): { current: number };
   /** Conversations on screen now that show their call (the small window shows only away from them). */
@@ -104,7 +104,12 @@ const problemOf = (error: unknown): CallProblem =>
         ? "service"
         : "connect";
 
-const ZERO = { current: 0 };
+/** A `<video>` on screen: how to ask the room for its picture, and to let go of what the room gave. */
+interface VideoView {
+  ask(room: CallMedia): () => void;
+  letGo: (() => void) | null;
+}
+
 const tabId = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Math.random());
 
@@ -121,6 +126,28 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
   const available = useCallsAvailable(orgId);
   const store = useMemo(() => createCallStore(), []);
   const media = useRef<CallMedia | null>(null);
+  // The tiles are on screen before the room is in our hands (it says who is in it as it connects), and may outlive it:
+  // each one's picture is asked for whenever there is a room to ask.
+  const views = useRef(new Set<VideoView>());
+  const setRoom = useCallback((room: CallMedia | null) => {
+    for (const view of views.current) {
+      view.letGo?.();
+      view.letGo = null;
+    }
+    if (media.current !== room) media.current?.disconnect();
+    media.current = room;
+    if (room) for (const view of views.current) view.letGo = view.ask(room);
+  }, []);
+  const attachVideo = useCallback<CallsValue["attachVideo"]>((identity, source, el) => {
+    const view: VideoView = { ask: (room) => room.attachVideo(identity, source, el), letGo: null };
+    views.current.add(view);
+    if (media.current) view.letGo = view.ask(media.current);
+    return () => {
+      views.current.delete(view);
+      view.letGo?.();
+    };
+  }, []);
+  const level = useMemo(() => voiceLevels(() => media.current), []);
   const idle = useRef<CallIdleState>(callIdleStart(Date.now()));
   const lastPosted = useRef(0);
   const clientId = useMemo(tabId, []);
@@ -148,13 +175,12 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
 
   const finish = useCallback(
     (ended: CallSnapshot["ended"]) => {
-      media.current?.disconnect();
-      media.current = null;
+      setRoom(null);
       const { channelId } = store.get();
       store.set({ ...CALL_IDLE_SNAPSHOT, channelId: ended ? channelId : null, ended });
       void qc.invalidateQueries({ queryKey: callKeys.live(orgId) });
     },
-    [orgId, qc, store],
+    [orgId, qc, setRoom, store],
   );
 
   const leave = useCallback(
@@ -177,6 +203,7 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
       if (now.callId) leave();
       stopVoicePlayback();
       store.set({ ...CALL_IDLE_SNAPSHOT, orgId, channelId, status: "connecting" });
+      connect.prepare?.();
       try {
         const { call, join } = await api.calls.start(orgId, channelId, clientId);
         if (store.get().channelId !== channelId) {
@@ -209,20 +236,22 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
           handle.disconnect();
           return;
         }
-        media.current = handle;
+        setRoom(handle);
         store.set({ status: "connected" });
         void qc.invalidateQueries({ queryKey: callKeys.live(orgId) });
-        await handle.setMic(true).catch((error) => store.set({ micOn: false, problem: problemOf(error) }));
+        await handle.setMic(true).catch((error) => {
+          // Left while the device was opening: the call it didn't open for is over, with nothing to say.
+          if (media.current === handle) store.set({ micOn: false, problem: problemOf(error) });
+        });
       } catch (error) {
-        media.current?.disconnect();
-        media.current = null;
+        setRoom(null);
         // Started on the server but never connected here: leave it, or it rings and holds a seat for nobody.
         const started = store.get().callId;
         if (started && store.get().channelId === channelId) void api.calls.leave(orgId, started).catch(() => {});
         store.set({ status: "idle", callId: null, problem: problemOf(error) });
       }
     },
-    [api, clientId, connect, finish, leave, orgId, postActivity, qc, store],
+    [api, clientId, connect, finish, leave, orgId, postActivity, qc, setRoom, store],
   );
 
   // Holds the tab on its version while in a call: an update's reload would drop it.
@@ -335,12 +364,12 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
         setRinging(null);
         await start(ringing.channelId);
       },
-      attachVideo: (identity, source, el) => media.current?.attachVideo(identity, source, el) ?? (() => {}),
-      level: (identity) => media.current?.level(identity) ?? ZERO,
+      attachVideo,
+      level,
       shown,
       markShown,
     }),
-    [api, available, leave, markShown, orgId, ringing, shown, start, stay, store, toggle],
+    [api, attachVideo, available, leave, level, markShown, orgId, ringing, shown, start, stay, store, toggle],
   );
 
   const calls = useValueStore<CallsValue | null>(value);

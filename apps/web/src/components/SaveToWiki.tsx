@@ -1,4 +1,4 @@
-import { useWikiAction, useWikiTree } from "@agenteschat/client";
+import { useWikiAction, useWikiTitles } from "@agenteschat/client";
 import { Button, Dialog, DialogBody, DialogFooter, Icon, Locked, SearchField } from "@agenteschat/ui";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -37,7 +37,7 @@ export function SaveToWikiDialog({
   const { t } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
-  const tree = useWikiTree(org.id, open);
+  const titles = useWikiTitles(org.id, open);
   const action = useWikiAction(org.id);
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
@@ -45,8 +45,8 @@ export function SaveToWikiDialog({
     if (open) setQ("");
   }, [open]);
   const query = q.trim();
-  const pages = (tree.data ?? []).filter((p) => !query || p.title.toLowerCase().includes(query.toLowerCase()));
-  const exact = (tree.data ?? []).some((p) => p.title.toLowerCase() === query.toLowerCase());
+  const pages = (titles.data ?? []).filter((p) => !query || p.title.toLowerCase().includes(query.toLowerCase()));
+  const exact = (titles.data ?? []).some((p) => p.title.toLowerCase() === query.toLowerCase());
   const block = wikiBlock(text, from);
   const appendTo = (slug: string, title: string) =>
     action.mutate(

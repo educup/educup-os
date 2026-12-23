@@ -59,7 +59,7 @@ import {
   inDesktopApp,
 } from "./lib/desktop";
 import { dropKeylessKeyEvents, tolerateForeignDomEdits } from "./lib/dom-guard";
-import { dropEarlyUnlessSignedIn, earlyReads } from "./lib/early-reads";
+import { dropEarlyOnSignOut, dropEarlyUnlessSignedIn, earlyReads } from "./lib/early-reads";
 import { announceConfirmation, emailConfirmedToast } from "./lib/email-confirmation";
 import { catchEarlyErrors, reportError, setErrorScope, startErrorReports } from "./lib/error-reports";
 import { keepFocusOnReturn } from "./lib/focus-on-return";
@@ -94,6 +94,7 @@ dropKeylessKeyEvents();
 const api = createApiClient({
   early: earlyReads,
   join: true,
+  channelPeople: false,
   // Loaded when a video is about to be sent, never with the app.
   stillsOf: async (file) => (await import("./lib/video-stills")).stillsOfFile(file),
 });
@@ -186,6 +187,8 @@ const queryClient = createQueryClient({
   onMutationError: (message) => toasts.show(message, "error"),
   describeError: (error) => errorText(i18n.t, error, i18n.language),
 });
+
+dropEarlyOnSignOut(queryClient);
 
 // How fast the app runs here, for its server (nobody's id): the opening, stalls, the heap, the reads after a return.
 startVitals(api, queryClient);
@@ -337,10 +340,7 @@ const restored = arrived
     // restore immediately without waiting on async storage I/O.
     const syncRaw = snapshotStore.readNow?.() ?? null;
     const syncSaved = readSnapshot(syncRaw);
-    if (syncSaved) {
-      snapshot.restoreSaved(syncSaved);
-      return true;
-    }
+    if (syncSaved) return snapshot.restoreSaved(syncSaved);
     return snapshot.restore();
   })
   .catch(() => false)

@@ -1,8 +1,11 @@
 import { type RefObject, useEffect, useState } from "react";
 import { queryVisible } from "@/lib/activity-dom";
+import { putBehind } from "@/lib/behind";
 
 /** The opener of a sheet that just went, for one taking its place in the same commit (opened from inside it). */
 let handedOver: HTMLElement | null = null;
+/** It as it is now. By name (`const replaced = handedOver`) the compiler reads it where it is used: once it is gone. */
+const handedOverNow = () => handedOver;
 
 /** What floats over every sheet, in <body>, and stays in reach while one is open: the toasts and the notices' island. */
 const OVER_SHEETS = ".ac-toasts, .ni-wrap";
@@ -25,29 +28,34 @@ export function useModalSheet(sheet: RefObject<HTMLElement | null>, keep?: strin
   useEffect(() => {
     const el = sheet.current;
     if (!el) return;
-    const replaced = handedOver;
-    const behind: HTMLElement[] = [];
-    for (let node: HTMLElement | null = el; node && node !== document.body; node = node.parentElement) {
-      const parent: HTMLElement | null = node.parentElement;
-      if (!parent) break;
-      for (const sib of Array.from(parent.children))
-        if (
-          sib !== node &&
-          sib instanceof HTMLElement &&
-          !sib.inert &&
-          !sib.matches(OVER_SHEETS) &&
-          !(keep && sib.matches(keep))
-        )
-          behind.push(sib);
-    }
-    for (const b of behind) b.inert = true;
+    const replaced = handedOverNow();
+    const behindIt = () => {
+      const behind: HTMLElement[] = [];
+      for (let node: HTMLElement | null = el; node && node !== document.body; node = node.parentElement) {
+        const parent: HTMLElement | null = node.parentElement;
+        if (!parent) break;
+        for (const sib of Array.from(parent.children))
+          if (
+            sib !== node &&
+            sib instanceof HTMLElement &&
+            !sib.inert &&
+            !sib.matches(OVER_SHEETS) &&
+            !(keep && sib.matches(keep))
+          )
+            behind.push(sib);
+      }
+      return behind;
+    };
+    const giveBack = putBehind(el, behindIt);
     if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });
     return () => {
-      for (const b of behind) b.inert = false;
-      const now = document.activeElement;
-      const lost = !now || now === document.body || el.contains(now);
       const back = opener?.isConnected ? opener : replaced?.isConnected ? replaced : null;
-      if (lost) (back ?? queryVisible<HTMLElement>('[id^="composer-"]'))?.focus({ preventScroll: true });
+      giveBack(() => {
+        const now = document.activeElement;
+        const lost = !now || now === document.body || el.contains(now);
+        const to = back?.isConnected ? back : queryVisible<HTMLElement>('[id^="composer-"]');
+        if (lost) to?.focus({ preventScroll: true });
+      });
       handedOver = back;
       queueMicrotask(() => {
         if (handedOver === back) handedOver = null;

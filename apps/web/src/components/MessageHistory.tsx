@@ -1,17 +1,21 @@
 import {
+  forgetRefusedRevision,
   type Message,
   mayReviseMessage,
   messageEditFiles,
   queueMessageAck,
   receiptGroups,
+  refusedRevision,
   useApi,
   useMessageHistory,
+  useRevise,
   useUploadFile,
 } from "@agenteschat/client";
 import { saveErrorText } from "@agenteschat/client/lib/errors";
 import { Button, Checkbox, Dialog, DialogBody, DialogFooter, Icon, MessageRowContext, Textarea } from "@agenteschat/ui";
 import { useContext, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useToast } from "@/lib/toast";
 import "./message-history.css";
 import { UploadButton } from "./artifacts/Upload";
 import { observeMessage } from "./message-exposure";
@@ -53,31 +57,66 @@ export function MessageExposure({ message, edit }: { message: Message; edit?: ()
   return <span hidden ref={ref} data-edit-own={editable ? (message.threadId ?? message.channelId) : undefined} />;
 }
 
+/**
+ * An edit's editor again (`open`), for one the server refused after it was saved and closed. Whoever wrote it may be in
+ * another conversation by then, where no editor can open: it is said there, and what was written waits for them.
+ */
+export function useReopensEdit(open: (message: Message) => void) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  return (message: Message) => (here.current ? open(message) : toast.show(t("messageHistory.error"), "error"));
+}
+
 export function MessageHistoryDialog({
   message,
   editing,
   close,
+  reopen,
 }: {
   message: Message;
   editing: boolean;
   close: () => void;
+  /** The server refused the edit, saved and closed by then: the editor again, on this message as it is now. */
+  reopen: (message: Message) => void;
 }) {
   const { org } = useOrg();
   const { t, i18n } = useTranslation();
-  const [body, setBody] = useState(message.body);
-  const [notify, setNotify] = useState(false);
-  const [files, setFiles] = useState(() => messageEditFiles(message));
-  const { history, edit } = useMessageHistory(org.id, message, !editing);
+  // What was written the last time, when the server didn't take it.
+  const [again] = useState(() => (editing ? refusedRevision(message.id) : undefined));
+  const [body, setBody] = useState(again?.input.body ?? message.body);
+  const [notify, setNotify] = useState(again?.input.notify ?? false);
+  const [files, setFiles] = useState(() => again?.input.files ?? messageEditFiles(message));
+  const { history } = useMessageHistory(org.id, message, !editing);
+  const revise = useRevise(org.id, message, reopen);
   const upload = useUploadFile(org.id);
+  const busy = upload.isPending;
+  const leave = () => {
+    forgetRefusedRevision(message.id);
+    close();
+  };
+  // The conversation says it at once, as it does a message sent.
+  const save = () => {
+    const attachments = files.map((f) => f.id);
+    const was = messageEditFiles(message).map((f) => f.id);
+    const same = body.trim() === message.body.trim() && attachments.join() === was.join();
+    leave();
+    if (!same) revise({ body, notify, attachments, files });
+  };
   const words = useRef<HTMLTextAreaElement>(null);
   const started = useRef(false);
-  const busy = edit.isPending || upload.isPending;
   const time = (at: string) => new Date(at).toLocaleString(i18n.language);
   return (
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !busy) close();
+        if (!open && !busy) leave();
       }}
       title={t(editing ? "messageHistory.edit" : "messageHistory.info")}
       closeLabel={t("common.close")}
@@ -184,17 +223,12 @@ export function MessageHistoryDialog({
       </DialogBody>
       {editing && (
         <DialogFooter
-          note={edit.isError ? saveErrorText(t, edit.error) : upload.isError ? t("messageHistory.error") : undefined}
+          note={upload.isError ? t("messageHistory.error") : again ? saveErrorText(t, again.error) : undefined}
         >
-          <Button disabled={busy} onClick={close}>
+          <Button disabled={busy} onClick={leave}>
             {t("common.cancel")}
           </Button>
-          <Button
-            variant="primary"
-            loading={edit.isPending}
-            disabled={busy || (!body.trim() && !files.length)}
-            onClick={() => edit.mutate({ body, notify, attachments: files.map((f) => f.id) }, { onSuccess: close })}
-          >
+          <Button variant="primary" disabled={busy || (!body.trim() && !files.length)} onClick={save}>
             {t("common.save")}
           </Button>
         </DialogFooter>

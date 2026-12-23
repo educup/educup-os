@@ -19,6 +19,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import os from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { gatherStatistics } from "../apps/server/scripts/perf/statistics";
 import { findChrome } from "./geometry/check";
 
 const { values: flags, positionals } = parseArgs({
@@ -307,6 +308,7 @@ let seed: Record<string, string> = {};
 
 async function startServer() {
   cpSync(seeded as string, data, { recursive: true });
+  gatherStatistics(data);
   base = /^PUBLIC_URL=(.*)$/m.exec(readFileSync(join(data, ".env"), "utf8"))?.[1] ?? "http://127.0.0.1:4310";
   seed = JSON.parse(readFileSync(join(data, "seed.json"), "utf8"));
   const server = Bun.spawn(
