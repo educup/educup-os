@@ -97,7 +97,8 @@ const make = (what: BenchAsk extends infer A ? (A extends { id: number } ? Omit<
 let browser: Awaited<ReturnType<typeof launch>> | undefined;
 async function stop(code: number): Promise<never> {
   browser?.close(9);
-  server.kill("SIGTERM");
+  // At once: a stop of its own hands its jobs over first, and its folder is a copy that goes now.
+  server.kill(9);
   await server.exited;
   // Windows holds a file until every process that had it open is gone, a moment after they are killed.
   for (let i = 0; existsSync(work) && i < 60; i++) {
@@ -453,7 +454,10 @@ async function main() {
     const who = n % 2 ? { userId: people[n % people.length] } : { agentId: agents[n % agents.length] };
     return make({ post: { orgId, channelId, body: `${LINES[n % LINES.length]} (${n})`, ...who, ...more } });
   };
-  /** `count` things, one every `every` ms, however long each takes to be written. */
+  /**
+   * `count` things, one every `every` ms, however long each takes to be written. Far enough apart for the slowed page to
+   * be done with one before the next: a page that never catches up is busy all along, however little each one costs it.
+   */
   const paced = async <T>(count: number, every: number, one: (i: number) => Promise<T>) => {
     const all: Promise<T>[] = [];
     for (let i = 0; i < count; i++) {
@@ -514,7 +518,7 @@ async function main() {
     async () => {
       // Every fifth one replies in the thread of the first.
       const root = say(busiest as string);
-      const ids = await paced(29, 150, async (i) =>
+      const ids = await paced(29, 400, async (i) =>
         say(busiest as string, i % 5 === 2 ? { threadId: await root } : {}),
       );
       return shown(ids.at(-1) as string);
@@ -525,7 +529,7 @@ async function main() {
   await step(
     "live: 100 messages across other channels",
     async () => {
-      await paced(100, 60, (i) => say(others[i % 20]?.id as string));
+      await paced(100, 200, (i) => say(others[i % 20]?.id as string));
       return 0;
     },
     amongOthers,
