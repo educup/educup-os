@@ -3608,7 +3608,13 @@ export function postMessageMutation(
     networkMode: "always",
     // A POST a dead connection holds would keep it "enviando…" for good: past `SEND_ANSWER_MS` it waits in the outbox
     // and goes again with the same `clientId` (written once), unless its copy comes over the socket first.
-    mutationFn: (input: PostInput) => answerWithin(api.chat.post(orgId, channelId, postBody(input)), SEND_ANSWER_MS),
+    mutationFn: (input: PostInput) =>
+      inTurn(qc, `${orgId}:${channelId}`, async () => {
+        // Said before the connection went, and still to go: they were written first.
+        if (outbox.of(orgId).some((m) => m.channelId === channelId && m.clientId !== input.clientId))
+          await atMost(flushOutbox(api, qc, orgId), TURN_MS);
+        return answerWithin(api.chat.post(orgId, channelId, postBody(input)), SEND_ANSWER_MS);
+      }),
     onMutate: ({ body, clientId, threadId, meta }) => {
       const local: Message = {
         id: `local-${clientId}`,
@@ -3653,6 +3659,34 @@ export function postMessageMutation(
       );
     },
   });
+}
+
+/** How long a message waits for the one sent before it in the same conversation to be answered. */
+const TURN_MS = 1000;
+const atMost = (wait: Promise<unknown>, ms: number) => {
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise((done) => {
+    timer = setTimeout(done, ms);
+  });
+  return Promise.race([wait.catch(() => {}), late]).finally(() => clearTimeout(timer));
+};
+const turns = new WeakMap<QueryClient, Map<string, Promise<unknown>>>();
+
+/**
+ * Posts of one conversation go one after the other: two sent together travel at once, and whichever the server got
+ * first came first for everyone. With none on its way it goes right now; behind one that hangs, after a moment.
+ */
+function inTurn<T>(qc: QueryClient, conversation: string, post: () => Promise<T>): Promise<T> {
+  const last = turns.get(qc) ?? new Map<string, Promise<unknown>>();
+  turns.set(qc, last);
+  const before = last.get(conversation);
+  const answer = before ? atMost(before, TURN_MS).then(post) : post();
+  last.set(conversation, answer);
+  const over = () => {
+    if (last.get(conversation) === answer) last.delete(conversation);
+  };
+  answer.then(over, over);
+  return answer;
 }
 
 /** How long a send waits for the server's answer before it counts as unanswered (`answerWithin`). */

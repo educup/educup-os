@@ -1,0 +1,110 @@
+import { describe, expect, test } from "bun:test";
+import { QueryClient } from "@tanstack/react-query";
+import { type ApiClient, cacheMessage, keys, type Message, outbox, postMessageMutation } from "../src/index";
+
+/** The server's copy of a message sent as `clientId`, written `ms` on its own clock. */
+const real = (clientId: string, ms: number): Message => ({
+  id: `real-${clientId}`,
+  channelId: "c1",
+  threadId: null,
+  author: { type: "person", id: "me" },
+  body: clientId,
+  mentionedAgentIds: [],
+  agentRunId: null,
+  meta: { clientId },
+  clientId,
+  createdAt: new Date(ms).toISOString(),
+});
+
+/** Two messages sent one right after the other, whose copies come when the test says; the order shown at every change. */
+function two(skew: number) {
+  const qc = new QueryClient();
+  const answers = new Map<string, (m: Message) => void>();
+  const api = {
+    chat: {
+      post: (_org: string, _channel: string, input: { clientId: string }) =>
+        new Promise<Message>((ok) => answers.set(input.clientId, ok)),
+    },
+  } as unknown as ApiClient;
+  const key = keys.messages("o1", "c1");
+  const now = Date.now() - skew;
+  qc.setQueryData(key, [{ ...real("before", now - 60_000), clientId: null }]);
+  const orders: string[] = [];
+  const posted = () => [...answers.keys()];
+  qc.getQueryCache().subscribe(() => {
+    const order = (qc.getQueryData<Message[]>(key) ?? []).map((m) => m.body).join(" ");
+    if (orders.at(-1) !== order) orders.push(order);
+  });
+  const send = (clientId: string) =>
+    void qc
+      .getMutationCache()
+      .build(qc, postMessageMutation(api, qc, "o1", "c1", { me: { id: "me" } }))
+      .execute({ body: clientId, clientId, threadId: null })
+      .catch(() => {});
+  send("one");
+  send("two");
+  const copy = { one: real("one", now + 100), two: real("two", now + 150) };
+  return {
+    orders,
+    posted,
+    answer: async (id: "one" | "two") => {
+      answers.get(id)?.(copy[id]);
+      await new Promise((r) => setTimeout(r, 0));
+    },
+    heard: (id: "one" | "two") => cacheMessage(qc, "o1", copy[id]),
+    list: () => (qc.getQueryData<Message[]>(key) ?? []).map((m) => `${m.body}${m.local ? "…" : ""}`),
+  };
+}
+
+describe("two messages sent one after the other stay in that order at every moment, each once", () => {
+  for (const [clock, skew] of [
+    ["with this device's clock right", 0],
+    ["with it a minute ahead of the server's", 60_000],
+    ["with it a minute behind", -60_000],
+  ] as const)
+    test(clock, async () => {
+      const s = two(skew);
+      expect(s.list()).toEqual(["before", "one…", "two…"]);
+      await Promise.resolve();
+      // The second one leaves once the server has the first: it can't get there before it.
+      expect(s.posted()).toEqual(["one"]);
+      s.heard("one");
+      expect(s.posted()).toEqual(["one"]);
+      await s.answer("one");
+      expect(s.posted()).toEqual(["one", "two"]);
+      s.heard("two");
+      await s.answer("two");
+      expect(s.list()).toEqual(["before", "one", "two"]);
+      expect(s.orders.filter((o) => o.includes("two"))).toEqual(["before one two"]);
+    });
+
+  test("behind one the server doesn't answer, the second goes after a moment", async () => {
+    const s = two(0);
+    await new Promise((r) => setTimeout(r, 1100));
+    expect(s.posted()).toEqual(["one", "two"]);
+  });
+});
+
+test("what waited for the connection goes before what is written once it is back, each once", async () => {
+  const qc = new QueryClient();
+  qc.setQueryData(keys.me, { user: { id: "me" } });
+  const posted: string[] = [];
+  const api = {
+    chat: {
+      post: async (_org: string, _channel: string, { clientId }: { clientId: string }) => {
+        posted.push(clientId);
+        return real(clientId, Date.now() + posted.length);
+      },
+    },
+  } as unknown as ApiClient;
+  const waited = { ...real("waited", Date.now()), id: "local-waited", local: "failed" as const };
+  qc.setQueryData(keys.messages("o1", "c1"), [waited]);
+  outbox.add("o1", waited);
+  await qc
+    .getMutationCache()
+    .build(qc, postMessageMutation(api, qc, "o1", "c1", { me: { id: "me" } }))
+    .execute({ body: "new", clientId: "new", threadId: null });
+  expect(posted).toEqual(["waited", "new"]);
+  expect(outbox.size).toBe(0);
+  expect(qc.getQueryData<Message[]>(keys.messages("o1", "c1"))?.map((m) => m.body)).toEqual(["waited", "new"]);
+});
