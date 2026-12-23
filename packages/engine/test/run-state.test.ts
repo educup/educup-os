@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { type Database, eq, rowsOf, schema, sql } from "@agenteschat/db";
 import { createTestDatabase } from "@agenteschat/db/testing";
-import { RUN_STATE_KEYS, runState } from "../src/run-state";
+import { RUN_STATE_KEYS, runColumns, runState, withOwnTranscript } from "../src/run-state";
 
 let db: Database;
 let close: () => Promise<void>;
@@ -77,4 +77,26 @@ test("runState reads the transcript of a run whose state was never written", asy
   const code = sql<string | null>`${runState}->'waitingForBrain'->>'code'`;
   const [row] = await db.select({ code }).from(schema.agentRuns).where(eq(schema.agentRuns.id, runId));
   expect(row?.code).toBe("busy");
+});
+
+test("a run read back without its transcript has the executor's own, with what others wrote meanwhile", async () => {
+  const { agentRuns } = schema;
+  const saved = { messages: [{ role: "user" }], outage: { machineId: "m" }, harnessTried: ["curl"] };
+  await db.update(agentRuns).set({ transcript: saved }).where(eq(agentRuns.id, runId));
+  const [before] = await db.select().from(agentRuns).where(eq(agentRuns.id, runId));
+  // Someone writes into it, and its outage is over: both on the row alone.
+  await db
+    .update(agentRuns)
+    .set({ status: "running", transcript: sql`(${agentRuns.transcript} - 'outage') || '{"steeredBy":"ana"}'::jsonb` })
+    .where(eq(agentRuns.id, runId));
+  const [row] = await db.select(runColumns).from(agentRuns).where(eq(agentRuns.id, runId));
+  expect(row).not.toHaveProperty("transcript");
+  if (!before || !row) throw new Error("no run");
+  const mine = { ...saved, messages: [{ role: "user" }, { role: "assistant" }] };
+  const now = withOwnTranscript(before, row, mine);
+  expect(now?.status).toBe("running");
+  expect(now?.transcript).toEqual({ messages: mine.messages, harnessTried: ["curl"], steeredBy: "ana" });
+  // The executor's copy is left as it was.
+  expect(mine.outage).toEqual({ machineId: "m" });
+  expect(withOwnTranscript(before, { ...row, state: null }, mine)).toBeNull();
 });
