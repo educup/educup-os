@@ -11,7 +11,7 @@ import {
   Reaction,
   Reactions,
 } from "@agenteschat/ui";
-import { type ComponentProps, useMemo } from "react";
+import { type ComponentProps, useMemo, useReducer } from "react";
 import { useTranslation } from "react-i18next";
 import { useDirectory } from "@/hooks/useDirectory";
 import { AgentAvatar } from "./AgentAvatar";
@@ -70,6 +70,8 @@ export function useMessageReactions(
   const loaded = useReactions(org.id, messageId, Boolean(options.load));
   const mutation = useToggleReaction(org.id, messageId);
   const ask = useCorrectionAsk();
+  // The cache tells its readers a moment later: drawn with the tap itself, the pill comes as the picker goes.
+  const [, drawn] = useReducer((n: number) => n + 1, 0);
   const list = loaded.data ?? initial ?? [];
   const toggle = (reaction: string) => {
     const mine = reactionState(list, reaction, me.user.id).mine;
@@ -82,6 +84,7 @@ export function useMessageReactions(
       else ask.clear(messageId);
     }
     mutation.mutate({ reaction, on: !mine });
+    drawn();
   };
   return { list, toggle, pending: mutation.isPending, userId: me.user.id };
 }
