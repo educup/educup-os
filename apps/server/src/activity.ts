@@ -35,7 +35,7 @@ export function watchActivity(
   timer.unref();
   return {
     /** Someone asks for something now. */
-    asked() {
+    noteRequest() {
       askedAt = now();
       wake();
     },

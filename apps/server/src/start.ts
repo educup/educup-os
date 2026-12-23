@@ -855,7 +855,7 @@ async function boot(
         maxRequestBodySize: DRIVE_FILE_BYTES + 1024 * 1024,
         fetch: (req, srv) => {
           // A health check asks for nothing, whatever it adds to its address.
-          if (!req.url.includes("/api/health")) activity.asked();
+          if (!req.url.includes("/api/health")) activity.noteRequest();
           trustPeer(req.headers, srv.requestIP(req)?.address, config.TRUSTED_PROXIES);
           // This Bun doesn't count the wait after a body, but nothing says it never will.
           if (isFileUpload(req)) srv.timeout(req, UPLOAD_IDLE_S);

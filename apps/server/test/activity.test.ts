@@ -34,7 +34,7 @@ test("the gauges rest once nothing is asked nor runs, and wake with either", asy
     activity.add({ rest: () => void late.push("rest"), wake: () => void late.push("wake") });
     expect(late).toEqual(["rest"]);
     // A request wakes them before it is answered, not at the next look.
-    activity.asked();
+    activity.noteRequest();
     expect([said.at(-1), late.at(-1), activity.idleMs()]).toEqual(["wake", "wake", 0]);
     now = 5_000;
     await Bun.sleep(30);
