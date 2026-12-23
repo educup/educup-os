@@ -114,12 +114,9 @@ const PAGES: [name: string, path: string, content: string][] = [
   ["Search", "/search", `document.querySelectorAll(".search-hit").length > 5`],
   ["Tasks", "/issues", page(`m.querySelectorAll(".issue-card").length > 10`)],
   ["Drive", "/drive", page(`m.querySelectorAll(".drive-card").length > 10`)],
-  [
-    "Threads",
-    "/threads?tab=all",
-    page(`m.querySelectorAll(".threads-group [role=button], .threads-group a, .threads-group li").length > 5`),
-  ],
-  ["Inbox", "/notifications?filter=all", page(`m.querySelectorAll(".ib-row__face").length > 5 || words.length > 200`)],
+  ["Threads", "/threads?tab=all", page(`words.length > 1200`)],
+  // The usual folder's inbox is empty, and says so.
+  ["Inbox", "/notifications?filter=all", page(`words.length > 100 && !m.querySelector("[role=progressbar]")`)],
 ];
 /** Where letters are typed: how to get there, the field, and what is typed. */
 const TYPED: Record<string, { open: "Ctrl+K" | string; field: string; letters: string }> = {
