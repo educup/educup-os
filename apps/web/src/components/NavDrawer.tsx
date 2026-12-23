@@ -74,6 +74,8 @@ const NavDrawerContext = createContext<NavDrawer | null>(null);
 /** The drawer state, or null outside the workspace shell. */
 export const useNavDrawer = () => useContext(NavDrawerContext);
 
+/** How long the drawer takes to come in (responsive.css). */
+const SLIDE_MS = 240;
 /** Swipes shorter than this (px) don't close the drawer. */
 const SWIPE = 48;
 
@@ -138,8 +140,13 @@ export function NavDrawerProvider({ children }: { children: ReactNode }) {
               el !== nav && el instanceof HTMLElement && !el.classList.contains("shell__scrim"),
           )
         : [];
-    for (const el of behind) el.inert = true;
+    // Once it stands open: `inert` is handed down, and restyling the whole page held up the drawer's first frame. Until
+    // then its scrim takes every touch, and the focus is already in it.
+    const still = setTimeout(() => {
+      for (const el of behind) el.inert = true;
+    }, SLIDE_MS);
     return () => {
+      clearTimeout(still);
       for (const el of behind) el.inert = false;
       const back = restore.current;
       restore.current = null;
