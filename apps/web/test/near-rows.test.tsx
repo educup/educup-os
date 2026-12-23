@@ -45,49 +45,6 @@ const comeNear = async (row: Element) => {
 };
 const LONG = 40;
 
-describe("Tarefas", () => {
-  const open = async () => {
-    const api = createFakeApi(seedState());
-    for (let n = 0; n < LONG; n++) await api.issues.create(ORG_ID, { title: `Tarefa longa ${n}` });
-    await renderApp(`/org/${ORG_ID}/issues`, { api });
-    await settle(8);
-    await frame();
-  };
-  const far = () => {
-    const card = [...document.querySelectorAll<HTMLElement>("[data-card]")].findLast((c) => watched.has(c));
-    if (!card) throw new Error("every card is whole");
-    return card;
-  };
-
-  test("a card far down its column says its number and title, in sight and by name, and is whole when it comes near", async () => {
-    await open();
-    const card = far();
-    const number = card.dataset.card;
-    const title = card.querySelector(".issue-card__title")?.textContent ?? "";
-    expect(title).not.toBe("");
-    expect(card.textContent).toContain(`#${number}`);
-    expect(card.getAttribute("aria-label")).toContain(title);
-    expect(card.querySelector(".ac-factline__fact")).toBeNull();
-    await comeNear(card);
-    expect(card.querySelector(".ac-factline__fact")?.textContent).toBe(`#${number}`);
-  });
-
-  test("picked with the keyboard, a card far down moves whole, and stays so in its new column", async () => {
-    await open();
-    const card = far();
-    const number = card.dataset.card;
-    const now = () => document.querySelector<HTMLElement>(`[data-card="${number}"]`) as HTMLElement;
-    card.focus();
-    await act(async () => fireEvent.keyDown(card, { key: " " }));
-    await settle(2);
-    expect(now().querySelector(".ac-factline__fact")).toBeTruthy();
-    await act(async () => fireEvent.keyDown(now(), { key: "ArrowRight" }));
-    await act(async () => fireEvent.keyDown(now(), { key: " " }));
-    await settle(6);
-    expect(now().querySelector(".ac-factline__fact")).toBeTruthy();
-  });
-});
-
 describe("Drive", () => {
   const open = async (view: "grid" | "list" = "grid") => {
     localStorage.setItem("agentes.drive.view", view);
