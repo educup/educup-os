@@ -2,7 +2,7 @@ import { Column, is, Name, Param, Placeholder, SQL, StringChunk, Subquery, Table
 import { isPgEnum, type PgDialect } from "drizzle-orm/pg-core";
 
 /**
- * Drizzle's own writer of a statement's text, made to do each thing once (ADR 0330). Drizzle's copies its settings,
+ * Drizzle's own writer of a statement's text, made to do each thing once (ADR 0331). Drizzle's copies its settings,
  * and joins the text and the values anew, at every piece of a statement, and asks of each piece up to a dozen times
  * what it is by walking its classes: on a statement of a few thousand pieces, as most lists the apps read are, that
  * was 43% of the server's CPU. This one walks the same pieces in the same order, adding to one text and one list.
@@ -75,6 +75,20 @@ interface Dialect {
 export function writeFast<D extends object>(db: D): D {
   const dialect = (db as unknown as { dialect: Dialect }).dialect;
   const drizzles = dialect.sqlToQuery.bind(dialect);
+  // Asked for each column of each statement, and written as a new key every time; a column's name never changes.
+  const { casing } = dialect;
+  const nameOf = casing.getColumnCasing.bind(casing);
+  const names = new WeakMap<object, string>();
+  casing.getColumnCasing = (column) => {
+    // An alias makes its columns anew each time: nothing to keep one by.
+    if ((column.table as unknown as TableInternals)[IsAlias]) return nameOf(column);
+    let name = names.get(column);
+    if (name === undefined) {
+      name = nameOf(column);
+      names.set(column, name);
+    }
+    return name;
+  };
   const write = sqlWriter(dialect);
   // An index's definition names its columns alone: only drizzle-kit asks for one.
   dialect.sqlToQuery = (query, source) => (source ? drizzles(query, source) : write(query));
