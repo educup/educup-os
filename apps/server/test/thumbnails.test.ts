@@ -2,7 +2,16 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { deflateSync } from "node:zlib";
 import { eq, schema } from "@agenteschat/db";
 import { thumbnail, thumbnailAhead } from "../src/http/thumbnail";
-import { type Browser, browser, createTestServer, ORIGIN, seedOrg, signUp, type TestServer } from "./harness";
+import {
+  type Browser,
+  browser,
+  createTestServer,
+  joinByInvitation,
+  ORIGIN,
+  seedOrg,
+  signUp,
+  type TestServer,
+} from "./harness";
 
 let t: TestServer;
 beforeEach(async () => {
@@ -82,6 +91,45 @@ test("a picture comes small as WebP, kept by the browser for good; anything else
   await signUp(stranger, "stranger@example.com");
   await seedOrg(stranger);
   expect((await thumb("480", "1", stranger)).status).toBe(403);
+});
+
+test("a grid's pictures asked together: each answered as if alone, and one lost is refused at the next ask", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId, channelId } = await seedOrg(owner);
+  const member = await joinByInvitation(t, owner, orgId, "ana@example.com");
+  const put = async (file: File, channel?: string) =>
+    ((await (await upload(owner, orgId, file, channel)).json()) as { id: string }).id;
+  const picture = (n: number) => new File([png(100 + n, 90)], `p${n}.png`, { type: "image/png" });
+  const shared = await put(picture(1), channelId);
+  const own = await put(picture(2));
+  const notes = await put(new File(["one"], "notes.txt", { type: "text/plain" }), channelId);
+  const statuses = (b: Browser) =>
+    Promise.all(
+      [
+        `${shared}/thumb?version=1&w=480`,
+        `${own}/thumb?version=1&w=480`,
+        `${shared}/thumb?version=9&w=480`,
+        `${notes}/thumb?version=1&w=480`,
+        `${crypto.randomUUID()}/thumb?version=1&w=480`,
+        `not-an-id/thumb?version=1&w=480`,
+        `${shared}/thumb?version=1&w=96`,
+      ].map(async (path) => (await b(`/api/app/organizations/${orgId}/artifacts/${path}`)).status),
+    );
+  // A file of the Drive its maker keeps is nobody else's, asked in the same breath as one they see.
+  await owner(`/api/app/organizations/${orgId}/artifacts/${own}/sharing`, {
+    method: "PUT",
+    json: { mode: "conversation", userIds: [], roleIds: [] },
+  });
+  const [mine, theirs] = await Promise.all([statuses(owner), statuses(member)]);
+  expect(mine).toEqual([200, 200, 404, 415, 404, 404, 200]);
+  expect(theirs).toEqual([200, 404, 404, 415, 404, 404, 200]);
+
+  await owner(`/api/app/organizations/${orgId}/artifacts/${shared}`, { method: "DELETE" });
+  expect((await statuses(owner)).filter((s) => s === 200)).toHaveLength(1);
+  const { user } = (await (await member("/api/app/me")).json()) as { user: { id: string } };
+  await owner(`/api/app/organizations/${orgId}/members/${user.id}`, { method: "DELETE" });
+  expect(await statuses(member)).toEqual([403, 403, 403, 403, 403, 403, 403]);
 });
 
 test("a small picture is made from its own stored file: bytes changed behind one file never show for another", async () => {
