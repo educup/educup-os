@@ -203,6 +203,7 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
       if (now.callId) leave();
       stopVoicePlayback();
       store.set({ ...CALL_IDLE_SNAPSHOT, orgId, channelId, status: "connecting" });
+      connect.prepare?.();
       try {
         const { call, join } = await api.calls.start(orgId, channelId, clientId);
         if (store.get().channelId !== channelId) {

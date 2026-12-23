@@ -13,8 +13,8 @@ import { renderApp, screen, settle } from "./render";
 mock.module("livekit-client", fakeLiveKit);
 
 /**
- * Cameras and shared screens in a call: each tile's `<video>` holds the track its person has now, whether it was on
- * before I joined, came after, went, came back or was replaced, and lets go of the one before. Through the app's own
+ * The call's room on the web. Cameras and shared screens: each tile's `<video>` holds the track its person has now, whether it was on
+ * before I joined, came after, went, came back or was replaced, and lets go of the one before. Joining: what is asked for at once. Through the app's own
  * room code over a room that fires LiveKit's events in LiveKit's order (`fakes/call-room.ts`).
  */
 
@@ -29,6 +29,7 @@ beforeEach(() => {
   rui = new FakeParticipant("u:u-rui");
   roomPlan.people = [joao, rui];
   roomPlan.ready = Promise.resolve();
+  roomPlan.mic = undefined;
   rooms.length = 0;
 });
 afterEach(() => {
@@ -237,5 +238,42 @@ describe("a camera or a shared screen in a call", () => {
     await click(screen().getByRole("button", { name: "Sair" }));
     expect(camera.attachedElements).toHaveLength(0);
     expect(document.querySelector(".call-stage")).toBeNull();
+  });
+});
+
+describe("joining", () => {
+  test("the microphone is asked for before the room is connected, once", async () => {
+    let ready: () => void = () => {};
+    roomPlan.ready = new Promise<void>((ok) => {
+      ready = ok;
+    });
+    await join();
+    expect(room().asked).toEqual(["mic on", "connect"]);
+    await says(() => ready());
+    expect(room().asked).toEqual(["mic on", "connect"]);
+    // Muting and coming back are asked of the room as they come.
+    await click(screen().getByRole("button", { name: "Silenciar" }));
+    await click(screen().getByRole("button", { name: "Silenciar" }));
+    expect(room().asked.slice(2)).toEqual(["mic off", "mic on"]);
+  });
+
+  test("a blocked microphone says so, and the call goes on without it", async () => {
+    roomPlan.mic = () => Promise.reject(new DOMException("denied", "NotAllowedError"));
+    await join();
+    expect(screen().getByRole("alert").textContent).toContain("microfone");
+    expect(room().asked).toEqual(["mic on", "connect"]);
+    // Trying again asks the device again.
+    roomPlan.mic = undefined;
+    await click(within(screen().getByRole("alert")).getAllByRole("button")[0] as HTMLElement);
+    expect(room().asked).toEqual(["mic on", "connect", "mic on"]);
+    expect(document.querySelector(".call-stage")).toBeTruthy();
+  });
+
+  test("a room that can't be reached lets go of the microphone opened for it", async () => {
+    roomPlan.ready = Promise.reject(new Error("unreachable"));
+    roomPlan.ready.catch(() => {});
+    await join();
+    expect(screen().getByRole("alert")).toBeTruthy();
+    expect(room().asked).toEqual(["mic on", "connect", "disconnect"]);
   });
 });

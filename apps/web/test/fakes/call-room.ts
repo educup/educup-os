@@ -68,23 +68,30 @@ class FakeLocalParticipant extends FakeParticipant {
       this.room.emit("localTrackPublished");
     } else if (this.publications.delete(source)) this.room.emit("localTrackUnpublished");
   }
-  setMicrophoneEnabled = (on: boolean) => this.set("microphone", on, "audio");
+  setMicrophoneEnabled = async (on: boolean) => {
+    this.room.asked.push(on ? "mic on" : "mic off");
+    if (on) await roomPlan.mic?.();
+    await this.set("microphone", on, "audio");
+  };
   setCameraEnabled = (on: boolean) => this.set("camera", on);
   setScreenShareEnabled = (on: boolean) => this.set("screen_share", on);
 }
 
-/** What a test sets before joining: who is in the room, and what holds `connect` back. */
-export const roomPlan: { people: FakeParticipant[]; me: string; ready: Promise<unknown> } = {
-  people: [],
-  me: "u:u-walter",
-  ready: Promise.resolve(),
-};
+/** What a test sets before joining: who is in the room, what holds `connect` back or fails it, how the mic opens. */
+export const roomPlan: {
+  people: FakeParticipant[];
+  me: string;
+  ready: Promise<unknown>;
+  mic?: (() => Promise<unknown>) | undefined;
+} = { people: [], me: "u:u-walter", ready: Promise.resolve() };
 export const rooms: FakeRoom[] = [];
 
 export class FakeRoom {
   readonly remoteParticipants = new Map<string, FakeParticipant>();
   readonly localParticipant = new FakeLocalParticipant(roomPlan.me, this);
   readonly handlers = new Map<string, Set<Handler>>();
+  /** What the page asked of the room, in order. */
+  readonly asked: string[] = [];
   constructor() {
     rooms.push(this);
   }
@@ -101,11 +108,14 @@ export class FakeRoom {
     for (const handler of [...(this.handlers.get(event) ?? [])]) handler(...args);
   }
   async connect() {
+    this.asked.push("connect");
     for (const p of roomPlan.people) this.remoteParticipants.set(p.identity, p);
     await roomPlan.ready;
   }
   async startAudio() {}
-  async disconnect() {}
+  async disconnect() {
+    this.asked.push("disconnect");
+  }
 
   /** The track of something its person has on arrives here. */
   arrives(p: FakeParticipant, source: string) {

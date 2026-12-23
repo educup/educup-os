@@ -11,7 +11,7 @@ import { keepRoom } from "@/calls/CallStage";
 import { useUntil } from "@/calls/CallTile";
 import { type CallMedia, type CallMediaHandlers, type ConnectCallMedia, voiceLevels } from "@/calls/media";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, NOW, ORG_ID, seedState } from "./fake-api";
-import { type FakeRoom, fakeVoiceCalls } from "./fakes/calls";
+import { type FakeRoom, fakeCallMedia, fakeVoiceCalls } from "./fakes/calls";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => {
@@ -277,6 +277,24 @@ describe("a call ringing me from a DM I don't have yet", () => {
     expect(dialog.textContent).toContain("Chamada de voz");
     expect(dialog.textContent).not.toContain("Chamada de voz em");
   });
+});
+
+test("the room's code is asked for at the press, before the server has answered", async () => {
+  const api = createFakeApi(withCall(seedState()));
+  const order: string[] = [];
+  const start = api.calls.start;
+  api.calls.start = async (...args) => {
+    order.push("server asked");
+    const answer = await start(...args);
+    order.push("server answered");
+    return answer;
+  };
+  const connect: ConnectCallMedia = Object.assign(fakeCallMedia(api), { prepare: () => void order.push("code") });
+  await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api, connectCall: connect });
+  await settle(6);
+  await click(screen().getByRole("button", { name: "Entrar" }));
+  expect(order).toEqual(["code", "server asked", "server answered"]);
+  expect(stage().textContent).toContain("Ada");
 });
 
 describe("a call that goes on", () => {

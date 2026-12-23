@@ -193,19 +193,28 @@ export async function connectRoom(join: CallJoin, options: { on: CallMediaHandle
     void ctx?.close().catch(() => {});
   };
 
+  // The microphone opens while the room connects, and joins with it: asked for after, the others heard this person only
+  // once the device had opened and a second round with the server was over. Whether it opened is said by `setMic`.
+  let opening: Promise<unknown> | null = room.localParticipant.setMicrophoneEnabled(true);
+  opening.catch(() => {});
   try {
     await room.connect(join.url, join.token);
   } catch {
     cleanup();
+    // One that opens for a room that isn't there is let go.
+    void room.disconnect();
     throw new CallMediaError("connect");
   }
-  await room.startAudio().catch(() => {});
+  // Voices play as they come: who is here shows meanwhile.
+  void room.startAudio().catch(() => {});
   publish();
 
   const media: CallMedia = {
     async setMic(next) {
       try {
-        await room.localParticipant.setMicrophoneEnabled(next);
+        const first = next ? opening : null;
+        opening = null;
+        await (first ?? room.localParticipant.setMicrophoneEnabled(next));
       } catch (error) {
         throw isMicBlocked(error) ? new CallMediaError("mic_blocked") : error;
       } finally {

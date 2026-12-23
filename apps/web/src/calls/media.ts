@@ -31,7 +31,11 @@ export interface CallMedia {
   disconnect(): void;
 }
 
-export type ConnectCallMedia = (join: CallJoin, options: { on: CallMediaHandlers }) => Promise<CallMedia>;
+export interface ConnectCallMedia {
+  (join: CallJoin, options: { on: CallMediaHandlers }): Promise<CallMedia>;
+  /** What a call will need whatever the server answers, asked for while it is asked (the room's code). */
+  prepare?(): void;
+}
 
 /**
  * Voices' levels as refs that hold for the tab's life: a face is drawn before there is a room to read, and keeps the ref
@@ -70,10 +74,16 @@ export const screenShareSupported = () =>
 export const isMicBlocked = (error: unknown) =>
   error instanceof Error && (error.name === "NotAllowedError" || error.name === "SecurityError");
 
+const roomCode = () => import("./media-room");
+
 export const connectRoomMedia: ConnectCallMedia = async (join, options) => {
   if (webrtcMissing()) throw new CallMediaError("no_webrtc");
-  const { connectRoom } = await import("./media-room");
+  const { connectRoom } = await roomCode();
   return connectRoom(join, options);
+};
+connectRoomMedia.prepare = () => {
+  // A failed download is told by `connectRoomMedia`, which asks again.
+  if (!webrtcMissing()) void roomCode().catch(() => {});
 };
 
 /** How calls reach the media server: the real room, or a test's and a story's stand-in (`AppServices.connectCall`). */
