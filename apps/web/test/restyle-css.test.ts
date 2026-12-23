@@ -292,9 +292,7 @@ test("no `:has()` reads an inline style: what is hidden or shown says so in an a
     (s) => verdicts.push(readsStyle(s)),
   );
   expect(verdicts).toEqual([true, true, false, false]);
-  // A phone's three, which ask whether a chat is the page on screen: they apply at its width alone.
-  const found = (await offenders((s) => readsStyle(s))).filter((at) => !at.startsWith("apps/web/src/responsive.css:"));
-  expect(found).toEqual([]);
+  expect(await offenders((s) => readsStyle(s))).toEqual([]);
 });
 
 test("a sibling rule whose last part could be anything names the box it is in", async () => {

@@ -302,7 +302,7 @@ html .side-row--press:focus-visible:not([data-pointed]) {
   --side-head-h: inherit;
 }
 @media (min-width: 761px) {
-  /* The column on screen (`data-shown`, SideColumn.tsx), never one a kept conversation left hidden in the page. Said by
+  /* The column on screen (`data-shown`, lib/activity-dom.ts), never one a kept conversation left hidden in the page. Said by
      an attribute of its own, twice for its weight: a `:has()` that reads the inline `display: none` React hides it with
      has every inline style that changes anywhere, on each frame of a drag or a glide, restyle all that ask one. */
   .shell__work > .shell__pages:has(> .members-side[data-shown][data-shown]) {

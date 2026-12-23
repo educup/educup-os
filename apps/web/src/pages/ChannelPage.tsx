@@ -4,6 +4,7 @@
 // memoization is written by hand).
 
 import { useDayLabel } from "@/hooks/useAgo";
+import { markShown } from "@/lib/activity-dom";
 import "./channel-activity.css";
 import type {
   Agent,
@@ -454,7 +455,7 @@ import { RowBar } from "@/components/RowBar";
 import { type MessageToolsRef, RowTools, TouchEntries } from "@/components/RowTools";
 import { SecretItemsCard } from "@/components/SecretItemsCard";
 import { SectorSelect } from "@/components/SectorSelect";
-import { markShown, SideSheet } from "@/components/SideColumn";
+import { SideSheet } from "@/components/SideColumn";
 import { SidePanel } from "@/components/SidePanel";
 import { ChannelWelcome, colorOf } from "@/components/Sky";
 import { isStoppable, StopButton, useContinueRun, useStopRun, useWasContinued } from "@/components/StopRun";
@@ -951,7 +952,7 @@ export function ChannelSkeleton({
   const { t } = useTranslation();
   const Tag = panel ? "section" : "main";
   return (
-    <Tag className={cx("shell__main shell__main--chat", panel && "thread-panel__chat")}>
+    <Tag ref={markShown} className={cx("shell__main shell__main--chat", panel && "thread-panel__chat")}>
       <SkeletonGroup label={t("common.loadingMessages")} className="channel__skeleton">
         {dm ? (
           <header className="channel__header">

@@ -36,7 +36,7 @@ import { useOrg } from "@/components/org-context";
 import { StatusLine } from "@/components/Presence";
 import { ProfileTrigger } from "@/components/ProfileCard";
 import { unshownRow } from "@/components/Sidebar";
-import { markShown, RecentFiles, SideHead, SideSection, useRecentFiles } from "@/components/SideColumn";
+import { RecentFiles, SideHead, SideSection, useRecentFiles } from "@/components/SideColumn";
 import { ChannelThreadsButton } from "@/components/threads/ThreadLines";
 import { useAgo } from "@/hooks/useAgo";
 import { useArrived } from "@/hooks/useArrived";
@@ -53,6 +53,7 @@ import {
   usePresences,
   usePresencesLoaded,
 } from "@/hooks/usePresence";
+import { markShown } from "@/lib/activity-dom";
 import { useStreams } from "@/realtime/context";
 import "./members.css";
 
