@@ -224,6 +224,18 @@ function FileLine({ file: a }: { file: Artifact }) {
 /** How soon after the person's toggle a column that comes or goes glides (a page's first paint never does). */
 const MOVED_MS = 600;
 
+/**
+ * On the column (`.members-side`): marks the one on screen for side-column.css. React takes a ref off what a kept
+ * conversation hides, and gives it back before that one paints again.
+ */
+export function markShown(column: HTMLElement | null) {
+  if (!column) return;
+  column.dataset.shown = "";
+  return () => {
+    delete column.dataset.shown;
+  };
+}
+
 /** Not one a kept conversation left in the page: React's `<Activity>` hides those with an inline `display: none`. */
 const SHOWN = ':not([style*="display: none"])';
 const shownIn = (pages: HTMLElement, selector: string) =>

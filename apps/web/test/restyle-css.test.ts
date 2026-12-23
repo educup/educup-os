@@ -126,6 +126,17 @@ function restylesPage(selector: Part[]) {
 }
 
 /**
+ * `:has()` that reads an inline style: every style a script sets, each frame of a drag, a glide or a resize, then has
+ * the browser ask again, and restyle, whatever asks a `:has()` over it (<html>, the shell, the page).
+ */
+const readsStyle = (selector: Part[], inside = false): boolean =>
+  selector.some(
+    (p) =>
+      (inside && p.type === "attribute" && p.name === "style") ||
+      (p.selectors ?? []).some((s) => readsStyle(s, inside || p.kind === "has")),
+  );
+
+/**
  * What is all over a page. `:hover` keeps one list for the app too: one rule from a hovered part to a tag or a class of
  * these, and every box with a hover of its own restyles each of them it holds, as the pointer enters and leaves it. The
  * hovered part sets a property on itself instead, and what it holds reads it.
@@ -232,6 +243,18 @@ test("no hover restyles every word, icon or face a page holds: what follows `:ho
   );
   expect(verdicts).toEqual([true, true, true, false, false, false]);
   expect(await offenders(hoversAll)).toEqual([]);
+});
+
+test("no `:has()` reads an inline style: what is hidden or shown says so in an attribute of its own", async () => {
+  const verdicts: boolean[] = [];
+  selectorsOf(
+    '.a:has(> .b[style]) {top: 0} .a:has(~ .b:not([style*="none"])) {top: 0} .a[style*="none"] {top: 0} .a:has(> .b[data-shown]) {top: 0}',
+    (s) => verdicts.push(readsStyle(s)),
+  );
+  expect(verdicts).toEqual([true, true, false, false]);
+  // A phone's three, which ask whether a chat is the page on screen: they apply at its width alone.
+  const found = (await offenders((s) => readsStyle(s))).filter((at) => !at.startsWith("apps/web/src/responsive.css:"));
+  expect(found).toEqual([]);
 });
 
 test("a sibling rule whose last part could be anything names the box it is in", async () => {

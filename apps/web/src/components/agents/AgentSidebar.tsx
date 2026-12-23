@@ -40,7 +40,7 @@ import { OpensAgent } from "@/components/OpensAgent";
 import { useOrg } from "@/components/org-context";
 import { StatusLine } from "@/components/Presence";
 import { useRightHandNoComputer } from "@/components/RightHandSettings";
-import { RecentFiles, SideSection as Section, SideHead, useRecentFiles } from "@/components/SideColumn";
+import { markShown, RecentFiles, SideSection as Section, SideHead, useRecentFiles } from "@/components/SideColumn";
 import { SidePanel } from "@/components/SidePanel";
 import { AgentCover, ComputerSky, colorOf } from "@/components/Sky";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -98,7 +98,7 @@ export function AgentSidebar({
   );
   if (!floating || !onClose) {
     return (
-      <aside className="members-side dm-side" aria-label={t("agentSide.label")}>
+      <aside ref={markShown} className="members-side dm-side" aria-label={t("agentSide.label")}>
         <SideHead onClose={onClose} />
         <div className="side-col__scroll">{body}</div>
       </aside>
