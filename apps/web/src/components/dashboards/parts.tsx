@@ -129,7 +129,8 @@ export function BoardFacts({
   updatedAt: string;
 }) {
   const { t, i18n } = useTranslation();
-  const now = useNow(60_000);
+  const whenAt = (at: number) => relativeTime(t, i18n.language, updatedAt, new Date(at));
+  const now = useNow(60_000, whenAt);
   const facts: LineFact[] = [];
   if (owner)
     facts.push({
@@ -147,7 +148,7 @@ export function BoardFacts({
   facts.push({
     key: "updated",
     icon: "clock",
-    text: t("dashboards.meta.updated", { when: relativeTime(t, i18n.language, updatedAt, new Date(now)) }),
+    text: t("dashboards.meta.updated", { when: whenAt(now) }),
   });
   return <FactLine facts={facts} />;
 }

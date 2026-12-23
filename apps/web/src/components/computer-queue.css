@@ -77,8 +77,8 @@ html .cq-link:focus-visible:not([data-pointed]) {
   cursor: pointer;
 }
 @media (hover: hover) {
-  .cq__open:hover .cq__l1 b {
-    color: var(--agent);
+  .cq__open:hover {
+    --cq-name: var(--agent);
   }
 }
 html .cq__open:focus-visible:not([data-pointed]) {
@@ -137,6 +137,7 @@ html .cq__open:focus-visible:not([data-pointed]) {
 }
 .cq__l1 b {
   min-width: 0;
+  color: var(--cq-name, inherit);
   font-weight: 600;
   overflow-wrap: anywhere;
 }

@@ -193,7 +193,11 @@
     .working-tail,
     .ac-skeleton-group,
     .ac-skeleton-conversation,
-    .ac-notice
+    .ac-notice,
+    .ac-empty,
+    .consult-dialog__whole,
+    .mi-ephemeral,
+    .thread-stub
   ) {
   --row-gap: 0px;
 }
@@ -215,7 +219,11 @@
     .working-tail,
     .ac-skeleton-group,
     .ac-skeleton-conversation,
-    .ac-notice
+    .ac-notice,
+    .ac-empty,
+    .consult-dialog__whole,
+    .mi-ephemeral,
+    .thread-stub
   ) {
   --row-gap: var(--msg-part-gap);
 }

@@ -90,7 +90,11 @@ export function ApprovalCard({
       </div>
       {title && <p className="ac-approval__title">{title}</p>}
       {action && <div className="ac-approval__action">{action}</div>}
-      {detail && <p className="ac-approval__detail">{detail}</p>}
+      {detail && (
+        <p className="ac-approval__detail" data-scrolls="">
+          {detail}
+        </p>
+      )}
       {why && <p className="ac-approval__why">{why}</p>}
       {(actions || more) && (
         <div className="ac-approval__actions ac-acts">

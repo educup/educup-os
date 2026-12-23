@@ -2464,7 +2464,13 @@ export type ChannelEvent =
       /** With `message` left out: the person who wrote it (null for an agent), so their typing line ends with it. */
       authorUserId?: string | null;
     }
-  | { type: "message.revised" | "message.receipts"; channelId: string }
+  | { type: "message.revised"; channelId: string }
+  /** How far messages got (`receipts`: those this person may see); an older server says only that some changed. */
+  | {
+      type: "message.receipts";
+      channelId: string;
+      receipts?: { id: string; version: string; delivery: NonNullable<Message["delivery"]> }[];
+    }
   | { type: "message.deleted"; channelId: string; message: Message }
   /** Someone joined or left, or an agent's way of replying changed (agents carry `autoReply`). */
   | {

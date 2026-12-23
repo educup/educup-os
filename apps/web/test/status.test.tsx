@@ -39,7 +39,7 @@ const press = async (el: Element, key: string) => {
  */
 const openDialog = async () => {
   const row = account();
-  row.focus();
+  await act(async () => row.focus());
   await press(row, "Enter");
   await press(document.activeElement as HTMLElement, "ArrowDown");
   await press(document.activeElement as HTMLElement, "ArrowRight");
@@ -112,7 +112,7 @@ describe("Definir status", () => {
     await settle(1);
     // The picker floats over the dialog, in its own layer.
     const picker = document.querySelector<HTMLElement>('.ac-emoji-popover[aria-label="Emojis"]') as HTMLElement;
-    await click(within(picker).getByRole("button", { name: "party popper", hidden: true }));
+    await click(await within(picker).findByRole("button", { name: "party popper", hidden: true }));
     await settle(2);
     expect(within(dialog).getByRole("button", { name: "Escolher emoji" }).textContent).toBe("🎉");
     await click(within(dialog).getByRole("button", { name: "Salvar" }));

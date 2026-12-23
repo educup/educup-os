@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { channelTopic } from "@agenteschat/adapters";
 import { and, eq, schema } from "@agenteschat/db";
 import {
   acknowledgeMessages,
   addReceiptSummaries,
+  type ChannelEvent,
+  channelActivityForViewers,
   deleteMessage,
   insertMessage,
   messageHistory,
@@ -151,4 +154,71 @@ test("workspace reset erases revisions and receipts but preserves the administra
   expect(await versions()).toHaveLength(0);
   expect(await receipts()).toHaveLength(0);
   expect(await messageReceiptSetting(f.db, f.owner.id, orgId)).toEqual({ enabled: false });
+});
+
+test("the event of a receipt tells each person the counts the message's own read shows them, and nobody else's", async () => {
+  const { orgId, channelId, reader, m, ack } = await seed();
+  // There since, but not when the message was written: nothing says to them who read it.
+  const later = await addMember(f.db, orgId, "member", "After");
+  await f.db.insert(schema.channelMembers).values({ orgId, channelId, userId: later.id });
+  const newest = await addMember(f.db, orgId, "member", "Newest");
+  const agents = await insertMessage(f.db, {
+    orgId,
+    channelId,
+    author: { type: "agent", agentId: f.agent.id, runId: null, hop: 1, stretchId: null },
+    body: "An agent's words",
+  });
+  const heard: ChannelEvent[] = [];
+  const off = f.pubsub.subscribe(channelTopic(channelId), (event) => {
+    heard.push(event as ChannelEvent);
+  });
+  const told = async (event: ChannelEvent | undefined, viewerId: string) =>
+    (await channelActivityForViewers(f.db, orgId, event as ChannelEvent))(viewerId);
+  const read = async (viewerId: string) => {
+    const rows = [messageView(m), messageView(agents)];
+    await addReceiptSummaries(f.db, viewerId, orgId, rows);
+    return rows.flatMap((r) => (r.delivery ? [{ id: r.id, version: ack.version, delivery: r.delivery }] : []));
+  };
+
+  await acknowledgeMessages(f, reader.id, orgId, channelId, [
+    { ...ack, read: false },
+    { id: agents.id, version: agents.createdAt.toISOString(), read: true },
+  ]);
+  await acknowledgeMessages(f, reader.id, orgId, channelId, [ack]);
+  expect(heard).toHaveLength(2);
+  for (const event of heard)
+    for (const viewer of [f.owner, reader, later]) {
+      const shown = await told(event, viewer.id);
+      expect(shown).toEqual({ type: "message.receipts", channelId, receipts: await read(viewer.id) });
+    }
+  expect(await read(f.owner.id)).toMatchObject([{ id: m.id, delivery: { readCount: 1 } }]);
+  expect(await read(later.id)).toEqual([]);
+
+  // Two in a row for the same people, then one for one person more: each is told of theirs.
+  const two = [];
+  for (const body of ["Before", "Still before", "After they came"]) {
+    if (body === "After they came")
+      await f.db.insert(schema.channelMembers).values({ orgId, channelId, userId: newest.id });
+    two.push(await insertMessage(f.db, { orgId, channelId, author: { type: "person", userId: f.owner.id }, body }));
+  }
+  const ids = two.map((row) => row.id);
+  const event = { type: "message.receipts" as const, channelId, messageIds: ids };
+  const idsTold = async (viewerId: string) =>
+    ((await told(event, viewerId)) as { receipts: { id: string }[] }).receipts.map((r) => r.id);
+  expect(await idsTold(reader.id)).toEqual(ids);
+  expect(await idsTold(newest.id)).toEqual(ids.slice(2));
+
+  // Turned off since: no counts for anyone, as no read shows them.
+  await messageReceiptSetting(f.db, f.owner.id, orgId, false);
+  expect(await told({ ...(heard[1] as ChannelEvent) }, f.owner.id)).toEqual({
+    type: "message.receipts",
+    channelId,
+    receipts: [],
+  });
+  // From a process that says no ids: as it came, and the app reads its conversation again.
+  expect(await told({ type: "message.receipts", channelId }, f.owner.id)).toEqual({
+    type: "message.receipts",
+    channelId,
+  });
+  off();
 });

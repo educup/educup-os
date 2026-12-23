@@ -37,18 +37,17 @@ export function ReturnLine({
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  // "amanhã às 09:00" turns into "às 09:00" 12 h before.
-  const now = useNow(60_000);
   const text = useRef<HTMLSpanElement>(null);
   const first = returns[0];
   const name = first ? (dir.agentName(first.agentId) ?? t("channel.unknownAgent")) : "";
-  const sentence = first ? returnSentence(t, i18n.language, first, markInk(name), { canAnswer, now }) : "";
+  const sentenceAt = (at: number, short = false) =>
+    first ? returnSentence(t, i18n.language, first, markInk(name), { canAnswer, now: at, short }) : "";
+  // "amanhã às 09:00" turns into "às 09:00" 12 h before.
+  const now = useNow(60_000, (at) => `${sentenceAt(at)}|${sentenceAt(at, true)}`);
+  const sentence = sentenceAt(now);
   const step = useFitStep(text, 2, `${sentence}|${first?.about ?? ""}`, ".ac-typing__said > b");
   if (!first) return null;
-  const words =
-    step === 1 && !first.held
-      ? returnSentence(t, i18n.language, first, markInk(name), { canAnswer, now, short: true })
-      : sentence;
+  const words = step === 1 && !first.held ? sentenceAt(now, true) : sentence;
   return (
     <>
       <span className="ac-typing__avatars" aria-hidden="true">

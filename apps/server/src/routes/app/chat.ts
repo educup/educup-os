@@ -10,6 +10,8 @@ import {
   consultationConversation,
   consultationsIn,
   createChannel,
+  DELETED_LOOKUP,
+  deletedMessages,
   deleteMessage,
   handedConversation,
   hiddenActiveRunsIn,
@@ -25,14 +27,14 @@ import {
   MEDIA_REFUSALS,
   type MessageView,
   messageCard,
+  messageDeliveries,
   messageHistory,
   messageReceiptSetting,
   openConsultationsIn,
   pendingReturns,
   postPersonMessage,
-  putReceiptSummaries,
+  putDeliveries,
   QUOTE_TEXT_CHARS,
-  receiptSummaries,
   requireChannelAccess,
   reviseMessage,
   STICKER_MOODS,
@@ -733,7 +735,7 @@ export function chatRoutes(deps: AppDeps) {
       const q = c.req.valid("query");
       const userId = c.get("user").id;
       const include = q.include?.split(",") ?? [];
-      let delivery: ReturnType<typeof receiptSummaries> | undefined;
+      let delivery: ReturnType<typeof messageDeliveries> | undefined;
       const options = {
         includeDeleted: true,
         deletedIds: q.deletedIds,
@@ -746,7 +748,7 @@ export function chatRoutes(deps: AppDeps) {
         // Asked as soon as the page's rows are known, beside what else is read of them.
         onRows: (rows: { id: string; authorType: string; deletedAt: Date | null }[]) => {
           const said = rows.filter((m) => !m.deletedAt && m.authorType === "person").map((m) => m.id);
-          delivery = receiptSummaries(db, userId, orgId, said);
+          delivery = messageDeliveries(db, orgId, said, userId);
           // Said where it is waited for, below.
           delivery.catch(() => {});
         },
@@ -754,13 +756,46 @@ export function chatRoutes(deps: AppDeps) {
       const artifacts = deps.extras?.artifacts;
       if (!include.includes("cards") || !artifacts) {
         const messages = await listMessages(db, userId, orgId, channelId, options);
-        putReceiptSummaries(messages, (await delivery) ?? []);
+        putDeliveries(messages, (await delivery) ?? []);
         return c.json({ messages }, 200);
       }
       const { messages, cards } = await listMessagesWithCards(artifacts, userId, orgId, channelId, options);
       const files = await withPersonFacts(db, userId, orgId, cards.artifacts);
-      putReceiptSummaries(messages, (await delivery) ?? []);
+      putDeliveries(messages, (await delivery) ?? []);
       return c.json({ messages, cards: { ...cards, artifacts: files } }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/deleted-messages",
+      tags,
+      security,
+      summary: "Deletion placeholders of the messages an app holds, across conversations",
+      description:
+        "What `GET …/channels/{channelId}/messages?deletedIds=` answers, for every conversation in one request: a `POST` for the ids it carries, it changes nothing. A conversation left out of the answer can't be read any more.",
+      request: {
+        params: OrgParams,
+        body: body(
+          z.object({
+            conversations: z
+              .array(z.object({ channelId: z.uuid(), ids: z.array(z.uuid()).min(1).max(DELETED_LOOKUP.ids) }))
+              .min(1)
+              .max(DELETED_LOOKUP.conversations)
+              .refine((all) => all.reduce((n, c) => n + c.ids.length, 0) <= DELETED_LOOKUP.ids, "Too many messages"),
+          }),
+        ),
+      },
+      responses: {
+        200: json(z.object({ conversations: z.array(z.object({ channelId: z.uuid(), messages: z.array(Message) })) })),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const { conversations } = c.req.valid("json");
+      return c.json({ conversations: await deletedMessages(db, c.get("user").id, orgId, conversations) }, 200);
     },
   );
 

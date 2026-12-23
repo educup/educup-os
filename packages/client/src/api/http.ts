@@ -1,4 +1,5 @@
 import { withoutTrailingSlashes } from "../lib/server";
+import { createReadJoiner } from "./join-reads";
 import type { VideoStills } from "./types";
 
 /**
@@ -44,6 +45,8 @@ export interface RequestOptions {
   method?: Method;
   json?: unknown;
   query?: Record<string, string | number | undefined | null>;
+  /** A `POST` that only reads (what it asks for is too long for an address): waited for as a read, and no write. */
+  reads?: boolean;
   /** This request's own, such as the bot check's token. */
   headers?: Record<string, string>;
   /** Stops a write the caller can stop (a large upload's Cancel). */
@@ -83,6 +86,8 @@ export interface TransportOptions {
   readTimeoutMs?: number;
   /** Answers already on their way (the web's page asks for what its address names before the app has loaded). */
   early?: EarlyAnswers;
+  /** Joins the reads of one conversation or workspace asked at the same moment in one request (`createReadJoiner`). */
+  join?: boolean;
   /** Draws a video's stills before it is uploaded, where the platform can; null when it can't. */
   stillsOf?: (file: File) => Promise<VideoStills | null>;
 }
@@ -202,7 +207,10 @@ export const writesInFlight = () => writing;
 export function createRequester(transportOptions: TransportOptions = {}) {
   const t = transport(transportOptions);
   const readTimeoutMs = transportOptions.readTimeoutMs ?? READ_TIMEOUT_MS;
-  return async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const joined = transportOptions.join ? createReadJoiner((path) => request(path)) : undefined;
+  return request;
+
+  async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
     const method = options.method ?? (options.json === undefined ? "GET" : "POST");
     const headers: Record<string, string> = {
       ...(t.headers ? await t.headers() : {}),
@@ -220,14 +228,16 @@ export function createRequester(transportOptions: TransportOptions = {}) {
       if (qs) url += `?${qs}`;
     }
     // Only reads: a write cut short may still have happened on the server.
-    const deadline = method === "GET" ? new AbortController() : null;
+    const reading = method === "GET" || options.reads === true;
+    const deadline = reading ? new AbortController() : null;
     const timer = deadline ? setTimeout(() => deadline.abort(), readTimeoutMs) : null;
     const signal = deadline?.signal ?? options.signal;
     const counted = !deadline && !options.keepalive;
     if (counted) writing++;
-    if (method !== "GET") transportOptions.early?.drop();
+    if (!reading) transportOptions.early?.drop();
     try {
-      const early = deadline ? transportOptions.early?.take(url) : undefined;
+      const early =
+        method === "GET" ? (transportOptions.early?.take(url) ?? joined?.take(url.slice(t.base.length))) : undefined;
       const answered =
         early &&
         (await orAborted(
@@ -262,7 +272,7 @@ export function createRequester(transportOptions: TransportOptions = {}) {
       if (timer) clearTimeout(timer);
       if (counted) writing--;
     }
-  };
+  }
 }
 
 /** JSON body, or `ApiError` from `{ error: { code, message } }`. */

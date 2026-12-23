@@ -32,10 +32,19 @@ export async function countQueries<T>(fn: () => Promise<T>): Promise<{ result: T
 /** Current count in this async context (0 outside a traced unit). */
 export const currentQueryCount = () => queryTrace.getStore()?.count ?? 0;
 
-const transactionScope = new AsyncLocalStorage<true>();
+const transactionScope = new AsyncLocalStorage<{ open: boolean }>();
 
-/** Whether this code runs inside a transaction's callback, on a database `trackTransactions` marked. */
-export const inTransaction = () => transactionScope.getStore() === true;
+/**
+ * Whether this code runs inside a transaction's callback, on a database `trackTransactions` marked. Work the callback
+ * started and didn't wait for is outside it again once the transaction has ended.
+ */
+export const inTransaction = () => transactionScope.getStore()?.open === true;
+
+/**
+ * `work` as a caller of its own, in no transaction: for what starts inside one and must not be waited for there (a test
+ * whose fake server is somebody else, acting meanwhile).
+ */
+export const outsideTransaction = <T>(work: () => T): T => transactionScope.run({ open: false }, work);
 
 /**
  * Marks each transaction of `db` for `inTransaction` (its savepoints run inside it). A transaction holds a connection,
@@ -44,6 +53,13 @@ export const inTransaction = () => transactionScope.getStore() === true;
 export function trackTransactions<D extends object>(db: D): D {
   const target = db as unknown as { transaction: (run: (tx: unknown) => unknown, config?: unknown) => unknown };
   const begin = target.transaction.bind(db);
-  target.transaction = (run, config) => begin((tx) => transactionScope.run(true, () => run(tx)), config);
+  target.transaction = async (run, config) => {
+    const scope = { open: true };
+    try {
+      return await begin((tx) => transactionScope.run(scope, () => run(tx)), config);
+    } finally {
+      scope.open = false;
+    }
+  };
   return db;
 }

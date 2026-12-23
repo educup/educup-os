@@ -1,7 +1,8 @@
 /**
  * The pages `ui-bench.ts` never opens, measured the same way (the built app in headless Chrome, its CPU slowed, against
  * a server on a seeded folder): an agent's page and its tabs, a task, the wiki, a dashboard, three sections of the
- * settings, the app store, a document, a canvas and a presentation, a picture and a PDF, and the search.
+ * settings, the app store, a document, a canvas and a presentation, a picture and a PDF, and the search. Then what
+ * opens over a conversation with a click or a key: the command menu, a new agent, the app store and a task.
  *
  *   bun apps/server/scripts/perf/seed-pages.ts <seeded folder> <folder>
  *   bun run --cwd apps/web build
@@ -108,6 +109,22 @@ const PAGES: [name: string, path: string, content: string][] = [
   ],
   ["Search", "/search", `document.querySelectorAll(".search-hit").length > 5`],
 ];
+/**
+ * What opens over the conversation: pressed as a person does (the pointer gets there first, so what a hover asks for
+ * is asked for), and timed from the click or the key itself until `content` is drawn.
+ */
+const OVER: Record<string, { press: string | "Ctrl+K"; from?: string }> = {
+  "Over: command menu": { press: "Ctrl+K" },
+  "Over: new agent": { press: "button.sidebar__new-agent" },
+  "Over: app store": { press: 'nav a[href*="apps=store"]' },
+  "Over: task": { press: 'article[data-message-id] a[href$="/issues/5"]', from: `/c/${seed.taskChannelId}` },
+};
+PAGES.push(
+  ["Over: command menu", "", inDialog(`d.querySelector("input") && d.querySelectorAll("[role=option]").length > 5`)],
+  ["Over: new agent", "", inDialog(`d.innerText.length > 80`)],
+  ["Over: app store", "", inDialog(`d.innerText.includes("GitHub") && d.querySelectorAll("button").length > 10`)],
+  ["Over: task", "", inDialog(`d.innerText.includes("Steps to reproduce")`)],
+);
 const wanted = PAGES.filter(([name]) => !flags.only || new RegExp(flags.only).test(name));
 
 // ── The server, on a copy of the folder ──
@@ -264,7 +281,32 @@ async function main() {
   };
 
   const raw = new Map<string, { first: Visit[]; second: Visit[] }>();
+  /** Presses it as a person does, the page's clock (`window.__at`) set by the press itself. */
+  const press = async (what: string) => {
+    await run(
+      `(() => { window.__at = Infinity; for (const type of ["click", "keydown"]) addEventListener(type, (e) => { if (e.key !== "Control") window.__at = Math.min(window.__at, e.timeStamp); }, true); })()`,
+    );
+    if (what === "Ctrl+K") {
+      const key = { key: "k", code: "KeyK", windowsVirtualKeyCode: 75, modifiers: 2 };
+      for (const type of ["rawKeyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, ...key });
+      return;
+    }
+    const at = await run<{ x: number; y: number } | null>(
+      `(() => { const el = [...document.querySelectorAll(${JSON.stringify(what)})].filter((e) => e.checkVisibility()).at(-1); if (!el) return null; el.scrollIntoView({ block: "nearest" }); const r = el.getBoundingClientRect(); return { x: r.x + Math.min(r.width / 2, 40), y: r.y + r.height / 2 }; })()`,
+    );
+    if (!at) throw new Error(`nothing to press: ${what}`);
+    const mouse = (type: string, more = {}) => cdp("Input.dispatchMouseEvent", { type, ...at, ...more });
+    await mouse("mouseMoved");
+    await Bun.sleep(120);
+    for (const type of ["mousePressed", "mouseReleased"]) await mouse(type, { button: "left", clickCount: 1 });
+  };
   async function visit(name: string, path: string, content: string, which: "first" | "second", keep: boolean) {
+    const start = OVER[name]?.from;
+    if (start) {
+      await go(org + start);
+      await until(messages, "window.__at");
+      await quiet();
+    }
     await cdp("HeapProfiler.collectGarbage");
     if (keep) {
       await cdp("Profiler.enable");
@@ -274,7 +316,9 @@ async function main() {
     const before = { work: await spent(), requests, bytes };
     asked.length = 0;
     zero = Date.now();
-    await go(org + path);
+    const over = OVER[name];
+    if (over) await press(over.press);
+    else await go(org + path);
     if (name === "Search") {
       // Its own field, not one of the conversation it was opened from, which is on screen until the page's code comes.
       await until(page('m.querySelector("input")'), "window.__at");

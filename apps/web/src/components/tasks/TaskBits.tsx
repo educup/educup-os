@@ -112,8 +112,13 @@ export function useTaskStop() {
  */
 function WaitState({ task, line = false }: { task: ManagedTask; line?: boolean }) {
   const { t, i18n } = useTranslation();
-  const now = useNow(30_000);
-  const words = taskWaitWords(t, i18n.language, task, now);
+  const wordsAt = (at: number) => taskWaitWords(t, i18n.language, task, at);
+  const words = wordsAt(
+    useNow(30_000, (at) => {
+      const said = wordsAt(at);
+      return `${said?.state}|${said?.next}`;
+    }),
+  );
   if (!words) return null;
   const yours = waitsOnYou(task);
   return (
@@ -256,12 +261,13 @@ function TaskWaitLine({ group }: { group: TaskWaitGroup }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const go = useContinueTasks(org.id);
-  const now = useNow(30_000);
+  const textAt = (at: number) => taskWaitGroupText(t, i18n.language, group, at);
+  const now = useNow(30_000, textAt);
   return (
     <p className="tm-waitline">
       <span className="tm-waitline__text ac-iconline">
         <Icon name={group.wait.code === "usage_pause" ? "pause" : "clock"} size={14} />
-        <span>{taskWaitGroupText(t, i18n.language, group, now)}</span>
+        <span>{textAt(now)}</span>
       </span>
       {group.continuable.length > 0 && (
         <Button

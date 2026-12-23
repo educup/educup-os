@@ -22,13 +22,16 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { etagMatches } from "../../http/byte-range";
 import { apiError, errorResponse } from "../../http/errors";
 import { githubAppOf } from "../github-app";
-import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
 
 /**
  * Previews one person's apps may ask for: every link of the conversations they scroll through, never a script using
  * this server to read pages for it.
  */
 export const LINK_PREVIEWS_PER_PERSON = { limit: 120, windowMs: 60_000 };
+/** The most links one request asks for, and how long it waits for sites this server hasn't read yet. */
+const LINKS_AT_ONCE = 50;
+const LINKS_WAIT_MS = 300;
 
 const LinkPreview = z
   .object({
@@ -124,6 +127,37 @@ export function linkPreviewRoutes(deps: AppDeps) {
           icon: null,
         }
       : null;
+  }
+
+  type PreviewAnswer = { preview: z.infer<typeof LinkPreview> | null };
+  /** A link's card for a member of the workspace; `limited`: this person asked for too many. */
+  async function previewFor(
+    orgId: string,
+    userId: string,
+    url: string,
+    messageId: string | undefined,
+  ): Promise<PreviewAnswer | "limited"> {
+    if (!deps.config.LINK_PREVIEWS) return { preview: null };
+    if (!(await deps.adapters.rateLimiter.consume(`link-previews:${userId}`, LINK_PREVIEWS_PER_PERSON)).allowed)
+      return "limited";
+    // An app from before `messageId` gets no card: only a message's own link is ever read.
+    const allowed = messageId ? await mayPreviewLink(deps.db, userId, orgId, messageId, url) : false;
+    if (!allowed || !messageId) return { preview: null };
+    const ref = githubRef(url);
+    if (ref && !(await githubCardsEnabled(deps.db, orgId, userId))) return { preview: null };
+    const preview = ref
+      ? await github({ orgId, connection: "public", viewer: userId, grantVersion: "anonymous" }, url, () =>
+          discussion(orgId, url),
+        )
+      : await previews.preview(orgId, url);
+    if (preview?.image)
+      preview.image = `/api/app/organizations/${orgId}/link-preview-thumbnail/${messageId}/${preview.image}`;
+    if (!preview || !ref) return { preview };
+    const extra = await extras(orgId, userId, url);
+    return {
+      preview:
+        extra && (await mayPreviewLink(deps.db, userId, orgId, messageId, url)) ? { ...preview, ...extra } : null,
+    };
   }
 
   const status = async (orgId: string, userId: string) => {
@@ -278,41 +312,58 @@ export function linkPreviewRoutes(deps: AppDeps) {
       if (!(await getMembership(deps.db, user.id, orgId))) {
         return apiError(c, 403, "forbidden", "You are not a member of this organization");
       }
-      if (!deps.config.LINK_PREVIEWS) return c.json({ preview: null }, 200);
-      if (!(await deps.adapters.rateLimiter.consume(`link-previews:${user.id}`, LINK_PREVIEWS_PER_PERSON)).allowed) {
-        return apiError(c, 429, "rate_limited", "Slow down");
-      }
-      // An app from before `messageId` gets no card: only a message's own link is ever read.
-      const allowed = messageId ? await mayPreviewLink(deps.db, user.id, orgId, messageId, url) : false;
-      const ref = githubRef(url);
-      if (allowed && ref && !(await githubCardsEnabled(deps.db, orgId, user.id))) return c.json({ preview: null }, 200);
-      const preview =
-        allowed && messageId
-          ? ref
-            ? await github({ orgId, connection: "public", viewer: user.id, grantVersion: "anonymous" }, url, () =>
-                discussion(orgId, url),
-              )
-            : await previews.preview(orgId, url)
-          : null;
-      if (preview?.image && messageId) {
-        preview.image = `/api/app/organizations/${orgId}/link-preview-thumbnail/${messageId}/${preview.image}`;
-      }
+      const answer = await previewFor(orgId, user.id, url, messageId);
+      if (answer === "limited") return apiError(c, 429, "rate_limited", "Slow down");
       c.header("Cache-Control", "private, no-store");
-      if (preview && messageId && ref) {
-        const extra = await extras(orgId, user.id, url);
-        return c.json(
-          {
-            preview:
-              extra && (await mayPreviewLink(deps.db, user.id, orgId, messageId, url))
-                ? { ...preview, ...extra }
-                : null,
-          },
-          200,
-        );
-      }
-      return c.json({ preview }, 200);
+      return c.json(answer, 200);
     },
   );
 
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/link-previews",
+      tags: ["Chat"],
+      security,
+      summary: "The cards of several links in one request (members)",
+      description:
+        "Each as `GET …/link-preview` answers it, by the same checks; a `POST` for the addresses it carries, it changes nothing. Null in a link's place: its site hasn't answered yet, or this person asked for too many. Ask for that one with `GET …/link-preview`, so a slow site holds no other card back.",
+      request: {
+        params: OrgParams,
+        body: body(
+          z.object({
+            links: z
+              .array(z.object({ url: z.string().min(1).max(LINK_PREVIEW_LIMITS.urlMax), messageId: z.uuid() }))
+              .min(1)
+              .max(LINKS_AT_ONCE),
+          }),
+        ),
+      },
+      responses: {
+        200: json(z.object({ previews: z.array(z.object({ preview: LinkPreview.nullable() }).nullable()) })),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const { links } = c.req.valid("json");
+      const user = c.get("user");
+      if (!(await getMembership(deps.db, user.id, orgId)))
+        return apiError(c, 403, "forbidden", "You are not a member of this organization");
+      const answers: (PreviewAnswer | null)[] = links.map(() => null);
+      let next = 0;
+      // A few at a time, as a browser asks: each one's checks read the database.
+      const worker = async () => {
+        for (let i = next++; i < links.length; i = next++) {
+          const link = links[i] as (typeof links)[number];
+          const answer = await previewFor(orgId, user.id, link.url, link.messageId).catch(() => "limited" as const);
+          if (answer !== "limited") answers[i] = answer;
+        }
+      };
+      await Promise.race([Promise.all(Array.from({ length: 6 }, worker)), Bun.sleep(LINKS_WAIT_MS)]);
+      c.header("Cache-Control", "private, no-store");
+      return c.json({ previews: [...answers] }, 200);
+    },
+  );
   return app;
 }

@@ -6,6 +6,9 @@ import { prefetchFile } from "@/lib/prefetch-pages";
 /** Ids the editors write in the address (a sheet's, a slide's): plain, short. */
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 
+/** The saved version the address asks for. */
+const version = ({ v }: { v?: unknown }) => (typeof v === "number" && Number.isInteger(v) && v > 0 ? v : undefined);
+
 /**
  * A spreadsheet, a presentation or a canvas on a page of the app (ADR 0196 §9, ADR 0199), the sidebar beside it:
  * `?v=` shows a saved version read-only, `?sheet=` and `?slide=` where the editor is, `?present` presents (then the
@@ -14,13 +17,13 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/;
  */
 export const Route = createFileRoute("/org/$orgId/drive_/$fileId")({
   validateSearch: (search: Record<string, unknown>): LiveFileSearch => ({
-    v: typeof search.v === "number" && Number.isInteger(search.v) && search.v > 0 ? search.v : undefined,
+    v: version(search),
     sheet: typeof search.sheet === "string" && ID.test(search.sheet) ? search.sheet : undefined,
     slide: typeof search.slide === "string" && ID.test(search.slide) ? search.slide : undefined,
     present: search.present === true || search.present === "true" || search.present === 1 ? true : undefined,
     m: typeof search.m === "string" && ID.test(search.m) ? search.m : undefined,
   }),
-  loader: (route) => prefetchFile(route, route.params.fileId),
+  loader: (route) => prefetchFile(route, route.params.fileId, version(route.location.search)),
   component: function Page() {
     const { fileId } = Route.useParams();
     const search = Route.useSearch();

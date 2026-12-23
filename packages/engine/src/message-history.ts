@@ -8,6 +8,7 @@ import { requireDmWriter } from "./dms";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent } from "./events";
 import { deliverLive } from "./live-steer";
+import { messageDeliveries } from "./message-deliveries";
 import {
   attachmentRefsFor,
   fileIdsOf,
@@ -54,7 +55,7 @@ export async function acknowledgeMessages(
   await requireChannelAccess(db, userId, orgId, channelId, { fresh: true });
   if (!acks.length || acks.length > 100) throw new ValidationError("Invalid receipt batch");
   const input = JSON.stringify(acks);
-  const changed = rowsOf(
+  const changed = rowsOf<{ message_id: string }>(
     await db.execute(sql`
     with requested as (
       select id,version,bool_or(read) as seen from jsonb_to_recordset(${input}::jsonb)
@@ -73,7 +74,12 @@ export async function acknowledgeMessages(
     on conflict(org_id,message_id,version,user_id) do update set read_at=excluded.read_at
     where message_receipts.read_at is null and excluded.read_at is not null returning message_id`),
   );
-  if (changed.length) await publishChannelEvent(pubsub, { type: "message.receipts", channelId });
+  if (changed.length)
+    await publishChannelEvent(pubsub, {
+      type: "message.receipts",
+      channelId,
+      messageIds: [...new Set(changed.map((r) => r.message_id))],
+    });
 }
 
 export async function messageHistory(db: Database, userId: string, orgId: string, id: string) {
@@ -385,6 +391,7 @@ export async function reviseMessage(
   return messageView(result);
 }
 
+/** Puts on each of these messages how far it got, for the person who reads them (`messageDeliveries`). */
 export async function addReceiptSummaries(
   db: Database,
   userId: string,
@@ -392,46 +399,17 @@ export async function addReceiptSummaries(
   list: ReturnType<typeof messageView>[],
 ) {
   const ids = list.filter((m) => !m.deletedAt && m.author.type === "person").map((m) => m.id);
-  putReceiptSummaries(list, await receiptSummaries(db, userId, orgId, ids));
+  putDeliveries(list, await messageDeliveries(db, orgId, ids, userId));
 }
 
-interface ReceiptSummary {
-  id: string;
-  delivered: string | null;
-  seen: string | null;
-  count: number;
-}
-
-/** Who got and read these messages of theirs, for the one asking: people's messages, by id (`putReceiptSummaries`). */
-export async function receiptSummaries(db: Database, userId: string, orgId: string, ids: string[]) {
-  if (!ids.length) return [];
-  return rowsOf<ReceiptSummary>(
-    await db.execute(sql`
-   select m.id,min(r.delivered_at) delivered,min(r.read_at) seen,count(r.read_at)::int as count
-   from messages m join message_versions v on v.org_id=m.org_id and v.message_id=m.id
-     and v.version=date_trunc('milliseconds',coalesce(m.edited_at,m.created_at))
-   left join message_receipts r on r.org_id=v.org_id and r.message_id=v.message_id and r.version=v.version
-     and exists(select 1 from channel_members cm join organization_members om on om.org_id=cm.org_id and om.user_id=cm.user_id
-        join users u on u.id=cm.user_id and u.blocked_at is null and u.deletion_due_at is null
-        where cm.channel_id=m.channel_id and cm.org_id=m.org_id and cm.user_id=r.user_id)
-   where m.org_id=${orgId}::uuid and m.id=any(${sql.param(ids)}::uuid[]) and m.deleted_at is null
-    and m.audience is null and ${userId}=any(v.readers)
-    and not exists(select 1 from receipt_preferences p where p.org_id=m.org_id and not p.enabled)
-   group by m.id`),
-  );
-}
-
-/** Puts what `receiptSummaries` answered on the messages shown. */
-export function putReceiptSummaries(list: ReturnType<typeof messageView>[], rows: readonly ReceiptSummary[]) {
-  if (rows.length === 0) return;
-  const byId = new Map(rows.map((r) => [r.id, r]));
+/** `addReceiptSummaries`, from what `messageDeliveries` answered while the messages themselves were being read. */
+export function putDeliveries(
+  list: ReturnType<typeof messageView>[],
+  deliveries: Awaited<ReturnType<typeof messageDeliveries>>,
+) {
+  const byId = new Map(deliveries.map((r) => [r.id, r.delivery]));
   for (const m of list) {
-    const row = byId.get(m.id);
-    if (row)
-      m.delivery = {
-        readCount: row.count,
-        readAt: row.seen ? new Date(row.seen).toISOString() : null,
-        deliveredAt: row.delivered ? new Date(row.delivered).toISOString() : null,
-      };
+    const delivery = byId.get(m.id);
+    if (delivery) m.delivery = delivery;
   }
 }

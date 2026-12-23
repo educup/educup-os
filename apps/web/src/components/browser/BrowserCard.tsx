@@ -1321,7 +1321,7 @@ export function BrowserCard({
               <span>{withAgentFace(sub, name, agentId)}</span>
               {steps.length > 0 && (
                 <span className="brw-mf__hist" role="tooltip">
-                  <ol>
+                  <ol data-scrolls="">
                     {[...steps].reverse().map((s, i) => {
                       const now = i === 0 && s.running;
                       return (

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
@@ -46,6 +46,88 @@ const row = () => document.querySelector('[data-run-id="r-live"]') as HTMLElemen
 const typing = (ev: (event: Record<string, unknown>) => Promise<void>) =>
   ev({ type: "user.typing", userId: "u-joao", threadId: null, ttlMs: 6000 });
 const cancels = (state: ReturnType<typeof seedState>) => state.calls.filter((c) => c.method === "agents.cancelRun");
+
+describe("nothing ticks here with nobody at it", () => {
+  /** The one-second timers running now. */
+  const seconds = () => {
+    const running = new Set<unknown>();
+    const { setInterval: start, clearInterval: stop } = globalThis;
+    const starts = spyOn(globalThis, "setInterval").mockImplementation(((fn: () => void, ms?: number) => {
+      const timer = start(fn, ms);
+      if (ms === 1000) running.add(timer);
+      return timer;
+    }) as unknown as typeof setInterval);
+    const stops = spyOn(globalThis, "clearInterval").mockImplementation((timer) => {
+      running.delete(timer);
+      stop(timer);
+    });
+    return {
+      running,
+      restore: () => {
+        starts.mockRestore();
+        stops.mockRestore();
+      },
+    };
+  };
+
+  test("a person who typed and stopped leaves no clock running; an agent at work keeps it until it ends", async () => {
+    const clock = seconds();
+    try {
+      const { ev } = await open();
+      expect(clock.running.size).toBe(0);
+      await ev({ type: "user.typing", userId: "u-joao", threadId: null, ttlMs: 300 });
+      await settle(2);
+      expect(bar().dataset.typing).toBe("true");
+      expect(clock.running.size).toBe(1);
+      // Its frame runs out, then the line keeps them a moment more.
+      await act(() => new Promise((r) => setTimeout(r, 3200)));
+      expect(bar().dataset.typing).toBeUndefined();
+      expect(clock.running.size).toBe(0);
+      await ev({ type: "agent.run", ...ids, status: "running" });
+      expect(clock.running.size).toBe(1);
+      await ev({ type: "agent.idle", ...ids });
+      expect(clock.running.size).toBe(0);
+    } finally {
+      clock.restore();
+    }
+  });
+});
+
+describe("the light across its words", () => {
+  test("waits while the row is out of view and goes on when it is back", async () => {
+    const native = globalThis.IntersectionObserver;
+    const answers: ((on: boolean) => void)[] = [];
+    globalThis.IntersectionObserver = class {
+      constructor(readonly answer: IntersectionObserverCallback) {}
+      observe(target: Element) {
+        if (target.matches(".working-tail"))
+          answers.push((on) =>
+            this.answer([{ isIntersecting: on, target } as IntersectionObserverEntry], this as never),
+          );
+      }
+      unobserve() {}
+      disconnect() {}
+      takeRecords() {
+        return [];
+      }
+    } as unknown as typeof IntersectionObserver;
+    try {
+      const { ev } = await open();
+      await thinking(ev);
+      const seen = (on: boolean) => act(async () => answers.at(-1)?.(on));
+      await seen(false);
+      expect(tail().dataset.paused).toBe("true");
+      // What it does goes on being said there.
+      await ev({ type: "agent.tool", ...ids, tool: "read_file", toolUseId: "t2", detail: "apps/api/auth/login.ts" });
+      await settle(2);
+      expect(tail().dataset.paused).toBe("true");
+      await seen(true);
+      expect(tail().dataset.paused).toBe("");
+    } finally {
+      globalThis.IntersectionObserver = native;
+    }
+  });
+});
 
 describe("while it works the conversation's last row says it, as a reply on its way: no row of its own, writing or not", () => {
   test("on a step: its face in its aura, what it does and its time, no stop; the bar above the composer is empty", async () => {

@@ -39,7 +39,8 @@ function counted(api: ApiClient) {
       | "connectors"
       | "customConnectors"
       | "mail"
-      | "databases",
+      | "databases"
+      | "live",
     names: string[],
   ) => {
     const target = api[part] as unknown as Record<string, (...args: unknown[]) => unknown>;
@@ -55,7 +56,7 @@ function counted(api: ApiClient) {
   };
   count("threads", ["list"]);
   count("issues", ["list", "columns", "projects", "sprints", "get"]);
-  count("orgs", ["issuesView"]);
+  count("orgs", ["issuesView", "planUsage", "usageOverview"]);
   count("artifacts", ["page", "folders", "get"]);
   count("calendar", ["range"]);
   count("notifications", ["list"]);
@@ -67,10 +68,11 @@ function counted(api: ApiClient) {
   count("wiki", ["tree", "get"]);
   count("dashboards", ["list", "get"]);
   count("integrationApps", ["list"]);
-  count("connectors", ["catalog", "list"]);
+  count("connectors", ["catalog", "list", "composioUsage"]);
   count("customConnectors", ["list"]);
   count("mail", ["providers", "accounts"]);
   count("databases", ["list"]);
+  count("live", ["state"]);
   return calls;
 }
 const since = (before: Calls, now: Calls) =>
@@ -175,6 +177,12 @@ const PAGES: [name: string, to: Go, asks: RegExp[]][] = [
     [/^dashboards\.get \["dash-m"\]/, /^dashboards\.list/],
   ],
   [
+    // Its AI accounts too, which this fake server also reads for itself, for its plans: not counted here.
+    "the workspace's use of AI",
+    { to: "/org/$orgId/settings/$section", params: { ...params, section: "usage" } } as never,
+    [/^orgs\.planUsage/, /^orgs\.usageOverview \["month"\]/, /^connectors\.composioUsage/],
+  ],
+  [
     "the integrations",
     { to: "/org/$orgId/settings/$section", params: { ...params, section: "integrations" } } as never,
     [/^integrationApps\.list/],
@@ -193,7 +201,7 @@ describe("asked ahead of its page", () => {
       for (const ask of asks)
         expect({ ask, read: [...calls.keys()].some((k) => ask.test(k)) }).toEqual({ ask, read: true });
       expect(ahead.size).toBeGreaterThan(0);
-      expect([...ahead.values()].every((n) => n === 1)).toBe(true);
+      expect([...ahead].filter(([, n]) => n !== 1)).toEqual([]);
       // The pointer comes back over it: everything is fresh.
       await act(async () => void (await router.preloadRoute(to as never)));
       const hovered = new Map(calls);
@@ -202,6 +210,27 @@ describe("asked ahead of its page", () => {
       const byPage = since(hovered, calls);
       expect([...byPage.keys()].filter((k) => ahead.has(k) || asks.some((ask) => ask.test(k)))).toEqual([]);
     });
+
+  test("a live file's content is asked for by its link's hover and once: the page takes it, and opens with it", async () => {
+    const { router, calls, fileId, container } = await start();
+    const to = { to: "/org/$orgId/drive/$fileId", params: { ...params, fileId } } as never;
+    const reads = () => [...calls].filter(([k]) => k.startsWith("live.state")).map(([k, n]) => [k, n]);
+    await act(async () => void (await router.preloadRoute(to)));
+    await settle(4);
+    expect(reads()).toEqual([[`live.state ["${fileId}"]`, 1]]);
+    await act(async () => void (await router.navigate(to)));
+    await settle(10);
+    expect(reads()).toEqual([[`live.state ["${fileId}"]`, 1]]);
+    expect(container.querySelector(".lf-editor")).toBeTruthy();
+  });
+
+  test("a saved version's link asks for none of the file as it stands now", async () => {
+    const { router, calls, fileId } = await start();
+    const to = { to: "/org/$orgId/drive/$fileId", params: { ...params, fileId }, search: { v: 1 } } as never;
+    await act(async () => void (await router.preloadRoute(to)));
+    await settle(4);
+    expect([...calls.keys()].filter((k) => k.startsWith("live.state"))).toEqual([]);
+  });
 
   for (const [name, link] of [
     [

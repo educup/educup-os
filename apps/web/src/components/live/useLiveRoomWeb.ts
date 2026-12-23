@@ -12,6 +12,7 @@ import { useContext, useEffect, useMemo, useState } from "react";
 import { useApi } from "@/api/context";
 import { useOrg } from "@/components/org-context";
 import { SocketFactoryContext } from "@/realtime/context";
+import { takeLiveState } from "./state-ahead";
 
 /**
  * A live file's room on the web and in the desktop app (ADR 0196 §3): the app's own sockets (`SocketFactoryContext`,
@@ -25,6 +26,7 @@ export function useLiveRoomWeb(
   options: { kind?: LiveKind | null; enabled?: boolean } = {},
 ): LiveRoomView {
   const socketFactory = useContext(SocketFactoryContext);
+  const api = useApi();
   const { me } = useOrg();
   const userId = me.user.id;
   const person = useMemo<PeerUser>(() => ({ kind: "person", id: userId }), [userId]);
@@ -34,6 +36,7 @@ export function useLiveRoomWeb(
     me: person,
     kind: options.kind ?? null,
     enabled: options.enabled ?? true,
+    loadState: () => takeLiveState(api, orgId, fileId),
   });
   const room = view.room;
   useEffect(() => {

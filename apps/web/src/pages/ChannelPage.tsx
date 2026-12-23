@@ -28,10 +28,12 @@ import {
   browserShownAt,
   browserTrailOf,
   cardsInto,
+  channelsQuery,
   codeSessionNoticeOf,
   codeSuggestionOf,
-  consultsIn,
+  type DirectMessage,
   desktopTrailOf,
+  dmsQuery,
   dropLocalVoice,
   failureSaidUnder,
   fileConversationOf,
@@ -49,8 +51,6 @@ import {
   runsInChannel,
   type StreamsState,
   sendHelpers,
-  TYPING_LINGER_MS,
-  typingIn,
   useAddChannelMember,
   useAgentGroups,
   useAiStatus,
@@ -59,13 +59,9 @@ import {
   useCachedMessages,
   useCardApprovals,
   useChannelMembers,
-  useChannels,
   useChannelThreads,
-  useConsultations,
   useCreateMission,
   useDmReads,
-  useDms,
-  useFollowUps,
   useHeldPlaces,
   useJoinChannel,
   useMarkChannelRead,
@@ -81,7 +77,6 @@ import {
   useSendVoice,
   useSetChatPrefs,
   useSettings,
-  usesBrowser,
   useTaskManager,
   useThreadActivity,
   useThreadInfo,
@@ -95,19 +90,8 @@ import {
   type WaitingItem,
 } from "@agenteschat/client";
 import { actionCardOf, cardKeepsWords } from "@agenteschat/client/lib/action-cards";
-import {
-  barConsultTime,
-  barEntries,
-  barFaces,
-  bothAtIt,
-  consultDetails,
-  lineStep,
-  runElapsed,
-  someoneTypes,
-  waitsForWords,
-} from "@agenteschat/client/lib/activity";
+import { runElapsed, waitsForWords } from "@agenteschat/client/lib/activity";
 import { foldTalk, TALK_LINE_CHARS, talksToAgent } from "@agenteschat/client/lib/agent-talk";
-import { returnsHere } from "@agenteschat/client/lib/agent-work";
 import { type FoundKey, looksLikeApiKey } from "@agenteschat/client/lib/api-key-text";
 import { approvalCardItems, asOfNow, cardDeadline } from "@agenteschat/client/lib/approval-card";
 import { artifactRefs } from "@agenteschat/client/lib/artifacts";
@@ -140,7 +124,7 @@ import {
   unreadThreadRootId,
 } from "@agenteschat/client/lib/chat-look";
 import { draftKeyOf } from "@agenteschat/client/lib/composer-drafts";
-import { type ConsultPairItem, consultsForLine } from "@agenteschat/client/lib/consult-group";
+import type { ConsultPairItem } from "@agenteschat/client/lib/consult-group";
 import { consultationsOf } from "@agenteschat/client/lib/consultations";
 import { deviceWaitOf, spilledText } from "@agenteschat/client/lib/devices";
 import { clearDraft, peekDraft } from "@agenteschat/client/lib/drafts";
@@ -211,7 +195,7 @@ import { usageWaitOf } from "@agenteschat/client/lib/usage-pause";
 import { appAuthor, appVia, askedBy, surfaceVia } from "@agenteschat/client/lib/via";
 import { listedText, micShown, voiceOf } from "@agenteschat/client/lib/voice";
 import { waitingAway, waitingNotification } from "@agenteschat/client/lib/waiting";
-import { barApp, barStep, makingImage, splitCanceled, type ToolLine } from "@agenteschat/client/lib/work";
+import { makingImage, splitCanceled } from "@agenteschat/client/lib/work";
 import { CodeConversation, useShowsWork } from "@agenteschat/client/lib/work-context";
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
 import {
@@ -266,7 +250,7 @@ import {
   skeletonOnScreen,
   type VoiceNotice,
 } from "@agenteschat/ui";
-import { type QueryKey, useMutation, useQueryClient } from "@tanstack/react-query";
+import { type QueryKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   Children,
@@ -286,9 +270,8 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useInCall } from "@/calls/CallProvider";
 import { ConversationCall } from "@/calls/ConversationCall";
@@ -325,6 +308,7 @@ import {
   waitingLast,
 } from "@/chat/run-slots";
 import { dividerIsFar, earlierKey, firstNewKey, landedKey, pillParts, unseenOf } from "@/chat/unseen";
+import { ActivityBar, WorkingTail } from "@/chat/WorkingRows";
 import { ActionCard } from "@/components/ActionCard";
 import { AskAdminButton } from "@/components/AdminAsk";
 import { AgentActionReceipts } from "@/components/AgentActions";
@@ -341,7 +325,6 @@ import { usePlanToast } from "@/components/BillingLinkButton";
 import { HeldBrowserCard, RunBrowserCard, useHeldTakeover } from "@/components/browser/BrowserCard";
 import { BrowserHandoffCard } from "@/components/browser/BrowserHandoffCard";
 import { BrowserTrailCard } from "@/components/browser/BrowserTrailCard";
-import { requestBrowserCard } from "@/components/browser/open";
 import { ScreenPanelContext } from "@/components/browser/screen-panel";
 import { ChannelHeader } from "@/components/ChannelHeader";
 import { ChannelPermissions } from "@/components/ChannelPermissions";
@@ -407,7 +390,6 @@ import { ArrivalCard, useArrival } from "@/components/invite/Arrival";
 import { InviteOfferRow, useInviteDialog, useInviteOffer } from "@/components/invite/InviteDialog";
 import { useLeaveChannelWithUndo } from "@/components/LeaveChannelDialog";
 import { useUploadFailed } from "@/components/Limits";
-import { CodePanel, lastCodeCall } from "@/components/LiveCode";
 import { ErrorState, LoadingConversation, LoadingList } from "@/components/Loading";
 import { LivePresenceScope } from "@/components/live/LiveCover";
 import { ResolveButton, ResolvedLine } from "@/components/live/media/ResolveBits";
@@ -463,7 +445,6 @@ import { MessageReactions, useEmojiLabels, useMessageReactions } from "@/compone
 import {
   type AskRegistry,
   AskRegistryProvider,
-  askOf,
   createAskRegistry,
   type PendingAsk,
   RequestHeadContext,
@@ -471,9 +452,7 @@ import {
   showRequest,
   useExpired,
   usePendingAsks,
-  WaitMark,
 } from "@/components/RequestCard";
-import { ReturnLine } from "@/components/ReturnLine";
 import { RowBar } from "@/components/RowBar";
 import { SecretItemsCard } from "@/components/SecretItemsCard";
 import { SectorSelect } from "@/components/SectorSelect";
@@ -487,7 +466,7 @@ import { TeamChecks } from "@/components/TeamChecks";
 import { ReplyChips } from "@/components/TeamPlan";
 import { TeamStalledBanner } from "@/components/TeamStalled";
 import { ToLatest } from "@/components/ToLatest";
-import { LiveSubagents, LiveTools, SavedTools, useCallLogo } from "@/components/ToolCalls";
+import { LiveSubagents, LiveTools, SavedTools } from "@/components/ToolCalls";
 import { AgentTasksPanel } from "@/components/tasks/AgentTasksPanel";
 import { AgentTasksContext } from "@/components/tasks/agent-tasks-context";
 import { RangeBar, RangeRows, useRangeAdjust } from "@/components/threads/RangeSelect";
@@ -508,22 +487,20 @@ import { UsageWaitCancel, UsageWaitClosed } from "@/components/UsagePauseCard";
 import { useVoiceSetup } from "@/components/VoiceSetupDialog";
 import { PushAskContext, PushAskInline, usePushAsk } from "@/components/WebPush";
 import { renderWikiLink } from "@/components/WikiLinks";
-import { BarPhrase, BarStep, ConsultClock, TypingMark, WorkingStack } from "@/components/WorkingLine";
 import { useChannelSearch } from "@/hooks/useChannelSearch";
 import { useChatPaste } from "@/hooks/useChatPaste";
 import { type DraftStore, useComposerDraft, useDraftText } from "@/hooks/useComposerDraft";
 import { useDirectory } from "@/hooks/useDirectory";
-import { useFetchingWhile } from "@/hooks/useFetchingWhile";
+import { isFetchingKey, useFetchingWhile } from "@/hooks/useFetchingWhile";
 import { draftThumbnail, type PendingFile, useFileDraft } from "@/hooks/useFileDraft";
 import { useFileDrop } from "@/hooks/useFileDrop";
 import { useDmSidebar, useMembersColumn } from "@/hooks/useMembersColumn";
 import { useMentionSearch } from "@/hooks/useMentionSearch";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
-import { useAgentLines } from "@/hooks/usePresence";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
+import { useSecond } from "@/hooks/useSecond";
 import { subscribeWindow, windowActive } from "@/hooks/useWindowActive";
 import { useSearchCarry } from "@/hooks/useWorkspaceSearch";
-import { TYPED_VALUES } from "@/i18n";
 import { onAgentPanel, takeAgentPanel } from "@/lib/agent-panel-ask";
 import { onChannelDetails, takeChannelDetails } from "@/lib/channel-details";
 import { inTextField, selectingIn } from "@/lib/context-menu";
@@ -602,36 +579,6 @@ function ThreadsAndFiles({
   );
 }
 
-/** One clock for every "· 12 s" on screen: the block and the card above the box never differ by a second. */
-const secondClock = (() => {
-  let now = Date.now();
-  let timer: ReturnType<typeof setInterval> | null = null;
-  const subs = new Set<() => void>();
-  return {
-    subscribe(fn: () => void) {
-      subs.add(fn);
-      if (!timer) {
-        now = Date.now();
-        timer = setInterval(() => {
-          now = Date.now();
-          for (const f of subs) f();
-        }, 1000);
-      }
-      return () => {
-        subs.delete(fn);
-        if (subs.size === 0 && timer) {
-          clearInterval(timer);
-          timer = null;
-        }
-      };
-    },
-    get: () => now,
-  };
-})();
-const still = () => () => {};
-/** The shared clock while `active` (else it holds still). */
-const useSecond = (active: boolean) => useSyncExternalStore(active ? secondClock.subscribe : still, secondClock.get);
-
 /** Live statuses of a run still at work on its conversation (a new message steers into it). */
 const WORKING: ReadonlySet<string> = new Set(["thinking", "queued", "running", "waiting_approval"]);
 
@@ -695,9 +642,6 @@ export interface ChannelChrome {
    */
   away?: boolean;
 }
-
-const sameRuns = (a: LiveRun[], b: LiveRun[]) => a.length === b.length && a.every((r, i) => r === b[i]);
-const sameList = <T,>(a: T[], b: T[]) => a.length === b.length && a.every((r, i) => r === b[i]);
 
 /** Going to a message: the page read around it (the server's largest), and how long it stays lit. */
 const FOCUS_PAGE = 200;
@@ -876,6 +820,13 @@ function QuotedMessage({ reply }: { reply: ReplyRef }) {
   );
 }
 
+/** The direct conversation held in a channel, or null: its own row of the list, so what comes in another draws nothing. */
+const useDmOf = (orgId: string, channelId: string) =>
+  useQuery({
+    ...dmsQuery(useApi(), orgId),
+    select: useCallback((list: DirectMessage[]) => list.find((d) => d.channelId === channelId) ?? null, [channelId]),
+  });
+
 /** A channel with real-time messages, streaming agent replies and inline approvals. */
 export function ChannelPage({
   channelId,
@@ -899,11 +850,16 @@ export function ChannelPage({
   const { t } = useTranslation();
   const { org } = useOrg();
   const router = useRouter();
-  const channels = useChannels(org.id);
-  const channel = channels.data?.find((c) => c.id === channelId) ?? fallback;
+  // This one's row alone: read whole, both lists drew the page at each message that came in any other conversation.
+  const channels = useQuery({
+    ...channelsQuery(useApi(), org.id),
+    select: useCallback((list: Channel[]) => list.find((c) => c.id === channelId) ?? null, [channelId]),
+  });
+  const channel = channels.data ?? fallback;
   // A DM's link (a message link copied there) names its channel: the DM's own page opens it, at the message.
-  const dms = useDms(org.id);
-  const dm = channel ? undefined : dms.data?.find((d) => d.channelId === channelId);
+  // Read whether it is needed or not: a query nobody reads a field of tells of every change.
+  const { data: held, isPending: dmsPending } = useDmOf(org.id, channelId);
+  const dm = channel ? undefined : held;
   // "#loja · Acme": the window's name in the app (Window menu, Mission Control), the tab's in a browser.
   // A personal workspace's group conversation goes by its name as written (ADR 0159).
   useDocumentTitle(
@@ -934,7 +890,7 @@ export function ChannelPage({
       />
     );
   }
-  if (!channel && dms.isPending) return <ChannelSkeleton />;
+  if (!channel && dmsPending) return <ChannelSkeleton />;
   if (!channel) {
     return (
       <main className="shell__main">
@@ -1952,7 +1908,7 @@ function ChannelView({
   const datePill = useRef<DatePillHandle>(null);
   // "Última mensagem lida" with something unread: it opens at the "Novas" line, kept as it was on opening because
   // reading moves it. Threads open at their end. Re-evaluated when a pooled `<Activity>` conversation re-activates.
-  const dmRead = useDms(org.id).data?.find((d) => d.channelId === channel.id);
+  const dmRead = useDmOf(org.id, channel.id).data ?? undefined;
   const computeReadFrom = () => {
     const unread = channel.unreadCount ?? dmRead?.unread ?? 0;
     return !thread && !focusMessageId && !adjustThreadId && opensAtLastRead(org.chatPrefs, unread)
@@ -2608,7 +2564,7 @@ function ChannelView({
   // skeleton, then show landed at it, never first somewhere else to jump from. A jump from here keeps them.
   const seeking = serverRead && !focusDone && !found && !jumping.current;
   const messagesKey = thread ? keys.thread(org.id, channel.id, thread.id) : keys.messages(org.id, channel.id);
-  const readingNow = (key: QueryKey) => qc.isFetching({ queryKey: key, exact: true }) > 0;
+  const readingNow = (key: QueryKey) => isFetchingKey(qc, key);
   const reading = useFetchingWhile(messagesKey, !focusDone);
   // Before paint: the rows show at the message in the frame they first draw.
   // biome-ignore lint/correctness/useExhaustiveDependencies: steps while the timeline grows
@@ -4506,7 +4462,7 @@ function Parts({ resetKey, children }: { resetKey: unknown; children: ReactNode 
  */
 /** The rows a conversation opening at its end draws first: enough to fill a tall screen without mounting 100 rows on click. */
 const FIRST_ROWS = 20;
-/** How many rows of an older page are drawn at a time. */
+/** How many more it draws at a time, up to the rest of the page or to an older one's start. */
 const DRAW_STEP = 10;
 
 const Timeline = memo(function Timeline({
@@ -4558,11 +4514,16 @@ const Timeline = memo(function Timeline({
   const { t, i18n } = useTranslation();
   // A conversation opening at its end shows its last rows: they are drawn first and the rest in a transition, which
   // yields to the page, instead of a hundred rows in one task that holds the page still for most of a second.
-  const [whole, setWhole] = useState(!progressive);
+  // Then `DRAW_STEP` at a time, from the last rows up: all the rest at once was one long task of its own as it landed.
+  // `undrawn`: how many of the first items wait, counted once the page is in; what comes at the end changes none of it.
+  const [undrawn, setUndrawn] = useState<number | null>(progressive ? null : 0);
+  const fill = Math.max(0, items.length - FIRST_ROWS);
+  const waiting = drawAll ? 0 : Math.min(undrawn ?? fill, fill);
   useEffect(() => {
-    if (!whole && ready) startTransition(() => setWhole(true));
-  }, [whole, ready]);
-  const waiting = whole || drawAll ? 0 : Math.max(0, items.length - FIRST_ROWS);
+    if (waiting === 0 || !ready) return;
+    const timer = setTimeout(() => startTransition(() => setUndrawn(Math.max(0, waiting - DRAW_STEP))), 0);
+    return () => clearTimeout(timer);
+  }, [waiting, ready]);
   const [step, setStep] = useState<{ of: string[] | null; at: number }>({ of: null, at: 0 });
   const at = step.of === olderSteps ? step.at : 0;
   const drawnFrom = olderSteps?.[at];
@@ -4945,6 +4906,18 @@ function liveMessageOf(r: LiveRun): MessageType {
   } as MessageType;
 }
 
+/** A run at work with nothing of its own to show draws no block: of its events, only one that changes that matters. */
+const sameBlock = (a: LiveRun | undefined, b: LiveRun | undefined) =>
+  a === b ||
+  Boolean(
+    a &&
+      b &&
+      a.status === b.status &&
+      a.threadId === b.threadId &&
+      a.startedAt === b.startedAt &&
+      ![a, b].some((r) => rowShows(r) || showsPhoneLine(r)),
+  );
+
 /**
  * One agent's answer, from "pensando" to its final message: the live run while it works (drawn only for what it has
  * to show meanwhile, its browser card; its words show whole once posted), then the message, in the same component (same
@@ -4967,10 +4940,10 @@ function RunBlock({
   run?: RunPosition;
   answer?: boolean;
 }) {
-  const run = useStreams((s) => (message ? undefined : s.runs[runId]));
-  const last = useRef<LiveRun | undefined>(undefined);
-  if (run) last.current = run;
-  const live = message ? undefined : (run ?? last.current);
+  const run = useStreams((s) => (message ? undefined : s.runs[runId]), sameBlock);
+  // Its work up to its end, which the row didn't draw for while it had nothing to show (`sameBlock`).
+  const last = useLiveStore().lastRun(runId);
+  const live = message ? undefined : (run ?? last);
   const liveId = live?.runId;
   const liveAgent = live?.agentId;
   const liveChannel = live?.channelId;
@@ -5010,7 +4983,7 @@ function RunBlock({
       message={shown}
       live={live ?? null}
       failureSaid={failureSaid}
-      seenLive={message ? last.current : undefined}
+      seenLive={message ? last : undefined}
       grouped={together}
       {...rest}
       entering={rest.entering || Boolean(message && !wasDrawn.current)}
@@ -5346,331 +5319,6 @@ function useAsksOutOfView(scroller: { current: HTMLElement | null }, registry: A
     };
   }, [registry, on]);
   return out;
-}
-
-/** Where the people and agents at work here are read from: the conversation's view, for the tail and the bar alike. */
-interface WorkHere {
-  channelId: string;
-  /** A thread view: who types there (null: who types in the conversation itself). */
-  threadId: string | null;
-  /** Which runs belong here (a thread view shows only its own). */
-  visible?: { current: (r: { threadId: string | null; provisional?: boolean }) => boolean };
-  /** Every request waiting for the viewer here, in view or not: a hand-off whose agent asks them says so. */
-  pendingAsks: readonly PendingAsk[];
-  /** Runs whose questions a block near the end shows (`ConsultGroup`): the line doesn't say them again. */
-  consultBlocks: ReadonlySet<string>;
-  /** Hand-offs whose line under the reply that handed them is on screen: it says them, with its own Ver. */
-  handoffsInView: ReadonlySet<string>;
-}
-
-/**
- * Who is at work here: the agents, in the order the working row says them (`barEntries`: agents asking another one,
- * then agents at work), and apart from them the people typing or recording, for the line above the composer. A person
- * stays there `TYPING_LINGER_MS` past their last frame. Ticks each second while someone is.
- */
-function useWorkHere({ channelId, threadId, visible, pendingAsks, consultBlocks, handoffsInView }: WorkHere) {
-  const { t } = useTranslation();
-  const { org, me } = useOrg();
-  const dir = useDirectory(org.id);
-  const all = useStreams((s) => runsInChannel(s, channelId).filter((r) => visible?.current(r) ?? true), sameRuns);
-  const runs = all.filter((r) => r.status !== "failed");
-  const typing = useLiveEntry("typing", channelId);
-  // Ticks while someone is on it (a question out counts: seen on the last render).
-  const asking = useRef(false);
-  const now = useSecond(runs.length > 0 || Boolean(typing) || asking.current);
-  // An agent asking another one: "Dev está perguntando ao Infra… 0:12" (its run pauses meanwhile).
-  const heard = useLive(
-    (s) => consultsIn(s.consults, channelId, now).filter((c) => visible?.current(c) ?? true),
-    sameList,
-  );
-  // A reply near the end shows its questions with where each is and its clock: the asker's own work stays here. Work
-  // handed off (ADR 0095 addendum) stays for as long as it is out, wherever its divider is. Neither shows here while
-  // its work's line under the reply that handed it is on screen: that line says the same with its own Ver. One whose card waits on the reader
-  // stays, since its Ver goes to that card.
-  const consultList = useConsultations(org.id, channelId).data;
-  const agentLines = useAgentLines();
-  const consults = [
-    ...consultsForLine(
-      heard.filter((c) => c.kind !== "note"),
-      consultBlocks,
-    ),
-    ...heard.filter((c) => c.kind === "note"),
-  ]
-    .map((c) => ({
-      ...c,
-      ...consultDetails(
-        c,
-        consultList ?? [],
-        (id, run) => askOf(pendingAsks, id, run)?.on ?? null,
-        (id) => lineStep(t, agentLines.get(id)),
-      ),
-    }))
-    .filter((c) => c.yours || !c.id || !handoffsInView.has(c.id));
-  asking.current = consults.length > 0;
-  const ids = typingIn({ [channelId]: typing ?? {} }, channelId, now - TYPING_LINGER_MS, me.user.id, threadId);
-  const agentName = (id: string) => dir.liveAgentName(id) ?? t("channel.unknownAgent");
-  const personName = (id: string) => dir.memberById.get(id)?.name;
-  const entries = barEntries(runs, [], agentName, personName, consults);
-  const people = barEntries([], ids, agentName, personName);
-  return { runs, entries, people, now };
-}
-
-/**
- * The bar right above the composer: what waits on the reader (a request out of view, what waits on them here with no
- * card loaded) and, while nobody works, the soonest return (ADR 0037 addendum). Who works and what they do is the
- * conversation's last row (`WorkingTail`), as a reply on its way, with the code it runs.
- */
-function ActivityBar({
-  asks,
-  onSeeAsk,
-  waiting,
-  onSeeWaiting,
-  member,
-  ...here
-}: WorkHere & {
-  /** Requests waiting for the viewer out of view: the bar says the first one. */
-  asks: PendingAsk[];
-  /** "Ver" on a request: scrolls to it and lights it up. */
-  onSeeAsk: (id: string) => void;
-  /** What waits on the viewer here with no card loaded, oldest first: counted when no request above speaks. */
-  waiting: WaitingItem[];
-  /** "Ver" on that count: goes to the oldest one. */
-  onSeeWaiting: (item: WaitingItem) => void;
-  /** The reader is in this conversation (may answer here). */
-  member: boolean;
-}) {
-  const { t } = useTranslation();
-  const { org } = useOrg();
-  const dir = useDirectory(org.id);
-  const { channelId, threadId } = here;
-  // The returns agents set here (a thread's own, else the main timeline's): the bar holds them while nobody works.
-  const returns = returnsHere(useFollowUps(org.id, channelId).data, threadId);
-  const { entries, people } = useWorkHere(here);
-  // A request waiting for you, out of view: the bar says that instead (waiting beats working).
-  const ask = asks[0];
-  const askName = ask ? (dir.agentName(ask.agentId) ?? t("channel.unknownAgent")) : "";
-  const away = ask ? undefined : waiting[0];
-  const awayAgent = away?.asker?.type === "agent" ? dir.anyAgent(away.asker.id) : undefined;
-  // People typing or recording: their words and marks, no faces (the agents' working row is the agents' own).
-  const typing = !ask && !away && people.length > 0;
-  // Nobody at work and nothing waiting on the reader: the soonest return rests in the same box (ADR 0037 addendum).
-  const rest = !ask && !away && !typing && entries.length === 0 && returns.length > 0;
-  return (
-    <div
-      className="ac-typing"
-      aria-live="polite"
-      data-active={Boolean(ask) || Boolean(away)}
-      data-typing={typing || undefined}
-      data-rest={rest || undefined}
-      data-ask={ask || away ? true : undefined}
-    >
-      {ask && (
-        <>
-          <span className="ac-typing__avatars" aria-hidden="true">
-            <span className="ac-typing__tok">
-              <AgentAvatar agentId={ask.agentId} size="xs" name={askName} state="waiting" />
-            </span>
-          </span>
-          <WaitMark />
-          <span className="ac-typing__text">
-            {/* What it asks is the agent's or a person's own text: shown as written, never read as markup. */}
-            <Trans
-              i18nKey={`ask.bar.${ask.kind}` as const}
-              values={{ name: askName, what: ask.what }}
-              components={{ b: <b /> }}
-              {...TYPED_VALUES}
-            />
-          </span>
-          {asks.length > 1 && <span className="ac-typing__more">{t("ask.bar.more", { count: asks.length - 1 })}</span>}
-          <span className="ac-typing__sep" aria-hidden="true" />
-          <button type="button" className="ac-typing__see" onClick={() => onSeeAsk(ask.id)}>
-            {t("ask.bar.see")}
-          </button>
-        </>
-      )}
-      {away && (
-        <>
-          {awayAgent && (
-            <span className="ac-typing__avatars" aria-hidden="true">
-              <span className="ac-typing__tok">
-                <AgentAvatar agentId={awayAgent.id} size="xs" name={awayAgent.name} state="waiting" />
-              </span>
-            </span>
-          )}
-          <WaitMark />
-          <span className="ac-typing__text">
-            <b>{t("ask.bar.here", { count: waiting.length })}</b>
-          </span>
-          <span className="ac-typing__sep" aria-hidden="true" />
-          <button type="button" className="ac-typing__see" onClick={() => onSeeWaiting(away)}>
-            {t("ask.bar.see")}
-          </button>
-        </>
-      )}
-      {typing && (
-        <>
-          {someoneTypes(people) && !bothAtIt(people) && <TypingMark />}
-          <span className="ac-typing__text">
-            <BarPhrase entries={people} />
-          </span>
-        </>
-      )}
-      {rest && <ReturnLine returns={returns} channelId={channelId} canAnswer={member} />}
-    </div>
-  );
-}
-
-/**
- * The conversation's last row while an agent works here, as a reply on its way (the phone's working line is the same):
- * the agent at work in its face's column, in its aura, with the app it is in now as a mark on the face's corner
- * (`barApp`), then one line that says only what it does now ("Nina consultando o Email · 12 s"), a light running
- * across its words. No stop (the composer's is there) and no trail of what it did: its reply's block shows that once
- * it posts. With several at work the line says them all and each face wears its own aura, all in the same tile. Only
- * agents: people typing are the line above the composer (`ActivityBar`). A question or hand-off out keeps its own
- * phrase, time and "Ver".
- */
-function WorkingTail({ onSeeAsk, ...here }: WorkHere & { onSeeAsk: (id: string) => void }) {
-  const { t, i18n } = useTranslation();
-  const { runs, entries, now } = useWorkHere(here);
-  const agents = entries.filter((e) => e.type === "agent");
-  const lead = agents[0];
-  // The time, the step and the app are one agent's: with several, the line can't say whose.
-  const solo = agents.length === 1 && lead ? runs.find((r) => r.agentId === lead.id) : undefined;
-  const step = solo && lead && !lead.consult ? barStep(t, solo, i18n.language, now, lead.name) : null;
-  const app = solo && step !== null ? barApp(solo, now) : null;
-  // One agent's question or hand-off still out (ADR 0095 addendum): the consulted agent's state, its time, and "Ver",
-  // which opens their talk (or, when its card waits on me, goes to the card). No stop: that is theirs.
-  const consult = agents.length === 1 && lead?.consult?.status === "asking" ? lead.consult : undefined;
-  const consultAsk = consult?.yours ? askOf(here.pendingAsks, consult.to, consult.toRun) : null;
-  const consultTime = barConsultTime(i18n.language, consult, now);
-  const openTalk = useChannelActions()?.openConsultation;
-  const seeConsult = consultAsk
-    ? () => onSeeAsk(consultAsk.ask.id)
-    : consult?.id && openTalk
-      ? () => openTalk(consult.id as string)
-      : undefined;
-  const consultTip =
-    consult?.kind === "note" && lead
-      ? t("chat.consult.handedOff", { to: consult.toName, from: lead.name, context: agentGrammar(lead.name).context })
-      : undefined;
-  // An agent working in its browser: the row says so, and a click opens its browser card in the conversation.
-  const browsing = runs.find((r) => usesBrowser(r) && waitsForWords(r));
-  const openBrowser = browsing ? () => requestBrowserCard({ agentId: browsing.agentId }) : undefined;
-  // Its last code and that code's output, from its first command until its reply: "See code" stays between two
-  // commands (and the code stays open, showing the last one), or the row would change under the pointer each time.
-  const code = solo && step !== null ? lastCodeCall(solo) : undefined;
-  const [codeOpenFor, setCodeOpenFor] = useState<string | null>(null);
-  const codeOpen = Boolean(code) && codeOpenFor === solo?.runId;
-  if (entries.length === 0) return null;
-  // The face's column holds whoever does the work, in its aura while it works: the agent at work, or the one a
-  // question or hand-off went to (its own wait holds it still). The line names both and never repeats a face: its
-  // small faces are the others at it.
-  const worker = consult ? { id: consult.to, name: consult.toName } : lead;
-  const atWork = consult ? !consult.yours && !consult.wait : Boolean(lead);
-  const faces = barFaces(entries).filter((e) => e !== lead);
-  return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: the globe button inside is the keyboard way; the row is a bigger target
-    // biome-ignore lint/a11y/useKeyWithClickEvents: same
-    <div
-      className="working-tail"
-      data-browser={openBrowser ? true : undefined}
-      onClick={
-        openBrowser
-          ? (e) => {
-              // Its own buttons keep their job.
-              if ((e.target as HTMLElement).closest("button, [role=dialog]")) return;
-              openBrowser();
-            }
-          : undefined
-      }
-    >
-      <div className="working-tail__face" aria-hidden="true">
-        {worker && (
-          <span className="working-tail__who">
-            <AgentAvatar
-              agentId={worker.id}
-              name={worker.name}
-              state={atWork ? (consult ? "thinking" : "writing") : consult?.yours ? "waiting" : "idle"}
-            />
-            {app && <WorkingApp key={app.service ?? app.app} app={app} />}
-          </span>
-        )}
-      </div>
-      <div className="working-tail__body">
-        <div
-          className="ac-typing working-tail__line"
-          aria-live="polite"
-          data-active="true"
-          data-consult={consult ? (consult.yours ? "you" : consult.wait ? "wait" : "work") : undefined}
-        >
-          {/* What it says, wrapping whole pieces when short of room; its globe and "Ver" end the line, never wrapped
-              away alone. */}
-          <span className="working-tail__words">
-            <WorkingStack entries={entries} faces={faces} />
-            {/* The phrase turns: the old one leaves upward, the new one comes from below. Names in ink. */}
-            <span className="ac-typing__text" title={consultTip}>
-              {step !== null && lead ? <BarStep name={lead.name} step={step} /> : <BarPhrase entries={entries} />}
-            </span>
-            {/* Its time right after its words. */}
-            {solo && step !== null && <RunTail run={solo} canStop={false} />}
-            {solo && code && (
-              <>
-                <span className="ac-typing__sep" aria-hidden="true" />
-                <button
-                  type="button"
-                  className="ac-typing__see"
-                  aria-expanded={codeOpen}
-                  onClick={() => setCodeOpenFor(codeOpen ? null : solo.runId)}
-                >
-                  {t(codeOpen ? "code.hide" : "code.see")}
-                </button>
-              </>
-            )}
-            <ConsultClock entries={entries} now={now} />
-            {consultTime && <span className="ac-typing__elapsed ac-num">{consultTime}</span>}
-          </span>
-          {openBrowser && (
-            <Button
-              size="sm"
-              variant="ghost"
-              icon="globe"
-              iconOnly
-              className="ac-typing__browser"
-              aria-label={t("browser.watch.title")}
-              title={t("browser.watch.open")}
-              onClick={openBrowser}
-            />
-          )}
-          {seeConsult && (
-            <>
-              <span className="ac-typing__sep" aria-hidden="true" />
-              <button type="button" className="ac-typing__see" onClick={seeConsult}>
-                {t("run.strip.see")}
-              </button>
-            </>
-          )}
-        </div>
-        {code && codeOpen && (
-          <div className="working-tail__code">
-            <CodePanel code={code.code} output={code.output} live={code.running} header={code.code.language} />
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/**
- * The app an agent is in now (`barApp`), as a mark on its face's corner: the app's logo on a small tile, popping in
- * when the app changes and staying through a burst of calls. Its name is in the line beside it.
- */
-function WorkingApp({ app }: { app: ToolLine }) {
-  const logoOf = useCallLogo();
-  return (
-    <span className="working-tail__app" title={app.app}>
-      {logoOf(app)}
-    </span>
-  );
 }
 
 /**

@@ -157,6 +157,36 @@ describe("EmojiPicker", () => {
     expect(rule(".ac-emoji-popover")).toContain("overflow-x: hidden;");
   });
 
+  test("it shows with the first categories; the rest come a frame at a time, in the room kept for them", async () => {
+    render(<EmojiPicker labels={LABELS} onPick={() => {}} />);
+    const cells = () =>
+      body()
+        .getAllByRole("button", { hidden: true })
+        .filter((b) => b.className === "ac-emoji__cell");
+    const rooms = () => [...document.querySelectorAll<HTMLElement>(".ac-emoji__rows")];
+    expect(cells().length).toBeLessThan(EMOJIS.length);
+    // Every category is there from the start, with its rows' height.
+    expect(rooms().length).toBe(EMOJI_CATEGORIES.length);
+    for (const [i, c] of EMOJI_CATEGORIES.entries())
+      expect(rooms()[i]?.style.getPropertyValue("--rows")).toBe(
+        String(Math.ceil(EMOJIS.filter((e) => e.category === c).length / 8)),
+      );
+    const seen = [cells().length];
+    for (let i = 0; i < 40 && cells().length < EMOJIS.length; i++) {
+      await act(() => new Promise((r) => setTimeout(r, 20)));
+      if (cells().length !== seen.at(-1)) seen.push(cells().length);
+    }
+    expect(seen.at(-1)).toBe(EMOJIS.length);
+    expect(rooms().every((r) => r.dataset.drawn === "true")).toBe(true);
+  });
+
+  test("a key or a tab that goes past what is drawn finds it there", async () => {
+    render(<EmojiPicker labels={LABELS} onPick={() => {}} />);
+    await act(async () => fireEvent.keyDown(body().getByRole("searchbox"), { key: "ArrowDown" }));
+    await act(async () => fireEvent.keyDown(document.activeElement as Element, { key: "End", ctrlKey: true }));
+    expect(document.activeElement?.textContent).toBe(EMOJIS.at(-1)?.emoji);
+  });
+
   test("keyboard: ArrowDown enters the grid, arrows move, Enter picks; picks become recent", async () => {
     const picked: string[] = [];
     const { unmount } = render(<EmojiPicker labels={LABELS} onPick={(e) => picked.push(e)} />);
@@ -266,9 +296,10 @@ describe("Composer toolbar", () => {
     box.setSelectionRange(box.value.length, box.value.length);
     await act(async () => fireEvent.click(body().getByRole("button", { name: "Emoji" })));
     await tick();
-    await act(async () =>
-      fireEvent.click(within(body().getByRole("dialog", { name: "Emojis" })).getByRole("button", { name: "rocket" })),
-    );
+    const rocket = await within(body().getByRole("dialog", { name: "Emojis" })).findByRole("button", {
+      name: "rocket",
+    });
+    await act(async () => fireEvent.click(rocket));
     await tick();
     expect(box.value).toBe("_deploy_ **amanhã**🚀");
     expect(document.activeElement === box).toBe(true);

@@ -133,6 +133,63 @@ test("GET /link-preview: a member gets what a page says about itself, read once 
   expect((await outsider(payload.preview.image)).status).toBe(404);
 });
 
+test("POST /link-previews: each link as its own GET answers it, whoever asks; a slow site's comes later by its own", async () => {
+  const web = fakeWeb();
+  const slow = Promise.withResolvers<void>();
+  const SLOW = "https://slow.example.com/";
+  t = await createTestServer({
+    env: { ALLOW_SIGNUP: "true", LINK_PREVIEWS: "true" },
+    http: (async (input: string) => {
+      if (input === SLOW) await slow.promise;
+      return web.http(input === SLOW ? PAGE : input);
+    }) as typeof fetch,
+    resolveHost: async () => ["93.184.216.34"],
+  });
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId, channelId } = await seedOrg(owner);
+  const base = `/api/app/organizations/${orgId}`;
+  const post = async (channel: string, body: string) =>
+    ((await (await owner(`${base}/channels/${channel}/messages`, { json: { body } })).json()) as { id: string }).id;
+  const here = await post(channelId, `${PAGE} ${SLOW}`);
+  const secret = (await (
+    await owner(`${base}/channels`, { json: { name: "leads", visibility: "private" } })
+  ).json()) as { id: string };
+  const there = await post(secret.id, PAGE);
+  const member = await joinByInvitation(t, owner, orgId, "mara@example.com");
+  const links = [
+    { url: PAGE, messageId: here },
+    { url: SLOW, messageId: here },
+    { url: "https://news.example.com/elsewhere", messageId: here },
+    { url: PAGE, messageId: there },
+  ];
+  const ask = async (b: typeof owner) => {
+    const res = await b(`${base}/link-previews`, { json: { links } });
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    return ((await res.json()) as { previews: unknown[] }).previews;
+  };
+  const alone = async (b: typeof owner, link: (typeof links)[number]) =>
+    (await b(`${base}/link-preview?${new URLSearchParams(link)}`)).json();
+  for (const [who, readsAll] of [
+    [owner, true],
+    [member, false],
+  ] as const) {
+    const [page, waiting, elsewhere, private_] = await ask(who);
+    expect(page).toMatchObject({ preview: { title: "Rockets & ships" } });
+    expect(waiting).toBeNull();
+    expect(elsewhere).toEqual({ preview: null });
+    expect(private_).toEqual(readsAll ? { preview: expect.objectContaining({ url: PAGE }) } : { preview: null });
+    for (const i of [0, 2, 3])
+      expect([page, null, elsewhere, private_][i]).toEqual(await alone(who, links[i] as never));
+  }
+  slow.resolve();
+  expect(await alone(member, links[1] as never)).toMatchObject({ preview: { title: "Rockets & ships" } });
+  expect((await browser(t)(`${base}/link-previews`, { json: { links } })).status).toBe(401);
+  const outsider = browser(t);
+  await signUp(outsider, "outsider@example.com");
+  expect((await outsider(`${base}/link-previews`, { json: { links } })).status).toBe(403);
+});
+
 test("a suspended workspace or a reader who lost channel access cannot reuse a preview", async () => {
   const web = fakeWeb();
   t = await createTestServer({

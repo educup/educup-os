@@ -302,42 +302,27 @@ html .side-row--press:focus-visible:not([data-pointed]) {
   --side-head-h: inherit;
 }
 @media (min-width: 761px) {
-  /* Ignore `.members-side` hidden inside pooled `<Activity mode="hidden">` conversations. */
-  .shell__work > .shell__pages:has(> .members-side:not([style*="display: none"]):not([style*="display:none"])) {
+  /* The column on screen (`data-shown`, SideColumn.tsx), never one a kept conversation left hidden in the page. Said by
+     an attribute of its own, twice for its weight: a `:has()` that reads the inline `display: none` React hides it with
+     has every inline style that changes anywhere, on each frame of a drag or a glide, restyle all that ask one. */
+  .shell__work > .shell__pages:has(> .members-side[data-shown][data-shown]) {
     position: relative;
     overflow: visible;
     background: none;
     box-shadow: none;
   }
-  .shell__work
-    > .shell__pages
-    > .shell__main:has(~ .members-side:not([style*="display: none"]):not([style*="display:none"])),
-  .shell__work
-    > .shell__pages
-    > .members-side:not([style*="display: none"]):not([style*="display:none"])
-    ~ .shell__main,
+  .shell__work > .shell__pages > .shell__main:has(~ .members-side[data-shown][data-shown]),
+  .shell__work > .shell__pages > .members-side[data-shown][data-shown] ~ .shell__main,
   .shell__work > .shell__pages > .members-side {
     border-radius: var(--radius-section) var(--radius-section) var(--radius-section) 4px;
     box-shadow: 0 0 0 1px var(--line);
   }
-  .shell__work
-    > .shell__pages
-    > .shell__main:has(~ .members-side:not([style*="display: none"]):not([style*="display:none"])),
-  .shell__work
-    > .shell__pages
-    > .members-side:not([style*="display: none"]):not([style*="display:none"])
-    ~ .shell__main {
+  .shell__work > .shell__pages > .shell__main:has(~ .members-side[data-shown][data-shown]),
+  .shell__work > .shell__pages > .members-side[data-shown][data-shown] ~ .shell__main {
     border-radius: var(--radius-section) var(--radius-section) 4px var(--radius-section);
   }
-  [data-theme="light"]
-    .shell__work
-    > .shell__pages
-    > .shell__main:has(~ .members-side:not([style*="display: none"]):not([style*="display:none"])),
-  [data-theme="light"]
-    .shell__work
-    > .shell__pages
-    > .members-side:not([style*="display: none"]):not([style*="display:none"])
-    ~ .shell__main,
+  [data-theme="light"] .shell__work > .shell__pages > .shell__main:has(~ .members-side[data-shown][data-shown]),
+  [data-theme="light"] .shell__work > .shell__pages > .members-side[data-shown][data-shown] ~ .shell__main,
   [data-theme="light"] .shell__work > .shell__pages > .members-side {
     box-shadow:
       0 0 0 1px var(--line),
@@ -394,11 +379,8 @@ html .side-row--press:focus-visible:not([data-pointed]) {
   right: var(--side-col-w, clamp(300px, 21vw, 400px));
   width: var(--space-2);
 }
-.shell__pages
-  > .side-col-grip:has(~ .members-side[data-entering]:not([style*="display: none"]):not([style*="display:none"])),
-.shell__pages
-  > .members-side[data-entering]:not([style*="display: none"]):not([style*="display:none"])
-  ~ .side-col-grip {
+.shell__pages > .side-col-grip:has(~ .members-side[data-entering][data-shown][data-shown]),
+.shell__pages > .members-side[data-entering][data-shown][data-shown] ~ .side-col-grip {
   visibility: hidden;
 }
 @media (hover: none) {

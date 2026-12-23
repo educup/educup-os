@@ -87,8 +87,11 @@
 .pu-row {
   cursor: pointer;
 }
-.pu-row:hover td {
-  background: color-mix(in srgb, var(--ink) 3%, transparent);
+.pu-row:hover {
+  --pu-row-lit: color-mix(in srgb, var(--ink) 3%, transparent);
+}
+.pu-row td {
+  background: var(--pu-row-lit, none);
 }
 .pu-num {
   text-align: right;

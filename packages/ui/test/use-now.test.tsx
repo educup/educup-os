@@ -108,3 +108,38 @@ test("a covered WebView pauses even when document.hidden stays false", () => {
     focus.mockRestore();
   }
 });
+
+test("a tick draws only the readers whose words it changes, and mounting one draws it once", async () => {
+  jest.useFakeTimers();
+  jest.setSystemTime(0);
+  const draws: Record<string, number> = {};
+  const minutes = (now: number, since: number) => `${Math.floor((now - since) / 60)} min`;
+  function Ago({ name, since }: { name: string; since: number }) {
+    const words = minutes(
+      useNow(10, (at) => minutes(at, since)),
+      since,
+    );
+    draws[name] = (draws[name] ?? 0) + 1;
+    return <span data-testid={name}>{words}</span>;
+  }
+  const view = render(
+    <>
+      <Ago name="old" since={-600} />
+      <Ago name="new" since={-30} />
+    </>,
+  );
+  expect(draws).toEqual({ old: 1, new: 1 });
+  const until = async (time: number) => {
+    while (Date.now() < time) await wait(1);
+  };
+  // Ticks have gone by: at 30 the newer one reached its first minute, and nothing the older one says has changed.
+  await until(50);
+  expect(draws).toEqual({ old: 1, new: 2 });
+  expect(["old", "new"].map((name) => view.getByTestId(name).textContent)).toEqual(["10 min", "1 min"]);
+  await until(80);
+  expect(draws).toEqual({ old: 2, new: 2 });
+  expect(view.getByTestId("old").textContent).toBe("11 min");
+  // Other words for the same time (another language, another row): they are what the next tick is held against.
+  view.rerender(<Ago name="old" since={-1200} />);
+  expect(view.getByTestId("old").textContent).toBe("21 min");
+});

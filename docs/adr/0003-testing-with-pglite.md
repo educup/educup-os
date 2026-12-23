@@ -16,3 +16,11 @@
 - PGlite versions are pinned exactly (`@electric-sql/pglite` 0.5.8 with `pglite-pgvector` 0.0.9, whose peer dependency requires that exact version). Upgrade them together.
 - Each test file creates fresh databases, loaded from a template migrated once and kept in a temporary file named after the migrations (so test files running in separate processes share it). Shared fixtures (`packages/engine/test/fixtures.ts`, `apps/server/test/harness.ts`) keep tests short.
 - Raw SQL results differ by driver (array vs `{ rows }`); use `rowsOf()` from `@agenteschat/db`.
+
+## Addendum 2026-12-23: never outside the transaction that waits
+
+The built-in database has one connection, and a pool runs out when each of its connections waits for one more. So code inside a transaction never waits for work that needs a connection of its own: a query through the `db` it closed over instead of its `tx`, or a read someone else started outside it and shares.
+
+- A query sent past the open transaction its caller runs in fails in tests, at once and again as the database closes, whoever caught it (`refuseOutside` in `packages/db/test/pglite.ts`). Before, such a test hung until its time ran out, and one that nobody wrote froze the server.
+- A shared read is not seen by that check, since the one waited for was started by somebody else. Whatever shares a read (`TtlCache`, `onceInRead`, `messageRoot`) reads on its own when `inTransaction()`.
+- Should one still get through, the built-in database ends a transaction that sends nothing for `DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS`, as Postgres does: it is rolled back, its caller gets an error that names where it began, and everyone else goes on.

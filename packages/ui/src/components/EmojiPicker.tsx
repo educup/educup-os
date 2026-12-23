@@ -1,5 +1,17 @@
 import { Popover as RPopover, Tabs as RTabs } from "radix-ui";
-import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { flushSync } from "react-dom";
 import { cx } from "../cx";
 import { onScreenKeyboard } from "../device";
 import {
@@ -11,6 +23,7 @@ import {
   searchEmoji,
 } from "../emoji-data";
 import { Icon } from "../icons/Icon";
+import { type Stand, StandIn, useDressed, useResting } from "./resting";
 import { Tabs } from "./Tabs";
 
 export interface EmojiPickerLabels {
@@ -30,6 +43,8 @@ export interface EmojiPickerLabels {
 /** Emoji per row in the grid (arrow keys move by this much up and down). */
 export const EMOJI_COLUMNS = 8;
 const COLUMN_KEYS = Array.from({ length: EMOJI_COLUMNS }, (_, i) => `c${i}`);
+/** More rows than the picker shows as it opens. */
+const FIRST_ROWS = 12;
 const RECENT_KEY = "agentes:emoji-recent";
 const RECENT_MAX = 16;
 
@@ -87,6 +102,9 @@ export function EmojiPicker({
   const [active, setActive] = useState(0);
   const grid = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
+  // How many categories after the ones it opens with have their emoji: one more a frame, each in the room kept for it.
+  // Drawn all with the press, the picker showed once the ones nobody sees yet were laid out.
+  const [further, setFurther] = useState(0);
 
   const sections: Section[] = useMemo(() => {
     if (query.trim()) return [{ id: "results", label: labels.results, items: searchEmoji(query) }];
@@ -106,18 +124,40 @@ export function EmojiPicker({
 
   // Rows across every section, each cell with its flat index (for roving focus).
   const layout = useMemo(() => {
-    let n = 0;
+    let count = 0;
     const rows: { section: string; cells: { entry: EmojiEntry; index: number }[] }[] = [];
     for (const s of sections) {
       for (const row of chunk(s.items, EMOJI_COLUMNS)) {
-        rows.push({ section: s.id, cells: row.map((entry) => ({ entry, index: n++ })) });
+        const first = count;
+        rows.push({ section: s.id, cells: row.map((entry, i) => ({ entry, index: first + i })) });
+        count += row.length;
       }
     }
-    return { rows, count: n };
+    // The categories that start within the first rows.
+    const first = new Set(rows.slice(0, FIRST_ROWS).map((row) => row.section)).size;
+    return { rows, first, count };
   }, [sections]);
+  const pending = further < sections.length;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `further` is why it runs again
+  useEffect(() => {
+    if (!pending) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const frame = requestAnimationFrame(() => {
+      timer = setTimeout(() => setFurther((n) => n + 1));
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, [pending, further]);
+  /** All of it now: a key or a tab goes where it isn't drawn yet. */
+  const drawAll = () => {
+    if (pending) flushSync(() => setFurther(sections.length));
+  };
   const current = Math.min(active, Math.max(0, layout.count - 1));
 
   const focusCell = (index: number) => {
+    drawAll();
     setActive(index);
     grid.current?.querySelector<HTMLButtonElement>(`[data-index="${index}"]`)?.focus();
     grid.current?.querySelector<HTMLElement>(`[data-index="${index}"]`)?.scrollIntoView?.({ block: "nearest" });
@@ -156,6 +196,7 @@ export function EmojiPicker({
   };
 
   const jumpTo = (section: string) => {
+    drawAll();
     setQuery("");
     const first = layout.rows.find((row) => row.section === section)?.cells[0]?.index;
     requestAnimationFrame(() => {
@@ -217,25 +258,31 @@ export function EmojiPicker({
             {labels.noResults}
           </p>
         )}
-        {sections.map((s) =>
-          s.items.length === 0 ? null : (
+        {sections.map((s, i) => {
+          if (s.items.length === 0) return null;
+          const drawn = i < layout.first + further;
+          const rows = drawn ? layout.rows.filter((row) => row.section === s.id) : [];
+          return (
             <div key={s.id} className="ac-emoji__section">
               <div className="ac-emoji__heading" id={`${id}-${s.id}`} data-section={s.id}>
                 {s.label}
               </div>
-              {/* biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: the ARIA grid pattern (arrow keys move between cells) */}
-              <table role="grid" aria-labelledby={`${id}-${s.id}`} className="ac-emoji__grid">
-                {/* The columns are set here, not by the first row: a section of fewer emoji than a row keeps the
-                    cells' width and starts on the left, instead of spreading them across the row. */}
-                <colgroup>
-                  {COLUMN_KEYS.map((k) => (
-                    <col key={k} />
-                  ))}
-                </colgroup>
-                <tbody>
-                  {layout.rows
-                    .filter((row) => row.section === s.id)
-                    .map((row) => (
+              <div
+                className="ac-emoji__rows"
+                data-drawn={drawn || undefined}
+                style={{ "--rows": Math.ceil(s.items.length / EMOJI_COLUMNS) } as CSSProperties}
+              >
+                {/* biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: the ARIA grid pattern (arrow keys move between cells) */}
+                <table role="grid" aria-labelledby={`${id}-${s.id}`} className="ac-emoji__grid">
+                  {/* The columns are set here, not by the first row: a section of fewer emoji than a row keeps the
+                      cells' width and starts on the left, instead of spreading them across the row. */}
+                  <colgroup>
+                    {COLUMN_KEYS.map((k) => (
+                      <col key={k} />
+                    ))}
+                  </colgroup>
+                  <tbody>
+                    {rows.map((row) => (
                       <tr key={row.cells[0]?.index}>
                         {row.cells.map(({ entry, index }) => (
                           <td key={`${s.id}-${entry.emoji}`}>
@@ -259,11 +306,12 @@ export function EmojiPicker({
                         ))}
                       </tr>
                     ))}
-                </tbody>
-              </table>
+                  </tbody>
+                </table>
+              </div>
             </div>
-          ),
-        )}
+          );
+        })}
       </div>
     </div>
   );
@@ -327,6 +375,28 @@ function TabbedPicker({
 const PICKER_LEAST = 320;
 
 /**
+ * Where the picker of a text box stands: over its button and all of the box's text. A box of its own for Radix, read
+ * each time it is placed.
+ */
+function overText(stand: Stand, field: RefObject<HTMLElement | null>) {
+  return {
+    current: {
+      getBoundingClientRect: () => {
+        const at = stand.current?.getBoundingClientRect() ?? new DOMRect();
+        const text = field.current?.getBoundingClientRect().top ?? at.top;
+        // A draft that leaves no room over it: from the button after all.
+        const top = text >= PICKER_LEAST ? Math.min(text, at.top) : at.top;
+        return new DOMRect(at.left, top, at.width, at.bottom - top);
+      },
+      // What it follows as it grows and moves.
+      get contextElement() {
+        return field.current ?? undefined;
+      },
+    },
+  };
+}
+
+/**
  * The picker in a glass popover from `trigger` (Radix: Esc closes, focus
  * returns to the trigger unless `onCloseAutoFocus` takes it elsewhere).
  * Closes after a pick, unless it writes in a `field`. With `tabs` it is one
@@ -334,19 +404,39 @@ const PICKER_LEAST = 320;
  * picker alone (reactions). On a phone's browser it opens without the on-screen
  * keyboard: a tap on the search brings it.
  */
-export function EmojiPickerPopover({
-  trigger,
-  labels,
-  onPick,
-  side = "top",
-  align = "end",
-  open: controlled,
-  onOpenChange,
-  onCloseAutoFocus,
-  tabs,
-  tabLabels,
-  field,
-}: {
+export function EmojiPickerPopover(props: EmojiPickerPopoverProps) {
+  const { trigger, open: controlled, onOpenChange } = props;
+  const [own, setOwn] = useState(false);
+  const open = controlled ?? own;
+  const setOpen = (o: boolean) => {
+    setOwn(o);
+    onOpenChange?.(o);
+  };
+  // Closed since it was drawn, it is its trigger alone (`resting.tsx`).
+  const { awake, given, stand } = useResting(open);
+  const dressed = useDressed(
+    trigger,
+    {
+      type: "button",
+      "aria-haspopup": "dialog",
+      "aria-expanded": open,
+      "data-state": open ? "open" : "closed",
+      ...given,
+      onClick: (e: MouseEvent<HTMLElement>) => {
+        if (!e.defaultPrevented) setOpen(!open);
+      },
+    },
+    stand,
+  );
+  return (
+    <>
+      {dressed}
+      {awake && <PickerLayer {...props} open={open} onOpenChange={setOpen} stand={stand} />}
+    </>
+  );
+}
+
+export interface EmojiPickerPopoverProps {
   /** A focusable element with an accessible name ("Reagir"). */
   trigger: ReactNode;
   labels: EmojiPickerLabels;
@@ -366,38 +456,34 @@ export function EmojiPickerPopover({
    * top too, where the box is higher than its button (a text of several lines), so what is picked shows.
    */
   field?: RefObject<HTMLElement | null>;
-}) {
-  const [own, setOwn] = useState(false);
-  const open = controlled ?? own;
-  const setOpen = (o: boolean) => {
-    setOwn(o);
-    onOpenChange?.(o);
-  };
+}
+
+/** The picker itself, with all of Radix's around it: mounted the first time it opens. */
+function PickerLayer({
+  labels,
+  onPick,
+  side = "top",
+  align = "end",
+  open,
+  onOpenChange: setOpen,
+  onCloseAutoFocus,
+  tabs,
+  tabLabels,
+  field,
+  stand,
+}: EmojiPickerPopoverProps & { open: boolean; onOpenChange: (open: boolean) => void; stand: Stand }) {
   const tabbed = Boolean(tabs?.length);
   const pick = (emoji: string, pointer: boolean) => {
     onPick(emoji, pointer);
     if (!field || !pointer) setOpen(false);
   };
   const autoFocus = !onScreenKeyboard();
-  const button = useRef<HTMLButtonElement>(null);
-  const place = useRef({
-    getBoundingClientRect: () => {
-      const at = button.current?.getBoundingClientRect() ?? new DOMRect();
-      const text = field?.current?.getBoundingClientRect().top ?? at.top;
-      // A draft that leaves no room over it: from the button after all.
-      const top = text >= PICKER_LEAST ? Math.min(text, at.top) : at.top;
-      return new DOMRect(at.left, top, at.width, at.bottom - top);
-    },
-    // What it follows as it grows and moves.
-    get contextElement() {
-      return field?.current ?? undefined;
-    },
-  });
+  const [place] = useState(() => field && overText(stand, field));
   return (
     <RPopover.Root open={open} onOpenChange={setOpen}>
-      {field && <RPopover.Anchor virtualRef={place} />}
-      <RPopover.Trigger asChild ref={button}>
-        {trigger}
+      {place && <RPopover.Anchor virtualRef={place} />}
+      <RPopover.Trigger asChild>
+        <StandIn stand={stand} />
       </RPopover.Trigger>
       <RPopover.Portal>
         <RPopover.Content

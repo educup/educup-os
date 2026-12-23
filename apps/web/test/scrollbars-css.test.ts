@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import { Glob } from "bun";
 import { withShim } from "@/components/artifacts/HtmlFrame";
+import { SCROLL_COLUMNS } from "@/lib/column-keys";
 import { atRule, declarations, rules, topLevel } from "./built-css";
 
 const ROOT = path.join(import.meta.dir, "../../..");
@@ -101,20 +102,44 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   ".sl-chartdlg__data": "content",
 };
 
+/** The columns that go quiet while neither the pointer nor the keyboard is there: the scroller and its thumb. */
+async function quietRules() {
+  const source = await read("apps/web/src/layout.css");
+  const elsewhere = ":not(:hover,:focus-within:has(:focus-visible))";
+  const columns = (css: string, end: string, declaration: string) => {
+    const rule = rules(css).find(
+      (r) =>
+        r.selectors[0]?.startsWith(":is(.sidebar__scroll") &&
+        r.selectors[0].endsWith(`)${end}`) &&
+        r.declarations.join() === declaration,
+    );
+    return (rule?.selectors[0] ?? "").slice(":is(".length, -`)${end}`.length).split(",");
+  };
+  const layout = topLevel(source);
+  return {
+    box: columns(layout, elsewhere, "column-rule-color,transparent"),
+    thumb: columns(layout, `${elsewhere}::-webkit-scrollbar-thumb`, "--scroll-shown,0%"),
+    // Firefox has no thumb to tell.
+    firefox: columns(atRule(source, FIREFOX), elsewhere, "--scroll-thumb,transparent"),
+  };
+}
+
 describe("our scrollbars, never the browser's", () => {
   test("the kit draws one for whatever scrolls under a mouse or a trackpad: thin and rounded on a clear track, no arrows, in the theme's ink", async () => {
     const source = await read(KIT);
     const kit = atRule(source, POINTER);
     // A touch screen keeps the platform's: nothing of ours outside that block.
     expect(declarations(source, "::-webkit-scrollbar")).toEqual(declarations(kit, "::-webkit-scrollbar"));
-    expect(atRule(source, FIREFOX)).toBe(atRule(kit, FIREFOX));
+    expect(declarations(atRule(source, FIREFOX), "*")).toEqual(declarations(atRule(kit, FIREFOX), "*"));
     expect(px(value(kit, "::-webkit-scrollbar", "width"))).toBeLessThanOrEqual(10);
     expect(value(kit, "::-webkit-scrollbar", "height")).toBe(value(kit, "::-webkit-scrollbar", "width"));
     expect(value(kit, "::-webkit-scrollbar-track", "background")).toBe("transparent");
     expect(value(kit, "::-webkit-scrollbar-corner", "background")).toBe("transparent");
     expect(value(kit, "::-webkit-scrollbar-button", "display")).toBe("none");
     expect(value(kit, "::-webkit-scrollbar-thumb", "border-radius")).toBe("var(--radius-full)");
-    expect(value(kit, "::-webkit-scrollbar-thumb", "background")).toStartWith("var(--scroll-thumb) ");
+    expect(value(kit, "::-webkit-scrollbar-thumb", "background")).toBe(
+      "color-mix(in srgb, var(--scroll-thumb) var(--scroll-shown, 100%), transparent) padding-box",
+    );
     expect(value(kit, "::-webkit-scrollbar-thumb:hover", "background-color")).toBe("var(--scroll-thumb-hover)");
     // Mixed from the ink on the page's root and on any subtree with its own theme; stronger under the pointer.
     const tokens = topLevel(source);
@@ -147,7 +172,11 @@ describe("our scrollbars, never the browser's", () => {
       for (const rule of rules(css))
         for (const s of rule.selectors.filter((s) => s.includes("::-webkit-scrollbar")))
           for (const [p, v] of rule.declarations)
-            if (!(p === "display" && v === "none") && !(file === KIT && s.startsWith("::-webkit-scrollbar")))
+            if (
+              !(p === "display" && v === "none") &&
+              !p.startsWith("--scroll-") &&
+              !(file === KIT && s.startsWith("::-webkit-scrollbar"))
+            )
               found.push(`${file}: ${s} {${p}: ${v}}`);
     }
     expect(found).toEqual([]);
@@ -306,13 +335,8 @@ describe("the collapsed sidebar", () => {
   });
 
   test("its scrollbar shows only while the pointer is on the list or the keyboard moves through it", async () => {
-    const layout = topLevel(await read("apps/web/src/layout.css"));
-    // Through the token: Chrome repaints a scrollbar on a change to its element's style, not to its pseudo-elements'.
-    const quiet = rules(layout).find((r) =>
-      r.selectors.some((s) => s.endsWith(":not(:hover,:focus-within:has(:focus-visible))")),
-    );
-    expect(quiet?.declarations).toEqual([["--scroll-thumb", "transparent"]]);
-    expect(quiet?.selectors[0]).toContain(".sidebar__scroll");
+    // On the scroller: Chrome repaints a scrollbar on a change to its element's style, not to its pseudo-elements'.
+    for (const list of Object.values(await quietRules())) expect(list).toContain(".sidebar__scroll");
   });
 });
 
@@ -344,31 +368,85 @@ describe("the open sidebar", () => {
 
 describe("columns that scroll on their own", () => {
   /** The work area's columns: each one scrolls by itself, its thumb shows only while the pointer is on it. */
-  const COLUMNS = [
-    ".sidebar__scroll",
-    ".shell__main",
-    ".shell__main .page-split>*",
-    ".issues-col>.issues-col__cards",
-    ".side-col__scroll",
-    ".thread-panel__page",
-    ".wiki-nav",
-    ".wiki__center",
-    ".cal-side",
-    ".cal-agenda",
-    ".cal-week__scroll",
-    ".onb",
-  ];
+  const COLUMNS = SCROLL_COLUMNS.map((c) => c.replace(/ > /g, ">"));
   test("each hides its thumb until the pointer or the keyboard is on it, with its room kept", async () => {
-    const layout = topLevel(await read("apps/web/src/layout.css"));
-    const quiet = rules(layout).find((r) =>
-      r.selectors.some((s) => s.endsWith(":not(:hover,:focus-within:has(:focus-visible))")),
-    );
-    const listed = (quiet?.selectors[0] ?? "").replace(
-      /^:is\(|\):not\(:hover,:focus-within:has\(:focus-visible\)\)$/g,
-      "",
-    );
-    expect(listed.split(",")).toEqual(COLUMNS);
     // The scrollbar stays drawn (clear), so nothing moves when it shows.
-    expect(quiet?.declarations).toEqual([["--scroll-thumb", "transparent"]]);
+    expect(await quietRules()).toEqual({
+      box: COLUMNS,
+      thumb: COLUMNS,
+      firefox: COLUMNS,
+    });
+  });
+
+  /** Marked where it is drawn (`data-scrolls`): a part of the kit, or one with no class of its own. */
+  const MARKED = [
+    ".ac-approval__detail",
+    ".ac-tools__io",
+    ".ap-exact__rows dd",
+    ".brw-mf__hist ol",
+    ".skill-diff .ac-diff",
+  ];
+  /** Over the page or a page of their own, never inside a column: dialogs, menus, popovers, a public link's page. The desktop app's
+   *  own windows (`.dk-`) have no column either. */
+  const OVER = [
+    ".ac-details__body",
+    ".ac-dialog__body",
+    ".ac-dialog__list",
+    ".ac-emoji__scroll",
+    ".ac-filter__list",
+    ".ac-media__scroll",
+    ".ac-menu",
+    ".ac-mo",
+    ".ac-palette__list",
+    ".ac-tz__list",
+    ".agp-changes.ac-popover",
+    ".avatar-builder__main .ac-tabpanel",
+    ".code-repopop__list",
+    ".db-dialog__body",
+    ".mcard-audience.ac-popover",
+    ".mcard.profile-card",
+    ".ni__list",
+    ".public-drive__document",
+    ".public-drive__scroll",
+    ".public-drive__text",
+    ".roles-ticks__list",
+    ".save-wiki__list",
+    ".search-box__menu",
+    ".thread-pop__list",
+    ".wiki-folders-pop__list",
+    ".wiz__main",
+  ];
+  test("what scrolls inside a column is quiet with it, by name: nothing is handed down, so a hover restyles no more than what scrolls", async () => {
+    const layout = rules(topLevel(await read("apps/web/src/layout.css")));
+    const inside = (property: string, end: string) =>
+      layout
+        .filter((r) => r.declarations.join() === property)
+        .flatMap((r) => r.selectors)
+        .filter((q) => q.includes("[data-scrolls]"))
+        .filter((q) => q.startsWith(`:is(${COLUMNS.join(",")}):not(:hover,[data-keys]):is(`))
+        .map((q) => q.slice(q.lastIndexOf(":is(") + 4, -end.length).split(","));
+    const named: string[] = inside("column-rule-color,transparent", ")")[0] ?? [];
+    // The scroller and its thumb, both by name: a custom property on the scroller restyles its children.
+    expect(inside("--scroll-shown,0%", ")::-webkit-scrollbar-thumb")).toEqual([named]);
+    expect(layout.filter((r) => r.declarations.some(([p]) => p === "--scroll-shown")).length).toBe(1);
+    const scrollers = await selectorsWith((p, v) => /^overflow(-[xy])?$/.test(p) && /auto|scroll/.test(v));
+    const strips = await selectorsWith((p, v) => p === "scrollbar-width" && v === "none");
+    const last = (s: string) => s.split(/[\s>+~]+(?![^(]*\))/).at(-1) ?? "";
+    const loose = [...new Set(scrollers)].filter(
+      (s) =>
+        !strips.some((h) => covers(h, s)) &&
+        !COLUMNS.includes(s.replace(/:has\(.*$/, "")) &&
+        !s.startsWith(".dk-") &&
+        !MARKED.includes(s) &&
+        !OVER.includes(s) &&
+        !named.some((n) =>
+          n.startsWith(".")
+            ? last(s)
+                .match(/\.[\w-]+/g)
+                ?.includes(n)
+            : last(s).startsWith(n),
+        ),
+    );
+    expect(loose.sort()).toEqual([]);
   });
 });
