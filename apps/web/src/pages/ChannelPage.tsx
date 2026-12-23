@@ -1746,6 +1746,10 @@ function ChannelView({
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when older rows were prepended, or the rest drawn at once
   useLayoutEffect(holdPlace, [older, drawAll, olderSteps]);
+  // Firefox chooses the row it keeps in place as it lays the list out, and lets go of it at each scroll: rows landing
+  // above between a scroll and the next layout, on a busy computer, pushed what the person read down by all their height.
+  // Laid out just before they land, it has one. Read only: with nothing changed since the last frame it costs nothing.
+  const layOutList = useSteady(() => void scroller.current?.scrollHeight);
   /** What `Timeline` calls around each step of an older page, and once its last rows are drawn. */
   const onOlderStep = useSteady((when: "before" | "after" | "done") => {
     if (when === "before") keepPlace();
@@ -3960,6 +3964,7 @@ function ChannelView({
                                     drawAll={drawAll || older.length > 0}
                                     olderSteps={olderSteps}
                                     onOlderStep={onOlderStep}
+                                    beforeRowsAbove={layOutList}
                                     openThreadId={panel?.id ?? null}
                                   />
                                 </OpenConsultationProvider>
@@ -4532,6 +4537,7 @@ const Timeline = memo(function Timeline({
   drawAll = false,
   olderSteps = null,
   onOlderStep,
+  beforeRowsAbove,
   openThreadId = null,
 }: {
   items: ReturnType<typeof buildTimeline>;
@@ -4560,6 +4566,8 @@ const Timeline = memo(function Timeline({
   olderSteps?: string[] | null;
   /** Told around each of those steps, to hold what is on screen, and once the last is drawn. */
   onOlderStep?: (when: "before" | "after" | "done") => void;
+  /** Just before rows go in above the first one drawn, in the same commit. */
+  beforeRowsAbove?: () => void;
   /** The thread open in the panel beside the channel: only its line reads it (`OpenThreadContext`). */
   openThreadId?: string | null;
 }) {
@@ -4920,11 +4928,24 @@ const Timeline = memo(function Timeline({
   return (
     <OpenThreadContext.Provider value={openThreadId}>
       <ConsultGroupsProvider value={consultGroups}>
-        <StopsProvider value={stops}>{shownRows}</StopsProvider>
+        <StopsProvider value={stops}>
+          <BeforeRowsAbove first={shownRows[0]?.key ?? null} run={beforeRowsAbove} />
+          {shownRows}
+        </StopsProvider>
       </ConsultGroupsProvider>
     </OpenThreadContext.Provider>
   );
 });
+
+/**
+ * Runs `run` in the commit that draws another `first` row, before any row of it goes into the page: it stands before
+ * them, and React undoes a part's effect as it comes to it.
+ */
+function BeforeRowsAbove({ first, run }: { first: string | null; run?: (() => void) | undefined }) {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: undone each time another row comes first
+  useLayoutEffect(() => () => run?.(), [first, run]);
+  return null;
+}
 
 /**
  * A person holds the agent's browser (Assumir) for a run that has no live block and posted nothing
