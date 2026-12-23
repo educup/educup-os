@@ -57,12 +57,13 @@ const bootOf = async (b: Browser, query = "") => {
 };
 
 /** Each part of one boot beside its own route's answer, to the byte. */
-async function compare(b: Browser, channelId: string, personal: boolean) {
-  const boot = await bootOf(b, `?parts=${ALL.join(",")}&channelId=${channelId}${personal ? "&personal=1" : ""}`);
+async function compare(b: Browser, channelId: string, personal: boolean, people = true) {
+  const query = `${personal ? "&personal=1" : ""}${people ? "" : "&people=0"}`;
+  const boot = await bootOf(b, `?parts=${ALL.join(",")}&channelId=${channelId}${query}`);
   expect(Object.keys(boot.parts).sort()).toEqual([...ALL].sort());
   const statuses: Record<string, number> = {};
   for (const part of ALL) {
-    const own = await b(`/api/app${bootPartPath(part, { orgId, channelId, personal })}`);
+    const own = await b(`/api/app${bootPartPath(part, { orgId, channelId, personal, people })}`);
     const answered = boot.parts[part];
     expect({ part, status: answered?.status, body: JSON.stringify(answered?.body) }).toEqual({
       part,
@@ -124,6 +125,21 @@ test("the short lists are the whole ones', less what a first screen doesn't show
       pages: pages.map(({ slug, title, folder, tags }) => ({ slug, title, folder, tags })),
     });
   }
+});
+
+test("the channels without their people are the same channels", async () => {
+  type Channel = { personIds?: string[]; personCount?: number };
+  for (const b of [people.owner, people.bruno, people.carla]) {
+    const [whole, short] = await Promise.all(
+      ["", "&people=0"].map(async (query) => {
+        const { parts } = await bootOf(b, `?parts=channels${query}`);
+        return (parts.channels?.body as { channels: Channel[] } | undefined)?.channels;
+      }),
+    );
+    expect(whole?.some((c) => c.personCount === 2 && c.personIds?.length === 2)).toBe(true);
+    expect(short).toEqual(whole?.map(({ personIds: _, personCount: __, ...c }) => c) ?? []);
+  }
+  await compare(people.bruno, general, true, false);
 });
 
 test("without `personal`, the lists as an older app reads them", async () => {
@@ -202,9 +218,9 @@ test("a gate this file doesn't know puts the part back through the whole app", (
     );
     return made;
   };
-  expect(partRoute(api(false), "dms", false)?.route).toBe("GET /api/app/organizations/:orgId/dms");
-  expect(partRoute(api(true), "dms", false)).toBeNull();
-  expect(partRoute(api(false), "channels", false)).toBeNull();
+  expect(partRoute(api(false), "dms")?.route).toBe("GET /api/app/organizations/:orgId/dms");
+  expect(partRoute(api(true), "dms")).toBeNull();
+  expect(partRoute(api(false), "channels")).toBeNull();
 });
 
 // Last: it breaks the wiki.

@@ -102,12 +102,24 @@ export const DEFAULT_BOOT_PARTS = Object.keys(FIRST_PARTS) as BootPart[];
 /** The parts `personal=1` asks with `personal=1`, as an app that draws personal agents does (ADR 0283 §4). */
 const PERSONAL_PARTS: BootPart[] = ["agents", "formerAgents"];
 
+/** What a boot asks some of its parts with, as an app that asks their routes so: `personal=1`, `people=0`. */
+export interface PartOptions {
+  personal?: boolean;
+  /** False: `channels` as its route answers with `people=0`. */
+  people?: boolean;
+}
+const askedWith = (part: BootPart, { personal, people }: PartOptions): Record<string, string> => ({
+  ...(personal && PERSONAL_PARTS.includes(part) ? { personal: "1" } : {}),
+  ...(people === false && part === "channels" ? { people: "0" } : {}),
+});
+
 /** The path (under `/api/app`) whose answer a part is. */
-export function bootPartPath(part: BootPart, ids: { orgId: string; channelId?: string; personal?: boolean }): string {
+export function bootPartPath(part: BootPart, ids: { orgId: string; channelId?: string } & PartOptions): string {
   const path = BOOT_PARTS[part]
     .replace("{orgId}", encodeURIComponent(ids.orgId))
     .replace("{channelId}", encodeURIComponent(ids.channelId ?? ""));
-  return ids.personal && PERSONAL_PARTS.includes(part) ? `${path}?personal=1` : path;
+  const query = new URLSearchParams(askedWith(part, ids)).toString();
+  return query ? `${path}?${query}` : path;
 }
 
 interface Answer {
@@ -130,7 +142,7 @@ const DROPPED_HEADERS = ["accept-encoding", "content-length", "content-type", "t
  * something this file doesn't know stands before it (a new gate on the path, a middleware of the route's own): the part
  * is then asked for as any request, through everything, so nothing that guards a route is ever skipped here.
  */
-export function partRoute(api: OpenAPIHono, part: BootPart, personal: boolean): PartRoute | null {
+export function partRoute(api: OpenAPIHono, part: BootPart, options: PartOptions = {}): PartRoute | null {
   const uuid = "00000000-0000-4000-8000-000000000000";
   const [template = "", search = ""] = BOOT_PARTS[part].split("?");
   const path = `/app${template}`;
@@ -147,8 +159,10 @@ export function partRoute(api: OpenAPIHono, part: BootPart, personal: boolean): 
     if (passesReads(handler)) continue;
     if (record.path !== route || record.method !== "GET") return null;
     if (validators-- > 0) continue;
-    const asked = Object.fromEntries(new URLSearchParams(search));
-    if (personal && PERSONAL_PARTS.includes(part)) asked.personal = "1";
+    const asked: Record<string, string> = {
+      ...Object.fromEntries(new URLSearchParams(search)),
+      ...askedWith(part, options),
+    };
     // `{channelId}` in a query: read as the id it stands for, put in its place at each request.
     if (asked.channelId) asked.channelId = uuid;
     const schema = request?.query as z.ZodType | undefined;
@@ -180,11 +194,11 @@ export function bootRoutes(
   app.use("/organizations/:orgId/boot", requireSession(deps.auth));
 
   const routes = new Map<string, PartRoute | null>();
-  const routeFor = (part: BootPart, personal: boolean) => {
-    const key = `${part}:${personal}`;
+  const routeFor = (part: BootPart, options: PartOptions) => {
+    const key = `${part}:${JSON.stringify(askedWith(part, options))}`;
     let route = routes.get(key);
     if (route === undefined) {
-      route = partRoute(server.api, part, personal);
+      route = partRoute(server.api, part, options);
       if (!route) deps.log?.warn("boot part asked through the whole app", { part });
       routes.set(key, route);
     }
@@ -222,6 +236,9 @@ export function bootRoutes(
           personal: z.enum(["0", "1"]).optional().openapi({
             description: "`1`: `agents` and `formerAgents` as their routes answer with `personal=1` (ADR 0283 §4).",
           }),
+          people: z.enum(["0", "1"]).optional().openapi({
+            description: "`0`: `channels` as its route answers with `people=0`.",
+          }),
         }),
       },
       responses: {
@@ -246,8 +263,8 @@ export function bootRoutes(
       // One refusal for who isn't in the workspace, rather than one per part.
       if (!(await getMembership(deps.db, c.get("user").id, orgId)))
         return apiError(c, 404, "not_found", "Organization not found");
-      const { parts, channelId, personal: withPersonal } = c.req.valid("query");
-      const personal = withPersonal === "1";
+      const { parts, channelId, personal, people } = c.req.valid("query");
+      const options: PartOptions = { personal: personal === "1", people: people !== "0" };
       const asked = parts?.split(",").map((p) => p.trim());
       const wanted = (asked ? PART_NAMES.filter((p) => asked.includes(p)) : DEFAULT_BOOT_PARTS).filter(
         (p) => channelId || !(p in CHANNEL_PARTS),
@@ -256,7 +273,7 @@ export function bootRoutes(
       const throughTheApp = async (part: BootPart): Promise<Answer> => {
         const headers = new Headers(c.req.raw.headers);
         for (const name of DROPPED_HEADERS) headers.delete(name);
-        const url = new URL(`/api/app${bootPartPath(part, { orgId, channelId, personal })}`, c.req.url);
+        const url = new URL(`/api/app${bootPartPath(part, { orgId, channelId, ...options })}`, c.req.url);
         const res = await server.ask(new Request(url.href, { method: "GET", headers }));
         if ((res.headers.get("content-type") ?? "").includes("json"))
           return { status: res.status, body: await res.json() };
@@ -265,7 +282,7 @@ export function bootRoutes(
       };
 
       const read = async (part: BootPart): Promise<Answer> => {
-        const own = routeFor(part, personal);
+        const own = routeFor(part, options);
         if (!own) return throughTheApp(part);
         const query = own.query as Record<string, unknown>;
         const context = partContext(c, {

@@ -5,7 +5,7 @@ import type { ReadAnswer } from "./http";
  * `{channel}` are the boot's. As the app asks each one, its query in the same order: a part stands for that read alone.
  */
 export const PART_PATHS: Record<string, string> = {
-  channels: "{org}/channels",
+  channels: "{org}/channels?people=0",
   dms: "{org}/dms",
   agents: "{org}/agents?personal=1",
   formerAgents: "{org}/former-agents?personal=1",
@@ -50,6 +50,9 @@ export const PART_PATHS: Record<string, string> = {
   speechKey: "/speech-key",
 };
 
+/** What a boot asks its parts with, for the paths above to be theirs. */
+export const BOOT_QUERY = "personal=1&people=0";
+
 /** A refusal is the route's answer; what broke is asked again by its own route. */
 export const partStands = (part: ReadAnswer | undefined) =>
   part && ((part.status >= 200 && part.status < 300) || part.status === 403 || part.status === 404) ? part : undefined;
@@ -87,7 +90,7 @@ export function createReadJoiner(ask: (path: string) => Promise<{ parts: Parts }
     let parts: Parts = {};
     if (names.length > 1) {
       const query = [
-        group.channel === null ? "personal=1" : `channelId=${group.channel}`,
+        group.channel === null ? BOOT_QUERY : `channelId=${group.channel}`,
         `parts=${encodeURIComponent(names.join(","))}`,
       ];
       try {

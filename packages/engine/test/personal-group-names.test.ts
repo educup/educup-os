@@ -74,7 +74,7 @@ test("a name typed by an agent or a person finds the conversation in any case", 
     ValidationError,
   );
   await deleteChannel({ db: f.db, pubsub: f.pubsub }, me.id, org.id, trip.id, "viagem PRA lisboa");
-  expect((await listChannels(f.db, me.id, org.id)).map((c) => c.name)).not.toContain("Viagem pra Lisboa");
+  expect((await listChannels(f.db, me.id, org.id, { people: true })).map((c) => c.name)).not.toContain("Viagem pra Lisboa");
 });
 
 test("the channel list names each channel's first four agents and how many it has", async () => {
@@ -91,7 +91,7 @@ test("the channel list names each channel's first four agents and how many it ha
     await addChannelMember(f.db, f.owner.id, f.org.id, room.id, { agentId: agent.id });
     made.push(agent.id);
   }
-  const listed = (await listChannels(f.db, f.owner.id, f.org.id)).find((c) => c.id === room.id);
+  const listed = (await listChannels(f.db, f.owner.id, f.org.id, { people: true })).find((c) => c.id === room.id);
   // Four of the five (the first to join; ties in the same instant break by id), and the count of all.
   expect(listed?.agentIds).toHaveLength(4);
   expect(new Set(listed?.agentIds).size).toBe(4);
@@ -99,7 +99,7 @@ test("the channel list names each channel's first four agents and how many it ha
   expect(listed?.agentCount).toBe(5);
   // A channel with no agent: none.
   const empty = await createChannel(f.db, f.owner.id, f.org.id, { name: "vazio" });
-  const none = (await listChannels(f.db, f.owner.id, f.org.id)).find((c) => c.id === empty.id);
+  const none = (await listChannels(f.db, f.owner.id, f.org.id, { people: true })).find((c) => c.id === empty.id);
   expect([none?.agentIds, none?.agentCount]).toEqual([[], 0]);
   // Its creator is the only person in it, and the list never names me: no people either.
   expect([none?.personIds, none?.personCount]).toEqual([[], 0]);
@@ -113,14 +113,14 @@ test("the channel list names each channel's first four people other than me, and
     await addChannelMember(f.db, f.owner.id, f.org.id, room.id, { userId: person.id });
     people.push(person.id);
   }
-  const mine = (await listChannels(f.db, f.owner.id, f.org.id)).find((c) => c.id === room.id);
+  const mine = (await listChannels(f.db, f.owner.id, f.org.id, { people: true })).find((c) => c.id === room.id);
   // Four of the five (the first to join), never me, and the count of all but me.
   expect(mine?.personIds).toHaveLength(4);
-  expect(mine?.personIds.every((id) => people.includes(id))).toBe(true);
+  expect(mine?.personIds?.every((id) => people.includes(id))).toBe(true);
   expect(mine?.personIds).not.toContain(f.owner.id);
   expect(mine?.personCount).toBe(5);
   // Another member sees the owner among the people, and not themself.
-  const theirs = (await listChannels(f.db, people[0] ?? "", f.org.id)).find((c) => c.id === room.id);
+  const theirs = (await listChannels(f.db, people[0] ?? "", f.org.id, { people: true })).find((c) => c.id === room.id);
   expect(theirs?.personIds).toContain(f.owner.id);
   expect(theirs?.personIds).not.toContain(people[0]);
   expect(theirs?.personCount).toBe(5);

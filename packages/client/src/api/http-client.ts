@@ -414,6 +414,7 @@ const artifactQuery = (f: ArtifactFilters) => ({
 export function createHttpApi(options: TransportOptions = {}): HttpApi {
   const { stillsOf } = options;
   const request = createRequester(options);
+  const people = options.channelPeople === false ? "0" : undefined;
   const joinedPreviews = options.join
     ? createCallJoiner<{ url: string; messageId: string }, { preview: LinkPreview | null }>(async (orgId, links) => {
         const json = { links };
@@ -977,7 +978,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       boot: (orgId, parts) =>
         // `personal=1`: its agents as `agents.list` and `agents.former` read them, whose lists it stands for.
         request<WorkspaceBoot>(`${org(orgId)}/boot`, {
-          query: { personal: "1", parts: parts?.length ? parts.join(",") : undefined },
+          query: { personal: "1", people, parts: parts?.length ? parts.join(",") : undefined },
         }),
       setSidebarView: async (orgId, view, favorite) =>
         (
@@ -1404,7 +1405,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       restore: (id, userId) => request<void>(`${org(id)}/moderation/restore`, { json: { userId } }),
     },
     chat: {
-      channels: async (orgId) => (await request<{ channels: Channel[] }>(`${org(orgId)}/channels`)).channels,
+      channels: async (orgId) =>
+        (await request<{ channels: Channel[] }>(`${org(orgId)}/channels`, { query: { people } })).channels,
       createChannel: (orgId, input) => request<Channel>(`${org(orgId)}/channels`, { json: input }),
       place: (orgId, channelId, input) =>
         request<void>(`${org(orgId)}/channels/${enc(channelId)}/place`, { method: "PUT", json: input }),

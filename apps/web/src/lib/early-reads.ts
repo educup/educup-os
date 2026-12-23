@@ -1,4 +1,4 @@
-import { PART_PATHS, partStands, type ReadAnswer } from "@agenteschat/client";
+import { BOOT_QUERY, PART_PATHS, partStands, type ReadAnswer } from "@agenteschat/client";
 
 /**
  * What the page's address names, asked by index.html before any of the app has loaded: the person and the server, each
@@ -52,7 +52,7 @@ function spread(asked: Map<string, Promise<Response>>) {
     }
     // The shell's own first read (`readBoot`) asks for the lists it seeds without naming them: they are all here.
     if (names.includes("channels"))
-      out.set(`${pathname}?personal=1`, async () => {
+      out.set(`${pathname}?${BOOT_QUERY}`, async () => {
         const all = await parts();
         return all.channels ? { status: 200, body: { parts: all } } : undefined;
       });
@@ -92,7 +92,7 @@ export const earlyReads = {
       asked.set(url, answer);
     };
     for (const id of channelIds) ask(`channelId=${encodeURIComponent(id)}`, CHANNEL_PARTS);
-    ask("personal=1", ORG_PARTS);
+    ask(BOOT_QUERY, ORG_PARTS);
     answers = spread(asked);
     until = performance.now() + EARLY_MAX_MS;
   },

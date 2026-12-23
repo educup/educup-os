@@ -58,6 +58,7 @@ function client(answer: (url: string) => Response = () => Response.json({})) {
   const sent: string[] = [];
   const api = createApiClient({
     early: earlyReads,
+    channelPeople: false,
     fetch: async (url, init) => {
       sent.push(`${init?.method ?? "GET"} ${url}`);
       return answer(String(url));
@@ -84,7 +85,7 @@ describe("what the address names is asked in the first HTML", () => {
     expect(urls.slice(0, 3)).toEqual(ACCOUNT);
     expect(urls.slice(3).map((url) => url.split("&parts=")[0])).toEqual([
       `${ORG}/boot?channelId=c1`,
-      `${ORG}/boot?personal=1`,
+      `${ORG}/boot?personal=1&people=0`,
     ]);
   });
 
@@ -92,7 +93,7 @@ describe("what the address names is asked in the first HTML", () => {
     for (const page of ["home", "dm/agent/a1"])
       expect(asked(`/org/o1/${page}`).urls.map((url) => url.split("&parts=")[0])).toEqual([
         ...ACCOUNT,
-        `${ORG}/boot?personal=1`,
+        `${ORG}/boot?personal=1&people=0`,
       ]);
     expect(asked("/login").urls).toEqual(ACCOUNT);
   });
@@ -138,7 +139,8 @@ describe("what the address names is asked in the first HTML", () => {
       const own = PART_PATHS[name]
         ?.replace("{org}", "")
         .replaceAll("{channel}", "{channelId}")
-        .replace("?personal=1", "");
+        .replace("?personal=1", "")
+        .replace("?people=0", "");
       expect({ name, path: own }).toEqual({ name, path: served.get(name) });
     }
   });
@@ -276,7 +278,7 @@ describe("what a boot can't answer", () => {
       expect(sent).toEqual([
         `GET ${ORG}/channels/c1/messages?limit=100&include=cards`,
         `GET ${ORG}/ai-status`,
-        `GET ${ORG}/boot?personal=1`,
+        `GET ${ORG}/boot?personal=1&people=0`,
       ]);
       earlyReads.drop();
     }
@@ -305,13 +307,15 @@ describe("what a boot can't answer", () => {
       asked("/org/o1/c/c1", { answer: () => Response.json({ error: { code: "no" } }, { status }) });
       const { api, sent } = client(() => Response.json({ error: { code: "no" } }, { status }));
       expect(await api.chat.channels("o1").catch((e: ApiError) => e.status)).toBe(status);
-      expect(sent).toEqual([`GET ${ORG}/channels`]);
+      expect(sent).toEqual([`GET ${ORG}/channels?people=0`]);
       earlyReads.drop();
     }
   });
 
   test("one that never reached the server", async () => {
-    window.__agentesEarly = new Map([[`${ORG}/boot?personal=1&parts=people`, Promise.reject(new TypeError("lost"))]]);
+    window.__agentesEarly = new Map([
+      [`${ORG}/boot?personal=1&people=0&parts=people`, Promise.reject(new TypeError("lost"))],
+    ]);
     const { api, sent } = client(() => Response.json({ people: [] }));
     expect(await api.orgs.people("o1")).toEqual([]);
     expect(sent).toEqual([`GET ${ORG}/people`]);
@@ -338,7 +342,10 @@ describe("a live connection that came back", () => {
   test("asks once for the open conversations and once for the workspace, however long the page has been open", async () => {
     performance.now = () => 3_600_000;
     const urls = back(["c1"], { people: { status: 200, body: { people: [{ id: "ana" }] } } });
-    expect(urls.map((url) => url.split("&parts=")[0])).toEqual([`${ORG}/boot?channelId=c1`, `${ORG}/boot?personal=1`]);
+    expect(urls.map((url) => url.split("&parts=")[0])).toEqual([
+      `${ORG}/boot?channelId=c1`,
+      `${ORG}/boot?personal=1&people=0`,
+    ]);
     // What it opened with, but for the person's own, which no gap changes.
     expect(partsOf(urls).sort()).toEqual(
       Object.keys(PART_PATHS)
