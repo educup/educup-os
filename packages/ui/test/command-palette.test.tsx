@@ -81,6 +81,28 @@ test("the arrows reach every row: the one they are on is always drawn and named 
   expect(chosen).toEqual([999]);
 });
 
+test("the row the arrows move to comes into view; one the pointer moves to stays where it is", async () => {
+  const brought: string[] = [];
+  const real = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = function (this: Element, how) {
+    brought.push(`${this.textContent} ${(how as ScrollIntoViewOptions).block}`);
+  };
+  try {
+    open(places(1000));
+    await act(async () => fireEvent.keyDown(field(), { key: "ArrowDown" }));
+    expect(brought).toEqual([expect.stringMatching(/^Place 1.*nearest$/)]);
+    // Round to the last: drawn only now, and brought into view all the same. Its heading comes with a group's first row.
+    for (let i = 0; i < 2; i++) await act(async () => fireEvent.keyDown(field(), { key: "ArrowUp" }));
+    expect(brought.at(-1)).toMatch(/^Place 999.*nearest$/);
+    const before = brought.length;
+    await act(async () => fireEvent.pointerMove(options()[7] as Element));
+    expect(active()?.textContent).toContain("Place 7");
+    expect(brought).toHaveLength(before);
+  } finally {
+    Element.prototype.scrollIntoView = real;
+  }
+});
+
 test("another query starts at its own first rows", async () => {
   open(places(1000));
   await act(async () => watched.get(waiting()[2] as Element)?.(true));
