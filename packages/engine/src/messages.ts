@@ -2867,6 +2867,8 @@ export async function listMessages(
     includeReplies?: boolean;
     includeDeleted?: boolean;
     deletedIds?: string[];
+    /** Told the page's own rows as they are read, before what this person may not see is taken out of them. */
+    onRows?: (rows: Message[]) => void;
   } = {},
 ): Promise<MessageView[]> {
   await requireChannelAccess(db, userId, orgId, channelId);
@@ -2912,7 +2914,9 @@ export async function listMessages(
       )
       .orderBy(desc(messages.createdAt), desc(messages.id))
       .limit(limit);
-    return withReceipts(db, orgId, [...(shows(root) ? [root] : []), ...replies.reverse()], userId, root);
+    const list = [...(shows(root) ? [root] : []), ...replies.reverse()];
+    options.onRows?.(list);
+    return withReceipts(db, orgId, list, userId, root);
   }
   const top = and(scope, isNull(messages.threadId), options.forumOnly ? sql`${messages.meta} ? 'forum'` : undefined);
   let rows: Message[];
@@ -2954,6 +2958,7 @@ export async function listMessages(
         .limit(limit)
     ).reverse();
   }
+  options.onRows?.(rows);
   if (!options.includeReplies) return withReceipts(db, orgId, rows, userId);
   const [views, repliesOf] = await Promise.all([
     withReceipts(db, orgId, rows, userId),
@@ -3251,11 +3256,21 @@ async function withReceipts(
     };
   });
   const visible = await hidePersonalActionChecks(db, orgId, views);
-  return withGoneQuotes(
-    db,
-    orgId,
-    await withDeletedArtifacts(db, orgId, await withWikiLinks(db, orgId, visible), viewerId),
-  );
+  // Each looks at one thing of a message's meta and changes that alone.
+  const [linked, filed, quoted] = await Promise.all([
+    withWikiLinks(db, orgId, visible),
+    withDeletedArtifacts(db, orgId, visible, viewerId),
+    withGoneQuotes(db, orgId, visible),
+  ]);
+  return visible.map((v, i) => {
+    const [link, file, quote] = [linked[i], filed[i], quoted[i]];
+    if (link === v && file === v && quote === v) return v;
+    const meta = { ...v.meta };
+    if (link && link !== v) meta.wikiLinks = link.meta.wikiLinks;
+    if (file && file !== v) meta.artifacts = file.meta.artifacts;
+    if (quote && quote !== v) meta.replyTo = quote.meta.replyTo;
+    return { ...v, meta };
+  });
 }
 
 /** Ids of quoted messages that still exist (not deleted); null when none of `list` quotes a message. */

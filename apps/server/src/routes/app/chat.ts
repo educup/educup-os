@@ -19,13 +19,13 @@ import {
   listChannelMembers,
   listChannels,
   listMessages,
+  listMessagesWithCards,
   listWorkingRuns,
   MAX_MESSAGE_LENGTH,
   MAX_MESSAGE_QUOTES,
   MEDIA_REFUSALS,
   type MessageView,
   messageCard,
-  messageCards,
   messageHistory,
   messageReceiptSetting,
   openConsultationsIn,
@@ -732,7 +732,7 @@ export function chatRoutes(deps: AppDeps) {
       const q = c.req.valid("query");
       const userId = c.get("user").id;
       const include = q.include?.split(",") ?? [];
-      const messages = await listMessages(db, userId, orgId, channelId, {
+      const options = {
         includeDeleted: true,
         deletedIds: q.deletedIds,
         threadId: q.threadId,
@@ -741,18 +741,20 @@ export function chatRoutes(deps: AppDeps) {
         around: q.around,
         limit: q.limit,
         includeReplies: include.includes("replies"),
-      });
-      const artifacts = deps.extras?.artifacts;
-      const withCards = async (deps: NonNullable<typeof artifacts>) => {
-        const cards = await messageCards(deps, userId, orgId, messages);
-        return { ...cards, artifacts: await withPersonFacts(db, userId, orgId, cards.artifacts) };
       };
-      // The receipts and the cards know nothing of each other.
-      const [cards] = await Promise.all([
-        include.includes("cards") && artifacts ? withCards(artifacts) : null,
+      const artifacts = deps.extras?.artifacts;
+      if (!include.includes("cards") || !artifacts) {
+        const messages = await listMessages(db, userId, orgId, channelId, options);
+        await addReceiptSummaries(db, userId, orgId, messages);
+        return c.json({ messages }, 200);
+      }
+      const { messages, cards } = await listMessagesWithCards(artifacts, userId, orgId, channelId, options);
+      // The receipts and the files' facts know nothing of each other.
+      const [files] = await Promise.all([
+        withPersonFacts(db, userId, orgId, cards.artifacts),
         addReceiptSummaries(db, userId, orgId, messages),
       ]);
-      return c.json(cards ? { messages, cards } : { messages }, 200);
+      return c.json({ messages, cards: { ...cards, artifacts: files } }, 200);
     },
   );
 
