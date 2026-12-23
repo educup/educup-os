@@ -225,8 +225,20 @@ const POINTER = {
 /**
  * Headless Chrome with a mouse, or with a finger (`touch`): a phone's, whose tabs also turn touch emulation on for its
  * touch events and `navigator.maxTouchPoints`.
+ *
+ * `timed`: for a bench. Holding each frame until every stage of it is done (`--run-all-compositor-stages-before-draw`)
+ * is what makes two takes of a page the same picture, but a headless page's frames often reach nobody: Chrome then
+ * gives it one a second (`ThrottleUndrawnFrames` in a `viz` trace) and, with the frame held, the page's own thread waits
+ * for the next, asleep, inside whatever it was doing. Openings of a conversation came out 0.7 to 1 s longer, by spells.
  */
-export async function launch(bin: string, profile: string, touch = false, more: string[] = []) {
+export async function launch(
+  bin: string,
+  profile: string,
+  touch = false,
+  timed = false,
+  /** More of Chrome's own switches. */
+  more: string[] = [],
+) {
   const chrome = Bun.spawn(
     [
       bin,
@@ -241,7 +253,7 @@ export async function launch(bin: string, profile: string, touch = false, more: 
       // Every frame rastered whole, on one thread, before it is shown (headless Chrome's deterministic switches).
       // Without them the anti-aliased pixels of a rounded corner or an icon's edge came out a level or two apart from
       // a fast take of a page to a take on a slowed CPU.
-      "--run-all-compositor-stages-before-draw",
+      ...(timed ? [] : ["--run-all-compositor-stages-before-draw"]),
       "--disable-partial-raster",
       "--disable-checker-imaging",
       "--disable-threaded-animation",

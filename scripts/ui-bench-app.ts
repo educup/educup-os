@@ -147,6 +147,7 @@ export async function openApp({ seeded, dist = join(ROOT, "apps/web/dist"), cpu,
       findChrome(),
       join(work, "chrome"),
       false,
+      true,
       trust ? [`--ignore-certificate-errors-spki-list=${trust}`] : [],
     );
     const { send, on } = browser;
