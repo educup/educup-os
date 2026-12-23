@@ -41,7 +41,7 @@ export function ImprovementRows({
   selected: string | null;
   onSelect: (id: string) => void;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const ago = useAgo();
   const when = useWhenAt();
   const { org, me } = useOrg();
@@ -107,7 +107,7 @@ export function ImprovementRows({
 
 /** The review, its evidence and the actual change. Actions use the same permissions as the chat card (ADR 0219). */
 export function ImprovementRead({ p, dir }: { p: Proposal; dir: Dir }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const ago = useAgo();
   const when = useWhenAt();
   const { org, me } = useOrg();

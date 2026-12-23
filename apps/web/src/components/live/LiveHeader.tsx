@@ -361,7 +361,7 @@ function LiveCrumbs({ artifact }: { artifact: Artifact | null }) {
  * document's page shows it under its own title.
  */
 export function LiveMeta({ artifact, onVersions }: { artifact: Artifact; onVersions: () => void }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const when = useWhenAt();
   const ago = useAgo();
   const made = useMadeFrom(artifact);

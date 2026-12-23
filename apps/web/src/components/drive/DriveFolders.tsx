@@ -550,7 +550,7 @@ export function FolderCard(props: FolderItemProps) {
 
 /** A folder in the list: the same columns as a file (checkbox, icon, name), its maker and when it changed. */
 export function FolderRow(props: FolderItemProps) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const ago = useAgo();
   const authorName = useAuthorName();
   const { folder, actions, may, onOpen, onDrop, selected, onPick } = props;

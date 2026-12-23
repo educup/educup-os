@@ -87,7 +87,7 @@ export function GitPane({
   /** Where the section's own buttons go, in its header; left out, the refresh stays on the branch's row. */
   acts?: HTMLElement | null;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const ago = useAgo();
   const { org } = useOrg();
   const ready = session.worktree.state === "ready";

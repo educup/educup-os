@@ -528,7 +528,7 @@ const ThreadRow = memo(function ThreadRow({
   const onGo = () => goRow(thread);
   const onPick = () => pickRow(thread);
   const onAction = (action: RowAction) => actRow(thread, action);
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const ago = useAgo();
   const actors = useActors();
   const title = threadTitle(thread, actors.dir.mentionName);

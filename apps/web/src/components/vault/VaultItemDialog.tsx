@@ -409,7 +409,7 @@ function SecretValue({
 
 /** One use: who, where, for whom and when. */
 function UseRow({ use }: { use: VaultUse }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const ago = useAgo();
   const { org } = useOrg();
   const dir = useDirectory(org.id);

@@ -101,7 +101,7 @@ export function BillingSection() {
  * line. With no key yet the group isn't there: the first one comes with "Adicionar conta", like a plan.
  */
 function KeysGroup() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const ago = useAgo();
   const { org } = useOrg();
   const allowed = can(org, "manage_credentials");

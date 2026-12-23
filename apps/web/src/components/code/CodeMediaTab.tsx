@@ -14,7 +14,7 @@ import { useAgo } from "@/hooks/useAgo";
  * drawn as the Drive draws it (the video player, or the picture with its zoom).
  */
 export function CodeMediaTab({ media }: { media: PhoneMediaRef }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const ago = useAgo();
   const { org } = useOrg();
   const artifact = useArtifact(org.id, media.id, media.version);

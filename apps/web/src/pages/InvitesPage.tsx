@@ -284,7 +284,7 @@ function WaitingRequests({
   focus?: string;
   action?: string;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const said = useTimeWords(whenWords);
   const { org } = useOrg();
   const toast = useToast();

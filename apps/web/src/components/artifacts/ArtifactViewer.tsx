@@ -602,7 +602,7 @@ function Versions({
   onVersion: (v: number | undefined) => void;
   onClose: () => void;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const ago = useAgo();
   const { org } = useOrg();
   const versions = useArtifactVersions(org.id, artifact.id);

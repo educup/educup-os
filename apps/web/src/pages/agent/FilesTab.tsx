@@ -24,7 +24,7 @@ const KINDS: ArtifactKind[] = ["document", "table", "file", "diagram", "html", "
  * sees (the Drive's own visibility).
  */
 export function FilesTab() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const ago = useAgo();
   const { org } = useOrg();
   const { agent } = useAgentEdit();

@@ -640,7 +640,7 @@ function IssueCriteria({ issue: i, onSaved }: { issue: Issue; onSaved: () => voi
 
 /** The work of the agent whose run it is (`work.agentId`): live steps (with "Stop") or stalled (with "Ask to continue"). */
 function WorkBox({ issue: i }: { issue: Issue }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const ago = useAgo();
   const whenOf = useWhenAt();
   const { org } = useOrg();
@@ -769,7 +769,7 @@ function HandedAsk({ work }: { work: WorkView }) {
 
 /** A handed work that finished: who did it, when, who handed it, and the first line of what came of it. */
 function HandedDoneBox({ issue: i, work }: { issue: Issue; work: WorkView }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const ago = useAgo();
   const actors = useActors();
   const name = actors.name({ type: "agent", id: work.agentId });
@@ -944,7 +944,7 @@ function AfterField({ issue: i }: { issue: Issue }) {
 
 /** "Histórico": what happened to the task, oldest first: its events and a line for each comment. */
 function History({ activity, loaded }: { activity: IssueActivity[]; loaded: boolean }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const when = useWhenAt();
   const { org, me } = useOrg();
   const actors = useActors();

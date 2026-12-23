@@ -82,7 +82,7 @@ export function ChannelWelcome({
   messages: Message[] | undefined;
   agents: Agent[];
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const when = useWhenAt();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);

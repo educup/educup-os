@@ -1,6 +1,6 @@
 import type { Artifact, ArtifactVersion, LiveRoom } from "@agenteschat/client";
 import { useArtifactVersions } from "@agenteschat/client";
-import { dayLabel, formatTime } from "@agenteschat/client/lib/format";
+import { formatTime } from "@agenteschat/client/lib/format";
 import {
   Button,
   CloseButton,
@@ -18,6 +18,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuthorName } from "@/components/artifacts/viewer-context";
 import { useOrg } from "@/components/org-context";
+import { useDayLabel } from "@/hooks/useAgo";
 import { PeerFace } from "./peers";
 
 /**
@@ -46,6 +47,7 @@ export function VersionsPanel({
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
+  const dayOf = useDayLabel();
   const { org } = useOrg();
   const versions = useArtifactVersions(org.id, artifact.id);
   const refetch = versions.refetch;
@@ -53,7 +55,7 @@ export function VersionsPanel({
   const list = [...(versions.data ?? [])].sort((a, b) => b.version - a.version);
   const groups: { day: string; items: ArtifactVersion[] }[] = [];
   for (const v of list) {
-    const day = dayLabel(t, i18n.language, v.createdAt);
+    const day = dayOf(v.createdAt);
     const last = groups.at(-1);
     if (last && last.day === day) last.items.push(v);
     else groups.push({ day, items: [v] });

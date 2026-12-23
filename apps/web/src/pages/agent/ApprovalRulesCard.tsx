@@ -16,7 +16,7 @@ import { CardHead, useAgentEdit } from "./context";
  * at once, outside the page's save bar.
  */
 export function ApprovalRulesCard() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const ago = useAgo();
   const { org } = useOrg();
   const { agent, viewer } = useAgentEdit();

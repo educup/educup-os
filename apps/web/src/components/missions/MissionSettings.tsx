@@ -111,7 +111,7 @@ function SettingsBody({
   agentName: string;
   onSaved: () => void;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const when = useWhenAt();
   const { org } = useOrg();
   const dir = useDirectory(org.id);

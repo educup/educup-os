@@ -3,6 +3,7 @@
 // Not compiled by React Compiler: views here read the live store and refs while rendering (the rows'
 // memoization is written by hand).
 
+import { useDayLabel } from "@/hooks/useAgo";
 import "./channel-activity.css";
 import type {
   Agent,
@@ -145,7 +146,7 @@ import {
 import { mentionsReader, offersEveryone } from "@agenteschat/client/lib/everyone";
 import { feedbackOfferFor } from "@agenteschat/client/lib/feedback-offer";
 import { fileIcon, fitsUpload, formatBytes, MAX_UPLOAD_MB, previewKind } from "@agenteschat/client/lib/files";
-import { dayLabel, formatClock, formatFullDate, formatTime } from "@agenteschat/client/lib/format";
+import { formatClock, formatFullDate, formatTime } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { useHeldWhile } from "@agenteschat/client/lib/hold";
 import { issueTakenOf, issueWorkOf, taskConversationOf } from "@agenteschat/client/lib/issues";
@@ -4539,6 +4540,7 @@ const Timeline = memo(function Timeline({
   openThreadId?: string | null;
 }) {
   const { t, i18n } = useTranslation();
+  const dayOf = useDayLabel();
   // A conversation opening at its end shows its last rows: they are drawn first and the rest in a transition, which
   // yields to the page, instead of a hundred rows in one task that holds the page still for most of a second.
   // Then `DRAW_STEP` at a time, from the last rows up: all the rest at once was one long task of its own as it landed.
@@ -4795,7 +4797,7 @@ const Timeline = memo(function Timeline({
     if (item.kind === "day") {
       rows.push(
         <DayDivider key={item.key} day={item.iso}>
-          {dayLabel(t, i18n.language, item.iso)}
+          {dayOf(item.iso)}
         </DayDivider>,
       );
       continue;

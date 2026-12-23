@@ -42,7 +42,7 @@ function CheckLines({ message, list }: { message: Message; list: TeamCheck[] }) 
 }
 
 function TeamCheckRow({ check, selfId }: { check: TeamCheck; selfId: string | null }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const ago = useAgo();
   const { org } = useOrg();
   const match = check.matches[0];

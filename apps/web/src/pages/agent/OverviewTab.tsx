@@ -24,9 +24,8 @@ const RECENT = 3;
  * row opening its dialog) and its recent work.
  */
 export function OverviewTab() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const when = useWhenAt();
-  const _locale = i18n.language;
   const { org } = useOrg();
   const { agent, g, viewer, goTo, can, ownerLabel } = useAgentEdit();
   const detail = useAgentDetail(org.id, agent.id);

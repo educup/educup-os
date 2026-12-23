@@ -92,7 +92,7 @@ function useAgentsShort() {
 
 /** `picked`: the list is choosing items, and this one is chosen or not; the row is its checkbox's label then. */
 function VaultRow({ item, onOpen, picked }: { item: VaultItem; onOpen: () => void; picked?: PickState }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const ago = useAgo();
   const agents = useAgentsShort()(item);
   const id = useId();

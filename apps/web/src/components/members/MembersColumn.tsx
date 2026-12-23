@@ -340,7 +340,7 @@ function PersonRow({
   /** Its marks while it lands (`arrivalProps`). */
   arrival?: ReturnType<typeof arrivalProps>;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const ago = useAgo();
   const shown = usePersonPresence(m.userId);
   // Yourself hidden: your badge says so, and the row reads offline as everyone else sees it.

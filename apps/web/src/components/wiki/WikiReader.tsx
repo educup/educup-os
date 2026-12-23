@@ -320,7 +320,7 @@ function useAccessLabel(p: WikiPageData) {
 
 /** The agents that used the page this week, one row each, and the last use. */
 function UsesRows({ page }: { page: WikiPageData }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const ago = useAgo();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
@@ -375,7 +375,7 @@ function PageMeta({
   onHistory: () => void;
   onTag: (tag: string) => void;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const when = useWhenAt();
   const ago = useAgo();
   const { org } = useOrg();
@@ -552,7 +552,7 @@ function Backlinks({ page }: { page: WikiPageData }) {
 }
 
 function ShortHistory({ page, onOpen }: { page: WikiPageData; onOpen: () => void }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const ago = useAgo();
   const { org } = useOrg();
   const history = useWikiHistory(org.id, page.slug, true);
@@ -1287,7 +1287,7 @@ function ConflictDialog({
 
 /** History: every version on the left; the one picked shows what changed from the one before. */
 function HistoryDialog({ page, open, onClose }: { page: WikiPageData; open: boolean; onClose: () => void }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const when = useWhenAt();
   const { org } = useOrg();
   const api = useApi();

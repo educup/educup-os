@@ -28,7 +28,7 @@ import "@/components/skills/skills.css";
  * own. "Teach" opens Skills for this agent. Changes apply at once (no save bar), as on Skills.
  */
 export function SkillsCard() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const ago = useAgo();
   const { org, me } = useOrg();
   const navigate = useNavigate();

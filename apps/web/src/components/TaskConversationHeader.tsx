@@ -23,7 +23,7 @@ export function TaskConversationHeader({
   title?: string;
   closeLabel?: string;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const ago = useAgo();
   const actors = useActors();
   const people = thread.participants.flatMap((p) => (p.id && p.type !== "app" ? [{ type: p.type, id: p.id }] : []));

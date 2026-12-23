@@ -86,7 +86,7 @@ function errorMessage(t: TFunction, error: unknown) {
 }
 
 function Receipts({ message, list }: { message: Message; list: AgentAction[] }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const ago = useAgo();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);

@@ -278,7 +278,7 @@ export function QuestionCard({ question, asker }: { question: AgentQuestion; ask
  * it never depends on which composer is on screen.
  */
 function WordsQuestionCard({ question, asker }: { question: AgentQuestion; asker?: string }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const when = useWhenAt();
   const { org, me } = useOrg();
   const api = useApi();
@@ -537,7 +537,7 @@ function currentLocation(): Promise<GeolocationPosition> {
  * it; answered in words in the conversation, it says so. Anyone else reads who it waits for, with no buttons.
  */
 function LocationCard({ question, asker }: { question: AgentQuestion; asker?: string }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const when = useWhenAt();
   const { org, me } = useOrg();
   const api = useApi();

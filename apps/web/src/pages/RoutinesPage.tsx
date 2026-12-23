@@ -2006,7 +2006,6 @@ const RUN_NODE_ICON: Record<RunStatus, IconName> = { ok: "check", silent: "dash"
  * message ("Abrir na conversa") or the approval it waits for.
  */
 function RunItem({ run: x, routine: r }: { run: RoutineRun; routine: Routine }) {
-  const { t, i18n } = useTranslation();
   const when = useWhenAt();
   const actors = useActors();
   const say = useSay();

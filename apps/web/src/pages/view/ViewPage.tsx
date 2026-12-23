@@ -15,6 +15,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { SourceCodeLink } from "@/components/SourceCodeLink";
+import { useTimeWords } from "@/hooks/useAgo";
 import { type LocaleCode, setLocale } from "@/i18n";
 import { viewLinkToken } from "@/lib/view-link";
 // In this page's chunk, not one of its own: a chunk that reaches only part of a shared chunk splits it and grows the
@@ -257,14 +258,13 @@ function ViewBody({
 /** The slim bar: the view's name, then whose workspace it is and until when the page works. */
 function ViewBar({ view }: { view: SurfaceView }) {
   const { t, i18n } = useTranslation();
+  const closes = useTimeWords(upcomingAt);
   return (
     <header className="sv-bar">
       <h1 className="sv-bar__title">{view.title}</h1>
       <p className="sv-bar__sub">
         <span>{view.orgName}</span>
-        <span className="sv-bar__closes tabular">
-          {t("surface.view.closes", { when: upcomingAt(t, i18n.language, view.expiresAt) })}
-        </span>
+        <span className="sv-bar__closes tabular">{t("surface.view.closes", { when: closes(view.expiresAt) })}</span>
       </p>
       <div className="sv-bar__source">
         <SourceCodeLink />

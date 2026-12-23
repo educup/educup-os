@@ -27,7 +27,7 @@ export interface IssueFileEntry {
  * taken off (Desfazer) or in the trash isn't.
  */
 export function useIssueFileEntries(issue: Issue, activity: IssueActivity[]): IssueFileEntry[] {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const whenOf = useWhenAt();
   const actors = useActors();
   const linked = new Set(issue.artifacts.map((f) => f.id));

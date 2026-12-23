@@ -490,7 +490,7 @@ const SUGGEST_REFUSALS: Record<string, "member" | "invited" | "waiting" | "full"
  * request, and the suggestions still waiting, each to take back.
  */
 function Suggestions() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const said = useTimeWords(whenWords);
   const { org } = useOrg();
   const toast = useToast();

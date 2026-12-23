@@ -399,7 +399,7 @@ export function ChannelThreadsButton({
   channelName: string;
   sheet?: boolean;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const ago = useAgo();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
