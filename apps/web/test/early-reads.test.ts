@@ -5,9 +5,9 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
-import { ApiError, createApiClient, keys } from "@agenteschat/client";
+import { ApiError, createApiClient, keys, PART_PATHS } from "@agenteschat/client";
 import { QueryClient } from "@tanstack/react-query";
-import { dropEarlyUnlessSignedIn, EARLY_MAX_MS, earlyReads, PART_PATHS } from "@/lib/early-reads";
+import { dropEarlyUnlessSignedIn, EARLY_MAX_MS, earlyReads } from "@/lib/early-reads";
 import { prefetchChannel, prefetchShell } from "@/lib/prefetch";
 
 const INDEX = readFileSync(join(import.meta.dir, "../index.html"), "utf8");
