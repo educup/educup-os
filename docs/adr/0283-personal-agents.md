@@ -1455,3 +1455,9 @@ Where this ADR left room, the fourth pull request (`feat(engine): personal exter
 ## Phase 7 as built
 
 Only the owner configures a personal agent's routines. Scheduled runs, webhooks, connector events and chat triggers use the same owner and source restrictions as the editor. Chat triggers listen only to channels in the agent's configured reach. The cap is shared across each person's personal agents. The routine runs unattended and its reads narrow to the report's audience. Before posting, the report's destination is checked again. When the original conversation is unavailable the report goes to the owner's DM with the agent and carries a localized reason.
+
+## Addendum 2026-12-23: a long request goes on without its locks (R3/R6)
+
+A request decided at its dispatch (audio to an outside speech service, a file sent out, an email, a push) held its transaction, and the locks its decision was read under, until the answer. PostgreSQL ends a transaction that sends nothing for a minute, and so does the built-in database now. A recording of a few minutes, a large push or a slow mail server went past it: the locks were gone all the same, and the caller was told that what had already been sent had failed, so an agent could send it again.
+
+`dispatchHeld` is the one guard of the four. It decides under the locks and starts the request under them, as before, and holds them until the answer or for `DISPATCH_HELD_MS` (45 s), whichever comes first. A longer request goes on without them: what it sends was read and decided before it left, so nothing the run reaches later is in it. Up to then nothing marks the run reached nor holds the file while the request is out. Several uploads of one call are each decided on their own, since the last could start long after the first.

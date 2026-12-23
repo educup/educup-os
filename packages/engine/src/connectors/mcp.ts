@@ -1172,31 +1172,36 @@ export async function uploadComposioFiles(
       return `File ${id} can't be uploaded: ${error instanceof Error ? error.message : "it isn't a file you can read"}. Nothing was uploaded.`;
     }
   }
-  // The uploads inside one dispatch guard (ADR 0283 R3/R6, twentieth round): under every file's and the run's locks
-  // until Composio answers the last, each file still as read and the run reached nothing since.
+  // Each upload inside its own dispatch guard (ADR 0283 R3/R6): under every file's and the run's locks until Composio
+  // answers it, each file still as read and the run reached nothing since.
+  const versions = new Map(files.map((f) => [f.id, f.file.version]));
   const out = { ...input };
   const done: string[] = [];
-  const uploaded = await sendFilesGuarded(ctx.db, ctx, new Map(files.map((f) => [f.id, f.file.version])), async () => {
-    for (const { name, file } of files) {
-      try {
-        out[name] = await deps.client.uploadFile({
+  // What went up before is said (twenty-first round): the app's tool isn't called with part of its files.
+  const after = () => (done.length > 0 ? `, after ${done.join(", ")} went up` : "");
+  for (const { name, file } of files) {
+    try {
+      const sent = await sendFilesGuarded(ctx.db, ctx, versions, () =>
+        deps.client.uploadFile({
           toolkit: way.toolkit,
           slug,
           name: file.name,
           mimetype: file.contentType || "application/octet-stream",
           data: file.bytes,
-        });
-        done.push(file.name);
-      } catch (error) {
-        // What went up before it is said (twenty-first round): the app's tool isn't called with part of its files.
-        return `${file.name} couldn't be uploaded (${error instanceof Error ? error.message : "it failed"})${done.length > 0 ? `, after ${done.join(", ")} went up` : ""}. The app's tool was not called: try again.`;
+        }),
+      );
+      if (!sent.ok) {
+        const why = sent.why === "changed" ? FILE_CHANGED_REFUSAL : BOUNDED_TOOL_REFUSAL;
+        if (done.length > 0) return `${why} ${file.name} wasn't uploaded${after()}. The app's tool was not called.`;
+        return sent.why === "changed" ? why : `${why} Nothing was uploaded.`;
       }
+      out[name] = sent.value;
+      done.push(file.name);
+    } catch (error) {
+      return `${file.name} couldn't be uploaded (${error instanceof Error ? error.message : "it failed"})${after()}. The app's tool was not called: try again.`;
     }
-    return null;
-  });
-  if (!uploaded.ok)
-    return uploaded.why === "changed" ? FILE_CHANGED_REFUSAL : `${BOUNDED_TOOL_REFUSAL} Nothing was uploaded.`;
-  return uploaded.value ?? out;
+  }
+  return out;
 }
 
 /** What marks a file in a Composio answer: a short-lived download link, or the file's bytes inline. */
