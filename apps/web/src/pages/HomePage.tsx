@@ -25,6 +25,7 @@ import {
 import { latestText, previewBody } from "@agenteschat/client/lib/message-body";
 import { waitingParts, waitingText } from "@agenteschat/client/lib/missions";
 import { allItems, waitingCardOf, widgetNoticeOf } from "@agenteschat/client/lib/notifications";
+import { byMoment } from "@agenteschat/client/lib/order";
 import { recentDid, recentFace, recentName, recentTarget, recentWhere } from "@agenteschat/client/lib/recents";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { zoneOf } from "@agenteschat/client/lib/routines";
@@ -101,7 +102,7 @@ export function HomePage() {
   const lastTalk = new Map((dms.data ?? []).map((d) => [d.with.id, d.lastMessage?.createdAt ?? ""]));
   const askable = dir.agents
     .filter((a) => listsAgent(org, a) && canTalk(a) && writesDm(org, a))
-    .sort((a, b) => (lastTalk.get(b.id) ?? "").localeCompare(lastTalk.get(a.id) ?? ""));
+    .sort((a, b) => byMoment(lastTalk.get(b.id) ?? "", lastTalk.get(a.id) ?? ""));
 
   // The right hand's first-run checklist (ADR 0155 §6), while a row is left: the greeting's line leads back to it, never
   // a second list.

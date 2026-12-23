@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback } from "react";
 import { LiveFilePage, type LiveFileSearch } from "@/components/live/LiveFilePage";
+import { prefetchFile } from "@/lib/prefetch-pages";
 
 /** Ids the editors write in the address (a sheet's, a slide's): plain, short. */
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -19,6 +20,7 @@ export const Route = createFileRoute("/org/$orgId/drive_/$fileId")({
     present: search.present === true || search.present === "true" || search.present === 1 ? true : undefined,
     m: typeof search.m === "string" && ID.test(search.m) ? search.m : undefined,
   }),
+  loader: (route) => prefetchFile(route, route.params.fileId),
   component: function Page() {
     const { fileId } = Route.useParams();
     const search = Route.useSearch();

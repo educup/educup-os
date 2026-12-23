@@ -170,12 +170,12 @@ event-publisher	apps/server/src/routes/github-app.ts#registerGitHubAppWebhook/pu
 event-publisher	apps/server/src/routes/app/issues.ts#issueRoutes/publishOrgEvent(org.broadcast):1	not-personal-reachable	source:2c0e4dbdd25f	Broadcasts only a GitHub access refresh signal without issue data or identities.
 event-publisher	apps/server/src/routes/app/issues.ts#issueRoutes/publishOrgEvent(org.broadcast):2	not-personal-reachable	source:cc5905dfa58f	Broadcasts only a GitHub access refresh signal without issue data or identities.
 event-publisher	apps/server/src/routes/github-app.ts#invalidate/publishOrgEvent(org.broadcast):1	not-personal-reachable	source:30bb17e35788	GitHub authorization and resource invalidations carry only the refresh signal, without URLs, titles, identities or agent content.
-event-publisher	apps/server/src/routes/app/link-previews.ts#linkPreviewRoutes/publishOrgEvent(org.broadcast):1	not-personal-reachable	source:8b2d534cf8d3	GitHub authorization and resource invalidations carry only the refresh signal, without URLs, titles, identities or agent content.
-event-publisher	apps/server/src/routes/app/link-previews.ts#linkPreviewRoutes/publishUserEvent(github.access):1	not-personal-reachable	source:53fa46da44f7	GitHub authorization and resource invalidations carry only the refresh signal, without URLs, titles, identities or agent content.
-event-publisher	apps/server/src/routes/app/link-previews.ts#linkPreviewRoutes/publishUserEvent(github.access):2	not-personal-reachable	source:9737857c9f54	GitHub authorization and resource invalidations carry only the refresh signal, without URLs, titles, identities or agent content.
+event-publisher	apps/server/src/routes/app/link-previews.ts#linkPreviewRoutes/publishOrgEvent(org.broadcast):1	not-personal-reachable	source:2a63fad321c4	GitHub authorization and resource invalidations carry only the refresh signal, without URLs, titles, identities or agent content.
+event-publisher	apps/server/src/routes/app/link-previews.ts#linkPreviewRoutes/publishUserEvent(github.access):1	not-personal-reachable	source:a6f39acca4ec	GitHub authorization and resource invalidations carry only the refresh signal, without URLs, titles, identities or agent content.
+event-publisher	apps/server/src/routes/app/link-previews.ts#linkPreviewRoutes/publishUserEvent(github.access):2	not-personal-reachable	source:6b2bf1699226	GitHub authorization and resource invalidations carry only the refresh signal, without URLs, titles, identities or agent content.
 event-publisher	apps/server/src/routes/app/issues.ts#data/publishProjectTask(dynamic):1	personal-safe	guard:publishProjectTask	Checks the configuring manager, unrestricted task, confirmed title and selected destination before writing.
 event-publisher	apps/server/src/routes/app/github-comments.ts#registerGitHubComments/publishGitHubIssueComment(dynamic):1	personal-safe	guard:publishGitHubIssueComment	The configuring manager reads or explicitly posts a public issue comment. The local conversation is never copied.
-event-publisher	apps/server/src/routes/app/account.ts#accountRoutes/publishPersonEvent(github.access):1	not-personal-reachable	source:b818c43906dc	GitHub authorization and resource invalidations carry only the refresh signal, without URLs, titles, identities or agent content.
+event-publisher	apps/server/src/routes/app/account.ts#accountRoutes/publishPersonEvent(github.access):1	not-personal-reachable	source:3610e3285dd2	GitHub authorization and resource invalidations carry only the refresh signal, without URLs, titles, identities or agent content.
 event-publisher	apps/server/src/routes/app/agents.ts#afterSetupChange/publishAgentsChanged(dynamic):1	personal-safe	test:agent-directory-socket	Executed owner and other-recipient outputs are checked at this boundary.
 event-publisher	apps/server/src/routes/app/agents.ts#agentRoutes/publishAgentsChanged(dynamic):1	personal-safe	test:agent-directory-socket	Executed owner and other-recipient outputs are checked at this boundary.
 event-publisher	apps/server/src/routes/app/agents.ts#agentRoutes/publishAgentsChanged(dynamic):2	personal-safe	test:agent-directory-socket	Executed owner and other-recipient outputs are checked at this boundary.
@@ -1480,6 +1480,7 @@ model	packages/engine/src/endpoints.ts#probe/complete:1	not-personal-reachable	s
 model	packages/engine/src/executor.ts#embedEarly/embed:1	personal-safe	guard:checkModelSource	checkModelSource is called on this path.
 model	packages/engine/src/external-agents/context.ts#bytes/stream:1	personal-safe	guard:externalContextSql	The byte range of an attached file is read and rechecked under the same authorized invocation.
 model	packages/engine/src/file-pulls.ts#body/stream:1	not-personal-reachable	source:69011a7ce2ad	Reads a stored file stream for an authorized pull.
+model	packages/engine/src/video-still.ts#stream/stream:1	not-personal-reachable	source:47d587da84b1	Reads a stored video's header by its parts, not model data.
 model	packages/engine/src/follow-through.ts#answers/ask:1	personal-safe	guard:standingJudge	standingJudge checks run provenance and personal runs cannot schedule follow-ups
 model	packages/engine/src/gateway.ts#complete/streamWithinCap:1	personal-safe	guard:personalWorkspaceKey	personalWorkspaceKey is called on this path.
 model	packages/engine/src/gateway.ts#embed/embedCall:1	personal-safe	guard:checkModelSource	checkModelSource is called on this path.
@@ -1594,9 +1595,9 @@ route	ALL /api/app/organizations/{orgId}/agents/{agentId}/{part}	not-personal-re
 route	ALL /api/app/organizations/{orgId}/apps	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/organizations/{orgId}/apps/*	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/organizations/{orgId}/artifacts/{artifactId}/assets	not-personal-reachable	source:ff08273614a3	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/organizations/{orgId}/artifacts/{artifactId}/files	not-personal-reachable	source:ff08273614a3	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/organizations/{orgId}/artifacts/{artifactId}/files	not-personal-reachable	source:a43b969d05fe	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/organizations/{orgId}/artifacts/{artifactId}/marks	not-personal-reachable	source:ff08273614a3	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/organizations/{orgId}/artifacts/files	not-personal-reachable	source:ff08273614a3	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/organizations/{orgId}/artifacts/files	not-personal-reachable	source:a43b969d05fe	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/organizations/{orgId}/boot	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/organizations/{orgId}/channels/{channelId}/voice	not-personal-reachable	source:ff08273614a3	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/organizations/{orgId}/imports	not-personal-reachable	source:ff08273614a3	Registered middleware or fallback handles request framing, response headers or dispatch.
@@ -1729,7 +1730,7 @@ route	GET /api/app/account/deletion	personal-safe	guard:accountDeletionPlan	The 
 route	GET /api/app/agent-images/{orgId}/{agentId}/{file}	personal-safe	guard:getMembership	getMembership is called on this path.
 route	GET /api/app/auth-config	not-personal-reachable	source:07e77d7f3347	account serves its own account, integration or system resource under its route permissions
 route	GET /api/app/authorize/{req}	personal-safe	test:personal-external-consent	Connect as lists only the person's own personal external agents and the workspace's they manage, never someone else's.
-route	GET /api/app/avatars/{userId}/{file}	not-personal-reachable	source:1e0bd8c01f99	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
+route	GET /api/app/avatars/{userId}/{file}	not-personal-reachable	source:7351ac785d5e	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
 route	GET /api/app/connector-icons/{orgId}/{connectionId}/{file}	personal-safe	guard:getMembership	getMembership is called on this path.
 route	GET /api/app/connectors/catalog	not-personal-reachable	source:5102d0fdbe15	connectors serves its own account, integration or system resource under its route permissions
 route	GET /api/app/connectors/oauth/callback	not-personal-reachable	source:fde3875b21f6	connectors serves its own account, integration or system resource under its route permissions
@@ -1811,7 +1812,8 @@ route	GET /api/app/organizations/{orgId}/artifacts/{artifactId}/fonts	personal-s
 route	GET /api/app/organizations/{orgId}/artifacts/{artifactId}/live	personal-safe	guard:getMembership	getMembership is called on this path.
 route	GET /api/app/organizations/{orgId}/artifacts/{artifactId}/preview	personal-safe	guard:officePreview	the live file's access policy, including every read and edit
 route	GET /api/app/organizations/{orgId}/artifacts/{artifactId}/preview/media/{name}	personal-safe	guard:officePreview	Uses the resource’s permission gate.
-route	GET /api/app/organizations/{orgId}/artifacts/{artifactId}/thumb	personal-safe	guard:storedFileOfArtifact	Uses the resource’s permission gate.
+route	GET /api/app/organizations/{orgId}/artifacts/{artifactId}/still	personal-safe	guard:storedFilesOfArtifacts	Uses the video’s own permission gate.
+route	GET /api/app/organizations/{orgId}/artifacts/{artifactId}/thumb	personal-safe	guard:storedFilesOfArtifacts	Uses the resource’s permission gate.
 route	GET /api/app/organizations/{orgId}/artifacts/{artifactId}/versions	personal-safe	guard:listArtifactVersions	artifact and conversation access, or a file explicitly shared by its owner
 route	GET /api/app/organizations/{orgId}/audit	personal-safe	test:wiki-purge-audit,workspace-audit	Executed owner and third-party comparisons cover this privacy boundary.
 route	GET /api/app/organizations/{orgId}/billing-offer	not-personal-reachable	source:b1bdacb02dc6	billing serves its own account, integration or system resource under its route permissions
@@ -2694,6 +2696,7 @@ route	PUT /api/app/organizations/{orgId}/ai-accounts/key-fallback	personal-safe	
 route	PUT /api/app/organizations/{orgId}/approvals-level	personal-safe	guard:personalApprovalOwner	personalApprovalOwner is called on this path.
 route	PUT /api/app/organizations/{orgId}/artifacts/{artifactId}/access	personal-safe	guard:channelActivityForViewers	Channel fanout projects shared replies and keeps run internals and private cards on the owner view.
 route	PUT /api/app/organizations/{orgId}/artifacts/{artifactId}/sharing	personal-safe	guard:channelActivityForViewers	Channel fanout projects shared replies and keeps run internals and private cards on the owner view.
+route	PUT /api/app/organizations/{orgId}/artifacts/{artifactId}/stills	personal-safe	guard:setVideoStills	artifact and conversation access, or a file explicitly shared by its owner
 route	PUT /api/app/organizations/{orgId}/artifacts/{artifactId}/wave	personal-safe	guard:setFileWave	artifact and conversation access, or a file explicitly shared by its owner
 route	PUT /api/app/organizations/{orgId}/blocks/{artifactId}/state	personal-safe	guard:setBlockState	artifact and conversation access, or a file explicitly shared by its owner
 route	PUT /api/app/organizations/{orgId}/channels/{channelId}/mute	personal-safe	guard:publishUserEvent	publishUserEvent is called on this path.

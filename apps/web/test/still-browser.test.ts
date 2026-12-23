@@ -108,7 +108,7 @@ test.skipIf(!chrome)(
         if (session === page.sessionId && p.layers) layers = p.layers as typeof layers;
       });
       await send("LayerTree.enable");
-      const canvasLayers = async () => {
+      const layersNow = async () => {
         const why = await Promise.all(
           layers.map(({ layerId }) =>
             send<{ compositingReasonIds: string[] }>("LayerTree.compositingReasons", { layerId }).then(
@@ -118,6 +118,11 @@ test.skipIf(!chrome)(
           ),
         );
         return why.filter((ids) => ids.includes("Canvas")).length;
+      };
+      /** The canvases that hold a layer once Chrome has told of the last change: on a busy machine a moment later. */
+      const canvasLayers = async (expected: number) => {
+        for (let i = 0; i < 40 && (await layersNow()) !== expected; i++) await Bun.sleep(50);
+        return layersNow();
       };
       /** Every frame from `step` on: how many of the `places` it shows, once the mark says it holds the step. */
       const shown = async (step: string, places: number) => {
@@ -156,12 +161,12 @@ test.skipIf(!chrome)(
 
       await always("add(4, 'a')", 4);
       expect(await run<string[]>("drawn")).toEqual(["a"]);
-      expect(await canvasLayers()).toBe(0);
+      expect(await canvasLayers(0)).toBe(0);
       await always("add(2, 'a')", 6);
       await always("move(1)", 6);
-      expect(await canvasLayers()).toBe(1);
+      expect(await canvasLayers(1)).toBe(1);
       await always("rest(1, 'a')", 6);
-      expect(await canvasLayers()).toBe(0);
+      expect(await canvasLayers(0)).toBe(0);
       await always("rest(2, 'b')", 6);
       await always("leave(0)", 5);
       expect(await run<string[]>("drawn")).toEqual(["a", ...Array(20).fill("moving"), "b"]);

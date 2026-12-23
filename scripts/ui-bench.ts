@@ -4,7 +4,7 @@
  *
  *   bun run --cwd apps/web build
  *   bun scripts/ui-bench.ts <seeded folder> [--out <json>] [--against <json>] [--runs 3] [--cpu 4] [--only <text>]
- *     [--latency <ms>] [--through <https address>] [--profile <folder>] [--dist <dir>] [--components]
+ *     [--latency <ms>] [--through <https address>] [--profile <folder>] [--work 180] [--dist <dir>] [--components]
  *
  * Each step is done `--runs` times and its median kept: how long until the screen shows what was asked (`ms`), the
  * main thread's work on it (`work`: script, style and layout), the frames it held for over 50 ms (`blocked`), the
@@ -17,7 +17,8 @@
  * The last steps are the app open while things happen: messages arriving, agents at work, and nothing at all. Their
  * server is apps/server/scripts/perf/serve.ts, the same one with a way for this script to write messages and send an
  * agent's events. `ms` there is from the last thing sent until the screen shows it, and `--only live` runs just them.
- * The quiet ones count the main thread's wakeups too: the tasks it ran, the timers and the frames among them.
+ * `--work` is how long the agents of "live: five
+ * agents at work" take, in seconds. The quiet ones count the main thread's wakeups too: the tasks it ran, the timers and the frames among them.
  *
  * Compare `work` between two builds with `--cpu 1`. Chrome slows a page by making its thread wait, and some runs count
  * that wait as work: the same 100 messages read 4 s in one run at `--cpu 4` and 19 s in another, and 1 s in each at 1.
@@ -44,6 +45,7 @@ const { values: flags, positionals } = parseArgs({
     through: { type: "string" },
     only: { type: "string" },
     profile: { type: "string" },
+    work: { type: "string", default: "180" },
     dist: { type: "string" },
     components: { type: "boolean", default: false },
   },
@@ -233,6 +235,15 @@ async function main() {
   await cdp("Page.addScriptToEvaluateOnNewDocument", {
     source: `window.__long = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long += e.duration - 50; }).observe({ type: "longtask", buffered: true });`,
   });
+  // The app's sockets as the page has them: when each frame came, and a line that can be cut (`__cut`).
+  await cdp("Page.addScriptToEvaluateOnNewDocument", {
+    source: `(() => { const Real = WebSocket, open = new Set(); let cut = false; window.__heard = [];
+      window.__cut = (now) => { cut = now; if (now) for (const s of open) s.close(); };
+      window.WebSocket = class extends Real { constructor(url, protocols) { super(cut ? "ws://127.0.0.1:9/" : url, protocols); open.add(this);
+        this.addEventListener("message", (e) => { window.__heard.push([performance.now(), e.data]); });
+        this.addEventListener("open", () => { window.__opened = performance.now(); });
+        this.addEventListener("close", () => open.delete(this)); } }; })()`,
+  });
   if (flags.components)
     await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `(${countRenders.toString()})()` });
   let requests = 0;
@@ -341,6 +352,7 @@ async function main() {
         sent = [];
       }
       if (wakeups) await trace.start();
+      await run("(() => { window.__heard = []; })()");
       if (flags.components) await run("window.__rendered && (window.__rendered = {})");
       const before = { spent: await spent(), long: await run<number>("window.__long ?? 0"), requests, bytes };
       const ms = await act();
@@ -665,6 +677,149 @@ async function main() {
     },
     amongOthers,
     LATE,
+  );
+  /** Four thousand words as an agent writes them: headings, paragraphs, lists, blocks of code and a table. */
+  const REPORT = [
+    "# What the week showed",
+    ...Array.from({ length: 34 }, (_, i) => {
+      const words = `${LINES[1]} In part ${i + 1} we looked at what the **first request** waits for, and at \`readBoot\`. `;
+      const code = `\`\`\`ts\n${Array.from({ length: 14 }, (_, k) => `export function part${i}Step${k}(input: number, by = ${k}): number {\n  return input * by + ${i}; // step ${k}\n}`).join("\n")}\n\`\`\``;
+      const table = `| Screen | Before | After |\n| --- | --- | --- |\n${Array.from({ length: 30 }, (_, k) => `| Screen ${k} | ${900 - k} ms | ${300 - k} ms |`).join("\n")}`;
+      return `## Part ${i + 1}\n\n${words.repeat(2)}\n\n- one, with [a link](https://example.com/${i})\n- two with \`code\`\n- three${i % 4 === 0 ? `\n\n${code}` : ""}${i % 11 === 5 ? `\n\n${table}` : ""}`;
+    }),
+  ].join("\n\n");
+  /** When this message was drawn, on the page's own clock. */
+  const drawnAt = async (id: string) => {
+    const waited = await until(
+      `document.querySelector('article[data-message-id="${id}"]')`,
+      "(window.__asked = performance.now())",
+      30_000,
+    );
+    return waited + (await run<number>("window.__asked"));
+  };
+  /** On the page's clock: from the socket's word of this message until it is drawn. */
+  const landed = async (id: string) => {
+    const drawn = await drawnAt(id);
+    const heard = await run<number>(
+      `window.__heard.find(([, d]) => d.includes('"message.created"') && d.includes("${id}"))?.[0] ?? 0`,
+    );
+    return drawn - heard;
+  };
+  await step(
+    "live: a long answer lands",
+    async () => {
+      const where = { channelId: busiest as string, threadId: null, agentId: agents[0] as string };
+      const run = { ...where, runId: crypto.randomUUID() };
+      await make({
+        events: [
+          { type: "agent.run", ...run, status: "running" },
+          { type: "agent.typing", ...run },
+        ] as never,
+      });
+      await Bun.sleep(1500);
+      const id = await say(where.channelId, {
+        agentId: where.agentId,
+        userId: undefined,
+        body: REPORT,
+        runId: run.runId,
+      });
+      return landed(id);
+    },
+    // Opened anew, at its end: an answer lands by its first line only for who is there.
+    async () => {
+      await follow(c(one.id), inChannel(one.id));
+      await follow(c(busiest as string), inChannel(busiest as string));
+    },
+    LATE,
+  );
+  /** An agent's work as its events tell it for `ms`: calls one after the other, some with output, its line changing. */
+  const atWork = async (agentId: string, channelId: string, threadId: string | null, ms: number) => {
+    const where = { channelId, threadId, agentId, runId: crypto.randomUUID() };
+    const tell = (...events: object[]) => make({ events: events as never });
+    const until = Date.now() + ms;
+    await tell({ type: "agent.thinking", ...where }, { type: "agent.run", ...where, status: "running" });
+    for (let i = 0; Date.now() < until; i++) {
+      if (i % 3 === 0) await make({ status: { orgId, agentId } });
+      const toolUseId = `call${i}`;
+      const said = i % 2 ? `Next I look at part ${i}` : undefined;
+      if (i % 3 === 1) {
+        const code = { language: "bash", source: `bun test part-${i}` };
+        await tell({ type: "agent.tool", ...where, tool: "run_code", toolUseId, code, said });
+        for (let k = 0; k < 12; k++) {
+          await Bun.sleep(150);
+          await tell({ type: "agent.tool.output", ...where, toolUseId, stream: "stdout", text: `line ${k}: ok\n` });
+        }
+      } else {
+        await tell({ type: "agent.tool", ...where, tool: "web_search", toolUseId, detail: `query ${i}`, said });
+        await Bun.sleep(1200);
+      }
+      await tell({ type: "agent.tool", ...where, tool: null, toolUseId });
+      await Bun.sleep(600);
+    }
+    await tell({ type: "agent.typing", ...where });
+    await Bun.sleep(1500);
+    const id = await say(channelId, { agentId, userId: undefined, threadId, body: REPORT, runId: where.runId });
+    await tell({ type: "run.finished", ...where, status: "done" }, { type: "agent.idle", ...where });
+    await make({ status: { orgId, agentId } });
+    return id;
+  };
+  let root = "";
+  await step(
+    "live: five agents at work",
+    async () => {
+      const [a, b, c, d, e] = agents as [string, string, string, string, string];
+      const ms = Number(flags.work) * 1000;
+      const [first] = await Promise.all([
+        atWork(a, busiest as string, null, ms),
+        atWork(b, busiest as string, null, ms),
+        atWork(c, busiest as string, root, ms),
+        atWork(d, others[0]?.id as string, null, ms),
+        atWork(e, others[1]?.id as string, null, ms),
+      ]);
+      return shown(first);
+    },
+    async () => {
+      await onBusiest();
+      root ||= await say(busiest as string);
+      await say(busiest as string, { threadId: root });
+      const path = `${c(busiest as string)}?thread=${root}`;
+      await run(
+        `(() => { history.pushState({}, "", ${JSON.stringify(path)}); dispatchEvent(new PopStateEvent("popstate")); })()`,
+      );
+      await until(
+        `document.querySelectorAll('article[data-message-id="${root}"]').length > 1`,
+        "performance.now()",
+        20_000,
+      );
+    },
+    LATE,
+  );
+  if (root) await follow(c(busiest as string), inChannel(busiest as string));
+  await step(
+    "live: back after a gap with 300 messages",
+    async () => {
+      await run("window.__cut(true)");
+      // The API alone: with the app's own files gone too, a part it loads as it needs it fails, which it takes for a
+      // deploy and reloads.
+      await cdp("Network.setBlockedURLs", { urls: ["*/api/*"] });
+      const since = Date.now();
+      let last = "";
+      for (let i = 0; i < 300; i += 10) {
+        const ids = await Promise.all(
+          Array.from({ length: 10 }, (_, k) => say(k < 2 ? (busiest as string) : (others[(i + k) % 30]?.id as string))),
+        );
+        last = ids[1] as string;
+      }
+      // Longer than a gap the app takes for a blink (\`BRIEF_GAP_MS\`): from there on, ten minutes are the same to it.
+      await Bun.sleep(Math.max(0, 12_000 - (Date.now() - since)));
+      await cdp("Network.setBlockedURLs", { urls: [] });
+      await run(`(() => { window.__cut(false); dispatchEvent(new Event("online")); })()`);
+      const drawn = await drawnAt(last);
+      return drawn - (await run<number>("window.__opened"));
+    },
+    onBusiest,
+    // It reads again at a moment of its own within 5 s (`CATCH_UP_SPREAD_MS`), and then in two goes.
+    { settle: 9000 },
   );
   const nothing = async () => {
     await Bun.sleep(30_000);

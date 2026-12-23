@@ -2203,7 +2203,7 @@ function ChannelView({
       savedActivityScroll.current = node && !stick.current ? placeOf(node) : null;
     };
   }, []);
-  // The list only exists for members; re-attach when it appears
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the list only exists for members; re-attach when it appears
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el) return;
@@ -2211,7 +2211,7 @@ function ChannelView({
     el.addEventListener("scroll", remember, { passive: true });
     return () => el.removeEventListener("scroll", remember);
   }, [isMember]);
-  // Rows that came, went or changed can move the list.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: rows that came, went or changed can move the list
   useLayoutEffect(() => {
     if (scroller.current) forgetPlace(scroller.current);
   }, [timeline]);
@@ -3780,9 +3780,9 @@ function ChannelView({
                       <>
                         {/* Both stand there from the start, empty (no height of their own): one coming in beside the
                             list had the browser style every row again, in the middle of a scroll. */}
-                        <div className="channel__older" role={olderState === "loading" ? "status" : undefined}>
+                        <div className="channel__older">
                           {olderState === "loading" && (
-                            <span className="channel__older-pill">
+                            <span className="channel__older-pill" role="status">
                               <Spinner size={14} />
                               {t("channel.loadingOlder")}
                             </span>

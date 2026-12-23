@@ -38,9 +38,12 @@ import {
   saveSkill,
   saveStorage,
   scheduleDeletion,
+  setVideoStills,
   startMigration,
+  stillKey,
   storedBytes,
   storedBytesQueries,
+  storedFilesOfArtifacts,
   testStorage,
   USER_FILES_PURGE_JOB,
   ValidationError,
@@ -342,6 +345,36 @@ describe("org storage", () => {
       [...f.platformBlobs.objects.keys()].some((k) => k.startsWith(`orgs/${f.org.id}/artifacts/${back.id}/v1-`)),
     ).toBe(true);
     expect((await getArtifact(f.artifactDeps, person(f.owner.id), f.org.id, after.id)).title).toBe("Depois");
+  });
+
+  test("a video's stills go to the bucket with it, and leave the platform's storage", async () => {
+    f = await setup();
+    const dot = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const video = await createFileArtifact(f.artifactDeps, person(f.owner.id), f.org.id, {
+      title: "demo",
+      name: "demo.webm",
+      contentType: "video/webm",
+      bytes: new Uint8Array(100),
+    });
+    const facts = await setVideoStills(f.artifactDeps, person(f.owner.id), f.org.id, video.id, 1, {
+      start: dot,
+      cover: dot,
+      durationMs: 1500,
+    });
+    expect(facts).toEqual({ durationMs: 1500, start: true, cover: true });
+    const here = () => [...f.platformBlobs.objects.keys()].filter((k) => k.includes(`/artifacts/${video.id}/`));
+    expect(here()).toHaveLength(3);
+    await testStorage(f.storage, f.owner.id, f.org.id, bucket());
+    await saveStorage(f.storage, f.owner.id, f.org.id, { kind: "s3", s3: bucket() });
+    await startMigration(f.storage, f.owner.id, f.org.id);
+    await drainOutbox(f.db, f.handlers);
+    expect(here()).toEqual([]);
+    const [file] = await storedFilesOfArtifacts(f.artifactDeps, f.owner.id, f.org.id, [{ id: video.id, version: 1 }]);
+    if (!file || file instanceof Error) throw new Error("no video");
+    expect(file.video).toEqual(facts);
+    const store = await f.artifactDeps.blobs.forConfig(f.org.id, file.storageConfigId);
+    for (const of of ["start", "cover"] as const)
+      expect((await store.get(stillKey(file.blobKey, of)))?.contentType).toBe("image/webp");
   });
 
   test("a migration asked for twice runs once; one that stopped moving starts over", async () => {

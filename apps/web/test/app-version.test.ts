@@ -6,6 +6,7 @@ setupDom();
 import {
   createVersionWatch,
   entryOf,
+  fileMissing,
   holdReload,
   metaOf,
   reloadForNewVersion,
@@ -127,6 +128,37 @@ describe("a page's file from before a deploy (vite:preloadError)", () => {
       expect(reload).toHaveBeenCalledTimes(1);
       expect(reloadingForNewVersion()).toBe(true);
     } finally {
+      reload.mockRestore();
+    }
+  });
+
+  test("a file that didn't load reloads only once the server names another version, and never over typed text", async () => {
+    const reload = spyOn(window.location, "reload").mockImplementation(() => {});
+    let answer: () => string = () => {
+      throw new TypeError("Failed to fetch");
+    };
+    startVersionWatch(
+      createVersionWatch({ loaded: "/assets/index-abc.js", fetchHtml: async () => answer(), onStale: () => {} }),
+    );
+    const stop = watchTyping();
+    const field = document.body.appendChild(document.createElement("textarea"));
+    try {
+      // Offline, then back with the same version.
+      expect(await fileMissing()).toBe(false);
+      answer = () => page("/assets/index-abc.js");
+      expect(await fileMissing()).toBe(false);
+      // A deploy, with a message half written.
+      answer = () => page("/assets/index-def.js");
+      field.value = "half a message";
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      expect(await fileMissing()).toBe(false);
+      expect(reload).not.toHaveBeenCalled();
+      field.value = "";
+      expect(await fileMissing()).toBe(true);
+      expect(reload).toHaveBeenCalledTimes(1);
+    } finally {
+      stop();
+      field.remove();
       reload.mockRestore();
     }
   });

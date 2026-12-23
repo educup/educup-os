@@ -6,18 +6,20 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 setupDom();
 
 import {
-  chunkFileNames,
   filesOf,
   type GraphModule,
+  importsOf,
   OPENING_FILES,
   openingLayers,
   ringOf,
+  throughDoors,
 } from "../vite-opening-chunks";
 
 const ROOT = "/srv/app/apps/web";
 const SPLIT = "?tsr-split=component";
 const at = (path: string) => (path.startsWith("/") ? path : `${ROOT}/${path}`);
 const UI = "/srv/app/packages/ui/src";
+const LIBS = "/srv/app/node_modules";
 
 /** A small app: each module, what it imports and what it loads later. */
 function graphOf(modules: Record<string, [string[], string[]?]>) {
@@ -33,7 +35,7 @@ function graphOf(modules: Record<string, [string[], string[]?]>) {
 const APP: Record<string, [string[], string[]?]> = {
   "index.html": [["src/main.tsx"]],
   "src/main.tsx": [
-    [`${UI}/button.tsx`],
+    [`${UI}/button.tsx`, `${UI}/tokens.ts`, `${LIBS}/react/index.js`, "/srv/app/packages/i18n/src/format.ts"],
     [
       `src/routes/org.$orgId.tsx${SPLIT}`,
       `src/routes/onboarding.tsx${SPLIT}`,
@@ -46,7 +48,9 @@ const APP: Record<string, [string[], string[]?]> = {
   ],
   [`${UI}/button.tsx`]: [[]],
   [`src/routes/org.$orgId.tsx${SPLIT}`]: [["src/components/Sidebar.tsx", "src/components/Plan.tsx"]],
-  "src/components/Sidebar.tsx": [[`${UI}/button.tsx`, `${UI}/list.tsx`, "src/components/Consent.tsx"]],
+  "src/components/Sidebar.tsx": [
+    [`${UI}/button.tsx`, `${UI}/list.tsx`, `${UI}/sheet.tsx`, "src/components/Consent.tsx"],
+  ],
   "src/components/Plan.tsx": [[]],
   "src/components/Consent.tsx": [[]],
   [`${UI}/list.tsx`]: [[]],
@@ -65,8 +69,13 @@ const APP: Record<string, [string[], string[]?]> = {
   [`${UI}/composer.tsx`]: [[]],
   "src/components/Dialog.tsx": [[]],
   "src/pages/WikiPage.tsx": [["src/components/live/document/DocumentEditor.tsx"]],
-  "public-drive.html": [[]],
-  "screen.html": [[]],
+  [`${UI}/tokens.ts`]: [[]],
+  [`${UI}/sheet.tsx`]: [[`${LIBS}/react/index.js`]],
+  [`${LIBS}/react/index.js`]: [[]],
+  "/srv/app/packages/i18n/src/format.ts": [[]],
+  "/srv/app/packages/i18n/src/en.ts": [[]],
+  "public-drive.html": [[`${UI}/tokens.ts`, `${UI}/sheet.tsx`, `${LIBS}/react/index.js`]],
+  "screen.html": [[`${LIBS}/react/index.js`]],
   "terminal.html": [[]],
 };
 
@@ -86,30 +95,45 @@ describe("the opening's files (vite-opening-chunks.ts)", () => {
 
   test("the start keeps its own file, and what comes later or belongs to a page outside stays out", () => {
     expect(layer("src/main.tsx")).toBeNull();
-    expect(layer(`${UI}/button.tsx`)).toBe("start");
+    expect(layer(`${UI}/button.tsx`)).toBe("start-kit");
     expect(layer("src/components/Dialog.tsx")).toBeNull();
     expect(layer("src/pages/WikiPage.tsx")).toBeNull();
-    // The sign-in would otherwise bring the whole shell.
-    expect(layer("src/components/Consent.tsx")).toBeNull();
+    // What a page outside shares with a workspace: the sign-in would otherwise bring the whole shell.
+    expect(layer("src/components/Consent.tsx")).toBe("shared");
+    // A language is a file of its own, what every language needs isn't.
+    expect(layer("/srv/app/packages/i18n/src/format.ts")).toBe("start-kit");
+    expect(layer("/srv/app/packages/i18n/src/en.ts")).toBeNull();
+  });
+
+  test("what the build's small pages share with the app is in no layer of the app's own", () => {
+    expect(layer(`${LIBS}/react/index.js`)).toBe("common-public-drive-screen-libs");
+    expect(layer(`${UI}/tokens.ts`)).toBe("common-public-drive");
+    // Of the shell's, not the start's: the start never loads it.
+    expect(layer(`${UI}/sheet.tsx`)).toBe("common-public-drive-later");
+    // So each such page loads only files that hold nothing but what it needs.
+    const graph = graphOf(APP);
+    for (const page of ["public-drive.html", "screen.html", "terminal.html"]) {
+      const needs = importsOf([at(page)], graph);
+      const files = new Set([...needs].flatMap((id) => layers.get(id) ?? []));
+      for (const [id, name] of layers)
+        if (files.has(name)) expect({ page, id, needed: needs.has(id) }).toEqual({ page, id, needed: true });
+    }
   });
 
   test("a layer only imports from the ones before it", () => {
     const order = [
-      "start",
-      "shell-kit",
-      "shell-setup",
-      "shell",
-      "chat-kit",
-      "chat-documents",
-      "chat-cards",
-      "chat-work",
-      "chat",
+      ...["common-public-drive-screen-libs", "common-public-drive", "common-public-drive-later"],
+      ...["start-libs", "start-under", "start-base", "start-client", "start-kit", "start"],
+      ...["shared", "shell-kit", "shell-setup", "shell"],
+      ...["chat-live", "chat-kit", "chat-documents", "chat-cards", "chat-work", "chat"],
     ];
     const graph = graphOf(APP);
     for (const [id, name] of layers)
       for (const next of graph(id)?.importedIds ?? []) {
         const to = layers.get(next);
-        if (to) expect(order.indexOf(to)).toBeLessThanOrEqual(order.indexOf(name));
+        if (!to) continue;
+        expect(order).toContain(to);
+        expect(order.indexOf(to)).toBeLessThanOrEqual(order.indexOf(name));
       }
   });
 
@@ -155,10 +179,91 @@ describe("the opening's files (vite-opening-chunks.ts)", () => {
     };
     expect(filesOf(["/page"], bundle).sort()).toEqual(["assets/ChannelPage.js", "assets/chat.js"]);
   });
+});
 
-  test("a split group's name is short, any other keeps its own", () => {
-    expect(chunkFileNames({ name: "start~main~AgentPage" })).toBe("assets/start-[hash].js");
-    expect(chunkFileNames({ name: "ChannelPage" })).toBe("assets/[name]-[hash].js");
+describe("a kit's one door opens only as far as each module looks through it", () => {
+  const DOOR = `${UI}/index.ts`;
+  const CLIENT = "/srv/app/packages/client/src";
+  const all: Record<string, GraphModule> = {
+    [DOOR]: {
+      importedIds: [`${UI}/button.tsx`, `${UI}/chart/index.tsx`, `${UI}/words.ts`, `${UI}/kit.css`],
+      dynamicallyImportedIds: [],
+      code: `import "./kit.css";
+        export { Button, type ButtonProps } from "./button";
+        export { Chart as BigChart, Axis } from "./chart";
+        export * from "./words";`,
+      exports: ["Button", "BigChart", "Axis", "hello"],
+    },
+    [`${UI}/words.ts`]: {
+      importedIds: [`${UI}/more-words.ts`],
+      dynamicallyImportedIds: [],
+      code: 'export const hello = 1; export * from "./more-words";',
+      exports: ["hello"],
+    },
+    [`${UI}/more-words.ts`]: { importedIds: [], dynamicallyImportedIds: [], exports: ["goodbye"] },
+    [`${CLIENT}/index.ts`]: {
+      importedIds: [`${CLIENT}/api/queries.ts`, `${CLIENT}/api/http.ts`],
+      dynamicallyImportedIds: [],
+      code: `import { createHttpApi } from "./api/http";
+        export * from "./api/queries";
+        export function createApiClient() { return createHttpApi(); }`,
+      exports: ["useMe", "createApiClient"],
+    },
+    [`${CLIENT}/api/queries.ts`]: { importedIds: [], dynamicallyImportedIds: [], exports: ["useMe"] },
+  };
+  /** What a module with this code is taken to import. */
+  const seen = (code: string | null, door = DOOR) => {
+    const graph = throughDoors((id) =>
+      id === "/me.tsx" ? { importedIds: ["/other.ts", door], dynamicallyImportedIds: [], code } : (all[id] ?? null),
+    );
+    return [...(graph("/me.tsx")?.importedIds ?? [])].sort();
+  };
+
+  test("the parts it names, under the names the door gives them, and the door's own styles", () => {
+    expect(seen('import { Button } from "@agenteschat/ui";')).toEqual([
+      "/other.ts",
+      `${UI}/button.tsx`,
+      `${UI}/kit.css`,
+    ]);
+    expect(seen('import {\n  BigChart as C,\n  hello,\n} from "@agenteschat/ui";')).toEqual([
+      "/other.ts",
+      `${UI}/chart/index.tsx`,
+      `${UI}/kit.css`,
+      `${UI}/words.ts`,
+    ]);
+  });
+
+  test("a name passed on twice, one `export *` behind another, still opens the door no further", () => {
+    expect(seen('import { goodbye } from "@agenteschat/ui";')).toEqual([
+      "/other.ts",
+      `${UI}/kit.css`,
+      `${UI}/words.ts`,
+    ]);
+  });
+
+  test("what the door makes itself: what it needs for that", () => {
+    const door = `${CLIENT}/index.ts`;
+    expect(seen('import { useMe } from "@agenteschat/client";', door)).toEqual([
+      "/other.ts",
+      `${CLIENT}/api/queries.ts`,
+    ]);
+    expect(seen('import { createApiClient } from "@agenteschat/client";', door)).toEqual([
+      "/other.ts",
+      `${CLIENT}/api/http.ts`,
+    ]);
+  });
+
+  test("the whole door when it can't be told: never less than the module needs", () => {
+    for (const code of [
+      'import * as ui from "@agenteschat/ui";',
+      'export * from "@agenteschat/ui";',
+      'import ui, { Button } from "@agenteschat/ui";',
+      'import { Button } from "@agenteschat/ui"; import * as ui from "@agenteschat/ui";',
+      'import { Unknown } from "@agenteschat/ui";',
+      "const x = 1;",
+      null,
+    ])
+      expect({ code, seen: seen(code) }).toEqual({ code, seen: ["/other.ts", DOOR] });
   });
 });
 

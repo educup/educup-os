@@ -9,7 +9,7 @@ import {
   markInk,
 } from "@agenteschat/client/lib/activity";
 import { Avatar } from "@agenteschat/ui";
-import { type ReactNode, useState } from "react";
+import { memo, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar, AgentWho } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
@@ -114,7 +114,7 @@ export function RecordingMark() {
  * time right after them; short of room it gives way first, cut with "…" (the whole step stays for screen readers and
  * as the tip). Its controls (the globe, "Ver código") stand at the line's end, so a turning step never moves them.
  */
-export function BarStep({ name, step }: { name: string; step: string }) {
+export const BarStep = memo(function BarStep({ name, step }: { name: string; step: string }) {
   return (
     <span className="ac-typing__agents">
       <b>{name}</b>{" "}
@@ -123,13 +123,13 @@ export function BarStep({ name, step }: { name: string; step: string }) {
       </span>
     </span>
   );
-}
+});
 
 /**
  * A new phrase comes up from below while the old one leaves upward (just a swap with reduced motion).
  * The one leaving is drawn from an attribute, so the text on the page is only the phrase now.
  */
-export function TurnText({ text }: { text: string }) {
+export const TurnText = memo(function TurnText({ text }: { text: string }) {
   const [shown, setShown] = useState({ now: text, was: null as string | null, n: 0 });
   if (shown.now !== text) setShown({ now: text, was: shown.now, n: shown.n + 1 });
   return (
@@ -148,20 +148,28 @@ export function TurnText({ text }: { text: string }) {
       </span>
     </span>
   );
+});
+
+interface StackProps {
+  entries: ActivityEntry[];
+  faces?: ActivityEntry[];
 }
+const facesIn = ({ entries, faces = barFaces(entries) }: StackProps) => faces;
+const sameFaces = (was: StackProps, now: StackProps) => {
+  const [a, b] = [facesIn(was), facesIn(now)];
+  return (
+    a.length === b.length && a.every((e, i) => e.id === b[i]?.id && e.type === b[i]?.type && e.name === b[i]?.name)
+  );
+};
 
 /**
  * The faces of who is on it, a few at most (`barFaces`, or the `faces` given). Agents stand in their tile, as the one
  * in the row's face column, side by side so each one's aura (an agent at work) shows whole; people stack on a plate so
- * overlaps stay readable. Nothing when there is no face.
+ * overlaps stay readable. Nothing when there is no face. Its line tells every step anew: the faces draw again only when
+ * who they are changes.
  */
-export function WorkingStack({
-  entries,
-  faces = barFaces(entries),
-}: {
-  entries: ActivityEntry[];
-  faces?: ActivityEntry[];
-}) {
+export const WorkingStack = memo(function WorkingStack(props: StackProps) {
+  const faces = facesIn(props);
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   if (faces.length === 0) return null;
@@ -179,7 +187,7 @@ export function WorkingStack({
       })}
     </span>
   );
-}
+}, sameFaces);
 
 /**
  * "0:41" right after the question the line tells while its colleague is at it, in the look of a hand-off's time

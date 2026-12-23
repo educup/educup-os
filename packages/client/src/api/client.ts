@@ -449,6 +449,8 @@ import type {
   UsageOverviewPeriod,
   UsageQueue,
   UsageReport,
+  VideoFacts,
+  VideoStills,
   WaitingList,
   WebhookProvider,
   WebhookSetup,
@@ -2709,6 +2711,10 @@ export interface ApiClient {
     reply(orgId: string, id: string, text: string, clientId: string): Promise<{ id: string }>;
     /** Keeps an audio file's wave and length, measured here; the server keeps the first one measured (and returns it). */
     setWave(orgId: string, id: string, version: number, wave: FileWave): Promise<FileWave>;
+    /** Gives a video the stills it has none of, drawn here; the server keeps the first ones (and returns its facts). */
+    setStills(orgId: string, id: string, version: number, stills: VideoStills): Promise<VideoFacts>;
+    /** A video's still, as WebP, at a version: the browser keeps it for good. Only one its facts say there is. */
+    stillUrl(orgId: string, id: string, options: { version: number; of: "start" | "cover" }): string;
     /** A block's state, the same for everyone (ADR 0113). */
     blockState(orgId: string, id: string, version: number): Promise<BlockState>;
     /** Sets values in a block for everyone. */
@@ -2759,8 +2765,8 @@ export interface ApiClient {
     ): Promise<ArtifactDetail>;
     /** A new version of an uploaded file (multipart, ≤ 256 MB). */
     uploadVersion(orgId: string, id: string, file: File, options?: { note?: string }): Promise<ArtifactDetail>;
-    /** The bytes of a file version (inline previews of images and PDFs). */
-    fileBlob(orgId: string, id: string, version?: number): Promise<Blob>;
+    /** The bytes of a file version (inline previews of images and PDFs), until `signal` gives up on them. */
+    fileBlob(orgId: string, id: string, version?: number, signal?: AbortSignal): Promise<Blob>;
     /** Always a new version. `baseVersion` stale → 409. */
     update(
       orgId: string,

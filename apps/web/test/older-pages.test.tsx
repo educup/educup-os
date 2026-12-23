@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
@@ -14,7 +14,15 @@ import { renderApp, settle } from "./render";
 
 let ownLayout = () => {};
 beforeEach(() => {
-  ownLayout = layOutRows();
+  const stop = layOutRows();
+  // The test DOM's CSS.supports says yes to all, on a layout that anchors nothing: rows that land are held by hand.
+  const supports = spyOn(Object.getPrototypeOf(CSS) as typeof CSS, "supports").mockImplementation(
+    (property: string) => property !== "overflow-anchor",
+  );
+  ownLayout = () => {
+    supports.mockRestore();
+    stop();
+  };
 });
 afterEach(() => {
   ownLayout();

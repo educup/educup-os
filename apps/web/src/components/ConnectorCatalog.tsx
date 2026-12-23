@@ -106,7 +106,10 @@ export interface CatalogEntry {
   look: BrandLook;
   /** How it connects; a plugin says it in its own words (`plugins.<id>.how`). */
   how: HowKind | null;
-  /** What agents could do there; `asks` = it always asks a person first. */
+  /**
+   * What agents could do there; `asks` = it always asks a person first. Worked out when read: only an opened
+   * service shows it.
+   */
   can: { text: string; asks: boolean }[];
   /**
    * What connecting changes beyond the strip's "Who uses it": why this server can't connect it yet, or what another
@@ -230,7 +233,9 @@ export function useCatalogEntries({
         brandColor: c === "gmail" ? "#EA4335" : c === "icloud" ? "#3693F3" : null,
         look: brandLook(MAIL_BRANDS[c]?.iconUrl, MAIL_BRANDS[c]?.brandColor),
         how: mailAuthKind(c),
-        can: capabilities(t, exists, `mail-${c}`),
+        get can() {
+          return capabilities(t, exists, `mail-${c}`);
+        },
         after: null,
         everyone: false,
         again: "add",
@@ -251,7 +256,9 @@ export function useCatalogEntries({
             brandColor: null,
             look: brandLook(POSTGRES_MARK, null),
             how: "addressPassword",
-            can: capabilities(t, exists, "database"),
+            get can() {
+              return capabilities(t, exists, "database");
+            },
             after: null,
             everyone: false,
             again: "add",
@@ -275,7 +282,9 @@ export function useCatalogEntries({
           brandColor: d.brandColor,
           look: brandLook(d.iconUrl, d.brandColor),
           how: authKind(d),
-          can: capabilities(t, exists, d.id, d),
+          get can() {
+            return capabilities(t, exists, d.id, d);
+          },
           // As the server does: a first connection is every agent's (the strip says so); then an MCP server takes
           // another account (no agent yet) and a catalog connector a new sign-in (who uses it stays).
           after:
@@ -305,7 +314,9 @@ export function useCatalogEntries({
         brandColor: recipe.brandColor,
         look: brandLook(pluginMark(recipe).iconUrl, recipe.brandColor),
         how: null,
-        can: pluginCapabilities(t, exists, recipe.id),
+        get can() {
+          return pluginCapabilities(t, exists, recipe.id);
+        },
         after: null,
         everyone: false,
         again: "add",

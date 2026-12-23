@@ -8,10 +8,11 @@ import { join } from "node:path";
 import { codeAndBold } from "@agenteschat/ui";
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { Glob } from "bun";
+import { isLanding, noteLanding } from "@/chat/landing";
 import { MessageBody } from "@/chat/MessageBody";
 import { setMermaidRenderer } from "@/components/artifacts/Mermaid";
 import { createI18n } from "@/i18n";
-import { inlineWords, Markdown, renderInline } from "@/lib/markdown";
+import { inlineWords, Markdown, parsedMarkdown, partsOf, renderInline } from "@/lib/markdown";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
@@ -19,6 +20,52 @@ afterEach(() => cleanup());
 
 const body = (text: string, resolve?: (h: string) => string | null) =>
   render(<MessageBody body={text} resolveMention={resolve} />).container;
+
+describe("a long answer that lands", () => {
+  const long = Array.from(
+    { length: 60 },
+    (_, i) => `## Part ${i}\n\n${"A paragraph about the plan, with **bold** words. ".repeat(6)}\n\n- one\n- two`,
+  ).join("\n\n");
+  const heads = (el: HTMLElement) => el.querySelectorAll(".md__h").length;
+  const html = (el: HTMLElement) => el.querySelector(".md")?.innerHTML;
+
+  test("its first frame holds its first screens, and the rest follows until it is as if drawn whole", async () => {
+    const whole = render(<Markdown source={long} variant="message" />).container;
+    const { container } = render(<Markdown source={long} variant="message" inParts />);
+    const first = heads(container);
+    expect(first).toBeGreaterThan(3);
+    expect(first).toBeLessThan(30);
+    for (let i = 0; i < 40 && heads(container) < 60; i++)
+      await act(() => new Promise<void>((done) => setTimeout(done, 25)));
+    expect(html(container)).toBe(html(whole));
+  });
+
+  test("a short one is whole at once, and so is a long one that didn't just land", () => {
+    const short = "Um parágrafo.\n\n- um\n- dois";
+    const parts = render(<Markdown source={short} variant="message" inParts />).container;
+    expect(html(parts)).toBe(html(render(<Markdown source={short} variant="message" />).container));
+    const at = Date.now();
+    noteLanding({ id: "long", body: long }, at);
+    noteLanding({ id: "short", body: short }, at);
+    expect([
+      isLanding("long", at + 500),
+      isLanding("long", at + 5000),
+      isLanding("short", at),
+      isLanding("x", at),
+    ]).toEqual([true, false, false, false]);
+  });
+
+  test("its first part is taller than what decides how it lands, and no block is lost or drawn twice", () => {
+    const blocks = parsedMarkdown(long, true);
+    const parts = partsOf(blocks, 1300);
+    expect(parts.length).toBeGreaterThan(3);
+    expect(parts.flatMap((p) => p.blocks)).toEqual(blocks);
+    expect(parts.map((p) => p.from)).toEqual(
+      parts.map((_, i) => parts.slice(0, i).reduce((n, p) => n + p.blocks.length, 0)),
+    );
+    expect(partsOf([], 1300)).toEqual([{ from: 0, blocks: [] }]);
+  });
+});
 
 describe("message Markdown", () => {
   test("the emojis among the words stand apart, and a message of only one to three says how many", () => {

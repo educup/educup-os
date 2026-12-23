@@ -410,6 +410,16 @@ describe("Tarefas: + in a column's head", () => {
   });
 });
 
+test("a long column shows a screen of cards at once and all of them right after, once each", async () => {
+  const state = seedState();
+  const api = createFakeApi(state);
+  const made: number[] = [];
+  for (let n = 0; n < 40; n++) made.push((await api.issues.create(ORG_ID, { title: `Longa ${n}` })).number);
+  const { container } = await go(state, api);
+  const shown = [...container.querySelectorAll("[data-card]")].map((c) => Number(c.getAttribute("data-card")));
+  expect(shown.filter((n) => made.includes(n)).sort((a, b) => a - b)).toEqual(made);
+});
+
 describe("Tarefas: moving a card", () => {
   test("grouped by assignee: dropped in another column, the task changes hands, with Desfazer", async () => {
     const { api } = await go(seedState({ issuesView: view({ group: "assignee" }) }));
@@ -435,6 +445,47 @@ describe("Tarefas: moving a card", () => {
     await click(screen().getByRole("button", { name: "Desfazer" }));
     await settle(10);
     expect((await api.issues.get(ORG_ID, 132)).assignees).toEqual([{ type: "agent", id: ADA_ID }]);
+  });
+
+  test("carried over the columns, nothing enters nor leaves them: the well moves by its order between the cards", async () => {
+    await go(seedState({ issuesView: view({ group: "assignee" }) }));
+    layBoard();
+    await drag(cardOf(132), 600, 760);
+    const added: Node[] = [];
+    const watch = new MutationObserver((list) => {
+      for (const m of list) added.push(...m.addedNodes, ...m.removedNodes);
+    });
+    for (const zone of document.querySelectorAll("[data-drop]")) watch.observe(zone, { childList: true });
+    // The hand is on what the pointer is over alone.
+    const marked = () => [...document.querySelectorAll("[data-grabbing]")];
+    await act(async () => fireEvent.pointerMove(cardOf(131), at(600, 760)));
+    expect(marked()).toEqual([cardOf(131)]);
+    /** What a column shows from top to bottom: a card's number, or the well. */
+    const seen = (name: string) =>
+      [...(column(name).querySelector("[data-drop]")?.children ?? [])]
+        .filter((el): el is HTMLElement => el instanceof HTMLElement && !el.hidden)
+        .sort((a, b) => Number(a.style.order) - Number(b.style.order))
+        .map((el) =>
+          el.dataset.spot === undefined ? el.querySelector("[data-card]")?.getAttribute("data-card") : "well",
+        );
+    const joao = seen("João").filter((x) => x !== "well");
+    expect(joao.length).toBeGreaterThan(1);
+    expect(seen("João")).toEqual([...joao, "well"]);
+    const over = async (x: number, y: number) => {
+      await act(async () => fireEvent.pointerMove(document, at(x, y)));
+      await settle(2);
+    };
+    await over(600, 245);
+    expect(seen("João")).toEqual(["well", ...joao]);
+    await over(600, 335);
+    expect(seen("João")).toEqual([joao[0], "well", ...joao.slice(1)]);
+    await over(400, 245);
+    expect(seen("João")).toEqual(joao);
+    expect(seen("Atlas")[0]).toBe("well");
+    watch.disconnect();
+    expect(added).toEqual([]);
+    await drop(400, 245);
+    expect(document.querySelector("[data-spot], .issue-spot, [data-grabbing]")).toBeNull();
   });
 
   test("grouped by assignee: a task several have is under each of them; dragged from one to another, that one gives its place", async () => {

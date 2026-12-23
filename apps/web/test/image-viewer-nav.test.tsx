@@ -70,9 +70,10 @@ const png = (name: string, extra: number) =>
   });
 
 /** #eng with an agent's message carrying `files` (pictures and a zip, in that order), the channel open. */
-async function channelWith(files: File[]) {
+async function channelWith(files: File[], change?: (api: ReturnType<typeof createFakeApi>) => void) {
   const state = seedState();
   const api = createFakeApi(state);
+  change?.(api);
   const ids: Record<string, string> = {};
   for (const f of files) ids[f.name] = (await api.artifacts.upload(ORG_ID, f)).id;
   state.messages.push({
@@ -159,6 +160,35 @@ describe("moving through a message's pictures in the viewer", () => {
     expect(place()).toBe("1 de 4");
     expect(nav("Imagem anterior")).toBeNull();
     expect(dialog().querySelector(".artifact-viewer")?.getAttribute("data-moved")).toBe("prev");
+  });
+
+  test("its neighbours load once it is here; one left behind stops, and one on its way is never started over", async () => {
+    const asked: string[] = [];
+    const coming = new Map<string, { signal: AbortSignal | undefined; arrive: () => void }>();
+    const r = await channelWith(FOUR(), (api) => {
+      api.artifacts.fileBlob = (_org, id, _version, signal) => {
+        asked.push(id);
+        return new Promise((done) => coming.set(id, { signal, arrive: () => done(new Blob(["x"])) }));
+      };
+    });
+    const id = (n: number) => r.ids[`tela-${n}.png`] as string;
+    const stopped = (n: number) => coming.get(id(n))?.signal?.aborted;
+    await openThumb("tela-1.png");
+    expect(asked).toEqual([id(1)]);
+    await act(async () => coming.get(id(1))?.arrive());
+    await settle(3);
+    expect(asked).toEqual([id(1), id(2)]);
+    // Shown while its bytes are still coming: they go on, and nothing beside it is asked for yet.
+    await press("ArrowRight");
+    expect(title()).toBe("tela-2.png");
+    expect(asked).toEqual([id(1), id(2)]);
+    expect(stopped(2)).toBe(false);
+    // Left behind before it was here.
+    await press("ArrowRight");
+    expect(title()).toBe("tela-3.png");
+    expect(asked).toEqual([id(1), id(2), id(3)]);
+    expect(stopped(2)).toBe(true);
+    expect(stopped(3)).toBe(false);
   });
 
   test("the focus stays in the viewer: the button that runs out hands it to the other one", async () => {

@@ -1,4 +1,5 @@
 import type { MemberPresence, OrgRole, Role } from "../api/types";
+import { nameOrder } from "./order";
 import { isRightHand } from "./right-hand";
 
 interface GroupPerson {
@@ -38,7 +39,7 @@ export function memberRoleColor(person: Pick<GroupPerson, "role" | "roleIds">, r
 
 /** A person here now: online, away or busy. Offline, hidden and out of office read as offline. */
 export const isConnected = (p: MemberPresence | undefined) => p === "online" || p === "away" || p === "busy";
-const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
+const byName = (a: { name: string }, b: { name: string }) => nameOrder()(a.name, b.name);
 
 /**
  * A channel's members as the members column lists them: the owners online, each hoisted role (top first) with the

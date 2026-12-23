@@ -22,6 +22,7 @@ import type {
   DriveFolder,
   DriveLink,
   DriveLinkTarget,
+  VideoFacts,
 } from "@agenteschat/client";
 import { ApiError } from "@agenteschat/client";
 import { MAX_UPLOAD_BYTES } from "@agenteschat/client/lib/files";
@@ -119,6 +120,9 @@ async function fileContent(file: File): Promise<ArtifactContent> {
     ...(text !== undefined ? { text } : {}),
   };
 }
+
+/** What the fake server knows of a video, by file, as if an app had given its stills. */
+export const videoFacts = new Map<string, VideoFacts>();
 
 const MAX_FILE_BYTES = MAX_UPLOAD_BYTES;
 const tooLarge = () => new ApiError(413, "artifact.file_too_large", "The file is too large (max 256 MB)");
@@ -229,6 +233,8 @@ export function createMockArtifacts(
     const v = s.versions.find((x) => x.version === (version ?? s.meta.version));
     if (!v) throw new MockNotFoundError("Versão não encontrada.");
     const content = clone(v.content);
+    const video = videoFacts.get(s.meta.id);
+    if (content.kind === "file" && video) content.video = video;
     // As the server's `keepsVersions` (ADR 0019): a picture, a clip or a recording keeps no versions.
     const versioned =
       content.kind !== "file" || s.meta.version > 1 || !/^(image|video|audio)\//i.test(content.contentType);
@@ -273,13 +279,28 @@ export function createMockArtifacts(
       const at = Number(cursor ?? 0);
       const counts: Partial<Record<ArtifactKind, number>> = {};
       if (!cursor) for (const a of await listed(orgId, filters, true)) counts[a.kind] = (counts[a.kind] ?? 0) + 1;
+      // As the server's list: what each uploaded file is, enough to draw its card.
+      const withFile = async (a: Artifact): Promise<Artifact> => {
+        const s = await find(orgId, a.id);
+        const content = s.versions.find((v) => v.version === a.version)?.content;
+        if (content?.kind !== "file") return a;
+        const { name, contentType, size, width, height } = content;
+        const video = videoFacts.get(a.id);
+        return {
+          ...a,
+          file: { name, contentType, size, ...(width && height ? { width, height } : {}), ...(video ? { video } : {}) },
+        };
+      };
       return {
-        artifacts: all.slice(at, at + PAGE),
+        artifacts: await Promise.all(all.slice(at, at + PAGE).map(withFile)),
         nextCursor: at + PAGE < all.length ? String(at + PAGE) : null,
         ...(cursor ? {} : { counts }),
       };
     },
-    get: async (orgId, id, version) => detail(orgId, await find(orgId, id), version),
+    get: async (orgId, id, version) => {
+      record("artifacts.get", orgId, id, version);
+      return detail(orgId, await find(orgId, id), version);
+    },
     // A live file's conversation (ADR 0199): a stable channel and root per file, as the server makes on first use.
     conversation: async (orgId, id) => {
       record("artifacts.conversation", orgId, id);
@@ -294,6 +315,16 @@ export function createMockArtifacts(
     reply: async () => ({ id: mockId("msg") }),
     blockState: async (_orgId, id, version) => ({ id, version, state: {}, changes: {}, rev: 0 }),
     setWave: async (_orgId, _id, _version, wave) => wave,
+    setStills: async (orgId, id, version, stills) => {
+      record("artifacts.setStills", orgId, id, version, stills);
+      return {
+        durationMs: stills.durationMs,
+        ...(stills.start ? { start: true as const } : {}),
+        ...(stills.cover ? { cover: true as const } : {}),
+      };
+    },
+    stillUrl: (orgId, id, { version, of }) =>
+      `/api/app/organizations/${orgId}/artifacts/${id}/still?version=${version}&of=${of}`,
     setBlockState: async (_orgId, id, version, values) => ({ id, version, state: values, changes: {}, rev: 1 }),
     drawBlock: async (_orgId, id, version, name, options) => ({
       id,
@@ -452,7 +483,8 @@ export function createMockArtifacts(
       Object.assign(s.meta, { version, updatedBy: author, updatedAt: at });
       return detail(orgId, s);
     },
-    fileBlob: async (orgId, id, version) => {
+    fileBlob: async (orgId, id, version, signal) => {
+      signal?.throwIfAborted();
       record("artifacts.fileBlob", orgId, id, version);
       const s = await find(orgId, id);
       const v = s.versions.find((x) => x.version === (version ?? s.meta.version));

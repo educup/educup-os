@@ -12,6 +12,7 @@ import {
   formatTokensShort,
   formatUsd,
 } from "@agenteschat/client/lib/format";
+import { byMoment } from "@agenteschat/client/lib/order";
 import { covers } from "@agenteschat/client/lib/repos";
 import { excerpt } from "@agenteschat/client/lib/text";
 import {
@@ -209,7 +210,7 @@ export function ActivityTab() {
     );
   }
   // Newest first (the day groups rely on it).
-  const list = [...(runs.data ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const list = [...(runs.data ?? [])].sort((a, b) => byMoment(b.createdAt, a.createdAt));
   const extra = (r: Run) => ({
     where: runWhere(t, r, channels.data ?? []),
     routine: isRoutineRun(r, prompts, agent.handle),

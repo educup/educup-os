@@ -19,6 +19,7 @@ import {
 } from "@agenteschat/engine";
 import { githubRef } from "@agenteschat/live/github";
 import { createRoute, z } from "@hono/zod-openapi";
+import { etagMatches } from "../../http/byte-range";
 import { apiError, errorResponse } from "../../http/errors";
 import { githubAppOf } from "../github-app";
 import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
@@ -235,9 +236,14 @@ export function linkPreviewRoutes(deps: AppDeps) {
     const { id: userId } = c.get("user");
     const cached = previews.thumbnail(orgId, imageId);
     if (!cached || !(await mayPreviewLink(deps.db, userId, orgId, messageId, cached.url))) return notFound();
+    // Asked again each time it shows, as an agent's image is: who may no longer see the link gets nothing from a cache,
+    // and who may gets a 304. Its id names these very bytes.
+    const etag = `"${imageId}"`;
+    const headers = { etag, "cache-control": "private, no-cache" };
+    if (etagMatches(c.req.header("if-none-match"), etag)) return new Response(null, { status: 304, headers });
     return c.body(cached.image as Uint8Array<ArrayBuffer>, 200, {
+      ...headers,
       "content-type": "image/webp",
-      "cache-control": "private, no-store",
       "cross-origin-resource-policy": "same-origin",
       "x-content-type-options": "nosniff",
     });

@@ -16,6 +16,7 @@ import { errorText } from "@agenteschat/client/lib/errors";
 import { FIELD_LIMITS } from "@agenteschat/client/lib/field-limits";
 import { formatShortDate } from "@agenteschat/client/lib/format";
 import { notebookPages } from "@agenteschat/client/lib/notebook";
+import { byMoment } from "@agenteschat/client/lib/order";
 import { can } from "@agenteschat/client/lib/permissions";
 import { memoryLine, pendingOnAgent, proposalTitle, proposalWhy } from "@agenteschat/client/lib/proposals";
 import { isRightHand, memoryAudienceGroups } from "@agenteschat/client/lib/right-hand";
@@ -621,7 +622,7 @@ export function MemoryTab({ item }: { item?: string }) {
         !m.archived &&
         (!q.trim() || `${m.summary ?? ""} ${m.text}`.toLowerCase().includes(q.trim().toLowerCase())),
     )
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    .sort((a, b) => byMoment(b.updatedAt, a.updatedAt));
   const count = (k: Kind | "learned") =>
     k === "learned" ? list.filter((m) => m.learned && !m.archived).length : filterMemories(list, k, "").length;
   const shown = kind === "learned" ? [] : filterMemories(list, kind, q);

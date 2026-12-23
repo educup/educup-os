@@ -23,7 +23,13 @@ test("the first load counts the entry, what index.html preloads and its styleshe
      <link rel="modulepreload" crossorigin href="/assets/queries-b.js">
      <link rel="stylesheet" crossorigin href="/assets/main-f.css">`,
   );
+  writeFileSync(
+    join(dist, "screen.html"),
+    `<script type="module" crossorigin src="/assets/SettingsPage-c.js"></script>
+     <link rel="modulepreload" crossorigin href="/assets/queries-b.js">`,
+  );
   const w = weigh(dist);
+  expect(w.pages).toEqual([["screen.html", 70]]);
   expect(w.startJs).toBe(50);
   expect(w.startCss).toBe(10);
   expect(w.chunk[0]).toBe("SettingsPage-c.js");

@@ -166,7 +166,7 @@ export function applyMachineEvent(qc: QueryClient, orgId: string, event: { type:
       queryKey: keys.agentDesktops(orgId),
       predicate: (q) => q.queryKey.length === keys.agentDesktop(orgId, "").length,
     });
-    void qc.invalidateQueries({ predicate: (q) => isAgentBrainKey(q.queryKey, orgId) });
+    void qc.invalidateQueries({ queryKey: agentsKey(orgId), predicate: (q) => isAgentBrainKey(q.queryKey, orgId) });
     void qc.invalidateQueries({ queryKey: keys.aiAccounts(orgId) });
     void qc.invalidateQueries({ queryKey: keys.planUsage(orgId) });
   }
@@ -291,6 +291,9 @@ export function applyMachineEvent(qc: QueryClient, orgId: string, event: { type:
   return true;
 }
 
+/** Where every agent's own reads are (`keys.agentDetail`, `keys.memory`…): a search for one part of them starts here. */
+const agentsKey = (orgId: string) => ["org", orgId, "agent"] as const;
+
 /** `keys.agentBrain(orgId, *)`: "Quem pensa" of any agent of the org. */
 const isAgentBrainKey = (key: readonly unknown[], orgId: string) =>
   key[0] === "org" && key[1] === orgId && key[2] === "agent" && key[4] === "brain";
@@ -349,13 +352,8 @@ export function readList(qc: QueryClient, list: string, filters: InvalidateQuery
 /** Every channel's members, roster and hover card (the members column, the channel's details): read again. */
 const refreshChannelMembers = (qc: QueryClient, orgId: string, channelId?: string) =>
   readList(qc, `${orgId}:members:${channelId ?? "all"}`, {
-    predicate: ({ queryKey: k }) =>
-      k[0] === "org" &&
-      k[1] === orgId &&
-      k[2] === "channel" &&
-      (channelId === undefined || k[3] === channelId) &&
-      (k[4] === "members" || k[4] === "roster" || k[4] === "card") &&
-      k.length === 5,
+    queryKey: ["org", orgId, "channel", ...(channelId === undefined ? [] : [channelId])],
+    predicate: ({ queryKey: k }) => (k[4] === "members" || k[4] === "roster" || k[4] === "card") && k.length === 5,
   });
 
 const askedFor = new WeakMap<QueryClient, Set<string>>();
@@ -416,11 +414,8 @@ export function applyConversationEvent(qc: QueryClient, orgId: string, event: Ch
     void qc.invalidateQueries(
       typeof id === "string"
         ? {
-            predicate: ({ queryKey: k }) =>
-              k[0] === "org" &&
-              k[1] === orgId &&
-              k[2] === "artifacts" &&
-              (k[3] === "list" || k[3] === "trash" || k[4] === id),
+            queryKey: keys.artifacts(orgId),
+            predicate: ({ queryKey: k }) => k[3] === "list" || k[3] === "trash" || k[4] === id,
           }
         : { queryKey: keys.artifacts(orgId) },
     );
@@ -528,7 +523,10 @@ export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { typ
     readList(qc, `${orgId}:overview`, { queryKey: keys.overview(orgId) });
     // Each channel's roster names them too, and so does an agent's open page.
     refreshChannelMembers(qc, orgId);
-    readList(qc, `${orgId}:agent-pages`, { predicate: (q) => isAgentPart(q.queryKey, orgId, "detail") });
+    readList(qc, `${orgId}:agent-pages`, {
+      queryKey: agentsKey(orgId),
+      predicate: (q) => isAgentPart(q.queryKey, orgId, "detail"),
+    });
     // The library and each agent's skills: an agent page saves its whole list, so a stale one would undo a card's.
     readList(qc, `${orgId}:skills`, { queryKey: keys.skills(orgId) });
     return true;
@@ -537,7 +535,10 @@ export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { typ
     readList(qc, `${orgId}:channels`, { queryKey: keys.channels(orgId) });
     readList(qc, `${orgId}:dms`, { queryKey: keys.dms(orgId) });
     refreshChannelMembers(qc, orgId);
-    readList(qc, `${orgId}:agent-channels`, { predicate: (q) => isAgentPart(q.queryKey, orgId, "channels") });
+    readList(qc, `${orgId}:agent-channels`, {
+      queryKey: agentsKey(orgId),
+      predicate: (q) => isAgentPart(q.queryKey, orgId, "channels"),
+    });
     return true;
   }
   if (event.type === "org.members") {
@@ -558,7 +559,7 @@ export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { typ
     ])
       void qc.invalidateQueries({ queryKey: key });
     // A person's name, handle or photo: each channel's members column (`roster`) names them.
-    void qc.invalidateQueries({ predicate: (q) => q.queryKey[1] === orgId && q.queryKey[4] === "roster" });
+    void qc.invalidateQueries({ queryKey: ["org", orgId, "channel"], predicate: (q) => q.queryKey[4] === "roster" });
     const agents = (event as { agents?: unknown }).agents;
     if (Array.isArray(agents) && agents.length) {
       for (const id of agents.filter((a): a is string => typeof a === "string")) {
@@ -671,11 +672,8 @@ export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { typ
   // The Drive's lists and its trash; a file's own content follows its conversation (`applyConversationEvent`).
   if (event.type === "artifacts.changed") {
     readList(qc, `${orgId}:drive`, {
-      predicate: ({ queryKey: k }) =>
-        k[0] === "org" &&
-        k[1] === orgId &&
-        k[2] === "artifacts" &&
-        (k[3] === "list" || k[3] === "trash" || k[3] === "folders"),
+      queryKey: keys.artifacts(orgId),
+      predicate: ({ queryKey: k }) => k[3] === "list" || k[3] === "trash" || k[3] === "folders",
     });
     return true;
   }
@@ -691,7 +689,8 @@ export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { typ
   // What agents learned on their own: every agent's memory list (the event names none).
   if (event.type === "memory.changed") {
     readList(qc, `${orgId}:memory`, {
-      predicate: ({ queryKey: k }) => k[0] === "org" && k[1] === orgId && k[2] === "agent" && k[4] === "memory",
+      queryKey: agentsKey(orgId),
+      predicate: ({ queryKey: k }) => k[4] === "memory",
     });
     return true;
   }

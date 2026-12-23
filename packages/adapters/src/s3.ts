@@ -1,5 +1,12 @@
 import { createHash, createHmac } from "node:crypto";
 import { attachmentDisposition, type BlobStore, type ByteRange } from "./blob";
+import { fileBehind } from "./file-bytes";
+
+/** A body kept in a file goes as the file, read as it is sent: given its bytes, `fetch` copies them all first. */
+const fileInstead = (body: Uint8Array | undefined) => {
+  const path = body && fileBehind(body);
+  return path ? Bun.file(path) : body;
+};
 
 /** The HTTP transport (global `fetch` by default; a fake S3 server in tests). */
 export type S3Fetch = (url: string, init: RequestInit) => Promise<Response>;
@@ -200,7 +207,7 @@ export function createS3BlobStore(
       return await http(`${origin}${path}${qs ? `?${qs}` : ""}`, {
         method,
         headers: { ...sendHeaders, authorization },
-        body: init.body,
+        body: fileInstead(init.body),
         redirect: "manual",
         signal: init.signal ? AbortSignal.any([init.signal, timeout]) : timeout,
       });
