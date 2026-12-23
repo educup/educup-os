@@ -512,7 +512,7 @@ p {
    it. The scrollbar is still drawn, clear, so nothing moves when it shows. Through the token: Chrome repaints a
    scrollbar when its element's style changes, never for a `:hover` that only its pseudo-elements read. A list of
    columns, not every box: a rule on every box would restyle a long chat's whole subtree on each hover.
-   `data-keyed`: `markKeyedColumns` (lib/column-thumbs.ts). */
+   `data-awake`: `wakeColumns` (lib/column-thumbs.ts). */
 :is(
   .sidebar__scroll,
   .shell__main,
@@ -526,7 +526,7 @@ p {
   .cal-agenda,
   .cal-week__scroll,
   .onb
-):not(:hover, [data-keyed]) {
+):not([data-awake]) {
   --scroll-thumb: transparent;
 }
 /* What scrolls inside one hides its thumb with it. Each by its name: the token isn't handed down (the kit's
@@ -545,7 +545,7 @@ p {
   .cal-agenda,
   .cal-week__scroll,
   .onb
-):not(:hover, [data-keyed])
+):not([data-awake])
 :is(
   .ac-approval__detail,
   .ac-details__body,

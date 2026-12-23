@@ -18,30 +18,52 @@ export const COLUMNS = [
 ];
 const ANY = COLUMNS.join(", ");
 
+/** The columns around an element, the nearest first. */
+function around(el: Element | null | undefined): Element[] {
+  const out: Element[] = [];
+  for (let col = el?.closest(ANY); col; col = col.parentElement?.closest(ANY)) out.push(col);
+  return out;
+}
+
 let installed: Document | null = null;
 
 /**
- * Marks with `data-keyed` the columns around a focus the browser would draw a ring on (`:focus-visible`: the keys, or a
- * text being written). An attribute and not `:has(:focus-visible)`: asked of the work area, that looks through the whole
- * page at every change in it. Installed once per document.
+ * Marks with `data-awake` the columns under the pointer and the ones around a focus the browser would draw a ring on
+ * (`:focus-visible`: the keys, or a text being written). An attribute, not `:hover` nor `:has(:focus-visible)`: what a
+ * rule names after one of those, a browser looks for in the whole of any box whose own state a rule reads, for every
+ * such rule of the app together, so each crossing of the work area restyled every message in it. Installed once per
+ * document.
  */
-export function markKeyedColumns() {
+export function wakeColumns() {
   if (typeof document === "undefined" || installed === document) return;
   installed = document;
+  let under: Element[] = [];
   let keyed: Element[] = [];
-  const mark = (focused: Element | null) => {
-    const now: Element[] = [];
-    if (focused?.matches(":focus-visible"))
-      for (let col = focused.closest(ANY); col; col = col.parentElement?.closest(ANY) ?? null) now.push(col);
-    for (const col of keyed) if (!now.includes(col)) col.removeAttribute("data-keyed");
-    for (const col of now) col.setAttribute("data-keyed", "");
-    keyed = now;
+  let awake = new Set<Element>();
+  const mark = () => {
+    const now = new Set([...under, ...keyed]);
+    for (const col of awake) if (!now.has(col)) col.removeAttribute("data-awake");
+    for (const col of now) if (!awake.has(col)) col.setAttribute("data-awake", "");
+    awake = now;
   };
-  const target = (e: Event) => (e.target instanceof Element ? e.target : null);
-  document.addEventListener("focusin", (e) => mark(target(e)), true);
-  // Gone to nothing on this page (the window left too); to another control, its `focusin` says where.
-  document.addEventListener("focusout", (e) => e.relatedTarget === null && mark(null), true);
+  const element = (e: Event) => (e.target instanceof Element ? e.target : null);
+  const point = (el: Element | null) => {
+    const nearest = el?.closest(ANY) ?? undefined;
+    if (nearest === under[0]) return;
+    under = around(nearest);
+    mark();
+  };
+  const focus = (el: Element | null) => {
+    const was = keyed;
+    keyed = el?.matches(":focus-visible") ? around(el) : [];
+    if (was[0] !== keyed[0]) mark();
+  };
+  document.addEventListener("pointerover", (e) => point(element(e)), true);
+  // Off the page: to another element, its `pointerover` says where.
+  document.addEventListener("pointerout", (e) => e.relatedTarget === null && point(null), true);
+  document.addEventListener("focusin", (e) => focus(element(e)), true);
+  document.addEventListener("focusout", (e) => e.relatedTarget === null && focus(null), true);
   // A key can turn the ring on where the focus already is.
-  document.addEventListener("keyup", () => mark(document.activeElement), true);
-  mark(document.activeElement);
+  document.addEventListener("keyup", () => focus(document.activeElement), true);
+  focus(document.activeElement);
 }

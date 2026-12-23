@@ -311,7 +311,7 @@ describe("the collapsed sidebar", () => {
   test("its scrollbar shows only while the pointer is on the list or the keyboard moves through it", async () => {
     const layout = topLevel(await read("apps/web/src/layout.css"));
     // Through the token: Chrome repaints a scrollbar on a change to its element's style, not to its pseudo-elements'.
-    const quiet = rules(layout).find((r) => r.selectors.some((s) => s.endsWith(":not(:hover,[data-keyed])")));
+    const quiet = rules(layout).find((r) => r.selectors.some((s) => s.endsWith(":not([data-awake])")));
     expect(quiet?.declarations).toEqual([["--scroll-thumb", "transparent"]]);
     expect(quiet?.selectors[0]).toContain(".sidebar__scroll");
   });
@@ -348,8 +348,8 @@ describe("columns that scroll on their own", () => {
   const COLUMNS = columns.map((c) => c.replaceAll(" > ", ">"));
   test("each hides its thumb until the pointer or the keyboard is on it, with its room kept", async () => {
     const layout = topLevel(await read("apps/web/src/layout.css"));
-    const quiet = rules(layout).find((r) => r.selectors.some((s) => s.endsWith(":not(:hover,[data-keyed])")));
-    const listed = (quiet?.selectors[0] ?? "").replace(/^:is\(|\):not\(:hover,\[data-keyed\]\)$/g, "");
+    const quiet = rules(layout).find((r) => r.selectors.some((s) => s.endsWith(":not([data-awake])")));
+    const listed = (quiet?.selectors[0] ?? "").replace(/^:is\(|\):not\(\[data-awake\]\)$/g, "");
     expect(listed.split(",")).toEqual(COLUMNS);
     // The scrollbar stays drawn (clear), so nothing moves when it shows.
     expect(quiet?.declarations).toEqual([["--scroll-thumb", "transparent"]]);
@@ -360,7 +360,7 @@ describe("columns that scroll on their own", () => {
     expect(source).toMatch(/@property --scroll-thumb \{\s*syntax: "\*";\s*inherits: false;/);
     // A thumb reads its own box's.
     expect(value(atRule(source, POINTER), "::-webkit-scrollbar-thumb", "--scroll-thumb")).toBe("inherit");
-    const QUIET = ":not(:hover,[data-keyed])";
+    const QUIET = ":not([data-awake])";
     const layout = topLevel(await read("apps/web/src/layout.css"));
     const inside = rules(layout).find((r) => r.selectors.some((s) => s.includes(`${QUIET}:is(`)));
     expect(inside?.declarations).toEqual([["--scroll-thumb", "transparent"]]);
