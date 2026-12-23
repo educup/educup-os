@@ -41,6 +41,7 @@ import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import type { QueryClient } from "@tanstack/react-query";
 import { preloadArtifactViewer } from "@/components/artifacts/viewer-context";
 import { askLiveState } from "@/components/live/state-ahead";
+import { ahead } from "@/lib/ahead";
 import { type AgentTab, shownAgentTab } from "@/lib/hub-tabs";
 import { pdfJs } from "@/lib/pdf";
 import { preloadAgentTab } from "@/pages/agent/tab-code";
@@ -69,13 +70,6 @@ interface Ask {
   params: { orgId: string };
   cause: "preload" | "enter" | "stay";
 }
-
-/**
- * A read asked ahead: never awaited, and its failure is nobody's news. `meta.ahead` keeps the end of a session from
- * sending someone to the sign-in for passing over a link (`query-client.ts`), and `quiet` the progress bar from showing;
- * the page, once open, takes the read as its own and says how it went.
- */
-const ahead = <Q extends object>(query: Q) => ({ ...query, meta: { ahead: true, quiet: true } });
 
 type Membership = NonNullable<Ask["context"]["membership"]>;
 

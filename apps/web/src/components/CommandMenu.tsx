@@ -31,8 +31,10 @@ import { goToTarget } from "@/components/NotificationOpen";
 import { useNewAgent } from "@/components/new-agent/new-agent-context";
 import { useOrg } from "@/components/org-context";
 import { MyFace } from "@/components/ProfilePhoto";
+import { litConversation } from "@/hooks/useAheadOfPress";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useEverTrue } from "@/hooks/useEverTrue";
+import type { ConversationPlace } from "@/lib/ahead";
 import { RECENT_ICON } from "@/lib/recents";
 import { type ThemePreference, useTheme } from "@/lib/theme";
 import { SETTINGS_SECTIONS } from "@/pages/settings-sections";
@@ -435,9 +437,24 @@ function Palette({ onOpenChange, onNewChannel }: { onOpenChange: (open: boolean)
     [askable, navigate, org.id, t],
   );
 
+  // The conversation the lit row opens, read while it stays lit. Not "Ask": it hands the conversation what was typed.
+  const light = (item: PaletteItem | undefined) => {
+    const [, kind, id] = /^(c|a|p|r):([^:]+)(?:$|:$)/.exec(item?.key ?? "") ?? [];
+    const place = (as: ConversationPlace["kind"], to: string) => ({ orgId: org.id, kind: as, id: to });
+    if (!kind || !id) return litConversation(null);
+    if (kind === "a") return litConversation(place("dm-agent", id));
+    if (kind === "p") return litConversation(place("dm-person", id));
+    const recent = kind === "r" ? recents.data?.find((p) => p.channelId === id && !p.threadId) : undefined;
+    if (kind === "r" && recent?.kind !== "channel" && recent?.kind !== "dm") return litConversation(null);
+    if (recent?.with)
+      return litConversation(place(recent.with.type === "agent" ? "dm-agent" : "dm-person", recent.with.id));
+    litConversation(place("channel", id));
+  };
+
   return (
     <CommandPalette
       open
+      onLit={light}
       onOpenChange={onOpenChange}
       items={items}
       extra={extra}
