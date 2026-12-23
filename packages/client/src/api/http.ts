@@ -1,4 +1,5 @@
 import { withoutTrailingSlashes } from "../lib/server";
+import type { VideoStills } from "./types";
 
 /**
  * Fetch wrapper for the private app API. The web app calls it on the same
@@ -85,6 +86,8 @@ export interface TransportOptions {
    * loaded), or undefined. Only reads ask it, and one that got no answer is asked again as ever.
    */
   early?: (url: string) => Promise<Response> | undefined;
+  /** Draws a video's stills before it is uploaded, where the platform can; null when it can't. */
+  stillsOf?: (file: File) => Promise<VideoStills | null>;
 }
 
 interface Transport {

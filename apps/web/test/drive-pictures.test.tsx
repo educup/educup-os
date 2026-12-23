@@ -5,6 +5,7 @@ setupDom();
 
 const { act, cleanup, fireEvent, waitFor } = await import("@testing-library/react");
 const { createFakeApi, ORG_ID, seedState } = await import("./fake-api");
+const { videoFacts } = await import("./fakes/artifacts");
 const { renderApp, screen, settle } = await import("./render");
 
 /**
@@ -94,4 +95,50 @@ test("videos are read two at a time, and one that drew its frame makes room for 
   await renderApp(`/org/${ORG_ID}/drive`, { api });
   await settle(6);
   await waitFor(() => expect(videos()).toHaveLength(2));
+});
+
+/** A browser that says of its videos what `plays` says, and draws no still itself. */
+function canPlay(plays: (type: string) => string) {
+  const real = HTMLVideoElement.prototype.canPlayType;
+  HTMLVideoElement.prototype.canPlayType = plays as typeof real;
+  return () => {
+    HTMLVideoElement.prototype.canPlayType = real;
+  };
+}
+const video = { durationMs: 42_000, start: true as const, cover: true as const, codec: "avc1.64001f" };
+
+test("a video whose frame is kept shows it and its length, with nothing read of the video", async () => {
+  const undo = canPlay((type) => (type.includes("avc1") ? "probably" : ""));
+  try {
+    const state = seedState();
+    const api = createFakeApi(state);
+    const put = async (name: string, facts: typeof video) => {
+      const file = await api.artifacts.upload(ORG_ID, new File([new Uint8Array([1])], name, { type: "video/mp4" }));
+      videoFacts.set(file.id, facts);
+      return file;
+    };
+    const clip = await put("demo.mp4", video);
+    await put("iphone.mp4", { ...video, codec: "hvc1.2.4.L120.B0" });
+    everythingInView();
+    await renderApp(`/org/${ORG_ID}/drive`, { api });
+    await settle(6);
+    const card = await cardOf("demo.mp4");
+    const picture = card.querySelector<HTMLImageElement>("img.drive-pv__video");
+    expect(picture?.getAttribute("src")).toBe(api.artifacts.stillUrl(ORG_ID, clip.id, { version: 1, of: "cover" }));
+    expect(card.querySelector("video")).toBeNull();
+    expect(card.querySelector(".drive-pv__tag")?.textContent).toBe("0:42");
+    // Its type's tile until the picture is there, as before.
+    expect(picture?.hasAttribute("data-drawn")).toBe(false);
+    await act(async () => fireEvent.load(picture as HTMLImageElement));
+    expect(picture?.hasAttribute("data-drawn")).toBe(true);
+    // One this browser may not play is found out from the video itself, as before.
+    const other = await cardOf("iphone.mp4");
+    await waitFor(() => expect(other.querySelector("video")).toBeTruthy());
+    // The picture gone from the server: the video, as before.
+    await act(async () => fireEvent.error(picture as HTMLImageElement));
+    await waitFor(() => expect(card.querySelector("video")).toBeTruthy());
+  } finally {
+    undo();
+    videoFacts.clear();
+  }
 });

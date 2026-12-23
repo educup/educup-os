@@ -22,6 +22,7 @@ import { OfficePreview } from "@/components/live/office/OfficePreview";
 import { useOrg } from "@/components/org-context";
 import { Markdown } from "@/lib/markdown";
 import { objectUrls } from "@/lib/object-urls";
+import { drawsStills, frameOf, giveStill, playsVideo } from "@/lib/video-stills";
 import { FileAudio } from "./FileAudio";
 import { fileSaver } from "./fileSaver";
 import { PageView } from "./HtmlFrame";
@@ -155,6 +156,7 @@ export function FileVideo({
   fallback,
   tip,
   ratio,
+  pending = false,
 }: {
   content: ArtifactFileContent;
   artifactId: string;
@@ -165,11 +167,20 @@ export function FileVideo({
   tip?: string;
   /** Its width over its height, when the server read them (`pictureRatio`): the tile's shape before it loads. */
   ratio?: number | undefined;
+  /** Its details are on their way, and say whether its first frame is kept: the video isn't read before them. */
+  pending?: boolean;
 }) {
   const { org } = useOrg();
   const api = useApi();
   const [failed, setFailed] = useState(false);
   const labels = useVideoLabels();
+  const facts = content.video;
+  /** Its first frame, read here because nobody had drawn it: kept for whoever sees it next. */
+  const give = (v: HTMLVideoElement) => {
+    const seconds = v.duration;
+    void frameOf(v).then((picture) => giveStill(api, org.id, artifactId, version, "start", seconds, picture));
+  };
+  const kept = facts?.start && playsVideo(content.contentType, facts) ? facts : undefined;
   if (failed) return <>{fallback}</>;
   return (
     <div className="artifact-tile" data-kind="video">
@@ -183,6 +194,10 @@ export function FileVideo({
           actions={actions}
           onFailed={() => setFailed(true)}
           handoff={artifactId}
+          poster={kept && api.artifacts.stillUrl(org.id, artifactId, { version, of: "start" })}
+          length={kept && kept.durationMs / 1000}
+          pending={pending}
+          onFirstFrame={facts?.start || !drawsStills() ? undefined : give}
         />
       </Tip>
     </div>

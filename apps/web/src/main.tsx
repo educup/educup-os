@@ -69,6 +69,7 @@ import { registerChatHydrator, snapshotStore } from "./lib/snapshot-store";
 import { installSounds } from "./lib/sounds";
 import { STORAGE_KEYS, sessionStore } from "./lib/storage";
 import { createToastStore } from "./lib/toast";
+import { stillsOfFile } from "./lib/video-stills";
 import { startVitals } from "./lib/vitals";
 import { withWebPushSignOut } from "./lib/web-push";
 import { routeTree } from "./routeTree.gen";
@@ -87,7 +88,7 @@ if (onUnknownHost()) {
 catchEarlyErrors();
 tolerateForeignDomEdits();
 dropKeylessKeyEvents();
-const api = createApiClient({ early: takeEarly });
+const api = createApiClient({ early: takeEarly, stillsOf: stillsOfFile });
 const authConfig = api.account.authConfig();
 // The session and the server's facts are asked now, beside the language's file, instead of after it, the snapshot
 // and the first route: each answer is a round trip the opening no longer waits for in turn. Not while the desktop app

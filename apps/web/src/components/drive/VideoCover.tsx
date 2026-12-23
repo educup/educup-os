@@ -1,10 +1,11 @@
-import { keys } from "@agenteschat/client";
+import { keys, type VideoFacts } from "@agenteschat/client";
 import { stillAt, videoClock } from "@agenteschat/client/lib/files";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
 import { useApi } from "@/api/context";
 import { useOrg } from "@/components/org-context";
 import { objectUrls } from "@/lib/object-urls";
+import { drawsStills, frameOf, giveStill, playsVideo } from "@/lib/video-stills";
 
 /** `HTMLMediaElement.HAVE_CURRENT_DATA`: the frame at the video's moment is there to draw. */
 const HAVE_CURRENT_DATA = 2;
@@ -12,8 +13,6 @@ const HAVE_CURRENT_DATA = 2;
 const AT_ONCE = 2;
 /** A cover that hasn't drawn by then lets the next one start. */
 const TURN_MS = 8_000;
-/** The widest a still is kept: a card's width on a high-density screen. */
-const STILL_PX = 640;
 
 const line: (() => void)[] = [];
 let reading = 0;
@@ -69,31 +68,78 @@ interface Still {
 }
 
 /**
- * The frame a video stands at, as a small picture. Only in Chromium, which goes on reading some 2 MB of a video it was
- * asked one frame of: with the picture kept, the video is let go. Null elsewhere, and where it can't be drawn.
- */
-async function stillOf(v: HTMLVideoElement): Promise<Blob | null> {
-  if (!("userAgentData" in navigator) || !v.videoWidth) return null;
-  const scale = Math.min(1, STILL_PX / Math.max(v.videoWidth, v.videoHeight));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(v.videoWidth * scale);
-  canvas.height = Math.round(v.videoHeight * scale);
-  try {
-    canvas.getContext("2d")?.drawImage(v, 0, 0, canvas.width, canvas.height);
-    return await new Promise((made) => canvas.toBlob(made, "image/webp", 0.8));
-  } catch {
-    return null;
-  }
-}
-
-/**
  * A video's cover: its frame a moment in (`stillAt`, the one the phone's card shows), drawn by the browser from the
  * download in parts (its header and that frame, never the whole file), and its length on the tag, as the chat's tile
  * shows it (the card's kind already says it is a video). The frame fades in over its type's tile once drawn; the tile
  * stays alone when this browser can't play it. It never plays here: a click opens the viewer, as a picture's does.
- * The frame is kept with the app's other answers (in memory, forgotten with them), so the card seen again reads nothing.
+ * The server keeps that frame once a browser has drawn it (`facts.cover`), and then nothing of the video is read.
  */
-export function VideoCover({ id, version, fallback }: { id: string; version: number; fallback: ReactNode }) {
+export function VideoCover({
+  contentType,
+  facts,
+  ...video
+}: {
+  id: string;
+  version: number;
+  contentType: string;
+  facts: VideoFacts | undefined;
+  fallback: ReactNode;
+}) {
+  const [lost, setLost] = useState(false);
+  if (!facts?.cover || lost || !playsVideo(contentType, facts)) return <DrawnCover {...video} kept={facts?.cover} />;
+  return <KeptCover {...video} length={facts.durationMs / 1000} onLost={() => setLost(true)} />;
+}
+
+/** The frame the server keeps. */
+function KeptCover({
+  id,
+  version,
+  length,
+  onLost,
+  fallback,
+}: {
+  id: string;
+  version: number;
+  length: number;
+  onLost: () => void;
+  fallback: ReactNode;
+}) {
+  const { org } = useOrg();
+  const api = useApi();
+  const [drawn, setDrawn] = useState(false);
+  return (
+    <>
+      {fallback}
+      <img
+        className="drive-pv__video"
+        data-drawn={drawn || undefined}
+        src={api.artifacts.stillUrl(org.id, id, { version, of: "cover" })}
+        alt=""
+        decoding="async"
+        onLoad={() => setDrawn(true)}
+        onError={onLost}
+      />
+      {length > 0 && <span className="drive-pv__tag tabular">{videoClock(length)}</span>}
+    </>
+  );
+}
+
+/**
+ * The frame read from the video here, and given to the server for whoever sees it next. It is kept with the app's other
+ * answers too (in memory, forgotten with them), so the card seen again reads nothing, and the video is let go: Chromium
+ * goes on reading some 2 MB of one it was asked a frame of.
+ */
+function DrawnCover({
+  id,
+  version,
+  kept,
+  fallback,
+}: {
+  id: string;
+  version: number;
+  kept: true | undefined;
+  fallback: ReactNode;
+}) {
   const { org } = useOrg();
   const api = useApi();
   const client = useQueryClient();
@@ -118,8 +164,11 @@ export function VideoCover({ id, version, fallback }: { id: string; version: num
   const settle = async (v: HTMLVideoElement) => {
     if (v.seeking || v.readyState < HAVE_CURRENT_DATA || drawn) return;
     setDrawn(true);
-    const small = await stillOf(v);
-    if (small) client.setQueryData<Still>(key, { picture: small, length: v.duration });
+    const small = drawsStills() ? await frameOf(v) : null;
+    if (small) {
+      client.setQueryData<Still>(key, { picture: small, length: v.duration });
+      if (!kept) void giveStill(api, org.id, id, version, "cover", v.duration, small);
+    }
     turn?.done();
   };
   const seconds = still?.length ?? length;

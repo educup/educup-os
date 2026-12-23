@@ -290,7 +290,16 @@ function FilePreview({
       <span className="drive-pv__ext">{ext}</span>
     </span>
   );
-  if (kind === "video") return <VideoCover id={artifact.id} version={artifact.version} fallback={glyph} />;
+  if (kind === "video")
+    return (
+      <VideoCover
+        id={artifact.id}
+        version={artifact.version}
+        contentType={content.contentType}
+        facts={content.video}
+        fallback={glyph}
+      />
+    );
   if (!onAudioFailed) return glyph;
   return (
     <>
