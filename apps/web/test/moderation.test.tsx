@@ -5,7 +5,9 @@ setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, ENG_ID, meWithRole, NOW, ORG_ID, seedState } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { barsFromTheStart, renderApp, screen, settle } from "./render";
+
+barsFromTheStart();
 
 afterEach(() => cleanup());
 const click = async (el: Element) => {

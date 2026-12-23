@@ -8,7 +8,9 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
 import type { FakeSocket } from "./fake-socket";
 import { notification } from "./fakes/notifications";
-import { renderApp, screen, settle } from "./render";
+import { barsFromTheStart, renderApp, screen, settle } from "./render";
+
+barsFromTheStart();
 
 /*
  * A conversation shown again (after another page, a reconnect, a hidden tab) has what was said meanwhile, whatever
