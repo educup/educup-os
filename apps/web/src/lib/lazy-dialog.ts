@@ -1,6 +1,9 @@
 import { type ComponentProps, type ComponentType, createElement, lazy } from "react";
 
 const loaders = new Set<() => Promise<unknown>>();
+const coming = new Set<Promise<unknown>>();
+/** The code asked for and not here yet, until it is or doesn't come: what a test waits for before it looks at a screen. */
+export const codeSettled = () => (coming.size > 0 ? Promise.allSettled(coming) : null);
 
 const failures = new WeakSet<object>();
 const failed = new Set<() => void>();
@@ -39,6 +42,10 @@ export function lazyDialog<T extends ComponentType<any>>(
         throw error;
       },
     );
+    const asked = loading;
+    coming.add(asked);
+    const settled = () => void coming.delete(asked);
+    asked.then(settled, settled);
     return loading;
   };
   if (preload === "idle") loaders.add(get);

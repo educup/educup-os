@@ -23,6 +23,7 @@ import { rowBars } from "@/components/RowBar";
 import { forgetComposerDrafts } from "@/hooks/useComposerDraft";
 import { forgetFileDrafts } from "@/hooks/useFileDraft";
 import { createI18n, type LocaleCode, setLocale } from "@/i18n";
+import { codeSettled } from "@/lib/lazy-dialog";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { createToastStore } from "@/lib/toast";
 import { RealtimeProvider } from "@/realtime/context";
@@ -317,5 +318,12 @@ export async function renderApp(
   );
   const result = render(options.strict ? <StrictMode>{app}</StrictMode> : app);
   await settle(6);
+  // A section of the settings or a tab of an agent brings its own code: the first test that opens one waits for the
+  // file, which on a loaded machine outlasts any number of ticks. A test that holds a file back is left to it.
+  const code = codeSettled();
+  if (code) {
+    await act(() => Promise.race([code, new Promise((r) => setTimeout(r, 2000))]).then(() => {}));
+    await settle(6);
+  }
   return { ...result, services, router, sockets };
 }
