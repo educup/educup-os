@@ -3170,9 +3170,23 @@ const noteAsked = (qc: QueryClient, queryKey: readonly unknown[]) => {
 /** How long before it was noted a read may have left: asked by the page itself, ahead of the app. */
 const ASKED_AHEAD_MS = 10_000;
 
+/** The latest messages of a list whose cards count (`liveCardIn`): those a catch-up reads again. */
+const LIVE_CARDS_IN = 20;
+/**
+ * Whether the latest of these messages show a card people change with nothing said: a vote still open, a live block.
+ * The server calls a conversation quiet by its messages and its agents, which a vote leaves as they were.
+ */
+const liveCardIn = (qc: QueryClient, orgId: string, list: readonly Message[] | undefined) =>
+  (list ?? []).slice(-LIVE_CARDS_IN).some((m) =>
+    artifactRefs(m.meta).some(({ id, version }) => {
+      const kind = qc.getQueryData<ArtifactDetail>(keys.artifact(orgId, id, version))?.kind;
+      return kind === "block" || (kind === "poll" && !qc.getQueryData<Poll>(keys.poll(orgId, id))?.closedAt);
+    }),
+  );
+
 /**
  * Whether every list of the conversation on screen was asked for within the time a quiet channel has been quiet, and
- * nothing marked it out of date since. By when it was asked, never by when it landed or changed: a phone that sleeps
+ * nothing marked it out of date since, nor holds a card that changes unsaid. By when it was asked, never by when it landed or changed: a phone that sleeps
  * freezes a read on its way, which lands hours later, as new as it can look, with what the server said before.
  */
 export function askedWhileQuiet(qc: QueryClient, orgId: string, channelId: string): boolean {
@@ -3187,7 +3201,9 @@ export function askedWhileQuiet(qc: QueryClient, orgId: string, channelId: strin
     lists.length > 0 &&
     lists.every(
       ({ state, queryHash }) =>
-        (state.fetchStatus === "fetching" || !state.isInvalidated) && (times?.get(queryHash) ?? 0) > since,
+        (state.fetchStatus === "fetching" || !state.isInvalidated) &&
+        (times?.get(queryHash) ?? 0) > since &&
+        !liveCardIn(qc, orgId, state.data as Message[] | undefined),
     )
   );
 }
