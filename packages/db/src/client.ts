@@ -5,6 +5,7 @@ import type { PgDatabase, PgDialect, PgQueryResultHKT, PgSession } from "drizzle
 import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
+import { LANE_CONNECTIONS, LANE_MIN_POOL, withKeptPlans } from "./kept-plans";
 import { assertMigrationsMatch } from "./migration-guard";
 import { openPglite, pgliteFolder } from "./pglite";
 import * as schema from "./schema";
@@ -34,6 +35,7 @@ export const migrationsFolder =
 
 export interface DatabaseOptions {
   url: string;
+  /** Connections at once, in all. From `LANE_MIN_POOL` on, `LANE_CONNECTIONS` of them are for reads whose plan is kept. */
   poolMax: number;
   /**
    * How its connections show in `pg_stat_activity` (`application_name`), so a busy or stuck one is traced to its
@@ -120,25 +122,37 @@ export function createDatabase(options: DatabaseOptions): DatabaseHandle {
   if (folder) return createPgliteDatabase(folder);
   // Postgres keeps the first 63 bytes.
   const name = (suffix = "") => `${options.applicationName ?? "agentes"}${suffix}`.slice(0, 63);
-  const client = postgres(options.url, {
-    max: options.poolMax,
-    // Silence "relation already exists, skipping" notices from migrations.
-    onnotice: () => {},
-    // Drizzle's `db.execute` sends unnamed statements, so each call is planned anew. The channel list's plan of a big
-    // workspace costs past `jit_above_cost` (and `jit_optimize_above_cost`): LLVM compiled ~550 functions on every
-    // call, CPU spent before an indexed read even starts. `?jit=on` in the URL still overrides it.
-    connection: {
-      application_name: name(),
-      jit: "off",
-      // postgres.js leaves a 0 out of the startup message: the database's own setting stays.
-      ...(options.timeouts && {
-        statement_timeout: options.timeouts.statementMs,
-        lock_timeout: options.timeouts.lockMs,
-        idle_in_transaction_session_timeout: options.timeouts.idleInTransactionMs,
-      }),
-    },
-  });
-  const db = trackTransactions(drizzle(client, { schema, casing: "snake_case", logger: tracingLogger }));
+  const pool = (max: number, suffix?: string) =>
+    postgres(options.url, {
+      max,
+      // Silence "relation already exists, skipping" notices from migrations.
+      onnotice: () => {},
+      // Drizzle's `db.execute` sends unnamed statements, so each call is planned anew. The channel list's plan of a big
+      // workspace costs past `jit_above_cost` (and `jit_optimize_above_cost`): LLVM compiled ~550 functions on every
+      // call, CPU spent before an indexed read even starts. `?jit=on` in the URL still overrides it.
+      connection: {
+        application_name: name(suffix),
+        jit: "off",
+        // postgres.js leaves a 0 out of the startup message: the database's own setting stays.
+        ...(options.timeouts && {
+          statement_timeout: options.timeouts.statementMs,
+          lock_timeout: options.timeouts.lockMs,
+          idle_in_transaction_session_timeout: options.timeouts.idleInTransactionMs,
+        }),
+      },
+    });
+  // The reads sent again and again keep their plans on a few connections of their own (`kept-plans.ts`).
+  const kept = options.poolMax >= LANE_MIN_POOL ? LANE_CONNECTIONS : 0;
+  const client = pool(options.poolMax - kept);
+  // `?prepare=false` in the URL (a pooler that can't keep a session's named statements) turns them off here too.
+  const lanes = client.options.prepare ? Array.from({ length: kept }, () => pool(1, ":plans")) : [];
+  const settings = { schema, casing: "snake_case", logger: tracingLogger } as const;
+  for (const lane of lanes) {
+    // Drizzle sets a client's date and JSON formats as it takes it.
+    drizzle(lane, settings);
+    serializeDates(lane);
+  }
+  const db = trackTransactions(drizzle(lanes.length > 0 ? withKeptPlans(client, lanes) : client, settings));
   serializeDates(client);
   return {
     db: db as unknown as Database,
@@ -197,7 +211,9 @@ export function createDatabase(options: DatabaseOptions): DatabaseHandle {
         await alone.end({ timeout: 1 });
       }
     },
-    close: () => client.end({ timeout: 5 }),
+    close: async () => {
+      await Promise.all([client, ...lanes].map((sql) => sql.end({ timeout: 5 })));
+    },
   };
 }
 

@@ -2954,19 +2954,41 @@ export async function listMessages(
         .limit(limit)
     ).reverse();
   }
-  const views = await withReceipts(db, orgId, rows, userId);
-  return options.includeReplies ? withReplies(db, orgId, views, userId) : views;
+  if (!options.includeReplies) return withReceipts(db, orgId, rows, userId);
+  const [views, repliesOf] = await Promise.all([
+    withReceipts(db, orgId, rows, userId),
+    threadReplies(
+      db,
+      orgId,
+      rows.map((r) => r.id),
+      userId,
+    ),
+  ]);
+  return views.map((v) => ({ ...v, replies: repliesOf(v.id) }));
 }
 
-/** How many replies each thread has, when the last came, and the last three (with usage). */
-async function withReplies(
+/** How many replies each of these threads has, when the last came, and the last three (with usage). */
+async function threadReplies(
   db: Database,
   orgId: string,
-  roots: MessageView[],
+  ids: string[],
   viewerId: string,
-): Promise<MessageView[]> {
-  const ids = roots.map((r) => r.id);
-  if (ids.length === 0) return roots;
+): Promise<(rootId: string) => NonNullable<MessageView["replies"]>> {
+  if (ids.length === 0) return () => ({ count: 0, lastAt: null, latest: [] });
+  const shown = and(
+    eq(messages.orgId, orgId),
+    isNull(messages.deletedAt),
+    visibleMessageSql(viewerId),
+    sql`not ${quietNoticeSql(sql`${messages.meta}`)}`,
+  );
+  const last = db
+    .select()
+    .from(messages)
+    .where(and(shown, sql`${messages.threadId} = root.id`))
+    .orderBy(desc(messages.createdAt), desc(messages.id))
+    .limit(3)
+    .as("last");
+  const roots = sql`${`{${ids.join(",")}}`}::uuid[]`;
   const [counts, recent] = await Promise.all([
     db
       .select({
@@ -2977,50 +2999,34 @@ async function withReplies(
       .from(messages)
       .where(
         and(
-          eq(messages.orgId, orgId),
-          inArray(messages.threadId, ids),
-          isNull(messages.deletedAt),
-          visibleMessageSql(viewerId),
+          shown,
+          sql`${messages.threadId} = any(${roots})`,
           // An agent's sticker or GIF after its own reply (ADR 0091) is part of that reply: not one more.
           sql`${messages.meta}->>'mediaAfter' is null`,
-          sql`not ${quietNoticeSql(sql`${messages.meta}`)}`,
         ),
       )
       .groupBy(messages.threadId),
+    // Each thread's own last three, read back from its end: never the page's replies, most of them to be dropped.
     db
-      .select()
-      .from(messages)
-      .where(
-        and(
-          eq(messages.orgId, orgId),
-          inArray(messages.threadId, ids),
-          isNull(messages.deletedAt),
-          visibleMessageSql(viewerId),
-          sql`not ${quietNoticeSql(sql`${messages.meta}`)}`,
-        ),
-      )
-      .orderBy(desc(messages.createdAt), desc(messages.id))
-      .limit(Math.min(600, ids.length * 20)),
+      .select(last._.selectedFields)
+      .from(sql`unnest(${roots}) as root(id)`)
+      .crossJoinLateral(last)
+      .orderBy(desc(last.createdAt), desc(last.id)),
   ]);
-  const latestByThread = new Map<string, Message[]>();
-  for (const m of recent) {
-    const list = latestByThread.get(m.threadId ?? "") ?? [];
-    if (list.length < 3) list.push(m);
-    latestByThread.set(m.threadId ?? "", list);
-  }
-  const latestViews = await withReceipts(db, orgId, [...latestByThread.values()].flat(), viewerId);
-  const viewById = new Map(latestViews.map((v) => [v.id, v]));
+  const latestViews = await withReceipts(db, orgId, recent, viewerId);
+  const latestByThread = new Map<string, MessageView[]>();
+  // Read newest first, shown oldest first.
+  for (const v of latestViews)
+    latestByThread.set(v.threadId ?? "", [v, ...(latestByThread.get(v.threadId ?? "") ?? [])]);
   const countBy = new Map(counts.map((c) => [c.threadId ?? "", c]));
-  return roots.map((r) => {
-    const c = countBy.get(r.id);
-    const latest = (latestByThread.get(r.id) ?? [])
-      .reverse()
-      .flatMap((m) => (viewById.has(m.id) ? [viewById.get(m.id) as MessageView] : []));
+  return (rootId) => {
+    const c = countBy.get(rootId);
     return {
-      ...r,
-      replies: { count: c?.n ?? 0, lastAt: c?.last ? new Date(c.last).toISOString() : null, latest },
+      count: c?.n ?? 0,
+      lastAt: c?.last ? new Date(c.last).toISOString() : null,
+      latest: latestByThread.get(rootId) ?? [],
     };
-  });
+  };
 }
 
 /** Tokens of the runs that wrote these agent messages. */

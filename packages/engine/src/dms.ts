@@ -1,5 +1,5 @@
 import type { PubSub } from "@agenteschat/adapters";
-import { and, type Database, desc, type Executor, eq, inArray, isNull, ne, schema, sql } from "@agenteschat/db";
+import { and, type Database, desc, type Executor, eq, inArray, isNull, ne, rowsOf, schema, sql } from "@agenteschat/db";
 import type { Agent } from "./agents";
 import { audienceError, canTalkTo, managesAgent, speakerOf } from "./audience";
 import { caches } from "./cache";
@@ -476,34 +476,31 @@ export async function listDms(db: Database, actorId: string, orgId: string, only
       })
       .from(sql`unnest(${`{${ids.join(",")}}`}::uuid[]) as dm(id)`)
       .crossJoinLateral(newest),
-    // Every DM's unread count in one query (each against my own read of it, or the beginning where I never read it),
-    // not one query per DM: the list is read on every app load, and has a DM per agent and per person.
-    db
-      .select({ channelId: messages.channelId, n: sql<number>`count(*)::int` })
-      .from(messages)
-      .leftJoin(channelReads, and(eq(channelReads.channelId, messages.channelId), eq(channelReads.userId, actorId)))
-      .where(
-        and(
-          eq(messages.orgId, orgId),
-          inArray(messages.channelId, ids),
-          isNull(messages.deletedAt),
-          sql`(${messages.authorUserId} is null or ${messages.authorUserId} <> ${actorId})`,
-          sql`not ${quietNoticeSql(sql`${messages.meta}`)}`,
-          unreadInInboxSql(orgId, actorId, sql`${messages.channelId}`, sql`${messages.id}`),
-          landedAfterSql(messages, sql`coalesce(${channelReads.lastReadAt}, 'epoch'::timestamptz)`),
-          // A thread's reply by the channels' rule: only in one I follow or that mentions me, and haven't read there
-          // (reading the thread clears it here too).
-          sql`(${messages.threadId} is null or ((${actorId} = any(${messages.mentionedUserIds})
+    // Every DM's unread count in one query, not one per DM: the list is read on every app load, and has a DM per agent
+    // and per person. Each is counted from my own read of it on (the beginning where I never read it), so what I read
+    // long ago isn't looked at again: a range of `(channel_id, created_at)`, never the DMs' whole history.
+    db.execute(sql`select dm.id as channel_id, un.n
+      from unnest(${`{${ids.join(",")}}`}::uuid[]) as dm(id)
+      cross join lateral (select coalesce((select dr.last_read_at from ${channelReads} dr
+        where dr.channel_id = dm.id and dr.user_id = ${actorId}), 'epoch'::timestamptz) as at) mine
+      cross join lateral (select count(*)::int as n from ${messages}
+        where ${messages.orgId} = ${orgId}::uuid and ${messages.channelId} = dm.id and ${messages.deletedAt} is null
+          and (${messages.authorUserId} is null or ${messages.authorUserId} <> ${actorId})
+          and not ${quietNoticeSql(sql`${messages.meta}`)}
+          and ${unreadInInboxSql(orgId, actorId, sql`${messages.channelId}`, sql`${messages.id}`)}
+          and ${landedAfterSql(messages, sql`mine.at`)}
+          -- A thread's reply by the channels' rule: only in one I follow or that mentions me, and haven't read there
+          -- (reading the thread clears it here too).
+          and (${messages.threadId} is null or ((${actorId} = any(${messages.mentionedUserIds})
               or ${followsThreadSql(orgId, actorId, sql`${messages.threadId}`)})
-            and ${landedAfterSql(messages, threadReadAtSql(orgId, actorId, sql`${messages.threadId}`))}))`,
-          // Nor one more unread (ADR 0091): it is silent.
-          sql`${messages.meta}->>'mediaAfter' is null`,
-        ),
-      )
-      .groupBy(messages.channelId),
+            and ${landedAfterSql(messages, threadReadAtSql(orgId, actorId, sql`${messages.threadId}`))}))
+          -- Nor one more unread (ADR 0091): it is silent.
+          and ${messages.meta}->>'mediaAfter' is null) un`),
   ]);
   const readAt = new Map(reads.map((r) => [r.channelId, r.lastReadAt]));
-  const unread = new Map(unreadRows.map((r) => [r.channelId, r.n]));
+  const unread = new Map(
+    rowsOf<{ channel_id: string; n: number | string }>(unreadRows).map((r) => [r.channel_id, Number(r.n)]),
+  );
   const lastBy = new Map(last.map((m) => [m.channelId, m]));
   return mine
     .flatMap((c) => {

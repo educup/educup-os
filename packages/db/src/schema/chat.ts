@@ -284,6 +284,9 @@ export const messages = pgTable(
     index().on(t.threadId, t.createdAt),
     // The Threads page: replies grouped by thread within the channels a person sees.
     index().on(t.channelId, t.threadId, t.createdAt).where(sql`${t.threadId} is not null`),
+    // Whether a person wrote in a thread, asked of each thread the lists and unread counts look at (`followsThreadSql`):
+    // without it each answer read every message they ever wrote.
+    index("messages_author_thread").on(t.authorUserId, t.threadId).where(sql`${t.threadId} is not null`),
     // Deleting a person or an agent sets their messages' author to null: without these it scans every partition.
     index().on(t.authorUserId).where(sql`${t.authorUserId} is not null`),
     index().on(t.authorAgentId).where(sql`${t.authorAgentId} is not null`),

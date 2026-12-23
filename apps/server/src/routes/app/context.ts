@@ -21,6 +21,7 @@ import {
   withComposio,
 } from "@agenteschat/engine";
 import { OpenAPIHono, z } from "@hono/zod-openapi";
+import type { MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
 import { type Auth, type SessionUser, sessionUser, signInPageUrl } from "../../auth";
 import { apiError, errorResponse, validationHook } from "../../http/errors";
@@ -167,40 +168,84 @@ export const MULTIPART_PATHS = [
 /** Multipart overhead allowed on top of an uploaded file itself. */
 export const MULTIPART_SLACK_BYTES = 64 * 1024;
 
+/** The guards every app router starts with, one of each per server: the same function wherever it is asked for. */
+const originGuards = new WeakMap<AppDeps, MiddlewareHandler<AppEnv>>();
+const sessionGuards = new WeakMap<Auth, MiddlewareHandler<AppEnv>>();
+const guards = new WeakSet<object>();
+
+function guardOf<K extends object>(
+  made: WeakMap<K, MiddlewareHandler<AppEnv>>,
+  key: K,
+  make: () => MiddlewareHandler<AppEnv>,
+) {
+  const guard = made.get(key) ?? make();
+  made.set(key, guard);
+  guards.add(guard);
+  return guard;
+}
+
+// CSRF: cookies ride along on cross-site requests, so every state-changing
+// request must come from our own origin (or the phone app, see
+// `requestOriginAllowed`) and be JSON (a plain HTML form can't send it).
+const originGuard = (deps: AppDeps) =>
+  guardOf(originGuards, deps, () => {
+    const origins = allowedOrigins(deps.config);
+    return createMiddleware<AppEnv>(async (c, next) => {
+      if (c.req.method === "GET" || c.req.method === "HEAD") return next();
+      if (!(await requestOriginAllowed(deps.db, origins, c.req.raw.headers))) {
+        return apiError(c, 403, "bad_origin", "Cross-origin request refused");
+      }
+      const type = c.req.header("content-type") ?? "";
+      const upload =
+        c.req.method === "POST" &&
+        type.startsWith("multipart/form-data") &&
+        MULTIPART_PATHS.some((p) => p.test(c.req.path));
+      if (c.req.method !== "DELETE" && !type.startsWith("application/json") && !upload) {
+        return apiError(c, 415, "unsupported_media_type", "Send JSON");
+      }
+      return next();
+    });
+  });
+
 export function createAppRouter(deps: AppDeps) {
   const app = new OpenAPIHono<AppEnv>({ defaultHook: validationHook<AppEnv>() });
-  const origins = allowedOrigins(deps.config);
-
-  // CSRF: cookies ride along on cross-site requests, so every state-changing
-  // request must come from our own origin (or the phone app, see
-  // `requestOriginAllowed`) and be JSON (a plain HTML form can't send it).
-  app.use("*", async (c, next) => {
-    if (c.req.method === "GET" || c.req.method === "HEAD") return next();
-    if (!(await requestOriginAllowed(deps.db, origins, c.req.raw.headers))) {
-      return apiError(c, 403, "bad_origin", "Cross-origin request refused");
-    }
-    const type = c.req.header("content-type") ?? "";
-    const upload =
-      c.req.method === "POST" &&
-      type.startsWith("multipart/form-data") &&
-      MULTIPART_PATHS.some((p) => p.test(c.req.path));
-    if (c.req.method !== "DELETE" && !type.startsWith("application/json") && !upload) {
-      return apiError(c, 415, "unsupported_media_type", "Send JSON");
-    }
-    return next();
-  });
+  app.use("*", originGuard(deps));
   return app;
 }
 
 /** Requires a signed-in person; exposes it as `c.get("user")`. */
 export function requireSession(auth: Auth) {
-  return createMiddleware<AppEnv>(async (c, next) => {
-    if (c.get("user")) return next();
-    const user = await sessionUser(auth, c.req.raw.headers);
-    if (!user) return apiError(c, 401, "unauthorized", "Sign in to continue");
-    c.set("user", user);
-    await next();
-  });
+  return guardOf(sessionGuards, auth, () =>
+    createMiddleware<AppEnv>(async (c, next) => {
+      if (c.get("user")) return next();
+      const user = await sessionUser(auth, c.req.raw.headers);
+      if (!user) return apiError(c, 401, "unauthorized", "Sign in to continue");
+      c.set("user", user);
+      await next();
+    }),
+  );
+}
+
+/**
+ * For routers mounted one after the other at the same place: takes out of each the guards (`createAppRouter`'s,
+ * `requireSession`) that one mounted before already put on the very same path. A request runs every handler its path
+ * matches, in order, so the first one already refused it or let it through, and the 150 others on each read of the app
+ * found nothing left to do. Any other handler, or a guard on another path, stays where it is.
+ */
+export function guardsOnce() {
+  const placed = new Map<unknown, Set<string>>();
+  return <R extends { routes: { handler: unknown; method: string; path: string }[] }>(router: R): R => {
+    router.routes = router.routes.filter(({ handler, method, path }) => {
+      if (!guards.has(handler as object)) return true;
+      const paths = placed.get(handler) ?? new Set();
+      placed.set(handler, paths);
+      const place = `${method} ${path}`;
+      if (paths.has(place)) return false;
+      paths.add(place);
+      return true;
+    });
+    return router;
+  };
 }
 
 /** What an agent's page reads about how it works, under `/organizations/{orgId}/agents/{agentId}/{part}`. */
