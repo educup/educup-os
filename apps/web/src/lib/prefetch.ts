@@ -70,7 +70,7 @@ export function prefetchConversation(qc: QueryClient, api: ApiClient, orgId: str
   void qc.prefetchQuery(followUpsQuery(api, orgId, channelId));
   if (api.pins) void qc.prefetchQuery(pinsQuery(api, orgId, channelId));
   // The rows ask for it once they show: here it goes with the rest in one request.
-  if (api.notifications?.talkAsks) void qc.prefetchQuery(talkAsksQuery(api, orgId, channelId));
+  void qc.prefetchQuery(talkAsksQuery(api, orgId, channelId));
   const filesFilter = recentFilesFilters(channelId);
   void qc.prefetchInfiniteQuery({
     queryKey: keys.artifactList(orgId, filesFilter),

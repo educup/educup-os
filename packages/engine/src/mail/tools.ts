@@ -9,7 +9,7 @@ import {
   type OutgoingMail,
   replyHeaders,
 } from "@agenteschat/adapters";
-import { and, type Database, eq, gte, schema, sql } from "@agenteschat/db";
+import { and, type Database, type Executor, eq, gte, schema, sql } from "@agenteschat/db";
 import { type ArtifactDeps, createFileArtifact, fileForModel, fileReach } from "../artifacts";
 import { recordAudit } from "../audit";
 import { fedByRoutine, fedByWebhook, runAuthorityById } from "../authority";
