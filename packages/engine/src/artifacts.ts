@@ -2975,12 +2975,14 @@ export async function getArtifactsBatch(
   refs: readonly { id: string; version?: number }[],
   /** The files' rows, when the caller has just read them (`filesOf`). */
   known?: readonly ArtifactRow[],
+  /** That they are a member, when the caller asked it beside those rows (`filesReader`). */
+  member: Promise<unknown> = filesReader(deps.db, userId, orgId),
 ): Promise<ArtifactDetailView[]> {
   const { db } = deps;
   const wanted = refs.filter((r) => UUID.test(r.id));
   if (wanted.length === 0) return [];
   const actor: ArtifactActor = { type: "person", userId };
-  await requireMember(db, actor, orgId);
+  await member;
   const wantedIds = new Set(wanted.map((r) => r.id));
   const rows = (known ?? (await filesOf(db, orgId, wanted))).filter((a) => !a.deletedAt && wantedIds.has(a.id));
   // A live file without a version asked is read from its head, one document at a time (`getArtifact`).
@@ -3028,6 +3030,13 @@ export async function getArtifactsBatch(
     userId,
   );
   return read.filter((a): a is ArtifactDetailView => a !== null && !held.has(a.id));
+}
+
+/** Whoever reads a page of files is a member (`getArtifactsBatch`): refused where it is waited for. */
+export function filesReader(db: Database, userId: string, orgId: string): Promise<unknown> {
+  const member = requireMember(db, { type: "person", userId }, orgId);
+  member.catch(() => {});
+  return member;
 }
 
 /** The rows of these files, deleted ones too. */

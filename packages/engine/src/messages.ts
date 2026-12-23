@@ -410,6 +410,8 @@ export async function receiptsFor(
     usage: usageWaitSql,
     passed: passedSql,
     noAiWhy: noAiWhySql,
+    external: sql<boolean>`coalesce((select ea.external from ${schema.agents} ea
+      where ea.id = ${schema.agentRuns.agentId} and ea.org_id = ${schema.agentRuns.orgId}), false)`,
   };
   const wakes = schema.externalAgentWakes;
   const [decisions, runs, steeredRuns, answeredRuns, woke] = await Promise.all([
@@ -458,22 +460,8 @@ export async function receiptsFor(
       .where(and(eq(wakes.orgId, orgId), isOneOf(wakes.messageId, ids)))
       .orderBy(asc(wakes.createdAt), asc(wakes.id)),
   ]);
-  const runAgentIds = [...new Set([...runs, ...steeredRuns, ...answeredRuns].map((r) => r.agentId))];
   const externalAgents = new Set(
-    runAgentIds.length
-      ? (
-          await db
-            .select({ id: schema.agents.id })
-            .from(schema.agents)
-            .where(
-              and(
-                eq(schema.agents.orgId, orgId),
-                inArray(schema.agents.id, runAgentIds),
-                eq(schema.agents.external, true),
-              ),
-            )
-        ).map((a) => a.id)
-      : [],
+    [...runs, ...steeredRuns, ...answeredRuns].filter((r) => r.external).map((r) => r.agentId),
   );
   const seen = new Map(decisions.map((d) => [d.messageId, d.candidates.map((c) => c.agentId)]));
   const noAi = new Set(decisions.filter((d) => d.error === NO_AI).map((d) => d.messageId));
@@ -3009,8 +2997,11 @@ export async function listMessages(
     onRows?: (rows: Message[]) => void;
   } = {},
 ): Promise<MessageView[]> {
-  await requireChannelAccess(db, userId, orgId, channelId);
+  const access = requireChannelAccess(db, userId, orgId, channelId);
+  // Asked beside the check and used only once it passed: what it refuses, nobody gets.
+  const allowed = async <T>(read: PromiseLike<T>): Promise<T> => (await Promise.all([access, read]))[1];
   if (options.deletedIds) {
+    await access;
     const rows = await db
       .select()
       .from(messages)
@@ -3036,8 +3027,12 @@ export async function listMessages(
   );
   const shows = (message: Message) =>
     !message.deletedAt || (options.includeDeleted && message.meta.messageDeleted === true);
+  // Whose the personal agents are depends on no message: read beside them.
+  const owners = personalAgentOwners(db, orgId);
+  // Said by the read that waits for it.
+  owners.catch(() => {});
   if (options.threadId) {
-    const root = await getMessage(db, orgId, options.threadId);
+    const root = await allowed(getMessage(db, orgId, options.threadId));
     if (!root || root.channelId !== channelId) throw new NotFoundError("Thread not found");
     // The latest ones, as the channel's list: past the limit, a reply just said must not be the one left out.
     const replies = await db
@@ -3054,12 +3049,12 @@ export async function listMessages(
       .limit(limit);
     const list = [...(shows(root) ? [root] : []), ...replies.reverse()];
     options.onRows?.(list);
-    return withReceipts(db, orgId, list, userId, root);
+    return withReceipts(db, orgId, list, userId, root, owners);
   }
   const top = and(scope, isNull(messages.threadId), options.forumOnly ? sql`${messages.meta} ? 'forum'` : undefined);
   let rows: Message[];
   if (options.around) {
-    const target = await getMessage(db, orgId, options.around);
+    const target = await allowed(getMessage(db, orgId, options.around));
     if (!target || target.channelId !== channelId || target.threadId || !shows(target))
       throw new NotFoundError("Message not found");
     const at = target.createdAt;
@@ -3080,26 +3075,30 @@ export async function listMessages(
     ]);
     rows = [...before.reverse(), target, ...after];
   } else if (options.after) {
-    rows = await db
-      .select()
-      .from(messages)
-      .where(and(top, gt(messages.createdAt, options.after)))
-      .orderBy(asc(messages.createdAt), asc(messages.id))
-      .limit(limit);
-  } else {
-    rows = (
-      await db
+    rows = await allowed(
+      db
         .select()
         .from(messages)
-        .where(and(top, options.before ? lt(messages.createdAt, options.before) : undefined))
-        .orderBy(desc(messages.createdAt), desc(messages.id))
-        .limit(limit)
+        .where(and(top, gt(messages.createdAt, options.after)))
+        .orderBy(asc(messages.createdAt), asc(messages.id))
+        .limit(limit),
+    );
+  } else {
+    rows = (
+      await allowed(
+        db
+          .select()
+          .from(messages)
+          .where(and(top, options.before ? lt(messages.createdAt, options.before) : undefined))
+          .orderBy(desc(messages.createdAt), desc(messages.id))
+          .limit(limit),
+      )
     ).reverse();
   }
   options.onRows?.(rows);
-  if (!options.includeReplies) return withReceipts(db, orgId, rows, userId);
+  if (!options.includeReplies) return withReceipts(db, orgId, rows, userId, undefined, owners);
   const [views, repliesOf] = await Promise.all([
-    withReceipts(db, orgId, rows, userId),
+    withReceipts(db, orgId, rows, userId, undefined, owners),
     threadReplies(
       db,
       orgId,
@@ -3332,9 +3331,11 @@ async function withReceipts(
   list: Message[],
   viewerId: string | null,
   root?: Message,
+  /** The personal agents' owners, when the caller asked for them beside the messages. */
+  ownersRead?: ReturnType<typeof personalAgentOwners>,
 ): Promise<MessageView[]> {
   if (list.length === 0) return [];
-  const owners = await personalAgentOwners(db, orgId);
+  const owners = await (ownersRead ?? personalAgentOwners(db, orgId));
   const maySee = (id: string) => !privateAgentFor(owners, id, viewerId);
   const ownDetails = (m: Message) => !m.authorAgentId || maySee(m.authorAgentId);
   // A person reads a held message only if it was checked for them, or an unreached run wrote it (thirty-first round):
@@ -3347,7 +3348,23 @@ async function withReceipts(
     const id = (m.meta.longWork as { id?: unknown } | undefined)?.id;
     return typeof id === "string" ? [id] : [];
   });
-  const [receipts, usage, reactions, memories, pinned, actions, works, handed, runOwners] = await Promise.all([
+  const plain = list.map(messageView);
+  const [
+    receipts,
+    usage,
+    reactions,
+    memories,
+    pinned,
+    actions,
+    works,
+    handed,
+    runOwners,
+    // Each looks at one thing of a message and changes that alone, whatever the projections below take out: asked here,
+    // beside the rest, and put on what is shown at the end.
+    linked,
+    filed,
+    quoted,
+  ] = await Promise.all([
     // A person's message, and an agent's that mentions agents (whom it handed work to, ADR 0089).
     receiptsFor(
       db,
@@ -3372,17 +3389,19 @@ async function withReceipts(
       orgId,
       list.map((m) => m.meta),
     ),
+    withWikiLinks(db, orgId, plain),
+    withDeletedArtifacts(db, orgId, plain, viewerId),
+    withGoneQuotes(db, orgId, plain),
   ]);
   const visibleWork = (v: WorkView) => maySee(v.agentId) && (!v.handedBy || maySee(v.handedBy.agentId));
   const visibleWorks = new Map([...works].filter(([, v]) => visibleWork(v)));
-  const views = list.map((m) => {
-    if (m.deletedAt) return messageView(m);
+  const views = list.map((m, i) => {
+    const said = plain[i] ?? messageView(m);
+    if (m.deletedAt) return said;
     const runUsage = m.agentRunId ? usage.get(m.agentRunId) : undefined;
     const reacted = reactions.get(m.id);
     return {
-      ...(ownDetails(m)
-        ? projectMessageRunReferences(messageView(m), runOwners, viewerId)
-        : sharedPersonalReply(messageView(m))),
+      ...(ownDetails(m) ? projectMessageRunReferences(said, runOwners, viewerId) : sharedPersonalReply(said)),
       ...(receipts.has(m.id) ? { receipts: receipts.get(m.id) } : {}),
       ...(runUsage ? { usage: runUsage } : {}),
       ...(reacted ? { reactions: reacted } : {}),
@@ -3394,19 +3413,13 @@ async function withReceipts(
     };
   });
   const visible = await hidePersonalActionChecks(db, orgId, views);
-  // Each looks at one thing of a message's meta and changes that alone.
-  const [linked, filed, quoted] = await Promise.all([
-    withWikiLinks(db, orgId, visible),
-    withDeletedArtifacts(db, orgId, visible, viewerId),
-    withGoneQuotes(db, orgId, visible),
-  ]);
   return visible.map((v, i) => {
-    const [link, file, quote] = [linked[i], filed[i], quoted[i]];
-    if (link === v && file === v && quote === v) return v;
+    const [was, link, file, quote] = [plain[i], linked[i], filed[i], quoted[i]];
+    if (link === was && file === was && quote === was) return v;
     const meta = { ...v.meta };
-    if (link && link !== v) meta.wikiLinks = link.meta.wikiLinks;
-    if (file && file !== v) meta.artifacts = file.meta.artifacts;
-    if (quote && quote !== v) meta.replyTo = quote.meta.replyTo;
+    if (link && link !== was) meta.wikiLinks = link.meta.wikiLinks;
+    if (file && file !== was) meta.artifacts = file.meta.artifacts;
+    if (quote && quote !== was) meta.replyTo = quote.meta.replyTo;
     return { ...v, meta };
   });
 }

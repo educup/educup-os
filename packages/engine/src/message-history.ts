@@ -392,8 +392,20 @@ export async function addReceiptSummaries(
   list: ReturnType<typeof messageView>[],
 ) {
   const ids = list.filter((m) => !m.deletedAt && m.author.type === "person").map((m) => m.id);
-  if (!ids.length) return;
-  const rows = rowsOf<{ id: string; delivered: string | null; seen: string | null; count: number }>(
+  putReceiptSummaries(list, await receiptSummaries(db, userId, orgId, ids));
+}
+
+interface ReceiptSummary {
+  id: string;
+  delivered: string | null;
+  seen: string | null;
+  count: number;
+}
+
+/** Who got and read these messages of theirs, for the one asking: people's messages, by id (`putReceiptSummaries`). */
+export async function receiptSummaries(db: Database, userId: string, orgId: string, ids: string[]) {
+  if (!ids.length) return [];
+  return rowsOf<ReceiptSummary>(
     await db.execute(sql`
    select m.id,min(r.delivered_at) delivered,min(r.read_at) seen,count(r.read_at)::int as count
    from messages m join message_versions v on v.org_id=m.org_id and v.message_id=m.id
@@ -407,6 +419,11 @@ export async function addReceiptSummaries(
     and not exists(select 1 from receipt_preferences p where p.org_id=m.org_id and not p.enabled)
    group by m.id`),
   );
+}
+
+/** Puts what `receiptSummaries` answered on the messages shown. */
+export function putReceiptSummaries(list: ReturnType<typeof messageView>[], rows: readonly ReceiptSummary[]) {
+  if (rows.length === 0) return;
   const byId = new Map(rows.map((r) => [r.id, r]));
   for (const m of list) {
     const row = byId.get(m.id);

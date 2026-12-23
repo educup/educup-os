@@ -2,7 +2,6 @@ import {
   acknowledgeMessages,
   activeRunsIn,
   addChannelMember,
-  addReceiptSummaries,
   answerNow,
   ConflictError,
   callsAvailable,
@@ -31,7 +30,9 @@ import {
   openConsultationsIn,
   pendingReturns,
   postPersonMessage,
+  putReceiptSummaries,
   QUOTE_TEXT_CHARS,
+  receiptSummaries,
   requireChannelAccess,
   reviseMessage,
   STICKER_MOODS,
@@ -732,6 +733,7 @@ export function chatRoutes(deps: AppDeps) {
       const q = c.req.valid("query");
       const userId = c.get("user").id;
       const include = q.include?.split(",") ?? [];
+      let delivery: ReturnType<typeof receiptSummaries> | undefined;
       const options = {
         includeDeleted: true,
         deletedIds: q.deletedIds,
@@ -741,19 +743,23 @@ export function chatRoutes(deps: AppDeps) {
         around: q.around,
         limit: q.limit,
         includeReplies: include.includes("replies"),
+        // Asked as soon as the page's rows are known, beside what else is read of them.
+        onRows: (rows: { id: string; authorType: string; deletedAt: Date | null }[]) => {
+          const said = rows.filter((m) => !m.deletedAt && m.authorType === "person").map((m) => m.id);
+          delivery = receiptSummaries(db, userId, orgId, said);
+          // Said where it is waited for, below.
+          delivery.catch(() => {});
+        },
       };
       const artifacts = deps.extras?.artifacts;
       if (!include.includes("cards") || !artifacts) {
         const messages = await listMessages(db, userId, orgId, channelId, options);
-        await addReceiptSummaries(db, userId, orgId, messages);
+        putReceiptSummaries(messages, (await delivery) ?? []);
         return c.json({ messages }, 200);
       }
       const { messages, cards } = await listMessagesWithCards(artifacts, userId, orgId, channelId, options);
-      // The receipts and the files' facts know nothing of each other.
-      const [files] = await Promise.all([
-        withPersonFacts(db, userId, orgId, cards.artifacts),
-        addReceiptSummaries(db, userId, orgId, messages),
-      ]);
+      const files = await withPersonFacts(db, userId, orgId, cards.artifacts);
+      putReceiptSummaries(messages, (await delivery) ?? []);
       return c.json({ messages, cards: { ...cards, artifacts: files } }, 200);
     },
   );

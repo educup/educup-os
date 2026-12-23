@@ -9,6 +9,7 @@ import {
   type ChoiceQuestion,
   createConversationArtifact,
   filesOf,
+  filesReader,
   getArtifact,
   getArtifactsBatch,
   updateArtifact,
@@ -903,12 +904,13 @@ export async function listMessagesWithCards(
   userId: string,
   orgId: string,
   channelId: string,
-  options: Omit<NonNullable<Parameters<typeof listMessages>[4]>, "onRows"> = {},
+  options: NonNullable<Parameters<typeof listMessages>[4]> = {},
 ): Promise<{ messages: MessageView[]; cards: MessageCards }> {
   let early: { asks: string; cards: Promise<MessageCards> } | undefined;
   const messages = await listMessages(deps.db, userId, orgId, channelId, {
     ...options,
     onRows: (rows) => {
+      options.onRows?.(rows);
       const refs = cardRefs(rows);
       const cards = cardsOf(deps, userId, orgId, refs);
       // Said by the read that counts: this one may be left aside.
@@ -965,6 +967,7 @@ async function cardsOf(
     out.approvals = await approvalsRead;
     return out;
   }
+  const member = filesReader(deps.db, userId, orgId);
   const rows = await filesOf(deps.db, orgId, refs);
   const kinds = new Map(rows.map((r) => [r.id, r.kind]));
   const cards = refs.filter((r) => CARD_KINDS.includes(kinds.get(r.id) as (typeof CARD_KINDS)[number]));
@@ -972,7 +975,7 @@ async function cardsOf(
   const batchRefs = [...cards.slice(0, MAX_PAGE_CARDS), ...files];
   const [approvalViews, loadedArtifacts] = await Promise.all([
     approvalsRead,
-    getArtifactsBatch(deps, userId, orgId, batchRefs, rows),
+    getArtifactsBatch(deps, userId, orgId, batchRefs, rows, member),
   ]);
   out.artifacts = loadedArtifacts;
   out.approvals = approvalViews;
