@@ -14,7 +14,8 @@ describe("IndexedQueryCache", () => {
     let seed = 11;
     const rand = (n: number) => {
       seed = (seed * 1103515245 + 12345) % 2147483648;
-      return seed % n;
+      // Its high bits: the low ones repeat within a few calls.
+      return Math.floor((seed / 2147483648) * n);
     };
     const parts = ["org", "a", "b", "channel", "a,1:b", 1, 2, { tab: "all" }, { tab: "all", mine: true }, null, true];
     const key = () => Array.from({ length: rand(8) }, () => parts[rand(rand(3) ? 5 : parts.length)]);
@@ -91,7 +92,12 @@ describe("IndexedQueryCache", () => {
       qc.setQueryData(keys.channels("o"), [{ id: "c0", isMember: true, lastMessage: null }]);
       for (const q of qc.getQueryCache().getAll()) {
         const key = q.queryKey;
-        Object.defineProperty(q, "queryKey", { get: () => (looks++, key) });
+        Object.defineProperty(q, "queryKey", {
+          get: () => {
+            looks++;
+            return key;
+          },
+        });
       }
       applyUnreadEvent(qc, "o", {
         type: "channel.activity",
