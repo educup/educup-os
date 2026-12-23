@@ -3,7 +3,7 @@ import { agentStateIn } from "@agenteschat/client";
 import { type AgentFace, agentFaceWord, isOutOfOffice } from "@agenteschat/client/lib/presence";
 import { splitAtNames } from "@agenteschat/client/lib/text";
 import { type AgentAppearance, type AgentState, Avatar, type AvatarProps, PixelSpinner } from "@agenteschat/ui";
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -37,8 +37,10 @@ type AgentAvatarProps = Omit<AvatarProps, "kind" | "running" | "state" | "appear
  * appearance (color, eyes, accessory) and, for a real agent, the live run
  * state (looks around while it thinks, dash eyes while words arrive).
  * `channelId` limits the state to one conversation; `state` overrides it.
+ * Drawn again only when what it is given changes: a line that says an agent's step draws with each of its events, and
+ * its face with none of them.
  */
-export function AgentAvatar(props: AgentAvatarProps) {
+export const AgentAvatar = memo(function AgentAvatar(props: AgentAvatarProps) {
   const id = props.agentId ?? props.agent?.id;
   if (id && props.presence === true) return <PresentAgentAvatar {...props} agentId={id} />;
   const given = typeof props.presence === "string" ? props.presence : null;
@@ -53,7 +55,7 @@ export function AgentAvatar(props: AgentAvatarProps) {
       {...rest}
     />
   );
-}
+});
 
 /** An agent named in a line of text: its face at the text's size, then its name (`.ac-who`). */
 export function AgentWho({
