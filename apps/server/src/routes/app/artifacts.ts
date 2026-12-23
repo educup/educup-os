@@ -518,11 +518,11 @@ export function artifactRoutes(deps: AppDeps) {
     }
     try {
       // Where the route's validator looks for a form somebody read before it.
-      c.req.bodyCache.formData = Promise.resolve({
+      c.req.bodyCache.formData = {
         forEach: (each: (value: unknown, key: string) => void) => {
           for (const [key, value] of form.entries) each(value, key);
         },
-      } as unknown as FormData);
+      } as unknown as FormData;
       await next();
     } finally {
       await form.done();

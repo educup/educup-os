@@ -22,7 +22,6 @@ import {
   createFileArtifact,
   createOrganization,
   deleteArtifact,
-  createFileArtifact,
   drainOutbox,
   enqueue,
   ForbiddenError,
@@ -350,8 +349,7 @@ describe("org storage", () => {
 
   test("a video's stills go to the bucket with it, and leave the platform's storage", async () => {
     f = await setup();
-    const dot =
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const dot = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
     const video = await createFileArtifact(f.artifactDeps, person(f.owner.id), f.org.id, {
       title: "demo",
       name: "demo.webm",
