@@ -160,7 +160,12 @@ test("a suspended workspace or a reader who lost channel access cannot reuse a p
   const response = await reader(path);
   const { preview } = (await response.json()) as { preview: LinkPreview & { image: string } };
   expect(response.headers.get("cache-control")).toBe("private, no-store");
-  expect((await reader(preview.image)).status).toBe(200);
+  const picture = await reader(preview.image);
+  expect(picture.status).toBe(200);
+  // The browser may keep it, and asks again each time: the same bytes, or nothing to who no longer sees the link.
+  expect(picture.headers.get("cache-control")).toBe("private, no-cache");
+  const kept = { headers: { "if-none-match": picture.headers.get("etag") as string } };
+  expect((await reader(preview.image, kept)).status).toBe(304);
 
   await t.db.update(schema.organizations).set({ standing: "suspended" }).where(eq(schema.organizations.id, orgId));
   expect(await (await reader(path)).json()).toEqual({ preview: null });
@@ -172,6 +177,7 @@ test("a suspended workspace or a reader who lost channel access cannot reuse a p
   expect((await bookmark()).status).toBe(403);
   expect(await (await reader(path)).json()).toEqual({ preview: null });
   expect((await reader(preview.image)).status).toBe(404);
+  expect((await reader(preview.image, kept)).status).toBe(404);
   expect(web.asked.filter((url) => url === PAGE)).toHaveLength(1);
   expect(web.asked.filter((url) => url === COVER)).toHaveLength(1);
 });
