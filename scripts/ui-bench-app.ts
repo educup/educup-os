@@ -102,7 +102,7 @@ export async function openApp({ seeded, dist = join(ROOT, "apps/web/dist"), cpu,
     const { token } = await owner("/api/auth/owner-key", { key, name: "Ana Souza", email: "ana@example.com" });
     await owner("/api/auth/sign-in/one-time-token", { token });
 
-    browser = await launch(findChrome(), join(work, "chrome"));
+    browser = await launch(findChrome(), join(work, "chrome"), false, true);
     const { send, on } = browser;
     const { targetId } = await send<{ targetId: string }>("Target.createTarget", { url: "about:blank" });
     const { sessionId } = await send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
