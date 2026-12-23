@@ -27,6 +27,9 @@ export class ApiError extends Error {
   }
 }
 
+/** How Expo's `fetch`, the phone's, starts what it throws when a request got no answer: a plain `Error`, no `TypeError`. */
+export const EXPO_FETCH_FAILED = "fetch failed: ";
+
 /**
  * A request that got no answer at all: `fetch` threw (no network, the address out of reach, the connection cut).
  * Still the `TypeError` that `fetch` throws, so what reads one as "no network" keeps working.
@@ -132,7 +135,11 @@ function transport(options: TransportOptions): Transport {
       try {
         return await send(input, init);
       } catch (error) {
-        throw error instanceof TypeError ? new NetworkError(error) : error;
+        // Expo's says a request stopped on purpose in the same words.
+        const unanswered =
+          error instanceof TypeError ||
+          (error instanceof Error && error.message.startsWith(EXPO_FETCH_FAILED) && !init.signal?.aborted);
+        throw unanswered ? new NetworkError(error) : error;
       }
     },
     ownFetch: Boolean(options.fetch),
