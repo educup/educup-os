@@ -6,7 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useStreams } from "@/realtime/context";
+import { useDrawsOutput, useStreams } from "@/realtime/context";
 import { conversationName } from "./SessionTabs";
 import "./code-commands.css";
 
@@ -66,6 +66,7 @@ export const fromHistory = (c: CodeCommand): CommandLine => ({
  */
 function useSessionCommands(session: CodeSession, orgId: string): CommandLine[] {
   const history = useCodeCommands(orgId, session.id).data?.commands;
+  useDrawsOutput();
   // Live ones, as one string per change: only a new line, a new piece of output or an end draws again.
   const live = useStreams(
     (s) => {

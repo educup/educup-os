@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import type { ApiClient, Message, WorkspaceBoot } from "../src/index";
 import {
+  catchUpShown,
   catchUpWorkspace,
   channelsQuery,
   conversationKept,
@@ -164,6 +165,74 @@ test("a catch-up reads the shared lists in one go and the open conversation; the
   expect(qc.getQueryState(keys.issues("o1"))?.isInvalidated).toBe(true);
   for (const off of offs) off();
   close();
+});
+
+test("the web's catch-up: the shared lists and the open conversation first, then only what is still marked", async () => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+  const { api, reads, release } = countingApi({ channels: ok({ channels: [] }), dms: ok({ dms: [] }) });
+  const close = openConversation(qc, "o1", "c1");
+  const shown = (queryKey: readonly unknown[], name: string, read = () => {}) => {
+    qc.setQueryData(queryKey, (was: unknown) => was ?? []);
+    return new QueryObserver(qc, {
+      queryKey,
+      queryFn: () => {
+        reads.push(name);
+        read();
+        return [];
+      },
+    }).subscribe(() => {});
+  };
+  for (const id of ["c1", "c2", "c3"]) qc.setQueryData(keys.messages("o1", id), [msg({ id: "m-1", channelId: id })]);
+  qc.setQueryData(keys.issues("o1"), []);
+  qc.setQueryData(keys.channels("o1"), []);
+  const offs = [
+    new QueryObserver(qc, channelsQuery(api, "o1")).subscribe(() => {}),
+    // The conversation's read brings its card's file along.
+    shown(keys.messages("o1", "c1"), "messages:c1", () => qc.setQueryData(keys.artifact("o1", "a1"), {})),
+    shown(keys.artifact("o1", "a1"), "card"),
+    shown(keys.overview("o1"), "overview"),
+  ];
+  const caught = catchUpShown(qc, api, "o1", true);
+  await until(() => reads.includes("messages:c1"));
+  // The rest waits for them.
+  expect(reads).not.toContain("overview");
+  // Opened before its turn: its deleted messages are looked for as it opens, and not a second time.
+  const closeSecond = openConversation(qc, "o1", "c2");
+  await until(() => reads.includes("messages:c2:deleted"));
+  release();
+  await caught;
+  expect(reads.toSorted()).toEqual([
+    "boot",
+    "messages:c1",
+    "messages:c1:deleted",
+    "messages:c2:deleted",
+    "messages:c3:deleted",
+    "overview",
+  ]);
+  // Not on screen: read when it shows.
+  expect(qc.getQueryState(keys.issues("o1"))?.isInvalidated).toBe(true);
+  for (const off of offs) off();
+  close();
+  closeSecond();
+});
+
+test("a short gap marks only what is on screen", async () => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const { api, release } = countingApi({ channels: ok({ channels: [] }) });
+  let reads = 0;
+  qc.setQueryData(keys.issues("o1"), []);
+  qc.setQueryData(keys.overview("o1"), 1);
+  const off = new QueryObserver(qc, {
+    queryKey: keys.overview("o1"),
+    queryFn: () => ++reads,
+    staleTime: 60_000,
+  }).subscribe(() => {});
+  const caught = catchUpShown(qc, api, "o1", false);
+  release();
+  await caught;
+  expect(reads).toBe(1);
+  expect(qc.getQueryState(keys.issues("o1"))?.isInvalidated).toBe(false);
+  off();
 });
 
 test("with no workspace remembered, a catch-up reads what is shown, as before", async () => {

@@ -16,7 +16,7 @@ import { splitPhones } from "@agenteschat/client/lib/phones";
 import { CLOSE_QUOTE, OPEN_QUOTE, splitQuoted, wholeQuote } from "@agenteschat/client/lib/quoted-words";
 import { t3Thread } from "@agenteschat/client/lib/t3-links";
 import { BoundedMap } from "@agenteschat/ui";
-import { type ReactNode, useMemo } from "react";
+import { memo, type ReactNode, useEffect, useMemo, useState } from "react";
 import { AppLink } from "@/chat/AppLink";
 import { FileRef } from "@/chat/FileRef";
 import { LinkPill, SitePill } from "@/chat/LinkPill";
@@ -327,6 +327,11 @@ export interface MarkdownProps {
   className?: string;
   /** The blocks without a wrapper of their own: a `<details>`'s body, inside its parent's. */
   bare?: boolean;
+  /**
+   * A long text is built in parts, a part per frame: its first screens in its first frame, the rest under them right
+   * after. Read when it is first drawn. Only where its start is what shows (a long answer lands by its first line).
+   */
+  inParts?: boolean;
 }
 
 const TASK = /^\[( |x|X)\]\s+(.*)$/;
@@ -356,32 +361,31 @@ const calloutKind = (kind: string) =>
       ? "tip"
       : "note";
 
-export function Markdown({
-  source,
-  variant = "document",
+type Blocks = ReturnType<typeof parseMarkdown>;
+/** What the blocks of a text are drawn with: the same for each of its parts. */
+type BlockLook = Pick<MarkdownProps, "mention" | "channel" | "wikiLink" | "embed" | "idRef" | "excerpt"> & {
+  variant: "document" | "message";
+};
+
+/** Some blocks of a text, from its `from`th on: drawn again only when one of them, or how they look, changes. */
+const BlockRun = memo(function BlockRun({
+  blocks,
+  from,
+  variant,
   mention,
   channel,
   wikiLink,
   embed,
   idRef,
-  title,
   excerpt,
-  className,
-  bare,
-}: MarkdownProps) {
+}: { blocks: Blocks; from: number } & BlockLook): ReactNode {
   const message = variant === "message";
-  const activeMention = message && source.length > MAX_ACTIVE_MENTION_MARKDOWN ? undefined : mention;
   const inline = (text: string, k: string) =>
-    renderInline(text, k, activeMention, wikiLink, embed, channel, undefined, idRef);
+    renderInline(text, k, mention, wikiLink, embed, channel, undefined, idRef);
   const quoteInline = (text: string, k: string) =>
     renderInline(text, k, undefined, wikiLink, embed, channel, undefined, idRef);
-  // Parsed once per source (a streaming row re-renders every reveal frame); never mutated.
-  const all = useMemo(() => parsedMarkdown(source, message), [source, message]);
-  const [first] = all;
-  const parsed =
-    title && first?.type === "heading" && first.level === 1 && first.text.trim() === title.trim() ? all.slice(1) : all;
-  const blocks = parsed.map((b, i) => {
-    const k = `b${i}`;
+  return blocks.map((b, i) => {
+    const k = `b${from + i}`;
     switch (b.type) {
       case "heading": {
         if (message) {
@@ -415,10 +419,10 @@ export function Markdown({
       case "list": {
         const L = b.ordered ? "ol" : "ul";
         // A message draws its own numbers (layout.css `.md--message ol`): its counter starts where the list does.
-        const from =
+        const numbered =
           message && b.ordered && b.start !== undefined ? { counterReset: `md-ol ${b.start - 1}` } : undefined;
         return (
-          <L key={k} start={b.start} style={from}>
+          <L key={k} start={b.start} style={numbered}>
             {b.items.map((item, j) => {
               // "- [ ] tarefa" / "- [x] feita": a task with our own (read-only) box.
               const task = item.match(TASK);
@@ -465,7 +469,7 @@ export function Markdown({
             <Markdown
               source={b.body}
               variant={variant}
-              mention={activeMention}
+              mention={mention}
               channel={channel}
               wikiLink={wikiLink}
               embed={embed}
@@ -480,6 +484,103 @@ export function Markdown({
     }
     return null;
   });
+});
+
+/** The least height a block takes (px), read from its text: lines of 110 letters, 20 px each. */
+function leastHeight(b: Blocks[number]): number {
+  const lines = (text: string) => Math.ceil(text.length / 110) * 20;
+  switch (b.type) {
+    case "heading":
+    case "paragraph":
+      return lines(b.text);
+    case "quote":
+      return lines(b.text);
+    case "list":
+      return b.items.reduce((n, item) => n + lines(item), 0);
+    // A long one shows its start alone, in a card.
+    case "code":
+      return Math.min(200, b.text.split("\n").length * 18);
+    case "table":
+      return Math.min(8, b.rows.length) * 28;
+    default:
+      return 0;
+  }
+}
+
+/**
+ * A long text cut into parts: the first at least `first` px tall, whatever its width, each of the others `PART_PX`. One
+ * part when it isn't longer than that.
+ */
+export const PART_PX = 1200;
+export function partsOf(blocks: Blocks, first: number): { from: number; blocks: Blocks }[] {
+  const parts: { from: number; blocks: Blocks }[] = [];
+  let from = 0;
+  let height = 0;
+  blocks.forEach((b, i) => {
+    height += leastHeight(b);
+    if (height < (parts.length === 0 ? first : PART_PX)) return;
+    parts.push({ from, blocks: blocks.slice(from, i + 1) });
+    from = i + 1;
+    height = 0;
+  });
+  if (from < blocks.length || parts.length === 0) parts.push({ from, blocks: blocks.slice(from) });
+  return parts;
+}
+
+/** Runs `fn` once what was just drawn is on the glass; soon even where no frame comes (a tab behind). */
+function afterPaint(fn: () => void): () => void {
+  let done = false;
+  const once = () => {
+    if (done) return;
+    done = true;
+    fn();
+  };
+  const late = setTimeout(once, 200);
+  let soon: ReturnType<typeof setTimeout> | undefined;
+  const frame = requestAnimationFrame(() => {
+    soon = setTimeout(once, 0);
+  });
+  return () => {
+    done = true;
+    clearTimeout(late);
+    clearTimeout(soon);
+    cancelAnimationFrame(frame);
+  };
+}
+
+export function Markdown({
+  source,
+  variant = "document",
+  mention,
+  channel,
+  wikiLink,
+  embed,
+  idRef,
+  title,
+  excerpt,
+  className,
+  bare,
+  inParts = false,
+}: MarkdownProps) {
+  const message = variant === "message";
+  const activeMention = message && source.length > MAX_ACTIVE_MENTION_MARKDOWN ? undefined : mention;
+  // Parsed once per source (a streaming row re-renders every reveal frame); never mutated.
+  const all = useMemo(() => parsedMarkdown(source, message), [source, message]);
+  const [first] = all;
+  const titled = Boolean(title && first?.type === "heading" && first.level === 1 && first.text.trim() === title.trim());
+  const parsed = useMemo(() => (titled ? all.slice(1) : all), [all, titled]);
+  const look: BlockLook = { variant, mention: activeMention, channel, wikiLink, embed, idRef, excerpt };
+  // Its first part taller than any screen and than a message cut at "Ver mais" (`LONG_MESSAGE.over`): what decides how
+  // it lands reads the same as with all of it.
+  const [firstPx] = useState(() => (inParts ? Math.max(1300, window.innerHeight * 1.5) : Number.POSITIVE_INFINITY));
+  const parts = useMemo(() => partsOf(parsed, firstPx), [parsed, firstPx]);
+  const [shown, setShown] = useState(1);
+  const more = shown < parts.length;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each part drawn asks for the next one
+  useEffect(() => (more ? afterPaint(() => setShown((n) => n + 1)) : undefined), [more, shown]);
+  const blocks = parts
+    .slice(0, shown)
+    .map((part) => <BlockRun key={part.from} blocks={part.blocks} from={part.from} {...look} />);
   if (bare) return <>{blocks}</>;
   const extra = className ? ` ${className}` : "";
   // One to three emojis and nothing else: they are the message, so they draw large, the fewer the larger.
