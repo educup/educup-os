@@ -195,6 +195,8 @@ const server = Bun.spawn([process.execPath, ...profiling, "--no-env-file", entry
     PATH: process.env.PATH ?? "",
     HOME: process.env.HOME ?? "",
     NODE_ENV: "production",
+    // As the image sets it.
+    EXPLICIT_CHANNEL_ADDRESS: "true",
     DATABASE_URL: databaseUrl,
     AGENTES_SECRET: secret,
     PUBLIC_URL: BASE,
