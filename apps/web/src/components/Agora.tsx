@@ -22,6 +22,7 @@ import {
 } from "@agenteschat/client/lib/agora";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { formatLineTime, upperFirst } from "@agenteschat/client/lib/format";
+import { byMoment } from "@agenteschat/client/lib/order";
 import { linePlace, taskWaitWords, todayStart } from "@agenteschat/client/lib/task-manager";
 import { Button, cx, GroupHeading, Icon, MenuItem, MenuSeparator, MoreMenu, Popover, Spinner } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -108,7 +109,7 @@ export function AgoraButton({
     const at = (state: "you" | "working") =>
       (statuses ?? [])
         .filter((s) => s.work?.state === state)
-        .sort((a, b) => (a.work?.since ?? "").localeCompare(b.work?.since ?? ""));
+        .sort((a, b) => byMoment(a.work?.since ?? "", b.work?.since ?? ""));
     const yours = at("you");
     const live = liveKey ? liveKey.split(",") : [];
     const ids = [...new Set([...[...yours, ...at("working")].map((s) => s.agentId), ...live])];

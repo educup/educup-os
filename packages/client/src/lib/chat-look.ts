@@ -1,4 +1,5 @@
 import type { Message, ThreadInfo } from "../api/types";
+import { byMoment } from "./order";
 import { landedAfter } from "./timeline";
 import type { Wallpaper } from "./wallpaper";
 
@@ -212,7 +213,7 @@ export function channelActivity(
   me: string | null,
   readAt: string | null | undefined,
 ) {
-  const byActivity = [...threads].sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt));
+  const byActivity = [...threads].sort((a, b) => byMoment(b.lastActivityAt, a.lastActivityAt));
   const updated = byActivity.filter((row) => row.firstUnreadId || row.unread || row.unreadMentionIds?.length);
   const after = readAt ? Date.parse(readAt) : -Infinity;
   const mentions: { threadId: string | null; messageId: string }[] = byActivity.flatMap((row) =>
