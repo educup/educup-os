@@ -2,6 +2,7 @@ import type { ArtifactRef } from "@agenteschat/client";
 import type { IconName } from "@agenteschat/ui";
 import { imageSize } from "@agenteschat/ui/image-size";
 import { useCallback, useSyncExternalStore } from "react";
+import { holdPage } from "@/lib/leave-guard";
 import { objectUrls } from "@/lib/object-urls";
 export interface PendingFile {
   key: string;
@@ -11,6 +12,8 @@ export interface PendingFile {
   preview?: string;
   status: "uploading" | "done" | "failed";
   progress?: number;
+  /** Uploading, and the connection is gone: it goes again by itself once it is back. */
+  waiting?: boolean;
   ref?: ArtifactRef;
   upload?: AbortController;
 }
@@ -64,6 +67,8 @@ export async function draftThumbnail(file: File, signal: AbortSignal): Promise<s
 const kept = new Map<string, PendingFile[]>();
 const listeners = new Map<string, Set<() => void>>();
 const NONE: PendingFile[] = [];
+/** While a file is on its way up in any conversation: closed now, the page would take it along. */
+let held: (() => void) | null = null;
 
 function write(name: string, value: PendingFile[]) {
   const before = kept.get(name) ?? NONE;
@@ -77,6 +82,12 @@ function write(name: string, value: PendingFile[]) {
     if (!current) f.upload?.abort();
   }
   for (const l of listeners.get(name) ?? []) l();
+  const uploading = [...kept.values()].some((files) => files.some((f) => f.status === "uploading"));
+  if (uploading) held ??= holdPage();
+  else {
+    held?.();
+    held = null;
+  }
 }
 
 /** Forgets every waiting file (signing out, tests). */

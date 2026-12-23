@@ -11,6 +11,7 @@ import {
   getWikiVersion,
   importWikiPages,
   listWikiPages,
+  listWikiTitles,
   listWikiVersions,
   moveWikiPage,
   parseWikiLinks,
@@ -183,6 +184,8 @@ const Version = z
   .openapi("WikiVersion");
 const Source = z.object({ kind: z.literal("message"), channelId: z.uuid(), messageId: z.uuid() }).openapi("WikiSource");
 const Title = z.string().trim().min(1).max(200);
+/** A page by what names it (`fields=titles`). */
+const Named = z.object({ slug: z.string(), title: z.string(), folder: z.string(), tags: z.array(z.string()) });
 const Folder = z.string().max(200);
 const Tags = z.array(z.string().max(40)).max(20);
 const PageParams = OrgParams.extend({ slug: z.string().min(1).max(200) });
@@ -217,6 +220,10 @@ export function wikiRoutes(deps: AppDeps) {
           folder: z.string().max(200).optional(),
           tag: z.string().max(40).optional(),
           q: z.string().max(200).optional(),
+          fields: z.enum(["titles"]).optional().openapi({
+            description:
+              "`titles`: each page by its `slug`, `title`, `folder` and `tags` alone, for what links to pages or finds them by name.",
+          }),
           deleted: z
             .stringbool()
             .optional()
@@ -225,11 +232,17 @@ export function wikiRoutes(deps: AppDeps) {
             }),
         }),
       },
-      responses: { 200: json(z.object({ pages: z.array(Summary) })), ...errors },
+      responses: { 200: json(z.object({ pages: z.array(z.union([Summary, Named])) })), ...errors },
     }),
     async (c) => {
       const { orgId } = c.req.valid("param");
-      return c.json({ pages: await listWikiPages(db, person(c.get("user").id), orgId, c.req.valid("query")) }, 200);
+      const { fields, ...filters } = c.req.valid("query");
+      const reader = person(c.get("user").id);
+      const pages =
+        fields === "titles"
+          ? await listWikiTitles(db, reader, orgId, filters)
+          : await listWikiPages(db, reader, orgId, filters);
+      return c.json({ pages }, 200);
     },
   );
 

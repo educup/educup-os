@@ -677,7 +677,7 @@ describe("Notificações", () => {
       expect(state.calls.find((c) => c.method === "artifacts.upload")?.args).toEqual([
         ORG_ID,
         "report.pdf",
-        { channelId: ENG_ID, threadId: "m-1" },
+        { id: expect.any(String), channelId: ENG_ID, threadId: "m-1" },
       ]);
       await key(box, "Enter", { metaKey: true });
       await settle(6);

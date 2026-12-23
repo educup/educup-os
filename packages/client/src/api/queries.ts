@@ -37,6 +37,7 @@ import {
 import { type LevelsBefore, levelsBefore } from "../lib/approvals-level";
 import { artifactRefs } from "../lib/artifacts";
 import { callChannelOf } from "../lib/audience";
+import { readsBackToTab } from "../lib/back-to-tab";
 import { planMoveTargets } from "../lib/billing";
 import { newerBlockState, stateChanges, stateForPage } from "../lib/blocks";
 import { hidesAdminChannels } from "../lib/channel-access";
@@ -113,7 +114,7 @@ import { readList, readUnknownMembers, setOrgDeletion } from "../realtime/machin
 import type { ApiClient, ProjectDirection, ProjectMappings } from "./client";
 import { type AgentReactionEffect, useAgentReaction, useApi, useCardVia } from "./context";
 import { refreshGithubCards, useGithubRead, useGithubReader } from "./github-reader";
-import { ApiError, READ_TIMEOUT_MS, type UploadOptions } from "./http";
+import { ApiError, type UploadOptions } from "./http";
 import { keys, ME_HASH } from "./keys";
 import { keepSending, outbox } from "./outbox";
 import { usePrivateActions } from "./private-project-actions";
@@ -308,6 +309,7 @@ import type {
   WikiPage,
   WikiPageInput,
   WikiPageSummary,
+  WikiPageTitle,
   WikiUpdateInput,
   WorkspaceActionCard,
   WorkspaceActionCardView,
@@ -325,11 +327,8 @@ import { BRAKES_DEFAULTS, WORKSPACE_ACTION_IDS } from "./types";
 
 // ── Shared query options (also used by route guards) ─────────────────────────
 
-/**
- * The lists of who and where. Back to a tab, what went stale is read at once: the socket may have stayed up while
- * events never reached it (a sleeping tab), so no reconnect would catch it up.
- */
-const BACK_TO_TAB = { refetchOnWindowFocus: true } as const;
+/** The lists of who and where: read again as the tab is looked at (`readsBackToTab`). */
+const BACK_TO_TAB = { refetchOnWindowFocus: readsBackToTab } as const;
 
 /** Who I am, as the cache knows it: the author of a change shown before the server answers. */
 const meUser = (qc: QueryClient) => qc.getQueryData<Me | null>(keys.me)?.user;
@@ -2386,6 +2385,7 @@ export const messagesQuery = (api: ApiClient, orgId: string, channelId: string) 
   queryOptions({
     queryKey: keys.messages(orgId, channelId),
     queryFn: async ({ client, queryKey }) => {
+      noteAsked(client, queryKey);
       const start = client.getQueryData<Message[]>(queryKey);
       const onCards = cardsInto(client, orgId);
       const session = liveSession(client, orgId, channelId);
@@ -2405,12 +2405,19 @@ export const messagesQuery = (api: ApiClient, orgId: string, channelId: string) 
       return withRevisions(
         client,
         orgId,
-        withLocalCopies(read, client.getQueryData<Message[]>(queryKey), outbox.has, start),
+        withWaiting(orgId, channelId, withLocalCopies(read, client.getQueryData(queryKey), outbox.has, start)),
       );
     },
     staleTime: 30_000,
     gcTime: 30 * 60_000,
   });
+
+/** A conversation's list with my messages that wait and it doesn't hold: another page of this browser left them. */
+const withWaiting = (orgId: string, channelId: string, list: Message[]) =>
+  outbox
+    .in(orgId, channelId)
+    .filter((w) => !list.some((m) => m.clientId === w.clientId))
+    .reduce(upsertMessage, list);
 
 /**
  * A page's cards (`include=cards`) into the caches their cards read (`useArtifact`, `usePoll`, `useChoices`,
@@ -3162,9 +3169,20 @@ export async function catchUpChannel(
 /** How long nothing has happened in a channel the server calls quiet (the engine's `QUIET_MS`). */
 const QUIET_MS = 60_000;
 
+/** When each conversation's list was last asked for whole, by the device's clock, per query client. */
+const askTimes = new WeakMap<QueryClient, Map<string, number>>();
+const noteAsked = (qc: QueryClient, queryKey: readonly unknown[]) => {
+  const times = askTimes.get(qc) ?? new Map<string, number>();
+  askTimes.set(qc, times);
+  times.set(hashKey(queryKey), Date.now());
+};
+/** How long before it was noted a read may have left: asked by the page itself, ahead of the app. */
+const ASKED_AHEAD_MS = 10_000;
+
 /**
- * Whether every list of the conversation on screen was asked for within the time a quiet channel has been quiet: on its
- * way now, or landed so lately that, even had it taken as long as a read may, it left within it.
+ * Whether every list of the conversation on screen was asked for within the time a quiet channel has been quiet, and
+ * nothing marked it out of date since. By when it was asked, never by when it landed or changed: a phone that sleeps
+ * freezes a read on its way, which lands hours later, as new as it can look, with what the server said before.
  */
 export function askedWhileQuiet(qc: QueryClient, orgId: string, channelId: string): boolean {
   const lists = qc.getQueryCache().findAll({
@@ -3172,11 +3190,13 @@ export function askedWhileQuiet(qc: QueryClient, orgId: string, channelId: strin
     type: "active",
     predicate: (q) => isMessageList(q.queryKey),
   });
-  const landedSince = Date.now() - (QUIET_MS - READ_TIMEOUT_MS - 5000);
+  const since = Date.now() - (QUIET_MS - ASKED_AHEAD_MS - 5000);
+  const times = askTimes.get(qc);
   return (
     lists.length > 0 &&
     lists.every(
-      ({ state }) => state.fetchStatus === "fetching" || (!state.isInvalidated && state.dataUpdatedAt > landedSince),
+      ({ state, queryHash }) =>
+        (state.fetchStatus === "fetching" || !state.isInvalidated) && (times?.get(queryHash) ?? 0) > since,
     )
   );
 }
@@ -3602,12 +3622,21 @@ export function postMessageMutation(
   options: PostMessageOptions,
 ) {
   const key = keys.messages(orgId, channelId);
-  const send = (input: PostInput) =>
+  const send = (input: PostInput, local?: Message) =>
     inTurn(qc, `${orgId}:${channelId}`, async () => {
-      // Said before the connection went, and still to go: they were written first.
-      if (outbox.of(orgId).some((m) => m.channelId === channelId && m.clientId !== input.clientId))
-        await atMost(flushOutbox(api, qc, orgId), TURN_MS);
-      return answerWithin(api.chat.post(orgId, channelId, postBody(input)), SEND_ANSWER_MS);
+      // What I wrote before it here still waits: it goes first, or this one waits behind it. Never out of order.
+      const before = () => outbox.in(orgId, channelId).some((m) => m.clientId !== input.clientId);
+      if (before()) {
+        await flushOutbox(api, qc, orgId);
+        if (before()) throw new TypeError("Failed to fetch: an earlier message still waits");
+      }
+      try {
+        return await answerWithin(api.chat.post(orgId, channelId, postBody(input)), SEND_ANSWER_MS);
+      } catch (error) {
+        // It waits from this moment, before the next one's turn: `onError` comes later, and that one would go ahead.
+        if (local && sendWaits(error)) outbox.add(orgId, local);
+        throw error;
+      }
     });
   /** The requests `onMutate` made, each of the very message it was asked to send, until its mutation takes it. */
   const leaving = new WeakMap<PostInput, Promise<Message>>();
@@ -3644,8 +3673,10 @@ export function postMessageMutation(
           local,
         ),
       );
+      // Kept before it goes, so a page closed right after the key doesn't lose it.
+      outbox.sending(orgId, local);
       // With the key, not once the conversation was drawn: its answer comes as much sooner.
-      leaving.set(input, send(input));
+      leaving.set(input, send(input, local));
       options.onOptimistic?.(local);
       playSound("send");
       return { local };
@@ -3660,6 +3691,7 @@ export function postMessageMutation(
       // screen is open once the connection is back (`useSendWaiting`).
       const waits = sendWaits(error);
       if (waits && ctx?.local) outbox.add(orgId, ctx.local);
+      else outbox.remove(clientId);
       options.onFailed?.(error, { clientId, waits });
       qc.setQueryData<Message[]>(key, (list) =>
         list?.map((m) =>
@@ -8519,7 +8551,7 @@ export const useMachineOutages = (orgId: string, enabled = true) => {
     retry: false,
     refetchOnMount: unlessBooting,
     refetchInterval: (q) => ((q.state.data?.outages.length ?? 0) > 0 ? 30_000 : false),
-    refetchOnWindowFocus: true,
+    ...BACK_TO_TAB,
     meta: { quiet: true },
   });
 };
@@ -8897,10 +8929,26 @@ export const wikiTreeQuery = (api: ApiClient, orgId: string) =>
     staleTime: 30_000,
   });
 
-/** Every page (titles, folders, tags): the tree, `[[link]]` resolution, ⌘K. */
+/** Every page as the wiki's own screens list it: the tree, the cards, who sees and edits each. */
 export const useWikiTree = (orgId: string, enabled = true) => {
   const api = useApi();
   return useQuery({ ...wikiTreeQuery(api, orgId), enabled });
+};
+
+/**
+ * Every page by its name, folder, tags and address: `[[link]]` resolution, the composer's suggestions, ⌘K. What the
+ * wiki's own list already holds stands in while it is read.
+ */
+export const useWikiTitles = (orgId: string, enabled = true) => {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: keys.wikiTitles(orgId),
+    queryFn: () => api.wiki.titles(orgId),
+    staleTime: 30_000,
+    placeholderData: () => qc.getQueryData<WikiPageSummary[]>(keys.wikiTree(orgId)),
+    enabled,
+  });
 };
 
 /** `useWikiPage`'s query, also for what asks ahead of its page. */
@@ -9005,6 +9053,9 @@ export function useWikiAction(orgId: string) {
       return [
         edit<WikiPage>(keys.wikiPage(orgId, slug), (page) => ({ ...page, ...patch })),
         edit<WikiPageSummary[]>(keys.wikiTree(orgId), (list) =>
+          list.map((p) => (p.slug === slug ? { ...p, ...patch } : p)),
+        ),
+        edit<WikiPageTitle[]>(keys.wikiTitles(orgId), (list) =>
           list.map((p) => (p.slug === slug ? { ...p, ...patch } : p)),
         ),
       ];
@@ -9234,6 +9285,7 @@ export const threadMessagesQuery = (api: ApiClient, orgId: string, channelId: st
   queryOptions({
     queryKey: keys.thread(orgId, channelId, rootId),
     queryFn: async ({ client, queryKey }) => {
+      noteAsked(client, queryKey);
       const start = client.getQueryData<Message[]>(queryKey);
       const read = await api.chat.messages(orgId, channelId, {
         threadId: rootId,

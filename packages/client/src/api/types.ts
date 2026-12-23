@@ -7225,6 +7225,9 @@ export interface WikiPageSummary {
   deletedAt?: string | null;
 }
 
+/** What names a page: all a link to it, a suggestion of it or a search by name needs. */
+export type WikiPageTitle = Pick<WikiPageSummary, "slug" | "title" | "folder" | "tags">;
+
 /** Agents that used pages (in their context or reading them), last 7 days. */
 export interface WikiAgentReads {
   total: number;
@@ -7621,6 +7624,7 @@ export interface ThreadInfo {
     mediaKind?: MediaKind | null;
     createdAt: string;
   } | null;
+  /** Who wrote in it, whoever opened it first; in a channel's list (`threads.inChannel`) only the first four. */
   participants: ThreadActor[];
   /** An agent run is queued or running in this thread, or one a run here handed work to is. */
   working: boolean;

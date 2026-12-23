@@ -129,6 +129,7 @@ export function createFakeWiki(ctx: MockContext, log: (method: string, ...args: 
   const me = async (): Promise<WikiAuthor> => ({ type: "person", id: (await ctx.lookup.me())?.user.id ?? "me" });
   return {
     tree: async (orgId) => (await store(orgId)).map(summary),
+    titles: async (orgId) => (await store(orgId)).map(summary),
     get: async (orgId, slug) => withBacklinks(orgId, await find(orgId, slug)),
     search: async (orgId, q) => {
       const query = q.trim().toLowerCase();

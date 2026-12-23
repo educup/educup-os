@@ -128,3 +128,45 @@ test("what waited for the connection goes before what is written once it is back
   expect(outbox.size).toBe(0);
   expect(qc.getQueryData<Message[]>(keys.messages("o1", "c1"))?.map((m) => m.body)).toEqual(["waited", "new"]);
 });
+
+test("the first of two fails on a blip: it goes again before the second leaves, never after it", async () => {
+  const qc = new QueryClient();
+  qc.setQueryData(keys.me, { user: { id: "me" } });
+  qc.setQueryData(keys.messages("o1", "c1"), []);
+  const posted: string[] = [];
+  const keptAtPost: boolean[] = [];
+  let kept = "";
+  const stop = outbox.keep(qc, {
+    read: () => null,
+    write: (value) => {
+      kept = value;
+    },
+  });
+  const api = {
+    chat: {
+      post: async (_org: string, _channel: string, { clientId }: { clientId: string }) => {
+        posted.push(clientId);
+        keptAtPost.push(kept.includes(`"${clientId}"`));
+        const blip = posted.length === 1;
+        await new Promise((r) => setTimeout(r, 5));
+        if (blip) throw new TypeError("Failed to fetch");
+        return real(clientId, Date.now() + posted.length);
+      },
+    },
+  } as unknown as ApiClient;
+  const send = (clientId: string) =>
+    qc
+      .getMutationCache()
+      .build(qc, postMessageMutation(api, qc, "o1", "c1", { me: { id: "me" } }))
+      .execute({ body: clientId, clientId, threadId: null })
+      .catch(() => {});
+  await Promise.all([send("one"), send("two")]);
+  expect(posted).toEqual(["one", "one", "two"]);
+  // On the device before it leaves: a page closed right after the key sends it when it is back.
+  expect(keptAtPost).toEqual([true, true, true]);
+  const list = qc.getQueryData<Message[]>(keys.messages("o1", "c1"));
+  expect(list?.map((m) => `${m.body}${m.local ?? ""}`)).toEqual(["one", "two"]);
+  expect(outbox.size).toBe(0);
+  expect(kept).toBe("[]");
+  stop();
+});

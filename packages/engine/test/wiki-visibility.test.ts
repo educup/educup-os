@@ -9,6 +9,7 @@ import {
   getWikiPage,
   insertMessage,
   listWikiPages,
+  listWikiTitles,
   NotFoundError,
   openPersonAgentDm,
   parseWikiLinks,
@@ -116,6 +117,35 @@ describe("restricted wiki pages", () => {
     expect(page.links).toEqual([{ target: "Margens", slug: "margens", title: null, exists: false }]);
     const asAdmin = await getWikiPage(f.db, person(ana.id), f.org.id, "processos");
     expect(asAdmin.backlinks.map((b) => b.kind === "page" && b.title)).toEqual(["Margens"]);
+  });
+
+  test("the titles are the list's own pages, in its order, for each reader", async () => {
+    const { deps, ana, bia, open } = await restricted();
+    await createWikiPage(deps, person(f.owner.id), f.org.id, {
+      title: "Férias",
+      folder: "RH",
+      tags: ["pessoas"],
+      body: "x",
+    });
+    await deleteWikiPage(deps, person(f.owner.id), f.org.id, open.slug);
+    const kept = async (who: WikiActor, filters = {}) => {
+      const pages = await listWikiPages(f.db, who, f.org.id, filters);
+      const titles = await listWikiTitles(f.db, who, f.org.id, filters);
+      expect(titles).toEqual(pages.map(({ slug, title, folder, tags }) => ({ slug, title, folder, tags })));
+      return titles.map((p) => p.title);
+    };
+    expect(await kept(person(ana.id))).toEqual(["Férias", "Margens"]);
+    expect(await kept(person(bia.id))).toEqual(["Férias"]);
+    expect(await kept(person(ana.id), { deleted: true })).toEqual(["Processos"]);
+    expect(await kept(person(ana.id), { folder: "RH" })).toEqual(["Férias"]);
+    expect(await kept(person(ana.id), { tag: "#pessoas" })).toEqual(["Férias"]);
+    expect(await kept(person(ana.id), { q: "marg" })).toEqual(["Margens"]);
+    // Whoever loses the page loses its title at the next read; whoever isn't in the workspace has none.
+    await setWikiPageAudience(deps, f.owner.id, f.org.id, "margens", { roleIds: [], userIds: [f.owner.id, bia.id] });
+    expect(await kept(person(bia.id))).toEqual(["Férias", "Margens"]);
+    await setWikiPageAudience(deps, f.owner.id, f.org.id, "margens", { roleIds: [], userIds: [f.owner.id] });
+    expect(await kept(person(bia.id))).toEqual(["Férias"]);
+    await expect(listWikiTitles(f.db, person("nobody"), f.org.id)).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   test("agents' reads, context and message links don't show its title", async () => {
