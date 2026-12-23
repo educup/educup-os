@@ -323,6 +323,8 @@ export interface MarkdownProps {
   title?: string;
   /** The first lines of a page (a link's hover card): its ```mermaid blocks stay code, the cut may have split one. */
   excerpt?: boolean;
+  /** Only its first blocks: a long page's first screens, drawn before the rest. */
+  first?: number;
   /** Added to the wrapper. */
   className?: string;
   /** The blocks without a wrapper of their own: a `<details>`'s body, inside its parent's. */
@@ -366,6 +368,7 @@ export function Markdown({
   idRef,
   title,
   excerpt,
+  first: only,
   className,
   bare,
 }: MarkdownProps) {
@@ -380,7 +383,7 @@ export function Markdown({
   const [first] = all;
   const parsed =
     title && first?.type === "heading" && first.level === 1 && first.text.trim() === title.trim() ? all.slice(1) : all;
-  const blocks = parsed.map((b, i) => {
+  const blocks = (only === undefined ? parsed : parsed.slice(0, only)).map((b, i) => {
     const k = `b${i}`;
     switch (b.type) {
       case "heading": {

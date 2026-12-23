@@ -25,8 +25,8 @@ import {
   useAutoGrow,
 } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useRouter } from "@tanstack/react-router";
+import { type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { renderIdRef } from "@/chat/IdRef";
@@ -170,13 +170,86 @@ function useEmbedRenderer(attachments: Record<string, string> | undefined): Embe
   };
 }
 
+/** How many blocks of a page come first: more than the tallest screen shows. */
+const FIRST_BLOCKS = 60;
+
+/** The history entries whose page was opened already. */
+const opened = new Set<string>();
+/**
+ * Whether a page opens with all its text at once: where the reading goes back to a place in it (Back, Forward, a
+ * reload, a link to a heading). Followed from a link in the app, it opens at its top.
+ */
+function useOpensWhole() {
+  const router = useRouter();
+  const [[key, whole]] = useState(() => {
+    const { hash, state } = router.latestLocation;
+    const entry = state.__TSR_key;
+    return [entry, Boolean(hash) || !entry || opened.has(entry) || !router.state.resolvedLocation] as const;
+  });
+  useEffect(() => {
+    if (key) opened.add(key);
+  }, [key]);
+  return whole;
+}
+
+/** A page's text: a long one's first screens as it opens, the rest right behind them. */
+function WikiBody({
+  page,
+  embed,
+  atOnce,
+  onWhole,
+}: {
+  page: WikiPageData;
+  embed: EmbedRenderer;
+  atOnce: boolean;
+  onWhole: () => void;
+}) {
+  const whole = useDeferredValue(true, atOnce);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: said once, as it gets whole
+  useEffect(() => {
+    if (whole) onWhole();
+  }, [whole]);
+  return (
+    <Markdown
+      source={page.body}
+      wikiLink={renderWikiLink}
+      embed={embed}
+      idRef={renderIdRef}
+      title={page.title}
+      {...(whole ? {} : { first: FIRST_BLOCKS })}
+    />
+  );
+}
+
 /**
  * The open page's outline, in the tree under its row: the heading at the top of the reading is current, and a click
  * scrolls to it below the page's bar.
  */
-export function PageOutline({ items }: { items: { level: number; text: string; id: string }[] }) {
+export function PageOutline({
+  items,
+  whole,
+}: {
+  items: { level: number; text: string; id: string }[];
+  /** The page's text is all there, not its first screens alone (`WikiBody`): its headings are looked for again. */
+  whole: boolean;
+}) {
   const { t } = useTranslation();
   const [current, setCurrent] = useState<string | null>(items[0]?.id ?? null);
+  // A heading asked for before the text got to it: gone to as it arrives.
+  const wanted = useRef<string | null>(null);
+  const goTo = (id: string) => {
+    const el = document.getElementById(id);
+    if (!el) return false;
+    el.scrollIntoView({ behavior: scrollMotion(), block: "start" });
+    setCurrent(id);
+    return true;
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as the text gets whole
+  useEffect(() => {
+    if (whole && wanted.current) goTo(wanted.current);
+    if (whole) wanted.current = null;
+  }, [whole]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `whole` brings the rest of the headings
   useEffect(() => {
     if (typeof IntersectionObserver === "undefined") return;
     const els = items.map((h) => document.getElementById(h.id)).filter((e): e is HTMLElement => Boolean(e));
@@ -191,7 +264,7 @@ export function PageOutline({ items }: { items: { level: number; text: string; i
     );
     for (const el of els) io.observe(el);
     return () => io.disconnect();
-  }, [items]);
+  }, [items, whole]);
   return (
     <nav className="wiki-toc" aria-label={t("wiki.outline")}>
       {items.map((h) => (
@@ -202,11 +275,10 @@ export function PageOutline({ items }: { items: { level: number; text: string; i
           data-level={h.level}
           aria-current={current === h.id ? "true" : undefined}
           onClick={(e) => {
-            const el = document.getElementById(h.id);
-            if (!el) return;
+            if (goTo(h.id)) return e.preventDefault();
+            if (whole) return;
             e.preventDefault();
-            el.scrollIntoView({ behavior: scrollMotion(), block: "start" });
-            setCurrent(h.id);
+            wanted.current = h.id;
           }}
         >
           {h.text}
@@ -620,6 +692,7 @@ export function WikiReader({
   onCreate,
   onDiscard,
   onTag,
+  onWhole,
 }: {
   slug?: string;
   initial?: { title: string; folder: string };
@@ -627,6 +700,8 @@ export function WikiReader({
   onCreate: (title: string, folder?: string) => void;
   onDiscard?: () => void;
   onTag: (tag: string) => void;
+  /** Its text is all on the page: its first screens come alone when it is long. */
+  onWhole?: (slug: string) => void;
 }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
@@ -660,6 +735,14 @@ export function WikiReader({
   const [accessOpen, setAccessOpen] = useState(false);
   const [asking, setAsking] = useState<string | null>(null);
   const embed = useEmbedRenderer(page.data?.source?.attachments);
+  // Its text comes back whole after an edit: the reader is where they were in it.
+  const [drawn, setDrawn] = useState(false);
+  const opensWhole = useOpensWhole();
+  const atOnce = opensWhole || drawn;
+  const read = () => {
+    setDrawn(true);
+    if (slug) onWhole?.(slug);
+  };
   const folders = [...new Set(pages.map((x) => x.folder).filter(Boolean))].sort();
   const look = useRightHandLook();
   // Who edits pages (and pins, moves and deletes them); a locked page, and locking it, only who configures.
@@ -1064,13 +1147,7 @@ export function WikiReader({
               />
               <div className="wiki-page__body wiki-prose">
                 {p.body.trim() ? (
-                  <Markdown
-                    source={p.body}
-                    wikiLink={renderWikiLink}
-                    embed={embed}
-                    idRef={renderIdRef}
-                    title={p.title}
-                  />
+                  <WikiBody page={p} embed={embed} atOnce={atOnce} onWhole={read} />
                 ) : (
                   <p className="muted">{t("wiki.emptyPage")}</p>
                 )}
