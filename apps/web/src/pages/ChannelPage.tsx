@@ -4421,8 +4421,12 @@ function ReadMarks({
 function useMarkWhileActive(markRead: (id: string) => void, id: string | undefined, seen: string | undefined) {
   useEffect(() => {
     if (!id || !seen) return;
+    // Once each time it comes to be looked at: a window shown says so three times (shown, in sight, in front).
+    let looked = false;
     const mark = () => {
-      if (windowActive()) markRead(id);
+      const now = windowActive();
+      if (now && !looked) markRead(id);
+      looked = now;
     };
     mark();
     return subscribeWindow(mark);
