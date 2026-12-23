@@ -14,13 +14,14 @@ import {
   Tabs,
 } from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { SearchBox } from "@/components/search/SearchBox";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useRowAction } from "@/hooks/useRowAction";
 import { groupHits, hitLink, SEARCH_PAGE, useWorkspaceSearch } from "@/hooks/useWorkspaceSearch";
 
 /**
@@ -33,7 +34,9 @@ export function SearchPage({ scope }: { scope?: string }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const ws = useWorkspaceSearch();
-  const { chips, setChips, q, filter, setFilter, search, hits, active, filtered, placeOf, dmWith, remember } = ws;
+  const { chips, setChips, q, filter, setFilter, search, hits, active, filtered, placeOf, dmWith } = ws;
+  // The same for every letter typed: the results on screen draw as theirs change, not as the words do.
+  const remember = useRowAction(ws.remember);
   const { places } = ws;
   // The channel or DM it was opened from, once its name is known; only once, so removing the chip sticks
   // when the channel list refetches.
@@ -174,7 +177,7 @@ export function SearchPage({ scope }: { scope?: string }) {
  * One hit: its author's face and name, when, the text. A message opens at itself: a reply in its thread, a DM's
  * message in the DM (the channel route only knows channels).
  */
-function HitRow({
+const HitRow = memo(function HitRow({
   orgId,
   hit,
   channelId,
@@ -228,4 +231,4 @@ function HitRow({
       {body}
     </Link>
   );
-}
+});
