@@ -970,7 +970,7 @@ describe("Menu", () => {
       </Menu>,
     );
     const trigger = body().getByRole("button", { name: "Walter" });
-    trigger.focus();
+    await act(async () => trigger.focus());
     await act(async () => fireEvent.keyDown(trigger, { key: "Enter" }));
     const items = within(body().getByRole("menu")).getAllByRole("menuitem");
     expect(items.map((i) => i.getAttribute("aria-label") ?? i.textContent)).toEqual(["Trocar foto", "Sair"]);

@@ -73,7 +73,8 @@ const press = async (k: string, el = document.activeElement ?? document.body) =>
   await settle(2);
 };
 const openMenu = async () => {
-  account().focus();
+  // As a browser does: what the focus changes is drawn before the next key.
+  await act(async () => account().focus());
   await press("Enter", account());
   return screen().getAllByRole("menu")[0] as HTMLElement;
 };
