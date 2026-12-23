@@ -59,7 +59,7 @@ import {
 } from "@agenteschat/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { resourceName, useConnectedById, useSetLevels } from "@/components/AccessLevels";
@@ -68,6 +68,7 @@ import { DEFAULT_KEY, keyOptions, NO_OWNER, usd } from "@/components/AgentFields
 import { DeleteAgentDialog } from "@/components/DeleteAgentDialog";
 import { LoadingList, LoadingPage } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
+import { PagePart } from "@/components/PagePart";
 import { useWidenAsk } from "@/components/ReachLines";
 import { RightHandSettingsSection } from "@/components/RightHandSettings";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -943,7 +944,7 @@ function AgentProfile({
               }
             >
               <TabPanel value={view}>
-                <Suspense fallback={<LoadingList count={4} avatar={false} trailing />}>
+                <PagePart part={view} fallback={<LoadingList count={4} avatar={false} trailing />}>
                   <div className="agp-view" key={view}>
                     {view === "overview" &&
                       (agent.external ? (
@@ -1014,7 +1015,7 @@ function AgentProfile({
                       />
                     )}
                   </div>
-                </Suspense>
+                </PagePart>
               </TabPanel>
             </Tabs>
           </div>
