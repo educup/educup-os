@@ -7,7 +7,7 @@ setupDom();
 
 import { ApiError, createApiClient, keys, PART_PATHS } from "@agenteschat/client";
 import { QueryClient } from "@tanstack/react-query";
-import { dropEarlyUnlessSignedIn, EARLY_MAX_MS, earlyReads } from "@/lib/early-reads";
+import { dropEarlyOnSignOut, dropEarlyUnlessSignedIn, EARLY_MAX_MS, earlyReads } from "@/lib/early-reads";
 import { prefetchChannel, prefetchShell } from "@/lib/prefetch";
 
 const INDEX = readFileSync(join(import.meta.dir, "../index.html"), "utf8");
@@ -399,5 +399,20 @@ describe("an answer is only for the screen that opens now", () => {
     expect(await kept(Promise.resolve(null))).toBe(false);
     expect(await kept(Promise.reject(new Error("no answer")))).toBe(false);
     expect(await kept(Promise.resolve({ user: { id: "ana" } }))).toBe(true);
+  });
+
+  test("signed out by hand, what nobody took doesn't wait for whoever signs in next on this page", () => {
+    // Everything goes with them, or the page stays as it is with nobody signed in (an invitation's).
+    const leaves = [(qc: QueryClient) => qc.clear(), (qc: QueryClient) => void qc.setQueryData(keys.me, null)];
+    for (const leave of leaves) {
+      const qc = new QueryClient();
+      const stop = dropEarlyOnSignOut(qc);
+      asked("/org/o1/c/c1");
+      qc.setQueryData(keys.me, { user: { id: "ana" } });
+      expect(earlyReads.take(`${ORG}/crew`) ?? earlyReads.take("/api/app/me")).toBeDefined();
+      leave(qc);
+      expect(taken()).toBe(false);
+      stop();
+    }
   });
 });

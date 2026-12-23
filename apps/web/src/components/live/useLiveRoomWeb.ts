@@ -40,7 +40,7 @@ export function useLiveRoomWeb(
     kind: options.kind ?? null,
     enabled: options.enabled ?? true,
     followUnsent: false,
-    loadState: () => takeLiveState(api, orgId, fileId),
+    loadState: () => takeLiveState(api, userId, orgId, fileId),
   });
   const room = view.room;
   useEffect(() => {
