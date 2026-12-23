@@ -16,6 +16,7 @@ import { canReadAccountHold } from "./machine-accounts";
 import type { MachineStatus } from "./machine-hub";
 import { reconnectEnds } from "./machines";
 import { missionTurnFor } from "./missions-engine";
+import { oneRead } from "./one-read";
 import {
   isRightHand,
   membersAmong,
@@ -369,12 +370,18 @@ const activeAgents = (db: Executor, orgId: string, viewer?: string) =>
  * with `viewer`'s own AI.
  */
 export async function orgAiStatus(deps: AiStatusDeps, orgId: string, viewer?: string) {
-  const states = await Promise.all(
-    (await activeAgents(deps.db, orgId, viewer)).map(async (a) => {
-      const shown = await agentAiState(deps, a, undefined, viewer);
-      const background = isRightHand(a) ? (await backgroundAiState(deps, a)).state : shown.state;
-      return { agentId: a.id, ...shown, ...(background === shown.state ? {} : { background }) };
-    }),
+  // Agents share accounts and keys, and the right hand is asked for twice, for the viewer and for nobody: one read.
+  const states = await oneRead(async () =>
+    Promise.all(
+      (await activeAgents(deps.db, orgId, viewer)).map(async (a) => {
+        const [shown, unattended] = await Promise.all([
+          agentAiState(deps, a, undefined, viewer),
+          isRightHand(a) ? backgroundAiState(deps, a) : null,
+        ]);
+        const background = (unattended ?? shown).state;
+        return { agentId: a.id, ...shown, ...(background === shown.state ? {} : { background }) };
+      }),
+    ),
   );
   return { any: states.some((s) => s.state !== "no_ai"), agents: states };
 }
