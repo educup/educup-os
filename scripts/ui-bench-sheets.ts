@@ -141,5 +141,12 @@ try {
   browser.close(9);
   await server.stop(true);
   if (flags.keep && !flags.dist) console.log(`the page is kept in ${dist}`);
-  else rmSync(work, { recursive: true, force: true });
+  // Chrome writes to its folder for a moment after it is told to end.
+  const own = flags.keep && !flags.dist ? join(work, "chrome") : work;
+  for (let i = 0; existsSync(own) && i < 20; i++) {
+    try {
+      rmSync(own, { recursive: true, force: true });
+    } catch {}
+    await Bun.sleep(150);
+  }
 }
