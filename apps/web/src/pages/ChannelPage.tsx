@@ -305,6 +305,7 @@ import { useConversationLook, useConversationWallpaper } from "@/chat/look";
 import { MessageBody } from "@/chat/MessageBody";
 import { messageMentions } from "@/chat/message-mentions";
 import { readingLanding } from "@/chat/reading";
+import { settleGaps, watchGaps } from "@/chat/row-gaps";
 import {
   blockRowByRun,
   nextSlots,
@@ -1017,7 +1018,7 @@ export function ChannelSkeleton({
             </div>
           </header>
         )}
-        <div className="channel__messages">
+        <div ref={watchGaps} className="channel__messages">
           <div className="channel__spacer" aria-hidden="true" />
           <SkeletonConversationRows />
         </div>
@@ -1726,6 +1727,11 @@ function ChannelView({
       .catch(() => undefined)
       .finally(() => setNewerLoading(false));
   };
+  // How the list spaces what it holds, said before anything below measures it (`chat/row-gaps.ts`).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the list only exists for members; re-attach when it appears
+  useLayoutEffect(() => watchGaps(scroller.current), [isMember]);
+  const settleRows = useSteady(() => settleGaps(scroller.current));
+  useLayoutEffect(settleRows);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when older rows were prepended, or the rest drawn at once
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -3995,6 +4001,7 @@ function ChannelView({
                                     dmPersonId={thread ? undefined : chrome?.dmPersonId}
                                     consultGroups={consultGroups}
                                     seenId={thread ? null : seenId}
+                                    onRows={settleRows}
                                     progressive={progressive}
                                     lineKey={lineKey}
                                     onFirstRows={restAfterLine}
@@ -4579,6 +4586,7 @@ const Timeline = memo(function Timeline({
   dmPersonId,
   consultGroups,
   seenId = null,
+  onRows,
   progressive = false,
   lineKey = null,
   onFirstRows,
@@ -4604,6 +4612,8 @@ const Timeline = memo(function Timeline({
   consultGroups: ConsultGroups;
   /** My message they read last: their face is its receipt. */
   seenId?: string | null;
+  /** Its rows are in the list, in this same pass and before anything measures them (`settleGaps`). */
+  onRows?: () => void;
   /** The rows on screen are drawn first, the others right after (`firstRows`). */
   progressive?: boolean;
   /** The row the "Novas" line goes before, while the conversation opens at it. */
@@ -4621,6 +4631,7 @@ const Timeline = memo(function Timeline({
   const dayOf = useDayLabel();
   // A conversation opening at its end shows its last rows: they are drawn first and the rest in a transition, which
   // yields to the page, instead of a hundred rows in one task that holds the page still for most of a second.
+  useLayoutEffect(() => onRows?.());
   const [whole, setWhole] = useState(!progressive);
   const atLine = lineKey !== null;
   useEffect(() => {
