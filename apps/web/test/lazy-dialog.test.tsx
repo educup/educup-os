@@ -3,9 +3,11 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
+import { ErrorBoundary } from "@agenteschat/client/lib/error-boundary";
 import { act, cleanup, render } from "@testing-library/react";
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import { lazyDialog, preloadDialogs } from "@/lib/lazy-dialog";
+import { createToastStore, ToastProvider } from "@/lib/toast";
 
 afterEach(() => {
   cleanup();
@@ -57,5 +59,94 @@ test("idle loading respects data saver and only warms opted-in dialogs, once", a
     cancel.mockRestore();
     if (original) Object.defineProperty(navigator, "connection", original);
     else Reflect.deleteProperty(navigator, "connection");
+  }
+});
+
+/* No connection, or a deploy in between: the file of a dialog nobody opened yet doesn't come. */
+function opener(kind: "stays" | "goes") {
+  const file = { there: false, asked: 0 };
+  const said: string[] = [];
+  const Late = lazyDialog(async () => {
+    file.asked += 1;
+    if (!file.there) throw new TypeError("Failed to fetch dynamically imported module: /assets/Late-x.js");
+    return ({ open = true }: { open?: boolean; onClose?: () => void; onOpenChange?: (open: boolean) => void }) =>
+      open ? <p>the dialog</p> : null;
+  });
+  const store = createToastStore();
+  store.subscribe(() => {
+    const last = store.get().at(-1);
+    if (last && !last.leaving && !said.includes(`${last.id} ${last.text}`)) said.push(`${last.id} ${last.text}`);
+  });
+  function Page() {
+    const [open, setOpen] = useState(false);
+    const [mounted, setMounted] = useState(false);
+    return (
+      <ToastProvider store={store} closeLabel="close">
+        <ErrorBoundary fallback={() => <p>the whole page broke</p>}>
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(true);
+              setMounted(true);
+            }}
+          >
+            open
+          </button>
+          <Suspense fallback={null}>
+            {kind === "stays"
+              ? mounted && <Late open={open} onOpenChange={setOpen} />
+              : open && <Late onClose={() => setOpen(false)} />}
+          </Suspense>
+        </ErrorBoundary>
+      </ToastProvider>
+    );
+  }
+  return { Page, file, said };
+}
+
+for (const kind of ["stays", "goes"] as const)
+  test(`a dialog whose file doesn't load says so and leaves the page as it was; the next press asks again (${kind})`, async () => {
+    const errors = spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { Page, file, said } = opener(kind);
+      const { container, getByText } = render(<Page />);
+      const press = async () => {
+        await act(async () => getByText("open").click());
+        await act(() => new Promise((r) => setTimeout(r, 5)));
+      };
+      await press();
+      expect(container.textContent).toContain("open");
+      expect(container.textContent).not.toContain("broke");
+      expect(file.asked).toBe(1);
+      expect(said).toHaveLength(1);
+      await press();
+      expect(file.asked).toBe(2);
+      expect(said).toHaveLength(2);
+      file.there = true;
+      await press();
+      expect(container.textContent).toContain("the dialog");
+      expect(said).toHaveLength(2);
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
+test("a dialog that breaks while drawing is still the page's crash, with its report", async () => {
+  const errors = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const Broken = lazyDialog(async () => (_: { onClose: () => void }) => {
+      throw new Error("a bug");
+    });
+    const { container } = render(
+      <ErrorBoundary fallback={() => <p>the whole page broke</p>}>
+        <Suspense fallback={null}>
+          <Broken onClose={() => {}} />
+        </Suspense>
+      </ErrorBoundary>,
+    );
+    await act(() => new Promise((r) => setTimeout(r, 5)));
+    expect(container.textContent).toBe("the whole page broke");
+  } finally {
+    errors.mockRestore();
   }
 });
