@@ -1,7 +1,7 @@
 import type { Artifact, ArtifactKind } from "@agenteschat/client";
 import { useArtifacts, useChannels } from "@agenteschat/client";
 import { mayAsk } from "@agenteschat/client/lib/audience";
-import { keepWhole, relativeTime } from "@agenteschat/client/lib/format";
+import { keepWhole } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { Button, Card, EmptyState, Icon, Refreshing, SearchField, Segmented, Toolbar } from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
@@ -12,6 +12,7 @@ import { useArtifactViewer, useAuthorName, useWhoSees } from "@/components/artif
 import { DrivePreview } from "@/components/drive/DrivePreview";
 import { ErrorState, LoadingLine } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
+import { useAgo } from "@/hooks/useAgo";
 import { lookOf } from "@/lib/look";
 import { CardHead, useAgentEdit } from "./context";
 
@@ -24,6 +25,7 @@ const KINDS: ArtifactKind[] = ["document", "table", "file", "diagram", "html", "
  */
 export function FilesTab() {
   const { t, i18n } = useTranslation();
+  const ago = useAgo();
   const { org } = useOrg();
   const { agent } = useAgentEdit();
   const g = agentGrammar(agent.name);
@@ -59,7 +61,7 @@ export function FilesTab() {
         : t("agentPage.files.changedOther", { ...g, owner: authorName(a.createdBy) }),
       // A private file says who sees it, as in the Drive: a DM has no channel to name.
       whoSees(a) ?? channelName(a.channelId),
-      relativeTime(t, i18n.language, a.updatedAt),
+      ago(a.updatedAt),
     ]
       .filter((fact): fact is string => Boolean(fact))
       .map(keepWhole)

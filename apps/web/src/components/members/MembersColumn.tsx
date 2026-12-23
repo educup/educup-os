@@ -2,7 +2,6 @@ import type { Agent, Channel, Member } from "@agenteschat/client";
 import { agentStateIn, useChannelName, useRoles } from "@agenteschat/client";
 import { WORK_TICK_MS, workForConversation, workLine } from "@agenteschat/client/lib/agent-work";
 import { ErrorBoundary } from "@agenteschat/client/lib/error-boundary";
-import { relativeTime } from "@agenteschat/client/lib/format";
 import { memberGroups } from "@agenteschat/client/lib/member-groups";
 import {
   agentFaceWord,
@@ -39,6 +38,7 @@ import { ProfileTrigger } from "@/components/ProfileCard";
 import { unshownRow } from "@/components/Sidebar";
 import { markShown, RecentFiles, SideHead, SideSection, useRecentFiles } from "@/components/SideColumn";
 import { ChannelThreadsButton } from "@/components/threads/ThreadLines";
+import { useAgo } from "@/hooks/useAgo";
 import { useArrived } from "@/hooks/useArrived";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useModalSheet } from "@/hooks/useModalSheet";
@@ -341,6 +341,7 @@ function PersonRow({
   arrival?: ReturnType<typeof arrivalProps>;
 }) {
   const { t, i18n } = useTranslation();
+  const ago = useAgo();
   const shown = usePersonPresence(m.userId);
   // Yourself hidden: your badge says so, and the row reads offline as everyone else sees it.
   const presence = shown?.presence ?? "offline";
@@ -363,7 +364,7 @@ function PersonRow({
         className="members-side__inner"
         {...arrival}
         data-presence={looks}
-        title={seen ? `${word} · ${t("presence.seen", { when: relativeTime(t, i18n.language, seen) })}` : undefined}
+        title={seen ? `${word} · ${t("presence.seen", { when: ago(seen) })}` : undefined}
       >
         <Avatar size="sm" name={m.name} imageUrl={m.avatarUrl ?? m.image} presence={presence} presenceLabel={word} />
         <span className="members-side__text">

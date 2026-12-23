@@ -9,7 +9,7 @@ import {
 } from "@agenteschat/client";
 import { setDraftFor } from "@agenteschat/client/lib/drafts";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { joinNames, whenAt } from "@agenteschat/client/lib/format";
+import { joinNames } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
 import { isRightHand, RIGHT_HAND_DEFAULT } from "@agenteschat/client/lib/right-hand";
 import {
@@ -58,6 +58,7 @@ import { useInviteDialog } from "@/components/invite/InviteDialog";
 import { arrivals, useArrivalsBusy } from "@/components/lodi-cursor/arrivals";
 import { useOrg } from "@/components/org-context";
 import { type RequestAnswer, RequestCard, RequestMore } from "@/components/RequestCard";
+import { useWhenAt } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useEdited } from "@/hooks/useEdited";
 import { lookOf } from "@/lib/look";
@@ -296,6 +297,7 @@ const LEAVE_MS = 140;
 
 export function TeamPlanCardView({ message, card }: { message: Message; card: TeamProposalCard }) {
   const { t, i18n } = useTranslation();
+  const when = useWhenAt();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
   const toast = useToast();
@@ -357,7 +359,7 @@ export function TeamPlanCardView({ message, card }: { message: Message; card: Te
           text: by
             ? t(modeKey(org, "teamPlan.card.created"), { name: by })
             : t(modeKey(org, "teamPlan.card.createdYou")),
-          time: card.decidedAt ? whenAt(t, i18n.language, card.decidedAt) : undefined,
+          time: card.decidedAt ? when(card.decidedAt) : undefined,
           action:
             undoable || landing ? (
               <span className="ac-acts">

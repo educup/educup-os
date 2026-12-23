@@ -1,6 +1,6 @@
 import type { Agent, Message } from "@agenteschat/client";
 import { useOverview } from "@agenteschat/client";
-import { joinNames, whenAt } from "@agenteschat/client/lib/format";
+import { joinNames } from "@agenteschat/client/lib/format";
 import {
   type AgentColor,
   agentGradient,
@@ -33,6 +33,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
+import { useWhenAt } from "@/hooks/useAgo";
 import { useCloseAfterUse } from "@/hooks/useCloseAfterUse";
 import { useDirectory } from "@/hooks/useDirectory";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
@@ -82,6 +83,7 @@ export function ChannelWelcome({
   agents: Agent[];
 }) {
   const { t, i18n } = useTranslation();
+  const when = useWhenAt();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
   const overview = useOverview(org.id);
@@ -143,7 +145,7 @@ export function ChannelWelcome({
       />
       <div className="sky-welcome__text" ref={text}>
         <span className="sky-welcome__when">
-          {t("sky.welcome.lastVisit", { when: whenAt(t, i18n.language, new Date(since).toISOString()) })}
+          {t("sky.welcome.lastVisit", { when: when(new Date(since).toISOString()) })}
         </span>
         <h2 className="sky-welcome__title">
           {t(`sky.welcome.${dayPart(new Date().getHours())}`, { name: firstName })}

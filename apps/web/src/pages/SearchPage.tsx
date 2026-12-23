@@ -196,7 +196,7 @@ const HitRow = memo(function HitRow({
 }) {
   const { t } = useTranslation();
   const dir = useDirectory(orgId);
-  const when = useAgo(hit.createdAt);
+  const when = useAgo()(hit.createdAt);
   // An action's title is the tool's id: people see who did it instead, an agent by the directory's name for it
   // ("Dot (de Ana)" for someone else's personal agent, ADR 0283 §7).
   const meta = [

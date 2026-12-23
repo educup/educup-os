@@ -11,7 +11,7 @@ import {
   receiptUnder,
 } from "@agenteschat/client/lib/actions";
 import { managesRoutinesOf } from "@agenteschat/client/lib/audience";
-import { relativeTime, toYmd } from "@agenteschat/client/lib/format";
+import { toYmd } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { shownReceipts } from "@agenteschat/client/lib/shown-receipts";
@@ -23,6 +23,7 @@ import { useTranslation } from "react-i18next";
 import { useOpenAgentPanel } from "@/components/agent-panel-context";
 import { useChannelActions } from "@/components/channel-actions";
 import { useInPlace } from "@/components/InPlace";
+import { useAgo } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { copyText } from "@/lib/context-menu";
 import { inPlaceClick } from "@/lib/navigate";
@@ -86,6 +87,7 @@ function errorMessage(t: TFunction, error: unknown) {
 
 function Receipts({ message, list }: { message: Message; list: AgentAction[] }) {
   const { t, i18n } = useTranslation();
+  const ago = useAgo();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
 
@@ -115,7 +117,7 @@ function Receipts({ message, list }: { message: Message; list: AgentAction[] }) 
     <div className="ag-rcg" role="group" aria-label={label}>
       <div className="ag-rcg__hd">
         <span>
-          <b>{t("agentActions.changes", { count: list.length })}</b> · {relativeTime(t, i18n.language, first)}
+          <b>{t("agentActions.changes", { count: list.length })}</b> · {ago(first)}
         </span>
       </div>
       {rows.map((r) => row(r, false))}

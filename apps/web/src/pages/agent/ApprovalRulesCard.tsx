@@ -1,11 +1,11 @@
 import { useApprovalRules, useRemoveApprovalRule } from "@agenteschat/client";
 import { approvalRuleServer, approvalRuleWords } from "@agenteschat/client/lib/approval-words";
-import { relativeTime } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
 import { Card, CloseButton } from "@agenteschat/ui";
 import { useTranslation } from "react-i18next";
 import { ResourceIcon, useConnectedById } from "@/components/AccessLevels";
 import { useOrg } from "@/components/org-context";
+import { useAgo } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 import { CardHead, useAgentEdit } from "./context";
@@ -17,6 +17,7 @@ import { CardHead, useAgentEdit } from "./context";
  */
 export function ApprovalRulesCard() {
   const { t, i18n } = useTranslation();
+  const ago = useAgo();
   const { org } = useOrg();
   const { agent, viewer } = useAgentEdit();
   const rules = useApprovalRules(org.id, agent.id);
@@ -39,7 +40,7 @@ export function ApprovalRulesCard() {
         {list.map((rule) => {
           const what = approvalRuleWords(t, rule);
           const who = rule.createdByUserId ? dir.memberById.get(rule.createdByUserId)?.name : undefined;
-          const when = relativeTime(t, i18n.language, rule.createdAt);
+          const when = ago(rule.createdAt);
           return (
             <li key={rule.id} className="level-row ac-mediarow">
               <span className="ac-mediarow__face">

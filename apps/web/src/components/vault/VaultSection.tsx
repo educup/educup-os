@@ -1,6 +1,5 @@
 import type { VaultItem, VaultItemKind, VaultScope } from "@agenteschat/client";
 import { useVault } from "@agenteschat/client";
-import { relativeTime } from "@agenteschat/client/lib/format";
 import { modeKey } from "@agenteschat/client/lib/workspace-mode";
 import {
   BulkBar,
@@ -21,6 +20,7 @@ import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { SettingsHeadActions } from "@/components/SettingsHead";
+import { useAgo } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useToast } from "@/lib/toast";
@@ -93,6 +93,7 @@ function useAgentsShort() {
 /** `picked`: the list is choosing items, and this one is chosen or not; the row is its checkbox's label then. */
 function VaultRow({ item, onOpen, picked }: { item: VaultItem; onOpen: () => void; picked?: PickState }) {
   const { t, i18n } = useTranslation();
+  const ago = useAgo();
   const agents = useAgentsShort()(item);
   const id = useId();
   const body = (
@@ -120,9 +121,7 @@ function VaultRow({ item, onOpen, picked }: { item: VaultItem; onOpen: () => voi
           )}
         </span>
         <span className="vlt-row__used">
-          {item.lastUsedAt
-            ? t("vault.row.used", { when: relativeTime(t, i18n.language, item.lastUsedAt) })
-            : t("vault.row.never")}
+          {item.lastUsedAt ? t("vault.row.used", { when: ago(item.lastUsedAt) }) : t("vault.row.never")}
         </span>
       </span>
     </>

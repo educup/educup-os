@@ -10,9 +10,7 @@ import {
   useSetResumeTasks,
 } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { whenAt } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
-
 import {
   AutonomyPixels,
   Button,
@@ -35,6 +33,7 @@ import { brainModelLabel } from "@/components/AgentBrain";
 import { AiChoicePicker } from "@/components/ai/AiChoice";
 import { MachineIcon } from "@/components/machine-bits";
 import { useOrg } from "@/components/org-context";
+import { useWhenAt } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
@@ -113,6 +112,7 @@ function SettingsBody({
   onSaved: () => void;
 }) {
   const { t, i18n } = useTranslation();
+  const when = useWhenAt();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const toast = useToast();
@@ -232,9 +232,7 @@ function SettingsBody({
                 <li key={r.id} className="ac-setlist__row">
                   <span className="ac-setlist__text">
                     <code className="ac-setlist__code">{command}</code>
-                    <span className="ac-setlist__meta">
-                      {[who, whenAt(t, i18n.language, r.createdAt)].filter(Boolean).join(" · ")}
-                    </span>
+                    <span className="ac-setlist__meta">{[who, when(r.createdAt)].filter(Boolean).join(" · ")}</span>
                   </span>
                   {m.canAct && (
                     <CloseButton

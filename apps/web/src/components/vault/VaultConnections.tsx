@@ -6,7 +6,6 @@ import type {
   VaultSourceInfo,
 } from "@agenteschat/client";
 import { vaultConnectRefusal } from "@agenteschat/client/lib/errors";
-import { relativeTime } from "@agenteschat/client/lib/format";
 import { vaultNoAgents } from "@agenteschat/client/lib/vault";
 import { modeKey } from "@agenteschat/client/lib/workspace-mode";
 import {
@@ -36,6 +35,7 @@ import { useTranslation } from "react-i18next";
 import { OpenPage, Step, StepTitle } from "@/components/ai/AddAccountFlow";
 import { ConnectedDone } from "@/components/ConnectFlow";
 import { useOrg } from "@/components/org-context";
+import { useAgo } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 import { useVaultConnectionActions } from "./data";
@@ -266,6 +266,7 @@ function ConnectionRow({
   onDisconnect: () => void;
 }) {
   const { t, i18n } = useTranslation();
+  const ago = useAgo();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const actions = useVaultConnectionActions(org.id);
@@ -274,7 +275,7 @@ function ConnectionRow({
     // Its credential can't save new logins: agents keep theirs in the Vault until it is reconnected with one that can.
     c.readOnly ? t("vault.connections.readOnly") : null,
     t("vault.connections.items", { count: c.itemCount }),
-    c.syncedAt ? t("vault.connections.synced", { when: relativeTime(t, i18n.language, c.syncedAt) }) : null,
+    c.syncedAt ? t("vault.connections.synced", { when: ago(c.syncedAt) }) : null,
   ]
     .filter(Boolean)
     .join(" · ");

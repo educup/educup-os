@@ -1,5 +1,4 @@
 import { useAgentDetail, useChannels, useRuns } from "@agenteschat/client";
-import { whenAt } from "@agenteschat/client/lib/format";
 import { excerpt } from "@agenteschat/client/lib/text";
 import { modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { Button, Card, Icon } from "@agenteschat/ui";
@@ -8,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { AgentSetupCard } from "@/components/AgentSetup";
 import { SignedOutLines } from "@/components/NoAi";
 import { useOrg } from "@/components/org-context";
+import { useWhenAt } from "@/hooks/useAgo";
 import { ownsOrManages } from "@/lib/agent-edit";
 import { CardHead, useAgentEdit } from "./context";
 import { Ficha } from "./Ficha";
@@ -25,7 +25,8 @@ const RECENT = 3;
  */
 export function OverviewTab() {
   const { t, i18n } = useTranslation();
-  const locale = i18n.language;
+  const when = useWhenAt();
+  const _locale = i18n.language;
   const { org } = useOrg();
   const { agent, g, viewer, goTo, can, ownerLabel } = useAgentEdit();
   const detail = useAgentDetail(org.id, agent.id);
@@ -126,7 +127,7 @@ export function OverviewTab() {
                     </span>
                   </span>
                   <span className="agp-li__tail ac-captop">
-                    <span className="agp-li__when">{whenAt(t, locale, r.createdAt)}</span>
+                    <span className="agp-li__when">{when(r.createdAt)}</span>
                   </span>
                 </li>
               ))}

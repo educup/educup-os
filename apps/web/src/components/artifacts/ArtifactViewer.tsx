@@ -11,7 +11,7 @@ import { artifactText, KIND_ICON } from "@agenteschat/client/lib/artifacts";
 import { artifactPlace } from "@agenteschat/client/lib/drive";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { fileIcon, formatBytes, isPreviewImage, mediaKindOfArtifact, previewKind } from "@agenteschat/client/lib/files";
-import { keepWhole, relativeTime } from "@agenteschat/client/lib/format";
+import { keepWhole } from "@agenteschat/client/lib/format";
 import type { OpenTarget } from "@agenteschat/client/lib/notifications";
 import {
   Alert,
@@ -39,6 +39,7 @@ import { ViewerComments } from "@/components/live/media/ViewerComments";
 import { FilePanelContext, openLivePage } from "@/components/live/open";
 import { useOrg } from "@/components/org-context";
 import { PlaceLink } from "@/components/PlaceLink";
+import { useAgo } from "@/hooks/useAgo";
 import { useMatchMedia } from "@/hooks/useMatchMedia";
 import { copyText, type MenuEntry } from "@/lib/context-menu";
 import { lazyDialog } from "@/lib/lazy-dialog";
@@ -92,6 +93,7 @@ export function ArtifactViewer({
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
+  const ago = useAgo();
   const { org } = useOrg();
   const toast = useToast();
   const authorName = useAuthorName();
@@ -429,7 +431,7 @@ export function ArtifactViewer({
               />
               {/* Each "·" ends its line, never starts one. */}
               {[
-                relativeTime(t, i18n.language, a.updatedAt),
+                ago(a.updatedAt),
                 versioned && a.version > 1 ? t("artifacts.versionShort", { version: a.shownVersion }) : null,
                 a.content.kind === "file" ? formatBytes(i18n.language, a.content.size) : null,
               ]
@@ -601,6 +603,7 @@ function Versions({
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
+  const ago = useAgo();
   const { org } = useOrg();
   const versions = useArtifactVersions(org.id, artifact.id);
   const authorName = useAuthorName();
@@ -626,7 +629,7 @@ function Versions({
                     {t("artifacts.versionBy", {
                       version: v.version,
                       name: authorName(v.author),
-                      when: relativeTime(t, i18n.language, v.createdAt),
+                      when: ago(v.createdAt),
                     })}
                   </span>
                   {v.version === artifact.version && <Chip icon="check">{t("artifacts.latest")}</Chip>}

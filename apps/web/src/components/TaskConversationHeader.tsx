@@ -1,10 +1,11 @@
 import type { ThreadInfo } from "@agenteschat/client";
-import { joinNames, relativeTime } from "@agenteschat/client/lib/format";
+import { joinNames } from "@agenteschat/client/lib/format";
 import { AvatarStack, CloseButton, cx, Icon } from "@agenteschat/ui";
 import { useTranslation } from "react-i18next";
 import { useActors } from "@/components/actors";
 import { MetaLine } from "@/components/MetaLine";
 import { NavToggle } from "@/components/NavDrawer";
+import { useAgo } from "@/hooks/useAgo";
 
 /**
  * The conversation's header in the panel: who is in it, "Conversa da tarefa", "Bruno, Walter e Theo · 5 mensagens
@@ -23,6 +24,7 @@ export function TaskConversationHeader({
   closeLabel?: string;
 }) {
   const { t, i18n } = useTranslation();
+  const ago = useAgo();
   const actors = useActors();
   const people = thread.participants.flatMap((p) => (p.id && p.type !== "app" ? [{ type: p.type, id: p.id }] : []));
   const names = joinNames(
@@ -48,7 +50,7 @@ export function TaskConversationHeader({
           parts={[
             thread.replyCount > 0 && t("issues.conversation.messages", { count: thread.replyCount }),
             <time key="at" dateTime={thread.lastActivityAt}>
-              {relativeTime(t, i18n.language, thread.lastActivityAt)}
+              {ago(thread.lastActivityAt)}
             </time>,
           ]}
         />

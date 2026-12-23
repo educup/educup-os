@@ -17,7 +17,6 @@ import {
   formatMonth,
   formatShortDate,
   formatUsd,
-  relativeTime,
   usdSign,
 } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
@@ -76,6 +75,7 @@ import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { colorOf } from "@/components/Sky";
 import { UsageOverview } from "@/components/usage/UsageOverview";
+import { type SaysWhen, useAgo } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { usePersonalView } from "@/hooks/usePersonalView";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
@@ -173,11 +173,9 @@ export function PeopleTab({ person }: { person?: string }) {
 }
 
 /** "Agora" in a row: with which agent, where (as the viewer may see it), or when they last used one. */
-function nowLine(t: TFunction, locale: string, dir: Dir, p: PersonRow) {
+function nowLine(t: TFunction, ago: SaysWhen, dir: Dir, p: PersonRow) {
   if (!p.now) {
-    return p.lastActiveAt
-      ? t("peopleUsage.now.last", { when: relativeTime(t, locale, p.lastActiveAt) })
-      : t("peopleUsage.now.never");
+    return p.lastActiveAt ? t("peopleUsage.now.last", { when: ago(p.lastActiveAt) }) : t("peopleUsage.now.never");
   }
   return placeLine(t, p.now.place, agentName(t, dir, p.now.agentId));
 }
@@ -213,6 +211,7 @@ function UseMeter({ p }: { p: PersonRow }) {
 
 function PeopleView({ switcher, person, onLimits }: { switcher: ReactNode; person?: string; onLimits: () => void }) {
   const { t, i18n } = useTranslation();
+  const ago = useAgo();
   const { org } = useOrg();
   const look = useRightHandLook();
   const api = useApi();
@@ -437,7 +436,7 @@ function PeopleView({ switcher, person, onLimits }: { switcher: ReactNode; perso
                       <td className={p.now ? "pu-now pu-now--live" : "pu-now"}>
                         <span className={p.now?.place.kind === "private" ? "ac-iconline" : undefined}>
                           {p.now?.place.kind === "private" && <Icon name="lock" size={14} />}
-                          <span>{nowLine(t, i18n.language, dir, p)}</span>
+                          <span>{nowLine(t, ago, dir, p)}</span>
                         </span>
                       </td>
                       <td className="pu-num tabular">{formatInt(i18n.language, p.runs)}</td>
@@ -486,6 +485,7 @@ function Faces({ ids, titles }: { ids: string[]; titles?: string[] }) {
 /** "Agora": who is using which agent right now. */
 function LiveCard({ live }: { live: PeopleUsage["live"] }) {
   const { t, i18n } = useTranslation();
+  const ago = useAgo();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   if (live.length === 0) return null;
@@ -510,9 +510,7 @@ function LiveCard({ live }: { live: PeopleUsage["live"] }) {
                 {agent}
                 <span className="muted">
                   {" · "}
-                  {[placeLine(t, w.place, agent), w.title, relativeTime(t, i18n.language, w.startedAt)]
-                    .filter(Boolean)
-                    .join(" · ")}
+                  {[placeLine(t, w.place, agent), w.title, ago(w.startedAt)].filter(Boolean).join(" · ")}
                 </span>
               </span>
             </li>
@@ -581,6 +579,7 @@ function DaysChart({ data, money }: { data: PersonUsage; money: boolean }) {
 /** What they did, newest first: a channel's work with its title; a DM or a private channel as a count. */
 function RecentList({ data }: { data: PersonUsage }) {
   const { t, i18n } = useTranslation();
+  const ago = useAgo();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const amount = (v: number) =>
@@ -595,7 +594,7 @@ function RecentList({ data }: { data: PersonUsage }) {
             ? r.place.kind === "routine"
               ? [
                   t("peopleUsage.drawer.routine", { name: r.place.routineName ?? "" }),
-                  [agent, relativeTime(t, i18n.language, r.startedAt)].join(" · "),
+                  [agent, ago(r.startedAt)].join(" · "),
                 ]
               : [
                   r.title || t("peopleUsage.drawer.untitled"),

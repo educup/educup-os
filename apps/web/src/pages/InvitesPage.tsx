@@ -15,7 +15,7 @@ import {
   useWorkspaceLimits,
 } from "@agenteschat/client";
 import { errorCode } from "@agenteschat/client/lib/errors";
-import { formatShortDate, joinNames, relativeTime, timeLeft } from "@agenteschat/client/lib/format";
+import { formatShortDate, joinNames, timeLeft } from "@agenteschat/client/lib/format";
 import { approvalCargos, linkNeedsAttention } from "@agenteschat/client/lib/invite-start";
 import { approvalNews, JOIN_REASON_MAX, sendsEmail, waitsForRoom } from "@agenteschat/client/lib/join-requests";
 import { approveWaitsText, membersFull } from "@agenteschat/client/lib/limits";
@@ -61,6 +61,7 @@ import { useOrg } from "@/components/org-context";
 import { RolesPicker } from "@/components/roles/RolesPicker";
 import { SettingsHeadActions } from "@/components/SettingsHead";
 import { useSupportChat } from "@/components/SupportChat";
+import { useAgo, useTimeWords } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { copyText } from "@/lib/context-menu";
@@ -284,6 +285,7 @@ function WaitingRequests({
   action?: string;
 }) {
   const { t, i18n } = useTranslation();
+  const said = useTimeWords(whenWords);
   const { org } = useOrg();
   const toast = useToast();
   const list = useJoinRequests(org.id);
@@ -371,7 +373,7 @@ function WaitingRequests({
               const answering =
                 (approve.isPending && approve.variables?.id === r.id) ||
                 (deny.isPending && deny.variables?.id === r.id);
-              const when = whenWords(t, i18n.language, r.createdAt);
+              const when = said(r.createdAt);
               const by = r.suggestedBy ?? null;
               const outsideOf = r.outsideOf ?? null;
               const how = outsideOf
@@ -547,6 +549,7 @@ const newestFirst = (a: { createdAt: string }, b: { createdAt: string }) => b.cr
  */
 function InviteLinks({ links, look }: { links: readonly InviteLink[]; look: Look }) {
   const { t, i18n } = useTranslation();
+  const ago = useAgo();
   const { org, me } = useOrg();
   const turnOff = useTurnOffInviteLink(org.id);
   const [copied, copy] = useCopied();
@@ -586,12 +589,12 @@ function InviteLinks({ links, look }: { links: readonly InviteLink[]; look: Look
                   sub={
                     l.createdBy
                       ? t("members.link.earlier", {
-                          when: relativeTime(t, i18n.language, l.createdAt),
+                          when: ago(l.createdAt),
                           name: l.createdBy,
                           date: date(l.expiresAt),
                         })
                       : t("members.link.earlierNoName", {
-                          when: relativeTime(t, i18n.language, l.createdAt),
+                          when: ago(l.createdAt),
                           date: date(l.expiresAt),
                         })
                   }
@@ -731,6 +734,7 @@ function EmailInvitations({
   loading: boolean;
 }) {
   const { t, i18n } = useTranslation();
+  const said = useTimeWords(whenWords);
   const { org, me } = useOrg();
   const toast = useToast();
   const resend = useResendInvitation(org.id);
@@ -836,9 +840,7 @@ function EmailInvitations({
                     {t("members.invitations.resentState", { date: date(again) })}
                   </State>
                 ) : off ? (
-                  <State icon="clock">
-                    {t("members.invitations.expired", { when: whenWords(t, i18n.language, inv.expiresAt) })}
-                  </State>
+                  <State icon="clock">{t("members.invitations.expired", { when: said(inv.expiresAt) })}</State>
                 ) : (
                   <State icon="clock" tone={soon ? "soon" : undefined}>
                     {t("members.invitations.expires", { left })}

@@ -45,7 +45,6 @@ import {
   nextLabel,
   relativeTime,
   toYmd,
-  whenAt,
 } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { can } from "@agenteschat/client/lib/permissions";
@@ -181,6 +180,7 @@ import { RoutineReachWarnings } from "@/components/RoutineReachWarnings";
 import { RoutineTemplateSelect } from "@/components/RoutineTemplates";
 import { useComputerEdition, useNamesComputers } from "@/components/WorkspaceComputer";
 import { ZoneSelect } from "@/components/ZoneSelect";
+import { useWhenAt } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useEdited } from "@/hooks/useEdited";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
@@ -561,6 +561,7 @@ function fixFor(r: Routine, agent: Agent | undefined): RoutineFix | null {
 /** The runs as words, for the strip's label and the horizon's tooltips. */
 function useRunWords() {
   const { t, i18n } = useTranslation();
+  const whenOf = useWhenAt();
   const say = useSay();
   return {
     status: (s: RunStatus) => t(`routines.statusWord.${s}`),
@@ -583,7 +584,7 @@ function useRunWords() {
       if (runs.length === 0) return t("routines.stripNone");
       // A sentence per run. The first follows the label's colon, so only the others start with a capital.
       const list = runs.map((x, i) => {
-        const when = whenAt(t, i18n.language, x.at);
+        const when = whenOf(x.at);
         return `${i > 0 ? capitalize(when, i18n.language) : when}: ${t(`routines.statusWord.${x.status}`)}`;
       });
       return t("routines.stripLabel", { list: list.join(". ") });
@@ -594,6 +595,7 @@ function useRunWords() {
 /** "Próxima em 10 min" (within a day), else "Próxima sex 16 out, 10:00". */
 function useNextText() {
   const { t, i18n } = useTranslation();
+  const when = useWhenAt();
   const say = useSay();
   return (r: Routine, now: Date) => {
     const n = nextLine(r, now);
@@ -601,7 +603,7 @@ function useNextText() {
       case "running":
         return say(atWorkWords(r));
       case "fired":
-        return t("routines.firedAt", { when: whenAt(t, i18n.language, n.at) });
+        return t("routines.firedAt", { when: when(n.at) });
       case "canceled":
         return t("routines.canceled");
       case "paused":
@@ -708,6 +710,7 @@ function triggerIcon(r: Routine, widget: boolean, reminder: boolean): IconName {
  */
 function RowRuns({ routine: r, running, onOpenRuns }: { routine: Routine; running: boolean; onOpenRuns: () => void }) {
   const { t, i18n } = useTranslation();
+  const when = useWhenAt();
   const actors = useActors();
   const say = useSay();
   const { color } = useLook()(r.agentId);
@@ -717,7 +720,7 @@ function RowRuns({ routine: r, running, onOpenRuns }: { routine: Routine; runnin
   const bar = (i: number): RunBar => {
     const x = i < 0 ? atWork : finished[i];
     const took = x?.finishedAt ? formatDuration(t, Date.parse(x.finishedAt) - Date.parse(x.at)) : null;
-    const head = [x && capitalize(whenAt(t, i18n.language, x.at), i18n.language), took].filter(Boolean).join(" · ");
+    const head = [x && capitalize(when(x.at), i18n.language), took].filter(Boolean).join(" · ");
     const how =
       i < 0 || !x ? say(atWorkWords(r)) : say(runOutcome(x, (id) => actors.dir.memberById.get(id)?.name ?? null));
     return {
@@ -1014,6 +1017,7 @@ function RoutineHorizon({
   onPick: (agentId: string) => void;
 }) {
   const { t, i18n } = useTranslation();
+  const when = useWhenAt();
   const { org } = useOrg();
   const look = useLook();
   const actors = useActors();
@@ -1137,7 +1141,7 @@ function RoutineHorizon({
               role="img"
               aria-label={
                 next
-                  ? t("routines.horizon.lane", { name, when: whenAt(t, i18n.language, next.at) })
+                  ? t("routines.horizon.lane", { name, when: when(next.at) })
                   : t("routines.horizon.laneNone", { name })
               }
             >
@@ -2003,6 +2007,7 @@ const RUN_NODE_ICON: Record<RunStatus, IconName> = { ok: "check", silent: "dash"
  */
 function RunItem({ run: x, routine: r }: { run: RoutineRun; routine: Routine }) {
   const { t, i18n } = useTranslation();
+  const when = useWhenAt();
   const actors = useActors();
   const say = useSay();
   const pixel = runPixelStatus(x.status);
@@ -2029,7 +2034,7 @@ function RunItem({ run: x, routine: r }: { run: RoutineRun; routine: Routine }) 
         <RunChatLink run={x} />
         {r.canManage && x.calls ? <RunCalls routine={r} run={x} count={x.calls} /> : null}
       </div>
-      <time dateTime={x.at}>{whenAt(t, i18n.language, x.at)}</time>
+      <time dateTime={x.at}>{when(x.at)}</time>
     </li>
   );
 }
@@ -2037,6 +2042,7 @@ function RunItem({ run: x, routine: r }: { run: RoutineRun; routine: Routine }) 
 /** A webhook run's calls as they were kept, for who manages the routine: read when opened. */
 function RunCalls({ routine: r, run: x, count }: { routine: Routine; run: RoutineRun; count: number }) {
   const { t, i18n } = useTranslation();
+  const when = useWhenAt();
   const { org } = useOrg();
   const [open, setOpen] = useState(false);
   const calls = useRoutineRunCalls(org.id, r.id, open ? x.id : null);
@@ -2063,7 +2069,7 @@ function RunCalls({ routine: r, run: x, count }: { routine: Routine; run: Routin
                 <li key={c.n} className="routine-run-calls__item">
                   <span className="small muted">
                     {[
-                      `${c.method} ${whenAt(t, i18n.language, c.at)}`,
+                      `${c.method} ${when(c.at)}`,
                       formatBytes(i18n.language, c.bytes),
                       ...(c.test ? [t("routines.webhook.callTest")] : []),
                       ...(c.cut ? [t("routines.runCalls.cut")] : []),
@@ -2475,6 +2481,7 @@ function HookQuestion(props: {
 /** One call: how it ended, its size, Teste when Testar sent it, and the agent's message of the run it went into. */
 function HookCallItem({ call: c, run }: { call: RoutineHookCall; run: RoutineRun | undefined }) {
   const { t, i18n } = useTranslation();
+  const when = useWhenAt();
   const refused = isRefusedHookCall(c.outcome);
   return (
     <li className="routine-runs__item">
@@ -2491,7 +2498,7 @@ function HookCallItem({ call: c, run }: { call: RoutineHookCall; run: RoutineRun
         </b>
         {run && <RunChatLink run={run} />}
       </span>
-      <time dateTime={c.at}>{whenAt(t, i18n.language, c.at)}</time>
+      <time dateTime={c.at}>{when(c.at)}</time>
     </li>
   );
 }

@@ -1,7 +1,6 @@
 import type { Issue, IssueActivity } from "@agenteschat/client";
 import { useArtifact, useIssueAction } from "@agenteschat/client";
 import { formatBytes } from "@agenteschat/client/lib/files";
-import { whenAt } from "@agenteschat/client/lib/format";
 import { Button, CloseButton, EmptyState, Icon, pastedFiles, Segmented, Spinner } from "@agenteschat/ui";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,6 +9,7 @@ import { useArtifactDownload } from "@/components/artifacts/ArtifactActions";
 import { useArtifactViewer } from "@/components/artifacts/viewer-context";
 import { DrivePreview } from "@/components/drive/DrivePreview";
 import { useOrg } from "@/components/org-context";
+import { useWhenAt } from "@/hooks/useAgo";
 import { type PendingFile, useComposerFiles } from "@/hooks/useComposerFiles";
 import { useFileDrop } from "@/hooks/useFileDrop";
 import { useToast } from "@/lib/toast";
@@ -28,12 +28,13 @@ export interface IssueFileEntry {
  */
 export function useIssueFileEntries(issue: Issue, activity: IssueActivity[]): IssueFileEntry[] {
   const { t, i18n } = useTranslation();
+  const whenOf = useWhenAt();
   const actors = useActors();
   const linked = new Set(issue.artifacts.map((f) => f.id));
   const seen = new Set<string>();
   const out: IssueFileEntry[] = [];
   for (const a of activity) {
-    const when = whenAt(t, i18n.language, a.createdAt);
+    const when = whenOf(a.createdAt);
     for (const f of a.attachments ?? []) {
       if (seen.has(f.id) || !linked.has(f.id)) continue;
       seen.add(f.id);

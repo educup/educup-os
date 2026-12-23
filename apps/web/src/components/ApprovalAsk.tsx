@@ -40,7 +40,7 @@ import {
   decisionOutcome,
   requesterDecidesLine,
 } from "@agenteschat/client/lib/approval-words";
-import { daysBetween, formatTime, nextLabel, whenAt } from "@agenteschat/client/lib/format";
+import { daysBetween, formatTime, nextLabel } from "@agenteschat/client/lib/format";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { Button, cx, type IconName } from "@agenteschat/ui";
 import type { TFunction } from "i18next";
@@ -49,6 +49,7 @@ import { useTranslation } from "react-i18next";
 import { AheadLine, ApprovalMore, CancelAhead } from "@/components/ApprovalItem";
 import { hasOwnMark } from "@/components/ConnectorIcon";
 import { useOrg } from "@/components/org-context";
+import { type SaysWhen, useWhenAt } from "@/hooks/useAgo";
 import { inlineWords, Markdown } from "@/lib/markdown";
 import {
   ApproveAll,
@@ -168,6 +169,7 @@ export function ApprovalAsk({
   summary?: boolean;
 }) {
   const { t, i18n } = useTranslation();
+  const when = useWhenAt();
   const { org, me } = useOrg();
   const deciding = useApprovalsDeciding(org.id, [row.id]);
   const known = useApprovals(org.id).data;
@@ -216,7 +218,7 @@ export function ApprovalAsk({
       answer={
         pending
           ? undefined
-          : approvalAnswer(t, i18n.language, approval, me.user.id, members, approvalLine([approval], known), zone)
+          : approvalAnswer(t, i18n.language, when, approval, me.user.id, members, approvalLine([approval], known), zone)
       }
       heading={{
         title: glance.title,
@@ -267,6 +269,7 @@ export function ApprovalAsk({
 function approvalAnswer(
   t: TFunction,
   locale: string,
+  when: SaysWhen,
   approval: Approval,
   meId: string,
   members: Map<string, Member>,
@@ -278,12 +281,12 @@ function approvalAnswer(
   const ahead = aheadPhase(approval);
   const waitsOn = line.get(approval.id)?.waitsOn;
   const ended = approvalEndedAt(approval);
-  const lines = endNotes(t, locale, approval, zone);
+  const lines = endNotes(t, locale, when, approval, zone);
   return {
     done: approval.status === "approved",
     refused: approval.status === "refused",
     text: decisionOutcome(t, approval, meId, (id) => members.get(id)?.name),
-    time: ended ? endedWords(t, locale, approval, ended) : undefined,
+    time: ended ? endedWords(locale, when, approval, ended) : undefined,
     note: waitsOn ? (
       <HeldLine approval={approval} waitsOn={waitsOn} />
     ) : lines.length > 0 ? (
@@ -294,13 +297,13 @@ function approvalAnswer(
 }
 
 /** What a decided request says under how it ended: when an approved-ahead one runs or ran, and the refusal's reason. */
-function endNotes(t: TFunction, locale: string, approval: Approval, zone: string): string[] {
+function endNotes(t: TFunction, locale: string, when: SaysWhen, approval: Approval, zone: string): string[] {
   const ahead = aheadPhase(approval);
   return [
     ahead === "scheduled" && approval.runAt
       ? t("approval.ahead.scheduled", { when: nextLabel(locale, approval.runAt, zone) })
       : ahead === "ran" && approval.executedAt
-        ? t("approval.ahead.ran", { when: whenAt(t, locale, approval.executedAt) })
+        ? t("approval.ahead.ran", { when: when(approval.executedAt) })
         : aheadEndLine(t, approval),
     approval.reason ? t("approval.reasonLine", { reason: approval.reason }) : null,
   ].filter((l): l is string => Boolean(l));
@@ -338,8 +341,8 @@ function ApprovalPreview({ approval }: { approval: Approval }) {
  * When a request ended, as its card says it: the clock on the day it was asked (the conversation's day says that day),
  * else with its day ("ontem 10:30", "12 out").
  */
-const endedWords = (t: TFunction, locale: string, approval: Approval, ended: string) =>
-  daysBetween(ended, new Date(approval.createdAt)) === 0 ? formatTime(locale, ended) : whenAt(t, locale, ended);
+const endedWords = (locale: string, when: SaysWhen, approval: Approval, ended: string) =>
+  daysBetween(ended, new Date(approval.createdAt)) === 0 ? formatTime(locale, ended) : when(ended);
 
 /** "3 pedidos de Ada para Executar sql": a run of requests, said as one. */
 const runHead = (t: TFunction, run: Approval[], agent: Agent | undefined) =>
@@ -581,6 +584,7 @@ function GroupItem({
   members: Map<string, Member>;
 }) {
   const { t, i18n } = useTranslation();
+  const when = useWhenAt();
   const { org, me } = useOrg();
   const zone = useRoutineZone(org.id, approval.routineId);
   const via = useApprovalVia(approval);
@@ -602,7 +606,7 @@ function GroupItem({
     // Replaced by the agent's newer request for the same action, on the card under it: quiet, nothing to do about it.
     const replaced = approval.status === "canceled" && Boolean(approval.supersededById);
     // As the card of one says it, unless something before it holds it (that line says why).
-    const notes = replaced || place?.waitsOn ? [] : endNotes(t, i18n.language, approval, zone);
+    const notes = replaced || place?.waitsOn ? [] : endNotes(t, i18n.language, when, approval, zone);
     return (
       <li
         className={cx("rq__item rq__item--done ac-actline", replaced && "rq__item--replaced")}
@@ -626,7 +630,7 @@ function GroupItem({
               {ended && (
                 <>
                   {" "}
-                  <span className="rq__result-time">· {endedWords(t, i18n.language, approval, ended)}</span>
+                  <span className="rq__result-time">· {endedWords(i18n.language, when, approval, ended)}</span>
                 </>
               )}
               {!replaced && !place?.waitsOn && (approval.result?.notRunAfter || approval.result?.notRunReason)
