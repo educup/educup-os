@@ -104,9 +104,13 @@ export function createReach() {
 
 export type Reach = ReturnType<typeof createReach>;
 
-/** Whether a row is drawn whole, and the ref of its element while it isn't. */
-export function useReach(reach: Reach, key: string, scrolls: boolean) {
-  const [whole, setWhole] = useState(() => reach.isWhole(key));
+/**
+ * Whether a row is drawn whole, and the ref of its element while it isn't. `always`: on the icon rail, whose rows are
+ * their faces alone and stand outside the list that scrolls.
+ */
+export function useReach(reach: Reach, key: string, scrolls: boolean, always = false) {
+  const [reached, setWhole] = useState(() => reach.isWhole(key));
+  const whole = reached || always;
   const ref = whole
     ? undefined
     : (el: Element | null) => (el ? reach.wait(key, { el, show: () => setWhole(true), scrolls }) : undefined);

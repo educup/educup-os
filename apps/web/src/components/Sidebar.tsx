@@ -550,11 +550,12 @@ export const Sidebar = memo(function Sidebar() {
       acts={acts}
       reach={reach}
       t={t}
+      rail={rail}
       {...(place ?? favoriteDrag.none)}
     />
   );
   const rightHandRow = rightHand && (
-    <RightHandRow key={rightHand.id} agent={rightHand} dm={rightHandDm} acts={acts} reach={reach} t={t} />
+    <RightHandRow key={rightHand.id} agent={rightHand} dm={rightHandDm} acts={acts} reach={reach} t={t} rail={rail} />
   );
   // Only the middle scrolls: the workspace card on top and the foot stay put. The active item paints its own
   // background (no sliding pill).
@@ -2385,7 +2386,7 @@ function PinnedMark() {
  * `live`: it works, waits or wrote to me. `rail`: the icon rail, which hides its lines.
  */
 const AgentRow = memo(function AgentRow(props: AgentRowProps) {
-  const [whole, waiting] = useReach(props.reach, props.agent.id, true);
+  const [whole, waiting] = useReach(props.reach, props.agent.id, true, props.rail);
   return (
     <ErrorBoundary
       resetKey={props.agent}
@@ -2603,7 +2604,7 @@ function AgentRowBody({
  */
 const RightHandRow = memo(function RightHandRow(props: RightHandRowProps) {
   const { agent: a, dm, reach, t } = props;
-  const [whole, waiting] = useReach(reach, a.id, true);
+  const [whole, waiting] = useReach(reach, a.id, true, props.rail);
   const orgId = useOrg().org.id;
   if (whole) return <RightHandRowBody {...props} />;
   return (
@@ -2627,7 +2628,8 @@ type RightHandRowProps = {
   /** Its DM, for its unread count and its last message, under its name in the detailed list. */
   dm: DirectMessage | undefined;
   acts: RowActs;
-} & FarProps;
+} & FarProps &
+  OnRail;
 
 function RightHandRowBody({ agent: a, dm, acts }: RightHandRowProps) {
   const unread = dm?.unread ?? 0;
@@ -2680,7 +2682,7 @@ function RightHandRowBody({ agent: a, dm, acts }: RightHandRowProps) {
 
 /** A person under "Mensagens diretas": their face with its presence badge, the name; their line in the title (ADR 0084). */
 const PersonRow = memo(function PersonRow(props: PersonRowProps) {
-  const [whole, waiting] = useReach(props.reach, props.member.userId, true);
+  const [whole, waiting] = useReach(props.reach, props.member.userId, true, props.rail);
   return (
     <ErrorBoundary resetKey={props.member} fallback={unshownRow}>
       {whole ? <PersonRowBody {...props} /> : <FarPersonRow {...props} waiting={waiting} />}
@@ -2694,6 +2696,7 @@ type PersonRowProps = {
   dm: DirectMessage | undefined;
   acts: RowActs;
 } & FarProps &
+  OnRail &
   FavoritePlace;
 
 function PersonRowBody({ member: m, dm, acts, favorite, favoriteDrop, favoriteActs }: PersonRowProps) {
@@ -2787,6 +2790,11 @@ function useLastLine(last: DirectMessage["lastMessage"] | undefined) {
 interface FarProps {
   reach: Reach;
   t: TFunction;
+}
+
+/** The icon rail, whose rows are their faces alone. */
+interface OnRail {
+  rail: boolean;
 }
 
 /**

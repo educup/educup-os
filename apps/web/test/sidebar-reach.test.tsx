@@ -3,7 +3,9 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
+import { keys, type Member } from "@agenteschat/client";
 import { act, cleanup, within } from "@testing-library/react";
+import { toggleSidebar } from "@/components/sidebar-state";
 import { ADA_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedDm, seedState } from "./fake-api";
 import { renderApp, settle } from "./render";
 
@@ -102,6 +104,22 @@ describe("a row out of sight", () => {
     await settle(2);
     expect(joao().querySelector(".ac-avatar")?.childElementCount).toBeGreaterThan(0);
     expect(document.activeElement).toBe(joao());
+  });
+
+  test("on the icon rail every row is whole, one that joins later too: it is its face alone there", async () => {
+    const { services } = await open();
+    await act(async () => toggleSidebar());
+    undo.push(toggleSidebar);
+    await settle(2);
+    expect(nav().dataset.rail).toBe("true");
+    await act(async () =>
+      services.queryClient.setQueryData<Member[]>(keys.members(ORG_ID), (list) =>
+        list?.concat({ ...(list[0] as Member), userId: "u-nova", name: "Nova Pessoa", handle: "nova" }),
+      ),
+    );
+    await settle(2);
+    for (const row of [joao(), ada(), link("/dm/person/u-nova")])
+      expect(row.querySelector(".ac-avatar")?.childElementCount).toBeGreaterThan(0);
   });
 
   test("in sight as the list comes in, it is whole at once", async () => {
