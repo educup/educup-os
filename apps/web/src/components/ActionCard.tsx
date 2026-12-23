@@ -72,10 +72,10 @@ import { CostlyProposalCardView } from "@/components/CostlyProposalCard";
 import { CalendarProposalCardView } from "@/components/calendar/ProposalCard";
 import { useConnectAi } from "@/components/connect-ai-context";
 import { useInviteDialog } from "@/components/invite/InviteDialog";
-import { MailIcon } from "@/components/MailConnect";
+import { MailIcon } from "@/components/MailIcon";
 import { useNewAgent } from "@/components/new-agent/new-agent-context";
 import { useOrg } from "@/components/org-context";
-import { PersonLimitCardView } from "@/components/PeopleUsage";
+import { PersonLimitCardView } from "@/components/PersonLimitCard";
 import { type RequestAnswer, RequestCard, RequestDone, RequestOpen, useExpired } from "@/components/RequestCard";
 import { ApprovalsCardView } from "@/components/RightHandApprovalsCard";
 import {

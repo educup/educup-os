@@ -652,3 +652,4 @@ export {
 } from "./widgets/WidgetCard";
 export { WidgetGlyph, WidgetSizeGlyph } from "./widgets/WidgetGlyph";
 export { useWindowLook, type WindowLook } from "./window-look";
+export { wordsBox } from "./words-width";

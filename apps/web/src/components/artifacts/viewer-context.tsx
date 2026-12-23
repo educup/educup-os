@@ -17,7 +17,7 @@ import { lazyDialog } from "@/lib/lazy-dialog";
  * viewer itself (`ArtifactViewer.tsx`, with every kind's view and editor) comes when a file opens.
  */
 
-const LazyArtifactViewer = lazyDialog(() => import("./ArtifactViewer").then((m) => m.ArtifactViewer));
+const LazyArtifactViewer = lazyDialog(() => import("./ArtifactViewer").then((m) => m.ArtifactViewer), "idle");
 
 /** Asks for the viewer's code ahead of the file it opens. A failure is nobody's news: opening it asks again. */
 export const preloadArtifactViewer = () => void LazyArtifactViewer.preload().catch(() => undefined);
