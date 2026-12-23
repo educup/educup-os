@@ -12,7 +12,7 @@ This adds to ADR 0268 (`GET …/boot`).
 
 ## Decision
 
-1. **`boot` has a part for every read of the web app's first screen.** `parts` names the ones wanted. Without it the answer is the 13 of ADR 0268, so an app installed before this gets what it knows. `channelId` is the conversation on screen, a channel or a DM, for the parts that are one's (left out without it). `personal=1` makes `agents` and `formerAgents` what their routes answer with `personal=1`.
+1. **`boot` has a part for every read of the web app's first screen.** `parts` names the ones wanted. Without it the answer is the 13 of ADR 0268, so an app installed before this gets what it knows. `channelId` is the conversation on screen, a channel or a DM, for the parts that are one's (left out without it). `personal=1` makes `agents` and `formerAgents` what their routes answer with `personal=1`, and `threadPeople=4` makes `threads` and `archivedThreads` what theirs answers with `people=4`: the first four participants of each thread and `participantCount`.
 2. **A part is answered by its own route's handler**, taken from the app's own list of routes, with the person `boot` already knows and the query as the route's own schema reads it. What a request goes through before its handler ran once, for `boot`. The handler's body goes into the answer as it is.
 3. **Nothing that guards a route is skipped.** `partRoute` looks at everything that matches the part's path. A middleware it doesn't know to let reads pass (`letsReadsPass`) sends the part through the whole app, as before.
 4. **A part fails alone**, with the status and body its route answers. An unexpected failure is logged with the part's own route.

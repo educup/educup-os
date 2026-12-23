@@ -131,6 +131,8 @@ export interface ThreadInfo {
   lastMessage: { author: Actor; excerpt: string; meta: PreviewMeta | null; createdAt: string } | null;
   /** Distinct authors of the root and the replies: people and agents. */
   participants: Actor[];
+  /** Asked with `people`: how many took part, `participants` being the first of them. */
+  participantCount?: number;
   /**
    * An agent run here is queued or running, or one handed work by a run here (`tell_agent`, `ask_agent`, one hop)
    * is: what works for this thread from two agents' DM counts here (ADR 0084 addendum of 2026-11-13).
@@ -1034,6 +1036,8 @@ export interface ListThreadsInput {
   q?: string;
   cursor?: string | null;
   limit?: number;
+  /** At most this many participants of each thread, and `participantCount` for all of them. */
+  people?: number;
 }
 
 interface ThreadSqlRow {
@@ -1477,6 +1481,19 @@ function participantsOf(r: ThreadSqlRow): Actor[] {
   });
 }
 
+/**
+ * The first `most` who wrote in it, and how many did. Two people stay among them when there are two: the phone lists a
+ * thread where two people talk.
+ */
+function withFewer(view: ThreadInfo, most: number): ThreadInfo {
+  const all = view.participants;
+  const people = all.filter((p) => p.type === "person").slice(0, 2);
+  const kept = new Set([...people, ...all].slice(0, Math.max(most, people.length)));
+  const first = all.slice(0, most);
+  const enough = first.filter((p) => p.type === "person").length >= people.length;
+  return { ...view, participants: enough ? first : all.filter((p) => kept.has(p)), participantCount: all.length };
+}
+
 function toView(r: ThreadSqlRow, later: ReadonlyMap<string, string>, userId: string, isAdmin: boolean): ThreadInfo {
   const last = r.last_reply ?? null;
   const lastMeta = jsonOf(last?.meta ?? null);
@@ -1566,7 +1583,9 @@ export async function listThreads(
   const isAdmin = can(membership, "manage_channels");
   const { rows, nextCursor } = await queryThreads(db, actorId, input);
   const later = await returnsLater(db, input.orgId, actorId, rows);
-  return { threads: rows.map((r) => toView(r, later, actorId, isAdmin)), nextCursor };
+  const { people } = input;
+  const views = rows.map((r) => toView(r, later, actorId, isAdmin));
+  return { threads: people ? views.map((v) => withFewer(v, people)) : views, nextCursor };
 }
 
 /** One thread as the list shows it (any state), for whoever reads its channel. */

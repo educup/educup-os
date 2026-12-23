@@ -70,6 +70,7 @@ const Thread = z
     lastActivityAt: z.string(),
     lastMessage: z.object({ author: Actor, excerpt: z.string(), meta: PreviewMeta, createdAt: z.string() }).nullable(),
     participants: z.array(Actor),
+    participantCount: z.number().int().optional().openapi({ description: "With `people`: how many there are." }),
     working: z.boolean().openapi({
       description:
         "An agent run is queued or running in this thread, or one a run here handed work to (`tell_agent`, `ask_agent`) is.",
@@ -143,6 +144,10 @@ const ListQuery = z.object({
   q: z.string().max(200).optional(),
   cursor: z.string().max(400).optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
+  people: z.coerce.number().int().min(2).max(20).optional().openapi({
+    description:
+      "At most this many `participants` of each thread, what a row shows, with `participantCount` for all of them. Two people stay among them when there are two. Absent: all of them.",
+  }),
 });
 const ThreadList = z.object({ threads: z.array(Thread), nextCursor: z.string().nullable() });
 

@@ -3,6 +3,7 @@ import { and, eq, inArray, rowsOf, schema, sql } from "@agenteschat/db";
 import { insertMessage } from "../src/messages";
 import { AGENT_ONLY_NOTICES, QUIET_NOTICES, quietNoticeSql } from "../src/notices";
 import { threadActivityDrift } from "../src/thread-activity";
+import { listThreads } from "../src/threads";
 import { addMember, type Fixture, setup } from "./fixtures";
 
 const { messages, threadActivity, threads } = schema;
@@ -161,6 +162,32 @@ test("a root deleted, with a line left in its place or none, and a root that is 
   const routine = await post("call", null, { routine: { id: Bun.randomUUIDv7() } });
   await post("1", routine.id, {}, true);
   expect(await facts(routine.id)).toEqual([`person:${f.owner.id}`, true, false]);
+});
+
+test("a list with fewer participants says how many there are, two people among them", async () => {
+  const [ben, cleo] = [
+    await addMember(f.db, f.org.id, "member", "ben"),
+    await addMember(f.db, f.org.id, "member", "cleo"),
+  ];
+  const root = await post("root", null, {}, true);
+  for (const author of [f.agent.id, ben.id, cleo.id])
+    await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      threadId: root.id,
+      author:
+        author === f.agent.id
+          ? { type: "agent", agentId: author, runId: null, hop: 0, stretchId: null }
+          : { type: "person", userId: author },
+      body: "1",
+    });
+  const list = async (people?: number) =>
+    (await listThreads(f.db, f.owner.id, { orgId: f.org.id, channelId: f.general.id, people })).threads[0];
+  const whole = await list();
+  expect(whole?.participants.map((p) => p.id)).toEqual([f.agent.id, ben.id, cleo.id]);
+  expect(whole && "participantCount" in whole).toBe(false);
+  expect(await list(3)).toEqual({ ...whole, participantCount: 3 } as never);
+  expect(await list(2)).toMatchObject({ participantCount: 3, participants: [{ id: ben.id }, { id: cleo.id }] });
 });
 
 test("a person who leaves the server, and a channel deleted with all of it", async () => {

@@ -54,12 +54,15 @@ const bootOf = async (b: Browser, query = "") => {
 };
 
 /** Each part of one boot beside its own route's answer, to the byte. */
-async function compare(b: Browser, channelId: string, personal: boolean) {
-  const boot = await bootOf(b, `?parts=${ALL.join(",")}&channelId=${channelId}${personal ? "&personal=1" : ""}`);
+async function compare(b: Browser, channelId: string, personal: boolean, threadPeople?: number) {
+  const boot = await bootOf(
+    b,
+    `?parts=${ALL.join(",")}&channelId=${channelId}${personal ? "&personal=1" : ""}${threadPeople ? `&threadPeople=${threadPeople}` : ""}`,
+  );
   expect(Object.keys(boot.parts).sort()).toEqual([...ALL].sort());
   const statuses: Record<string, number> = {};
   for (const part of ALL) {
-    const own = await b(`/api/app${bootPartPath(part, { orgId, channelId, personal })}`);
+    const own = await b(`/api/app${bootPartPath(part, { orgId, channelId, personal, threadPeople })}`);
     const answered = boot.parts[part];
     expect({ part, status: answered?.status, body: JSON.stringify(answered?.body) }).toEqual({
       part,
@@ -76,6 +79,11 @@ test("each part is, to the byte, what its own route answers: the owner, on an op
   expect(Object.entries(statuses).filter(([, status]) => status !== 200)).toEqual([]);
   expect(JSON.stringify(boot.parts.messages)).toContain("Bom dia, @bruno");
   expect(JSON.stringify(boot.parts.pins)).toContain("Bom dia, @bruno");
+});
+
+test("with `threadPeople`, its threads as their route answers them so", async () => {
+  const { boot } = await compare(people.owner, general, true, 2);
+  expect(JSON.stringify(boot.parts.threads)).toContain('"participantCount":2');
 });
 
 test("the same for a member: what they may not read is refused in its part, with their own agents alone", async () => {
