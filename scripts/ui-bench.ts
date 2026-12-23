@@ -76,7 +76,14 @@ async function stop(code: number): Promise<never> {
   browser?.close(9);
   server.stdin.end();
   await server.exited;
-  rmSync(work, { recursive: true, force: true });
+  // Windows holds a file until every process that had it open is gone, a moment after they are killed.
+  for (let i = 0; existsSync(work) && i < 60; i++) {
+    try {
+      rmSync(work, { recursive: true, force: true });
+    } catch {
+      await Bun.sleep(500);
+    }
+  }
   process.exit(code);
 }
 

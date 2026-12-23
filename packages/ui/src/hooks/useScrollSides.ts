@@ -1,14 +1,8 @@
-import { type RefObject, useEffect, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
+import { watchSize } from "./sizeWatch";
 
 /** The ends of a sideways scroller with more past them; undefined: it all fits, or it isn't drawn yet. */
 export type ScrollSides = "start" | "end" | "both" | undefined;
-
-type Target = { el: HTMLElement; set: (next: ScrollSides) => void };
-
-/** Shared ResizeObserver across all `useScrollSides` instances to batch reads into one pass. */
-const targets = new Map<Element, Target>();
-let sharedRo: ResizeObserver | null = null;
-let sharedRoCtor: typeof ResizeObserver | null = null;
 
 function readSides(el: HTMLElement): ScrollSides {
   const start = el.scrollLeft > 1;
@@ -16,65 +10,36 @@ function readSides(el: HTMLElement): ScrollSides {
   return start && end ? "both" : start ? "start" : end ? "end" : undefined;
 }
 
-function getResizeObserver(): ResizeObserver | null {
-  if (typeof ResizeObserver === "undefined") return null;
-  if (sharedRo && sharedRoCtor === ResizeObserver) return sharedRo;
-  sharedRo?.disconnect();
-  sharedRoCtor = ResizeObserver;
-  sharedRo = new ResizeObserver((entries) => {
-    const batch = new Set<Target>();
-    if (!entries || entries.length === 0) {
-      for (const t of targets.values()) batch.add(t);
-    } else {
-      for (const entry of entries) {
-        const t = targets.get(entry.target);
-        if (t) batch.add(t);
-      }
-    }
-    const results: { set: (next: ScrollSides) => void; next: ScrollSides }[] = [];
-    for (const t of batch) {
-      if (!t.el.isConnected) continue;
-      results.push({ set: t.set, next: readSides(t.el) });
-    }
-    for (const r of results) r.set(r.next);
-  });
-  for (const node of targets.keys()) sharedRo.observe(node);
-  return sharedRo;
-}
-
 /**
  * Which ends of a sideways scroller have more past them, kept as it scrolls or resizes (and as its content does):
- * what fades at its edges and which arrows it offers (a carousel, the task board, a table in a message).
+ * what fades at its edges and which arrows it offers (a carousel, the task board, a table in a message). Shown again
+ * (a conversation kept behind another), it keeps its answer and checks it against the frame's own layout (`watchSize`).
  */
 export function useScrollSides(ref: RefObject<HTMLElement | null>): ScrollSides {
   const [sides, setSides] = useState<ScrollSides>(undefined);
+  // The scroller it answered for, and its answer.
+  const known = useRef<{ el: HTMLElement; sides: ScrollSides } | null>(null);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const measure = () => setSides(readSides(el));
-    measure();
-    const ro = getResizeObserver();
-    const target: Target = { el, set: setSides };
-    const child = el.firstElementChild;
-    if (ro) {
-      targets.set(el, target);
-      ro.observe(el);
-      if (child) {
-        targets.set(child, target);
-        ro.observe(child);
-      }
-    }
-    el.addEventListener("scroll", measure, { passive: true });
+    const look = () => {
+      // Its pane just hidden: nothing to read, it keeps its answer.
+      if (!el.isConnected || el.checkVisibility?.() === false) return;
+      const now = readSides(el);
+      if (known.current?.el === el && known.current.sides === now) return;
+      return () => {
+        known.current = { el, sides: now };
+        setSides(now);
+      };
+    };
+    const again = known.current?.el === el;
+    const stops = [el, el.firstElementChild].map((node) => node && watchSize(node, look));
+    if (!again || !stops[0]) look()?.();
+    const onScroll = () => look()?.();
+    el.addEventListener("scroll", onScroll, { passive: true });
     return () => {
-      if (ro) {
-        if (targets.get(el) === target) targets.delete(el);
-        ro.unobserve(el);
-        if (child) {
-          if (targets.get(child) === target) targets.delete(child);
-          ro.unobserve(child);
-        }
-      }
-      el.removeEventListener("scroll", measure);
+      for (const stop of stops) stop?.();
+      el.removeEventListener("scroll", onScroll);
     };
   }, [ref]);
   return sides;

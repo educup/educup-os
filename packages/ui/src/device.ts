@@ -165,6 +165,8 @@ export const mayTakeFocus = () => {
 /** Focus a text box with the caret after its text, the page left where it is (a jump to a message stays put). */
 export const focusAtEnd = (box: HTMLTextAreaElement | HTMLInputElement) => {
   box.focus({ preventScroll: true });
+  // Empty, its caret is at its end and nothing scrolls: no layout asked for only to learn that.
+  if (!box.value) return;
   box.setSelectionRange(box.value.length, box.value.length);
   // A draft taller than the box: its end in view, where the caret is (not every browser scrolls to it).
   box.scrollTop = box.scrollHeight;
