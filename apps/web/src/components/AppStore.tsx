@@ -1,16 +1,4 @@
-import {
-  isPluginId,
-  type PluginId,
-  pluginBusy,
-  useCatalog,
-  useConnections,
-  useCustomServers,
-  useDatabases,
-  useMailAccounts,
-  useMailProviders,
-  usePluginCatalog,
-  usePlugins,
-} from "@agenteschat/client";
+import { isPluginId, type PluginId, pluginBusy } from "@agenteschat/client";
 import { connectedIds, connectedItems, personalAllowed } from "@agenteschat/client/lib/connected";
 import { connectChoices } from "@agenteschat/client/lib/connector-use";
 import { choiceOf } from "@agenteschat/client/lib/mail";
@@ -39,6 +27,7 @@ import { MailConnectFlow, type MailFlowState, mailChoices } from "@/components/M
 import { useOrg } from "@/components/org-context";
 import { PluginFlow, type PluginFlowState } from "@/components/plugins/PluginFlow";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useAppStoreReads } from "./app-store-reads";
 
 /** Each category's mark in the store's list, as a shelf's sign. */
 const CATEGORY_ICONS: Record<StoreTab, IconName> = {
@@ -79,12 +68,8 @@ export function AppStore({ request, onClose }: { request: AppStoreRequest; onClo
   const { org, me } = useOrg();
   const admin = can(org, "manage_connectors");
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const catalog = useCatalog();
-  const connections = useConnections(org.id);
-  const servers = useCustomServers(org.id);
-  const mailProviders = useMailProviders(org.id);
-  const mailAccounts = useMailAccounts(org.id);
-  const databases = useDatabases(org.id);
+  const { catalog, connections, servers, mailProviders, mailAccounts, databases, pluginCatalog, installs } =
+    useAppStoreReads(org.id, admin);
   const [shown, setShown] = useState(request.store);
   const [app, setApp] = useState<string | null>(null);
   const [flow, setFlow] = useState<FlowState | null>(null);
@@ -101,8 +86,6 @@ export function AppStore({ request, onClose }: { request: AppStoreRequest; onClo
   const [mailFlow, setMailFlow] = useState<MailFlowState | null>(null);
   const [dbFlow, setDbFlow] = useState<DatabaseFlowState | null>(null);
   const [pluginFlow, setPluginFlow] = useState<PluginFlowState | null>(null);
-  const pluginCatalog = usePluginCatalog(org.id, admin);
-  const installs = usePlugins(org.id, admin);
   const [tab, setTab] = useState<StoreTab>("featured");
   const [q, setQ] = useState("");
   const defs = catalog.data?.connectors ?? [];

@@ -35,7 +35,11 @@ function counted(api: ApiClient) {
       | "skills"
       | "wiki"
       | "dashboards"
-      | "integrationApps",
+      | "integrationApps"
+      | "connectors"
+      | "customConnectors"
+      | "mail"
+      | "databases",
     names: string[],
   ) => {
     const target = api[part] as unknown as Record<string, (...args: unknown[]) => unknown>;
@@ -63,6 +67,10 @@ function counted(api: ApiClient) {
   count("wiki", ["tree", "get"]);
   count("dashboards", ["list", "get"]);
   count("integrationApps", ["list"]);
+  count("connectors", ["catalog", "list"]);
+  count("customConnectors", ["list"]);
+  count("mail", ["providers", "accounts"]);
+  count("databases", ["list"]);
   return calls;
 }
 const since = (before: Calls, now: Calls) =>
@@ -242,6 +250,25 @@ describe("asked ahead of its page", () => {
     await settle(4);
     expect([...since(before, calls).values()]).toEqual([1]);
   });
+});
+
+test("the app store's lists, asked for while its code comes, are each read once", async () => {
+  const { router, calls } = await start();
+  const before = new Map(calls);
+  await act(async () => void (await router.navigate({ to: ".", search: { apps: "store" } } as never)));
+  await settle(10);
+  expect(document.querySelector(".app-store")).toBeTruthy();
+  const reads = since(before, calls);
+  // The connected ones twice: mine, and with everyone's (`others`).
+  expect([...new Set([...reads.keys()].map((k) => k.split(" ")[0] ?? ""))].sort()).toEqual([
+    "connectors.catalog",
+    "connectors.list",
+    "customConnectors.list",
+    "databases.list",
+    "mail.accounts",
+    "mail.providers",
+  ]);
+  expect([...reads.values()].every((n) => n === 1)).toBe(true);
 });
 
 describe("a read that is refused", () => {
