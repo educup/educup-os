@@ -11,7 +11,8 @@ import { createElement } from "react";
 import { I18nextProvider } from "react-i18next";
 import { ConnectorIcon } from "@/components/ConnectorIcon";
 import { DatabaseIcon } from "@/components/DatabaseConnect";
-import { MailIcon, mailChoices } from "@/components/MailConnect";
+import { mailChoices } from "@/components/MailConnect";
+import { MailIcon } from "@/components/MailIcon";
 import { createI18n } from "@/i18n";
 import { MAIL_PROVIDERS } from "./fakes/mail";
 

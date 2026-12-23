@@ -1,5 +1,6 @@
 {
   "apps/desktop/src/layer/sheets/SheetFrame.tsx": 1,
+  "apps/web/src/chat/WorkingRows.tsx": 1,
   "apps/web/src/components/arrival/Arrival.tsx": 1,
   "apps/web/src/components/artifacts/ArtifactViewer.tsx": 1,
   "apps/web/src/components/artifacts/ImageZoom.tsx": 1,
@@ -11,7 +12,6 @@
   "apps/web/src/components/NoAi.tsx": 1,
   "apps/web/src/components/search/HeaderSearch.tsx": 1,
   "apps/web/src/components/tasks/TaskBits.tsx": 1,
-  "apps/web/src/pages/ChannelPage.tsx": 1,
   "apps/web/src/pages/DrivePage.tsx": 1,
   "apps/web/src/pages/IssuesPage.tsx": 1,
   "apps/web/src/pages/MemberOnboardingPage.tsx": 1,

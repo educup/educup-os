@@ -27,6 +27,7 @@ export * from "./api/data-sharing";
 export * from "./api/github-reader";
 export * from "./api/http";
 export * from "./api/http-client";
+export { PART_PATHS, partStands } from "./api/join-reads";
 export * from "./api/keys";
 export * from "./api/message-history";
 export * from "./api/missions";
@@ -610,6 +611,8 @@ export type {
 } from "./vault/types";
 
 /** The client the web app uses: the real backend on the same origin (`/api/health`, `/api/app/*`). */
-export function createApiClient(options: Pick<TransportOptions, "fetch" | "early" | "stillsOf"> = {}): ApiClient {
+export function createApiClient(
+  options: Pick<TransportOptions, "fetch" | "early" | "join" | "stillsOf"> = {},
+): ApiClient {
   return createHttpApi(options);
 }

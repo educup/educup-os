@@ -121,7 +121,7 @@ describe("the composer's picker: Emojis, GIFs and Figurinhas (ADR 0091)", () => 
     await click(within(card).getByRole("button", { name: "Emojis, GIFs e figurinhas" }));
     await settle(2);
     const dialog = screen().getByRole("dialog", { name: "Emojis, GIFs e figurinhas" });
-    await click(within(dialog).getByRole("button", { name: "rocket" }));
+    await click(await within(dialog).findByRole("button", { name: "rocket" }));
     await settle(1);
     expect(reply.value).toBe("🚀");
   });

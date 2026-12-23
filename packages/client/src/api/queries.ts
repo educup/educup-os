@@ -112,7 +112,7 @@ import { readList, readUnknownMembers, setOrgDeletion } from "../realtime/machin
 import type { ApiClient, ProjectDirection, ProjectMappings } from "./client";
 import { type AgentReactionEffect, useAgentReaction, useApi, useCardVia } from "./context";
 import { refreshGithubCards, useGithubRead, useGithubReader } from "./github-reader";
-import { ApiError, type UploadOptions } from "./http";
+import { ApiError, READ_TIMEOUT_MS, type UploadOptions } from "./http";
 import { keys, ME_HASH } from "./keys";
 import { keepSending, outbox } from "./outbox";
 import { usePrivateActions } from "./private-project-actions";
@@ -3147,6 +3147,28 @@ export async function catchUpChannel(
   for (const threadId of new Set(added.flatMap((m) => m.threadId ?? [])))
     refreshRepliedThread(qc, orgId, threadId, { channelId });
   return got;
+}
+
+/** How long nothing has happened in a channel the server calls quiet (the engine's `QUIET_MS`). */
+const QUIET_MS = 60_000;
+
+/**
+ * Whether every list of the conversation on screen was asked for within the time a quiet channel has been quiet: on its
+ * way now, or landed so lately that, even had it taken as long as a read may, it left within it.
+ */
+export function askedWhileQuiet(qc: QueryClient, orgId: string, channelId: string): boolean {
+  const lists = qc.getQueryCache().findAll({
+    queryKey: ["org", orgId, "channel", channelId],
+    type: "active",
+    predicate: (q) => isMessageList(q.queryKey),
+  });
+  const landedSince = Date.now() - (QUIET_MS - READ_TIMEOUT_MS - 5000);
+  return (
+    lists.length > 0 &&
+    lists.every(
+      ({ state }) => state.fetchStatus === "fetching" || (!state.isInvalidated && state.dataUpdatedAt > landedSince),
+    )
+  );
 }
 
 /** The screens open on each conversation (a thread beside its channel is a second one), per query client. */

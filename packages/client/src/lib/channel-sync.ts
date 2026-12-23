@@ -3,13 +3,16 @@ import type { RealtimeConnection } from "../realtime/connection";
 /**
  * One active-run snapshot after subscribe normally covers both opening and catching up.
  * If the socket is slow or already subscribed elsewhere, keep HTTP usable independently.
- * A late confirmation still needs its own snapshot: the earlier one cannot cover the gap.
+ * A late confirmation still needs its own snapshot: the earlier one cannot cover the gap. None is needed when the server
+ * says the channel was quiet and `upToDate` says that what the screen holds was asked for within that time: `confirmed`
+ * is then told that nothing was missed.
  */
 export function watchChannelSync(
   connection: Pick<RealtimeConnection, "onReconnect" | "onSubscribed"> | null | undefined,
   channelId: string,
   snapshot: (since?: number) => void,
-  confirmed: () => void,
+  confirmed: (missedNothing: boolean) => void,
+  upToDate: () => boolean = () => false,
 ) {
   if (!connection) {
     snapshot();
@@ -25,11 +28,12 @@ export function watchChannelSync(
   };
   fallback();
   const offReconnect = connection.onReconnect(fallback);
-  const offSubscribed = connection.onSubscribed((id) => {
+  const offSubscribed = connection.onSubscribed((id, quiet) => {
     if (id !== channelId) return;
     clearTimeout(timer);
-    snapshot();
-    confirmed();
+    const missedNothing = quiet && upToDate();
+    if (!missedNothing) snapshot();
+    confirmed(missedNothing);
   });
   return () => {
     clearTimeout(timer);

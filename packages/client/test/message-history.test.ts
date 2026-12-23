@@ -33,6 +33,9 @@ test("client batches delivery and read by exact version, destination and identit
   queueMessageAck(api, "org", "reader", { ...incoming, deletedAt: incoming.createdAt }, true);
   queueMessageAck(api, "org", "another", incoming, false);
   await Bun.sleep(230);
+  // Only got there: it waits for its reading a little longer.
+  expect(sent.map((s) => s.user)).toEqual(["reader"]);
+  await Bun.sleep(1100);
   expect(sent).toEqual([
     {
       channel: "channel",
@@ -44,6 +47,27 @@ test("client batches delivery and read by exact version, destination and identit
     },
     { channel: "channel", user: "another", acks: [{ id: "message", version: incoming.createdAt, read: false }] },
   ]);
+});
+test("a message that arrives on screen says it got there and was read in one request", async () => {
+  const sent: Ack[][] = [];
+  const api = {
+    messageHistory: { acknowledge: async (_: string, __: string, acks: Ack[]) => void sent.push(acks) },
+  } as unknown as ApiClient;
+  const off = { ...incoming, id: "off screen" };
+  queueMessageAck(api, "org", "reader", incoming, false);
+  queueMessageAck(api, "org", "reader", off, false);
+  await Bun.sleep(800);
+  queueMessageAck(api, "org", "reader", incoming, true);
+  await Bun.sleep(230);
+  const { createdAt: version } = incoming;
+  expect(sent).toEqual([
+    [
+      { id: "message", version, read: true },
+      { id: "off screen", version, read: false },
+    ],
+  ]);
+  await Bun.sleep(400);
+  expect(sent).toHaveLength(1);
 });
 test("a burst of receipts reads a conversation at its start and at its end; an edit reads it each time", () => {
   jest.useFakeTimers();

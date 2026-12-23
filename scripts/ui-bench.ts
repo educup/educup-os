@@ -19,6 +19,8 @@
  * agent's events. `ms` there is from the last thing sent until the screen shows it, and `--only live` runs just them.
  * `--work` is how long the agents of "live: five
  * agents at work" take, in seconds. The quiet ones count the main thread's wakeups too: the tasks it ran, the timers and the frames among them.
+ * "send:" and "message:" are the path of a message as its writer feels it, from the key or the press until the screen
+ * answers: `--cpu 4 --latency 90 --only "send:|message:"` is an ordinary laptop far from the server.
  *
  * Compare `work` between two builds with `--cpu 1`. Chrome slows a page by making its thread wait, and some runs count
  * that wait as work: the same 100 messages read 4 s in one run at `--cpu 4` and 19 s in another, and 1 s in each at 1.
@@ -852,6 +854,254 @@ async function main() {
       await make({ events: events as never });
     },
     { wakeups: true },
+  );
+
+  // ── A message written, and what is done to one ──
+  const strike = async (key: string, code: string, windowsVirtualKeyCode: number, text?: string) => {
+    for (const type of ["keyDown", "keyUp"])
+      await cdp("Input.dispatchKeyEvent", {
+        type,
+        key,
+        code,
+        windowsVirtualKeyCode,
+        ...(text && type === "keyDown" ? { text } : {}),
+      });
+  };
+  /** Listens for each key and press as the browser stamped it: from there a person waits. */
+  const listen = () =>
+    run(`(() => { if (window.__given !== undefined) return; window.__given = 0;
+      for (const type of ["keydown", "pointerdown"]) addEventListener(type, (e) => { window.__given = e.timeStamp; }, true); })()`);
+  /**
+   * From the key or the press `act` gives until the first frame with `done` in it is drawn. The page is watched from
+   * before it: asked only once the key was given, it answers a frame or two late.
+   */
+  const felt = async (act: () => Promise<unknown>, done: string) => {
+    await listen();
+    // In place before the key goes: a page answers input ahead of what is asked of it over this line.
+    await run(`(() => { window.__given = 0; window.__felt = new Promise((ok, fail) => {
+      const from = performance.now();
+      const look = () => {
+        if (window.__given > 0 && ${done}) {
+          const drawn = new MessageChannel();
+          drawn.port1.onmessage = () => ok(performance.now() - window.__given);
+          return drawn.port2.postMessage(0);
+        }
+        if (performance.now() - from > 20_000) return fail(new Error("never: " + ${JSON.stringify(done)}));
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    }); })()`);
+    await act();
+    return run<number>("window.__felt");
+  };
+  /** The middle of what `find` (an expression) gives, brought into view and pressed as a person's mouse does. */
+  const press = async (find: string) => {
+    const [x, y] = await run<[number, number]>(
+      `(() => { const r = (${find}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`,
+    );
+    await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    for (const type of ["mousePressed", "mouseReleased"])
+      await cdp("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+  };
+  const box = "[...document.querySelectorAll('.channel__composer textarea')].find((e) => e.checkVisibility())";
+  /** The writer in the box, empty. */
+  const inBox = () =>
+    run(`(() => { const e = ${box}; e.focus(); e.select(); if (e.value) document.execCommand("delete"); })()`);
+  const rows = "[...document.querySelectorAll('article[data-message-id]')].filter((a) => a.checkVisibility())";
+  let wrote = 0;
+  /** Writes a message where the reader is; the expression that finds its row, and whether the server has it. */
+  const write = async () => {
+    await listen();
+    await inBox();
+    const text = `Note ${++wrote} of the bench, about the release`;
+    await cdp("Input.insertText", { text: text.slice(0, -1) });
+    // Its last letter by a key: a page hears its first one (audio, the keyboard's ways) long before a message goes.
+    const last = text.slice(-1);
+    await strike(last, `Key${last.toUpperCase()}`, last.toUpperCase().charCodeAt(0), last);
+    await Bun.sleep(300);
+    await run("new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(1))))");
+    const row = `[...document.querySelectorAll('article[data-message-id]')].findLast((a) => a.textContent.includes(${JSON.stringify(text)}))`;
+    return { row, kept: `${row}?.dataset.messageId.startsWith("local-") === false` };
+  };
+  const enter = () => strike("Enter", "Enter", 13, "\r");
+  const quietChannel = others.at(-1)?.id as string;
+  const rooms: [string, () => Promise<unknown>][] = [
+    ["a quiet channel", () => follow(c(quietChannel), inChannel(quietChannel))],
+    ["the busiest channel", amongOthers],
+  ];
+  /** An agent at work on the channel for as long as the step's runs take: its calls and what they print. */
+  let working = false;
+  const keepWorking = async (channelId: string) => {
+    if (working) return;
+    working = true;
+    const where = { channelId, threadId: null, agentId: agents[2] as string, runId: crypto.randomUUID() };
+    const tell = (...events: object[]) => make({ events: events as never });
+    await tell({ type: "agent.thinking", ...where }, { type: "agent.run", ...where, status: "running" });
+    void (async () => {
+      for (let i = 0; working; i++) {
+        const code = { language: "bash", source: `bun test part-${i}` };
+        await tell({ type: "agent.tool", ...where, tool: "run_code", toolUseId: `c${i}`, code });
+        for (let k = 0; k < 10; k++) {
+          await Bun.sleep(100);
+          await tell({
+            type: "agent.tool.output",
+            ...where,
+            toolUseId: `c${i}`,
+            stream: "stdout",
+            text: `line ${k}\n`,
+          });
+        }
+        await tell({ type: "agent.tool", ...where, tool: null, toolUseId: `c${i}` });
+      }
+      await tell({ type: "agent.idle", ...where });
+    })();
+  };
+  for (const [where, there] of rooms) {
+    for (const answering of where === "the busiest channel" ? [false, true] : [false]) {
+      const name = `${where}${answering ? ", an agent at work there" : ""}`;
+      const ready = async () => {
+        working = false;
+        await there();
+        if (answering) await keepWorking(busiest as string);
+      };
+      for (const [what, done] of [
+        ["my message shows", (m: Awaited<ReturnType<typeof write>>) => m.row],
+        ["my message is sent", (m: Awaited<ReturnType<typeof write>>) => m.kept],
+      ] as const)
+        await step(
+          `send: ${what} in ${name}`,
+          async () => {
+            const message = await write();
+            return felt(enter, done(message));
+          },
+          ready,
+        );
+    }
+  }
+  working = false;
+  /** On the busiest channel with a message of mine there and the pointer away. */
+  const withMine = async () => {
+    await amongOthers();
+    const message = await write();
+    await enter();
+    await until(message.kept);
+    // The row gets its foot (who answers) a moment after it is sent.
+    await quiet();
+    await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 5 });
+  };
+  const fresh = async () => {
+    await open(c(busiest as string), messages);
+    await quiet();
+    await listen();
+  };
+  const lastRow = `${rows}.at(-1)`;
+  const reactButton = `${lastRow}.querySelector('button[aria-label="React"], button[aria-label="Reagir"]')`;
+  /** The pointer over the last message, its bar there. */
+  const overLast = async () => {
+    const [x, y] = await run<[number, number]>(
+      `(() => { const r = ${lastRow}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`,
+    );
+    await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    await until(reactButton);
+    await Bun.sleep(300);
+  };
+  const emojiCell = "document.querySelector('.ac-emoji__cell')";
+  const shut = async () => {
+    await strike("Escape", "Escape", 27);
+    await until(`!${emojiCell} && !document.querySelector('[role=dialog]')`);
+  };
+  for (const [when, first] of [
+    [", first time", true],
+    ["", false],
+  ] as const) {
+    const again = async () => {
+      if (first) return fresh();
+      await onBusiest();
+      await listen();
+    };
+    await step(
+      `message: open the emoji picker from the box${when}`,
+      async () => {
+        const ms = await felt(
+          () => press("[...document.querySelectorAll('.ac-composer__emoji')].find((e) => e.checkVisibility())"),
+          emojiCell,
+        );
+        await shut();
+        return ms;
+      },
+      again,
+    );
+    await step(
+      `message: open the mention list${when}`,
+      async () => {
+        await inBox();
+        const ms = await felt(
+          () => strike("@", "Digit2", 50, "@"),
+          "document.querySelector('.ac-suggest [role=option]')",
+        );
+        await inBox();
+        return ms;
+      },
+      again,
+    );
+    await step(
+      `message: open the emoji picker to react${when}`,
+      async () => {
+        const ms = await felt(() => press(reactButton), emojiCell);
+        await shut();
+        return ms;
+      },
+      async () => {
+        await again();
+        await overLast();
+      },
+    );
+  }
+  await step(
+    "message: a reaction shows",
+    async () => {
+      await run(`(() => { window.__row = ${lastRow}; })()`);
+      const pills = `window.__row.querySelectorAll('.ac-react[aria-pressed="true"]').length`;
+      const had = await run<number>(pills);
+      return felt(() => press(`document.querySelectorAll('.ac-emoji__cell')[${had + 3}]`), `${pills} > ${had}`);
+    },
+    async () => {
+      await withMine();
+      await overLast();
+      await press(reactButton);
+      await until(emojiCell);
+    },
+  );
+  const field = "document.querySelector('[role=dialog] textarea')";
+  await step(
+    "message: open the last one to edit",
+    async () => {
+      const ms = await felt(() => strike("ArrowUp", "ArrowUp", 38), field);
+      await shut();
+      return ms;
+    },
+    async () => {
+      await withMine();
+      await inBox();
+    },
+  );
+  await step(
+    "message: an edit shows",
+    async () => {
+      const text = `Edited ${++wrote}`;
+      await run(`(() => { const e = ${field}; e.focus(); e.select(); })()`);
+      await cdp("Input.insertText", { text });
+      return felt(
+        () => press("[...document.querySelectorAll('[role=dialog] .ac-dialog__foot button')].at(-1)"),
+        `[...document.querySelectorAll('article[data-message-id]')].some((a) => a.textContent.includes(${JSON.stringify(text)}))`,
+      );
+    },
+    async () => {
+      await withMine();
+      await inBox();
+      await strike("ArrowUp", "ArrowUp", 38);
+      await until(field);
+    },
   );
 
   const results: Results = {};

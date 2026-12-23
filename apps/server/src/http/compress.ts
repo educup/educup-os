@@ -12,8 +12,11 @@ const GZIP_LEVEL = 5;
 const NO_TRANSFORM = /(?:^|,)\s*no-transform\s*(?:,|$)/i;
 const VARY_ACCEPT_ENCODING = /(?:^|,)\s*accept-encoding\s*(?:,|$)/i;
 
-/** Whether the request takes gzip: listed with a weight above 0, or a `*` that is. */
-export function acceptsGzip(header: string | undefined): boolean {
+/** Whether the request takes gzip. */
+export const acceptsGzip = (header: string | undefined) => accepts(header, "gzip");
+
+/** Whether the request takes an encoding: listed with a weight above 0, or a `*` that is. */
+export function accepts(header: string | undefined, wanted: "br" | "gzip"): boolean {
   if (!header) return false;
   let wildcard: number | null = null;
   for (const part of header.split(",")) {
@@ -21,7 +24,7 @@ export function acceptsGzip(header: string | undefined): boolean {
     const q = params.map((p) => p.trim()).find((p) => p.startsWith("q="));
     const weight = q ? Number(q.slice(2)) : 1;
     const coding = name.trim().toLowerCase();
-    if (coding === "gzip" || coding === "x-gzip") return weight > 0;
+    if (coding === wanted || (wanted === "gzip" && coding === "x-gzip")) return weight > 0;
     if (coding === "*") wildcard = weight;
   }
   return wildcard !== null && wildcard > 0;
