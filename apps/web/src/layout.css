@@ -1135,7 +1135,7 @@ span.work-line {
 }
 @media (prefers-reduced-motion: no-preference) {
   .work-line__words {
-    animation: work-line-in var(--dur-base) var(--out) both;
+    animation: work-line-in var(--dur-base) var(--out) backwards;
   }
 }
 @keyframes work-line-in {
@@ -1954,7 +1954,7 @@ html .artifact-tile__open:focus-visible:not([data-pointed]) {
 }
 @media (prefers-reduced-motion: no-preference) {
   .artifact-tile__picture img[data-fresh] {
-    animation: picture-in 0.7s var(--out) both;
+    animation: picture-in 0.7s var(--out) backwards;
   }
 }
 .image-making__label {
@@ -10715,7 +10715,7 @@ html .agp-cell:focus-visible:not([data-pointed]) {
 }
 @media (prefers-reduced-motion: no-preference) {
   .agp-view {
-    animation: agp-in var(--dur-base) var(--out) both;
+    animation: agp-in var(--dur-base) var(--out) backwards;
   }
 }
 @keyframes agp-in {

@@ -1855,7 +1855,8 @@ html .ac-msg__time--details:focus-visible:not([data-pointed]) {
 /* New rows slide in a little (opacity/transform only) */
 @media (prefers-reduced-motion: no-preference) {
   .ac-msg--enter {
-    animation: ac-msg-enter 180ms ease-out both;
+    /* Lets go once in (`backwards`): held, each message that came while the page was open kept a layer of its own. */
+    animation: ac-msg-enter 180ms ease-out backwards;
   }
 }
 @keyframes ac-msg-enter {
@@ -10874,19 +10875,19 @@ html .ac-tools--one button.ac-tools__row:focus-visible:not([data-pointed]) {
 }
 @media (prefers-reduced-motion: no-preference) {
   .ac-tools {
-    animation: ac-rise 0.3s var(--out) both;
+    animation: ac-rise 0.3s var(--out) backwards;
   }
   .ac-tools__fold {
     transition: grid-template-rows 0.45s var(--out);
   }
   .ac-tools__text {
-    animation: ac-tools-swap 0.35s var(--out) both;
+    animation: ac-tools-swap 0.35s var(--out) backwards;
   }
   .ac-tools__shimmer {
     animation: ac-tools-shimmer 1.6s var(--shine-ease, linear) infinite;
   }
   .ac-tools__line {
-    animation: ac-rise 0.25s var(--out) both;
+    animation: ac-rise 0.25s var(--out) backwards;
   }
 }
 @keyframes ac-tools-swap {

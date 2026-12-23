@@ -514,7 +514,9 @@ html .drive-table .drive-row:has(.drive-hit:focus-visible:not([data-pointed])) {
 
 @media (prefers-reduced-motion: no-preference) {
   .drive-group {
-    animation: drive-in 0.3s var(--out) both;
+    /* It lets go once in (`backwards`): held, the browser keeps the whole list on a layer of its own, and one more for
+       each file's name and picture over it. */
+    animation: drive-in 0.3s var(--out) backwards;
   }
   .drive-dropzone {
     animation: drive-in 0.18s var(--out) both;

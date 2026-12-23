@@ -397,7 +397,7 @@ html .wiki-tag:focus-visible:not([data-pointed]) {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  animation: wiki-in 0.3s var(--out) both;
+  animation: wiki-in 0.3s var(--out) backwards;
 }
 .wiki-home__sec {
   display: flex;
@@ -689,7 +689,7 @@ html .wiki-minigraph:focus-visible:not([data-pointed]) {
 .wiki-doc {
   /* The page's bar: 40px controls and the room under them; the editor's toolbar sticks right under it. */
   --wiki-top-h: 50px;
-  animation: wiki-in 0.25s var(--out) both;
+  animation: wiki-in 0.25s var(--out) backwards;
 }
 .wiki-doc__main {
   min-width: 0;
