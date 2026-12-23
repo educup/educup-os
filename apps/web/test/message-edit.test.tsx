@@ -5,7 +5,7 @@ setupDom();
 
 import { ApiError, type Message } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -31,7 +31,7 @@ async function open({ sent = true } = {}) {
     new Promise((ok, refuse) => {
       edits.push({ body, version, refuse, answer: (m) => ok({ ...(mine as Message), body, ...m }) });
     });
-  await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+  const { router } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
   await settle(6);
   const box = () => screen().getByRole("combobox", { name: "Mensagem para #eng" }) as HTMLTextAreaElement;
   await act(async () => fireEvent.change(box(), { target: { value: "subo as dez" } }));
@@ -49,7 +49,11 @@ async function open({ sent = true } = {}) {
   };
   const type = (value: string) => act(async () => fireEvent.change(field(), { target: { value } }));
   const says = (text: string) => screen().queryByText(text) !== null;
-  return { edits, up, editor, field, press, type, says, go };
+  const visit = async (channelId: string) => {
+    await act(async () => router.navigate({ to: "/org/$orgId/c/$channelId", params: { orgId: ORG_ID, channelId } }));
+    await settle(6);
+  };
+  return { edits, up, editor, field, press, type, says, go, visit };
 }
 
 test("an edit closes its editor and shows at once; the server's answer changes nothing on screen", async () => {
@@ -83,6 +87,22 @@ test("refused, the old words come back and the editor opens again on what was wr
   await settle(2);
   expect([s.editor(), s.says("subo às dez")]).toEqual([null, true]);
   // Nothing kept of the refusal: the next editor starts from the message.
+  await s.up();
+  expect(s.field().value).toBe("subo às dez");
+});
+
+test("refused once its writer is in another conversation, it is said there and what was written waits", async () => {
+  const s = await open();
+  await s.up();
+  await s.type("subo às dez");
+  await s.press("Salvar");
+  await s.visit(GENERAL_ID);
+  await act(async () => s.edits[0]?.refuse(new ApiError(500, "internal", "No")));
+  await settle(3);
+  expect(s.editor()).toBeNull();
+  expect(screen().getByText(/^Não foi possível salvar/)).toBeTruthy();
+  await s.visit(ENG_ID);
+  expect(s.editor()).toBeNull();
   await s.up();
   expect(s.field().value).toBe("subo às dez");
 });

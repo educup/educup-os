@@ -15,6 +15,7 @@ import { saveErrorText } from "@agenteschat/client/lib/errors";
 import { Button, Checkbox, Dialog, DialogBody, DialogFooter, Icon, MessageRowContext, Textarea } from "@agenteschat/ui";
 import { useContext, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useToast } from "@/lib/toast";
 import "./message-history.css";
 import { UploadButton } from "./artifacts/Upload";
 import { observeMessage } from "./message-exposure";
@@ -54,6 +55,23 @@ export function MessageExposure({ message, edit }: { message: Message; edit?: ()
   }, [api, org.id, me.user.id, receiptKey, inRow]);
   if (inRow && !editable) return null;
   return <span hidden ref={ref} data-edit-own={editable ? (message.threadId ?? message.channelId) : undefined} />;
+}
+
+/**
+ * An edit's editor again (`open`), for one the server refused after it was saved and closed. Whoever wrote it may be in
+ * another conversation by then, where no editor can open: it is said there, and what was written waits for them.
+ */
+export function useReopensEdit(open: (message: Message) => void) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  return (message: Message) => (here.current ? open(message) : toast.show(t("messageHistory.error"), "error"));
 }
 
 export function MessageHistoryDialog({
