@@ -1,5 +1,5 @@
 import type { Message } from "@agenteschat/client";
-import { type MouseEvent, type RefObject, useLayoutEffect } from "react";
+import { type MouseEvent, type RefObject, useImperativeHandle } from "react";
 import { ResolveButton } from "./live/media/ResolveBits";
 import { MessageFeedback } from "./MessageFeedback";
 import {
@@ -51,15 +51,7 @@ export function RowTools({
 }) {
   const reactions = useMessageReactions(message.id, message.reactions, { feedback, load: feedback && reached });
   const menu = useMessageMenu(message, channelName, { reactions, feedback, readOnly, agentName });
-  useLayoutEffect(() => {
-    tools.current = { onContextMenu: menu.onContextMenu, touch: menu.touch, edit: menu.editMessage };
-  });
-  useLayoutEffect(
-    () => () => {
-      tools.current = null;
-    },
-    [tools],
-  );
+  useImperativeHandle(tools, () => ({ onContextMenu: menu.onContextMenu, touch: menu.touch, edit: menu.editMessage }));
   return (
     <>
       {bar === "feedback" && (
