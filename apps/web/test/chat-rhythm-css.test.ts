@@ -135,9 +135,13 @@ test("the list's gap is what stands above a row, whatever the row sets outside t
     r.declarations.some(([p, v]) => p === "--row-gap" && v === "var(--msg-part-gap)"),
   );
   expect(quiet?.selectors.join()).toContain(".channel__spacer");
-  expect(last(".channel__messages > .channel__spacer + :where([class], article, div, section, p)", "--row-gap")).toBe(
-    "0px",
-  );
+  const first = rules(css).find((r) => r.selectors.some((x) => /\.channel__spacer\s*\+\s*:is\(/.test(x)));
+  expect(first?.declarations).toEqual([["--row-gap", "0px"]]);
+  // The same kinds of line in both, the messages and dividers besides in the first.
+  const kinds = (list = "") => list.slice(list.lastIndexOf(":is(") + 4, -1).split(",");
+  const after = kinds(quiet?.selectors.find((x) => x.includes(":is(")));
+  expect(after.length).toBeGreaterThan(5);
+  expect(kinds(first?.selectors.find((x) => x.includes(":is(")))).toEqual(expect.arrayContaining(after));
 });
 
 test("a row is as tall as what it shows", () => {
@@ -153,7 +157,7 @@ test("a row is as tall as what it shows", () => {
 
 test("a message's body sets what stands between its parts, and no part sets it for itself", () => {
   expect(last(".ac-msg .ac-msg__body>*", "margin-block")).toBe("0");
-  const gap = rules(css).find((r) => r.selectors.some((s) => s.includes(".ac-msg__body>:not(") && s.includes("~")));
+  const gap = rules(css).find((r) => r.selectors.some((s) => /\.ac-msg__body>:not\(.*:first-child/.test(s)));
   expect(gap?.declarations).toContainEqual(["margin-top", "var(--msg-part-gap)"]);
   const own = rules(css)
     .filter((r) => r.declarations.some(setsVertical))
