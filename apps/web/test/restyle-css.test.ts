@@ -124,6 +124,20 @@ const holdsPage = (part: Part[]) =>
       (p.type === "type" && ["html", "body"].includes(p.name ?? "")) ||
       p.kind === "root",
   );
+
+/**
+ * Firefox reads a selector from its end, and a box whose child asked once about what stands before it is marked for good:
+ * from then on, a child added or taken away restyles all that follow, whole. It leaves a rule out where no box above has
+ * its class, so one under a list or a card asks there alone. Under a box that holds the page, a last part any element
+ * could be asks everywhere: in a conversation's list, in a page's columns.
+ */
+export function marksEveryBox(selector: Part[]) {
+  const { parts, combinators } = split(selector);
+  if (!combinators.at(-1)?.endsWith("sibling") || names(parts.at(-1) ?? [])) return false;
+  const over = combinators.findLastIndex((c) => !c.endsWith("sibling"));
+  return parts.slice(0, over + 1).every((part) => !names(part, false) || holdsPage(part));
+}
+
 function restylesPage(selector: Part[]) {
   const { parts } = split(selector);
   return parts.slice(0, -1).some((part) => (holdsPage(part) || !names(part)) && shared(part).includes(":has()"));
@@ -293,6 +307,16 @@ test("no `:has()` reads an inline style: what is hidden or shown says so in an a
   );
   expect(verdicts).toEqual([true, true, false, false]);
   expect(await offenders((s) => readsStyle(s))).toEqual([]);
+});
+
+test("no sibling rule under a box that holds the page ends in a part any element could be: Firefox would ask it in every box, a conversation's list among them", async () => {
+  const verdicts: boolean[] = [];
+  selectorsOf(
+    ".shell__main .b ~ :last-child:not(:empty) {top: 0} * + * {top: 0} .shell .b + :not(.c) {top: 0} .a > .b + * {top: 0} .shell__main .b + .c {top: 0} .shell__main .b > :last-child {top: 0}",
+    (s) => verdicts.push(marksEveryBox(s)),
+  );
+  expect(verdicts).toEqual([true, true, true, false, false, false]);
+  expect(await offenders(marksEveryBox)).toEqual([]);
 });
 
 test("a sibling rule whose last part could be anything names the box it is in", async () => {
