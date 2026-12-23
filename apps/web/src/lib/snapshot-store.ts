@@ -66,8 +66,12 @@ async function run<T>(
   });
 }
 
+/** Counts the wipes: chats still being read from the disk while one ran belong to whoever left, and are let go. */
+let wipes = 0;
+
 /** Loads persisted browser IndexedDB tier-2 chats into `chatMemory` in the background so switches hydrate synchronously. */
 async function warmBrowserChats() {
+  const at = wipes;
   const conn = await open();
   if (!conn?.objectStoreNames.contains(CHATS_STORE)) return;
   await new Promise<void>((resolve) => {
@@ -77,7 +81,7 @@ async function warmBrowserChats() {
       const req = store.openCursor();
       req.onsuccess = () => {
         const cursor = req.result;
-        if (!cursor) return resolve();
+        if (!cursor || at !== wipes) return resolve();
         if (typeof cursor.key === "string" && typeof cursor.value === "string" && !chatMemory.has(cursor.key)) {
           chatMemory.set(cursor.key, cursor.value);
         }
@@ -130,6 +134,7 @@ export const snapshotStore: SnapshotStorage = {
     await run(STORE, "readwrite", (s) => s.put(value, KEY));
   },
   remove: async () => {
+    wipes += 1;
     shellMemory = null;
     chatMemory.clear();
     if (hasDesktopCache()) {
