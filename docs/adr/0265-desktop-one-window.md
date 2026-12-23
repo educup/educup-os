@@ -34,6 +34,9 @@ cover, General, Servers and Updates, and some of it can be skipped once and neve
 
 - The main window is the app's only window. The tray popover and the notch stay as they are (they are the menu bar and
   the notch, not windows people manage).
+  The popover's page is a web view with the app's whole bundle, so it doesn't load while the site opens: it waits for the
+  site's first screen, unless it has work from the start (agents or the server run on this computer, no site opens, or
+  its menu words aren't kept yet). Its icon, a menu or a page that needs it loads it at once.
 - The welcome window, Preferences and the offer/permissions sheets become **the app layer**: a local webview in the main
   window carrying the app's own bundle, as the cover does (ADR 0036, the cover's two layers). It shows full window (the
   first run; everything else when the site isn't there, and on Windows and Linux, where one web view can't be drawn

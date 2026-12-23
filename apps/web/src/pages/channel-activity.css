@@ -78,7 +78,7 @@
     flex-direction: column;
     align-items: center;
   }
-  .channel-people > * + * {
+  .channel-people > :where(:not(:first-child)) {
     margin-top: calc(-1 * var(--space-2));
   }
   .channel-conversations small {

@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "EducUp OS",
-  "version": "0.9.47",
+  "version": "0.9.48",
   "identifier": "chat.agentes.desktop",
   "build": {
     "beforeDevCommand": "bun run dev",
@@ -15,7 +15,7 @@
     "windows": [
       {
         "label": "popover",
-        "url": "index.html",
+        "url": "blank.html",
         "title": "EducUp OS",
         "width": 380,
         "height": 520,

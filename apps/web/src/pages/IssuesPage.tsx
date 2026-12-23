@@ -50,9 +50,11 @@ import {
 } from "@agenteschat/client/lib/issues-view";
 import { can } from "@agenteschat/client/lib/permissions";
 import { bySprintStart, sprintDates } from "@agenteschat/client/lib/sprints";
+import { PRIORITY_COLOR } from "@agenteschat/client/lib/task-colors";
 import { shownSteps } from "@agenteschat/client/lib/work";
 import {
   Button,
+  Chip,
   ColorDot,
   codeAndBold,
   cx,
@@ -122,7 +124,6 @@ import {
   isOpen,
   isStalled,
   rankAt,
-  STATUS_ICON,
   type CardState as TaskState,
   taskAgentId,
   useAssigneeColor,
@@ -147,6 +148,7 @@ import { DisplayButton, IssueFilters, PRIORITY_ICON } from "./IssuesToolbar";
 import { type CardHandlers, type CardMove, type DropResult, type IssueDrag, useIssueDrag } from "./issue-drag";
 import { NewIssueDialog } from "./NewIssueDialog";
 import { PrivateIssue } from "./PrivateIssue";
+import { Colors, StageIcon, useTaskColors } from "./TaskColors";
 import { TaskViews } from "./TaskViews";
 import "./issues.css";
 
@@ -262,6 +264,11 @@ export function IssuesPage() {
   const toggle = (n: number) => setOpenParam(openNumber === n ? null : n);
   // The saved view decides the layout: until it comes, the skeleton (not the default board, then the list).
   const viewLoading = viewQuery.isLoading;
+  const loading = issues.isLoading || viewLoading || (!columns && columnsQuery.isLoading);
+  const tasksShown = !viewLoading && filtered.length > 0 && columns !== undefined;
+  // What holds the board or the table (`.page-split`) hands the window's height down to it (over-pages.css).
+  const tasksSplit = tasksShown && sliced.length > 0 && "holds-split";
+  const holdsSplit = tasksSplit || (loading && view.layout === "board" && "holds-split");
   // "N" opens "Nova issue", "/" the search (not while typing or in a dialog; the details dialog closes itself on Esc).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -281,8 +288,8 @@ export function IssuesPage() {
   }, [adds]);
   return (
     <IssueDeleteProvider onDeleted={() => setOpenParam(null)}>
-      <div className="page issues">
-        <div className="issues__main">
+      <div className={cx("page issues", holdsSplit)}>
+        <div className={cx("issues__main", holdsSplit)}>
           <PageHeader
             className="issues-head"
             title={
@@ -508,7 +515,7 @@ export function IssuesPage() {
               </div>
             </section>
           )}
-          {(issues.isLoading || viewLoading || (!columns && columnsQuery.isLoading)) &&
+          {loading &&
             (view.layout === "board" ? (
               // In the board's own frame and sideways scroller, so it loads where it will stay.
               <div className="issues-boardframe page-split">
@@ -529,7 +536,7 @@ export function IssuesPage() {
               <LoadingList count={5} avatar={false} trailing />
             ))}
           {issues.isError && !issues.data && <ErrorState error={issues.error} onRetry={() => void issues.refetch()} />}
-          <Refreshing busy={issues.isPlaceholderData} label={t("common.loading")}>
+          <Refreshing busy={issues.isPlaceholderData} label={t("common.loading")} className={tasksSplit || undefined}>
             {noIssues && (
               <EmptyState
                 size="page"
@@ -590,8 +597,9 @@ export function IssuesPage() {
             {columnsQuery.isError && !columns && (
               <ErrorState error={columnsQuery.error} onRetry={() => void columnsQuery.refetch()} />
             )}
-            {!viewLoading && filtered.length > 0 && columns && (
+            {tasksShown && (
               <Sliced
+                holdsSplit={sliced.length > 0}
                 panel={
                   view.slice !== "none" && (
                     <SlicePanel
@@ -688,10 +696,10 @@ export function IssuesPage() {
 }
 
 /** The panel that splits the tasks and the tasks beside it; under 941px it stands over them. */
-function Sliced({ panel, children }: { panel: ReactNode; children: ReactNode }) {
+function Sliced({ panel, holdsSplit, children }: { panel: ReactNode; holdsSplit: boolean; children: ReactNode }) {
   if (!panel) return children;
   return (
-    <div className="issues-sliced">
+    <div className={cx("issues-sliced", holdsSplit && "holds-split")}>
       {panel}
       {children}
     </div>
@@ -794,7 +802,7 @@ function IssuesBody({
           id: c.id,
           name: title(c),
           items: sortIssues(byColumn.get(c.id) ?? [], view.sort, place, urgency),
-          lead: <Icon name={STATUS_ICON[stage]} size={16} />,
+          lead: <StageIcon stage={stage} color={sprints.colors.column(c, projectId)} />,
           dropText: t("issues.drop.stage", { name: title(c) }),
         });
       }
@@ -1033,44 +1041,46 @@ function IssuesBody({
   );
   return (
     <BoardColumns value={byId}>
-      <div ref={dnd.root} className="issues-body">
-        <p id={helpId} className="ac-visually-hidden">
-          {t("issues.drag.help")}
-        </p>
-        <p className="ac-visually-hidden" aria-live="assertive">
-          {dnd.live}
-        </p>
-        {view.layout === "board" ? (
-          <Board
-            groups={groups}
-            stages={view.group === "stage" ? stages : null}
-            columns={columns}
-            dnd={dnd}
-            renderCard={renderCard}
-            onNew={onNew}
-            hideEmpty={view.hideEmpty}
-            collapsed={view.collapsed}
-            onFold={onFold}
-          />
-        ) : (
-          <IssueList
-            groups={groups}
-            stages={view.group === "stage" ? stages : null}
-            columns={columns}
-            dnd={dnd}
-            openNumber={openNumber}
-            onOpen={openCard}
-            fields={fields}
-            helpId={helpId}
-            sort={view.sort}
-            onSort={(sort) => onChange({ sort })}
-            widths={view.widths}
-            onWidths={(widths) => onChange({ widths })}
-            collapsed={view.collapsed}
-            onFold={onFold}
-          />
-        )}
-      </div>
+      <Colors value={sprints.colors}>
+        <div ref={dnd.root} className="issues-body holds-split">
+          <p id={helpId} className="ac-visually-hidden">
+            {t("issues.drag.help")}
+          </p>
+          <p className="ac-visually-hidden" aria-live="assertive">
+            {dnd.live}
+          </p>
+          {view.layout === "board" ? (
+            <Board
+              groups={groups}
+              stages={view.group === "stage" ? stages : null}
+              columns={columns}
+              dnd={dnd}
+              renderCard={renderCard}
+              onNew={onNew}
+              hideEmpty={view.hideEmpty}
+              collapsed={view.collapsed}
+              onFold={onFold}
+            />
+          ) : (
+            <IssueList
+              groups={groups}
+              stages={view.group === "stage" ? stages : null}
+              columns={columns}
+              dnd={dnd}
+              openNumber={openNumber}
+              onOpen={openCard}
+              fields={fields}
+              helpId={helpId}
+              sort={view.sort}
+              onSort={(sort) => onChange({ sort })}
+              widths={view.widths}
+              onWidths={(widths) => onChange({ widths })}
+              collapsed={view.collapsed}
+              onFold={onFold}
+            />
+          )}
+        </div>
+      </Colors>
     </BoardColumns>
   );
 }
@@ -1367,9 +1377,8 @@ function CardWho({ issue: i, state, assignee }: { issue: Issue; state: TaskState
 }
 
 /**
- * A card's and a row's one line of facts, each under its view toggle: the number, the project (its color's dot and
- * its name), the label (the line's one pill),
- * the priority, the due date (in the attention tone today, tomorrow and once late), the criteria, GitHub, and the
+ * A card's and a row's one line of facts, each under its view toggle: the number, the stage, the project (its color's dot
+ * and its name), the labels, the priority and the project's own fields as chips in their colors on GitHub, the sprint, the due date (in the attention tone today, tomorrow and once late), the criteria, GitHub, and the
  * conversation's count (bold while unread, with the red count of mentions of me). A board card (`light`) keeps only
  * what `cardKeeps` says is news, and one label.
  */
@@ -1392,11 +1401,11 @@ function CardFacts({
   const facts: LineFact[] = [{ key: "number", text: `#${i.number}` }];
   const column = useContext(BoardColumns).get(i.columnId ?? "");
   const columnTitle = useColumnTitle();
+  const colors = useTaskColors();
   if (fields.stage && column)
     facts.push({
       key: "stage",
-      icon: STATUS_ICON[column.stage],
-      text: columnTitle(column),
+      text: <Chip color={colors.column(column, i.project?.id)}>{columnTitle(column)}</Chip>,
       title: t("issues.column"),
     });
   const handedBy = handed ? i.backgroundWork?.handedBy : null;
@@ -1409,34 +1418,61 @@ function CardFacts({
     });
   const [label, ...labels] = i.labels;
   if (fields.label && label) {
-    facts.push({ key: "label", text: label, tone: "label" });
-    if (labels.length > 0 && !light) facts.push({ key: "labels", text: `+${labels.length}`, title: labels.join(", ") });
+    const chip = (name: string) => (
+      <Chip key={name} color={colors.label(name, i.project?.id)}>
+        {name}
+      </Chip>
+    );
+    const [second, ...rest] = light ? [] : labels;
+    facts.push({
+      key: "label",
+      text: (
+        <span className="issue-card__labels">
+          {chip(label)}
+          {second && chip(second)}
+        </span>
+      ),
+      title: i.labels.join(", "),
+    });
+    if (rest.length > 0) facts.push({ key: "labels", text: `+${rest.length}`, title: rest.join(", ") });
   }
   if (handedBy) facts.push({ key: "handed", text: <HandedBy agentId={handedBy.agentId} /> });
   const priority = ownPriority(i);
   // On its project's own scale, by its name and color; a card keeps what is news, as with the workspace's three.
   if (fields.priority && priority && keeps.priority)
-    facts.push({ key: "priority", icon: <ColorDot color={priority.color} />, text: priority.name });
+    facts.push({ key: "priority", text: <Chip color={priority.color}>{priority.name}</Chip> });
   else if (fields.priority && !priority && i.priority !== "normal" && keeps.priority)
     facts.push({
       key: "priority",
-      icon: i.priority === "high" ? "arrowUp" : "arrowDown",
-      text: t(`issues.priority.${i.priority}`),
-      tone: i.priority === "high" ? "warn-icon" : undefined,
+      text: (
+        <Chip color={PRIORITY_COLOR[i.priority]} icon={i.priority === "high" ? "arrowUp" : "arrowDown"}>
+          {t(`issues.priority.${i.priority}`)}
+        </Chip>
+      ),
     });
   const others = fields.fields ? (i.fields ?? []).filter((f) => f.kind === "select") : [];
   if (others[0])
     facts.push({
       key: "fields",
-      icon: <ColorDot color={others[0].value.color} />,
-      text: others.map((f) => f.value.name).join(" · "),
+      text: (
+        <span className="issue-card__labels">
+          {others.map((f) => (
+            <Chip key={f.id} color={f.value.color}>
+              {f.value.name}
+            </Chip>
+          ))}
+        </span>
+      ),
       title: others.map((f) => `${f.name}: ${f.value.name}`).join(", "),
     });
   if (fields.sprint && i.sprint)
     facts.push({
       key: "sprint",
-      icon: "repeat",
-      text: i.sprint.name,
+      text: (
+        <Chip color={null} icon="repeat">
+          {i.sprint.name}
+        </Chip>
+      ),
       title: `${t("issues.sprints.label")}: ${sprintDates(i.sprint, i18n.language)}`,
     });
   if (fields.due && i.dueDate && isOpen(i)) {
@@ -1868,6 +1904,7 @@ function IssueList({
   const { t } = useTranslation();
   const stageName = useStageName();
   const title = useColumnTitle();
+  const colors = useTaskColors();
   const custom = isCustomBoard(columns);
   const byId = new Map(groups.map((g) => [g.id, g]));
   const shown = listColumns(fields);
@@ -1950,7 +1987,7 @@ function IssueList({
         const count = cols.reduce((n, c) => n + dnd.count(c.id), 0);
         if (count === 0 && !dnd.active) return null;
         const only = custom ? undefined : cols[0];
-        const lead = <Icon name={STATUS_ICON[stage]} size={16} />;
+        const lead = <StageIcon stage={stage} color={cols[0] ? colors.column(cols[0]) : undefined} />;
         return (
           <section key={stage} className="issues-group" aria-label={stageName(stage)}>
             <GroupHeading
@@ -1978,7 +2015,7 @@ function IssueList({
                 custom && stage !== "canceled" && (
                   <GroupHeading
                     level={3}
-                    title={fold(c.id, title(c), null)}
+                    title={fold(c.id, title(c), <StageIcon stage={stage} color={colors.column(c)} />)}
                     count={
                       <span className="tabular" data-count={c.id}>
                         {dnd.count(c.id)}

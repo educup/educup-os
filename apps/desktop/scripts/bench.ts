@@ -48,6 +48,8 @@ export interface Opening {
   windowMs: number | null;
   pageReadyMs: number | null;
   coverGoneMs: number | null;
+  /** Each step of the opening by name (bench.rs `step`), in the order they were done. */
+  steps?: [string, number][];
   paints: [string, number][];
   shown: Sample[];
   hidden: Sample[];
@@ -74,6 +76,8 @@ export function idleCpu(samples: Sample[] | undefined): number | null {
   return used === null || before === null ? null : ((used - before) / (end.ms - start.ms)) * 100;
 }
 
+const step = (run: Run, name: string) => run.steps?.find(([said]) => said === name)?.[1];
+
 type Unit = "ms" | "bytes" | "%" | "count";
 interface Metric {
   label: string;
@@ -85,8 +89,10 @@ export const METRICS: Metric[] = [
   { label: "The system starts the app", unit: "ms", of: (r) => r.startedAtMs && r.startedAtMs - r.spawnedAtMs },
   { label: "Setup done", unit: "ms", of: (r) => r.setupMs },
   { label: "Main window built", unit: "ms", of: (r) => r.windowMs },
+  { label: "The site's page arrived", unit: "ms", of: (r) => step(r, "page arrived") },
   { label: "**Opening**: the site's first screen", unit: "ms", of: (r) => r.pageReadyMs },
   { label: "Cover gone", unit: "ms", of: (r) => r.coverGoneMs },
+  { label: "The popover's page is up, hidden", unit: "ms", of: (r) => step(r, "popover up") },
   { label: "Memory shown: the app", unit: "bytes", of: (r) => last(r.shown)?.app.bytes },
   { label: "Memory shown: web view", unit: "bytes", of: (r) => last(r.shown)?.webview.bytes },
   { label: "**Memory shown: total**", unit: "bytes", of: (r) => total(last(r.shown)) },

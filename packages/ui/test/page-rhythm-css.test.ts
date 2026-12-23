@@ -206,7 +206,7 @@ describe("the toolbar", () => {
     expect(body('.ac-toolbar[data-stack="split"] > .ac-toolbar__search')).toContain("flex: 1 1 100%;");
     expect(body('.ac-toolbar[data-stack="split"] > .ac-toolbar__filters')).toContain("flex: 1 1 0;");
     // With no filters to share that row, the actions fill it.
-    expect(body('.ac-toolbar[data-stack="split"]:not(:has(> .ac-toolbar__filters)) > .ac-toolbar__actions')).toContain(
+    expect(body('.ac-toolbar[data-stack="split"] > .ac-toolbar__search + .ac-toolbar__actions')).toContain(
       "flex: 1 1 100%;",
     );
     // Later than the stacked rules it overrides, which are as specific.

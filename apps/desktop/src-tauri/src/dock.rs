@@ -7,7 +7,7 @@
 use std::sync::Mutex;
 
 use serde_json::json;
-use tauri::{AppHandle, Emitter, Manager, UserAttentionType};
+use tauri::{AppHandle, Manager, UserAttentionType};
 
 use crate::main_window;
 
@@ -49,7 +49,7 @@ fn dot() -> tauri::image::Image<'static> {
 /// The site's counts (`this_mac` `badge`): the badge, a bounce when more waits than before, and the popover's
 /// "3 waiting for you".
 pub fn set_badge(app: &AppHandle, waiting: u32, unread: u32) {
-    let _ = app.emit_to("popover", "badge://counts", json!({ "waiting": waiting, "unread": unread }));
+    crate::popover::tell(app, "badge://counts", json!({ "waiting": waiting, "unread": unread }));
     let Some(window) = app.get_window(main_window::LABEL).or_else(|| app.get_window("popover")) else { return };
     #[cfg(target_os = "macos")]
     let _ = window.set_badge_label(label(waiting, unread));

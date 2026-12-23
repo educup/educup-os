@@ -1372,7 +1372,9 @@ function ChannelView({
   const columnMoved = useRef(0);
   const pageRef = useCallback((el: HTMLElement | null) => {
     root.current = el;
-    setPage(el);
+    // A kept conversation leaving the screen (React `<Activity>`) lets go of its refs: its page is the same element when
+    // it comes back. Forgetting it took the right column out of the page and built it anew on every switch.
+    if (el) setPage(el);
   }, []);
   // Opened from a sidebar row's "Adicionar pessoas ou agentes": straight to adding, and closing that closes it all.
   const [addFirst, setAddFirst] = useState(false);

@@ -146,8 +146,11 @@ test("on a phone the screen and its covers ship as one box, one block with its l
   // descenders, given back where the words reach under the button (a banner after them keeps its gap).
   const keys = `${body} > .dsk.is-control > .dsk-line`;
   expect(await ships(COMPUTER, `src/${COMPUTER}`, keys, PHONE)).toEqual(["min-height:0"]);
-  const words = `${body}:not(:has(> .cmp-banner)) > .dsk.is-control > .dsk-line > :last-child`;
-  expect(await ships(COMPUTER, `src/${COMPUTER}`, words, PHONE)).toEqual(["margin-bottom:-4px"]);
+  const unbannered = `${body}:not(:has(> .cmp-banner)) > .dsk.is-control > .dsk-line`;
+  expect(await ships(COMPUTER, `src/${COMPUTER}`, unbannered, PHONE)).toEqual(["--line-foot:-4px"]);
+  expect(await ships(COMPUTER, `src/${COMPUTER}`, `${keys} > :last-child`, PHONE)).toEqual([
+    "margin-bottom:var(--line-foot,0)",
+  ]);
   // The phone's keyboard up: no share of the room over the box, at the sheet's top. The share glides there and back
   // unless less motion is asked: in control it rests at its share, under any bound a glide could aim at.
   const typing = await ships(
@@ -189,7 +192,7 @@ test("the wait's bar ships as far from the right as from the left on Settings' c
 });
 
 test("the window's wait with no bar to set its column ships each line in the middle, its icon on its first words' capitals", async () => {
-  const none = ".cmp-prep .setup-wait:not(:has(.ac-steps))";
+  const none = ".cmp-prep .setup-wait[data-stepless]";
   const wait = await ships(COMPUTER, `src/${COMPUTER}`, none);
   expect(wait).toEqual(expect.arrayContaining(["text-align:center", "padding-inline-end:0"]));
   // The icon flows with the words, so it leads the first line wherever that line starts once centred.

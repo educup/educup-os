@@ -60,7 +60,7 @@ for (const interval of [40, 90]) {
       expect(pending()).toBe(1);
       const callback = frames.get(id);
       frames.clear();
-      callback?.(100);
+      callback?.(performance.now() + interval);
       expect(draws).toEqual([a]);
       hidden(true);
       expect(pending()).toBe(0);

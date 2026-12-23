@@ -293,18 +293,18 @@ const projectsChanged = ({ deps, row }: Pass) =>
 /** GitHub's names of a color as ours. */
 const COLORS: Record<string, string> = {
   GRAY: "graphite",
-  BLUE: "indigo",
+  BLUE: "sky",
   GREEN: "green",
   YELLOW: "amber",
   ORANGE: "#e8730c",
-  RED: "rose",
+  RED: "#d1242f",
   PINK: "#d6409f",
   PURPLE: "violet",
 };
 
 /**
- * The project's own fields as GitHub has them now: its priority scale, every other single choice but the status, and
- * the labels of its repositories. Which date is the due date and which issues are tasks here go with them.
+ * The project's own fields as GitHub has them now: its priority scale, every other single choice, and the labels of its
+ * repositories. Of its status, the board's columns here, only each column's color. Which date is the due date and which issues are tasks here go with them.
  */
 async function followFields(pass: Pass, fields: BoardField[]) {
   const { deps, row, s, followed } = pass;
@@ -319,6 +319,12 @@ async function followFields(pass: Pass, fields: BoardField[]) {
     name: o.name,
     color: COLORS[o.color ?? ""] ?? "graphite",
   });
+  // Several statuses can be one column here: the first one's color.
+  const columns = new Map<string, ReturnType<typeof colored>>();
+  for (const o of fields.find((f) => f.id === s.status.id)?.options ?? []) {
+    const id = s.status.options[o.id];
+    if (id && !columns.has(id)) columns.set(id, { ...colored(o), id });
+  }
   const labels = await pass.gh.labels(s.repositories.map((r) => r.id));
   const remote: RemoteField[] = [
     ...wanted.map(
@@ -341,6 +347,9 @@ async function followFields(pass: Pass, fields: BoardField[]) {
       name: "Labels",
       options: labels.map((l) => ({ id: l.name.toLowerCase(), name: l.name, color: `#${l.color.toLowerCase()}` })),
     },
+    ...(columns.size > 0
+      ? [{ id: s.status.id, kind: "status" as const, name: "Status", options: [...columns.values()] }]
+      : []),
   ];
   await pass.held();
   const { byRemote, changed } = await deps.db.transaction(async (tx) => {
@@ -356,7 +365,9 @@ async function followFields(pass: Pass, fields: BoardField[]) {
   pass.fields = byRemote;
   if (changed) await projectsChanged(pass);
   followed.options = new Map(
-    [...byRemote].flatMap(([id, f]) => (f.kind === "labels" ? [] : [[id, new Set(f.options.map((o) => o.id))]])),
+    [...byRemote].flatMap(([id, f]) =>
+      f.kind === "labels" || f.kind === "status" ? [] : [[id, new Set(f.options.map((o) => o.id))]],
+    ),
   );
   followed.deadline = deadlineField(fields)?.id ?? null;
   const known = await deps.db

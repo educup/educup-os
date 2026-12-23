@@ -285,6 +285,22 @@ html:not([data-pointer]) .side-row--press:focus-visible {
  * pair reads as one sheet parted. Each clips its own content. Never on a phone, where the column is a sheet over the
  * chat.
  */
+/* The column's width and its header's height, set on the work's sheet (`PanelGrip`, `SideSheet`) and read by the column,
+   its header, its list and its handle alone. Not handed down to the rest: inherited, each step of a drag restyled the
+   whole conversation beside it. An engine without `@property` hands them down as ever. */
+@property --side-col-w {
+  syntax: "*";
+  inherits: false;
+}
+@property --side-head-h {
+  syntax: "*";
+  inherits: false;
+}
+.shell__pages > :is(.members-side, .side-col-grip),
+.shell__pages > .members-side > :is(.side-col__head, .side-col__scroll) {
+  --side-col-w: inherit;
+  --side-head-h: inherit;
+}
 @media (min-width: 761px) {
   /* Ignore `.members-side` hidden inside pooled `<Activity mode="hidden">` conversations. */
   .shell__work > .shell__pages:has(> .members-side:not([style*="display: none"]):not([style*="display:none"])) {
@@ -294,21 +310,34 @@ html:not([data-pointer]) .side-row--press:focus-visible {
     box-shadow: none;
   }
   .shell__work
-    > .shell__pages:has(> .members-side:not([style*="display: none"]):not([style*="display:none"]))
-    > .shell__main,
+    > .shell__pages
+    > .shell__main:has(~ .members-side:not([style*="display: none"]):not([style*="display:none"])),
+  .shell__work
+    > .shell__pages
+    > .members-side:not([style*="display: none"]):not([style*="display:none"])
+    ~ .shell__main,
   .shell__work > .shell__pages > .members-side {
     border-radius: var(--radius-section) var(--radius-section) var(--radius-section) 4px;
     box-shadow: 0 0 0 1px var(--line);
   }
   .shell__work
-    > .shell__pages:has(> .members-side:not([style*="display: none"]):not([style*="display:none"]))
-    > .shell__main {
+    > .shell__pages
+    > .shell__main:has(~ .members-side:not([style*="display: none"]):not([style*="display:none"])),
+  .shell__work
+    > .shell__pages
+    > .members-side:not([style*="display: none"]):not([style*="display:none"])
+    ~ .shell__main {
     border-radius: var(--radius-section) var(--radius-section) 4px var(--radius-section);
   }
   [data-theme="light"]
     .shell__work
-    > .shell__pages:has(> .members-side:not([style*="display: none"]):not([style*="display:none"]))
-    > .shell__main,
+    > .shell__pages
+    > .shell__main:has(~ .members-side:not([style*="display: none"]):not([style*="display:none"])),
+  [data-theme="light"]
+    .shell__work
+    > .shell__pages
+    > .members-side:not([style*="display: none"]):not([style*="display:none"])
+    ~ .shell__main,
   [data-theme="light"] .shell__work > .shell__pages > .members-side {
     box-shadow:
       0 0 0 1px var(--line),
@@ -365,8 +394,11 @@ html:not([data-pointer]) .side-row--press:focus-visible {
   right: var(--side-col-w, clamp(300px, 21vw, 400px));
   width: var(--space-2);
 }
-.shell__pages:has(> .members-side[data-entering]:not([style*="display: none"]):not([style*="display:none"]))
-  > .side-col-grip {
+.shell__pages
+  > .side-col-grip:has(~ .members-side[data-entering]:not([style*="display: none"]):not([style*="display:none"])),
+.shell__pages
+  > .members-side[data-entering]:not([style*="display: none"]):not([style*="display:none"])
+  ~ .side-col-grip {
   visibility: hidden;
 }
 @media (hover: none) {

@@ -193,7 +193,12 @@ html:not([data-pointer]) .channel__icon.ac-btn:focus-visible {
 .channel__acts > .channel__search.search-box {
   min-width: 120px;
 }
-.channel__acts:has(> .channel__search) > :not(.channel__search) {
+.channel__acts > :not(.channel__search):has(~ .channel__search),
+.channel__acts
+  > .channel__search
+  ~ :where([class], div, section, p, ul, ol, span, a, button, label, form, svg, img, small, b, strong):not(
+    .channel__search
+  ) {
   flex-shrink: 0;
 }
 .channel__search .search-box__field {

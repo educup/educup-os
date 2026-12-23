@@ -43,6 +43,7 @@
     "./bounded-map": "./src/bounded-map.ts",
     "./channel-refs": "./src/channel-refs.ts",
     "./chart-block": "./src/chart-block.ts",
+    "./chip-tones": "./src/chip-tones.ts",
     "./diff": "./src/diff.ts",
     "./emoji-data": "./src/emoji-data.ts",
     "./format": "./src/format.ts",

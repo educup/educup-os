@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -428,10 +428,12 @@ fn build(app: &AppHandle, page: Option<Url>) -> Result<(), String> {
             // The blank page of a window with no server yet loads under the first run: no cover for it.
             PageLoadEvent::Started if payload.url().scheme() == "about" => {}
             PageLoadEvent::Started => {
+                crate::bench::step("page arrived");
                 crate::cover::show(&on_load);
             }
             // The page's own sizes follow the zoom (desktop.css), and the bar knows about full screen.
             PageLoadEvent::Finished => {
+                crate::bench::step("page loaded");
                 page_loaded();
                 crate::title_bar::page_loaded(&on_load, LABEL);
                 fit_page(&on_load);
@@ -486,6 +488,7 @@ fn build(app: &AppHandle, page: Option<Url>) -> Result<(), String> {
         let _ = built.with_webview(move |view| {
             use webkit2gtk::{SettingsExt, WebViewExt};
             preserve_view_visibility(&view.inner());
+            draw_from_the_first_page(&view.inner());
             crate::paste::install(&view.inner(), app.clone());
             // WebKitGTK keeps getUserMedia and WebRTC off unless asked: a call's microphone, camera and media
             // (allowed per origin by `media_permission`). A system without the WebRTC plugins still has no
@@ -531,6 +534,51 @@ fn build(app: &AppHandle, page: Option<Url>) -> Result<(), String> {
     follow_lights(app);
     fit_page(app);
     Ok(())
+}
+
+/// How long the web view stays undrawn at most when no page arrives (its server never answers).
+#[cfg(target_os = "linux")]
+const UNDRAWN_AT_MOST: Duration = Duration::from_secs(3);
+
+/// The web view isn't drawn before its first page arrives: the window shows its own background, as it did.
+/// Drawing on the CPU, WebKitGTK stops the main thread at the web view's first draw, for up to 500 ms, until the page's
+/// process sends a picture. That process is asking the main thread something at that moment, so the wait always ran out,
+/// and the page wasn't even asked of its server before it did: half a second of every opening.
+#[cfg(target_os = "linux")]
+fn draw_from_the_first_page(view: &webkit2gtk::WebView) {
+    use gtk::glib;
+    use gtk::prelude::ObjectExt;
+    use webkit2gtk::{LoadEvent, WebViewExt};
+
+    let draw = hold_drawing(view);
+    let (late, held) = (draw.clone(), view.downgrade());
+    glib::timeout_add_local_once(UNDRAWN_AT_MOST, move || {
+        if let Some(view) = held.upgrade() {
+            late(&view);
+        }
+    });
+    view.connect_load_changed(move |view, event| {
+        if matches!(event, LoadEvent::Committed | LoadEvent::Finished) {
+            draw(view);
+        }
+    });
+}
+
+/// Keeps `widget` from drawing until what this returns is called with it (more calls do nothing).
+#[cfg(target_os = "linux")]
+fn hold_drawing<W: gtk::prelude::IsA<gtk::Widget>>(widget: &W) -> impl Fn(&W) + Clone + 'static {
+    use gtk::prelude::*;
+    use std::{cell::RefCell, rc::Rc};
+
+    let held = Rc::new(RefCell::new(Some(widget.connect_draw(|_, _| gtk::glib::Propagation::Stop))));
+    move |widget| {
+        // Taken before it is disconnected, so nothing here can find it borrowed.
+        let handler = held.borrow_mut().take();
+        if let Some(handler) = handler {
+            widget.disconnect(handler);
+            widget.queue_draw();
+        }
+    }
 }
 
 /// The main frame's renderer ended: logged with its exit code (`0x80000003` is the `STATUS_BREAKPOINT` WebView2's page
@@ -726,7 +774,7 @@ pub fn keep_lights(app: &AppHandle) {
 
 /// A placement is waiting for the main thread (`keep_lights`).
 #[cfg(target_os = "macos")]
-static LIGHTS_QUEUED: AtomicBool = AtomicBool::new(false);
+static LIGHTS_QUEUED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// The placement `LIGHTS_AGAIN` after the last call to `keep_lights`, from one thread made on first use.
 #[cfg(target_os = "macos")]
@@ -1152,8 +1200,6 @@ pub fn focus_top(app: &AppHandle, only_if_key: bool) {
 pub struct Bridge {
     next: AtomicU64,
     waiting: Mutex<HashMap<u64, mpsc::Sender<Result<Value, String>>>>,
-    /// The popover listens (`this_mac_listening`): before that a request would be lost, so it waits.
-    listening: AtomicBool,
     /// The last owner sign-in, at most one every 10 seconds.
     signed_in: Mutex<Option<Instant>>,
 }
@@ -1185,7 +1231,7 @@ const SIGN_IN_GAP: Duration = Duration::from_secs(10);
 /// How long the popover has to answer (`connect` waits for the runner's code).
 const BRIDGE_TIMEOUT: Duration = Duration::from_secs(30);
 /// How long a request waits for the popover to start listening (the app just opened).
-const LISTEN_TIMEOUT: Duration = Duration::from_secs(10);
+pub const LISTEN_TIMEOUT: Duration = Duration::from_secs(10);
 /// Requests waiting at once; more are refused (each holds a thread while it waits).
 const MAX_WAITING: usize = 16;
 /// Organizations in the Go menu (⌘⌥1–9 for the first nine).
@@ -1546,6 +1592,7 @@ pub fn notify_site_set(app: AppHandle, webview: tauri::Webview, on: bool) -> Res
         return Err("only the app's own windows set this".into());
     }
     notices::turn_on(&app, on);
+    crate::popover::remember(&app, move |said| said.site_notify = Some(on));
     Ok(())
 }
 
@@ -1797,6 +1844,11 @@ pub async fn this_mac(app: AppHandle, webview: tauri::Webview, request: Value) -
             }
         }
     }
+    // No agents work here: the popover, which owns the runners, would find no workspace (`thisMacStatus`). Sites ask this
+    // as they open, before its page is there.
+    if request["kind"] == "status" && app.state::<crate::runners::Runners>().is_empty() {
+        return Ok(json!({ "orgs": [], "agentsHere": here, "local": server_here }));
+    }
     request = files_gate(request, server_here)?;
     if request["kind"] == "connect" {
         if !here {
@@ -1816,6 +1868,7 @@ pub async fn this_mac(app: AppHandle, webview: tauri::Webview, request: Value) -
             return Err("declined".into());
         }
     }
+    crate::popover::load(&app);
     let id = app.state::<Bridge>().next.fetch_add(1, Ordering::Relaxed);
     let (tx, rx) = mpsc::channel();
     {
@@ -1831,7 +1884,7 @@ pub async fn this_mac(app: AppHandle, webview: tauri::Webview, request: Value) -
         // Right after the app opens, the popover may not listen yet: the request waits for it.
         let bridge = app.state::<Bridge>();
         let since = Instant::now();
-        while !bridge.listening.load(Ordering::Relaxed) && since.elapsed() < LISTEN_TIMEOUT {
+        while !crate::popover::is_listening(&app) && since.elapsed() < LISTEN_TIMEOUT {
             std::thread::sleep(Duration::from_millis(50));
         }
         let sent = app.emit_to("popover", "this-mac://request", json!({ "id": id, "request": request }));
@@ -1852,7 +1905,7 @@ pub fn this_mac_listening(app: AppHandle, window: tauri::Window) -> Result<(), S
     if window.label() != "popover" {
         return Err("only the popover listens".into());
     }
-    app.state::<Bridge>().listening.store(true, Ordering::Relaxed);
+    crate::popover::listens(&app);
     Ok(())
 }
 
@@ -1907,6 +1960,40 @@ mod tests {
             window.show_all();
             assert!(site.is_mapped() && !settings.is_visible() && !cover.is_visible());
         }
+        window.close();
+        a_held_view_draws_only_once_let_go();
+    }
+
+    /// Called by the test above: GTK runs on one thread, and each test has its own.
+    #[cfg(target_os = "linux")]
+    fn a_held_view_draws_only_once_let_go() {
+        use gtk::prelude::*;
+        use std::{cell::Cell, rc::Rc};
+        let window = gtk::Window::new(gtk::WindowType::Toplevel);
+        let view = gtk::DrawingArea::new();
+        window.add(&view);
+        let draw = hold_drawing(&view);
+        let drawn = Rc::new(Cell::new(0));
+        let counted = drawn.clone();
+        view.connect_draw(move |_, _| {
+            counted.set(counted.get() + 1);
+            gtk::glib::Propagation::Proceed
+        });
+        let run_for = |ms| {
+            let until = Instant::now() + Duration::from_millis(ms);
+            while Instant::now() < until && drawn.get() == 0 {
+                gtk::main_iteration_do(false);
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        };
+        window.show_all();
+        run_for(300);
+        assert!(view.is_mapped());
+        assert_eq!(drawn.get(), 0, "held");
+        draw(&view);
+        run_for(3_000);
+        assert!(drawn.get() > 0, "it draws by itself once let go");
+        draw(&view);
         window.close();
     }
 

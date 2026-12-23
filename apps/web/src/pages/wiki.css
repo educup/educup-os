@@ -532,7 +532,7 @@ html:not([data-pointer]) .wiki-read:focus-visible {
   display: flex;
   flex: none;
 }
-.wiki-read__crew > * + * {
+.wiki-read__crew > :where(:not(:first-child)) {
   margin-left: -6px;
 }
 .wiki-read__t {
@@ -911,7 +911,7 @@ html:not([data-pointer]) button.wiki-chip:focus-visible {
 .wiki-chip__crew {
   display: inline-flex;
 }
-.wiki-chip__crew > * + * {
+.wiki-chip__crew > :where(:not(:first-child)) {
   margin-left: -5px;
 }
 

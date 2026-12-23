@@ -1,7 +1,7 @@
 import { and, asc, type Database, type Executor, eq, inArray, notInArray, schema, sql } from "@agenteschat/db";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishOrgEvent } from "./events";
-import { fieldRef, type ProjectField } from "./issue-fields";
+import { fieldRefs, type ProjectField, statusColors } from "./issue-fields";
 import type { ProjectDeps } from "./issue-projects";
 import { can, requireActiveMembership } from "./organizations";
 import { TEAM_BOARD, type TeamBoardSettings, teamAudience, teamBoardOf } from "./team-board";
@@ -36,6 +36,8 @@ export interface ProjectSprints {
   sprints: IssueSprintRef[];
   /** The fields its GitHub project brings (ADR 0327). */
   fields: ProjectField[];
+  /** The color each board column has there. */
+  columnColors: { columnId: string; color: string }[];
 }
 
 export interface SprintInput {
@@ -106,6 +108,7 @@ export async function listIssueSprints(db: Database, userId: string, orgId: stri
   const out = new Map<string, ProjectSprints>();
   const hidden = new Set<string>();
   for (const b of boards) {
+    const own = fields.filter((f) => f.projectId === b.projectId);
     const settings = b.settings as TeamBoardSettings;
     if (!can(membership, "administrator") && !(await teamAudience(db, orgId, settings.audience)).includes(userId)) {
       hidden.add(b.projectId);
@@ -116,7 +119,8 @@ export async function listIssueSprints(db: Database, userId: string, orgId: stri
       github: { url: b.owner ? `https://github.com/orgs/${b.owner}/projects/${settings.number}/settings` : null },
       unplannedColumns: settings.sprint?.skip ?? [],
       sprints: [],
-      fields: fields.filter((f) => f.projectId === b.projectId).map(fieldRef),
+      fields: fieldRefs(own),
+      columnColors: statusColors(own),
     });
   }
   for (const s of rows) {
@@ -127,6 +131,7 @@ export async function listIssueSprints(db: Database, userId: string, orgId: stri
       unplannedColumns: [],
       sprints: [],
       fields: [],
+      columnColors: [],
     };
     project.sprints.push(sprintRef(s));
     out.set(s.projectId, project);

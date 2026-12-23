@@ -155,17 +155,14 @@ export function ConversationOutlet({ orgId }: { orgId: string }) {
     setPoolState({ orgId, entries, order });
   }
 
-  // Render the active route (whether `<Outlet />` or the active pooled `<Activity>`) first in DOM order so any
-  // document-level selector (`document.querySelector(".channel__header")`, accessibility landmarks, tests) always
-  // resolves the visible conversation first, while `ChannelPage` preserves scroll across Activity transitions.
-  const orderedEntries = active
-    ? [...entries.filter((e) => e.key === active.key), ...entries.filter((e) => e.key !== active.key)]
-    : entries;
-
+  // Always in the order they were first opened: bringing the one on screen to the front moved the others in the page,
+  // and the browser took each moved conversation apart and styled it again, on every switch. The hidden ones are out
+  // of the accessibility tree and of the tab order wherever they stand. Whoever looks one up in the whole document
+  // asks for the one on screen (`checkVisibility`).
   return (
     <>
       {active === null && <Outlet />}
-      {orderedEntries.map((item) => {
+      {entries.map((item) => {
         const mode = active?.key === item.key ? "visible" : "hidden";
         return (
           <Activity key={`${orgId}:${item.key}`} mode={mode}>

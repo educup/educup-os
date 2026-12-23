@@ -10,7 +10,7 @@ import { useArtifactViewer, useAuthorName } from "@/components/artifacts/viewer-
 import { DrivePreview } from "@/components/drive/DrivePreview";
 import { useOpenLive } from "@/components/live/open";
 import { useOrg } from "@/components/org-context";
-import { PanelGrip, SIDE_COLUMN_DOCK } from "@/components/PanelGrip";
+import { type GripDock, PanelGrip, SIDE_COLUMN_DOCK } from "@/components/PanelGrip";
 import { useNow } from "@/hooks/useNow";
 import { leaveAnimated } from "@/lib/leave";
 import { recentFilesFilters } from "@/lib/prefetch";
@@ -102,6 +102,8 @@ function useFolded(id: string): [boolean, () => void] {
   const { org, me } = useOrg();
   const key = `${STORAGE_KEYS.sideColumnFolded}.${me.user.id}.${org.id}`;
   const [folded, setFolded] = useState(() => storedStrings(key).includes(id));
+  // Again each time a kept conversation comes back on screen: another one's column may have folded it meanwhile.
+  useLayoutEffect(() => setFolded(storedStrings(key).includes(id)), [key, id]);
   const toggle = () => {
     const rest = storedStrings(key).filter((k) => k !== id);
     storage.set(key, JSON.stringify(folded ? rest : [...rest, id]));
@@ -222,6 +224,13 @@ function FileLine({ file: a }: { file: Artifact }) {
 /** How soon after the person's toggle a column that comes or goes glides (a page's first paint never does). */
 const MOVED_MS = 600;
 
+/** Not one a kept conversation left in the page: React's `<Activity>` hides those with an inline `display: none`. */
+const SHOWN = ':not([style*="display: none"])';
+const shownIn = (pages: HTMLElement, selector: string) =>
+  pages.querySelector<HTMLElement>(`:scope > ${selector}${SHOWN}`);
+/** The grip measures the column on screen, among the ones kept. */
+const SHOWN_COLUMN_DOCK: GripDock = { ...SIDE_COLUMN_DOCK, panel: `${SIDE_COLUMN_DOCK.panel}${SHOWN}` };
+
 /**
  * The docked right column as a sheet of its own (side-column.css): beside the conversation's page on the work's sheet
  * (`pages`), which steps back so both stand on the sidebar's paper, 8 apart, as a file's page and its conversation do.
@@ -238,9 +247,28 @@ export function SideSheet({
   children: ReactNode;
 }) {
   const { t } = useTranslation();
+  const { org, me } = useOrg();
   const head = useRef<{ of: Element; stop: () => void } | null>(null);
+  // The column stays in the page with its conversation while that one is kept off screen. Each time it comes back, before
+  // it paints: the width the person gave another conversation's column meanwhile (the grip reads it as it mounts), its
+  // sections from their top, and whoever joined meanwhile standing there already, no arrival played again.
+  const widthKey = `${SIDE_COLUMN_DOCK.key}.${me.user.id}.${org.id}`;
+  const [width, setWidth] = useState(() => storage.get(widthKey));
+  const scrolled = useRef(new Set<HTMLElement>());
   useLayoutEffect(() => {
-    const sheet = pages.querySelector<HTMLElement>(":scope > .members-side:not([data-leaving])");
+    setWidth(storage.get(widthKey));
+    const sheet = shownIn(pages, ".members-side:not([data-leaving])");
+    if (!sheet) return;
+    for (const row of sheet.querySelectorAll("[data-arriving]")) row.removeAttribute("data-arriving");
+    // Asked of what was scrolled alone: reading where every column stands would lay the page out.
+    for (const el of scrolled.current) el.scrollTop = 0;
+    scrolled.current.clear();
+    const note = (e: Event) => e.target instanceof HTMLElement && scrolled.current.add(e.target);
+    sheet.addEventListener("scroll", note, { capture: true, passive: true });
+    return () => sheet.removeEventListener("scroll", note, { capture: true });
+  }, [pages, widthKey]);
+  useLayoutEffect(() => {
+    const sheet = shownIn(pages, ".members-side:not([data-leaving])");
     // Never pressed (0): a page drawn within its first 600 ms of `performance.now()` would read as just toggled.
     const byHand = () => moved.current > 0 && performance.now() - moved.current < MOVED_MS;
     // Only its own glide ends it: what moves inside it (a row coming in) bubbles up here too.
@@ -263,7 +291,7 @@ export function SideSheet({
   // Its header as tall as the page's (`SideHead`), followed as that one grows or another takes its place.
   const lastHeadH = useRef<string>("");
   useLayoutEffect(() => {
-    const of = pages.querySelector(":scope > .shell__main > .channel__header");
+    const of = shownIn(pages, ".shell__main")?.querySelector(":scope > .channel__header") ?? null;
     if (head.current?.of === of) return;
     head.current?.stop();
     head.current = null;
@@ -292,8 +320,9 @@ export function SideSheet({
     <>
       {children}
       <PanelGrip
+        key={width ?? ""}
         work={pages}
-        dock={SIDE_COLUMN_DOCK}
+        dock={SHOWN_COLUMN_DOCK}
         label={t("sideColumn.resize")}
         hint={t("live.conversation.resizeHint")}
         className="side-col-grip"

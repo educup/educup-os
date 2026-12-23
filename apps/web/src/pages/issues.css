@@ -638,6 +638,13 @@ html:not([data-pointer]) .issue-card:focus-visible {
 .issue-card__state[data-tone="agent"] {
   color: var(--agent);
 }
+/* A task's labels, or its values in its project's fields: each in its own chip, the first giving way before the rest. */
+.issue-card__labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  min-width: 0;
+}
 /* Stopped: nobody at work and nothing asked of the person, so it says so in the card's quiet words. */
 .issue-card__state[data-tone="rest"] {
   font-weight: 400;
@@ -957,6 +964,12 @@ html:not([data-pointer]) .issue-list__row:focus-visible {
   .issue-table .issue-card__facts > [data-fact="number"] {
     display: none;
   }
+  .issue-table .issue-card__labels {
+    flex-wrap: nowrap;
+  }
+  .issue-table .issue-card__labels > :not(:first-child) {
+    flex: 0 0 auto;
+  }
   /* A mark with its words, as one line that can end in "…": the mark sits in the line, on its middle. */
   .issue-table .issue-card__facts > .ac-factline__fact > :is(svg, .ac-colordot) {
     margin-inline-end: var(--space-1);
@@ -979,6 +992,11 @@ html:not([data-pointer]) .issue-list__row:focus-visible {
   }
   .issue-table .issue-card__facts > [data-fact="project"] {
     grid-column: project;
+  }
+  /* The project's dot stands on the words' baseline, so its middle is their capitals', not under it. */
+  .issue-table .issue-card__facts > [data-fact="project"] > :first-child {
+    margin-block-start: 0;
+    vertical-align: baseline;
   }
   .issue-table .issue-card__facts > :is([data-fact="label"], [data-fact="labels"]) {
     grid-column: label;

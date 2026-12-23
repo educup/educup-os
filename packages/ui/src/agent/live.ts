@@ -13,6 +13,7 @@
  * (the landing's pointer): avatars inside an element marked `data-gaze` turn
  * their heads toward it.
  */
+import { clockNow, drawAt, dropDraw } from "../frame-clock";
 import { onSight, type Sight, sight } from "../sight";
 import { avatarSky } from "../sky/avatar";
 import { PAINT_ATTRS } from "../theme";
@@ -65,7 +66,7 @@ export const REACTION_SECONDS = 1.6;
 const reactions = new Map<string, { kind: AgentReaction; t0: number; amp?: number }>();
 const isGesture = (kind: AgentReaction): kind is CallGesture => kind !== "up" && kind !== "down";
 const secondsOf = (kind: AgentReaction) => (isGesture(kind) ? GESTURE_SECONDS[kind] : REACTION_SECONDS);
-const clock = () => (typeof performance === "object" ? performance.now() : Date.now());
+const clock = clockNow;
 
 /**
  * The face for a reaction `e` seconds in: 👍 is
@@ -142,11 +143,6 @@ const visible = new Set<LiveAgent>();
 const hovered = new WeakSet<HTMLElement>();
 /** Moving on the last frame drawn: one that stops gets its still frame, once. */
 const moving = new Set<LiveAgent>();
-let raf = 0;
-/** The wait before the next frame is asked for: asking for every frame of the screen kept the page busy between draws. */
-let pause: ReturnType<typeof setTimeout> | undefined;
-/** An agent on screen moved on the last frame drawn: the loop asks for the next one. */
-let wanted = false;
 let last = 0;
 let lastRest = 0;
 let gaze: { x: number; y: number } | null = null;
@@ -158,10 +154,8 @@ let observer: IntersectionObserver | null = null;
 /** Frame gaps (ms): an agent at work, and one at rest. */
 const ACTIVE_MS = 40;
 const REST_MS = 80;
-/** The gap to the next frame drawn: rest's while no agent moves at the full rate. */
-let gap = ACTIVE_MS;
-/** The wait ends this long before the gap does (a 60 Hz screen's frame), so the frame drawn is never a late one. */
-const FRAME_LEAD_MS = 17;
+/** A frame that starts this little before one is due draws it (`frame-clock`). */
+const EARLY_MS = 4;
 
 // Read every frame for every avatar: kept here instead of asking the page (a layout read, a media query).
 let resizes: ResizeObserver | null = null;
@@ -441,39 +435,28 @@ const motionOf = (a: LiveAgent): AgentMotion => {
 };
 
 function tick(now: number) {
-  raf = 0;
-  if (now - last >= gap) {
-    last = now;
-    wanted = false;
-    gap = REST_MS;
-    const rest = now - lastRest >= REST_MS;
-    if (rest) lastRest = now;
-    const t = now / 1000;
-    // A full-screen menu is open (MenuOverlay): the app behind is blurred, so its avatars hold still
-    // (each frame there would blur the whole screen again); the ones in the menu keep moving.
-    const covered = typeof document !== "undefined" && document.documentElement.dataset.menuOverlay !== undefined;
-    for (const a of visible) {
-      const motion = motionOf(a);
-      if (motion === "still") {
-        // It just stopped (back at rest, the pointer gone, out of sight): its still frame.
-        if (moving.delete(a)) drawLive(a, t);
-        continue;
-      }
-      moving.add(a);
-      wanted = true;
-      if (motion === "full") gap = ACTIVE_MS;
-      if (covered && !a.box.closest(".ac-mo")) continue;
-      if (rest || motion === "full") drawLive(a, t);
+  last = now;
+  // The gap to the next frame: rest's while no agent moves at the full rate, none while none moves.
+  let gap: number | null = null;
+  const rest = now - lastRest >= REST_MS - EARLY_MS;
+  if (rest) lastRest = now;
+  const t = now / 1000;
+  // A full-screen menu is open (MenuOverlay): the app behind is blurred, so its avatars hold still
+  // (each frame there would blur the whole screen again); the ones in the menu keep moving.
+  const covered = typeof document !== "undefined" && document.documentElement.dataset.menuOverlay !== undefined;
+  for (const a of visible) {
+    const motion = motionOf(a);
+    if (motion === "still") {
+      // It just stopped (back at rest, the pointer gone, out of sight): its still frame.
+      if (moving.delete(a)) drawLive(a, t);
+      continue;
     }
+    moving.add(a);
+    gap = motion === "full" ? ACTIVE_MS : (gap ?? REST_MS);
+    if (covered && !a.box.closest(".ac-mo")) continue;
+    if (rest || motion === "full") drawLive(a, t);
   }
-  if (!wanted) return;
-  const wait = gap - (now - last) - FRAME_LEAD_MS;
-  if (wait > 0) {
-    pause = setTimeout(() => {
-      pause = undefined;
-      raf = requestAnimationFrame(tick);
-    }, wait);
-  } else raf = requestAnimationFrame(tick);
+  if (gap !== null) drawAt(tick, now + gap);
 }
 
 /**
@@ -481,20 +464,12 @@ function tick(now: number) {
  * someone looks again). The first frame finds out; with nothing moving the loop stops again.
  */
 export function wakeLiveAgents() {
-  gap = ACTIVE_MS;
-  if (raf || pause !== undefined || !visible.size || typeof requestAnimationFrame !== "function") return;
-  wanted = true;
-  raf = requestAnimationFrame(tick);
+  if (visible.size && typeof requestAnimationFrame === "function") drawAt(tick, last + ACTIVE_MS);
 }
 
 /** The last animated face scrolled away or unmounted. An intersection will wake the loop again. */
 function restIfEmpty() {
-  if (visible.size) return;
-  if (raf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf);
-  raf = 0;
-  clearTimeout(pause);
-  pause = undefined;
-  wanted = false;
+  if (!visible.size) dropDraw(tick);
 }
 
 function enter(this: HTMLElement) {

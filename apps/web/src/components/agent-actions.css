@@ -229,7 +229,7 @@ html:not([data-pointer]) .ag-rc__btn:focus-visible {
 .ag-rc__end {
   display: block;
 }
-.ag-rc__end > * + * {
+.ag-rc__end > :where(:not(:first-child)) {
   margin-inline-start: var(--space-4);
 }
 /* A webhook routine's address to copy: under the sentence, lined up with it. */

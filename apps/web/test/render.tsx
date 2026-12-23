@@ -121,8 +121,12 @@ export async function openChannelSettings(scope: HTMLElement = screen().getByRol
   return screen().getByRole("dialog");
 }
 
+/** The header of the conversation on screen: the ones opened before it are kept in the page, unseen. */
+export const shownHeader = () =>
+  document.querySelector<HTMLElement>('.shell__main:not([style*="display: none"]) .channel__header') as HTMLElement;
+
 /** A conversation header's search field, opened from its icon when it is still closed. */
-export function headerSearchBox(header = document.querySelector(".channel__header") as HTMLElement) {
+export function headerSearchBox(header = shownHeader()) {
   const field = () => within(header).queryByRole("combobox", { name: "Buscar" }) as HTMLInputElement | null;
   if (!field()) fireEvent.click(within(header).getByRole("button", { name: "Buscar" }));
   return field() as HTMLInputElement;
