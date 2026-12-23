@@ -1,10 +1,10 @@
-import { useApi, useMe } from "@agenteschat/client";
+import { type Me, type OrgSummary, useApi, useMe } from "@agenteschat/client";
 import { membershipIn, settingUp } from "@agenteschat/client/lib/guards";
 import { can } from "@agenteschat/client/lib/permissions";
 import { useToolLabelSource } from "@agenteschat/client/lib/tool-labels";
 import { MorphRoom } from "@agenteschat/ui";
 import { createFileRoute, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { requireUserIn } from "@/app/guards";
 import { CallOverlays } from "@/calls/CallOverlays";
@@ -99,10 +99,11 @@ function RoutePlaceTracker({ membershipId }: { membershipId: string | undefined 
 }
 
 function OrgLayout() {
-  const loaded = Route.useRouteContext();
+  // Only the person of it: the context itself is a new object on every navigation, which drew the whole shell again.
+  const loaded = Route.useRouteContext({ select: (context) => context.me });
   const { orgId } = Route.useParams();
   // The cached person, so a new logo or workspace name shows at once, not at the next navigation.
-  const me = useMe().data ?? loaded.me;
+  const me = useMe().data ?? loaded;
   const membership = membershipIn(me, orgId);
   const mayCreateAgents = can(membership, "create_agents");
   // "Criar agente" is a focused flow with its own rail: no sidebar while it's open (admins only; others see why not).
@@ -117,7 +118,6 @@ function OrgLayout() {
   const restart = useRouterState({
     select: (s) => needsRestart && s.location.pathname !== `/org/${orgId}/onboarding`,
   });
-  const bannerWaits = useHoldBannerWaits();
   // Notifications in this browser (ADR 0071), when already on: the server hears of them again, quietly.
   useWebPushRefresh(me.user.id);
   useServerLocale(me.user);
@@ -168,6 +168,23 @@ function OrgLayout() {
     );
   }
 
+  return <Workspace membership={membership} me={me} focused={focused} />;
+}
+
+/**
+ * The workspace on screen: its providers, the sidebar, what is mounted on every page, and the page. Drawn again when
+ * the person, the workspace or `focused` changes, never because the page did (`shell-draws.test.tsx`).
+ */
+const Workspace = memo(function Workspace({
+  membership,
+  me,
+  focused,
+}: {
+  membership: OrgSummary;
+  me: Me;
+  /** A flow with a rail of its own, or a presentation: no sidebar, no notices. */
+  focused: boolean;
+}) {
   return (
     <OrgProvider org={membership} me={me}>
       <RealtimeProvider orgId={membership.id}>
@@ -212,8 +229,7 @@ function OrgLayout() {
                                   <MorphRoom pace="panel" className="shell__notices">
                                     <ConfirmEmailBanner />
                                     <InvitedBanner />
-                                    {/* Lodi's cursor shows a new team land first, then the page glides under the banner. */}
-                                    {!bannerWaits && <HoldBanner />}
+                                    <HoldBannerInTurn />
                                     <ComputerSetupNotice />
                                     <OutageNotices />
                                   </MorphRoom>
@@ -251,4 +267,9 @@ function OrgLayout() {
       </RealtimeProvider>
     </OrgProvider>
   );
+});
+
+/** The hold's banner. Lodi's cursor shows a new team land first, then the page glides under it. */
+function HoldBannerInTurn() {
+  return useHoldBannerWaits() ? null : <HoldBanner />;
 }
