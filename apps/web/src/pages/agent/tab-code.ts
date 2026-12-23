@@ -38,10 +38,8 @@ const CODE: Record<AgentTab, { preload: () => Promise<unknown> }[]> = {
 };
 
 /** Asks for a tab's code ahead of its page. A failure is nobody's news: the page asks again and says it. */
-export const preloadAgentTab = (tab: AgentTab, external = false) => {
-  for (const part of external ? [...CODE[tab], ExternalAgentsSection] : CODE[tab])
-    void part.preload().catch(() => undefined);
-};
+export const preloadAgentTab = (tab: AgentTab, external = false) =>
+  Promise.allSettled((external ? [...CODE[tab], ExternalAgentsSection] : CODE[tab]).map((part) => part.preload()));
 
 /** How long after the page is up the other tabs' code is asked for: its own lists come first. */
 const AFTER_MS = 1500;
@@ -49,7 +47,7 @@ const AFTER_MS = 1500;
 export function preloadAgentTabs() {
   if (import.meta.env.MODE === "test") return;
   const timer = setTimeout(() => {
-    for (const tab of Object.keys(CODE) as AgentTab[]) preloadAgentTab(tab);
+    for (const tab of Object.keys(CODE) as AgentTab[]) void preloadAgentTab(tab);
   }, AFTER_MS);
   return () => clearTimeout(timer);
 }

@@ -88,7 +88,6 @@ const CODE: Partial<Record<SettingsSection, { preload: () => Promise<unknown> }>
 };
 
 /** Asks for a section's code ahead of its page. A failure is nobody's news: the page asks again and says it. */
-export const preloadSettingsSection = (section: SettingsSection) =>
-  void CODE[section]?.preload().catch(() => undefined);
+export const preloadSettingsSection = (section: SettingsSection) => Promise.allSettled([CODE[section]?.preload()]);
 /** The same for one device's page, under Devices. */
-export const preloadDevicePage = () => void DevicePage.preload().catch(() => undefined);
+export const preloadDevicePage = () => Promise.allSettled([DevicePage.preload()]);
