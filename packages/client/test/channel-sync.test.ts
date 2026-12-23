@@ -100,11 +100,15 @@ test("a quiet channel is not read again when what the screen holds was asked for
   expect(s.calls).toEqual(["nothing missed", "snapshot", "messages"]);
   // Quiet, and the page older than that.
   held = false;
-  s.reconnect();
   s.confirm("c", true);
   expect(s.calls.slice(3)).toEqual(["snapshot", "messages"]);
+  // Quiet, and the page read lately, but the socket had gone: a reaction or who read what may have come meanwhile.
+  held = true;
+  s.reconnect();
+  s.confirm("c", true);
+  expect(s.calls.slice(5)).toEqual(["snapshot", "messages"]);
   await new Promise((resolve) => setTimeout(resolve, 250));
-  expect(s.calls).toHaveLength(5);
+  expect(s.calls).toHaveLength(7);
   s.stop();
 });
 
