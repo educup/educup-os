@@ -2,7 +2,7 @@ import { EmptyState, scrollMotion } from "@agenteschat/ui";
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from "pdfjs-dist";
 import { type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { pdfJs } from "@/lib/pdf";
+import { openPdf, pdfJs } from "@/lib/pdf";
 import { DraftMark } from "./DraftMark";
 import { MediaPins } from "./MediaPins";
 import { type Mark, type MediaPin, markOf, type StageMarks } from "./marks";
@@ -63,7 +63,7 @@ export function PdfStage({
     pdfJs
       .load()
       .then((lib) => {
-        const loading = lib.getDocument({ url: src });
+        const loading = openPdf(lib, { url: src });
         task = loading;
         return loading.promise;
       })
