@@ -66,6 +66,7 @@ import { NewFileMenu } from "@/components/live/NewFile";
 import { cachedKind, openLivePage } from "@/components/live/open";
 import { COMPACT_QUERY } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
+import { useToday } from "@/hooks/useAgo";
 import { useFileDrop } from "@/hooks/useFileDrop";
 import { rowsOnScreen } from "@/hooks/useNearRow";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
@@ -108,6 +109,7 @@ export function DrivePage({
   const { t } = useTranslation();
   const { org } = useOrg();
   const look = useRightHandLook();
+  const today = useToday();
   const uploads = can(org, "upload_files");
   const viewer = useArtifactViewer();
   const authorName = useAuthorName();
@@ -247,7 +249,7 @@ export function DrivePage({
         : t("artifacts.noChannel");
 
   const rows = list.artifacts ?? [];
-  const sections = driveSections(rows, group);
+  const sections = driveSections(rows, group, new Date(`${today}T12:00`));
   const shown = sections.flatMap((s) => s.items);
   const counts = new Map(Object.entries(list.counts ?? {}) as [ArtifactKind, number][]);
   // All the files these filters find, beyond the pages loaded.

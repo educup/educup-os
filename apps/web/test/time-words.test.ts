@@ -25,6 +25,36 @@ test("no component says how long ago something was without the time: `useAgo`, `
   expect(said).toEqual([]);
 });
 
+/** What else is another answer as time goes by, each with the number of arguments its time comes after. */
+const TIMED = {
+  timeLeft: 2,
+  daysLeft: 1,
+  driveSections: 2,
+  linkNeedsAttention: 1,
+  appFacts: 3,
+  tokenFacts: 3,
+  integrationFacts: 3,
+  externalAgentFacts: 3,
+  channelOverviewFacts: 3,
+  pausedByText: 4,
+};
+
+test("no component says what is left, last used or paused without the time", async () => {
+  const said: string[] = [];
+  const calls = new RegExp(`\\b(${Object.keys(TIMED).join("|")})\\(((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*)\\)`, "g");
+  for await (const file of new Glob("**/*.tsx").scan(SRC)) {
+    const text = await Bun.file(join(SRC, file)).text();
+    for (const [call, name, given = ""] of text.matchAll(calls)) {
+      const args = given
+        .replace(/\([^()]*\)|\{[^{}]*\}/g, "")
+        .split(",")
+        .filter((a) => a.trim());
+      if (args.length <= TIMED[name as keyof typeof TIMED]) said.push(`${file}: ${call}`);
+    }
+  }
+  expect(said).toEqual([]);
+});
+
 test("the build still has those words depend on the time", async () => {
   const filename = join(SRC, "hooks/useAgo.ts");
   const built = await transformAsync(await Bun.file(filename).text(), {
