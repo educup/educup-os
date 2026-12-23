@@ -226,7 +226,7 @@ const POINTER = {
  * Headless Chrome with a mouse, or with a finger (`touch`): a phone's, whose tabs also turn touch emulation on for its
  * touch events and `navigator.maxTouchPoints`.
  */
-export async function launch(bin: string, profile: string, touch = false) {
+export async function launch(bin: string, profile: string, touch = false, more: string[] = []) {
   const chrome = Bun.spawn(
     [
       bin,
@@ -252,6 +252,7 @@ export async function launch(bin: string, profile: string, touch = false) {
       "--disable-platform-accessibility-integration",
       "--no-first-run",
       "--no-sandbox",
+      ...more,
       "about:blank",
     ],
     { stderr: "pipe", stdout: "ignore" },

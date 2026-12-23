@@ -15,7 +15,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { openApp } from "./ui-bench-app";
+import { AWAY, openApp } from "./ui-bench-app";
 
 const { values: flags, positionals } = parseArgs({
   args: process.argv.slice(2),
@@ -36,39 +36,7 @@ if (!seeded || !existsSync(join(seeded, "seed.json"))) {
   process.exit(2);
 }
 
-/** In the page before the app: a clock that can be moved on, a page that can be hidden, a socket that can die quietly. */
-const before = `(() => {
-  let ahead = 0;
-  const now = Date.now.bind(Date);
-  const Real = Date;
-  window.Date = class extends Real {
-    constructor(...a) { if (a.length) super(...a); else super(now() + ahead); }
-    static now() { return now() + ahead; }
-  };
-  let hidden = false;
-  Object.defineProperty(Document.prototype, "hidden", { configurable: true, get: () => hidden });
-  Object.defineProperty(Document.prototype, "visibilityState", { configurable: true, get: () => (hidden ? "hidden" : "visible") });
-  const sockets = new Set();
-  const Socket = window.WebSocket;
-  window.__opened = [];
-  window.WebSocket = class extends Socket {
-    constructor(...a) {
-      super(...a);
-      sockets.add(this);
-      this.addEventListener("message", (e) => { if (this.dead) e.stopImmediatePropagation(); });
-      this.addEventListener("open", () => window.__opened.push(performance.now()));
-      this.addEventListener("close", () => sockets.delete(this));
-    }
-    send(...a) { if (!this.dead) super.send(...a); }
-  };
-  window.__away = {
-    hide(on) { hidden = on; document.dispatchEvent(new Event("visibilitychange", { bubbles: true })); window.dispatchEvent(new Event(on ? "blur" : "focus")); },
-    kill() { for (const s of sockets) s.dead = true; },
-    later(ms) { ahead += ms; },
-  };
-})();`;
-
-const app = await openApp({ seeded, dist: flags.dist, cpu: 1, before });
+const app = await openApp({ seeded, dist: flags.dist, cpu: 1, before: AWAY });
 const { run, until, seed, on, owner, person } = app;
 
 interface Back {
