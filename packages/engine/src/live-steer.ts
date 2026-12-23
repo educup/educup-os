@@ -578,12 +578,10 @@ export function listenLiveSteering(
       await chain;
       await Promise.all([...reads]);
       // A tool boundary's handoff whose event never came here: the turn may have read them, but they're never lost.
-      const unheard = await deps.db
-        .transaction((tx) => returnInFlight(tx, run.id))
-        .catch((error) => {
-          deps.log?.warn("live steering: a tool boundary's messages not put back", warned(run, error));
-          return [] as string[];
-        });
+      const unheard = await returnInFlight(deps.db, run.id).catch((error) => {
+        deps.log?.warn("live steering: a tool boundary's messages not put back", warned(run, error));
+        return [] as string[];
+      });
       const kept = [...handed.values()].map((r) => r.id);
       const left = [...unheard, ...kept];
       handed.clear();
