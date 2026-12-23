@@ -2,8 +2,10 @@ import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "re
 
 /** The longest a piece waits for the frame before it to be painted (ms): a computer slow to paint still gets the rest. */
 const PAINT_WAIT_MS = 32;
-/** How long a box's width stands still before its pieces are measured again (ms): past a drag, not in the middle of one. */
+/** How long a box's width stands still before its pieces are measured again (ms). */
 const WIDTH_STILL_MS = 600;
+/** The kit's `ResizeHandle` while someone drags it: the width isn't the one that stays, however long it stands still. */
+const HELD_HANDLE = ".ac-resize[data-active]";
 
 /**
  * A long list drawn in pieces: the first one at once, then one more after each paint, so what is on screen shows in a
@@ -45,7 +47,13 @@ export function useInPieces(total: number, way: unknown, box: RefObject<HTMLElem
       clearTimeout(timer);
       // Measured again at a width already gone: those turns stop, and start over once this one stays.
       setTurn((t) => (t.drawn >= total && t.laying < total ? { ...t, laying: total } : t));
-      timer = setTimeout(() => setTurn((t) => ({ ...t, laying: 0 })), WIDTH_STILL_MS);
+      const settle = () => {
+        timer = setTimeout(() => {
+          if (document.querySelector(HELD_HANDLE)) settle();
+          else setTurn((t) => ({ ...t, laying: 0 }));
+        }, WIDTH_STILL_MS);
+      };
+      settle();
     });
     observer.observe(el);
     return () => {

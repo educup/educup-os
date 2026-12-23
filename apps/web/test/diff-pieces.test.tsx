@@ -68,10 +68,15 @@ describe("a long diff", () => {
         for (const c of changes) measured.add(c.target);
       });
       turns.observe(document.body, { subtree: true, attributeFilter: ["data-laying"] });
+      const handle = document.body.appendChild(document.createElement("div"));
+      handle.className = "ac-resize";
+      handle.dataset.active = "";
       act(() => resized(600));
       act(() => resized(500));
-      await frame();
+      // Held still in the middle of a drag, that isn't the width that stays.
+      await act(async () => new Promise((ok) => setTimeout(ok, 800)));
       expect(measured.size).toBe(0);
+      handle.remove();
       await until(() => measured.size === 3 && !document.querySelector("[data-laying]"));
       turns.disconnect();
       page.unmount();
