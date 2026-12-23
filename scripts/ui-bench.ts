@@ -595,9 +595,18 @@ async function main() {
       return `## Part ${i + 1}\n\n${words.repeat(2)}\n\n- one, with [a link](https://example.com/${i})\n- two with \`code\`\n- three${i % 4 === 0 ? `\n\n${code}` : ""}${i % 11 === 5 ? `\n\n${table}` : ""}`;
     }),
   ].join("\n\n");
+  /** When this message was drawn, on the page's own clock. */
+  const drawnAt = async (id: string) => {
+    const waited = await until(
+      `document.querySelector('article[data-message-id="${id}"]')`,
+      "(window.__asked = performance.now())",
+      30_000,
+    );
+    return waited + (await run<number>("window.__asked"));
+  };
   /** On the page's clock: from the socket's word of this message until it is drawn. */
   const landed = async (id: string) => {
-    const drawn = await until(`document.querySelector('article[data-message-id="${id}"]')`, "0", 60_000);
+    const drawn = await drawnAt(id);
     const heard = await run<number>(
       `window.__heard.find(([, d]) => d.includes('"message.created"') && d.includes("${id}"))?.[0] ?? 0`,
     );
@@ -712,11 +721,12 @@ async function main() {
       await Bun.sleep(Math.max(0, 12_000 - (Date.now() - since)));
       await cdp("Network.setBlockedURLs", { urls: [] });
       await run(`(() => { window.__cut(false); dispatchEvent(new Event("online")); })()`);
-      const drawn = await until(`document.querySelector('article[data-message-id="${last}"]')`, "0", 60_000);
+      const drawn = await drawnAt(last);
       return drawn - (await run<number>("window.__opened"));
     },
     onBusiest,
-    LATE,
+    // It reads again at a moment of its own within 5 s (`CATCH_UP_SPREAD_MS`), and then in two goes.
+    { settle: 9000 },
   );
   const nothing = async () => {
     await Bun.sleep(30_000);

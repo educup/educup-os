@@ -1069,6 +1069,36 @@ describe("selective live subscriptions", () => {
     expect(calls).toEqual(["local", "local", "saved"]);
   });
 
+  test("what a command prints wakes nobody until something draws it, and is never lost", () => {
+    const store = createStreamsStore();
+    const run = { ...base, toolUseId: "t1" };
+    const printed = () =>
+      store
+        .get()
+        .streams.runs[base.runId]?.output?.map((o) => o.text)
+        .join("");
+    store.apply({ type: "agent.run", ...base, status: "running" });
+    store.apply({ type: "agent.tool", ...run, tool: "run_code" });
+    let calls = 0;
+    store.subscribeStreams(() => calls++);
+    const print = (text: string) =>
+      store.apply({ type: "agent.tool.output", ...run, stream: "stdout", text } as unknown as ChannelEvent);
+    print("a");
+    print("b");
+    expect([calls, printed()]).toEqual([0, "ab"]);
+    // Opened: told at once of what came before, then of each.
+    const closed = store.drawOutput();
+    expect(calls).toBe(1);
+    print("c");
+    expect([calls, printed()]).toEqual([2, "abc"]);
+    closed();
+    print("d");
+    expect(calls).toBe(2);
+    // Whatever comes next tells it all.
+    store.apply({ type: "agent.tool", ...run, tool: null });
+    expect([calls, printed()]).toEqual([3, "abcd"]);
+  });
+
   test("an immediate update flushes pending stream changes exactly once", () => {
     const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
     const saved = ["IS_REACT_ACT_ENVIRONMENT", "requestAnimationFrame", "cancelAnimationFrame"].map(
