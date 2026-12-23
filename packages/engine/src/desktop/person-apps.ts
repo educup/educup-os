@@ -462,6 +462,7 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
 
   return {
     name: "apps",
+    mayList: (name) => name.startsWith("apps_"),
     async tools(ctx) {
       if (!hub) return [];
       const granted = await grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId);

@@ -14263,7 +14263,8 @@ html .ac-typing__see:focus-visible:not([data-pointed]) {
   flex-direction: column;
   gap: 8px;
   margin: 0;
-  padding: 0;
+  /* Its first icon stands a pixel over its line: the row's room is counted from there. */
+  padding: calc(var(--space-1) / 4) 0 0;
   list-style: none;
   font-size: 14px;
   line-height: 20px;

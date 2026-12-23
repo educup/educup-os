@@ -109,6 +109,25 @@ test("a kept read goes to the lane that has its plan, waits there for a few, and
   expect(log.splice(0)).toEqual(["pool: select a", "pool: insert into t values ($1)"]);
 });
 
+test("a lane whose read is stuck gets no more until it ends", async () => {
+  const log: string[] = [];
+  const [pool, one, two] = [fake("pool", log), fake("one", log), fake("two", log)];
+  const db = withKeptPlans(pool.sql, [one.sql, two.sql], { sightings: 1, minLength: 0 });
+  const send = (name: string) => {
+    void db.unsafe(`select ${name}, $1`, [1]);
+    return log.splice(0)[0]?.split(/[ :]/)[0];
+  };
+  expect(send("a")).toBe("one");
+  await Bun.sleep(70);
+  // Its plan is on the first lane, where a read has run for longer than any that is only behind others.
+  expect([send("a"), send("b")]).toEqual(["two", "two"]);
+  await Bun.sleep(70);
+  expect(send("a")).toBe("pool");
+  one.finish();
+  await Bun.sleep(0);
+  expect(send("a")).toBe("one");
+});
+
 const EAGER = { sightings: 1, minLength: 0 };
 
 test("a kept write takes a free connection of the writes', the next one waits here, and answers reach their own", async () => {

@@ -35,6 +35,7 @@ import {
   type ShownMaintenance,
 } from "./machines";
 import { missionOfRun } from "./mission-context";
+import { onceInRead } from "./one-read";
 import { requirePermission } from "./organizations";
 import { fencedSend, quietAgent, workspaceRefusal } from "./personal-agents/computer";
 import { place, placeName } from "./places";
@@ -124,7 +125,9 @@ export class SandboxUnavailableError extends Error {
 
 /** The organization's settings (no row: the defaults). */
 export async function getSandboxSettings(db: Database, orgId: string): Promise<SandboxSettings> {
-  const [row] = await db.select().from(orgSandboxSettings).where(eq(orgSandboxSettings.orgId, orgId));
+  const [row] = await onceInRead(db, `sandbox-settings:${orgId}`, async () =>
+    db.select().from(orgSandboxSettings).where(eq(orgSandboxSettings.orgId, orgId)),
+  );
   if (!row) return { ...DEFAULT_SANDBOX_SETTINGS };
   return { enabled: row.enabled, execTimeoutSeconds: row.execTimeoutSeconds, requireApproval: row.requireApproval };
 }

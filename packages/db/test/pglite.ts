@@ -7,7 +7,7 @@ import { sql } from "drizzle-orm";
 import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { drizzle as drizzlePostgres } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { type Database, migrateInSteps, migrationsFolder } from "../src/client";
+import { type Database, migrateInSteps, migrationsFolder, sendsPlainValues, serializeDates } from "../src/client";
 import { PGLITE_EXTENSIONS } from "../src/pglite";
 import * as schema from "../src/schema";
 import { writeFast } from "../src/sql-writer";
@@ -172,10 +172,12 @@ async function createOnServer(serverUrl: string) {
 
   const url = new URL(serverUrl);
   url.pathname = `/${name}`;
-  const client = postgres(url.toString(), { max: 5, onnotice: () => {} });
+  // As the server's own client is.
+  const client = sendsPlainValues(postgres(url.toString(), { max: 5, onnotice: () => {} }));
   const db = trackTransactions(
     writeFast(drizzlePostgres(client, { schema, casing: "snake_case", logger: tracingLogger })),
   );
+  serializeDates(client);
   await migrateInSteps(db, migrationsFolder);
 
   return {

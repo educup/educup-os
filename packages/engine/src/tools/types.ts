@@ -345,6 +345,11 @@ export type CallCheck =
 /** Supplies tools for a run. The gateway filters them by the agent's scopes. */
 export interface ToolSource {
   readonly name: string;
+  /**
+   * Whether one of its tools may have this name, in any run: said by a source that asks the database before it lists
+   * them. A call then lists only the sources its tool can come from, not every one again for each step of a run.
+   */
+  mayList?(name: string): boolean;
   tools(ctx: ToolContext): Promise<ToolDefinition[]>;
 }
 

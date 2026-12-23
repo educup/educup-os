@@ -22,6 +22,7 @@ import {
   routinesQuery,
   sidebarItemsQuery,
   type ThreadInfo,
+  talkAsksQuery,
   usageQuery,
 } from "@agenteschat/client";
 import { opensInConversation } from "@agenteschat/client/lib/threads";
@@ -68,6 +69,8 @@ export function prefetchConversation(qc: QueryClient, api: ApiClient, orgId: str
   void qc.prefetchQuery(consultationsQuery(api, orgId, channelId));
   void qc.prefetchQuery(followUpsQuery(api, orgId, channelId));
   if (api.pins) void qc.prefetchQuery(pinsQuery(api, orgId, channelId));
+  // The rows ask for it once they show: here it goes with the rest in one request.
+  void qc.prefetchQuery(talkAsksQuery(api, orgId, channelId));
   const filesFilter = recentFilesFilters(channelId);
   void qc.prefetchInfiniteQuery({
     queryKey: keys.artifactList(orgId, filesFilter),

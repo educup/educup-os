@@ -49,11 +49,12 @@ mock.module("../src/components/live/canvas", () => ({
 }));
 
 const { agentClientId, colIds, rowIds, sheetIds } = await import("@agenteschat/live");
-const { closeAllLiveRooms } = await import("@agenteschat/client");
-const { act, cleanup, fireEvent, waitFor, within } = await import("@testing-library/react");
+const { closeAllLiveRooms, liveRoomKey, peekLiveRoom, useLiveSaving } = await import("@agenteschat/client");
+const { act, cleanup, fireEvent, renderHook, waitFor, within } = await import("@testing-library/react");
 const { fileSaver } = await import("@/components/artifacts/ArtifactViewer");
 const { ADA_ID, createFakeApi, fakeLiveOf, ORG_ID, seedState } = await import("./fake-api");
 const { renderApp, screen, settle } = await import("./render");
+const { countDraws } = await import("./renders");
 
 const saved: { url: string; name: string }[] = [];
 const realSave = fileSaver.save;
@@ -267,6 +268,65 @@ describe("the live file's page", () => {
     await settle(6);
     expect(app.router.state.location.search.v).toBeUndefined();
     await waitFor(() => expect(editor().dataset.readonly).toBe("false"));
+  });
+
+  test("a change to the file, and who moves in it, draw neither the page nor its editor again", async () => {
+    const { app, live, file } = await setup("canvas", "Ideias");
+    await waitFor(() => expect(editor().dataset.kind).toBe("canvas"));
+    const room = peekLiveRoom(liveRoomKey(ORG_ID, file.id, window.location.origin));
+    if (!room) throw new Error("the page has no room");
+    const draws = countDraws(app.container);
+    for (let i = 0; i < 3; i++) {
+      await act(async () => {
+        room.doc.getMap("canvas").set("bench", i);
+        room.setLocal({ pointer: { x: i, y: i } } as never);
+        await live.server.settle();
+      });
+      await settle(4);
+    }
+    // Known to be stored with the next ping's answer, at most one a second.
+    await waitFor(
+      async () => {
+        await act(() => live.server.settle());
+        expect(room.unsent).toBe(false);
+      },
+      { timeout: 4000 },
+    );
+    expect(live.server.files.get(file.id)?.doc.getMap("canvas").get("bench")).toBe(2);
+    expect([draws.of("LiveFilePage"), draws.of("EditorStub")]).toEqual([0, 0]);
+    expect(header().getByRole("status").textContent).toBe("Salvo");
+  });
+
+  test("Saving shows once a change has waited, and goes as soon as it is stored", async () => {
+    const heard = new Set<() => void>();
+    const room = {
+      unsent: false,
+      subscribe: (l: () => void) => {
+        heard.add(l);
+        return () => heard.delete(l);
+      },
+    };
+    const turn = (unsent: boolean) =>
+      act(async () => {
+        room.unsent = unsent;
+        for (const l of heard) l();
+      });
+    const wait = (ms: number) => act(() => new Promise((ok) => setTimeout(ok, ms)));
+    const { result, unmount } = renderHook(() => useLiveSaving(room as never, 60));
+    // Stored in time, change after change: never said.
+    for (let i = 0; i < 4; i++) {
+      await turn(true);
+      await wait(25);
+      await turn(false);
+    }
+    expect(result.current).toBe(false);
+    await turn(true);
+    await wait(90);
+    expect(result.current).toBe(true);
+    await turn(false);
+    expect(result.current).toBe(false);
+    unmount();
+    expect(heard.size).toBe(0);
   });
 
   test("offline: the changes are kept, and the words say so", async () => {

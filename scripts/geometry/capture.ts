@@ -28,6 +28,8 @@ if (OUT) {
     try {
       const html = document.body?.innerHTML;
       if (!html || html.length < 200) return;
+      // A few elements a test wrote by hand, never laid out like this in the app.
+      if (document.querySelector("[data-not-a-screen]")) return;
       // A screen in another language is another screen: its longer words are what the check measures there.
       const id = Bun.hash(document.documentElement.lang + shapeOf(html)).toString(36);
       if (seen.has(id)) return;

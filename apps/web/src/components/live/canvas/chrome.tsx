@@ -3,7 +3,7 @@ import { formatPercent } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import type { ArrowRoute, CanvasShapeKind, DrawTool } from "@agenteschat/live/canvas";
 import { Button, Icon, type IconName, Kbd, Menu, MenuItem, useScrollSides } from "@agenteschat/ui";
-import { type CSSProperties, type KeyboardEvent, type ReactNode, useRef } from "react";
+import { type CSSProperties, type KeyboardEvent, memo, type ReactNode, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { CAMERA_MAX, CAMERA_MIN } from "./camera";
@@ -68,7 +68,7 @@ export interface DockProps {
 }
 
 /** The tools at the bottom of the plane; a read-only canvas keeps Select, Move around, Comment and the agent. */
-export function Dock(props: DockProps) {
+export const Dock = memo(function Dock(props: DockProps) {
   const { tool, readOnly } = props;
   const { t } = useTranslation();
   // Narrower than its tools (a phone), it scrolls sideways and fades where more waits, as the editors' toolbars.
@@ -149,7 +149,7 @@ export function Dock(props: DockProps) {
       )}
     </div>
   );
-}
+});
 
 /** A dock button that also opens a menu of its kinds: a press takes the tool (as last set) and shows the menu. */
 function MenuTool({
@@ -308,7 +308,7 @@ export function PenBar({ pen, onPen }: { pen: PenStyle; onPen(next: PenStyle): v
 }
 
 /** The zoom island at the top right: Layers, then −, the zoom (a menu: fit everything, the selection, 100%) and +. */
-export function ZoomIsland({
+export const ZoomIsland = memo(function ZoomIsland({
   zoom,
   layers,
   onLayers,
@@ -395,4 +395,4 @@ export function ZoomIsland({
       />
     </div>
   );
-}
+});

@@ -437,7 +437,8 @@ describe("the presence badge (ADR 0084)", () => {
     expect(tones(online)).not.toContain("ac-presence__mark");
     expect(tones(online)).toContain("ac-presence__light");
     // An outline is one tone, its base: dithered, its light pixels fell under 3:1 on white.
-    expect(tones(offline)).toEqual(["ac-presence__ring", "ac-presence__base"]);
+    // Its ring is its own stroke.
+    expect(tones(offline)).toEqual(["ac-presence__base ac-presence__ring"]);
     // Without its ring, 9 pixels of 1 px; the dotted outline leaves its holes empty (no ring to fill them).
     expect(hidden?.getAttribute("viewBox")).toBe("0 0 9 9");
     expect(tones(hidden)).toEqual(["ac-presence__base"]);

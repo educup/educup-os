@@ -43,3 +43,22 @@ const { transcript: _transcript, profiles: _profiles, ...columns } = getTableCol
 /** Every column of a run but its transcript and profiles, tens of KB each: what a lookup that reads neither selects. */
 export const runColumns = columns;
 export type RunRow = Omit<typeof schema.agentRuns.$inferSelect, "transcript" | "profiles">;
+
+/**
+ * A run its executor just wrote to, as the row says it now, without the row's transcript having to travel: `transcript`
+ * is the executor's own copy, the newest there is, with the small keys others may write meanwhile (`RUN_STATE_KEYS`:
+ * who steered it, a wait) as the row has them. Null when the row has no copy of those: read the whole run then.
+ */
+export function withOwnTranscript(
+  run: typeof schema.agentRuns.$inferSelect,
+  row: RunRow,
+  transcript: object,
+): typeof schema.agentRuns.$inferSelect | null {
+  if (!row.state) return null;
+  const mine: Record<string, unknown> = { ...transcript };
+  for (const key of RUN_STATE_KEYS) {
+    if (key in row.state) mine[key] = row.state[key];
+    else delete mine[key];
+  }
+  return { ...run, ...row, transcript: mine };
+}
