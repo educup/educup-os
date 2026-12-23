@@ -16,7 +16,7 @@ export function gatherStatistics(copy: string) {
 }
 
 if (import.meta.main) {
-  const handle = createDatabase({ url: pgliteUrl(join(resolve(process.argv[2] ?? ""), "db")) });
+  const handle = createDatabase({ url: pgliteUrl(join(resolve(process.argv[2] ?? ""), "db")), poolMax: 1 });
   await tableUpkeep(handle.db).analyze(true);
   await handle.close();
 }
