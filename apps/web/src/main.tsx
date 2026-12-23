@@ -336,10 +336,7 @@ const restored = arrived
     // restore immediately without waiting on async storage I/O.
     const syncRaw = snapshotStore.readNow?.() ?? null;
     const syncSaved = readSnapshot(syncRaw);
-    if (syncSaved) {
-      snapshot.restoreSaved(syncSaved);
-      return true;
-    }
+    if (syncSaved) return snapshot.restoreSaved(syncSaved);
     return snapshot.restore();
   })
   .catch(() => false)

@@ -475,15 +475,25 @@ export function createSnapshot(qc: QueryClient, storage: SnapshotStorage, option
     });
   };
 
-  /** Puts a saved snapshot in the cache, synchronously. */
-  const put = (snapshot: SavedSnapshot) => {
+  /**
+   * Puts a saved snapshot in the cache, synchronously. False for one of somebody else: who is signed in is asked beside
+   * the disk's read, and may be known first. From then on nothing would compare the two, and the lists and messages of
+   * whoever was here before would stand under this person's name until each was read again.
+   */
+  const put = (snapshot: SavedSnapshot): boolean => {
+    const me = qc.getQueryData<Me | null>(["me"]);
+    if (me !== undefined && me?.user.id !== snapshot.owner) {
+      void wipe();
+      return false;
+    }
     owner = snapshot.owner;
     chatIndex = Array.isArray(snapshot.chats) ? [...snapshot.chats] : [];
     hydrateState(snapshot.state, !keepAges);
+    return true;
   };
 
   return {
-    /** Puts the saved snapshot in the cache; false when there was none (or it was too old, or another version). */
+    /** Puts the saved snapshot in the cache; false when there was none (or it was too old, another version or person). */
     async restore(): Promise<boolean> {
       const raw = await storage.read().catch(() => null);
       const snapshot = readSnapshot(raw);
@@ -491,16 +501,15 @@ export function createSnapshot(qc: QueryClient, storage: SnapshotStorage, option
         if (raw) await wipe();
         return false;
       }
-      put(snapshot);
-      return true;
+      return put(snapshot);
     },
 
     /**
      * Puts a snapshot already read (`readSnapshot`) in the cache at once, before the app's first frame: with a storage
-     * that answers synchronously (`readNow`), the screens draw from it as they mount.
+     * that answers synchronously (`readNow`), the screens draw from it as they mount. False when it is somebody else's.
      */
-    restoreSaved(snapshot: SavedSnapshot): void {
-      put(snapshot);
+    restoreSaved(snapshot: SavedSnapshot): boolean {
+      return put(snapshot);
     },
 
     /**
