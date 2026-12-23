@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
+import { useNow } from "@/hooks/useNow";
 import { useToast } from "@/lib/toast";
 import "./quota.css";
 
@@ -31,7 +32,7 @@ export function QuotaDialog({
   const toast = useToast();
   const { read, reset } = useQuota(org.id, kind, id);
   const [confirming, setConfirming] = useState(false);
-  const now = Math.max(Date.now(), read.dataUpdatedAt);
+  const now = Math.max(useNow(60_000), read.dataUpdatedAt);
   return (
     <Dialog
       open

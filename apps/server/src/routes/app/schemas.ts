@@ -1171,6 +1171,13 @@ const MessageBase = z.object({
           }),
         }),
       ),
+      steered: z
+        .array(z.object({ runId: z.uuid(), agentId: z.uuid() }))
+        .optional()
+        .openapi({
+          description:
+            "Tasks at work the message was sent into, of agents whose entry in `handled` is another run: whose they were.",
+        }),
       blocked: z
         .array(z.uuid())
         .openapi({ description: "Agents it mentions that won't answer (they don't reply to this person)." }),

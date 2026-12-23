@@ -1,6 +1,6 @@
 import { type MessagePin, PAGE_AHEAD_SCREENS, queueMessageAck, useApi } from "@agenteschat/client";
 import { screenAboveEnd } from "@agenteschat/client/lib/chat";
-import { unreadThreadRootId } from "@agenteschat/client/lib/chat-look";
+import { unreadMayBeginAbove, unreadThreadRootId } from "@agenteschat/client/lib/chat-look";
 import { issueTakenOf } from "@agenteschat/client/lib/issues";
 import { isEventLine } from "@agenteschat/client/lib/notices";
 import { ConversationSeat } from "@agenteschat/client/lib/seat-context";
@@ -92,6 +92,7 @@ import {
   dividerInPlace,
   openingDivider,
   openingRowSize,
+  openingStep,
   type Row,
   rowKey,
   rowType,
@@ -443,6 +444,8 @@ export function useListPlacement({
   const checkInitialLine = useRef<(() => void) | null>(null);
   const atReadDone = useRef(false);
   const goingToLine = useRef(false);
+  // Where the line went, and the list's target then (`aimed`): another by now, the person or something they did took it.
+  const linePut = useRef<{ key: string; aimed: number } | null>(null);
   // The rows' own reads (`rowsComplete`) hold it no longer than `ROWS_WAIT_MS` once the messages are in.
   const rowsWaitOver = useRef(false);
   const revealOpened = useCallback(() => {
@@ -511,11 +514,14 @@ export function useListPlacement({
           if (aimed.current !== target) return landed();
           const list = listRef.current;
           const line = list?.getState().indexByKey(DIVIDER_KEY);
-          if (list && line === undefined && ++frames < 4) {
+          const first = list?.getState().indexByKey(key);
+          // Not in yet, or still over the row it was before (`openingStep`).
+          const inPlace = line !== undefined && line + 1 === first;
+          if (list && !inPlace && ++frames < 4) {
             requestAnimationFrame(go);
             return;
           }
-          const index = line ?? list?.getState().indexByKey(key);
+          const index = inPlace ? line : first;
           if (!list || index === undefined) {
             landed();
             return;
@@ -535,6 +541,9 @@ export function useListPlacement({
           };
           if (listReady.current) check();
           else checkInitialLine.current = check;
+        } else if (openingLine && !listReady.current) {
+          // The list is still placing itself at the line it opened with.
+          checkInitialLine.current = go;
         } else {
           // After the render that turns following off, so the end doesn't pull it back down.
           requestAnimationFrame(go);
@@ -552,11 +561,17 @@ export function useListPlacement({
     }
     if (!showList || !top.data || rows.length === 0) return;
     const key = unreadKey(rows, list, openFrom, meId);
-    // A page kept from an earlier visit has none of them: wait for the fresh one.
-    atReadDone.current = Boolean(key) || !top.isFetching;
+    const was = linePut.current;
+    const step = openingStep({
+      key,
+      put: was?.key ?? null,
+      reading: top.isFetching,
+      above: unreadMayBeginAbove(list, openFrom.at),
+    });
+    atReadDone.current = step.done;
     if (PERF_BENCH && atReadDone.current) markChatOpening("atRead");
-    if (!key) {
-      if (openingKey && atReadDone.current) {
+    if (!key || step.to === "stay") {
+      if (step.to === "end" && (openingKey || was)) {
         setPlacedDivider(null);
         setReadHold(false);
       }
@@ -564,15 +579,26 @@ export function useListPlacement({
       return;
     }
     setPlacedDivider(key);
+    // Shown late and moved since: the line goes to its place, the list stays where the person has it.
+    if (was && was.aimed !== aimed.current) {
+      linePut.current = { key, aimed: was.aimed };
+      goingToLine.current = false;
+      revealOpened();
+      return;
+    }
     goingToLine.current = true;
     void openAtLine(key).then(() => {
+      // Another place since: that one says when it is there.
+      if (linePut.current?.key !== key) return;
       goingToLine.current = false;
       if (PERF_BENCH) markChatOpening("atLine");
       // All that came since fits above the dock: at the end already, it follows it.
       releaseAtEnd();
       revealOpened();
     });
+    linePut.current = { key, aimed: aimed.current };
   }, [
+    aimed,
     openFrom,
     openingKey,
     showList,

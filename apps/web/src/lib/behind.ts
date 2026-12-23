@@ -10,16 +10,18 @@ let leaving: { held: HTMLElement[]; then: () => void; timer: ReturnType<typeof s
 
 /** Whether the last thing pressed was a key: who closes a sheet with one goes on typing, and none may be lost. */
 let byKey = false;
-let watched: Document | null = null;
+let watched: Window | null = null;
+/** On the window and from the start, before whoever closes a sheet with Escape: React commits between two listeners. */
 function watchPresses() {
-  if (watched === document) return;
-  watched = document;
+  if (watched === window) return;
+  watched = window;
   const pressed = (e: Event) => {
     byKey = e.type === "keydown";
   };
-  document.addEventListener("keydown", pressed, true);
-  document.addEventListener("pointerdown", pressed, true);
+  window.addEventListener("keydown", pressed, true);
+  window.addEventListener("pointerdown", pressed, true);
 }
+if (typeof window !== "undefined") watchPresses();
 /** While a sheet that closed still holds its page: what a test waits for before it looks at the focus. */
 export const pageComesBack = () => (leaving ? new Promise<void>((done) => setTimeout(done, FRAME_MS + 10)) : null);
 

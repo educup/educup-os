@@ -66,7 +66,9 @@ import { CommandBlock } from "@/components/machine-bits";
 import { useOrg } from "@/components/org-context";
 import { ReconnectThisMacButton, ThisMacButton, useAgentsHere, useIsThisMac, useThisMac } from "@/components/ThisMac";
 import { useComputerEdition } from "@/components/WorkspaceComputer";
+import { useTimed } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useNow } from "@/hooks/useNow";
 import { ownsOrManages } from "@/lib/agent-edit";
 import { inDesktopApp } from "@/lib/desktop";
 import { planWord } from "@/lib/plan-usage";
@@ -213,6 +215,7 @@ export function WorkCard({
             computerNameOf(t, org.name, view?.computer?.name ?? "", isPersonal(org)),
             kind === "model" ? undefined : kind,
           );
+  const now = useNow(60_000);
   // Near or at its plan's limit: said where the account is.
   const usage =
     !view || kind === "model"
@@ -224,7 +227,7 @@ export function WorkCard({
   const sub =
     ai === "key"
       ? t("brain.foot.api")
-      : [accountWord, planWord(t, i18n.language, usage)].filter(Boolean).join(" · ") || null;
+      : [accountWord, planWord(t, i18n.language, usage, new Date(now))].filter(Boolean).join(" · ") || null;
   // Automático picks the effort with the model: only a fixed model says its effort. On a key, only one chosen (none
   // leaves it to the provider).
   const level = view ? effortOf(kind, view.effort) : null;
@@ -324,7 +327,12 @@ export function WorkCard({
       {machine && !machine.online && kind !== "model" && (
         <SettingNote icon="pause">
           {machineRow?.maintenance
-            ? maintenanceNamed(t, machineRow.maintenance, computerNameOf(t, org.name, machine.name, isPersonal(org)))
+            ? maintenanceNamed(
+                t,
+                machineRow.maintenance,
+                computerNameOf(t, org.name, machine.name, isPersonal(org)),
+                new Date(now),
+              )
             : edition === "cloud"
               ? t("agentPage.work.offlineCloud", {
                   ...g,
@@ -559,6 +567,7 @@ function ComputerDialog({ onClose }: { onClose: () => void }) {
 
 function ComputerForm({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
+  const stateOf = useTimed(computerState);
   const { org } = useOrg();
   const api = useApi();
   const toast = useToast();
@@ -698,7 +707,7 @@ function ComputerForm({ onClose }: { onClose: () => void }) {
                 value: m.id,
                 leading: (
                   <span className="machine-row__pic">
-                    <ComputerPortrait kind={computerKind(m.os)} state={computerState(m)} />
+                    <ComputerPortrait kind={computerKind(m.os)} state={stateOf(m)} />
                   </span>
                 ),
                 title: m.name,

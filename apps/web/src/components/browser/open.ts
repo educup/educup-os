@@ -15,6 +15,8 @@ export interface BrowserCardRequest {
 }
 
 let pending: BrowserCardRequest | null = null;
+/** It as it is now: by its name, React Compiler reads it where it is used, once it is cleared. */
+const pendingNow = () => pending;
 const listeners = new Set<() => void>();
 /** A request older than this is stale (the person went elsewhere meanwhile). */
 const FRESH_MS = 60_000;
@@ -33,11 +35,10 @@ export function useBrowserCardRequest(match: { agentId?: string; handoffId?: str
   const { agentId, handoffId } = match;
   useEffect(() => {
     const check = () => {
-      const r = pending;
+      const r = pendingNow();
       if (!r || Date.now() - r.at > FRESH_MS) return;
       const ok = (r.handoffId && r.handoffId === handoffId) || (!r.handoffId && r.agentId && r.agentId === agentId);
       if (!ok) return;
-      // In this order: React Compiler folds `r` into `pending` here, so clearing first would read `at` off null.
       setHit(r.at);
       pending = null;
     };

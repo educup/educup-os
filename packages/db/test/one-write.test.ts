@@ -40,16 +40,23 @@ class Socket extends EventEmitter {
   }
 }
 
+/** The statements after the opening one are on their way, however busy the machine is, and what follows them had its turn. */
+async function sent(socket: Socket) {
+  for (let i = 0; i < 400 && socket.writes.length < 3; i++) await Bun.sleep(5);
+  expect(socket.writes.length).toBeGreaterThan(2);
+  await Bun.sleep(5);
+}
+
 test("three long statements sent in one turn are one write", async () => {
   const socket = new Socket();
   const sql = postgres({ max: 1, fetch_types: false, socket: () => socket } as never);
   await sql.unsafe("select 0");
   const long = (n: number) => `select ${n}, '${"x".repeat(3000)}'`;
   for (const n of [1, 2, 3]) void sql.unsafe(long(n)).catch(() => {});
-  await Bun.sleep(5);
-  const sent = socket.writes.slice(2);
-  expect(sent).toHaveLength(1);
-  for (const n of [1, 2, 3]) expect(sent[0]).toContain(`select ${n}, 'xxx`);
+  await sent(socket);
+  const writes = socket.writes.slice(2);
+  expect(writes).toHaveLength(1);
+  for (const n of [1, 2, 3]) expect(writes[0]).toContain(`select ${n}, 'xxx`);
 });
 
 const EXECUTE = "E\0\0\0\x09";
@@ -62,7 +69,7 @@ async function firstSent(own: boolean, values: unknown[]) {
   await sql.unsafe("select 0");
   void sql.unsafe("select $1, $2", values as never[], { prepare: false }).catch(() => {});
   void sql.unsafe("select $1::int8", [7], { prepare: false }).catch(() => {});
-  await Bun.sleep(5);
+  await sent(socket);
   return socket.writes.slice(2).join("");
 }
 

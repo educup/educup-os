@@ -53,21 +53,23 @@ describe("conversations load fast", () => {
   test("hovering a channel in the sidebar loads its messages before the click", async () => {
     const state = seedState();
     const api = createFakeApi(state);
-    const asked: string[] = [];
+    const asked = new Map<string, number>();
     const real = api.chat.messages;
     api.chat.messages = (orgId, channelId, options) => {
-      if (!options?.threadId) asked.push(channelId);
+      if (!options?.threadId && !asked.has(channelId)) asked.set(channelId, performance.now());
       return real(orgId, channelId, options);
     };
     await renderApp(`/org/${ORG_ID}/issues`, { api });
     await settle(6);
     const nav = screen().getByRole("navigation", { name: "Navegação do workspace" });
     const link = within(nav).getByRole("link", { name: /general/ });
+    expect(asked.has(GENERAL_ID)).toBe(false);
+    // By the clock and not by looking in between: on a busy machine the rest is over before there is time to look.
+    const reached = performance.now();
     await act(async () => fireEvent.pointerOver(link, { pointerType: "mouse" }));
-    expect(asked).not.toContain(GENERAL_ID);
     await act(() => Bun.sleep(REST_MS + 20));
     await settle(3);
-    expect(asked).toContain(GENERAL_ID);
+    expect((asked.get(GENERAL_ID) ?? 0) - reached).toBeGreaterThanOrEqual(REST_MS - 1);
   });
 
   test("scrolling to the top loads the previous page, older first, without losing the newer ones; its rows add no cache listeners", async () => {
@@ -323,7 +325,7 @@ describe("conversations load fast", () => {
       expect(ids().length).toBeGreaterThan(30);
       expect(ids()).not.toContain("h-0");
       expect(top?.getBoundingClientRect().top).toBe(stood as number);
-      // A few rows at a time, each a transition of its own: the row read stands still after every one.
+      // However many transitions its rows take, the row read stands still after every one.
       let landings = 0;
       while (held.length > 0) {
         await act(async () => {
@@ -367,60 +369,7 @@ describe("conversations load fast", () => {
     }
   });
 
-  test("an older page comes a few rows at a time, nearest first, the row read standing still; a jump into it draws it whole", async () => {
-    const latest = seedState().messages.filter((m) => m.channelId === GENERAL_ID && !m.threadId).length;
-    // The older page's first: with the message quoting it, 150 back from the end.
-    const QUOTED = `h-${180 + latest + 1 - 150}`;
-    const state = quoting(180, QUOTED);
-    // Every landing held by hand (Safari): the test DOM anchors nothing by itself.
-    const supports = spyOn(Object.getPrototypeOf(CSS) as typeof CSS, "supports").mockImplementation(
-      (property: string) => property !== "overflow-anchor",
-    );
-    const ownLayout = layOutRows();
-    let transitions: ReturnType<typeof spyOn> | undefined;
-    try {
-      await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api: createFakeApi(state) });
-      await settle(20);
-      const list = screen().getByRole("region", { name: "Mensagens" });
-      const ids = () => [...list.querySelectorAll<HTMLElement>(".ac-msg")].map((row) => row.dataset.messageId);
-      const drawn = ids().length;
-      const top = list.querySelector<HTMLElement>(".ac-msg");
-      const held: (() => void)[] = [];
-      transitions = spyOn(React, "startTransition").mockImplementation((run) => void held.push(run));
-      await act(async () => {
-        fireEvent.wheel(list, { deltaY: -60 });
-        fireEvent.scroll(list, { target: { scrollTop: 0 } });
-      });
-      await settle(4);
-      const stood = top?.getBoundingClientRect().top as number;
-      const next = async () => {
-        await act(async () => {
-          for (const run of held.splice(0)) run();
-        });
-        await settle(2);
-      };
-      await next();
-      expect(ids()).toHaveLength(drawn + 10);
-      expect(top?.getBoundingClientRect().top).toBe(stood);
-      const nearest = ids()[0];
-      await next();
-      expect(ids()).toHaveLength(drawn + 20);
-      expect(ids().indexOf(nearest)).toBe(10);
-      expect(top?.getBoundingClientRect().top).toBe(stood);
-      // The page's first message, not drawn yet: a quote of it clicked draws the rest at once and lands at it.
-      expect(ids()).not.toContain(QUOTED);
-      await act(async () => fireEvent.click(within(list).getByRole("button", { name: /^Resposta a/ })));
-      await settle(2);
-      expect(ids()).toContain(QUOTED);
-      expect(lit(list)).toBe(QUOTED);
-    } finally {
-      transitions?.mockRestore();
-      supports.mockRestore();
-      ownLayout();
-    }
-  }, 15_000);
-
-  test("Safari: the last rows of an older page that is no round number land above the row read too", async () => {
+  test("Safari: an older page of any size lands above the row read", async () => {
     const latest = seedState().messages.filter((m) => m.channelId === GENERAL_ID && !m.threadId).length;
     const state = seedState();
     state.messages = [...history(100 - latest + 47), ...state.messages];

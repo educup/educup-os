@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
@@ -10,6 +10,8 @@ const add = (parent: Element = document.body) => parent.appendChild(document.cre
 /** Whatever of these is in reach, as a sheet looks for what is behind it. */
 const inReach = (els: HTMLElement[]) => () => els.filter((el) => !el.inert);
 
+// Closed by the pointer unless a test presses a key: another file's last key is remembered in the same run.
+beforeEach(() => void document.dispatchEvent(new Event("pointerdown")));
 afterEach(async () => {
   await later();
   document.body.replaceChildren();
@@ -93,6 +95,20 @@ test("closed with a key, the page and the focus come back at once: what is typed
   giveBack(() => said.push("focus"));
   expect([page.inert, ...said]).toEqual([false, "focus"]);
   document.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+});
+
+test("closed by who hears the key first, on the window, it comes back at once too", async () => {
+  const [page, sheet] = [add(), add()];
+  const giveBack = putBehind(sheet, inReach([page]));
+  await later();
+  const atOnce: boolean[] = [];
+  const close = () => {
+    giveBack(() => {});
+    atOnce.push(!page.inert);
+  };
+  window.addEventListener("keydown", close, { capture: true, once: true });
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  expect(atOnce).toEqual([true]);
 });
 
 test("a dialog that opens before the page goes out of reach stays in reach", async () => {

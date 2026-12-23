@@ -7,6 +7,7 @@ import { Button, Chip, ComputerIcon, Disclosure, Icon, type IconName, InfoHint }
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
+import { useNow } from "@/hooks/useNow";
 import { useToast } from "@/lib/toast";
 
 /*
@@ -69,7 +70,7 @@ export function MachineChip({
 /** The ⓘ of what we do to the computer: its line, why, since when, about when it is back, what still works. */
 export function MaintenanceHint({ maintenance }: { maintenance: ComputerMaintenance }) {
   const { t, i18n } = useTranslation();
-  const now = new Date();
+  const now = new Date(useNow(60_000));
   return (
     <InfoHint name={t("machines.maintenance.about")}>
       {[

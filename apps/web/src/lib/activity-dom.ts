@@ -16,3 +16,16 @@ export function queryVisible<T extends HTMLElement = HTMLElement>(selector: stri
   }
   return null;
 }
+
+/**
+ * A ref for what a conversation puts on the work's sheet, its page (loading too) and its right column: marks the one on
+ * screen (`data-shown`) for the styles, which can't tell it from one a kept conversation left hidden in the page. React
+ * takes a ref off what it hides, and gives it back before that one paints again.
+ */
+export function markShown(el: HTMLElement | null) {
+  if (!el) return;
+  el.dataset.shown = "";
+  return () => {
+    delete el.dataset.shown;
+  };
+}

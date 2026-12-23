@@ -84,3 +84,21 @@ test("nor while an agent works or waits there, nor right after; a colleague's pe
   await set({ finishedAt: minutesAgo(2) });
   expect(await quiet()).toBe(true);
 });
+
+test("nor right after a reaction, except to whoever may not see it", async () => {
+  f = await setup();
+  const bia = await addMember(f.db, f.org.id, "member", "bia");
+  const old = await said(2);
+  await f.db.insert(schema.messageReactions).values({
+    orgId: f.org.id,
+    messageId: old.id,
+    agentId: f.agent.id,
+    reaction: "👀",
+    audience: [f.owner.id],
+  });
+  expect([await quiet(), await quiet(bia.id)]).toEqual([false, true]);
+  await f.db.update(schema.messageReactions).set({ audience: null });
+  expect(await quiet(bia.id)).toBe(false);
+  await f.db.update(schema.messageReactions).set({ createdAt: minutesAgo(2) });
+  expect(await quiet(bia.id)).toBe(true);
+});

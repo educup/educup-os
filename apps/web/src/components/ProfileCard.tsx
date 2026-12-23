@@ -77,13 +77,15 @@ import { RolesPicker } from "@/components/roles/RolesPicker";
 import { colorOf, ProfileSky } from "@/components/Sky";
 import { TextAction } from "@/components/UsagePauseCard";
 import { SeeUsageQueue } from "@/components/UsageQueue";
-import { useAgo } from "@/hooks/useAgo";
+import { useAgo, useDay } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useNow } from "@/hooks/useNow";
 import { useOpenConversation } from "@/hooks/useOpenConversation";
-import { type AgentShown, agentLine, personLine, useAgentPresence, usePersonPresence } from "@/hooks/usePresence";
+import { usePlanText } from "@/hooks/usePlanText";
+import { type AgentShown, personLine, useAgentLine, useAgentPresence, usePersonPresence } from "@/hooks/usePresence";
 import { type MenuEntry, tidy } from "@/lib/context-menu";
 import { entityMenu } from "@/lib/entity-menu";
-import { planMeterText, usageShown } from "@/lib/plan-usage";
+import { usageShown } from "@/lib/plan-usage";
 import { useToast } from "@/lib/toast";
 import { AskAccessButton } from "@/pages/agent/PublicCard";
 import { useStreams } from "@/realtime/context";
@@ -352,6 +354,8 @@ function PersonCard({
 }) {
   const { t, i18n } = useTranslation();
   const ago = useAgo();
+  const day = useDay();
+  const now = useNow(60_000);
   const { org, me } = useOrg();
   const toast = useToast();
   const people = usePeople(org.id);
@@ -364,7 +368,7 @@ function PersonCard({
   // Presence and line as the others see them (ADR 0084): a hidden person reads offline, to themselves hidden.
   const shown = usePersonPresence(userId);
   const line = shown?.status ? personLine(shown.status) : null;
-  const endNote = shown?.status && statusEndNote(t, i18n.language, shown.status.until, userId === me.user.id);
+  const endNote = shown?.status && statusEndNote(t, i18n.language, shown.status.until, userId === me.user.id, day);
   const seen = person?.lastSeenAt ? t("presence.seen", { when: ago(person.lastSeenAt) }) : null;
   const member = dir.memberById.get(userId);
   const name = person?.name ?? member?.name ?? t("channel.unknownPerson");
@@ -390,7 +394,7 @@ function PersonCard({
       hour: clockHour(i18n.language),
       minute: "2-digit",
       ...(timezone ? { timeZone: timezone } : {}),
-    }).format(new Date());
+    }).format(now);
   } catch {
     localTime = null;
   }
@@ -631,7 +635,8 @@ function AgentCardBody({ agent, onDone }: { agent: Agent; onDone: () => void }) 
   const ownerRole = agent.ownerRoleId ? dir.roleName(agent.ownerRoleId) : undefined;
   // Its presence from its work and its line (ADR 0084): its own words or what it is doing now, and where.
   const shown = useAgentPresence(agent.id);
-  const line = agentLine(t, shown?.line ?? null, i18n.language);
+  const line = useAgentLine()(shown?.line ?? null);
+  const now = useNow(60_000);
   const workingIn = useStreams((s) => agentWorkingIn(s, agent.id));
   const busy = workingIn !== null;
   const here = workingIn ? channels?.find((c) => c.id === workingIn)?.name : undefined;
@@ -648,6 +653,7 @@ function AgentCardBody({ agent, onDone }: { agent: Agent; onDone: () => void }) 
         channelName: (id) => channels?.find((c) => c.id === id)?.name,
       },
       i18n.language,
+      now,
     );
   const toComputer =
     !agent.external && opensComputer
@@ -898,15 +904,16 @@ function AudienceEdit({ agent }: { agent: Agent }) {
  * Ada"), what it waits on you for ("sua aprovação"), why it is out or paused; free, only a return it set ("retorno às
  * 00:32").
  */
-function agentWhy(t: TFunction, shown: AgentShown, names: WorkPlaceNames, locale: string): string | null {
+function agentWhy(t: TFunction, shown: AgentShown, names: WorkPlaceNames, locale: string, now: number): string | null {
   const key = agentWhyKey(shown.presence, shown.noAi);
   if (key) return t(`presence.agentWhy.${key}`);
   if ((shown.presence === "online" || shown.presence === "away") && shown.work?.state !== "later") return null;
-  return workDetail(t, shown.work, names, locale);
+  return workDetail(t, shown.work, names, locale, now);
 }
 
 function Spend({ agent, locale }: { agent: Agent; locale: string }) {
   const { t } = useTranslation();
+  const { text } = usePlanText();
   const { org } = useOrg();
   const detail = useAgentDetail(org.id, agent.id);
   if (!detail.data) return null;
@@ -919,9 +926,7 @@ function Spend({ agent, locale }: { agent: Agent; locale: string }) {
   if (!shown.plan && !shown.budget) return null;
   return (
     <div className="stack-4" style={{ gap: 4 }}>
-      {shown.plan && (
-        <PlanMeter compact usage={shown.plan.usage} text={planMeterText(t, locale)} label={shown.plan.account} />
-      )}
+      {shown.plan && <PlanMeter compact usage={shown.plan.usage} text={text} label={shown.plan.account} />}
       {shown.budget && (
         <span className="small">{t("profile.budgetUsed", { percent: formatPercent(locale, used) })}</span>
       )}

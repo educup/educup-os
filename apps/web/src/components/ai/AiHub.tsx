@@ -51,7 +51,6 @@ import {
   groupUsageAccounts,
   notSharedText,
   noWindowsText,
-  planMeterText,
   shareCells,
 } from "@agenteschat/client/lib/plan-usage";
 import { planName, planOf } from "@agenteschat/client/lib/plans";
@@ -98,6 +97,7 @@ import { AgentShares, HandoffNudge, KindShares, RemoveGrokLogins } from "@/compo
 import { SettingsHeadActions } from "@/components/SettingsHead";
 import { colorOf } from "@/components/Sky";
 import { useDirectory } from "@/hooks/useDirectory";
+import { usePlanText } from "@/hooks/usePlanText";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { splitUsage } from "@/lib/plan-usage";
 import { useToast } from "@/lib/toast";
@@ -143,7 +143,8 @@ const makerOf = (t: TFunction, a: Pick<MachineAccount, "kind" | "provider">) =>
 
 /** The state at a line's end: on hold by its provider, signed out, only its owner's, else its window closest to the limit. */
 function AccountState({ a, meter }: { a: AiHubAccount; meter: boolean }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const { text, now } = usePlanText();
   if (a.status === "active" && a.hold)
     return (
       <span className="aa-state" data-level="limited">
@@ -162,8 +163,7 @@ function AccountState({ a, meter }: { a: AiHubAccount; meter: boolean }) {
         {t(`aiAccounts.useReason.${a.rights.useReason}`, { owner: firstName(a.ownerName ?? "") })}
       </span>
     );
-  const text = planMeterText(t, i18n.language);
-  const line = a.usage ? planLine(a.usage, text) : null;
+  const line = a.usage ? planLine(a.usage, text, now) : null;
   if (!line) return null;
   const limited = line.state === "limited";
   if (!line.top || !meter)
@@ -182,15 +182,15 @@ function AccountState({ a, meter }: { a: AiHubAccount; meter: boolean }) {
 
 /** A computer's own sign-in's state at its line's end: signed out, else its window closest to the limit. */
 function UsageState({ usage, signedOut }: { usage: PlanUsage | null; signedOut: boolean }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const { text, now } = usePlanText();
   if (signedOut)
     return (
       <span className="aa-state" data-level="almost">
         {t("aiAccounts.useReason.signed_out")}
       </span>
     );
-  const text = planMeterText(t, i18n.language);
-  const line = usage ? planLine(usage, text) : null;
+  const line = usage ? planLine(usage, text, now) : null;
   if (!line?.top) return null;
   const limited = line.state === "limited";
   return (
@@ -779,13 +779,12 @@ function AccountLimits({
   usage: PlanUsage | null;
   provider: string | null;
 }) {
-  const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  const text = planMeterText(t, i18n.language);
+  const { text, now } = usePlanText();
   const shown = used?.usage ?? usage;
-  const line = shown ? planLine(shown, text) : null;
-  const listed = Boolean(used && accountShares(used).shown.length > 0);
+  const line = shown ? planLine(shown, text, now) : null;
+  const listed = Boolean(used && accountShares(used, now).shown.length > 0);
   return (
     <div className="aa-limits">
       {used?.usage && listed ? (
@@ -802,8 +801,8 @@ function AccountLimits({
 /** "Uso": its agents and its kinds of use, biggest first, then the month's tokens. */
 function AccountUseDetail({ used, money }: { used: PlanAccountUsage; money: boolean }) {
   const { t, i18n } = useTranslation();
-  const text = planMeterText(t, i18n.language);
-  const shares = accountShares(used);
+  const { text, now } = usePlanText();
+  const shares = accountShares(used, now);
   const window = shares.window ? text.short(shares.window) : null;
   return (
     <>
@@ -849,9 +848,9 @@ function AccountAgentsPage({
   const agents = useAgents(org.id);
   const models = useModels();
   const dir = useDirectory(org.id);
-  const text = planMeterText(t, i18n.language);
+  const { text, now } = usePlanText();
   const onIt = new Set(agentIds);
-  const shares = used ? accountShares(used) : null;
+  const shares = used ? accountShares(used, now) : null;
   const shareOf = new Map([...(shares?.shown ?? []), ...(shares?.rest ?? [])].map((r) => [r.agentId, r]));
   const all = (agents.data ?? []).filter((x) => x.listed !== false);
   const on = all
@@ -1149,7 +1148,7 @@ function OrderDialog({ hub, onClose }: { hub: AiHub; onClose: () => void }) {
 
 /** One maker's accounts on one computer, in their order: the placed first, the skipped after. */
 function OrderGroup({ group, computer }: { group: AccountOrderGroup; computer: boolean }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { org } = useOrg();
   const { place, drop } = useOrderMoves(org.id, group);
   const blocks = orderAccounts(group.accounts);
@@ -1169,7 +1168,7 @@ function OrderGroup({ group, computer }: { group: AccountOrderGroup; computer: b
         computer: computerNameOf(t, org.name, group.computer, isPersonal(org)),
       })
     : maker;
-  const text = planMeterText(t, i18n.language);
+  const { text, now } = usePlanText();
   return (
     <div className="plan-order">
       <div className="plan-order__head">
@@ -1184,7 +1183,7 @@ function OrderGroup({ group, computer }: { group: AccountOrderGroup; computer: b
       {rows.map((a) => {
         const title = accountShortName(t, a);
         const skipped = places[blocks.findIndex((b) => b.includes(a))] === null;
-        const line = a.usage ? planLine(a.usage, text) : null;
+        const line = a.usage ? planLine(a.usage, text, now) : null;
         const limited = line?.state === "limited";
         const state =
           a.status !== "active"

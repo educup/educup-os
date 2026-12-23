@@ -36,6 +36,7 @@ import { AddPasswordDialog } from "@/components/AddPassword";
 import { PlanMoveLine } from "@/components/PlanMove";
 import { useLocalServerHere } from "@/components/ThisMac";
 import { ExportOutcome, useWorkspaceExport } from "@/components/WorkspaceExport";
+import { useDay } from "@/hooks/useAgo";
 import { useNow } from "@/hooks/useNow";
 import { thisMac } from "@/lib/desktop";
 import {
@@ -80,7 +81,7 @@ export function DeleteWorkspaceDialog({
     resetExport();
   }, [open, reset, resetExport]);
   const edition = computerEdition(undefined, config?.workspaceComputer);
-  const due = deletionDueFrom();
+  const due = deletionDueFrom(useDay());
   const named = matchesName(name, org.name);
   const submit = () => del.mutate(proof.input, { onSuccess: onDeleted });
 

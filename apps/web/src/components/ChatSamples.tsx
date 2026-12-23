@@ -1,6 +1,7 @@
 import type { ChatStyle, ChatTextSize } from "@agenteschat/client/lib/chat-look";
 import { type AgentColor, Avatar, cx, Message, MessageLookContext, MessageText } from "@agenteschat/ui";
 import { type ReactNode, useContext } from "react";
+import { watchGaps } from "@/chat/row-gaps";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 
@@ -91,6 +92,7 @@ export function SampleMini({
   return (
     <span className={cx("chat-look__mini", className)} data-text-size={size} aria-hidden="true" inert>
       <span
+        ref={watchGaps}
         className="channel__messages"
         data-look={look}
         data-faces={faces ? undefined : "false"}

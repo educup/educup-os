@@ -95,6 +95,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { withAgentFace } from "@/components/AgentAvatar";
 import { useDirectory } from "@/hooks/useDirectory";
 import { TOUCH, useMatchMedia } from "@/hooks/useMatchMedia";
+import { useNow } from "@/hooks/useNow";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { usePageVisible } from "@/hooks/useWindowActive";
 import { copyBack } from "@/lib/copy-back";
@@ -923,6 +924,7 @@ export function BrowserCard({
   const reconnecting = unavailable?.reason === "reconnecting";
   // A profile's Chrome the computer refused to start (`unavailable`) waits for nothing: said at once, with its way out
   // (the switch when the browser is off there). An agent's own browser retries by itself, as before.
+  const awayAt = useNow(machine?.maintenance ? 60_000 : false);
   const refusedHere = unavailable?.reason === "unavailable" && Boolean(profile);
   const offHere = refusedHere && browserOffMessage(unavailable?.message);
   const noAnswer = refusedHere && browserNoAnswerMessage(unavailable?.message);
@@ -931,7 +933,7 @@ export function BrowserCard({
     ? null
     : unavailable?.reason === "offline"
       ? machine?.maintenance
-        ? maintenanceNamed(t, machine.maintenance, machine.name)
+        ? maintenanceNamed(t, machine.maintenance, machine.name, new Date(awayAt))
         : t(cloud ? "browser.inCard.offlineCloud" : "browser.inCard.offline", g)
       : unavailable?.reason === "no_computer"
         ? t(cloud ? "browser.inCard.noComputerCloud" : "browser.inCard.noComputer", g)

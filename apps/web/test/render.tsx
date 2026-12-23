@@ -19,6 +19,7 @@ import { createQueryClient, STALE_MS } from "@/app/query-client";
 import type { RouterContext } from "@/app/router-context";
 import { backToSignIn } from "@/app/unauthorized";
 import type { AuthClient } from "@/auth/client";
+import { afterOf, settleGaps } from "@/chat/row-gaps";
 import { OrgProvider } from "@/components/org-context";
 import { rowBars } from "@/components/RowBar";
 import { forgetComposerDrafts } from "@/hooks/useComposerDraft";
@@ -235,20 +236,26 @@ export const endExit = (dialog: Element) =>
   act(async () => void fireEvent.animationEnd(dialog, { animationName: "dialog-out" }));
 
 /** What isn't a message in a conversation, under another that isn't one either: the pair the part gap goes between. */
-const QUIET_PAIR = `.channel__messages > :not(.ac-msg, .ac-divider, .channel__unread, .channel__spacer) + :not(.ac-msg, .ac-divider, .channel__unread)`;
+const QUIET_AFTER_QUIET = `:not(.ac-msg, .ac-divider, .channel__unread)[data-after="line"]`;
 /** The kinds over-pages.css names for it. */
 const QUIET_KINDS =
   readFileSync(new URL("../src/over-pages.css", import.meta.url), "utf8")
-    .match(/:not\(\.ac-msg, \.ac-divider, \.channel__unread, \.channel__spacer\)\s*\+ :is\(([^)]*)\)/)?.[1]
+    .match(/:is\(([^)]*)\)\[data-after="line"\]/)?.[1]
     ?.trim() ?? "";
-// The stylesheet names each kind of line, so that a new message restyles nothing else; one it doesn't know would stand
-// a turn away from the line over it. Any test that draws a conversation finds it.
+// The styles space a conversation by what each thing in it says stands before it (`chat/row-gaps.ts`): one that says
+// otherwise, or a kind of line they don't name, stands too near or too far. Any test that draws a conversation finds it.
 afterEach(() => {
-  for (const line of document.querySelectorAll(QUIET_PAIR))
-    if (!line.matches(QUIET_KINDS))
-      throw new Error(
-        `over-pages.css doesn't name this line of a conversation: <${line.localName} class="${line.className}">`,
-      );
+  for (const list of document.querySelectorAll(".channel__messages")) {
+    // What a browser tells its observers before it draws, this DOM tells them a task later.
+    settleGaps(list);
+    for (const el of list.children) {
+      const line = `<${el.localName} class="${el.className}">`;
+      if (el.getAttribute("data-after") !== afterOf(el))
+        throw new Error(`${line} says it stands after ${el.getAttribute("data-after")}, not ${afterOf(el)}`);
+      if (el.matches(QUIET_AFTER_QUIET) && !el.matches(QUIET_KINDS))
+        throw new Error(`over-pages.css doesn't name this line of a conversation: ${line}`);
+    }
+  }
 });
 
 const forgetExits = () => {
@@ -314,6 +321,8 @@ export async function renderApp(
     /** The media side of calls in the test's hands (else the fake server's own, `fakes/calls.ts`). */
     connectCall?: ConnectCallMedia;
     strict?: boolean;
+    /** The router keeps each page's scroll, as it does in `main.tsx`. */
+    scrollRestoration?: boolean;
     /** A reload of the same browser: keep what this browser wrote down (unsent composer text). */
     reload?: boolean;
     /** A read stays fresh as long as in the app (`STALE_MS`): in a test it is old at once, and a screen reads it again. */
@@ -347,6 +356,7 @@ export async function renderApp(
     routeTree,
     history: createMemoryHistory({ initialEntries: [path] }),
     context: { queryClient: services.queryClient, api: options.api },
+    scrollRestoration: options.scrollRestoration ?? false,
   });
   const app = (
     <AppProviders services={services}>

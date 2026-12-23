@@ -22,7 +22,6 @@ import {
 import { CODEX_DEFAULT_MODEL } from "@agenteschat/client/lib/brain-picker";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { firstName } from "@agenteschat/client/lib/format";
-import { planMeterText } from "@agenteschat/client/lib/plan-usage";
 import { planModelById, planName } from "@agenteschat/client/lib/plans";
 import { AUTO, isAuto, providerLabel } from "@agenteschat/client/lib/providers";
 import {
@@ -39,6 +38,7 @@ import {
 import type { TFunction } from "i18next";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { usePlanText } from "@/hooks/usePlanText";
 import { useToast } from "@/lib/toast";
 import "./ai-choice.css";
 
@@ -111,8 +111,8 @@ function RowEnd({ row }: { row: AiChoiceRow }) {
 
 /** A plan's room: the window closest to its limit, as a short bar and its percent; at the limit, until when. */
 function Room({ usage }: { usage: PlanUsage | null | undefined }) {
-  const { t, i18n } = useTranslation();
-  const line = usage ? planLine(usage, planMeterText(t, i18n.language)) : null;
+  const { text, now } = usePlanText();
+  const line = usage ? planLine(usage, text, now) : null;
   if (!line) return null;
   if (line.state === "limited")
     return (

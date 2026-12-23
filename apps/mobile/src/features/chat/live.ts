@@ -670,11 +670,15 @@ export function useChatLive(orgId: string, channelId: string, enabled: boolean, 
         })
         .catch(() => {});
     };
-    const confirmed = (missedNothing: boolean) => {
+    const confirmed = (missedNothing: boolean, reconnectedAt?: number) => {
       heard.current = new Set();
       if (missedNothing) return;
       const before = stateRef.current.receipts;
-      void catchUpChannel(api, qc, orgId, channelId, { recent: CATCH_UP_RECENT, heard: heard.current }).then((read) => {
+      void catchUpChannel(api, qc, orgId, channelId, {
+        recent: CATCH_UP_RECENT,
+        heard: heard.current,
+        reconnectedAt,
+      }).then((read) => {
         if (!alive) return;
         dispatch({ type: "seed", messages: read, before });
         cacheReceipts(qc, orgId, channelId, read);

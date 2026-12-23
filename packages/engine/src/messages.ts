@@ -356,6 +356,8 @@ export interface Receipts {
     /** It ended without answering: passed and posted nothing, or canceled before it started. */
     passed?: true;
   }[];
+  /** Tasks at work it was sent into, of agents whose entry in `handled` is another run: whose they were. */
+  steered?: { runId: string; agentId: string }[];
   /** Agents it mentions that won't answer (they don't reply to this person, or a mission's agent). */
   blocked: string[];
   /** Agents it only mentions as part of the request to another agent: no run, by design (not blocked). */
@@ -503,6 +505,10 @@ export async function receiptsFor(
     const seenBy = [...new Set([...(seen.get(m.id) ?? []), ...m.mentionedAgentIds, ...picked, ...wokeAgents])].filter(
       maySee,
     );
+    const steered = steeredOf(m).flatMap((id) => {
+      const run = steeredById.get(id);
+      return run && maySee(run.agentId) && !mine.some((r) => r.id === id) ? [{ runId: id, agentId: run.agentId }] : [];
+    });
     const selected = m.authorType === "agent" ? handedOff.get(m.id) : undefined;
     const referenced = (
       selected ? m.mentionedAgentIds.filter((id) => !selected.includes(id)) : referencedOf(m.meta)
@@ -538,6 +544,7 @@ export async function receiptsFor(
               (id) => maySee(id) && !picked.has(id) && !referenced.includes(id) && !wokeAgents.has(id),
             )
           : [],
+      ...(steered.length > 0 ? { steered } : {}),
       ...(referenced.length > 0 ? { referenced } : {}),
       ...(noAi.has(m.id) ? { noAi: true as const } : {}),
       ...(strategyOf.get(m.id) === KEPT_ON_HOLD ? { kept: true as const } : {}),

@@ -4,6 +4,7 @@ import { Popover as RPopover } from "radix-ui";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { cx } from "../cx";
 import { EDGE_ROOM } from "../floating";
+import { useNow } from "../hooks/useNow";
 import { Icon } from "../icons/Icon";
 import { Button } from "./Button";
 import { useFieldControl } from "./Field";
@@ -88,6 +89,7 @@ export function DatePicker({
   const selected = parseYmd(value);
   const [open, setOpen] = useState(false);
   const [focus, setFocus] = useState<Date>(() => selected ?? new Date());
+  const today = new Date(useNow(60_000, (at) => ymd(new Date(at))));
   const grid = useRef<HTMLTableElement>(null);
   const minD = parseYmd(min);
   const maxD = parseYmd(max);
@@ -111,7 +113,7 @@ export function DatePicker({
           ? {
               day: "numeric",
               month: "short",
-              ...(selected.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }),
+              ...(selected.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }),
             }
           : { weekday: "short", day: "numeric", month: "short", year: "numeric" },
       ).format(selected)
@@ -230,7 +232,7 @@ export function DatePicker({
                           className="ac-date__day"
                           data-day={ymd(d)}
                           data-outside={d.getMonth() !== focus.getMonth() || undefined}
-                          data-today={sameDay(d, new Date()) || undefined}
+                          data-today={sameDay(d, today) || undefined}
                           tabIndex={sameDay(d, focus) ? 0 : -1}
                           disabled={outOfRange(d)}
                           aria-label={fullDate.format(d)}

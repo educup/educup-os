@@ -38,7 +38,8 @@ describe("a request to open a browser card", () => {
       configFile: false,
       plugins: [[reactCompiler, {}]],
     })?.code;
-    expect(built).toContain("pending.at");
-    expect(built).not.toMatch(/pending = null;\s+setHit\(pending\.at\)/);
+    // Held as it was: by the variable's own name it would be read again, once it is cleared.
+    expect(built).toContain("const r = pendingNow()");
+    expect(built).not.toContain("pending.at");
   });
 });

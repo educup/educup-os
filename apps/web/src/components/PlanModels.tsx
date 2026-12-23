@@ -1,6 +1,7 @@
 import type { PlanUsage } from "@agenteschat/client";
 import { planModelUsage } from "@agenteschat/client/lib/plan-usage";
 import { useTranslation } from "react-i18next";
+import { useNow } from "@/hooks/useNow";
 import "./plan-models.css";
 
 /**
@@ -10,7 +11,7 @@ import "./plan-models.css";
  */
 export function PlanModels({ usage, provider }: { usage: Pick<PlanUsage, "models"> | null; provider: string | null }) {
   const { t, i18n } = useTranslation();
-  const rows = planModelUsage(t, i18n.language, usage, provider);
+  const rows = planModelUsage(t, i18n.language, usage, provider, new Date(useNow(60_000)));
   if (rows.length === 0) return null;
   return (
     <div className="plan-models">

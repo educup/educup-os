@@ -4,7 +4,8 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 setupDom();
 
 import type { Message } from "@agenteschat/client";
-import { act, cleanup, fireEvent } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { ConversationLoadingShell } from "@/components/ConversationPool";
 import { createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
 import { layOutRows } from "./fake-layout";
 import { renderApp, screen, settle } from "./render";
@@ -96,6 +97,24 @@ describe("a conversation left scrolled up comes back where it was", () => {
       into.mockRestore();
       frames.mockRestore();
     }
+  });
+
+  test("only the page on screen is marked so, for the styles: the one left loses it, and has it again on coming back", async () => {
+    const { list, go } = await open(3);
+    const page = list.closest<HTMLElement>(".shell__main") as HTMLElement;
+    const marked = () => [...document.querySelectorAll<HTMLElement>(".shell__main[data-shown]")];
+    expect(marked()).toEqual([page]);
+    await go(ENG_ID);
+    expect(marked()).toHaveLength(1);
+    expect(marked()[0]).not.toBe(page);
+    await go(GENERAL_ID);
+    expect(marked()).toEqual([page]);
+  });
+
+  test("a conversation still loading is marked as the page on screen too", () => {
+    const loading = render(<ConversationLoadingShell />);
+    expect(loading.container.querySelector(".shell__main[data-shown] > .channel__header")).toBeTruthy();
+    loading.unmount();
   });
 
   test("Safari: moved by an older page that landed above", async () => {

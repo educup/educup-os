@@ -53,15 +53,32 @@ export interface AppOptions {
   before: string;
   /** The page opens the app here, a proxy in front of the server (far-network.sh); the script's own calls don't. */
   through?: string;
+  /** Another port than the folder's own, to have two of these at once. */
+  port?: number;
   /** The SHA-256 of that proxy's key (base64): trusted by it, since Chrome keeps no file of a site it doesn't trust. */
   trust?: string;
 }
 
-export async function openApp({ seeded, dist = join(ROOT, "apps/web/dist"), cpu, before, through, trust }: AppOptions) {
+export async function openApp({
+  seeded,
+  dist = join(ROOT, "apps/web/dist"),
+  cpu,
+  before,
+  through,
+  trust,
+  port,
+}: AppOptions) {
   if (!existsSync(join(dist, "index.html"))) throw new Error(`no build in ${dist}: bun run --cwd apps/web build`);
   const work = mkdtempSync(join(os.tmpdir(), "ui-bench-"));
   const data = join(work, "data");
   cpSync(seeded, data, { recursive: true });
+  if (port) {
+    const env = readFileSync(join(data, ".env"), "utf8");
+    const own = env
+      .replace(/^PORT=.*$/m, `PORT=${port}`)
+      .replace(/^PUBLIC_URL=.*$/m, `PUBLIC_URL=http://127.0.0.1:${port}`);
+    writeFileSync(join(data, ".env"), own, { mode: 0o600 });
+  }
   gatherStatistics(data);
   const base = /^PUBLIC_URL=(.*)$/m.exec(readFileSync(join(data, ".env"), "utf8"))?.[1] ?? "http://127.0.0.1:4310";
   if (through) {
@@ -145,59 +162,77 @@ export async function openApp({ seeded, dist = join(ROOT, "apps/web/dist"), cpu,
     const { token } = await owner("/api/auth/owner-key", { key, name: "Ana Souza", email: "ana@example.com" });
     await owner("/api/auth/sign-in/one-time-token", { token });
 
-    browser = await launch(
-      findChrome(),
-      join(work, "chrome"),
-      false,
-      true,
-      trust ? [`--ignore-certificate-errors-spki-list=${trust}`] : [],
-    );
+    browser = await launch(findChrome(), join(work, "chrome"), false, true, [
+      ...(trust ? [`--ignore-certificate-errors-spki-list=${trust}`] : []),
+      ...(process.env.CHROME_FLAGS?.split(" ") ?? []),
+    ]);
     const { send, on } = browser;
-    const { targetId } = await send<{ targetId: string }>("Target.createTarget", { url: "about:blank" });
-    const { sessionId } = await send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
-    const cdp = <T = Record<string, never>>(method: string, params: object = {}) => send<T>(method, params, sessionId);
-    for (const domain of ["Page", "Runtime"]) await cdp(`${domain}.enable`);
-    // Counted, never kept: DevTools otherwise holds each answer in the page's own process.
-    await cdp("Network.enable", { maxTotalBufferSize: 0, maxResourceBufferSize: 0 });
-    await cdp("Network.setCookies", {
-      // The server's own address names its session by its port; a public one over HTTPS has the usual name.
-      cookies: [...owner.jar].map(([name, value]) => ({
-        name: through ? name.replace(/^agentes-\d+\./, "__Secure-better-auth.") : name,
-        value,
-        url: site,
-        secure: site.startsWith("https:"),
-      })),
-    });
-    await cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
-    await cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-    await cdp("Emulation.setCPUThrottlingRate", { rate: cpu });
-    await cdp("Page.addScriptToEvaluateOnNewDocument", { source: before });
+    /** A tab signed in as `who`: in a profile of its own when `apart`, as a second person's browser is. */
+    const openAs = async (who: ReturnType<typeof person>, apart = false) => {
+      const { browserContextId } = apart
+        ? await send<{ browserContextId?: string }>("Target.createBrowserContext")
+        : { browserContextId: undefined };
+      const { targetId } = await send<{ targetId: string }>("Target.createTarget", {
+        url: "about:blank",
+        ...(browserContextId ? { browserContextId, newWindow: true } : {}),
+      });
+      const { sessionId } = await send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
+      const cdp = <T = Record<string, never>>(method: string, params: object = {}) =>
+        send<T>(method, params, sessionId);
+      for (const domain of ["Page", "Runtime"]) await cdp(`${domain}.enable`);
+      // Counted, never kept: DevTools otherwise holds each answer in the page's own process.
+      await cdp("Network.enable", { maxTotalBufferSize: 0, maxResourceBufferSize: 0 });
+      await cdp("Network.setCookies", {
+        // The server's own address names its session by its port; a public one over HTTPS has the usual name.
+        cookies: [...who.jar].map(([name, value]) => ({
+          name: through ? name.replace(/^agentes-\d+\./, "__Secure-better-auth.") : name,
+          value,
+          url: site,
+          secure: site.startsWith("https:"),
+        })),
+      });
+      await cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
+      await cdp("Emulation.setDeviceMetricsOverride", {
+        width: 1440,
+        height: 900,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      await cdp("Emulation.setCPUThrottlingRate", { rate: cpu });
+      await cdp("Page.addScriptToEvaluateOnNewDocument", { source: before });
 
-    const run = async <T>(expression: string): Promise<T> => {
-      const r = await cdp<{ result: { value: T }; exceptionDetails?: { exception?: { description?: string } } }>(
-        "Runtime.evaluate",
-        { expression, awaitPromise: true, returnByValue: true },
-      );
-      if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? "evaluate failed");
-      return r.result.value;
+      const run = async <T>(expression: string): Promise<T> => {
+        const r = await cdp<{ result: { value: T }; exceptionDetails?: { exception?: { description?: string } } }>(
+          "Runtime.evaluate",
+          { expression, awaitPromise: true, returnByValue: true },
+        );
+        if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? "evaluate failed");
+        return r.result.value;
+      };
+      /** `done` (an expression) true, and that frame drawn: how long since `at`, on the page's clock. */
+      const until = (done: string, at = "performance.now()", limit = 60_000) =>
+        run<number>(`new Promise((ok, fail) => {
+          const at = ${at};
+          const look = () => {
+            if (${done}) return requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = () => ok(performance.now() - at); c.port2.postMessage(0); });
+            if (performance.now() - at > ${limit}) return fail(new Error("never: " + ${JSON.stringify(done)}));
+            requestAnimationFrame(look);
+          };
+          look();
+        })`);
+      const open = async (path: string, done: string) => {
+        await cdp("Page.navigate", { url: site + path });
+        await Bun.sleep(50);
+        return until(done, "0");
+      };
+      const close = async () => {
+        await send("Target.closeTarget", { targetId });
+        if (browserContextId) await send("Target.disposeBrowserContext", { browserContextId });
+      };
+      return { cdp, run, until, open, close, sessionId };
     };
-    /** `done` (an expression) true, and that frame drawn: how long since `at`, on the page's clock. */
-    const until = (done: string, at = "performance.now()", limit = 60_000) =>
-      run<number>(`new Promise((ok, fail) => {
-        const at = ${at};
-        const look = () => {
-          if (${done}) return requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = () => ok(performance.now() - at); c.port2.postMessage(0); });
-          if (performance.now() - at > ${limit}) return fail(new Error("never: " + ${JSON.stringify(done)}));
-          requestAnimationFrame(look);
-        };
-        look();
-      })`);
-    const open = async (path: string, done: string) => {
-      await cdp("Page.navigate", { url: site + path });
-      await Bun.sleep(50);
-      return until(done, "0");
-    };
-    return { base, site, seed, owner, person, cdp, on, run, until, open, sessionId, stop };
+    const { cdp, run, until, open, sessionId } = await openAs(owner);
+    return { base, site, seed, owner, person, cdp, on, run, until, open, sessionId, openAs, stop };
   } catch (error) {
     console.error(error);
     return stop(1);

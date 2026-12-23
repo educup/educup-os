@@ -71,6 +71,7 @@ import { type HaveItem, haveMark, renameOf } from "@/components/arrival/ConnectH
 import { useOrg } from "@/components/org-context";
 import { useComputerEdition } from "@/components/WorkspaceComputer";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useNow } from "@/hooks/useNow";
 import { useRenameAccount } from "@/hooks/useRenameAccount";
 import { limitOffers } from "@/lib/plan-usage";
 import { useAgentEdit } from "../context";
@@ -427,7 +428,12 @@ export function useBrainState(view: AgentBrain, opts: { added: readonly MachineA
 
   // ── the account in use ──
   const usage: PlanUsage | null = currentRow?.usage ?? null;
-  const limitedNow = usage ? planState(usage, Date.now(), view.extraUsage !== false).state === "limited" : false;
+  const states = (at: number) =>
+    [usage, ...allAccounts.map((a) => a.usage), ...ownRows.map((r) => r.usage)]
+      .map((u) => (u ? planState(u, at).state : ""))
+      .join();
+  const now = useNow(60_000, states);
+  const limitedNow = usage ? planState(usage, now, view.extraUsage !== false).state === "limited" : false;
   // The accounts its runs go on with at its limit, in order (ADR 0041 §6): null where none ever does (the computer's
   // own sign-in only while it can think for it), none where it waits for its own.
   const order = {
@@ -440,7 +446,7 @@ export function useBrainState(view: AgentBrain, opts: { added: readonly MachineA
   const next = kind === "model" || (view.account === null && !view.ownSignIn) ? null : nextAccounts(allAccounts, order);
   const moves = (next?.length ?? 0) > 0;
   const full = (a: MachineAccount) =>
-    a.usage ? planState(a.usage, Date.now(), a.ownerId === agent.ownerUserId).state === "limited" : false;
+    a.usage ? planState(a.usage, now, a.ownerId === agent.ownerUserId).state === "limited" : false;
   // At its limit, the first account of the order with room takes its runs meanwhile. With none it is the agent that
   // waits: then the way out is by hand.
   const goesOnWith = limitedNow ? next?.find((a) => !full(a)) : undefined;
@@ -454,7 +460,7 @@ export function useBrainState(view: AgentBrain, opts: { added: readonly MachineA
             r.brain === kind &&
             r.act === "use" &&
             !r.off &&
-            !(limitedNow && r.usage && planState(r.usage, Date.now(), view.extraUsage !== false).state === "limited"),
+            !(limitedNow && r.usage && planState(r.usage, now, view.extraUsage !== false).state === "limited"),
         )
       : undefined;
   // At its limit, its owner's free accounts of the same plan with room, never another agent's (`limitOffers`).
