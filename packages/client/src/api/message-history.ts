@@ -6,7 +6,30 @@ import { keys } from "./keys";
 import type { Ack, Edit } from "./message-history-api";
 import { cacheMessage } from "./queries";
 import type { Message } from "./types";
+
+/** How long the receipts of a conversation wait for more after a read of them (`reloadReceipts`). */
+export const RECEIPTS_BURST_MS = 2000;
+/** The conversations whose receipts were read less than that ago, per query client; true: more came since. */
+const receiptBursts = new WeakMap<QueryClient, Map<string, boolean>>();
+
+/**
+ * A message's receipts changed, or its words did (`edit`): the conversation's lists read again. Every reader's device
+ * says it got a message and then that it was read, and each says so to everyone there: the first is read at once, the
+ * ones within `RECEIPTS_BURST_MS` together at its end, or a message to twenty people reads the page forty times.
+ */
 export function reloadReceipts(qc: QueryClient, orgId: string, channelId: string, edit: boolean) {
+  if (!edit) {
+    const bursts = receiptBursts.get(qc) ?? new Map<string, boolean>();
+    receiptBursts.set(qc, bursts);
+    const key = `${orgId}:${channelId}`;
+    if (bursts.has(key)) return void bursts.set(key, true);
+    bursts.set(key, false);
+    setTimeout(() => {
+      const more = bursts.get(key);
+      bursts.delete(key);
+      if (more) reloadReceipts(qc, orgId, channelId, false);
+    }, RECEIPTS_BURST_MS);
+  }
   void qc.invalidateQueries({ queryKey: ["org", orgId, "message-history", channelId] });
   void qc.invalidateQueries({
     queryKey: ["org", orgId, "channel", channelId],

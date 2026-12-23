@@ -1,5 +1,13 @@
-import { expect, test } from "bun:test";
-import { mayReviseMessage, queueMessageAck, receiptGroups } from "../src/api/message-history";
+import { expect, jest, test } from "bun:test";
+import { QueryClient } from "@tanstack/react-query";
+import { keys } from "../src/api/keys";
+import {
+  mayReviseMessage,
+  queueMessageAck,
+  RECEIPTS_BURST_MS,
+  receiptGroups,
+  reloadReceipts,
+} from "../src/api/message-history";
 import type { Ack } from "../src/api/message-history-api";
 import type { ApiClient, Message } from "../src/index";
 
@@ -61,4 +69,45 @@ test("receipt groups are exclusive, omit empty groups and keep dates across loca
   expect(groups[2]?.rows[0]?.time).toBeUndefined();
   expect(receiptGroups([pending], version, "en").map((g) => g.status)).toEqual(["pending"]);
   expect(receiptGroups([], version, "en")).toEqual([]);
+});
+
+test("a message read by many reads its conversation again at once and once more, not once per reader", () => {
+  jest.useFakeTimers();
+  try {
+    const qc = new QueryClient();
+    const key = keys.messages("o1", "c1");
+    qc.setQueryData(key, []);
+    let reads = 0;
+    // Each time it is marked, a list on screen reads.
+    const off = qc.getQueryCache().subscribe((event) => {
+      if (event.type === "updated" && event.action.type === "invalidate") reads++;
+    });
+    const heard = () => {
+      const before = reads;
+      qc.setQueryData(key, []);
+      reloadReceipts(qc, "o1", "c1", false);
+      return reads - before;
+    };
+    expect(heard()).toBe(1);
+    for (let n = 0; n < 39; n++) expect(heard()).toBe(0);
+    // Another conversation's don't wait for these.
+    qc.setQueryData(keys.messages("o1", "c2"), []);
+    reloadReceipts(qc, "o1", "c2", false);
+    expect(qc.getQueryState(keys.messages("o1", "c2"))?.isInvalidated).toBe(true);
+    reads = 0;
+    jest.advanceTimersByTime(RECEIPTS_BURST_MS);
+    expect(reads).toBe(1);
+    // Quiet since: nothing more is read, and the next one is read at once.
+    qc.setQueryData(key, []);
+    jest.advanceTimersByTime(RECEIPTS_BURST_MS * 3);
+    expect(reads).toBe(1);
+    expect(heard()).toBe(1);
+    // An edit never waits.
+    qc.setQueryData(key, []);
+    reloadReceipts(qc, "o1", "c1", true);
+    expect(qc.getQueryState(key)?.isInvalidated).toBe(true);
+    off();
+  } finally {
+    jest.useRealTimers();
+  }
 });
