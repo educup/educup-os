@@ -362,8 +362,8 @@ export function SideSheet({
       lastHeadH.current = next;
       pages.style.setProperty("--side-head-h", next);
     };
-    // First with the frame's own layout, before it is drawn: read here, it was one of the page's own, and one more after.
-    // And always the height it is told: asked for on each frame of a glide or a drag, the page was laid out again.
+    // First with the frame's own layout, before it is drawn. The height it is told, never one asked for: on each frame of
+    // a glide or a drag, asking laid the page out again.
     const watch =
       typeof ResizeObserver === "function"
         ? new ResizeObserver(([entry]) => fit(entry?.borderBoxSize?.[0]?.blockSize ?? of.offsetHeight))
