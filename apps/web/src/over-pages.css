@@ -170,10 +170,33 @@
 .channel__messages > .channel__spacer + :where([class], article, div, section, p) {
   --row-gap: 0px;
 }
-.channel__messages > .ac-msg + .ac-msg--grouped,
+.channel__messages > .ac-msg + .ac-msg--grouped {
+  --row-gap: var(--msg-part-gap);
+}
+/* The quiet lines, each by its name: "whatever isn't a message" is tried for every message added, and what it then
+   restyles is looked for in all the conversation holds. A new kind goes here (test/render.tsx fails on one that is
+   missing). */
 .channel__messages
   > :not(.ac-msg, .ac-divider, .channel__unread, .channel__spacer)
-  + :where([class], div, section, article, p, ul, ol, button):not(.ac-msg, .ac-divider, .channel__unread) {
+  + :where(
+    .ac-eventpill,
+    .ac-empty,
+    .ac-skeleton-conversation,
+    .ac-skeleton-group,
+    .channel__empty,
+    .channel__notice,
+    .cn-line,
+    .consult-dialog__whole,
+    .group-cover,
+    .lf-origin,
+    .mi-ephemeral,
+    .mi-linkrow,
+    .thread-closed,
+    .thread-context,
+    .thread-origin,
+    .thread-stub,
+    .working-tail
+  ) {
   --row-gap: var(--msg-part-gap);
 }
 /* A card in a row of its own under the same author's words: as far off them as in the same row. */

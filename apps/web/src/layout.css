@@ -15107,7 +15107,7 @@ html .store-back:focus-visible:not([data-pointed]) {
   gap: 3px;
   padding: 16px 20px;
 }
-.store-strip > div + div {
+.store-strip > div:not(:first-child) {
   box-shadow: inset 1px 0 0 var(--line);
 }
 .store-strip > div:first-child {
@@ -15239,7 +15239,7 @@ html .store-back:focus-visible:not([data-pointed]) {
   .store-strip > div {
     padding-inline: 0;
   }
-  .store-strip > div + div {
+  .store-strip > div:not(:first-child) {
     box-shadow: inset 0 1px 0 var(--line);
   }
   .store-page__head {

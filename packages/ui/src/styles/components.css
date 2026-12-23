@@ -1805,11 +1805,14 @@ html:not([data-pointer]) .ac-msg--grouped:focus-within .ac-msg__gutter--aside > 
 .ac-msg .ac-msg__body > * {
   margin-block: 0;
 }
-/* Out of the flow or unseen: they neither take the gap nor make the next part take it. */
-.ac-msg
+/* Out of the flow or unseen: they neither take the gap nor make the next part take it. Said of the part itself, by what
+   it isn't: "after any other part" is a sibling rule a browser tries for whatever is added to the page, and then looks
+   for `[class]`, `div` and `span` in all that stands around it, so each new message restyled the whole conversation. */
+.ac-msg.ac-msg
   .ac-msg__body
-  > :not(.ac-visually-hidden, .ac-msg__actions)
-  ~ :where([class], div, span, p, section, ul, ol, button, a):not(.ac-visually-hidden, .ac-msg__actions) {
+  > :where([class], div, span, p, section, ul, ol, button, a):not(.ac-visually-hidden, .ac-msg__actions):where(
+    :not(:first-child, div.ac-visually-hidden + *, div.ac-visually-hidden + .ac-msg__actions + *)
+  ) {
   margin-top: var(--msg-part-gap);
 }
 /* A card stands apart from the words above it. */
@@ -10975,7 +10978,7 @@ html .ac-tools--one button.ac-tools__row:focus-visible:not([data-pointed]) {
   font-weight: 400;
   color: var(--faint);
 }
-.ac-tools__io b + :where([class], pre, div, span, p, code, ul) {
+.ac-tools__io > span {
   margin-bottom: 8px;
 }
 .ac-tools__note {
