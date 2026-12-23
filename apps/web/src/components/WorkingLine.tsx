@@ -14,6 +14,7 @@ import { useTranslation } from "react-i18next";
 import { AgentAvatar, AgentWho } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useSecond } from "@/hooks/useSecond";
 
 /**
  * The working line's pieces: the
@@ -194,10 +195,12 @@ export const WorkingStack = memo(function WorkingStack(props: StackProps) {
  * (`ac-typing__elapsed`); null when it tells none (`barAsking`), or tells work handed off or a wait (they carry their
  * own time, `barConsultTime`).
  */
-export function ConsultClock({ entries, now }: { entries: ActivityEntry[]; now: number }) {
+export function ConsultClock({ entries }: { entries: ActivityEntry[] }) {
   const { t } = useTranslation();
   const asking = barAsking(entries);
-  if (!asking || asking.kind === "note" || asking.wait || asking.yours) return null;
+  const told = asking && asking.kind !== "note" && !asking.wait && !asking.yours;
+  const now = useSecond(Boolean(told));
+  if (!told) return null;
   const time = elapsedClock(now - asking.since);
   return (
     <span
