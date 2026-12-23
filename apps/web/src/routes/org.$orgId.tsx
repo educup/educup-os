@@ -1,10 +1,10 @@
-import { useApi, useMe } from "@agenteschat/client";
+import { type Me, type OrgSummary, useApi, useMe } from "@agenteschat/client";
 import { membershipIn, settingUp } from "@agenteschat/client/lib/guards";
 import { can } from "@agenteschat/client/lib/permissions";
 import { useToolLabelSource } from "@agenteschat/client/lib/tool-labels";
 import { MorphRoom } from "@agenteschat/ui";
 import { createFileRoute, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { requireUserIn } from "@/app/guards";
 import { CallOverlays } from "@/calls/CallOverlays";
@@ -99,10 +99,11 @@ function RoutePlaceTracker({ membershipId }: { membershipId: string | undefined 
 }
 
 function OrgLayout() {
-  const loaded = Route.useRouteContext();
+  // Only the person of it: the context itself is a new object on every navigation, which drew the whole shell again.
+  const loaded = Route.useRouteContext({ select: (context) => context.me });
   const { orgId } = Route.useParams();
   // The cached person, so a new logo or workspace name shows at once, not at the next navigation.
-  const me = useMe().data ?? loaded.me;
+  const me = useMe().data ?? loaded;
   const membership = membershipIn(me, orgId);
   const mayCreateAgents = can(membership, "create_agents");
   // "Criar agente" is a focused flow with its own rail: no sidebar while it's open (admins only; others see why not).
@@ -117,7 +118,6 @@ function OrgLayout() {
   const restart = useRouterState({
     select: (s) => needsRestart && s.location.pathname !== `/org/${orgId}/onboarding`,
   });
-  const bannerWaits = useHoldBannerWaits();
   // Notifications in this browser (ADR 0071), when already on: the server hears of them again, quietly.
   useWebPushRefresh(me.user.id);
   useServerLocale(me.user);
@@ -156,99 +156,126 @@ function OrgLayout() {
   if (gone) return strip || null;
   if (!membership) return <NotMember me={me} orgId={orgId} removedFrom={removedFrom} strip={strip} />;
 
-  // Suspended: its own screen, the socket still open so lifting it brings the workspace back at once.
-  if (membership.standing?.state === "suspended") {
-    return (
-      <OrgProvider org={membership} me={me}>
-        <RealtimeProvider orgId={membership.id}>
-          {strip}
-          <SuspendedScreen org={membership} me={me} />
-        </RealtimeProvider>
-      </OrgProvider>
-    );
-  }
+  return <Workspace membership={membership} me={me} focused={focused} />;
+}
 
+/**
+ * The workspace on screen: its providers, the sidebar, what is mounted on every page, and the page. Drawn again when
+ * the person, the workspace or `focused` changes, never because the page did (`shell-draws.test.tsx`).
+ */
+const Workspace = memo(function Workspace({
+  membership,
+  me,
+  focused,
+}: {
+  membership: OrgSummary;
+  me: Me;
+  /** A flow with a rail of its own, or a presentation: no sidebar, no notices. */
+  focused: boolean;
+}) {
+  // Suspended: its own screen in place of the shell, under the same socket, which stays open: lifting it brings the
+  // workspace back at once.
+  const suspended = membership.standing?.state === "suspended";
   return (
     <OrgProvider org={membership} me={me}>
       <RealtimeProvider orgId={membership.id}>
-        <RoutePlaceTracker membershipId={membership.id} />
-        <CallProvider orgId={membership.id}>
-          <HeaderSearchProvider>
-            <ArtifactViewerProvider>
-              <NavDrawerProvider>
-                {inDesktopApp() && <DesktopTitleBar />}
-                {inDesktopApp() && <MenuBarActions orgId={membership.id} />}
-                {/* One invite dialog for the workspace (ADR 0090): the menu, ⌘K, Members and a channel open it. */}
-                <InviteDialogProvider>
-                  <RemoveMemberProvider>
-                    {/* "Apagar agente" from any agent's right click: one dialog for the workspace. */}
-                    <DeleteAgentProvider>
-                      {/* The app store over any page (ADR 0016 addendum of 2026-12-13), the new agent's dialog's too. */}
-                      <AppStoreProvider>
-                        {/* Connect AI for every page, and over the new agent's dialog (ADR 0164), which sits under it. */}
-                        <ConnectAiProvider>
-                          {/* One new agent's dialog for every way in (ADR 0164): the sidebar, the pages and the menus. */}
-                          <NewAgentProvider>
-                            <div className="shell">
-                              <CommandMenu />
-                              <LodiCursor />
-                              <LeaveChannelDialog />
-                              <ReconnectPill />
-                              <CallOverlays />
-                              {!focused && (
-                                <>
-                                  <NavScrim />
-                                  <Sidebar />
-                                  <ShellBar />
-                                </>
-                              )}
-                              {/* The work area: notices on top (agents paused, the workspace's computer on its way, a computer
-                    the agents run on went offline), then the page. Being deleted, it reads as ever under one line that
-                    says so (ADR 0088 §7), in the Criar agente flow too: its work stopped, nothing else is news. */}
-                              <div className={focused ? "shell__work shell__work--bare" : "shell__work"}>
-                                {membership.deletion && <DeletingBanner />}
-                                {/* Coming or going, the page glides under them: nothing pushes it in one frame. */}
-                                {!focused && !membership.deletion && (
-                                  <MorphRoom pace="panel" className="shell__notices">
-                                    <ConfirmEmailBanner />
-                                    <InvitedBanner />
-                                    {/* Lodi's cursor shows a new team land first, then the page glides under the banner. */}
-                                    {!bannerWaits && <HoldBanner />}
-                                    <ComputerSetupNotice />
-                                    <OutageNotices />
-                                  </MorphRoom>
-                                )}
-                                <div className="shell__pages">
-                                  <ComputerDialogProvider>
-                                    <DetailsHost>
-                                      {/* An agent's "Who thinks" over a page with no conversation's panel (a no-AI notice). */}
-                                      <AgentBrainPanelHost>
-                                        <PushOpens />
-                                        {/* What reaches me while I'm here, at the top of the work area (ADR 0071 §9). */}
-                                        {!focused && <NoticeIsland />}
-                                        <Arrival />
-                                        <WereAt />
-                                        <FeedbackHost />
-                                        <SupportChatHost />
-                                        <ServerUpdateNotice />
-                                        <ConversationOutlet orgId={membership.id} />
-                                      </AgentBrainPanelHost>
-                                    </DetailsHost>
-                                  </ComputerDialogProvider>
-                                </div>
-                              </div>
-                            </div>
-                          </NewAgentProvider>
-                        </ConnectAiProvider>
-                      </AppStoreProvider>
-                    </DeleteAgentProvider>
-                  </RemoveMemberProvider>
-                </InviteDialogProvider>
-              </NavDrawerProvider>
-            </ArtifactViewerProvider>
-          </HeaderSearchProvider>
-        </CallProvider>
+        {suspended ? (
+          <>
+            {inDesktopApp() && <DesktopDragStrip />}
+            <SuspendedScreen org={membership} me={me} />
+          </>
+        ) : (
+          <Shell membership={membership} focused={focused} />
+        )}
       </RealtimeProvider>
     </OrgProvider>
   );
+});
+
+function Shell({ membership, focused }: { membership: OrgSummary; focused: boolean }) {
+  return (
+    <>
+      <RoutePlaceTracker membershipId={membership.id} />
+      <CallProvider orgId={membership.id}>
+        <HeaderSearchProvider>
+          <ArtifactViewerProvider>
+            <NavDrawerProvider>
+              {inDesktopApp() && <DesktopTitleBar />}
+              {inDesktopApp() && <MenuBarActions orgId={membership.id} />}
+              {/* One invite dialog for the workspace (ADR 0090): the menu, ⌘K, Members and a channel open it. */}
+              <InviteDialogProvider>
+                <RemoveMemberProvider>
+                  {/* "Apagar agente" from any agent's right click: one dialog for the workspace. */}
+                  <DeleteAgentProvider>
+                    {/* The app store over any page (ADR 0016 addendum of 2026-12-13), the new agent's dialog's too. */}
+                    <AppStoreProvider>
+                      {/* Connect AI for every page, and over the new agent's dialog (ADR 0164), which sits under it. */}
+                      <ConnectAiProvider>
+                        {/* One new agent's dialog for every way in (ADR 0164): the sidebar, the pages and the menus. */}
+                        <NewAgentProvider>
+                          <div className="shell">
+                            <CommandMenu />
+                            <LodiCursor />
+                            <LeaveChannelDialog />
+                            <ReconnectPill />
+                            <CallOverlays />
+                            {!focused && (
+                              <>
+                                <NavScrim />
+                                <Sidebar />
+                                <ShellBar />
+                              </>
+                            )}
+                            {/* The work area: notices on top (agents paused, the workspace's computer on its way, a computer
+                    the agents run on went offline), then the page. Being deleted, it reads as ever under one line that
+                    says so (ADR 0088 §7), in the Criar agente flow too: its work stopped, nothing else is news. */}
+                            <div className={focused ? "shell__work shell__work--bare" : "shell__work"}>
+                              {membership.deletion && <DeletingBanner />}
+                              {/* Coming or going, the page glides under them: nothing pushes it in one frame. */}
+                              {!focused && !membership.deletion && (
+                                <MorphRoom pace="panel" className="shell__notices">
+                                  <ConfirmEmailBanner />
+                                  <InvitedBanner />
+                                  <HoldBannerInTurn />
+                                  <ComputerSetupNotice />
+                                  <OutageNotices />
+                                </MorphRoom>
+                              )}
+                              <div className="shell__pages">
+                                <ComputerDialogProvider>
+                                  <DetailsHost>
+                                    {/* An agent's "Who thinks" over a page with no conversation's panel (a no-AI notice). */}
+                                    <AgentBrainPanelHost>
+                                      <PushOpens />
+                                      {/* What reaches me while I'm here, at the top of the work area (ADR 0071 §9). */}
+                                      {!focused && <NoticeIsland />}
+                                      <Arrival />
+                                      <WereAt />
+                                      <FeedbackHost />
+                                      <SupportChatHost />
+                                      <ServerUpdateNotice />
+                                      <ConversationOutlet orgId={membership.id} />
+                                    </AgentBrainPanelHost>
+                                  </DetailsHost>
+                                </ComputerDialogProvider>
+                              </div>
+                            </div>
+                          </div>
+                        </NewAgentProvider>
+                      </ConnectAiProvider>
+                    </AppStoreProvider>
+                  </DeleteAgentProvider>
+                </RemoveMemberProvider>
+              </InviteDialogProvider>
+            </NavDrawerProvider>
+          </ArtifactViewerProvider>
+        </HeaderSearchProvider>
+      </CallProvider>
+    </>
+  );
+}
+
+/** The hold's banner. Lodi's cursor shows a new team land first, then the page glides under it. */
+function HoldBannerInTurn() {
+  return useHoldBannerWaits() ? null : <HoldBanner />;
 }

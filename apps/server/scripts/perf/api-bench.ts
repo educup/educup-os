@@ -22,6 +22,7 @@ import { cpSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, writeF
 import os from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { BOOT_PARTS } from "../../src/routes/app/boot";
 
 const { values: flags, positionals } = parseArgs({
   args: process.argv.slice(2),
@@ -301,6 +302,11 @@ async function webReads(ask: <T>(path: string) => Promise<T>, org: string, busie
       ...["me/sidebar/tools", "notifications?filter=waiting&limit=50", "overview", "people", "settings"],
       ...["unread-tasks", "waiting", "wiki/pages"],
     ]),
+    // The whole first screen in one read (ADR 0330): what the ones above and the busiest channel's below come to.
+    [
+      "first screen: boot",
+      `${org}/boot?personal=1&channelId=${busiest}&parts=${Object.keys(BOOT_PARTS).join(",")}`,
+    ] as [string, string],
     ...[busiest, other ?? busiest].flatMap((id) =>
       at("channel", [
         ...["messages?limit=20&include=cards", "messages?limit=100&include=cards", "threads?tab=all&limit=100"].map(

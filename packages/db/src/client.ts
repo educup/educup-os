@@ -15,6 +15,7 @@ import {
 import { assertMigrationsMatch } from "./migration-guard";
 import { openPglite, pgliteFolder } from "./pglite";
 import * as schema from "./schema";
+import { writeFast } from "./sql-writer";
 import { tracingLogger, trackTransactions } from "./trace";
 
 /**
@@ -162,9 +163,8 @@ export function createDatabase(options: DatabaseOptions): DatabaseHandle {
     drizzle(lane, settings);
     serializeDates(lane);
   }
-  const db = trackTransactions(
-    drizzle(lanes.length > 0 ? withKeptPlans(client, lanes, undefined, writeLanes) : client, settings),
-  );
+  const keptPlans = lanes.length > 0 ? withKeptPlans(client, lanes, undefined, writeLanes) : client;
+  const db = trackTransactions(writeFast(drizzle(keptPlans, settings)));
   serializeDates(client);
   return {
     db: db as unknown as Database,
@@ -252,7 +252,7 @@ export function serializeDates(client: postgres.Sql) {
 
 function createPgliteDatabase(folder: string): DatabaseHandle {
   const { pg, ready } = openPglite(folder);
-  const db = trackTransactions(drizzlePglite(pg, { schema, casing: "snake_case", logger: tracingLogger }));
+  const db = trackTransactions(writeFast(drizzlePglite(pg, { schema, casing: "snake_case", logger: tracingLogger })));
   return {
     db: db as unknown as Database,
     client: null,

@@ -381,36 +381,39 @@ function mergeAutoModels(
  */
 export async function orgOverview(db: Database, actorId: string, orgId: string, now = new Date()) {
   const membership = await requirePermission(db, actorId, orgId, "read");
-  const [people] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(organizationMembers)
-    .where(eq(organizationMembers.orgId, orgId));
-  const [agentCount] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(agents)
-    // The agents the person's lists name (`listsAgentTo`, the ones they edit included), the right hand (ADR 0137)
-    // included: the sidebar lists it under this count with the others.
-    .where(
-      and(
-        eq(agents.orgId, orgId),
-        isNull(agents.archivedAt),
-        listsAgentSql("agents", sql`${actorId}::text`, membership),
+  // None waits for another: one after the other, they were the last thing a first screen waited for.
+  const [[people], [agentCount], [pending], budgetUsedPercent, proposalsWaitingForMe, code] = await Promise.all([
+    db.select({ n: sql<number>`count(*)::int` }).from(organizationMembers).where(eq(organizationMembers.orgId, orgId)),
+    db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(agents)
+      // The agents the person's lists name (`listsAgentTo`, the ones they edit included), the right hand (ADR 0137)
+      // included: the sidebar lists it under this count with the others.
+      .where(
+        and(
+          eq(agents.orgId, orgId),
+          isNull(agents.archivedAt),
+          listsAgentSql("agents", sql`${actorId}::text`, membership),
+        ),
       ),
-    );
-  const [pending] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(approvals)
-    .where(and(eq(approvals.orgId, orgId), eq(approvals.status, "pending"), decidableBySql(actorId)));
+    db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(approvals)
+      .where(and(eq(approvals.orgId, orgId), eq(approvals.status, "pending"), decidableBySql(actorId))),
+    workspaceBudgetPercent(db, orgId, now),
+    proposalsWaitingFor(db, actorId, orgId),
+    hasCodeWork(db, actorId, orgId),
+  ]);
   return {
     name: membership.orgName,
     role: membership.role,
     people: people?.n ?? 0,
     agents: agentCount?.n ?? 0,
     /** This month's spend of the workspace's agents over the sum of their budgets (no money). */
-    budgetUsedPercent: await workspaceBudgetPercent(db, orgId, now),
+    budgetUsedPercent,
     approvalsWaitingForMe: pending?.n ?? 0,
-    proposalsWaitingForMe: await proposalsWaitingFor(db, actorId, orgId),
-    code: await hasCodeWork(db, actorId, orgId),
+    proposalsWaitingForMe,
+    code,
   };
 }
 

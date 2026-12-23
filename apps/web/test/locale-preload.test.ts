@@ -26,6 +26,7 @@ function preloaded(env: { stored?: string; cookie?: string; languages: string[] 
     navigator: { languages: env.languages, language: env.languages[0] },
     localStorage: { getItem: (key: string) => (key === "agentes.locale" ? (env.stored ?? null) : null) },
     sessionStorage: { getItem: () => null, setItem: () => {} },
+    fetch: () => Promise.resolve(new Response()),
     matchMedia: () => ({ matches: false }),
     addEventListener: () => {},
   };

@@ -4,12 +4,13 @@
  *
  *   bun run --cwd apps/web build
  *   bun scripts/ui-bench.ts <seeded folder> [--out <json>] [--against <json>] [--runs 3] [--cpu 4] [--only <text>]
- *     [--latency <ms>] [--profile <folder>] [--dist <dir>]
+ *     [--latency <ms>] [--through <https address>] [--profile <folder>] [--dist <dir>]
  *
  * Each step is done `--runs` times and its median kept: how long until the screen shows what was asked (`ms`), the
  * main thread's work on it (`work`: script, style and layout), the frames it held for over 50 ms (`blocked`), the
  * requests it made and the bytes they answered. `--latency` makes every request wait that long, as a server far away
- * does. `--against` prints an earlier file's numbers beside. `--profile` keeps
+ * does. `--through` opens the app at that address, an HTTP/2 proxy in front of the bench's server (production has one, and a
+ * browser asks for six things at once without it). `--against` prints an earlier file's numbers beside. `--profile` keeps
  * each step's CPU profile, for DevTools. The folder is copied first, so every run starts from the same data.
  */
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -27,6 +28,7 @@ const { values: flags, positionals } = parseArgs({
     runs: { type: "string", default: "3" },
     cpu: { type: "string", default: "4" },
     latency: { type: "string", default: "0" },
+    through: { type: "string" },
     only: { type: "string" },
     profile: { type: "string" },
     dist: { type: "string" },
@@ -109,10 +111,12 @@ async function main() {
     headers: { "content-type": "application/json", origin: base },
     body: JSON.stringify({ token }),
   });
+  /** Where the browser opens the app: the server itself, or the proxy in front of it. */
+  const site = flags.through?.replace(/\/$/, "") ?? base;
   const cookies = signed.headers.getSetCookie().map((c) => {
     const [pair = ""] = c.split(";");
     const at = pair.indexOf("=");
-    return { name: pair.slice(0, at), value: pair.slice(at + 1), url: base };
+    return { name: pair.slice(0, at), value: pair.slice(at + 1), url: site };
   });
   const ask = async <T>(path: string) =>
     (await (
@@ -131,6 +135,8 @@ async function main() {
   await cdp("Runtime.enable");
   await cdp("Network.enable");
   await cdp("Performance.enable", { timeDomain: "threadTicks" });
+  // The proxy's certificate is its own.
+  if (flags.through) await cdp("Security.setIgnoreCertificateErrors", { ignore: true });
   await cdp("Network.setCookies", { cookies });
   await cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
   await cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -237,7 +243,7 @@ async function main() {
   const [one, two, ...others] = list.filter((c) => c.id !== busiest);
   if (!one || !two) throw new Error("the seed has too few channels");
   const open = async (path: string, done: string) => {
-    await cdp("Page.navigate", { url: base + path });
+    await cdp("Page.navigate", { url: site + path });
     await Bun.sleep(50);
     return until(done, "0");
   };
@@ -269,7 +275,7 @@ async function main() {
     async () => {
       await cdp("Network.clearBrowserCache");
       await cdp("Storage.clearDataForOrigin", {
-        origin: base,
+        origin: site,
         storageTypes: "indexeddb,local_storage,cache_storage,service_workers",
       });
       await cdp("Page.navigate", { url: "about:blank" });

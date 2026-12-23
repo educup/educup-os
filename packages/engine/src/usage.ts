@@ -1,5 +1,6 @@
 import { and, type Database, type Executor, eq, gte, inArray, isNull, lt, schema, sql } from "@agenteschat/db";
 import { caches } from "./cache";
+import { onceInRead } from "./one-read";
 import { can, getMembership, requirePermission } from "./organizations";
 import { readRefusal } from "./standing";
 import { WEB_USAGE_PROVIDER } from "./web-tools";
@@ -60,14 +61,19 @@ export const budgetPercent = (spentNanoUsd: number, budgetNanoUsd: number) =>
  * per agent and month), which every billed call adds to, never a sum of the
  * month's usage rows; a plan's turns cost nothing there, as in the rows.
  */
-export async function agentBudgetsThisMonth(db: Database, orgId: string, now = new Date()) {
+export function agentBudgetsThisMonth(db: Database, orgId: string, now = new Date()) {
+  const period = budgetPeriodOf(now);
+  return onceInRead(db, `agent-budgets:${orgId}:${period}`, () => readAgentBudgets(db, orgId, period));
+}
+
+async function readAgentBudgets(db: Database, orgId: string, period: string) {
   const fallback = await orgDefaultAgentBudget(db, orgId);
   const rows = await db
     .select({ agentId: agents.id, budget: agents.monthlyBudgetNanoUsd, spent: agentBudgetPeriods.spentNanoUsd })
     .from(agents)
     .leftJoin(
       agentBudgetPeriods,
-      and(eq(agentBudgetPeriods.agentId, agents.id), eq(agentBudgetPeriods.periodStart, budgetPeriodOf(now))),
+      and(eq(agentBudgetPeriods.agentId, agents.id), eq(agentBudgetPeriods.periodStart, period)),
     )
     .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt)));
   return new Map(
