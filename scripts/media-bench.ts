@@ -4,7 +4,7 @@
  *
  *   bun run --cwd apps/web build
  *   bun scripts/media-bench.ts <seeded folder> [--latency 90] [--mbit 10] [--cpu 4] [--dpr 1] [--only <regex>]
- *     [--dist <dir>] [--server <checkout>] [--out <json>] [--trace]
+ *     [--dist <dir>] [--server <checkout>] [--out <json>] [--trace] [--shots <dir>]
  *
  * The folder is copied first and a scene added to the copy: a conversation whose last messages hold 20 photos and 5
  * videos, one with a PDF, a photo for the person and images for six agents. Each step says: how long until the first
@@ -30,6 +30,7 @@ const { values: flags, positionals } = parseArgs({
     server: { type: "string" },
     out: { type: "string" },
     trace: { type: "boolean", default: false },
+    shots: { type: "string" },
   },
 });
 const ROOT = resolve(import.meta.dir, "..");
@@ -198,7 +199,7 @@ async function main() {
     uploadThroughput: speed,
   });
   await cdp("Page.addScriptToEvaluateOnNewDocument", {
-    source: `window.__cls = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__cls += e.value; }).observe({ type: "layout-shift", buffered: true });`,
+    source: `performance.setResourceTimingBufferSize(10000); window.__cls = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__cls += e.value; }).observe({ type: "layout-shift", buffered: true });`,
   });
   let requests = 0;
   let bytes = 0;
@@ -265,7 +266,7 @@ async function main() {
       return r.width > 4 && bottom - top > 2 && el.checkVisibility();
     });
     const drawn = seen.filter((el) => el.tagName === "IMG" ? el.complete && el.naturalWidth > 0
-      : el.tagName === "VIDEO" ? (el.readyState >= 2 || Boolean(el.poster)) : el.closest("[data-drawn]") !== null);
+      : el.tagName === "VIDEO" ? (el.readyState >= 2 || (el.poster && performance.getEntriesByName(el.poster).length > 0)) : el.closest("[data-drawn], [data-moving]") !== null);
     let made = 0, shown = 0;
     for (const el of drawn) if (el.tagName === "IMG") {
       const r = el.getBoundingClientRect();
@@ -374,6 +375,33 @@ async function main() {
   await step("its 20 photos", ".artifact-tile__picture img", 4, () =>
     run(
       `(() => { const t = [...document.querySelectorAll(".artifact-tile__picture")]; t[Math.floor(t.length / 2)]?.scrollIntoView({ block: "center" }); })()`,
+    ),
+  );
+  /** A video's tile as it stands, for `--shots`: read from the video, then from the frame kept of it. */
+  const shot = async (name: string) => {
+    if (!flags.shots) return;
+    await run(`document.querySelector(".ac-video--tile")?.scrollIntoView({ block: "center" })`);
+    await Bun.sleep(1_500);
+    const clip = await run<object | null>(
+      `(() => { const r = document.querySelector(".ac-video--tile")?.getBoundingClientRect(); return r ? { x: r.x, y: r.y, width: r.width, height: r.height, scale: 1 } : null; })()`,
+    );
+    if (!clip) return;
+    const { data } = await cdp<{ data: string }>("Page.captureScreenshot", { format: "png", clip });
+    writeFileSync(join(flags.shots, `${name}.png`), Buffer.from(data, "base64"));
+  };
+  await shot("read");
+  // The first browser to read the videos gave their frames: from here on, everyone's.
+  await step(
+    "conversation, frames kept",
+    TILES,
+    5,
+    () => inApp(`/c/${photos.id}`),
+    () => appOnly(""),
+  );
+  await shot("kept");
+  await step("play pressed, to the first motion", ".ac-video--tile[data-phase=playing][data-moving]", 1, () =>
+    run(
+      `(() => { const t = document.querySelector(".ac-video--tile"); const v = t.querySelector("video"); v.muted = true; v.addEventListener("timeupdate", () => v.currentTime > 0.02 && t.setAttribute("data-moving", "")); t.querySelector(".ac-video__big").click(); })()`,
     ),
   );
   await step("conversation, again", TILES, 5, () => goto(`${home}/c/${photos.id}`), blank);
