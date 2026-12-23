@@ -319,6 +319,8 @@ async function main() {
     await cdp("Page.navigate", { url: base + from });
     await Bun.sleep(50);
     await until(messages, "0", 60_000);
+    // What the app does once it is up (the dialogs' code, asked for while idle) isn't the first page's cost.
+    await Bun.sleep(4000);
     await quiet();
     for (const which of ["first", "second"] as const)
       for (const [name, path, content] of wanted)
