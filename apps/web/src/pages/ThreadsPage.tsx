@@ -34,7 +34,7 @@ import {
   Toolbar,
 } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { lazy, memo, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { lazy, memo, Suspense, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { useActors } from "@/components/actors";
@@ -47,7 +47,6 @@ import { useOrg } from "@/components/org-context";
 import { UnreadCount } from "@/components/Sidebar";
 import { SidePanel } from "@/components/SidePanel";
 import { ThreadStatusChip, useThreadControls } from "@/components/threads/ThreadBits";
-import { rowsOnScreen, useNearRow } from "@/hooks/useNearRow";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useRowAction } from "@/hooks/useRowAction";
 import { useRowPaint } from "@/hooks/useRowPaint";
@@ -130,12 +129,6 @@ export function ThreadsPage({
 
   const threads = useMemo(() => list.data?.pages.flatMap((p) => p.threads) ?? [], [list.data]);
   const groups = useMemo(() => byPlace(threads), [threads]);
-  // The rows the page opens on, in the order they stand.
-  const opensOn = new Set(
-    groups
-      .flatMap((group) => (collapsed.has(group.key) ? [] : group.threads.map((x) => x.id)))
-      .slice(0, rowsOnScreen(ROW_HEIGHT)),
-  );
   const controls = useThreadControls();
   const toast = useToast();
   const unread = useUnreadThreads(org.id).data?.count ?? 0;
@@ -420,7 +413,6 @@ export function ThreadsPage({
                               thread={thread}
                               open={thread.id === openId}
                               picked={picked.has(thread.id)}
-                              first={opensOn.has(thread.id)}
                               openRow={openRow}
                               goRow={goRow}
                               pickRow={pickRow}
@@ -501,9 +493,6 @@ export function ThreadsPage({
   );
 }
 
-/** A row at its shortest (`.thread-row`, threads.css). */
-const ROW_HEIGHT = 48;
-
 type RowAction = "close" | "reopen" | "archive" | "unarchive";
 
 /** Quick actions on hover (and in ⋯): what makes sense for the thread's state. */
@@ -519,7 +508,6 @@ const ThreadRow = memo(function ThreadRow({
   thread,
   open,
   picked,
-  first,
   openRow,
   goRow,
   pickRow,
@@ -528,29 +516,13 @@ const ThreadRow = memo(function ThreadRow({
   thread: ThreadInfo;
   open: boolean;
   picked: boolean;
-  /** One of those the page opens on: whole from the start (`useNearRow`). */
-  first: boolean;
   openRow: (thread: ThreadInfo) => void;
   goRow: (thread: ThreadInfo) => void;
   pickRow: (thread: ThreadInfo) => void;
   actRow: (thread: ThreadInfo, action: RowAction) => void;
 }) {
-  const { ref: painted, skipped } = useRowPaint();
-  const { ref: watched, near } = useNearRow(first);
-  const ref = useCallback(
-    (row: HTMLElement | null) => {
-      const stop = painted(row);
-      const leave = watched(row);
-      return () => {
-        stop?.();
-        leave?.();
-      };
-    },
-    [painted, watched],
-  );
-  // Far from the screen a row keeps its words and its title's button; its faces and hover actions wait until it is near.
-  const whole = near || open;
-  const paint = whole && (!skipped || open);
+  const { ref, skipped } = useRowPaint();
+  const paint = !skipped || open;
   const onOpen = () => openRow(thread);
   const onGo = () => goRow(thread);
   const onPick = () => pickRow(thread);
@@ -660,38 +632,34 @@ const ThreadRow = memo(function ThreadRow({
         </span>
         <span className="thread-row__ago">{relativeTime(t, i18n.language, thread.lastActivityAt)}</span>
         <span className="thread-row__actions">
-          {whole && (
-            <>
-              {quickActions(thread).map((a) => (
-                <Button
-                  key={a}
-                  size="sm"
-                  variant="ghost"
-                  iconOnly
-                  icon={ACTION_ICON[a]}
-                  className="thread-row__quick"
-                  aria-label={t(`threads.actions.${a}`)}
-                  title={t(`threads.actions.${a}`)}
-                  onClick={() => onAction(a)}
-                />
-              ))}
-              <MoreMenu label={more}>
-                <MenuItem icon="external" onSelect={onGo}>
-                  {thread.state === "archived" ? t("threads.read") : t("threads.open")}
-                </MenuItem>
-                {quickActions(thread).length > 0 && <MenuSeparator />}
-                {quickActions(thread).map((a) => (
-                  <MenuItem key={a} icon={ACTION_ICON[a]} onSelect={() => onAction(a)}>
-                    {t(`threads.actions.${a}`)}
-                  </MenuItem>
-                ))}
-                <MenuSeparator />
-                <MenuItem icon="check" onSelect={onPick}>
-                  {picked ? t("threads.unpick") : t("threads.pickShort")}
-                </MenuItem>
-              </MoreMenu>
-            </>
-          )}
+          {quickActions(thread).map((a) => (
+            <Button
+              key={a}
+              size="sm"
+              variant="ghost"
+              iconOnly
+              icon={ACTION_ICON[a]}
+              className="thread-row__quick"
+              aria-label={t(`threads.actions.${a}`)}
+              title={t(`threads.actions.${a}`)}
+              onClick={() => onAction(a)}
+            />
+          ))}
+          <MoreMenu label={more}>
+            <MenuItem icon="external" onSelect={onGo}>
+              {thread.state === "archived" ? t("threads.read") : t("threads.open")}
+            </MenuItem>
+            {quickActions(thread).length > 0 && <MenuSeparator />}
+            {quickActions(thread).map((a) => (
+              <MenuItem key={a} icon={ACTION_ICON[a]} onSelect={() => onAction(a)}>
+                {t(`threads.actions.${a}`)}
+              </MenuItem>
+            ))}
+            <MenuSeparator />
+            <MenuItem icon="check" onSelect={onPick}>
+              {picked ? t("threads.unpick") : t("threads.pickShort")}
+            </MenuItem>
+          </MoreMenu>
         </span>
       </div>
     </article>
