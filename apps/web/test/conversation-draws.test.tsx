@@ -3,6 +3,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
+import { keys, type Message } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { useAgentBrainOpener } from "@/components/agent-brain-opener";
 import { usePlanToast } from "@/components/BillingLinkButton";
@@ -48,7 +49,7 @@ describe("a conversation draws only when it has something to draw", () => {
     );
     await settle(8);
     expect(draws.of("ChannelView")).toBeGreaterThan(0);
-    expect(draws.of("TimelineMessage")).toBeGreaterThan(0);
+    expect(draws.of("MessageRow")).toBeGreaterThan(0);
   });
 
   test("going to a kept one draws its page once, not its header nor its messages; the one left draws nothing", async () => {
@@ -60,7 +61,7 @@ describe("a conversation draws only when it has something to draw", () => {
     // Once, as it shows. The one left behind, the page's address and the three states of the read mark drew it too.
     expect(draws.of("ChannelView")).toBe(1);
     expect(draws.of("ChannelHeader")).toBe(0);
-    expect(draws.of("TimelineMessage")).toBe(0);
+    expect(draws.of("MessageRow")).toBe(0);
   });
 
   test("kept off screen, a page elsewhere draws none of them", async () => {
@@ -71,6 +72,25 @@ describe("a conversation draws only when it has something to draw", () => {
     await act(() => router.navigate({ to: "/org/$orgId/agents", params: { orgId: ORG_ID } }));
     await settle(8);
     expect(draws.of("ChannelView")).toBe(0);
+  });
+
+  test("my own reading of a message, told back, draws no row; someone's reading that a row shows draws it", async () => {
+    const { services, draws } = await bothKept();
+    const heard = async (delivery: Message["delivery"]) => {
+      draws.forget();
+      await act(async () =>
+        services.queryClient.setQueryData<Message[]>(keys.messages(ORG_ID, ENG_ID), (list) =>
+          list?.map((m, i) => (i === 0 ? { ...m, delivery } : m)),
+        ),
+      );
+      await settle(2);
+      return draws.of("MessageRow");
+    };
+    const at = NOW.toISOString();
+    expect(await heard({ readCount: 0, deliveredAt: null, readAt: null })).toBe(0);
+    expect(await heard({ readCount: 0, deliveredAt: at, readAt: null })).toBe(0);
+    expect(await heard({ readCount: 3, deliveredAt: at, readAt: at })).toBeGreaterThan(0);
+    expect(within(screen().getByRole("main")).getByRole("img", { name: /3$/ }).textContent).toContain("3");
   });
 
   test("back on screen, it shows what came while it was away", async () => {

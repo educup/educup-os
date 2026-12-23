@@ -3549,9 +3549,7 @@ function ChannelView({
                     {!forum && wallpaper && (
                       <ChatWallpaper wallpaper={wallpaper.wallpaper} strength={wallpaper.strength} />
                     )}
-                    {!forum && isMember && !chrome?.panel && (
-                      <PageCall channelId={channel.id} voice={channel.voice} />
-                    )}
+                    {!forum && isMember && !chrome?.panel && <PageCall channelId={channel.id} voice={channel.voice} />}
                     {!forum && isMember && (
                       <PagePins
                         channelId={channel.id}
@@ -5565,7 +5563,26 @@ function WorkingApp({ app }: { app: ToolLine }) {
  * answer while it works (its steps, its words arriving, how to stop it): the same component, so the
  * final message takes over in place (`RunBlock`).
  */
-export const TimelineMessage = memo(function TimelineMessage({
+type RowProps = Parameters<typeof MessageRow>[0];
+/**
+ * Whether a row would draw the same. What changes most in a message is who it was delivered to and who read it: my own
+ * reading of a page just opened comes back as news of every message in it, twice. Of that a row shows only how many read
+ * it, except mine in a DM with a person, whose ticks tell all three.
+ */
+function sameRow(was: RowProps, now: RowProps): boolean {
+  for (const key of new Set([...Object.keys(was), ...Object.keys(now)]) as Set<keyof RowProps>) {
+    if (key !== "message" && !Object.is(was[key], now[key])) return false;
+  }
+  const [a, b] = [was.message, now.message];
+  if (a === b) return true;
+  if (now.dmPersonId !== undefined || (a.delivery?.readCount ?? 0) !== (b.delivery?.readCount ?? 0)) return false;
+  for (const key of new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof MessageType>) {
+    if (key !== "delivery" && !Object.is(a[key], b[key])) return false;
+  }
+  return true;
+}
+
+function MessageRow({
   message: m,
   grouped,
   entering,
@@ -6449,7 +6466,8 @@ export const TimelineMessage = memo(function TimelineMessage({
     </>
   );
   return helpingLook ? <MessageLookContext.Provider value={helpingLook}>{row}</MessageLookContext.Provider> : row;
-});
+}
+export const TimelineMessage = memo(MessageRow, sameRow);
 
 function isSecretRequest(v: unknown): v is SecretRequest {
   if (!v || typeof v !== "object") return false;
