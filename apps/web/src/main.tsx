@@ -93,6 +93,7 @@ dropKeylessKeyEvents();
 const api = createApiClient({
   early: earlyReads,
   join: true,
+  channelPeople: false,
   // Loaded when a video is about to be sent, never with the app.
   stillsOf: async (file) => (await import("./lib/video-stills")).stillsOfFile(file),
 });

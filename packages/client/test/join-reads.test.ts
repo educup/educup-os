@@ -5,11 +5,12 @@ const ORG = "/api/app/organizations/o1";
 type Part = { status: number; body: unknown };
 
 /** An app's client on a server whose boot answers `parts`, and what it asked. */
-function app(parts: Record<string, Part> | number, baseUrl = "") {
+function app(parts: Record<string, Part> | number, baseUrl = "", channelPeople?: boolean) {
   const asked: string[] = [];
   const api = createHttpApi({
     baseUrl,
     join: true,
+    channelPeople,
     fetch: async (input) => {
       const url = new URL(input, "https://app.example.com");
       const path = decodeURIComponent(input.slice(baseUrl.length));
@@ -32,6 +33,22 @@ test("a conversation's reads of one moment go in one request, each answered as i
     const a = app({ channelMembers: members, pins }, base);
     expect(await read(a)).toEqual([["boot"], ["boot"]]);
     expect(a.asked).toEqual([`${ORG}/boot?channelId=c1&parts=channelMembers,pins`]);
+  }
+});
+
+test("the channels join the others with their people or without, as the app asks for them", async () => {
+  const channels = { status: 200, body: { channels: ["boot"] } };
+  const dms = { status: 200, body: { dms: ["boot"] } };
+  for (const [people, query] of [
+    [undefined, "personal=1"],
+    [false, "personal=1&people=0"],
+  ] as const) {
+    const a = app({ channels, dms }, "", people);
+    expect(await Promise.all([a.api.chat.channels("o1"), a.api.dms.list("o1")])).toEqual([["boot"], ["boot"]] as never);
+    expect(a.asked).toEqual([`${ORG}/boot?${query}&parts=channels,dms`]);
+    a.asked.length = 0;
+    await a.api.chat.channels("o1").catch(() => {});
+    expect(a.asked).toEqual([`${ORG}/channels${people === false ? "?people=0" : ""}`]);
   }
 });
 

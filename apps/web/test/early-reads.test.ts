@@ -58,6 +58,7 @@ function client(answer: (url: string) => Response = () => Response.json({})) {
   const sent: string[] = [];
   const api = createApiClient({
     early: earlyReads,
+    channelPeople: false,
     fetch: async (url, init) => {
       sent.push(`${init?.method ?? "GET"} ${url}`);
       return answer(String(url));
@@ -84,7 +85,7 @@ describe("what the address names is asked in the first HTML", () => {
     expect(urls.slice(0, 3)).toEqual(ACCOUNT);
     expect(urls.slice(3).map((url) => url.split("&parts=")[0])).toEqual([
       `${ORG}/boot?channelId=c1`,
-      `${ORG}/boot?personal=1`,
+      `${ORG}/boot?personal=1&people=0`,
     ]);
   });
 
@@ -92,7 +93,7 @@ describe("what the address names is asked in the first HTML", () => {
     for (const page of ["home", "dm/agent/a1"])
       expect(asked(`/org/o1/${page}`).urls.map((url) => url.split("&parts=")[0])).toEqual([
         ...ACCOUNT,
-        `${ORG}/boot?personal=1`,
+        `${ORG}/boot?personal=1&people=0`,
       ]);
     expect(asked("/login").urls).toEqual(ACCOUNT);
   });
@@ -110,6 +111,16 @@ describe("what the address names is asked in the first HTML", () => {
     expect(asked("/org/o1/c/c1", { unknownHost: true }).urls).toEqual([]);
   });
 
+  test("the wiki's whole list, only where the wiki opens: every other screen has its pages' titles", () => {
+    const asks = (address: string) => {
+      const parts = partsOf(asked(address).urls);
+      return [parts.includes("wikiTitles"), parts.includes("wikiPages")];
+    };
+    for (const address of ["/org/o1/wiki", "/org/o1/wiki/ferias"]) expect(asks(address)).toEqual([true, true]);
+    for (const address of ["/org/o1/c/c1", "/org/o1/home", "/org/o1/wikis"])
+      expect(asks(address)).toEqual([true, false]);
+  });
+
   test("an address that isn't an id asks for nothing of it", () => {
     expect(asked("/org/o1/c/..%2F..%2Fadmin").urls).toHaveLength(4);
     expect(asked("/org/o1%20x/home").urls).toEqual(ACCOUNT);
@@ -120,7 +131,7 @@ describe("what the address names is asked in the first HTML", () => {
     const served = new Map(
       [...source.matchAll(/^ {2}(\w+): "(\/[^"]+)",$/gm)].map(([, name = "", path = ""]) => [name, path]),
     );
-    const named = partsOf(asked("/org/o1/c/c1").urls);
+    const named = [...partsOf(asked("/org/o1/c/c1").urls), "wikiPages"];
     expect(named.length).toBeGreaterThan(38);
     expect(new Set(named).size).toBe(named.length);
     expect(named.sort()).toEqual(Object.keys(PART_PATHS).sort());
@@ -128,7 +139,8 @@ describe("what the address names is asked in the first HTML", () => {
       const own = PART_PATHS[name]
         ?.replace("{org}", "")
         .replaceAll("{channel}", "{channelId}")
-        .replace("?personal=1", "");
+        .replace("?personal=1", "")
+        .replace("?people=0", "");
       expect({ name, path: own }).toEqual({ name, path: served.get(name) });
     }
   });
@@ -166,10 +178,10 @@ describe("each read of the first screen takes its part", () => {
     unreadTasks: async () => api.reads?.unreadTasks?.("o1"),
     waiting: () => api.notifications.waiting("o1"),
     waitingNotifications: () => api.notifications.list("o1", { filter: "waiting", limit: 50 } as never),
-    wikiPages: () => api.wiki.tree("o1"),
+    wikiTitles: () => api.wiki.titles("o1"),
     messages: () => api.chat.messages("o1", "c1", { limit: 100, onCards: () => {} }),
-    threads: () => api.threads.inChannel("o1", "c1", { tab: "all", limit: 100 }),
-    archivedThreads: () => api.threads.inChannel("o1", "c1", { tab: "archived", limit: 100 }),
+    threadLines: () => api.threads.inChannel("o1", "c1", { tab: "all", limit: 100 }),
+    archivedThreadLines: () => api.threads.inChannel("o1", "c1", { tab: "archived", limit: 100 }),
     channelMembers: () => api.chat.members("o1", "c1"),
     channelFiles: () => api.artifacts.page("o1", { channelId: "c1", limit: 5, counts: false }),
     consultations: () => api.agents.consultations("o1", "c1"),
@@ -179,14 +191,20 @@ describe("each read of the first screen takes its part", () => {
     models: () => api.agents.models(),
     webPush: () => api.push.webKey(),
     speechKey: () => api.system.speechKey(),
+    // Last: asked only where the wiki opens.
+    wikiPages: () => api.wiki.tree("o1"),
   });
 
   test("the client asks for each at the very address its part answers", async () => {
-    asked("/org/o1/c/c1");
     const { api, sent } = client();
     const all = calls(api);
     expect(Object.keys(all).sort()).toEqual(Object.keys(PART_PATHS).sort());
+    asked("/org/o1/c/c1");
     for (const [name, call] of Object.entries(all)) {
+      if (name === "wikiPages") {
+        earlyReads.drop();
+        asked("/org/o1/wiki");
+      }
       // Its own reading of an empty body may fail: only what goes out counts here.
       await Promise.resolve()
         .then(call)
@@ -260,7 +278,7 @@ describe("what a boot can't answer", () => {
       expect(sent).toEqual([
         `GET ${ORG}/channels/c1/messages?limit=100&include=cards`,
         `GET ${ORG}/ai-status`,
-        `GET ${ORG}/boot?personal=1`,
+        `GET ${ORG}/boot?personal=1&people=0`,
       ]);
       earlyReads.drop();
     }
@@ -289,13 +307,15 @@ describe("what a boot can't answer", () => {
       asked("/org/o1/c/c1", { answer: () => Response.json({ error: { code: "no" } }, { status }) });
       const { api, sent } = client(() => Response.json({ error: { code: "no" } }, { status }));
       expect(await api.chat.channels("o1").catch((e: ApiError) => e.status)).toBe(status);
-      expect(sent).toEqual([`GET ${ORG}/channels`]);
+      expect(sent).toEqual([`GET ${ORG}/channels?people=0`]);
       earlyReads.drop();
     }
   });
 
   test("one that never reached the server", async () => {
-    window.__agentesEarly = new Map([[`${ORG}/boot?personal=1&parts=people`, Promise.reject(new TypeError("lost"))]]);
+    window.__agentesEarly = new Map([
+      [`${ORG}/boot?personal=1&people=0&parts=people`, Promise.reject(new TypeError("lost"))],
+    ]);
     const { api, sent } = client(() => Response.json({ people: [] }));
     expect(await api.orgs.people("o1")).toEqual([]);
     expect(sent).toEqual([`GET ${ORG}/people`]);
@@ -322,11 +342,15 @@ describe("a live connection that came back", () => {
   test("asks once for the open conversations and once for the workspace, however long the page has been open", async () => {
     performance.now = () => 3_600_000;
     const urls = back(["c1"], { people: { status: 200, body: { people: [{ id: "ana" }] } } });
-    expect(urls.map((url) => url.split("&parts=")[0])).toEqual([`${ORG}/boot?channelId=c1`, `${ORG}/boot?personal=1`]);
+    expect(urls.map((url) => url.split("&parts=")[0])).toEqual([
+      `${ORG}/boot?channelId=c1`,
+      `${ORG}/boot?personal=1&people=0`,
+    ]);
     // What it opened with, but for the person's own, which no gap changes.
     expect(partsOf(urls).sort()).toEqual(
       Object.keys(PART_PATHS)
-        .filter((name) => !["models", "webPush", "speechKey"].includes(name))
+        // Nor the wiki's whole list, which its own screens alone read.
+        .filter((name) => !["models", "webPush", "speechKey", "wikiPages"].includes(name))
         .sort(),
     );
     const { api, sent } = client();

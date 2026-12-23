@@ -90,7 +90,7 @@ import {
   useUpdateChannel,
   useWaiting,
   useWaitingOnMe,
-  useWikiTree,
+  useWikiTitles,
   type WaitingItem,
 } from "@agenteschat/client";
 import { actionCardOf, cardKeepsWords } from "@agenteschat/client/lib/action-cards";
@@ -2383,7 +2383,7 @@ function ChannelView({
   }, [timeline.length > 0, serverRead, channel.id, channel.name]);
 
   // `[[` in the composer links wiki pages.
-  const wikiPages = useWikiTree(org.id);
+  const wikiPages = useWikiTitles(org.id);
   const dmAgent = chrome?.dmAgentId ? dir.agentById.get(chrome.dmAgentId) : undefined;
   const look = useConversationLook(
     Boolean(chrome?.dmAgentId || chrome?.dmPersonId || thread?.channelKind === "dm"),

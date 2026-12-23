@@ -1034,7 +1034,15 @@ export interface ListThreadsInput {
   q?: string;
   cursor?: string | null;
   limit?: number;
+  /** `faces`: of `participants` only the first `THREAD_FACES`, as many as a thread's line may need. */
+  participants?: "faces";
 }
+
+/**
+ * How many of a thread's participants its line needs: it shows three faces at most, and one of the first may be the
+ * reader or the agent at work, whom it leaves out or shows apart.
+ */
+export const THREAD_FACES = 4;
 
 interface ThreadSqlRow {
   id: string;
@@ -1578,6 +1586,9 @@ export async function listThreads(
   const isAdmin = can(membership, "manage_channels");
   const { rows, nextCursor } = await queryThreads(db, actorId, input);
   const extras = await threadExtras(db, input.orgId, actorId, rows);
+  if (input.participants === "faces")
+    for (const [id, all] of extras.authors)
+      if (all.length > THREAD_FACES) extras.authors.set(id, all.slice(0, THREAD_FACES));
   return { threads: rows.map((r) => toView(r, extras, actorId, isAdmin)), nextCursor };
 }
 

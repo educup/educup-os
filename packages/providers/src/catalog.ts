@@ -780,9 +780,12 @@ export const MODEL_CATALOG: Record<string, ModelInfo> = {
 
 /** Models a provider lists at run time (OpenRouter's, `openrouter.ts`), beside the fixed catalog. */
 const listed = new Map<string, ModelInfo>();
+/** `modelForTier`'s answers, by provider and tier, until a list read at run time replaces its models. */
+const tierModels = new Map<string, string | null>();
 
 /** Replaces the models listed at run time. A catalog id is never shadowed. */
 export function setListedModels(models: Record<string, ModelInfo>, provider: "openrouter" | "vercel" = "openrouter") {
+  tierModels.clear();
   for (const [id, info] of listed) if (info.provider === provider) listed.delete(id);
   for (const [id, info] of Object.entries(models))
     if (info.provider === provider && !Object.hasOwn(MODEL_CATALOG, id)) listed.set(id, info);
@@ -986,10 +989,20 @@ export function nearestTier<T>(
   return undefined;
 }
 
-/** A provider's model for a tier (`nearestTier`); null when the provider has no tiered model. */
+/**
+ * A provider's model for a tier (`nearestTier`); null when the provider has no tiered model. Kept: the agents' AI is
+ * asked for all of them at once, and each asked it of the whole list.
+ */
 export function modelForTier(provider: string, tier: ModelTier): string | null {
-  const own = listedModels().filter(([, m]) => m.provider === provider);
-  return nearestTier(own, tier, ([, m]) => m.tier)?.[0] ?? null;
+  const key = `${tier} ${provider}`;
+  let model = tierModels.get(key);
+  if (model === undefined) {
+    const own = listedModels().filter(([, m]) => m.provider === provider);
+    model = nearestTier(own, tier, ([, m]) => m.tier)?.[0] ?? null;
+    // Only a provider with models: a name with none is anyone's to make up.
+    if (own.length > 0) tierModels.set(key, model);
+  }
+  return model;
 }
 
 /** The smallest and largest context window an endpoint's model may have, in tokens (typed or listed, ADR 0146). */

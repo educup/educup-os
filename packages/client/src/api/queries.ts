@@ -308,6 +308,7 @@ import type {
   WikiPage,
   WikiPageInput,
   WikiPageSummary,
+  WikiPageTitle,
   WikiUpdateInput,
   WorkspaceActionCard,
   WorkspaceActionCardView,
@@ -8857,10 +8858,26 @@ export const wikiTreeQuery = (api: ApiClient, orgId: string) =>
     staleTime: 30_000,
   });
 
-/** Every page (titles, folders, tags): the tree, `[[link]]` resolution, ⌘K. */
+/** Every page as the wiki's own screens list it: the tree, the cards, who sees and edits each. */
 export const useWikiTree = (orgId: string, enabled = true) => {
   const api = useApi();
   return useQuery({ ...wikiTreeQuery(api, orgId), enabled });
+};
+
+/**
+ * Every page by its name, folder, tags and address: `[[link]]` resolution, the composer's suggestions, ⌘K. What the
+ * wiki's own list already holds stands in while it is read.
+ */
+export const useWikiTitles = (orgId: string, enabled = true) => {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: keys.wikiTitles(orgId),
+    queryFn: () => api.wiki.titles(orgId),
+    staleTime: 30_000,
+    placeholderData: () => qc.getQueryData<WikiPageSummary[]>(keys.wikiTree(orgId)),
+    enabled,
+  });
 };
 
 /** `useWikiPage`'s query, also for what asks ahead of its page. */
@@ -8965,6 +8982,9 @@ export function useWikiAction(orgId: string) {
       return [
         edit<WikiPage>(keys.wikiPage(orgId, slug), (page) => ({ ...page, ...patch })),
         edit<WikiPageSummary[]>(keys.wikiTree(orgId), (list) =>
+          list.map((p) => (p.slug === slug ? { ...p, ...patch } : p)),
+        ),
+        edit<WikiPageTitle[]>(keys.wikiTitles(orgId), (list) =>
           list.map((p) => (p.slug === slug ? { ...p, ...patch } : p)),
         ),
       ];

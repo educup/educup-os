@@ -2473,6 +2473,59 @@ export async function getWikiPage(db: Database, actor: WikiActor, orgId: string,
   return detail(db, actor, await findPage(db, actor, orgId, ref));
 }
 
+export interface WikiListFilters {
+  folder?: string;
+  tag?: string;
+  q?: string;
+  deleted?: boolean;
+  updatedSince?: Date;
+  offset?: number;
+  limit?: number;
+}
+
+/** The pages a list is of, for this reader: which, in which order and how many. */
+function listedPages(actor: WikiActor, orgId: string, filters: WikiListFilters) {
+  const folder = filters.folder !== undefined ? cleanFolder(filters.folder) : undefined;
+  const q = filters.q?.trim();
+  return {
+    where: and(
+      eq(wikiPages.orgId, orgId),
+      filters.deleted ? inTrashWindow() : isNull(wikiPages.deletedAt),
+      folder !== undefined && folder !== ""
+        ? or(eq(wikiPages.folder, folder), sql`${wikiPages.folder} like ${`${folder.replace(/[%_\\]/g, "\\$&")}/%`}`)
+        : undefined,
+      filters.tag ? sql`${filters.tag.trim().replace(/^#/, "").toLowerCase()} = any(${wikiPages.tags})` : undefined,
+      q ? sql`${wikiPages.title} ilike ${`%${q.replace(/[%_\\]/g, "\\$&")}%`}` : undefined,
+      filters.updatedSince ? gte(wikiPages.updatedAt, filters.updatedSince) : undefined,
+      visibleTo(actor),
+    ),
+    order: [filters.deleted ? desc(wikiPages.deletedAt) : desc(wikiPages.updatedAt), desc(wikiPages.id)],
+    limit: Math.min(filters.limit ?? 2000, 5000),
+    offset: filters.offset ?? 0,
+  };
+}
+
+/** What names a page: a `[[link]]`, the composer's suggestions and the command menu need nothing else of it. */
+export type WikiPageTitle = Pick<WikiPageSummary, "slug" | "title" | "folder" | "tags">;
+
+/** The same pages as `listWikiPages`, in its order, each by what names it: no text is read, nor who changed it. */
+export async function listWikiTitles(
+  db: Database,
+  actor: WikiActor,
+  orgId: string,
+  filters: WikiListFilters = {},
+): Promise<WikiPageTitle[]> {
+  await requireReader(db, actor, orgId);
+  const { where, order, limit, offset } = listedPages(actor, orgId, filters);
+  return db
+    .select({ slug: wikiPages.slug, title: wikiPages.title, folder: wikiPages.folder, tags: wikiPages.tags })
+    .from(wikiPages)
+    .where(where)
+    .orderBy(...order)
+    .limit(limit)
+    .offset(offset);
+}
+
 /**
  * Pages (no bodies): all of them, or by folder (and its subfolders), tag, title words or a change since a time; most
  * recent first, and by id among pages saved at the same instant (an import's batch), so `offset` pages hold still.
@@ -2481,19 +2534,10 @@ export async function listWikiPages(
   db: Database,
   actor: WikiActor,
   orgId: string,
-  filters: {
-    folder?: string;
-    tag?: string;
-    q?: string;
-    deleted?: boolean;
-    updatedSince?: Date;
-    offset?: number;
-    limit?: number;
-  } = {},
+  filters: WikiListFilters = {},
 ): Promise<WikiPageSummary[]> {
   await requireReader(db, actor, orgId);
-  const folder = filters.folder !== undefined ? cleanFolder(filters.folder) : undefined;
-  const q = filters.q?.trim();
+  const { where, order, limit, offset } = listedPages(actor, orgId, filters);
   const { body: _body, ...columns } = getTableColumns(wikiPages);
   const rows = await db
     .select({
@@ -2502,22 +2546,10 @@ export async function listWikiPages(
       whole: sql<boolean>`length(${wikiPages.body}) <= ${PAGE_START}`,
     })
     .from(wikiPages)
-    .where(
-      and(
-        eq(wikiPages.orgId, orgId),
-        filters.deleted ? inTrashWindow() : isNull(wikiPages.deletedAt),
-        folder !== undefined && folder !== ""
-          ? or(eq(wikiPages.folder, folder), sql`${wikiPages.folder} like ${`${folder.replace(/[%_\\]/g, "\\$&")}/%`}`)
-          : undefined,
-        filters.tag ? sql`${filters.tag.trim().replace(/^#/, "").toLowerCase()} = any(${wikiPages.tags})` : undefined,
-        q ? sql`${wikiPages.title} ilike ${`%${q.replace(/[%_\\]/g, "\\$&")}%`}` : undefined,
-        filters.updatedSince ? gte(wikiPages.updatedAt, filters.updatedSince) : undefined,
-        visibleTo(actor),
-      ),
-    )
-    .orderBy(filters.deleted ? desc(wikiPages.deletedAt) : desc(wikiPages.updatedAt), desc(wikiPages.id))
-    .limit(Math.min(filters.limit ?? 2000, 5000))
-    .offset(filters.offset ?? 0);
+    .where(where)
+    .orderBy(...order)
+    .limit(limit)
+    .offset(offset);
   const made = rows.map(({ start, whole, ...page }) => ({
     ...page,
     excerpt: whole ? plainExcerpt(start, page.title) : excerptOfStart(start, page.title),
