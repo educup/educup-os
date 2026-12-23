@@ -440,7 +440,11 @@ describe("columns that scroll on their own", () => {
         !MARKED.includes(s) &&
         !OVER.includes(s) &&
         !named.some((n) =>
-          n.startsWith(".") ? (last(s).match(/\.[\w-]+/g) ?? []).includes(n) : last(s).startsWith(n),
+          n.startsWith(".")
+            ? last(s)
+                .match(/\.[\w-]+/g)
+                ?.includes(n)
+            : last(s).startsWith(n),
         ),
     );
     expect(loose.sort()).toEqual([]);
