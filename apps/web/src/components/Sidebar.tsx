@@ -128,6 +128,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   Suspense,
+  useCallback,
   useEffect,
   useInsertionEffect,
   useLayoutEffect,
@@ -310,6 +311,14 @@ type ChannelNames = Readonly<Record<string, string>>;
 const namesOf = (channels: Channel[]): ChannelNames => Object.fromEntries(channels.map((c) => [c.id, c.name]));
 const NO_NAMES: ChannelNames = {};
 
+const item = (id: string, label: string, icon: IconName, run: () => void): MenuEntry => ({
+  kind: "item",
+  id,
+  label,
+  icon,
+  run,
+});
+
 export const Sidebar = memo(function Sidebar() {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
@@ -325,7 +334,7 @@ export const Sidebar = memo(function Sidebar() {
   const overview = useOverview(orgId);
   const [creatingChannel, setCreatingChannel] = useState(false);
   // Archived channels this person may bring back: "Canais arquivados" in Canais' + while there are some.
-  const archivedChannels = useArchivedChannels(orgId).data ?? [];
+  const hasArchived = (useArchivedChannels(orgId).data ?? []).length > 0;
   const [showArchived, setShowArchived] = useState(false);
   const [customizing, setCustomizing] = useState(false);
   const dialogs = {
@@ -334,90 +343,15 @@ export const Sidebar = memo(function Sidebar() {
     setup: useEverTrue(customizing),
   };
   const navigate = useNavigate();
+  // What the headers' menus and the tools open: steady, so what holds them doesn't draw with the lists.
+  const customize = useCallback(() => setCustomizing(true), []);
+  const createChannel = useCallback(() => setCreatingChannel(true), []);
+  const showArchive = useCallback(() => setShowArchived(true), []);
   useEffect(() => {
     const open = () => setCreatingChannel(true);
     window.addEventListener(NEW_CHANNEL_EVENT, open);
     return () => window.removeEventListener(NEW_CHANNEL_EVENT, open);
   }, []);
-  // The inbox: bold while something in it is unread (live through `notification.counts`).
-  const notificationCount = useNotificationCount(orgId).data;
-  const unreadNotifications = notificationCount?.unread ?? 0;
-  // Everything that waits on me (ADR 0218): Não lidas' count in a team's list, the inbox's in a personal one.
-  const legacyWaiting = useInboxWaiting(orgId);
-  const waitingOnMe = notificationCount?.attention ?? legacyWaiting;
-  // Tarefas: bold (a dot in the column) for a reply I haven't read in a task's conversation, red for a mention of me.
-  const { unread: unreadTasks, mentions: taskMentions } = useTasksUnread(orgId);
-  // The tools, each where I put it (the rest in More); one there "when there's something" while its count is.
-  const sidebarItems = useSidebarItems(orgId).data;
-  const counts: Partial<Record<SidebarItem, number>> = {
-    waiting: waitingOnMe,
-  };
-  // The mode's defaults and order (ADR 0159). Code only where it has anything for me (ADR 0215 §12). The inbox is one
-  // of the tools, first by default (ADR 0310).
-  const toolOrder = offeredTools(sidebarItemOrder(personal), overview.data?.code, sidebarItems);
-  const listed = toolOrder.filter((id) => inSidebarList(sidebarPlace(sidebarItems, id, personal), counts[id] ?? 0));
-  const inMore = toolOrder.filter((id) => !listed.includes(id));
-  const countOf = (id: SidebarItem) =>
-    id === "waiting" && waitingOnMe > 0 ? (
-      <CountBadge aria-label={t("notifications.summaryWaiting", { count: waitingOnMe })}>
-        {badgeCount(waitingOnMe)}
-      </CountBadge>
-    ) : id === "issues" && taskMentions > 0 ? (
-      <UnreadCount count={taskMentions} mentions />
-    ) : null;
-  // The name is on the row (the rail, which hides it, says it in its tip as any cut name): only what it adds.
-  const toolRow = (id: SidebarItem) => (
-    <ToolLink
-      key={id}
-      id={id}
-      className="sidebar__item"
-      data-unread={(id === "waiting" && unreadNotifications > 0) || (id === "issues" && unreadTasks > 0)}
-    >
-      <Icon name={SIDEBAR_TOOLS[id].icon} />
-      <RowLabel>{t(`shell.${id}`)}</RowLabel>
-      {countOf(id)}
-    </ToolLink>
-  );
-  // A tile of the column: its name in the tip, and on its corner how many wait, as the list counts them: red for what
-  // is for me (a mention, something waiting on me), neutral for what is only unread. Said in its label.
-  const markOf = (id: SidebarItem): { kind: "you" | "unread" | "dot"; count: number } | undefined => {
-    const you = id === "issues" ? taskMentions : id === "waiting" ? waitingOnMe : 0;
-    if (you > 0) return { kind: "you", count: you };
-
-    const unread = id === "issues" ? unreadTasks : id === "waiting" ? unreadNotifications : 0;
-    return unread > 0 ? { kind: "unread", count: unread } : undefined;
-  };
-  const toolTile = (id: SidebarItem) => {
-    const mark = markOf(id);
-    const name = t(`shell.${id}`);
-    return (
-      <ToolLink
-        key={id}
-        id={id}
-        className="sidebar__tile"
-        aria-label={
-          mark
-            ? t(`sidebarColumn.${mark.kind === "dot" ? "unread" : mark.kind}Count`, { name, count: mark.count })
-            : name
-        }
-        data-mark={mark?.kind}
-      >
-        <Icon name={SIDEBAR_TOOLS[id].icon} />
-        {mark &&
-          (mark.kind === "dot" ? (
-            <span className="sidebar__tile-dot" aria-hidden="true" />
-          ) : mark.kind === "you" ? (
-            <CountBadge className="sidebar__tile-count" aria-hidden="true">
-              {badgeCount(mark.count)}
-            </CountBadge>
-          ) : (
-            <CountChip className="sidebar__tile-count sidebar__tile-count--quiet" aria-hidden="true">
-              {badgeCount(mark.count)}
-            </CountChip>
-          ))}
-      </ToolLink>
-    );
-  };
   // Agents waiting for an offline computer: "esperando" instead of anything "working".
   const outages = useMachineOutages(orgId);
   const waitingFor = useMemo(() => waitingComputerByAgent(outages.data?.outages), [outages.data]);
@@ -465,7 +399,7 @@ export const Sidebar = memo(function Sidebar() {
   const sections = useSidebarSections(me.user.id, orgId);
   // Favoritos (ADR 0260): their own part in a team's list; on top of their own lists in a personal workspace.
   const favorites = useSidebarFavorites();
-  const { view, setView, pins } = favorites;
+  const { view, pins } = favorites;
   const favoriteDrag = useListDrag(favorites.list, favorites.place, favorites.move);
 
   // Who works now: a run this tab hears, or the agents' list (work handed off in two agents' DM too). Who waits on
@@ -628,20 +562,20 @@ export const Sidebar = memo(function Sidebar() {
   const sectionMenu = (id: SectionKey) =>
     entityMenu(() => [{ kind: "header", label: sectionName(t, id, personal) }, ...sectionOrder.entries(id)]);
   // What the headers' + and the sidebar's own menu (right click on its empty space) create, each as far as the role allows.
-  const item = (id: string, label: string, icon: IconName, run: () => void): MenuEntry => ({
-    kind: "item",
-    id,
-    label,
-    icon,
-    run,
-  });
-  const newChannelItem = can(org, "create_channels")
-    ? [item("new-channel", t(modeKey(org, "shell.sidebarMenu.newChannel")), "channel", () => setCreatingChannel(true))]
-    : [];
-  const archivedItem =
-    archivedChannels.length > 0
-      ? [item("archived-channels", t("channel.archivedTitle"), "archive", () => setShowArchived(true))]
-      : [];
+  const newChannelItem = useMemo(
+    () =>
+      can(org, "create_channels")
+        ? [item("new-channel", t(modeKey(org, "shell.sidebarMenu.newChannel")), "channel", createChannel)]
+        : [],
+    [org, t, createChannel],
+  );
+  const addEntries = useMemo(
+    () => [
+      ...newChannelItem,
+      ...(hasArchived ? [item("archived-channels", t("channel.archivedTitle"), "archive", showArchive)] : []),
+    ],
+    [newChannelItem, hasArchived, t, showArchive],
+  );
   // Any member of a team makes their own personal agent (ADR 0283 §2), on a server that has them.
   const makesOwnAgent = personalAgentsServed && !personal && !org.deletion;
   const createAgentItem =
@@ -655,7 +589,7 @@ export const Sidebar = memo(function Sidebar() {
   const spaceEvent = (e: { target: EventTarget }) => !(e.target instanceof Element && e.target.closest("a[href]"));
   const sidebarMenu = entityMenu(() => [
     { kind: "header", label: t("shell.sidebarMenu.title") },
-    item("customize", t("shell.customizeSidebar"), "settings", () => setCustomizing(true)),
+    item("customize", t("shell.customizeSidebar"), "settings", customize),
     { kind: "separator" },
     ...newChannelItem,
     { kind: "separator" },
@@ -670,9 +604,9 @@ export const Sidebar = memo(function Sidebar() {
       all={listedChannels}
       loading={channels.isLoading}
       sections={sections}
-      onNewChannel={() => setCreatingChannel(true)}
+      onNewChannel={createChannel}
       headProps={personal ? sectionMenu("channels") : undefined}
-      addEntries={[...newChannelItem, ...archivedItem]}
+      addEntries={addEntries}
       withOthers={personal}
     />
   );
@@ -680,46 +614,6 @@ export const Sidebar = memo(function Sidebar() {
   // ── The tools on top of the panel (ADR 0310), each person's way: a row each, a row of tiles or a block ──
   // The rail lays its tools out alone, as rows without their words.
   const toolsMode: SidebarToolsMode = rail ? "list" : toolsModeOf(view);
-  const customize = () => setCustomizing(true);
-  // Início and the app store are tools like the rest (first and last by default), placed by Personalizar. A team's panel
-  // holds More with its tools; a personal workspace keeps it at its end (ADR 0159).
-  const toolRows = (
-    <>
-      {listed.length > 0 && <ToolList items={listed} row={toolRow} />}
-      {!personal && <MoreTools items={inMore} row={toolRow} countOf={countOf} onCustomize={customize} />}
-    </>
-  );
-  // Closed, the tools' block says how many wait on the person in all of them, as a closed part does.
-  const toolsForYou = toolOrder.reduce((n, id) => {
-    const mark = markOf(id);
-    return mark?.kind === "you" ? n + mark.count : n;
-  }, 0);
-  const toolsPart =
-    toolsMode === "compact" ? (
-      <div
-        className="sidebar__tiles"
-        role="toolbar"
-        aria-orientation="horizontal"
-        aria-label={t("sidebarColumn.label")}
-        onKeyDown={toolbarKeys}
-      >
-        <ToolList items={listed} row={toolTile} />
-        {!personal && <MoreTools items={inMore} row={toolTile} countOf={countOf} onCustomize={customize} tile />}
-      </div>
-    ) : toolsMode === "section" ? (
-      <SidebarSection
-        id="tools"
-        label={t("shell.sidebarSetup.tools")}
-        sections={sections}
-        className="sidebar__section--part sidebar__tools"
-        summary={toolsForYou > 0 && <UnreadCount count={toolsForYou} mentions />}
-      >
-        {toolRows}
-      </SidebarSection>
-    ) : (
-      <div className="sidebar__group sidebar__tools">{toolRows}</div>
-    );
-
   // ── A personal workspace's list (ADR 0159): its tools in sight, its agents and its group conversations ──
   const ownAgents = (() => {
     const { top, rest } = splitPinned(shownAgents, pins.agents, (a) => a.id);
@@ -727,7 +621,7 @@ export const Sidebar = memo(function Sidebar() {
   })();
   const personalBlocks: Record<SectionKey, ReactNode> = {
     // The tools in sight (the app store's row last by default), as the person shows them.
-    tools: toolsPart,
+    tools: <SidebarTools place="block" toolsMode={toolsMode} sections={sections} onCustomize={customize} />,
     channels: channelsPart,
     agents: (dir.loading || rightHand || team.length > 0 || createAgentItem.length > 0) && (
       <div className="sidebar__group sidebar__agents-plain">
@@ -864,20 +758,6 @@ export const Sidebar = memo(function Sidebar() {
   const newAgentRow = createAgentItem.length > 0 && (
     <AddRow icon="plus" label={t("sidebarAgents.newAgent")} onClick={newAgent} />
   );
-  // Its one choice, "Mostrar", filters agents and people alike (apart, the Agentes part has it too).
-  const listMenu = (label: string) => (
-    <MoreMenu label={label} className="sidebar__section-add">
-      <MenuRadioGroup
-        label={t("sidebarDms.show")}
-        value={view.dms ?? "all"}
-        onValueChange={(v) => setView((now) => ({ ...now, dms: v as SidebarDmShow }))}
-        options={(["all", "recent"] as const).map((value) => ({
-          value,
-          label: t(`sidebarDms.shows.${value}`),
-        }))}
-      />
-    </MoreMenu>
-  );
   // Apart (`agentsApart`): the agents in no sector, the right hand first, then each sector's, as Mensagens diretas
   // orders them; Novo agente closes Agentes.
   const agentParts = agentsApart && (
@@ -890,7 +770,7 @@ export const Sidebar = memo(function Sidebar() {
             sections={sections}
             className="sidebar__section--part"
             summary={unreadIn(looseAgents) > 0 && <UnreadCount count={unreadIn(looseAgents)} />}
-            action={listMenu(t("agentGroups.options", { name: t("shell.agents") }))}
+            action={<DmShowMenu label={t("agentGroups.options", { name: t("shell.agents") })} />}
           >
             {looseAgents.map(dmRowOf)}
             {newAgentRow}
@@ -918,7 +798,7 @@ export const Sidebar = memo(function Sidebar() {
     // The tools on top by default; the rail has them in its column.
     tools: !rail && (
       <div className="sidebar__block" data-section="tools" data-tools={toolsMode}>
-        {toolsPart}
+        <SidebarTools place="block" toolsMode={toolsMode} sections={sections} onCustomize={customize} />
       </div>
     ),
     favorites: favoriteRows.length > 0 && (
@@ -982,7 +862,7 @@ export const Sidebar = memo(function Sidebar() {
             summary={dmsUnread > 0 && <UnreadCount count={dmsUnread} />}
             action={
               <>
-                {listMenu(t("sidebarDms.options"))}
+                <DmShowMenu label={t("sidebarDms.options")} />
                 {/* "Nova mensagem" is Ir para, which finds anyone (people and agents). */}
                 <Button
                   variant="ghost"
@@ -1094,7 +974,7 @@ export const Sidebar = memo(function Sidebar() {
       {/* A personal workspace's end (ADR 0159): one More, holding Início, Go to and every tool not in sight. */}
       {personal && (
         <div className="sidebar__end">
-          <MoreTools items={inMore} row={toolRow} countOf={countOf} onCustomize={customize} home />
+          <SidebarTools place="end" sections={sections} onCustomize={customize} />
         </div>
       )}
 
@@ -1157,8 +1037,7 @@ export const Sidebar = memo(function Sidebar() {
                 <Icon name="search" />
               </button>
               <hr className="sidebar__col-line" />
-              <ToolList items={listed} row={toolTile} />
-              <MoreTools items={inMore} row={toolTile} countOf={countOf} onCustomize={customize} tile />
+              <SidebarTools place="column" sections={sections} onCustomize={customize} />
               {railList}
               <span className="sidebar__col-gap" />
               <AgoraButton className="sidebar__agora" align="end" />
@@ -1173,6 +1052,155 @@ export const Sidebar = memo(function Sidebar() {
       {menusOn && <RowMenusHost into={menus} />}
       <SidebarNavWatcher navRef={navRef} tablet={tablet} listVersion={listVersion} />
     </nav>
+  );
+});
+
+/**
+ * The sidebar's tools, in one of their places: `block`, on top of the panel, each person's way (a row each, a row of
+ * tiles or a block of their own, ADR 0310); `column`, the tiles of a team's collapsed sidebar; `end`, a personal
+ * workspace's More (ADR 0159). They read their own counts, so a message in a conversation draws none of them, and a
+ * count of theirs draws none of the conversations.
+ */
+const SidebarTools = memo(function SidebarTools({
+  place,
+  toolsMode = "list",
+  sections,
+  onCustomize,
+}: {
+  place: "block" | "column" | "end";
+  toolsMode?: SidebarToolsMode;
+  sections: ReturnType<typeof useSidebarSections>;
+  onCustomize: () => void;
+}) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const orgId = org.id;
+  const personal = isPersonal(org);
+  const overview = useOverview(orgId);
+  // The inbox: bold while something in it is unread (live through `notification.counts`).
+  const notificationCount = useNotificationCount(orgId).data;
+  const unreadNotifications = notificationCount?.unread ?? 0;
+  // Everything that waits on me (ADR 0218): Não lidas' count in a team's list, the inbox's in a personal one.
+  const legacyWaiting = useInboxWaiting(orgId);
+  const waitingOnMe = notificationCount?.attention ?? legacyWaiting;
+  // Tarefas: bold (a dot in the column) for a reply I haven't read in a task's conversation, red for a mention of me.
+  const { unread: unreadTasks, mentions: taskMentions } = useTasksUnread(orgId);
+  // The tools, each where I put it (the rest in More); one there "when there's something" while its count is.
+  const sidebarItems = useSidebarItems(orgId).data;
+  const counts: Partial<Record<SidebarItem, number>> = {
+    waiting: waitingOnMe,
+  };
+  // The mode's defaults and order (ADR 0159). Code only where it has anything for me (ADR 0215 §12). The inbox is one
+  // of the tools, first by default (ADR 0310).
+  const toolOrder = offeredTools(sidebarItemOrder(personal), overview.data?.code, sidebarItems);
+  const listed = toolOrder.filter((id) => inSidebarList(sidebarPlace(sidebarItems, id, personal), counts[id] ?? 0));
+  const inMore = toolOrder.filter((id) => !listed.includes(id));
+  const countOf = (id: SidebarItem) =>
+    id === "waiting" && waitingOnMe > 0 ? (
+      <CountBadge aria-label={t("notifications.summaryWaiting", { count: waitingOnMe })}>
+        {badgeCount(waitingOnMe)}
+      </CountBadge>
+    ) : id === "issues" && taskMentions > 0 ? (
+      <UnreadCount count={taskMentions} mentions />
+    ) : null;
+  // The name is on the row (the rail, which hides it, says it in its tip as any cut name): only what it adds.
+  const toolRow = (id: SidebarItem) => (
+    <ToolLink
+      key={id}
+      id={id}
+      className="sidebar__item"
+      data-unread={(id === "waiting" && unreadNotifications > 0) || (id === "issues" && unreadTasks > 0)}
+    >
+      <Icon name={SIDEBAR_TOOLS[id].icon} />
+      <RowLabel>{t(`shell.${id}`)}</RowLabel>
+      {countOf(id)}
+    </ToolLink>
+  );
+  // A tile of the column: its name in the tip, and on its corner how many wait, as the list counts them: red for what
+  // is for me (a mention, something waiting on me), neutral for what is only unread. Said in its label.
+  const markOf = (id: SidebarItem): { kind: "you" | "unread" | "dot"; count: number } | undefined => {
+    const you = id === "issues" ? taskMentions : id === "waiting" ? waitingOnMe : 0;
+    if (you > 0) return { kind: "you", count: you };
+
+    const unread = id === "issues" ? unreadTasks : id === "waiting" ? unreadNotifications : 0;
+    return unread > 0 ? { kind: "unread", count: unread } : undefined;
+  };
+  const toolTile = (id: SidebarItem) => {
+    const mark = markOf(id);
+    const name = t(`shell.${id}`);
+    return (
+      <ToolLink
+        key={id}
+        id={id}
+        className="sidebar__tile"
+        aria-label={
+          mark
+            ? t(`sidebarColumn.${mark.kind === "dot" ? "unread" : mark.kind}Count`, { name, count: mark.count })
+            : name
+        }
+        data-mark={mark?.kind}
+      >
+        <Icon name={SIDEBAR_TOOLS[id].icon} />
+        {mark &&
+          (mark.kind === "dot" ? (
+            <span className="sidebar__tile-dot" aria-hidden="true" />
+          ) : mark.kind === "you" ? (
+            <CountBadge className="sidebar__tile-count" aria-hidden="true">
+              {badgeCount(mark.count)}
+            </CountBadge>
+          ) : (
+            <CountChip className="sidebar__tile-count sidebar__tile-count--quiet" aria-hidden="true">
+              {badgeCount(mark.count)}
+            </CountChip>
+          ))}
+      </ToolLink>
+    );
+  };
+  if (place === "column")
+    return (
+      <>
+        <ToolList items={listed} row={toolTile} />
+        <MoreTools items={inMore} row={toolTile} countOf={countOf} onCustomize={onCustomize} tile />
+      </>
+    );
+  if (place === "end")
+    return <MoreTools items={inMore} row={toolRow} countOf={countOf} onCustomize={onCustomize} home />;
+  // Início and the app store are tools like the rest (first and last by default), placed by Personalizar. A team's panel
+  // holds More with its tools; a personal workspace keeps it at its end (ADR 0159).
+  const toolRows = (
+    <>
+      {listed.length > 0 && <ToolList items={listed} row={toolRow} />}
+      {!personal && <MoreTools items={inMore} row={toolRow} countOf={countOf} onCustomize={onCustomize} />}
+    </>
+  );
+  // Closed, the tools' block says how many wait on the person in all of them, as a closed part does.
+  const toolsForYou = toolOrder.reduce((n, id) => {
+    const mark = markOf(id);
+    return mark?.kind === "you" ? n + mark.count : n;
+  }, 0);
+  return toolsMode === "compact" ? (
+    <div
+      className="sidebar__tiles"
+      role="toolbar"
+      aria-orientation="horizontal"
+      aria-label={t("sidebarColumn.label")}
+      onKeyDown={toolbarKeys}
+    >
+      <ToolList items={listed} row={toolTile} />
+      {!personal && <MoreTools items={inMore} row={toolTile} countOf={countOf} onCustomize={onCustomize} tile />}
+    </div>
+  ) : toolsMode === "section" ? (
+    <SidebarSection
+      id="tools"
+      label={t("shell.sidebarSetup.tools")}
+      sections={sections}
+      className="sidebar__section--part sidebar__tools"
+      summary={toolsForYou > 0 && <UnreadCount count={toolsForYou} mentions />}
+    >
+      {toolRows}
+    </SidebarSection>
+  ) : (
+    <div className="sidebar__group sidebar__tools">{toolRows}</div>
   );
 });
 
@@ -1224,33 +1252,36 @@ function useSidebarSections(userId: string, orgId: string) {
   const [saved, setSaved] = useState(() => ({ key, closed: new Set(storedStrings(key)) }));
   // The sidebar stays mounted when the workspace changes: that one's own state.
   if (saved.key !== key) setSaved({ key, closed: new Set(storedStrings(key)) });
-  const change = (edit: (closed: Set<string>) => void) =>
-    setSaved((prev) => {
-      const closed = new Set(prev.closed);
-      edit(closed);
-      storage.set(prev.key, JSON.stringify([...closed]));
-      return { key: prev.key, closed };
-    });
-  const openIn = (closed: Set<string>, id: SectionId, byDefault: boolean) =>
-    closed.has(id) ? false : closed.has(`+${id}`) || byDefault;
-  const toggle = (id: SectionId, byDefault = true) =>
-    change((closed) => {
-      const open = openIn(closed, id, byDefault);
-      closed.delete(id);
-      closed.delete(`+${id}`);
-      if (open) closed.add(id);
-      else if (!byDefault) closed.add(`+${id}`);
-    });
-  /** "Fechar todas" / "Abrir todas" for the channel categories and the groups of agents. */
-  const setAll = (ids: SectionId[], open: boolean) =>
-    change((closed) => {
-      for (const id of ids) {
+  // The same object until one opens or closes: the parts that take it draw then alone.
+  return useMemo(() => {
+    const change = (edit: (closed: Set<string>) => void) =>
+      setSaved((prev) => {
+        const closed = new Set(prev.closed);
+        edit(closed);
+        storage.set(prev.key, JSON.stringify([...closed]));
+        return { key: prev.key, closed };
+      });
+    const openIn = (closed: Set<string>, id: SectionId, byDefault: boolean) =>
+      closed.has(id) ? false : closed.has(`+${id}`) || byDefault;
+    const toggle = (id: SectionId, byDefault = true) =>
+      change((closed) => {
+        const open = openIn(closed, id, byDefault);
         closed.delete(id);
         closed.delete(`+${id}`);
-        closed.add(open ? `+${id}` : id);
-      }
-    });
-  return { isOpen: (id: SectionId, byDefault = true) => openIn(saved.closed, id, byDefault), toggle, setAll };
+        if (open) closed.add(id);
+        else if (!byDefault) closed.add(`+${id}`);
+      });
+    /** "Fechar todas" / "Abrir todas" for the channel categories and the groups of agents. */
+    const setAll = (ids: SectionId[], open: boolean) =>
+      change((closed) => {
+        for (const id of ids) {
+          closed.delete(id);
+          closed.delete(`+${id}`);
+          closed.add(open ? `+${id}` : id);
+        }
+      });
+    return { isOpen: (id: SectionId, byDefault = true) => openIn(saved.closed, id, byDefault), toggle, setAll };
+  }, [saved]);
 }
 
 /**
@@ -1318,6 +1349,27 @@ function SidebarSection({
     </div>
   );
 }
+
+/** The conversations' ⋯. Its one choice, "Mostrar", filters agents and people alike (apart, Agentes has it too). */
+const DmShowMenu = memo(function DmShowMenu({ label }: { label: string }) {
+  const { t } = useTranslation();
+  const orgId = useOrg().org.id;
+  const view = useSidebarView(orgId);
+  const setView = useSetSidebarView(orgId);
+  return (
+    <MoreMenu label={label} className="sidebar__section-add">
+      <MenuRadioGroup
+        label={t("sidebarDms.show")}
+        value={view.dms ?? "all"}
+        onValueChange={(v) => setView((now) => ({ ...now, dms: v as SidebarDmShow }))}
+        options={(["all", "recent"] as const).map((value) => ({
+          value,
+          label: t(`sidebarDms.shows.${value}`),
+        }))}
+      />
+    </MoreMenu>
+  );
+});
 
 /** Something new, quietly (ADR 0308): an alerts channel's dot, never bold and never a count. */
 function QuietDot() {
@@ -1443,7 +1495,7 @@ const AlertChannelRow = memo(function AlertChannelRow({
 });
 
 /** A part header's +: a menu of what it creates (none of it allowed: no +). */
-function SectionAdd({ label, entries }: { label: string; entries: MenuEntry[] }) {
+const SectionAdd = memo(function SectionAdd({ label, entries }: { label: string; entries: MenuEntry[] }) {
   if (!entries.length) return null;
   return (
     <Menu
@@ -1464,7 +1516,7 @@ function SectionAdd({ label, entries }: { label: string; entries: MenuEntry[] })
       <MenuEntries entries={entries} />
     </Menu>
   );
-}
+});
 
 /** A button over a row's end on hover or focus (`.sidebar__row-acts`), in place of its count or role. */
 function RowAction({ icon, label, onClick }: { icon: IconName; label: string; onClick: () => void }) {

@@ -60,7 +60,17 @@ describe("the sidebar draws the row that changed", () => {
     await change<Channel>(keys.channels(ORG_ID), (list) =>
       list.map((c) => (c.id === ENG_ID ? { ...c, unreadCount: 3 } : c)),
     );
-    const still = ["NewChannelDialog", "SidebarSetupDialog", "ArchivedChannelsDialog", "RowMenusHost"];
+    const still = [
+      "NewChannelDialog",
+      "SidebarSetupDialog",
+      "ArchivedChannelsDialog",
+      "RowMenusHost",
+      "SidebarTools",
+      "ToolList",
+      "MoreTools",
+      "SectionAdd",
+      "DmShowMenu",
+    ];
     expect(still.filter((name) => draws.of(name) > 0)).toEqual([]);
   });
 
