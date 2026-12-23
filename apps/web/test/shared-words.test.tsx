@@ -101,11 +101,11 @@ describe("one answer of useTranslation() for the whole app", () => {
     const i18n = createI18n("en");
     i18n.addResourceBundle("en", "translation", { onThis: "On this {{device}}" }, true);
     const { said } = drawn(i18n);
-    const { t } = said.get("a") as Answer;
-    expect(String(t("onThis" as never))).toBe("On this Mac");
+    const t = (said.get("a") as Answer).t as unknown as (key: string) => string;
+    expect(t("onThis")).toBe("On this Mac");
     const { interpolation = {} } = i18n.options;
     interpolation.defaultVariables = { ...interpolation.defaultVariables, device: "PC" };
-    expect(String(t("onThis" as never))).toBe("On this PC");
+    expect(t("onThis")).toBe("On this PC");
   });
 
   test("a part asking in its own way (a namespace, a prefix) still gets its own answer", () => {
