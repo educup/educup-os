@@ -405,7 +405,12 @@ p {
   display: none;
 }
 
-/* Its width is the person's (`--sidebar-w`, dragged by `SidebarGrip`), else the default. */
+/* Its width is the person's (`--sidebar-w`, dragged by `SidebarGrip`), else the default. Read by the sidebar alone, and
+   handed no further down: inherited, each step of a drag restyled every row in it. */
+@property --sidebar-w {
+  syntax: "*";
+  inherits: false;
+}
 .sidebar {
   flex: 0 0 var(--sidebar-w, 272px);
   width: var(--sidebar-w, 272px);
