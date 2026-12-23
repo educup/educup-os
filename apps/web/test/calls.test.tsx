@@ -7,6 +7,7 @@ import type { CallRecapCard, Message } from "@agenteschat/client";
 import { callIdentity } from "@agenteschat/client/lib/call-card";
 import type { CallMember } from "@agenteschat/client/lib/call-store";
 import { act, cleanup, fireEvent, renderHook, waitFor, within } from "@testing-library/react";
+import { keepRoom } from "@/calls/CallStage";
 import { useUntil } from "@/calls/CallTile";
 import { type CallMedia, type CallMediaHandlers, type ConnectCallMedia, voiceLevels } from "@/calls/media";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, NOW, ORG_ID, seedState } from "./fake-api";
@@ -356,6 +357,40 @@ describe("a call that goes on", () => {
     expect(face.current).toBe(0.2);
     room = null;
     expect(face.current).toBe(0);
+  });
+
+  test("captions keep the room they needed, so shorter ones move nothing; another width is read again", () => {
+    let laid: (width: number, height: number) => void = () => {};
+    const real = globalThis.ResizeObserver;
+    let watching = 0;
+    globalThis.ResizeObserver = class {
+      constructor(says: ResizeObserverCallback) {
+        laid = (width, height) => says([{ contentRect: { width, height } } as ResizeObserverEntry], this as never);
+      }
+      observe() {
+        watching++;
+      }
+      unobserve() {}
+      disconnect() {
+        watching--;
+      }
+    } as never;
+    try {
+      const box = document.createElement("section");
+      const end = keepRoom(box);
+      laid(600, 24);
+      laid(600, 80);
+      expect(box.style.minHeight).toBe("80px");
+      // Narrower: the words wrap otherwise, and the room they need there is the one kept.
+      laid(400, 80);
+      expect(box.style.minHeight).toBe("");
+      laid(400, 104);
+      expect(box.style.minHeight).toBe("104px");
+      end?.();
+      expect(watching).toBe(0);
+    } finally {
+      globalThis.ResizeObserver = real;
+    }
   });
 
   test("an agent's happy face ends when it is over, with nothing else drawing its tile", async () => {

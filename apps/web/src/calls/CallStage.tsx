@@ -47,6 +47,26 @@ export function useStageMembers(channelId: string): { members: CallMember[]; joi
   }, [members, call]);
 }
 
+/**
+ * A box that keeps the room its words have needed so far, at one width: captions come, grow, wrap and go every second,
+ * and each time the box followed them the whole conversation under the call moved. Read as the browser lays it out,
+ * before it is painted: keeping the height it has changes nothing on screen.
+ */
+export function keepRoom(el: HTMLElement | null) {
+  if (!el || typeof ResizeObserver === "undefined") return;
+  let width: number | undefined;
+  const observer = new ResizeObserver(([entry]) => {
+    if (!entry) return;
+    const room = entry.contentRect;
+    const another = width !== undefined && width !== room.width;
+    width = room.width;
+    // At another width the words wrap otherwise: what they need is read again.
+    el.style.minHeight = another ? "" : `${room.height}px`;
+  });
+  observer.observe(el);
+  return () => observer.disconnect();
+}
+
 /** The newest captions over the stage: who speaks, then what they say. */
 export function CallCaptions() {
   const { t } = useTranslation();
@@ -56,7 +76,7 @@ export function CallCaptions() {
   const me = useOrg().me.user.id;
   if (!on || captions.length === 0) return null;
   return (
-    <section className="call-captions" aria-label={t("call.captions")} aria-live="polite">
+    <section ref={keepRoom} className="call-captions" aria-label={t("call.captions")} aria-live="polite">
       {captions.map((c) => {
         const who = parseCallIdentity(c.speaker);
         if (!who) return null;
