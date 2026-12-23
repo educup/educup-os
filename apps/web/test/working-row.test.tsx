@@ -59,7 +59,7 @@ describe("nothing ticks here with nobody at it", () => {
     }) as unknown as typeof setInterval);
     const stops = spyOn(globalThis, "clearInterval").mockImplementation((timer) => {
       running.delete(timer);
-      stop(timer);
+      stop(timer as Parameters<typeof stop>[0]);
     });
     return {
       running,
