@@ -260,10 +260,12 @@ describe("live row and Parar", () => {
   test("back from a sleep that killed the socket, what runs is asked once: when the new socket confirms", async () => {
     const { state, api, sockets, socket } = await open();
     const runs = spyOn(api.agents, "activeRuns");
+    const lists = [spyOn(api.chat, "channels"), spyOn(api.dms, "list")];
     const visibility = (value: "hidden" | "visible") =>
       act(async () => {
         Object.defineProperty(document, "visibilityState", { configurable: true, get: () => value });
-        document.dispatchEvent(new Event("visibilitychange"));
+        // Browsers send it up to the window, where the query client hears it.
+        document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
       });
     try {
       await visibility("hidden");
@@ -275,12 +277,15 @@ describe("live row and Parar", () => {
       expect(next).not.toBe(socket);
       await settle(3);
       expect(runs).not.toHaveBeenCalled();
+      // Nor the lists that read as a tab is looked at: the new socket's catch-up reads them all.
+      for (const list of lists) expect(list).not.toHaveBeenCalled();
       await act(async () => {
         next.open();
         next.push({ type: "subscribed", channelId: ENG_ID });
       });
       await settle(3);
       expect(runs).toHaveBeenCalledTimes(1);
+      for (const list of lists) expect(list).toHaveBeenCalled();
     } finally {
       setSystemTime();
       Reflect.deleteProperty(document, "visibilityState");

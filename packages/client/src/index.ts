@@ -433,6 +433,7 @@ export {
   useDesktopStatus,
   useStopHold,
 } from "./desktop";
+export * from "./lib/back-to-tab";
 export {
   createLiveApi,
   imageRequestOf,

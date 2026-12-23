@@ -13,7 +13,6 @@ import type {
   Member,
   MemoryUpdate,
   Message,
-  NETWORK_CHANGED_PONG_MS,
   RelayEvent,
   SecretRequest,
   ThreadInfo,
@@ -76,12 +75,14 @@ import {
   dropProvisional,
   emptyStreams,
   expectReply,
+  followSleep,
   guessedFrom,
   guessReceipt,
   isActiveStatus,
   isNotificationEvent,
   keys,
   markStopping,
+  NETWORK_CHANGED_PONG_MS,
   nextPointer,
   type OpenConsult,
   openConversation,
@@ -89,6 +90,7 @@ import {
   quietRunsByChannel,
   RealtimeConnection,
   type ReceiptsState,
+  readBackToTab,
   realtimeUrl,
   recheckRuns,
   reconcileConsults,
@@ -737,9 +739,19 @@ export function RealtimeProvider({
     setConnection(conn);
     // Back from a sleep or a network change, the socket may be dead while it still says open: check it now (and a
     // reconnect still waiting dials within the first step).
+    let alone: ReturnType<typeof setTimeout> | undefined;
     const wake = () => {
-      if (document.visibilityState === "visible") conn.checkAlive();
+      if (document.visibilityState !== "visible") return;
+      // The lists that read as the tab is looked at left it to the new socket (`readsBackToTab`): it may not open.
+      if (conn.waking) {
+        clearTimeout(alone);
+        alone = setTimeout(() => {
+          if (!conn.isOpen) void readBackToTab(qc);
+        }, REOPEN_GRACE_MS);
+      }
+      conn.checkAlive();
     };
+    const offSleep = followSleep(() => conn.waking);
     document.addEventListener("visibilitychange", wake);
     const online = () => {
       if (document.visibilityState === "visible") conn.checkAlive(NETWORK_CHANGED_PONG_MS);
@@ -748,6 +760,8 @@ export function RealtimeProvider({
     return () => {
       // Another workspace (or none): its notices go with it.
       island.clear();
+      clearTimeout(alone);
+      offSleep();
       document.removeEventListener("visibilitychange", wake);
       window.removeEventListener("online", online);
       offLook();

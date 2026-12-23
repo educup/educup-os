@@ -36,6 +36,7 @@ import {
 import { type LevelsBefore, levelsBefore } from "../lib/approvals-level";
 import { artifactRefs } from "../lib/artifacts";
 import { callChannelOf } from "../lib/audience";
+import { readsBackToTab } from "../lib/back-to-tab";
 import { planMoveTargets } from "../lib/billing";
 import { newerBlockState, stateChanges, stateForPage } from "../lib/blocks";
 import { hidesAdminChannels } from "../lib/channel-access";
@@ -323,11 +324,8 @@ import { BRAKES_DEFAULTS, WORKSPACE_ACTION_IDS } from "./types";
 
 // ── Shared query options (also used by route guards) ─────────────────────────
 
-/**
- * The lists of who and where. Back to a tab, what went stale is read at once: the socket may have stayed up while
- * events never reached it (a sleeping tab), so no reconnect would catch it up.
- */
-const BACK_TO_TAB = { refetchOnWindowFocus: true } as const;
+/** The lists of who and where: read again as the tab is looked at (`readsBackToTab`). */
+const BACK_TO_TAB = { refetchOnWindowFocus: readsBackToTab } as const;
 
 /** Who I am, as the cache knows it: the author of a change shown before the server answers. */
 const meUser = (qc: QueryClient) => qc.getQueryData<Me | null>(keys.me)?.user;
@@ -8464,7 +8462,7 @@ export const useMachineOutages = (orgId: string, enabled = true) => {
     retry: false,
     refetchOnMount: unlessBooting,
     refetchInterval: (q) => ((q.state.data?.outages.length ?? 0) > 0 ? 30_000 : false),
-    refetchOnWindowFocus: true,
+    ...BACK_TO_TAB,
     meta: { quiet: true },
   });
 };

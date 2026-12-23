@@ -678,7 +678,7 @@ export class RealtimeConnection {
       return;
     }
     if (!this.isOpen) return;
-    if (this.options.pingMs !== 0 && this.now() - this.lastHeardAt >= ASLEEP_MS) {
+    if (this.asleep) {
       this.dropSocket(4000, "asleep");
       this.lost();
       // In front of the person, now: this device woke up alone, so neither the dial nor the catch-up needs spreading
@@ -700,6 +700,16 @@ export class RealtimeConnection {
       this.dropSocket(4000, "no pong");
       this.lost();
     }, within);
+  }
+
+  /** The socket says it is open and has been silent since before a sleep: `checkAlive` replaces it. */
+  private get asleep() {
+    return this.isOpen && this.options.pingMs !== 0 && this.now() - this.lastHeardAt >= ASLEEP_MS;
+  }
+
+  /** Awake after a sleep: the socket is dead, or its replacement is on its way, whose catch-up reads what was missed. */
+  get waking() {
+    return this.asleep || (this.restarted && !this.isOpen);
   }
 
   /** Whether frames can go out now. */
