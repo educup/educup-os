@@ -1386,7 +1386,7 @@ function CanvasEditor({
           const ddy = dy - g.applied.y;
           if (!ddx && !ddy) return;
           g.applied = { x: dx, y: dy };
-          safely(() => moveShapes(doc, ids, ddx, ddy, LOCAL));
+          safely(() => moveShapes(doc, ids, ddx, ddy, LOCAL, store.all()));
         });
         return;
       }

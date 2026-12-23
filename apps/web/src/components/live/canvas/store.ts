@@ -93,6 +93,11 @@ export class CanvasShapes {
   /** The shapes now, as of the last frame. */
   readonly get = (): ShapesSnapshot => this.snap;
 
+  /** Every shape as the document has it at this moment, in no order: to write from, a redraw still to come stays due. */
+  all(): readonly ShapeView[] {
+    return [...this.views.values()];
+  }
+
   /** The shapes right now, without waiting for the frame (after the person's own edit, to act on it at once). */
   now(): ShapesSnapshot {
     if (this.cancel) {
