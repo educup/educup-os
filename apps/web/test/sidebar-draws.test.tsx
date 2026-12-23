@@ -45,7 +45,7 @@ const nav = () => document.getElementById("app-nav") as HTMLElement;
 
 describe("the sidebar draws the row that changed", () => {
   test("a message in one channel, then reading it, draw that channel's row alone", async () => {
-    const { change } = await open();
+    const { change, draws } = await open();
     const set = (over: Partial<Channel>) =>
       change<Channel>(keys.channels(ORG_ID), (list) => list.map((c) => (c.id === ENG_ID ? { ...c, ...over } : c)));
     const row = () => nav().querySelector<HTMLElement>(`a[href$="/c/${ENG_ID}"]`);
@@ -53,6 +53,7 @@ describe("the sidebar draws the row that changed", () => {
     expect(row()?.dataset.unread).toBe("true");
     expect(await set({ unreadCount: 0, mentionCount: 0 })).toEqual({ ChannelRow: 1 });
     expect(row()?.dataset.unread).toBe("false");
+    expect(draws.of("Sidebar")).toBe(0);
   });
 
   test("what stands around the rows, and the dialogs not opened yet, draw nothing for a message", async () => {

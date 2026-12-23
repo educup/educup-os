@@ -1,5 +1,5 @@
-import type { SidebarPins } from "@agenteschat/client";
-import { useChannels, useDms, useSetSidebarView, useSidebarView } from "@agenteschat/client";
+import type { Channel, DirectMessage, SidebarPins } from "@agenteschat/client";
+import { channelsQuery, dmsQuery, useApi, useSetSidebarView, useSidebarView } from "@agenteschat/client";
 import { dmHoldsMessages, hiddenAgentIds } from "@agenteschat/client/lib/audience";
 
 import {
@@ -10,11 +10,19 @@ import {
   parseFavorite,
   toggleFavorite,
 } from "@agenteschat/client/lib/sidebar-view";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import type { MenuEntry } from "@/lib/context-menu";
 import { useToast } from "@/lib/toast";
 import { useDirectory } from "./useDirectory";
+
+/** The agents whose DM holds messages. */
+const heldBy = (dms: DirectMessage[]) =>
+  dms.filter((d) => d.with.type === "agent" && dmHoldsMessages(d)).map((d) => d.with.id);
+/** The channels a person may keep among the favorites. */
+const favorable = (channels: Channel[]) =>
+  channels.filter((c) => c.isMember || c.visibility === "public").map((c) => c.id);
 
 /**
  * Favoritos (ADR 0260): people, agents and channels the person keeps on top of the sidebar, in their order, and the
@@ -29,17 +37,19 @@ export function useSidebarFavorites() {
   const view = useSidebarView(org.id);
   const setView = useSetSidebarView(org.id);
   const dir = useDirectory(org.id);
-  const dms = useDms(org.id).data;
-
-  const channels = useChannels(org.id).data;
+  // Of the lists, only which conversations there are: every row's menu and the sidebar ask this, and a message moves
+  // the lists without changing it.
+  const api = useApi();
+  const wroteIds = useQuery({ ...dmsQuery(api, org.id), select: heldBy }).data;
+  const channels = useQuery({ ...channelsQuery(api, org.id), select: favorable }).data;
   const hidden = hiddenAgentIds(org, dir.agents);
   const listed = dir.agents.filter((a) => !hidden.has(a.id));
   // A favorite of something no longer in these lists holds no place. An agent whose DM holds something is listed
   // whoever it answers (ADR 0085 addendum of 2026-11-29), so it may be a favorite too.
-  const wrote = new Set((dms ?? []).filter((d) => d.with.type === "agent" && dmHoldsMessages(d)).map((d) => d.with.id));
+  const wrote = new Set(wroteIds);
   const known = {
     agent: [...listed.map((a) => a.id), ...[...dir.agentById.keys()].filter((id) => wrote.has(id))],
-    channel: channels?.filter((c) => c.isMember || c.visibility === "public").map((c) => c.id),
+    channel: channels,
     person: dir.members.map((m) => m.userId),
   };
   const list = favoritesOf(view, [], known);
