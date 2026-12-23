@@ -72,6 +72,11 @@ export interface CallsValue {
 }
 
 const CallsContext = createContext<CallsValue | null>(null);
+/**
+ * The store alone, the same one for as long as the workspace is open: `CallsValue` is new at each ring and at each
+ * conversation that shows its call or leaves the screen, and whoever reads only the store drew again with it.
+ */
+const CallStoreContext = createContext<CallStore | null>(null);
 
 /** The calls of this tab, or null outside a workspace (and in tests that mount a page alone). */
 export const useCalls = () => useContext(CallsContext);
@@ -80,7 +85,7 @@ const IDLE_STORE = createCallStore();
 
 /** A slice of this tab's call (the idle snapshot outside a workspace). */
 export function useCallState<T>(select: (s: CallSnapshot) => T): T {
-  return useCallSnapshot(useCalls()?.store ?? IDLE_STORE, select);
+  return useCallSnapshot(useContext(CallStoreContext) ?? IDLE_STORE, select);
 }
 
 /** Whether this tab is in a call: the voice-note recorder steps aside meanwhile (one owner of the mic). */
@@ -334,5 +339,9 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
     [api, available, leave, markShown, orgId, ringing, shown, start, stay, store, toggle],
   );
 
-  return <CallsContext.Provider value={value}>{children}</CallsContext.Provider>;
+  return (
+    <CallStoreContext.Provider value={store}>
+      <CallsContext.Provider value={value}>{children}</CallsContext.Provider>
+    </CallStoreContext.Provider>
+  );
 }
