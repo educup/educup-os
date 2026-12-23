@@ -22,7 +22,7 @@ export function stoppableUpload(api: ApiClient, orgId: string, file: File, place
   let maybeThere = false;
   let dropped = false;
   let over = false;
-  const takeOut = () => void api.artifacts.remove(orgId, id).catch(() => {});
+  const takeOut = (saved = id) => void api.artifacts.remove(orgId, saved).catch(() => {});
   const tryOver = () => {
     maybeThere ||= sent >= 1;
     sent = 0;
@@ -45,8 +45,9 @@ export function stoppableUpload(api: ApiClient, orgId: string, file: File, place
       },
     }).then(
       (saved) => {
+        if (over) return;
         over = true;
-        if (dropped) takeOut();
+        if (dropped) takeOut(saved.id);
         else heard.done(saved);
       },
       (error) => {
