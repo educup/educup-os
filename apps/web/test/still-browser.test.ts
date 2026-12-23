@@ -113,7 +113,7 @@ test.skipIf(!chrome)(
           layers.map(({ layerId }) =>
             send<{ compositingReasonIds: string[] }>("LayerTree.compositingReasons", { layerId }).then(
               (r) => r.compositingReasonIds,
-              () => [],
+              () => [] as string[],
             ),
           ),
         );
