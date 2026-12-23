@@ -47,7 +47,7 @@ test("an agent's face is a message's face beside its name, a smaller one in the 
 
 test("a row's hover buttons get their own room instead of covering the name and role, and Tab shows them", () => {
   // Each button is 24px, from 4px before the row's end.
-  const open = '.sidebar__row[data-acts]:is(:hover, :focus-within, :has([data-state="open"]))';
+  const open = '.sidebar__row[data-acts]:is(:hover, :focus-within, :has(> .sidebar__row-acts [data-state="open"]))';
   expect(value(`${open} > .sidebar__row-acts`, "opacity")).toBe("1");
   // Not in the rail, which has no such buttons: room kept there would push the mark out of its plate.
   const wide = `.sidebar:not([data-rail="true"]) ${open} > .sidebar__item`;
@@ -92,7 +92,7 @@ test("a conversation's time shows only on the row under the pointer or the focus
   // An agent's settings button on hover hides the count only, and on a two-line row sits on the last message's line,
   // which makes room for it.
   const hovered =
-    '.sidebar:not([data-rail="true"]) .sidebar__row[data-acts]:is(:hover, :focus-within, :has([data-state="open"]))';
+    '.sidebar:not([data-rail="true"]) .sidebar__row[data-acts]:is(:hover, :focus-within, :has(> .sidebar__row-acts [data-state="open"]))';
   expect(declarations(css, `${hovered} > .sidebar__item :is(.sidebar__unread, .sidebar__time)`)).toEqual([]);
   expect(value(`${hovered} > .sidebar__item .sidebar__unread`, "visibility")).toBe("hidden");
   expect(
@@ -106,7 +106,8 @@ test("a conversation's time shows only on the row under the pointer or the focus
 });
 
 test("a row's hidden hover buttons don't catch the pointer, so a drag over a row's end lands before or after it", () => {
-  const shown = '.sidebar__row[data-acts]:is(:hover, :focus-within, :has([data-state="open"])) > .sidebar__row-acts';
+  const shown =
+    '.sidebar__row[data-acts]:is(:hover, :focus-within, :has(> .sidebar__row-acts [data-state="open"])) > .sidebar__row-acts';
   expect([value(".sidebar__row-acts", "pointer-events"), value(shown, "pointer-events")]).toEqual(["none", "auto"]);
 });
 

@@ -1554,9 +1554,7 @@ describe("the dialog's size (computer.css)", () => {
     expect(line).toContain("align-items: flex-start");
     expect(line).toContain("line-height: 22px");
     // The 22 px line's middle on the button's, a small button that keeps its 32 px plate on touch: (32 − 22) / 2.
-    expect(rule(desk, ".dsk-line > .ac-btn ~ :where([class], div, p, span)")).toContain(
-      "margin-top: calc((var(--control-h-sm) - 22px) / 2)",
-    );
+    expect(rule(desk, ".dsk-line > .ac-btn ~ *")).toContain("margin-top: calc((var(--control-h-sm) - 22px) / 2)");
     const kit = await Bun.file(
       new URL("../../../packages/ui/src/styles/components.css", import.meta.url).pathname,
     ).text();
@@ -1776,7 +1774,10 @@ describe("the dialog's size (computer.css)", () => {
     ).text();
     // The kit's button reaches a leading icon out by the air its drawing leaves before it and lifts it as far as asked.
     // Unset, the icon's box places it, and at no weight, so any rule of a page's own still wins.
-    const lead = rule(kit, ":where(.ac-btn > .ac-icon:first-child, .ac-btn > .ac-swap > * > .ac-icon:first-child)");
+    const lead = rule(
+      kit,
+      ":where(.ac-btn) > :where(.ac-icon:first-child),\n:where(.ac-btn) > :where(.ac-swap) > * > :where(.ac-icon:first-child)",
+    );
     expect(lead).toContain("margin-inline-start: calc(-1 * var(--lead-air))");
     expect(lead).toContain("translate: 0 calc(-1 * var(--lead-rise))");
     // One move only: the build's minifier drops a `translate` declared beside a `transform`.
