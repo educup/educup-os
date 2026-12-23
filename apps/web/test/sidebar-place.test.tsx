@@ -16,11 +16,21 @@ afterEach(() => {
 
 test("the list comes in already at the open conversation, not a frame later", async () => {
   // The open channel's row far below the list's 700px, as in a workspace of many channels.
-  const rect = spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-    if (this.matches('.sidebar__item[data-status="active"]')) return new DOMRect(0, 900, 300, 32);
-    return this.matches(".sidebar__scroll") ? new DOMRect(0, 0, 300, 700) : new DOMRect(0, 0, 0, 0);
-  });
-  undo.push(() => rect.mockRestore());
+  const size = (name: "offsetTop" | "clientHeight", of: (el: HTMLElement) => number) => {
+    const was = Object.getOwnPropertyDescriptor(HTMLElement.prototype, name);
+    Object.defineProperty(HTMLElement.prototype, name, {
+      configurable: true,
+      get(this: HTMLElement) {
+        return of(this);
+      },
+    });
+    undo.push(() => {
+      if (was) Object.defineProperty(HTMLElement.prototype, name, was);
+      else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name];
+    });
+  };
+  size("offsetTop", (el) => (el.matches('.sidebar__item[data-status="active"]') ? 900 : 0));
+  size("clientHeight", (el) => (el.matches(".sidebar__scroll") ? 700 : 0));
   // No frame is ever drawn: what is asked of one has not happened yet when the rows show.
   const frame = spyOn(globalThis, "requestAnimationFrame").mockImplementation(() => 0);
   undo.push(() => frame.mockRestore());
