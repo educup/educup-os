@@ -1211,7 +1211,7 @@ export const desktopEn = {
       tabPhone: "Phone",
       tabComputer: "Another computer",
       tabTeam: "Someone from the team",
-      phoneApp: "Install the agentes.chat app on your phone.",
+      phoneApp: "Install the {{brandName}} app on your phone.",
       phoneTailscale: "Install Tailscale and sign in with the same account as this {{device}}.",
       phoneScan: "Point the camera at the code. The app opens signed in to your account.",
       appStore: "App Store",
@@ -1221,7 +1221,7 @@ export const desktopEn = {
       /** Over another computer's code, `time` ticking ("2:41"). */
       codeLabel: "Sign-in code, good for {{time}} more",
       computerTailscale: "On the other computer, connect Tailscale with the same account as this {{device}}.",
-      computerOpen: "Open agentes.chat there and go to <b>{{server}}</b>.",
+      computerOpen: "Open {{brandName}} there and go to <b>{{server}}</b>.",
       /** "Have a code?" is the sign-in page's own words (the web's auth.code.ask). */
       computerCode: "Choose <b>Have a code?</b> and type this code.",
       /** A server older than the code: the sign-in link alone. */

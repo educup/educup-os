@@ -2685,7 +2685,7 @@
     "value": "Someone from the team"
   },
   "settings.server.phoneApp": {
-    "value": "Install the agentes.chat app on your phone."
+    "value": "Install the {{brandName}} app on your phone."
   },
   "settings.server.phoneTailscale": {
     "value": "Install Tailscale and sign in with the same account as this {{device}}."
@@ -2709,7 +2709,7 @@
     "value": "On the other computer, connect Tailscale with the same account as this {{device}}."
   },
   "settings.server.computerOpen": {
-    "value": "Open agentes.chat there and go to <b>{{server}}</b>."
+    "value": "Open {{brandName}} there and go to <b>{{server}}</b>."
   },
   "settings.server.computerCode": {
     "value": "Choose <b>Have a code?</b> and type this code."
