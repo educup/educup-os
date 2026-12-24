@@ -40,7 +40,8 @@ describe("finding the settings", () => {
       "Configurações do workspace",
     ]);
     // Apps wears the app store's icon, as the sidebar's store tile draws it, never the plug (ADR 0016 addendum).
-    const store = drawing(document.querySelector(".sidebar__store"));
+    const tools = document.querySelector<HTMLElement>(".sidebar__block[data-section='tools']") as HTMLElement;
+    const store = drawing(within(tools).getByText("Loja de apps").closest("a, button"));
     expect(store).toBeTruthy();
     const apps = within(menu).getByRole("menuitem", { name: /^Aplicativos/ });
     expect(drawing(apps)).toBe(store);

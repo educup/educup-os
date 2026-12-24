@@ -2068,6 +2068,7 @@ route	GET /api/fonts/{name}{[a-z0-9-]+\.css}	not-personal-reachable	source:f8fb6
 route	GET /api/fonts/v/{version}/{id}{[a-z0-9-]+}/*	not-personal-reachable	source:38b13baff50f	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
 route	GET /api/git/{orgId}/{connectionId}/*	personal-safe	guard:standingRefusal	standingRefusal is called on this path.
 route	GET /api/health	not-personal-reachable	source:aad70e0cef0c	Publishes service metadata, protocol discovery or a health response.
+route	GET /api/health/live	not-personal-reachable	source:414bedc8b4d0	Publishes service metadata, protocol discovery or a health response.
 route	GET /api/help/guide.md	not-personal-reachable	source:bae6a5c7126a	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
 route	GET /api/hooks/{token}	personal-safe	guard:getMembership	getMembership is called on this path.
 route	GET /api/host-look/logo	not-personal-reachable	source:2b4c5fe601b5	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.

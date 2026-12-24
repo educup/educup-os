@@ -4,6 +4,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 setupDom();
 
 import type { Actor, ApiClient, LiveSelection, Message } from "@agenteschat/client";
+import { fileTalk } from "@agenteschat/client/lib/artifacts";
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { fileSaver } from "@/components/artifacts/ArtifactViewer";
 import { objectUrls } from "@/lib/object-urls";
@@ -67,6 +68,7 @@ afterAll(() => {
 });
 afterEach(() => {
   cleanup();
+  fileTalk.takesReplies = false;
   // The conversation's width is kept in the browser: each test starts fresh.
   window.localStorage.clear();
 });
@@ -624,7 +626,14 @@ describe("a picture posted in a chat", () => {
     await waitFor(() => expect(panel()).toBeTruthy());
   });
 
-  test("its comments are its one talk: the line of a thread under it doesn't show", async () => {
+  test("its thread stays under it beside its comments until the owner decides who may read a reply (DIVERGENCE.md)", async () => {
+    await postedIn(THREE, 3, { thread: true });
+    await waitFor(() => expect(row().querySelector(".mf-chatline")).toBeTruthy());
+    expect(row().querySelector(".thread-line:not(.mf-chatline)")).toBeTruthy();
+  });
+
+  test("with a file's comments taking replies, they are its one talk: the line of a thread under it doesn't show", async () => {
+    fileTalk.takesReplies = true;
     await postedIn(THREE, 3, { thread: true });
     await waitFor(() => expect(row().querySelector(".mf-chatline")).toBeTruthy());
     expect(row().querySelectorAll(".thread-line")).toHaveLength(1);
@@ -634,10 +643,11 @@ describe("a picture posted in a chat", () => {
     await waitFor(() => expect(row().querySelector(".thread-line:not(.mf-chatline)")).toBeTruthy());
   });
 
-  test("Responder opens the picture with its comments, not a thread", async () => {
+  test("with a file's comments taking replies, Responder em thread opens the picture with them, not a thread", async () => {
+    fileTalk.takesReplies = true;
     const { app, state } = await postedIn([], 0, { by: joao });
     await act(async () => fireEvent.mouseEnter(row()));
-    await click(within(within(row()).getByRole("toolbar")).getByRole("button", { name: "Responder" }));
+    await click(within(within(row()).getByRole("toolbar")).getByRole("button", { name: "Responder em thread" }));
     await settle(8);
     expect(app.router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${ENG_ID}`);
     expect(screen().getByRole("dialog", { name: "banner.png" })).toBeTruthy();

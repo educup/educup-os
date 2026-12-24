@@ -132,7 +132,12 @@ test("one account's view: its window's chart and who used it, its limits now, it
   // Back to every account.
   await pick("Conta", "Todas as contas");
   expect(screen().getByRole("region", { name: "Por conta" })).toBeTruthy();
-  expect(asked).toEqual([null, `00000000-0000-4000-8000-0000000000d1:claude_code:computer`, null]);
+  // The page is asked for ahead of its first drawing too (`prefetch-pages.ts`): what changes is the account.
+  expect(asked.filter((a, i) => i === 0 || a !== asked[i - 1])).toEqual([
+    null,
+    `00000000-0000-4000-8000-0000000000d1:claude_code:computer`,
+    null,
+  ]);
 });
 
 test("a row of the list by account opens its view; the API's and one never read say why there is no answer", async () => {

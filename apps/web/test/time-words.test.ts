@@ -59,9 +59,8 @@ const UNNAMED: Record<string, Record<string, number>> = {
   server: {
     "apps/web/src/components/ActionCard.tsx AgentProposalCardView proposalLines": 1,
     "apps/web/src/components/ActionCard.tsx AgentProposalCardView proposalStatus": 1,
-    "apps/web/src/components/ApprovalAsk.tsx ApprovalAsk approvalLine": 1,
+    "apps/web/src/components/ApprovalAsk.tsx ApprovalDecided approvalLine": 1,
     "apps/web/src/components/ApprovalAsk.tsx ApprovalGroupAsk approvalLine": 1,
-    "apps/web/src/components/ApprovalAsk.tsx ApprovalGroupAsk approvalRuns": 1,
     "apps/web/src/components/ApprovalAsk.tsx ApprovalGroupAsk approveAllPartial": 1,
     "apps/web/src/components/ApprovalAsk.tsx ApprovalGroupAsk approveAllScope": 1,
     "apps/web/src/components/ApprovalRead.tsx ApprovalRead approvalLine": 1,
@@ -119,7 +118,6 @@ const UNNAMED: Record<string, Record<string, number>> = {
   // Wrong only past midnight, until something new draws it: a time of yesterday said without its day.
   midnight: {
     "apps/web/src/components/CommandMenu.tsx Palette new Date()": 1,
-    "apps/web/src/components/ConsultationDialog.tsx ConsultationDialog clockAt": 1,
     "apps/web/src/components/ConsultationDialog.tsx ConsultationDialog consultChoiceLabel": 1,
     "apps/web/src/components/RightHandCards.tsx OpenPageCardView openPageWords": 1,
     "apps/web/src/components/RightHandCards.tsx RuleChoiceCardView ruleChoiceQuestion": 1,
