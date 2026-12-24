@@ -276,6 +276,7 @@ import {
   memo,
   type ReactElement,
   type ReactNode,
+  type RefObject,
   type Ref,
   Suspense,
   startTransition,
