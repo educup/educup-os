@@ -104,12 +104,8 @@ describe("a request card at its worst", () => {
     const answer = card.querySelector(".rq__result-text") as HTMLElement;
     expect(answer.textContent).toContain("Respondida por João Guilherme de Albuquerque Vasconcelos Neto");
     expect(answer.querySelector("b")?.textContent).toContain(LONG_ADDRESS);
-    // The channel byline still opens the profile. No choices remain.
-    expect(
-      within(card)
-        .queryAllByRole("button")
-        .map((button) => button.textContent),
-    ).toEqual(["Ada"]);
+    // Ended: nothing in it can be pressed. Its byline is the row's, outside the card (a channel opens as one log here).
+    expect(within(card).queryByRole("button")).toBeNull();
   });
 });
 

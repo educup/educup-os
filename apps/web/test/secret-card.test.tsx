@@ -107,12 +107,8 @@ describe("secret requests (ADR 0027)", () => {
     expect(done.querySelector(".rq__result-mark[data-done]")).not.toBeNull();
     expect(done.querySelector(".rq__heading b")?.textContent).toBe(KEY_LABEL);
     expect(done.querySelector(".rq__result-line")?.textContent).toContain("Entregue por você");
-    // The channel byline still opens the profile. No request actions remain.
-    expect(
-      within(done)
-        .queryAllByRole("button")
-        .map((button) => button.textContent),
-    ).toEqual(["Ada"]);
+    // Ended: nothing in it can be pressed. Its byline is the row's, outside the card (a channel opens as one log here).
+    expect(within(done).queryByRole("button")).toBeNull();
     expect(done.textContent).not.toContain("NPM_TOKEN");
     expect(within(done).queryByLabelText(KEY_LABEL)).toBeNull();
     expect(done.hasAttribute("data-ask-id")).toBe(false);

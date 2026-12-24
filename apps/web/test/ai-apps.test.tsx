@@ -36,7 +36,17 @@ import { visibleText } from "@agenteschat/client/lib/text";
 import { appVia } from "@agenteschat/client/lib/via";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createI18n } from "@/i18n";
-import { ADA_ID, createFakeApi, ENG_ID, type FakeState, fakeAppsOf, meWithRole, ORG_ID, seedState } from "./fake-api";
+import {
+  ADA_ID,
+  createFakeApi,
+  ENG_ID,
+  type FakeState,
+  fakeAppsOf,
+  meWithRole,
+  ORG_ID,
+  seedState,
+  withChatPrefs,
+} from "./fake-api";
 import { type FakeApps, SERVER_URL } from "./fakes/apps";
 import { renderApp, screen, settle } from "./render";
 
@@ -601,7 +611,9 @@ describe("a message sent through an AI app", () => {
         { type: "agent", id: ADA_ID },
       ),
     ];
-    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, {
+      api: createFakeApi(withChatPrefs(state, { channelStyle: "bubbles" })),
+    });
     await settle(8);
     const tags = [...document.querySelectorAll(".msg-via")] as HTMLElement[];
     expect(tags.map((tag) => tag.textContent)).toEqual(["via Claude", "via Script do Blender"]);

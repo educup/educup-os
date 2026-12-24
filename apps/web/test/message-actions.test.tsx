@@ -9,7 +9,7 @@ import type { Message } from "@agenteschat/client";
 import { TIP_HOLD_MS } from "@agenteschat/ui";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { messageLink } from "@/components/MessageMore";
-import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, NOW, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, NOW, ORG_ID, seedState, withChatPrefs } from "./fake-api";
 import { barsFromTheStart, renderApp, screen, settle } from "./render";
 
 barsFromTheStart();
@@ -210,7 +210,9 @@ describe("message action bars", () => {
       said("j1", "Subi a correção do login.", 10, answered, "u-joao"),
       said("j2", "E aumentei o tempo da sessão.", 9.5, answered, "u-joao"),
     ];
-    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, {
+      api: createFakeApi(withChatPrefs(state, { channelStyle: "bubbles" })),
+    });
     await settle(8);
     const row = (id: string) => document.querySelector(`article[data-message-id="${id}"]`) as HTMLElement;
     // Words with an action: the message's last line, on a first and a grouped message alike, never in the header.

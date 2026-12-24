@@ -136,12 +136,8 @@ describe("a request for several logins and keys", () => {
     const done = card();
     expect(done.classList.contains("rq--ended")).toBe(true);
     expect(done.querySelector(".rq__result-line")?.textContent).toContain("2 de 3 salvos no seu Cofre para Ada");
-    // The channel byline still opens the profile. No request actions remain.
-    expect(
-      within(done)
-        .queryAllByRole("button")
-        .map((button) => button.textContent),
-    ).toEqual(["Ada"]);
+    // Ended: nothing in it can be pressed. Its byline is the row's, outside the card (a channel opens as one log here).
+    expect(within(done).queryByRole("button")).toBeNull();
     expect(done.textContent).not.toContain("cloudy-secret-0123456789");
     expect(done.textContent).not.toContain("hostco-Pa55-word");
   });

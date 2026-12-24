@@ -7,7 +7,17 @@ import { join } from "node:path";
 import { modelChoices } from "@agenteschat/client/lib/providers";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { channelNameError, toChannelName } from "@/components/ChannelAccessChoice";
-import { ADA_ID, ATLAS_ID, comfortable, createFakeApi, ENG_ID, ORG_ID, seedDm, seedState } from "./fake-api";
+import {
+  ADA_ID,
+  ATLAS_ID,
+  comfortable,
+  createFakeApi,
+  ENG_ID,
+  ORG_ID,
+  seedDm,
+  seedState,
+  withChatPrefs,
+} from "./fake-api";
 import { proceed, startAs } from "./new-agent-flow";
 import { endExit, exitsLast, openChannelSettings, renderApp, screen, settle } from "./render";
 
@@ -46,7 +56,7 @@ describe("a teammate's receipt", () => {
   });
 
   test("bubbles keep the hover check opposite the avatar, out of the byline", async () => {
-    await go(`c/${ENG_ID}`);
+    await go(`c/${ENG_ID}`, withChatPrefs(seedState(), { channelStyle: "bubbles" }));
     const message = ask();
     expect(message.querySelectorAll(".ac-receipt__check")).toHaveLength(1);
     expect(message.querySelector(".ac-msg__text > .ac-msg__bubble-check .ac-receipt__check")).not.toBeNull();
@@ -495,8 +505,7 @@ describe("agent questions (ask_user)", () => {
     expect(card.textContent).toContain("Faço o deploy agora ou depois das 18h?");
     // A request card: what kind of request (waiting for me needs no words); the choices in its footer.
     expect(card.getAttribute("data-ask-kind")).toBe("question");
-    expect(card.querySelector(".rq__head .rq__kind")?.textContent).toBe("Pergunta");
-    expect(card.querySelector(".rq__head .profile-trigger--name")?.textContent).toBe("Ada");
+    expect(card.querySelector(".rq__head")?.textContent).toBe("Pergunta");
     // With choices, writing another answer is "Outra resposta": a field opens in the card, focused.
     await click(within(card).getByRole("button", { name: "Outra resposta" }));
     expect(document.activeElement === within(card).getByRole("textbox", { name: "Sua resposta" })).toBe(true);
@@ -507,12 +516,8 @@ describe("agent questions (ask_user)", () => {
     expect(done.classList.contains("rq--ended")).toBe(true);
     expect(done.querySelector(".rq__lead")?.textContent).toBe("Faço o deploy agora ou depois das 18h?");
     expect(done.querySelector(".rq__result-text")?.textContent).toBe("Você respondeu: Depois das 18h");
-    // The channel byline still opens the profile. No request actions remain.
-    expect(
-      within(done)
-        .queryAllByRole("button")
-        .map((button) => button.textContent),
-    ).toEqual(["Ada"]);
+    // Ended: nothing in it can be pressed. Its byline is the row's, outside the card (a channel opens as one log here).
+    expect(within(done).queryByRole("button")).toBeNull();
     expect(done.querySelector(".rq__result-mark[data-done]")).not.toBeNull();
     expect(done.querySelector("b")?.textContent).toBe("Depois das 18h");
     expect(done.closest("article")?.textContent).toContain("Faço o deploy agora ou depois das 18h?");

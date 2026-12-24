@@ -47,7 +47,7 @@ const quoting = (count: number, id: string) => {
   state.messages = [...old, ...state.messages, last];
   return state;
 };
-const lit = (list: HTMLElement) => list.querySelector<HTMLElement>(".ac-msg--focus")?.dataset.messageId;
+const lit = (list: HTMLElement) => list.querySelector<HTMLElement>("[data-message-focus]")?.dataset.messageId;
 
 describe("conversations load fast", () => {
   test("hovering a channel in the sidebar loads its messages before the click", async () => {
