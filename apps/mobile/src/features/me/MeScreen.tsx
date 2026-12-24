@@ -233,6 +233,15 @@ function MePage() {
         onPress={() => open("/issues")}
       />
     ),
+    missions: (
+      <GroupedRow
+        key="missions"
+        icon="flag"
+        label={t("shell.missions")}
+        chevron
+        onPress={() => open("/conversations/missions")}
+      />
+    ),
     routines: (
       <GroupedRow key="routines" icon="clock" label={t("routines.title")} chevron onPress={() => open("/routines")} />
     ),

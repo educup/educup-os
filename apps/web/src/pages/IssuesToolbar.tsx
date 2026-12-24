@@ -42,7 +42,7 @@ const toggled = <V extends string>(list: V[], value: V) =>
   list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
 
 /**
- * "Filtro" and the filters in use. One menu filters by assignee (me, each agent and person with a task here, nobody),
+ * "Filtro" and the filters in use. One menu filters by assignee (whoever reads the view, each agent and person with a task here, nobody),
  * by priority, by sprint and by label (the ones the tasks here have); each filter in use shows as a chip that opens the same menu, with a × to take it off.
  */
 export function IssueFilters({
@@ -50,8 +50,11 @@ export function IssueFilters({
   issues,
   sprints,
   onChange,
+  onlyMine,
 }: {
   view: IssuesView;
+  /** A link opened the page on my tasks alone: a filter of the page and not of the view, with its way off. */
+  onlyMine?: { clear: () => void } | undefined;
   /** The tasks loaded: who has one is who the menu offers. */
   issues: Issue[];
   /** Some project has sprints: they can be filtered by. */
@@ -62,9 +65,8 @@ export function IssueFilters({
   const { me } = useOrg();
   const actors = useActors();
   const copy = useFilterCopy();
-  const mine: Actor = { type: "person", id: me.user.id };
+  // By name too, myself among them: on a view everyone sees, "my tasks" and "Ana's tasks" are two filters.
   const keys = new Set([...issues.flatMap(issueAssigneeKeys), ...view.assignees]);
-  keys.delete(actorKey(mine));
   keys.delete(NO_ACTOR);
   // Agents first, then people, each by name.
   const kind = (a: Actor) => (a.type === "agent" ? 0 : 1);
@@ -80,13 +82,19 @@ export function IssueFilters({
     nameOrder(i18n.language)(a, b),
   );
   const who: { key: string; label: string; actor: Actor | null }[] = [
-    { key: actorKey(mine), label: t("issues.me"), actor: mine },
     ...others.map((a) => ({ key: actorKey(a), label: actors.name(a), actor: a })),
     { key: NO_ACTOR, label: t("issues.noAssignee"), actor: null },
   ];
   const items = (
     <>
       <MenuHeading>{t("issues.assigneeFilter")}</MenuHeading>
+      <MenuCheckboxItem
+        checked={view.assignedToMe}
+        onCheckedChange={() => onChange({ assignedToMe: !view.assignedToMe })}
+        leading={<ActorAvatar actor={{ type: "person", id: me.user.id }} name={me.user.name} size="xs" />}
+      >
+        {t("issues.assignedToMe")}
+      </MenuCheckboxItem>
       {who.map((o) => (
         <MenuCheckboxItem
           key={o.key}
@@ -144,7 +152,21 @@ export function IssueFilters({
       )}
     </>
   );
-  const chips: { key: string; icon: IconName; filter: string; value: string; clear: () => void }[] = [
+  const chips: { key: string; icon: IconName; filter?: string; value: string; clear: () => void }[] = [
+    ...(onlyMine || view.assignedToMe
+      ? [
+          {
+            key: "me",
+            icon: "person" as const,
+            value: t("issues.assignedToMe"),
+            // Off in one press, where a link and the view both ask for it.
+            clear: () => {
+              onlyMine?.clear();
+              if (view.assignedToMe) onChange({ assignedToMe: false });
+            },
+          },
+        ]
+      : []),
     ...view.assignees.map((k) => ({
       key: k,
       icon: "person" as const,
@@ -181,7 +203,7 @@ export function IssueFilters({
       chips={chips.map((c) => ({
         key: c.key,
         icon: c.icon,
-        text: t("issues.filterValue", { filter: c.filter, value: c.value }),
+        text: c.filter ? t("issues.filterValue", { filter: c.filter, value: c.value }) : c.value,
         clearLabel: copy.clearOf(c.value),
         clear: c.clear,
       }))}

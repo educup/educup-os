@@ -745,7 +745,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<{ preview: LinkPreview | null }>(`${org(orgId)}/link-preview`, { query: { url, messageId } }),
     },
     savedMessages: {
-      list: (orgId, cursor) => request(`${org(orgId)}/saved-messages`, { query: { cursor } }),
+      list: (orgId, cursor, scope) => request(`${org(orgId)}/saved-messages`, { query: { cursor, scope } }),
       state: (orgId) => request(`${org(orgId)}/saved-messages/state`),
       keep: (orgId, messageId, change) =>
         request<KeptMessage>(`${org(orgId)}/saved-messages/${enc(messageId)}`, { method: "PUT", json: change }),

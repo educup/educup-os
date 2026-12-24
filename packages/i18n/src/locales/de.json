@@ -9278,7 +9278,6 @@
     "showCanceled": "Abgebrochene anzeigen",
     "filterButton": "Filtern",
     "filterValue": "{{filter}}: {{value}}",
-    "me": "Ich",
     "display": {
       "title": "Darstellung",
       "label": "Darstellung: {{layout}} · {{group}}",

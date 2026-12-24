@@ -58,6 +58,7 @@ describe("You in a personal workspace", () => {
       "routines",
       "calendar",
       "issues",
+      "missions",
       "code",
       "store",
       "skills",
@@ -72,6 +73,7 @@ describe("You in a personal workspace", () => {
   test("a team's Work starts with tasks, then Routines and Calendar", () => {
     expect(workRows(false)).toEqual([
       "issues",
+      "missions",
       "routines",
       "calendar",
       "members",

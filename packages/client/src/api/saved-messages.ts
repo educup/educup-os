@@ -29,13 +29,16 @@ export function useKeptMessage(orgId: string, messageId: string): KeptMessage | 
   }).data;
 }
 
-/** "Saved": the messages I keep, the last kept first. */
-export function useSavedMessages(orgId: string, enabled = true) {
+/** "Tracked" follows notifications, which a message isn't: Saved takes every other source of the inbox's filter. */
+export const savedScope = (scope: string) => (scope === "tracked" ? "" : scope);
+
+/** "Saved": the messages I keep, the last kept first; `scope`, only those from one source (`savedScope`). */
+export function useSavedMessages(orgId: string, enabled = true, scope = "") {
   const api = useApi();
   const list = useInfiniteQuery({
-    queryKey: listKey(orgId),
+    queryKey: [...listKey(orgId), scope],
     queryFn: async ({ pageParam }) =>
-      (await api.savedMessages?.list(orgId, pageParam)) ?? { items: [], nextCursor: null },
+      (await api.savedMessages?.list(orgId, pageParam, scope || undefined)) ?? { items: [], nextCursor: null },
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     enabled,
@@ -57,8 +60,8 @@ function put(qc: QueryClient, orgId: string, change: KeepChange) {
     const rest = state.items.filter((k) => k !== had);
     return { items: isKept(now) ? [now, ...rest] : rest };
   });
-  qc.setQueryData<Pages>(
-    listKey(orgId),
+  qc.setQueriesData<Pages>(
+    { queryKey: listKey(orgId) },
     (list) =>
       list && {
         ...list,

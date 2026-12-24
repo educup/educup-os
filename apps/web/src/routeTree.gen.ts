@@ -42,6 +42,7 @@ import { Route as OrgOrgIdConnectorsRouteImport } from './routes/org.$orgId.conn
 import { Route as OrgOrgIdDriveRouteImport } from './routes/org.$orgId.drive'
 import { Route as OrgOrgIdHomeRouteImport } from './routes/org.$orgId.home'
 import { Route as OrgOrgIdMembersRouteImport } from './routes/org.$orgId.members'
+import { Route as OrgOrgIdMissionsRouteImport } from './routes/org.$orgId.missions'
 import { Route as OrgOrgIdNotificationsRouteImport } from './routes/org.$orgId.notifications'
 import { Route as OrgOrgIdOnboardingRouteImport } from './routes/org.$orgId.onboarding'
 import { Route as OrgOrgIdProposalsRouteImport } from './routes/org.$orgId.proposals'
@@ -244,6 +245,11 @@ const OrgOrgIdHomeRoute = OrgOrgIdHomeRouteImport.update({
 const OrgOrgIdMembersRoute = OrgOrgIdMembersRouteImport.update({
   id: '/members',
   path: '/members',
+  getParentRoute: () => OrgOrgIdRoute,
+} as any)
+const OrgOrgIdMissionsRoute = OrgOrgIdMissionsRouteImport.update({
+  id: '/missions',
+  path: '/missions',
   getParentRoute: () => OrgOrgIdRoute,
 } as any)
 const OrgOrgIdNotificationsRoute = OrgOrgIdNotificationsRouteImport.update({
@@ -479,6 +485,7 @@ export interface FileRoutesByFullPath {
   '/org/$orgId/drive': typeof OrgOrgIdDriveRoute
   '/org/$orgId/home': typeof OrgOrgIdHomeRoute
   '/org/$orgId/members': typeof OrgOrgIdMembersRoute
+  '/org/$orgId/missions': typeof OrgOrgIdMissionsRoute
   '/org/$orgId/notifications': typeof OrgOrgIdNotificationsRoute
   '/org/$orgId/onboarding': typeof OrgOrgIdOnboardingRoute
   '/org/$orgId/proposals': typeof OrgOrgIdProposalsRoute
@@ -551,6 +558,7 @@ export interface FileRoutesByTo {
   '/org/$orgId/drive': typeof OrgOrgIdDriveRoute
   '/org/$orgId/home': typeof OrgOrgIdHomeRoute
   '/org/$orgId/members': typeof OrgOrgIdMembersRoute
+  '/org/$orgId/missions': typeof OrgOrgIdMissionsRoute
   '/org/$orgId/notifications': typeof OrgOrgIdNotificationsRoute
   '/org/$orgId/onboarding': typeof OrgOrgIdOnboardingRoute
   '/org/$orgId/proposals': typeof OrgOrgIdProposalsRoute
@@ -625,6 +633,7 @@ export interface FileRoutesById {
   '/org/$orgId/drive': typeof OrgOrgIdDriveRoute
   '/org/$orgId/home': typeof OrgOrgIdHomeRoute
   '/org/$orgId/members': typeof OrgOrgIdMembersRoute
+  '/org/$orgId/missions': typeof OrgOrgIdMissionsRoute
   '/org/$orgId/notifications': typeof OrgOrgIdNotificationsRoute
   '/org/$orgId/onboarding': typeof OrgOrgIdOnboardingRoute
   '/org/$orgId/proposals': typeof OrgOrgIdProposalsRoute
@@ -700,6 +709,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/drive'
     | '/org/$orgId/home'
     | '/org/$orgId/members'
+    | '/org/$orgId/missions'
     | '/org/$orgId/notifications'
     | '/org/$orgId/onboarding'
     | '/org/$orgId/proposals'
@@ -772,6 +782,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/drive'
     | '/org/$orgId/home'
     | '/org/$orgId/members'
+    | '/org/$orgId/missions'
     | '/org/$orgId/notifications'
     | '/org/$orgId/onboarding'
     | '/org/$orgId/proposals'
@@ -845,6 +856,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/drive'
     | '/org/$orgId/home'
     | '/org/$orgId/members'
+    | '/org/$orgId/missions'
     | '/org/$orgId/notifications'
     | '/org/$orgId/onboarding'
     | '/org/$orgId/proposals'
@@ -1148,6 +1160,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgOrgIdMembersRouteImport
       parentRoute: typeof OrgOrgIdRoute
     }
+    '/org/$orgId/missions': {
+      id: '/org/$orgId/missions'
+      path: '/missions'
+      fullPath: '/org/$orgId/missions'
+      preLoaderRoute: typeof OrgOrgIdMissionsRouteImport
+      parentRoute: typeof OrgOrgIdRoute
+    }
     '/org/$orgId/notifications': {
       id: '/org/$orgId/notifications'
       path: '/notifications'
@@ -1424,6 +1443,7 @@ interface OrgOrgIdRouteChildren {
   OrgOrgIdDriveRoute: typeof OrgOrgIdDriveRoute
   OrgOrgIdHomeRoute: typeof OrgOrgIdHomeRoute
   OrgOrgIdMembersRoute: typeof OrgOrgIdMembersRoute
+  OrgOrgIdMissionsRoute: typeof OrgOrgIdMissionsRoute
   OrgOrgIdNotificationsRoute: typeof OrgOrgIdNotificationsRoute
   OrgOrgIdOnboardingRoute: typeof OrgOrgIdOnboardingRoute
   OrgOrgIdProposalsRoute: typeof OrgOrgIdProposalsRoute
@@ -1472,6 +1492,7 @@ const OrgOrgIdRouteChildren: OrgOrgIdRouteChildren = {
   OrgOrgIdDriveRoute: OrgOrgIdDriveRoute,
   OrgOrgIdHomeRoute: OrgOrgIdHomeRoute,
   OrgOrgIdMembersRoute: OrgOrgIdMembersRoute,
+  OrgOrgIdMissionsRoute: OrgOrgIdMissionsRoute,
   OrgOrgIdNotificationsRoute: OrgOrgIdNotificationsRoute,
   OrgOrgIdOnboardingRoute: OrgOrgIdOnboardingRoute,
   OrgOrgIdProposalsRoute: OrgOrgIdProposalsRoute,

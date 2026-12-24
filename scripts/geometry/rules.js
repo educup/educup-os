@@ -3452,6 +3452,8 @@
       for (const el of document.querySelectorAll("time,[class]")) {
         if (el.tagName !== "TIME" && !(typeof el.className === "string" && META.test(el.className))) continue;
         if (!seen(el) || el.children.length > 2) continue;
+        // On a phone a selection's count wraps beside its actions, so Clear stays on their line (components.css).
+        if (el.matches(".ac-bulkbar__count")) continue;
         const text = words(el);
         if (!text || text.length > 24) continue;
         // Its words' lines only: a mark beside them (a wait's clock) is a box of its own height, not a line.
