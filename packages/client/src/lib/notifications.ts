@@ -425,6 +425,8 @@ export function replyTarget(n: AppNotification): ReplyTarget | null {
     case "mention":
     case "thread_reply":
     case "dm":
+    // Someone else's message I asked to be reminded of (ADR 0332): answered where it was said.
+    case "message_reminder":
     case "agent_reply": {
       // A mention in an issue comment (its source may also carry the issue's channel).
       if (s.issueId) return { kind: "issue", issueId: s.issueId };

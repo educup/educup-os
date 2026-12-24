@@ -2696,6 +2696,23 @@
       "undoSettings": "Deshacer devuelve la configuración. Vale hasta {{until}}."
     }
   },
+  "savedMessages": {
+    "save": "Guardar",
+    "unsave": "Quitar de guardados",
+    "saved": "Guardado. Lo tienes en la bandeja, en Guardados.",
+    "unsaved": "Quitado de guardados.",
+    "remind": "Recordármelo",
+    "changeReminder": "Cambiar el recordatorio",
+    "removeReminder": "Quitar el recordatorio",
+    "remindTitle": "Recordarme este mensaje",
+    "onlyYou": "Solo lo ves tú: un aviso que abre el mensaje.",
+    "reminderAt": "El recordatorio llega {{when}}.",
+    "reminderSet": "Recordatorio puesto: {{when}}",
+    "reminderGone": "Recordatorio quitado.",
+    "emptyTitle": "Todavía no hay nada guardado",
+    "empty": "Guarda cualquier mensaje desde su menú, o pide que te lo recuerde. Solo tú ves lo que hay aquí.",
+    "noWords": "Un mensaje sin texto"
+  },
   "inboxOptions": {
     "mine": "Mis equipos e infraestructura compartida",
     "all": "Todos los equipos",
@@ -6958,6 +6975,7 @@
       "forYou": "Para ti",
       "following": "Siguiendo",
       "snoozed": "Pospuestos",
+      "saved": "Guardados",
       "needsAction": "Requiere acción",
       "waiting": "Te esperan",
       "unread": "Sin leer",
@@ -7040,6 +7058,8 @@
       "dm": "<b>{{name}}</b> te envió un mensaje",
       "callIncoming": "<b>{{name}}</b> te está llamando",
       "callMissed": "Llamada perdida de <b>{{name}}</b>",
+      "messageReminder": "Recordatorio: un mensaje de <b>{{name}}</b>",
+      "messageReminderMine": "Recordatorio: tu mensaje",
       "question": "<b>{{name}}</b> hizo una pregunta",
       "issueAssigned": "<b>{{name}}</b> te asignó una tarea",
       "issueComment_one": "<b>{{names}}</b> comentó en una tarea que sigues",

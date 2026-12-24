@@ -134,6 +134,7 @@ export const MATERIAL_NAMES: Record<IconName, string | null> = {
   triangle: "change_history",
   star: "star",
   line: "pen_size_2",
+  bookmark: "bookmark",
   comment: "comment",
   crop: "crop",
   marker: "ink_highlighter",

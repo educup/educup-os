@@ -768,7 +768,6 @@ export const featureKeysPtBR = {
     sub: "Um agente daqui te lembra nesta conversa",
     what: "Lembrar do quê?",
     placeholder: "Lembrar do quê? Ex.: revisar a página de preços",
-    aboutThis: "Lembrar disso",
     preset: {
       inHour: "Daqui a 1 hora",
       tonight: "Hoje à noite",
@@ -1085,6 +1084,8 @@ export const featureKeysPtBR = {
       older: "Mais antigas",
     },
     kind: {
+      message_reminder: "Lembrete: uma mensagem de {{names}}",
+      message_reminder_mine: "Lembrete: sua mensagem",
       proposal_waiting_one: "{{names}} propõe uma melhoria",
       proposal_waiting_other: "{{names}} propõem melhorias",
       proposal_applied_one: "{{names}} aplicou uma melhoria",

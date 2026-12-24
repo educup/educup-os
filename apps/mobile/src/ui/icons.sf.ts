@@ -138,6 +138,7 @@ export const SF_SYMBOLS: Record<IconName, { sf: SFSymbolName; fill?: SFSymbolNam
   triangle: { sf: "triangle" },
   star: { sf: "star", fill: "star.fill" },
   line: { sf: "line.diagonal" },
+  bookmark: { sf: "bookmark", fill: "bookmark.fill" },
   comment: { sf: "ellipsis.bubble", fill: "ellipsis.bubble.fill" },
   crop: { sf: "crop" },
   marker: { sf: "highlighter" },

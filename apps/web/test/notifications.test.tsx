@@ -396,6 +396,7 @@ describe("Notificações", () => {
       /Não lidas/,
       /Reações/,
       /Atualizações/,
+      /Salvas/,
       /Pedidos decididos/,
       /Melhorias dos agentes/,
       /Concluídas/,
@@ -409,10 +410,10 @@ describe("Notificações", () => {
     ]);
     expect(menu.getByRole("menuitemradio", { checked: true }).textContent).toBe("Tudo4");
     expect(radios[3]?.textContent).toBe("Não lidas3");
-    // The two histories and what is done are other lists: no count of the inbox's on them.
-    expect(radios[6]?.textContent).toBe("Pedidos decididos");
-    expect(radios[7]?.textContent).toBe("Melhorias dos agentes");
-    expect(radios[8]?.textContent).toBe("Concluídas");
+    // What I keep, the two histories and what is done are other lists: no count of the inbox's on them.
+    expect(radios[7]?.textContent).toBe("Pedidos decididos");
+    expect(radios[8]?.textContent).toBe("Melhorias dos agentes");
+    expect(radios[9]?.textContent).toBe("Concluídas");
     await click(radios[4] as HTMLElement);
     await settle(4);
     expect(filter().textContent).toBe("Reações");
@@ -2231,7 +2232,7 @@ test("Inbox search matches a thread title and restores the list when cleared", a
 test("thread library opens from the Inbox header and restores the selected tab", async () => {
   const { router } = await go();
   const tabs = document.querySelector(".ib-quick") as HTMLElement;
-  await click(within(tabs).getAllByRole("button")[3] as HTMLElement);
+  await click(within(tabs).getAllByRole("button")[4] as HTMLElement);
   await settle(4);
   const inboxTitle = document.title;
   expect(inboxTitle).toContain("Caixa de entrada");

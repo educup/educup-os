@@ -1,4 +1,12 @@
-import { ApiError, type Message, type ReminderInput, useReminderAction } from "@agenteschat/client";
+import {
+  ApiError,
+  type Message,
+  type ReminderInput,
+  useKeepMessage,
+  useKeptMessage,
+  useReminderAction,
+} from "@agenteschat/client";
+import { errorText } from "@agenteschat/client/lib/errors";
 import { textOrMedia } from "@agenteschat/client/lib/media";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -42,7 +50,10 @@ export function useWhenLabel() {
   };
 }
 
-/** Sets a reminder for this conversation: the toast says when, or why it couldn't; `onDone` once it is set. */
+/**
+ * Sets a reminder: of a message, for me alone (a notice that opens it, ADR 0332); of a line of text, in this
+ * conversation, posted by one of its agents. The toast says when, or why it couldn't; `onDone` once it is set.
+ */
 function useCreateReminder({
   channelId,
   threadId,
@@ -55,12 +66,27 @@ function useCreateReminder({
   const { t } = useTranslation();
   const toast = useToast();
   const whenLabel = useWhenLabel();
-  const action = useReminderAction(useOrgId());
+  const orgId = useOrgId();
+  const action = useReminderAction(orgId);
+  const keep = useKeepMessage(orgId);
+  const pending = action.isPending || keep.isPending;
   const submit = (at: Date, text: string, onDone: () => void) => {
-    if (action.isPending) return;
+    if (pending) return;
     const check = checkWhen(at, new Date());
     if (check !== "ok") {
       toast({ title: t(`mobile.remind.error.${check}`), icon: "x" });
+      return;
+    }
+    const set = () => {
+      onDone();
+      successHaptic();
+      toast({ title: t("mobile.remind.done"), subtitle: whenLabel(at), icon: "clock" });
+    };
+    if (message) {
+      keep.mutate(
+        { messageId: message.id, remindAt: at.toISOString() },
+        { onSuccess: set, onError: (e) => toast({ title: errorText(t, e), icon: "x" }) },
+      );
       return;
     }
     const timezone = deviceTimezone();
@@ -68,18 +94,13 @@ function useCreateReminder({
       channelId,
       at: isoWithOffset(at),
       ...(threadId ? { threadId } : {}),
-      ...(message ? { messageId: message.id } : {}),
       ...(text.trim() ? { text: text.trim() } : {}),
       ...(timezone ? { timezone } : {}),
     };
     action.mutate(
       { type: "create", input },
       {
-        onSuccess: () => {
-          onDone();
-          successHaptic();
-          toast({ title: t("mobile.remind.done"), subtitle: whenLabel(at), icon: "clock" });
-        },
+        onSuccess: set,
         onError: (e) => {
           const key = reminderErrorKey(e instanceof ApiError ? e.code : null);
           toast({ title: t(`mobile.remind.error.${key}`), icon: "x" });
@@ -87,14 +108,25 @@ function useCreateReminder({
       },
     );
   };
-  return { submit, pending: action.isPending };
+  const takeBack = (messageId: string, onDone: () => void) =>
+    keep.mutate(
+      { messageId, remindAt: null },
+      {
+        onSuccess: () => {
+          onDone();
+          toast({ title: t("savedMessages.reminderGone"), icon: "clock" });
+        },
+        onError: (e) => toast({ title: errorText(t, e), icon: "x" }),
+      },
+    );
+  return { submit, takeBack, pending };
 }
 
 /**
  * "Lembrar": what (a message, or a line of text from the composer; the person taps the field, the keyboard never
  * comes up on its own) and when: a quick time, or "Escolher horário…", the next step as a sheet over this one (a
- * flick down comes back), never this sheet's content swapped in place. An agent of the conversation posts the
- * reminder where it was asked.
+ * flick down comes back), never this sheet's content swapped in place. A message's reminder is mine alone and opens
+ * it; a line of text is posted by an agent of the conversation where it was asked.
  */
 export function RemindSheet({
   channelId,
@@ -105,7 +137,7 @@ export function RemindSheet({
   channelId: string;
   /** The thread on screen (the reminder lands there). */
   threadId: string | null;
-  /** "Lembrar disso" on a message: its text is what to remember. */
+  /** "Lembrar" on a message, anyone's: its text is what to remember. */
   message?: Message | null;
   initialText?: string;
 }) {
@@ -118,14 +150,25 @@ export function RemindSheet({
   // The quick times are fixed while the sheet is open.
   const now = useMemo(() => new Date(), []);
   const presets = useMemo(() => reminderPresets(now), [now]);
-  // A message with no text of its own (a request card) still needs a line to remember.
-  const needsText = !message || !previewOf(message.body);
+  const kept = useKeptMessage(useOrgId(), message?.id ?? "");
+  const remindAt = kept?.remindAt ?? null;
+  const needsText = !message;
   const ready = !needsText || text.trim().length > 0;
   const what = message ? previewOf(textOrMedia(t, message.body, message.meta)) || t("mobile.chat.approvalPreview") : "";
 
   return (
     <>
-      <SheetTitle leading={<Tile icon="clock" />} title={t("mobile.remind.title")} subtitle={t("mobile.remind.sub")} />
+      <SheetTitle
+        leading={<Tile icon="clock" />}
+        title={t("mobile.remind.title")}
+        subtitle={
+          !message
+            ? t("mobile.remind.sub")
+            : remindAt
+              ? t("savedMessages.reminderAt", { when: whenLabel(new Date(remindAt), now) })
+              : t("savedMessages.onlyYou")
+        }
+      />
       {message ? (
         <View style={[styles.preview, surface]}>
           <Face who={message.author} size={24} live={false} />
@@ -172,6 +215,17 @@ export function RemindSheet({
                 />,
               ),
           },
+          ...(message && remindAt
+            ? [
+                {
+                  key: "remove",
+                  icon: "x" as const,
+                  label: t("savedMessages.removeReminder"),
+                  disabled: remind.pending,
+                  onPress: () => remind.takeBack(message.id, sheet.close),
+                },
+              ]
+            : []),
         ]}
       />
     </>

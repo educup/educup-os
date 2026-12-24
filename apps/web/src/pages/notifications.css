@@ -1245,6 +1245,45 @@ html .ib-row:focus-visible:not([data-pointed]) {
   overflow-wrap: anywhere;
   margin-block: var(--space-1);
 }
+/* What I keep: the row's words open the message, its menu beside the time. */
+.ib-saved {
+  margin-block-start: 0;
+  padding: 0;
+  list-style: none;
+}
+.ib-saved > .ib-row {
+  position: relative;
+  cursor: default;
+}
+.ib-saved__open {
+  color: inherit;
+  text-decoration: none;
+}
+/* The whole row opens it. */
+.ib-saved__open::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
+}
+html .ib-saved__open:focus-visible:not([data-pointed]) {
+  outline: none;
+}
+.ib-saved > .ib-row:has(.ib-saved__open:focus-visible:not([data-pointed])) {
+  box-shadow: var(--focus-ring-inset);
+}
+.ib-saved__when {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.ib-saved__end {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
 .ib-bundle {
   border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--ink) 3%, transparent);

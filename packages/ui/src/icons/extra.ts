@@ -756,6 +756,8 @@ export const extraIcons = {
   triangle: [["path", { d: "M10 4.25 16.5 15.5h-13z" }]],
   /** A star. */
   star: [["path", { d: "m10 3.5 1.95 4.05 4.45.55-3.3 3.05.88 4.4L10 13.35l-3.98 2.2.88-4.4-3.3-3.05 4.45-.55z" }]],
+  /** A message kept for later. */
+  bookmark: [["path", { d: "M5.75 3.75h8.5v12.5L10 13.1l-4.25 3.15z" }]],
   /** A line with no heads. */
   line: [["path", { d: "M4.5 15.5 15.5 4.5" }]],
   /** An arrow with a head at each end. */
