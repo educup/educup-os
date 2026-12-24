@@ -3,7 +3,13 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
-import { type ConnectionStatus, RECONNECT_QUIET_MS, reconnectCause, useReconnectCause } from "@agenteschat/client";
+import {
+  type ConnectionStatus,
+  RECONNECT_QUIET_MS,
+  RECONNECT_SURE_MS,
+  reconnectCause,
+  useReconnectCause,
+} from "@agenteschat/client";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen } from "./render";
@@ -95,5 +101,52 @@ test("nothing for the first two minutes of a drop, then the cause, read again wh
   // A new drop starts its two quiet minutes over.
   view.rerender({ status: "reconnecting" });
   await wait(60_000);
+  expect(view.result.current.cause).toBeNull();
+});
+
+const shownAfter = (status: ConnectionStatus, offline: boolean) =>
+  renderHook(
+    (now: { status: ConnectionStatus; offline: boolean }) =>
+      useReconnectCause(now.status, async () => "device", now.offline),
+    {
+      initialProps: { status, offline },
+    },
+  );
+
+test("opened with no connection at all: it says so in a moment, since what is on screen is from another time", async () => {
+  jest.useFakeTimers();
+  const view = shownAfter("connecting", false);
+  view.rerender({ status: "reconnecting", offline: false });
+  await wait(RECONNECT_SURE_MS - 1);
+  expect(view.result.current.cause).toBeNull();
+  // Every try says "connecting" again, and fails: it is the same outage.
+  view.rerender({ status: "connecting", offline: false });
+  view.rerender({ status: "reconnecting", offline: false });
+  await wait(1);
+  expect(view.result.current.cause).toBe("device");
+  view.rerender({ status: "connecting", offline: false });
+  expect(view.result.current.cause).toBe("device");
+  view.rerender({ status: "open", offline: false });
+  expect(view.result.current.cause).toBeNull();
+  // Connected once: a drop has its two minutes again.
+  view.rerender({ status: "reconnecting", offline: false });
+  await wait(RECONNECT_QUIET_MS - 1);
+  expect(view.result.current.cause).toBeNull();
+});
+
+test("the device without a network says so in a moment too, and stays said until it reconnects", async () => {
+  jest.useFakeTimers();
+  const view = shownAfter("open", false);
+  view.rerender({ status: "reconnecting", offline: false });
+  await wait(30_000);
+  expect(view.result.current.cause).toBeNull();
+  view.rerender({ status: "reconnecting", offline: true });
+  await wait(RECONNECT_SURE_MS);
+  expect(view.result.current.cause).toBe("device");
+  // The network is back, the connection not yet.
+  view.rerender({ status: "reconnecting", offline: false });
+  await wait(1_000);
+  expect(view.result.current.cause).toBe("device");
+  view.rerender({ status: "open", offline: false });
   expect(view.result.current.cause).toBeNull();
 });
