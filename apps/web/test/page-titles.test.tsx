@@ -75,6 +75,7 @@ const PAGES: Record<string, Titled | Keeps | Elsewhere> = {
   "/org/$orgId/drive": { path: at("drive"), title: "Drive · Acme" },
   // Its editors are stand-ins there, mocked for the whole file.
   "/org/$orgId/drive_/$fileId": { elsewhere: "live-page.test.tsx" },
+  "/org/$orgId/missions": { path: at("missions"), title: "Missões · Acme" },
   "/org/$orgId/routines": { path: at("routines"), title: "Rotinas · Acme" },
   "/org/$orgId/calendar": { path: at("calendar"), title: "Calendário · Acme" },
   "/org/$orgId/team": { path: at("team"), title: "Equipe · Acme" },
