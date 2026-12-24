@@ -954,7 +954,6 @@ html .issue-list__row:focus-visible:not([data-pointed]) {
     grid-row: 1;
     align-self: stretch;
     min-width: 0;
-    margin: 2px;
     border-radius: var(--radius-sm);
     cursor: pointer;
   }
