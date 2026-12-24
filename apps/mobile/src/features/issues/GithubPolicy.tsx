@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { Button, Text } from "@/ui";
+import { Button, SCREEN_X, Text } from "@/ui";
 import { pickOne } from "../shared/PickerSheet";
 import { TextArea } from "../shared/TextArea";
 import { ProjectTitles } from "./ProjectTitles";
@@ -25,7 +25,7 @@ export function GithubPolicy({ issue }: { issue: Issue }) {
     if (value) c.choose(value);
   };
   return (
-    <View style={{ gap: 8 }}>
+    <View style={{ gap: 8, paddingHorizontal: SCREEN_X }}>
       <Button variant="text" label={t(c.open ? "common.githubLess" : "common.githubPrAdd")} onPress={c.show} />
       {c.open && (
         <>
@@ -66,7 +66,7 @@ export function GithubHealth({ issue }: { issue: Issue }) {
   const sync = issue.githubSync;
   if (!sync) return null;
   return (
-    <View>
+    <View style={{ paddingHorizontal: SCREEN_X }}>
       <Text>
         {[
           t("issues.github.label"),

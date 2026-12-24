@@ -45,3 +45,13 @@ The phone picks whose tasks to look at from a list with the same counts, filters
 - Public projects synced with ADR 0315 keep showing their iteration as before: they don't fill these sprints.
 
 Code: `packages/engine/src/issue-sprints.ts`, `followSprints` in `team-board-sync.ts`, `packages/client/src/lib/sprints.ts` and `issues-view.ts`, web `IssueSprints.tsx` and `IssueSlice.tsx`, phone `IssuesScreen.tsx` and `pick-sprint.ts`.
+
+## Addendum (2026-12-24): an order of several fields
+
+The view of §3 had one order, by one of five words. It now holds `sorts`, a list of rules, each a field and a direction: the first decides, the next breaks its ties, and what still ties keeps the board's own order. A rule reads the stage, the priority, the due date, the last change, the first assignee, the project, the sprint, the title, the number, the first label or one of a project's own fields (`field:<id>`, by the order of its options). Each field is there once. A task with nothing in a field is last in either direction. No rule is the board's manual order, the only one in which a drag inside a group sets a place.
+
+`sort` stays for the apps already installed, written with the first rule's word, or `manual` when it has none. `sorts` decides while its first rule is the one `sort` names. A `sort` that names another was written by an app from before the rules, which may send back the `sorts` it was given beside its own choice, so that word replaces them, as it does alone. Nothing is migrated: the view is checked as it is read, all of it in `issuesViewOf`.
+
+On the web a press on a column's name orders by it, another turns it round and a third goes back to manual. With Shift it does the same as one more rule. The phone follows every rule and changes the first one.
+
+Code: `packages/client/src/lib/issue-sorts.ts`, web `IssueSort.tsx`, phone `IssuesScreen.tsx`.

@@ -13,6 +13,7 @@ const meta = {
       files: [
         "pages/IssuesPage.tsx",
         "pages/IssueBoard.tsx",
+        "pages/IssueBulk.tsx",
         "pages/IssuesToolbar.tsx",
         "pages/NewIssueDialog.tsx",
         "pages/IssueProjects.tsx",
@@ -48,11 +49,46 @@ export const DisplayMenuOpen: StoryObj = screen(path, {
   },
 });
 
+/** Ordered by three fields, the choices open over the list whose names say each one's place. */
+export const SortedByThreeFields: StoryObj = screen(path, {
+  state: {
+    issuesView: {
+      ...ISSUES_VIEW_DEFAULT,
+      layout: "list",
+      sort: "priority",
+      sorts: [
+        { by: "priority", desc: true },
+        { by: "due", desc: false },
+        { by: "assignee", desc: true },
+      ],
+    },
+  },
+  play: async () => {
+    const [trigger] = await page().findAllByRole("button", { name: /^Display: / }, { timeout: 5000 });
+    await userEvent.click(trigger as HTMLElement);
+    await expect(await page().findByRole("dialog", {}, { timeout: 5000 })).toBeVisible();
+  },
+});
+
 export const NewTaskDialog: StoryObj = screen(path, {
   play: async () => {
     const [button] = await page().findAllByRole("button", { name: "New task" }, { timeout: 5000 });
     await userEvent.click(button as HTMLElement);
     await expect(await page().findByRole("dialog", {}, { timeout: 5000 })).toBeVisible();
+  },
+});
+
+/** A group picked from its heading, with who has its tasks open: a dash for whoever has only some of them. */
+export const SeveralPicked: StoryObj = screen(path, {
+  state: { issuesView: { ...ISSUES_VIEW_DEFAULT, layout: "list" } },
+  play: async () => {
+    const box = await page().findByRole("checkbox", { name: "Select To do" }, { timeout: 5000 });
+    await userEvent.click(box);
+    const bar = await page().findByRole("toolbar", { name: "Selected items" }, { timeout: 5000 });
+    const assignee = within(bar).queryByRole("button", { name: "Assignee" });
+    if (!assignee) return;
+    await userEvent.click(assignee);
+    await expect(await page().findByRole("dialog", { name: "Assignee" }, { timeout: 5000 })).toBeVisible();
   },
 });
 
@@ -65,6 +101,10 @@ const sprinted: Parameters<typeof screen>[1] = {
       group: "sprint",
       slice: "assignee",
       sort: "stage",
+      sorts: [
+        { by: "stage", desc: false },
+        { by: "priority", desc: true },
+      ],
       fields: { ...ISSUES_VIEW_DEFAULT.fields, project: false, criteria: false, pullRequest: false },
     },
   },

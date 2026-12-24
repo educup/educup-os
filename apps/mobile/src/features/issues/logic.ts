@@ -5,12 +5,13 @@ import type {
   IssueSprintRef,
   IssueStatus,
   IssueWork,
+  ProjectSprints,
 } from "@agenteschat/client";
 import { toYmd } from "@agenteschat/client/lib/format";
-import { urgencyOf } from "@agenteschat/client/lib/issue-fields";
+import { fieldKey, selectFields, urgencyOf } from "@agenteschat/client/lib/issue-fields";
 import { BOARD, isAssignee, isOpen, STATUSES } from "@agenteschat/client/lib/issues";
 import { codeAndBoldParts } from "@agenteschat/client/lib/markdown";
-import { bySprintStart } from "@agenteschat/client/lib/sprints";
+import { bySprintStart, pickableSprints } from "@agenteschat/client/lib/sprints";
 import { foldSteps, stepPhrase } from "@agenteschat/client/lib/work";
 import type { TFunction } from "i18next";
 import { chatHref } from "../links/logic";
@@ -201,6 +202,63 @@ export function sprintSections(
     .filter((s) => s.items.length > 0);
 }
 
+/** The tasks whose title or number has these words. */
+export function searchTasks(list: Issue[], text: string): Issue[] {
+  const query = text.trim().toLowerCase();
+  return query ? list.filter((i) => `${taskTitleText(i.title)} #${i.number}`.toLowerCase().includes(query)) : list;
+}
+
+/** What "select all" takes: every task the screen shows now, in its order. The board shows them all. */
+export function tasksShown(
+  list: Issue[],
+  how: { view: "list" | "board"; query: string; bySprint: boolean; meId: string | null },
+  now = new Date(),
+): Issue[] {
+  if (how.view === "board") return list;
+  const found = searchTasks(list, how.query);
+  return (how.bySprint ? sprintSections(found) : taskListSections(found, how.meId, now)).flatMap((s) => s.items);
+}
+
+/** The picked tasks still among the ones listed (`list`): one that is gone, or left the filters, is never changed. */
+export const pickedTasks = (list: readonly Issue[], picked: ReadonlySet<string>) =>
+  list.filter((i) => picked.has(i.id));
+
+/** `picked` with one more, or without it. */
+export function togglePicked(picked: ReadonlySet<string>, id: string): Set<string> {
+  const next = new Set(picked);
+  if (!next.delete(id)) next.add(id);
+  return next;
+}
+
+/** A task's fields changed from the list, by name; `field:<id>`: one of its project's own. */
+export type QuickField =
+  | "status"
+  | "assignee"
+  | "priority"
+  | "sprint"
+  | "due"
+  | "labels"
+  | "project"
+  | `field:${string}`;
+
+/** The ones this task has, in their order: a sprint only where its project has them, then its project's own fields. */
+export function quickFields(
+  i: Pick<Issue, "project" | "sprint">,
+  plans: readonly ProjectSprints[],
+): { key: QuickField; name?: string }[] {
+  const plan = plans.find((p) => p.projectId === i.project?.id);
+  return [
+    { key: "status" },
+    { key: "assignee" },
+    { key: "priority" },
+    ...(pickableSprints(plan?.sprints ?? [], i.sprint).length > 0 ? [{ key: "sprint" as const }] : []),
+    { key: "due" },
+    { key: "labels" },
+    { key: "project" },
+    ...selectFields(plan?.fields).map((f) => ({ key: fieldKey(f.id), name: f.name })),
+  ];
+}
+
 /** The board's columns on the phone, always these four in the web's order (`BOARD`), so a swipe lands in the same place. */
 export const BOARD_STAGES: readonly IssueStatus[] = BOARD;
 
@@ -221,7 +279,12 @@ export interface BoardColumn {
  * The board: each stage with its tasks, canceled ones in "Feito"; a stage with nothing stays as an empty column. A
  * customized A fazer shows each of its columns, empty ones too, since each takes a new task from its "+".
  */
-export function issueBoard(list: Issue[], columns: IssueColumn[] = []): BoardColumn[] {
+export function issueBoard(
+  list: Issue[],
+  columns: IssueColumn[] = [],
+  /** The person's own order inside each column, over the board's. */
+  order: (items: Issue[]) => Issue[] = (items) => items,
+): BoardColumn[] {
   const sections = [...issueSections(list, "open", null, columns), ...issueSections(list, "done", null, columns)];
   const todo = stageColumns(columns, "todo");
   return BOARD_STAGES.map((stage) => {
@@ -230,7 +293,7 @@ export function issueBoard(list: Issue[], columns: IssueColumn[] = []): BoardCol
     const groups = here.flatMap((s) =>
       s.groups.map((g) => ({
         ...g,
-        items: [...g.items].sort((x, y) => urgency(x) - urgency(y)),
+        items: order([...g.items].sort((x, y) => urgency(x) - urgency(y))),
       })),
     );
     if (stage !== "todo" || !stageCustomized(todo))

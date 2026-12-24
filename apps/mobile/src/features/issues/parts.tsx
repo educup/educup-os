@@ -37,13 +37,13 @@ import {
 } from "@/ui";
 import { SocialMark } from "@/ui/auth/SocialMarks";
 import { mediaRowAxis } from "@/ui/media-row";
-import { router } from "@/ui/navigation";
 import { useRowDirectory } from "../chat/row-data";
 import { AgentFace, Face } from "../shared/Face";
 import { useColors } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { MentionCount, Tile, useSurface } from "../shared/parts";
 import { criteriaProgress, type IssueState, issueState, latestPr } from "./logic";
+import { type TaskActs, useTaskPress } from "./task-press";
 
 /** The colors of the tasks' stages and labels, for every card and row of the screen. */
 export const Colors = createContext<TaskColors>(taskColors([]));
@@ -398,9 +398,15 @@ export const BoardCard = memo(function BoardCard({
   project = true,
   mentions,
   unread,
+  acts = null,
+  picked = null,
 }: {
   issue: Issue;
   live: boolean;
+  /** What holding it opens; null for who can't change tasks. */
+  acts?: TaskActs | null;
+  /** While tasks are being picked: whether this one is. */
+  picked?: boolean | null;
   /** Its project among the facts. A project's own board leaves it out. */
   project?: boolean;
   /** Mentions of me not read in its conversation (ADR 0145), red as on the web's card; the board reads them for all. */
@@ -410,6 +416,7 @@ export const BoardCard = memo(function BoardCard({
 }) {
   const { t } = useTranslation();
   const dir = useRowDirectory();
+  const press = useTaskPress(i, acts, picked);
   const surface = useSurface();
   const reduced = useReducedMotion();
   const axis = mediaRowAxis(24, textLineOf("small", useFontScale()));
@@ -420,8 +427,7 @@ export const BoardCard = memo(function BoardCard({
     <PressScale
       haptic={false}
       fill={false}
-      onPress={() => router.push(`/issues/${i.number}`)}
-      accessibilityRole="button"
+      {...press}
       accessibilityLabel={[
         t("issues.open", { number: i.number, title: i.title }),
         words,
@@ -443,7 +449,12 @@ export const BoardCard = memo(function BoardCard({
           />
         </Animated.View>
       ) : null}
-      <TaskTitle title={i.title} variant="subhead" numberOfLines={CARD_TITLE_LINES} style={styles.title} />
+      <View style={styles.titleLine}>
+        <View style={styles.titleWords}>
+          <TaskTitle title={i.title} variant="subhead" numberOfLines={CARD_TITLE_LINES} style={styles.title} />
+        </View>
+        {picked === null ? null : <PickMark on={picked} />}
+      </View>
       <CardFacts issue={i} mentions={mentions} unread={unread} project={project} />
       {i.status === "done" && i.backgroundWork?.result ? (
         <Text variant="caption" tone="ink2">
@@ -471,6 +482,12 @@ export const BoardCard = memo(function BoardCard({
     </PressScale>
   );
 });
+
+/** A task being picked, or not, at its row's or its card's end. */
+export function PickMark({ on }: { on: boolean }) {
+  const c = useColors();
+  return <Icon name={on ? "checkc" : "circle"} size={22} color={on ? c.ink : c.faint} />;
+}
 
 /** A card's title at most: a long task reads on its screen. */
 const CARD_TITLE_LINES = 3;
@@ -590,6 +607,8 @@ const styles = StyleSheet.create({
   bold: { fontWeight: "600" },
   heavy: { fontWeight: "700" },
   title: { fontWeight: "600" },
+  titleLine: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
+  titleWords: { flex: 1, minWidth: 0 },
   // The approval card's sky at the top, fading into the card (the web's 64px).
   sky: { position: "absolute", top: 0, left: 0, right: 0, height: 64 },
   // A narrow card wraps between the facts, never inside one.

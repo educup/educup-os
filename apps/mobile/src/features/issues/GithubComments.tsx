@@ -2,7 +2,7 @@ import { useGithubComments, useTaskRepository } from "@agenteschat/client";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
-import { Button, Text } from "@/ui";
+import { Button, SCREEN_X, Text } from "@/ui";
 import { openLink } from "../links/open-link";
 import { useMeId, useOrgId } from "../shared/hooks";
 import { TextArea } from "../shared/TextArea";
@@ -21,7 +21,7 @@ function External({ orgId, id }: { orgId: string; id: string }) {
   const c = useGithubComments(orgId, id, open);
   const busy = c.state === "sending";
   return (
-    <View style={{ gap: 8 }}>
+    <View style={{ gap: 8, paddingHorizontal: SCREEN_X }}>
       <Button
         variant="text"
         label={t("common.githubExternal")}

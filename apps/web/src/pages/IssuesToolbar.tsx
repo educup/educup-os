@@ -6,7 +6,6 @@ import {
   ISSUES_DONE,
   ISSUES_GROUPS,
   ISSUES_SLICES,
-  ISSUES_SORTS,
   type IssuesViewChange,
   isDefaultIssuesView,
   issueAssigneeKeys,
@@ -34,6 +33,7 @@ import { actorFromKey, actorKey, NO_ACTOR, useActors } from "@/components/actors
 import { useFilterCopy } from "@/components/filters";
 import { useOrg } from "@/components/org-context";
 import { LayoutCards, ViewOptions } from "@/components/ViewOptions";
+import { SortBy } from "./IssueSort";
 
 /** Each priority's mark: the chips', and a flag for the normal one (which has no chip). */
 export const PRIORITY_ICON: Record<IssuePriority, IconName> = { high: "arrowUp", normal: "flag", low: "dash" };
@@ -276,16 +276,7 @@ export function DisplayButton({
           ].map((s) => ({ value: s, label: fieldName(s) ?? t(`issues.display.slices.${s as "none"}`) }))}
         />
       </div>
-      <div className="view-options__row view-options__row--col">
-        <span className="view-options__label">{t("issues.display.sort")}</span>
-        <Segmented
-          size="sm"
-          label={t("issues.display.sort")}
-          value={view.sort}
-          onValueChange={(sort) => onChange({ sort })}
-          options={ISSUES_SORTS.map((s) => ({ value: s, label: t(`issues.display.order.${s}`) }))}
-        />
-      </div>
+      <SortBy view={view} sprints={sprints} fields={fields} onChange={onChange} />
       <div className="view-options__row view-options__row--col">
         <span className="view-options__label" id={`${id}-fields`}>
           {t("issues.display.fields")}
