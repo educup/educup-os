@@ -2,7 +2,7 @@ import type { Issue, ProjectField } from "@agenteschat/client";
 import { byUrgency } from "@agenteschat/client/lib/issue-fields";
 import { isOpen } from "@agenteschat/client/lib/issues";
 import type { TFunction } from "i18next";
-import { pickOne } from "../shared/PickerSheet";
+import { type PickOption, pickOne } from "../shared/PickerSheet";
 import { taskTitleText } from "./logic";
 import { ProjectDot } from "./parts";
 
@@ -12,18 +12,25 @@ const NONE = "none";
 export const fieldLabel = (t: TFunction, field: Pick<ProjectField, "kind" | "name">) =>
   field.kind === "priority" ? t("issues.form.priority") : field.name;
 
-/** An option of one of a project's fields: its id, null for none, undefined when the person left without choosing. */
-export async function pickFieldOf(t: TFunction, field: ProjectField, value: string | null) {
+/** A field's options as a picker lists them, a scale's from the most urgent. */
+export const fieldOptions = (field: ProjectField): PickOption[] =>
+  (field.kind === "priority" ? byUrgency(field) : field.options).map((o) => ({
+    key: o.id,
+    label: o.name,
+    leading: { kind: "node", node: <ProjectDot color={o.color} /> },
+  }));
+
+/**
+ * An option of one of a project's fields: its id, null for none, undefined when the person left without choosing.
+ * `value` left out: several tasks that differ, none checked.
+ */
+export async function pickFieldOf(t: TFunction, field: ProjectField, value: string | null | undefined) {
   const name = fieldLabel(t, field);
   const picked = await pickOne({
     title: name,
-    value: value ?? NONE,
+    value: value === null ? NONE : value,
     options: [
-      ...(field.kind === "priority" ? byUrgency(field) : field.options).map((o) => ({
-        key: o.id,
-        label: o.name,
-        leading: { kind: "node" as const, node: <ProjectDot color={o.color} /> },
-      })),
+      ...fieldOptions(field),
       {
         key: NONE,
         label: t("issues.fields.none", { field: name }),

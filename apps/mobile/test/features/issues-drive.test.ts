@@ -808,8 +808,8 @@ describe("an agent picked for a task that couldn't start", () => {
     // The first agent picked for a new task; on a task, the first agent it gets (the others it has stay).
     expect(src("NewIssueForm.tsx")).toContain("start.run(issue, starter.id, { created: true })");
     expect(src("NewIssueForm.tsx")).toContain('const starter = who.find((a) => a.type === "agent");');
-    expect(src("IssueScreen.tsx")).toContain("const starter = firstAgentAdded(was, next);");
-    expect(src("IssueScreen.tsx")).toContain(
+    expect(src("pickers.ts")).toContain("const starter = firstAgentAdded(was, next);");
+    expect(src("pickers.ts")).toContain(
       'if (starter) return start.run({ ...i, assignees: was }, starter.id, { done: t("mobile.issues.changed") });',
     );
     const hook = src("useStartAgent.ts");

@@ -14,8 +14,8 @@ export type TaskPick =
    * the tap is taken back on screen.
    */
   | { what: "who"; value: readonly Actor[]; apply: (who: Actor[], was: Actor[]) => unknown }
-  /** A task's project (its own stays listed when archived), or none. */
-  | { what: "project"; value: IssueProjectRef | null; apply: (projectId: string | null) => void }
+  /** A task's project (its own stays listed when archived), or none; undefined: several tasks that differ. */
+  | { what: "project"; value: IssueProjectRef | null | undefined; apply: (projectId: string | null) => void }
   /** Tarefas' filter: every task (""), a project's id, or the tasks with none (`NO_PROJECT`). */
   | { what: "projectFilter"; value: string; apply: (key: string) => void }
   /** A board column, grouped by stage. */
@@ -24,6 +24,8 @@ export type TaskPick =
   | { what: "repository"; value: string; repositories: readonly TeamRepository[]; apply: (id: string) => void }
   /** A task's labels, several at once: each tap is written back at once. */
   | { what: "labels"; value: readonly string[]; projectId: string | null; apply: (labels: string[]) => void }
+  /** One label for several tasks: a known one or a new one, taken on its tap. */
+  | { what: "label"; value: readonly string[]; projectId: string | null; apply: (label: string) => void }
   /** Who sees a task being written: written back as each option is tapped. */
   | { what: "sees"; value: AudienceChoice; apply: (choice: AudienceChoice) => void };
 

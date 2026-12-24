@@ -177,7 +177,7 @@ export function NewIssueForm() {
       t("common.cancel"),
     );
   const pickSprint = async () => {
-    const next = await pickSprintOf(t, i18n.language, sprints, marks, sprint?.id ?? null);
+    const next = await pickSprintOf(t, i18n.language, [{ sprints }], marks, sprint?.id ?? null);
     if (project && next !== undefined) setPickedSprint({ projectId: project.id, id: next });
   };
   const pickDue = () =>

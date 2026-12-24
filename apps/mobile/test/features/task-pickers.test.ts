@@ -82,8 +82,9 @@ describe("a task's fields picked on their own screen", () => {
     // Nova tarefa follows each tap; a task saves it and asks the first agent it gets.
     expect(src("issues/NewIssueForm.tsx")).toContain('pickOn({ what: "who", value: who, apply: setWho })');
     const task = src("issues/IssueScreen.tsx");
-    expect(task).toContain('pickAssignee: () => pickOn({ what: "who", value: i.assignees, apply: assign }),');
-    expect(task).toContain('.mutateAsync({ type: "update", id: i.id, patch: { assignees: next } })');
+    const pickers = src("issues/pickers.ts");
+    expect(pickers).toContain('pickAssignee: () => show({ what: "who", value: i.assignees, apply: assign }),');
+    expect(pickers).toContain('.mutateAsync({ type: "update", id: i.id, patch: { assignees: next } })');
     for (const gone of ["AssigneePicker", 'toggle("who")', 'open === "who"'])
       expect([gone, task.includes(gone) || src("issues/NewIssueForm.tsx").includes(gone)]).toEqual([gone, false]);
   });
@@ -100,10 +101,11 @@ describe("a task's fields picked on their own screen", () => {
 
   test("a task's head and its bar's \"…\" push the same pickers; its priority and due date are the app's menu", () => {
     const screen = src("issues/IssueScreen.tsx");
-    const pickers = screen.slice(screen.indexOf("function useIssuePickers("), screen.indexOf("function useIssueMenu("));
+    const pickers = src("issues/pickers.ts");
+    expect(screen).toContain("const pickers = useIssuePickers(i);");
     for (const what of ["column", "who", "project"]) expect(pickers).toContain(`what: "${what}"`);
     expect(pickers).toContain('router.push("/issues/pick");');
-    expect(pickers.match(/choose\(\n?\s*t\("/g)?.length).toBe(3);
+    expect(pickers.match(/chooseAction\(\n?\s*t\("/g)?.length).toBe(3);
     expect(pickers).not.toContain("sheet.");
     // The bar: Concluir (Reabrir) as its word, "…" beside it as the system's menu on iOS and the app's on Android.
     const bar = screen.slice(screen.indexOf("function IssueBar("), screen.indexOf("function useFinish("));

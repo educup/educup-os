@@ -9,6 +9,7 @@ import {
   useIssues,
   useProjectSetup,
 } from "@agenteschat/client";
+import { TASK_LABELS_MAX } from "@agenteschat/client/lib/bulk-issues";
 import { labelChoices, labelOf } from "@agenteschat/client/lib/issue-fields";
 import {
   NO_PROJECT,
@@ -19,15 +20,26 @@ import {
 } from "@agenteschat/client/lib/issue-projects";
 import { can } from "@agenteschat/client/lib/permissions";
 import { audienceOfKind } from "@agenteschat/client/lib/who-sees";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { GROUPED_ROW, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, Icon, SearchField } from "@/ui";
+import {
+  Button,
+  GROUPED_ROW,
+  GroupedFooter,
+  GroupedHeader,
+  GroupedList,
+  GroupedRow,
+  Icon,
+  SearchField,
+  SHEET_GAP,
+} from "@/ui";
 import { AGENT_SEARCH_FROM, agentsMatching } from "../dashboards/logic";
 import { Gap, SettingsPage } from "../settings/parts";
 import { Face } from "../shared/Face";
 import { useColors, useDirectory, useMeId, useOrgId } from "../shared/hooks";
+import { SheetTitle } from "../shared/PromptForm";
 import { goBack } from "../shared/parts";
 import { useWhoSeesDraft, WhoSeesRows } from "../shared/WhoSees";
 import { columnChoices, stageCustomized } from "./logic";
@@ -53,19 +65,75 @@ export function TaskPickScreen() {
     // The pick ends with its screen, however it closes.
     return () => closeTaskPick(pick);
   }, [pick]);
-  if (!pick) return null;
+  return pick ? <Picked pick={pick} /> : null;
+}
+
+/** The way out of the sheet a pick shows in; null on its own screen. */
+const PickSheet = createContext<(() => void) | null>(null);
+
+/** The same pick as a step of a sheet (a task's quick changes, in the list): `close` goes back to the step before. */
+export function TaskPickStep({ pick, close }: { pick: TaskPick; close: () => void }) {
+  return (
+    <PickSheet value={close}>
+      <Picked pick={pick} />
+    </PickSheet>
+  );
+}
+
+function Picked({ pick }: { pick: TaskPick }) {
   if (pick.what === "who") return <WhoPick pick={pick} />;
   if (pick.what === "project" || pick.what === "projectFilter") return <ProjectPick pick={pick} />;
   if (pick.what === "column") return <ColumnPick pick={pick} />;
   if (pick.what === "repository") return <RepositoryPick pick={pick} />;
-  if (pick.what === "labels") return <LabelsPick pick={pick} />;
+  if (pick.what === "labels" || pick.what === "label") return <LabelsPick pick={pick} />;
   return <SeesPick pick={pick} />;
 }
 
+/** Leaves the pick: its step of the sheet, or its screen. */
+function useGoBack(): (fallback?: "/issues") => void {
+  const close = useContext(PickSheet);
+  return close ? () => close() : goBack;
+}
+
 /** One choice made: back to where it was asked. */
-function chose(apply: () => void) {
-  apply();
-  goBack("/issues");
+function useChose() {
+  const back = useGoBack();
+  return (apply: () => void) => {
+    apply();
+    back("/issues");
+  };
+}
+
+/** How much of the screen a step with a search keeps, so the sheet doesn't jump at each letter. */
+const SEARCH_ROOM = 0.6;
+
+/** A pick's page: the settings' own on its screen; in a sheet its title over the rows, and the bar's word a button. */
+function PickPage({
+  title,
+  action,
+  search = false,
+  children,
+}: {
+  title: string;
+  action?: { label: string; onPress: () => void };
+  search?: boolean;
+  children: ReactNode;
+}) {
+  const inSheet = useContext(PickSheet) !== null;
+  const { height } = useWindowDimensions();
+  if (!inSheet)
+    return (
+      <SettingsPage title={title} {...(action ? { action } : {})}>
+        {children}
+      </SettingsPage>
+    );
+  return (
+    <View style={[styles.step, search ? { minHeight: height * SEARCH_ROOM } : null]}>
+      <SheetTitle title={title} />
+      <View>{children}</View>
+      {action ? <Button variant="primary" wide label={action.label} onPress={action.onPress} /> : null}
+    </View>
+  );
 }
 
 /**
@@ -75,6 +143,7 @@ function chose(apply: () => void) {
  */
 function WhoPick({ pick }: { pick: Extract<TaskPick, { what: "who" }> }) {
   const { t } = useTranslation();
+  const goBack = useGoBack();
   const dir = useDirectory();
   const meId = useMeId();
   const [query, setQuery] = useState("");
@@ -108,9 +177,10 @@ function WhoPick({ pick }: { pick: Extract<TaskPick, { what: "who" }> }) {
     />
   );
   return (
-    <SettingsPage
+    <PickPage
       title={t("mobile.issues.form.who")}
       action={{ label: t("mobile.common.done"), onPress: () => goBack() }}
+      search={agents.length >= AGENT_SEARCH_FROM}
     >
       {agents.length >= AGENT_SEARCH_FROM ? (
         <View style={styles.search}>
@@ -141,7 +211,7 @@ function WhoPick({ pick }: { pick: Extract<TaskPick, { what: "who" }> }) {
           </GroupedList>
         </>
       )}
-    </SettingsPage>
+    </PickPage>
   );
 }
 
@@ -151,6 +221,7 @@ function WhoPick({ pick }: { pick: Extract<TaskPick, { what: "who" }> }) {
  */
 function ProjectPick({ pick }: { pick: Extract<TaskPick, { what: "project" | "projectFilter" }> }) {
   const { t } = useTranslation();
+  const chose = useChose();
   const c = useColors();
   const { org } = useOrg();
   const projects = useIssueProjects(useOrgId()).data?.projects ?? [];
@@ -189,7 +260,7 @@ function ProjectPick({ pick }: { pick: Extract<TaskPick, { what: "project" | "pr
           ),
         ].map((r) => ({ ...r, on: r.key === pick.value, choose: () => pick.apply(r.key) }));
   return (
-    <SettingsPage title={t("issues.projects.label")}>
+    <PickPage title={t("issues.projects.label")}>
       <Gap />
       <GroupedList>
         {pick.what === "projectFilter" && can(org, "post") && (
@@ -209,7 +280,7 @@ function ProjectPick({ pick }: { pick: Extract<TaskPick, { what: "project" | "pr
       {pick.what === "projectFilter" && pick.value && pick.value !== NO_PROJECT && can(org, "manage_connectors") && (
         <ProjectTitles key={pick.value} projectId={pick.value} />
       )}
-    </SettingsPage>
+    </PickPage>
   );
 }
 
@@ -226,6 +297,7 @@ interface ProjectRow {
 /** The repositories of a project shared from GitHub, each saying when anyone can read it. */
 function RepositoryPick({ pick }: { pick: Extract<TaskPick, { what: "repository" }> }) {
   const { t } = useTranslation();
+  const chose = useChose();
   return (
     <SettingsPage title={t("issues.form.repository")}>
       <Gap />
@@ -246,15 +318,15 @@ function RepositoryPick({ pick }: { pick: Extract<TaskPick, { what: "repository"
   );
 }
 
-/** As many as a task holds (mirror of `cleanLabels`, packages/engine/src/issues.ts). */
-const LABELS_MAX = 20;
-
 /**
  * A task's labels: the ones its GitHub repositories and the workspace's tasks have, the task's own first, and a new one
- * as it is typed in the search. A tap adds one or takes one off and is written back at once.
+ * as it is typed in the search. A tap adds one or takes one off and is written back at once; one label for several
+ * tasks is a single choice, which goes back on its tap.
  */
-function LabelsPick({ pick }: { pick: Extract<TaskPick, { what: "labels" }> }) {
+function LabelsPick({ pick }: { pick: Extract<TaskPick, { what: "labels" | "label" }> }) {
   const { t } = useTranslation();
+  const goBack = useGoBack();
+  const chose = useChose();
   const orgId = useOrgId();
   const tasks = useIssues(orgId).data ?? [];
   const fields = useIssueSprints(orgId).data?.find((p) => p.projectId === pick.projectId)?.fields;
@@ -266,13 +338,18 @@ function LabelsPick({ pick }: { pick: Extract<TaskPick, { what: "labels" }> }) {
     .filter((l) => l.id.includes(query.trim().toLowerCase()))
     .sort((a, b) => Number(pick.value.includes(b.id)) - Number(pick.value.includes(a.id)));
   const toggle = (id: string) => {
-    const next = list.includes(id) ? list.filter((l) => l !== id) : [...list, id].slice(0, LABELS_MAX);
+    if (pick.what === "label") return chose(() => pick.apply(id));
+    const next = list.includes(id) ? list.filter((l) => l !== id) : [...list, id].slice(0, TASK_LABELS_MAX);
     setList(next);
     setQuery("");
     pick.apply(next);
   };
   return (
-    <SettingsPage title={t("issues.labels.title")} action={{ label: t("mobile.common.done"), onPress: () => goBack() }}>
+    <PickPage
+      title={t("issues.labels.title")}
+      {...(pick.what === "labels" ? { action: { label: t("mobile.common.done"), onPress: () => goBack() } } : {})}
+      search
+    >
       <SearchField
         value={query}
         onChangeText={setQuery}
@@ -291,19 +368,19 @@ function LabelsPick({ pick }: { pick: Extract<TaskPick, { what: "labels" }> }) {
             leading={<ProjectDot color={l.color} />}
             label={l.name}
             labelLines={0}
-            checked={list.includes(l.id)}
-            many
+            {...(pick.what === "labels" ? { checked: list.includes(l.id), many: true } : {})}
             onPress={() => toggle(l.id)}
           />
         ))}
       </GroupedList>
-    </SettingsPage>
+    </PickPage>
   );
 }
 
 /** A column: the board's columns under their stage; a board that isn't customized shows just the stages. */
 function ColumnPick({ pick }: { pick: Extract<TaskPick, { what: "column" }> }) {
   const { t } = useTranslation();
+  const chose = useChose();
   const columns = useIssueColumns(useOrgId()).data ?? [];
   const columnLabel = useColumnLabel();
   const stages = columnChoices(columns);
@@ -317,7 +394,7 @@ function ColumnPick({ pick }: { pick: Extract<TaskPick, { what: "column" }> }) {
     />
   );
   return (
-    <SettingsPage title={t("issues.column")}>
+    <PickPage title={t("issues.column")}>
       {stages.some((s) => stageCustomized(s.columns)) ? (
         stages.map((s) => (
           <View key={s.stage}>
@@ -331,7 +408,7 @@ function ColumnPick({ pick }: { pick: Extract<TaskPick, { what: "column" }> }) {
           <GroupedList>{stages.flatMap((s) => s.columns.map(row))}</GroupedList>
         </>
       )}
-    </SettingsPage>
+    </PickPage>
   );
 }
 
@@ -357,6 +434,7 @@ function SeesPick({ pick }: { pick: Extract<TaskPick, { what: "sees" }> }) {
 }
 
 const styles = StyleSheet.create({
+  step: { gap: SHEET_GAP },
   search: { paddingTop: 8, paddingBottom: 12 },
   sees: { gap: 12 },
 });

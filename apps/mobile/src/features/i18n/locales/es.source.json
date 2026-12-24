@@ -3671,6 +3671,24 @@
   "issues.you": {
     "value": "You"
   },
+  "issues.bulk.addWho": {
+    "value": "Add someone"
+  },
+  "issues.bulk.takeOffWho": {
+    "value": "Take someone off"
+  },
+  "issues.bulk.addLabel": {
+    "value": "Add a label"
+  },
+  "issues.bulk.takeOffLabel": {
+    "value": "Take a label off"
+  },
+  "issues.bulk.nothing": {
+    "value": "They were already like that"
+  },
+  "issues.bulk.deleteText": {
+    "value": "They go for everyone, with their conversations and files."
+  },
   "issues.form.title": {
     "value": "New task"
   },
