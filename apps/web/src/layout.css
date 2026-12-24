@@ -15359,10 +15359,10 @@ html .sidebar__section-name:focus-visible:not([data-pointed]),
     padding: 0;
   }
 }
-/* The narrowest phones: the header's three buttons, each with its own room, stand together so the name keeps its. */
+/* The narrowest phones: three buttons share the header, so the name takes the room of its chevron. */
 @media (max-width: 360px) {
-  .sidebar__org {
-    gap: 0;
+  .sidebar__org .sidebar__menu-name > svg {
+    display: none;
   }
 }
 
