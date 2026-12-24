@@ -8699,6 +8699,12 @@
   "channel.replyInThread": {
     "value": "Reply in thread"
   },
+  "channel.replyPrivately": {
+    "value": "Reply privately"
+  },
+  "channel.replyToChannel": {
+    "value": "Reply in channel"
+  },
   "channel.quoteOf": {
     "value": "Reply to {{name}}: {{excerpt}}. See the message"
   },
@@ -23745,7 +23751,16 @@
     "value": "Due date"
   },
   "issues.display.order.updated": {
-    "value": "Recent"
+    "value": "Updated"
+  },
+  "issues.display.order.next": {
+    "value": "Then by"
+  },
+  "issues.display.order.asc": {
+    "value": "Ascending"
+  },
+  "issues.display.order.desc": {
+    "value": "Descending"
   },
   "issues.display.done": {
     "value": "Done"
@@ -24174,6 +24189,12 @@
     "value": {
       "one": "{{count}} task went to {{name}}",
       "other": "{{count}} tasks went to {{name}}"
+    }
+  },
+  "issues.bulkChanged": {
+    "value": {
+      "one": "{{count}} task changed",
+      "other": "{{count}} tasks changed"
     }
   },
   "issues.undo": {

@@ -6,6 +6,7 @@ import { account, withAccounts } from "../ai-accounts/shared";
 import { ADA_ID, ATLAS_ID, ENG_ID, NOW, ORG_ID, screen } from "../app";
 import { withoutAi } from "../onboarding/setup";
 import { dialogOpen, onPage } from "../plays";
+import { said } from "./said";
 
 const meta = {
   title: "Web/Chat/Direct messages",
@@ -23,6 +24,38 @@ export const WithAgent: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ATLAS_ID}`,
   state: (s) => {
     seedDm(s, { type: "agent", id: ATLAS_ID }, { ago: 12, body: "The nightly backup finished without errors." });
     return s;
+  },
+});
+
+/** A private reply (ADR 0334): the quote says the channel its original is in, and leads there. */
+export const PrivateReply: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ATLAS_ID}`, {
+  state: (s) => {
+    const channelId = seedDm(s, { type: "agent", id: ATLAS_ID }, { ago: 12, body: "Good morning." });
+    s.messages.push(
+      said(
+        "m-private",
+        { type: "person", id: s.me?.user.id ?? null },
+        "Can you show me the numbers before we tell everyone?",
+        4,
+        {
+          meta: {
+            replyTo: {
+              messageId: "m-2",
+              threadId: null,
+              channelId: ENG_ID,
+              author: { type: "agent", id: ATLAS_ID },
+              authorName: "Atlas",
+              excerpt: "Sign-in errors are down by half since the deploy.",
+            },
+          },
+        },
+        channelId,
+      ),
+    );
+    return s;
+  },
+  play: async () => {
+    await expect(await onPage(".msg-quote")).toHaveTextContent("· #eng");
   },
 });
 

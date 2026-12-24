@@ -310,6 +310,9 @@ export async function isPersonalDm(db: Executor, orgId: string, channelId: strin
 /** The DM key of a conversation between a person and an agent. */
 export const personAgentDmKey = (userId: string, agentId: string) => keyOf([`u:${userId}`, `a:${agentId}`]);
 
+/** The DM key of a conversation between two people. */
+export const personDmKey = (a: string, b: string) => keyOf([`u:${a}`, `u:${b}`]);
+
 /** The DM key of a conversation between two agents (`ask_agent`, ADR 0034): no person in it. */
 export const agentDmKey = (a: string, b: string) => keyOf([`a:${a}`, `a:${b}`]);
 

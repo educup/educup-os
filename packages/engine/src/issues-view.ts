@@ -6,7 +6,7 @@ const { organizationMembers } = schema;
 /**
  * How a person looks at Tarefas in a workspace (`organization_members.issues_view`): a board or a list, grouped by
  * stage, assignee, priority or sprint, what the panel beside them splits them by (`slice`), the order inside each
- * group, what the cards show, the assignee, priority, label and sprint filters, which finished tasks show (and whether canceled ones do), whether empty groups show, the groups
+ * group (`sorts`), what the cards show, the assignee, priority, label and sprint filters, which finished tasks show (and whether canceled ones do), whether empty groups show, the groups
  * folded shut, and the widths the person gave the list's columns. It lives on the server so the web, the desktop app and the phone open the screen
  * the same way; the search text is never kept. Mirrors `ISSUES_VIEW_DEFAULT` in packages/client/src/lib/issues-view.ts.
  */
@@ -23,6 +23,35 @@ export type IssuesSlice = (typeof ISSUES_SLICES)[number] | FieldKey;
 /** `stage`: by the board's columns, the most urgent first in each. */
 export const ISSUES_SORTS = ["manual", "stage", "priority", "due", "updated"] as const;
 export type IssuesSort = (typeof ISSUES_SORTS)[number];
+/** What a rule of the order can read, besides a project's own fields (ADR 0326, addendum). */
+export const ISSUE_SORT_FIELDS = [
+  "stage",
+  "priority",
+  "due",
+  "updated",
+  "assignee",
+  "project",
+  "sprint",
+  "title",
+  "number",
+  "label",
+] as const;
+export type IssueSortField = (typeof ISSUE_SORT_FIELDS)[number] | FieldKey;
+/** One rule of the order: the next one only breaks its ties. A type, for the jsonb column. */
+export type IssueSort = { by: IssueSortField; desc: boolean };
+/** Every field once, with more of a project's own than a list can read by. */
+export const ISSUES_VIEW_MAX_SORTS = 30;
+/** What `sort`, the order's one word before the rules, stands for. */
+const SORT_RULES: Record<IssuesSort, readonly IssueSort[]> = {
+  manual: [],
+  stage: [
+    { by: "stage", desc: false },
+    { by: "priority", desc: true },
+  ],
+  priority: [{ by: "priority", desc: true }],
+  due: [{ by: "due", desc: false }],
+  updated: [{ by: "updated", desc: true }],
+};
 /** What a card can show besides its number and title. */
 export const ISSUE_CARD_FIELDS = [
   "project",
@@ -80,7 +109,10 @@ export type IssuesView = {
   layout: IssuesLayout;
   group: IssuesGroup;
   slice: IssuesSlice;
+  /** The first rule's name for an app of before `sorts`, or "manual" where it had none. */
   sort: IssuesSort;
+  /** The order inside each group, a rule after the other; empty: the board's own (`manual`). */
+  sorts: IssueSort[];
   fields: Record<IssueCardField, boolean>;
   /** Only tasks with one of these assignees (empty: every task). */
   assignees: string[];
@@ -106,6 +138,7 @@ export const ISSUES_VIEW_DEFAULT: IssuesView = {
   group: "stage",
   slice: "none",
   sort: "manual",
+  sorts: [],
   fields: {
     project: true,
     assignee: true,
@@ -138,6 +171,28 @@ const pickField = <T extends string>(list: readonly T[], value: unknown, fallbac
 const record = (raw: unknown): Record<string, unknown> =>
   raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
 
+/** The word an app of before the rules reads the order as. */
+const sortWord = (sorts: readonly IssueSort[]) => pick(ISSUES_SORTS, sorts[0]?.by, "manual");
+
+/**
+ * The order's rules, each field once. `sorts` decides unless `sort` was written without it: an app of before the rules
+ * sends one word, and may send back the rules it was given beside it, which then no longer start by that word.
+ * Mirrors `sortRules` in packages/client/src/lib/issue-sorts.ts.
+ */
+function sortsOf(view: Record<string, unknown>): IssueSort[] {
+  const word = view.sort === undefined ? null : pick(ISSUES_SORTS, view.sort, "manual");
+  if (!Array.isArray(view.sorts)) return [...SORT_RULES[word ?? "manual"]];
+  const rules = new Map<string, IssueSort>();
+  for (const raw of view.sorts) {
+    const { by, desc } = record(raw);
+    if (typeof by !== "string" || rules.has(by)) continue;
+    if ((ISSUE_SORT_FIELDS as readonly string[]).includes(by) || ISSUES_VIEW_FIELD.test(by))
+      rules.set(by, { by: by as IssueSortField, desc: desc === true });
+  }
+  const sorts = [...rules.values()].slice(0, ISSUES_VIEW_MAX_SORTS);
+  return word === null || word === sortWord(sorts) ? sorts : [...SORT_RULES[word]];
+}
+
 /**
  * The widths a view keeps: known columns only, each a whole number of pixels held between its column's least and
  * most; anything that is not a number is dropped.
@@ -166,11 +221,13 @@ export function issuesViewOf(raw: unknown): IssuesView {
   const labels = Array.isArray(v.labels) ? v.labels : [];
   const sprints = Array.isArray(v.sprints) ? v.sprints : [];
   const collapsed = Array.isArray(v.collapsed) ? v.collapsed : [];
+  const sorts = sortsOf(v);
   return {
     layout: pick(ISSUES_LAYOUTS, v.layout, ISSUES_VIEW_DEFAULT.layout),
     group: pickField(ISSUES_GROUPS, v.group, "stage"),
     slice: pickField(ISSUES_SLICES, v.slice, "none"),
-    sort: pick(ISSUES_SORTS, v.sort, ISSUES_VIEW_DEFAULT.sort),
+    sort: sortWord(sorts),
+    sorts,
     fields: Object.fromEntries(
       ISSUE_CARD_FIELDS.map((f) => [f, typeof fields[f] === "boolean" ? fields[f] : ISSUES_VIEW_DEFAULT.fields[f]]),
     ) as IssuesView["fields"],

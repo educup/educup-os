@@ -11,6 +11,8 @@ import { useSyncExternalStore } from "react";
 export interface ComposerRequest {
   channelId: string;
   text: string;
+  /** For the conversation's own timeline: none of its threads takes it (they share its channel). */
+  main?: boolean;
   /** When it was asked: tells two requests with the same text apart. */
   at: number;
 }
@@ -21,8 +23,8 @@ const changed = () => {
   for (const listener of listeners) listener();
 };
 
-export function requestComposerText(channelId: string, text: string): void {
-  pending = { channelId, text, at: Date.now() };
+export function requestComposerText(channelId: string, text: string, main = false): void {
+  pending = { channelId, text, ...(main ? { main } : {}), at: Date.now() };
   changed();
 }
 
@@ -37,13 +39,16 @@ export function takeComposerRequest(at: number): void {
 export const currentComposerRequest = (): ComposerRequest | null => pending;
 
 /** The request waiting for this conversation, if any. */
-export const composerRequestFor = (request: ComposerRequest | null, channelId: string): ComposerRequest | null =>
-  request?.channelId === channelId ? request : null;
+export const composerRequestFor = (
+  request: ComposerRequest | null,
+  channelId: string,
+  inThread = false,
+): ComposerRequest | null => (request?.channelId === channelId && !(request.main && inThread) ? request : null);
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => void listeners.delete(listener);
 };
 
-export const useComposerRequest = (channelId: string): ComposerRequest | null =>
-  useSyncExternalStore(subscribe, () => composerRequestFor(currentComposerRequest(), channelId));
+export const useComposerRequest = (channelId: string, inThread = false): ComposerRequest | null =>
+  useSyncExternalStore(subscribe, () => composerRequestFor(currentComposerRequest(), channelId, inThread));

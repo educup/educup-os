@@ -4016,6 +4016,10 @@ export const en = {
     reply: "Reply",
     /** A message's second way to answer: in a thread under it, where "Reply" answers in the conversation itself. */
     replyInThread: "Reply in thread",
+    /** In a message's menu: answers it in my DM with who wrote it. */
+    replyPrivately: "Reply privately",
+    /** In the menu of a thread's message: answers it in the channel. */
+    replyToChannel: "Reply in channel",
     quoteOf: "Reply to {{name}}: {{excerpt}}. See the message",
     quoteGone: "Original message deleted",
     quoteNoWords: "Message with no text",
@@ -10833,7 +10837,17 @@ export const en = {
       fields: "On the cards",
       reset: "Back to default",
       by: { stage: "Stage", assignee: "Assignee", priority: "Priority", sprint: "Sprint" },
-      order: { manual: "Manual", stage: "Stage", priority: "Priority", due: "Due date", updated: "Recent" },
+      order: {
+        manual: "Manual",
+        stage: "Stage",
+        priority: "Priority",
+        due: "Due date",
+        updated: "Updated",
+        /** Before the second field of the order and each one after it. */
+        next: "Then by",
+        asc: "Ascending",
+        desc: "Descending",
+      },
       done: "Done",
       doneIs: { all: "All", recent: "Last {{days}} days", hidden: "None" },
       hideEmpty: "Hide empty groups",
@@ -11010,6 +11024,8 @@ export const en = {
       deletedDetail_one: "{{count}} task went to {{name}}",
       deletedDetail_other: "{{count}} tasks went to {{name}}",
     },
+    bulkChanged_one: "{{count}} task changed",
+    bulkChanged_other: "{{count}} tasks changed",
     undo: "Undo",
     criteriaLabel: "{{done}} of {{total}} acceptance criteria",
     checkedBy: "Checked by {{name}}",

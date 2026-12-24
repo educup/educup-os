@@ -30,6 +30,7 @@ export function ThreadPage({
   onGone,
   onBack,
   onSeeInChannel,
+  onReplyInChannel,
   escInside,
   headless,
 }: {
@@ -46,6 +47,8 @@ export function ThreadPage({
   /** In the panel: "Ver em #canal" jumps to this message in the channel beside it instead of navigating (false: not
    * that channel's thread). */
   onSeeInChannel?: (messageId: string, channelId: string) => boolean;
+  /** In the panel: the channel beside it answers this message in its own composer (false: not that channel's thread). */
+  onReplyInChannel?: (message: Message) => boolean;
   /** Docked beside what it is about (a live file's conversation, ADR 0199): Esc closes it only from inside it. */
   escInside?: boolean;
   /** No header of its own: the viewer around a file's comments (ADR 0208) has the file's name and its toggle. */
@@ -159,6 +162,7 @@ export function ThreadPage({
         composerReplacement: archived ? <ArchivedNote thread={thread} /> : undefined,
         panel: Boolean(onClose),
         directReply,
+        replyInChannel: onReplyInChannel,
         // A person's reply here makes it a "Responder" thread (its replies leave the channel's timeline),
         // except a mission's or a range's, which the channel already shows as their own card or marker.
         openThread: !task && !isFile && !thread.mission && !thread.context,

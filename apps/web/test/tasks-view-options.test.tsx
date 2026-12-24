@@ -36,6 +36,11 @@ const closeOverlay = async () => {
   await act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" }));
   await settle(3);
 };
+const choose = async (select: HTMLElement, option: string) => {
+  select.focus();
+  await key(select, "Enter");
+  await click(screen().getByRole("option", { name: option }));
+};
 const display = async () => {
   await click(screen().getByRole("button", { name: /^Exibição: / }));
   return screen().getByRole("dialog", { name: "Exibição" });
@@ -98,9 +103,7 @@ describe("Tarefas: what the view shows and hides", () => {
       within(within(dialog).getByRole("radiogroup", { name: "Concluídas" })).getByRole("radio", { name: "Nenhuma" }),
     );
     await click(within(dialog).getByRole("switch", { name: "Ocultar grupos vazios" }));
-    await click(
-      within(within(dialog).getByRole("radiogroup", { name: "Ordenar por" })).getByRole("radio", { name: "Recentes" }),
-    );
+    await choose(within(dialog).getByRole("combobox", { name: "Ordenar por" }), "Atualizada");
     await closeOverlay();
     expect(columnNames()).not.toContain("Feito");
     expect(state.issuesView).toMatchObject({ done: "hidden", hideEmpty: true, sort: "updated" });
@@ -130,8 +133,11 @@ describe("Tarefas: what the view shows and hides", () => {
     const sort = screen().getByRole("button", { name: "Prioridade", pressed: false });
     await click(sort);
     expect(state.issuesView?.sort).toBe("priority");
+    // Again: the other way round, then the board's own order.
     await click(screen().getByRole("button", { name: "Prioridade", pressed: true }));
-    expect(state.issuesView?.sort).toBe("manual");
+    expect(state.issuesView?.sorts).toEqual([{ by: "priority", desc: false }]);
+    await click(screen().getByRole("button", { name: "Prioridade", pressed: true }));
+    expect(state.issuesView).toMatchObject({ sort: "manual", sorts: [] });
     const todo = screen().getByRole("region", { name: "A fazer" });
     const rows = within(todo).getAllByRole("link", { name: /^#\d+/ }).length;
     expect(rows).toBeGreaterThan(0);

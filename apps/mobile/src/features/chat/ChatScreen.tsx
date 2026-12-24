@@ -465,6 +465,7 @@ function Chat({
     onMission,
     onQuote,
     onRemind,
+    inChannel,
     onSelectText,
     openBrowserLine,
     openMembers,
@@ -591,8 +592,21 @@ function Chat({
       onQuote,
       onResend,
       onOfferDone,
+      inChannel,
     }),
-    [onReply, onSelectText, onMission, onRemind, onLongPress, onRetry, onDiscard, onQuote, onResend, onOfferDone],
+    [
+      onReply,
+      onSelectText,
+      onMission,
+      onRemind,
+      onLongPress,
+      onRetry,
+      onDiscard,
+      onQuote,
+      onResend,
+      onOfferDone,
+      inChannel,
+    ],
   );
 
   // Pushes about this conversation stay quiet while it is on screen (no banner, no buzz), and so does the island.
@@ -603,7 +617,7 @@ function Chat({
     return holdOpenConversation({ orgId, channelId, threadId });
   }, [focused, orgId, channelId, threadId]);
   // "Falar com o Theo" from two agents' conversation: "@theo " in this field, once this screen is in view again.
-  const composerRequest = useComposerRequest(channelId);
+  const composerRequest = useComposerRequest(channelId, isThread);
   const prefill = focused ? composerRequest : null;
   useEffect(() => {
     if (prefill) takeComposerRequest(prefill.at);

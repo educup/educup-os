@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Artifact, Issue, IssueColumn } from "@agenteschat/client";
 import { githubLinkLabel, isGithubLink } from "@agenteschat/client/lib/github-link";
+import { sortIssues, sortReads } from "@agenteschat/client/lib/issue-sorts";
 import { conversationLine, withoutOwnNumber } from "@agenteschat/client/lib/issues";
 import {
   cardPreview,
@@ -717,7 +718,9 @@ describe("a task's number and title on one row; its conversation on the card", (
     // From a project's tasks, the new one starts in that project too.
     expect(screen).toContain('pathname: "/issues/new",');
     expect(screen).toContain("params: { column, ...(project && project !== NO_PROJECT ? { project } : {}) },");
-    expect(screen).toContain("<Board issues={list} columns={columns.data ?? []} mayNew={mayNew} project={shown} />");
+    expect(screen).toContain(
+      "<Board issues={list} order={order} columns={columns.data ?? []} mayNew={mayNew} project={shown} />",
+    );
     // Nova tarefa says the column and puts the task there (an agent picked starts it and moves it on).
     const form = await read("issues/NewIssueForm.tsx");
     expect(form).toContain("useLocalSearchParams<{ column?: string; project?: string }>()");
@@ -808,8 +811,8 @@ describe("an agent picked for a task that couldn't start", () => {
     // The first agent picked for a new task; on a task, the first agent it gets (the others it has stay).
     expect(src("NewIssueForm.tsx")).toContain("start.run(issue, starter.id, { created: true })");
     expect(src("NewIssueForm.tsx")).toContain('const starter = who.find((a) => a.type === "agent");');
-    expect(src("IssueScreen.tsx")).toContain("const starter = firstAgentAdded(was, next);");
-    expect(src("IssueScreen.tsx")).toContain(
+    expect(src("pickers.ts")).toContain("const starter = firstAgentAdded(was, next);");
+    expect(src("pickers.ts")).toContain(
       'if (starter) return start.run({ ...i, assignees: was }, starter.id, { done: t("mobile.issues.changed") });',
     );
     const hook = src("useStartAgent.ts");
@@ -880,6 +883,20 @@ describe("Tarefas by sprint", () => {
       ["s2", [3, 2, 1]],
       [null, [4]],
     ]);
+  });
+});
+
+describe("Tarefas in the order the person chose", () => {
+  test("the board's columns follow it, over what needs someone and the board's own order", () => {
+    const list = [1, 2, 3].map((number) => issue({ number, status: "todo", title: `Task ${4 - number}` }));
+    const todo = (order?: Parameters<typeof issueBoard>[2]) =>
+      issueBoard(list, [], order)
+        .find((b) => b.stage === "todo")
+        ?.groups.flatMap((g) => g.items.map((i) => i.number));
+    const reads = sortReads({ columns: [], projects: [], name: () => "" });
+    expect(todo((items) => sortIssues(items, [{ by: "number", desc: false }], reads))).toEqual([1, 2, 3]);
+    expect(todo((items) => sortIssues(items, [{ by: "title", desc: false }], reads))).toEqual([3, 2, 1]);
+    expect(todo((items) => sortIssues(items, [], reads))).toEqual(todo());
   });
 });
 

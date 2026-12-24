@@ -4219,6 +4219,8 @@ export interface ReplyRef {
   messageId: string;
   /** Its thread (null = the main timeline). */
   threadId: string | null;
+  /** The conversation it is in, when not the one it is quoted in: a private reply (ADR 0334). */
+  channelId?: string;
   author: { type: AuthorType | "app"; id: string | null };
   authorName: string;
   excerpt: string;
@@ -9457,6 +9459,11 @@ export interface IssuesView {
    * the last change (newest first). `stage`: by the board's columns, the most urgent first in each.
    */
   sort: "manual" | "stage" | "priority" | "due" | "updated";
+  /**
+   * The order inside each group: the first rule decides, the next breaks its ties. Empty: `manual`. `sort` is its first
+   * rule's name for an app of before it.
+   */
+  sorts: IssueSort[];
   /** What the cards show besides their number and title. */
   fields: Record<IssueCardField, boolean>;
   /** Only tasks one of these has: `agent:<id>`, `person:<id>`, or `none` for a task nobody has (empty: every task). */
@@ -9480,6 +9487,23 @@ export interface IssuesView {
    */
   widths: Partial<Record<IssueListColumn, number>>;
 }
+/** `desc`: the most urgent, the last changed, the largest first. A task with nothing in the field is last either way. */
+export interface IssueSort {
+  by: IssueSortField;
+  desc: boolean;
+}
+export type IssueSortField =
+  | "stage"
+  | "priority"
+  | "due"
+  | "updated"
+  | "assignee"
+  | "project"
+  | "sprint"
+  | "title"
+  | "number"
+  | "label"
+  | `field:${string}`;
 export type IssueCardField =
   | "project"
   | "assignee"

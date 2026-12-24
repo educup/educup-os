@@ -24,6 +24,7 @@ import { useSheet } from "../shared/SheetHost";
 import { CHAT_TEXT_MAX_SCALE, nameInk, QUICK_REACTIONS } from "./logic";
 import { useRowLook } from "./look";
 import { HistorySheet } from "./MessageHistory";
+import { useReplyPrivately } from "./reply-elsewhere";
 import { useRowDirectory, useRowMeId } from "./row-data";
 import { useRowEnv } from "./row-env";
 import {
@@ -119,6 +120,7 @@ function BuiltMenu({ context, afterMenu }: { context: MessageActionsContext; aft
   const api = useApi();
   const { org } = useOrg();
   const kept = useKeptMessage(orgId, context.message.id);
+  const privately = useReplyPrivately(context.message);
   const writes = useRef<Writes | null>(null);
   const host = useSheet();
   const actions = messageActionsOf(context, runNow, {
@@ -135,6 +137,7 @@ function BuiltMenu({ context, afterMenu }: { context: MessageActionsContext; aft
     resolve: (input, options) => writes.current?.resolve(input, options),
     kept,
     keep: (input, options) => writes.current?.keep(input, options),
+    privately,
     ...(mayDeleteMessage(qc, org, meId, context.message)
       ? {
           confirmDelete: (message) => afterMenu(() => confirmMessageDeletion({ t, toast, qc, orgId }, api, message)),

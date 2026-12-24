@@ -2,10 +2,12 @@ import { afterEach, expect, test } from "bun:test";
 import {
   ISSUE_CARD_FIELDS,
   ISSUE_COLUMN_WIDTHS,
+  ISSUE_SORT_FIELDS,
   ISSUES_GROUPS,
   ISSUES_SORTS,
   ISSUES_VIEW_DEFAULT,
 } from "@agenteschat/engine";
+import { ISSUE_SORT_FIELDS as APP_SORT_FIELDS } from "../../../packages/client/src/lib/issue-sorts";
 import {
   ISSUES_VIEW_DEFAULT as APP_DEFAULT,
   ISSUE_CARD_FIELDS as APP_FIELDS,
@@ -22,6 +24,7 @@ test("Tarefas' view: the engine and the apps know the same parts and start from 
   expect([...APP_FIELDS]).toEqual([...ISSUE_CARD_FIELDS]);
   expect([...APP_GROUPS]).toEqual([...ISSUES_GROUPS]);
   expect([...APP_SORTS]).toEqual([...ISSUES_SORTS]);
+  expect([...APP_SORT_FIELDS]).toEqual([...ISSUE_SORT_FIELDS]);
   expect(APP_DEFAULT).toEqual(ISSUES_VIEW_DEFAULT);
   // The list's columns: the same ones, each with the same width of its own, least and most.
   expect(APP_WIDTHS).toEqual(ISSUE_COLUMN_WIDTHS);
@@ -42,6 +45,10 @@ const mine = {
   group: "assignee",
   slice: "field:3f0c2a9e-1b7d-4c55-9e0a-2d4b6f8a1c3e",
   sort: "priority",
+  sorts: [
+    { by: "priority", desc: false },
+    { by: "assignee", desc: true },
+  ],
   fields: {
     project: false,
     assignee: true,
@@ -103,6 +110,12 @@ test("Tarefas' view: each person's own, per workspace, on every device; known pa
   expect(await fromBefore.json()).toEqual({
     view: { ...mine, labels: [], done: "all", hideEmpty: false, collapsed: [], widths: {} },
   });
+  // An app of before the order's rules saves one word: that is the order, even beside the rules it was given.
+  const { sorts: _sorts, ...oneWord } = mine;
+  for (const old of [oneWord, mine]) {
+    const byDue = await owner(path, { method: "PUT", json: { view: { ...old, sort: "due" } } });
+    expect(await byDue.json()).toEqual({ view: { ...mine, sort: "due", sorts: [{ by: "due", desc: false }] } });
+  }
   // A column at its least and at its most is kept; every column can be given one.
   const ends = { title: ISSUE_COLUMN_WIDTHS.title.min, assignee: ISSUE_COLUMN_WIDTHS.assignee.max };
   const atEnds = await owner(path, { method: "PUT", json: { view: { ...mine, widths: ends } } });
@@ -119,6 +132,8 @@ test("Tarefas' view: each person's own, per workspace, on every device; known pa
     { ...mine, layout: "grid" },
     { ...mine, group: "label" },
     { ...mine, sort: "random" },
+    { ...mine, sorts: [{ by: "color", desc: true }] },
+    { ...mine, sorts: [{ by: "priority" }] },
     { ...mine, priorities: ["urgent"] },
     { ...mine, assignees: ["robot:1"] },
     { ...mine, fields: { ...mine.fields, label: "yes" } },
