@@ -201,6 +201,7 @@ import type {
   JoinApproval,
   JoinClaim,
   JoinRequest,
+  KeptMessage,
   LearnedSkill,
   LinkPreview,
   LocalSpeech,
@@ -727,6 +728,12 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       preview: async (orgId, url, messageId) =>
         (await joinedPreviews?.(orgId, { url, messageId })) ??
         request<{ preview: LinkPreview | null }>(`${org(orgId)}/link-preview`, { query: { url, messageId } }),
+    },
+    savedMessages: {
+      list: (orgId, cursor) => request(`${org(orgId)}/saved-messages`, { query: { cursor } }),
+      state: (orgId) => request(`${org(orgId)}/saved-messages/state`),
+      keep: (orgId, messageId, change) =>
+        request<KeptMessage>(`${org(orgId)}/saved-messages/${enc(messageId)}`, { method: "PUT", json: change }),
     },
     reminders: {
       create: (orgId, input) => request<Reminder>(`${org(orgId)}/reminders`, { json: input }),

@@ -8,6 +8,7 @@ import {
   type DirectMessage,
   dmsQuery,
   isPinnedSelection,
+  type KeptMessage,
   keys,
   type Message,
   type Mission,
@@ -20,6 +21,8 @@ import {
   useApi,
   useCloseMission,
   useFollowThread,
+  useKeepMessage,
+  useKeptMessage,
   useMissionControl,
   usePinMessage,
   usePins,
@@ -122,6 +125,10 @@ export interface MessageActionHands {
   pin: ReturnType<typeof usePinMessage>["mutate"];
   /** Resolves a comment on a picture, a video or a PDF, or opens it again (`useResolveComment`, ADR 0208). */
   resolve: ReturnType<typeof useResolveComment>["mutate"];
+  /** What I did with it for myself (ADR 0332): saved, reminded of it. */
+  kept: KeptMessage | undefined;
+  /** Saves it or lets it go (`useKeepMessage`). */
+  keep: ReturnType<typeof useKeepMessage>["mutate"];
   report: (target: NonNullable<ReturnType<typeof reportTarget>>, name: string) => void;
   history?: (editing: boolean) => void;
   confirmDelete?: (message: Message) => void;
@@ -167,6 +174,8 @@ export function useMessageActions(context: MessageActionsContext, close: (then?:
   const toggle = useToggleReaction(orgId, context.message.id).mutate;
   const pin = usePinMessage(orgId).mutate;
   const resolve = useResolveComment(orgId).mutate;
+  const kept = useKeptMessage(orgId, context.message.id);
+  const keep = useKeepMessage(orgId).mutate;
   const host = useSheet();
   return messageActionsOf(context, close, {
     report: (target, name) => close(() => host.open(<ReportSheet orgId={orgId} name={name} target={target} />)),
@@ -180,6 +189,8 @@ export function useMessageActions(context: MessageActionsContext, close: (then?:
     toggle,
     pin,
     resolve,
+    kept,
+    keep,
     ...(mayDeleteMessage(qc, org, meId, context.message)
       ? {
           confirmDelete: (message) => close(() => confirmMessageDeletion({ t, toast, qc, orgId }, api, message)),
@@ -198,7 +209,7 @@ export function messageActionsOf(
   hands: MessageActionHands,
 ) {
   const { message: m, canMission, inThread, thread, onMission, onRemind, onReply, onSelectText } = context;
-  const { t, orgId, meId, dir, toast, qc, toggle, pin, resolve } = hands;
+  const { t, orgId, meId, dir, toast, qc, toggle, pin, resolve, kept } = hands;
   const pinned = Boolean(m.pinned);
   const togglePin = () => {
     close();
@@ -214,6 +225,18 @@ export function messageActionsOf(
           const full = e instanceof ApiError && e.code === "pins.limit";
           toast({ title: t(full ? "mobile.pins.full" : "mobile.app.failed"), icon: "x" });
         },
+      },
+    );
+  };
+  // Saved for me alone, on anyone's message (ADR 0332): said, with where it went, once the server has it.
+  const toggleSaved = () => {
+    close();
+    const saved = !kept?.saved;
+    hands.keep(
+      { messageId: m.id, saved },
+      {
+        onSuccess: () => toast({ title: t(saved ? "savedMessages.saved" : "savedMessages.unsaved"), icon: "bookmark" }),
+        onError: (e) => toast({ title: errorText(t, e), icon: "x" }),
       },
     );
   };
@@ -346,10 +369,17 @@ export function messageActionsOf(
               ]
             : []),
           {
+            key: "save",
+            icon: "bookmark" as const,
+            symbol: (kept?.saved ? "bookmark.slash" : "bookmark") as MenuSymbol,
+            label: t(kept?.saved ? "savedMessages.unsave" : "savedMessages.save"),
+            onPress: toggleSaved,
+          },
+          {
             key: "remind",
             icon: "clock" as const,
             symbol: "clock" as const,
-            label: t("mobile.remind.aboutThis"),
+            label: t(kept?.remindAt ? "savedMessages.changeReminder" : "savedMessages.remind"),
             // The reminder's sheet takes this one's place (no close in between).
             onPress: () => onRemind(m),
           },

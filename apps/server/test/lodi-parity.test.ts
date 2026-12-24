@@ -267,6 +267,7 @@ const LODI_APP_ONLY: Record<string, string> = {
   "PATCH /issue-views/:viewId": SCREEN_STATE,
   "DELETE /issue-views/:viewId": SCREEN_STATE,
   "PUT /issue-views/:viewId/mine": SCREEN_STATE,
+  "PUT /saved-messages/:messageId": SCREEN_STATE,
   "PUT /me/right-hand-place": SCREEN_STATE,
   "PATCH /me/sidebar": SCREEN_STATE,
   "PUT /me/sidebar": SCREEN_STATE,

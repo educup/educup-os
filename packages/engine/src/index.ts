@@ -469,6 +469,7 @@ export * from "./run-tools";
 export * from "./runs";
 export * from "./sandbox";
 export * from "./sandbox-tools";
+export * from "./saved-messages";
 export * from "./say-now";
 export * from "./schedule";
 export * from "./schedule-reader";

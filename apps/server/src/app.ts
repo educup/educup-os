@@ -102,6 +102,7 @@ import { referralRoutes } from "./routes/app/referrals";
 import { roleRoutes } from "./routes/app/roles";
 import { routineRoutes } from "./routes/app/routines";
 import { sandboxRoutes } from "./routes/app/sandboxes";
+import { savedMessageRoutes } from "./routes/app/saved-messages";
 import { secretRoutes } from "./routes/app/secrets";
 import { skillRoutes } from "./routes/app/skills";
 import { storageRoutes } from "./routes/app/storage";
@@ -327,6 +328,7 @@ export function createApp(options: AppOptions) {
     mount(agentProxyRoutes(deps));
     mount(desktopRoutes(deps));
     mount(notificationRoutes(deps));
+    mount(savedMessageRoutes(deps));
     mount(waitingRoutes(deps));
     mount(toolLabelRoutes(deps));
     mount(pushRoutes(deps));

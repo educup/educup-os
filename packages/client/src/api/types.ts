@@ -2909,6 +2909,29 @@ export interface FirstAgentsEvent {
   id: string;
 }
 
+/** What I did with one message (ADR 0332), mine alone to know: neither, it isn't kept. */
+export interface KeptMessage {
+  messageId: string;
+  saved: boolean;
+  /** When I am reminded of it (ISO); null: no reminder. */
+  remindAt: string | null;
+}
+
+/** A message I keep, as I read it now. */
+export interface SavedMessage extends KeptMessage {
+  channelId: string;
+  threadId: string | null;
+  author: { type: "person" | "agent"; id: string | null };
+  /** Its first words; empty for a confidential one. */
+  text: string;
+  media?: "gif" | "sticker" | "voice";
+  meta?: Record<string, unknown>;
+  /** When it was written. */
+  createdAt: string;
+  /** When I saved it or set its reminder. */
+  keptAt: string;
+}
+
 /** Events for one person (`{ type: "event", scope: "user" }` frames), e.g. approvals they can decide. */
 export type UserEvent =
   | { type: "approval.created" | "approval.decided"; approval: Approval }
@@ -8795,6 +8818,8 @@ export type NotificationKind =
   /** ADR 0297: a call ringing the person (resolved when the ring stops), and one they missed. Open the conversation. */
   | "call_incoming"
   | "call_missed"
+  /** The time I chose to be reminded of a message came (ADR 0332): mine alone, opening it. */
+  | "message_reminder"
   | "thread_reply"
   | "dm"
   | "agent_reply"

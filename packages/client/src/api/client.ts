@@ -266,6 +266,7 @@ import type {
   JoinApproval,
   JoinClaim,
   JoinRequest,
+  KeptMessage,
   LearnedSkill,
   LinkPreview,
   LiveActivityInput,
@@ -384,6 +385,7 @@ import type {
   RunConsultation,
   RunStep,
   S3Input,
+  SavedMessage,
   ScopeGrant,
   ScreenKind,
   SearchFilterInput,
@@ -3318,6 +3320,15 @@ export interface ApiClient {
     quota(orgId: string, agentId: string): Promise<ExternalAgentQuota>;
     /** Its own token's, its connections' and its posts' windows start again from zero (audited). */
     resetQuota(orgId: string, agentId: string): Promise<ExternalAgentQuota>;
+  };
+  /** Messages I keep for myself, and am reminded of in private (ADR 0332). */
+  savedMessages?: {
+    /** Those I may still read, the last kept first. */
+    list(orgId: string, cursor?: string): Promise<{ items: SavedMessage[]; nextCursor: string | null }>;
+    /** Which ones I keep, without their words. */
+    state(orgId: string): Promise<{ items: KeptMessage[] }>;
+    /** Only what is given changes. */
+    keep(orgId: string, messageId: string, change: { saved?: boolean; remindAt?: string | null }): Promise<KeptMessage>;
   };
   /** "Lembrar": one-off reminders in conversations (also routines in Rotinas). */
   reminders?: {
