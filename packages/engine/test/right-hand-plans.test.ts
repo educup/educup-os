@@ -16,6 +16,7 @@ import {
   listMessages,
   type MachineStatus,
   machineAgents,
+  OFFLINE_WAIT_WORDS,
   OpencodeBrain,
   openPersonAgentDm,
   PLAN_OPENED_JOB,
@@ -280,10 +281,10 @@ test("its computer away for what we do to it and nothing to stand in: the run wa
   expect(turns).toBe(0);
   const posted = await fx.db.select().from(schema.messages).where(eq(schema.messages.channelId, dm.id));
   expect(posted.filter((m) => m.meta.bodyCode === "no_ai")).toEqual([]);
-  // Its line says the server is under maintenance and when it is back, and that it answers then.
+  // Its line says it waits for its computer, as for any it can't reach, and that it answers then: never which one, nor
+  // why, to people who may not see it (`OFFLINE_WAIT_WORDS`).
   const waiting = posted.find((m) => m.meta.bodyCode === "brain_unavailable");
-  expect(waiting?.body).toContain("on a server under maintenance");
-  expect(waiting?.body).toContain("I'll answer when it's back.");
+  expect(waiting?.body).toBe(OFFLINE_WAIT_WORDS);
 });
 
 test("its plan's CLI failing and nothing to stand in: its line says what the CLI said", async () => {

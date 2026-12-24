@@ -42,6 +42,7 @@ const EXPECTED: Record<string, Counts> = {
   "calendar.ts": { run: 1 },
   // Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no reached run's words are spoken.
   "calls/bridge.ts": {
+    run: 1,
     unlinked: [
       "the right hand's voice-cap line: fixed text and a date",
       "an agent's written line in a call: the voice service's words, never a personal agent's",
@@ -72,12 +73,13 @@ const EXPECTED: Record<string, Counts> = {
       "a hand-off's trace: by its consultation's keys",
     ],
   },
+  "coding/tasks.ts": { unlinked: ["a coding app's own words, `forRunId` naming the run: closed to personal agents"] },
   "context/asked.ts": { run: 1, stamped: 1 },
   "context/proposals.ts": { stamped: 1 },
   "continuation.ts": { stamped: 2 },
   "delivery.ts": { unlinked: ["`deliverNotice` itself: its callers are listed"] },
   "device-waits.ts": { linked: 1 },
-  "executor.ts": { stamped: 1, run: 1 },
+  "executor.ts": { stamped: 1, run: 2 },
   // An outside agent's words: an answer to a question names the run here that handed it over (`producerRunIds`, phase
   // 4); a post that answers nothing was handed nothing by a run of ours.
   "external-agents/traffic.ts": { linked: 1 },

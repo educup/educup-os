@@ -145,7 +145,7 @@ describe("an external agent's quota", () => {
       actorId: admin.id,
       targetType: "agent",
       targetId: nicole,
-      details: { requests: { minute: 0, day: 60 }, posts: { minute: 3, day: 0 }, connections: 1 },
+      details: { requests: { minute: 0, tenMinutes: 60 }, posts: { minute: 3, day: 0 }, connections: 1 },
     });
   });
 
@@ -202,7 +202,7 @@ describe("an integration app's quota", () => {
       actorId: f.owner.id,
       targetType: "integration_app",
       targetId: app.id,
-      details: { requests: { minute: 5, day: 12 }, posts: { minute: 0, day: 2 } },
+      details: { requests: { minute: 5, tenMinutes: 12 }, posts: { minute: 0, tenMinutes: 2 } },
     });
   });
 
