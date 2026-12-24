@@ -97,6 +97,11 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
     await press(selector, label);
     await tab.settle();
   };
+  /** Answers an options card: ours marks one and sends, where upstream's sends on the press. */
+  const pickOption = async (label: string, scope = "") => {
+    await click(`${scope}.choices-form label`, label);
+    await click(`${scope}button[type="submit"]`, "Enviar");
+  };
   const type = async (body: string, id = dm, scope = "") => {
     const composer = `${scope}.ac-composer`;
     const copies = async () => (await rows(id)).filter((m) => m.body === body).length;
@@ -107,9 +112,17 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
     await click(`${composer}__send`);
     await wait("message did not reach the server", async () => (await copies()) > prior);
   };
+  /** A message's bar is built once the pointer reaches its row. */
+  const reach = (id: string) =>
+    tab.run(
+      `document.querySelector('[data-message-id="${id}"] .ac-msg__body, [data-message-id="${id}"]')?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }))`,
+    );
   const replyTo = async (id: string, body: string, channel = dm) => {
     const selector = `[data-message-id="${id}"] button[aria-label="Responder"]`;
-    await wait("reply action missing", async () => (await count(selector)) > 0);
+    await wait("reply action missing", async () => {
+      await reach(id);
+      return (await count(selector)) > 0;
+    });
     await tab.run(`document.querySelector('${selector}').click()`);
     await tab.settle();
     assert.equal(await count(".composer-quote"), 1);
@@ -166,7 +179,7 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
         desktop.run<boolean>(`[...document.querySelectorAll(".side-rows--threads .side-row")].some(
           row => row.textContent.includes(${JSON.stringify(title)}))`);
       const checkOther = async (moved: boolean) => {
-        const label = moved ? "Abrir thread" : "Continuar em uma thread";
+        const label = moved ? "Abrir hilo" : "Continuar en un hilo";
         await wait("the other screen lost the card or opened the thread on its own", () =>
           observer.run<boolean>(`!document.querySelector(".thread-panel") &&
             document.querySelectorAll('${askCard}').length === ${moved ? 0 : 1} &&
@@ -178,7 +191,7 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
       // have the DM link, but the question is about to appear in this thread.
       delay.pause((url) => url.pathname.endsWith("/messages") && url.searchParams.get("threadId") === anchor);
       try {
-        await press(controls, "Continuar em uma thread");
+        await press(controls, "Continuar en un hilo");
         await wait(
           "the thread never started loading",
           async () => delay.pending() && (await count(".thread-panel .ac-composer textarea")) === 1,
@@ -191,7 +204,7 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
       }
       await tab.settle();
       await wait("the thread did not open at its question", async () => (await count(threadCard)) === 1);
-      await shown("Continuar no chat principal");
+      await shown("Continuar en el chat principal");
       await wait("the main timeline still has the question", async () => (await count(askCard)) === 1);
       assert.equal(await cardPlace(), anchor);
       assert.equal(await count(`[data-message-id="${anchor}"] .work-card__question`), 0);
@@ -204,7 +217,7 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
       // as the only request is back, on both screens, even before that read finishes.
       delay.pause((url) => url.pathname.endsWith(`/channels/${dm}/threads`));
       try {
-        await press(`.thread-panel ${controls}`, "Continuar no chat principal");
+        await press(`.thread-panel ${controls}`, "Continuar en el chat principal");
         await wait(
           "did not return to the original chat",
           async () => delay.pending() && (await count(".thread-panel")) === 0 && (await count(askCard)) === 1,
@@ -241,7 +254,7 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
     assert.equal(await count(".thread-panel, .thread-line"), 0, "the last place resurrected the empty thread");
     await shot("15-resume");
     step("DM · reopen the selected thread after reload and deliver the answer there only");
-    await click(controls, "Continuar em uma thread");
+    await click(controls, "Continuar en un hilo");
     await wait("question missing after the second move", async () => (await count(threadCard)) === 1);
     await open();
     await wait("card missing after reload", async () => (await count(controls)) > 0);
@@ -251,15 +264,15 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
     if (size === "desktop") {
       const side = ".side-rows--threads .side-row";
       await wait("the DM sidebar did not show who is needed", () =>
-        tab.run<boolean>(`document.querySelector('${side}')?.innerText.includes("Esperando você") === true`),
+        tab.run<boolean>(`document.querySelector('${side}')?.innerText.includes("Esperándote") === true`),
       );
       await click(side, title);
       await wait("the sidebar did not open the pending question", async () => (await count(threadCard)) === 1);
-      await click('.thread-panel button[aria-label="Fechar painel"]');
+      await click('.thread-panel button[aria-label="Cerrar panel"]');
       await wait("the thread panel did not close", async () => !(await count(".thread-panel")));
       assert.equal(await cardPlace(), anchor, "closing the panel changed where the job replies");
     }
-    await click(controls, "Abrir thread");
+    await click(controls, "Abrir hilo");
     await wait("moved question missing after reload", async () => (await count(threadCard)) === 1);
     step("DM · a second request in the selected thread does not answer the pending question");
     const followUp = "Qual é o horário da feira?";
@@ -292,7 +305,7 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
     await shot("15-finished");
     await open();
     assert.equal(await count(`[data-message-id="${delivery.id}"]`), 0);
-    await click(controls, "Ver resultado");
+    await click(controls, "Ver el resultado");
     await shown(report);
     await assertSingle(delivery.id);
 
@@ -306,12 +319,12 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
     const pending = drain();
     try {
       await wait("provider did not start the work", async () => f.remaining() === 0);
-      await shown("Continuar em uma thread");
+      await shown("Continuar en un hilo");
       const job = (await jobs()).find((j) => j.title === action);
       assert(job);
       const button = `[data-message-id="${job.anchorMessageId}"] .work-card button`;
-      await click(button, "Continuar em uma thread");
-      await shown("Continuar no chat principal");
+      await click(button, "Continuar en un hilo");
+      await shown("Continuar en el chat principal");
       assert.equal((await rows(channelId)).filter((m) => m.threadId === job.anchorMessageId).length, 0);
       await shot("16-no-reply-yet");
     } finally {
@@ -328,7 +341,7 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
     await assertSingle(request.id);
     assert.equal(f.executed.length, executions);
     await shot("16-approval");
-    await click(".thread-panel .work-card button", "Continuar no chat principal");
+    await click(".thread-panel .work-card button", "Continuar en el chat principal");
     await wait(
       "approval did not follow the job back",
       async () => (await count(".thread-panel")) === 0 && (await count(approve)) === 1,
@@ -362,7 +375,7 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
     const rootId = printing.anchorMessageId;
     const printButton = `[data-message-id="${rootId}"] .work-card button`;
     const oldCard = `[data-message-id="${format.id}"]`;
-    await click(printButton, "Continuar em uma thread");
+    await click(printButton, "Continuar en un hilo");
     await wait("first question did not move", async () => (await count(`.thread-panel ${oldCard}`)) === 1);
     script(ask(next, ["Fosco", "Brilhante"]));
     await click(`.thread-panel ${oldCard} .rq__choice`, "A5");
@@ -375,7 +388,7 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
     // longer claim that the second question needs an answer there too.
     delay.pause((url) => url.pathname.endsWith(`/channels/${channelId}/threads`));
     try {
-      await press(`.thread-panel ${printButton}`, "Continuar no chat principal");
+      await press(`.thread-panel ${printButton}`, "Continuar en el chat principal");
       await wait(
         "lost the new question or the link to the previous answer",
         async () =>
@@ -388,16 +401,16 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
       const history = await rows(channelId);
       assert.equal(history.find((m) => m.id === format.id)?.threadId, rootId);
       assert.equal(history.find((m) => m.id === paper.id)?.threadId, null);
-      await wait("no option to continue in the same thread", () => text("Continuar nesta thread"));
-      assert.equal(await text("Continuar em uma thread"), false);
+      await wait("no option to continue in the same thread", () => text("Continuar en este hilo"));
+      assert.equal(await text("Continuar en un hilo"), false);
       await wait("the previous answer still asks for a reply in the thread", () =>
-        tab.run<boolean>(`document.querySelector(".thread-line")?.innerText.includes("1 resposta") === true &&
+        tab.run<boolean>(`document.querySelector(".thread-line")?.innerText.includes("1 respuesta") === true &&
           !document.querySelector(".thread-line")?.innerText.includes("Esperando")`),
       );
       if (size === "desktop")
         await wait("the sidebar lost the previous answer or still asks for the returned one", () =>
           tab.run<boolean>(
-            `document.querySelector(".side-rows--threads .side-row")?.innerText.includes("2 mensagens") === true`,
+            `document.querySelector(".side-rows--threads .side-row")?.innerText.includes("2 mensajes") === true`,
           ),
         );
       await shot("17-history-delayed");
@@ -417,7 +430,7 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
     await wait("earlier answer missing from history", async () => (await count(`.thread-panel ${oldCard}`)) === 1);
     assert.equal(await count(`.thread-panel ${newCard}`), 0);
     assert.equal((await rows(channelId)).find((m) => m.id === paper.id)?.threadId, null);
-    await click(`.thread-panel ${printButton}`, "Ver pergunta");
+    await click(`.thread-panel ${printButton}`, "Ver la pregunta");
     await wait(
       "history did not link to the main question",
       async () => (await count(".thread-panel")) === 0 && (await count(newCard)) === 1,
@@ -546,7 +559,7 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
   await assertSingle(card.id);
   await flat();
   await shot("01-preview-reply");
-  await click(".work-card button", "Ver pergunta");
+  await click(".work-card button", "Ver la pregunta");
   await assertSingle(card.id);
   assert.equal(await count(".work-card__question"), 0);
   await flat();
@@ -567,7 +580,7 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
     (await f.api(`/questions/${card.meta.questionId}/answer`, { json: { choice: "Quadrado" } })).status,
     409,
   );
-  await click(".work-card button", "Ver resultado");
+  await click(".work-card button", "Ver el resultado");
   await assertSingle(done.resultMessageId);
   await flat();
   await shot("02-report");
@@ -587,7 +600,7 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
   await shot("03-choices");
   const picked = "A trilha acústica foi aplicada.";
   script(say(picked));
-  await click(".choices__options .rq__choice", "Acústica");
+  await pickOption("Acústica");
   await drain();
   await shown(picked);
   const replies = (await rows(dm)).filter((m) => m.meta.choiceReply);
@@ -641,8 +654,8 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
   const approval = (await rows(dm)).find((m) => m.meta.approvalId);
   assert(approval?.meta.replyTo);
   const approveButton = `[data-approve="${approval.meta.approvalId}"]`;
-  await shown("Ver pedido");
-  await click(".work-card button", "Ver pedido");
+  await shown("Ver la solicitud");
+  await click(".work-card button", "Ver la solicitud");
   await assertSingle(approval.id);
   assert.deepEqual(f.executed, []);
   await flat();
@@ -819,14 +832,14 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
         `(() => {
         const line = document.querySelector('.ac-typing[data-ask]');
         return line?.innerText.includes("As legendas da campanha") &&
-          line.querySelector("button")?.innerText.includes("Ver pergunta") &&
+          line.querySelector("button")?.innerText.includes("Ver la pregunta") &&
           !line.innerText.includes("O catálogo") && !line.innerText.includes(${JSON.stringify(second)});
       })()`,
       ),
     );
     await wait("the question still looks open", () =>
       tab.run<boolean>(
-        `document.querySelector('[data-message-id="${catalogQuestion.id}"]')?.innerText.includes("não precisa mais da resposta") === true`,
+        `document.querySelector('[data-message-id="${catalogQuestion.id}"]')?.innerText.includes("ya no necesita una respuesta") === true`,
       ),
     );
     await flat();
@@ -839,7 +852,7 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
   assert(captions);
   const captionChoices = `[data-message-id="${captions.id}"] .rq__choice`;
   const showCaptions = async () => {
-    await click(".ac-typing[data-ask] button", "Ver pergunta");
+    await click(".ac-typing[data-ask] button", "Ver la pregunta");
     // A DOM match alone can be offscreen or covered by another card. Check the hit target before
     // click() has a chance to scroll the choice into view itself.
     await wait("the shortcut did not reveal the remaining question", () =>
@@ -867,7 +880,7 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
   const stopping = f.t.drain();
   let workId: string;
   try {
-    const button = '.work-card__stop button[aria-label="Parar: Os créditos"]';
+    const button = '.work-card__stop button[aria-label="Detener: Os créditos"]';
     await wait("job missing its stop button", async () => f.remaining() === 0 && (await count(button)) === 1);
     const job = (await jobs()).find((w) => w.title === "Os créditos");
     assert(job);
@@ -903,7 +916,7 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
   try {
     await wait("agent never started the separate answer", async () => f.remaining() === 0);
     await click(`[data-message-id="${stop.id}"] button`, "Continuar");
-    await shown("Espere ele terminar para continuar.");
+    await shown("Espera a que termine para continuar.");
     await shot("06-busy");
     assert.equal((await jobs()).find((job) => job.id === workId)?.status, "canceled");
   } finally {
@@ -914,7 +927,7 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
   await shown(other);
   await wait(
     "temporary conflict never cleared",
-    async () => !(await text("Espere ele terminar para continuar.")),
+    async () => !(await text("Espera a que termine para continuar.")),
     15_000,
   );
   await shot("06-still-stopped");
@@ -968,9 +981,9 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
   assert(failed?.agentRunId);
   assert.equal(await text(unfinished), false);
   await assertSingle(failed.id);
-  const reason = "está fora do ar ou sobrecarregada";
+  const reason = "está caída o sobrecargada";
   const checkRecovery = async (resumed: boolean, page = tab) => {
-    const label = resumed ? "O trabalho foi retomado." : reason;
+    const label = resumed ? "Se reanudó el trabajo." : reason;
     await wait(`missing ${label}`, () =>
       page.run<boolean>(`document.body.innerText.includes(${JSON.stringify(label)})`),
     );
@@ -978,8 +991,8 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
     const body = await page.run<string>("document.body.innerText");
     assert.equal(body.split(reason).length - 1, resumed ? 0 : 1);
     assert(!body.includes("{{provider}}"));
-    assert(!body.includes("Tentar de novo"));
-    assert(!body.includes("Peça de novo"));
+    assert(!body.includes("Intentar de nuevo"));
+    assert(!body.includes("Pide de nuevo"));
     assert.equal(
       await page.run<number>(
         `[...document.querySelectorAll('[data-message-id="${failed.id}"] button')].filter(b => b.innerText.trim() === "Continuar").length`,
@@ -1048,7 +1061,7 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
   assert.equal(await count(".thread-line"), 1);
   const applied = "Centralizei o texto do convite.";
   script(say(applied));
-  await click(".choices__options .rq__choice", "Centralizada");
+  await pickOption("Centralizada");
   await drain();
   await shown(applied);
   await open();
@@ -1105,7 +1118,7 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
   if (size === "desktop")
     await wait(
       "the DM still counts an answered question",
-      () => count('.tm-pill[aria-label="1 tarefa · 1 espera você"]').then((n) => n === 1),
+      () => count('.tm-pill[aria-label="1 tarea · 1 te espera"]').then((n) => n === 1),
       5_000,
     );
   const firstAnswer = (await rows(dm)).filter((m) => m.body === "Com narração");
@@ -1147,7 +1160,7 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
   if (size === "desktop") {
     await wait("DM preview missing the thread label", () =>
       tab.run<boolean>(
-        `[...document.querySelectorAll(".sidebar__preview")].some(el=>el.innerText.includes("Thread · ${shortDone}"))`,
+        `[...document.querySelectorAll(".sidebar__preview")].some(el=>el.innerText.includes("Hilo · ${shortDone}"))`,
       ),
     );
     await shot("09-thread-preview");
@@ -1194,7 +1207,7 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
     await wait("duration check never started", async () => f.remaining() === 0);
     const background = "Apliquei o fundo verde.";
     script(say(background));
-    await click(".choices__options .rq__choice", "Verde");
+    await pickOption("Verde");
     await wait("missing pick in the channel", async () => (await rows(channelId)).some((m) => m.meta.choiceReply));
     await drain();
     await shown(background);
@@ -1229,7 +1242,7 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
     "work inside a deliberate thread has a name",
   );
   await assertSingle(duration.id);
-  await click(".work-card button", "Ver pergunta");
+  await click(".work-card button", "Ver la pregunta");
   await assertSingle(duration.id);
   await shot("12-thread");
   await setThreads(false);
@@ -1252,11 +1265,15 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
   assert.equal(await count(".thread-line"), 1);
 
   step("Channel · deliberately start a separate thread from a work report");
-  const more = `[data-message-id="${review.id}"] button[aria-label="Mais ações da mensagem"]`;
+  const more = `[data-message-id="${review.id}"] button[aria-label="Más acciones del mensaje"]`;
+  await wait("no message menu", async () => {
+    await reach(review.id);
+    return (await count(more)) > 0;
+  });
   await tab.run(`document.querySelector('${more}').focus()`);
   await tab.press("Enter");
-  await shown("Responder na thread");
-  await click('[role="menuitem"]', "Responder na thread");
+  await shown("Responder en el hilo");
+  await click('[role="menuitem"]', "Responder en el hilo");
   await wait("no thread composer", async () => (await count(".thread-panel .ac-composer textarea")) === 1);
   const aside = "A variante curta está pronta.";
   script(begin("A versão curta"), progress("Ajustei a duração."), say(aside));
