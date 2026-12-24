@@ -7,6 +7,7 @@ import { useArtifactDownload } from "@/components/artifacts/ArtifactActions";
 import { useVideoLabels } from "@/components/artifacts/file-parts";
 import { useMaybeArtifactViewer } from "@/components/artifacts/viewer-context";
 import { useOrg } from "@/components/org-context";
+import { useNow } from "@/hooks/useNow";
 
 /**
  * A call's recording in its conversation, posted the moment it stops: saving, then the video to watch here,
@@ -28,7 +29,7 @@ export function RecordingCard({
   const labels = useVideoLabels();
   const download = useArtifactDownload();
   const viewer = useMaybeArtifactViewer();
-  const state = recordingStateOf(card);
+  const state = recordingStateOf(card, useNow(card.state === "processing" ? 60_000 : false));
   const name = recordingFileName(card.startedAt);
   const facts = [
     ...(time ? [time] : []),

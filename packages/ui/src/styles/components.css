@@ -7007,7 +7007,7 @@ html .ac-switch:not([data-state="checked"]):focus-visible:not([data-pointed]) {
   }
   /* The horizon comes up after the ground, slower, as under the workspace's menu. */
   .ac-dialog__scrim[data-state="open"] > .ac-dialog__backdrop {
-    animation: ac-mo-fade 0.9s var(--out) 0.15s both;
+    animation: ac-fade-in 0.9s var(--out) 0.15s both;
   }
   .ac-dialog[data-state="closed"],
   .ac-details[data-state="closed"] {
@@ -17695,7 +17695,9 @@ html .ac-call-tile__muted:focus-visible:not([data-pointed]) {
 .ac-voice-conn__signal :is(.ac-signal__1, .ac-signal__2, .ac-signal__3) {
   opacity: 0.3;
 }
-.ac-voice-conn[data-state="connected"] .ac-voice-conn__signal[data-quality="good"] path,
+.ac-voice-conn[data-state="connected"]
+  .ac-voice-conn__signal[data-quality="good"]
+  :is(.ac-signal__1, .ac-signal__2, .ac-signal__3),
 .ac-voice-conn[data-state="connected"] .ac-voice-conn__signal[data-quality="fair"] :is(.ac-signal__1, .ac-signal__2),
 .ac-voice-conn[data-state="connected"] .ac-voice-conn__signal[data-quality="poor"] .ac-signal__1 {
   opacity: 1;

@@ -206,6 +206,18 @@ function useGaze(self: HTMLElement | null, target: string | null | undefined, my
   return gaze;
 }
 
+/** Whether `until` (ms) is still ahead, drawn again as it passes: nothing else draws a tile then. */
+export function useUntil(until: number) {
+  const [passed, setPassed] = useState(0);
+  useEffect(() => {
+    const left = until - Date.now();
+    if (left <= 0) return;
+    const timer = setTimeout(() => setPassed(until), left);
+    return () => clearTimeout(timer);
+  }, [until]);
+  return until > passed && until > Date.now();
+}
+
 export interface CallTileProps {
   member: CallMember;
   /** This device's own tile. */
@@ -257,6 +269,7 @@ export function CallTile({
   useEffect(() => {
     if (nod > 0) playAgentReaction(reactionKey, "nod", amp);
   }, [nod, amp, reactionKey]);
+  const happy = useUntil(face?.happyUntil ?? 0);
   const pre = face?.speak === "pre";
   useEffect(() => {
     if (pre) playAgentReaction(reactionKey, "inhale");
@@ -401,7 +414,7 @@ export function CallTile({
                 reactionKey={reactionKey}
                 level={level}
                 gaze={faceGaze}
-                expression={face && face.happyUntil > Date.now() ? "happy" : undefined}
+                expression={happy ? "happy" : undefined}
               />
             </HandFace>
           ) : (

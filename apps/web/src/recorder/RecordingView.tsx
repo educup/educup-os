@@ -21,8 +21,8 @@ import { applyFaceEvent, FACE_IDLE } from "@agenteschat/client/lib/call-faces";
 import { type CallMember, createCallStore, useCallSnapshot, withCaption } from "@agenteschat/client/lib/call-store";
 import { ErrorBoundary } from "@agenteschat/client/lib/error-boundary";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useContext, useEffect, useMemo, useRef } from "react";
-import { CallsContext, type CallsValue, useCallState } from "@/calls/CallProvider";
+import { type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { CallsScope, type CallsValue, useCallState } from "@/calls/CallProvider";
 import { CallClock, CallStage } from "@/calls/CallStage";
 import { type CallMedia, CallMediaContext, type CallMediaStatus } from "@/calls/media";
 import { RecordingBadge } from "@/calls/recording";
@@ -202,10 +202,10 @@ function RecorderCalls({
     [session.call.channelId, store],
   );
   return (
-    <CallsContext.Provider value={value}>
+    <CallsScope value={value}>
       <ReadyWhenDrawn store={store} />
       {children}
-    </CallsContext.Provider>
+    </CallsScope>
   );
 }
 
@@ -247,6 +247,11 @@ export function RecordingView({
   onSession: () => void;
 }) {
   const { org, me } = useMemo(() => recorderMembership(session), [session]);
+  // The page is the picture alone: said on <html>, never asked with `:has()`, which would restyle the whole page.
+  useLayoutEffect(() => {
+    document.documentElement.toggleAttribute("data-recording", true);
+    return () => void document.documentElement.toggleAttribute("data-recording", false);
+  }, []);
   return (
     <OrgProvider org={org} me={me}>
       <RecorderCalls session={session} client={client} onSession={onSession}>

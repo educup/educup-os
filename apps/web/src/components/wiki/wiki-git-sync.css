@@ -80,7 +80,7 @@
   text-align: start;
 }
 
-.wiki-git__item:hover span {
+.wiki-git__item:hover .wiki-git__name {
   text-decoration: underline;
 }
 .wiki-git__pending {

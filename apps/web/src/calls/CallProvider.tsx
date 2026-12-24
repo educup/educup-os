@@ -74,6 +74,8 @@ import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { holdReload } from "@/lib/app-version";
 import { useToast } from "@/lib/toast";
+import { useStorePart, useValueStore, type ValueStore } from "@/lib/value-store";
+import { useWhileShown } from "@/lib/visit";
 import { useRealtimeConnection } from "@/realtime/context";
 import {
   type CallMedia,
@@ -170,17 +172,28 @@ function createShownCalls(): ShownCalls & { mark(channelId: string): () => void 
   };
 }
 
+const NO_CALLS: ValueStore<CallsValue | null> = { get: () => null, subscribe: () => () => {} };
+/**
+ * As a store, never the value itself: it is new at each ring and at each conversation that comes on screen or leaves
+ * it, and a context draws its readers in the conversations kept off screen too. A store they hear again once shown.
+ */
+const CallsContext = createContext(NO_CALLS);
+
 /** The calls of this tab: `CallProvider`'s, or the recording view's own stand-in. */
-export const CallsContext = createContext<CallsValue | null>(null);
+export function CallsScope({ value, children }: { value: CallsValue; children: ReactNode }) {
+  const calls = useValueStore<CallsValue | null>(value);
+  return <CallsContext.Provider value={calls}>{children}</CallsContext.Provider>;
+}
 
 /** The calls of this tab, or null outside a workspace (and in tests that mount a page alone). */
-export const useCalls = () => useContext(CallsContext);
+export const useCalls = () => useWhileShown(useContext(CallsContext), (calls) => calls);
 
 const IDLE_STORE = createCallStore();
 
 /** A slice of this tab's call (the idle snapshot outside a workspace). */
 export function useCallState<T>(select: (s: CallSnapshot) => T): T {
-  return useCallSnapshot(useCalls()?.store ?? IDLE_STORE, select);
+  const store = useStorePart(useContext(CallsContext), (calls) => calls?.store ?? IDLE_STORE);
+  return useCallSnapshot(store, select);
 }
 
 /** Whether this tab is in a call: the voice-note recorder steps aside meanwhile (one owner of the mic). */
@@ -776,5 +789,5 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
     ],
   );
 
-  return <CallsContext.Provider value={value}>{children}</CallsContext.Provider>;
+  return <CallsScope value={value}>{children}</CallsScope>;
 }

@@ -446,7 +446,7 @@ function Status({ sync, busy, submit, open }: Controls & { sync: WikiGitSync; op
                   onClick={() => open({ review: conflict.id })}
                   disabled={busy}
                 >
-                  <span>{conflict.path}</span>
+                  <span className="wiki-git__name">{conflict.path}</span>
                   <Icon name="chevronRight" tone="muted" size={16} />
                 </Button>
               ))}
