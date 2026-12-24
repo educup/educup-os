@@ -55,6 +55,7 @@ test("a stored tools' order is never trusted as is: unknown tools dropped, repea
     "threads",
     "agents",
     "issues",
+    "missions",
     "wiki",
     "calendar",
     "team",
@@ -89,7 +90,9 @@ test("an order saved before Início and the app store were tools: Início first,
     "code",
     "taskManager",
   ];
-  expect(sidebarToolOrderOf(saved)).toEqual(["home", ...saved, "appStore"]);
+  // Missions, a tool since, after the tasks.
+  const now = saved.flatMap((id) => (id === "issues" ? [id, "missions" as const] : [id]));
+  expect(sidebarToolOrderOf(saved)).toEqual(["home", ...now, "appStore"]);
   const personal = PERSONAL_SIDEBAR_ITEMS.filter((id) => id !== "home" && id !== "appStore");
   expect(sidebarToolOrderOf(personal, PERSONAL_SIDEBAR_ITEMS)).toEqual([...PERSONAL_SIDEBAR_ITEMS]);
   // Places like the others' (never `auto`: they have no count).
@@ -104,7 +107,7 @@ test("a saved layout holding a removed tool and an unknown one reads as the tool
     wiki: "always",
   });
   expect(sidebarToolOrderOf(["approvals", "drive", "proposals", "from_a_newer_server"])).toEqual([
-    ...SIDEBAR_ITEMS.filter((i) => i !== "drive" && i !== "routines" && i !== "calendar" && i !== "team").slice(0, 6),
+    ...SIDEBAR_ITEMS.filter((i) => i !== "drive" && i !== "routines" && i !== "calendar" && i !== "team").slice(0, 7),
     "drive",
     "routines",
     "calendar",
@@ -295,6 +298,7 @@ test("the tools' order: each person's own, per workspace, every tool once, besid
     "agents",
     "threads",
     "issues",
+    "missions",
     "wiki",
     "routines",
     "calendar",

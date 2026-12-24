@@ -6,6 +6,7 @@ export const destinations = {
   more: "/more",
   threads: "/conversations/threads",
   tasks: "/issues",
+  missions: "/conversations/missions",
   calendar: "/calendar",
   drive: "/drive",
   wiki: "/wiki",

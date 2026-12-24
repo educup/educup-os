@@ -9954,7 +9954,6 @@
     "showCanceled": "Показать отменённые",
     "filterButton": "Фильтр",
     "filterValue": "{{filter}}: {{value}}",
-    "me": "Я",
     "display": {
       "title": "Отображение",
       "label": "Отображение: {{layout}} · {{group}}",

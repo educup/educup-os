@@ -9023,7 +9023,6 @@
     "showCanceled": "显示已取消",
     "filterButton": "筛选",
     "filterValue": "{{filter}}：{{value}}",
-    "me": "我",
     "display": {
       "title": "显示",
       "label": "显示：{{layout}} · {{group}}",

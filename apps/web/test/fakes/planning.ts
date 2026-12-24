@@ -581,11 +581,13 @@ export function createMockPlanning(
     issues: {
       list: async (orgId, filters = {}) => {
         const q = filters.q?.trim().toLowerCase();
+        const user = await me();
+        const isMine = (i: Issue) => !filters.mine || i.assignees.some((a) => a.type === "person" && a.id === user.id);
         const inProject = (i: Issue) =>
           !filters.projectId || (filters.projectId === "none" ? !i.project : i.project?.id === filters.projectId);
         return clone(
           (await store(orgId)).issues
-            .filter((i) => inProject(i) && (!q || `${i.title} #${i.number}`.toLowerCase().includes(q)))
+            .filter((i) => inProject(i) && isMine(i) && (!q || `${i.title} #${i.number}`.toLowerCase().includes(q)))
             .sort((a, b) => b.number - a.number),
         );
       },

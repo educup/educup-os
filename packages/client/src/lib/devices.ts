@@ -18,11 +18,11 @@ import type {
   PhoneDevice,
   WifiPairing,
 } from "../api/types";
-import { DESKTOP_CLOSE, type DesktopMode, type DesktopRetry } from "./desktop-screen";
 import { type SocketBase, socketUrl } from "../realtime/connection";
 import { selfHosted } from "./about";
 import { computerNameOf } from "./computer";
 import { maintenanceLine, maintenanceShort, maintenanceWhen } from "./computer-maintenance";
+import { DESKTOP_CLOSE, type DesktopMode, type DesktopRetry } from "./desktop-screen";
 import { clockAt, firstName, joinNames } from "./format";
 import { computerKind, osName } from "./machines";
 import { norm as fold } from "./tool-review";
