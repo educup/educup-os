@@ -369,6 +369,18 @@ const activeAgents = (db: Executor, orgId: string, viewer?: string) =>
     .orderBy(asc(schema.agents.createdAt));
 
 /**
+ * An agent's state as the apps show it. Beside `agentAiState`, Codex's own sign-in on its computer reads as gone once
+ * Codex itself said so there: a run on it still goes, and hears it from the CLI, so an old report never holds one.
+ */
+export async function shownAiState(deps: AiStatusDeps, agent: AiAgent, viewer?: string): Promise<AgentAi> {
+  const ai = await agentAiState(deps, agent, undefined, viewer);
+  if (ai.state !== "ready" || isRightHand(agent)) return ai;
+  if (brainOf(agent.brain) !== "codex" || agent.brainAccountId || !agent.machineId) return ai;
+  const status = await deps.machines?.status(agent.machineId).catch(() => null);
+  return status?.executors?.codex?.loggedIn === false ? { state: "no_ai", reason: "not_signed_in", own: "codex" } : ai;
+}
+
+/**
  * Every agent that isn't archived, and `any`: at least one of them is ready or waiting for its computer. `background`:
  * its state for background work (`backgroundAiState`) where that differs from the one shown: the right hand's, shown
  * with `viewer`'s own AI.
@@ -379,7 +391,7 @@ export async function orgAiStatus(deps: AiStatusDeps, orgId: string, viewer?: st
     Promise.all(
       (await activeAgents(deps.db, orgId, viewer)).map(async (a) => {
         const [shown, unattended] = await Promise.all([
-          agentAiState(deps, a, undefined, viewer),
+          shownAiState(deps, a, viewer),
           isRightHand(a) ? backgroundAiState(deps, a) : null,
         ]);
         const background = (unattended ?? shown).state;

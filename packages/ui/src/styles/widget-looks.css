@@ -125,21 +125,13 @@
 }
 .wg[data-anchored] .wg__line {
   padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius-xs) var(--radius-section) var(--radius-section);
+  border-radius: var(--radius-xs) var(--radius-lg) var(--radius-lg);
   background: color-mix(in srgb, var(--ink) 5%, var(--wg-bg));
 }
 /* A number without controls can give its agent a second line. Reserve that line for all neighbours
    with a note and balance it at the foot so their figures stay level when a sentence wraps. */
 .wg[data-anchored]:is([data-board-reading], [data-kind="goal"]) > .wg__say:has(+ .wg__body:last-child) .wg__saybub {
   min-height: calc(2 * var(--wg-line-height) + var(--space-2));
-}
-.wg[data-anchored]:is([data-board-reading], [data-kind="goal"]) > .wg__say:has(+ .wg__body:last-child) .wg__line {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  border-radius: var(--radius-xs) var(--radius-lg) var(--radius-lg);
 }
 .wg[data-anchored]:is([data-board-reading], [data-kind="goal"]) > .wg__say + .wg__body:last-child {
   padding-block: var(--space-1) var(--space-6);
@@ -156,17 +148,6 @@
 @media (hover: none) {
   .wg:has(> .wg__head > .wg__acts) .wg__by {
     display: none;
-  }
-}
-/* Leave space for the two actions only while visible. Long titles keep their ellipsis. */
-.wg:is([data-look], [data-anchored]):is(:hover, :focus-within, :has(.wg__acts [data-state="open"]))
-  .wg__head:has(.wg__acts)
-  .wg__title {
-  padding-inline-end: calc(2 * var(--control-h-sm));
-}
-@media (hover: none) {
-  .wg:is([data-look], [data-anchored]) .wg__head:has(.wg__acts) .wg__title {
-    padding-inline-end: calc(2 * var(--control-h-sm));
   }
 }
 .wg[data-look] .wg__title {
@@ -186,13 +167,10 @@
   border-radius: var(--radius-section) var(--radius-section) var(--radius-section) var(--radius-xs);
   background: color-mix(in srgb, var(--ink) 11%, var(--wg-bg));
   color: var(--ink);
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
-.wg[data-lit][data-capped]:not([data-anchored]) .wg__line {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+/* Alone or in its panel a widget has the room: the whole note. */
+.wg:is([data-lit]:not([data-anchored], [data-capped]), [data-panel]) .wg__line {
+  display: block;
 }
 .wg[data-look] > :is(.wg__body, .wc-acts):last-child {
   padding-bottom: var(--space-4);
@@ -325,10 +303,10 @@
 .wg[data-score][data-voice="mono"] :is(.wk-stat__v, .wk-wheel > span, .wc-digits) {
   padding-block-start: 0.09em;
 }
-/* Doto's middle row sits right on the fold. Keep the dots distinct from the rule between the notches. */
+/* Doto's middle row sits right on the fold: a line there makes an 8 of a 0, so the notches alone mark it. */
 .wg[data-score][data-voice="dots"] {
   --wk-flap-weight: 900;
-  --wk-fold-opacity: 0.28;
+  --wk-fold-opacity: 0;
 }
 .wg[data-score] :is(.wk-num:not(:has(.wk-wheels)), .wk-wheel, .wk-stat__v, .wc-digits) {
   position: relative;
@@ -752,6 +730,7 @@
   letter-spacing: -0.02em;
   color: var(--ink);
   overflow-wrap: anywhere;
+  hyphens: auto;
 }
 .wc-count {
   container-type: inline-size;

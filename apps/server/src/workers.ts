@@ -13,6 +13,7 @@ import {
   clearOldOutboxPayloads,
   createOutboxPump,
   type DesktopControl,
+  dropMissingAccounts,
   enqueue,
   enqueueAccountContacts,
   enqueueAutonomyReport,
@@ -46,6 +47,7 @@ import {
   listenForRunCancels,
   type MachineCaller,
   type MailDeps,
+  MEETING_INVITES_JOB,
   type OutboxJob,
   onceOnDatabase,
   type PluginDeps,
@@ -390,6 +392,8 @@ export const WORKER_INTERVALS_MS = {
    * sign-in's limit while their agent has room on another go on there (`wakeParkedWithRoom`).
    */
   planRechecks: 60_000,
+  /** AI accounts a computer's list left out past their grace, with no list since (`dropMissingAccounts`). */
+  missingAccounts: 60_000,
   /** Phones whose setup sat on one step for 10 minutes, each reported once (`claimStuckPhoneSetups`). */
   phoneSetups: 60_000,
   /**
@@ -564,6 +568,9 @@ export function startWorkers(deps: WorkerDeps) {
       await recheckStuckPlans({ db, hub: machines });
       await wakeParkedWithRoom(db);
     });
+  every("missingAccounts", WORKER_INTERVALS_MS.missingAccounts, async () => {
+    await dropMissingAccounts({ db, pubsub: deps.pubsub });
+  });
   every("skillUpdates", WORKER_INTERVALS_MS.skillUpdates, async () => {
     if ((await enqueueSkillUpdates(db)) > 0) void ticks.get("outbox")?.();
   });
@@ -620,6 +627,10 @@ export function startWorkers(deps: WorkerDeps) {
     every("calls", WORKER_INTERVALS_MS.calls, async () => {
       const minute = Math.floor(Date.now() / WORKER_INTERVALS_MS.calls);
       await enqueue(db, { orgId: null, kind: CALL_SWEEP_JOB, payload: {}, dedupeKey: `${CALL_SWEEP_JOB}:${minute}` });
+      if (calls.meetings?.calendar) {
+        const dedupeKey = `${MEETING_INVITES_JOB}:${minute}`;
+        await enqueue(db, { orgId: null, kind: MEETING_INVITES_JOB, payload: {}, dedupeKey });
+      }
     });
   }
   // Next months' message partitions (the boot made this one), and what the server keeps only a while.

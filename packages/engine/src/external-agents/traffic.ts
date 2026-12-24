@@ -657,11 +657,7 @@ export async function postAsExternalAgent(
       { channelId, threadId },
     );
   const { message, runs } = posted;
-  void wakeForRuns(
-    deps.db,
-    p.orgId,
-    runs.map((r) => r.agentId),
-  );
+  void wakeForRuns(deps.db, p.orgId, message.id, runs, message.channelId);
   await publishMessageCreated(deps.pubsub, messageView(message));
   // What it answers there: its "is answering" ends and the receipts read answered, or, for an interim post, they go on
   // (ADR 0281 §6). Best effort: the post stands either way, and the state reads right from the database.

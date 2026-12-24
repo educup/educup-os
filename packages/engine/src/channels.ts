@@ -17,6 +17,7 @@ import {
   sql,
 } from "@agenteschat/db";
 import { resolveChannelAgentAsks } from "./admin-asks";
+import { answersAppSql } from "./app-answers";
 import { managesAgent, OWNER_COLUMNS, ownsAgent, REACH_COLUMNS } from "./audience";
 import { caches } from "./cache";
 import { noteJoined, writeLeftLine } from "./channel-joins";
@@ -499,8 +500,8 @@ export async function listChannels(
     and (u.thread_id is null or ((${userId} = any(u.mentioned_user_ids)
         or ${followsThreadSql(orgId, userId, sql`u.thread_id`)})
       and ${landedAfterSql(u, threadReadAtSql(orgId, userId, sql`u.thread_id`))}))
-    -- Nor one more unread (ADR 0091): it is silent.
-    and u.meta->>'mediaAfter' is null`;
+    -- Nor one more unread (ADR 0091): it is silent, as what my own AI app asked for and reads is for me (ADR 0071).
+    and u.meta->>'mediaAfter' is null and not ${answersAppSql(sql`u.meta`, userId)}`;
   const faces = people
     ? sql`left join lateral (
     select

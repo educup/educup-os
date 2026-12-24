@@ -49,6 +49,12 @@ const EXPECTED: Record<string, Counts> = {
       "what a person asked out loud, handed to the agent they asked: that person's own words",
     ],
   },
+  "calls/meetings.ts": {
+    unlinked: [
+      "the right hand's card for an outside meeting: the platform, who sent it and its state",
+      "what someone in the meeting asked, approved by who sent the right hand: a stranger's words, marked as outside",
+    ],
+  },
   "calls/recap.ts": {
     unlinked: [
       "a call's recap card while it is written: who was in it and for how long, no words of the call",

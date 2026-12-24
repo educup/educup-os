@@ -383,6 +383,7 @@ import type {
   RoutineEvent,
   RoutineHook,
   RoutineInput,
+  RoutineModelView,
   RoutinePatch,
   RoutineRun,
   RoutineRunCall,
@@ -1031,7 +1032,13 @@ export interface ApiClient {
      * Configurações › IA e uso › Uso (ADR 0296): will the AI last until it renews, and a period's use; `account` (a
      * `sources` key) narrows it to one account, null or absent is every one.
      */
-    usageOverview(orgId: string, period?: UsageOverviewPeriod, account?: string | null): Promise<UsageOverview>;
+    /** `zone`: the reader's time zone, for the hours of each part. */
+    usageOverview(
+      orgId: string,
+      period?: UsageOverviewPeriod,
+      account?: string | null,
+      zone?: string | null,
+    ): Promise<UsageOverview>;
     /** Uso › Pessoas (ADR 0141): each person's use, their limit and what they do now (`view_usage`). */
     peopleUsage(orgId: string, period?: { since?: string; until?: string }): Promise<PeopleUsage>;
     /** Where the CSV of `peopleUsage` downloads from, one row per person per day. */
@@ -1687,7 +1694,11 @@ export interface ApiClient {
   devices: {
     list(orgId: string): Promise<DevicesList>;
     pairBrowser(orgId: string): Promise<BrowserPairing>;
-    updateBrowser(orgId: string, id: string, input: { name?: string; agentIds?: string[] }): Promise<void>;
+    updateBrowser(
+      orgId: string,
+      id: string,
+      input: { name?: string; agentIds?: string[]; machineId?: string | null },
+    ): Promise<void>;
     removeBrowser(orgId: string, id: string): Promise<void>;
     updateComputer(orgId: string, machineId: string, input: ComputerDeviceInput): Promise<ComputerDevice>;
     /** Admins: people's computers may help when the workspace's is full or away, or none may. */
@@ -2595,6 +2606,8 @@ export interface ApiClient {
     runs(orgId: string, id: string): Promise<RoutineRun[]>;
     /** Its script with its code (ADR 0317), for who reads its prompt; null without one. */
     script(orgId: string, id: string): Promise<RoutineScriptDetail | null>;
+    /** What it may think with (ADR 0352), for who may change it; picked with `update`. */
+    model(orgId: string, id: string): Promise<RoutineModelView>;
     /** "Voltar ao agente": retires its script, and its agent does every run again. */
     undoScript(orgId: string, id: string): Promise<Routine>;
     /** The calls a webhook routine's run carried, as kept (who manages it). */
@@ -3124,9 +3137,19 @@ export interface ApiClient {
     cancel(orgId: string, handoffId: string): Promise<BrowserHandoff>;
     /**
      * Take over while watching; the agent waits until handed back. `runId`: the run whose card it
-     * was taken from (the take over is bound to it, so its card stays in that conversation).
+     * was taken from (the take over is bound to it, so its card stays in that conversation). `callId`: a desktop taken
+     * from that live call, for its people to go on watching; only the answer's `callId` says it is shared. `from`: who
+     * has control of it in that call now, taken over from them (409 once it is someone else's).
      */
-    takeover(orgId: string, agentId: string, runId?: string, screen?: ScreenKind, seat?: Seat): Promise<BrowserHandoff>;
+    takeover(
+      orgId: string,
+      agentId: string,
+      runId?: string,
+      screen?: ScreenKind,
+      seat?: Seat,
+      callId?: string,
+      from?: string,
+    ): Promise<BrowserHandoff>;
     /**
      * The person in control opens a site (a bare host gets https://), or goes back, forward or reloads; a closed
      * browser opens. 409 `browser.not_in_control`, 403 `browser.not_allowed` (outside the agent's sites), 400

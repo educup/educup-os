@@ -660,7 +660,7 @@ export function waitModel(wait: Pick<StoredWait, "scope" | "plan" | "model">) {
 }
 
 /** Why a run waits. How far a pause got is on its step, written even for a parked run with no card (a routine's). */
-async function waitOf(db: Database, orgId: string, r: Row): Promise<TaskWait | null> {
+async function taskWaitOf(db: Database, orgId: string, r: Row): Promise<TaskWait | null> {
   const wait = parsed(r.wait);
   if (r.status !== "waiting_input" || !wait?.code) return null;
   const pause = parsed(r.wait_pause);
@@ -787,7 +787,7 @@ export async function taskManager(
       canStop: truthy(r.manages) || r.requester_id === userId || ownsAgent(ownerOfRow(r), userId, membership.roleIds),
       held: heldOf(r),
       line: null,
-      wait: await waitOf(db, orgId, r),
+      wait: await taskWaitOf(db, orgId, r),
       work: workOf(r),
     })),
   );

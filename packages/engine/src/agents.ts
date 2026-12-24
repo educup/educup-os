@@ -796,6 +796,7 @@ async function agentToUpdate(db: Executor, orgId: string, agentId: string) {
       handle: agents.handle,
       orgId: agents.orgId,
       builtin: agents.builtin,
+      name: agents.name,
       model: agents.model,
       credentialId: agents.credentialId,
       autonomyBrakes: agents.autonomyBrakes,

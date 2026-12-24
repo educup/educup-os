@@ -89,7 +89,7 @@ export const OnAHighlightedRow: Story = {
         background: "var(--chosen-bg)",
       }}
     >
-      <span>Ship the onboarding copy</span>
+      <span>Ship the copy</span>
       <Chip icon="check">Lesson</Chip>
       <CountChip>3</CountChip>
     </div>

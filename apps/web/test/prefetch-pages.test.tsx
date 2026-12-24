@@ -180,7 +180,7 @@ const PAGES: [name: string, to: Go, asks: RegExp[]][] = [
     // Its AI accounts too, which this fake server also reads for itself, for its plans: not counted here.
     "the workspace's use of AI",
     { to: "/org/$orgId/settings/$section", params: { ...params, section: "usage" } } as never,
-    [/^orgs\.planUsage/, /^orgs\.usageOverview \["month",null\]/, /^connectors\.composioUsage/],
+    [/^orgs\.planUsage/, /^connectors\.composioUsage/],
   ],
   [
     "the integrations",

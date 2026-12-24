@@ -223,7 +223,7 @@ export const prefetchFile = (route: Ask, fileId: string, version?: number) =>
 
 /**
  * The settings: the code of the section that opens, beside the page's own, and its lists where it has them. `search`:
- * the part of Uso the address opens, whose own tabs read other lists than the workspace's month.
+ * the part of Uso the address opens; only its usage tab reads the workspace's month.
  */
 export const prefetchSettings = (
   route: Ask,
@@ -238,7 +238,7 @@ export const prefetchSettings = (
       void qc.prefetchQuery(ahead(aiAccountsQuery(api, orgId)));
       void qc.prefetchQuery(ahead(planUsageQuery(api, orgId)));
       void qc.prefetchQuery(ahead(composioUsageQuery(api, orgId)));
-      if (!search.tab && !search.person) void qc.prefetchQuery(ahead(usageOverviewQuery(api, orgId)));
+      if (search.tab === "usage" && !search.person) void qc.prefetchQuery(ahead(usageOverviewQuery(api, orgId)));
     }
     return code;
   });

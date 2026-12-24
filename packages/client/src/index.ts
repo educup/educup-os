@@ -42,6 +42,7 @@ export * from "./api/team-board-types";
 export * from "./api/types";
 export type { DiskFile } from "./api/upload";
 export * from "./api/upload-again";
+export * from "./api/who-uses";
 export {
   CAPTCHA_OPEN_MAX_MS,
   CAPTCHA_OUTCOME_MS,
@@ -358,6 +359,7 @@ export {
   toggleEditRole,
   type UpdateDashboardInput,
   type UpdateWidgetInput,
+  useAllowWidget,
   useAskWidgetChange,
   useBuildOnceAi,
   useConfirmWidget,
@@ -390,6 +392,7 @@ export {
   WIDGET_LINE_NOTE_MS,
   WIDGET_STILL_MS,
   type Widget,
+  type WidgetAllow,
   type WidgetCostEstimate,
   type WidgetCostLine,
   type WidgetDetail,
@@ -413,6 +416,7 @@ export {
   type WidgetWait,
   type WidgetWidth,
   widgetAiReady,
+  widgetAllowWords,
   widgetCardStatus,
   widgetCostLine,
   widgetEstimateText,
@@ -462,9 +466,11 @@ export {
   desktopSwitch,
   drivesOnDesktop,
   PASTE_MAX_BYTES,
+  PERSON_POINTER_MS,
   PICTURE_IDLE_MS,
   PICTURE_WORKING_MS,
   pasteBytes,
+  personPointerFrame,
   pictureRefreshMs,
   previewGivesUp,
   SCREEN_LINGER_MS,

@@ -33,10 +33,10 @@ import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { type WorkBelow, worksBelow } from "@agenteschat/client/lib/long-work";
 import type { ConversationWait } from "@agenteschat/client/lib/waiting";
 import { barApp, barStep, type ToolLine } from "@agenteschat/client/lib/work";
-import { Button, MessageLookContext, onScreenNow } from "@agenteschat/ui";
+import { AvatarStack, Button, MessageLookContext, onScreenNow } from "@agenteschat/ui";
 import type { TFunction } from "i18next";
 import { type RefObject, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { requestBrowserCard } from "@/components/browser/open";
 import { useChannelActions } from "@/components/channel-actions";
@@ -46,11 +46,12 @@ import { askOf, type PendingAsk, WaitMark } from "@/components/RequestCard";
 import { ReturnLine } from "@/components/ReturnLine";
 import { useCallLogo } from "@/components/ToolCalls";
 import { WaitingLine } from "@/components/WaitingLine";
-import { BarPhrase, BarStep, ConsultClock, TypingMark, WorkingStack } from "@/components/WorkingLine";
+import { BarPhrase, BarStep, ConsultClock, TypingMark } from "@/components/WorkingLine";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useAgentLines } from "@/hooks/usePresence";
 import { secondClock } from "@/hooks/useSecond";
 import { TYPED_VALUES } from "@/i18n";
+import { Trans } from "@/i18n/Trans";
 import { useLiveStore, useStreams } from "@/realtime/context";
 
 /** Where the people and agents at work here are read from: the conversation's view, for the tail and the bar alike. */
@@ -346,7 +347,8 @@ export function ActivityBar({
  * the agent at work in its face's column, in its aura, with the app it is in now as a mark on the face's corner
  * (`barApp`), then one line that says only what it does now ("Nina consultando o Email · 12 s"), a light running
  * across its words. No stop (the composer's is there) and no trail of what it did: its reply's block shows that once
- * it posts. With several at work the line says them all and each face wears its own aura, all in the same tile. Only
+ * it posts. With several at work the line says them all and their faces stand as one group in that column, each a
+ * little over the one before it in its own aura. Only
  * agents: people typing are the line above the composer (`ActivityBar`). A question or hand-off out keeps its own
  * phrase, time and "Ver". Long work whose card is further up has its "Ver" too, to that card (`worksBelow`).
  */
@@ -385,13 +387,13 @@ export function WorkingTail({ onSeeAsk, ...here }: WorkHere & { onSeeAsk: (id: s
   usePausedOffScreen(row, entries.length > 0);
   if (entries.length === 0) return null;
   // The face's column holds whoever does the work, in its aura while it works: the agent at work, or the one a
-  // question or hand-off went to (its own wait holds it still). The line names both and never repeats a face: its
-  // small faces are the others at it.
+  // question or hand-off went to (its own wait holds it still). The line names both and never repeats a face: the
+  // others in its group are the others at it.
   const worker = consult ? { id: consult.to, name: consult.toName } : lead;
   const atWork = consult ? !consult.yours && !consult.wait : Boolean(lead);
   const faces = barFaces(entries).filter((e) => e !== lead);
   // Compacta's rows have small faces (18): its faces take that size, on the rows' columns (`chat/looks.css`).
-  const small = look?.style === "compact";
+  const size = look?.style === "compact" ? "xs" : undefined;
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the globe button inside is the keyboard way; the row is a bigger target
     // biome-ignore lint/a11y/useKeyWithClickEvents: same
@@ -399,6 +401,7 @@ export function WorkingTail({ onSeeAsk, ...here }: WorkHere & { onSeeAsk: (id: s
       ref={row}
       className="working-tail"
       data-browser={openBrowser ? true : undefined}
+      data-several={faces.length > 0 ? true : undefined}
       onClick={
         openBrowser
           ? (e) => {
@@ -412,12 +415,18 @@ export function WorkingTail({ onSeeAsk, ...here }: WorkHere & { onSeeAsk: (id: s
       <div className="working-tail__face" aria-hidden="true">
         {worker && (
           <span className="working-tail__who">
-            <AgentAvatar
-              agentId={worker.id}
-              name={worker.name}
-              size={small ? "xs" : undefined}
-              state={atWork ? (consult ? "thinking" : "writing") : consult?.yours ? "waiting" : "idle"}
-            />
+            <AvatarStack framed>
+              <AgentAvatar
+                key={worker.id}
+                agentId={worker.id}
+                name={worker.name}
+                size={size}
+                state={atWork ? (consult ? "thinking" : "writing") : consult?.yours ? "waiting" : "idle"}
+              />
+              {faces.map((e) => (
+                <AgentAvatar key={e.id} agentId={e.id} name={e.name} size={size} state="writing" />
+              ))}
+            </AvatarStack>
             {app && <WorkingApp key={app.service ?? app.app} app={app} />}
           </span>
         )}
@@ -432,7 +441,6 @@ export function WorkingTail({ onSeeAsk, ...here }: WorkHere & { onSeeAsk: (id: s
           {/* What it says, wrapping whole pieces when short of room; its globe and "Ver" end the line, never wrapped
               away alone. */}
           <span className="working-tail__words">
-            <WorkingStack entries={entries} faces={faces} small={small} />
             {/* The phrase turns: the old one leaves upward, the new one comes from below. Names in ink. */}
             <span className="ac-typing__text" title={consultTip}>
               {step !== null && lead ? <BarStep name={lead.name} step={step} /> : <BarPhrase entries={entries} />}

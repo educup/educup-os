@@ -11,6 +11,7 @@ import {
   deviceFailure,
   errorText,
   hasWordsFor,
+  loginStartErrorText,
   noAnswer,
   oauthReturnText,
   saveErrorText,
@@ -141,6 +142,23 @@ describe("a computer that couldn't start an AI account's sign-in", () => {
     expect(errorText(t, new ApiError(503, "machine.internal", "spawn /usr/bin/claude ENOENT"))).toBe(
       "common.ourSide {}",
     );
+  });
+  test("a CLI that is missing, couldn't be fetched or gave no link says which, with its name and the computer's", () => {
+    const params = { program: "Codex", computer: "MacBook" };
+    for (const [code, key] of [
+      ["account.cli_missing", "errors.machine.signInCliMissing"],
+      ["account.cli_no_link", "errors.machine.signInNoLink"],
+      ["account.cli_offline", "connectAi.cliFetch.failed.offline"],
+      ["account.cli_hash_mismatch", "connectAi.cliFetch.failed.hash_mismatch"],
+      ["account.cli_no_build", "connectAi.cliFetch.failed.no_build"],
+      ["account.cli_disk_full", "connectAi.cliFetch.failed.disk_full"],
+      ["account.cli_not_fetched", "connectAi.cliFetch.failed.failed"],
+    ] as const) {
+      const said = loginStartErrorText(t, new ApiError(409, code, "x", params), "MacBook");
+      expect(said.split(" ")[0]).toBe(key);
+      expect(said).toContain('"program":"Codex"');
+      expect(said).toContain('"computer":"MacBook"');
+    }
   });
   test("every language has both lines", () => {
     for (const lng of Object.keys(resources)) {
@@ -584,6 +602,8 @@ const PLAIN_LINE = new Set([
   "machine.own_mcp_vault_off",
   // Calls (ADR 0298): the apps offer a call only in a channel or a DM; the rest only the voice service meets, on its
   // own bridge routes.
+  "call.ai",
+  "call.hung_up",
   "call.not_here",
   "call.agent_not_in",
   "call.no_model",
@@ -593,6 +613,7 @@ const PLAIN_LINE = new Set([
   // A name an agent was asked aloud to invite: only the voice service meets these, and the agent says the line.
   "call.invitee_ambiguous",
   "call.invitee_not_found",
+  "call.already_in",
   // Recording a call: the recorder and the voice service meet the token, upload, size and agent-computer codes on
   // their own routes; `recording.already` is adopted by the app as the live recording; a stopped one is gone from the
   // bar.
@@ -602,6 +623,18 @@ const PLAIN_LINE = new Set([
   "recording.not_uploading",
   "recording.token",
   "recording.too_large",
+  // Outside meetings (ADR 0298): the link and what is shown are asked through an agent, which says the refusal in its
+  // own words; the rest only the meeting's own page and the voice service meet.
+  "meeting.file_kind",
+  "meeting.link",
+  "meeting.media",
+  "meeting.no_controls",
+  "meeting.no_screen",
+  "meeting.not_recorded",
+  "meeting.not_shown",
+  "meeting.one_agent",
+  "meeting.token",
+  "meeting.zoom",
   // Calls' media signaling (`sfu` joins): the device's media engine acts on these (rebuilds, stops, or says the call
   // moved to the person's other device), and a failed join is worded by the apps' own media errors.
   "call.media_busy",

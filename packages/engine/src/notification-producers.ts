@@ -17,6 +17,7 @@ import {
 import { resolveLocale } from "@agenteschat/i18n/locale";
 import type { PlanModel } from "@agenteschat/providers/plans";
 import { renderedMentionHandles } from "@agenteschat/ui/markdown";
+import { answersAppOf, waitsOnPerson } from "./app-answers";
 import { approvalCardThreads, approvalOriginOf, notifiedIds } from "./approvals";
 import { agentManagerIds, agentOwnerIds, OWNER_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
@@ -183,12 +184,6 @@ export const quietForPeople = (meta: Record<string, unknown>) =>
   isQuietNotice(meta) || Boolean(meta.workUpdate) || Boolean(meta.sayNow);
 
 /**
- * A card of one of the agent's own flows that waits on a person (a question, an approval, a secret request): told by
- * that flow, never as a message.
- */
-export const waitsOnPerson = (meta: Record<string, unknown>) =>
-  Boolean(meta.questionId || meta.approvalId || meta.secretRequestId);
-
 /** Where a message's notice says it is and what it opens; null for a live file's conversation whose file is gone. */
 async function placeOfMessage(
   db: Database,
@@ -221,9 +216,10 @@ async function placeOfMessage(
  * Job `notifications.message` (enqueued in the message's own statement):
  * people mentioned (`mention`), the other person of a DM (`dm`), the person
  * an agent answers (`agent_reply`, merged per conversation, ADR 0071), and
- * the people in a thread (`thread_reply`, merged per thread). Cards of the
- * agent's own flows (questions, approvals, secret requests) notify through
- * those flows instead.
+ * the people in a thread (`thread_reply`, merged per thread). An answer their
+ * own AI app asked for and reads (`answersAppOf`) tells that person nothing.
+ * Cards of the agent's own flows (questions, approvals, secret requests)
+ * notify through those flows instead.
  */
 export async function notifyMessage(deps: NotificationDeps, orgId: string, messageId: string) {
   const { db } = deps;
@@ -276,11 +272,12 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
     );
   // Who is in this conversation's live call follows it there: nothing of it rings them until they leave.
   const inCall = await peopleInLiveCall(db, message.channelId);
-  const done = new Set<string>([...(authorUser ? [authorUser] : []), ...inCall]);
+  const viaApp = answersAppOf(meta);
+  const done = new Set<string>([...(authorUser ? [authorUser] : []), ...(viaApp ? [viaApp] : []), ...inCall]);
 
   // An agent's answer: the person behind its run hears it (ADR 0071), once per conversation until read, so they
   // can close the tab while it works. Not a routine's (its creator hears `routine_finished`), not a run that
-  // person stopped, not when they're mentioned in it (the mention says it).
+  // person stopped, not when they're mentioned in it (the mention says it), nor when their own AI app asked for it.
   const behind =
     message.authorType === "agent" && message.agentRunId && !meta.viaRoutine && !meta.canceled && !meta.agentDm
       ? await humanBehindRun(deps, orgId, message.agentRunId)
@@ -1384,6 +1381,28 @@ export async function notifyPlanModelDropped(
     actor: agent(input.agentId),
     source: { agentId: input.agentId, label: input.agentName },
     latest: { title: input.model.label, plan: input.plan, nowModel: input.runs },
+  });
+}
+
+/** The inbox note of an agent whose audience narrowed to its owner as someone else's plan left it (`audience_narrowed`). */
+export const audienceNarrowedGroup = (agentId: string) => `audience_narrowed:${agentId}`;
+
+/**
+ * Someone else's plan left the agent and its owner's own sign-in answers only them (ADR 0059 §3): its owner hears that
+ * only they talk to it now, so other people and agents finding it closed is never a surprise.
+ */
+export async function notifyAudienceNarrowed(
+  deps: NotificationDeps,
+  input: { orgId: string; agentId: string; agentName: string },
+) {
+  await notify(deps, {
+    orgId: input.orgId,
+    userIds: await agentOwners(deps, input.agentId),
+    kind: "audience_narrowed",
+    groupKey: audienceNarrowedGroup(input.agentId),
+    actor: agent(input.agentId),
+    source: { agentId: input.agentId, label: input.agentName },
+    latest: {},
   });
 }
 

@@ -169,6 +169,13 @@ const REFUSED = [
   "set_call_voice",
   // A call's shared screen is everyone's there: no record says whose it was, so a held run doesn't take it in.
   "look_at_shared_screen",
+  // An outside meeting and a call's guests hear and see what these say: nobody's record keeps an audience there.
+  "answer_meeting_ask",
+  "invite_to_call",
+  "join_meeting",
+  "leave_meeting",
+  "say_in_meeting",
+  "show_in_meeting",
   // Sharing its own screen shows it to everyone in the call.
   "share_call_screen",
   // A skill moved between its person and the team is read by whoever it goes to.

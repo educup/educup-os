@@ -41,6 +41,7 @@ import {
   requireWidget,
   viewerOf,
 } from "./access";
+import { widgetAllows } from "./allow";
 import { publishDashboardChanged, publishWidgetChanged, widgetEvent } from "./events";
 import { forgetWidgetRecipe } from "./recipe-store";
 import { dropWidgetRoutine, refreshWidgetNow, syncWidgetRoutine } from "./refresh";
@@ -76,6 +77,7 @@ import {
   WIDGET_FAILURES,
   WIDGET_PROMPT_MAX,
   WIDGET_TITLE_MAX,
+  type WidgetAllowView,
   type WidgetDetailView,
   type WidgetFormat,
   type WidgetLastRunView,
@@ -295,6 +297,7 @@ function toWidgetView(
   lastFailureCode: string | null = null,
   step: WidgetStepView | null = null,
   last: LastSlot | null = null,
+  allow: WidgetAllowView[] = [],
 ): WidgetView {
   const schedule: WidgetSchedule = isWidgetSchedule(row.schedule) ? row.schedule : "manual";
   const status: WidgetStatus = isStatus(row.status) ? row.status : "building";
@@ -319,6 +322,7 @@ function toWidgetView(
             code: row.failureCode ?? WIDGET_FAILURES.error,
             detail: row.failureDetail ?? null,
             ...(row.failureCode === "failing" && lastFailureCode ? { cause: lastFailureCode } : {}),
+            ...(allow.length > 0 ? { allow } : {}),
           }
         : null,
     wait: status === "building" || status === "updating" ? wait : null,
@@ -452,6 +456,7 @@ export async function widgetViews(
       .filter((r) => r.routineId && (r.status === "building" || r.status === "updating"))
       .map(async (r) => steps.set(r.id, await widgetStep(db, r.orgId, r, viewer?.userId ?? null))),
   );
+  const allows = await widgetAllows(db, rows, viewer ?? null);
   const who = viewer?.membership ? { userId: viewer.userId, membership: viewer.membership } : null;
   return Promise.all(
     rows.map(async (r) => {
@@ -478,6 +483,7 @@ export async function widgetViews(
         lastFailure.get(r.id) ?? null,
         steps.get(r.id) ?? null,
         r.routineId ? (lastSlot.get(r.routineId) ?? null) : null,
+        allows.get(r.id),
       );
     }),
   );

@@ -89,6 +89,7 @@ import { liveRoutes } from "./routes/app/live";
 import { machineAccountRoutes } from "./routes/app/machine-accounts";
 import { mailRoutes } from "./routes/app/mail";
 import { managementRoutes } from "./routes/app/management";
+import { meetingRoutes } from "./routes/app/meetings";
 import { memoryRoutes } from "./routes/app/memory";
 import { missionRoutes } from "./routes/app/missions";
 import { moderationRoutes } from "./routes/app/moderation";
@@ -141,6 +142,7 @@ import { registerHelpGuide } from "./routes/help-guide";
 import { registerInstance } from "./routes/instance";
 import { registerIntegrationApi } from "./routes/integration-api";
 import { machineAppRoutes, registerMachinePublicRoutes } from "./routes/machines";
+import { registerMeetingRoutes } from "./routes/meeting-view";
 import { type AppsRouteOptions, registerAppsRoot, registerOauthRoutes } from "./routes/oauth";
 import { registerPluginTokens } from "./routes/plugin-tokens";
 import { pushRelayRoutes } from "./routes/push-relay";
@@ -398,6 +400,7 @@ export function createApp(options: AppOptions) {
     mount(speechKeyRoutes(deps));
     mount(voiceRoutes(deps));
     mount(callRoutes(deps));
+    mount(meetingRoutes(deps));
     mount(surfaceRoutes(deps));
     mount(viewRoutes(deps));
     mount(webhookAdminRoutes(deps));
@@ -419,6 +422,8 @@ export function createApp(options: AppOptions) {
     registerPluginTokens(api, deps);
     // A call's hidden recording viewer: its own secret, its own routes.
     registerRecorderRoutes(api, deps);
+    // The page an agent plays into an outside meeting as a guest: its own secret, its own routes.
+    registerMeetingRoutes(api, deps);
     registerConnectLinkInfo(api, deps);
     registerDesktopRoutes(
       api,

@@ -392,6 +392,11 @@ export const routines = pgTable(
      * default while habits are tried out, a person turns it on; off, it has none.
      */
     scriptsAllowed: boolean().notNull().default(false),
+    /**
+     * The model its runs think with, on the brain it was picked for (ADR 0352); null: its agent's. While the agent
+     * thinks with another brain it means nothing, and the agent's is used.
+     */
+    model: jsonb().$type<{ brain: string; model: string }>(),
     nextRunAt: timestamp({ withTimezone: true }),
     lastRunAt: timestamp({ withTimezone: true }),
     createdByUserId: text().references(() => users.id, { onDelete: "set null" }),
@@ -419,8 +424,10 @@ export interface RoutineRunScript {
   ms: number;
   /**
    * A shadow or recheck firing, once its routine run ended: whether the script's ending matched the agent's (silence
-   * against silence, a report against a report that says the same; a widget's data against the agent's update). Unset
-   * for an escalation, a failure, an agent that didn't finish, or two reports nobody could tell apart or alike.
+   * against silence, a report against a report that says the same; a widget's data against the agent's update; an
+   * escalation against a firing that needed the agent, ADR 0351). Unset for an escalation nothing shows was needed, a
+   * failure, an agent that didn't finish or used its computer in ways nobody can follow, or two reports nobody could
+   * tell apart or alike.
    */
   verdict?: "agreed" | "disagreed";
   /** What disagreed, without a field path, a value, the report or any other content. Absent on older runs. */

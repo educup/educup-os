@@ -119,6 +119,7 @@ import {
   entersWithMotion,
   greetingSuggestions,
   isScrollUpKey,
+  leapsToEnd,
   messageUsage,
   nearBottom,
   type RunPosition,
@@ -234,6 +235,7 @@ import {
 import { leadTakesRoom, picksForMe, replyAloneKey } from "@agenteschat/client/lib/routing";
 import { ConversationSeat } from "@agenteschat/client/lib/seat-context";
 import { seenMessageId } from "@agenteschat/client/lib/seen";
+import { sameSet } from "@agenteschat/client/lib/sets";
 import { shownReceipts } from "@agenteschat/client/lib/shown-receipts";
 import { type TalkNotice, talkFolds, talkSides } from "@agenteschat/client/lib/talk-line";
 import { hiddenCount, tasksOf, todayStart } from "@agenteschat/client/lib/task-manager";
@@ -282,6 +284,7 @@ import {
   MessageBubbleEnd,
   MessageLookContext,
   MessageText,
+  MessageTimeUnder,
   MoreMenu,
   mayTakeFocus,
   OPEN_LAYER,
@@ -461,7 +464,7 @@ import { LiveQuoteBar, LiveRefLine } from "@/components/live/TalkBits";
 import { useFileTalk } from "@/components/live/talk";
 import { AwayPill, WaitingCard } from "@/components/MachineOutages";
 import { useMediaTabs } from "@/components/MediaPicker";
-import { MemberPickerRows, memberOf, type PickKey, useMemberRows } from "@/components/MemberPicker";
+import { MemberPickerRows, memberOf, type PickKey, RightHandPickRow, useMemberRows } from "@/components/MemberPicker";
 import { MessageExposure } from "@/components/MessageHistory";
 import { MessageReceipts, SeenMark, useReceiptKnown } from "@/components/MessageReceipts";
 import { MembersColumn, MembersSheet } from "@/components/members/MembersColumn";
@@ -866,7 +869,7 @@ function DraftComposer({
 function QuoteBar({ name, onCancel }: { name: string; onCancel: () => void }) {
   const { t } = useTranslation();
   return (
-    <div className="composer-quote" data-esc-layer="">
+    <div className="composer-quote ac-iconline" data-esc-layer="">
       <Icon name="reply" size={16} />
       <span className="composer-quote__who">{t("channel.replyingTo", { name })}</span>
       <button type="button" className="composer-reply__close" aria-label={t("channel.cancelReply")} onClick={onCancel}>
@@ -1084,7 +1087,7 @@ export function ChannelSkeleton({
             <NavToggle />
             <Skeleton shape={dm === "agent" ? "square" : "circle"} width={36} height={36} />
             <div className="thread-head__text">
-              <span className="channel__skeleton-title">
+              <span className="channel__skeleton-title ac-captop">
                 <Skeleton width={140} height={14} />
               </span>
               <span className="channel__skeleton-meta">
@@ -2479,15 +2482,28 @@ function ChannelView({
   // in the exact commit they first mount (e.g., when `messages` arrives before `chrome.introPending` clears).
   const lastKey = repliesPending || introPending ? undefined : timeline.at(-1)?.key;
   const previousLastKey = useRef(lastKey);
+  // A glide down from far up, asked for (`toBottom`): it starts once the list is back to its latest page.
+  const [leapAsked, setLeapAsked] = useState(0);
   /** The person asked for the end (the round button, "Fim da resposta", a correction sent). */
   const toBottom = (smooth = false) => {
+    const el = scroller.current;
+    const glide = smooth && !reducedMotion && typeof el?.scrollTo === "function";
+    // Far from the end, or away from the latest page, a glide would run through every row in the way, each drawn and
+    // measured as it passes: it froze and went on, again and again. Back to the latest page with its last rows drawn
+    // (as `trimNow`) instead, landed a screen above its end, and only that screen glides (`leapAsked`).
+    const leap =
+      glide && el !== null && (gap || leapsToEnd(el.scrollHeight - el.scrollTop - el.clientHeight, el.clientHeight));
     // Away from the latest page: back to it.
-    if (gap) dropOlder();
+    if (gap || (leap && older.length > 0)) dropOlder();
     markRead();
     setFar(false);
-    const el = scroller.current;
-    if (el) {
-      if (smooth && !reducedMotion && typeof el.scrollTo === "function") {
+    if (leap) {
+      anchor.current = null;
+      // Nothing follows the end on its own before the glide starts.
+      autoScrollUntil.current = Date.now() + 600;
+      setLeapAsked((n) => n + 1);
+    } else if (el) {
+      if (glide) {
         autoScrollUntil.current = Date.now() + 600;
         glideEnd.current = el.scrollHeight - el.clientHeight;
         el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
@@ -2547,6 +2563,24 @@ function ChannelView({
       if (newBlock) setUnseenRun(true);
     }
   }, [lastKey, slotsKey, messages.data, timeline.length]);
+  // After the rows' effect above: a glide it starts for a new last row is this one. Once per ask: `<Activity>` runs
+  // layout effects again on every reveal, where the person's own place is put back.
+  const leapDone = useRef(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per ask, with what the list holds then
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (leapAsked === leapDone.current || !el) return;
+    leapDone.current = leapAsked;
+    // Back from the page around a message, `toBottom` read the newest answer off that page's rows, and the rows' effect
+    // may have held the latest page's at its start: the end was asked for, as `toBottom` does from the latest page.
+    markRead();
+    stick.current = true;
+    setHold(false);
+    el.scrollTop = el.scrollHeight - 2 * el.clientHeight;
+    autoScrollUntil.current = Date.now() + 600;
+    glideEnd.current = el.scrollHeight - el.clientHeight;
+    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  }, [leapAsked]);
 
   // A block's row draws only once it has something to show (`RunBlock`, `rowShows`): then what is on screen is measured
   // again.
@@ -2905,8 +2939,8 @@ function ChannelView({
     setFocusTarget(messageId);
     setFocusDone(false);
   };
-  // Opened with something unread that isn't at its end: a reply in a thread, one line under its root, maybe far
-  // above. That root comes into view, highlighted, instead of an end with nothing new. Once, with what was unread
+  // Opened with something unread that isn't at its end: a reply in a thread, one line under its root in the latest
+  // page. That root comes into view, highlighted, instead of an end with nothing new. Once, with what was unread
   // on opening (reading moves it).
   const [openedUnread] = useState(() => ({
     count: thread || focusMessageId || adjustThreadId ? 0 : (channel.unreadCount ?? dmRead?.unread ?? 0),
@@ -2941,7 +2975,10 @@ function ChannelView({
     threadLanded.current = true;
     // A thread made from a range has no root in the conversation (its marker stands there).
     const threads = (openThreads.data?.threads ?? []).filter((x) => !x.context);
-    const root = unreadThreadRootId(channelList.visible, threads, openedUnread.at, me.user.id);
+    // The latest page alone: older pages kept from an earlier visit would let a long-read root qualify.
+    const latest =
+      latestStart === undefined ? channelList.visible : channelList.visible.filter((m) => m.createdAt >= latestStart);
+    const root = unreadThreadRootId(latest, threads, openedUnread.at, me.user.id);
     if (root) jumpTo(root, true);
   }, [serverRead, openThreads.isSuccess, readingThreads, channelList]);
   // A message link to this same conversation (a pill) changes only `?m=`: the page stays, so jump to it.
@@ -4504,7 +4541,7 @@ function ChannelView({
                                   handed={handed}
                                   uploading={uploading}
                                   finishingHint={
-                                    <div className="composer-quote" role="note">
+                                    <div className="composer-quote ac-iconline" role="note">
                                       <Icon name="edit" size={16} />
                                       <span className="composer-quote__who">{t("teamPlan.firstTask.finish")}</span>
                                     </div>
@@ -5749,8 +5786,6 @@ function useAfter(ms: number, on: boolean) {
   return on && late;
 }
 
-const sameSet = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every((x) => b.has(x));
-
 /**
  * The live blocks (`data-run-id`, or another `data-*` attribute's values) at least partly inside the scroller: measured
  * once when they come (no frame of the line above the composer for a block in plain sight), then by an
@@ -6385,6 +6420,9 @@ function MessageRow({
     headLook === "bubbles" && bodyShown && !quoted && !media && !voice && !choiceReply && hasMediaCaption(fileCards);
   const caption = captioned ? (own ? "end" : "start") : undefined;
   const attachments = fileCards.length > 0 && <MessageFileCards refs={fileCards} caption={caption} />;
+  // Sent with no words, a picture or a file holds the time a bubble would.
+  const timeUnder =
+    !live && !bodyShown && !voice && !laterBubble && changes.length === 0 && Boolean(media || attachments);
   // A run of rows shares its app (`sameByline`): its "via" line stands once, where the run's time is seen. Under the
   // last bubble, or my last row in Confortável, else on the first row's head.
   const footsRun = rowLook?.style === "bubbles" || (own && (rowLook?.style ?? "comfortable") === "comfortable");
@@ -6493,6 +6531,7 @@ function MessageRow({
         own={own}
         run={run}
         bare={waiting || (!bodyShown && !voiceInBubble)}
+        timeUnder={timeUnder}
         bubbleTail={changes.length > 0 || laterBubble}
         quote={
           quoted || liveRef || outside.length > 0 ? (
@@ -6816,6 +6855,7 @@ function MessageRow({
               )}
               {m.author.type === "agent" && !m.local && <ReplyWidgets meta={m.meta} />}
               {!captioned && attachments}
+              {timeUnder && <MessageTimeUnder />}
               {/* What waits for a person's click comes last, after the words. */}
               {approvalId && (
                 <MessageApproval messageId={m.id} approvalId={approvalId} agent={agent} members={dir.memberById} />
@@ -7650,6 +7690,7 @@ function AddMembersDialog({
                 : t("channelMembers.addEveryone", { org: org.name, channel: channel.name })}
             </p>
           )}
+          <RightHandPickRow query={q} />
           <MemberPickerRows
             rows={rows}
             selected={selected}

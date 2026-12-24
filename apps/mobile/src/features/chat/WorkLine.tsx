@@ -290,7 +290,7 @@ function Line({
             {said("small")}
           </Text>
           {view.question ? (
-            <Text variant="small" tone="ink" numberOfLines={2}>
+            <Text variant="small" tone="ink">
               {view.question.text}
             </Text>
           ) : null}

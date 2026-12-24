@@ -30,7 +30,7 @@ const callIn = (b: Browser, orgId: string, channelId: string) =>
 test("with no voice service nothing shows and every call route answers call.unavailable", async () => {
   const { owner, orgId, channelId } = await start(null);
   const available = await owner(`/api/app/organizations/${orgId}/calls/available`);
-  expect(await available.json()).toEqual({ available: false, recording: false });
+  expect(await available.json()).toEqual({ available: false, recording: false, ownAi: false });
   expect(await (await owner(`/api/app/organizations/${orgId}/calls/live`)).json()).toEqual([]);
   expect(await (await owner(`/api/app/organizations/${orgId}/calls/presence`)).json()).toEqual([]);
   const res = await callIn(owner, orgId, channelId);
@@ -47,12 +47,28 @@ test("with no voice service nothing shows and every call route answers call.unav
   }
 });
 
+test("calls/available says whether this workspace's agents speak on their own AI: only where the voice service lists it", async () => {
+  const voice = createFakeVoiceService();
+  const { owner, orgId } = await start(voice);
+  const ownAi = async (ownAiOrgs?: "all" | string[]) => {
+    voice.setConfig({ calls: "on", orgs: "all", ownAiOrgs });
+    forgetVoiceConfig();
+    const res = await owner(`/api/app/organizations/${orgId}/calls/available`);
+    return ((await res.json()) as { ownAi: boolean }).ownAi;
+  };
+  expect(await ownAi()).toBe(false);
+  expect(await ownAi([crypto.randomUUID()])).toBe(false);
+  expect(await ownAi([orgId])).toBe(true);
+  expect(await ownAi("all")).toBe(true);
+});
+
 test("a call in a voice channel: start, the live list, an agent in, the transcript, leave", async () => {
   const voice = createFakeVoiceService();
   const { owner, orgId, agentId } = await start(voice);
   expect(await (await owner(`/api/app/organizations/${orgId}/calls/available`)).json()).toEqual({
     available: true,
     recording: true,
+    ownAi: false,
   });
   const made = await owner(`/api/app/organizations/${orgId}/channels`, { json: { name: "standup", voice: true } });
   expect(made.status).toBe(201);
@@ -92,6 +108,11 @@ test("a call in a voice channel: start, the live list, an agent in, the transcri
   });
   expect(quieted.status).toBe(200);
   expect(voice.quiet.has(`${call.id}:${agentId}`)).toBe(true);
+  const unseen = await owner(`/api/app/organizations/${orgId}/calls/${call.id}/agents/${agentId}/screen`, {
+    method: "DELETE",
+  });
+  expect(unseen.status).toBe(200);
+  expect(voice.shared).toEqual([{ callId: call.id, agentId, on: false }]);
   const out = await owner(`/api/app/organizations/${orgId}/calls/${call.id}/people/someone-else`, { method: "DELETE" });
   expect(out.status).toBe(200);
   expect(voice.removed).toEqual([{ callId: call.id, identity: "u:someone-else" }]);
@@ -166,8 +187,12 @@ test("an sfu call's media steps: open with the device's offer, bounded SDP, and 
   // My raised hand rides my state, and the list everyone follows carries it.
   const state = { op: "state", sessionId: body.sessionId, mic: true, camera: false, screen: false };
   const up = await media(owner, { ...state, hand: 1_765_000_000_000 });
-  const upList = (await up.json()) as { marks: Record<string, { hand: number | null }> };
+  const upList = (await up.json()) as { marks: Record<string, { hand: number | null; weak?: boolean }> };
   expect(Object.values(upList.marks)).toEqual([{ hand: 1_765_000_000_000 }]);
+  // A weak connection beside it: neither takes the other away.
+  const slow = (await (await media(owner, { ...state, hand: 1_765_000_000_000, weak: true })).json()) as typeof upList;
+  expect(Object.values(slow.marks)).toEqual([{ hand: 1_765_000_000_000, weak: true }]);
+  expect((await media(owner, { ...state, weak: "yes" })).status).toBe(400);
   const down = (await (await media(owner, { ...state, hand: null })).json()) as typeof upList;
   expect(Object.values(down.marks)).toEqual([{ hand: null }]);
   expect((await media(owner, { ...state, hand: -1 })).status).toBe(400);
@@ -193,7 +218,7 @@ test("a phone app from before the forwarding unit's call client hears of no call
   });
   const available = `/api/app/organizations/${orgId}/calls/available`;
   for (const old of [phone("0.1.29"), phone("0.1.9"), phone()]) {
-    expect(await (await owner(available, old)).json()).toEqual({ available: false, recording: false });
+    expect(await (await owner(available, old)).json()).toEqual({ available: false, recording: false, ownAi: false });
     const start = await owner(`/api/app/organizations/${orgId}/channels/${channelId}/call`, {
       ...old,
       json: { clientId: crypto.randomUUID() },
@@ -203,7 +228,7 @@ test("a phone app from before the forwarding unit's call client hears of no call
   }
   // The web and newer phones are as before, and an old phone's answer to a live call is the same refusal.
   for (const now of [{}, phone("0.1.30"), phone("0.1.100"), phone("1.0.0")]) {
-    expect(await (await owner(available, now)).json()).toEqual({ available: true, recording: true });
+    expect(await (await owner(available, now)).json()).toEqual({ available: true, recording: true, ownAi: false });
   }
   const joined = await owner(`/api/app/organizations/${orgId}/channels/${channelId}/call`, {
     ...phone("0.1.30"),
@@ -247,6 +272,7 @@ test("someone outside the workspace reads nothing of its calls", async () => {
   expect(await (await stranger(`/api/app/organizations/${orgId}/calls/available`)).json()).toEqual({
     available: false,
     recording: false,
+    ownAi: false,
   });
   expect((await stranger(`/api/app/organizations/${orgId}/calls/live`)).status).toBe(403);
   expect((await stranger(`/api/app/organizations/${orgId}/calls/presence`)).status).toBe(403);
@@ -320,13 +346,14 @@ test("the calls' own model is built from VOICE_REPLY_*: Chat Completions by defa
     VOICE_REPLY_MODEL: "small-model",
     VOICE_REPLY_PRICES: "0.1,0.4",
   };
-  const built = async (env: Record<string, string>) => {
+  const callsOf = async (env: Record<string, string>) => {
     t = await createTestServer({ env, voice: createFakeVoiceService() });
-    const model = t.engine.calls?.serverModel;
+    const calls = t.engine.calls;
     await t.close();
     t = undefined;
-    return model;
+    return calls;
   };
+  const built = async (env: Record<string, string>) => (await callsOf(env))?.serverModel;
   const openai = await built(reply);
   expect(openai?.endpoint).toEqual({ style: "openai", baseURL: "https://api.example.com" });
   expect(openai?.prices).toEqual({ input: 100, output: 400, cacheRead: 100, cacheWrite: 100 });
@@ -339,4 +366,15 @@ test("the calls' own model is built from VOICE_REPLY_*: Chat Completions by defa
   expect(
     (await built({ ...reply, VOICE_REPLY_STYLE: "anthropic", VOICE_REPLY_PRICES: "0.1,0.4,0.02,0.2" }))?.prices,
   ).toEqual({ input: 100, output: 400, cacheRead: 20, cacheWrite: 200 });
+  // The talker's own model: the same endpoint and key at its own prices, the reply model as it was.
+  const claude = { ...reply, VOICE_REPLY_STYLE: "anthropic" };
+  expect((await callsOf(claude))?.talkModel).toBeUndefined();
+  const both = await callsOf({ ...claude, VOICE_TALK_MODEL: "strong-model", VOICE_TALK_PRICES: "2,8" });
+  expect(both?.serverModel).toMatchObject({ model: "small-model", prices: { input: 100, output: 400 } });
+  expect(both?.talkModel).toEqual({
+    endpoint: { style: "anthropic", baseURL: "https://api.example.com" },
+    apiKey: reply.VOICE_REPLY_API_KEY,
+    model: "strong-model",
+    prices: { input: 2000, output: 8000, cacheRead: 200, cacheWrite: 2500 },
+  });
 });

@@ -1,4 +1,5 @@
 import {
+  useAllowWidget,
   useAskWidgetChange,
   useBuildOnceAi,
   useDesktopStatus,
@@ -11,6 +12,7 @@ import {
   type WidgetSchedule,
   type WidgetUpdate,
   type WidgetWait,
+  widgetAllowWords,
   widgetCardStatus,
   widgetPressText,
   widgetWaitFix,
@@ -54,6 +56,7 @@ import { homeWidgets } from "../home-widgets/store";
 import { boardHref, routineHref } from "../links/logic";
 import { useFailed } from "../routines/hooks";
 import { useDirectory, useOrgId, useOwnsAgent, usePullRefresh } from "../shared/hooks";
+import { useKeptText } from "../shared/kept-text";
 import { FocusLive, goBack, PushedHeader, successHaptic } from "../shared/parts";
 import { useCustomHandlers } from "./custom-actions";
 import { useAgentLook, useWidgetAiWay, useWidgetMode, useWidgetWords } from "./hooks";
@@ -107,6 +110,7 @@ function Detail({ widget: w, refetch }: { widget: WidgetDetail; refetch: () => P
   const display = useWidgetMode(w.id);
   const pull = usePullRefresh(refetch);
   const refresh = useRefreshWidget(orgId);
+  const allow = useAllowWidget(orgId);
   const update = useUpdateWidget(orgId);
   const remove = useRemoveWidget(orgId);
   useBuildOnceAi(orgId, w, w.canEdit);
@@ -176,6 +180,28 @@ function Detail({ widget: w, refetch }: { widget: WidgetDetail; refetch: () => P
         },
       ],
     );
+
+  // "Allow" (ADR 0135, addendum of 2026-12-23): what its agent may use from now on is said before it is allowed, in
+  // the web's words.
+  const toAllow = w.failure?.allow ?? [];
+  const confirmAllow = () => {
+    const said = widgetAllowWords(t, toAllow, look.name || t("channel.unknownAgent"));
+    Alert.alert(
+      said.title,
+      [said.body, ...said.tools.map((tool) => [tool.covers, tool.caution].filter(Boolean).join(" "))].join("\n\n"),
+      [
+        { text: t("mobile.common.cancel"), style: "cancel" },
+        {
+          text: t("widgets.failure.allow.action"),
+          onPress: () =>
+            allow.mutate(
+              { widgetId: w.id, keys: toAllow.map((a) => a.key) },
+              { onSuccess: successHaptic, onError: failed },
+            ),
+        },
+      ],
+    );
+  };
 
   const alertLine = w.alert.enabled
     ? w.alert.condition
@@ -281,7 +307,7 @@ function Detail({ widget: w, refetch }: { widget: WidgetDetail; refetch: () => P
             ) : null}
             {/* That it failed is its agent's word in the card (ADR 0135 §22), why is the history's: here only the way
                 out. No AI to build with: Connect, or who can (never Resolve, which comes back once one is there); else
-                Resolve. */}
+                Allow when all it lacks is a permission this person may give, or Resolve. */}
             {w.status === "failed" && w.failure ? (
               needsAi ? (
                 aiWay ? (
@@ -300,9 +326,9 @@ function Detail({ widget: w, refetch }: { widget: WidgetDetail; refetch: () => P
                   <Button
                     size="sm"
                     variant="secondary"
-                    label={t("widgets.failure.resolve")}
-                    loading={refresh.isPending}
-                    onPress={updateNow}
+                    label={t(toAllow.length ? "widgets.failure.allow.action" : "widgets.failure.resolve")}
+                    loading={refresh.isPending || allow.isPending}
+                    onPress={toAllow.length ? confirmAllow : updateNow}
                   />
                 </View>
               ) : null
@@ -463,23 +489,18 @@ function AskChange({ widget: w, name }: { widget: WidgetDetail; name: string }) 
   const toast = useToast();
   const failed = useFailed();
   const ask = useAskWidgetChange(orgId);
-  const [text, setText] = useState("");
+  const { text, write: setText } = useKeptText(`widget-ask:${w.id}`);
   // Android: the bar's height as last laid out, which the snackbar keeps over.
   const [height, setHeight] = useState(0);
   const send = () => {
     const words = text.trim();
     if (!words || ask.isPending) return;
-    ask.mutate(
-      { widgetId: w.id, text: words },
-      {
-        onSuccess: () => {
-          successHaptic();
-          setText("");
-          toast({ title: t("widgets.panel.sent", { name }), agentId: w.agentId });
-        },
-        onError: failed,
-      },
-    );
+    // Not `mutate`'s callbacks: they don't run once the screen is left, and words that went would be there again.
+    ask.mutateAsync({ widgetId: w.id, text: words }).then(() => {
+      successHaptic();
+      setText("");
+      toast({ title: t("widgets.panel.sent", { name }), agentId: w.agentId });
+    }, failed);
   };
   const ready = text.trim().length > 0 && !ask.isPending;
   return (

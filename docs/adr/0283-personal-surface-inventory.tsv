@@ -105,7 +105,7 @@ background-delivery	team.hello	personal-safe	guard:channelActivityForViewers	Cha
 background-delivery	threads.assess	personal-safe	guard:visibleMessageSql	visibleMessageSql is called on this path.
 background-delivery	usage.person_limit	personal-safe	test:operator-limit-jobs,person-limit-notices	The inbox receives it immediately and operator diagnostics exclude the job and its timing.
 background-delivery	user.files.purge	not-personal-reachable	source:0303442aba9e	Purges deleted account files.
-background-delivery	vault.sync	not-personal-reachable	source:8fa1732c22fc	Delivers an encrypted vault synchronization update.
+background-delivery	vault.sync	not-personal-reachable	source:36f622c464fd	Delivers an encrypted vault synchronization update.
 background-delivery	voice.transcribe	personal-safe	guard:personalApprovalOwner	personalApprovalOwner is called on this path.
 background-delivery	waitlist.contact	not-personal-reachable	source:92d98288e2e9	Saves a registration waitlist submission.
 background-delivery	agents.no_internet_notice	personal-safe	guard:notify	Names only the computer and the cause, to its owner or the admins who configure lending; no agent, run or message.
@@ -296,20 +296,22 @@ event-publisher	packages/engine/src/brakes.ts#decideCostlyProposal/publishMessag
 event-publisher	packages/engine/src/brakes.ts#postAutonomyDigests/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers projects replies, cards and routing receipts per recipient
 event-publisher	packages/engine/src/brakes.ts#postLoopStop/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers projects replies, cards and routing receipts per recipient
 event-publisher	packages/engine/src/brakes.ts#proposeCostly/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers projects replies, cards and routing receipts per recipient
-event-publisher	packages/engine/src/browser/handoff.ts#afterChange/publish(browser.handoff.changed):1	personal-safe	guard:channelActivityForViewers	Channel fanout projects shared replies and keeps run internals and private cards on the owner view.
 event-publisher	packages/engine/src/browser/handoff.ts#afterChange/publishChannelEvent(browser.handoff.updated):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies; private cards stay on the owner's view
 event-publisher	packages/engine/src/browser/handoff.ts#ask/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers projects replies, cards and routing receipts per recipient
 event-publisher	packages/engine/src/browser/handoff.ts#openPageInControl/publish(browser.opened):1	personal-safe	guard:requireBrowserControl	requireBrowserControl is called on this path.
 event-publisher	packages/engine/src/browser/handoff.ts#postRestarted/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers projects replies, cards and routing receipts per recipient
 event-publisher	packages/engine/src/browser/handoff.ts#stopAgentBrowser/publish(browser.stopped):1	personal-safe	guard:requireBrowserAccess	requireBrowserAccess is called on this path.
 event-publisher	packages/engine/src/browser/handoff.ts#told/publishMachineAgentsChanged(dynamic):1	personal-safe	guard:publishMachineAgentsChanged	Uses the named recipient or typed state notification publisher.
+event-publisher	packages/engine/src/browser/handoff.ts#afterChange/publishChanged(dynamic):1	personal-safe	guard:publish	Uses the named recipient or typed state notification publisher.
+event-publisher	packages/engine/src/browser/handoff.ts#endCallControls/publishChanged(dynamic):1	not-personal-reachable	source:8174ee065d5a	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+event-publisher	packages/engine/src/browser/handoff.ts#publishChanged/publish(browser.handoff.changed):1	personal-safe	guard:publish	Uses the named recipient or typed state notification publisher.
 event-publisher	packages/engine/src/browser/live.ts#announce/broadcastStatus(dynamic):1	personal-safe	guard:broadcastStatus	Uses the named recipient or typed state notification publisher.
 event-publisher	packages/engine/src/browser/live.ts#skipped/publish(dynamic):1	personal-safe	guard:publish	Uses the named recipient or typed state notification publisher.
 event-publisher	packages/engine/src/browser/live.ts#syncNow/broadcastStatus(dynamic):1	personal-safe	guard:broadcast	Uses the named recipient or typed state notification publisher.
 event-publisher	packages/engine/src/browser/live.ts#told/publish(browser.opened):1	personal-safe	guard:publish	Uses the named recipient or typed state notification publisher.
 event-publisher	packages/engine/src/browser/profiles.ts#announceProfile/publish(dynamic):1	personal-safe	guard:publish	Uses the named recipient or typed state notification publisher.
 event-publisher	packages/engine/src/browser/tools.ts#announceWait/publishChannelEvent(agent.browser.waiting):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies; private cards stay on the owner's view
-event-publisher	packages/engine/src/browser/tools.ts#browser_solve/publishChannelEvent(browser.captcha.updated):1	not-personal-reachable	source:23cef8a8ff6d	Automatic verification is closed to personal agents (`browser_solve`), so no attempt is one's.
+event-publisher	packages/engine/src/browser/tools.ts#browser_solve/publishChannelEvent(browser.captcha.updated):1	not-personal-reachable	source:9750efedebc7	Automatic verification is closed to personal agents (`browser_solve`), so no attempt is one's.
 event-publisher	packages/engine/src/budget-pause.ts#tellBudgetPause/publishMessageCreated(dynamic):1	personal-safe	guard:notify	notify is called on this path.
 event-publisher	packages/engine/src/cache.ts#forgetOrgReads/publish(cache.invalidate):1	personal-safe	guard:publish	Uses the named recipient or typed state notification publisher.
 event-publisher	packages/engine/src/cache.ts#shareCacheInvalidations/publish(cache.invalidate):1	personal-safe	guard:publish	Uses the named recipient or typed state notification publisher.
@@ -706,12 +708,12 @@ event-publisher	packages/engine/src/machine-hub.ts#onAbort/publish(machine.rpc.c
 event-publisher	packages/engine/src/machine-hub.ts#phonesReported/publishDevicesChanged(dynamic):1	personal-safe	guard:publishDevicesChanged	publishDevicesChanged is called on this path.
 event-publisher	packages/engine/src/machine-hub.ts#runnerState/publishDevicesChanged(dynamic):1	personal-safe	guard:publishDevicesChanged	publishDevicesChanged is called on this path.
 event-publisher	packages/engine/src/machine-hub.ts#runnerState/publishMachineUpdated(dynamic):1	personal-safe	guard:publishDevicesChanged	publishDevicesChanged is called on this path.
-event-publisher	packages/engine/src/machine-hub.ts#serveRpc/publish(machine.rpc.reply):1	personal-safe	guard:notify	notify is called on this path.
 event-publisher	packages/engine/src/machine-hub.ts#touch/publishMachineUpdated(dynamic):1	personal-safe	guard:notify	notify is called on this path.
 event-publisher	packages/engine/src/machine-hub.ts#touch/publishMachineUpdated(dynamic):2	personal-safe	guard:notify	notify is called on this path.
 event-publisher	packages/engine/src/machine-hub.ts#flush/publish(machine.rpc.output):1	personal-safe	guard:publish	Uses the named recipient or typed state notification publisher.
 event-publisher	packages/engine/src/machine-hub.ts#handOver/publish(mcp.ask):1	personal-safe	guard:publish	Uses the named recipient or typed state notification publisher.
 event-publisher	packages/engine/src/machine-hub.ts#tell/publish(mcp.told):1	personal-safe	guard:publish	Uses the named recipient or typed state notification publisher.
+event-publisher	packages/engine/src/machine-hub.ts#serveClaimed/publish(machine.rpc.reply):1	personal-safe	guard:publish	Uses the named recipient or typed state notification publisher.
 event-publisher	packages/engine/src/machine-names.ts#friendlyMachineNames/publishMachineUpdated(dynamic):1	personal-safe	guard:publishMachineUpdated	Uses the named recipient or typed state notification publisher.
 event-publisher	packages/engine/src/machine-outages.ts#moveAgentsFromMachine/publishOrgEvent(org.broadcast):1	personal-safe	guard:ownsAgent	ownsAgent is called on this path.
 event-publisher	packages/engine/src/machine-outages.ts#moveAgentsFromMachine/publishQueueChanged(dynamic):1	personal-safe	guard:ownsAgent	ownsAgent is called on this path.
@@ -1139,6 +1141,7 @@ event-publisher	packages/engine/src/executor.ts#executeRunInner/publishPauseCard
 event-publisher	packages/engine/src/follow-through.ts#cancelOwn/publishLine(dynamic):1	personal-safe	guard:channelActivityForViewers	Channel fanout projects shared replies and keeps run internals and private cards on the owner view.
 event-publisher	packages/engine/src/machine-accounts.ts#setAccountCredits/publishAccountsChanged(dynamic):1	personal-safe	guard:requireActiveMembership	Only the account's owner switches its credits; the event is a bare refresh of the accounts list.
 event-publisher	packages/engine/src/machine-accounts.ts#setOwnCredits/publishAccountsChanged(dynamic):1	personal-safe	guard:requireActiveMembership	Only the computer's pairer switches its own sign-in's credits; the event is a bare refresh of the accounts list.
+event-publisher	packages/engine/src/machine-accounts.ts#dropMissingAccounts/publishAccountsChanged(dynamic):1	personal-safe	guard:personalApprovalOwner	Names the computer whose accounts are read again, no agent and no quota.
 event-publisher	packages/engine/src/routines.ts#startRoutineNow/publishRoutineRuns(dynamic):1	personal-safe	guard:publishRoutineRuns	publishRoutineRuns is called on this path.
 event-publisher	packages/engine/src/routines.ts#handRoutinesTo/publishListChanged(dynamic):1	personal-safe	guard:publishListChanged	publishListChanged is called on this path.
 event-publisher	packages/engine/src/routines.ts#switchRoutine/publishListChanged(dynamic):1	personal-safe	guard:publishListChanged	publishListChanged is called on this path.
@@ -1559,6 +1562,7 @@ model	packages/engine/src/screen/checks.ts#findDismiss/ask:1	personal-safe	guard
 model	packages/engine/src/screen/checks.ts#ask/ask:1	personal-safe	guard:standingJudge	standingJudge excludes personal run image or screen content
 model	packages/engine/src/screen/targets.ts#answers/ask:1	personal-safe	guard:standingJudge	agent and run provenance is passed to standingJudge for screen processing
 model	packages/engine/src/screen/targets.ts#resolveTarget/ask:1	personal-safe	guard:standingJudge	agent and run provenance is passed to standingJudge for screen processing
+model	packages/engine/src/screen/targets.ts#answers/ask:2	personal-safe	guard:standingJudge	standingJudge is called on this path.
 model	packages/engine/src/search.ts#embedded/embed:1	personal-safe	guard:visibleMessageSql	visibleMessageSql is called on this path.
 model	packages/engine/src/search.ts#sharedQueryEmbedding/embed:1	personal-safe	guard:checkModelSource	checkModelSource is called on this path.
 model	packages/engine/src/search.ts#upsertWithEmbeddings/embed:1	personal-safe	guard:personalAgentOwners	personalAgentOwners is called on this path.
@@ -2070,8 +2074,8 @@ route	GET /api/app/speech-key	not-personal-reachable	source:a438e8c5bee5	voice s
 route	GET /api/app/speech-local	not-personal-reachable	source:8a520a3f496b	voice serves its own account, integration or system resource under its route permissions
 route	GET /api/app/support-chat/identity	not-personal-reachable	source:a0e963314158	support-chat serves its own account, integration or system resource under its route permissions
 route	GET /api/app/telemetry	not-personal-reachable	source:48dbcdb69f58	telemetry serves its own account, integration or system resource under its route permissions
-route	GET /api/app/view/board	personal-safe	guard:requireBrowserAccess	requireBrowserAccess is called on this path.
-route	GET /api/app/view/me	personal-safe	guard:requireBrowserAccess	requireBrowserAccess is called on this path.
+route	GET /api/app/view/board	personal-safe	guard:surfaceViewSession	The page's own session names its person and the one thing its link was made for.
+route	GET /api/app/view/me	personal-safe	guard:surfaceViewSession	The page's own session names its person and the one thing its link was made for.
 route	GET /api/app/view/screen	personal-safe	guard:requireBrowserAccess	requireBrowserAccess is called on this path.
 route	GET /api/app/view/tasks/{taskId}	personal-safe	guard:visibleMessageSql	visibleMessageSql is called on this path.
 route	GET /api/app/wallpapers/{userId}/{file}	not-personal-reachable	source:822e2a865f13	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
@@ -2670,7 +2674,7 @@ route	POST /api/app/t/ce	not-personal-reachable	source:075ee63db8ea	tracker serv
 route	POST /api/app/t/e	not-personal-reachable	source:f72bbf5bcbbd	tracker serves its own account, integration or system resource under its route permissions
 route	POST /api/app/t/h	not-personal-reachable	source:fdbc2f35bb45	tracker serves its own account, integration or system resource under its route permissions
 route	POST /api/app/t/i	not-personal-reachable	source:0d7771bafb23	tracker serves its own account, integration or system resource under its route permissions
-route	POST /api/app/view/open	personal-safe	guard:requireBrowserAccess	requireBrowserAccess is called on this path.
+route	POST /api/app/view/open	personal-safe	guard:openSurfaceView	Trades the one link its person was sent for its page's session: what it was made for, no agent's words.
 route	POST /api/app/view/screen/done	personal-safe	guard:requireBrowserAccess	requireBrowserAccess is called on this path.
 route	POST /api/app/view/screen/takeover	personal-safe	guard:channelActivityForViewers	Channel fanout projects shared replies and keeps run internals and private cards on the owner view.
 route	POST /api/auth/*	not-personal-reachable	source:ec8926e7e1e6	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
@@ -2819,8 +2823,8 @@ route	GET /api/app/view/approval	not-personal-reachable	source:010ac4e59d57	Retu
 route	GET /api/app/view/connect	not-personal-reachable	source:4aa25efcd459	A connect page names an app and whose connection it makes; no agent, run or message.
 route	GET /api/app/view/connect-ai	personal-safe	guard:canReadPlanQuota	canReadPlanQuota is called on this path.
 route	GET /api/app/view/connect-ai/sign-in	personal-safe	guard:canReadPlanQuota	canReadPlanQuota is called on this path.
-route	GET /api/app/view/plan	personal-safe	guard:requireBrowserAccess	requireBrowserAccess is called on this path.
-route	GET /api/app/view/secret	personal-safe	guard:personalApprovalVisibleSql	personalApprovalVisibleSql is called on this path.
+route	GET /api/app/view/plan	personal-safe	guard:surfaceViewSession	The page's own session names its person and the one thing its link was made for.
+route	GET /api/app/view/secret	personal-safe	guard:surfaceViewSession	The page's own session names its person and the one thing its link was made for.
 route	operator GET /api/operator/v1/machine-network	personal-safe	test:operator-reach	Executed owner and third-party comparisons cover this privacy projection.
 route	operator GET /api/operator/v1/orgs/{orgId}/agents-reach	personal-safe	test:operator-reach	Executed owner and third-party comparisons cover this privacy projection.
 route	operator PUT /api/operator/v1/orgs/{orgId}/routines/{routineId}/trusted	personal-safe	guard:safeEqual	safeEqual is called on this path.
@@ -2830,7 +2834,7 @@ route	POST /api/app/organizations/{orgId}/code-sessions/{sessionId}/conversation
 route	POST /api/app/organizations/{orgId}/secret-requests/{requestId}/items/{index}	personal-safe	guard:getMembership	getMembership is called on this path.
 route	POST /api/app/organizations/{orgId}/secret-requests/{requestId}/share	personal-safe	guard:getMembership	getMembership is called on this path.
 route	POST /api/app/view/approval/decide	personal-safe	guard:personalApprovalOwner	personalApprovalOwner is called on this path.
-route	POST /api/app/view/billing-link	personal-safe	guard:requireBrowserAccess	requireBrowserAccess is called on this path.
+route	POST /api/app/view/billing-link	personal-safe	guard:surfaceViewSession	The page's own session names its person and the one thing its link was made for.
 route	POST /api/app/view/connect-ai/endpoint-models	personal-safe	guard:requireActiveMembership	requireActiveMembership is called on this path.
 route	POST /api/app/view/connect-ai/key	personal-safe	guard:personalWorkspaceKey	personalWorkspaceKey is called on this path.
 route	POST /api/app/view/connect-ai/sign-in	personal-safe	guard:requireActiveMembership	requireActiveMembership is called on this path.
@@ -2839,9 +2843,9 @@ route	POST /api/app/view/connect-ai/use	personal-safe	guard:canReadPlanQuota	can
 route	POST /api/app/view/connect/complete	personal-safe	guard:canTalkTo	canTalkTo is called on this path.
 route	POST /api/app/view/connect/database	personal-safe	guard:canTalkTo	canTalkTo is called on this path.
 route	POST /api/app/view/connect/start	personal-safe	guard:canTalkTo	canTalkTo is called on this path.
-route	POST /api/app/view/secret/answer	personal-safe	guard:personalApprovalVisibleSql	personalApprovalVisibleSql is called on this path.
-route	POST /api/app/view/secret/decline	personal-safe	guard:personalApprovalVisibleSql	personalApprovalVisibleSql is called on this path.
-route	POST /api/app/view/secret/vault	personal-safe	guard:personalApprovalVisibleSql	personalApprovalVisibleSql is called on this path.
+route	POST /api/app/view/secret/answer	personal-safe	guard:surfaceViewSession	The page's own session names its person and the one thing its link was made for.
+route	POST /api/app/view/secret/decline	personal-safe	guard:surfaceViewSession	The page's own session names its person and the one thing its link was made for.
+route	POST /api/app/view/secret/vault	personal-safe	guard:surfaceViewSession	The page's own session names its person and the one thing its link was made for.
 route	PUT /api/app/organizations/{orgId}/ai-accounts/{accountId}/credits	personal-safe	guard:requireActiveMembership	Only the account's owner switches its credits (`setAccountCredits`).
 route	PUT /api/app/organizations/{orgId}/machines/{machineId}/own-credits	personal-safe	guard:requireActiveMembership	Only the computer's pairer switches its own sign-in's credits (`setOwnCredits`).
 websocket-upgrade	apps/server/src/realtime/live.ts#upgrade/server.upgrade:1	personal-safe	guard:personUpgrade	personUpgrade is called on this path.
@@ -2849,7 +2853,7 @@ websocket-upgrade	apps/server/src/realtime/machines.ts#upgrade/server.upgrade:1	
 websocket-upgrade	apps/server/src/realtime/streams.ts#upgrade/server.upgrade:1	personal-safe	guard:personUpgrade	personUpgrade is called on this path.
 websocket-upgrade	apps/server/src/realtime/streams.ts#upgrade/server.upgrade:2	personal-safe	guard:personUpgrade	personUpgrade is called on this path.
 websocket-upgrade	apps/server/src/realtime/streams.ts#upgrade/server.upgrade:3	personal-safe	guard:personUpgrade	personUpgrade is called on this path.
-websocket-upgrade	apps/server/src/realtime/streams.ts#upgrade/server.upgrade:4	not-personal-reachable	source:dd36b43eeb30	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+websocket-upgrade	apps/server/src/realtime/streams.ts#upgrade/server.upgrade:4	not-personal-reachable	source:b49dcf59d1b3	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 websocket-upgrade	apps/server/src/realtime/ws.ts#fetch/deps.live.upgrade:1	not-personal-reachable	source:311854427b77	Path dispatcher hands the request to the independently inventoried protocol upgrades.
 websocket-upgrade	apps/server/src/realtime/ws.ts#fetch/deps.machines.upgrade:1	not-personal-reachable	source:fb7b61ea3964	Path dispatcher hands the request to the independently inventoried protocol upgrades.
 websocket-upgrade	apps/server/src/realtime/ws.ts#fetch/deps.streams.upgrade:1	not-personal-reachable	source:7b948086b701	Path dispatcher hands the request to the independently inventoried protocol upgrades.
@@ -2862,10 +2866,11 @@ event-publisher	packages/engine/src/personal-agents/leave.ts#stopLeftPersonalAge
 route	PUT /api/app/organizations/{orgId}/agents/{agentId}/reach	personal-safe	test:reach-settings	setPersonalAgentReach lets only the owner set it, checks every listed conversation is the owner's, and audits modes and counts only.
 background-delivery	call.recap	not-personal-reachable	source:01bd8f00a93c	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 background-delivery	call.ring_timeout	not-personal-reachable	source:6c11d9abeac4	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
-background-delivery	call.say	not-personal-reachable	source:449d71b926df	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
-background-delivery	call.sweep	not-personal-reachable	source:a069505991dc	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+background-delivery	call.say	not-personal-reachable	source:a9b39bebc296	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+background-delivery	call.sweep	not-personal-reachable	source:f45f54b751c4	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 background-delivery	external_agent.working	personal-safe	guard:channelActivityForViewers	Ends one wake's "is answering" once its time is up; its events carry ids only and go through the channel's projection, a personal agent's to its owner.
-event-publisher	apps/server/src/engine.ts#calls/publish(wake):1	not-personal-reachable	source:aece1678fe83	The voice service's wake for its bridge queue: ids only.
+event-publisher	apps/server/src/engine.ts#calls/publish(wake):1	not-personal-reachable	source:3552936d9df4	The voice service's wake for its bridge queue: ids only.
+event-publisher	apps/server/src/engine.ts#desktopPointers/publishRecorderEvent(dynamic):1	not-personal-reachable	source:6e3f02c1cff1	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 event-publisher	packages/engine/src/agent-packages.ts#decideAgentPackage/publishChannelEvent(action_card.updated):1	not-personal-reachable	source:53e233f80133	The sender's own .agentes package card (ADR 0301), answered without a run.
 event-publisher	packages/engine/src/avatars.ts#setOrgAccent/publishMachineAgentsChanged(dynamic):1	not-personal-reachable	source:eb59e0b8b6ac	A workspace's accent: no agent content.
 event-publisher	packages/engine/src/browser/device-link.ts#signalDevice/publish(dynamic):1	not-personal-reachable	source:3f18659d79e0	The owner's own paired browser (ADR 0303): pairing, settings and signals with ids. A run reaches it only through `ownerOnlyPerson`, its owner's.
@@ -2874,40 +2879,42 @@ event-publisher	packages/engine/src/browser/devices.ts#notifyBrowser/publishUser
 event-publisher	packages/engine/src/calls/bridge.ts#applyVoiceEvents/publishCall(dynamic):1	not-personal-reachable	source:504d447c017a	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 event-publisher	packages/engine/src/calls/bridge.ts#postCappedLine/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies.
 event-publisher	packages/engine/src/calls/bridge.ts#voiceChat/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies.
-event-publisher	packages/engine/src/calls/bridge.ts#applyOne/publishUserEvent(dynamic):1	not-personal-reachable	source:d3dc47f8f756	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+event-publisher	packages/engine/src/calls/bridge.ts#applyOne/publishUserEvent(dynamic):1	not-personal-reachable	source:ba519f8ed86f	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 event-publisher	packages/engine/src/calls/bridge.ts#relayRoomEvents/publishUserEvent(dynamic):1	not-personal-reachable	source:88fd78cdb12e	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
-event-publisher	packages/engine/src/calls/bridge.ts#voiceHandoff/publishDelivery(dynamic):1	not-personal-reachable	source:b6f0af4559de	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+event-publisher	packages/engine/src/calls/bridge.ts#voiceHandoff/publishDelivery(dynamic):1	not-personal-reachable	source:aa9c28482502	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 event-publisher	packages/engine/src/calls/bridge.ts#postUnsaid/publishMessageCreated(dynamic):1	not-personal-reachable	source:1b5afe4eadd9	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
-event-publisher	packages/engine/src/calls/bridge.ts#applyOne/publishRecorderEvent(dynamic):1	not-personal-reachable	source:c6fab29cbc09	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+event-publisher	packages/engine/src/calls/bridge.ts#applyOne/publishRecorderEvent(dynamic):1	not-personal-reachable	source:34aeeb2f1a7c	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 event-publisher	packages/engine/src/calls/bridge.ts#relayRoomEvents/publishRecorderEvent(dynamic):1	not-personal-reachable	source:87f9c6cbf5ec	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 event-publisher	packages/engine/src/calls/calls.ts#callToken/publishCall(dynamic):1	not-personal-reachable	source:994903bc810b	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
-event-publisher	packages/engine/src/calls/calls.ts#endCall/publishCall(dynamic):1	not-personal-reachable	source:b5f00976d7ae	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
-event-publisher	packages/engine/src/calls/calls.ts#endIfNobodyLeftToAnswer/publishCall(dynamic):1	not-personal-reachable	source:0006d67cf8a7	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
-event-publisher	packages/engine/src/calls/calls.ts#endIfNobodyLeftToAnswer/publishCall(dynamic):2	not-personal-reachable	source:0006d67cf8a7	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+event-publisher	packages/engine/src/calls/calls.ts#endCall/publishCall(dynamic):1	not-personal-reachable	source:e091f0358879	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+event-publisher	packages/engine/src/calls/calls.ts#endIfNobodyLeftToAnswer/publishCall(dynamic):1	not-personal-reachable	source:c1465079642d	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+event-publisher	packages/engine/src/calls/calls.ts#endIfNobodyLeftToAnswer/publishCall(dynamic):2	not-personal-reachable	source:c1465079642d	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 event-publisher	packages/engine/src/calls/calls.ts#inviteAgent/publishCall(dynamic):1	personal-safe	guard:requireAgentCaller	requireAgentCaller refuses personal agents in calls.
-event-publisher	packages/engine/src/calls/calls.ts#personLeft/publishCall(dynamic):1	not-personal-reachable	source:add41d7c81bc	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+event-publisher	packages/engine/src/calls/calls.ts#personLeft/publishCall(dynamic):1	not-personal-reachable	source:0a58f9fbf30d	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 event-publisher	packages/engine/src/calls/calls.ts#publishCall/publishChannelEvent(dynamic):1	not-personal-reachable	source:78aedfc16c07	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 event-publisher	packages/engine/src/calls/calls.ts#publishCall/publishListChanged(dynamic):1	not-personal-reachable	source:a0ff76f0837c	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
-event-publisher	packages/engine/src/calls/calls.ts#removeAgent/publishCall(dynamic):1	not-personal-reachable	source:ed69f5a4fd47	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+event-publisher	packages/engine/src/calls/calls.ts#removeAgent/publishCall(dynamic):1	not-personal-reachable	source:b1a4e600884a	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 event-publisher	packages/engine/src/calls/calls.ts#ring/publishUserEvent(call.ringing):1	not-personal-reachable	source:bad5d2b6503d	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 event-publisher	packages/engine/src/calls/calls.ts#startOrJoinCall/publishCall(dynamic):1	personal-safe	guard:requireAgentCaller	requireAgentCaller refuses personal agents in calls.
 event-publisher	packages/engine/src/calls/calls.ts#stopRinging/publishUserEvent(call.ring_ended):1	not-personal-reachable	source:7ae4ac471a09	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 event-publisher	packages/engine/src/calls/calls.ts#callMedia/publishCall(dynamic):1	not-personal-reachable	source:6cf551e56598	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
-event-publisher	packages/engine/src/calls/calls.ts#callStageChanged/publishCall(dynamic):1	not-personal-reachable	source:2e5dc87f7ab1	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+event-publisher	packages/engine/src/calls/calls.ts#callStageChanged/publishCall(dynamic):1	not-personal-reachable	source:a02b98705245	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 event-publisher	packages/engine/src/calls/calls.ts#invitePerson/publishCall(dynamic):1	not-personal-reachable	source:f7af341def3d	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 event-publisher	packages/engine/src/calls/calls.ts#sweepCalls/publishCall(dynamic):1	not-personal-reachable	source:7e0982557e6c	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
-event-publisher	packages/engine/src/calls/calls.ts#personSeated/publishCall(dynamic):1	not-personal-reachable	source:78557b78f09d	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+event-publisher	packages/engine/src/calls/calls.ts#personSeated/publishCall(dynamic):1	not-personal-reachable	source:d1d665481e36	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+event-publisher	packages/engine/src/calls/calls.ts#endEmpty/publishCall(dynamic):1	not-personal-reachable	source:bd461be02fc5	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+event-publisher	packages/engine/src/calls/calls.ts#startOrJoinCall/publishCall(dynamic):2	not-personal-reachable	source:cc12c16bdffd	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 event-publisher	packages/engine/src/calls/recap.ts#makeRecapTasks/publishChannelEvent(call_recap.updated):1	not-personal-reachable	source:4e168a4b13d2	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 event-publisher	packages/engine/src/calls/recap.ts#postCallRecap/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies.
 event-publisher	packages/engine/src/calls/recap.ts#failCallRecap/publishChannelEvent(call_recap.updated):1	not-personal-reachable	source:40df52d05c88	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
-event-publisher	packages/engine/src/calls/recap.ts#postCallRecap/publishChannelEvent(call_recap.updated):1	not-personal-reachable	source:2c884b1b0bd8	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+event-publisher	packages/engine/src/calls/recap.ts#postCallRecap/publishChannelEvent(call_recap.updated):1	not-personal-reachable	source:78c3308972ab	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 event-publisher	packages/engine/src/calls/recap.ts#openCallRecap/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies.
 event-publisher	packages/engine/src/connectors/connections.ts#openOnComputer/publishPersonEvent(connector.relay.open):1	not-personal-reachable	source:c73e86fe081e	Connector sign-in through the person's own computer (ADR 0299, 0297): ids and a callback, no agent content.
 event-publisher	packages/engine/src/connectors/connections.ts#relayArmAgain/publishPersonEvent(connector.relay.arm):1	not-personal-reachable	source:ef57a73c47af	Connector sign-in through the person's own computer (ADR 0299, 0297): ids and a callback, no agent content.
 event-publisher	packages/engine/src/connectors/connections.ts#relayDone/publishPersonEvent(connector.relay.done):1	not-personal-reachable	source:39d5a77424e2	Connector sign-in through the person's own computer (ADR 0299, 0297): ids and a callback, no agent content.
 event-publisher	packages/engine/src/connectors/connections.ts#relayReady/publishPersonEvent(connector.relay.ready):1	not-personal-reachable	source:fa9e0ad6d2a1	Connector sign-in through the person's own computer (ADR 0299, 0297): ids and a callback, no agent content.
 event-publisher	packages/engine/src/connectors/custom.ts#beginMcpOAuth/publishPersonEvent(connector.relay.arm):1	not-personal-reachable	source:134d77a46d0d	Connector sign-in through the person's own computer (ADR 0299, 0297): ids and a callback, no agent content.
-event-publisher	packages/engine/src/dms.ts#markChannelUnread/publishUserEvent(channel.read):1	not-personal-reachable	source:97cc5e306215	The person's own unread mark on a conversation.
+event-publisher	packages/engine/src/dms.ts#markChannelUnread/publishUserEvent(channel.read):1	not-personal-reachable	source:0314512bba1f	The person's own unread mark on a conversation.
 event-publisher	packages/engine/src/events.ts#publishPersonEvent/publish(dynamic):1	not-personal-reachable	source:90135d024cd1	Publishes to the person's own topic; each caller is inventoried.
 event-publisher	packages/engine/src/messages.ts#postPersonMessage/publishMessageCreated(dynamic):3	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies.
 event-type	call.ended	not-personal-reachable	source:643d54371042	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
@@ -2925,10 +2932,10 @@ event-type	connector.relay.ready	not-personal-reachable	source:643d54371042	Conn
 event-type	look	not-personal-reachable	source:643d54371042	Protocol name only. The payload is classified at each publisher site.
 event-type	message.receipts	not-personal-reachable	source:643d54371042	Protocol name only. The payload is classified at each publisher site.
 event-type	message.revised	not-personal-reachable	source:643d54371042	Protocol name only. The payload is classified at each publisher site.
-model	packages/engine/src/calls/bridge.ts#result/complete:1	not-personal-reachable	source:4250910fef88	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
-model	packages/engine/src/calls/bridge.ts#answers/ask:1	not-personal-reachable	source:64b7884c0da7	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
-model	packages/engine/src/calls/bridge.ts#result/complete:2	not-personal-reachable	source:7fb6120b8a00	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
-model	packages/engine/src/calls/recap.ts#result/complete:1	not-personal-reachable	source:cd726e62a1d6	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+model	packages/engine/src/calls/bridge.ts#result/complete:1	not-personal-reachable	source:ef4d99a184ac	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+model	packages/engine/src/calls/bridge.ts#answers/ask:1	not-personal-reachable	source:df85c7e10553	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+model	packages/engine/src/calls/bridge.ts#result/complete:2	not-personal-reachable	source:ffa55893e03b	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+model	packages/engine/src/calls/recap.ts#result/complete:1	not-personal-reachable	source:f77971d7d0d8	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 model	packages/engine/src/net-guard.ts#source/stream:1	not-personal-reachable	source:526cbab5a4c4	Sends a stored file's bytes to a workspace's own bucket, not model data.
 route	ALL /api/browser-devices/*	not-personal-reachable	source:0562c6ddd3b1	The owner's own paired browser (ADR 0303): pairing, settings and signals with ids. A run reaches it only through `ownerOnlyPerson`, its owner's.
 route	ALL /oauth/connector-client	not-personal-reachable	source:50401f19db47	Connector sign-in through the person's own computer (ADR 0299, 0297): ids and a callback, no agent content.
@@ -2937,7 +2944,7 @@ route	DELETE /api/app/organizations/{orgId}/devices/browsers/{browserId}	persona
 route	DELETE /api/app/organizations/{orgId}/drive/public-link/{id}	not-personal-reachable	source:f235c1b54a10	A public Drive link (ADR 0302) a person made for a file they read. A held run can't make one (`request_public_link` is refused).
 route	DELETE /api/browser-devices/disconnect	not-personal-reachable	source:a103fc1bf3eb	The owner's own paired browser (ADR 0303): pairing, settings and signals with ids. A run reaches it only through `ownerOnlyPerson`, its owner's.
 route	GET /api/app/organizations/{orgId}/agent-packages/{messageId}	not-personal-reachable	source:8076381b2944	The sender's own .agentes package card (ADR 0301), answered without a run.
-route	GET /api/app/organizations/{orgId}/calls/available	not-personal-reachable	source:10a0eb569b9b	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+route	GET /api/app/organizations/{orgId}/calls/available	not-personal-reachable	source:83936f1bd059	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 route	GET /api/app/organizations/{orgId}/calls/live	not-personal-reachable	source:2e9aaa6cb71e	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 route	GET /api/app/organizations/{orgId}/calls/{callId}	not-personal-reachable	source:ba20fd02cff2	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 route	GET /api/app/organizations/{orgId}/calls/{callId}/transcript	not-personal-reachable	source:dbf5586e6358	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
@@ -2980,9 +2987,9 @@ route	voice ALL /api/voice/v1/*	personal-safe	guard:safeEqual	The bridge token (
 route	voice GET /api/voice/v1/calls/{callId}/context	personal-safe	guard:heldMessageSql	The call's recent chat leaves out held words (heldMessageSql) and personal agents' owner-only cards (visibleMessageSql); a personal agent never joins a call.
 route	voice GET /api/voice/v1/openapi.json	not-personal-reachable	source:aeabc3294caf	The bridge's own OpenAPI document: no workspace data.
 route	voice POST /api/voice/v1/chat	not-personal-reachable	source:04576c0fcbaf	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so the voice service acts for no personal agent here.
-route	voice POST /api/voice/v1/events	not-personal-reachable	source:03ae336e20d0	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so the voice service acts for no personal agent here.
+route	voice POST /api/voice/v1/events	not-personal-reachable	source:8150e21489a6	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so the voice service acts for no personal agent here.
 route	voice POST /api/voice/v1/handoff	not-personal-reachable	source:e6d686f75b78	A person's words handed to a call's agent as their own message; calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so the voice service acts for no personal agent here.
-route	voice POST /api/voice/v1/reply	not-personal-reachable	source:6222c897a402	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so the voice service acts for no personal agent here.
+route	voice POST /api/voice/v1/reply	not-personal-reachable	source:3f7bfe5370fc	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so the voice service acts for no personal agent here.
 event-publisher	packages/engine/src/alerts.ts#upsertAlert/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	An alert's in-place update uses the shared channel projection without adding unread activity.
 event-publisher	packages/engine/src/external-agents/wakes.ts#handOffExternalRun/publishChannelEvent(agent.run.released):1	personal-safe	test:live-work-details	A personal agent's live work goes only to its owner through channelActivityForViewers; the event carries ids only.
 event-publisher	packages/engine/src/external-agents/working.ts#afterExternalPost/publishChannelEvent(message.handled):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies; private cards stay on the owner's view
@@ -3051,7 +3058,7 @@ event-publisher	packages/engine/src/calls/recordings.ts#endRecording/publishCall
 event-publisher	packages/engine/src/calls/recordings.ts#endRecording/publishRecorderEvent(dynamic):1	not-personal-reachable	source:7c43737fe5b4	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 event-publisher	packages/engine/src/calls/recordings.ts#linkRecap/publishChannelEvent(call_recap.updated):1	not-personal-reachable	source:7fbb5bc452d1	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 event-publisher	packages/engine/src/calls/recordings.ts#postRecordingCard/publishMessageCreated(dynamic):1	not-personal-reachable	source:296ff1611ef7	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
-event-publisher	packages/engine/src/calls/recordings.ts#startRecording/publishCall(dynamic):1	not-personal-reachable	source:b39413130127	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+event-publisher	packages/engine/src/calls/recordings.ts#startRecording/publishCall(dynamic):1	not-personal-reachable	source:33f9b5575ae1	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 event-publisher	packages/engine/src/calls/recordings.ts#tell/publishUserEvent(dynamic):1	not-personal-reachable	source:ea3b3412733f	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 event-publisher	packages/engine/src/calls/recordings.ts#updateRecordingCard/publishChannelEvent(call_recording.updated):1	not-personal-reachable	source:5dafe3788519	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 event-publisher	packages/engine/src/wiki-git-sync.ts#lastCommit/publish(dynamic):1	not-personal-reachable	source:e103f01b0448	A push of the wiki's open pages to its Git repository, no event of the app; off unless the server sets `WIKI_GIT_SYNC`.
@@ -3069,7 +3076,7 @@ route	GET /api/app/organizations/{orgId}/routines/{routineId}/script	personal-sa
 route	GET /api/app/organizations/{orgId}/wiki/git-sync	personal-safe	guard:syncedPages	Only the open, unlocked pages of the workspace's wiki (`syncedPages`), for who manages the wiki and its apps; off unless the server sets `WIKI_GIT_SYNC`.
 route	GET /api/app/organizations/{orgId}/wiki/git-sync/conflicts/{conflictId}	personal-safe	guard:syncedPages	Only the open, unlocked pages of the workspace's wiki (`syncedPages`), for who manages the wiki and its apps; off unless the server sets `WIKI_GIT_SYNC`.
 route	GET /api/recorder/v1/events	not-personal-reachable	source:75e6efe8a1e6	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so the voice service acts for no personal agent here.
-route	GET /api/recorder/v1/session	not-personal-reachable	source:07ef3d057307	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so the voice service acts for no personal agent here.
+route	GET /api/recorder/v1/session	not-personal-reachable	source:4f375a30c859	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so the voice service acts for no personal agent here.
 route	operator POST /api/operator/v1/jev/check	not-personal-reachable	source:ae2a74894867	Whether the installation's own key works: one fixed question, no workspace data.
 route	PATCH /api/app/organizations/{orgId}/wiki/git-sync	personal-safe	guard:syncedPages	Only the open, unlocked pages of the workspace's wiki (`syncedPages`), for who manages the wiki and its apps; off unless the server sets `WIKI_GIT_SYNC`.
 route	POST /api/app/organizations/{orgId}/calls/{callId}/agents/{agentId}/quiet	not-personal-reachable	source:b7c950c92c9a	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
@@ -3079,7 +3086,7 @@ route	POST /api/app/organizations/{orgId}/calls/{callId}/people/{userId}/mute	no
 route	POST /api/app/organizations/{orgId}/calls/{callId}/recordings	not-personal-reachable	source:710eef7e1dbf	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 route	POST /api/app/organizations/{orgId}/wiki/git-sync/conflicts/{conflictId}	personal-safe	guard:syncedPages	Only the open, unlocked pages of the workspace's wiki (`syncedPages`), for who manages the wiki and its apps; off unless the server sets `WIKI_GIT_SYNC`.
 route	POST /api/app/organizations/{orgId}/wiki/git-sync/run	not-personal-reachable	source:2595973ab957	Only the open, unlocked pages of the workspace's wiki (`syncedPages`, read inside the run); off unless the server sets `WIKI_GIT_SYNC`.
-route	POST /api/recorder/v1/media	not-personal-reachable	source:cf9b1946134d	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so the voice service acts for no personal agent here.
+route	POST /api/recorder/v1/media	not-personal-reachable	source:7e10b40d4f57	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so the voice service acts for no personal agent here.
 route	PUT /api/app/organizations/{orgId}/wiki/git-sync	personal-safe	guard:syncedPages	Only the open, unlocked pages of the workspace's wiki (`syncedPages`), for who manages the wiki and its apps; off unless the server sets `WIKI_GIT_SYNC`.
 route	voice POST /api/voice/v1/control	not-personal-reachable	source:a3669652f82a	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so the voice service acts for no personal agent here.
 route	voice POST /api/voice/v1/recordings/{recordingId}/upload	not-personal-reachable	source:7a8ddb07d1d0	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so the voice service acts for no personal agent here.
@@ -3105,7 +3112,7 @@ route	GET /api/app/organizations/{orgId}/agents/{agentId}/coding	not-personal-re
 route	GET /api/app/organizations/{orgId}/captcha	not-personal-reachable	source:640bf1055c4a	Automatic verification is closed to personal agents (`browser_solve`), so no attempt is one's.
 route	GET /api/app/organizations/{orgId}/channels/{channelId}/coding-tasks	not-personal-reachable	source:4cf15b1f5852	Connected coding (ADR 0342) is closed to personal agents (`resolveCoding`), so no task or update is one's.
 route	GET /api/app/organizations/{orgId}/coding-tasks/{id}	not-personal-reachable	source:6fbb6cd8d264	Connected coding (ADR 0342) is closed to personal agents (`resolveCoding`), so no task or update is one's.
-route	GET /api/recorder/v1/desktop/{agentId}	not-personal-reachable	source:e7572104c36a	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+route	GET /api/recorder/v1/desktop/{agentId}	not-personal-reachable	source:1fdb7944d194	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 route	operator GET /api/operator/v1/analytics/captcha	not-personal-reachable	source:f029aaf5f0e2	The operator's counts and switch for automatic verification, which is closed to personal agents (`browser_solve`).
 route	operator GET /api/operator/v1/captcha-policy	not-personal-reachable	source:7f992df4b6e3	The operator's counts and switch for automatic verification, which is closed to personal agents (`browser_solve`).
 route	operator GET /api/operator/v1/captcha-reconciliation	not-personal-reachable	source:416f94188420	The operator's counts and switch for automatic verification, which is closed to personal agents (`browser_solve`).
@@ -3144,12 +3151,12 @@ model	packages/engine/src/file-uploads.ts#stream/stream:2	not-personal-reachable
 model	packages/engine/src/storage.ts#copyObject/complete:1	not-personal-reachable	source:711962e22a41	Moves a stored file's bytes, not model data.
 model	packages/engine/src/storage.ts#part/stream:1	not-personal-reachable	source:138ff35bcc51	Moves a stored file's bytes, not model data.
 model	packages/engine/src/surfaces/place.ts#answers/ask:1	not-personal-reachable	source:6c27cc47b18b	The sketch it reads leaves personal agents out (`agents.scope`), and the message is its sender's own.
-route	ALL /api/recorder/v1/files/*	not-personal-reachable	source:a5d18d364b49	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+route	ALL /api/recorder/v1/files/*	not-personal-reachable	source:8620a975d763	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 route	DELETE /api/app/organizations/{orgId}/uploads/{uploadId}	personal-safe	guard:ownUpload	An upload is its own person's: ownUpload finds it by who opened it.
 route	GET /api/app/organizations/{orgId}/uploads/{uploadId}	personal-safe	guard:ownUpload	An upload is its own person's: ownUpload finds it by who opened it.
 route	GET /api/machines/cli-pins	not-personal-reachable	source:78af75ef064f	The coding CLIs' own versions and files: nothing of a person or an agent.
-route	GET /api/recorder/v1/files/{fileId}	not-personal-reachable	source:a4fe53638bd1	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
-route	GET /api/recorder/v1/files/{fileId}/assets/{assetId}	not-personal-reachable	source:c2cf9d8eac12	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+route	GET /api/recorder/v1/files/{fileId}	not-personal-reachable	source:d34d877f2d6b	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+route	GET /api/recorder/v1/files/{fileId}/assets/{assetId}	not-personal-reachable	source:dc25b5b71719	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 route	GET /api/recorder/v1/files/{fileId}/fonts	not-personal-reachable	source:d5afed26f464	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 route	GET /api/recorder/v1/files/{fileId}/live	not-personal-reachable	source:e4eabd2b4580	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 route	operator GET /api/operator/v1/clis/releases	personal-safe	guard:safeEqual	safeEqual is called on this path.
@@ -3162,3 +3169,46 @@ route	POST /api/machines/uploads/{uploadId}/finish	personal-safe	guard:ownUpload
 route	POST /api/machines/uploads/{uploadId}/parts	personal-safe	guard:ownUpload	ownUpload keeps an upload to the computer and call that opened it; the file made goes through createFileArtifact as any other of that run.
 route	PUT /api/app/organizations/{orgId}/uploads/{uploadId}/parts/{number}	personal-safe	guard:ownUpload	An upload is its own person's: ownUpload finds it by who opened it.
 route	PUT /api/machines/uploads/{uploadId}/parts/{number}	personal-safe	guard:ownUpload	ownUpload keeps an upload to the computer and call that opened it; the file made goes through createFileArtifact as any other of that run.
+background-delivery	agent.audience_narrowed	personal-safe	guard:agentOwnerIds	Told to the agent's own owner alone.
+background-delivery	call.ai	not-personal-reachable	source:76add86038ad	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+background-delivery	call.wait	not-personal-reachable	source:e27dcc93a5d7	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+background-delivery	meeting.invites	not-personal-reachable	source:5c219e833e26	Outside meetings (ADR 0298) are the right hand's alone, sent by a person: a personal agent never joins one.
+event-publisher	packages/engine/src/agent-setup.ts#applyAgentSetup/publishAgentComputer(dynamic):1	personal-safe	test:agent-computer	The tested output boundary applies the owner and other-viewer privacy rules.
+event-publisher	packages/engine/src/calls/control.ts#callControlChanged/publishCall(dynamic):1	not-personal-reachable	source:b670765b1857	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+event-publisher	packages/engine/src/calls/meeting-invites.ts#change/publishChannelEvent(meeting_invite.updated):1	not-personal-reachable	source:84c923fcbd73	Outside meetings (ADR 0298) are the right hand's alone, sent by a person: a personal agent never joins one.
+event-publisher	packages/engine/src/calls/meetings.ts#change/publish(dynamic):1	not-personal-reachable	source:10d725e5a14b	Outside meetings (ADR 0298) are the right hand's alone, sent by a person: a personal agent never joins one.
+event-publisher	packages/engine/src/calls/meetings.ts#change/publishChannelEvent(call_meeting.updated):1	not-personal-reachable	source:bc81975bb6de	Outside meetings (ADR 0298) are the right hand's alone, sent by a person: a personal agent never joins one.
+event-publisher	packages/engine/src/calls/meetings.ts#decideMeetingAsk/publishDelivery(dynamic):1	not-personal-reachable	source:d7b409bd5290	Outside meetings (ADR 0298) are the right hand's alone, sent by a person: a personal agent never joins one.
+event-publisher	packages/engine/src/calls/meetings.ts#postCard/publishMessageCreated(dynamic):1	not-personal-reachable	source:021da8591449	Outside meetings (ADR 0298) are the right hand's alone, sent by a person: a personal agent never joins one.
+event-publisher	packages/engine/src/calls/meetings.ts#startMeeting/publishCall(dynamic):1	not-personal-reachable	source:68fc71795b5d	Outside meetings (ADR 0298) are the right hand's alone, sent by a person: a personal agent never joins one.
+event-publisher	packages/engine/src/calls/tools.ts#execute/publishCall(dynamic):1	not-personal-reachable	source:792a7a96d241	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+event-publisher	packages/engine/src/calls/voice-ai.ts#refused/publishAccountsChanged(dynamic):1	not-personal-reachable	source:7597610099e3	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+event-publisher	packages/engine/src/calls/voice-ai.ts#writeSeat/publishCall(dynamic):1	not-personal-reachable	source:d74d4830def5	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+event-type	call_meeting.updated	not-personal-reachable	source:643d54371042	Outside meetings (ADR 0298) are the right hand's alone, sent by a person: a personal agent never joins one.
+event-type	call.desktop.pointer	not-personal-reachable	source:643d54371042	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+event-type	meeting_invite.updated	not-personal-reachable	source:643d54371042	Outside meetings (ADR 0298) are the right hand's alone, sent by a person: a personal agent never joins one.
+model	packages/engine/src/calls/meetings.ts#{ wanted }/ask:1	not-personal-reachable	source:71e29cce8063	Outside meetings (ADR 0298) are the right hand's alone, sent by a person: a personal agent never joins one.
+model	packages/engine/src/calls/voice-ai.ts#ownVoiceReply/stream:1	not-personal-reachable	source:5b945f917988	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+route	ALL /api/meeting/v1/*	not-personal-reachable	source:dd2a47938288	Outside meetings (ADR 0298) are the right hand's alone, sent by a person: a personal agent never joins one.
+route	ALL /api/meeting/v1/files/*	not-personal-reachable	source:8620a975d763	Outside meetings (ADR 0298) are the right hand's alone, sent by a person: a personal agent never joins one.
+route	DELETE /api/app/organizations/{orgId}/calls/{callId}/agents/{agentId}/screen	not-personal-reachable	source:140ce5f09983	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+route	GET /api/app/organizations/{orgId}/meetings/{meetingId}	not-personal-reachable	source:5fadb2f5abd9	Outside meetings (ADR 0298) are the right hand's alone, sent by a person: a personal agent never joins one.
+route	GET /api/app/organizations/{orgId}/meetings/ways	not-personal-reachable	source:73f563c472a4	Outside meetings (ADR 0298) are the right hand's alone, sent by a person: a personal agent never joins one.
+route	GET /api/app/organizations/{orgId}/routines/{routineId}/model	personal-safe	guard:canTalkTo	Only who manages the routine reads it, and a personal agent's routine is its owner's.
+route	GET /api/meeting/v1/agents/{agentId}	not-personal-reachable	source:0ce5d470c4f0	Outside meetings (ADR 0298) are the right hand's alone, sent by a person: a personal agent never joins one.
+route	GET /api/meeting/v1/desktop/{agentId}	not-personal-reachable	source:f22ed044df99	Outside meetings (ADR 0298) are the right hand's alone, sent by a person: a personal agent never joins one.
+route	GET /api/meeting/v1/events	not-personal-reachable	source:54166bdc3851	Outside meetings (ADR 0298) are the right hand's alone, sent by a person: a personal agent never joins one.
+route	GET /api/meeting/v1/files/{fileId}	not-personal-reachable	source:d34d877f2d6b	Outside meetings (ADR 0298) are the right hand's alone, sent by a person: a personal agent never joins one.
+route	GET /api/meeting/v1/files/{fileId}/assets/{assetId}	not-personal-reachable	source:dc25b5b71719	Outside meetings (ADR 0298) are the right hand's alone, sent by a person: a personal agent never joins one.
+route	GET /api/meeting/v1/files/{fileId}/fonts	not-personal-reachable	source:d5afed26f464	Outside meetings (ADR 0298) are the right hand's alone, sent by a person: a personal agent never joins one.
+route	GET /api/meeting/v1/files/{fileId}/live	not-personal-reachable	source:e4eabd2b4580	Outside meetings (ADR 0298) are the right hand's alone, sent by a person: a personal agent never joins one.
+route	GET /api/meeting/v1/session	not-personal-reachable	source:85291046aa92	Outside meetings (ADR 0298) are the right hand's alone, sent by a person: a personal agent never joins one.
+route	POST /api/app/organizations/{orgId}/channels/{channelId}/meetings	not-personal-reachable	source:d13bb6693e6c	Outside meetings (ADR 0298) are the right hand's alone, sent by a person: a personal agent never joins one.
+route	POST /api/app/organizations/{orgId}/meeting-invites/{inviteId}	not-personal-reachable	source:72d5cdefabdc	Outside meetings (ADR 0298) are the right hand's alone, sent by a person: a personal agent never joins one.
+route	POST /api/app/organizations/{orgId}/meetings/{meetingId}/again	not-personal-reachable	source:a328eda23c59	Outside meetings (ADR 0298) are the right hand's alone, sent by a person: a personal agent never joins one.
+route	POST /api/app/organizations/{orgId}/meetings/{meetingId}/asks/{askId}	not-personal-reachable	source:dd380bedd8b1	Outside meetings (ADR 0298) are the right hand's alone, sent by a person: a personal agent never joins one.
+route	POST /api/app/organizations/{orgId}/meetings/{meetingId}/leave	not-personal-reachable	source:8280887e9700	Outside meetings (ADR 0298) are the right hand's alone, sent by a person: a personal agent never joins one.
+route	POST /api/app/organizations/{orgId}/widgets/{widgetId}/allow	personal-safe	guard:requireWidget	Only who edits the widget and decides its agent's approvals allows it (`offersFor`).
+route	POST /api/meeting/v1/media	not-personal-reachable	source:145f5ca5d34f	Outside meetings (ADR 0298) are the right hand's alone, sent by a person: a personal agent never joins one.
+route	PUT /api/app/organizations/{orgId}/meetings/{meetingId}/file	not-personal-reachable	source:369ef58e102f	Outside meetings (ADR 0298) are the right hand's alone, sent by a person: a personal agent never joins one.
+route	voice POST /api/voice/v1/warm	not-personal-reachable	source:9ab237a33459	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.

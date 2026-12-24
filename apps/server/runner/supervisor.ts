@@ -170,6 +170,8 @@ export interface WorkerState {
   };
   /** People watching or controlling its agent's desktop (root's): its Chrome there isn't idle meanwhile. */
   desktopViewers?: number;
+  /** A live call shows that desktop (`DesktopSessions.inCall`): its Chrome there hides its tabs. */
+  desktopInCall?: boolean;
   /** Its agent holds its browser (`keep_running`, ADR 0176): it isn't closed as idle meanwhile. */
   browserKept?: boolean;
   /** The account its agent thinks with now (null: none): its processes on any other close (`keepAccount`). */
@@ -411,6 +413,8 @@ export interface SupervisorOptions {
   desktop?: (agent: AgentScope, use: WorkerDesktopUse) => Promise<WorkerDesktop>;
   /** How many people watch or control the agent's desktop (`DesktopSessions.status`). */
   desktopViewers?: (agentId: string) => number;
+  /** A live call shows the agent's desktop (`DesktopSessions.inCall`). */
+  desktopInCall?: (agentId: string) => boolean;
   /** The agent holds its browser (`keep_running`, ADR 0176): its worker keeps it open meanwhile. */
   browserKept?: (agentId: string) => boolean;
   /** The account an agent thinks with now, still on this computer (the agents frame); null: none. */
@@ -1350,12 +1354,12 @@ export class Supervisor {
   /**
    * Whatever the worker's last session ran is gone: its requests fail, its calls go nowhere. `dropped`: the
    * server waits for the computer and resumes an agent's turn instead of failing it. A brain turn waits instead, held
-   * by the worker for its next session (`welcome`). `workerGone`: the worker itself goes, with what its hosted tasks
+   * by the worker for its next session (`welcome`), but for an answer in a call, over with its link. `workerGone`: the worker itself goes, with what its hosted tasks
    * and turns stand on.
    */
   private endSession(w: Worker, message: string, workerGone = false) {
     for (const e of [...w.inflight.values()]) {
-      if (!workerGone && e.req.op === "brain.turn") e.held = "waiting";
+      if (!workerGone && e.req.op === "brain.turn" && !e.req.voice) e.held = "waiting";
       else e.settle({ ok: false, error: new RunnerError("dropped", message) });
     }
     for (const install of [...w.installs.values()]) install.settle(new RunnerError("internal", message));
@@ -1421,6 +1425,7 @@ export class Supervisor {
         w.user.networkLauncher || w.user.networkMark ? true : s.privateNetwork === undefined ? undefined : false,
       access: { ...s.access, folders },
       ...(viewers > 0 ? { desktopViewers: viewers } : {}),
+      ...(this.opts.desktopInCall?.(w.user.id) ? { desktopInCall: true } : {}),
       ...(this.opts.browserKept?.(w.user.id) ? { browserKept: true } : {}),
       ...(this.opts.account ? { account: this.opts.account(w.user.id) } : {}),
       ...(this.opts.accounts?.(w.user.id).length ? { accounts: this.opts.accounts(w.user.id) } : {}),

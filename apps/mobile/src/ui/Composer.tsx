@@ -298,7 +298,7 @@ const RING_PATH = (() => {
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 /**
  * The send button comes in from 0.85 and fading, on the strong ease-out with no overshoot, and leaves the same way:
- * it shows dozens of times a conversation, so it is quick and plain. Reduced motion keeps only the fade.
+ * it shows dozens of times a conversation, so it is quick and plain. With reduced motion it is simply there, or gone.
  */
 const SEND_MS = 140;
 const SEND_FROM = 0.85;
@@ -322,8 +322,6 @@ const SEND_OUT: EntryExitAnimationFunction = () => {
     },
   };
 };
-const SEND_FADE_IN = FadeIn.duration(SEND_MS);
-const SEND_FADE_OUT = FadeOut.duration(SEND_MS);
 /** The formatting bar fades in and out; built once, never while the field redraws. */
 const BAR_IN = FadeIn.duration(140);
 const BAR_OUT = FadeOut.duration(100);
@@ -880,7 +878,7 @@ export function Composer({
         {voice?.overlay ?? null}
         {mic ? (
           <Animated.View
-            entering={micReturns.current ? (reducedMotion ? SEND_FADE_IN : SEND_IN) : undefined}
+            entering={micReturns.current && !reducedMotion ? SEND_IN : undefined}
             hitSlop={BOX_SLOP}
             style={styles.micBox}
           >
@@ -1078,8 +1076,8 @@ const SendButton = memo(function SendButton({
   );
   return (
     <Animated.View
-      entering={reducedMotion ? SEND_FADE_IN : SEND_IN}
-      exiting={reducedMotion ? SEND_FADE_OUT : SEND_OUT}
+      entering={reducedMotion ? undefined : SEND_IN}
+      exiting={reducedMotion ? undefined : SEND_OUT}
       hitSlop={BOX_SLOP}
       style={styles.sendBox}
     >

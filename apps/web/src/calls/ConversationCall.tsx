@@ -10,6 +10,7 @@ import { CallClock, CallControls, CallDrop, useStageMembers } from "./CallStage"
 import { useCallName } from "./CallTile";
 import { useConversationName, useIsDm, useOpenCall } from "./conversation";
 import { RecordingBadge } from "./recording";
+import { MicTroubleNotice } from "./VoicePanel";
 
 const PROBLEM_KEY = {
   mic_blocked: "call.problem.micBlocked",
@@ -159,7 +160,13 @@ export function ConversationCall({ channelId, voice = false }: { channelId: stri
   useEffect(() => markShown?.(channelId), [markShown, channelId]);
   if (!calls || (!calls.available && !mine)) return null;
   if (mine && problem) return <CallProblemNotice problem={problem} channelId={channelId} />;
-  if (mine && here) return <CallStrip title={title} channelId={channelId} />;
+  if (mine && here)
+    return (
+      <>
+        <CallStrip title={title} channelId={channelId} />
+        <MicTroubleNotice />
+      </>
+    );
   const join = () => {
     openCall(channelId);
     void calls.start(channelId);
@@ -184,19 +191,23 @@ export function ConversationCall({ channelId, voice = false }: { channelId: stri
     );
   }
   const inLive = (live?.participants ?? []).filter((p) => p.state === "in" || p.state === "joining");
-  if (!live && !voice) return null;
+  // Lodi in a meeting elsewhere: nobody joins that call from here, and its card in the conversation says it all.
+  const outside = Boolean(live?.meetingId);
+  if (!voice && (!live || outside)) return null;
   return (
     <section className="call-strip" aria-label={title}>
       <span className="call-strip__who">
-        <b>{live ? t("call.inProgress") : t("call.nobody")}</b>
+        <b>{t(outside ? "callMeeting.busy" : live ? "call.inProgress" : "call.nobody")}</b>
         {live && <CallClock since={live.startedAt} />}
         {live && <RecordingBadge channelId={channelId} size="sm" />}
         <StripFaces faces={inLive.map((p) => ({ key: `${p.kind}:${p.id}`, kind: p.kind, id: p.id }))} />
       </span>
       <span className="call-strip__acts">
-        <Button size="sm" variant="primary" icon={"call"} onClick={join}>
-          {live ? t("call.join") : t("call.start")}
-        </Button>
+        {!outside && (
+          <Button size="sm" variant="primary" icon={"call"} onClick={join}>
+            {live ? t("call.join") : t("call.start")}
+          </Button>
+        )}
       </span>
     </section>
   );

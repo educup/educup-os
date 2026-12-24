@@ -8,15 +8,19 @@ RUN pip install --no-cache-dir --root-user-action=ignore "fonttools[woff]==4.60.
 COPY scripts/fonts /fonts-src
 RUN python -I /fonts-src/build.py /fonts-src/fonts.lock.json /fonts
 
-FROM oven/bun:1.5.0
+# Everything that doesn't change with each commit, for CI to keep between builds.
+FROM oven/bun:1.5.0 AS base
 WORKDIR /app
 ENV DO_NOT_TRACK=1 BUN_ENABLE_CRASH_REPORTING=0 BUN_CRASH_REPORT_URL=""
 # The wiki sync worker uses Git's smart HTTP transport for connected repositories.
 RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
 # A named volume mounted on an empty image directory takes its owner: FILES_DIR in docker-compose.yml.
 RUN install -d -o bun -g bun /data/files /data/speech
-COPY . .
 COPY --from=fonts /fonts /app/fonts
+
+FROM base
+ARG REACT_COMPILER_CACHE
+COPY . .
 # The build tools (Vite, drizzle-kit and the native binaries they bring) stay out of the image: once the web app and
 # the runner are built (and the server, where `aot` compiles it), the packages are installed again without devDependencies, and the download cache goes.
 ARG BUN_SERVER_COMPILER=jit

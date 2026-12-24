@@ -1435,7 +1435,7 @@ privacy("operator wake events require visible provenance while personal wakes st
       brain: "claude_code",
     });
     expect(await standingRefusal(db, w.orgId, personal.id)).toBeNull();
-    await wakeForRuns(db, w.orgId, [personal.id], dm.id);
+    await wakeForRuns(db, w.orgId, crypto.randomUUID(), [{ id: crypto.randomUUID(), agentId: personal.id }], dm.id);
     const [state] = await db.select().from(schema.machines).where(eq(schema.machines.id, privateMachine.id));
     expect(state?.wakeWantedAt).toBeInstanceOf(Date);
     const ownerView = await ownerGet(`/agents/${personal.id}/computer`);
@@ -1456,7 +1456,7 @@ privacy("operator wake events require visible provenance while personal wakes st
         agentId: w.agentId,
       }),
     ).toEqual([sharedMachine.id]);
-    await wakeForRuns(db, w.orgId, [w.agentId], w.generalId);
+    await wakeForRuns(db, w.orgId, crypto.randomUUID(), [{ id: crypto.randomUUID(), agentId: w.agentId }], w.generalId);
     const raw = await db
       .select()
       .from(schema.operatorEvents)

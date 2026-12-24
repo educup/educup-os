@@ -219,6 +219,7 @@ const ROUTINE_FIELDS = [
   "access",
   "report",
   "ownActions",
+  "model",
 ] as const;
 
 /** The fields a routine change can touch (what undo restores). */

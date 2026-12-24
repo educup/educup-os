@@ -69,7 +69,7 @@ import {
 import { Link } from "@tanstack/react-router";
 
 import { type ReactNode, useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { AudienceChoice } from "@/components/AgentAudience";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { LookRows, modelOptions } from "@/components/AgentFields";
@@ -86,9 +86,9 @@ import { LoadingLine } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { RightHandFacts } from "@/components/RightHandFacts";
 import { TeamWeekSchedule } from "@/components/TeamWeekSchedule";
-
 import { useDirectory } from "@/hooks/useDirectory";
 import { usePersonalView } from "@/hooks/usePersonalView";
+import { Trans } from "@/i18n/Trans";
 
 import { fullLook, lookOf, withImageOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
@@ -199,7 +199,7 @@ export function RightHandMinePicker({
   const connectMine = connect
     ? () => {
         setOpen(false);
-        connect.open({ agentId: agent.id, onBack: () => setOpen(true) });
+        connect.open({ account: true, agentIds: [agent.id], onBack: () => setOpen(true) });
       }
     : null;
   let face: ReactNode = null;
@@ -267,8 +267,8 @@ export function RightHandMinePicker({
         agent={agent}
         target={{ kind: "lodi", agentId: agent.id, scope: "mine" }}
         title={t("rightHand.settings.mineTitle", g)}
-        // "Adicionar conta", at the account list's foot: Connect, its Back opening this again. On a billing hold nothing
-        // connects before the plan, whose one way in is the hold's banner (ADR 0162).
+        // At the account list's foot, "Adicionar IA", its Back opening this again. On a billing hold nothing connects
+        // before the plan, whose one way in is the hold's banner (ADR 0162).
         {...(connectMine && !held ? { onAdd: connectMine } : {})}
       />
     </>
@@ -613,7 +613,9 @@ function RightHandForm({ agent }: { agent: Agent }) {
         title={t("rightHand.settings.workspaceTitle", g)}
         note={t("rightHand.settings.workspaceOnly")}
         {...(connect && !hold
-          ? { onAdd: () => connect.open({ agentId: agent.id, onBack: () => setChoosing(true) }) }
+          ? {
+              onAdd: () => connect.open({ account: true, agentIds: [agent.id], onBack: () => setChoosing(true) }),
+            }
           : {})}
         // On a billing hold nothing changes before the plan (ADR 0162).
         disabled={!!hold}

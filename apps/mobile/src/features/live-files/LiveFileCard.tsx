@@ -61,6 +61,7 @@ export const LiveFileCard = memo(function LiveFileCard({
       <View
         style={[styles.cover, { height: COVER, borderBottomColor: c.line }]}
         accessible={false}
+        accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
       >
         <LiveCover content={content} width={width} height={COVER} />

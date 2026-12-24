@@ -31,7 +31,7 @@ export function desktopReasonState(reason: string | null): "offline" | "outdated
  */
 export function desktopStatusState(status: DesktopStatus, userId: string): DesktopViewState | null {
   if (!status.available) return desktopReasonState(status.reason);
-  if (status.controllerUserId && status.controllerUserId !== userId) return "hidden";
+  if (status.controllerUserId && status.controllerUserId !== userId && !status.controlShared) return "hidden";
   // A held agent's screen that runs may be watched; one that doesn't isn't started until the hold ends.
   if (status.held && !status.running) return "held";
   return null;

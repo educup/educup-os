@@ -794,6 +794,7 @@ export function FileTile({ ext }: { ext: string }) {
     <View
       style={[styles.tile, { backgroundColor: well }]}
       accessible={false}
+      accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
       <View style={[styles.fold, { backgroundColor: c.line2, borderColor: c.bg }]} />

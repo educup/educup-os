@@ -12,6 +12,7 @@ import { modelProvider } from "@agenteschat/providers";
 import { plainLines } from "@agenteschat/ui/markdown";
 import type { AgentActionView } from "./agent-actions";
 import type { ConnectIntent } from "./ai-intent";
+import { answersAppOf } from "./app-answers";
 import type { ApprovalView } from "./approvals";
 import type { ArtifactView } from "./artifacts";
 import type { BlockStateView } from "./block-state";
@@ -19,6 +20,8 @@ import type { ChoicesView, PollView } from "./blocks";
 import type { BrainPhase } from "./brains/types";
 import type { BrowserHandoffView } from "./browser/handoff";
 import type { CalendarEventView, CalendarProposalView } from "./calendar";
+import type { MeetingInviteCard } from "./calls/meeting-invites";
+import type { CallMeetingCard } from "./calls/meetings";
 import type { CallMediaList, CallRecapCard, CallRecordingCard, CallRoomEvent, CallView } from "./calls/types";
 import type { CliProgress, CliToolSummary } from "./cli-tools";
 import type { CodeSuggestion } from "./code-suggestions";
@@ -902,6 +905,22 @@ export type ChannelEvent =
       threadId: string | null;
       messageId: string;
       recording: CallRecordingCard;
+    }
+  /** An agent's outside meeting changed (let in, showing a file, over): the message's whole `meta.callMeeting` now. */
+  | {
+      type: "call_meeting.updated";
+      channelId: string;
+      threadId: string | null;
+      messageId: string;
+      meeting: CallMeetingCard;
+    }
+  /** A calendar invitation's card changed (answered, moved, called off): the message's whole `meta.meetingInvite` now. */
+  | {
+      type: "meeting_invite.updated";
+      channelId: string;
+      threadId: string | null;
+      messageId: string;
+      invite: MeetingInviteCard;
     };
 
 const INLINE_LIMIT = 6000;
@@ -942,6 +961,8 @@ export interface ActivityLine {
   createdAt: string;
   /** It counts as unread for whoever hears it: not a quiet notice, nor an agent's sticker after its own reply. */
   counts: boolean;
+  /** Who it doesn't count for though it counts for the rest (`answersAppOf`): the server's, never sent to the apps. */
+  quietFor?: string;
   /** Agents talking to each other (`isAgentsTalk`): a DM's row keeps its last line, the count still goes up. */
   agentsTalk?: true;
   /** Its line, when it may be the last one: a channel's top-level message, any of a DM's. Absent: a routine's call. */
@@ -965,6 +986,7 @@ export function activityLine(message: MessageView): ActivityLine | null {
   const meta = message.meta ?? {};
   if (isConfidential(meta)) return null;
   const counts = !isQuietNotice(meta) && meta.mediaAfter == null;
+  const quietFor = counts ? answersAppOf(meta) : null;
   // A routine's call is hidden in the chat: the agent's answer is the line.
   const shown =
     counts && !(message.author.type === "person" && meta.routine !== undefined) && !isAgentAnswerNotice(meta);
@@ -973,6 +995,7 @@ export function activityLine(message: MessageView): ActivityLine | null {
     id: message.id,
     createdAt: message.createdAt,
     counts,
+    ...(quietFor ? { quietFor } : {}),
     ...(isAgentsTalk(meta) ? { agentsTalk: true as const } : {}),
     ...(shown
       ? {

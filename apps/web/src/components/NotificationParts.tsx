@@ -19,12 +19,13 @@ import { teamWatchLine } from "@agenteschat/client/lib/team-watch";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { Avatar, ComputerIcon, cx, Icon } from "@agenteschat/ui";
 import type { TFunction } from "i18next";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
 import { DeviceFace, DeviceHeadline } from "@/components/devices/DeviceNotice";
 import { useOrg } from "@/components/org-context";
 import type { useDirectory } from "@/hooks/useDirectory";
 import { TYPED_VALUES } from "@/i18n";
+import { Trans } from "@/i18n/Trans";
 
 /**
  * A notification's pieces, the same wherever one shows: the inbox (Atividade), Início's "Para você" and the island
@@ -238,6 +239,7 @@ type WhatKey =
   | "planLent"
   | "planServes"
   | "planModelDropped"
+  | "audienceNarrowed"
   | "joinSuggestion"
   | "joinOutside"
   | "invitationAccepted"
@@ -406,6 +408,8 @@ export function Headline({
         plan: n.latest.plan ?? "",
         runs: n.latest.nowModel ?? "",
       });
+    case "audience_narrowed":
+      return k("audienceNarrowed", { name });
     case "routine_waiting_plan":
       return k("routineWaitingPlan", { name });
     case "plan_reset_unknown":

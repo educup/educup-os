@@ -746,20 +746,20 @@ export async function searchVisible(
   // A list by date ranks by no vector: no embedding to pay for. A provider that fails or is slow leaves the words.
   const embedded =
     !input.wordsOnly && input.text.trim() && (input.sort ?? "relevance") === "relevance"
-      ? await (input.queryEmbedding?.() ??
-          deps.gateway
-            .embed({
-              orgId: input.orgId,
-              agentId: input.source?.agentId,
-              runId: input.source?.runId,
-              channelId: input.source?.channelId,
-              threadRootId: input.source?.threadRootId,
-              texts: [input.text],
-              inputType: "query",
-              kinds: input.messages ? ["message"] : input.kinds,
-            })
-            .catch(() => null))
-      : null;
+      ? (input.queryEmbedding?.() ??
+        deps.gateway
+          .embed({
+            orgId: input.orgId,
+            agentId: input.source?.agentId,
+            runId: input.source?.runId,
+            channelId: input.source?.channelId,
+            threadRootId: input.source?.threadRootId,
+            texts: [input.text],
+            inputType: "query",
+            kinds: input.messages ? ["message"] : input.kinds,
+          })
+          .catch(() => null))
+      : undefined;
   const index = await deps.search.forOrg(input.orgId);
   // A held file is in no shared index (ADR 0283 §13): a stale document of one (indexed before a producer reached
   // something private, or before a reached run added a picture) never ranks, for anyone, in its audience or not
@@ -774,8 +774,7 @@ export async function searchVisible(
       sql`not exists (select 1 from context_items sx_ci where sx_ci.id = ${itemId}
         and ${standingReadableSql("sx_ci")})`,
     text: input.text,
-    embedding: embedded?.vectors[0] ?? null,
-    embeddingModel: embedded?.model,
+    embedded,
     visibleChannelIds: input.visibleChannelIds,
     visibleIssueScopes: input.visibleIssueScopes,
     visibleFileScopes: input.visibleFileScopes,

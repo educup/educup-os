@@ -3746,6 +3746,76 @@
       "when": 1798107779121,
       "tag": "0539_agent_run_browser_machine",
       "breakpoints": true
+    },
+    {
+      "idx": 540,
+      "version": "7",
+      "when": 1798107780121,
+      "tag": "0540_browser_device_machine",
+      "breakpoints": true
+    },
+    {
+      "idx": 541,
+      "version": "7",
+      "when": 1798107781121,
+      "tag": "0541_handoff_call",
+      "breakpoints": true
+    },
+    {
+      "idx": 542,
+      "version": "7",
+      "when": 1798107782121,
+      "tag": "0542_call_meetings",
+      "breakpoints": true
+    },
+    {
+      "idx": 543,
+      "version": "7",
+      "when": 1798107783121,
+      "tag": "0543_meeting_invites",
+      "breakpoints": true
+    },
+    {
+      "idx": 544,
+      "version": "7",
+      "when": 1798107784121,
+      "tag": "0544_machine_account_missing_since",
+      "breakpoints": true
+    },
+    {
+      "idx": 545,
+      "version": "7",
+      "when": 1798107785121,
+      "tag": "0545_run_foreign_key_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 546,
+      "version": "7",
+      "when": 1798107786121,
+      "tag": "0546_call_participant_ai",
+      "breakpoints": true
+    },
+    {
+      "idx": 547,
+      "version": "7",
+      "when": 1798107787121,
+      "tag": "0547_routine_model",
+      "breakpoints": true
+    },
+    {
+      "idx": 548,
+      "version": "7",
+      "when": 1798107788121,
+      "tag": "0548_search_and_usage_upkeep",
+      "breakpoints": true
+    },
+    {
+      "idx": 549,
+      "version": "7",
+      "when": 1798107789121,
+      "tag": "0549_push_devices_elsewhere",
+      "breakpoints": true
     }
   ]
 }

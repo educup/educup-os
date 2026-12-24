@@ -258,7 +258,7 @@ async function pausedOf(
  * whose worker stopped beating doesn't count. One statement, then who is behind each (`runAuthority`, whose walks the
  * server remembers).
  */
-async function runsOf(db: Database, userId: string, orgId: string, orgName: string, now: Date) {
+async function activityRunsOf(db: Database, userId: string, orgId: string, orgName: string, now: Date) {
   const aliveAfter = new Date(now.getTime() - AGENT_HEARTBEAT_FRESH_MS).toISOString();
   const rows = rowsOf<RunRow>(
     await db.execute(sql`with ${anchorsSql(orgId)}
@@ -330,7 +330,7 @@ async function runsOf(db: Database, userId: string, orgId: string, orgName: stri
  * decide it), asked in a conversation they still read. Their words are what the inbox keeps: never a confidential
  * thread's (ADR 0190), which the inbox keeps empty.
  */
-async function asksOf(db: Database, userId: string, orgId: string, orgName: string, now: Date) {
+async function activityAsksOf(db: Database, userId: string, orgId: string, orgName: string, now: Date) {
   const rows = await db
     .select({
       kind: notifications.kind,
@@ -384,12 +384,12 @@ async function asksOf(db: Database, userId: string, orgId: string, orgName: stri
 export async function liveActivityStateOf(db: Database, userId: string, now = new Date()): Promise<LiveActivityState> {
   if (await accountClosed(db, userId)) return { items: [] };
   const memberships = (await listMemberships(db, userId)).filter((m) => m.permissions.has("read"));
-  const asks: Awaited<ReturnType<typeof asksOf>> = [];
+  const asks: Awaited<ReturnType<typeof activityAsksOf>> = [];
   const working: LiveActivityItem[] = [];
   for (const m of memberships) {
     const [a, w] = await Promise.all([
-      asksOf(db, userId, m.orgId, m.orgName, now),
-      runsOf(db, userId, m.orgId, m.orgName, now),
+      activityAsksOf(db, userId, m.orgId, m.orgName, now),
+      activityRunsOf(db, userId, m.orgId, m.orgName, now),
     ]);
     asks.push(...a);
     working.push(...w);

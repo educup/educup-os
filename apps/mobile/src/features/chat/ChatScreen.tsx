@@ -39,7 +39,7 @@ import { holdOpenConversation } from "@/lib/push";
 import { hydrateSavedChat } from "@/lib/snapshot";
 import { useOrg } from "@/providers/org";
 import { usePush } from "@/providers/push";
-import { Button, GroupedList, GroupedRow, IconButton, SCREEN_X, Segmented, useToast } from "@/ui";
+import { Button, EmptyState, GroupedList, GroupedRow, IconButton, SCREEN_X, Segmented, useToast } from "@/ui";
 import { COMPOSER_FIELD, createComposerFloat } from "@/ui/Composer";
 import { ChatEdgeScope, EdgeBlur } from "@/ui/EdgeBlur";
 import { router } from "@/ui/navigation";
@@ -278,6 +278,7 @@ function Chat({
     pinsData,
     planHeld,
     quiet,
+    readable,
     rhythm,
     rightHand,
     rightHandId,
@@ -757,7 +758,8 @@ function Chat({
     },
     [listRef, listEnd],
   );
-  const showList = !loading && !(rows.length === 0 && runs.length === 0);
+  // Out of the channel, what was read of it before stays kept here and is no longer shown.
+  const showList = readable && !loading && !(rows.length === 0 && runs.length === 0);
   // The list is mounted and has rows: what places it and listens to it starts with it (`listUp`).
   const listShows = showList && listUp;
   // A cached page already has real rows to place. During the native push keep their edge mounted
@@ -905,7 +907,7 @@ function Chat({
   // The list draws this under its floating day. A thread keeps the page or wallpaper solid behind both
   // lines of its title, including when Reduce Transparency disables the native blur.
   const skeleton = loading || (showList && !placed && !cachedSlide);
-  const edgeInList = !loading && listUp && !skeleton;
+  const edgeInList = readable && !loading && listUp && !skeleton;
   // A typing update leaves the native blur and wallpaper alone.
   const topEdge = useMemo(
     () =>
@@ -1190,7 +1192,7 @@ function Chat({
                       <>
                         {/* Mounted before the first message too: a list that appears while the keyboard is already up never
                   hears it open, and its first message landed under it. */}
-                        {listUp ? (
+                        {listUp && readable ? (
                           <ChatList
                             openingLine={openingLine}
                             openingSize={hasPin || peeking || pane !== null ? null : openingSize}
@@ -1293,7 +1295,17 @@ function Chat({
                               };
                               return (
                                 <View style={StyleSheet.absoluteFill}>
-                                  {dmAgent && rightHand ? (
+                                  {!readable ? (
+                                    // There may be messages: what I'm not in isn't read. The dock holds the way in.
+                                    <View style={[styles.center, { paddingBottom: dockHeight }]}>
+                                      <EmptyState
+                                        size="panel"
+                                        icon="hash"
+                                        title={t("channel.notMemberTitle")}
+                                        subtitle={t("channel.notMemberText")}
+                                      />
+                                    </View>
+                                  ) : dmAgent && rightHand ? (
                                     <ScrollView {...introScroll}>
                                       <RightHandIntro agent={dmAgent} channelId={channelId} waveFrom={waveFrom} />
                                     </ScrollView>

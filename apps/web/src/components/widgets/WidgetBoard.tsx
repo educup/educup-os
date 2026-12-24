@@ -32,6 +32,7 @@ import { NewWidgetDialog } from "@/components/dashboards/NewWidgetDialog";
 import { useNow } from "@/hooks/useNow";
 import { type GridMove, useGridDrag } from "@/lib/grid-drag";
 import { useToast } from "@/lib/toast";
+import { AllowWidgetDialog } from "./AllowWidgetDialog";
 import { EditWidgetDialog } from "./EditWidgetDialog";
 import { useBoardLabels, useWidgetCardParts, widgetTitle } from "./parts";
 import { RemoveWidgetDialog } from "./RemoveWidgetDialog";
@@ -331,11 +332,13 @@ function BoardWidget({
   useBuildOnceAi(orgId, widget, editable && !linked);
   const update = () =>
     refresh.mutate(widget.id, { onError: (e) => toast.show(errorText(t, e, i18n.language), "error") });
+  const [allowing, setAllowing] = useState(false);
   // A refresh that waits stands still: Update now on it goes on now, or says why it can't.
   const { name, color, status, ...parts } = useWidgetCardParts(widget, {
     now,
     resolving: refresh.isPending,
     onResolve: editable && !linked ? update : undefined,
+    onAllow: editable && !linked ? () => setAllowing(true) : undefined,
   });
   const busy = status === "building" || status === "updating" || refresh.isPending;
   const { mode, setMode } = useWidgetMode(widget.id);
@@ -345,96 +348,99 @@ function BoardWidget({
     ? t("dashboards.reuse.unlink")
     : t(boardKind === "home" ? "widgets.menu.removeHome" : "widgets.menu.removeBoard");
   return (
-    <WidgetCard
-      className={cx(isNew && "wg--new")}
-      data-widget={widget.id}
-      title={widgetTitle(t, widget)}
-      spec={widget.spec}
-      status={status}
-      color={color}
-      size={{ w: widget.layout.w, h: widget.layout.h }}
-      locale={i18n.language}
-      {...parts}
-      boardMode={mode}
-      on={open}
-      onOpen={onOpen}
-      board={board}
-      actions={
-        <>
-          {editable && !linked && (
-            <Button
-              variant="ghost"
-              size="sm"
-              iconOnly
-              icon="refresh"
-              aria-label={t("widgets.menu.refresh")}
-              title={t("widgets.menu.refresh")}
-              disabled={busy}
-              onClick={update}
-            />
-          )}
-          <MoreMenu label={t("widgets.menu.label")}>
-            <MenuItem icon="expand" onSelect={onOpen}>
-              {t("widgets.menu.open")}
-            </MenuItem>
-            <MenuItem icon="fillColor" onSelect={() => setMode(mode === "clean" ? "colorful" : "clean")}>
-              {t(mode === "clean" ? "widgets.panel.showColor" : "widgets.panel.showClean")}
-            </MenuItem>
-            {editable && !linked && !widget.draft && (
-              <MenuItem icon="edit" onSelect={onEdit}>
-                {t("widgets.panel.edit")}
-              </MenuItem>
-            )}
+    <>
+      <WidgetCard
+        className={cx(isNew && "wg--new")}
+        data-widget={widget.id}
+        title={widgetTitle(t, widget)}
+        spec={widget.spec}
+        status={status}
+        color={color}
+        size={{ w: widget.layout.w, h: widget.layout.h }}
+        locale={i18n.language}
+        {...parts}
+        boardMode={mode}
+        on={open}
+        onOpen={onOpen}
+        board={board}
+        actions={
+          <>
             {editable && !linked && (
-              <MenuItem icon="refresh" disabled={busy} onSelect={update}>
-                {t("widgets.menu.refresh")}
-              </MenuItem>
+              <Button
+                variant="ghost"
+                size="sm"
+                iconOnly
+                icon="refresh"
+                aria-label={t("widgets.menu.refresh")}
+                title={t("widgets.menu.refresh")}
+                disabled={busy}
+                onClick={update}
+              />
             )}
-            {editable && !linked && (
-              <MenuItem icon="message" onSelect={onOpen}>
-                {t("widgets.menu.change", { name })}
+            <MoreMenu label={t("widgets.menu.label")}>
+              <MenuItem icon="expand" onSelect={onOpen}>
+                {t("widgets.menu.open")}
               </MenuItem>
-            )}
-            {editable && !linked && (
-              <MenuItem icon="bell" onSelect={onOpen}>
-                {t("dashboards.reuse.alert")}
+              <MenuItem icon="fillColor" onSelect={() => setMode(mode === "clean" ? "colorful" : "clean")}>
+                {t(mode === "clean" ? "widgets.panel.showColor" : "widgets.panel.showClean")}
               </MenuItem>
-            )}
-            {editable && widget.prompt && (
-              <MenuItem icon="copy" onSelect={onCopy}>
-                {t("dashboards.reuse.copy")}
+              {editable && !linked && !widget.draft && (
+                <MenuItem icon="edit" onSelect={onEdit}>
+                  {t("widgets.panel.edit")}
+                </MenuItem>
+              )}
+              {editable && !linked && (
+                <MenuItem icon="refresh" disabled={busy} onSelect={update}>
+                  {t("widgets.menu.refresh")}
+                </MenuItem>
+              )}
+              {editable && !linked && (
+                <MenuItem icon="message" onSelect={onOpen}>
+                  {t("widgets.menu.change", { name })}
+                </MenuItem>
+              )}
+              {editable && !linked && (
+                <MenuItem icon="bell" onSelect={onOpen}>
+                  {t("dashboards.reuse.alert")}
+                </MenuItem>
+              )}
+              {editable && widget.prompt && (
+                <MenuItem icon="copy" onSelect={onCopy}>
+                  {t("dashboards.reuse.copy")}
+                </MenuItem>
+              )}
+              <MenuItem icon="plus" onSelect={onReuse}>
+                {t("dashboards.reuse.add")}
               </MenuItem>
-            )}
-            <MenuItem icon="plus" onSelect={onReuse}>
-              {t("dashboards.reuse.add")}
-            </MenuItem>
-            {editable && <MenuSeparator />}
-            {editable && (
-              <MenuItem icon="trash" danger onSelect={onRemove}>
-                {removeLabel}
-              </MenuItem>
-            )}
-          </MoreMenu>
-        </>
-      }
-      organize={
-        organizing
-          ? {
-              sizeLabel: t("widgets.organize.size"),
-              size,
-              sizeText: sizeText(size),
-              sizes: SIZE_CHOICES,
-              removeLabel,
-              dragLabel: t("widgets.organize.drag"),
-              onSize: (next) => {
-                if (next !== size) onSize(next as WidgetSize);
-              },
-              onRemove,
-              grip,
-            }
-          : null
-      }
-    />
+              {editable && <MenuSeparator />}
+              {editable && (
+                <MenuItem icon="trash" danger onSelect={onRemove}>
+                  {removeLabel}
+                </MenuItem>
+              )}
+            </MoreMenu>
+          </>
+        }
+        organize={
+          organizing
+            ? {
+                sizeLabel: t("widgets.organize.size"),
+                size,
+                sizeText: sizeText(size),
+                sizes: SIZE_CHOICES,
+                removeLabel,
+                dragLabel: t("widgets.organize.drag"),
+                onSize: (next) => {
+                  if (next !== size) onSize(next as WidgetSize);
+                },
+                onRemove,
+                grip,
+              }
+            : null
+        }
+      />
+      <AllowWidgetDialog orgId={orgId} widget={widget} open={allowing} onClose={() => setAllowing(false)} />
+    </>
   );
 }
 

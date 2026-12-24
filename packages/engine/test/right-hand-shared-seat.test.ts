@@ -281,11 +281,10 @@ test("which seat a run works in: a person's own for every run of theirs, the sha
   expect(rightHandTools("shared")).toContain("shared with the whole workspace");
   expect(rightHandTools("shared")).toContain("nothing private belongs there");
   // Only a run with no computer is told to hand on the work that needs one.
-  const said = (computer?: "seat" | "shared" | "none") =>
-    rightHandPrompt(
-      { db: f.db },
-      { orgId: f.org.id, agent: lodi, personId: bia.id, inDm: true, ...(computer ? { computer } : {}) },
-    );
+  const said = (state?: "seat" | "shared" | "none") => {
+    const seat = state && Promise.resolve({ state, oneUser: false });
+    return rightHandPrompt({ db: f.db }, { orgId: f.org.id, agent: lodi, personId: bia.id, inDm: true, seat });
+  };
   for (const computer of ["seat", "shared"] as const) {
     expect(await said(computer)).toContain("you have a computer");
     expect(await said(computer)).not.toContain("or needs a computer");
@@ -501,6 +500,33 @@ test("the shared seat opens for whoever may open an agent's computer, and each p
   expect(await refusal(getHandoff(f.db, bia.id, f.org.id, taken.id))).toBeInstanceOf(ForbiddenError);
   const own = await runOn(lodi.id, await dmOf(lodi.id, f.owner.id), { userId: f.owner.id });
   expect(await waitIfPersonInControl(f.db, { ...own, runId: own.runId as string }, f.pubsub, "desktop")).toBeNull();
+});
+
+test("taken from a live call, a person's own seat stays private; the shared one is the call's", async () => {
+  const { lodi } = await home();
+  const deps = { db: f.db, pubsub: f.pubsub };
+  const bia = await addMember(f.db, f.org.id, "member", "bia");
+  const [call] = await f.db
+    .insert(schema.calls)
+    .values({ orgId: f.org.id, channelId: f.general.id, startedByUserId: f.owner.id })
+    .returning();
+  if (!call) throw new Error("no call");
+  const seat = { orgId: f.org.id, callId: call.id, state: "in" as const };
+  await f.db.insert(schema.callParticipants).values([
+    { ...seat, kind: "person", userId: f.owner.id },
+    { ...seat, kind: "person", userId: bia.id },
+    { ...seat, kind: "agent", agentId: lodi.id },
+  ]);
+  const own = await startTakeover(deps, bia.id, f.org.id, lodi.id, null, "desktop", false, call.id);
+  expect(own).toMatchObject({ status: "active", controllerUserId: bia.id });
+  expect(own).not.toHaveProperty("callId");
+  // Asked for again from the call, it is the same control and still theirs alone.
+  const again = await startTakeover(deps, bia.id, f.org.id, lodi.id, null, "desktop", false, call.id);
+  expect(again.id).toBe(own.id);
+  const [row] = await f.db.select().from(schema.browserHandoffs).where(eq(schema.browserHandoffs.id, own.id));
+  expect(row?.callId).toBeNull();
+  const shared = await startTakeover(deps, f.owner.id, f.org.id, lodi.id, null, "desktop", true, call.id);
+  expect(shared).toMatchObject({ seat: SHARED_SEAT, callId: call.id });
 });
 
 test("the audit log says when it was the shared seat that was opened", async () => {

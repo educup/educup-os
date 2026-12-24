@@ -6,11 +6,12 @@ import { type LegalBlock, type LegalKind, legalDocument, legalInline } from "@ag
 import { Button, Disclosure, Logo, PHONE_QUERY, Select, useMatchMedia } from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
 import { Fragment, useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { NoticeScreen } from "@/components/ErrorScreen";
 import { SourceCodeLink } from "@/components/SourceCodeLink";
 import { SupportLine } from "@/components/Standing";
 import { type LocaleCode, locales, savedLocale, usePageT } from "@/i18n";
+import { Trans } from "@/i18n/Trans";
 import { useDocumentTitle } from "@/lib/desktop";
 import { educupPrivacy, privacyContact } from "./educup-privacy";
 import "./legal.css";

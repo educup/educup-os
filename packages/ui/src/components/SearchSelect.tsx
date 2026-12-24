@@ -211,7 +211,8 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
             sideOffset={4 - pull}
             collisionPadding={EDGE_ROOM}
           >
-            <div className="ac-tz__searchrow">
+            {/* Nothing to pick from: nothing to search either. The field stays in the page for the keys. */}
+            <div className={cx("ac-tz__searchrow", all.length === 0 && "ac-visually-hidden")}>
               <SearchField
                 size="sm"
                 role="combobox"

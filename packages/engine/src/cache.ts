@@ -26,6 +26,7 @@ export class TtlCache<V> {
   private readonly entries = new Map<string, { value: V; expires: number }>();
   /** Loads under way by key: a miss while one runs waits for it instead of reading the database again. */
   private readonly loading = new Map<string, Promise<V>>();
+  private sweepAt = 0;
   constructor(
     private readonly ttlMs: number,
     private readonly max = 5000,
@@ -42,11 +43,17 @@ export class TtlCache<V> {
   }
 
   set(key: string, value: V) {
+    const now = Date.now();
+    // A key nobody reads again would stay until the cache is full.
+    if (now >= this.sweepAt) {
+      for (const [k, e] of this.entries) if (e.expires < now) this.entries.delete(k);
+      this.sweepAt = now + Math.max(this.ttlMs, 60_000);
+    }
     if (this.entries.size >= this.max) {
       const oldest = this.entries.keys().next().value;
       if (oldest !== undefined) this.entries.delete(oldest);
     }
-    this.entries.set(key, { value, expires: Date.now() + this.ttlMs });
+    this.entries.set(key, { value, expires: now + this.ttlMs });
   }
 
   /** Told of each invalidation made in this process (`shareCacheInvalidations`). */
@@ -180,8 +187,18 @@ export const caches = {
    * (a follow-up, CI, an approval) walks only its newest links, never the whole chain again (2 queries a link).
    */
   messageRoots: new TtlCache<unknown>(24 * 3600_000, 20_000),
-  /** The call a message asked work in (`callOfRun`), null for any other: written once, read by each tool list of its run. */
-  callAsks: new TtlCache<{ callId: string; agentId: string } | null>(3600_000, 20_000),
+  /** What a run was started by (`runTrigger`), which never changes: noted as it is claimed, read at each message it writes. */
+  runTriggers: new TtlCache<{ triggerMessageId: string; background: boolean } | undefined>(24 * 3600_000, 20_000),
+  /**
+   * The ask out loud behind a message (`callAskBehind`; `later`: through another agent's reply), null for any other:
+   * written once, read by each tool list of its run.
+   */
+  callAsks: new TtlCache<{ callId: string; personId: string | null; agentId: string; later: boolean } | null>(
+    3600_000,
+    20_000,
+  ),
+  /** Runs whose screen went on in their call already (`callScreenInUse`), until it leaves the tile (`callScreenIdle`). */
+  callScreens: new TtlCache<true>(6 * 3600_000, 2000),
   /**
    * Whether an agent is the workspace's right hand (`isRightHandId`): its built-in role never changes while it lives,
    * and a reset, which ends it, forgets the workspace (`invalidateOrg`).

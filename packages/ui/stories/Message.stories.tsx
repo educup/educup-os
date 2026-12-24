@@ -10,6 +10,7 @@ import {
   MessageLookContext,
   type MessageProps,
   MessageText,
+  MessageTimeUnder,
 } from "../src/components/Message";
 import { Card } from "../src/components/Surfaces";
 import { VoicePlayer, type VoicePlayerLabels } from "../src/components/VoicePlayer";
@@ -41,7 +42,7 @@ const inLook = (value: MessageLook) => (Story: () => ReactNode) => (
 const meta = {
   title: "Kit/Chat/Message",
   component: Message,
-  subcomponents: { MessageText, MessageBubbleEnd, DayDivider, MessageLookContext },
+  subcomponents: { MessageText, MessageTimeUnder, MessageBubbleEnd, DayDivider, MessageLookContext },
   parameters: { layout: "padded" },
   decorators: [
     (Story) => (
@@ -163,7 +164,9 @@ export const Stacked: Story = {
     children: (
       <>
         <MessageText>I need your approval to merge this change.</MessageText>
-        <div style={{ border: "1px solid var(--line)", padding: 12, borderRadius: 8 }}>Approval card goes here</div>
+        <div className="ac-msgcard" style={{ padding: 12 }}>
+          Approval card goes here
+        </div>
       </>
     ),
   },
@@ -262,6 +265,19 @@ export const CardInBubbles: Story = {
           👀
         </Reaction>
       </Reactions>
+    </Message>
+  ),
+};
+
+export const FileInBubbles: Story = {
+  name: "A file with no words, its time under it",
+  decorators: [inLook(look("bubbles", { tone: "ink" }))],
+  render: (args) => (
+    <Message {...args} author="João" timeText="9:45 AM" bare timeUnder>
+      <Card style={{ padding: "var(--space-3)", width: "var(--bubble-w)" }}>
+        <strong>plan.pdf</strong>
+      </Card>
+      <MessageTimeUnder />
     </Message>
   ),
 };

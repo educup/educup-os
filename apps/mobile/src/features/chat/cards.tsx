@@ -4,6 +4,7 @@ import {
   codingAppLabel,
   codingThreadLink,
   type FileConversation,
+  sendHelpers,
   type ThreadInfo,
   useApi,
   useApprovals,
@@ -11,6 +12,7 @@ import {
   useCodingTask,
   useDecideApproval,
   useDecideApprovals,
+  usePostMessage,
   usePrefetchConversation,
   useRoutineZone,
 } from "@agenteschat/client";
@@ -32,7 +34,12 @@ import {
 } from "@agenteschat/client/lib/approval-card";
 import { aheadPhase, approvalEndedAt, type PlanAsk, planAskOf } from "@agenteschat/client/lib/approval-kind";
 import { approvalWords } from "@agenteschat/client/lib/approval-origin";
-import { approvalGroupWaitsFor, approvalWaitsFor, decisionOutcome } from "@agenteschat/client/lib/approval-words";
+import {
+  approvalGroupWaitsFor,
+  approvalWaitsFor,
+  asksAnotherAsker,
+  decisionOutcome,
+} from "@agenteschat/client/lib/approval-words";
 import { firstName, joinNames, nextLabel, whenAt } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { MAX_MESSAGE_LENGTH } from "@agenteschat/client/lib/message-length";
@@ -100,6 +107,7 @@ import {
   WHERE_MARK,
   WhereLine,
 } from "./asks";
+import { useRowGrows } from "./ClippedMessage";
 import { approvalAsksMe, markName, parseInline, threadFaces } from "./logic";
 import { useCardWell, useMessageCardCorners, useRhythm } from "./look";
 import { Spans } from "./MessageSpans";
@@ -206,6 +214,7 @@ function ApprovalGroupAsk({ items }: { items: Approval[] }) {
   const all = useDecideApprovals(orgId);
   const known = useApprovals(orgId).data;
   const rhythm = useRhythm();
+  const meId = useRowMeId();
   const first = items[0];
   const solo = items.length > 0 ? approveAllScope(items).ids : [];
   const lone = solo.length === 1 ? items.find((a) => a.id === solo[0]) : undefined;
@@ -241,6 +250,8 @@ function ApprovalGroupAsk({ items }: { items: Approval[] }) {
   const ownerOf = approvalOwnerOf(first, dir.agentById.get(first.agentId));
   const owner = approvalGroupWaitsFor(items, ownerNameIn(ownerOf, dir.memberById, roles));
   const line = approvalLine(items, known);
+  // Every request still waiting uses the asker's own access and isn't mine: a quiet way to have them asked of me.
+  const askForMe = waiting.every((a) => asksAnotherAsker(a, meId ?? ""));
   const failed = () => toast({ title: t("mobile.app.failed"), icon: "x" });
   const decideMany = (list: string[], decision: "approve" | "refuse") =>
     all.mutate(
@@ -307,6 +318,10 @@ function ApprovalGroupAsk({ items }: { items: Approval[] }) {
           <AskFoot>
             <LoneDecision approval={lone} name={name} />
           </AskFoot>
+        ) : askForMe ? (
+          <AskFoot>
+            <AskForMe items={waiting} />
+          </AskFoot>
         ) : undefined
       }
     />
@@ -322,6 +337,7 @@ function ApprovalRunCard({ first, items }: { first: Approval; items: Approval[] 
   const { t, i18n } = useTranslation();
   const c = useColors();
   const [open, setOpen] = useState(false);
+  const grows = useRowGrows();
   const answer = useApprovalAnswer(first);
   const whys = new Set(items.map((a) => approvalWords(a)));
   return (
@@ -336,7 +352,10 @@ function ApprovalRunCard({ first, items }: { first: Approval; items: Approval[] 
       body={
         <>
           <Pressable
-            onPress={() => setOpen((o) => !o)}
+            onPress={() => {
+              grows?.(!open);
+              setOpen(!open);
+            }}
             accessibilityRole="button"
             accessibilityState={{ expanded: open }}
             hitSlop={12}
@@ -569,8 +588,11 @@ export function ApprovalAsk({
   const more = useApprovalEntries(a, dir.agentById.get(a.agentId)?.name ?? "", () => approve(true));
   // Decided: how it ended, in the buttons' place.
   const answer = useApprovalAnswer(a);
+  // Only its asker decides it, with their own access: a quiet "Ask me instead" under who decides; why, in its details.
+  const meId = useRowMeId();
+  const askForMe = asksAnotherAsker(a, meId ?? "");
   // The waiting line already names who decides. Without a name, explain who can act here.
-  const footShown = !answer && (a.canDecide || !owner);
+  const footShown = !answer && (a.canDecide || !owner || askForMe);
   const plan = planAskOf(a);
   return (
     <AskCard
@@ -593,7 +615,9 @@ export function ApprovalAsk({
       foot={
         footShown ? (
           <AskFoot>
-            {a.canDecide && plan ? (
+            {askForMe ? (
+              <AskForMe items={[a]} />
+            ) : a.canDecide && plan ? (
               <PlanAskButtons approval={a} ask={plan} />
             ) : a.canDecide ? (
               <ApprovalDecision
@@ -615,6 +639,42 @@ export function ApprovalAsk({
           </AskFoot>
         ) : undefined
       }
+    />
+  );
+}
+
+/**
+ * "Pedir para mim" (the web's `AskForMe`), quiet under who decides: the agent asks again in my turn, so the new request
+ * is mine to decide. Why only its asker decides is in the request's details.
+ */
+function AskForMe({ items }: { items: Approval[] }) {
+  const { t, i18n } = useTranslation();
+  const a = items[0] as Approval;
+  const orgId = useOrgId();
+  const toast = useToast();
+  const meId = useRowMeId();
+  const agent = useRowDirectory().agentById.get(a.agentId);
+  const [asked, setAsked] = useState(false);
+  const post = usePostMessage(orgId, a.channelId, {
+    me: { id: meId ?? "" },
+    mentioned: () => [a.agentId],
+    onSent: () => toast({ title: t("approvals.againSent"), icon: "check" }),
+    // One that waits for the connection goes by itself: asked again, the agent would hear it twice.
+    onFailed: (_error, { waits }) => setAsked(waits),
+  });
+  if (!agent) return null;
+  const title = items.map((r) => approvalHeadline(t, r, i18n.language)).join(", ");
+  const body = t("approval.askForMeBody", { handle: agent.handle, title });
+  return (
+    <Button
+      variant="text"
+      size="sm"
+      label={t("approval.askForMe")}
+      disabled={asked}
+      onPress={() => {
+        setAsked(true);
+        sendHelpers(post).send(body, a.threadId);
+      }}
     />
   );
 }
@@ -732,8 +792,12 @@ export function QuestionCard({ question, asker, why }: { question: AgentQuestion
       .then((res) => {
         asks?.settle(q.id);
         setAnswered({ ...res, answer: res.answer ?? ("choice" in input ? input.choice : input.text) });
+        return true;
       })
-      .catch((err: unknown) => refused(err, t("mobile.app.failed")))
+      .catch((err: unknown) => {
+        refused(err, t("mobile.app.failed"));
+        return false;
+      })
       .finally(() => setPicking(null));
   };
   const [skipping, setSkipping] = useState(false);
@@ -760,6 +824,17 @@ export function QuestionCard({ question, asker, why }: { question: AgentQuestion
   if (q.status === "answered") {
     const who = q.answeredByUserId && q.answeredByUserId !== meId ? dir.memberById.get(q.answeredByUserId)?.name : null;
     const said = markName(breaksAfterSlashes(q.answer ?? ""));
+    const words = q.withdrawn
+      ? t("question.withdrawn", agentGrammar(dir.agentName(q.agentId) ?? t("channel.unknownAgent")))
+      : q.dismissed
+        ? who
+          ? t("question.dismissed", { name: who })
+          : t("question.dismissedByYou")
+        : q.answer === null
+          ? t(ended ? "mobile.chat.question.taken" : "mobile.chat.question.closed")
+          : who
+            ? t("mobile.chat.question.answered", { name: who, answer: said })
+            : t("mobile.chat.question.answeredByYou", { answer: said });
     return (
       <AskCard
         id={q.id}
@@ -769,19 +844,11 @@ export function QuestionCard({ question, asker, why }: { question: AgentQuestion
         lead={q.text}
         answer={{
           done: q.answer !== null && !q.withdrawn && !q.dismissed,
-          words: q.withdrawn
-            ? t("question.withdrawn", agentGrammar(dir.agentName(q.agentId) ?? t("channel.unknownAgent")))
-            : q.dismissed
-              ? who
-                ? t("question.dismissed", { name: who })
-                : t("question.dismissedByYou")
-              : q.answer === null
-                ? t(ended ? "mobile.chat.question.taken" : "mobile.chat.question.closed")
-                : who
-                  ? t("mobile.chat.question.answered", { name: who, answer: said })
-                  : t("mobile.chat.question.answeredByYou", { answer: said }),
+          words,
           time: q.answeredAt ? whenAt(t, i18n.language, q.answeredAt) : undefined,
         }}
+        // In a conversation it folds to how it ended, as the web's.
+        receipt={words}
       />
     );
   }
@@ -793,7 +860,13 @@ export function QuestionCard({ question, asker, why }: { question: AgentQuestion
         placeholder={t("mobile.chat.question.placeholder")}
         submitLabel={t("mobile.app.send")}
         limit={{ max: MAX_MESSAGE_LENGTH, fix: t("mobile.choices.tooLongFix") }}
-        onSubmit={(text) => answer({ text }).then(() => sheet.close())}
+        keep={`question:${q.id}`}
+        onSubmit={(text) =>
+          answer({ text }).then((sent) => {
+            sheet.close();
+            return sent;
+          })
+        }
       />,
     );
   if (!questionWaitsOn(q, meId)) {
@@ -990,11 +1063,12 @@ export function ThreadLink({ thread }: { thread: ThreadInfo }) {
   const tone = state ? threadWorkTone(state) : null;
   // At work, its worker's face leads, in its aura: the one sign of its work (ADR 0084 §26).
   const worker = tone === "working" ? thread.worker : null;
+  const works = (f: { type: string; id: string | null }) => f.type === "agent" && f.id === worker;
   const faces = worker
-    ? [
-        { type: "agent" as const, id: worker },
-        ...threadFaces(thread.participants, 3).filter((f) => !(f.type === "agent" && f.id === worker)),
-      ].slice(0, 2)
+    ? [{ type: "agent" as const, id: worker }, ...threadFaces(thread.participants, 3).filter((f) => !works(f))].slice(
+        0,
+        2,
+      )
     : threadFaces(thread.participants, 2);
   const work = state ? threadWorkWord(t, state, { at: thread.laterAt, locale: i18n.language, now }) : null;
   // A return already says when it comes. Give a personal request room for "Waiting for you" on a narrow phone.
@@ -1014,15 +1088,9 @@ export function ThreadLink({ thread }: { thread: ThreadInfo }) {
       style={[styles.tlinkBox, surface, cardCorners]}
       contentStyle={styles.tlink}
     >
-      <FacePile size={20} ground={surface.backgroundColor} style={styles.faces}>
+      <FacePile size={20} ground={surface.backgroundColor} atWork={faces.map(works)} style={styles.faces}>
         {faces.map((f) => (
-          <Face
-            key={`${f.type}:${f.id}`}
-            who={f}
-            size={20}
-            live={false}
-            mode={f.type === "agent" && f.id === worker ? "run" : "idle"}
-          />
+          <Face key={`${f.type}:${f.id}`} who={f} size={20} live={false} mode={works(f) ? "run" : "idle"} />
         ))}
       </FacePile>
       {thread.replyCount > 0 ? (
@@ -1256,7 +1324,7 @@ export function ThreadReplyingLink({
       contentStyle={styles.tlink}
     >
       {/* Each replying agent's face in its own aura (ADR 0084 §26), never one sign in the first one's colour. */}
-      <FacePile size={20} ground={surface.backgroundColor} style={styles.faces}>
+      <FacePile size={20} ground={surface.backgroundColor} atWork={agentIds.map(() => true)} style={styles.faces}>
         {agentIds.slice(0, 2).map((id) => (
           <Face key={id} who={{ type: "agent", id }} size={20} live={false} mode="run" />
         ))}

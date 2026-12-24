@@ -137,7 +137,8 @@ describe("the right hand elsewhere", () => {
     const header = document.querySelector(".channel__header") as HTMLElement;
     // As the language writes it; the line's first letter goes up in CSS (no case change on translated text).
     const topic = header.querySelector(".channel__topic[data-right-hand]");
-    expect(topic?.textContent).toBe("seu braço direito");
+    // What it is, then how it works: one line, whole in its tip.
+    expect(topic?.textContent).toBe("seu braço direito · age com os seus acessos, só lembra da sua conversa");
     // Even with no AI yet, the header opens the viewer's own choice.
     const picker = within(header).getByRole("button", { name: "Mudar o modelo de Lodi" });
     expect(picker.textContent).toBe("Sua IA");
@@ -307,6 +308,10 @@ describe("the right hand elsewhere", () => {
     cleanup();
     await go(state, `dm/agent/${LODI_ID}`);
     expect(document.querySelector(".ac-msg__text b")?.textContent).toStartWith("Oi, eu sou o Lodi");
+    // Under the greeting, what it is and how it works, in its own voice.
+    expect(document.querySelector(".dm-intro .ac-msg__text")?.textContent).toContain(
+      "Sou seu braço direito: ajo com os seus acessos e só lembro da nossa conversa.",
+    );
     expect(document.querySelector('canvas[data-mood="wave"]')).toBeNull();
   });
 

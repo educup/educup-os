@@ -196,12 +196,7 @@ export async function announceAppPost(
   p: IntegrationPrincipal,
   { message, runs, steered }: Pick<Awaited<ReturnType<typeof insertMessageWithRuns>>, "message" | "runs" | "steered">,
 ) {
-  void wakeForRuns(
-    deps.db,
-    p.orgId,
-    runs.map((r) => r.agentId),
-    message.channelId,
-  );
+  void wakeForRuns(deps.db, p.orgId, message.id, runs, message.channelId);
   const view = messageView(message);
   await publishMessageCreated(deps.pubsub, view);
   const answering = [

@@ -1,6 +1,5 @@
 import type { Agent, Approval, ConnectorDef } from "@agenteschat/client";
 import {
-  sendHelpers,
   useApprovals,
   useApprovalsDeciding,
   useCatalog,
@@ -8,7 +7,6 @@ import {
   useCustomServers,
   useDecideApproval,
   useDecideApprovals,
-  usePostMessage,
   useRoutineZone,
   useRun,
   useRunApprovalNow,
@@ -80,9 +78,9 @@ import {
   useRef,
   useState,
 } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { ApprovalTriggerQuote, ApprovalWarningLine, useApprovalGlance } from "@/components/ApprovalAsk";
+import { ApprovalTriggerQuote, ApprovalWarningLine, AskAgentButton, useApprovalGlance } from "@/components/ApprovalAsk";
 import {
   AheadLine,
   ApprovalMore,
@@ -106,6 +104,7 @@ import { useOverflows } from "@/hooks/useOverflows";
 import { useReveal } from "@/hooks/useReveal";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { TYPED_VALUES } from "@/i18n";
+import { Trans } from "@/i18n/Trans";
 import { inlineWords, Markdown } from "@/lib/markdown";
 import { useToast } from "@/lib/toast";
 import "./approvals.css";
@@ -1222,37 +1221,15 @@ function PhaseMark({ approval }: { approval: Approval }) {
 /** Expired: ask the agent, in the same conversation, to ask again if it still makes sense. */
 function AskAgain({ approval, agent }: { approval: Approval; agent: Agent | undefined }) {
   const { t } = useTranslation();
-  const { org, me } = useOrg();
-  const toast = useToast();
-  const [asked, setAsked] = useState<"sending" | "sent" | null>(null);
-  const post = usePostMessage(org.id, approval.channelId, {
-    me: { id: me.user.id },
-    mentioned: () => [approval.agentId],
-    onSent: () => {
-      setAsked("sent");
-      toast.show(t("approvals.againSent"), "info");
-    },
-    // One that waits for the connection goes by itself: asked again, the agent would hear it twice.
-    onFailed: (_error, { waits }) => setAsked(waits ? "sent" : null),
-  });
   if (!agent) return null;
   return (
-    <Button
-      size="sm"
+    <AskAgentButton
+      approval={approval}
       icon="repeat"
-      loading={asked === "sending"}
-      disabled={asked !== null}
-      onClick={(e) => {
-        e.stopPropagation();
-        setAsked("sending");
-        sendHelpers(post).send(
-          t("approvals.againBody", { handle: agent.handle, title: approvalTitle(t, approval) }),
-          approval.threadId,
-        );
-      }}
+      body={t("approvals.againBody", { handle: agent.handle, title: approvalTitle(t, approval) })}
     >
       {t("approvals.again")}
-    </Button>
+    </AskAgentButton>
   );
 }
 

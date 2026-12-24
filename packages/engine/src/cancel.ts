@@ -55,6 +55,7 @@ export function registerRunAbort(runId: string) {
 export function unregisterRunAbort(runId: string, controller: AbortController) {
   if (active.get(runId) !== controller) return;
   active.delete(runId);
+  turns.delete(runId);
   missedInterrupts.delete(runId);
 }
 
@@ -580,6 +581,9 @@ export async function stopRun(
       status: "canceled",
       ...passed,
     });
+    // Asked out loud in a call: it hears there that the work is over, and waits on nobody.
+    const { spokenRunEnded } = await import("./calls/bridge");
+    await spokenRunEnded(db, run, "canceled").catch(() => false);
     // It may have been answering another agent's question (ADR 0034): the asker hears it couldn't now, not when
     // the question expires. A running one is heard from its worker, once (`executor.ts`); a run its workspace
     // stopped hands nothing on.

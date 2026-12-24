@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import type { AgentAccess, AgentForYouItem, AgentStatusLine, Memory, PlanUsage } from "@agenteschat/client";
+import type {
+  AgentAccess,
+  AgentActionTarget,
+  AgentForYouItem,
+  AgentStatusLine,
+  Memory,
+  PlanUsage,
+} from "@agenteschat/client";
 import { mailLossText, widenQuestion } from "@agenteschat/client/lib/audience";
 import { planMeterText } from "@agenteschat/client/lib/plan-usage";
 import { planLine } from "@agenteschat/ui/plan-state";
@@ -39,6 +46,8 @@ const work = (agentId: string, since: string): WorkItem => ({
   plan: null,
   since,
   waiting: false,
+  forAgentId: null,
+  messageId: null,
 });
 
 describe("Agentes: esperando você, trabalhando, livres", () => {
@@ -227,7 +236,7 @@ describe("Perfil: memórias", () => {
 });
 
 describe("Perfil: o que fez por você", () => {
-  const action = (kind: string, target: Record<string, unknown>, params: Record<string, unknown> = {}) =>
+  const action = (kind: string, target: AgentActionTarget, params: Record<string, unknown> = {}) =>
     ({
       type: "action",
       at: ago(1),
@@ -422,8 +431,8 @@ describe("Perfil: o mês, com os limites do plano (ADR 0063 §5)", () => {
       { kind: "five_hour", usedPercent: 12 },
       { kind: "seven_day", usedPercent: 40 },
     ]);
-    expect(planLine(both, pt, NOW.getTime())?.line).toBe("semana 40% · 5h 12%");
-    expect(planLine(both, en, NOW.getTime())?.line).toBe("week 40% · 5h 12%");
+    expect(planLine(both, pt, NOW.getTime())?.line).toBe("semana 40% · 5h 12% usado");
+    expect(planLine(both, en, NOW.getTime())?.line).toBe("week 40% · 5h 12% used");
     expect(planLine(both, pt, NOW.getTime())?.alert).toBeNull();
     const profile = profileAiRows(await translator("pt-BR"), formats, NOW.getTime(), {
       brain: { kind: "claude_code", model: "Sonnet", usage: both },
@@ -432,7 +441,7 @@ describe("Perfil: o mês, com os limites do plano (ADR 0063 §5)", () => {
       month: null,
       unpriced: false,
     });
-    expect(profile.usage.sub).toBe("semana 40% · 5h 12%");
+    expect(profile.usage.sub).toBe("semana 40% · 5h 12% usado");
     const soon = new Date(NOW.getTime() + 90 * 60_000).toISOString();
     expect(planLine(usage([{ kind: "five_hour", usedPercent: 92, resetsAt: soon }]), pt, NOW.getTime())?.alert).toBe(
       "Quase no limite · renova às 16:30",
@@ -508,10 +517,10 @@ describe("Perfil: o mês, com os limites do plano (ADR 0063 §5)", () => {
     const wrapped = "conta.equipe.de.pesquisa@\u200bexample.com · Team";
     expect(rows.thinks).toEqual({ label: "Pensa com", labelLines: 0, sub: wrapped, subLines: 0 });
     expect(rows.usage).toMatchObject({ label: "Uso", subLines: 0 });
-    expect(rows.usage.sub?.replaceAll("\u00a0", " ")).toBe("semana 67%\nUS$ 0,58 de US$ 50,00");
+    expect(rows.usage.sub?.replaceAll("\u00a0", " ")).toBe("semana 67% usado\nUS$ 0,58 de US$ 50,00");
     expect(rows.usage).not.toHaveProperty("value");
     const planOnly = profileAiRows(t, formats, NOW.getTime(), { ...input, month: { budgetUsedPercent: 0 } });
-    expect(planOnly.usage.sub).toBe("semana 67%");
+    expect(planOnly.usage.sub).toBe("semana 67% usado");
     const waiting = profileAiRows(t, formats, NOW.getTime(), {
       ...input,
       brain: { kind: "claude_code", model: "Sonnet", account },

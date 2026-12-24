@@ -1009,7 +1009,7 @@ jobs:
           docker compose up -d --wait postgres
           test "$(sql 'show archive_mode')" = on
           docker compose up -d backup
-          for _ in $(seq 60); do status 2>/dev/null | jq -e .last_base_backup >/dev/null && break; sleep 5; done
+          for _ in $(seq 300); do status 2>/dev/null | jq -e .last_base_backup >/dev/null && break; sleep 1; done
           status
           status | jq -e .last_base_backup
           sql 'create table pitr_check (n int)'
@@ -1021,10 +1021,12 @@ jobs:
           sleep 1.1
           sql 'insert into pitr_check values (2)'
           docker compose kill -s SIGKILL postgres
+          # `kill` returns before the container is down, and `up` would take it for a running one.
+          docker wait "$(docker compose ps -aq postgres)"
           docker compose up -d --wait postgres
           segment=$(sql 'select pg_walfile_name(pg_switch_wal())')
           archived() { test "$(sql "select coalesce(last_archived_wal >= '$segment', false) from pg_stat_archiver")" = t; }
-          for _ in $(seq 60); do archived && test "$(spooled)" = 0 && break; sleep 5; done
+          for _ in $(seq 300); do archived && test "$(spooled)" = 0 && break; sleep 1; done
           archived
           test "$(spooled)" = 0
           status | jq -e '.last_wal_pushed != null and .last_base_backup != null'
@@ -1036,7 +1038,7 @@ jobs:
           test "$(rows)" = 1,2
           # The new timeline's history goes up before the next restore, which then branches past it.
           docker compose up -d backup
-          for _ in $(seq 60); do test "$(spooled)" = 0 && break; sleep 5; done
+          for _ in $(seq 300); do test "$(spooled)" = 0 && break; sleep 1; done
           test "$(spooled)" = 0
           # To the moment, from the first base backup along the newest timeline, which still holds the second row.
           docker compose stop backup postgres
@@ -1044,7 +1046,7 @@ jobs:
           docker compose up -d --wait postgres
           test "$(rows)" = 1
           docker compose up -d backup
-          for _ in $(seq 60); do test "$(spooled)" = 0 && break; sleep 5; done
+          for _ in $(seq 300); do test "$(spooled)" = 0 && break; sleep 1; done
           test "$(spooled)" = 0
           docker compose stop backup postgres
           BACKUP_PGDATA_MODE=rw docker compose run --rm --no-deps -T backup restore --name ci-point < backup-private.asc

@@ -1,15 +1,18 @@
 import { useChannelMembers, useChannels, useStageLinger } from "@agenteschat/client";
+import { CALL_AI_ICON, callAiShort } from "@agenteschat/client/lib/call-ai";
 import { captionWaiting } from "@agenteschat/client/lib/call-faces";
-import { fitSquares, raisedHands } from "@agenteschat/client/lib/call-grid";
-import { callInvitees } from "@agenteschat/client/lib/call-invite";
+import { fitSquares, raisedHands, screenOrder } from "@agenteschat/client/lib/call-grid";
+import { callInvitees, type InviteBusy } from "@agenteschat/client/lib/call-invite";
 import { RING_EVERY_MS } from "@agenteschat/client/lib/call-sounds";
-import { nearBottom } from "@agenteschat/client/lib/chat";
+import { captionsFollow } from "@agenteschat/client/lib/call-store";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { can } from "@agenteschat/client/lib/permissions";
+import { isRightHand } from "@agenteschat/client/lib/right-hand";
+import { ConversationSeat, useSeatFor } from "@agenteschat/client/lib/seat-context";
 import { playSound } from "@agenteschat/client/lib/sounds";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, View } from "react-native";
+import { Linking, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Vibration, View } from "react-native";
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -20,31 +23,23 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LivePause } from "@/agent/live";
+import { INACTIVE_GRACE_MS, useAppActive } from "@/lib/useAppActive";
 import { useOrg } from "@/providers/org";
-import {
-  Button,
-  haptics,
-  IconButton,
-  Notice,
-  SheetSurface,
-  Text,
-  useReducedMotion,
-  useTheme,
-  useToast,
-  weights,
-} from "@/ui";
+import { Button, IconButton, Notice, SheetSurface, Text, useReducedMotion, useTheme, useToast, weights } from "@/ui";
 import { goBack, router } from "@/ui/navigation";
 import { SPACE } from "@/ui/rhythm";
 import { SHEET_TOP } from "@/ui/Sheet";
 import { RecordingBars } from "../chat/LiveRows";
+import { openComputer } from "../computer/AgentComputerRow";
 import { Face } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useDirectory, useMeId, useOrgId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { pickOne, showActionSheet } from "../shared/PickerSheet";
 import { usePickerShown } from "../shared/sheet-up";
+import { CallAiCard, useCallAiBefore } from "./CallAi";
 import { CallWorkView, useStageWork } from "./CallWork";
-import { useCallPlace, useJoinCall } from "./entry";
+import { useCallPlace, useJoinCall, useStartCall } from "./entry";
 import {
   callClock,
   callDropOf,
@@ -53,6 +48,7 @@ import {
   inCall,
   officeViewsOf,
   ringsHere,
+  stageScreens,
   stageTiles,
   type Tile,
   type TileAction,
@@ -65,6 +61,7 @@ import { CallTile, RoundControl } from "./parts";
 import { useCall, useCalls } from "./queries";
 import { RecordingMark, useRecordingControl, useRecordingJoinNotice } from "./RecordingMark";
 import { isCapturing, liveRecordingOf } from "./recording";
+import { ScreenAgain, SharedScreen } from "./SharedScreen";
 import {
   type CallSession,
   flipCamera,
@@ -102,13 +99,23 @@ export function CallScreen({ callId, answer = false }: { callId: string; answer?
   const mine = session?.callId === callId ? session : null;
   const call = useCall(callId);
   const meId = useMeId() ?? "";
+  const orgId = useOrgId();
+  const dir = useDirectory();
   // A menu or a list over the call: the stage's faces and skies hold still under it, so the sheet slides in smoothly.
   const sheetUp = usePickerShown();
   useEffect(() => () => forgetCall(), []);
   if (mine && mine.status !== "ended")
     return (
       <LivePause paused={sheetUp}>
-        <Stage session={mine} call={call.data} />
+        {/* The right hand's screen in here is the place its work in this conversation is on. */}
+        <ConversationSeat
+          orgId={orgId}
+          channelId={mine.channelId}
+          rightHandId={dir.agents.find(isRightHand)?.id}
+          dm={call.data?.kind === "dm"}
+        >
+          <Stage session={mine} call={call.data} />
+        </ConversationSeat>
       </LivePause>
     );
   if (mine) return <Ended session={mine} />;
@@ -137,12 +144,20 @@ function Ring({ call, meId, answer }: { call: CallView; meId: string; answer: bo
     answered.current = true;
     void join(call.id, call.channelId);
   }, [answer, join, call.id, call.channelId]);
+  const busy = pending || declining;
+  // Away, the call's end can't reach this screen, and Android goes on with the vibration by itself: the repeated push
+  // rings meanwhile.
+  const rings = useAppActive(INACTIVE_GRACE_MS) && !busy;
   useEffect(() => {
+    if (!rings) return;
     playSound("ring");
-    haptics.warning();
+    Vibration.vibrate(RING_VIBRATION, true);
     const ring = setInterval(() => playSound("ring"), RING_EVERY_MS);
-    return () => clearInterval(ring);
-  }, []);
+    return () => {
+      clearInterval(ring);
+      Vibration.cancel();
+    };
+  }, [rings]);
   const decline = async () => {
     setDeclining(true);
     try {
@@ -154,7 +169,6 @@ function Ring({ call, meId, answer }: { call: CallView; meId: string; answer: bo
       setDeclining(false);
     }
   };
-  const busy = pending || declining;
   return (
     <SheetSurface>
       <View style={styles.centre}>
@@ -191,6 +205,11 @@ function Ring({ call, meId, answer }: { call: CallView; meId: string; answer: bo
 }
 
 const RING_FACE = 120;
+/**
+ * A second on, a second off, over and over. An iPhone reads every number as a wait before its own fixed buzz, so the
+ * same pattern buzzes there once a second.
+ */
+const RING_VIBRATION = [0, 1000, 1000];
 
 /**
  * The caller's face with rings going out from it, as the web's ring dialog; still with reduced motion. The rings take
@@ -257,7 +276,8 @@ function Join({ call }: { call: CallView }) {
 
 function Ended({ session }: { session: CallSession | null }) {
   const { t } = useTranslation();
-  const { join, pending } = useJoinCall();
+  const { join, pending: joining } = useJoinCall();
+  const { start, pending: starting } = useStartCall();
   const failed = session?.end === "failed";
   const moved = session?.end === "moved";
   const length = session ? callClock(Date.now() - session.startedAt) : null;
@@ -286,13 +306,18 @@ function Ended({ session }: { session: CallSession | null }) {
                     ? t("mobile.phoneCall.endedLength", { time: length })
                     : t("mobile.phoneCall.endedOther")}
         </Text>
-        {moved && session && (
+        {(moved || failed) && session && (
           <Button
             variant="primary"
             wide
-            label={t("mobile.phoneCall.joinHere")}
-            loading={pending}
-            onPress={() => void join(session.callId, session.channelId)}
+            label={t(moved ? "mobile.phoneCall.joinHere" : "call.problem.tryAgain")}
+            loading={joining || starting}
+            // The one I started ended as I left it, alone in it: trying again starts it again.
+            onPress={() =>
+              void (failed && session.started
+                ? start(session.channelId, true)
+                : join(session.callId, session.channelId))
+            }
           />
         )}
         <Button variant="secondary" wide label={t("mobile.phoneCall.close")} onPress={() => goBack()} />
@@ -319,7 +344,14 @@ function Stage({ session, call }: { session: CallSession; call: CallView | undef
   useRecordingJoinNotice(session, call);
   const recording = liveRecordingOf(call);
   const [box, setBox] = useState({ width: 0, height: 0 });
+  const cantAnswer = useCallAiBefore();
   const [tipFor, setTipFor] = useState<string | null>(null);
+  /** The open explanation is of its voice time, on a tile whose AI can't answer either. */
+  const [voiceTip, setVoiceTip] = useState(false);
+  const explain = (agentId: string, voice = false) => {
+    setTipFor(agentId);
+    setVoiceTip(voice);
+  };
   const tiles = useMemo(() => tilesOf(call, session.members, meId), [call, session.members, meId]);
   // Shared offices on camera: rebuilt only when a walk, a room or who speaks changes, not on every face event.
   const walks = walksKey(session.faces);
@@ -338,18 +370,45 @@ function Stage({ session, call }: { session: CallSession; call: CallView | undef
   );
   const hands = raisedHands(tiles).map((x) => x.identity);
   const work = useStageWork(useStageLinger(call));
+  const sharers = useRef<string[]>([]);
+  sharers.current = screenOrder(
+    sharers.current,
+    tiles.map((x) => ({ identity: x.identity, screenOn: x.screen })),
+  );
+  /** The agents' screens this phone couldn't show, until they can or their sharing ends: the tiles have the stage. */
+  const [unseen, setUnseen] = useState<readonly string[]>([]);
+  useEffect(() => {
+    const still = (who: string) => tiles.some((x) => x.identity === who && x.screen);
+    setUnseen((was) => (was.every(still) ? was : was.filter(still)));
+  }, [tiles]);
+  /** The agents' screens whose picture is up here (one that drops keeps its place while it comes back). */
+  const [live, setLive] = useState<readonly string[]>([]);
+  const { main: screen, opening } = stageScreens(
+    sharers.current.filter((who) => !unseen.includes(who)),
+    tiles,
+    live,
+  );
+  const screens = work ? [] : [screen, opening].filter((x) => x !== null);
+  // One no longer drawn here opens anew the next time.
+  const drawn = screens.map((x) => x.identity).join(" ");
+  useEffect(() => {
+    const still = (who: string) => drawn.split(" ").includes(who);
+    setLive((was) => (was.every(still) ? was : was.filter(still)));
+  }, [drawn]);
   // The tiles as big as the stage allows, six at most: a "+N" tile stands for the rest.
   const { shown, more } = useMemo(() => stageTiles(tiles), [tiles]);
   const tileWidth = box.width > 0 ? fitSquares(box, shown.length + (more.length ? 1 : 0), SPACE[2]).width : 0;
   const hasAgent = tiles.some((x) => x.kind === "agent");
   const { org } = useOrg();
+  /** Nothing to turn on or off until the call connects: only leaving works. */
+  const joining = session.status === "connecting";
   const captions = session.captions ? session.captionLines : [];
   const captionBox = useRef<ScrollViewInstance>(null);
-  const captionsPinned = useRef(true);
+  const captionsAt = useRef({ follows: true, top: 0 });
   const captionsShown = captions.length > 0;
   // A caption box that just appeared (captions turned back on) opens on the newest line, whatever was scrolled before.
   useLayoutEffect(() => {
-    if (captionsShown) captionsPinned.current = true;
+    if (captionsShown) captionsAt.current = { follows: true, top: 0 };
   }, [captionsShown]);
   // The clock in the bar.
   const [, tick] = useState(0);
@@ -364,7 +423,8 @@ function Stage({ session, call }: { session: CallSession; call: CallView | undef
 
   const openChat = () => router.push(`/chat/${session.channelId}?end=1`);
   // As the web's dialog: the conversation's people, then the agents, under one search; a person rings on every device
-  // of theirs, an agent joins. No empty sheet when everyone is here.
+  // of theirs, an agent joins. Who is in the call already, or on their way, comes last, off, with why: left out, they
+  // would read as missing.
   const invite = async () => {
     const choices = callInvitees({
       me: meId,
@@ -373,6 +433,23 @@ function Stage({ session, call }: { session: CallSession; call: CallView | undef
       members: members.data,
       mayAdd: channel?.can?.manage === true,
       participants: call?.participants ?? [],
+      present: new Set(
+        session.members.flatMap((m) => {
+          const who = identityOf(m.identity);
+          return who?.kind === "agent" ? [who.id] : [];
+        }),
+      ),
+    });
+    const off = (busy: InviteBusy, name: string) => ({
+      sub:
+        busy === "ringing"
+          ? t("call.ringing")
+          : busy === "joining"
+            ? t("call.joiningSoon", { name })
+            : t("call.inviteIn"),
+      subLines: 0,
+      section: t("call.page.inCall"),
+      disabled: true,
     });
     const options = [
       ...choices.people.map((p) => ({
@@ -385,9 +462,21 @@ function Stage({ session, call }: { session: CallSession; call: CallView | undef
       ...choices.agents.map((a) => ({
         key: `agent:${a.id}`,
         label: a.name,
-        ...(a.role.trim() ? { sub: a.role.trim() } : {}),
+        ...(cantAnswer(a.id) || a.role.trim() ? { sub: cantAnswer(a.id) ?? a.role.trim() } : {}),
         leading: { kind: "agent" as const, agentId: a.id },
         section: t("call.inviteAgents"),
+      })),
+      ...choices.here.people.map((p) => ({
+        key: `person:${p.userId}`,
+        label: p.name,
+        leading: { kind: "person" as const, userId: p.userId },
+        ...off(p.busy, p.name),
+      })),
+      ...choices.here.agents.map((a) => ({
+        key: `agent:${a.id}`,
+        label: a.name,
+        leading: { kind: "agent" as const, agentId: a.id },
+        ...off(a.busy, a.name),
       })),
     ];
     if (options.length === 0) {
@@ -414,6 +503,11 @@ function Stage({ session, call }: { session: CallSession; call: CallView | undef
     const failed = (error: unknown) => toast({ title: errorText(t, error, i18n.language), icon: "x" });
     const may = { talk: dir.anyAgent(tile.id)?.canTalk !== false, manage: can(org, "manage_members") };
     const offer: Record<TileAction, Parameters<typeof showActionSheet>[1][number]> = {
+      why: {
+        label: tile.ai ? callAiShort(t, tile.ai, i18n.language) : "",
+        icon: tile.ai ? CALL_AI_ICON[tile.ai.code] : "info",
+        onPress: () => explain(tile.id),
+      },
       hand: {
         label: handUp ? t("call.tile.lowerHand") : t("call.raiseHand"),
         icon: "hand",
@@ -428,6 +522,12 @@ function Stage({ session, call }: { session: CallSession; call: CallView | undef
         label: t(tile.agentCamera ? "call.cameraOffFor" : "call.cameraOnFor", { name }),
         icon: tile.agentCamera ? "videoOff" : "video",
         onPress: () => void setAgentCamera(tile.id, !tile.agentCamera),
+      },
+      // Whatever its computer is doing, one that froze too: the screen leaves the call, not the computer.
+      screen: {
+        label: t("call.tile.stopScreen", { name }),
+        icon: "laptop",
+        onPress: () => void calls.stopAgentScreen(orgId, session.callId, tile.id).catch(failed),
       },
       mute: {
         label: t("call.tile.muteForAll"),
@@ -462,8 +562,9 @@ function Stage({ session, call }: { session: CallSession; call: CallView | undef
       const place = key.startsWith("hand:") ? hands.indexOf(tile.identity) + 1 : 0;
       const sub = [
         place ? t("call.roster.handPlace", { place }) : null,
-        tile.kind === "agent" ? t("call.page.agent") : null,
+        tile.kind !== "agent" ? null : tile.ai ? callAiShort(t, tile.ai, i18n.language) : t("call.page.agent"),
         tile.muted ? t("call.micOff") : null,
+        tile.chip === "reconnecting" ? t("call.reconnecting") : null,
       ]
         .filter(Boolean)
         .join(", ");
@@ -546,6 +647,13 @@ function Stage({ session, call }: { session: CallSession; call: CallView | undef
     const ok = await setCamera(!session.camera);
     if (ok === false) toast({ title: t("mobile.phoneCall.cameraBlocked"), icon: "x" });
   };
+  // Its screen as this call shows it: control taken there is shared with everyone here.
+  const seatOf = useSeatFor();
+  const watch = (agentId: string) => {
+    // Absent from a server that shares no control.
+    const shares = call?.participants.some((p) => p.id === agentId && p.controlledBy !== undefined);
+    openComputer(agentId, seatOf(agentId), shares ? session.callId : undefined);
+  };
   const tileOf = (tile: Tile, size: number) => (
     <CallTile
       key={tile.identity}
@@ -558,13 +666,14 @@ function Stage({ session, call }: { session: CallSession; call: CallView | undef
       still={reduced}
       dropped={tile.identity === session.me ? callDropOf(session.status) : undefined}
       silenced={session.silenced.includes(tile.identity)}
-      onCapped={setTipFor}
+      onWhy={explain}
       onMenu={() => tileMenu(tile)}
-      onWatch={(agentId) => router.push(`/computer/${agentId}`)}
+      onWatch={watch}
       handPlace={hands.indexOf(tile.identity) + 1}
       office={offices.get(tile.identity) ?? null}
     />
   );
+  const tipTile = tipFor ? tiles.find((x) => x.kind === "agent" && x.id === tipFor) : undefined;
   const tipName = tipFor ? (dir.anyAgent(tipFor)?.name ?? "") : "";
   const backOn = new Intl.DateTimeFormat(i18n.language, { month: "long", day: "numeric", timeZone: "UTC" }).format(
     voiceBackOn(new Date()),
@@ -581,7 +690,7 @@ function Stage({ session, call }: { session: CallSession; call: CallView | undef
             </Text>
             <View style={styles.subline}>
               <Text variant="footnote" tone="muted" style={styles.centred}>
-                {session.status === "connecting"
+                {joining
                   ? t("mobile.phoneCall.connecting")
                   : session.status === "reconnecting"
                     ? t("mobile.phoneCall.reconnecting")
@@ -628,11 +737,41 @@ function Stage({ session, call }: { session: CallSession; call: CallView | undef
           >
             {t("mobile.phoneCall.micBlocked")}
           </Notice>
+        ) : session.micTrouble && session.status === "connected" ? (
+          <Notice tone="danger" icon="micOff" action={{ label: t("call.problem.tryAgain"), onPress: reconnectCall }}>
+            <Text variant="small" tone="ink2">
+              <Text variant="small" style={styles.dropTitle}>
+                {t(`call.micTrouble.${session.micTrouble}`)}
+              </Text>
+              {`  ${t("mobile.phoneCall.micTroubleBody")}`}
+            </Text>
+          </Notice>
         ) : null}
-        {work ? (
-          // Live work on top, the people in a strip under it.
-          <>
-            <CallWorkView work={work} />
+        {tiles.map((x) =>
+          unseen.includes(x.identity) ? (
+            <ScreenAgain
+              key={x.identity}
+              agentId={x.id}
+              onBack={() => setUnseen((was) => was.filter((who) => who !== x.identity))}
+            />
+          ) : null,
+        )}
+        <View style={styles.main}>
+          {screens.map((x) => (
+            // In one place whether it opens or shows, so its picture isn't lost on the way.
+            <SharedScreen
+              key={x.identity}
+              tile={x}
+              viewer={session.me}
+              opening={x === opening}
+              onWatch={watch}
+              onLive={() => setLive((was) => (was.includes(x.identity) ? was : [...was, x.identity]))}
+              onGone={() => setUnseen((was) => [...was, x.identity])}
+            />
+          ))}
+          {work ? <CallWorkView work={work} /> : null}
+          {work || screen ? (
+            // The people in a strip under live work or a shared screen.
             <ScrollView
               horizontal
               style={styles.strip}
@@ -642,39 +781,40 @@ function Stage({ session, call }: { session: CallSession; call: CallView | undef
             >
               {tiles.map((tile) => tileOf(tile, STRIP_TILE))}
             </ScrollView>
-          </>
-        ) : (
-          <ScrollView
-            style={styles.grid}
-            contentContainerStyle={styles.gridInner}
-            onLayout={(e) =>
-              setBox({
-                width: Math.round(e.nativeEvent.layout.width),
-                height: Math.round(e.nativeEvent.layout.height),
-              })
-            }
-            showsVerticalScrollIndicator={false}
-          >
-            {tileWidth > 0 ? shown.map((tile) => tileOf(tile, tileWidth)) : null}
-            {tileWidth > 0 && more.length > 0 ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t("call.page.more", { count: more.length })}
-                onPress={() => void people()}
-                style={[styles.moreTile, { width: tileWidth, height: tileWidth, backgroundColor: colors.raised }]}
-              >
-                <View style={styles.moreFaces}>
-                  {more.slice(0, 3).map((x) => (
-                    <Face key={x.identity} who={{ type: x.kind, id: x.id }} size={MORE_FACE} live={false} />
-                  ))}
-                </View>
-                <Text variant="title">+{more.length}</Text>
-              </Pressable>
-            ) : null}
-          </ScrollView>
-        )}
+          ) : (
+            <ScrollView
+              style={styles.grid}
+              contentContainerStyle={styles.gridInner}
+              onLayout={(e) =>
+                setBox({
+                  width: Math.round(e.nativeEvent.layout.width),
+                  height: Math.round(e.nativeEvent.layout.height),
+                })
+              }
+              showsVerticalScrollIndicator={false}
+            >
+              {tileWidth > 0 ? shown.map((tile) => tileOf(tile, tileWidth)) : null}
+              {tileWidth > 0 && more.length > 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t("call.page.more", { count: more.length })}
+                  onPress={() => void people()}
+                  style={[styles.moreTile, { width: tileWidth, height: tileWidth, backgroundColor: colors.raised }]}
+                >
+                  <View style={styles.moreFaces}>
+                    {more.slice(0, 3).map((x) => (
+                      <Face key={x.identity} who={{ type: x.kind, id: x.id }} size={MORE_FACE} live={false} />
+                    ))}
+                  </View>
+                  <Text variant="title">+{more.length}</Text>
+                </Pressable>
+              ) : null}
+            </ScrollView>
+          )}
+        </View>
         {captionsShown ? (
-          // About four lines, the newest at the bottom; it follows the newest unless the person scrolled up to read.
+          // About four lines from its first one, so the stage never moves as it fills, the newest at the bottom. It
+          // follows the newest unless the person scrolled up to read.
           <ScrollView
             ref={captionBox}
             style={[styles.captions, { backgroundColor: colors.raised }]}
@@ -682,14 +822,14 @@ function Stage({ session, call }: { session: CallSession; call: CallView | undef
             accessibilityLiveRegion="polite"
             scrollEventThrottle={100}
             onScroll={({ nativeEvent: e }) => {
-              captionsPinned.current = nearBottom({
+              captionsAt.current = captionsFollow(captionsAt.current, {
                 scrollHeight: e.contentSize.height,
                 scrollTop: e.contentOffset.y,
                 clientHeight: e.layoutMeasurement.height,
               });
             }}
             onContentSizeChange={() => {
-              if (captionsPinned.current) captionBox.current?.scrollToEnd({ animated: !reduced });
+              if (captionsAt.current.follows) captionBox.current?.scrollToEnd({ animated: !reduced });
             }}
           >
             {captions.map((c) => {
@@ -728,7 +868,9 @@ function Stage({ session, call }: { session: CallSession; call: CallView | undef
             })}
           </ScrollView>
         ) : null}
-        {tipFor ? (
+        {tipFor && tipTile?.ai && !(voiceTip && tipTile.capped) ? (
+          <CallAiCard agentId={tipFor} ai={tipTile.ai} onClose={() => setTipFor(null)} />
+        ) : tipFor && tipTile?.capped ? (
           <View style={[styles.card, { backgroundColor: colors.raised, boxShadow: shadows.e2 }]}>
             <Text variant="title">{t("mobile.phoneCall.capTitle", { name: tipName })}</Text>
             <Text variant="subhead" tone="muted">
@@ -753,22 +895,29 @@ function Stage({ session, call }: { session: CallSession; call: CallView | undef
             icon={session.mic ? "mic" : "micOff"}
             label={t(session.mic ? "mobile.phoneCall.mute" : "mobile.phoneCall.unmute")}
             on={!session.mic}
-            disabled={session.micBlocked}
+            disabled={session.micBlocked || joining}
             onPress={() => void setMic(!session.mic)}
           />
           <RoundControl
             icon={session.camera ? "video" : "videoOff"}
             label={t(session.camera ? "mobile.phoneCall.cameraOff" : "mobile.phoneCall.cameraOn")}
             on={session.camera}
+            disabled={joining}
             onPress={() => void camera()}
           />
           <RoundControl
             icon="sound"
             label={t("mobile.phoneCall.speaker")}
             on={session.speaker}
+            disabled={joining}
             onPress={() => void setSpeaker(!session.speaker)}
           />
-          <RoundControl icon="more" label={t("mobile.phoneCall.more")} onPress={() => void moreActions()} />
+          <RoundControl
+            icon="more"
+            label={t("mobile.phoneCall.more")}
+            disabled={joining}
+            onPress={() => void moreActions()}
+          />
           <RoundControl
             icon="callEnd"
             label={t("mobile.phoneCall.leave")}
@@ -796,6 +945,7 @@ const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", gap: SPACE[2] },
   title: { flex: 1, minWidth: 0 },
   subline: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: SPACE[3] },
+  main: { flex: 1, minHeight: 0, gap: SPACE[3] },
   grid: { flex: 1 },
   gridInner: {
     flexGrow: 1,
@@ -809,8 +959,8 @@ const styles = StyleSheet.create({
   moreFaces: { flexDirection: "row", gap: SPACE[1] },
   strip: { flexGrow: 0 },
   stripInner: { flexDirection: "row", gap: SPACE[2] },
-  captions: { flexGrow: 0, maxHeight: SPACE[8] * 4, borderRadius: SPACE[3] },
-  captionsInner: { padding: SPACE[3], gap: SPACE[2] },
+  captions: { flexGrow: 0, height: SPACE[8] * 4, borderRadius: SPACE[3] },
+  captionsInner: { flexGrow: 1, justifyContent: "flex-end", padding: SPACE[3], gap: SPACE[2] },
   captionLine: { flexDirection: "row", alignItems: "flex-start", gap: SPACE[2] },
   captionWords: { flex: 1, minWidth: 0 },
   captionName: { fontWeight: weights.semibold },

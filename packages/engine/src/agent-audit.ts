@@ -25,7 +25,7 @@ import { personalAuditVisibleSql } from "./personal-agents/audit";
 import { MAKE_KEY_TOOL, REQUEST_SECRET_TOOL } from "./secrets";
 import { type SettingLine, seesSettingValues, settingsSeenBy } from "./settings-proposals";
 import { channelReaderSql, taskSeenSql } from "./task-access";
-import { redactCredentials as masked } from "./tool-detail";
+import { redactCredentials as masked, shownInput } from "./tool-detail";
 import type { ToolOutput } from "./tools/types";
 import { visibleWikiPageIds } from "./wiki-links";
 
@@ -169,7 +169,7 @@ export async function recordToolCall(
   const input = hidden
     ? {}
     : asked === null
-      ? call.input
+      ? shownInput(call.tool, call.input)
       : (JSON.parse(unnamed(JSON.stringify(rest))) as Record<string, unknown>);
   const reason = hidden ? null : call.reason && unnamed(call.reason);
   await recordAudit(db, {

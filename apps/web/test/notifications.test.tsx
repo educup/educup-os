@@ -677,7 +677,8 @@ describe("Notificações", () => {
     }
     expect(item.querySelector(".nt-timeline blockquote")?.textContent).toContain("Context");
     expect(item.querySelector(".nt-timeline li")?.textContent).toContain("First");
-    expect(item.querySelector(".nt-timeline .rq")?.textContent).toContain(question.text);
+    // Answered, the question is one line.
+    expect(item.querySelector(".nt-timeline .rq")?.textContent).toContain("Você respondeu: Yes");
     expect(item.closest(".ib-read--request")).toBeNull();
     expect(item.querySelector(".nt-reps code")?.textContent).toBe("**plain**");
   });
@@ -1347,6 +1348,29 @@ describe("an agent's model left its plan's list", () => {
   });
 });
 
+describe("someone else's plan left an agent and only its owner talks to it now (ADR 0059 §3)", () => {
+  test("never silent: the owner reads why, and Abrir opens the agent's Quem pode falar", async () => {
+    const narrowed = notification({
+      id: "n-narrowed",
+      kind: "audience_narrowed",
+      actors: [{ type: "agent", id: ADA_ID }],
+      source: { agentId: ADA_ID, label: "Ada" },
+      latest: {},
+      updatedAt: ago(3),
+    });
+    const { router } = await go(seed([narrowed]));
+    expect(row("n-narrowed").textContent).toContain(
+      "Só você fala com Ada agora: o plano de outra pessoa saiu, e o seu só responde a você.",
+    );
+    expect(row("n-narrowed").querySelector(".ib-row__sub")?.textContent).toBe("Quem pode falar");
+    await open("n-narrowed");
+    await click(within(read()).getByRole("button", { name: "Abrir" }));
+    await settle(8);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/agents/${ADA_ID}`);
+    expect(router.state.location.search).toMatchObject({ sec: "audience" });
+  });
+});
+
 describe("agents that failed for one cause (ADR 0097)", () => {
   const failure = (agentId: string, messageId: string) => ({
     key: `run_failed:${agentId}:${ENG_ID}:${messageId}`,
@@ -1509,8 +1533,9 @@ describe("its computer is ready: what comes next", () => {
     // The only item is open: its Abrir.
     await click(within(read()).getByRole("button", { name: "Abrir" }));
     await settle(8);
-    // Connect for the team; Claude's steps say the computer is ready first.
-    const dialog = screen().getByRole("dialog", { name: "Conectar uma IA para o time" });
+    // Ada alone waits: hers, past what he has already. Claude's steps say the computer is ready first.
+    const dialog = screen().getByRole("dialog", { name: "Conectar uma IA para a Ada" });
+    await click(within(dialog).getByRole("button", { name: "Conectar outra IA" }));
     await click(within(dialog).getByRole("button", { name: /^Claude/ }));
     await settle(4);
     const panel = within(dialog).getByRole("region", { name: "Seu plano do Claude" });
@@ -1542,8 +1567,8 @@ describe("its computer is ready: what comes next", () => {
     await settle(8);
     await click(row("n-ready"));
     await settle(8);
-    // Nobody named: Connect for the team (ADR 0160, addendum), Ada being the one without an AI.
-    expect(screen().getByRole("dialog", { name: "Conectar uma IA para o time" })).toBeTruthy();
+    // Nobody named, and Ada is the one without an AI: hers.
+    expect(screen().getByRole("dialog", { name: "Conectar uma IA para a Ada" })).toBeTruthy();
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/notifications`);
     expect(state.calls.filter((c) => c.method === "notifications.read").map((c) => c.args)).toEqual([
       [ORG_ID, "n-ready", true],

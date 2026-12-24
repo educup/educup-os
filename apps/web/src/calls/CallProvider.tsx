@@ -77,23 +77,29 @@ import { holdReload } from "@/lib/app-version";
 import { useToast } from "@/lib/toast";
 import { useStorePart, useValueStore, type ValueStore } from "@/lib/value-store";
 import { useWhileShown } from "@/lib/visit";
-import { useRealtimeConnection } from "@/realtime/context";
+import { type CallEvents, useRealtimeConnection } from "@/realtime/context";
 import {
   type CallMedia,
   CallMediaContext,
   CallMediaError,
   type CallMediaStatus,
   createVideoViews,
+  type EarlyMic,
+  openMicEarly,
   saveAudio,
   saveBackground,
   saveCamera,
   savedAudio,
+  type VideoSource,
+  webrtcMissing,
 } from "./media";
 import { useRecordingSignals } from "./recording";
 import "./calls.css";
 
 export interface CallsValue {
   store: CallStore;
+  /** The call's events where they don't come over the app's own connection (the recording view). */
+  events?: CallEvents;
   /** Calls show in this workspace (the server says so; rechecked every minute). */
   available: boolean;
   /** Starts the conversation's call, or joins the one going on there. */
@@ -121,6 +127,8 @@ export interface CallsValue {
   /** "Stay" on Still here?, or any tap in the call: it isn't idle. */
   stay(): void;
   retryMic(): void;
+  /** The microphone's warning put away: it comes back only if the microphone is heard and lost again, or changes. */
+  dismissMicTrouble(): void;
   /** Try again after Couldn't reconnect: another round of rejoins, as long as the first. */
   reconnect(): void;
   clearEnded(): void;
@@ -131,7 +139,7 @@ export interface CallsValue {
   /** Turns an agent's camera on or off for everyone in the call. */
   setAgentCamera(agentId: string, on: boolean): void;
   /** Shows a participant's camera or screen (from the room), or nothing yet. */
-  attachVideo(identity: string, source: "camera" | "screen", el: HTMLVideoElement): () => void;
+  attachVideo(identity: string, source: VideoSource, el: HTMLVideoElement): () => void;
   /** My camera in `el` for me alone while it is off (nothing is sent); returns the stop. */
   previewCamera(el: HTMLVideoElement): Promise<() => void>;
   /** The camera this device uses in calls, kept for the next ones. */
@@ -246,6 +254,8 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
   const rejoiner = useRef<Rejoiner | null>(null);
   /** Each room this tab connects gets the next number: a room let go of can't move the call any more. */
   const generation = useRef(0);
+  /** Aborts the media of the room this tab is in, or still connecting to, once it lets go of it. */
+  const dial = useRef<AbortController | null>(null);
   /** Each join gets the next number: one left (or replaced) while it was still connecting stops there. */
   const joins = useRef(0);
   /** Joining a call my other device is in: until this one connects, leaving here must not take the seat from it. */
@@ -280,15 +290,24 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
     [api, orgId, store],
   );
 
+  /** Lets go of the last room's media, and of a microphone opened for it; what aborts the next one's. */
+  const newDial = useCallback(() => {
+    dial.current?.abort();
+    dial.current = new AbortController();
+    return dial.current.signal;
+  }, []);
+
   /** The room for this call's join, its events feeding the store until another room takes over. */
   const connectMedia = useCallback(
-    (join: CallJoin, callId: string) => {
+    (join: CallJoin, callId: string, signal: AbortSignal, mic?: EarlyMic) => {
       const gen = ++generation.current;
       const current = () => gen === generation.current;
       const callOrg = store.get().orgId ?? orgId;
       return connect(join, {
         callId,
         identity: me,
+        signal,
+        ...(mic ? { mic } : {}),
         media: (request) => api.calls.media(callOrg, callId, request),
         refresh: () => api.calls.token(callOrg, callId),
         events: (listener) => {
@@ -344,6 +363,9 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
               "micOff",
             );
           },
+          micTrouble: (micTrouble) => {
+            if (current()) store.set({ micTrouble });
+          },
           noiseFellBack: () => {
             if (!current()) return;
             // Kept as standard, so the setting shows what the call uses and the next call doesn't try again.
@@ -367,6 +389,7 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
       rejoiner.current = null;
       generation.current++;
       joins.current++;
+      dial.current?.abort();
       media.current?.disconnect();
       media.current = null;
       videos.set(null);
@@ -397,6 +420,8 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
       seatElsewhere.current = false;
       stopVoicePlayback();
       store.set({ ...idleSnapshot(now.audio), orgId, channelId, status: "connecting" });
+      const signal = newDial();
+      const early = webrtcMissing() ? undefined : openMicEarly(signal);
       try {
         const { call, join } = await api.calls.start(orgId, channelId, clientId);
         const held = seatHeld(call, me);
@@ -411,7 +436,7 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
         seatElsewhere.current = held;
         store.set({ callId: call.id, kind: call.kind, startedAt: call.startedAt });
         idle.current = callIdleStart(Date.now());
-        const handle = await connectMedia(join, call.id);
+        const handle = await connectMedia(join, call.id, signal, early);
         if (!current()) {
           handle.disconnect();
           return;
@@ -427,6 +452,7 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
         await handle.setMic(mic).catch((error) => store.set({ micOn: false, problem: mic ? problemOf(error) : null }));
       } catch (error) {
         if (!current()) return;
+        dial.current?.abort();
         media.current?.disconnect();
         media.current = null;
         videos.set(null);
@@ -437,7 +463,7 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
         store.set({ status: "idle", callId: null, problem: problemOf(error) });
       }
     },
-    [api, clientId, connectMedia, leave, me, orgId, qc, store, videos],
+    [api, clientId, connectMedia, leave, me, newDial, orgId, qc, store, videos],
   );
 
   // A recording of the call started or stopped: the toast, the sound and the mark.
@@ -452,7 +478,9 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
       rejoiner.current?.stop();
       const { callId, orgId: callOrg } = store.get();
       if (!callId) return;
+      const seat = joins.current;
       generation.current++;
+      dial.current?.abort();
       media.current?.disconnect();
       media.current = null;
       videos.set(null);
@@ -460,13 +488,16 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
       store.set((s) => ({
         status: "reconnecting",
         droppedAt: since,
+        micTrouble: null,
         captions: withoutWaitsBefore(s.captions, Date.now()),
       }));
       rejoiner.current = startRejoin({
         since,
         attempt: async () => {
           const join = await api.calls.token(callOrg ?? orgId, callId);
-          const handle = await connectMedia(join, callId);
+          // Left meanwhile, or in a call again: this one would open a microphone for nobody, or close that call's.
+          if (seat !== joins.current) return;
+          const handle = await connectMedia(join, callId, newDial());
           if (store.get().callId !== callId) return handle.disconnect();
           media.current = handle;
           videos.set(handle);
@@ -491,7 +522,7 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
         },
       });
     },
-    [api, connectMedia, finish, orgId, store, videos],
+    [api, connectMedia, finish, newDial, orgId, store, videos],
   );
 
   showDrop.current = () => {
@@ -817,6 +848,7 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
           .then(() => store.set({ micOn: true }))
           .catch((error) => store.set({ micOn: false, problem: problemOf(error) }));
       },
+      dismissMicTrouble: () => store.set({ micTrouble: null }),
       reconnect: () => rejoin(Date.now()),
       clearEnded: () => store.set({ ended: null, problem: null, ...(store.get().callId ? {} : { channelId: null }) }),
       ringing,

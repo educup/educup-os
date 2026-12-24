@@ -244,6 +244,7 @@ export const keys = {
   routineRuns: (orgId: string, id: string) => ["org", orgId, "routines", "runs", id] as const,
   routineHook: (orgId: string, id: string) => ["org", orgId, "routines", "hook", id] as const,
   routineScript: (orgId: string, id: string) => ["org", orgId, "routines", "script", id] as const,
+  routineModel: (orgId: string, id: string) => ["org", orgId, "routines", "model", id] as const,
   routineRunCalls: (orgId: string, id: string, runId: string) =>
     ["org", orgId, "routines", "runs", id, "calls", runId] as const,
   webhookSetup: (orgId: string, provider: string) => ["org", orgId, "routines", "webhook", provider] as const,
@@ -356,6 +357,16 @@ export const keys = {
   widgetSuggestions: (orgId: string, agentId: string) => ["org", orgId, "dashboards", "suggestions", agentId] as const,
   widgetPinnable: (orgId: string) => ["org", orgId, "dashboards", "pinnable"] as const,
 };
+
+/** The lists that say which AI each agent thinks with (`credentials` takes `aiStatus` along): read again once one changes. */
+export const aiLists = (orgId: string) => [
+  keys.agents(orgId),
+  keys.agentPages(orgId),
+  keys.credentials(orgId),
+  keys.aiAccounts(orgId),
+  keys.planUsage(orgId),
+  [...keys.missions(orgId), "eligible"],
+];
 
 /** `keys.me` as the query cache names it, for telling its events apart. */
 export const ME_HASH = hashKey(keys.me);

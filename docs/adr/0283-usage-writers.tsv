@@ -8,8 +8,17 @@ ai-accounts-analytics.ts#planReadings usedPercent	695c7c1df1a4	The operator acco
 brains/select.ts#computerBrainUnavailable resetsAt	33ef45df6f69	Internal provider and machine waits drive executor scheduling.
 brains/select.ts#computerBrainUnavailable resetsAt	4369bb793cbd	Internal provider and machine waits drive executor scheduling.
 brains/select.ts#computerBrainUnavailable resetsAt	8768b486747b	Internal provider and machine waits drive executor scheduling.
+brains/select.ts#notePlanRefusal resetsAt	5414ea355427	The raw provider refusal is used to choose and schedule the wait.
+brains/select.ts#notePlanRefusal resetsAt	fe53a46f8e88	The raw provider refusal is used to choose and schedule the wait.
+brains/select.ts#notePlanRefusal resetsAt	fe53a46f8e88	The raw provider refusal is used to choose and schedule the wait.
 brains/select.ts#refusalScope resetsAt	b1d6b91b67c2	Internal provider refusal data classifies whose limit stopped the run.
 calls/bridge.ts#applyOne nextAttemptAt	ed5eb9a37e2d	The voice bridge wakes an eligible job now.
+calls/voice-ai.ts#cannotOf resetsAt	94cc78977444	The value flows from publicReset.
+calls/voice-ai.ts#cannotOf resetsAt	publicReset	The value flows from publicReset.
+calls/voice-ai.ts#failed resetsAt	fe53a46f8e88	The raw refusal only decides which account to try next. cannotOf projects what the call is told.
+calls/voice-ai.ts#findAi resetsAt	empty	Static absent value.
+calls/voice-ai.ts#findAi resetsAt	fcda09c0dbd8	The raw refusal only decides which account to try next. cannotOf projects what the call is told.
+calls/voice-ai.ts#lookAtSeat resetsAt	1fd0bde20dae	Stores what cannotOf projected.
 consultations.ts#expireConsultations resetsAt	db892cbf4d21	Consultation expiry uses the original wait to decide when to close it.
 consultations.ts#expireConsultations resetsAt	fe53a46f8e88	Consultation expiry uses the original wait to decide when to close it.
 dashboards/refresh-fire.ts#widgetRunWaits resetsAt	41ec4dd15963	Internal wait row or provider-outage retry. The widget view and conflict response project plan dates.
@@ -32,9 +41,6 @@ executor.ts#postUsagePauseCard resetsAt	9a0a7211a784	The caller supplies the res
 executor.ts#postUsagePauseCard resetsAt	9a0a7211a784	The caller supplies the result of publicReset and publicPercent before posting the card.
 executor.ts#postUsagePauseCard resetsAt	9a0a7211a784	The caller supplies the result of publicReset and publicPercent before posting the card.
 executor.ts#postUsagePauseCard usageWait	c0a77550750c	The caller supplies the result of publicReset and publicPercent before posting the card. creditsEnded is set only when publicPlanReading allows the plan's reading.
-executor.ts#refusalOf resetsAt	5414ea355427	The raw provider refusal is used to choose and schedule the wait.
-executor.ts#refusalOf resetsAt	fe53a46f8e88	The raw provider refusal is used to choose and schedule the wait.
-executor.ts#refusalOf resetsAt	fe53a46f8e88	The raw provider refusal is used to choose and schedule the wait.
 executor.ts#thinkOnce resetsAt	44952f4246ae	Internal limit state captures the event for recovery.
 executor.ts#usageReading resetsAt	1270178331a8	UTC monthly workspace budget renewal.
 executor.ts#waitForUsage resetsAt	fe53a46f8e88	The transcript keeps exact scheduling state. The conversation note carries publicResetsAt and the wait controls.
@@ -89,6 +95,7 @@ server/operator/runs.ts#- waitResetsAt	ed4b82552fa8	Declares an API schema. The 
 server/operator/runs.ts#jobJson nextAttemptAt	90878eb436de	Serializes the nullable date from jobOf after deadline privacy is checked.
 server/operator/runs.ts#runJson waitResetsAt	661dcb745d96	Serializes the nullable date from runOf after reset privacy is checked.
 server/routes/app/agents.ts#agentRoutes resetsAt	e3337a3039d5	Declares an API schema. The value is projected before serialization.
+server/routes/app/call-schemas.ts#- resetsAt	7920fc39d015	Declares an API schema. The value is projected before serialization.
 server/routes/app/dashboard-schemas.ts#- resetsAt	7be188fccbd8	Declares an API schema. The value is projected before serialization.
 server/routes/app/management.ts#- resetsAt	e3337a3039d5	Declares an API schema. The value is projected before serialization.
 server/routes/app/plugins.ts#- checkedAt	e3337a3039d5	Declares an API schema. The value is projected before serialization.

@@ -12,7 +12,7 @@ import {
   sheetLocale,
 } from "@agenteschat/live";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { userEvent, waitFor, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import { type FakeState, fakeLiveOf, seedDm } from "../../test/fake-api";
 import { type FakeRoom, fakeMediaRooms, fakeVoiceCalls } from "../../test/fakes/calls";
 import { ADA_ID, ATLAS_ID, ENG_ID, GENERAL_ID, goTo, NOW, ORG_ID, screen, serverSays } from "../app";
@@ -117,12 +117,24 @@ export const VoiceChannelEmpty: StoryObj = screen(ENG, {
   },
 });
 
+/** Presses a control of the call's bar: its own button, or its line in the ⋯ of a bar too narrow to show it. */
+async function barPress(name: string) {
+  const bar = within(await onPage(".call-page .ac-call-controls"));
+  const button = bar.queryByRole("button", { name });
+  if (button) return userEvent.click(button);
+  const more = bar.getByRole("button", { name: "More options" });
+  await waitFor(() => expect(more).toBeEnabled(), { timeout: 5000 });
+  await userEvent.click(more);
+  const menu = within(await within(document.body).findByRole("menu", {}, { timeout: 5000 }));
+  await userEvent.click(menu.queryByRole("menuitemcheckbox", { name }) ?? menu.getByRole("menuitem", { name }));
+}
+
 /** In the call: every tile, Ada speaking with captions (turned on: they start off), Atlas thinking. */
 export const Stage: StoryObj = screen(ENG, {
   state: standup(speaking),
   play: async () => {
     await press("Join");
-    await press("Captions");
+    await barPress("Captions");
   },
 });
 
@@ -336,7 +348,27 @@ export const CaptionsLong: StoryObj = screen(ENG, {
   }),
   play: async () => {
     await press("Join");
-    await press("Captions");
+    await barPress("Captions");
+  },
+});
+
+/** The captions dragged as tall as they go (End on their top edge), Maya and Walter talking at once: each their own run. */
+export const CaptionsTall: StoryObj = screen(ENG, {
+  state: standup({
+    ...speaking,
+    captions: longTalk.map((text, i) => ({
+      id: `tall-${i}`,
+      speaker: i < longTalk.length / 2 ? "u:u-maya" : "u:u-walter",
+      text,
+      final: i < longTalk.length - 1,
+      lang: "en",
+    })),
+  }),
+  play: async () => {
+    await press("Join");
+    await barPress("Captions");
+    (await onPage(".call-captions-grip")).focus();
+    await userEvent.keyboard("{End}");
   },
 });
 
@@ -489,8 +521,7 @@ const toInvite = (s: FakeState) => {
 const openInvite = async () => {
   await onPage(".ac-msg");
   await press("Join");
-  const stage = await within(document.body).findByRole("region", { name: "The call" }, { timeout: 5000 });
-  await userEvent.click(within(stage).getByRole("button", { name: "Invite" }));
+  await barPress("Invite");
   return dialogOpen("Invite to the call");
 };
 
@@ -648,7 +679,7 @@ export const MyCaptionWaiting: StoryObj = screen(ENG, {
   state: standup({ speakingLater: ["u:u-walter"] }),
   play: async () => {
     await press("Join");
-    await press("Captions");
+    await barPress("Captions");
   },
 });
 
@@ -776,6 +807,22 @@ export const CallPagePeople: StoryObj = screen(ENG, {
   play: async () => {
     await press("Join");
     await press("People");
+  },
+});
+
+/** Five in the call: two rows, the last one's tiles centred under the first's. */
+export const CallPageFive: StoryObj = screen(ENG, {
+  state: standup({}, [{ kind: "person", id: "u-joao", state: "in", voice: null }]),
+  play: async () => press("Join"),
+});
+
+/** View profile on Ada's tile: her page in the column beside the call, mute and leave still in reach. */
+export const CallPageProfile: StoryObj = screen(ENG, {
+  state: standup(),
+  play: async () => {
+    await press("Join");
+    await openMenu("Actions for Ada");
+    await press("View profile", "menuitem");
   },
 });
 
@@ -1090,7 +1137,7 @@ export const RecordConfirm: StoryObj = screen(ENG, {
   state: standup(speaking),
   play: async () => {
     await press("Join");
-    await press("Record");
+    await barPress("Record");
     await dialogOpen("Record this call?");
   },
 });
@@ -1105,7 +1152,7 @@ export const RecordStarting: StoryObj = screen(ENG, {
   },
   play: async () => {
     await press("Join");
-    await press("Record");
+    await barPress("Record");
   },
 });
 

@@ -203,6 +203,8 @@ test("WAKE_AT_RUN_START: the mention run keeps its budget, and an agent on the A
   expect(run.beforeModel).toBeLessThanOrEqual(22);
   expect(run.total).toBeLessThanOrEqual(45);
   // The posts above left the agent and the standing in the caches: its run asks no computer, and reads nothing.
-  const { queries } = await countQueries(() => wakeForRuns(f.db, f.org.id, [f.agent.id]));
+  const { queries } = await countQueries(() =>
+    wakeForRuns(f.db, f.org.id, crypto.randomUUID(), [{ id: crypto.randomUUID(), agentId: f.agent.id }]),
+  );
   expect(queries).toBe(0);
 });

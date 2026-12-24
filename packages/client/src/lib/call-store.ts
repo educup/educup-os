@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from "react";
-import type { CallKind, CallVoice } from "../calls/types";
+import type { CallAgentAi, CallKind, CallVoice } from "../calls/types";
+import type { MicTrouble } from "./call-audio";
 import { CALL_AUDIO_DEFAULT, type CallAudio } from "./call-audio-prefs";
+import { parseCallIdentity } from "./call-card";
 import {
   CAPTION_WAIT_MS,
   type Caption,
@@ -11,6 +13,7 @@ import {
 } from "./call-faces";
 import type { CallIdleStage } from "./call-idle";
 import { type CallAgentActivity, MY_SPEECH_IDLE, type MySpeech, mySpeechAfter, stampSpeakers } from "./call-room";
+import { nearBottom } from "./chat";
 
 export type { CallAgentActivity } from "./call-room";
 
@@ -40,8 +43,14 @@ export interface CallMember {
   voice: CallVoice | null;
   /** A raised hand: when it went up (ms), null while down. */
   hand: number | null;
+  /** Someone else whose connection to the call dropped: nothing comes from them, and their seat is still theirs. */
+  reconnecting?: boolean;
+  /** Someone else on a poor connection, as their device, the room or this device's own readings say (`weakVoicesStep`). */
+  weak?: boolean;
   /** Agents only: someone stopped it from speaking (it still listens and answers in the chat). */
   quiet: boolean;
+  /** Agents only: why its AI can't answer this person now (`callAiFor`); the call says it, never the room. */
+  ai?: CallAgentAi | null;
 }
 
 /**
@@ -70,6 +79,8 @@ export interface CallSnapshot {
   captionsOn: boolean;
   /** My connection has been poor for a while: my tile says so. */
   poorLink: boolean;
+  /** My microphone is on but nobody can hear me well: the call says so, with the microphones to pick from. */
+  micTrouble: MicTrouble | null;
   /** My camera is on but sends nothing: my tile says others can't see it. */
   cameraStuck: boolean;
   members: CallMember[];
@@ -102,6 +113,7 @@ export const CALL_IDLE_SNAPSHOT: CallSnapshot = {
   screenOn: false,
   captionsOn: false,
   poorLink: false,
+  micTrouble: null,
   cameraStuck: false,
   members: [],
   faces: {},
@@ -140,6 +152,26 @@ export function createCallStore(initial: CallSnapshot = CALL_IDLE_SNAPSHOT): Cal
   };
 }
 
+const isPerson = (identity: string) => parseCallIdentity(identity)?.kind === "person";
+
+/**
+ * Where a new line of `speaker` goes: at the end, or, while other people are still talking, right after the speaker's
+ * own last line when only theirs follow it. Two people talking at once then read as two runs of lines, not as one line
+ * of each in turn. Speaking over an agent, or it over someone, answers what was said: those lines keep their order.
+ */
+function captionPlace(list: readonly CaptionLine[], speaker: string): number {
+  if (!isPerson(speaker)) return list.length;
+  let at = list.length;
+  while (at > 0) {
+    const last = list[at - 1];
+    if (!last || last.speaker === speaker) return at;
+    // Said and done: what comes now answers it.
+    if (last.final || !isPerson(last.speaker)) break;
+    while (at > 0 && list[at - 1]?.speaker === last.speaker) at--;
+  }
+  return list.length;
+}
+
 /**
  * A caption added or replaced (same id: a line growing while its speaker talks), keeping the newest `CAPTIONS_KEPT`. A
  * final line with no words (a sound the hearing found none in) takes its line away.
@@ -148,7 +180,9 @@ export function withCaption(list: readonly CaptionLine[], caption: Caption, now:
   if (caption.final && !caption.text.trim()) return list.filter((c) => c.id !== caption.id);
   const line = { ...caption, at: now };
   const i = list.findIndex((c) => c.id === caption.id);
-  const next = i >= 0 ? list.map((c, j) => (j === i ? line : c)) : [...list, line];
+  if (i >= 0) return list.map((c, j) => (j === i ? line : c));
+  const at = captionPlace(list, line.speaker);
+  const next = [...list.slice(0, at), line, ...list.slice(at)];
   return next.slice(-CAPTIONS_KEPT);
 }
 
@@ -179,6 +213,28 @@ export function receiveCaption(
   update((lines) => withCaption(lines, caption, Date.now()));
   if (captionWaiting(caption))
     setTimeout(() => update((lines) => withoutWaitsBefore(lines, Date.now() - CAPTION_WAIT_MS)), CAPTION_WAIT_MS);
+}
+
+/** The captions' end, about one of their lines: a nudge of the wheel or the finger is not reading back. */
+const CAPTIONS_END_PX = 32;
+
+/** Whether the captions follow the newest line, and where their box was scrolled when that was last read. */
+export interface CaptionsAt {
+  follows: boolean;
+  top: number;
+}
+
+/**
+ * Whether the captions follow the newest line after a scroll: until the person scrolls up past a line, and again once
+ * they come back near the end. On the way down to a new line they still do, or a line growing meanwhile would stop
+ * them halfway. The web and the phone.
+ */
+export function captionsFollow(
+  was: CaptionsAt,
+  box: { scrollHeight: number; scrollTop: number; clientHeight: number },
+): CaptionsAt {
+  const top = box.scrollTop;
+  return { follows: nearBottom(box, CAPTIONS_END_PX) || (was.follows && top >= was.top), top };
 }
 
 /** The room's members now, with who last spoke and my own speech followed (`me`: my room identity). */

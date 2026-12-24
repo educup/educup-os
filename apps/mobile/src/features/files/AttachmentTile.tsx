@@ -125,6 +125,7 @@ export function AttachmentTile({
         <View
           style={[styles.cover, !picture && styles.coverOverFoot, { height: coverHeight, borderBottomColor: c.line }]}
           accessible={false}
+          accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
         >
           {pictureVersion !== undefined ? (

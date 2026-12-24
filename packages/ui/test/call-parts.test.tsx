@@ -1,13 +1,13 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { setupDom } from "../testing/dom";
 
 setupDom();
 
-import { fireEvent, render, within } from "@testing-library/react";
-import { Avatar, CallControls, CallTile, CallTileSky, PictureTile, VoiceLevel } from "../src";
+import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
+import { Avatar, CallControls, CallTile, CallTileSky, PictureTile, VoiceConnection, VoiceLevel } from "../src";
 import { workAuraColors } from "../src/agent/aura";
 import { callTileSkyOptions } from "../src/components/CallTileSky";
-import { RIPPLE_FACE_V, ripplesField, ripplesMotes } from "../src/sky/ripples";
+import { RIPPLE_FACE_V, type RippleMode, ringsShown, ripplesField, ripplesMotes } from "../src/sky/ripples";
 
 const words = {
   mute: "Mute",
@@ -18,6 +18,7 @@ const words = {
   leave: "Leave",
 };
 const noop = () => {};
+afterEach(cleanup);
 
 describe("CallControls", () => {
   test("each toggle keeps its words and says its state with aria-pressed", () => {
@@ -79,6 +80,62 @@ describe("CallControls", () => {
       expect((b as HTMLButtonElement).disabled).toBe(b.getAttribute("aria-label") !== words.leave);
   });
 
+  test("a narrow bar's ⋯ holds everything but the microphone, the camera and leave, each saying whether it is on", async () => {
+    const ran: string[] = [];
+    const { container } = render(
+      <CallControls
+        words={{ ...words, hand: "Raise your hand", deafen: "Mute what you hear", record: "Record" }}
+        muted={false}
+        onMute={noop}
+        cameraOff
+        onCamera={noop}
+        sharing={false}
+        onShare={() => ran.push("share")}
+        captions
+        onCaptions={noop}
+        hand={false}
+        onHand={noop}
+        deafened
+        onDeafen={noop}
+        recording="off"
+        onRecord={() => ran.push("record")}
+        onInvite={() => ran.push("invite")}
+        onLeave={noop}
+      />,
+    );
+    const row = container.querySelector(".ac-call-controls__row");
+    const more = within(container).getByRole("button", { name: "More options" });
+    expect(more.closest(".ac-call-controls__more")?.hasAttribute("data-off")).toBe(true);
+    // What a narrow bar keeps in sight, in this order: leave always last.
+    const kept = [...(row?.querySelectorAll("button") ?? [])]
+      .filter((b) => !b.classList.contains("ac-call-controls__rest"))
+      .map((b) => b.getAttribute("aria-label"));
+    expect(kept).toEqual(["Mute", "Turn off camera", "More options", "Leave"]);
+    const open = async () => {
+      await act(async () => void fireEvent.keyDown(more, { key: "Enter" }));
+      return within(document.body).getByRole("menu");
+    };
+    let menu = await open();
+    expect(
+      [...menu.querySelectorAll("[role^=menuitem]")].map((i) => [i.textContent, i.getAttribute("aria-checked")]),
+    ).toEqual([
+      ["Share your screen", "false"],
+      ["Raise your hand", "false"],
+      ["Captions", "true"],
+      ["Mute what you hear", "true"],
+      ["Record", null],
+      ["Invite an agent", null],
+    ]);
+    await act(
+      async () => void fireEvent.click(within(menu).getByRole("menuitemcheckbox", { name: "Share your screen" })),
+    );
+    menu = await open();
+    await act(async () => void fireEvent.click(within(menu).getByRole("menuitem", { name: "Record" })));
+    menu = await open();
+    await act(async () => void fireEvent.click(within(menu).getByRole("menuitem", { name: "Invite an agent" })));
+    expect(ran).toEqual(["share", "record", "invite"]);
+  });
+
   test("a bar's controls (sm): icons only, each named in its tip, what comes after leave in the same row", () => {
     const { container } = render(
       <CallControls
@@ -96,6 +153,48 @@ describe("CallControls", () => {
       expect(row?.contains(within(container).getByRole("button", { name }))).toBe(true);
     expect(container.querySelector(".ac-btn__label")).toBeNull();
     expect(within(container).getByRole("button", { name: "Leave" }).getAttribute("title")).toBe("Leave");
+    expect(within(container).queryByRole("button", { name: "More options" })).toBeNull();
+  });
+});
+
+describe("VoiceConnection's bars", () => {
+  test("green, amber or red by how good the connection is: no plainer rule wins over the quality's own", async () => {
+    const css = (await Bun.file(new URL("../src/styles/components.css", import.meta.url)).text()).replace(
+      /\/\*[\s\S]*?\*\//g,
+      "",
+    );
+    const sheet = document.createElement("style");
+    sheet.textContent = [...css.matchAll(/([^{}]*\.ac-voice-conn__signal[^{}]*)\{([^{}]*)\}/g)]
+      .map(([, selector, body]) => `${selector?.trim()} { ${body?.match(/(?<![\w-])color: [^;]+;/)?.[0] ?? ""} }`)
+      .join("\n")
+      .replace(
+        /var\(--(\w+)\)/g,
+        (_, name) => ({ ok: "green", warn: "orange", danger: "red" })[name as string] ?? "gray",
+      );
+    document.head.append(sheet);
+    const color = (quality: "good" | "fair" | "poor", state: "connected" | "reconnecting" = "connected") => {
+      const { container } = render(
+        <VoiceConnection
+          card
+          label="In the call"
+          state={state}
+          stateText="Connected"
+          quality={quality}
+          qualityText={quality}
+          place="eng"
+          placeLabel="Open the call"
+          onPlace={noop}
+          leaveLabel="Leave"
+          onLeave={noop}
+        />,
+      );
+      return getComputedStyle(container.querySelector(".ac-voice-conn__signal") as Element).color;
+    };
+    try {
+      expect([color("good"), color("fair"), color("poor")]).toEqual(["green", "orange", "red"]);
+    } finally {
+      sheet.remove();
+    }
   });
 });
 
@@ -121,6 +220,13 @@ describe("CallTile", () => {
     const { container } = render(<CallTile name="Ada" face={face} muted={why} />);
     const mark = within(container).getByRole("img", { name: why });
     expect(mark.getAttribute("title")).toBe(why);
+  });
+
+  test("the weak connection mark carries its words as its name and tip, for the keyboard too", () => {
+    const { container } = render(<CallTile name="Maya" face={face} weak="Maya's connection is weak" />);
+    const mark = within(container).getByRole("img", { name: "Maya's connection is weak" });
+    expect([mark.getAttribute("title"), mark.tabIndex]).toEqual(["Maya's connection is weak", 0]);
+    expect(mark.querySelector(".ac-signal__1")).not.toBeNull();
   });
 
   test("a long name keeps the whole of itself in its tip", () => {
@@ -187,24 +293,35 @@ describe("CallTile", () => {
 
 describe("CallTileSky", () => {
   // A ring born at t = 0 stands at half its reach (0.475 of the height) at t = 0.45 while speaking (0.9 s a ring).
-  const onRing = (mode: Parameters<typeof ripplesField>[3], level = 0) =>
-    ripplesField(0.5, RIPPLE_FACE_V + 0.475, 0.45, mode, level, 16 / 9);
+  const onRing = (rings: number, level = 0) => ripplesField(0.5, RIPPLE_FACE_V + 0.475, 0.45, rings, level, 16 / 9);
 
   test("speaking sends rings out from behind the face, brighter as the voice is louder", () => {
-    expect(onRing("speaking")).toBeGreaterThan(onRing("quiet") + 0.1);
-    expect(onRing("speaking", 1)).toBeGreaterThan(onRing("speaking", 0.2) + 0.3);
+    expect(onRing(1)).toBeGreaterThan(onRing(0) + 0.1);
+    expect(onRing(1, 1)).toBeGreaterThan(onRing(1, 0.2) + 0.3);
     // Between two rings the field is the quiet one.
-    expect(ripplesField(0.5, RIPPLE_FACE_V + 0.32, 0.45, "speaking", 1, 16 / 9)).toBeCloseTo(
-      ripplesField(0.5, RIPPLE_FACE_V + 0.32, 0.45, "quiet", 1, 16 / 9),
+    expect(ripplesField(0.5, RIPPLE_FACE_V + 0.32, 0.45, 1, 1, 16 / 9)).toBeCloseTo(
+      ripplesField(0.5, RIPPLE_FACE_V + 0.32, 0.45, 0, 1, 16 / 9),
       2,
     );
   });
 
-  test("thinking and joining draw no rings; the field is lightest behind the face", () => {
-    for (const t of [0, 1.3, 2.9]) {
-      expect(ripplesField(0.3, 0.8, t, "thinking", 1, 1)).toBe(ripplesField(0.3, 0.8, t, "quiet", 1, 1));
-    }
-    expect(ripplesField(0.5, RIPPLE_FACE_V, 0, "quiet", 0, 1)).toBeGreaterThan(ripplesField(0, 0, 0, "quiet", 0, 1));
+  test("only a speaking agent has rings: a silent one's sky is the field alone, lightest behind the face", () => {
+    const at = (mode: RippleMode, since?: number) =>
+      callTileSkyOptions("sky", mode, { current: 1 }, () => 1, since).base(0.5, RIPPLE_FACE_V + 0.475, 0.45);
+    const field = ripplesField(0.5, RIPPLE_FACE_V + 0.475, 0.45, 0, 1, 1);
+    for (const mode of ["listening", "thinking", "quiet"] as const) expect(at(mode)).toBe(field);
+    expect(at("speaking")).toBeGreaterThan(field + 0.3);
+    expect(ripplesField(0.5, RIPPLE_FACE_V, 0, 0, 0, 1)).toBeGreaterThan(ripplesField(0, 0, 0, 0, 0, 1));
+  });
+
+  test("the rings come and go over a moment, and the sky moves until the last of them has gone", () => {
+    const sky = (mode: RippleMode, since: number) => callTileSkyOptions("sky", mode, { current: 0 }, () => 1, since);
+    expect(ringsShown("speaking", 0)).toBe(0);
+    expect(ringsShown("speaking", 100)).toBe(0.5);
+    expect(ringsShown("listening", 100)).toBe(0.5);
+    expect(ringsShown("listening", 200)).toBe(0);
+    expect(sky("listening", 100).still).toBe(false);
+    expect(sky("listening", 1000).still).toBe(true);
   });
 
   test("three motes circle the face, apart from each other and off its middle", () => {
@@ -216,8 +333,7 @@ describe("CallTileSky", () => {
   });
 
   test("only a speaking or thinking agent's sky moves; a listening or joining one is drawn once", () => {
-    const still = (mode: Parameters<typeof ripplesField>[3]) =>
-      callTileSkyOptions("sky", mode, { current: 0 }, () => 1).still;
+    const still = (mode: RippleMode) => callTileSkyOptions("sky", mode, { current: 0 }, () => 1).still;
     expect(still("speaking")).toBe(false);
     expect(still("thinking")).toBe(false);
     expect(still("listening")).toBe(true);
@@ -231,6 +347,25 @@ describe("CallTileSky", () => {
     const sky = container.querySelector(".ac-call-tile__backdrop > .ac-call-sky");
     expect(sky?.getAttribute("data-mode")).toBe("quiet");
     expect(sky?.querySelectorAll("canvas.ac-sky")).toHaveLength(1);
+  });
+});
+
+describe("CallTile's control", () => {
+  test("who is in control takes the chip's place, said in full to a screen reader, with its one button beside it", () => {
+    const { container } = render(
+      <CallTile
+        name="Ada"
+        face={null}
+        chip="Sharing their screen"
+        control="Ana is in control"
+        footAction={<button type="button">Hand back</button>}
+      />,
+    );
+    const mark = within(container).getByRole("status");
+    expect(mark.textContent).toBe("Ana is in control");
+    expect(mark.getAttribute("title")).toBe("Ana is in control");
+    expect(container.textContent).not.toContain("Sharing their screen");
+    expect(container.querySelector("[data-foot-action] .ac-call-tile__act button")).not.toBeNull();
   });
 });
 

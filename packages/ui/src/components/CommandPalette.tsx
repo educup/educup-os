@@ -148,13 +148,16 @@ export function CommandPalette({
   const listId = useId();
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  // Cleared while it opens, not in an effect after: one would wipe the letters typed before it ran.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
     if (open) {
       setQ("");
       setActive(0);
       setTouched(false);
     }
-  }, [open]);
+  }
   const typed = q.trim() !== "";
   const all = useMemo(() => {
     if (!open) return [];

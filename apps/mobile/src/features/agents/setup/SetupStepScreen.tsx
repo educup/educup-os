@@ -66,7 +66,7 @@ import { openTemplatesAfterAbout } from "../../right-hand/FirstRun";
 import { RowBones } from "../../roles/parts";
 import { useFailed } from "../../routines/hooks";
 import { resourceName, useConnectedById, useSetLevels } from "../../settings/hooks";
-import { Gap, SettingsPage } from "../../settings/parts";
+import { Gap, SettingsPage, useUnsavedGuard } from "../../settings/parts";
 import { useDirectory, useMeId, useOwnsAgent } from "../../shared/hooks";
 import { ownerRoleOf } from "../../shared/owner";
 import { pickOne } from "../../shared/PickerSheet";
@@ -151,6 +151,7 @@ function AboutYouStep({ typed }: { typed: string | null }) {
   const shown = line ?? start.line;
   const other = picked.has("other");
   const text = aboutYouContext(t, picked, shown);
+  const leave = useUnsavedGuard(shown.trim() !== start.line.trim());
   const toggle = (area: LifeArea) => {
     tapHaptic();
     setAreas((now) => {
@@ -174,6 +175,7 @@ function AboutYouStep({ typed }: { typed: string | null }) {
             {
               onSuccess: () => {
                 successHaptic();
+                leave();
                 goBack();
                 openTemplatesAfterAbout(lifeAreaTemplate(picked) ?? undefined);
               },
@@ -274,11 +276,15 @@ function FirstRunAppsStep() {
   );
 }
 
-/** Saves a step's choice, then confirms the step and goes back; a failure says why and keeps the screen. */
-function useStepSave(agent: Agent, step: SetupStep) {
+/**
+ * Saves a step's choice, then confirms the step and goes back; a failure says why and keeps the screen. `typed`: words
+ * of the person's own not saved yet, which leaving asks about.
+ */
+function useStepSave(agent: Agent, step: SetupStep, typed = false) {
   const { orgId } = useOrg();
   const failed = useFailed();
   const confirm = useConfirmSetup(orgId, agent.id);
+  const leave = useUnsavedGuard(typed);
   const [busy, setBusy] = useState(false);
   const run = async (save: () => Promise<unknown>) => {
     if (busy) return;
@@ -288,6 +294,7 @@ function useStepSave(agent: Agent, step: SetupStep) {
       if ((await save()) === false) return;
       await confirm.mutateAsync(step);
       successHaptic();
+      leave();
       goBack();
     } catch (e) {
       failed(e);
@@ -641,7 +648,6 @@ function HowStep({ agent }: { agent: Agent }) {
   const owns = useOwnsAgent();
   const update = useUpdateAgent(orgId, agent.id);
   const modelLabel = useModelLabel();
-  const { busy, run } = useStepSave(agent, "how");
   const g = agentGrammar(agent.name);
   const onApi = !agent.brain || agent.brain.kind === "model";
   // Whoever edits it saves its instructions; its budget and model as the server's `updateAgent` takes them (ADR 0085
@@ -656,11 +662,13 @@ function HowStep({ agent }: { agent: Agent }) {
   const typed = budget.trim().replace(",", ".");
   const amount = typed === "" ? null : Number(typed);
   const budgetOk = amount === null || (Number.isFinite(amount) && amount >= 0);
+  const newBudget = seesBudget && amount !== (agent.monthlyBudgetUsd ?? null);
+  const { busy, run } = useStepSave(agent, "how", instructions !== agent.instructions || newBudget);
   const save = () =>
     run(async () => {
       const patch: Parameters<typeof update.mutateAsync>[0] = {};
       if (instructions !== agent.instructions) patch.instructions = instructions;
-      if (seesBudget && amount !== (agent.monthlyBudgetUsd ?? null)) patch.monthlyBudgetUsd = amount;
+      if (newBudget) patch.monthlyBudgetUsd = amount;
       if (Object.keys(patch).length > 0) await update.mutateAsync(patch);
     });
   return (

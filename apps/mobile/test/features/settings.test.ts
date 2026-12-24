@@ -30,7 +30,6 @@ import {
   noComputerKey,
   pauseText,
   peoplesMachines,
-  personalAiParts,
   personalSections,
   platformText,
   reduceTexts,
@@ -186,9 +185,8 @@ describe("a personal workspace's settings on the phone (ADR 0159 §3): one short
       "import",
       "audit",
     ]);
-    // Every section is in one list or the other: the AI accounts screen holds none.
+    // Every section is in one list or the other.
     expect([...main, ...advanced].length).toBe(visibleSections(owner("personal")).length);
-    expect(ids(personalAiParts(owner("personal")))).toEqual([]);
   });
 
   test("People joins the short list after About you once someone else is a member, never while that loads", () => {

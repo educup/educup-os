@@ -94,7 +94,10 @@ export const ConnectThisMac: StoryObj = screen(`/org/${ORG_ID}/settings/devices`
 });
 ConnectThisMac.name = "Connect a device with this Mac first";
 
-/** The desktop app gives the person a code to paste into the browser where they installed the extension. */
+/**
+ * The code to paste into the browser where the person installed the extension, for when the page the app opens in their
+ * browser (kept closed here) is not enough.
+ */
 export const ConnectBrowser: StoryObj = screen(`/org/${ORG_ID}/settings/devices`, {
   state: () => acmeState(),
   prepare: (api) => {

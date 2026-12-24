@@ -57,7 +57,7 @@ import {
   thinksAsThread,
 } from "../confidential";
 import { countToolCall, sharedConnectorKey } from "../connector-usage";
-import { actionLevel, nameWords, openEnded } from "../connectors/classify";
+import { actionLevel, namesAChange, nameWords, openEnded } from "../connectors/classify";
 import { COMPOSIO_EXECUTOR, isComposioSlug } from "../connectors/custom";
 import { missingConnectors, type ServerCatalog } from "../connectors/listing";
 import { answersAgentsOnly, consultationOrigin } from "../consultations";
@@ -106,8 +106,8 @@ import {
   summarizeCall,
   type TeamCheck,
 } from "../team-actions";
-import { carriesCredential, promptAnswer, promptRefused, toolCommand, toolDetail } from "../tool-detail";
-import { untrustedBlock } from "../untrusted";
+import { carriesCredential, promptAnswer, promptRefused, shownInput, toolCommand, toolDetail } from "../tool-detail";
+import { untrustedBlock, withoutNewMessage } from "../untrusted";
 import { isPersonalWorkspace } from "../workspace-mode";
 import { checkToolCall } from "./checks";
 import {
@@ -118,7 +118,7 @@ import {
   confidentialRefusal,
 } from "./confidential-lock";
 import { BROWSER_CONNECTOR_FIRST, browserFirst, browserOpens, connectorFirst } from "./connector-first";
-import { type BlockedTool, compactSchema, presentTools, resolveCall } from "./directory";
+import { type BlockedTool, compactSchema, presentTools, resolveCall, WHOLE_SCHEMA_CHARS } from "./directory";
 import { canonicalJson, validateJson } from "./json-schema";
 import { missingPermissions, REQUEST_PERMISSION_TOOL } from "./permission";
 import {
@@ -734,6 +734,42 @@ async function widgetGranted(
   return (rules ?? (await levelAndWholeToolRules(ctx, true))[1]).has(key);
 }
 
+/**
+ * What people would keep for good so a widget's refresh may make this call (ADR 0135, addendum of 2026-12-23): the
+ * kind its approval card would offer in a conversation, for the calls a widget's grant reads (the whole tool), and a
+ * connected app's SQL proven read-only (that target's reads). Null when only a conversation can settle it.
+ */
+async function widgetKindOf(
+  tool: ToolDefinition,
+  input: Record<string, unknown>,
+  authority: RunAuthority | null,
+  level: ApprovalsLevel,
+): Promise<RememberedKind | null> {
+  if (!widgetMayAsk(tool, authority, level)) return null;
+  if (!tool.sqlReads) return { tool: tool.rememberAs ?? tool.name, actions: [] };
+  // The reason is for a card, never part of what the SQL runs on.
+  const bare = takeWhy(tool.inputSchema, input).input;
+  const kinds = await rememberKinds(tool, bare, authority, level);
+  return kinds.find((k) => k.actions.some((a) => a.startsWith(SQL_READS))) ?? null;
+}
+
+/**
+ * Whether a widget's refresh refuses this tool only for want of people's word, which the widget can ask for. Never one
+ * whose name says it changes something: a widget only reads, so its button isn't where that is allowed.
+ */
+const widgetMayAsk = (tool: ToolDefinition, authority: RunAuthority | null, level: ApprovalsLevel) =>
+  refreshesWidget(authority) &&
+  Boolean(tool.connectionId) &&
+  level === "risky" &&
+  toolKind(tool).kind === "external" &&
+  !alwaysOffAt(tool, {}, authority, level) &&
+  !namesAChange(tool.rememberAs ?? tool.name) &&
+  (wholeToolKey(tool) !== null || Boolean(tool.sqlReads));
+
+/** What a widget's refresh reads on a tool it may use only once people allow it. */
+const WIDGET_ASKS =
+  " (This widget's update can use it only once people allow it. Call it when the data needs it: if it is refused, the widget offers them a button to allow it.)";
+
 const refreshesWidget = (authority: RunAuthority | null) => authority?.kind === "routine" && !!authority.brief?.widget;
 
 /**
@@ -850,8 +886,10 @@ export function createToolGateway(deps: {
   faultHint?: string;
   /** Live events (the autonomy brakes' proposal card, ADR 0131). */
   pubsub?: PubSub;
+  /** A tool's call starts, once nothing holds it. */
+  beforeTool?: (tool: ToolDefinition, ctx: ToolContext, input: Record<string, unknown>) => void;
   /** After a tool's call ran without failing: what other flows follow (a call's screen follows the computer's tools). */
-  afterTool?: (tool: ToolDefinition, ctx: ToolContext) => void;
+  afterTool?: (tool: ToolDefinition, ctx: ToolContext, output: ToolOutput) => void;
 }) {
   const now = deps.now ?? (() => new Date());
   const untrusted = new Set(deps.untrustedSources ?? []);
@@ -1001,6 +1039,8 @@ export function createToolGateway(deps: {
           if (access.decision === "approval") return [asListed(t, { action: "approve" })];
           return [asListed(t, decision, unaskedAtNever(level, t, authority), ruled(t))];
         }
+        // Listed though refused: only a call tells the widget what to offer people (`widgetKindOf`).
+        if (widgetMayAsk(t, authority, level)) return [{ ...t, description: `${t.description}${WIDGET_ASKS}` }];
         heldBack?.push(t.name);
         return [];
       })
@@ -1147,9 +1187,10 @@ export function createToolGateway(deps: {
   async function outputOf(tool: ToolDefinition, input: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutput> {
     const done = startInFlight(`tool ${tool.name}`, ctx.runId);
     try {
+      deps.beforeTool?.(tool, ctx, input);
       const output = await tool.execute(input, ctx);
       if (output.messageSourceIds?.length) await recordToolMessageSources(ctx.db, ctx, output.messageSourceIds);
-      if (!output.isError) deps.afterTool?.(tool, ctx);
+      if (!output.isError) deps.afterTool?.(tool, ctx, output);
       if (output.outcome) {
         await recordOutcome(ctx.db, {
           orgId: ctx.orgId,
@@ -1164,10 +1205,11 @@ export function createToolGateway(deps: {
       // A NUL or a lone surrogate (a binary printed by a command) would make every save of this result fail.
       const text = pgSafeText(output.content);
       const cap = ctx.byScript ? SCRIPT_RESULT_CHARS : MAX_RESULT_CHARS;
-      const capped = { ...output, content: text.length > cap ? `${cutText(text, cap)}\n[truncated]` : text };
+      const kept = text.length > cap ? `${cutText(text, cap)}\n[truncated]` : text;
+      const capped = { ...output, content: withoutNewMessage(kept) };
       return tool.external ? { ...capped, content: wrapExternal(tool.name, capped.content, cap) } : capped;
     } catch (error) {
-      const message = pgSafeText(failureWords(error));
+      const message = withoutNewMessage(pgSafeText(failureWords(error)));
       // Our own tool breaking in a way nobody foresaw is the app's fault, not the agent's nor an outside service's.
       const hint =
         deps.faultHint && !tool.external && !tool.connectionId && isUnexpectedError(error) ? deps.faultHint : "";
@@ -1236,7 +1278,7 @@ export function createToolGateway(deps: {
     const problems = validateJson(tool.inputSchema, input);
     if (problems.length > 0) {
       return no(
-        `Invalid arguments: ${problems.join("; ")}\nInput schema of ${tool.name}: ${compactSchema(tool.inputSchema)}`,
+        `Invalid arguments: ${problems.join("; ")}\nInput schema of ${tool.name}: ${compactSchema(tool.inputSchema, WHOLE_SCHEMA_CHARS)}`,
       );
     }
     // The routine's run is nobody's: it never sends a credential (ADR 0053 §3).
@@ -2015,7 +2057,7 @@ export function createToolGateway(deps: {
           : {}),
         toolUseId: call.toolUseId,
         name: call.name,
-        input: heldRefused ? {} : call.input,
+        input: heldRefused ? {} : shownInput(call.name, call.input),
         ...(detail ? { detail } : {}),
         ...(command ? { command } : {}),
         // What the name was resolved to, kept with the call: the same name may be a connected server's another day.
@@ -2181,7 +2223,8 @@ export function createToolGateway(deps: {
         const actions = tool.actions(takeWhy(tool.inputSchema, call.input).input);
         if (actions?.length && actions.every(opensPullRequestName)) tool = { ...tool, opensPullRequest: true };
       }
-      if (tool.sensitive && tool.asksNobody?.(call.input)) tool = { ...tool, sensitive: false };
+      const askedNobody = tool.sensitive && Boolean(await tool.asksNobody?.(call.input));
+      if (askedNobody) tool = { ...tool, sensitive: false };
       const surfaceSays = await surfaceRefusal(ctx, tool);
       if (surfaceSays) {
         return finish(
@@ -2192,18 +2235,27 @@ export function createToolGateway(deps: {
       const builtIn = isBuiltIn(tool);
       const decides = level === "risky" && (await creatorDecides(ctx, authority));
       // A call that only looks is judged as at the default level: an agent that always asks asks for changes.
+      const widgetKind = await widgetKindOf(tool, call.input, authority, level);
+      const widgetAt = { orgId: ctx.orgId, agentId: ctx.agentId, connectionId: tool.connectionId ?? null };
       let decision = policyFor(
         authority,
         tool,
         tool.looksOnly?.(call.input) ? DEFAULT_APPROVALS_LEVEL : level,
         decides,
-        await widgetGranted(ctx, authority, tool, level),
+        widgetKind
+          ? (await coveringRules(ctx.db, widgetAt, widgetKind)) !== null
+          : await widgetGranted(ctx, authority, tool, level),
       );
       if (decision.action === "refuse") {
-        return finish(
-          { content: decision.reason, isError: true, data: { code: "tool.not_allowed", refusal: "policy" } },
-          "refused",
-        );
+        // What the widget offers people to allow, only for a tool this agent holds: its access is another question.
+        const held =
+          widgetKind && isAllowed(accessWithNeeds(await freshGrantedKeys(ctx.db, ctx.orgId, ctx.agentId), tool).state);
+        const data = {
+          code: "tool.not_allowed",
+          refusal: "policy",
+          ...(held ? { widgetGrant: { connectionId: tool.connectionId, ...widgetKind } } : {}),
+        };
+        return finish({ content: decision.reason, isError: true, data }, "refused");
       }
       if (requiresCard) decision = { action: "approve" };
       // Its firing's work done, a routine's run asked about its script answers only that (ADR 0317 §1): every brain's
@@ -2264,7 +2316,8 @@ export function createToolGateway(deps: {
       let approves = wouldAsk && !never;
       let why = "";
       let whyMissing = false;
-      if (asksPerson(tool, decision) || saysWhy(tool, call.input)) {
+      // `askedNobody`: listed as a tool that asks, it came with the reason its schema required.
+      if (asksPerson(tool, decision) || saysWhy(tool, call.input) || askedNobody) {
         const taken = takeWhy(tool.inputSchema, call.input);
         why = onCard(taken.why ?? "");
         whyMissing = !taken.why && !unasked && asksPerson(tool, decision);
@@ -2309,7 +2362,9 @@ export function createToolGateway(deps: {
       if (problems.length > 0) {
         // Through a directory the model never saw the schema up front: show it, so the next call can be right.
         const listed = asListed(tool, decision, never);
-        const schemaHint = viaDirectory ? `\nInput schema of ${tool.name}: ${compactSchema(listed.inputSchema)}` : "";
+        const schemaHint = viaDirectory
+          ? `\nInput schema of ${tool.name}: ${compactSchema(listed.inputSchema, WHOLE_SCHEMA_CHARS)}`
+          : "";
         // Everything the call lacks in one answer: told one field at a time, a model swaps one for the other.
         const needsWhy = whyMissing ? `. ${WHY_REFUSAL}` : "";
         return finish({

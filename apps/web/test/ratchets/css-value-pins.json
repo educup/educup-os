@@ -23,7 +23,6 @@
   "apps/web/test/ui-corrections.test.tsx": 2,
   "apps/web/test/window-top-css.test.ts": 3,
   "packages/ui/test/components.test.tsx": 22,
-  "packages/ui/test/controls.test.tsx": 1,
   "packages/ui/test/design-2026.test.tsx": 2,
   "packages/ui/test/dialog.test.tsx": 1,
   "packages/ui/test/floating.test.tsx": 8,

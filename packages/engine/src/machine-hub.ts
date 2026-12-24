@@ -515,7 +515,8 @@ export const RIGHT_HAND_OWN_ID_MESSAGE =
 export const isLockedTurn = (request: MachineRequest) =>
   request.op === "brain.steer" ||
   request.op === "brain.route" ||
-  (request.op === "brain.turn" && request.permissions?.mode === "chat");
+  (request.op === "brain.turn" && request.permissions?.mode === "chat") ||
+  (request.op === "brain.warm" && request.voice !== undefined);
 
 /**
  * Requests that start something new on the machine: refused while it is
@@ -603,7 +604,10 @@ const pauseOf = (p: RunnerPause | undefined): { until: string | null; by: string
 export const MACHINE_RPC_KEEP_MS = 60 * 60_000;
 /** What another process waits to read is written this many times, 2 s apart, before it is given up: about a database restart. */
 const RPC_REPLY_TRIES = 60;
-/** Replies that are a picture of someone's screen: read once, then blanked, not kept (and backed up) for the hour. */
+/**
+ * Replies that are a picture of someone's screen: read once, then blanked, not kept (and backed up) for the hour. What
+ * is said in a call (`BrainTurnRequest.voice`) and a pairing code go from their request too.
+ */
 const SCREEN_PICTURE_OPS: ReadonlySet<MachineOp> = new Set(["browser.picture", "desktop.capture", "browser.capture"]);
 
 /**
@@ -1165,10 +1169,12 @@ export function createMachineHub(deps: MachineHubDeps) {
     // and must land after this older list, never under it.
     const removed =
       frame.protocol >= ACCOUNTS_PROTOCOL && frame.accounts
-        ? await syncMachineAccounts({ db, pubsub }, machine.orgId, machine.id, frame.accounts).catch((error) => {
-            deps.log?.warn("account sync failed", { machineId: machine.id, error: String(error) });
-            return [];
-          })
+        ? await syncMachineAccounts({ db, pubsub }, machine.orgId, machine.id, frame.accounts, { hello: true }).catch(
+            (error) => {
+              deps.log?.warn("account sync failed", { machineId: machine.id, error: String(error) });
+              return [];
+            },
+          )
         : [];
     conn.lastSeenWrite = Date.now();
     conn.lastPong = Date.now();
@@ -1945,6 +1951,13 @@ export function createMachineHub(deps: MachineHubDeps) {
       .values({ orgId: machine.orgId, machineId: machine.id, request: stored })
       .returning({ id: machineRpc.id });
     if (!rpc) throw new Error("machine_rpc insert returned nothing");
+    if (options.signal?.aborted) {
+      await db
+        .delete(machineRpc)
+        .where(eq(machineRpc.id, rpc.id))
+        .catch(() => undefined);
+      throw new MachineRequestError("canceled", "canceled");
+    }
     let wake: (() => void) | null = null;
     const off = pubsub.subscribe(machineRpcReplyTopic(rpc.id), (event) => {
       if (event.type !== "machine.rpc.output") return wake?.();
@@ -1976,13 +1989,6 @@ export function createMachineHub(deps: MachineHubDeps) {
           .catch(() => []);
         if (row && (row.status === "done" || row.status === "failed")) {
           const reply = row.reply as RpcReply | null;
-          if (SCREEN_PICTURE_OPS.has(request.op) || request.op === "maestri") {
-            await db
-              .update(machineRpc)
-              .set({ reply: null, ...(request.op === "maestri" ? { request: { op: "maestri" } } : {}) })
-              .where(eq(machineRpc.id, rpc.id))
-              .catch(() => undefined);
-          }
           if (reply?.ok) return reply.data as MachineReplies[Op];
           const error = reply && !reply.ok ? reply.error : { code: "internal", message: "no reply" };
           if (error.code === "offline") throw new MachineOfflineError(machine.name, machine.kind);
@@ -2042,6 +2048,14 @@ export function createMachineHub(deps: MachineHubDeps) {
     } finally {
       off();
       options.signal?.removeEventListener("abort", onAbort);
+      const secret = request.op === "maestri" || ("voice" in request && request.voice);
+      if (secret || SCREEN_PICTURE_OPS.has(request.op)) {
+        await db
+          .update(machineRpc)
+          .set({ reply: null, ...(secret ? { request: { op: request.op } } : {}) })
+          .where(eq(machineRpc.id, rpc.id))
+          .catch(() => undefined);
+      }
     }
   }
 
@@ -2089,6 +2103,18 @@ export function createMachineHub(deps: MachineHubDeps) {
    * tool frames of the turn it asks for; `output`: it wants the command's live output.
    */
   async function serveRpc(rpcId: string, asked: { from?: string; output?: boolean }) {
+    if (running.has(rpcId)) return;
+    // Known before its row is read: a cancel may come right behind it.
+    const controller = new AbortController();
+    running.set(rpcId, controller);
+    try {
+      await serveClaimed(rpcId, asked, controller.signal);
+    } finally {
+      running.delete(rpcId);
+    }
+  }
+
+  async function serveClaimed(rpcId: string, asked: { from?: string; output?: boolean }, signal: AbortSignal) {
     const [row] = await db
       .update(machineRpc)
       .set({ status: "running" })
@@ -2099,8 +2125,6 @@ export function createMachineHub(deps: MachineHubDeps) {
     let reply: RpcReply;
     if (!conn) reply = { ok: false, error: { code: "offline", message: "offline" } };
     else {
-      const controller = new AbortController();
-      running.set(rpcId, controller);
       try {
         let request = row.request as unknown as MachineRequest;
         if (request.op === "maestri") {
@@ -2118,7 +2142,7 @@ export function createMachineHub(deps: MachineHubDeps) {
         const data = await callLocal(
           conn,
           request,
-          { signal: controller.signal, ...(output ? { onOutput: output.add } : {}) },
+          { signal, ...(output ? { onOutput: output.add } : {}) },
           asked.from,
         ).finally(() => output?.flush());
         reply = { ok: true, data };
@@ -2134,8 +2158,6 @@ export function createMachineHub(deps: MachineHubDeps) {
                 ? error.code
                 : "internal";
         reply = { ok: false, error: { code, message: error instanceof Error ? error.message : String(error) } };
-      } finally {
-        running.delete(rpcId);
       }
     }
     // The only record of a turn that may have run for an hour.

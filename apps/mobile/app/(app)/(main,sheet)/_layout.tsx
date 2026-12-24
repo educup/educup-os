@@ -239,16 +239,13 @@ function useScreenOptions(stack: "main" | "sheet") {
       "handoff/[id]": bare,
       // A web link that needs a lookup or another workspace first: the bar's back is the way out of a slow one.
       link: { ...solid, animation: "none" },
-      // Connect an AI: one pushed screen per question, on the grouped gray (its bar counts the steps).
+      // Connect an AI: one pushed screen per question, a sky under a clear bar, on the grouped gray.
       "connect-ai/index": connectAi,
       "connect-ai/have": connectAi,
-      "connect-ai/plans": connectAi,
       "connect-ai/plan": connectAi,
       "connect-ai/key": connectAi,
-      "connect-ai/makers": connectAi,
-      // An agent's own sign-in and API key: a night cover under a clear bar, on the grouped gray.
-      "agent-sign-in/[id]": connectAi,
-      "agent-key/[id]": connectAi,
+      // "Who uses X?": the day over its list, on the same gray.
+      "who-uses": connectAi,
       // Create an agent: its pushed screens on the grouped gray they draw on (no white flash in a push).
       ...Object.fromEntries(NEW_AGENT_ROUTES.map((name) => [name, connectAi])),
       // Código: its grouped screens on the gray they draw on, as the steps above (no white flash in a push).
@@ -281,6 +278,13 @@ function useScreenOptions(stack: "main" | "sheet") {
         animation: "fade",
         gestureEnabled: false,
         contentStyle: { backgroundColor: "#000000" },
+      },
+      // The usage period's story: its pictures over the whole screen, as a presentation's slides. × leaves.
+      "usage-recap": {
+        ...base,
+        animation: "fade",
+        gestureEnabled: false,
+        contentStyle: { backgroundColor: "#07080f" },
       },
       // An agent's computer and a shared browser profile's live view: pushed with the opaque bar, their picture laid
       // out below it. Never a modal: the app's sheets, pickers and toasts they open present over them, where under a

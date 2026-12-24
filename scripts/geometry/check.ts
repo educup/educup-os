@@ -234,10 +234,10 @@ export function writeFrame(out: string, css: string, reverse: string) {
   for (const file of ["rules.js", "fixture-a.css", "fixture-b.css"]) copyFileSync(join(HERE, file), join(out, file));
   const links = (sheets: string[]) => sheets.map((href) => `<link rel="stylesheet" href="${href}">`).join("");
   // Layout only: no motion mid-measure, scrollbars don't take width differently per machine, and nothing is painted (a
-  // clear page is measured the same). The scrollbars' color stands still: the app sets it, inherited, on a scroller
-  // with the focus inside, and each focus restyled all it holds.
+  // clear page is measured the same). A long conversation's rows are all drawn: Chrome skips those off screen, at a
+  // placeholder's height, and laid them out again for each rule that asked where they are.
   const frame = (sheets: string[]) =>
-    `<!doctype html><html lang="es" data-theme="light" data-pointer><head><meta charset="utf-8">${links(sheets)}<style>*,*::before,*::after{animation:none!important;transition:none!important}html{opacity:0!important}*{--scroll-thumb:transparent!important}</style><script src="rules.js"></script></head><body></body></html>`;
+    `<!doctype html><html lang="es" data-theme="light" data-pointer><head><meta charset="utf-8">${links(sheets)}<style>*,*::before,*::after{animation:none!important;transition:none!important}html{opacity:0!important}.ac-msg{content-visibility:visible!important}</style><script src="rules.js"></script></head><body></body></html>`;
   writeFileSync(join(out, "frame.html"), frame([css, "fixture-a.css", "fixture-b.css"]));
   writeFileSync(join(out, "frame-rev.html"), frame(["fixture-b.css", "fixture-a.css", reverse]));
   return { url: `file://${join(out, "frame.html")}`, reverse: `file://${join(out, "frame-rev.html")}` };
@@ -378,9 +378,11 @@ export async function openTab(send: Send, url: string) {
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? "evaluate failed");
     return r.result.value;
   };
-  for (let i = 0; i < 200 && !(await run<boolean>("document.readyState === 'complete' && !!window.geometry")); i++) {
-    await Bun.sleep(50);
-  }
+  const ready = async () => {
+    for (let i = 0; i < 200 && !(await run<boolean>("document.readyState === 'complete' && !!window.geometry")); i++)
+      await Bun.sleep(50);
+  };
+  await ready();
   let lastWidth = -1;
   let lastHeight = -1;
   let lastTouch: boolean | undefined;
@@ -397,7 +399,13 @@ export async function openTab(send: Send, url: string) {
       await send("Emulation.setTouchEmulationEnabled", { enabled: touch, maxTouchPoints: 1 }, sessionId);
     }
   };
-  return { run, resize, send: (method: string, params: object = {}) => send(method, params, sessionId) };
+  /** The page anew, with `launch`'s own pointer, which `resize` took from it. */
+  const reload = async () => {
+    await run("delete window.geometry");
+    await send("Page.reload", {}, sessionId);
+    await ready();
+  };
+  return { run, resize, reload, send: (method: string, params: object = {}) => send(method, params, sessionId) };
 }
 
 /** What `rules.js` reports, each with a `bad-` offender and a `good-` twin in `fixture.html`. */
@@ -471,9 +479,12 @@ export const SELF_TESTED = [
   "formfill",
   "imgsize",
   "nowrapmeta",
+  "contrast",
   "platein",
   "closebtn",
   "headplate",
+  "headmeet",
+  "sidehead",
   "headglyph",
   "cardbleed",
   "dialogshell",
@@ -491,15 +502,18 @@ export const SELF_TESTED = [
   "band",
   "optheight",
   "tilefill",
+  "tilerow",
+  "callstill",
 ];
 
-/** Rules about a desktop layout only (panes floating beside the conversation, a toolbar's one row): a phone has none. */
-export const DESKTOP_ONLY = ["floating", "toolorder", "ghostedge"];
+/** Rules about a desktop layout only (panes beside the conversation, a toolbar's one row): a phone has none. `contrast` is
+ * read once, there. */
+export const DESKTOP_ONLY = ["floating", "toolorder", "ghostedge", "headmeet", "contrast"];
 /**
- * Rules about a phone's layout only (a lone main button as wide as its card, a notice's action under its words): a
- * desktop keeps its own width and puts the action beside one line of words.
+ * Rules about a phone's layout only (a lone main button as wide as its card, a notice's action under its words, details
+ * over the whole screen): a desktop keeps its own width, puts the action beside one line of words and docks the details.
  */
-export const PHONE_ONLY = ["loneprimary", "noticeact"];
+export const PHONE_ONLY = ["loneprimary", "noticeact", "sidehead"];
 
 type Tab = Awaited<ReturnType<typeof openTab>>;
 
@@ -581,6 +595,10 @@ async function selfTest(tab: Tab, reverse: Tab) {
     (e: Error) => e.message,
   );
   if (!stopped.includes("RING_ROOM")) wrong.push("focusring let a ring longer than RING_ROOM through");
+  const far = '<div class="channel__messages"><div class="ac-msg" style="margin-top: 9000px"><p>Oi</p></div></div>';
+  await tab.run(`geometry.load(${JSON.stringify(far)})`);
+  if (!(await tab.run<boolean>('document.querySelector("p").checkVisibility({ contentVisibilityAuto: true })')))
+    wrong.push("a message far off the screen was not laid out");
   if (wrong.length) throw new Error(`Self-test: ${wrong.join(", ")}`);
 }
 

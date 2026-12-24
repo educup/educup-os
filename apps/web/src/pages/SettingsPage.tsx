@@ -59,6 +59,7 @@ import {
   settingsNavEntry,
   settingsNavModel,
   settingsShort,
+  type UsageTab,
 } from "./settings-sections";
 
 /**
@@ -104,8 +105,8 @@ function Settings({
   agent?: string;
   /** Orçamento e uso › Pessoas: the person whose month opens (a limit's notice). */
   person?: string;
-  /** IA e uso: Contas de IA opens in place of Uso (a link about the accounts, ADR 0296). */
-  usageTab?: "accounts";
+  /** IA e uso: the tab a link opens (Contas by default). */
+  usageTab?: UsageTab;
   /** Cargos › one cargo (its id, `everyone` or `owner`) and its tab (`/settings/roles/{role}?tab=`). */
   role?: string;
   tab?: RoleTab;

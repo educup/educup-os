@@ -25,13 +25,14 @@ import {
   Textarea,
 } from "@agenteschat/ui";
 import { type KeyboardEvent, useId, useRef, useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { AnswerWords, type RequestAnswer, RequestCard, RequestChoices } from "@/components/RequestCard";
 import { useWhenAt } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { TYPED_VALUES } from "@/i18n";
+import { Trans } from "@/i18n/Trans";
 import { inlineWords } from "@/lib/markdown";
 import { useToast } from "@/lib/toast";
 import "./blocks.css";
@@ -132,6 +133,14 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
           ) : undefined
         }
         answer={how}
+        // In a conversation it folds to one line: what was picked for one question, how many for several.
+        receipt={
+          several
+            ? by
+              ? t("choices.receiptBy", { name: by, count: questions.length })
+              : t("choices.receipt", { count: questions.length })
+            : how.text
+        }
         what={a.title}
       />
     );

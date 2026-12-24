@@ -13,7 +13,7 @@ import type {
 } from "@agenteschat/client";
 import type { ReactNode } from "react";
 import { fakeDevicesOf, fakeMachinesOf } from "../../../web/test/fake-api";
-import { ADA_ID, ENG_ID, type FakeState, on, press, seedState, show } from "../render";
+import { ADA_ID, controls, ENG_ID, type FakeState, meWithRole, on, press, seedState, show, words } from "../render";
 import { longWork, managedTask, message, notification } from "./fixtures";
 
 const { MemoryFix } = await import("../../src/features/agents/AgentProfileScreen");
@@ -160,6 +160,17 @@ const ASKS: [string, Ask][] = [
     },
   ],
   [
+    "deleting a task",
+    {
+      ui: <IssueScreen number={129} />,
+      press: ["More options", "Delete task"],
+      title: "Delete task #129?",
+      yes: "Delete",
+      method: "issues.delete",
+      sent: [[expect.any(String)]],
+    },
+  ],
+  [
     "stopping a routine's run",
     {
       ui: <RoutineScreen id="rt" />,
@@ -185,8 +196,8 @@ const ASKS: [string, Ask][] = [
     "not running what waits for a limit",
     {
       ...stop,
-      ui: <UsagePauseCard message={paused} />,
-      press: ["Don't run it"],
+      ui: inSheet(<UsagePauseCard message={paused} />),
+      press: ["More options", "Don't run it"],
       title: "Don't run this request?",
       yes: "Don't run it",
     },
@@ -335,4 +346,16 @@ test.each(ASKS)("%s asks first, and sends nothing until agreed", async (_, ask) 
   for (const name of ask.press) await press(name);
   await press(ask.yes);
   expect(calls).toEqual(ask.sent);
+});
+
+test("nobody takes out the agent or who opened a code session, and only who runs it takes out the others", async () => {
+  const offers = async (createdBy: string, permissions: string[]) => {
+    const state = seedState();
+    meWithRole(state, permissions);
+    await show(<PeopleScreen sessionId="s1" />, { state, server: coding({ createdBy }) });
+    expect(words()).toContain("Ada");
+    return controls().filter((name) => /Take|Leave|Remove/.test(name));
+  };
+  expect(await offers("u-walter", [])).toEqual(["Remove João from the session", "Remove Atlas from the session"]);
+  expect(await offers("u-joao", [])).toEqual([expect.stringContaining("Leave")]);
 });

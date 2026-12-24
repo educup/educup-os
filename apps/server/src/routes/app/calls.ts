@@ -7,6 +7,7 @@ import {
   callMediaStep,
   callPresence,
   callsAvailable,
+  callsOnOwnAi,
   callToken,
   callTranscript,
   declineCall,
@@ -27,6 +28,7 @@ import {
   removePerson,
   startOrJoinCall,
   startRecording,
+  stopAgentScreen,
   stopRecording,
 } from "@agenteschat/engine";
 import { createRoute, z } from "@hono/zod-openapi";
@@ -125,14 +127,15 @@ export function callRoutes(deps: AppDeps) {
       const user = c.get("user");
       if (!(await allowed("read", user.id, READS))) return slow(c);
       const calls = deps.extras?.calls;
-      const none = { available: false, recording: false };
+      const none = { available: false, recording: false, ownAi: false };
       if (!calls || !joinsCalls(c.req.raw.headers)) return c.json(none, 200);
       // Each app asks this when it opens: a phone updated since it last registered its push rings from now on.
       const version = c.req.header(APP_CLIENT_HEADER) === MOBILE_CLIENT ? appVersionOf(c.req.raw.headers) : null;
       if (version) await notePhoneJoinsCalls(deps.db, user.id, version);
       if (!(await getMembership(deps.db, user.id, orgId))) return c.json(none, 200);
       const available = await callsAvailable(calls, orgId);
-      return c.json({ available, recording: available && (await recordingAvailable(calls)) }, 200);
+      const recording = available && (await recordingAvailable(calls));
+      return c.json({ available, recording, ownAi: available && (await callsOnOwnAi(calls, orgId)) }, 200);
     },
   );
 
@@ -394,6 +397,26 @@ export function callRoutes(deps: AppDeps) {
       if (!(await allowed("agents", user.id, ACTIONS))) return slow(c);
       const { quiet } = c.req.valid("json");
       return c.json(await quietAgent(engine(), user.id, orgId, callId, agentId, quiet), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "delete",
+      path: "/organizations/{orgId}/calls/{callId}/agents/{agentId}/screen",
+      tags,
+      security,
+      summary: "Stop showing an agent's screen in the call",
+      description:
+        "Anyone in the call may, for everyone; it stays off until someone asks to see it again. Never asks its computer. 409 `call.ended`, `call.agent_not_in_call`, 403 `call.not_in`.",
+      request: { params: CallAgentParams },
+      responses: { 200: json(CallView), ...errors, ...tooMany },
+    }),
+    async (c) => {
+      const { orgId, callId, agentId } = c.req.valid("param");
+      const user = c.get("user");
+      if (!(await allowed("agents", user.id, ACTIONS))) return slow(c);
+      return c.json(await stopAgentScreen(engine(), user.id, orgId, callId, agentId), 200);
     },
   );
 

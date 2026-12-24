@@ -92,7 +92,7 @@ import { replyOf } from "../lib/reply";
 import { firstVisitOf, teamAnswered } from "../lib/right-hand";
 import { type LodiPrefs, type LodiPrefsPatch, legacyPatch } from "../lib/right-hand-prefs";
 import type { RoutineRunRef } from "../lib/routine-run-line";
-import { zoneOf } from "../lib/routines";
+import { browserTimezone, zoneOf } from "../lib/routines";
 import { withRead } from "../lib/seen";
 import {
   knownToolOrder,
@@ -120,7 +120,7 @@ import type { ApiClient, ProjectDirection, ProjectMappings } from "./client";
 import { type AgentReactionEffect, useAgentReaction, useApi, useCardVia } from "./context";
 import { refreshGithubCards, useGithubRead, useGithubReader } from "./github-reader";
 import { ApiError, type UploadOptions } from "./http";
-import { keys, ME_HASH } from "./keys";
+import { aiLists, keys, ME_HASH } from "./keys";
 import { applyReceipts } from "./message-history";
 import { keepSending, outbox, showsTo } from "./outbox";
 import { usePrivateActions } from "./private-project-actions";
@@ -2253,14 +2253,7 @@ export function useAgentsBulk(orgId: string) {
     },
     onSettled: () => {
       // Each agent's page too (its AI, owner and Autonomia), as a change made there refreshes it.
-      for (const key of [
-        keys.agents(orgId),
-        keys.team(orgId),
-        keys.agentGroups(orgId),
-        keys.agentPages(orgId),
-        keys.aiStatus(orgId),
-        [...keys.missions(orgId), "eligible"],
-      ])
+      for (const key of [...aiLists(orgId), keys.team(orgId), keys.agentGroups(orgId)])
         void qc.invalidateQueries({ queryKey: key });
     },
   });
@@ -5785,7 +5778,8 @@ export function useAuditRow(orgId: string, id: string): AuditRow | null {
 }
 
 /** Configurações › Uso: every plan account by computer and the API per agent (ADR 0063). */
-export const usePlanUsage = (orgId: string) => useQuery(planUsageQuery(useApi(), orgId));
+export const usePlanUsage = (orgId: string, enabled = true) =>
+  useQuery({ ...planUsageQuery(useApi(), orgId), enabled });
 export const planUsageQuery = (api: ApiClient, orgId: string) =>
   queryOptions({ queryKey: keys.planUsage(orgId), queryFn: () => api.orgs.planUsage(orgId) });
 
@@ -5807,7 +5801,7 @@ export const usageOverviewQuery = (
 ) =>
   queryOptions({
     queryKey: keys.usageOverview(orgId, period, account),
-    queryFn: () => api.orgs.usageOverview(orgId, period, account),
+    queryFn: () => api.orgs.usageOverview(orgId, period, account, browserTimezone()),
   });
 
 /** Uso › Pessoas (ADR 0141): each person's use; "Agora" stays live while the page is open. */
@@ -6589,6 +6583,8 @@ export function cacheMessageActions(
     if (!list.some((m) => m && m.id === messageId)) return data;
     return list.map((m) => (m.id === messageId ? { ...m, actions } : m));
   });
+  // The receipt of a change to an agent's setup: undone or redone there, its card reads it again.
+  if (actions.some((a) => a.kind === "agent.settings_changed")) void refreshProposals(qc, orgId);
 }
 
 /**
@@ -8280,6 +8276,16 @@ export const useRoutineScript = (orgId: string, id: string, enabled = true) => {
   return useQuery({
     queryKey: keys.routineScript(orgId, id),
     queryFn: () => api.routines.script(orgId, id),
+    enabled,
+  });
+};
+
+/** What a routine may think with (ADR 0352), for who may change it. */
+export const useRoutineModel = (orgId: string, id: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.routineModel(orgId, id),
+    queryFn: () => api.routines.model(orgId, id),
     enabled,
   });
 };

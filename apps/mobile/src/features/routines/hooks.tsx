@@ -270,6 +270,9 @@ export function useRoutineControls(r: Routine) {
     /** "Pode virar hábito" (ADR 0317), off by default: on, its agent may be asked for one; off, its habit stops at once. */
     allowHabits: (allowed: boolean) =>
       action.mutate({ type: "update", id: r.id, patch: { scriptsAllowed: allowed } }, { onError: failed }),
+    /** Its own model (ADR 0352); null: its agent's again. */
+    setModel: (model: string | null) =>
+      action.mutate({ type: "update", id: r.id, patch: { model } }, { onError: failed }),
     continueUsage: () =>
       action.mutate(
         { type: "continueUsage", id: r.id },
@@ -362,7 +365,10 @@ export function useRoutineMenu(
   const hookUrl = routineHookUrl(r);
   // The copy's word is copyText's to say (Android 13 and later say it themselves); a refusal is said everywhere.
   const copyWebhook = async () => {
-    const ok = await copyText(hookUrl ?? "", { confirm: () => toast({ title: t("routines.webhookCopied") }) });
+    const ok = await copyText(hookUrl ?? "", {
+      sensitive: true,
+      confirm: () => toast({ title: t("routines.webhookCopied") }),
+    });
     if (!ok) toast({ title: t("mobile.app.failed"), icon: "x" });
   };
   const items: HeaderMenuItem[] = [...first];

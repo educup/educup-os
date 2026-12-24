@@ -7,7 +7,8 @@ import { I18nextProvider, useTranslation } from "react-i18next";
 import { ApiProvider } from "@/api/context";
 import type { AuthClient } from "@/auth/client";
 import { AuthProvider } from "@/auth/context";
-import { CallMediaContext, type ConnectCallMedia, connectRoomMedia } from "@/calls/media";
+import type { ConnectCallMedia } from "@/calls/media";
+import { CallMediaContext, connectWhenCalled } from "@/calls/media-context";
 import { copyPillAddresses } from "@/chat/link-pill-copy";
 import { ThemeProvider } from "@/lib/theme";
 import { ToastProvider, type ToastStore } from "@/lib/toast";
@@ -60,7 +61,7 @@ export function AppProviders({ services, children }: { services: AppServices; ch
             <ApiProvider client={services.api}>
               <AuthProvider client={services.auth}>
                 <ToastProvider store={services.toasts} closeLabel={services.i18n.t("common.close")}>
-                  <CallMediaContext.Provider value={services.connectCall ?? connectRoomMedia}>
+                  <CallMediaContext.Provider value={services.connectCall ?? connectWhenCalled}>
                     {services.createSocket ? (
                       <SocketFactoryContext.Provider value={services.createSocket}>
                         {children}

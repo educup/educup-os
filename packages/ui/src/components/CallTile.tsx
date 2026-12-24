@@ -1,11 +1,12 @@
-import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
+import type { ComponentPropsWithRef, CSSProperties, HTMLAttributes, ReactNode } from "react";
 import { workAuraColors } from "../agent/aura";
 import type { AgentColorName } from "../agent/engine.js";
 import { cx } from "../cx";
-import { Icon } from "../icons/Icon";
+import { Icon, type IconName } from "../icons/Icon";
 import { AgentAura } from "./Aura";
 import { HandChip } from "./PixelHand";
 import { PixelSpinner } from "./PixelSpinner";
+import { Skeleton } from "./Skeleton";
 
 /**
  * What an agent in a call is doing, for its chip and its aura: people get none. `working`: a longer job it took on
@@ -16,6 +17,8 @@ export type CallTileState = "listening" | "thinking" | "working" | "speaking" | 
 export interface CallTileProps extends HTMLAttributes<HTMLDivElement> {
   /** The name at the tile's foot (the app adds "(you)" to its own). */
   name: string;
+  /** Who it is isn't known yet: a bar stands in the name's place. */
+  naming?: boolean;
   /** The face: an `Avatar` with `size="fill"` (an agent's live face, a person's portrait or initials). */
   face: ReactNode;
   /** What fills the tile behind the face: the agent's sky, a person's. */
@@ -24,10 +27,23 @@ export interface CallTileProps extends HTMLAttributes<HTMLDivElement> {
   video?: ReactNode;
   /** The video is still opening (or can't show to this viewer): kept mounted out of sight, the face shown instead. */
   videoHidden?: boolean;
+  /**
+   * Where the name, the marks and the chip sit: `over` the tile's foot, or in a band `under` the video, for a shared
+   * screen, whose own foot they would cover.
+   */
+  foot?: "over" | "under";
   /** An agent's state, for its chip's mark and the joining look (the face waits, dimmed). */
   state?: CallTileState;
   /** The chip's words ("Ada will join in a moment"). */
   chip?: string;
+  /** Why an agent can't answer now (`CallTileNotice`), in the chip's place. */
+  notice?: ReactNode;
+  /** Who is in control of the computer it shows ("Ana is in control"), in the chip's place. */
+  control?: string;
+  /** Their tiny face before those words, all that is left of them on a small tile; a person's mark without it. */
+  controlFace?: ReactNode;
+  /** At the end of the band under a shared screen (`foot="under"`), which grows to hold it: one small button. */
+  footAction?: ReactNode;
   /** Speaking now: a ring round the tile in `color`'s tones. */
   speaking?: boolean;
   /** The speaking ring's tones: an agent's own color; left out, the sky's. */
@@ -41,6 +57,8 @@ export interface CallTileProps extends HTMLAttributes<HTMLDivElement> {
    * reconnects (`trying`), the alert once it gave up.
    */
   dropped?: { words: string; trying: boolean };
+  /** Someone else's connection is weak: a signal mark with one bar lit beside the name, these words its tip. */
+  weak?: string;
   /** Turned down on this device only ("Mute for me"): a speaker-off mark beside the name, these words its tip. */
   silenced?: string;
   /**
@@ -62,23 +80,57 @@ export interface CallTileProps extends HTMLAttributes<HTMLDivElement> {
 }
 
 /**
+ * A tile's `notice`: an icon and a few words, the icon alone on a narrow tile. A button, for the details it opens;
+ * `plain`, words alone with the whole of them as their tip, where nothing can open.
+ */
+export function CallTileNotice({
+  icon,
+  words,
+  plain = false,
+  ...rest
+}: { icon: IconName; words: string; plain?: boolean } & Omit<ComponentPropsWithRef<"button">, "children">) {
+  const inside = (
+    <>
+      <Icon name={icon} size={16} />
+      <span className="ac-call-tile__words">{words}</span>
+    </>
+  );
+  return plain ? (
+    <span className="ac-call-tile__chip" data-notice="" title={words}>
+      {inside}
+    </span>
+  ) : (
+    <button type="button" className="ac-call-tile__chip" data-notice="" {...rest}>
+      {inside}
+    </button>
+  );
+}
+
+/**
  * One person or agent in a call: a tile the size its grid gives, with the face (or a camera) in the middle and the
- * name, a muted mark and the agent's state chip at its foot. Speaking, a ring in the speaker's own tones goes round it.
- * The face moves by itself (`Avatar`'s `level` and `gaze`); with reduced motion the ring just shows.
+ * name, a muted mark and the agent's state chip at its foot (`foot`). Speaking, a ring in the speaker's own tones goes
+ * round it. The face moves by itself (`Avatar`'s `level` and `gaze`); with reduced motion the ring just shows.
  */
 export function CallTile({
   name,
+  naming = false,
   face,
   backdrop,
   video,
   videoHidden = false,
+  foot = "over",
   state,
   chip,
+  notice,
+  control,
+  controlFace,
+  footAction,
   speaking,
   color,
   muted,
   camera,
   dropped,
+  weak,
   silenced,
   hand,
   handPlace,
@@ -103,6 +155,8 @@ export function CallTile({
       data-speaking={speaking ? "" : undefined}
       data-hand={hand ? "" : undefined}
       data-video={video && !videoHidden ? "" : undefined}
+      data-foot={foot === "under" ? foot : undefined}
+      data-foot-action={footAction ? "" : undefined}
       data-dropped={dropped ? "" : undefined}
       style={{ ...ring, ...style }}
       {...rest}
@@ -143,7 +197,7 @@ export function CallTile({
         </div>
       )}
       <div className="ac-call-tile__foot">
-        <span className="ac-call-tile__name" title={name}>
+        <span className="ac-call-tile__name" title={naming ? undefined : name}>
           {silenced && (
             <span className="ac-call-tile__silenced" role="img" aria-label={silenced} title={silenced}>
               <Icon name="mute" size={16} />
@@ -161,14 +215,29 @@ export function CallTile({
               <Icon name="camera" size={16} />
             </span>
           )}
-          <span className="ac-call-tile__who">{name}</span>
+          {weak && (
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: focusable so its tip reaches the keyboard too
+            <span className="ac-call-tile__weak" role="img" aria-label={weak} title={weak} tabIndex={0}>
+              <Icon name="signal" size={16} />
+            </span>
+          )}
+          {naming ? <Skeleton width="8ch" height={12} /> : <span className="ac-call-tile__who">{name}</span>}
         </span>
-        {chip && (
-          <span className="ac-call-tile__chip">
-            {atWork && <PixelSpinner size={14} />}
-            {chip}
+        {control ? (
+          <span className="ac-call-tile__chip" data-control="" role="status" title={control}>
+            {controlFace ?? <Icon name="person" size={16} />}
+            <span className="ac-call-tile__control">{control}</span>
           </span>
+        ) : (
+          (notice ??
+          (chip && (
+            <span className="ac-call-tile__chip">
+              {atWork && <PixelSpinner size={14} />}
+              {chip}
+            </span>
+          )))
         )}
+        {footAction && <span className="ac-call-tile__act">{footAction}</span>}
       </div>
     </div>
   );

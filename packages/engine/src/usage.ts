@@ -1,4 +1,17 @@
-import { and, type Database, type Executor, eq, gte, inArray, isNull, lt, schema, sql } from "@agenteschat/db";
+import {
+  and,
+  type Database,
+  type Executor,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  or,
+  schema,
+  sql,
+} from "@agenteschat/db";
 import { caches } from "./cache";
 import { onceInRead } from "./one-read";
 import { can, getMembership, requirePermission } from "./organizations";
@@ -186,7 +199,12 @@ export async function agentSpendThisMonth(db: Database, orgId: string, agentId: 
       and(
         eq(usageRecords.orgId, orgId),
         eq(usageRecords.agentId, agentId),
-        inArray(usageRecords.kind, BUDGET_KINDS),
+        or(
+          inArray(usageRecords.kind, BUDGET_KINDS),
+          // What it says in calls on the workspace's key, for a person. Never the server's own (no credential), nor the
+          // calls' model on that key (`gateway.complete`, for nobody).
+          and(eq(usageRecords.kind, "voice"), isNotNull(usageRecords.credentialId), isNotNull(usageRecords.personId)),
+        ),
         gte(usageRecords.createdAt, monthStartUtc(now)),
       ),
     );

@@ -63,6 +63,7 @@ const META_WRITES: Record<string, string> = {
   actionCard: "action_card.updated, agent.proposal.updated, card.delegate: the message's stored audience",
   actionNotes: "message.actions: a personal agent's notes to its owner alone",
   calendarProposal: "calendar.proposal.updated: the message's stored audience",
+  callMeeting: "call_meeting.updated: the right hand's card for an outside meeting; a personal agent never joins one",
   callRecap: "call_recap.updated: the call's conversation; a personal agent never joins a call, so never its words",
   callRecording:
     "call_recording.updated: the call's conversation; who started it and its times, and no personal agent joins a call",
@@ -72,6 +73,7 @@ const META_WRITES: Record<string, string> = {
   feedbackOffer: "feedback_offer.updated: the message's stored audience",
   githubComment: "message.revised: names the conversation alone; a person's own message, never one held to an audience",
   heldAsks: "no live event (bookkeeping)",
+  meetingInvite: "call_meeting.updated: an invitation's answer; written for the right hand, never by a personal agent",
   missionSuggestion: "mission.updated: the mission's thread, never the suggestion's words",
   noInternet:
     "message.created again for the line it ends (`noInternetOver`), as any message: by its stored audience; ids and a time only (allowlisted)",

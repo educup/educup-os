@@ -20,7 +20,7 @@ import {
 import { nextLabel, upcomingAt, upperFirst } from "@agenteschat/client/lib/format";
 import { Button, Locked } from "@agenteschat/ui";
 import { useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import {
   ApprovalChange,
   ApprovalTriggerQuote,
@@ -34,6 +34,7 @@ import { useOrg } from "@/components/org-context";
 import { RequestMore, useExpired } from "@/components/RequestCard";
 import { useTimeWords, useWhenAt } from "@/hooks/useAgo";
 import { TYPED_VALUES } from "@/i18n";
+import { Trans } from "@/i18n/Trans";
 import { inlineWords } from "@/lib/markdown";
 import { ApproveButton, ConnectorMark, ExactAction, HeldLine, prLink, RefuseBox } from "@/pages/ApprovalsPage";
 import "./request-card.css";

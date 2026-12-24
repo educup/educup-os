@@ -198,6 +198,10 @@ export interface GatewayCall {
   /** A note the model wrote between its calls, apart from its text (`StreamOptions.onNote`). */
   onNote?(text: string): void;
   signal?: AbortSignal;
+  /** `voice`: a spoken answer in a call on the agent's own AI (ADR 0298), recorded apart; absent: `agent`. */
+  kind?: "agent" | "voice";
+  /** Only the workspace's own keys: with none for the model, no AI, and never the platform's key. */
+  ownKeyOnly?: boolean;
 }
 
 /**
@@ -218,7 +222,10 @@ export interface OrgCall {
    * needs neither the endpoint's permission for background tasks nor its sources checked.
    */
   ownModel?: true;
-  /** `voice`: an agent's spoken answer in a call (ADR 0298), recorded with the agent and never held to its budget. */
+  /**
+   * `voice`: an agent's spoken answer in a call on the server's key (ADR 0298), recorded with the agent and never held
+   * to its budget.
+   */
   kind: "router" | "summary" | "voice";
   model: string;
   system: SystemPrompt;
@@ -548,6 +555,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
     agentCredentialId?: string | null,
     /** The personal agent's owner the call is for: their own key opens only for it (ADR 0283 §8). */
     owner: string | null = null,
+    ownKeyOnly = false,
   ): Promise<Key> {
     if (agentCredentialId) {
       const credential = await decryptCredential(db, deps.keyWrappers, orgId, agentCredentialId, owner);
@@ -566,7 +574,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
       const credential = await decryptCredential(db, deps.keyWrappers, orgId, defaultId);
       if (credential && credential.provider === provider) return keyOf(credential, defaultId) as Key;
     }
-    const platform = await deps.platformCredentials.resolve(orgId, provider);
+    const platform = ownKeyOnly ? null : await deps.platformCredentials.resolve(orgId, provider);
     if (!platform) throw noKey(provider);
     return { apiKey: platform.apiKey, workspaceId: platform.workspaceId, credentialId: null, owner: null };
   }
@@ -613,9 +621,9 @@ export function createModelGateway(deps: ModelGatewayDeps) {
 
   /** A workspace endpoint's model names its own credential (ADR 0146): that key, whatever the agent's. */
   const pinnedKey = (model: string) => parseCustomModel(model)?.credentialId ?? null;
-  const agentKey = async (agent: Agent, provider: string) => {
+  const agentKey = async (agent: Agent, provider: string, ownKeyOnly?: boolean) => {
     if (agent.scope === "personal") return personalKey(agent, provider);
-    return resolveKey(agent.orgId, provider, pinnedKey(agent.model) ?? agent.credentialId);
+    return resolveKey(agent.orgId, provider, pinnedKey(agent.model) ?? agent.credentialId, null, ownKeyOnly);
   };
 
   /**
@@ -1202,10 +1210,10 @@ export function createModelGateway(deps: ModelGatewayDeps) {
     gatewayUsage?: VercelUsage;
     vercelRouting?: VercelRouting;
     /**
-     * `image`: pictures (ADR 0197) and `video`: clips (ADR 0293), recorded at the model asked for; absent: a model call
-     * (`agent`).
+     * `image`: pictures (ADR 0197) and `video`: clips (ADR 0293), recorded at the model asked for; `voice`: a spoken
+     * answer; absent: a model call (`agent`).
      */
-    kind?: "agent" | "image" | "video";
+    kind?: "agent" | "image" | "video" | "voice";
     requestedModel?: string;
     /**
      * A personal agent's call on the workspace's key (ADR 0283 §8): its cost also counts in the person's spend on
@@ -1394,10 +1402,11 @@ export function createModelGateway(deps: ModelGatewayDeps) {
      * own, neither of them "no AI". Used by the computer brains' fallback
      * (ADR 0032 §5 "Fallback, by what exists") and the AI status (`ai-status.ts`).
      * No call is made and no key is decrypted: a page load must not unwrap every
-     * key (a network call per key with a KMS wrapper).
+     * key (a network call per key with a KMS wrapper). `ownKeyOnly`: as the call's, never the platform's key.
      */
     async hasModelCredential(
       agent: Pick<Agent, "orgId" | "model" | "credentialId"> & Partial<Pick<Agent, "scope" | "ownerUserId">>,
+      ownKeyOnly = false,
     ): Promise<boolean> {
       const provider = await providerOf(agent.orgId, agent.model).catch(() => undefined);
       if (!provider || !deps.providers[provider]) return false;
@@ -1417,6 +1426,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         if (own) return await usable(own);
         const defaultId = await orgDefaultCredentialId(agent.orgId, provider);
         if (defaultId && (await usable(defaultId))) return true;
+        if (ownKeyOnly) return false;
         // An estimated model never runs on the platform's key (`infoFor`), nor a learned one since withdrawn.
         await freshInfo(agent.model);
         if (!isKnownModel(agent.model) && !isOpenRouterModel(agent.model)) return false;
@@ -1442,7 +1452,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
       const providerId = await providerOf(agent.orgId, agent.model);
       if (!providerId) throw unknownModel(agent.model);
       const provider = providerFor(providerId);
-      const key = await agentKey(agent, providerId);
+      const key = await agentKey(agent, providerId, call.ownKeyOnly);
       // Its owner's own key (ADR 0283 §8): their money, so none of the workspace's brakes on money apply to it.
       const owned = key.owner !== null;
       const info = await infoFor(agent.orgId, agent.model, key);
@@ -1537,7 +1547,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
               const record = await recordUsage(tx, {
                 orgId: call.orgId,
                 agentId: agent.id,
-                kind: "agent",
+                kind: call.kind ?? "agent",
                 runId: call.runId,
                 personId,
                 credentialId: key.credentialId,
@@ -1565,7 +1575,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         const record = await recordUsage(db, {
           orgId: call.orgId,
           agentId: agent.id,
-          kind: "agent",
+          kind: call.kind ?? "agent",
           runId: call.runId,
           personId,
           credentialId: key.credentialId,
@@ -1594,6 +1604,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         settleCall({
           agent,
           reservation,
+          ...(call.kind ? { kind: call.kind } : {}),
           runId: call.runId,
           personId,
           credentialId: key.credentialId,

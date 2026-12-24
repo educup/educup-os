@@ -178,3 +178,13 @@ export const PASTE_MAX_BYTES = 262_144;
 /** What a text takes on the desktop's clipboard, in the bytes `PASTE_MAX_BYTES` counts. */
 export const pasteBytes = (text: string) =>
   new TextEncoder().encode(text.replace(/\r\n|\r|\n/g, "\r\n")).byteLength + 1;
+
+/** How often the person in control from a call sends where their pointer is, at most (a click goes at once). */
+export const PERSON_POINTER_MS = 80;
+
+/**
+ * The text frame that tells the call's others where the person in control points: `x` and `y` are shares (0 to 1) of
+ * the desktop. Only on a control stream whose handoff came back with `callId`: another server closes the stream on it.
+ */
+export const personPointerFrame = (x: number, y: number, act: "move" | "click") =>
+  JSON.stringify({ type: "pointer", x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)), act });

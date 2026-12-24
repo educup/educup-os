@@ -403,7 +403,14 @@
       "widgets.look.layout",
       "widgets.look.voices.sans",
       "widgets.look.voices.display",
-      "widgets.look.voices.mono"
+      "widgets.look.voices.mono",
+      "usageOverview.facts.tokens",
+      "usageOverview.tokensOnly",
+      "usagePoster.receipt.responses",
+      "usagePoster.receipt.tokens",
+      "usagePoster.receipt.total",
+      "usageShare.formats.post",
+      "usageShare.formats.story"
     ],
     "es": [
       "alerts.roles",
@@ -414,6 +421,7 @@
       "externalAgents.t3.title",
       "agentPage.work.brain.efforts.ultra",
       "agentPage.work.brain.effortsLower.ultra",
+      "meetingInvite.answer.no",
       "approval.planAsk.no",
       "call.page.chat",
       "agentPage.voice.looks.natural",
@@ -752,7 +760,13 @@
       "widgets.look.layouts.simple",
       "widgets.look.voices.sans",
       "widgets.look.voices.display",
-      "widgets.look.voices.mono"
+      "widgets.look.voices.mono",
+      "usageOverview.tokensOnly",
+      "usageOverview.facts.tokens",
+      "usageShare.formats.post",
+      "usagePoster.receipt.responses",
+      "usagePoster.receipt.tokens",
+      "usagePoster.receipt.total"
     ],
     "fr": [
       "agentPage.work.brain.efforts.ultra",
@@ -1347,7 +1361,18 @@
       "widgets.look.layouts.simple",
       "widgets.look.voices.sans",
       "widgets.look.voices.display",
-      "widgets.look.voices.mono"
+      "widgets.look.voices.mono",
+      "aiFlow.agents",
+      "aiFlow.tabs.agents",
+      "aiFlow.tabs.usage",
+      "devices.browser.agentCount",
+      "usageOverview.by.agents",
+      "usageShare.format",
+      "usageShare.formats.post",
+      "usageShare.formats.story",
+      "usagePoster.agent",
+      "usagePoster.receipt.agent",
+      "usagePoster.receipt.total"
     ],
     "de": [
       "agentPage.work.brain.efforts.ultra",
@@ -1929,11 +1954,18 @@
       "widgets.look.layouts.agent",
       "widgets.look.voices.sans",
       "widgets.look.voices.display",
-      "widgets.look.voices.mono"
+      "widgets.look.voices.mono",
+      "usageShare.pictures.team",
+      "usageShare.format",
+      "usageShare.formats.story",
+      "usagePoster.agent",
+      "usagePoster.receipt.agent",
+      "usagePoster.receipt.tokens"
     ],
     "it": [
       "agentPage.work.brain.efforts.ultra",
       "agentPage.work.brain.effortsLower.ultra",
+      "meetingInvite.answer.no",
       "call.voice.noise.standard",
       "approval.planAsk.no",
       "call.page.chat",
@@ -2390,7 +2422,9 @@
       "widgets.look.grounds.lime",
       "widgets.look.voices.sans",
       "widgets.look.voices.display",
-      "widgets.look.voices.mono"
+      "widgets.look.voices.mono",
+      "usageShare.pictures.team",
+      "usageShare.formats.post"
     ],
     "nl": [
       "agentPage.work.brain.efforts.ultra",
@@ -3129,8 +3163,6 @@
       "routines.chat.author.app",
       "usageOverview.chart.budget",
       "usageOverview.chart.budgetMoney",
-      "usageOverview.total.month",
-      "usageOverview.total.lastMonth",
       "usageOverview.pick.label",
       "agentPage.tabs.access",
       "newAgent.steps.tools.name",
@@ -3154,7 +3186,22 @@
       "widgets.look.layouts.agent",
       "widgets.look.voices.sans",
       "widgets.look.voices.display",
-      "widgets.look.voices.mono"
+      "widgets.look.voices.mono",
+      "aiFlow.agents",
+      "aiFlow.tabs.accounts",
+      "aiFlow.tabs.agents",
+      "devices.browser.agentCount",
+      "usageOverview.tokensIn",
+      "usageOverview.tokensOnly",
+      "usageOverview.by.agents",
+      "usageOverview.by.accounts",
+      "usageOverview.facts.tokens",
+      "usageShare.pictures.team",
+      "usageShare.formats.post",
+      "usagePoster.agent",
+      "usagePoster.receipt.agent",
+      "usagePoster.receipt.tokens",
+      "routines.panel.model"
     ],
     "ja": [
       "artifacts.versionShort",
@@ -4099,7 +4146,11 @@
       "agentPackage.edit",
       "widgets.look.voices.sans",
       "widgets.look.voices.display",
-      "widgets.look.voices.mono"
+      "widgets.look.voices.mono",
+      "usageShare.format",
+      "usageShare.formats.story",
+      "usagePoster.receipt.total",
+      "routines.panel.model"
     ],
     "tr": [
       "agentPage.work.brain.efforts.ultra",
@@ -4339,7 +4390,8 @@
       "settings.sounds.volumeNormal",
       "widgets.look.voices.sans",
       "widgets.look.voices.display",
-      "widgets.look.voices.mono"
+      "widgets.look.voices.mono",
+      "routines.panel.model"
     ],
     "pl": [
       "agentPage.work.brain.efforts.ultra",
@@ -4707,7 +4759,14 @@
       "widgets.look.layouts.agent",
       "widgets.look.voices.sans",
       "widgets.look.voices.display",
-      "widgets.look.voices.mono"
+      "widgets.look.voices.mono",
+      "aiFlow.agents",
+      "devices.browser.agentCount",
+      "usageShare.format",
+      "usageShare.formats.post",
+      "usagePoster.agent",
+      "usagePoster.receipt.agent",
+      "routines.panel.model"
     ],
     "ru": [
       "artifacts.versionShort",
@@ -5343,7 +5402,6 @@
       "live.doc.styles.code",
       "coding.project",
       "coding.commit",
-      "aiHub.accounts",
       "aiHub.orderGroup",
       "aiHub.choice.account",
       "aiHub.choice.model",

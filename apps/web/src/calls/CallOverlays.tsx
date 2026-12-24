@@ -1,4 +1,4 @@
-import { useDms } from "@agenteschat/client";
+import { useChannelCall, useControlTakenOver, useDms } from "@agenteschat/client";
 import { fitTiles } from "@agenteschat/client/lib/call-grid";
 import {
   clampMini,
@@ -23,9 +23,10 @@ import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { lookOf } from "@/lib/look";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
+import { useToast } from "@/lib/toast";
 import { useCallShown, useCallState, useCalls } from "./CallProvider";
-import { CallClock, CallControls, CallDrop } from "./CallStage";
-import { CallTile, useCallName } from "./CallTile";
+import { CallClock, CallControls, CallDrop, withSeats } from "./CallStage";
+import { CallSeat, CallTile, tileFitStyle, useCallName } from "./CallTile";
 import { useConversationName, useIsDm, useOpenCall } from "./conversation";
 import { usePopOut } from "./pop-out";
 import { RecordingBadge } from "./recording";
@@ -43,9 +44,12 @@ function MiniTiles({
   count?: number;
   plain?: boolean;
 }) {
-  const members = useCallState((s) => s.members);
+  const room = useCallState((s) => s.members);
+  const channelId = useCallState((s) => s.channelId) ?? "";
   const spokeAt = useCallState((s) => s.spokeAt);
-  const meId = useOrg().me.user.id;
+  const { org, me: account } = useOrg();
+  const meId = account.user.id;
+  const members = withSeats(room, useChannelCall(org.id, channelId), meId);
   const me = `u:${meId}`;
   const shown = speakerOrder(members, spokeAt, me).slice(0, count ?? miniTileCount(size).count);
   if (shown.length === 0) return null;
@@ -54,15 +58,13 @@ function MiniTiles({
     gap: MINI_GAP,
   });
   return (
-    <div
-      className="call-mini__tiles"
-      data-call-tiles
-      style={{ gridTemplateColumns: `repeat(${fit.columns}, ${fit.width}px)`, gridAutoRows: `${fit.height}px` }}
-    >
-      {shown.map((m) => (
-        <CallTile key={m.identity} member={m} me={m.identity === me} plain={plain} />
-      ))}
-    </div>
+    <CallSeat>
+      <div className="call-mini__tiles" data-call-tiles style={tileFitStyle(fit, MINI_GAP)}>
+        {shown.map((m) => (
+          <CallTile key={m.identity} member={m} me={m.identity === me} plain={plain} />
+        ))}
+      </div>
+    </CallSeat>
   );
 }
 
@@ -81,7 +83,7 @@ function MiniBar() {
       compact
       start={
         <span className="call-mini__who">
-          <b>{place}</b>
+          <b title={place}>{place}</b>
           <span className="call-mini__time">
             {status === "connected" ? (
               <CallClock since={startedAt} />
@@ -96,6 +98,18 @@ function MiniBar() {
         </span>
       }
     />
+  );
+}
+
+/** Nobody hears my microphone: the words alone, with Back to the call for the microphones to pick from. */
+function MiniMicTrouble() {
+  const { t } = useTranslation();
+  const trouble = useCallState((x) => (x.status === "connected" ? x.micTrouble : null));
+  if (!trouble) return null;
+  return (
+    <div className="call-mini__trouble">
+      <p role="alert">{t(`call.micTrouble.${trouble}`)}</p>
+    </div>
   );
 }
 
@@ -239,6 +253,7 @@ function FloatingMini({ onPopOut }: { onPopOut?: () => void }) {
     >
       <MiniTiles size={shown} count={fitted.shown} plain />
       <MiniCorner onPopOut={onPopOut} back={back} />
+      <MiniMicTrouble />
       <MiniBar />
       <span
         className="call-mini__grip"
@@ -275,6 +290,7 @@ function PoppedOut({ win }: { win: Window }) {
     <div className="call-mini call-mini--window">
       <MiniTiles size={size} plain />
       <MiniCorner back={back} />
+      <MiniMicTrouble />
       <MiniBar />
     </div>,
     win.document.body,
@@ -302,6 +318,7 @@ function MiniCall() {
       <div className="call-mini call-mini--window call-mini--float">
         <MiniTiles size={size} plain />
         <MiniCorner back={{ label: t("call.backToApp"), run: pop.close }} />
+        <MiniMicTrouble />
         <MiniBar />
       </div>
     );
@@ -401,12 +418,28 @@ function StillHere() {
   );
 }
 
+/** Says who has control of an agent's computer now to whoever had it, once it was taken over from them in the call. */
+function TakenOver() {
+  const { t } = useTranslation();
+  const { org, me } = useOrg();
+  const toast = useToast();
+  const name = useCallName();
+  const callId = useCallState((s) => s.callId);
+  const channelId = useCallState((s) => s.channelId);
+  const call = useChannelCall(org.id, callId ? channelId : null);
+  useControlTakenOver(call, me.user.id, (agentId, userId) =>
+    toast.show(t("call.control.takenOver", { person: name("person", userId), agent: name("agent", agentId) })),
+  );
+  return null;
+}
+
 /** Everything a call shows over the pages: the small window, a call ringing me, Still here?. */
 export function CallOverlays() {
   const calls = useCalls();
   if (!calls) return null;
   return (
     <>
+      <TakenOver />
       <MiniCall />
       <RingDialog />
       <StillHere />

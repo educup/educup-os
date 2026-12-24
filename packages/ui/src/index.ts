@@ -138,7 +138,7 @@ export {
   type CallControlsProps,
   type CallControlsWords,
 } from "./components/CallControls";
-export { CallTile, type CallTileProps, type CallTileState } from "./components/CallTile";
+export { CallTile, CallTileNotice, type CallTileProps, type CallTileState } from "./components/CallTile";
 export { CallTileSky } from "./components/CallTileSky";
 export { CardHorizon, horizonCrest, horizonHeight, horizonTones } from "./components/CardHorizon";
 export { type CardCut, CardMore, useCardCut } from "./components/CardMore";
@@ -299,6 +299,7 @@ export {
   type MessageProps,
   MessageRowContext,
   MessageText,
+  MessageTimeUnder,
   MessageVia,
 } from "./components/Message";
 export { stopPlayback } from "./components/media-playback";
@@ -517,6 +518,7 @@ export {
   OPEN_LAYER,
   onScreenKeyboard,
   onScreenNow,
+  scrollerOf,
   trackInput,
   typingInField,
 } from "./device";
@@ -556,7 +558,7 @@ export {
   useHoverCard,
 } from "./hooks/useHoverCard";
 export { HOVERLESS, matchesNow, PHONE_QUERY, TOUCH, useMatchMedia, useSideWithRoom } from "./hooks/useMatchMedia";
-export { useNearScreen } from "./hooks/useNearScreen";
+export { useNearScreen, watchNear } from "./hooks/useNearScreen";
 export { useNow } from "./hooks/useNow";
 export { useScrollEdges } from "./hooks/useScrollEdges";
 export { type ScrollSides, useScrollSides } from "./hooks/useScrollSides";

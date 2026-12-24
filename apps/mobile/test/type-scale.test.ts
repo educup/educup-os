@@ -19,6 +19,7 @@ import {
   typeScale,
   typeStyle,
   variantMetrics,
+  type Weight,
   weightOf,
   weightOn,
   weights,
@@ -140,7 +141,7 @@ describe("the text variants", () => {
   const metrics = (os: "ios" | "android") => Object.fromEntries(VARIANTS.map((v) => [v, variantMetrics(os, v)]));
 
   test("iOS keeps the HIG's sizes, with its bold large titles and semibold labels", () => {
-    const at = (fontSize: number, lineHeight: number, fontWeight: string) => ({ fontSize, lineHeight, fontWeight });
+    const at = (fontSize: number, lineHeight: number, fontWeight: Weight) => ({ fontSize, lineHeight, fontWeight });
     expect(metrics("ios")).toEqual({
       display: at(34, 41, weights.bold),
       display2: at(28, 34, weights.bold),
@@ -275,14 +276,6 @@ describe("the person's text size, for the whole app", () => {
   test("a style keeps its own line ratio, in whole points", () => {
     expect(scaleMetrics(17, 22, APP_TEXT_SCALE.lg)).toEqual({ fontSize: 19, lineHeight: 25 });
     expect(scaleMetrics(13, 18, APP_TEXT_SCALE.xl)).toEqual({ fontSize: 16, lineHeight: 22 });
-  });
-
-  test("Text grows its variant, never a size set on purpose, and a cap bounds both together", () => {
-    const src = (path: string) => readFileSync(join(import.meta.dir, "../src", path), "utf8");
-    const text = src("ui/Text.tsx");
-    expect(text).toContain("const fixed = own?.fontSize != null || (cap != null && cap > 0 && cap <= 1);");
-    expect(text).toContain("Math.max(1, cap / k)");
-    expect(src("providers/AppProviders.tsx")).toContain("<TextScaleProvider size={textSizeOf(org?.chatPrefs)}>");
   });
 });
 

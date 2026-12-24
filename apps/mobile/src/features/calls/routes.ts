@@ -14,7 +14,7 @@ import type {
 
 /** The calls routes (`/api/app/organizations/{orgId}/…`, ADR 0297). */
 export interface CallsApi {
-  available(orgId: string): Promise<{ available: boolean }>;
+  available(orgId: string): Promise<{ available: boolean; ownAi?: boolean }>;
   live(orgId: string): Promise<CallView[]>;
   /** Who is in a live call now; the call's channel only where I may see it (never a DM). */
   presence(orgId: string): Promise<CallPresence[]>;
@@ -35,6 +35,8 @@ export interface CallsApi {
   removeAgent(orgId: string, callId: string, agentId: string): Promise<void>;
   /** Stops an agent speaking for everyone (it still listens and answers in the chat), or lets it speak again. */
   quietAgent(orgId: string, callId: string, agentId: string, quiet: boolean): Promise<unknown>;
+  /** Takes an agent's screen off the call for everyone, until someone asks to see it again. */
+  stopAgentScreen(orgId: string, callId: string, agentId: string): Promise<unknown>;
   /** Takes a person out of the call (owners and admins). */
   removePerson(orgId: string, callId: string, userId: string): Promise<unknown>;
   /** Turns a person's microphone off for everyone (owners and admins); they turn it back on themselves. */
@@ -78,6 +80,8 @@ export function callsOver(request: Requester, base: string): CallsApi {
       request(`${call(orgId, callId)}/agents/${enc(agentId)}`, { method: "DELETE" }),
     quietAgent: (orgId, callId, agentId, quiet) =>
       request(`${call(orgId, callId)}/agents/${enc(agentId)}/quiet`, { method: "POST", json: { quiet } }),
+    stopAgentScreen: (orgId, callId, agentId) =>
+      request(`${call(orgId, callId)}/agents/${enc(agentId)}/screen`, { method: "DELETE" }),
     removePerson: (orgId, callId, userId) =>
       request(`${call(orgId, callId)}/people/${enc(userId)}`, { method: "DELETE" }),
     mutePerson: (orgId, callId, userId) =>

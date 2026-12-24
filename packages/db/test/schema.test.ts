@@ -44,6 +44,32 @@ describe("migrations", () => {
     );
     expect(rows.map((r) => r.table_name)).toEqual([]);
   });
+
+  // Deleting a workspace deletes its runs by the ten thousand, and Postgres looks each one up in every table that
+  // points at it: without an index, one read of the whole table per run.
+  test("every foreign key to agent_runs has an index", async () => {
+    const rows = rowsOf<{ name: string }>(
+      await db.execute(sql`
+        select c.conrelid::regclass || '.' || a.attname as name
+        from pg_constraint c join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
+        where c.contype = 'f' and c.confrelid = 'agent_runs'::regclass and cardinality(c.conkey) = 1
+          and not exists (
+            select 1 from pg_index i
+            where i.indrelid = c.conrelid and i.indkey[0] = c.conkey[1]
+              and (i.indpred is null or pg_get_expr(i.indpred, i.indrelid) = '(' || a.attname || ' IS NOT NULL)')
+          )`),
+    );
+    expect(rows.map((r) => r.name)).toEqual([]);
+  });
+});
+
+test("usage is vacuumed as it grows, a setting only a migration can give", async () => {
+  const rows = rowsOf(
+    await db.execute(sql`select reloptions::text as options from pg_class where relname = 'usage_records'`),
+  );
+  expect(rows).toEqual([
+    { options: "{autovacuum_vacuum_insert_scale_factor=0.01,autovacuum_vacuum_scale_factor=0.02}" },
+  ]);
 });
 
 describe("agents", () => {

@@ -18,6 +18,7 @@ import {
   callMediaListOf,
   callRecapOf,
   captionOf,
+  chipText,
   endTellsServer,
   faceEventOf,
   faceGaze,
@@ -29,6 +30,7 @@ import {
   idlePhase,
   inElsewhere,
   liveCallIn,
+  mainScreen,
   mayMakeTasks,
   nameMarks,
   offersCall,
@@ -43,6 +45,7 @@ import {
   SPEAKING_HOLD_MS,
   sfuMembers,
   speakingFrom,
+  stageScreens,
   stageTiles,
   stripFaces,
   tileActions,
@@ -79,6 +82,8 @@ const member = (
   camera: o.camera ?? false,
   attributes: o.attributes ?? {},
   marks: { ...NO_MARKS, ...o.marks },
+  ...(o.reconnecting ? { reconnecting: true } : {}),
+  ...(o.screen ? { screen: true } : {}),
 });
 
 describe("how a call ends here", () => {
@@ -179,7 +184,40 @@ describe("tiles", () => {
     expect(tiles.map((t) => t.capped)).toEqual([true, true]);
   });
 
-  test("an agent showing its computer's screen says so and opens it; a person's screen never counts", () => {
+  test("an agent whose AI can't answer: its reason in place of Thinking, its microphone off, explained first", () => {
+    const view = call([
+      { kind: "agent", id: "ada", state: "in", voice: "on", ai: { code: "no_ai" } },
+      { kind: "agent", id: "atlas", state: "in", voice: "capped", ai: { code: "failing" } },
+      { kind: "agent", id: "rex", state: "in", voice: "on", ai: { code: "not_yours", people: ["me"] } },
+      { kind: "agent", id: "lia", state: "in", voice: "on", ai: { code: "not_yours", people: ["ana"] } },
+      { kind: "agent", id: "nia", state: "joining", voice: "on", ai: { code: "limit" } },
+    ]);
+    const thinking = { attributes: { state: "thinking" } };
+    const tiles = tilesOf(view, [..."ada atlas rex lia".split(" ").map((id) => member(`a:${id}`, thinking))], "me");
+    expect(tiles.map((x) => [x.id, x.chip, x.ai?.code ?? null])).toEqual([
+      ["ada", "ai", "no_ai"],
+      ["atlas", "ai", "failing"],
+      ["rex", "ai", "not_yours"],
+      // Someone else's alone: nothing here.
+      ["lia", "thinking", null],
+      ["nia", "joining", null],
+    ]);
+    // Out of voice time keeps its own mark; one that still answers the others keeps its microphone.
+    expect(tiles.map((x) => nameMarks(x).micOff)).toEqual([true, false, false, false, false]);
+    expect(tiles.map((x) => x.atWork)).toEqual([false, false, true, true, false]);
+    const t = ((key: string) => key) as never;
+    expect(tiles.slice(0, 3).map((x) => chipText(t, x, "Ada", "u:me", () => undefined))).toEqual([
+      "noAi.chip",
+      "call.ai.failing",
+      "call.ai.notYou",
+    ]);
+    const ada = tiles[0];
+    if (!ada) throw new Error("no tile");
+    expect(tileActions(ada, { talk: true, manage: false })[0]).toBe("why");
+    expect(tileActions({ ...ada, chip: null }, { talk: true, manage: false })).not.toContain("why");
+  });
+
+  test("an agent showing its computer's screen says so; a person's mark for one never counts", () => {
     const view = call([
       { kind: "agent", id: "ada", state: "in", voice: "on" },
       { kind: "agent", id: "rex", state: "in", voice: "on" },
@@ -198,6 +236,57 @@ describe("tiles", () => {
       ["a:rex", "thinking", true],
       ["u:ana", null, false],
     ]);
+  });
+
+  test("the main place goes to the newest screen someone asked for, one an agent's work opened by itself only without any", () => {
+    const view = call([
+      { kind: "agent", id: "ada", state: "in", voice: "on", screenAsked: true },
+      { kind: "agent", id: "rex", state: "in", voice: "on", screenAsked: false },
+      { kind: "agent", id: "lia", state: "in", voice: "on" },
+    ]);
+    const sharing = (...who: string[]) =>
+      tilesOf(
+        view,
+        [
+          ...who.map((id) => member(id, id.startsWith("u:") ? { screen: true } : { marks: { screen: true } })),
+          member("u:bo"),
+        ],
+        "me",
+      );
+    const main = (...order: string[]) => mainScreen(order, sharing(...order))?.identity ?? null;
+    expect(main()).toBeNull();
+    expect(main("a:rex")).toBe("a:rex");
+    // Agents of a server that doesn't say: the newest.
+    expect(main("a:rex", "a:lia")).toBe("a:lia");
+    expect(main("a:ada", "a:rex")).toBe("a:ada");
+    expect(main("u:ana", "a:rex")).toBe("u:ana");
+    expect(main("u:ana", "a:ada", "a:rex")).toBe("a:ada");
+    expect(sharing("u:ana").find((x) => x.id === "ana")?.chip).toBe("sharing");
+    // An agent's waits for its picture, and whatever had the place keeps it meanwhile; a person's never waits.
+    const stage = (live: string[], ...order: string[]) => {
+      const { main, opening } = stageScreens(order, sharing(...order), live);
+      return [main?.identity ?? null, opening?.identity ?? null];
+    };
+    expect(stage([], "a:ada")).toEqual([null, "a:ada"]);
+    expect(stage(["a:ada"], "a:ada")).toEqual(["a:ada", null]);
+    expect(stage(["a:rex"], "a:rex", "a:ada")).toEqual(["a:rex", "a:ada"]);
+    expect(stage([], "u:ana", "a:ada")).toEqual(["u:ana", "a:ada"]);
+    expect(stage([], "u:ana", "a:rex")).toEqual(["u:ana", null]);
+    expect(stage([])).toEqual([null, null]);
+  });
+
+  test("another person whose connection dropped says so on their tile; never my own", () => {
+    const view = call([]);
+    const room = [member("u:me", { reconnecting: true }), member("u:ana", { reconnecting: true }), member("u:bo")];
+    expect(tilesOf(view, room, "me").map((x) => [x.identity, x.chip])).toEqual([
+      ["u:me", null],
+      ["u:ana", "reconnecting"],
+      ["u:bo", null],
+    ]);
+    // Reconnecting says it: no weak mark beside it.
+    const weak = (reconnecting: boolean) =>
+      tilesOf(view, [member("u:ana", { reconnecting, marks: { weak: true } })], "me").map((x) => x.weak);
+    expect([weak(false), weak(true)]).toEqual([[true], [false]]);
   });
 
   test("an agent is on its camera unless someone turned it off, in the room it changed to here", () => {
@@ -234,10 +323,10 @@ describe("tiles", () => {
       "me",
     );
     expect(Object.fromEntries(tiles.map((t) => [t.id, nameMarks(t)]))).toEqual({
-      me: { micOff: false, cameraOn: false },
-      ana: { micOff: true, cameraOn: true },
-      ada: { micOff: false, cameraOn: true },
-      atlas: { micOff: false, cameraOn: false },
+      me: { micOff: false, weak: false, cameraOn: false },
+      ana: { micOff: true, weak: false, cameraOn: true },
+      ada: { micOff: false, weak: false, cameraOn: true },
+      atlas: { micOff: false, weak: false, cameraOn: false },
     });
     const ada = tiles.find((t) => t.id === "ada");
     if (!ada) throw new Error("no tile for Ada");
@@ -290,13 +379,36 @@ describe("tiles", () => {
     ]);
   });
 
+  test("an agent's shown computer in someone's control: its tile says who, instead of its state; me by my own words", () => {
+    const view = call([
+      { kind: "agent", id: "ada", state: "in", voice: "on", controlledBy: "ana" },
+      { kind: "agent", id: "rex", state: "in", voice: "on", controlledBy: "ana" },
+      { kind: "agent", id: "lia", state: "in", voice: "on" },
+    ]);
+    const working = { attributes: { state: "working" }, marks: { screen: true } };
+    // Rex no longer shows its computer: nothing here to be in control of.
+    const room = [member("a:ada", working), member("a:rex"), member("a:lia", working)];
+    const tiles = tilesOf(view, room, "me");
+    expect(tiles.map((t) => t.controlledBy)).toEqual(["ana", null, null]);
+    const t = ((key: string, o?: { person?: string }) => (o?.person ? `${key}:${o.person}` : key)) as never;
+    const says = (viewer: string, name?: string) => tiles.map((x) => chipText(t, x, "Ada", viewer, () => name));
+    expect(says("u:me", "Ana")).toEqual(["desktop.sub.hidden:Ana", null, "mobile.phoneCall.chip.working"]);
+    expect(says("u:me")[0]).toBe("desktop.sub.hidden:channel.unknownPerson");
+    expect(says("u:ana")[0]).toBe("browser.live.inControl");
+  });
+
   test("a tile's long press offers what the web's ⋯ does, by what the person may do", () => {
     const may = { talk: true, manage: false };
-    const person = { kind: "person", me: false, muted: false, chip: null } as const;
-    const agent = { kind: "agent", me: false, muted: false, chip: null } as const;
+    const person = { kind: "person", me: false, muted: false, chip: null, screen: false } as const;
+    const agent = { kind: "agent", me: false, muted: false, chip: null, screen: false } as const;
     expect(tileActions({ ...person, me: true }, may)).toEqual(["hand"]);
     expect(tileActions(agent, may)).toEqual(["quiet", "camera", "silence", "profile", "remove"]);
     expect(tileActions(agent, { ...may, talk: false })).toEqual(["camera", "silence", "profile"]);
+    // The screen it shows, by anyone in the call; a person's own is theirs to stop.
+    const showing = { ...agent, screen: true };
+    expect(tileActions(showing, may)).toEqual(["quiet", "camera", "screen", "silence", "profile", "remove"]);
+    expect(tileActions(showing, { ...may, talk: false })).toEqual(["camera", "screen", "silence", "profile"]);
+    expect(tileActions({ ...person, screen: true }, { ...may, manage: true })).not.toContain("screen");
     // Its camera only once it is in the call.
     expect(tileActions({ ...agent, chip: "joining" }, may)).toEqual(["quiet", "silence", "profile", "remove"]);
     expect(tileActions(person, may)).toEqual(["silence"]);
@@ -565,6 +677,8 @@ describe("words and places", () => {
       { call: mine, elsewhere: true },
       { call: theirs, elsewhere: false },
     ]);
+    // An outside meeting is nobody's to join: its card in the conversation has its state and its way out.
+    expect(homeCalls([{ ...theirs, meetingId: "m1" }], "u-me", null)).toEqual([]);
     // This phone is in it: the bar over the tabs leads back, the home shows the rest.
     expect(homeCalls([theirs, mine], "u-me", "call-3")).toEqual([{ call: theirs, elsewhere: false }]);
     expect(homeCalls(undefined, "u-me", null)).toEqual([]);
@@ -724,6 +838,7 @@ describe("a call's marks (phone)", () => {
     const agent = s.identity.startsWith("a:");
     expect(tile).toMatchObject({
       hand: s.shows.hand,
+      weak: !agent && s.shows.weak,
       quiet: agent && s.shows.quiet,
       screen: agent && s.shows.screen,
       agentCamera: agent && s.shows.camera,

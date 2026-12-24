@@ -1,23 +1,72 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, mock, test } from "bun:test";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
-import type { CallRecapCard, Message, SocketFactory } from "@agenteschat/client";
+import type { CallAgentAi, CallRecapCard, Message, SocketFactory } from "@agenteschat/client";
 import { formatTime } from "@agenteschat/client/lib/format";
 import { type SoundName, setSoundPlayer } from "@agenteschat/client/lib/sounds";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { popOutKind } from "../src/calls/pop-out";
 import { openMenu } from "./catalog";
-import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, fakeBrowserOf, GENERAL_ID, NOW, ORG_ID, seedState } from "./fake-api";
+import {
+  ADA_ID,
+  ATLAS_ID,
+  createFakeApi,
+  ENG_ID,
+  fakeBrowserOf,
+  GENERAL_ID,
+  LODI_ID,
+  NOW,
+  ORG_ID,
+  seedDm,
+  seedState,
+  withRightHand,
+} from "./fake-api";
 import { fakeSockets } from "./fake-socket";
 import { type FakeRoom, fakeMediaRooms, fakeVoiceCalls, fakeVolumes } from "./fakes/calls";
 import { pick } from "./new-agent-flow";
 import { renderApp, screen, settle } from "./render";
 
+/** noVNC: each screen's picture comes up at once, or when the test says (`held`). */
+class FakeRfb {
+  static held: (() => void)[] | null = null;
+  readonly canvas = document.createElement("canvas");
+  constructor(el: HTMLElement) {
+    el.appendChild(this.canvas);
+  }
+  addEventListener(type: string, listener: (e: object) => void) {
+    if (type !== "connect") return;
+    if (FakeRfb.held) FakeRfb.held.push(() => listener({}));
+    else queueMicrotask(() => listener({}));
+  }
+  disconnect() {
+    this.canvas.remove();
+  }
+}
+mock.module("@novnc/novnc", () => ({ default: FakeRfb }));
+
+/** #eng open where these agents' computers can be watched. */
+const openScreens = async (state: State, agents: string[]) => {
+  const api = createFakeApi(state);
+  for (const id of agents) fakeBrowserOf.get(api)?.desktops.set(id, { available: true, reason: null, running: true });
+  const realtime = fakeSockets();
+  const createSocket: SocketFactory = (url) =>
+    url.includes("/api/desktop")
+      ? ({ addEventListener() {}, close() {}, binaryType: "blob" } as unknown as ReturnType<SocketFactory>)
+      : realtime.factory(url);
+  await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api, createSocket });
+  await settle(6);
+  await click(screen().getByRole("button", { name: "Entrar" }));
+  await settle(8);
+  return realtime.sockets.find((s) => s.url.includes("/api/ws")) ?? realtime.last();
+};
+const mainTile = () => stage().querySelector("[data-call-identity][data-main]")?.getAttribute("data-call-identity");
+
 afterEach(() => {
   cleanup();
   sessionStorage.clear();
+  FakeRfb.held = null;
 });
 
 type State = ReturnType<typeof seedState>;
@@ -423,13 +472,11 @@ describe("calls in a conversation", () => {
   test("a click on a tile pins it to the main place, for me; again, or its menu's Desafixar, lets it go", async () => {
     await open(withCall(seedState(), {}, [ADA_ID], ["u-joao"]));
     await click(screen().getByRole("button", { name: "Entrar" }));
-    const main = () => stage().querySelector<HTMLElement>(".call-stage__main [data-call-identity]");
+    const main = () => stage().querySelector<HTMLElement>("[data-call-identity][data-main]");
     expect(main()).toBeNull();
     await click(within(stage()).getByRole("button", { name: "Fixar João para mim" }));
     expect(main()?.getAttribute("data-call-identity")).toBe("u:u-joao");
     expect(main()?.hasAttribute("data-pinned")).toBe(true);
-    const strip = stage().querySelector<HTMLElement>(".call-stage__strip");
-    expect(strip?.querySelector('[data-call-identity="u:u-joao"]')).toBeNull();
     const unpin = within(stage()).getByRole("button", { name: "Desafixar João" });
     expect(unpin.getAttribute("aria-pressed")).toBe("true");
     // Another tile from the strip takes its place.
@@ -532,20 +579,250 @@ describe("calls in a conversation", () => {
   test("a screen someone shares takes the main tile, everyone else a strip under it; mine does too", async () => {
     await open(withCall(seedState(), { screens: ["u:u-joao"] }, [ADA_ID], ["u-joao"]));
     await click(screen().getByRole("button", { name: "Entrar" }));
-    const main = stage().querySelector<HTMLElement>(".call-stage__main");
-    expect(main?.querySelector('[data-call-identity="u:u-joao"]')).not.toBeNull();
-    // Read whole, never cropped to the tile.
-    expect(main?.querySelector("video")?.hasAttribute("data-screen")).toBe(true);
-    const strip = stage().querySelector<HTMLElement>(".call-stage__strip");
+    const main = stage().querySelector<HTMLElement>("[data-call-identity][data-main]");
+    expect(main?.getAttribute("data-call-identity")).toBe("u:u-joao");
+    // The tile takes the screen's own shape, and its name and what it is go under the picture, never over it.
+    const video = main?.querySelector("video") as HTMLVideoElement;
+    Object.defineProperties(video, { videoWidth: { value: 1600 }, videoHeight: { value: 1000 } });
+    await act(async () => void fireEvent(video, new Event("resize")));
+    expect(main?.style.getPropertyValue("--screen-shape")).toBe("1.6");
+    expect(main?.querySelector(".ac-call-tile")?.getAttribute("data-foot")).toBe("under");
+    expect(main?.textContent).toContain("Compartilhando a tela");
+    const strip = within(stage()).getByRole("region", { name: "Pessoas na chamada" });
     expect(
-      [...(strip?.querySelectorAll("[data-call-identity]") ?? [])].map((t) => t.getAttribute("data-call-identity")),
+      [...strip.querySelectorAll("[data-call-identity]:not([data-main])")].map((t) =>
+        t.getAttribute("data-call-identity"),
+      ),
     ).toEqual([`a:${ADA_ID}`, "u:u-walter"]);
     expect(stage().querySelector(".call-grid")).toBeNull();
     cleanup();
     await open(withCall(seedState(), { screens: ["u:u-walter"] }, [ADA_ID]));
     await click(screen().getByRole("button", { name: "Entrar" }));
-    expect(stage().querySelector('.call-stage__main [data-call-identity="u:u-walter"]')).not.toBeNull();
+    expect(stage().querySelector('[data-call-identity="u:u-walter"][data-main]')).not.toBeNull();
     expect(stage().querySelector(".call-grid")).toBeNull();
+  });
+
+  describe("zoom on a shared screen", () => {
+    const RECT = { left: 0, top: 0, width: 800, height: 500, right: 800, bottom: 500, x: 0, y: 0 } as DOMRect;
+    const main = () => stage().querySelector<HTMLElement>("[data-call-identity][data-main]") as HTMLElement;
+    const picture = () => {
+      const el = within(main()).getByRole("group", { name: "João, Compartilhando a tela" });
+      el.getBoundingClientRect = () => RECT;
+      Object.defineProperties(el, {
+        clientWidth: { configurable: true, value: RECT.width },
+        clientHeight: { configurable: true, value: RECT.height },
+      });
+      return el;
+    };
+    const moved = () => main().querySelector<HTMLElement>(".call-zoom__view")?.style.transform ?? "";
+    const level = () => main().querySelector(".call-zoom__level")?.textContent?.replace(/\s/g, "");
+    const video = () => main().querySelector("video") as HTMLVideoElement;
+    const shape = async (w: number, h: number) => {
+      Object.defineProperties(video(), {
+        videoWidth: { configurable: true, value: w },
+        videoHeight: { configurable: true, value: h },
+      });
+      await act(async () => void fireEvent(video(), new Event("resize")));
+    };
+    const watch = async () => {
+      await open(withCall(seedState(), { screens: ["u:u-joao"] }, [ADA_ID], ["u-joao"]));
+      await click(screen().getByRole("button", { name: "Entrar" }));
+      await shape(1600, 1000);
+    };
+    const fire = (run: () => void) => act(async () => run());
+
+    test("a double click zooms in where it lands and back; the video is asked for whole meanwhile", async () => {
+      await watch();
+      expect(level()).toBe("100%");
+      await fire(() => void fireEvent.doubleClick(picture(), { clientX: 800, clientY: 0 }));
+      expect(moved()).toBe("translate(-100%, 0%) scale(2)");
+      expect(level()).toBe("200%");
+      expect(video().hasAttribute("data-zoomed")).toBe(true);
+      // Its tile keeps its size and its place, and a click on it never lets it go.
+      expect(main().style.getPropertyValue("--screen-shape")).toBe("1.6");
+      expect(within(main()).queryByRole("button", { name: /ixar João/ })).toBeNull();
+      await fire(() => void fireEvent.doubleClick(picture(), { clientX: 10, clientY: 10 }));
+      expect(moved()).toBe("");
+      expect(video().hasAttribute("data-zoomed")).toBe(false);
+    });
+
+    test("ctrl and the wheel zoom at the pointer, the wheel alone and a drag move it, never past its edges", async () => {
+      await watch();
+      const wheel = async (init: WheelEventInit) => {
+        const e = Object.assign(new Event("wheel", { bubbles: true, cancelable: true }), {
+          deltaMode: 0,
+          deltaX: 0,
+          deltaY: 0,
+          clientX: 0,
+          clientY: 0,
+          ...init,
+        });
+        await fire(() => void picture().dispatchEvent(e));
+        return e.defaultPrevented;
+      };
+      // Whole, a plain wheel is the page's.
+      expect(await wheel({ deltaY: 40 })).toBe(false);
+      expect(moved()).toBe("");
+      expect(await wheel({ deltaY: -Math.log(2) * 100, ctrlKey: true, clientX: 0, clientY: 0 })).toBe(true);
+      expect(level()).toBe("200%");
+      expect(moved()).toBe("translate(0%, 0%) scale(2)");
+      expect(await wheel({ deltaX: 100, deltaY: 62.5 })).toBe(true);
+      expect(moved()).toBe("translate(-12.5%, -12.5%) scale(2)");
+      const drag = (type: string, clientX: number, clientY: number) =>
+        fire(
+          () =>
+            void fireEvent(
+              picture(),
+              Object.assign(new MouseEvent(type, { bubbles: true, clientX, clientY }), { pointerId: 1 }),
+            ),
+        );
+      await drag("pointerdown", 400, 250);
+      await drag("pointermove", 300, 250);
+      expect(moved()).toBe("translate(-25%, -12.5%) scale(2)");
+      await drag("pointermove", 4000, 4000);
+      expect(moved()).toBe("translate(0%, 0%) scale(2)");
+      await drag("pointerup", 4000, 4000);
+      await drag("pointermove", 100, 100);
+      expect(moved()).toBe("translate(0%, 0%) scale(2)");
+    });
+
+    test("the bar and the keys: minus, the level, plus up to 400%, Fit; Esc fits it before anything else", async () => {
+      await watch();
+      const bar = within(within(main()).getByRole("toolbar", { name: "Zoom" }));
+      const out = bar.getByRole("button", { name: "Reduzir" }) as HTMLButtonElement;
+      const more = bar.getByRole("button", { name: "Ampliar" }) as HTMLButtonElement;
+      const fit = bar.getByRole("button", { name: "Ajustar" }) as HTMLButtonElement;
+      expect([out.disabled, more.disabled, fit.disabled]).toEqual([true, false, true]);
+      await click(more);
+      expect(level()).toBe("150%");
+      const key = async (k: string) => {
+        const e = new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true });
+        await fire(() => void picture().dispatchEvent(e));
+        return e.defaultPrevented;
+      };
+      await key("+");
+      await key("+");
+      await key("+");
+      expect(level()).toBe("400%");
+      expect(more.disabled).toBe(true);
+      const before = moved();
+      await key("ArrowRight");
+      expect(moved()).not.toBe(before);
+      expect(await key("Escape")).toBe(true);
+      expect(level()).toBe("100%");
+      expect(await key("Escape")).toBe(false);
+      await key("+");
+      await click(fit);
+      expect(level()).toBe("100%");
+    });
+
+    test("another window shared shows whole; the same one at another size keeps the zoom", async () => {
+      await watch();
+      await fire(() => void fireEvent.doubleClick(picture(), { clientX: 0, clientY: 0 }));
+      await shape(799, 501);
+      expect(level()).toBe("200%");
+      await shape(900, 1600);
+      expect(level()).toBe("100%");
+    });
+
+    test("no zoom on a small tile, a camera or my picture in the small window", async () => {
+      await watch();
+      expect(stage().querySelectorAll(".call-zoom__bar")).toHaveLength(1);
+      await click(within(stage()).getByRole("button", { name: "Fixar Ada para mim" }));
+      expect(stage().querySelector(".call-zoom__bar")).toBeNull();
+      await toEng();
+      expect(document.querySelector(".call-zoom__bar")).toBeNull();
+    });
+  });
+
+  test("the small window's channel and the names in the sidebar's call say themselves whole in their tips", async () => {
+    const state = withCall(seedState(), {}, [ADA_ID], ["u-joao"]);
+    await open(state);
+    await click(screen().getByRole("button", { name: "Entrar" }));
+    await toEng();
+    await click(
+      within(document.querySelector<HTMLElement>("nav.sidebar") as HTMLElement).getByRole("link", { name: /general/ }),
+    );
+    expect(document.querySelector(".call-mini__who > b")?.getAttribute("title")).toBe("eng");
+    const names = [...document.querySelectorAll(".voice-roster__name")];
+    expect(names.length).toBeGreaterThan(1);
+    expect(names.map((n) => n.getAttribute("title"))).toEqual(names.map((n) => n.textContent));
+  });
+
+  test("a strip with more tiles than it shows fades at the edge they are past", async () => {
+    await open(withCall(seedState(), {}, [ADA_ID, ATLAS_ID]));
+    await click(screen().getByRole("button", { name: "Entrar" }));
+    await click(within(stage()).getByRole("button", { name: "Fixar Ada para mim" }));
+    const strip = stage().querySelector<HTMLElement>(".call-stage__strip") as HTMLElement;
+    Object.defineProperties(strip, { clientWidth: { value: 700 }, scrollWidth: { value: 1200 } });
+    await act(async () => void fireEvent.scroll(strip));
+    expect([strip.dataset.fadeStart, strip.dataset.fadeEnd]).toEqual(["false", "true"]);
+    strip.scrollLeft = 500;
+    await act(async () => void fireEvent.scroll(strip));
+    expect([strip.dataset.fadeStart, strip.dataset.fadeEnd]).toEqual(["true", "false"]);
+  });
+
+  test("the strip's tiles share its width, whole, down to 128 px, and only then does it scroll", async () => {
+    const own = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+    let width = 1000;
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => width });
+    try {
+      const tileW = async (agents: number) => {
+        const ids = [ADA_ID, ATLAS_ID, ...Array.from({ length: agents - 2 }, (_, i) => `agent-${i}`)];
+        await open(withCall(seedState(), {}, ids));
+        await click(screen().getByRole("button", { name: "Entrar" }));
+        await click(within(stage()).getByRole("button", { name: "Fixar Ada para mim" }));
+        const strip = stage().querySelector<HTMLElement>(".call-stage__strip");
+        const w = strip?.style.getPropertyValue("--strip-tile-w");
+        cleanup();
+        return w;
+      };
+      // Two tiles, then seven that share the width, then seven a narrow stage cannot hold: two and a bit show.
+      expect(await tileW(2)).toBe("192px");
+      expect(await tileW(7)).toBe("142px");
+      width = 700;
+      expect(await tileW(7)).toBe("140px");
+    } finally {
+      if (own) Object.defineProperty(HTMLElement.prototype, "clientWidth", own);
+      else Reflect.deleteProperty(HTMLElement.prototype, "clientWidth");
+    }
+  });
+
+  test("the right hand's shared screen is the place it works in for that call: the shared one in a channel, mine in my DM with it", async () => {
+    const watched = async (dm: boolean) => {
+      const state = withCall(withRightHand(seedState()), { screens: [`a:${LODI_ID}`] }, [LODI_ID]);
+      if (dm) {
+        seedDm(state, { type: "agent", id: LODI_ID });
+        const mine = state.dms.find((d) => d.with.id === LODI_ID);
+        if (mine) mine.channelId = ENG_ID;
+      }
+      const api = createFakeApi(state);
+      fakeBrowserOf.get(api)?.desktops.set(LODI_ID, { available: true, reason: null, running: true });
+      const realtime = fakeSockets();
+      const screens: string[] = [];
+      const createSocket: SocketFactory = (url) => {
+        if (!url.includes("/api/desktop")) return realtime.factory(url);
+        screens.push(url);
+        return { addEventListener() {}, close() {}, binaryType: "blob" } as unknown as ReturnType<SocketFactory>;
+      };
+      const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api, createSocket });
+      await settle(6);
+      await click(screen().getByRole("button", { name: "Entrar" }));
+      await settle(8);
+      // The small window's tile, away from the call, is the same screen.
+      await act(async () => r.router.history.push(`/org/${ORG_ID}/c/${GENERAL_ID}`));
+      await settle(12);
+      expect(document.querySelector(".call-mini__tiles .dsk-screen")).not.toBeNull();
+      expect(screens.length).toBeGreaterThan(1);
+      const seats = new Set(screens.map((u) => new URL(u, "http://app.example.com").searchParams.get("seat")));
+      const asked = new Set(
+        state.calls.filter((c) => c.method === "desktop.status" && c.args[1] === LODI_ID).map((c) => c.args[2] ?? null),
+      );
+      cleanup();
+      return { seats: [...seats], asked: [...asked] };
+    };
+    expect(await watched(false)).toEqual({ seats: ["shared"], asked: ["shared"] });
+    expect(await watched(true)).toEqual({ seats: [null], asked: [null] });
   });
 
   test("an agent's shared screen: the right click on its picture opens the tile's menu, though the viewer stops it", async () => {
@@ -642,6 +919,16 @@ describe("calls in a conversation", () => {
           return this.classList.contains("call-captions") ? size : 0;
         },
       });
+    const native = globalThis.ResizeObserver;
+    const sized = new Map<Element, () => void>();
+    globalThis.ResizeObserver = class {
+      constructor(private readonly told: ResizeObserverCallback) {}
+      observe(target: Element) {
+        if (target.matches(".call-captions")) sized.set(target, () => this.told([], this as unknown as ResizeObserver));
+      }
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
     try {
       await open(withCall(seedState(), { captions: [line(0), line(1)] }));
       await click(screen().getByRole("button", { name: "Entrar" }));
@@ -654,17 +941,195 @@ describe("calls in a conversation", () => {
       const say = async (i: number) => {
         await act(async () => fakeMediaRooms.at(-1)?.caption(line(i)));
       };
+      // A nudge of the wheel: still following.
+      box.scrollTop = 480;
+      await act(async () => void fireEvent.scroll(box));
+      await scrollTo(465);
+      await say(5);
+      expect(box.scrollTop).toBe(600);
       // Two lines up.
       await scrollTo(440);
       await say(2);
       expect(box.scrollTop).toBe(440);
+      sized.get(box)?.();
+      expect(box.scrollTop).toBe(440);
       await scrollTo(480);
       await say(3);
       expect(box.scrollTop).toBe(600);
+      // The box dragged shorter: no scroll is told of, and the newest line stays in sight.
+      box.scrollTop = 300;
+      sized.get(box)?.();
+      expect(box.scrollTop).toBe(600);
     } finally {
+      globalThis.ResizeObserver = native;
       for (const [name, was] of own)
         if (was) Object.defineProperty(HTMLElement.prototype, name, was);
         else Reflect.deleteProperty(HTMLElement.prototype, name);
+    }
+  });
+
+  test("the captions' top edge sizes them, two lines to half the stage, kept for the next call", async () => {
+    const tall = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientHeight");
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.classList.contains("call-stage") ? 600 : 0;
+      },
+    });
+    const native = globalThis.ResizeObserver;
+    // As a browser's: each box it is given is told of once, after the layout.
+    globalThis.ResizeObserver = class {
+      constructor(private readonly told: ResizeObserverCallback) {}
+      observe(target: Element) {
+        if (target.matches(".call-stage"))
+          this.told([{ target } as ResizeObserverEntry], this as unknown as ResizeObserver);
+      }
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    const line = { id: "k0", speaker: `a:${ADA_ID}`, text: "Linha", final: true, lang: "pt" };
+    const join = async () => {
+      await open(withCall(seedState(), { captions: [line] }));
+      await click(screen().getByRole("button", { name: "Entrar" }));
+      await click(within(stage()).getByRole("button", { name: "Legendas" }));
+      return within(stage()).getByRole("separator", { name: "Altura das legendas" });
+    };
+    const height = () => stage().style.getPropertyValue("--captions-h");
+    try {
+      const grip = await join();
+      expect(height()).toBe("");
+      await act(async () => void fireEvent.keyDown(grip, { key: "End" }));
+      expect(height()).toBe("300px");
+      await act(async () => void fireEvent.keyDown(grip, { key: "Home" }));
+      expect(height()).toBe("48px");
+      cleanup();
+      const again = await join();
+      expect(height()).toBe("48px");
+      await act(async () => void fireEvent.doubleClick(again));
+      expect(height()).toBe("");
+    } finally {
+      for (const key of Object.keys(localStorage))
+        if (key.startsWith("agentes.call.captionsHeight")) localStorage.removeItem(key);
+      globalThis.ResizeObserver = native;
+      if (tall) Object.defineProperty(HTMLElement.prototype, "clientHeight", tall);
+      else Reflect.deleteProperty(HTMLElement.prototype, "clientHeight");
+    }
+  });
+
+  test("Ver perfil opens the agent's page beside the call, which stays; Chat goes back to the chat", async () => {
+    const r = await open(withCall(seedState()));
+    await click(screen().getByRole("button", { name: "Entrar" }));
+    const at = r.router.state.location.pathname;
+    const chat = callPage().getByRole("button", { name: "Chat" });
+    const side = () => callPage().getByRole("complementary", { name: "Ao lado da chamada" });
+    const profile = async () => {
+      const menu = await openMenu("Ações para Ada");
+      await click(within(menu).getByRole("menuitem", { name: "Ver perfil" }), 12);
+      expect(within(side()).getByRole("heading", { name: "Perfil" })).toBeTruthy();
+    };
+    await click(chat);
+    await profile();
+    expect(r.router.state.location.pathname).toBe(at);
+    expect(side().querySelector(".call-page__profile")?.textContent).toContain("Ada");
+    for (const name of ["Silenciar", "Sair"])
+      expect(within(stage()).getByRole("button", { name }).closest("[inert]")).toBeNull();
+    expect(chat.getAttribute("aria-pressed")).toBe("false");
+    await click(chat);
+    expect(chat.getAttribute("aria-pressed")).toBe("true");
+    expect(within(side()).getByRole("heading", { level: 2 }).textContent).toBe("Chat");
+    // Asked for again, it opens: the Chat press before it closes only the page it was made on.
+    await profile();
+    await act(async () => void fireEvent.keyDown(window, { key: "Escape" }));
+    await settle(4);
+    expect(within(side()).getByRole("heading", { level: 2 }).textContent).toBe("Chat");
+  });
+
+  test("another agent's profile over one with unsaved edits asks first, and keeps them", async () => {
+    await open(withCall(seedState(), {}, [ADA_ID, ATLAS_ID]));
+    await click(screen().getByRole("button", { name: "Entrar" }));
+    const side = () => callPage().getByRole("complementary", { name: "Ao lado da chamada" });
+    const profile = async (name: string) => {
+      const menu = await openMenu(`Ações para ${name}`);
+      await click(within(menu).getByRole("menuitem", { name: "Ver perfil" }), 12);
+    };
+    await profile("Ada");
+    const tab = within(side()).getByRole("tab", { name: /Instruções/ });
+    await act(async () => fireEvent.mouseDown(tab, { button: 0 }));
+    await settle(6);
+    const words = () => within(side()).getByRole("textbox", { name: "Instruções" }) as HTMLTextAreaElement;
+    await act(async () => fireEvent.change(words(), { target: { value: "Outra coisa." } }));
+    await profile("Atlas");
+    const ask = () => screen().getByRole("dialog", { name: "Sair sem salvar?" });
+    await click(within(ask()).getByRole("button", { name: "Continuar editando" }));
+    expect(words().value).toBe("Outra coisa.");
+    // Asked again, and let go of: the next one opens.
+    await profile("Atlas");
+    await click(within(ask()).getByRole("button", { name: "Descartar e sair" }));
+    await profile("Atlas");
+    expect(side().querySelector(".call-page__profile")?.textContent).toContain("Atlas");
+  });
+
+  test("a profile's unsaved edits beside a call: the focus view leaves them alone, Back and the call ending ask first", async () => {
+    const state = withCall(seedState());
+    const { router, sockets } = await open(state);
+    await act(async () => sockets.last().open());
+    await click(screen().getByRole("button", { name: "Entrar" }));
+    const menu = await openMenu("Ações para Ada");
+    await click(within(menu).getByRole("menuitem", { name: "Ver perfil" }), 12);
+    await act(async () => fireEvent.mouseDown(screen().getByRole("tab", { name: /Instruções/ }), { button: 0 }));
+    await settle(6);
+    const words = () => screen().getByRole("textbox", { name: "Instruções" }) as HTMLTextAreaElement;
+    await act(async () => fireEvent.change(words(), { target: { value: "Outra coisa." } }));
+    const ask = () => screen().queryByRole("dialog", { name: "Sair sem salvar?" });
+    const keep = async () => {
+      await click(within(ask() as HTMLElement).getByRole("button", { name: "Continuar editando" }), 6);
+      expect(ask() === null).toBe(true);
+      expect(words().value).toBe("Outra coisa.");
+    };
+    // Nothing closes: nothing to ask.
+    await click(callPage().getByRole("button", { name: "Modo foco" }));
+    expect(ask() === null).toBe(true);
+    expect(router.state.location.search).toMatchObject({ focus: true });
+    await act(
+      async () =>
+        void router.navigate({ to: "/org/$orgId/c/$channelId", params: { orgId: ORG_ID, channelId: GENERAL_ID } }),
+    );
+    await settle(6);
+    await keep();
+    const call = state.voiceCalls?.live[0];
+    if (!call) throw new Error("no call");
+    const ended = { ...call, state: "ended" as const, endedAt: NOW.toISOString(), endReason: "empty" as const };
+    call.state = "ended";
+    const event = { type: "call.ended", channelId: ENG_ID, call: ended };
+    await act(async () => sockets.last().push({ type: "event", channelId: ENG_ID, event }));
+    await settle(8);
+    await keep();
+    expect(screen().getByText("A chamada terminou.")).toBeTruthy();
+    // Let go of, the page goes on to its conversation as it does with nothing unsaved.
+    await click(
+      within(screen().getByRole("complementary", { name: "Ao lado da chamada" })).getByRole("button", {
+        name: "Fechar",
+      }),
+    );
+    await click(within(ask() as HTMLElement).getByRole("button", { name: "Descartar e sair" }), 12);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${ENG_ID}`);
+  });
+
+  test("someone the workspace's lists don't have yet: a bar where the name goes, never a made-up name", async () => {
+    const state = withCall(seedState());
+    const id = "0190f000-0000-7000-8000-0000000000ff";
+    const coming = "0190f000-0000-7000-8000-0000000000fe";
+    state.voiceCalls?.live[0]?.participants.push(
+      { kind: "agent", id, state: "in", voice: "on" },
+      { kind: "agent", id: coming, state: "joining", voice: "on" },
+      { kind: "person", id: "u-new", state: "in", voice: null },
+    );
+    await open(state);
+    await click(screen().getByRole("button", { name: "Entrar" }));
+    for (const identity of [`a:${id}`, `a:${coming}`, "u:u-new"]) {
+      const tile = stage().querySelector(`[data-call-identity="${identity}"] .ac-call-tile`);
+      expect(tile?.querySelector(".ac-call-tile__name .ac-skeleton")).not.toBeNull();
+      expect(tile?.textContent).toBe("");
     }
   });
 
@@ -747,6 +1212,137 @@ describe("calls in a conversation", () => {
     expect(mark.getAttribute("title")).toContain("1 de janeiro");
   });
 
+  /** #eng's call, joined, where Ada's AI can't answer. */
+  const withAi = async (ai: CallAgentAi, room: FakeRoom = {}, dress?: (state: State) => void) => {
+    const state = withCall(seedState(), room);
+    const ada = state.voiceCalls?.live[0]?.participants.find((p) => p.id === ADA_ID);
+    if (ada) ada.ai = ai;
+    dress?.(state);
+    await open(state);
+    await click(screen().getByRole("button", { name: "Entrar" }));
+    return state;
+  };
+  const adaTile = () => {
+    // Not by role: under an open dialog the page is hidden from the accessibility tree.
+    const el = document.querySelector<HTMLElement>(`.call-stage [data-call-identity="a:${ADA_ID}"]`);
+    if (!el) throw new Error("no tile for Ada");
+    return el;
+  };
+  const adaOf = (state: State) => {
+    const ada = state.agents.find((a) => a.id === ADA_ID);
+    if (!ada) throw new Error("no Ada");
+    return ada;
+  };
+  const chips = () => [...adaTile().querySelectorAll(".ac-call-tile__chip")];
+
+  test("an agent whose AI can't answer: one chip in place of Thinking, its microphone off, its way out over the call", async () => {
+    const state = await withAi({ code: "no_ai", reason: "no_key" }, { activity: { [`a:${ADA_ID}`]: "thinking" } });
+    expect(chips().map((c) => c.textContent)).toEqual(["Sem IA"]);
+    expect(adaTile().querySelector(".ac-call-tile__aura")).toBeNull();
+    expect(within(adaTile()).getByRole("img", { name: "Microfone desligado" })).toBeTruthy();
+    // The people in its call read the same in the sidebar, in the voice slot.
+    const mark = document.querySelector(".voice-roster__voice [data-mark='ai']");
+    expect(mark && within(mark as HTMLElement).getByRole("img", { name: "Sem IA" })).toBeTruthy();
+    await click(within(adaTile()).getByRole("button", { name: /^Sem IA\. Por que Ada/ }));
+    const card = screen().getByRole("dialog", { name: /Por que Ada/ });
+    expect(card.textContent).toContain("Ada não vai responder");
+    await click(within(card).getByRole("button", { name: "Conectar" }));
+    // The existing dialog, and still in the call.
+    expect(screen().queryByRole("dialog", { name: /Por que Ada/ })).toBeNull();
+    expect(screen().getAllByRole("dialog").length).toBe(1);
+    expect(state.calls.some((c) => c.method === "calls.leave")).toBe(false);
+    expect(adaTile()).toBeTruthy();
+  });
+
+  test("whoever can't fix it reads who can, with no button", async () => {
+    await withAi({ code: "no_ai" }, {}, (state) => {
+      const mine = state.me?.organizations[0];
+      if (mine) Object.assign(mine, { role: "member", permissions: ["read", "talk_to_agents"] });
+      const ada = adaOf(state);
+      ada.ownerUserId = "u-joao";
+      ada.owns = false;
+      ada.canManage = false;
+    });
+    await click(within(adaTile()).getByRole("button", { name: /Por que Ada/ }));
+    const card = screen().getByRole("dialog", { name: /Por que Ada/ });
+    expect(card.textContent).toContain("Quem conecta a IA de Ada");
+    expect(card.textContent).toContain("João");
+    expect(within(card).queryByRole("button")).toBeNull();
+  });
+
+  test("a limit says when it is back; a cause that is someone else's alone shows nothing here", async () => {
+    await withAi({ code: "limit", resetsAt: "2030-01-02T15:00:00.000Z" });
+    expect(chips()[0]?.textContent).toMatch(/^Sem limite · volta /);
+    cleanup();
+    await withAi({ code: "not_yours", people: ["u-joao"] });
+    expect(chips()).toEqual([]);
+    expect(within(adaTile()).queryByRole("img", { name: "Microfone desligado" })).toBeNull();
+    expect(document.querySelector("[data-mark='ai']")).toBeNull();
+    cleanup();
+    // Mine alone: the chip, but it still talks with the others, so its microphone stays on.
+    await withAi({ code: "not_yours", people: ["u-walter"] }, {}, (state) => {
+      const ada = adaOf(state);
+      ada.brain = { kind: "claude_code", model: null, planOwnerOnly: { ownerUserId: "u-joao", canOpen: false } };
+    });
+    expect(chips().map((c) => c.textContent)).toEqual(["Não responde a você"]);
+    expect(within(adaTile()).queryByRole("img", { name: "Microfone desligado" })).toBeNull();
+    await click(within(adaTile()).getByRole("button", { name: /Por que Ada/ }));
+    const card = screen().getByRole("dialog", { name: /Por que Ada/ });
+    expect(within(card).getByRole("button", { name: /João/ })).toBeTruthy();
+  });
+
+  test("out of voice time too: the chip says the AI, the muted mark keeps the voice time's words", async () => {
+    await withAi({ code: "failing" }, { capped: true });
+    expect(chips().map((c) => c.textContent)).toEqual(["IA sem resposta"]);
+    expect(within(adaTile()).getByRole("img", { name: /O tempo de voz deste mês acabou/ })).toBeTruthy();
+  });
+
+  test("before the call: an agent with no AI says so where it is invited, and can still be invited", async () => {
+    const state = voiceChannel(seedState());
+    state.voiceCalls = fakeVoiceCalls({ ownAi: true });
+    state.aiStatus = { any: true, agents: [{ agentId: ATLAS_ID, state: "no_ai" }] };
+    await open(state);
+    await click(screen().getAllByRole("button", { name: "Iniciar chamada" })[0] as HTMLElement);
+    await click(within(stage()).getByRole("button", { name: "Convidar" }));
+    const atlas = within(screen().getByRole("dialog", { name: "Convidar para a chamada" })).getByRole("button", {
+      name: /Atlas/,
+    });
+    expect(atlas.querySelector(".ac-mediarow__meta")?.textContent).toBe("Sem IA");
+    await click(atlas);
+    expect(state.calls.some((c) => c.method === "calls.inviteAgent" && c.args[1] === ATLAS_ID)).toBe(true);
+  });
+
+  test("the call's page: an agent that can't answer says why in the people list, its details a press away", async () => {
+    await withAi({ code: "no_ai" });
+    await click(callPage().getByRole("button", { name: "Pessoas" }));
+    const side = callPage().getByRole("complementary", { name: "Ao lado da chamada" });
+    await click(within(side).getByRole("button", { name: /^Sem IA/ }));
+    expect(
+      within(screen().getByRole("dialog", { name: /^Sem IA/ })).getByRole("button", { name: "Conectar" }),
+    ).toBeTruthy();
+  });
+
+  test("an agent's DM: the call button says why it won't answer, and still calls", async () => {
+    const state = seedState();
+    seedDm(state, { type: "agent", id: ADA_ID });
+    state.voiceCalls = fakeVoiceCalls({ ownAi: true });
+    state.aiStatus = { any: true, agents: [{ agentId: ADA_ID, state: "no_ai" }] };
+    await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api: createFakeApi(state) });
+    await settle(8);
+    await click(screen().getByRole("button", { name: "Ligar para Ada: Sem IA" }));
+    expect(state.calls.some((c) => c.method === "calls.start")).toBe(true);
+  });
+
+  test("where the server's own AI speaks in calls, an agent with no AI answers there: nothing says it won't", async () => {
+    const state = seedState();
+    seedDm(state, { type: "agent", id: ADA_ID });
+    state.voiceCalls = fakeVoiceCalls();
+    state.aiStatus = { any: true, agents: [{ agentId: ADA_ID, state: "no_ai" }] };
+    await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api: createFakeApi(state) });
+    await settle(8);
+    expect(screen().getByRole("button", { name: "Ligar para Ada" })).toBeTruthy();
+  });
+
   test("an agent waiting for its voice reads as joining in a moment, never as full", async () => {
     const state = withCall(seedState());
     const call = state.voiceCalls?.live[0];
@@ -757,6 +1353,7 @@ describe("calls in a conversation", () => {
   });
 
   test("an agent sharing its screen: its camera stays while the screen opens, never a dark tile; sharing mine says agents see it", async () => {
+    FakeRfb.held = [];
     const devices = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");
     Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getDisplayMedia: () => {} } });
     try {
@@ -775,14 +1372,25 @@ describe("calls in a conversation", () => {
       await click(screen().getByRole("button", { name: "Entrar" }));
       await settle(8);
       const tile = stage().querySelector(`[data-call-identity="a:${ADA_ID}"]`);
-      expect(tile?.textContent).toContain("Ada está compartilhando a tela");
+      expect(tile?.textContent).toContain("Abrindo a tela");
+      expect(tile?.textContent).not.toContain("Compartilhando a tela");
       // Still opening (its socket never connects here): the camera in front, the screen mounted behind it.
       expect(within(tile as HTMLElement).getByRole("img", { name: /Câmera de Ada/ })).toBeTruthy();
-      expect(tile?.querySelector(".call-tile-stack__behind .dsk-screen")).not.toBeNull();
+      const view = tile?.querySelector(".call-tile-stack__screen[data-behind] .dsk-screen");
+      expect(view).toBeTruthy();
       expect(tile?.querySelector(".ac-call-tile__face")).toBeNull();
       // Watch only, as a browser card's view: never control, never a wake.
       expect(screens.some((u) => u.includes(ADA_ID) && u.includes("mode=watch") && u.includes("preview"))).toBe(true);
       expect(within(stage()).getByRole("button", { name: /os agentes da chamada também veem/ })).toBeTruthy();
+      // The same view wherever its tile goes, its camera off too: one mounted again would connect again.
+      const opened = screens.length;
+      await click(within(stage()).getByRole("button", { name: "Fixar Você para mim" }));
+      expect(stage().querySelector('[data-call-identity="u:u-walter"][data-main]')).not.toBeNull();
+      const menu = await openMenu("Ações para Ada");
+      await click(within(menu).getByRole("menuitem", { name: "Desligar a câmera de Ada" }));
+      await click(within(stage()).getByRole("button", { name: "Fixar Ada para mim" }));
+      expect(stage().querySelector("[data-call-identity][data-main] .dsk-screen")).toBe(view as Element);
+      expect(screens).toHaveLength(opened);
     } finally {
       if (devices) Object.defineProperty(navigator, "mediaDevices", devices);
       else Reflect.deleteProperty(navigator, "mediaDevices");
@@ -796,9 +1404,9 @@ describe("calls in a conversation", () => {
     const tile = stage().querySelector(`[data-call-identity="a:${ADA_ID}"]`) as HTMLElement;
     // Never what looks like its camera going off, nor "sharing" over a screen nobody sees.
     expect(within(tile).getByRole("img", { name: /Câmera de Ada/ })).toBeTruthy();
-    expect(tile.textContent).not.toContain("Ada está compartilhando a tela");
+    expect(tile.textContent).not.toMatch(/Compartilhando a tela|Abrindo a tela/);
     expect(
-      tile.querySelector(".ac-call-tile__video:not([data-hidden]) .call-tile-stack__behind .dsk-screen"),
+      tile.querySelector(".ac-call-tile__video:not([data-hidden]) .call-tile-stack__screen[data-behind] .dsk-screen"),
     ).not.toBeNull();
     expect(tile.querySelector(".ac-call-tile__face")).toBeNull();
   });
@@ -859,6 +1467,12 @@ describe("calls in a conversation", () => {
       expect(state.voiceCalls?.room?.previews).toHaveLength(1);
       expect(panel.textContent).toContain("Só você vê isto");
       expect(panel.querySelector("video")).toBe(state.voiceCalls?.room?.previews?.[0] ?? null);
+      // The two blurs show my own camera, not one of the pictures.
+      for (const name of ["Desfocar um pouco", "Desfocar muito"]) {
+        const tile = within(panel).getByRole("button", { name });
+        expect(tile.querySelector("canvas")).toBeNull();
+        expect(tile.querySelector("video")?.dataset.shows).toBe(`u:${state.me?.user.id} plain`);
+      }
       await pick(within(panel).getByRole("combobox", { name: "Câmera" }), "Desk camera");
       expect(state.voiceCalls?.room?.cameras).toEqual(["cam-desk"]);
       expect(localStorage.getItem("agentes.call.camera")).toBe("cam-desk");
@@ -986,8 +1600,15 @@ describe("calls in a conversation", () => {
     expect(tile?.querySelector('[aria-label="Microfone desligado"]')).toBeNull();
     await click(within(stage()).getByRole("button", { name: "Convidar" }));
     dialog = screen().getByRole("dialog", { name: "Convidar para a chamada" });
-    expect(within(dialog).queryByRole("button", { name: /João/ })).toBeNull();
-    expect(dialog.querySelector(".call-invite__group")).toBeNull();
+    // Still listed, last and off, with why.
+    const joao = within(dialog).getByRole<HTMLButtonElement>("button", { name: /João/ });
+    expect(joao.disabled).toBe(true);
+    expect(joao.textContent).toContain("Chamando");
+    expect([...dialog.querySelectorAll(".call-invite button")].at(-1)).toBe(joao);
+    expect([...dialog.querySelectorAll(".call-invite__group")].map((h) => h.textContent)).toEqual([
+      "Agentes",
+      "Na chamada",
+    ]);
   });
 
   test("invite an agent: a search over the rows, and the inviting row stays, off, with the loader after its words", async () => {
@@ -1152,6 +1773,56 @@ describe("calls in a conversation", () => {
     expect(mine()?.querySelector(".ac-call-tile__chip")).toBeNull();
   });
 
+  test("someone on a weak connection has the mark by their name, unless their tile says Reconnecting already", async () => {
+    const state = withCall(
+      seedState(),
+      { weak: ["u:u-joao", "u:u-bia"], away: ["u:u-bia"] },
+      [ADA_ID],
+      ["u-joao", "u-bia"],
+    );
+    await open(state);
+    await click(screen().getByRole("button", { name: "Entrar" }));
+    const marks = [...stage().querySelectorAll(".ac-call-tile__weak")];
+    expect(marks.map((m) => m.closest("[data-call-identity]")?.getAttribute("data-call-identity"))).toEqual([
+      "u:u-joao",
+    ]);
+    expect(marks[0]?.getAttribute("aria-label")).toMatch(/^A conexão de .+ está instável$/);
+  });
+
+  test("someone whose connection dropped says Reconnecting on their tile, and nobody else", async () => {
+    const state = withCall(seedState(), { away: ["u:u-joao"] }, [ADA_ID], ["u-joao"]);
+    await open(state);
+    await click(screen().getByRole("button", { name: "Entrar" }));
+    const dropped = (who: string) =>
+      stage().querySelector(`[data-call-identity="${who}"] .ac-call-tile__dropped[aria-label="Reconectando"]`);
+    expect(dropped("u:u-joao")).not.toBeNull();
+    expect(dropped(`a:${ADA_ID}`)).toBeNull();
+    expect(dropped(`u:${state.me?.user.id}`)).toBeNull();
+  });
+
+  test("a microphone nobody hears says so over the call, with the microphones to pick from, until it is heard or put away", async () => {
+    const state = withCall(seedState());
+    await open(state);
+    await click(screen().getByRole("button", { name: "Entrar" }));
+    const room = fakeMediaRooms.at(-1);
+    if (!room) throw new Error("no room");
+    const notice = () => stage().querySelector<HTMLElement>(".call-notice");
+    expect(notice()).toBeNull();
+    await act(async () => room.micTrouble("silent"));
+    expect(within(notice() as HTMLElement).getByText("Não estamos ouvindo seu microfone.")).toBeTruthy();
+    expect(within(notice() as HTMLElement).getByRole("combobox", { name: "Dispositivo de entrada" })).toBeTruthy();
+    await act(async () => room.micTrouble(null));
+    expect(notice()).toBeNull();
+    await act(async () => room.micTrouble("faint"));
+    expect(notice()?.textContent).toContain("Seu microfone está muito baixo.");
+    await click(within(notice() as HTMLElement).getByRole("button", { name: "Fechar" }));
+    expect(notice()).toBeNull();
+    // Reading another page, the small window's bar says it.
+    await act(async () => room.micTrouble("silent"));
+    await click(document.querySelector<HTMLElement>(`nav a[href$="/c/${GENERAL_ID}"]`) as HTMLElement);
+    expect(document.querySelector(".call-mini")?.textContent).toContain("Não estamos ouvindo seu microfone.");
+  });
+
   test("away from the call: the small window's bar is where and how long, one group of mic, camera and hand, and Leave; Back sits in its corner", async () => {
     const state = withCall(seedState());
     const eng = state.channels.find((c) => c.id === ENG_ID);
@@ -1222,13 +1893,17 @@ describe("calls in a conversation", () => {
   });
 
   test("a join that never finishes can be left from the call's page, and its seat goes", async () => {
-    const state = withCall(seedState(), { hang: true });
+    const room: FakeRoom = { hang: true };
+    const state = withCall(seedState(), room);
     await open(state);
     await click(screen().getByRole("button", { name: "Entrar" }));
+    expect(room.signal?.aborted).toBe(false);
     const leave = within(stage()).getByRole("button", { name: "Sair" }) as HTMLButtonElement;
     expect(leave.disabled).toBe(false);
     expect((within(stage()).getByRole("button", { name: "Silenciar" }) as HTMLButtonElement).disabled).toBe(true);
     await click(leave);
+    // The media still connecting is told, so its microphone closes with it.
+    expect(room.signal?.aborted).toBe(true);
     expect(state.calls.filter((c) => c.method === "calls.leave")).toHaveLength(1);
     expect(conversation().getByRole("button", { name: "Entrar" })).toBeTruthy();
   });
@@ -1255,6 +1930,45 @@ describe("calls in a conversation", () => {
     expect(fakeMediaRooms).toHaveLength(rooms);
     expect(state.calls.some((c) => c.method === "calls.leave")).toBe(true);
     expect(document.querySelector("main.call-page")).toBeNull();
+  });
+
+  test("my microphone opens while the server starts the call, and closes at once when that fails or I leave", async () => {
+    const devices = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");
+    const peer = Object.getOwnPropertyDescriptor(window, "RTCPeerConnection");
+    const opened: { stopped: boolean }[] = [];
+    Object.defineProperty(window, "RTCPeerConnection", { configurable: true, value: function Peer() {} });
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        getUserMedia: async () => {
+          const track = { stopped: false, stop: () => void Object.assign(track, { stopped: true }) };
+          opened.push(track);
+          return { getAudioTracks: () => [track] };
+        },
+      },
+    });
+    try {
+      const api = createFakeApi(withCall(seedState()));
+      const { start } = api.calls;
+      let fail: ((error: Error) => void) | undefined;
+      api.calls.start = (...args) => new Promise((_, reject) => (fail = reject)).then(() => start(...args));
+      await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+      await settle(6);
+      await click(screen().getByRole("button", { name: "Entrar" }));
+      expect(opened).toEqual([expect.objectContaining({ stopped: false })]);
+      await click(within(stage()).getByRole("button", { name: "Sair" }));
+      expect(opened[0]?.stopped).toBe(true);
+      await click(screen().getByRole("button", { name: "Entrar" }));
+      expect(opened[1]?.stopped).toBe(false);
+      await act(async () => fail?.(new Error("down")));
+      await settle(4);
+      expect(opened.map((t) => t.stopped)).toEqual([true, true]);
+    } finally {
+      if (devices) Object.defineProperty(navigator, "mediaDevices", devices);
+      else Reflect.deleteProperty(navigator, "mediaDevices");
+      if (peer) Object.defineProperty(window, "RTCPeerConnection", peer);
+      else Reflect.deleteProperty(window, "RTCPeerConnection");
+    }
   });
 
   test("no WebRTC here: the way out is the browser, and the call started on the server is left at once", async () => {
@@ -1579,6 +2293,29 @@ describe("a dropped call", () => {
     } finally {
       setSoundPlayer(null);
     }
+  });
+
+  test("left while a rejoin asks for its join: its late answer opens nothing, and the call joined since keeps its microphone", async () => {
+    const media: FakeRoom = {};
+    const api = createFakeApi(withCall(seedState(), media));
+    const { token } = api.calls;
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    api.calls.token = (...args) => held.then(() => token(...args));
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+    await settle(6);
+    await click(screen().getByRole("button", { name: "Entrar" }));
+    await drop("lost");
+    await online();
+    await click(within(stage()).getByRole("button", { name: "Sair" }));
+    await click(screen().getByRole("button", { name: "Entrar" }));
+    const rooms = fakeMediaRooms.length;
+    await act(async () => answer());
+    await settle(6);
+    expect(fakeMediaRooms.length).toBe(rooms);
+    expect(media.signal?.aborted).toBe(false);
   });
 
   test("the browser offline shows Reconnecting at once, media still up; back online, the same call with no rejoin", async () => {
@@ -1934,5 +2671,107 @@ describe("who is in a call", () => {
   test("the call's own channel says the call", async () => {
     await open(inCalls());
     expect(screen().getAllByText("Na chamada").length).toBeGreaterThan(0);
+  });
+});
+
+// Last: a screen watched here leaves its picture for a minute to the next view of it, which is then up at once.
+describe("which screen takes the stage's main place", () => {
+  test("an agent's screen takes the main place once its picture is up, never a face waiting for one", async () => {
+    FakeRfb.held = [];
+    await openScreens(withCall(seedState(), { screens: [`a:${ATLAS_ID}`] }, [ATLAS_ID]), [ATLAS_ID]);
+    expect(stage().querySelector(".call-agent-screen")).not.toBeNull();
+    expect(mainTile()).toBeUndefined();
+    expect(stage().querySelector(".call-grid")).not.toBeNull();
+    await act(async () => FakeRfb.held?.at(-1)?.());
+    await settle(4);
+    expect(mainTile()).toBe(`a:${ATLAS_ID}`);
+    expect(stage().querySelector("[data-call-identity][data-main]")?.hasAttribute("data-sharing")).toBe(true);
+    // One this person can't see leaves the place to the tiles.
+    cleanup();
+    await openScreens(withCall(seedState(), { screens: [`a:${ATLAS_ID}`] }, [ATLAS_ID]), []);
+    expect(mainTile()).toBeUndefined();
+  });
+
+  test("an agent that left while its screen was up and comes back with it on waits for its new picture", async () => {
+    FakeRfb.held = [];
+    await openScreens(withCall(seedState(), { screens: [`a:${ADA_ID}`] }, [ADA_ID]), [ADA_ID]);
+    await act(async () => FakeRfb.held?.at(-1)?.());
+    await settle(4);
+    expect(mainTile()).toBe(`a:${ADA_ID}`);
+    const room = fakeMediaRooms.at(-1);
+    const ada = {
+      identity: `a:${ADA_ID}`,
+      kind: "agent" as const,
+      id: ADA_ID,
+      speaking: false,
+      micOn: true,
+      cameraOn: true,
+      screenOn: true,
+      activity: "listening" as const,
+      voice: "on" as const,
+      hand: null,
+      reconnecting: false,
+      weak: false,
+      quiet: false,
+    };
+    await act(async () => room?.members([]));
+    await settle(4);
+    // Longer than the picture it left is kept.
+    const now = Date.now;
+    Date.now = () => now() + 61_000;
+    try {
+      await act(async () => room?.members([ada]));
+      await settle(4);
+      expect(mainTile()).toBeUndefined();
+      await act(async () => FakeRfb.held?.at(-1)?.());
+      await settle(4);
+      expect(mainTile()).toBe(`a:${ADA_ID}`);
+    } finally {
+      Date.now = now;
+    }
+  });
+
+  test("a screen nobody asked for never takes the main place from one asked for; the newest asked wins, and my pin over both", async () => {
+    const main = mainTile;
+    const join = async (asked: Record<string, boolean>) => {
+      const state = withCall(seedState(), { screens: [`a:${ADA_ID}`, `a:${ATLAS_ID}`] }, [ADA_ID, ATLAS_ID]);
+      const call = state.voiceCalls?.live[0];
+      if (!call) throw new Error("no call");
+      const said = (by: Record<string, boolean>) => ({
+        ...call,
+        participants: call.participants.map((p) => (p.id in by ? { ...p, screenAsked: by[p.id] } : p)),
+      });
+      call.participants = said(asked).participants;
+      const socket = await openScreens(state, [ADA_ID, ATLAS_ID]);
+      await act(async () => socket.open());
+      return async (by: Record<string, boolean>) => {
+        const event = { type: "call.updated", channelId: ENG_ID, call: said(by) };
+        await act(async () => socket.push({ type: "event", channelId: ENG_ID, event }));
+        await settle(4);
+      };
+    };
+    // Atlas's screen came last, opened by its own work.
+    const now = await join({ [ADA_ID]: true, [ATLAS_ID]: false });
+    expect(main()).toBe(`a:${ADA_ID}`);
+    await click(within(stage()).getByRole("button", { name: "Fixar Atlas para mim" }));
+    expect(main()).toBe(`a:${ATLAS_ID}`);
+    // Its picture zooms and moves under the mouse, so its menu is what lets it go.
+    const pinned = stage().querySelector("[data-call-identity][data-main] .ac-call-tile") as HTMLElement;
+    await act(async () => void fireEvent.contextMenu(pinned, { clientX: 40, clientY: 60 }));
+    await settle(4);
+    await click(screen().getByRole("menuitem", { name: "Desafixar" }));
+    expect(main()).toBe(`a:${ADA_ID}`);
+    await now({ [ADA_ID]: true, [ATLAS_ID]: true });
+    expect(main()).toBe(`a:${ATLAS_ID}`);
+    cleanup();
+    // Ada's asked for after Atlas's, though hers was up first.
+    const then = await join({ [ADA_ID]: false, [ATLAS_ID]: true });
+    expect(main()).toBe(`a:${ATLAS_ID}`);
+    await then({ [ADA_ID]: true, [ATLAS_ID]: true });
+    expect(main()).toBe(`a:${ADA_ID}`);
+    cleanup();
+    // An older server says nothing of it: the newest, as it was.
+    await join({});
+    expect(main()).toBe(`a:${ATLAS_ID}`);
   });
 });

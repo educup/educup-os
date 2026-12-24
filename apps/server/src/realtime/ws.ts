@@ -422,7 +422,11 @@ export function createRealtime(deps: RealtimeDeps) {
     const mentioned = Array.isArray(mentionedUserIds)
       ? mentionedUserIds.filter((id): id is string => typeof id === "string")
       : [];
-    const message = line && typeof line === "object" && typeof (line as { id?: unknown }).id === "string" ? line : null;
+    const { quietFor, ...sent } = (line && typeof line === "object" ? line : {}) as {
+      id?: unknown;
+      quietFor?: unknown;
+    };
+    const message = typeof sent.id === "string" ? sent : null;
     const id = typeof messageId === "string" && UUID.test(messageId) ? messageId : null;
     // `delivered`: a line held to an audience goes only to the people it was checked for (`messages.audience`, ADR
     // 0283 §5).
@@ -436,13 +440,16 @@ export function createRealtime(deps: RealtimeDeps) {
         // A DM's row names its agent whoever wrote the line: agents talking to each other count, never show.
         const talk = dm && (message as { agentsTalk?: unknown } | null)?.agentsTalk === true;
         const shown = talk ? { ...message, last: undefined } : message;
-        // Two frames at most, each stringified once: with the line, a socket's person is mentioned in it or not.
+        // Three frames at most, each stringified once: with the line, a socket's person is mentioned in it or not, or
+        // it doesn't count for them (`ActivityLine.quietFor`), and their row only takes the line.
         const plain = deletedMessage
           ? { type: "channel.message_deleted", message: deletedMessage }
           : shown
             ? { ...event, message: shown, mentioned: false }
             : event;
         const ofMentioned = shown ? { ...event, message: shown, mentioned: true } : event;
+        const uncounted = shown ? { ...event, message: { ...shown, counts: false }, mentioned: false } : event;
+        const frameFor = (id: string) => (mentioned.includes(id) ? ofMentioned : id === quietFor ? uncounted : plain);
         for (const ws of browsers)
           if (
             ws.readyState === 1 &&
@@ -452,7 +459,7 @@ export function createRealtime(deps: RealtimeDeps) {
             (!delivered || delivered.has(ws.data.user.id)) &&
             userIds.has(ws.data.user.id)
           )
-            sendEvent(ws, mentioned.includes(ws.data.user.id) ? ofMentioned : plain, { scope: "user" });
+            sendEvent(ws, frameFor(ws.data.user.id), { scope: "user" });
       })
       .catch(() => {});
   });

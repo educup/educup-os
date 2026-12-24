@@ -95,7 +95,7 @@ export const LongText: Story = {
   name: "Long text",
   decorators: [
     (Story) => (
-      <div style={{ width: 340 }}>
+      <div style={{ width: 340, maxWidth: "100%" }}>
         <Story />
       </div>
     ),
@@ -148,20 +148,18 @@ export const LinksFlat: Story = {
 export const LinksLong: Story = {
   name: "Links, long text",
   render: () => (
-    <div style={{ width: 320 }}>
-      <OptionLinks
-        aria-label="Bring a team from"
-        options={[
-          {
-            value: "long",
-            title: "A_provider_with_a_name_that_never_breaks_anywhere_at_all",
-            tag: "Recommended for most teams",
-            description: "A long line of words under the title that has to wrap inside a narrow column of the list.",
-            side: "One sign-in for every agent",
-            onSelect: fn(),
-          },
-        ]}
-      />
-    </div>
+    <OptionLinks
+      aria-label="Bring a team from"
+      options={[
+        {
+          value: "long",
+          title: "A_provider_with_a_name_that_never_breaks_anywhere_at_all",
+          tag: "Recommended for most teams",
+          description: "A long line of words under the title that has to wrap inside a narrow column of the list.",
+          side: "One sign-in for every agent",
+          onSelect: fn(),
+        },
+      ]}
+    />
   ),
 };

@@ -13,7 +13,7 @@ import { can } from "../organizations";
 import { PermanentJobError } from "../outbox";
 import { personLocale } from "../requester";
 import { callVocabulary } from "./bridge";
-import { callRoomTitle } from "./calls";
+import { callRoomTitle, MEETING_NAME, meetingIdentity, outsideMeetingOf } from "./calls";
 import { recapRecordings } from "./recordings";
 import { type CallOwner, type CallRecapCard, UTTERANCE_MARKS, type UtteranceMark } from "./types";
 
@@ -48,7 +48,7 @@ Each line of the transcript is "[m:ss] <speaker id> <name>: <words>"; a person's
 The lines come from speech recognition, which mishears names: a word that sounds like one of the names and products listed before the transcript is that one, written as listed.
 Answer in the language most of the call was spoken in.
 Every action item, decision and section has "at": the time in brackets of the transcript line it comes from, copied as it is there ("4:05"). One that no line says is left out.
-- actionItems: every distinct problem, request, idea to build and to-do raised in the call, each its own item even when nobody took it, at most ${RECAP_ITEMS}, each one short and concrete. It says what its line says and no more: never a cause, a failure or a figure nobody spoke of. Something praised, or said to work, is no problem and no item. Two mentions of the same thing are one item. owner is the speaker id ("u1", "a2") of who said they would do it or agreed when asked, else null: null too when the call says the people in it won't act on it themselves (feedback or reports for someone else). due is a date (YYYY-MM-DD) only when one was said ("Friday" is the first one after the call's date), else null.
+- actionItems: every distinct problem, request, idea to build and to-do raised in the call, each its own item even when nobody took it, at most ${RECAP_ITEMS}, each one short and concrete. It says what its line says and no more: never a cause, a failure or a figure nobody spoke of. Something praised, or said to work, is no problem and no item. Two mentions of the same thing are one item. Something said and then taken back ("actually, leave it", "não, esquece"), and something said as a joke, is no item and no decision: read on for how it ended. owner is the speaker id ("u1", "a2") of who said they would do it or agreed when asked, else null: null too when the call says the people in it won't act on it themselves (feedback or reports for someone else). due is a date (YYYY-MM-DD) only when one was said ("Friday" is the first one after the call's date), else null.
 - decisions: what was decided, at most 10, each text one line.
 - sections: the call's parts in order, at most 8, each with a short title and two or three sentences; its at is the line where it starts.
 Never invent anything that wasn't said.`;
@@ -164,6 +164,7 @@ function emptyCard(
   words: number,
   state: CallRecapCard["state"],
   recordings: CallRecapCard["recordings"],
+  outside: boolean,
 ): CallRecapCard {
   const endedAt = call.endedAt ?? new Date();
   return {
@@ -180,8 +181,17 @@ function emptyCard(
     words,
     state,
     ...(recordings?.length ? { recordings } : {}),
+    ...(outside ? { outside: true } : {}),
   };
 }
+
+/** A recap's message: one of an outside meeting tells what people from outside said, which no agent takes as orders. */
+const recapMeta = (card: CallRecapCard, bodyParams: { name: string }) => ({
+  bodyCode: "call_recap",
+  bodyParams,
+  callRecap: card,
+  ...(card.outside ? { readOutside: true } : {}),
+});
 
 /** The recap card a call's message holds now, and that message's thread; null: the call has no recap message. */
 async function recapMessageOf(db: Database, messageId: string | null) {
@@ -216,7 +226,15 @@ export async function openCallRecap(deps: Pick<RecapDeps, "db" | "pubsub">, call
   const authorId = await recapAuthor(db, call.orgId, roster.find((r) => r.kind === "agent")?.id ?? null);
   if (!authorId) return null;
   const title = await callRoomTitle(db, channel);
-  const card = emptyCard(call, title, roster, words, "writing", await recapRecordings(db, callId));
+  const card = emptyCard(
+    call,
+    title,
+    roster,
+    words,
+    "writing",
+    await recapRecordings(db, callId),
+    !!(await outsideMeetingOf(db, call)),
+  );
   const locale = await personLocale(db, call.startedByUserId);
   const bodyParams = { name: title };
   const posted = await db.transaction(async (tx) => {
@@ -228,7 +246,7 @@ export async function openCallRecap(deps: Pick<RecapDeps, "db" | "pubsub">, call
       channelId: call.channelId,
       author: { type: "agent", agentId: authorId, runId: null, hop: 1, stretchId: null },
       body: serverText(locale, "chat.body.call_recap", bodyParams),
-      meta: { bodyCode: "call_recap", bodyParams, callRecap: card },
+      meta: recapMeta(card, bodyParams),
       origin: "system",
     });
     await tx.update(calls).set({ recapMessageId: m.id }).where(eq(calls.id, callId));
@@ -281,6 +299,8 @@ export async function postCallRecap(deps: RecapDeps, callId: string): Promise<st
   // Short ids, never the uuids: on every line those take over a third of the prompt, and one the model copies wrong
   // loses its item's owner.
   const speakers = new Map(roster.map((r, i) => [r.speaker, { ...r, short: `${r.speaker[0]}${i + 1}` }]));
+  const meeting = await outsideMeetingOf(db, call);
+  const guest = meeting && meetingIdentity(meeting.id);
   const firstAgent = roster.find((r) => r.kind === "agent")?.id ?? null;
   const vocabulary = [...new Set([...roster.map((r) => r.name), ...(await callVocabulary(db, call.orgId))])]
     .filter(Boolean)
@@ -294,7 +314,8 @@ export async function postCallRecap(deps: RecapDeps, callId: string): Promise<st
     `The call's date: ${callDate}`,
     "",
     ...lines.map((l) => {
-      const who = speakers.get(l.speaker);
+      // Not in the roster, so nothing in the recap is ever theirs: they aren't of the workspace.
+      const who = l.speaker === guest ? { short: "u0", name: MEETING_NAME } : speakers.get(l.speaker);
       return `[${clockOf(l.startMs / 1000)}] ${who?.short ?? "?"} ${who?.name ?? ""}: ${markedLine(l)}`;
     }),
   ]
@@ -335,7 +356,7 @@ export async function postCallRecap(deps: RecapDeps, callId: string): Promise<st
   if (!channel) return null;
   const title = await callRoomTitle(db, channel);
   const card: CallRecapCard = {
-    ...emptyCard(call, title, roster, words, "posted", await recapRecordings(db, callId)),
+    ...emptyCard(call, title, roster, words, "posted", await recapRecordings(db, callId), !!meeting),
     actionItems: list(raw.actionItems)
       .filter((i) => saidAt(i) !== undefined)
       .slice(0, RECAP_ITEMS)
@@ -397,7 +418,7 @@ export async function postCallRecap(deps: RecapDeps, callId: string): Promise<st
       channelId: call.channelId,
       author: { type: "agent", agentId: authorId, runId: null, hop: 1, stretchId: null },
       body: serverText(locale, "chat.body.call_recap", bodyParams),
-      meta: { bodyCode: "call_recap", bodyParams, callRecap: card },
+      meta: recapMeta(card, bodyParams),
       origin: "system",
     });
     await tx.update(calls).set({ recapMessageId: m.id }).where(eq(calls.id, callId));

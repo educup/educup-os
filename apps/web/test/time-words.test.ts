@@ -16,7 +16,7 @@ const UNNAMED: Record<string, Record<string, number>> = {
   // Where something starts from, or a choice made once as it opens.
   start: {
     "apps/web/src/calls/CallProvider.tsx CallProvider Date.now()": 1,
-    "apps/web/src/calls/CallTile.tsx CallTile Date.now()": 1,
+    "apps/web/src/calls/MemberCamera.tsx MemberCamera Date.now()": 1,
     "apps/web/src/components/ConnectAi.tsx ConnectAiFlow bestHave": 2,
     "apps/web/src/components/EventWebhookSetup.tsx EventWebhookSetup Date.now()": 1,
     "apps/web/src/components/PeopleUsage.tsx PeopleView usagePeriod": 1,
