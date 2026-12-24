@@ -155,26 +155,28 @@ export function IssueViewTabs({ at }: { at: TaskViewState }) {
     );
   return (
     <div className="issue-views">
-      <Tabs
-        label={t("issues.display.title")}
-        value={current?.id ?? MY_VIEW}
-        onValueChange={(id) => void go(id)}
-        items={[
-          { value: MY_VIEW, label: t("issues.views.own") },
-          ...tabs.map((v) => ({
-            value: v.id,
-            label: (
-              <span className="issue-views__tab">
-                {v.private && <Icon name="lock" size={14} label={t("agentHubWeb.onlyYou")} />}
-                {v.name}
-                {isViewChanged(v) && <Icon name="edit" size={14} label={t("agentHubWeb.pendingChanges")} />}
-              </span>
-            ),
-          })),
-        ]}
-      >
-        {null}
-      </Tabs>
+      <div className="issue-views__strip">
+        <Tabs
+          label={t("issues.display.title")}
+          value={current?.id ?? MY_VIEW}
+          onValueChange={(id) => void go(id)}
+          items={[
+            { value: MY_VIEW, label: t("issues.views.own") },
+            ...tabs.map((v) => ({
+              value: v.id,
+              label: (
+                <span className="issue-views__tab">
+                  {v.private && <Icon name="lock" size={14} label={t("agentHubWeb.onlyYou")} />}
+                  {v.name}
+                  {isViewChanged(v) && <Icon name="edit" size={14} label={t("agentHubWeb.pendingChanges")} />}
+                </span>
+              ),
+            })),
+          ]}
+        >
+          {null}
+        </Tabs>
+      </div>
       <Button
         variant="ghost"
         size="sm"
