@@ -55,8 +55,8 @@ test("the guide's sections stay this list, and the guide stays a size an assista
   const body = await (await app.request("/api/help/guide.md")).text();
   // Key paths and prose run about 3.8 characters a token: 240k to 340k characters is about 60k to 90k tokens,
   // above the model's caching floor, and every answer pays for the whole guide.
-  // EducUp fork: upstream's 340k plus the fork's own guide text (about 11k: the external agents page and the labels
+  // EducUp fork: upstream's 340k plus the fork's own guide text (about 13k: the external agents page and the labels
   // of personal agents, personal keys and routine chats), so about 93k tokens (DIVERGENCE.md).
   expect(body.length).toBeGreaterThan(240_000);
-  expect(body.length).toBeLessThan(352_000);
+  expect(body.length).toBeLessThan(354_000);
 });
