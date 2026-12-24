@@ -33,3 +33,10 @@ an agent posted the reminder in the conversation, where everyone read it, and on
 - A person keeps at most 1,000 in a workspace, since their apps hold the whole list to say on each message that it is
   there.
 - A message in an archived channel isn't listed, as it can't be opened.
+
+## Addendum, 2026-12-24: Saved takes the inbox's filter by source
+
+"Saved" lists only what comes from one source when the inbox's "Filter by source" is on: a conversation, threads,
+people or agents, any or one, by who wrote the message and where. The server narrows the list before cutting it in pages
+(`scope` in `GET …/saved-messages`, named as the notifications' own). "Tracked" isn't offered there: it follows notices,
+which a saved message isn't, and coming from a tab that has it on, Saved lists everything.

@@ -172,7 +172,7 @@ describe("the tools on top", () => {
     await go();
     expect(rows()[0]).toBe("Início");
     expect(rows()).not.toContain("Painéis");
-    expect(listed()).toEqual(["Caixa de entrada", "Agentes", "Tarefas", "Drive", "Equipe"]);
+    expect(listed()).toEqual(["Caixa de entrada", "Agentes", "Tarefas", "Missões de agentes", "Drive", "Equipe"]);
     const more = await openMore();
     expect(inMore(more)).toEqual(["Wiki", "Rotinas", "Calendário", "Skills", "Painéis", "Gerenciador de tarefas"]);
     expect(
@@ -189,7 +189,7 @@ describe("the tools on top", () => {
     cleanup();
     // With nothing waiting Inbox stays in sight (its place is "always").
     await go(noneWaiting());
-    expect(listed()).toEqual(["Caixa de entrada", "Agentes", "Tarefas", "Drive", "Equipe"]);
+    expect(listed()).toEqual(["Caixa de entrada", "Agentes", "Tarefas", "Missões de agentes", "Drive", "Equipe"]);
   });
 
   test("Personalizar: each choice moves the tool at once and is saved for me; Restaurar o padrão undoes them", async () => {
@@ -212,10 +212,26 @@ describe("the tools on top", () => {
     expect(reset.disabled).toBe(true);
 
     await choose(dialog, "Wiki", "Sempre");
-    expect(listed()).toEqual(["Caixa de entrada", "Agentes", "Tarefas", "Wiki", "Drive", "Equipe"]);
+    expect(listed()).toEqual([
+      "Caixa de entrada",
+      "Agentes",
+      "Tarefas",
+      "Missões de agentes",
+      "Wiki",
+      "Drive",
+      "Equipe",
+    ]);
     await choose(dialog, "Drive", "Em Mais");
     await choose(dialog, "Rotinas", "Sempre");
-    expect(listed()).toEqual(["Caixa de entrada", "Agentes", "Tarefas", "Wiki", "Rotinas", "Equipe"]);
+    expect(listed()).toEqual([
+      "Caixa de entrada",
+      "Agentes",
+      "Tarefas",
+      "Missões de agentes",
+      "Wiki",
+      "Rotinas",
+      "Equipe",
+    ]);
     // One tool each time: what another device chose meanwhile stays.
     expect(sent(state)).toEqual([
       ["wiki", "always"],
@@ -230,7 +246,7 @@ describe("the tools on top", () => {
 
     expect(reset.disabled).toBe(false);
     await click(reset);
-    expect(listed()).toEqual(["Caixa de entrada", "Agentes", "Tarefas", "Drive", "Equipe"]);
+    expect(listed()).toEqual(["Caixa de entrada", "Agentes", "Tarefas", "Missões de agentes", "Drive", "Equipe"]);
     expect(sent(state).at(-1)).toEqual([{}]);
     expect(chosen(dialog, "Wiki")).toBe("Em Mais");
   });
@@ -240,10 +256,18 @@ describe("the tools on top", () => {
     state.sidebarItems = { wiki: "always" };
     const dialog = await openSetup();
     expect(chosen(dialog, "Wiki")).toBe("Sempre");
-    expect(listed()).toEqual(["Caixa de entrada", "Agentes", "Tarefas", "Wiki", "Drive", "Equipe"]);
+    expect(listed()).toEqual([
+      "Caixa de entrada",
+      "Agentes",
+      "Tarefas",
+      "Missões de agentes",
+      "Wiki",
+      "Drive",
+      "Equipe",
+    ]);
     await choose(dialog, "Drive", "Em Mais");
     expect(state.sidebarItems).toEqual({ wiki: "always", drive: "more" });
-    expect(listed()).toEqual(["Caixa de entrada", "Agentes", "Tarefas", "Wiki", "Equipe"]);
+    expect(listed()).toEqual(["Caixa de entrada", "Agentes", "Tarefas", "Missões de agentes", "Wiki", "Equipe"]);
   });
 
   test("Painéis and the task manager are tools like the rest: Sempre brings them into the list, each line one row", async () => {
@@ -307,7 +331,15 @@ describe("the tools on top", () => {
     await choose(dialog, "Drive", "Em Mais");
     expect(state.sidebarItems).toEqual({ wiki: "always", routines: "always", drive: "more" });
     expect(chosen(dialog, "Wiki")).toBe("Sempre");
-    expect(listed()).toEqual(["Caixa de entrada", "Agentes", "Tarefas", "Wiki", "Rotinas", "Equipe"]);
+    expect(listed()).toEqual([
+      "Caixa de entrada",
+      "Agentes",
+      "Tarefas",
+      "Missões de agentes",
+      "Wiki",
+      "Rotinas",
+      "Equipe",
+    ]);
   });
 
   test("improvements add no waiting count and a saved shortcut cannot bring the old tool back", async () => {
@@ -320,7 +352,15 @@ describe("the tools on top", () => {
     });
     await go(state);
     // The tools the old order lacks go in their default places: Equipe after Calendário, after Rotinas, after Drive.
-    expect(listed()).toEqual(["Caixa de entrada", "Drive", "Equipe", "Agentes", "Tarefas", "Wiki"]);
+    expect(listed()).toEqual([
+      "Caixa de entrada",
+      "Drive",
+      "Equipe",
+      "Agentes",
+      "Tarefas",
+      "Missões de agentes",
+      "Wiki",
+    ]);
     expect(
       within(nav())
         .getByRole("link", { name: /^Caixa de entrada/ })
@@ -333,7 +373,7 @@ describe("the tools on top", () => {
   test("the choices are the server's: the same sidebar on every device", async () => {
     // The inbox is a tool like the rest (ADR 0310): put in More, it waits there.
     await go(seedState({ sidebarItems: { drive: "more", routines: "always", waiting: "more" } }));
-    expect(listed()).toEqual(["Agentes", "Tarefas", "Rotinas", "Equipe"]);
+    expect(listed()).toEqual(["Agentes", "Tarefas", "Missões de agentes", "Rotinas", "Equipe"]);
     expect(inMore(await openMore())).toEqual([
       "Caixa de entrada",
       "Wiki",
@@ -352,7 +392,7 @@ describe("the tools on top", () => {
     const dialog = await openSetup();
     await choose(dialog, "Wiki", "Sempre");
     await settle(3);
-    expect(listed()).toEqual(["Caixa de entrada", "Agentes", "Tarefas", "Drive", "Equipe"]);
+    expect(listed()).toEqual(["Caixa de entrada", "Agentes", "Tarefas", "Missões de agentes", "Drive", "Equipe"]);
     expect(chosen(dialog, "Wiki")).toBe("Em Mais");
   });
 
@@ -376,11 +416,11 @@ describe("the tools on top", () => {
     await choose(dialog, "Wiki", "Sempre");
     // The second waits for the first, and shows at once.
     await choose(dialog, "Drive", "Em Mais");
-    expect(listed()).toEqual(["Caixa de entrada", "Agentes", "Tarefas", "Wiki", "Equipe"]);
+    expect(listed()).toEqual(["Caixa de entrada", "Agentes", "Tarefas", "Missões de agentes", "Wiki", "Equipe"]);
     await act(async () => release());
     await settle(6);
     expect(calls).toBe(2);
-    expect(listed()).toEqual(["Caixa de entrada", "Agentes", "Tarefas", "Drive", "Equipe"]);
+    expect(listed()).toEqual(["Caixa de entrada", "Agentes", "Tarefas", "Missões de agentes", "Drive", "Equipe"]);
     expect(chosen(dialog, "Wiki")).toBe("Em Mais");
   });
 
@@ -398,24 +438,25 @@ describe("the tools on top", () => {
         }),
       );
       // Agentes, which the saved order lacks, goes after Inbox, where it is by default.
-      expect(listed()).toEqual(["Drive", "Tarefas", "Caixa de entrada", "Agentes", "Equipe"]);
+      expect(listed()).toEqual(["Drive", "Tarefas", "Missões de agentes", "Caixa de entrada", "Agentes", "Equipe"]);
     });
 
     test("Alt+Shift+↑/↓ moves a tool past its neighbour in the list, over the ones in More, and saves it", async () => {
       const state = await go(seedState({ sidebarItems: { wiki: "more" } }));
-      expect(listed()).toEqual(["Caixa de entrada", "Agentes", "Tarefas", "Drive", "Equipe"]);
+      expect(listed()).toEqual(["Caixa de entrada", "Agentes", "Tarefas", "Missões de agentes", "Drive", "Equipe"]);
       await act(async () => fireEvent.keyDown(tool("Drive"), { key: "ArrowUp", altKey: true, shiftKey: true }));
       await settle(3);
-      // Wiki waits in More between Tarefas and Drive: one press is one step in the column.
-      expect(listed()).toEqual(["Caixa de entrada", "Agentes", "Drive", "Tarefas", "Equipe"]);
+      // Wiki waits in More between Missões de agentes and Drive: one press is one step in the column.
+      expect(listed()).toEqual(["Caixa de entrada", "Agentes", "Tarefas", "Drive", "Missões de agentes", "Equipe"]);
       expect(toolOrder(state)).toEqual([
         [
           "home",
           "waiting",
           "threads",
           "agents",
-          "drive",
           "issues",
+          "drive",
+          "missions",
           "wiki",
           "routines",
           "calendar",
@@ -445,12 +486,12 @@ describe("the tools on top", () => {
       expect(tool("Tarefas").getAttribute("data-drop")).toBe("before");
       await act(async () => fireEvent.drop(tool("Tarefas"), { dataTransfer }));
       await settle(3);
-      expect(listed()).toEqual(["Caixa de entrada", "Agentes", "Drive", "Tarefas", "Equipe"]);
+      expect(listed()).toEqual(["Caixa de entrada", "Agentes", "Drive", "Tarefas", "Missões de agentes", "Equipe"]);
       expect(tool("Tarefas").getAttribute("data-drop")).toBeNull();
 
       await act(async () => fireEvent.keyDown(tool("Drive"), { key: "ArrowDown", altKey: true, shiftKey: true }));
       await settle(3);
-      expect(listed()).toEqual(["Caixa de entrada", "Agentes", "Tarefas", "Drive", "Equipe"]);
+      expect(listed()).toEqual(["Caixa de entrada", "Agentes", "Tarefas", "Drive", "Missões de agentes", "Equipe"]);
       // Moved down, its node is re-inserted: the focus comes back to it.
       expect(document.activeElement === tool("Drive")).toBe(true);
       // Wiki stays where the steps left it, in More: the order is Drive's own spot now, not the default's.
@@ -461,6 +502,7 @@ describe("the tools on top", () => {
         "agents",
         "issues",
         "drive",
+        "missions",
         "wiki",
         "routines",
         "calendar",
@@ -492,6 +534,7 @@ describe("the tools on top", () => {
       const up = () => click(within(dialog).getByRole("button", { name: "Mover para cima: Drive" }));
       await up();
       await up();
+      await up();
       expect(names().slice(0, 5)).toEqual(["Início", "Caixa de entrada", "Agentes", "Drive", "Tarefas"]);
       await up();
       await up();
@@ -500,13 +543,22 @@ describe("the tools on top", () => {
       expect(document.activeElement === within(dialog).getByRole("button", { name: "Mover para baixo: Drive" })).toBe(
         true,
       );
-      expect(rows()).toEqual(["Drive", "Início", "Caixa de entrada", "Agentes", "Tarefas", "Equipe", "Loja de apps"]);
+      expect(rows()).toEqual([
+        "Drive",
+        "Início",
+        "Caixa de entrada",
+        "Agentes",
+        "Tarefas",
+        "Missões de agentes",
+        "Equipe",
+        "Loja de apps",
+      ]);
       await click(within(dialog).getByRole("button", { name: "Mover para baixo: Drive" }));
       expect(rows().slice(0, 3)).toEqual(["Início", "Drive", "Caixa de entrada"]);
       const reset = within(dialog).getByRole("button", { name: "Restaurar o padrão" }) as HTMLButtonElement;
       expect(reset.disabled).toBe(false);
       await click(reset);
-      expect(listed()).toEqual(["Caixa de entrada", "Agentes", "Tarefas", "Drive", "Equipe"]);
+      expect(listed()).toEqual(["Caixa de entrada", "Agentes", "Tarefas", "Missões de agentes", "Drive", "Equipe"]);
       expect(toolOrder(state).at(-1)).toBeNull();
       expect(state.sidebarToolOrder).toBeUndefined();
     });
@@ -528,9 +580,9 @@ describe("Agentes, a tool like the rest", () => {
     ).toEqual(["Sempre", "Em Mais"]);
     await choose(dialog, "Agentes", "Em Mais");
     expect(sent(state)).toEqual([["agents", "more"]]);
-    expect(listed()).toEqual(["Caixa de entrada", "Tarefas", "Drive", "Equipe"]);
+    expect(listed()).toEqual(["Caixa de entrada", "Tarefas", "Missões de agentes", "Drive", "Equipe"]);
     await click(within(dialog).getByRole("button", { name: "Restaurar o padrão" }));
-    expect(listed()).toEqual(["Caixa de entrada", "Agentes", "Tarefas", "Drive", "Equipe"]);
+    expect(listed()).toEqual(["Caixa de entrada", "Agentes", "Tarefas", "Missões de agentes", "Drive", "Equipe"]);
   });
 
   test("in More it opens the agents' directory from there", async () => {
@@ -564,7 +616,7 @@ describe("Agentes, a tool like the rest", () => {
         ],
       }),
     );
-    expect(listed()).toEqual(["Caixa de entrada", "Drive", "Agentes", "Tarefas", "Equipe"]);
+    expect(listed()).toEqual(["Caixa de entrada", "Drive", "Agentes", "Tarefas", "Missões de agentes", "Equipe"]);
   });
 });
 
@@ -575,7 +627,16 @@ describe("Início and the app store, tools like the rest", () => {
     const { router } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(noneWaiting()) });
     await settle(8);
     const before = router.state.location.pathname;
-    expect(rows()).toEqual(["Início", "Caixa de entrada", "Agentes", "Tarefas", "Drive", "Equipe", "Loja de apps"]);
+    expect(rows()).toEqual([
+      "Início",
+      "Caixa de entrada",
+      "Agentes",
+      "Tarefas",
+      "Missões de agentes",
+      "Drive",
+      "Equipe",
+      "Loja de apps",
+    ]);
     const home = within(nav()).getByRole("link", { name: "Início" });
     expect(home.getAttribute("href")).toBe(`/org/${ORG_ID}/home`);
     const store = within(nav()).getByRole("link", { name: "Loja de apps" });
@@ -609,7 +670,7 @@ describe("Início and the app store, tools like the rest", () => {
       ["home", "more"],
       ["appStore", "more"],
     ]);
-    expect(rows()).toEqual(["Caixa de entrada", "Agentes", "Tarefas", "Drive", "Equipe"]);
+    expect(rows()).toEqual(["Caixa de entrada", "Agentes", "Tarefas", "Missões de agentes", "Drive", "Equipe"]);
     await act(async () => fireEvent.keyDown(dialog, { key: "Escape" }));
     await settle(3);
 
@@ -678,7 +739,16 @@ describe("Início and the app store, tools like the rest", () => {
         ],
       }),
     );
-    expect(rows()).toEqual(["Início", "Drive", "Caixa de entrada", "Agentes", "Tarefas", "Equipe", "Loja de apps"]);
+    expect(rows()).toEqual([
+      "Início",
+      "Drive",
+      "Caixa de entrada",
+      "Agentes",
+      "Tarefas",
+      "Missões de agentes",
+      "Equipe",
+      "Loja de apps",
+    ]);
   });
 });
 
@@ -718,7 +788,16 @@ describe("one panel, each person's way (ADR 0310)", () => {
     const names = [...row.querySelectorAll(":scope > a.sidebar__tile")].map(
       (a) => a.getAttribute("aria-label")?.split(",")[0],
     );
-    expect(names).toEqual(["Início", "Caixa de entrada", "Agentes", "Tarefas", "Drive", "Equipe", "Loja de apps"]);
+    expect(names).toEqual([
+      "Início",
+      "Caixa de entrada",
+      "Agentes",
+      "Tarefas",
+      "Missões de agentes",
+      "Drive",
+      "Equipe",
+      "Loja de apps",
+    ]);
     expect(row.querySelector(".sidebar__item-label")).toBeNull();
     expect(within(row).getByRole("button", { name: "Mais" })).toBeTruthy();
     const home = within(row).getByRole("link", { name: "Início" });

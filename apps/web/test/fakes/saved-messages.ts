@@ -5,6 +5,14 @@
 import type { ApiClient, KeptMessage, Message } from "@agenteschat/client";
 import { MockNotFoundError } from "./context";
 
+/** Whether the message is from the source, named as the inbox's filter names it. */
+const from = (m: Message, scope: string) => {
+  const [kind, id] = scope.split(":");
+  if (kind === "threads") return Boolean(m.threadId);
+  if (kind === "channel") return m.channelId === id;
+  return (m.author.type === "agent") === (kind === "agent") && (!id || m.author.id === id);
+};
+
 export function createFakeSavedMessages(
   state: { kept?: KeptMessage[]; messages: Message[] },
   log: (method: string, ...args: unknown[]) => void,
@@ -12,10 +20,10 @@ export function createFakeSavedMessages(
   const kept = () => structuredClone(state.kept ?? []);
   return {
     state: async () => ({ items: kept() }),
-    list: async () => ({
+    list: async (_orgId, _cursor, scope) => ({
       items: kept().flatMap((k) => {
         const m = state.messages.find((x) => x.id === k.messageId && !x.deletedAt);
-        if (!m) return [];
+        if (!m || (scope && !from(m, scope))) return [];
         return {
           ...k,
           channelId: m.channelId,

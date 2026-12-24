@@ -22589,9 +22589,6 @@
   "issues.filterValue": {
     "value": "{{filter}}: {{value}}"
   },
-  "issues.me": {
-    "value": "Me"
-  },
   "issues.display.title": {
     "value": "Display"
   },

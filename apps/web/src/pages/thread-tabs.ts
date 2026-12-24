@@ -2,12 +2,11 @@ import type { ThreadTab } from "@agenteschat/client";
 
 // Apart from the threads page so the route's search check doesn't load the page itself.
 
-/** "Missões" sits between "Com trabalho" and "Fechadas" (ADR 0029 §11); the sidebar's "Missões" opens it. */
+/** Missions have a page of their own (`/missions`): a link to their old tab here goes on to it. */
 export const THREAD_TABS = [
   "following",
   "all",
   "working",
-  "missions",
   "closed",
   "archived",
 ] as const satisfies readonly ThreadTab[];

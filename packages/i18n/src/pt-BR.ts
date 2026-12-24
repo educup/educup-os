@@ -2988,6 +2988,7 @@ export const ptBR = {
     team: "Equipe",
     dashboards: "Painéis",
     skills: "Skills",
+    missions: "Missões de agentes",
     taskManager: "Gerenciador de tarefas",
     code: "Código",
     calendar: "Calendário",
@@ -10682,13 +10683,11 @@ export const ptBR = {
   },
   issues: {
     views: {
-      mine: "Minhas tarefas",
-      team: "Tarefas da equipe",
-      missions: "Missões de agentes",
       /** The tabs over the tasks (ADR 0333): each person's own first one, and "+". */
       own: "Minha exibição",
       new: "Nova exibição",
     },
+    assignedToMe: "Atribuídas a mim",
     handedBy: "passada por <0/>{{name}}",
     fromDm: "da <0>sua DM com {{name}}</0>",
     fromDmText: "da sua DM com {{name}}",
@@ -10736,7 +10735,6 @@ export const ptBR = {
     showCanceled: "Mostrar canceladas",
     filterButton: "Filtro",
     filterValue: "{{filter}}: {{value}}",
-    me: "Eu",
     display: {
       title: "Exibição",
       label: "Exibição: {{layout}} · {{group}}",

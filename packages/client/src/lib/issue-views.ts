@@ -49,5 +49,10 @@ export const projectShown = (asked: string | undefined, kept: string) =>
 export function tasksOpenOn(tabs: readonly NamedIssuesView[], search: { view?: string; project?: string }) {
   const id = openViewId(tabs, search.view, search.project);
   const mine = tabs.find((v) => v.id === id)?.mine;
-  return { id, project: projectShown(search.project, mine?.project ?? ""), github: mine?.github ?? "" };
+  return {
+    id,
+    project: projectShown(search.project, mine?.project ?? ""),
+    github: mine?.github ?? "",
+    assignedToMe: mine?.assignedToMe ?? false,
+  };
 }
