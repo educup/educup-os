@@ -185,16 +185,37 @@ export function LabelsField({
 /** As many as a task holds (mirror of `cleanLabels`, packages/engine/src/issues.ts). */
 const LABELS_MAX = 20;
 
-function LabelsDialog({
+function LabelsDialog({ onClose, ...picker }: Parameters<typeof LabelsPicker>[0] & { onClose: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <Dialog
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title={t("issues.labels.title")}
+      closeLabel={t("common.close")}
+      size="sm"
+    >
+      <DialogBody>
+        <LabelsPicker {...picker} />
+      </DialogBody>
+      <DialogFooter bar>
+        <Button variant="primary" onClick={onClose}>
+          {t("issues.assignees.done")}
+        </Button>
+      </DialogFooter>
+    </Dialog>
+  );
+}
+
+/** The labels a task has and the ones it may take, with a field that searches them and makes new ones. */
+export function LabelsPicker({
   value,
   projectId,
   onChange,
-  onClose,
 }: {
   value: string[];
   projectId: string | null | undefined;
   onChange: (labels: string[]) => void;
-  onClose: () => void;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -212,52 +233,37 @@ function LabelsDialog({
   const typed = labelOf(draft);
   const colorOf = (id: string) => choices.find((c) => c.id === id)?.color;
   return (
-    <Dialog
-      open
-      onOpenChange={(o) => !o && onClose()}
-      title={t("issues.labels.title")}
-      closeLabel={t("common.close")}
-      size="sm"
-    >
-      <DialogBody>
-        <ChipField
-          tokens={list.map((l) => ({
-            key: l,
-            label: choices.find((c) => c.id === l)?.name ?? l,
-            leading: <ColorDot color={colorOf(l)} />,
-            removeLabel: t("issues.labels.remove", { label: l }),
-          }))}
-          onRemove={(l) => set(list.filter((x) => x !== l))}
-          placeholder={t("issues.labels.placeholder")}
-          draft={draft}
-          onDraftChange={setDraft}
-          listLabel={t("issues.labels.title")}
-          options={[
-            ...choices.map((c) => ({
-              value: c.id,
-              label: c.name,
-              leading: <ColorDot color={c.color} />,
-              picked: list.includes(c.id),
-            })),
-            ...(typed && !choices.some((c) => c.id === typed)
-              ? [
-                  {
-                    value: typed,
-                    label: t("issues.labels.create", { label: typed }),
-                    leading: <Icon name="plus" size={16} />,
-                  },
-                ]
-              : []),
-          ]}
-          onPick={({ value: l }) => set(list.includes(l) ? list.filter((x) => x !== l) : [...list, l])}
-        />
-      </DialogBody>
-      <DialogFooter bar>
-        <Button variant="primary" onClick={onClose}>
-          {t("issues.assignees.done")}
-        </Button>
-      </DialogFooter>
-    </Dialog>
+    <ChipField
+      tokens={list.map((l) => ({
+        key: l,
+        label: choices.find((c) => c.id === l)?.name ?? l,
+        leading: <ColorDot color={colorOf(l)} />,
+        removeLabel: t("issues.labels.remove", { label: l }),
+      }))}
+      onRemove={(l) => set(list.filter((x) => x !== l))}
+      placeholder={t("issues.labels.placeholder")}
+      draft={draft}
+      onDraftChange={setDraft}
+      listLabel={t("issues.labels.title")}
+      options={[
+        ...choices.map((c) => ({
+          value: c.id,
+          label: c.name,
+          leading: <ColorDot color={c.color} />,
+          picked: list.includes(c.id),
+        })),
+        ...(typed && !choices.some((c) => c.id === typed)
+          ? [
+              {
+                value: typed,
+                label: t("issues.labels.create", { label: typed }),
+                leading: <Icon name="plus" size={16} />,
+              },
+            ]
+          : []),
+      ]}
+      onPick={({ value: l }) => set(list.includes(l) ? list.filter((x) => x !== l) : [...list, l])}
+    />
   );
 }
 

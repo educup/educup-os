@@ -907,7 +907,11 @@ html .issue-list__row:focus-visible:not([data-pointed]) {
     background: color-mix(in srgb, var(--ink) 2%, var(--surface));
   }
   .issue-table .issue-list > li[data-slot],
-  .issue-table .issue-list__drop {
+  .issue-table /* Narrow, a row is a card: its task opens with every field. */
+  .issue-cell {
+    display: none;
+  }
+  .issue-list__drop {
     border-bottom: 1px solid var(--line);
   }
   /* No named areas here: a cell's column is the table's line of its name. The row's start room stands in the
@@ -942,6 +946,48 @@ html .issue-list__row:focus-visible:not([data-pointed]) {
   /* The conversation's count stands at the title column's end: the title stops before it. */
   .issue-table .issue-list__row:has([data-fact="talk"]) > .issue-list__title {
     min-width: calc(100% - 72px);
+  }
+  /* A cell to change, over what the row says in its column: the whole cell, from hairline to hairline. */
+  .issue-table .issue-cell {
+    display: block;
+    grid-row: 1;
+    align-self: stretch;
+    min-width: 0;
+    margin: 2px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+  .issue-table .issue-cell:hover,
+  .issue-table .issue-cell[data-open] {
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+  html .issue-table .issue-cell:focus-visible:not([data-pointed]) {
+    outline: none;
+    box-shadow: var(--focus-ring-inset);
+  }
+  .issue-table .issue-cell[data-cell="stage"] {
+    grid-column: stage;
+  }
+  .issue-table .issue-cell[data-cell="assignee"] {
+    grid-column: assignee;
+  }
+  .issue-table .issue-cell[data-cell="project"] {
+    grid-column: project;
+  }
+  .issue-table .issue-cell[data-cell="label"] {
+    grid-column: label;
+  }
+  .issue-table .issue-cell[data-cell="priority"] {
+    grid-column: priority;
+  }
+  .issue-table .issue-cell[data-cell="fields"] {
+    grid-column: fields;
+  }
+  .issue-table .issue-cell[data-cell="sprint"] {
+    grid-column: sprint;
+  }
+  .issue-table .issue-cell[data-cell="due"] {
+    grid-column: due;
   }
   /* The facts are the row's own cells: each on one line inside its column, ending in "…" when it does not fit. */
   .issue-table .issue-list__row > .issue-card__facts {

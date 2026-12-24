@@ -141,6 +141,7 @@ import { publicOrigin } from "@/lib/public-origin";
 import { type ToastText, useToast } from "@/lib/toast";
 import { AssigneeFaces } from "./IssueAssignees";
 import { AddColumnDialog, Board, type CardState, type IssueGroup, useMoveIssue, usePatchIssue } from "./IssueBoard";
+import { IssueCells, moveInRow, RowCells } from "./IssueCells";
 import { IssueDeleteProvider, useIssueDeleting } from "./IssueDelete";
 import { IssueDialog } from "./IssuePage";
 import { DeleteProjectDialog, ProjectChip, ProjectDialog, ProjectTitles } from "./IssueProjects";
@@ -1065,22 +1066,24 @@ function IssuesBody({
               onFold={onFold}
             />
           ) : (
-            <IssueList
-              groups={groups}
-              stages={view.group === "stage" ? stages : null}
-              columns={columns}
-              dnd={dnd}
-              openNumber={openNumber}
-              onOpen={openCard}
-              fields={fields}
-              helpId={helpId}
-              sort={view.sort}
-              onSort={(sort) => onChange({ sort })}
-              widths={view.widths}
-              onWidths={(widths) => onChange({ widths })}
-              collapsed={view.collapsed}
-              onFold={onFold}
-            />
+            <IssueCells issues={issues} edits={moves}>
+              <IssueList
+                groups={groups}
+                stages={view.group === "stage" ? stages : null}
+                columns={columns}
+                dnd={dnd}
+                openNumber={openNumber}
+                onOpen={openCard}
+                fields={fields}
+                helpId={helpId}
+                sort={view.sort}
+                onSort={(sort) => onChange({ sort })}
+                widths={view.widths}
+                onWidths={(widths) => onChange({ widths })}
+                collapsed={view.collapsed}
+                onFold={onFold}
+              />
+            </IssueCells>
           )}
         </div>
       </Colors>
@@ -2139,37 +2142,44 @@ const IssueRow = memo(function IssueRow({
   const { state, label, who, describedBy } = useTaskCard(i);
   const onOpen = () => openNumber(i.number);
   const menu = useIssueMenu()(i, () => !selected && onOpen());
+  const keys = withMenuKeys(menu, drag);
   return (
-    <Link
-      to="/org/$orgId/issues/$number"
-      params={{ orgId: org.id, number: String(i.number) }}
-      className={cx("issue-list__row", selected && "is-on", picked && "is-picked")}
-      aria-label={label}
-      aria-roledescription={t("issues.drag.role")}
-      aria-describedby={describedBy(help)}
-      draggable={drag.draggable}
-      onDragStart={drag.onDragStart}
-      onPointerDown={drag.onPointerDown}
-      onClick={(ev) => inPlaceClick(ev, onOpen)}
-      onContextMenu={menu.onContextMenu}
-      onKeyDown={withMenuKeys(menu, drag)}
-      data-card={i.number}
-    >
-      <span className="issue-list__num tabular" aria-hidden="true">
-        #{i.number}
-      </span>
-      <span className="issue-list__title" title={i.title}>
-        {codeAndBold(i.title)}
-        {i.backgroundWork?.handedBy && (
-          <span className="issue-list__from">
-            <HandedBy agentId={i.backgroundWork.handedBy.agentId} />
-          </span>
-        )}
-      </span>
-      <CardFacts issue={i} fields={fields} handed={false} />
-      <CardWho issue={i} state={state} assignee={fields.assignee} />
-      <span className="issue-sr">{t(`issues.status.${i.status}`)}</span>
-      {who}
-    </Link>
+    <>
+      <Link
+        to="/org/$orgId/issues/$number"
+        params={{ orgId: org.id, number: String(i.number) }}
+        className={cx("issue-list__row", selected && "is-on", picked && "is-picked")}
+        aria-label={label}
+        aria-roledescription={t("issues.drag.role")}
+        aria-describedby={describedBy(help)}
+        draggable={drag.draggable}
+        onDragStart={drag.onDragStart}
+        onPointerDown={drag.onPointerDown}
+        onClick={(ev) => inPlaceClick(ev, onOpen)}
+        onContextMenu={menu.onContextMenu}
+        onKeyDown={(e) => {
+          if (!picked) moveInRow(e);
+          if (!e.defaultPrevented) keys(e);
+        }}
+        data-card={i.number}
+      >
+        <span className="issue-list__num tabular" aria-hidden="true">
+          #{i.number}
+        </span>
+        <span className="issue-list__title" title={i.title}>
+          {codeAndBold(i.title)}
+          {i.backgroundWork?.handedBy && (
+            <span className="issue-list__from">
+              <HandedBy agentId={i.backgroundWork.handedBy.agentId} />
+            </span>
+          )}
+        </span>
+        <CardFacts issue={i} fields={fields} handed={false} />
+        <CardWho issue={i} state={state} assignee={fields.assignee} />
+        <span className="issue-sr">{t(`issues.status.${i.status}`)}</span>
+        {who}
+      </Link>
+      <RowCells issue={i} fields={fields} drag={drag} onContextMenu={menu.onContextMenu} />
+    </>
   );
 });
