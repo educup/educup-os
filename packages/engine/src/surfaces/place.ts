@@ -170,7 +170,15 @@ async function sketchOf(db: Database, c: Candidate) {
   const team = await db
     .select({ name: agents.name, role: agents.role })
     .from(agents)
-    .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt), isNull(agents.builtin)))
+    // A personal agent (ADR 0283) is its owner's alone: never in what a judge reads about the workspace.
+    .where(
+      and(
+        eq(agents.orgId, orgId),
+        eq(agents.scope, "workspace"),
+        isNull(agents.archivedAt),
+        isNull(agents.builtin),
+      ),
+    )
     .orderBy(asc(agents.createdAt))
     .limit(SKETCH.agents);
   const rooms = await db

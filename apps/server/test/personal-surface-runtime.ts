@@ -102,4 +102,8 @@ export async function registeredPersonalSurfaces(): Promise<RegisteredSurface[]>
   }
 }
 
-if (import.meta.main) console.log(JSON.stringify(await registeredPersonalSurfaces()));
+if (import.meta.main) {
+  await Bun.write(Bun.stdout, `${JSON.stringify(await registeredPersonalSurfaces())}\n`);
+  // Under `bun test` the databases of the test helpers stay open for the next one (`pglite.ts`): nothing comes after.
+  process.exit(0);
+}
