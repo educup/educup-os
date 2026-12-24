@@ -141,6 +141,7 @@ import { publicOrigin } from "@/lib/public-origin";
 import { type ToastText, useToast } from "@/lib/toast";
 import { AssigneeFaces } from "./IssueAssignees";
 import { AddColumnDialog, Board, type CardState, type IssueGroup, useMoveIssue, usePatchIssue } from "./IssueBoard";
+import { CardPick, IssueBulkProvider, RowPick, useBulkArea, useGroupPick } from "./IssueBulk";
 import { IssueCells, moveInRow, RowCells } from "./IssueCells";
 import { IssueDeleteProvider, useIssueDeleting } from "./IssueDelete";
 import { IssueDialog } from "./IssuePage";
@@ -183,6 +184,14 @@ function useProjectParam(): [string | undefined, (value: string | undefined) => 
  * server filters (the list is capped, so filtering here would leave a busy workspace's project half empty).
  */
 export function IssuesPage() {
+  return (
+    <IssueBulkProvider>
+      <TasksPage />
+    </IssueBulkProvider>
+  );
+}
+
+function TasksPage() {
   const { t } = useTranslation();
   const { org } = useOrg();
   const viewQuery = useIssuesView(org.id);
@@ -1032,6 +1041,7 @@ function IssuesBody({
   });
   const onFold = (group: string, folded: boolean) =>
     onChange({ collapsed: folded ? [...view.collapsed, group] : view.collapsed.filter((g) => g !== group) });
+  const area = useBulkArea(groups, view.collapsed, view.group === "assignee");
   const renderCard = (i: Issue, group: string, state: CardState) => (
     <IssueCard
       issue={i}
@@ -1046,7 +1056,7 @@ function IssuesBody({
   return (
     <BoardColumns value={byId}>
       <Colors value={sprints.colors}>
-        <div ref={dnd.root} className="issues-body holds-split">
+        <div ref={dnd.root} className="issues-body holds-split ac-bulkbar-room" {...area}>
           <p id={helpId} className="ac-visually-hidden">
             {t("issues.drag.help")}
           </p>
@@ -1844,30 +1854,33 @@ const IssueCard = memo(function IssueCard({
   const onOpen = () => openNumber(i.number);
   const menu = useIssueMenu()(i, () => !selected && onOpen());
   return (
-    <Link
-      to="/org/$orgId/issues/$number"
-      params={{ orgId: org.id, number: String(i.number) }}
-      className={cx("issue-card", selected && "is-on", picked && "is-picked")}
-      aria-label={label}
-      aria-current={selected || undefined}
-      aria-roledescription={t("issues.drag.role")}
-      aria-describedby={describedBy(help)}
-      draggable={drag.draggable}
-      onDragStart={drag.onDragStart}
-      onPointerDown={drag.onPointerDown}
-      onClick={(e) => inPlaceClick(e, onOpen)}
-      onContextMenu={menu.onContextMenu}
-      onKeyDown={withMenuKeys(menu, drag)}
-      data-status={i.status}
-      data-card={i.number}
-    >
-      {cardWaits(state) && <CardSky color={color(i) ?? "sky"} />}
-      <span className="issue-card__title">{codeAndBold(i.title)}</span>
-      <CardFacts issue={i} fields={fields} light />
-      <CardResult issue={i} />
-      <CardWho issue={i} state={state} assignee={fields.assignee} />
-      {who}
-    </Link>
+    <>
+      <Link
+        to="/org/$orgId/issues/$number"
+        params={{ orgId: org.id, number: String(i.number) }}
+        className={cx("issue-card", selected && "is-on", picked && "is-picked")}
+        aria-label={label}
+        aria-current={selected || undefined}
+        aria-roledescription={t("issues.drag.role")}
+        aria-describedby={describedBy(help)}
+        draggable={drag.draggable}
+        onDragStart={drag.onDragStart}
+        onPointerDown={drag.onPointerDown}
+        onClick={(e) => inPlaceClick(e, onOpen)}
+        onContextMenu={menu.onContextMenu}
+        onKeyDown={withMenuKeys(menu, drag)}
+        data-status={i.status}
+        data-card={i.number}
+      >
+        {cardWaits(state) && <CardSky color={color(i) ?? "sky"} />}
+        <span className="issue-card__title">{codeAndBold(i.title)}</span>
+        <CardFacts issue={i} fields={fields} light />
+        <CardResult issue={i} />
+        <CardWho issue={i} state={state} assignee={fields.assignee} />
+        {who}
+      </Link>
+      <CardPick issue={i} />
+    </>
   );
 });
 
@@ -1915,6 +1928,7 @@ function IssueList({
   const colors = useTaskColors();
   const custom = isCustomBoard(columns);
   const byId = new Map(groups.map((g) => [g.id, g]));
+  const pickNote = useGroupPick();
   const shown = listColumns(fields);
   const table = useRef<HTMLDivElement>(null);
   const guide = useRef<HTMLSpanElement>(null);
@@ -2014,6 +2028,10 @@ function IssueList({
                   {count}
                 </span>
               }
+              note={pickNote(
+                stageName(stage),
+                cols.flatMap((c) => byId.get(c.id) ?? []),
+              )}
             />
             {cols.map((c) => {
               const g = byId.get(c.id);
@@ -2029,6 +2047,7 @@ function IssueList({
                         {dnd.count(c.id)}
                       </span>
                     }
+                    note={pickNote(title(c), [g])}
                   />
                 ),
               );
@@ -2050,7 +2069,7 @@ function IssueList({
                 {count}
               </span>
             }
-            note={g.note}
+            note={pickNote(g.name, [g], g.note)}
           />
           {zone(g)}
         </section>
@@ -2145,6 +2164,7 @@ const IssueRow = memo(function IssueRow({
   const keys = withMenuKeys(menu, drag);
   return (
     <>
+      <RowPick issue={i} />
       <Link
         to="/org/$orgId/issues/$number"
         params={{ orgId: org.id, number: String(i.number) }}

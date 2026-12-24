@@ -7510,7 +7510,7 @@ function issueEdits(orgId: string, id: string, patch: (issue: Issue) => Issue | 
  * A task as a patch leaves it, from what the cache knows: a column gives its stage, a stage alone its first column, a
  * project its name and colour. New criteria wait for the answer (their ids are the server's).
  */
-function issuePatched(qc: QueryClient, orgId: string, patch: IssuePatch) {
+export function issuePatched(qc: QueryClient, orgId: string, patch: IssuePatch) {
   const { criteria: _criteria, columnId, projectId, sprintId, fields, removeFiles, afterIssueId, ...same } = patch;
   const columns = qc.getQueryData<IssueColumn[]>(keys.issueColumns(orgId)) ?? [];
   const projects = qc.getQueryData<IssueProjects>(keys.issueProjects(orgId))?.projects ?? [];
@@ -10807,7 +10807,11 @@ export function applyIssueEvent(qc: QueryClient, orgId: string, event: { type: s
     event.type === "issue.deleted" ||
     event.type === "issue.audience"
   )
-    readOncePerBurst(`${orgId}:issues`, () => void qc.invalidateQueries({ queryKey: keys.issues(orgId) }));
+    readOncePerBurst(`${orgId}:issues`, () => {
+      // Half of my own change to several tasks isn't news: the lists are read once it is over.
+      if (qc.isMutating({ mutationKey: keys.issuesBulk(orgId) }) === 0)
+        void qc.invalidateQueries({ queryKey: keys.issues(orgId) });
+    });
   // A task's conversation has no members to hear `channel.activity`: a notice about the task is my news of it.
   else if (event.type === "notification.upserted" && taskNoticeOf(event))
     readOncePerBurst(`${orgId}:unread-tasks`, () => void qc.invalidateQueries({ queryKey: keys.unreadTasks(orgId) }));

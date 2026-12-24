@@ -10253,6 +10253,9 @@
       "deletedDetail_many": "{{count}} tareas fueron a {{name}}",
       "deletedDetail_other": "{{count}} tareas fueron a {{name}}"
     },
+    "bulkChanged_one": "{{count}} tarea cambiada",
+    "bulkChanged_many": "{{count}} tareas cambiadas",
+    "bulkChanged_other": "{{count}} tareas cambiadas",
     "undo": "Deshacer",
     "criteriaLabel": "{{done}} de {{total}} criterios de aceptación",
     "checkedBy": "Marcado por {{name}}",

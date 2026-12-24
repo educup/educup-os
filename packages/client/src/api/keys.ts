@@ -208,6 +208,8 @@ export const keys = {
   issueColumns: (orgId: string) => ["org", orgId, "issues", "columns"] as const,
   issueProjects: (orgId: string) => ["org", orgId, "issues", "projects"] as const,
   issueSprints: (orgId: string) => ["org", orgId, "issues", "sprints"] as const,
+  /** The change of several tasks under way (a mutation's key). */
+  issuesBulk: (orgId: string) => ["org", orgId, "issues", "bulk"] as const,
   /** Every thread view and list (prefix): a `thread.updated` refreshes them all. */
   threads: (orgId: string) => ["org", orgId, "threads"] as const,
   threadList: (orgId: string, filters: object) => ["org", orgId, "threads", "list", filters] as const,

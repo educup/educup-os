@@ -10693,6 +10693,8 @@ export const ptBR = {
       deletedDetail_one: "{{count}} tarefa foi para {{name}}",
       deletedDetail_other: "{{count}} tarefas foram para {{name}}",
     },
+    bulkChanged_one: "{{count}} tarefa alterada",
+    bulkChanged_other: "{{count}} tarefas alteradas",
     undo: "Desfazer",
     criteriaLabel: "{{done}} de {{total}} critérios de aceite",
     checkedBy: "Marcado por {{name}}",

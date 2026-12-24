@@ -10989,6 +10989,8 @@ export const en = {
       deletedDetail_one: "{{count}} task went to {{name}}",
       deletedDetail_other: "{{count}} tasks went to {{name}}",
     },
+    bulkChanged_one: "{{count}} task changed",
+    bulkChanged_other: "{{count}} tasks changed",
     undo: "Undo",
     criteriaLabel: "{{done}} of {{total}} acceptance criteria",
     checkedBy: "Checked by {{name}}",

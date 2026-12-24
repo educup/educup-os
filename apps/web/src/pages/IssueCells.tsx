@@ -178,7 +178,7 @@ export function moveInRow(e: KeyboardEvent<HTMLElement>) {
 }
 
 /** Where a cell stands, also once its row left for another group while its choices are open. */
-function useBesideCell(cell: HTMLElement) {
+export function useBesideCell(cell: HTMLElement) {
   const [place] = useState(() => {
     let last = cell.getBoundingClientRect();
     const getBoundingClientRect = () => {
@@ -245,7 +245,7 @@ function CellEditor({
 }
 
 /** A choice of one: picking it saves it and closes the menu. */
-function Choice({
+export function Choice({
   on,
   leading,
   description,
@@ -271,7 +271,11 @@ function Choice({
   );
 }
 
-function StageChoices({ field }: { field: ReturnType<typeof useIssueFields>["column"] }) {
+export function StageChoices({
+  field,
+}: {
+  field: Pick<ReturnType<typeof useIssueFields>["column"], "options" | "onChange"> & { value: string | undefined };
+}) {
   return field.options.map((o, n) => (
     <Fragment key={o.value}>
       {"group" in o && o.group !== (field.options[n - 1] as typeof o | undefined)?.group && (

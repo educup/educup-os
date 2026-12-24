@@ -103,3 +103,5 @@ export function labelChoices(fields: readonly ProjectField[] | undefined, issues
 /** A label as a task keeps it (mirror of `cleanLabels`, packages/engine/src/issues.ts). */
 export const LABEL_MAX = 40;
 export const labelOf = (text: string) => text.trim().toLowerCase().slice(0, LABEL_MAX).trim();
+/** As many as a task holds. */
+export const LABELS_MAX = 20;
