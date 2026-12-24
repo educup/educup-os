@@ -3319,8 +3319,8 @@ export interface ApiClient {
   };
   /** Messages I keep for myself, and am reminded of in private (ADR 0332). */
   savedMessages?: {
-    /** Those I may still read, the last kept first. */
-    list(orgId: string, cursor?: string): Promise<{ items: SavedMessage[]; nextCursor: string | null }>;
+    /** Those I may still read, the last kept first; `scope`, from one source, as the inbox's (`channel:<id>`…). */
+    list(orgId: string, cursor?: string, scope?: string): Promise<{ items: SavedMessage[]; nextCursor: string | null }>;
     /** Which ones I keep, without their words. */
     state(orgId: string): Promise<{ items: KeptMessage[] }>;
     /** Only what is given changes. */

@@ -207,6 +207,38 @@ test("a time in the past or over a year away is refused; pages follow each other
   expect([rest.items.map((i) => i.text), rest.nextCursor]).toEqual([["one"], null]);
 });
 
+test("from one source: a conversation, a thread, everyone or one person, the pages of it alone", async () => {
+  const { bia, caio } = await team();
+  const dm = await openDm(f.db, bia.id, f.org.id, { userId: caio.id });
+  const root = await post(caio.id, "in general");
+  const reply = await post(bia.id, "in its thread", f.general.id, root.id);
+  const private_ = await post(caio.id, "in private", dm.id);
+  const said = await insertMessage(f.db, {
+    orgId: f.org.id,
+    channelId: f.general.id,
+    author: { type: "agent", agentId: f.agent.id, runId: null, hop: 0 },
+    body: "from the agent",
+  });
+  for (const m of [root, reply, private_, said]) await keepMessage(deps(), bia.id, f.org.id, m.id, { saved: true });
+  const from = async (scope: string, limit?: number) =>
+    (await listSavedMessages(f.db, bia.id, f.org.id, { scope, limit })).items.map((m) => m.text).sort();
+  expect(await from(`channel:${dm.id}`)).toEqual(["in private"]);
+  expect(await from("threads")).toEqual(["in its thread"]);
+  expect(await from("user")).toEqual(["in general", "in its thread", "in private"]);
+  expect(await from(`user:${caio.id}`)).toEqual(["in general", "in private"]);
+  expect(await from("agent")).toEqual(["from the agent"]);
+  expect(await from(`agent:${f.agent.id}`)).toEqual(["from the agent"]);
+  expect(await from("agent:nobody")).toEqual([]);
+  // Narrowed before it is cut in pages: the first page of one is full of them.
+  const first = await listSavedMessages(f.db, bia.id, f.org.id, { scope: `user:${caio.id}`, limit: 1 });
+  const next = await listSavedMessages(f.db, bia.id, f.org.id, {
+    scope: `user:${caio.id}`,
+    limit: 1,
+    cursor: first.nextCursor,
+  });
+  expect([first.items[0]?.text, next.items[0]?.text, next.nextCursor]).toEqual(["in private", "in general", null]);
+});
+
 test("the push says it is a reminder and whose words they are", () => {
   const push = (actorName: string | null) =>
     renderPush("es", { kind: "message_reminder", actorName, actorType: "user", text: "La factura" } as never);

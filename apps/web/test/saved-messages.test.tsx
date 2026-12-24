@@ -103,6 +103,35 @@ describe("Saved in the inbox", () => {
     expect(screen().getByText("Nada salvo ainda")).toBeTruthy();
   });
 
+  test("the inbox's filter by source narrows it, without the one that is only for notices", async () => {
+    const state = seedState();
+    state.kept = [
+      { messageId: "m-1", saved: true, remindAt: null },
+      { messageId: "m-2", saved: true, remindAt: null },
+    ];
+    const { router } = await renderApp(`/org/${ORG_ID}/notifications?filter=saved&scope=user%3Au-joao`, {
+      api: createFakeApi(state),
+    });
+    await settle(8);
+    const rows = () => within(screen().getByRole("list", { name: "Salvas" })).queryAllByRole("listitem");
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]?.textContent).toContain("João");
+    // The same button as on the other tabs, saying what it is on.
+    expect(screen().getByRole("button", { name: "Limpar filtros" })).toBeTruthy();
+    // Nothing of a source with none of them: said so, with the way back to all.
+    await act(async () => router.navigate({ to: ".", search: { filter: "saved", scope: "threads" } as never }));
+    await settle(6);
+    expect(rows()).toHaveLength(0);
+    expect(screen().queryByText("Nada salvo ainda")).toBeNull();
+    await click(screen().getAllByRole("button", { name: "Limpar filtros" }).at(-1) as HTMLElement);
+    await settle(6);
+    expect(rows()).toHaveLength(2);
+    // "Tracked" follows notices: on another tab it filters, here it is no filter.
+    await act(async () => router.navigate({ to: ".", search: { filter: "saved", scope: "tracked" } as never }));
+    await settle(6);
+    expect(rows()).toHaveLength(2);
+  });
+
   test("the tab is beside the others", async () => {
     await renderApp(`/org/${ORG_ID}/notifications`, { api: createFakeApi(seedState()) });
     await settle(8);
