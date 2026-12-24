@@ -60,7 +60,7 @@ const stateOf = (r: Pick<Row, "messageId" | "savedAt" | "remindAt">): KeptState 
 const nowOf = (deps: { now?: () => Date }) => deps.now?.() ?? new Date();
 
 /** Of `ids`, the messages this person reads now, as they read them: not deleted, in a conversation they read. */
-async function readable(db: Database, orgId: string, userId: string, ids: readonly string[]) {
+async function messagesTheyRead(db: Database, orgId: string, userId: string, ids: readonly string[]) {
   if (ids.length === 0) return new Map<string, MessageRow>();
   const rows = await db
     .select({ id: messages.id, channelId: messages.channelId })
@@ -101,7 +101,8 @@ export async function keepMessage(
     if (at.getTime() - now.getTime() > MAX_AHEAD_MS) throw new ValidationError("At most a year ahead", "when.too_far");
   }
   // Letting go of one always works, whatever became of the message.
-  const message = change.saved || at ? (await readable(db, orgId, userId, [messageId])).get(messageId) : undefined;
+  const message =
+    change.saved || at ? (await messagesTheyRead(db, orgId, userId, [messageId])).get(messageId) : undefined;
   if ((change.saved || at) && !message) throw new NotFoundError("Message not found");
   const mine = and(eq(savedMessages.orgId, orgId), eq(savedMessages.userId, userId));
   const one = and(mine, eq(savedMessages.messageId, messageId));
@@ -183,7 +184,7 @@ export async function listSavedMessages(
     .orderBy(desc(savedMessages.createdAt), desc(savedMessages.messageId))
     .limit(limit + 1);
   const page = rows.slice(0, limit);
-  const said = await readable(
+  const said = await messagesTheyRead(
     db,
     orgId,
     userId,
@@ -246,7 +247,7 @@ export async function tellMessageReminders(deps: NotificationDeps): Promise<numb
 async function tellOne(deps: NotificationDeps, row: Row): Promise<boolean> {
   const { db } = deps;
   if (!row.remindAt) return false;
-  const message = (await readable(db, row.orgId, row.userId, [row.messageId])).get(row.messageId);
+  const message = (await messagesTheyRead(db, row.orgId, row.userId, [row.messageId])).get(row.messageId);
   const [channel] = message
     ? await db
         .select({ kind: channels.kind, name: channels.name })
