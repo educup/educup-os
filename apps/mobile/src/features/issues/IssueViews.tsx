@@ -16,7 +16,7 @@ import {
 } from "@agenteschat/client/lib/issue-views";
 import type { IssuesViewChange } from "@agenteschat/client/lib/issues-view";
 import { can } from "@agenteschat/client/lib/permissions";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -67,16 +67,38 @@ export function useTaskViews(project: string) {
 }
 
 /**
- * The view that is open, as a chip that opens the sheet of all of them and "New view"; with a named one, its ⋯ and,
- * with something changed on it, "Save changes" and "Discard".
+ * The screen's chips on one row, wrapping. First the view that is open, which opens the sheet of all of them and
+ * "New view"; with a named one, its ⋯ and, with something changed on it, "Save changes" and "Discard" under the row.
  */
-export function TaskViewChip({
+export function TaskViewRow({
   at,
   look,
+  children,
 }: {
-  at: ReturnType<typeof useTaskViews>;
+  /** Null: nowhere to keep views (the tasks with no project), the chips alone. */
+  at: ReturnType<typeof useTaskViews> | null;
   /** What is on screen, for a new view. */
   look: IssuesView;
+  /** The screen's other chips, after the view's. */
+  children: ReactNode;
+}) {
+  return at ? (
+    <TaskViewChips at={at} look={look}>
+      {children}
+    </TaskViewChips>
+  ) : (
+    <View style={styles.row}>{children}</View>
+  );
+}
+
+function TaskViewChips({
+  at,
+  look,
+  children,
+}: {
+  at: ReturnType<typeof useTaskViews>;
+  look: IssuesView;
+  children: ReactNode;
 }) {
   const { t } = useTranslation();
   const orgId = useOrgId();
@@ -188,6 +210,7 @@ export function TaskViewChip({
             }
           />
         ) : null}
+        {children}
       </View>
       {current && isViewChanged(current) ? (
         <View style={styles.row}>

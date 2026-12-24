@@ -83,7 +83,7 @@ import { pickOne } from "../shared/PickerSheet";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { CONTEXTUAL, useSelectionBar } from "../shared/useSelectionBar";
-import { TaskViewChip, useTaskViews } from "./IssueViews";
+import { TaskViewRow, useTaskViews } from "./IssueViews";
 import {
   type BoardColumn,
   columnOfIssue,
@@ -459,18 +459,16 @@ function Tasks() {
               value={view}
               onChange={(k) => (named ? views.change({ layout: k as TaskView }) : setView(k as TaskView))}
             />
-            {hasViews(shown) ? <TaskViewChip at={views} look={look} /> : null}
-            {projects.length > 0 || can(org, "post") ? (
-              <View style={styles.project}>
+            {/* One row of chips, wrapping: the view first, then what it holds. */}
+            <TaskViewRow at={hasViews(shown) ? views : null} look={look}>
+              {projects.length > 0 || can(org, "post") ? (
                 <PropChip
                   label={t("issues.projects.label")}
                   value={project?.name ?? t(shown === NO_PROJECT ? "issues.projects.none" : "issues.projects.all")}
                   {...(shown ? { leading: <ProjectDot color={project?.color} /> } : { icon: "issue" as const })}
                   onPress={pickProject}
                 />
-              </View>
-            ) : null}
-            <View style={styles.slices}>
+              ) : null}
               {scope === "team" || whose.length > 0 ? (
                 <PropChip
                   label={t("issues.form.assignee")}
@@ -519,7 +517,7 @@ function Tasks() {
                   onPress={() => setSorts([{ ...rule, desc: !rule.desc }, ...sorts.slice(1)])}
                 />
               ) : null}
-            </View>
+            </TaskViewRow>
           </View>
           {project && (manager || summary) && (
             <GroupedRow
@@ -1053,7 +1051,6 @@ const styles = StyleSheet.create({
   // The views first under the title, the project chip under them, in both views: neither moves when the view changes.
   views: { paddingHorizontal: SCREEN_X, paddingTop: 4, paddingBottom: 12, gap: 8 },
   project: { flexDirection: "row" },
-  slices: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   search: { paddingHorizontal: SCREEN_X, paddingBottom: 8 },
   // Who has it with the date, then the state, wrapping between them, never the face alone on a line.
   subLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 2, minWidth: 0 },
