@@ -35,20 +35,22 @@ export const ACTIVITY_FILTERS = [
   "forYou",
   "following",
   "snoozed",
+  "saved",
   "all",
   "waiting",
   "mentions",
   "updates",
   "unread",
-  "saved",
   "requests",
   "proposals",
   "done",
 ] as const satisfies readonly InboxFilter[];
 export type ActivityFilter = (typeof ACTIVITY_FILTERS)[number];
-export const ACTIVITY_TABS: readonly ActivityFilter[] = ["forYou", "following", "snoozed", "all"];
-export const activityMenuFilters = (historyView: boolean) =>
-  ACTIVITY_FILTERS.filter((f) => historyView || !ACTIVITY_TABS.includes(f));
+/** The tabs, as the web's: what I saved is one of them, never only a line of the filters' menu. */
+export const ACTIVITY_TABS: readonly ActivityFilter[] = ["forYou", "following", "snoozed", "saved", "all"];
+/** The menu's filters. `tabless`: on a screen without the tabs (the decided requests, the improvements), them too. */
+export const activityMenuFilters = (tabless: boolean) =>
+  ACTIVITY_FILTERS.filter((f) => tabless || !ACTIVITY_TABS.includes(f));
 export const activityFilter = (value: unknown): ActivityFilter =>
   ACTIVITY_FILTERS.find((f) => f === value) ?? (value == null ? "forYou" : "all");
 

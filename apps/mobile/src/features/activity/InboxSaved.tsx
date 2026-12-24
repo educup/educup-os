@@ -5,14 +5,14 @@ import { mediaWord } from "@agenteschat/client/lib/media";
 import { latestText } from "@agenteschat/client/lib/message-body";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { Button, LIST_AVATAR, ListRow, SkeletonList, Text, useToast } from "@/ui";
+import { Button, EmptyState, LIST_AVATAR, ListRow, SkeletonList, Text, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { chatHref } from "../links/logic";
 import { useWarm } from "../links/warm";
 import { useWhenLabel } from "../reminders/RemindSheet";
 import { chooseAction } from "../settings/parts";
 import { Face } from "../shared/Face";
-import { LoadFailed, NoResults } from "../shared/FirstUse";
+import { LoadFailed } from "../shared/FirstUse";
 import { useDirectory, useOrgId, useWhen } from "../shared/hooks";
 
 /**
@@ -20,7 +20,7 @@ import { useDirectory, useOrgId, useWhen } from "../shared/hooks";
  * reminded of, and when. A tap opens the message where it was said, to read around it and answer; a hold lets it go or
  * takes its reminder back.
  */
-export function InboxSaved({ saved, onClear }: { saved: ReturnType<typeof useSavedMessages>; onClear: () => void }) {
+export function InboxSaved({ saved }: { saved: ReturnType<typeof useSavedMessages> }) {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const dir = useDirectory();
@@ -33,13 +33,11 @@ export function InboxSaved({ saved, onClear }: { saved: ReturnType<typeof useSav
   if (!saved.items) return <LoadFailed onRetry={() => void saved.refetch()} size="page" />;
   if (saved.items.length === 0 && !saved.hasNextPage)
     return (
-      <NoResults
+      <EmptyState
         size="page"
         icon="bookmark"
         title={t("savedMessages.emptyTitle")}
         subtitle={t("savedMessages.empty")}
-        label={t("filters.clearAll")}
-        onPress={onClear}
       />
     );
   const actionsOf = (m: SavedMessage) => {

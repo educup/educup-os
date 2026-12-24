@@ -249,7 +249,7 @@ export function ActivityScreen() {
           } satisfies HeaderMenuItem,
         ]
       : []),
-    ...activityMenuFilters(historyView).map((f) => ({
+    ...activityMenuFilters(historyView && filter !== "saved").map((f) => ({
       icon: f === filter ? ("check" as const) : FILTER_ICON[f].icon,
       sf: f === filter ? ("checkmark" as const) : FILTER_ICON[f].sf,
       label: t(inboxFilterKey(f)),
@@ -348,6 +348,13 @@ export function ActivityScreen() {
         }}
       />
     );
+  if (filter === "saved")
+    return (
+      <LargeTitleScreen collapsed title={t("mobile.activity.title")} {...header} pull={pull}>
+        {tabs}
+        <InboxSaved saved={saved} />
+      </LargeTitleScreen>
+    );
   if (historyView)
     return (
       <LargeTitleScreen
@@ -360,8 +367,6 @@ export function ActivityScreen() {
         <SectionHeader title={t(inboxFilterKey(filter))} />
         {filter === "proposals" ? (
           <InboxImprovements proposals={proposals} onClear={() => setFilter("all")} />
-        ) : filter === "saved" ? (
-          <InboxSaved saved={saved} onClear={() => setFilter("all")} />
         ) : (
           <DecidedRequests approvals={approvals} onClear={() => setFilter("all")} />
         )}
