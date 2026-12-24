@@ -1,5 +1,10 @@
 import { ValidationError } from "../errors";
-import { OFFICE_PART_BYTES } from "../file-reader";
+
+/**
+ * One part of an Office file (a sheet, the document's XML) inflated, at most: also all of one an app reads (ADR 0198).
+ * Here and not with the reader that uses it: this module imports nothing of the engine's cycle.
+ */
+export const OFFICE_PART_BYTES = 40_000_000;
 
 /**
  * How much of an Office file the server reads (ADR 0198): files up to 25 MB, at most 40 MB inflated out of one (the
