@@ -145,12 +145,12 @@ describe("Atividade", () => {
       "forYou",
       "following",
       "snoozed",
+      "saved",
       "all",
       "waiting",
       "mentions",
       "updates",
       "unread",
-      "saved",
       "requests",
       "proposals",
       "done",
@@ -159,6 +159,10 @@ describe("Atividade", () => {
     // The thread library is a global action alongside the filter menu.
     expect([...ACTIVITY_TABS, ...activityMenuFilters(false)]).toEqual([...ACTIVITY_FILTERS]);
     expect(activityMenuFilters(true)).toEqual([...ACTIVITY_FILTERS]);
+    // What I saved is a tab, as on the web, and its list stands under the tabs.
+    expect(ACTIVITY_TABS).toEqual(["forYou", "following", "snoozed", "saved", "all"]);
+    expect(activityMenuFilters(false)).not.toContain("saved");
+    expect(screen).toMatch(/if \(filter === "saved"\)[\s\S]*?\{tabs\}\s*<InboxSaved saved=\{saved\} \/>/);
     expect(screen).toContain("onPress: () => setFilter(f),");
     expect(screen).toMatch(/const filters: HeaderAction = \{[\s\S]*?menu,\s*onPress: \(\) =>\s*chooseAction\(/);
     expect(screen).toContain("actions: library ? tabHeader.actions : [libraryAction, filters, ...tabHeader.actions]");
