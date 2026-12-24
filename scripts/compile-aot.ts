@@ -98,6 +98,12 @@ if (import.meta.main) {
     });
     if (!result.success) throw Error(`AOT build failed (${result.signalCode ?? result.exitCode})`);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    // Windows may hold the compiler's files for a moment after it ends (EBUSY). What it built is already written, and a
+    // folder left in the temporary one is no reason to lose it.
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+    } catch (error) {
+      console.warn(`Left ${dir} behind: ${error}`);
+    }
   }
 }
