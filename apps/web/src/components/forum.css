@@ -167,6 +167,12 @@
 .forum-settings {
   gap: var(--space-6);
 }
+/* On the narrowest phones the three parts' names take the room of their counts: none of them breaks inside a word. */
+@media (max-width: 360px) {
+  .forum-settings > .ac-seg .ac-seg__count {
+    display: none;
+  }
+}
 .forum-fold {
   background: var(--sunken);
   border-radius: var(--radius-md);

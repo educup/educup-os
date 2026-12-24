@@ -1017,27 +1017,6 @@ html .sidebar__item:focus-visible:not([data-pointed]) {
   height: var(--control-h-sm);
   border-radius: var(--control-r-sm);
 }
-/* A team's full sidebar (ADR 0260): the foot spans the tool column and the list, as wide as the sidebar, the column's
-   tiles ending over it. */
-.sidebar[data-layout="column"]:not([data-rail="true"]) {
-  display: grid;
-  grid-template-columns: var(--sidebar-tool-width) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto;
-}
-.sidebar[data-layout="column"]:not([data-rail="true"]) > :is(.sidebar__col, .sidebar__main) {
-  min-height: 0;
-}
-.sidebar[data-layout="column"] > .sidebar__foot {
-  grid-column: 1 / -1;
-  position: relative;
-  z-index: 1;
-  margin-top: 0;
-  padding: 0 var(--space-3) var(--space-4);
-}
-.sidebar[data-layout="column"] > .sidebar__foot > .sidebar__horizon {
-  inset: 0;
-}
-
 .sidebar__foot {
   margin-top: auto;
   display: flex;
@@ -3978,34 +3957,6 @@ html .profile-trigger:focus-visible:not([data-pointed]) {
   }
   .workspace-menu {
     width: calc(var(--sidebar-drawer-width) - 2 * var(--space-3));
-  }
-}
-/* Follow the drawer menu's left edge across the tools. Match the clip in ac-grow and ac-shrink, with a
-   distinct return animation so closing after the opening has finished still moves the header back. */
-@media (prefers-reduced-motion: no-preference) {
-  @media (max-width: 760px) {
-    .workspace-menu[data-state="open"] .workspace-menu__face {
-      animation: workspace-menu-in var(--dur-unfold) var(--unfold);
-    }
-    .workspace-menu[data-state="closed"] .workspace-menu__face {
-      animation: workspace-menu-out var(--dur-base) var(--move) forwards;
-    }
-  }
-}
-@keyframes workspace-menu-in {
-  from {
-    translate: var(--sidebar-tool-width) 0;
-  }
-  80% {
-    translate: 0 0;
-  }
-}
-@keyframes workspace-menu-out {
-  20% {
-    translate: 0 0;
-  }
-  to {
-    translate: var(--sidebar-tool-width) 0;
   }
 }
 /* #channel links in messages: the mention's chip, as a link; archived ones muted and struck through */
