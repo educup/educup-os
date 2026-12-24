@@ -43,7 +43,7 @@ const NOWHERE = "00000000-0000-4000-8000-000000000000";
 const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
 
 beforeAll(async () => {
-  t = await createTestServer();
+  t = await createTestServer({ resolveHost: async () => ["93.184.216.34"] });
   const w = await fullWorkspace(t);
   ({ orgId, owner, nina, ctx } = w);
   changes = meanwhile(w);

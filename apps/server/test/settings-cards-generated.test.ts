@@ -26,7 +26,7 @@ const NOWHERE = "00000000-0000-4000-8000-000000000000";
 let on: Partial<Record<SettingField, { channelId?: string; skillId?: string }[]>> = {};
 
 beforeAll(async () => {
-  t = await createTestServer();
+  t = await createTestServer({ resolveHost: async () => ["93.184.216.34"] });
   w = await fullWorkspace(t);
   const { db } = t;
   const [role] = await db.select().from(schema.orgRoles).where(eq(schema.orgRoles.name, "First"));

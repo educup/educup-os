@@ -91,7 +91,8 @@ function bodies(schema: Json): Json[] {
 }
 
 beforeAll(async () => {
-  t = await createTestServer();
+  // Names are never looked up: a database connection's made-up host would wait on the network.
+  t = await createTestServer({ resolveHost: async () => ["93.184.216.34"] });
   w = await fullWorkspace(t);
   const api = (await (await t.app.request("/api/openapi.json")).json()) as { paths: Json; components: Json };
   components = obj(api.components.schemas);
