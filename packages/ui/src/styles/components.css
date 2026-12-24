@@ -4510,6 +4510,11 @@ html .ac-dialog__navitem:focus-visible:not([data-pointed]) {
 .ac-planmeter--compact .ac-planmeter__state {
   font-size: 12px;
 }
+/* The value of a settings row: the bar under it has as much room over the words, so they stay on the row's middle, where
+   the title and the chevron are. */
+.ac-setrow__value .ac-planmeter--compact:only-child {
+  padding-top: 8px;
+}
 /* A plan's state as one word at the end of a closed row (`planAttention`), in its bar's color. */
 .ac-planword {
   font-size: 13px;

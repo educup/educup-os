@@ -79,3 +79,7 @@ held by `test/features/message-hold.test.ts`.
 - The sheet takes the height the words measure as it opens. On Android `@lodev09/react-native-true-sheet` 4.1.0 lost
   a content height that arrived while the sheet slid in, and opened short; a patch reads it again once presented, as
   4.2 does (`patches/@lodev09%2Freact-native-true-sheet@4.1.0.patch`). Drop it when the app moves to 4.2.
+
+## Addendum (2026-12-24): the actions of this fork in the held message's menu
+
+The fork had its own menu over a message, on the system's lift on iOS and in a sheet on Android, and its own way to select words in place. This lift replaces both, so there is one way to hold a message on the phone. Its menu carries what the fork added: Save and its reminder ([ADR 0332](0332-saved-messages.md)), Reply privately and Reply in channel ([ADR 0334](0334-reply-elsewhere.md)), Message info, Edit, Report message and Delete message where the person may. A passage quoted from the Select text sheet stands over the field as a card and leads back to its words ([ADR 0335](0335-quoted-passages.md)). A deleted message is not lifted.

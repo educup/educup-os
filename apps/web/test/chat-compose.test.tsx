@@ -657,7 +657,7 @@ describe("attachments", () => {
     };
     expect(asks()).toBe(false);
     await attach(new File(["oi"], "notas.txt", { type: "text/plain" }));
-    const tile = () => document.querySelector(".ac-composer__attachments > .ac-composer__file");
+    const tile = () => document.querySelector(".ac-composer__attachments .ac-composer__file");
     expect(tile()?.getAttribute("data-status")).toBe("uploading");
     expect(tile()?.textContent).toContain("sai quando a conexão voltar");
     expect(asks()).toBe(true);

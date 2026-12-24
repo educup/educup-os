@@ -2,6 +2,9 @@ import type { TFunction } from "i18next";
 import { type Approval, type Proposal, QUALITY_MEASURES, type QualityMeasure, type WaitingItem } from "../api/types";
 import { durationText, formatInt, formatPercent, formatUsd, keepWhole } from "./format";
 import { agentGrammar } from "./grammar";
+import { hourText } from "./hour-text";
+
+export { hourText };
 
 /**
  * Lodi's weekly card (ADR 0137 §9, `meta.actionCard` of kind `team_week`): the week's numbers, what worked and a row
@@ -300,12 +303,6 @@ export function weekDay(locale: string, ymd: string) {
   const at = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12));
   return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" }).format(at);
 }
-
-/** "17:00" / "5:00 PM": an hour of the day in the reader's language. */
-export const hourText = (locale: string, hour: number) =>
-  new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", timeZone: "UTC" }).format(
-    new Date(Date.UTC(2026, 10, 1, hour)),
-  );
 
 /** "Monday": a day of the week (0 = Sunday) in the reader's language. */
 export const dayText = (locale: string, day: number) =>

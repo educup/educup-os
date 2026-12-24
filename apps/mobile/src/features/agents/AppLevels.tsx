@@ -1,8 +1,9 @@
-import { type Agent, type AgentAccess, useQuickLevels } from "@agenteschat/client";
+import type { Agent, AgentAccess } from "@agenteschat/client";
 import type { Level } from "@agenteschat/client/lib/access-levels";
 import { managesAgent } from "@agenteschat/client/lib/audience";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { addsConnectors } from "@agenteschat/client/lib/permissions";
+import { useQuickLevels } from "@agenteschat/client/lib/quick-levels";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
 import { useToast } from "@/ui";

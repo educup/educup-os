@@ -25,7 +25,6 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
-import { type Level, saveLevelsUndoable } from "../lib/access-levels";
 import { moveInGroups } from "../lib/agent-groups";
 import {
   type AgentsBulkAction,
@@ -91,7 +90,6 @@ import { replyOf } from "../lib/reply";
 import { firstVisitOf, teamAnswered } from "../lib/right-hand";
 import { type LodiPrefs, type LodiPrefsPatch, legacyPatch } from "../lib/right-hand-prefs";
 import type { RoutineRunRef } from "../lib/routine-run-line";
-import { usagePauseRefetchMs } from "../lib/routine-view";
 import { zoneOf } from "../lib/routines";
 import { withRead } from "../lib/seen";
 import {
@@ -107,6 +105,7 @@ import type { TeamWeekAct } from "../lib/team-week";
 import { threadStartOf } from "../lib/threads";
 import { landedAfter, postedAtOf, upsertMessage, withLocalCopies } from "../lib/timeline";
 import { MAX_CHANNEL_UNREAD, type UnreadThreads, unreadThreadsOf } from "../lib/unread";
+import { usagePauseRefetchMs } from "../lib/usage-pause-refetch";
 import { listedText } from "../lib/voice";
 import type { Wallpaper } from "../lib/wallpaper";
 import type { AudienceChoice } from "../lib/who-sees";
@@ -125,12 +124,10 @@ import { usePrivateActions } from "./private-project-actions";
 import { applyRevised, onRevision, versionOf, withRevisions } from "./revisions";
 import { useTaskRepository as taskRepository, useTeamBoardSteps } from "./team-board";
 import type {
-  AccessInput,
   AccountOrderGroup,
   Actor,
   AdminAsk,
   Agent,
-  AgentAccess,
   AgentAction,
   AgentAudience,
   AgentComputer,
@@ -8301,30 +8298,6 @@ export const useAgentAccess = (orgId: string, agentId: string, enabled = true, {
   const api = useApi();
   return useQuery({ ...agentAccessQuery(api, orgId, agentId, others), enabled });
 };
-
-/**
- * Levels saved at once, outside a page's save bar (the web overview's apps and built-in tools, the phone profile's
- * rows): `set` saves the changes and resolves to the grants as they were before, which `undo` puts back (the toast's
- * "Undo"), tools picked one by one included. Both show the saved tree at once and read again who uses each connection.
- */
-export function useQuickLevels(orgId: string, agentId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  const shown = (saved: AgentAccess) => {
-    qc.setQueryData(keys.agentAccess(orgId, agentId), saved);
-    void qc.invalidateQueries({ queryKey: keys.scopes(orgId, agentId) });
-    refreshConnectionUsers(qc, orgId);
-  };
-  const set = useMutation({
-    mutationFn: (changes: Record<string, Level>) => saveLevelsUndoable(api, orgId, agentId, changes),
-    onSuccess: ({ saved }) => shown(saved),
-  });
-  const undo = useMutation({
-    mutationFn: (before: AccessInput) => api.access.set(orgId, agentId, before),
-    onSuccess: shown,
-  });
-  return { set, undo, busy: set.isPending || undo.isPending };
-}
 
 // ── Skills ───────────────────────────────────────────────────────────────────
 

@@ -1,8 +1,8 @@
-import { useQuickLevels } from "@agenteschat/client";
 import type { AccessResource, Level, LevelState } from "@agenteschat/client/lib/access-levels";
 import { asksAt } from "@agenteschat/client/lib/access-levels";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { addsConnectors } from "@agenteschat/client/lib/permissions";
+import { useQuickLevels } from "@agenteschat/client/lib/quick-levels";
 import {
   Button,
   Card,

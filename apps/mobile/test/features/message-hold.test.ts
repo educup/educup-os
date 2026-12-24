@@ -7,6 +7,7 @@ import {
   HOLD_FIRST,
   holdLiftOf,
   holdMenuOf,
+  holdMostOf,
   holdRowsFor,
   movedPast,
   placeHold,
@@ -60,6 +61,21 @@ describe("a held message's menu", () => {
     const menu = holdMenuOf(actions("copy"));
     expect(menu.groups.map(keys)).toEqual([["copy"]]);
     expect(menu.more).toEqual([]);
+  });
+
+  test("this fork's own actions: saving stands with copying, an album's Save keeps its own key, deleting is last", () => {
+    const own = ["info", "edit", "in-channel", "privately", "keep", "report", "delete"];
+    const menu = holdMenuOf(actions("reply", "thread", ...own, "copy", "select", "pin", "remind", "link"));
+    expect(menu.groups.map(keys)).toEqual([
+      ["reply", "thread", "in-channel"],
+      ["copy", "keep", "pin"],
+    ]);
+    expect(keys(menu.more)).toEqual(["remind", "edit", "privately", "info", "report", "delete", "select", "link"]);
+    // In the order the message lists them (`messageActionsOf`), Delete ends the list.
+    const listed = holdMenuOf(actions("reply", "info", "copy", "select", "link", "report", "delete"), HOLD_FEWEST);
+    expect(keys(listed.more).at(-1)).toBe("delete");
+    // `save` is the album's photos: a message kept for me is `keep`, so an ordinary message counts as no album.
+    expect(holdMostOf(actions("reply", "keep"))).toBe(HOLD_FIRST);
   });
 
   test("the album's actions: see them all from two, save from one", () => {

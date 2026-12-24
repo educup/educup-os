@@ -25,9 +25,9 @@ import {
   usageContinueBlock,
   usageContinueOffered,
   usageParts,
-  usagePauseRefetchMs,
   whereItRuns,
 } from "../src/lib/routine-view";
+import { usagePauseRefetchMs } from "../src/lib/usage-pause-refetch";
 
 const run = (over: Partial<RoutineRun> & Pick<RoutineRun, "status">): RoutineRun => ({
   id: "run",

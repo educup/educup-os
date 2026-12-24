@@ -323,22 +323,6 @@ export function routineStateTime(
 }
 
 /**
- * Milliseconds until the earliest reset among routines waiting on a limit, so the list is read again then; a reset
- * already past (its run picks up within a minute or two) is read again every 30 s. False: nothing to wait for.
- */
-export function usagePauseRefetchMs(
-  list: readonly Pick<Routine, "state" | "usagePause">[] | undefined,
-  now = Date.now(),
-) {
-  const resets = (list ?? [])
-    .map((r) => (r.state === "usage_paused" && r.usagePause?.resetsAt ? Date.parse(r.usagePause.resetsAt) : Number.NaN))
-    .filter((at) => Number.isFinite(at));
-  if (resets.length === 0) return false as const;
-  const next = Math.min(...resets) - now;
-  return next > 0 ? next + 1000 : 30_000;
-}
-
-/**
  * Why Continuar agora on a run paused near its limit is greyed for this viewer (`routines.usagePause.<reason>`):
  * only its creator, the agent's owner and admins (`canManage`) may press it, and not once the plan's window is used
  * up while the agent's long work may not use paid extra usage (`extra_off`) or the plan has none left

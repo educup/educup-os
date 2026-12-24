@@ -24,7 +24,7 @@ import type { MessageItem } from "./rows";
 /** What every message row of the conversation is handed alike: callbacks that keep their identity. */
 export interface RowHands {
   onReply: (m: Message) => void;
-  /** "Select text" in its menu: its words open in place, to copy or quote a passage of them. */
+  /** "Select text" in its menu: its words in a sheet of their own, to copy or quote a passage of them. */
   onSelectText: (m: Message) => void;
   onMission: (goal: string, threadId: string) => void;
   onRemind: (m: Message) => void;
