@@ -473,7 +473,6 @@ export type OpenTarget =
   | { to: "/org/$orgId/approvals"; search?: { open: string } }
   | { to: "/org/$orgId/notifications"; search: { filter: "proposals" } }
   | { to: "/org/$orgId/routines"; search?: { open: string } }
-  | { to: "/org/$orgId/threads"; search: { tab: "missions" } }
   | { to: "/org/$orgId/settings/computers/$machineId"; params: { machineId: string } }
   | {
       to: "/org/$orgId/settings/$section";
@@ -494,6 +493,7 @@ export type OpenTarget =
     }
   | { to: "/org/$orgId/home"; search?: { widget: string } }
   | { to: "/org/$orgId/dashboards" }
+  | { to: "/org/$orgId/missions" }
   | { to: "/org/$orgId/dashboards/$dashboardId"; params: { dashboardId: string }; search?: { widget: string } }
   | { to: "/org/$orgId/settings/$section"; params: { section: "skills" }; search?: { skill: string } };
 
@@ -681,7 +681,7 @@ export function openTarget(n: AppNotification): OpenTarget | null {
   if (s.threadId) return { to: "/org/$orgId/threads/$threadId", params: { threadId: s.threadId }, ...at };
   const channelId = channelOf(n);
   if (channelId) return { to: "/org/$orgId/c/$channelId", params: { channelId }, ...at };
-  if (s.missionId) return { to: "/org/$orgId/threads", search: { tab: "missions" } };
+  if (s.missionId) return { to: "/org/$orgId/missions" };
   return null;
 }
 

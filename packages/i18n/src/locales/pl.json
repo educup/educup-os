@@ -9732,7 +9732,6 @@
     "showCanceled": "Pokaż anulowane",
     "filterButton": "Filtr",
     "filterValue": "{{filter}}: {{value}}",
-    "me": "Ja",
     "display": {
       "title": "Wyświetlanie",
       "label": "Wyświetlanie: {{layout}} · {{group}}",

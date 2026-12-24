@@ -2920,6 +2920,7 @@
     "team": "Equipo",
     "dashboards": "Paneles",
     "skills": "Habilidades",
+    "missions": "Misiones de agentes",
     "taskManager": "Gestor de tareas",
     "code": "Código",
     "calendar": "Calendario",
@@ -9966,12 +9967,10 @@
   },
   "issues": {
     "views": {
-      "mine": "Mis tareas",
-      "team": "Tareas del equipo",
-      "missions": "Misiones de agentes",
       "own": "Mi vista",
       "new": "Nueva vista"
     },
+    "assignedToMe": "Asignadas a mí",
     "handedBy": "entregada por <0/>{{name}}",
     "fromDm": "de <0>tu DM con {{name}}</0>",
     "fromDmText": "de tu DM con {{name}}",
@@ -10025,7 +10024,6 @@
     "showCanceled": "Mostrar canceladas",
     "filterButton": "Filtro",
     "filterValue": "{{filter}}: {{value}}",
-    "me": "Yo",
     "display": {
       "title": "Visualización",
       "label": "Visualización: {{layout}} · {{group}}",

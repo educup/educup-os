@@ -12,7 +12,16 @@ import { ISSUES_VIEW_DEFAULT, withIssuesView } from "@agenteschat/client/lib/iss
 import { projectSync } from "@agenteschat/client/lib/project-sync";
 import { isFiltered, lookOf, NO_FILTERS } from "../../src/features/issues/logic";
 
-const own = { board: false, bySprint: false, sprint: "", who: "", sorts: [], project: "", github: "" };
+const own = {
+  board: false,
+  bySprint: false,
+  sprint: "",
+  assignees: [],
+  assignedToMe: false,
+  sorts: [],
+  project: "",
+  github: "",
+};
 const named = (id: string, over: Partial<NamedIssuesView> = {}): NamedIssuesView => ({
   id,
   projectId: null,
@@ -28,12 +37,18 @@ const named = (id: string, over: Partial<NamedIssuesView> = {}): NamedIssuesView
 describe("the named views of Tasks on the phone", () => {
   test("with none open the screen looks as the person left it, and that is what a new view keeps", () => {
     expect(lookOf(null, own)).toEqual({ ...ISSUES_VIEW_DEFAULT, layout: "list" });
-    expect(lookOf(null, { ...own, board: true, bySprint: true, sprint: "current", who: "person:u1" })).toEqual({
+    expect(lookOf(null, { ...own, board: true, bySprint: true, sprint: "current" })).toEqual({
       ...ISSUES_VIEW_DEFAULT,
       group: "sprint",
       sprints: ["current"],
-      assignees: ["person:u1"],
     });
+  });
+
+  test("whose tasks they are is the view's own on every device, and mine alone can be cleared as any filter", () => {
+    const look = lookOf(null, { ...own, assignees: ["agent:a1"], assignedToMe: true });
+    expect(look).toMatchObject({ assignees: ["agent:a1"], assignedToMe: true });
+    expect(isFiltered(lookOf(null, { ...own, assignedToMe: true }))).toBe(true);
+    expect(isFiltered(withIssuesView(look, NO_FILTERS))).toBe(false);
   });
 
   test("the project and the GitHub filter are the view's own on every device, my own view's too", () => {
@@ -46,7 +61,7 @@ describe("the named views of Tasks on the phone", () => {
 
   test("an open one decides everything, whatever was picked before", () => {
     const view = withIssuesView({}, { layout: "board", priorities: ["high"] });
-    expect(lookOf(view, { ...own, who: "none", sprint: "next" })).toEqual(view);
+    expect(lookOf(view, { ...own, assignees: ["none"], sprint: "next" })).toEqual(view);
   });
 
   test("the order is the open view's, or the one the person keeps with none open", () => {
@@ -89,12 +104,12 @@ describe("the named views of Tasks on the phone", () => {
       named("p", { projectId: "p1", view: over("p1"), mine: over("p1"), open: true }),
       named("q", { projectId: "p2", view: over("p2"), mine: over("p1") }),
     ];
-    expect(tasksOpenOn(tabs, {})).toEqual({ id: MY_VIEW, project: "", github: "" });
-    expect(tasksOpenOn(tabs, { view: "p" })).toEqual({ id: "p", project: "p1", github: "has:pr" });
+    expect(tasksOpenOn(tabs, {})).toEqual({ id: MY_VIEW, project: "", github: "", assignedToMe: false });
+    expect(tasksOpenOn(tabs, { view: "p" })).toMatchObject({ id: "p", project: "p1", github: "has:pr" });
     expect(tasksOpenOn(tabs, { view: "p", project: "all" }).project).toBe("");
     expect(tasksOpenOn(tabs, { project: "p1" }).id).toBe("p");
     // Never opened: the person's own, over it.
-    expect(tasksOpenOn(tabs, { project: "p2" })).toEqual({ id: MY_VIEW, project: "p2", github: "" });
+    expect(tasksOpenOn(tabs, { project: "p2" })).toMatchObject({ id: MY_VIEW, project: "p2", github: "" });
     expect(projectShown("none", "p1")).toBe("none");
   });
 

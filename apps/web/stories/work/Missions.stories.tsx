@@ -9,6 +9,7 @@ const meta = {
     covers: {
       route: "/org/$orgId/threads/$threadId",
       files: [
+        "pages/MissionsPage.tsx",
         "components/missions/MissionList.tsx",
         "components/missions/MissionDialogs.tsx",
         "components/missions/MissionHeader.tsx",
@@ -22,7 +23,7 @@ const meta = {
 } satisfies Meta;
 export default meta;
 
-const list = `/org/${ORG_ID}/threads?tab=missions`;
+const list = `/org/${ORG_ID}/missions`;
 const thread = `/org/${ORG_ID}/threads/${MISSION_THREAD}`;
 const page = () => within(document.body);
 const click = async (role: "button" | "menuitem", name: string | RegExp) => {

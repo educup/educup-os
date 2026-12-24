@@ -3092,6 +3092,7 @@ export const en = {
     team: "Team",
     dashboards: "Dashboards",
     skills: "Skills",
+    missions: "Agent missions",
     taskManager: "Task manager",
     code: "Code",
     calendar: "Calendar",
@@ -10728,13 +10729,12 @@ export const en = {
   },
   issues: {
     views: {
-      mine: "My tasks",
-      team: "Team tasks",
-      missions: "Agent missions",
       /** The tabs over the tasks (ADR 0333): each person's own until they name it, and "+". */
       own: "My view",
       new: "New view",
     },
+    /** A filter of the tasks: of whoever reads the view, each person seeing their own. */
+    assignedToMe: "Assigned to me",
     /** A task another agent handed over: on its card and after its title in the list. */
     handedBy: "handed by <0/>{{name}}",
     /** Where a handed task came from, for a reader of that DM. */
@@ -10786,7 +10786,6 @@ export const en = {
     showCanceled: "Show canceled",
     filterButton: "Filter",
     filterValue: "{{filter}}: {{value}}",
-    me: "Me",
     display: {
       title: "Display",
       label: "Display: {{layout}} · {{group}}",

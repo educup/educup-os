@@ -4,6 +4,7 @@ import {
   type NotificationCounts,
   type NotificationFilter,
   type Routine,
+  savedScope,
   useAiStatus,
   useAllAgents,
   useApprovals,
@@ -146,7 +147,9 @@ export function ActivityScreen() {
   const orgId = useOrgId();
   // Links and the menu select the same filter, including when this tab is already open.
   const params = useLocalSearchParams<{ filter?: string; scope?: string; library?: string }>();
-  const { filter, library, scope } = activityLocation(params);
+  const at = activityLocation(params);
+  const { filter, library } = at;
+  const scope = filter === "saved" ? savedScope(at.scope) : at.scope;
   const setFilter = (filter: ActivityFilter) => router.setParams({ filter, library: "" });
   const historyView = isHistoryFilter(filter);
   const listFilter = inboxListFilter(filter);
@@ -156,7 +159,7 @@ export function ActivityScreen() {
   const sources = useChannels(orgId).data;
   const options = [
     { value: "", label: t("filters.clearAll") },
-    { value: "tracked", label: t("notifications.filter.tracked") },
+    ...(filter === "saved" ? [] : [{ value: "tracked", label: t("notifications.filter.tracked") }]),
     { value: "threads", label: t("threads.title") },
     { value: "user", label: t("members.people") },
     { value: "agent", label: t("members.agents") },
@@ -183,7 +186,7 @@ export function ActivityScreen() {
   };
   const list = useNotifications(orgId, listFilter, historyView ? "" : scope);
   const proposals = useProposals(orgId, filter === "proposals");
-  const saved = useSavedMessages(orgId, filter === "saved");
+  const saved = useSavedMessages(orgId, filter === "saved", scope);
   const approvals = useApprovals(orgId);
   const liveDir = useDirectory();
   const focused = useIsFocused();
@@ -242,7 +245,7 @@ export function ActivityScreen() {
   const approvalById = useMemo(() => new Map((approvals.data ?? []).map((a) => [a.id, a])), [approvals.data]);
   // The filters, then what acts on the whole list: one menu in the bar (the system's on iOS, a sheet on Android).
   const menu: HeaderMenuItem[] = [
-    ...(!historyView && !library
+    ...((!historyView || filter === "saved") && !library
       ? [
           {
             icon: FILTERS_ICON,
@@ -330,6 +333,17 @@ export function ActivityScreen() {
       />
     </View>
   );
+  // The source picked, with its way off.
+  const scopeChip = scope ? (
+    <Button
+      variant="secondary"
+      size="sm"
+      wrap
+      hint={t("filters.clearAll")}
+      label={`${options.find((o) => o.value === scope)?.label ?? t("filters.clearAll")} ×`}
+      onPress={() => setScope("")}
+    />
+  ) : null;
   if (library)
     return (
       <ThreadsScreen
@@ -355,7 +369,8 @@ export function ActivityScreen() {
     return (
       <LargeTitleScreen collapsed title={t("mobile.activity.title")} {...header} pull={pull}>
         {tabs}
-        <InboxSaved saved={saved} />
+        {scopeChip && <View style={styles.filters}>{scopeChip}</View>}
+        <InboxSaved saved={saved} {...(scope ? { onClear: () => setScope("") } : {})} />
       </LargeTitleScreen>
     );
   if (historyView)
@@ -489,16 +504,7 @@ export function ActivityScreen() {
               onPress={() => setFilter("all")}
             />
           )}
-          {!!scope && (
-            <Button
-              variant="secondary"
-              size="sm"
-              wrap
-              hint={t("filters.clearAll")}
-              label={`${options.find((o) => o.value === scope)?.label ?? t("filters.clearAll")} ×`}
-              onPress={() => setScope("")}
-            />
-          )}
+          {scopeChip}
           {!historyView && nextPending && (
             <Button
               variant="secondary"

@@ -52,6 +52,7 @@ export type AppHref =
   | "/settings/skills"
   | "/activity"
   | "/conversations/threads"
+  | "/conversations/missions"
   | "/join-requests"
   | "/computer-setup"
   | "/connect-ai?ready=1"

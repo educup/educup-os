@@ -46,6 +46,7 @@ const full = {
   project: "none",
   github: "repo:example/site",
   assignees: ["agent:3f0c2a9e-1b7d-4c55-9e0a-2d4b6f8a1c3e", "person:u_ana", "none"],
+  assignedToMe: true,
   priorities: ["high", "low"],
   labels: ["bug", "produto"],
   sprints: ["current", "none", "3f0c2a9e-1b7d-4c55-9e0a-2d4b6f8a1c3e"],
