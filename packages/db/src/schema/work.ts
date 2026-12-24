@@ -19,7 +19,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { users } from "./auth";
 import { channels } from "./chat";
-import { organizations } from "./tenancy";
+import { organizationMembers, organizations } from "./tenancy";
 
 export const issueStatusEnum = pgEnum("issue_status", ["todo", "in_progress", "in_review", "done", "canceled"]);
 export const issuePriorityEnum = pgEnum("issue_priority", ["low", "normal", "high"]);
@@ -103,6 +103,70 @@ export const issueSprints = pgTable(
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index().on(t.orgId, t.projectId, t.startDate), unique().on(t.projectId, t.externalId)],
+);
+
+/**
+ * The named views of Tasks (ADR 0333), the tabs over the board: a name and how the tasks are looked at, as
+ * `issuesViewOf` (packages/engine/src/issues-view.ts) reads it. `project_id` null: over every task, else on that
+ * project's board alone. `owner_user_id` null: the workspace's, else that person's, whom nobody else learns of.
+ */
+export const issueViews = pgTable(
+  "issue_views",
+  {
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    projectId: uuid().references(() => issueProjects.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    view: jsonb().$type<Record<string, unknown>>().notNull(),
+    /** Its place among the tabs, lowest first; one moved goes halfway between its neighbours. */
+    position: doublePrecision().notNull(),
+    ownerUserId: text(),
+    createdBy: text().references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index().on(t.orgId, t.projectId, t.position),
+    // Someone's own leave the workspace with them.
+    foreignKey({
+      name: "issue_views_owner_fk",
+      columns: [t.orgId, t.ownerUserId],
+      foreignColumns: [organizationMembers.orgId, organizationMembers.userId],
+    }).onDelete("cascade"),
+  ],
+);
+
+/** What each person has of a named view for themselves (ADR 0333). */
+export const issueViewStates = pgTable(
+  "issue_view_states",
+  {
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    userId: text().notNull(),
+    viewId: uuid()
+      .notNull()
+      .references(() => issueViews.id, { onDelete: "cascade" }),
+    /** The parts they changed and didn't save, over the view's own; empty: none. */
+    draft: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+    /** The parts that are always theirs: folded groups and column widths. */
+    personal: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+    /** The last one they opened where it shows. None marked: their own unnamed view. */
+    open: boolean().notNull().default(false),
+  },
+  (t) => [
+    primaryKey({ columns: [t.viewId, t.userId] }),
+    index().on(t.orgId, t.userId),
+    foreignKey({
+      name: "issue_view_states_member_fk",
+      columns: [t.orgId, t.userId],
+      foreignColumns: [organizationMembers.orgId, organizationMembers.userId],
+    }).onDelete("cascade"),
+  ],
 );
 
 /**

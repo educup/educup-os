@@ -23543,6 +23543,12 @@
   "issues.views.missions": {
     "value": "Agent missions"
   },
+  "issues.views.own": {
+    "value": "My view"
+  },
+  "issues.views.new": {
+    "value": "New view"
+  },
   "issues.handedBy": {
     "value": "handed by <0/>{{name}}"
   },

@@ -19,6 +19,7 @@ const meta = {
         "pages/IssueProjects.tsx",
         "pages/IssueSlice.tsx",
         "pages/IssueSprints.tsx",
+        "pages/IssueViewTabs.tsx",
         "pages/TaskColors.tsx",
         "components/ViewOptions.tsx",
       ],
@@ -39,6 +40,49 @@ export const List: StoryObj = screen(path, {
 
 export const GroupedByPriority: StoryObj = screen(path, {
   state: { issuesView: { ...ISSUES_VIEW_DEFAULT, layout: "list", group: "priority", showCanceled: true } },
+});
+
+/** Named views (ADR 0333) over the tasks: more than fit, a private one, and the open one with unsaved changes. */
+const namedView = (n: number, name: string, over: object = {}) => {
+  const view = { ...ISSUES_VIEW_DEFAULT, layout: "list" as const };
+  const id = `0198a000-0000-7000-8000-${String(n).padStart(12, "0")}`;
+  return { id, projectId: null, name, private: false, view, mine: view, open: false, ...over };
+};
+const issueViews = [
+  namedView(1, "Triage"),
+  namedView(2, "This sprint, by person", {
+    open: true,
+    mine: { ...ISSUES_VIEW_DEFAULT, layout: "list", sort: "due" },
+  }),
+  namedView(3, "Only mine", { private: true }),
+  namedView(4, "Everything that waits on a reply from a client"),
+  namedView(5, "Finished last week"),
+];
+const openViewMenu = async () => {
+  const trigger = await page().findByRole("button", { name: /^Options for This sprint/ }, { timeout: 5000 });
+  await userEvent.click(trigger);
+  await expect(await page().findByRole("menu", {}, { timeout: 5000 })).toBeVisible();
+};
+
+export const NamedViews: StoryObj = screen(path, { state: { issueViews } });
+
+export const NamedViewMenuOpen: StoryObj = screen(path, { state: { issueViews }, play: openViewMenu });
+
+export const NewViewDialog: StoryObj = screen(path, {
+  state: { issueViews },
+  play: async () => {
+    await userEvent.click(await page().findByRole("button", { name: "New view" }, { timeout: 5000 }));
+    await expect(await page().findByRole("dialog", {}, { timeout: 5000 })).toBeVisible();
+  },
+});
+
+export const DeleteViewDialog: StoryObj = screen(path, {
+  state: { issueViews },
+  play: async () => {
+    await openViewMenu();
+    await userEvent.click(page().getByRole("menuitem", { name: "Delete" }));
+    await expect(await page().findByRole("dialog", {}, { timeout: 5000 })).toBeVisible();
+  },
 });
 
 export const DisplayMenuOpen: StoryObj = screen(path, {

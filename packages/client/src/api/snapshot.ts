@@ -159,6 +159,7 @@ const ORG_LISTS = new Set([
   "sidebar-items",
   "overview",
   "issues-view",
+  "issue-views",
 ]);
 /**
  * `["org", orgId, "channel", channelId, <part>]`: kept for the chats in the snapshot. With its messages, what changes

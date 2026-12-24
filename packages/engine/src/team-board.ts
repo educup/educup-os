@@ -1,7 +1,7 @@
 import { and, type Database, type Executor, eq, inArray, isNull, or, schema, sql } from "@agenteschat/db";
 import { ForbiddenError, ValidationError } from "./errors";
 import type { IssuePriority } from "./issues";
-import { can, getMembership } from "./organizations";
+import { can, getMembership, type Membership } from "./organizations";
 
 /**
  * A GitHub Project whose issues are native tasks of one Tasks project, shared with named roles and people (ADR 0325).
@@ -71,6 +71,20 @@ export async function teamAudience(db: Executor, orgId: string, { roleIds, userI
       ),
     );
   return rows.map((r) => r.id).sort();
+}
+
+/** The projects this person doesn't see: shared from GitHub with other people. An administrator sees every one. */
+export async function hiddenBoards(db: Executor, membership: Membership, orgId: string, userId: string) {
+  const hidden = new Set<string>();
+  if (can(membership, "administrator")) return hidden;
+  const boards = await db
+    .select({ projectId: configs.projectId, settings: configs.settings })
+    .from(configs)
+    .where(and(eq(configs.orgId, orgId), eq(configs.provider, TEAM_BOARD)));
+  for (const b of boards)
+    if (!(await teamAudience(db, orgId, (b.settings as TeamBoardSettings).audience)).includes(userId))
+      hidden.add(b.projectId);
+  return hidden;
 }
 
 /** The board a Tasks project is connected to, active or paused, or null. */

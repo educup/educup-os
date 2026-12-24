@@ -252,6 +252,8 @@ export const RESET_ERASES = [
   "github_project_creations",
   "issue_projects",
   "issue_sprints",
+  "issue_view_states",
+  "issue_views",
   "issue_fields",
   "issues",
   "live_assets",

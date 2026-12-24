@@ -80,6 +80,7 @@ import type {
   Model,
   ModelTier,
   MySuggestion,
+  NamedIssuesView,
   NewAgentSetup,
   NotebookPage,
   OrgPlanUsage,
@@ -787,6 +788,8 @@ export interface FakeState {
   sidebarOrder?: SidebarSection[];
   /** How I look at Tarefas (`orgs.issuesView`); unset = never changed (the default). */
   issuesView?: IssuesView;
+  /** Tasks' named views as I have them (ADR 0333), in their order; none unless a test says so. */
+  issueViews?: NamedIssuesView[];
   /** The fields a project shared from GitHub brings, by project. */
   projectFields?: Record<string, ProjectField[]>;
   /** What ids written in texts name (`chat.idRef`); an id not here is a 404. */
@@ -6071,6 +6074,7 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
       ctx,
       (method, ...args) => state.calls.push({ method, args }),
       (id) => state.projectFields?.[id ?? ""],
+      state,
     ),
     mail: mail.client,
     databases: databases.client,

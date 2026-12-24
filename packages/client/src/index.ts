@@ -28,6 +28,7 @@ export * from "./api/github-reader";
 export * from "./api/http";
 export * from "./api/http-client";
 export * from "./api/issue-bulk";
+export * from "./api/issue-views";
 export { BOOT_QUERY, PART_PATHS, partStands } from "./api/join-reads";
 export * from "./api/keys";
 export * from "./api/message-history";

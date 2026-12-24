@@ -16,10 +16,8 @@ import {
   useIssueProjectAction,
   useIssueProjects,
   useIssues,
-  useIssuesView,
   usePrivateBoard,
   useProjectIndicator,
-  useSetIssuesView,
   useTaskUnread,
 } from "@agenteschat/client";
 import { dateOnly, dueLabel, dueTone, joinNames, stoppedLine } from "@agenteschat/client/lib/format";
@@ -39,7 +37,6 @@ import { NO_PROJECT, projectOfFilter } from "@agenteschat/client/lib/issue-proje
 import { sortIssues, sortReads } from "@agenteschat/client/lib/issue-sorts";
 import {
   ISSUE_COLUMN_WIDTHS,
-  ISSUES_VIEW_DEFAULT,
   type IssuesViewChange,
   issueAssigneeKeys,
   issueInView,
@@ -149,6 +146,7 @@ import { SlicePanel, sliceScale, useSliceValue } from "./IssueSlice";
 import { COLUMN_SORT, SortHead } from "./IssueSort";
 import { SprintGroupMenu, SprintMarkChip, SprintsDialog, useSprints } from "./IssueSprints";
 import { DisplayButton, IssueFilters, PRIORITY_ICON } from "./IssuesToolbar";
+import { IssueViewTabs, useTaskView } from "./IssueViewTabs";
 import { type CardHandlers, type CardMove, type DropResult, type IssueDrag, useIssueDrag } from "./issue-drag";
 import { NewIssueDialog } from "./NewIssueDialog";
 import { PrivateIssue } from "./PrivateIssue";
@@ -169,7 +167,7 @@ function useProjectParam(): [string | undefined, (value: string | undefined) => 
     void navigate({
       to: ".",
       search: ((prev: Record<string, unknown>) => {
-        const { project: _project, open: _open, m: _m, ...rest } = prev;
+        const { project: _project, view: _view, open: _open, m: _m, ...rest } = prev;
         return next ? { ...rest, project: next } : rest;
       }) as never,
     });
@@ -194,9 +192,6 @@ export function IssuesPage() {
 function TasksPage() {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const viewQuery = useIssuesView(org.id);
-  const view = viewQuery.data ?? ISSUES_VIEW_DEFAULT;
-  const changeView = useSetIssuesView(org.id);
   const [q, setQ] = useState("");
   // The open issue lives in the URL (`?open=131`): a reload or a shared link reopens it.
   const [openParam, setOpenParam] = useOpenParam();
@@ -210,6 +205,8 @@ function TasksPage() {
   const [addingColumn, setAddingColumn] = useState(false);
   const search = useDeferredValue(q.trim());
   const [projectParam, setProjectParam] = useProjectParam();
+  const taskView = useTaskView(projectParam);
+  const { view, change: changeView } = taskView;
   const projectsQuery = useIssueProjects(org.id);
   const project = projectOfFilter(projectsQuery.data?.projects, projectParam);
   const projectAction = useIssueProjectAction(org.id);
@@ -276,7 +273,7 @@ function TasksPage() {
   const opened = listed ?? (projectParam && outside.data?.number === openNumber ? outside.data : null);
   const toggle = (n: number) => setOpenParam(openNumber === n ? null : n);
   // The saved view decides the layout: until it comes, the skeleton (not the default board, then the list).
-  const viewLoading = viewQuery.isLoading;
+  const viewLoading = taskView.loading;
   const loading = issues.isLoading || viewLoading || (!columns && columnsQuery.isLoading);
   const tasksShown = !viewLoading && filtered.length > 0 && columns !== undefined;
   // What holds the board or the table (`.page-split`) hands the window's height down to it (over-pages.css).
@@ -374,6 +371,7 @@ function TasksPage() {
               {manager && <Button onClick={() => setProjectDialog("sync")}>{t("githubApp.setup.settings")}</Button>}
             </div>
           )}
+          <IssueViewTabs at={taskView} />
           <Toolbar
             label={t("issues.filters")}
             search={

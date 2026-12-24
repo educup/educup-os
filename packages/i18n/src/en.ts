@@ -10764,7 +10764,14 @@ export const en = {
     },
   },
   issues: {
-    views: { mine: "My tasks", team: "Team tasks", missions: "Agent missions" },
+    views: {
+      mine: "My tasks",
+      team: "Team tasks",
+      missions: "Agent missions",
+      /** The tabs over the tasks (ADR 0333): each person's own first one, and "+". */
+      own: "My view",
+      new: "New view",
+    },
     /** A task another agent handed over: on its card and after its title in the list. */
     handedBy: "handed by <0/>{{name}}",
     /** Where a handed task came from, for a reader of that DM. */

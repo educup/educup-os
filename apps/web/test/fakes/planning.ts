@@ -26,6 +26,7 @@ import type {
   IssuePatch,
   IssueProjectRef,
   IssueStatus,
+  NamedIssuesView,
   ProjectField,
   ProjectSprints,
   Routine,
@@ -41,6 +42,7 @@ import { withFields } from "@agenteschat/client/lib/issue-fields";
 import { nextOccurrences } from "@agenteschat/ui/recurrence";
 import { fromApiRule } from "../../src/lib/recurrence";
 import { clone, type MockContext, MockNotFoundError, minutesAgo, mockId, perOrg } from "./context";
+import { createFakeIssueViews } from "./issue-views";
 
 const DAY_LABEL = [
   "Todo domingo",
@@ -240,6 +242,8 @@ export function createMockPlanning(
   record: (method: string, ...args: unknown[]) => void = () => {},
   /** The fields a project shared from GitHub brings (`projectFields`). */
   fieldsOf: (projectId: string | null | undefined) => ProjectField[] | undefined = () => undefined,
+  /** Where the named views are kept (ADR 0333). */
+  named: { issueViews?: NamedIssuesView[] } = {},
 ): Pick<ApiClient, "issues" | "routines" | "calendar"> {
   const me = async (): Promise<Actor> => ({ type: "person", id: (await ctx.lookup.me())?.user.id ?? "me" });
   const store = perOrg<Store>(async (orgId) => {
@@ -821,6 +825,7 @@ export function createMockPlanning(
         }
         return clone(s.columns);
       },
+      ...createFakeIssueViews(named, record),
       sprints: async (orgId) => {
         const s = await store(orgId);
         return clone(
