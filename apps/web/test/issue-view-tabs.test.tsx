@@ -172,6 +172,50 @@ describe("the tabs of the tasks' views", () => {
     expect(state.calls.some((c) => c.method === "orgs.setIssuesView")).toBe(false);
   });
 
+  test("the order alone changes a view: one more field after the same first one, saved or discarded whole", async () => {
+    const urgent = { by: "priority" as const, desc: true };
+    const due = { by: "due" as const, desc: false };
+    const { state } = await go(
+      [named(A, "Lista", { layout: "list", sort: "priority", sorts: [urgent] })],
+      `?view=${A}`,
+    );
+    const view = () => state.issueViews?.[0];
+    const addDue = async () => {
+      const head = screen().getByRole("button", { name: /^Prazo/ });
+      await act(async () => fireEvent.click(head, { shiftKey: true }));
+      await settle(3);
+    };
+    await addDue();
+    // The word older apps read is the same: the change is in the list of rules.
+    expect(view()?.mine).toMatchObject({ sort: "priority", sorts: [urgent, due] });
+    expect(view()?.view.sorts).toEqual([urgent]);
+    expect(tab(/Alterações não salvas/)).toBeTruthy();
+    await click(screen().getByRole("button", { name: "Descartar" }));
+    expect(view()?.mine).toMatchObject({ sort: "priority", sorts: [urgent] });
+    expect(screen().queryByRole("button", { name: "Salvar alterações" })).toBeNull();
+    await addDue();
+    await click(screen().getByRole("button", { name: "Salvar alterações" }));
+    expect(view()?.view).toMatchObject({ sort: "priority", sorts: [urgent, due] });
+    expect(screen().queryByRole("button", { name: "Salvar alterações" })).toBeNull();
+    // The person's own order heard nothing of it.
+    expect(state.issuesView?.sorts ?? []).toEqual([]);
+  });
+
+  test("opening another view ends the selection, and changing the open one keeps it", async () => {
+    await go([named(A, "Lista", { layout: "list" }), named(B, "Outra", { layout: "list" })], `?view=${A}`);
+    const bar = () => screen().queryByRole("toolbar", { name: "Itens selecionados" });
+    const pickFirst = async () => click(screen().getAllByRole("checkbox", { name: /^Selecionar #/ })[0] as Element);
+    await pickFirst();
+    expect(bar()).toBeTruthy();
+    await click(screen().getByRole("button", { name: "Prioridade", pressed: false }));
+    expect(bar()).toBeTruthy();
+    await openTab("Outra");
+    expect(bar()).toBeNull();
+    await pickFirst();
+    await openTab("Minha exibição");
+    expect(bar()).toBeNull();
+  });
+
   test("a tab's menu: another name, a copy, its place, who sees it, and deleting asks first", async () => {
     const { state } = await go([named(A, "Lista", { layout: "list" }), named(B, "Quadro")], `?view=${A}`);
     expect(
@@ -210,7 +254,15 @@ describe("the tabs of the tasks' views", () => {
       ),
     );
     const { app } = await go(
-      [named(A, long, { layout: "list" }, { mine: look({ layout: "list", sort: "due" }) }), ...many],
+      [
+        named(
+          A,
+          long,
+          { layout: "list" },
+          { mine: look({ layout: "list", sort: "due", sorts: [{ by: "due", desc: false }] }) },
+        ),
+        ...many,
+      ],
       `?view=${A}`,
     );
     expect(tabs()).toHaveLength(14);

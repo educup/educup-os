@@ -80,10 +80,13 @@ describe("a task's fields picked on their own screen", () => {
     expect(who).not.toContain("chose(");
     expect(who).toContain('action={{ label: t("mobile.common.done"), onPress: () => goBack() }}');
     // Nova tarefa follows each tap; a task saves it and asks the first agent it gets.
-    expect(src("issues/NewIssueForm.tsx")).toContain('pickOn({ what: "who", value: who, apply: setWho })');
+    expect(src("issues/NewIssueForm.tsx")).toMatch(/pickOn\(\{\s*what: "who",\s*value: who,[^;]*apply: setWho,/);
     const task = src("issues/IssueScreen.tsx");
-    expect(task).toContain('pickAssignee: () => pickOn({ what: "who", value: i.assignees, apply: assign }),');
-    expect(task).toContain('.mutateAsync({ type: "update", id: i.id, patch: { assignees: next } })');
+    const pickers = src("issues/pickers.ts");
+    expect(pickers).toMatch(
+      /pickAssignee: \(\) =>\s*show\(\{\s*what: "who",\s*value: i\.assignees,\s*\.\.\.\(i\.audience \? \{ readers: i\.audience \} : \{\}\),\s*apply: assign,/,
+    );
+    expect(pickers).toContain('.mutateAsync({ type: "update", id: i.id, patch: { assignees: next } })');
     for (const gone of ["AssigneePicker", 'toggle("who")', 'open === "who"'])
       expect([gone, task.includes(gone) || src("issues/NewIssueForm.tsx").includes(gone)]).toEqual([gone, false]);
   });
@@ -92,7 +95,7 @@ describe("a task's fields picked on their own screen", () => {
     const form = src("issues/NewIssueForm.tsx");
     for (const gone of ["setOpen(", 'open === "', "<Filters", "<WhoSeesRows"])
       expect([gone, form.includes(gone)]).toEqual([gone, false]);
-    for (const what of ["who", "project", "sees"]) expect(form).toContain(`pickOn({ what: "${what}"`);
+    for (const what of ["who", "project", "sees"]) expect(form).toMatch(new RegExp(`pickOn\\(\\{\\s*what: "${what}"`));
     expect(form.match(/chooseAction\(/g)).toHaveLength(2);
     // The rows say how they open: a chevron for a screen, the menu's mark for the app's menu.
     expect(form.match(/\bmenu\b\n/g)).toHaveLength(2);
@@ -100,10 +103,11 @@ describe("a task's fields picked on their own screen", () => {
 
   test("a task's head and its bar's \"…\" push the same pickers; its priority and due date are the app's menu", () => {
     const screen = src("issues/IssueScreen.tsx");
-    const pickers = screen.slice(screen.indexOf("function useIssuePickers("), screen.indexOf("function useIssueMenu("));
+    const pickers = src("issues/pickers.ts");
+    expect(screen).toContain("const pickers = useIssuePickers(i);");
     for (const what of ["column", "who", "project"]) expect(pickers).toContain(`what: "${what}"`);
     expect(pickers).toContain('router.push("/issues/pick");');
-    expect(pickers.match(/choose\(\n?\s*t\("/g)?.length).toBe(3);
+    expect(pickers.match(/chooseAction\(\n?\s*t\("/g)?.length).toBe(3);
     expect(pickers).not.toContain("sheet.");
     // The bar: Concluir (Reabrir) as its word, "…" beside it as the system's menu on iOS and the app's on Android.
     const bar = screen.slice(screen.indexOf("function IssueBar("), screen.indexOf("function useFinish("));

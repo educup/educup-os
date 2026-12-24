@@ -3674,6 +3674,66 @@
   "issues.you": {
     "value": "You"
   },
+  "issues.bulk.addWho": {
+    "value": "Add someone"
+  },
+  "issues.bulk.takeOffWho": {
+    "value": "Take someone off"
+  },
+  "issues.bulk.addLabel": {
+    "value": "Add a label"
+  },
+  "issues.bulk.takeOffLabel": {
+    "value": "Take a label off"
+  },
+  "issues.bulk.changed": {
+    "value": {
+      "one": "{{count}} task updated",
+      "other": "{{count}} tasks updated"
+    }
+  },
+  "issues.bulk.partly": {
+    "value": {
+      "one": "Done in {{count}} of {{total}} tasks. It doesn't apply to the others.",
+      "other": "Done in {{count}} of {{total}} tasks. It doesn't apply to the others."
+    }
+  },
+  "issues.bulk.nothing": {
+    "value": "They were already like that"
+  },
+  "issues.bulk.failed": {
+    "value": {
+      "one": "{{count}} task didn't change and is still selected",
+      "other": "{{count}} tasks didn't change and are still selected"
+    }
+  },
+  "issues.bulk.deleteTitle": {
+    "value": {
+      "one": "Delete {{count}} task?",
+      "other": "Delete {{count}} tasks?"
+    }
+  },
+  "issues.bulk.deleteText": {
+    "value": "They go for everyone, with their conversations and files."
+  },
+  "issues.bulk.kept": {
+    "value": {
+      "one": "{{count}} stays: only who created it or an administrator deletes it.",
+      "other": "{{count}} stay: only who created them or an administrator deletes them."
+    }
+  },
+  "issues.bulk.deleted": {
+    "value": {
+      "one": "{{count}} task deleted",
+      "other": "{{count}} tasks deleted"
+    }
+  },
+  "issues.bulk.deleteFailed": {
+    "value": {
+      "one": "{{count}} task wasn't deleted and is still selected",
+      "other": "{{count}} tasks weren't deleted and are still selected"
+    }
+  },
   "issues.form.title": {
     "value": "New task"
   },

@@ -13,6 +13,8 @@ export interface CheckboxProps {
   onClick?: (e: MouseEvent<HTMLButtonElement>) => void;
   id?: string;
   disabled?: boolean;
+  /** -1 in a list whose rows take the keys: the row picks itself, Tab skips its box. */
+  tabIndex?: number;
   "aria-label"?: string;
   "aria-describedby"?: string;
   className?: string;

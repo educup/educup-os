@@ -20,6 +20,9 @@ export const ISSUE_VIEWS_MAX = 50;
 /** Never a change to a view: how wide a person's columns are, and what they folded. */
 const PERSONAL = ["collapsed", "widths"] as const satisfies (keyof IssuesView)[];
 
+/** Parts that say one thing in two ways: a change to either keeps both, or the saved one would undo it (`issuesViewOf`). */
+const ORDER: readonly string[] = ["sort", "sorts"] satisfies (keyof IssuesView)[];
+
 /** A named view as one person has it. */
 export interface NamedIssuesView {
   id: string;
@@ -286,7 +289,12 @@ export async function keepNamedIssuesView(
   const row = await requireView(db, userId, orgId, viewId, false);
   const saved: Parts = { ...issuesViewOf(row.view) };
   const mine = issuesViewOf(view);
-  const draft = partsOf(mine, (part, value) => !isPersonal(part) && !isDeepStrictEqual(value, saved[part]));
+  const changed = Object.keys(mine).filter((part) => !isDeepStrictEqual(mine[part as keyof IssuesView], saved[part]));
+  const reordered = changed.some((part) => ORDER.includes(part));
+  const draft = partsOf(
+    mine,
+    (part) => !isPersonal(part) && (changed.includes(part) || (reordered && ORDER.includes(part))),
+  );
   await putState(db, row, userId, { draft, personal: personalOf(mine) });
   return mineNow(db, row, userId);
 }

@@ -1,0 +1,25 @@
+/* The order in "Display" (IssueSort.tsx): a line a rule, their fields on one edge, whatever each line's word. */
+.issue-sorts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding-inline: var(--popover-in);
+}
+/* "Manual" has no direction and nothing to take out: its choice takes their room. */
+.issue-sorts > :nth-child(2):last-child {
+  grid-column: 2 / -1;
+}
+/* "Then by", which adds one, under the fields. */
+.issue-sorts > :last-child:nth-child(4n + 1) {
+  grid-column: 2 / -1;
+  justify-self: start;
+}
+/* A press with Shift adds a column to the order: it never selects the words up to it. */
+.issue-table__sort {
+  user-select: none;
+}
+.issue-table__place {
+  flex: none;
+  color: var(--ink-muted);
+}

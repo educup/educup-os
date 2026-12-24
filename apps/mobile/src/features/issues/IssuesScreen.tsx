@@ -1,22 +1,33 @@
 import {
   type Issue,
   type IssueColumn,
+  type IssueSort,
   type ProjectSprints,
   type UnreadTask,
   useIssueColumns,
   useIssueProjects,
   useIssueSprints,
   useIssues,
+  useIssuesView,
   usePrivateBoard,
   useProjectIndicator,
+  useSetIssuesView,
   useUnreadTasks,
 } from "@agenteschat/client";
 import { dueLabel } from "@agenteschat/client/lib/format";
 import { githubFilters, githubStateKey } from "@agenteschat/client/lib/github-filters";
 import { githubLinkLabel } from "@agenteschat/client/lib/github-link";
 import { dueToday } from "@agenteschat/client/lib/home";
-import { ownPriority, urgencies } from "@agenteschat/client/lib/issue-fields";
+import { ownPriority, selectFields, urgencies } from "@agenteschat/client/lib/issue-fields";
 import { liveProjectFilter, NO_PROJECT } from "@agenteschat/client/lib/issue-projects";
+import {
+  freeSorts,
+  sortDirection,
+  sortIssues,
+  sortName,
+  sortReads,
+  withFirstSort,
+} from "@agenteschat/client/lib/issue-sorts";
 import { hasViews } from "@agenteschat/client/lib/issue-views";
 import { assigneeNames } from "@agenteschat/client/lib/issues";
 import { issueInView, issueSliceKeys, SPRINT_FILTERS, sliceCounts } from "@agenteschat/client/lib/issues-view";
@@ -25,7 +36,7 @@ import { type SprintMark, sprintDates, sprintMarks } from "@agenteschat/client/l
 import { STAGE_COLOR, taskColors } from "@agenteschat/client/lib/task-colors";
 import { bodyTones } from "@agenteschat/ui/agent/engine";
 import { useLocalSearchParams } from "expo-router";
-import { Fragment, memo, useContext, useMemo, useRef, useState } from "react";
+import { createContext, Fragment, memo, useCallback, useContext, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, type ScrollViewInstance, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
@@ -34,9 +45,12 @@ import {
   EmptyState,
   Filters,
   GroupedRow,
+  type HeaderAction,
+  type HeaderMenuItem,
   Icon,
   LIST_PREVIEW,
   ListRow,
+  Locked,
   RefreshControl,
   Refreshing,
   SCREEN_X,
@@ -55,12 +69,14 @@ import { router } from "@/ui/navigation";
 import { useContentWidth, useReadableSide } from "@/ui/pane";
 import { useRowDirectory } from "../chat/row-data";
 import { mayCreate } from "../new/logic";
+import { chooseAction } from "../settings/parts";
 import { Face } from "../shared/Face";
 import { FirstUse, LoadFailed, NoResults } from "../shared/FirstUse";
 import { useColors, useMeId, useOrgId, usePullRefresh } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
-import { SheetHostProvider } from "../shared/SheetHost";
+import { SheetHostProvider, useSheet } from "../shared/SheetHost";
+import { CONTEXTUAL, useSelectionBar } from "../shared/useSelectionBar";
 import { TaskViewChip, useTaskViews } from "./IssueViews";
 import {
   type BoardColumn,
@@ -69,9 +85,14 @@ import {
   issueBoard,
   lookOf,
   NO_FILTERS,
+  pickedTasks,
+  type QuickField,
+  searchTasks,
   sprintSections,
   taskListSections,
+  tasksShown,
   taskTitleText,
+  togglePicked,
 } from "./logic";
 import { PrivateIssue } from "./PrivateIssue";
 import {
@@ -79,6 +100,7 @@ import {
   BoardCard,
   Colors,
   ColumnHeader,
+  PickMark,
   ProjectDot,
   ProjectName,
   PropChip,
@@ -88,6 +110,10 @@ import {
   useColumnLabel,
 } from "./parts";
 import { openTaskPick } from "./pick";
+import { useCopyTaskLink, useDeleteTask } from "./pickers";
+import { TaskFieldPick, TaskQuickSheet } from "./TaskActions";
+import { TaskBulkBar, useTaskBulk } from "./TaskBulkBar";
+import { type TaskActs, useTaskPress } from "./task-press";
 
 /** Cards and rows whose agent moves (a long list stays light). */
 const LIVE_CARDS = 8;
@@ -116,8 +142,12 @@ const NO_SPRINTS: ProjectSprints[] = [];
  * beyond the control's own slide. The project chip opens its pushed picker; both views then show only that project's
  * tasks (or those with none), which the server filters, and a new task starts in it. Beside it, whose tasks to look at,
  * one person or agent at a time with how many each has (the web's "Slice by"), and in a workspace with sprints which
- * ones, and Lista by sprint. Columns and a project's own sprints are edited on the web. A named view (ADR 0333) sets
- * all of that at once, and what is picked then is a change to it, the person's own until they save it.
+ * ones, and Lista by sprint; then the order inside each group, the one saved for the person on every device. Columns and
+ * a project's own sprints are edited on the web. A named view (ADR 0333) sets all of that at once, and what is picked then
+ * is a change to it, the person's own until they save it.
+ *
+ * For who may change tasks, holding one opens its quick changes (`TaskQuickSheet`), and Selecionar, there or in "…",
+ * picks several to change together from the bar at the foot (`TaskBulkBar`): the title then says how many.
  */
 export function IssuesScreen() {
   return (
@@ -204,6 +234,9 @@ function Tasks() {
   // Whose tasks: `person:<id>`, `agent:<id>`, `none`, or "" for everyone's. Mine are already one person's.
   const [picked, setPicked] = useState("");
   const ownWho = scope === "team" ? picked : "";
+  // The order chosen with no view open, on the web or here.
+  const { sorts: ownSorts } = useIssuesView(orgId).data ?? ISSUES_VIEW_DEFAULT;
+  const changeOwn = useSetIssuesView(orgId);
   const look = useMemo(
     () =>
       lookOf(named, {
@@ -211,8 +244,9 @@ function Tasks() {
         bySprint: ownBySprint,
         sprint: planned ? ownSprint : "",
         who: ownWho,
+        sorts: ownSorts,
       }),
-    [named, ownView, ownBySprint, planned, ownSprint, ownWho],
+    [named, ownView, ownBySprint, planned, ownSprint, ownWho, ownSorts],
   );
   const view: TaskView = look.layout;
   const bySprint = look.group === "sprint";
@@ -232,6 +266,41 @@ function Tasks() {
         : filtered,
     [filtered, whose],
   );
+  const [q, setQ] = useState("");
+  const meId = useMeId();
+  const {
+    acts,
+    asked,
+    picked: marked,
+    selecting,
+    setPicked: setMarked,
+    stop,
+  } = useTaskPicking(mayNew, projectSprints, `${shown} ${views.openId}`);
+  const chosen = useMemo(() => pickedTasks(list, marked ?? NONE_PICKED), [list, marked]);
+  const bulk = useTaskBulk((ids) => setMarked(new Set(ids)));
+  const visible = useMemo(
+    () => (selecting ? tasksShown(list, { view, query: q, bySprint: bySprint && planned, meId }) : []),
+    [selecting, list, view, q, bySprint, planned, meId],
+  );
+  const allPicked = visible.length > 0 && visible.every((i) => marked?.has(i.id));
+  const chosenTitle = chosen.length ? t("wiki.bulk.selected", { count: chosen.length }) : t("wiki.bulk.select");
+  const pickAll: HeaderAction = {
+    icon: "checkc",
+    sf: "checkmark.circle",
+    label: t(allPicked ? "threads.clearSelection" : "wiki.bulk.selectAll"),
+    disabled: bulk.busy || visible.length === 0,
+    onPress: () => setMarked(new Set(allPicked ? [] : [...chosen, ...visible].map((i) => i.id))),
+  };
+  const menu: HeaderMenuItem[] = [
+    { icon: "checkc", sf: "checkmark.circle", label: t("wiki.bulk.select"), onPress: () => setMarked(new Set()) },
+  ];
+  const more: HeaderAction = {
+    icon: "more",
+    sf: "ellipsis",
+    label: t("mobile.issues.more"),
+    menu,
+    onPress: () => chooseAction(t("mobile.issues.title"), menu, t("common.cancel")),
+  };
   const whoName = (key: string) => {
     const [type, id] = key.split(":");
     return id && (type === "person" || type === "agent") ? dir.nameOf({ type, id }) : t("issues.noAssignee");
@@ -286,6 +355,37 @@ function Tasks() {
     if (named) views.change({ sprints: sprint ? [sprint] : [] });
     else setSprint(sprint);
   };
+  // Every rule of the order, of which this screen changes the first: in the open view, or the person's own.
+  const { sorts } = look;
+  const setSorts = (next: IssueSort[]) => (named ? views.change({ sorts: next }) : changeOwn({ sorts: next }));
+  const [rule] = sorts;
+  const ownFields = useMemo(
+    () => projectSprints.filter((p) => !project || p.projectId === project.id).flatMap((p) => selectFields(p.fields)),
+    [projectSprints, project],
+  );
+  const order = useMemo(() => {
+    const reads = sortReads({
+      columns: columns.data ?? [],
+      projects: projectSprints,
+      name: dir.nameOf,
+      locale: i18n.language,
+    });
+    return (items: Issue[]) => sortIssues(items, sorts, reads);
+  }, [columns.data, projectSprints, dir, i18n.language, sorts]);
+  const pickSort = async () => {
+    const choices = [...(rule ? [rule.by] : []), ...freeSorts(rule ? [rule] : [], planned, ownFields)];
+    const value = await pickOne({
+      title: t("issues.display.sort"),
+      value: rule?.by ?? "manual",
+      options: [
+        { key: "manual", label: t("issues.display.order.manual") },
+        ...choices.map((by) => ({ key: by, label: sortName(t, by, ownFields) })),
+      ],
+    });
+    if (value === "manual") setSorts([]);
+    const by = choices.find((c) => c === value);
+    if (by && by !== rule?.by) setSorts(withFirstSort(sorts, by));
+  };
   const pickGroup = async () => {
     const value = await pickOne({
       title: t("issues.display.group"),
@@ -298,19 +398,38 @@ function Tasks() {
   };
   return (
     <PushedLargeTitle
-      title={todayOnly ? t("home.layout.dueToday") : t("mobile.issues.title")}
-      {...(mayNew ? { actions: [{ icon: "plus", sf: "plus", label: t("mobile.issues.new"), onPress: openNew }] } : {})}
+      title={selecting ? chosenTitle : todayOnly ? t("home.layout.dueToday") : t("mobile.issues.title")}
+      {...(selecting
+        ? {
+            actions: [pickAll],
+            ...(CONTEXTUAL ? {} : { action: { label: t("common.cancel"), onPress: stop, opens: true } }),
+          }
+        : {
+            ...(mayNew
+              ? {
+                  actions: [
+                    { icon: "plus", sf: "plus", label: t("mobile.issues.new"), onPress: openNew },
+                    ...(list.length > 0 ? [more] : []),
+                  ],
+                }
+              : {}),
+          })}
+      bottomInset={selecting ? 96 : 24}
+      dock={selecting ? <TaskBulkBar tasks={chosen} bulk={bulk} onDeleted={stop} /> : null}
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
     >
-      <Segmented
-        wide
-        items={["mine", "team", "missions"].map((key) => ({
-          key,
-          label: t(`mobile.workspace.${key === "mine" ? "tasks" : key}`),
-        }))}
-        value={scope}
-        onChange={(k) => (k === "missions" ? router.push("/conversations/threads?tab=missions") : setScope(k))}
-      />
+      {asked ? <TaskFieldPick key={asked.key} issue={asked.issue} field={asked.field} /> : null}
+      <View style={styles.scope}>
+        <Segmented
+          wide
+          items={["mine", "team", "missions"].map((key) => ({
+            key,
+            label: t(`mobile.workspace.${key === "mine" ? "tasks" : key}`),
+          }))}
+          value={scope}
+          onChange={(k) => (k === "missions" ? router.push("/conversations/threads?tab=missions") : setScope(k))}
+        />
+      </View>
       {all.isLoading || views.loading ? (
         // Loading: the rows' own shape, never a spinner.
         <SkeletonList rows={4} />
@@ -345,42 +464,56 @@ function Tasks() {
                 />
               </View>
             ) : null}
-            {scope === "team" || whose.length > 0 || planned || githubOptions.length > 0 ? (
-              <View style={styles.slices}>
-                {scope === "team" || whose.length > 0 ? (
-                  <PropChip
-                    label={t("issues.form.assignee")}
-                    value={whose.map(whoName).join(", ") || t("mobile.issues.everyone")}
-                    icon="person"
-                    onPress={() => void pickWho()}
-                  />
-                ) : null}
-                {planned ? (
-                  <PropChip
-                    label={t("issues.sprints.label")}
-                    value={look.sprints.map(sprintName).join(", ") || t("mobile.issues.allSprints")}
-                    icon="calendar"
-                    onPress={() => void pickSprint()}
-                  />
-                ) : null}
-                {planned && view === "list" ? (
-                  <PropChip
-                    label={t("issues.display.group")}
-                    value={t(`mobile.issues.by.${bySprint ? "sprint" : "stage"}`)}
-                    icon="list"
-                    onPress={() => void pickGroup()}
-                  />
-                ) : null}
-                {githubOptions.length > 0 ? (
-                  <PropChip
-                    label={t("issues.github.label")}
-                    value={githubOptions.find((o) => o.value === provider)?.label ?? t("issues.projects.all")}
-                    icon="link"
-                    onPress={() => void pickGithub()}
-                  />
-                ) : null}
-              </View>
-            ) : null}
+            <View style={styles.slices}>
+              {scope === "team" || whose.length > 0 ? (
+                <PropChip
+                  label={t("issues.form.assignee")}
+                  value={whose.map(whoName).join(", ") || t("mobile.issues.everyone")}
+                  icon="person"
+                  onPress={() => void pickWho()}
+                />
+              ) : null}
+              {planned ? (
+                <PropChip
+                  label={t("issues.sprints.label")}
+                  value={look.sprints.map(sprintName).join(", ") || t("mobile.issues.allSprints")}
+                  icon="calendar"
+                  onPress={() => void pickSprint()}
+                />
+              ) : null}
+              {planned && view === "list" ? (
+                <PropChip
+                  label={t("issues.display.group")}
+                  value={t(`mobile.issues.by.${bySprint ? "sprint" : "stage"}`)}
+                  icon="list"
+                  onPress={() => void pickGroup()}
+                />
+              ) : null}
+              {githubOptions.length > 0 ? (
+                <PropChip
+                  label={t("issues.github.label")}
+                  value={githubOptions.find((o) => o.value === provider)?.label ?? t("issues.projects.all")}
+                  icon="link"
+                  onPress={() => void pickGithub()}
+                />
+              ) : null}
+              <PropChip
+                label={t("issues.display.sort")}
+                value={
+                  rule ? sorts.map((s) => sortName(t, s.by, ownFields)).join(", ") : t("issues.display.order.manual")
+                }
+                icon="swap"
+                onPress={() => void pickSort()}
+              />
+              {rule ? (
+                <PropChip
+                  label={sortName(t, rule.by, ownFields)}
+                  value={sortDirection(t, rule)}
+                  icon={rule.desc ? "down" : "up"}
+                  onPress={() => setSorts([{ ...rule, desc: !rule.desc }, ...sorts.slice(1)])}
+                />
+              ) : null}
+            </View>
           </View>
           {project && (manager || summary) && (
             <GroupedRow
@@ -449,24 +582,31 @@ function Tasks() {
           ) : (
             <Refreshing busy={issues.isPlaceholderData} label={t("common.loading")}>
               <Colors value={colors}>
-                {view === "board" ? (
-                  <Board issues={list} columns={columns.data ?? []} mayNew={mayNew} project={shown} />
-                ) : (
-                  <TaskList
-                    issues={list}
-                    project={shown}
-                    columns={columns.data ?? []}
-                    marks={bySprint && planned ? marks : null}
-                    ranks={ranks}
-                    narrowed={Boolean(shown) || isFiltered(look)}
-                    onAll={() => {
-                      if (named && isFiltered(look)) return views.change(NO_FILTERS);
-                      setFilter("");
-                      setPicked("");
-                      setSprint("");
-                    }}
-                  />
-                )}
+                <Picking value={{ acts, picked: marked }}>
+                  <Locked when={bulk.busy}>
+                    {view === "board" ? (
+                      <Board issues={list} order={order} columns={columns.data ?? []} mayNew={mayNew} project={shown} />
+                    ) : (
+                      <TaskList
+                        issues={list}
+                        order={order}
+                        q={q}
+                        setQ={setQ}
+                        project={shown}
+                        columns={columns.data ?? []}
+                        marks={bySprint && planned ? marks : null}
+                        ranks={ranks}
+                        narrowed={Boolean(shown) || isFiltered(look)}
+                        onAll={() => {
+                          if (named && isFiltered(look)) return views.change(NO_FILTERS);
+                          setFilter("");
+                          setPicked("");
+                          setSprint("");
+                        }}
+                      />
+                    )}
+                  </Locked>
+                </Picking>
               </Colors>
             </Refreshing>
           )}
@@ -476,12 +616,63 @@ function Tasks() {
   );
 }
 
+const NONE_PICKED: ReadonlySet<string> = new Set();
+
+/** What the rows and cards may do, and which are picked; null while none are being picked. */
+const Picking = createContext<{ acts: TaskActs | null; picked: ReadonlySet<string> | null }>({
+  acts: null,
+  picked: null,
+});
+
+/**
+ * Holding a task and picking several, for who may change tasks (`may`). `acts` stays the same object as tasks change,
+ * so a row is drawn again only when its own task is. `place`: the project and the view that are open. Another one starts
+ * with nothing picked.
+ */
+function useTaskPicking(may: boolean, plans: readonly ProjectSprints[], place: string) {
+  const sheet = useSheet();
+  const copy = useCopyTaskLink();
+  const deleting = useDeleteTask();
+  const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
+  const [asked, setAsked] = useState<{ key: number; issue: Issue; field: QuickField } | null>(null);
+  const [at, setAt] = useState(place);
+  if (place !== at) {
+    setAt(place);
+    setPicked(null);
+  }
+  const selecting = may && picked !== null;
+  const stop = useCallback(() => setPicked(null), []);
+  useSelectionBar(selecting, stop);
+  // The latest of what the rows call, read as they call it.
+  const latest = useRef({ copy, remove: deleting.ask });
+  latest.current = { copy, remove: deleting.ask };
+  const mayDelete = deleting.may;
+  const acts = useMemo<TaskActs | null>(() => {
+    if (!may) return null;
+    const select = (id: string) => setPicked(new Set([id]));
+    return {
+      plans,
+      hold: (issue) => sheet.open(<TaskQuickSheet issue={issue} onSelect={select} />),
+      change: (issue, field) => setAsked((was) => ({ key: (was?.key ?? 0) + 1, issue, field })),
+      copy: (issue) => latest.current.copy(issue),
+      select,
+      toggle: (id) => setPicked((now) => togglePicked(now ?? NONE_PICKED, id)),
+      mayDelete,
+      remove: (issue) => latest.current.remove(issue),
+    };
+  }, [may, plans, sheet, mayDelete]);
+  return { acts, asked, picked: selecting ? picked : null, selecting, setPicked, stop };
+}
+
 /**
  * Lista: the search, then the sections ("Para você", Em andamento, Em revisão, A fazer, Feitas hoje). A search or a
  * project with nothing in it says so, with the way to clear it.
  */
 function TaskList({
   issues,
+  order,
+  q,
+  setQ,
   project,
   columns,
   marks,
@@ -490,6 +681,11 @@ function TaskList({
   onAll,
 }: {
   issues: Issue[];
+  /** What is searched for: the screen's, which "select all" follows. */
+  q: string;
+  setQ: (q: string) => void;
+  /** A section's tasks in the order the person chose. */
+  order: (items: Issue[]) => Issue[];
   /** The project filter: "" for every task. */
   project: string;
   columns: IssueColumn[];
@@ -504,17 +700,20 @@ function TaskList({
   const { t, i18n } = useTranslation();
   const columnLabel = useColumnLabel();
   const meId = useMeId();
-  const [q, setQ] = useState("");
-  const query = q.trim().toLowerCase();
+  const { acts, picked } = useContext(Picking);
+  const query = q.trim();
   const sections = useMemo(() => {
-    const shown = query
-      ? issues.filter((i) => `${taskTitleText(i.title)} #${i.number}`.toLowerCase().includes(query))
-      : issues;
+    const shown = searchTasks(issues, query);
     if (!marks)
-      return taskListSections(shown, meId).map((s) => ({ ...s, title: t(`mobile.issues.list.${s.key}`), note: "" }));
+      return taskListSections(shown, meId).map((s) => ({
+        ...s,
+        items: order(s.items),
+        title: t(`mobile.issues.list.${s.key}`),
+        note: "",
+      }));
     return sprintSections(shown, ranks ?? undefined).map(({ key, sprint, items }) => ({
       key,
-      items,
+      items: order(items),
       title: sprint?.name ?? t("issues.sprints.none"),
       note: sprint
         ? [marks.get(key) === "current" ? t("issues.sprints.current") : "", sprintDates(sprint, i18n.language)]
@@ -522,7 +721,7 @@ function TaskList({
             .join(" · ")
         : "",
     }));
-  }, [issues, query, meId, marks, ranks, t, i18n.language]);
+  }, [issues, order, query, meId, marks, ranks, t, i18n.language]);
   // A screenful of rows while the list slides in, the rest once it is in (each row has a face to draw).
   const reveal = useRevealCount();
   let row = 0;
@@ -572,6 +771,8 @@ function TaskList({
                     stage={stage.label}
                     color={stage.color}
                     says={marks !== null}
+                    acts={acts}
+                    picked={picked ? picked.has(i.id) : null}
                   />
                 );
               })}
@@ -598,6 +799,8 @@ const TaskRow = memo(function TaskRow({
   stage,
   color,
   says,
+  acts,
+  picked,
 }: {
   issue: Issue;
   divider: boolean;
@@ -609,8 +812,13 @@ const TaskRow = memo(function TaskRow({
   says: boolean;
   /** Its project after who has it. A project's own list leaves it out. */
   project: boolean;
+  /** What holding it opens; null for who can't change tasks. */
+  acts: TaskActs | null;
+  /** While tasks are being picked: whether this one is. */
+  picked: boolean | null;
 }) {
   const { t, i18n } = useTranslation();
+  const press = useTaskPress(i, acts, picked);
   const c = useColors();
   const dir = useRowDirectory();
   const { state, words } = useCardState(i);
@@ -664,7 +872,8 @@ const TaskRow = memo(function TaskRow({
           <TaskChips issue={i} stage={says ? { label: stage, color } : undefined} />
         </View>
       }
-      accessibilityRole="button"
+      {...press}
+      {...(picked === null ? {} : { trailing: <PickMark on={picked} />, opens: false })}
       accessibilityLabel={[
         title,
         who,
@@ -677,7 +886,6 @@ const TaskRow = memo(function TaskRow({
       ]
         .filter(Boolean)
         .join(", ")}
-      onPress={() => router.push(`/issues/${i.number}`)}
     />
   );
 });
@@ -688,11 +896,13 @@ const TaskRow = memo(function TaskRow({
  */
 function Board({
   issues,
+  order,
   columns,
   mayNew,
   project,
 }: {
   issues: Issue[];
+  order: (items: Issue[]) => Issue[];
   columns: IssueColumn[];
   mayNew: boolean;
   project: string;
@@ -713,7 +923,7 @@ function Board({
   const [tab, setTab] = useState(0);
   // A tab tapped: where the pager is going, so the columns it passes on the way don't light up.
   const going = useRef<number | null>(null);
-  const board = useMemo(() => issueBoard(issues, columns), [issues, columns]);
+  const board = useMemo(() => issueBoard(issues, columns, order), [issues, columns, order]);
   const columnWidth = width - PEEK - SCREEN_X;
   const step = columnWidth + COLUMN_GAP;
   const columnAt = (x: number) => Math.max(0, Math.min(board.length - 1, Math.round(x / step)));
@@ -777,6 +987,7 @@ function Column({
   const { t } = useTranslation();
   const c = useColors();
   const columnLabel = useColumnLabel();
+  const { acts, picked } = useContext(Picking);
   // A task that moves to another stage while the person watches leaves this column and fades into its new one;
   // the rest slide into place. The cards there when the board loads don't each fade.
   const reduced = useReducedMotion();
@@ -818,6 +1029,8 @@ function Column({
                     project={project === ""}
                     mentions={counts?.mentions ?? 0}
                     unread={counts?.unread ?? 0}
+                    acts={acts}
+                    picked={picked ? picked.has(i.id) : null}
                   />
                 </Animated.View>
               );
@@ -830,6 +1043,7 @@ function Column({
 }
 
 const styles = StyleSheet.create({
+  scope: { paddingHorizontal: SCREEN_X },
   // The views first under the title, the project chip under them, in both views: neither moves when the view changes.
   views: { paddingHorizontal: SCREEN_X, paddingTop: 4, paddingBottom: 12, gap: 8 },
   project: { flexDirection: "row" },

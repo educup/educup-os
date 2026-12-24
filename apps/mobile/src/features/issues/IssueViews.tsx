@@ -53,6 +53,7 @@ export function useTaskViews(project: string) {
   return {
     project,
     tabs,
+    openId,
     current,
     loading: views.isLoading,
     open: (id: string) => {

@@ -5,18 +5,21 @@ import { useApi } from "./context";
 import { keys } from "./keys";
 import type { IssuesView, NamedIssuesView, NamedIssuesViewInput, NamedIssuesViewPatch } from "./types";
 
-/** Whole even from a server of before a part of a view. */
+/** Whole even from a server, or a snapshot on this device, of before a part of a view. */
 const whole = (v: NamedIssuesView): NamedIssuesView => ({
   ...v,
   view: withIssuesView(v.view, {}),
   mine: withIssuesView(v.mine, {}),
 });
 
+const allWhole = (views: NamedIssuesView[]) => views.map(whole);
+
 /** Tasks' named views (ADR 0333), of every place at once: going from one board to another waits for nothing. */
 export const issueViewsQuery = (api: ApiClient, orgId: string) =>
   queryOptions({
     queryKey: keys.issueViews(orgId),
-    queryFn: async () => (await api.issues.views(orgId)).map(whole),
+    queryFn: () => api.issues.views(orgId),
+    select: allWhole,
     staleTime: 60_000,
   });
 export const useIssueViews = (orgId: string) => useQuery(issueViewsQuery(useApi(), orgId));

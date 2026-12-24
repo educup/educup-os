@@ -122,6 +122,17 @@ export function useTaskView(project: string | undefined) {
   };
 }
 
+/** Which view is open, by its id, and whether it is a board or a list: for what stands around the page. */
+export function useOpenView(orgId: string) {
+  const own = useIssuesView(orgId).data;
+  const views = useIssueViews(orgId).data ?? [];
+  const project = useRouterState({ select: (s) => (s.location.search as { project?: string }).project });
+  const wanted = useRouterState({ select: (s) => (s.location.search as { view?: string }).view });
+  const tabs = viewsOf(views, project);
+  const id = openViewId(tabs, wanted);
+  return { id, layout: (tabs.find((v) => v.id === id)?.mine ?? own)?.layout };
+}
+
 type TaskViewState = ReturnType<typeof useTaskView>;
 type Naming = { type: "new" } | { type: "rename"; view: NamedIssuesView };
 

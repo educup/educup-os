@@ -130,6 +130,28 @@ test("what someone changes is theirs until they save it, and the rest of the vie
   expect(state).toMatchObject({ draft: {}, personal: { collapsed: [], widths: { title: 400 } } });
 });
 
+test("an order of several fields is one change: a rule more is kept whole, whatever order someone else saves", async () => {
+  const w = await workspace();
+  const due = { by: "due" as const, desc: false };
+  const urgent = { by: "priority" as const, desc: true };
+  const byTitle = { by: "title" as const, desc: false };
+  const view = await w.make(w.ana, "Triage", { view: look({ sort: "priority", sorts: [urgent] }) });
+  const mine = async () => (await w.list(w.owner)).find((v) => v.id === view.id)?.mine;
+  // The first rule stays, so its word does too: only the list of them differs.
+  await keepNamedIssuesView(w.db, w.owner, w.orgId, view.id, look({ sort: "priority", sorts: [urgent, due] }));
+  await w.patch(w.ana, view.id, { view: look({ sort: "due", sorts: [due] }) });
+  expect(await mine()).toMatchObject({ sort: "priority", sorts: [urgent, due] });
+  // A field the old word has no name for.
+  await keepNamedIssuesView(w.db, w.owner, w.orgId, view.id, look({ sorts: [byTitle] }));
+  await w.patch(w.ana, view.id, { view: look({ sort: "priority", sorts: [urgent] }) });
+  expect(await mine()).toMatchObject({ sort: "manual", sorts: [byTitle] });
+  // Saved by an app from before the rules, which sends the word alone: the whole order is that word's.
+  const { sorts: _sorts, ...older } = look({ sort: "due" });
+  const saved = await w.patch(w.owner, view.id, { view: older });
+  expect(saved.view).toMatchObject({ sort: "due", sorts: [due] });
+  expect(saved.mine).toEqual(saved.view);
+});
+
 test("each place has its own views and its own last one opened", async () => {
   const w = await workspace();
   const all = await w.make(w.ana, "All");
