@@ -110,7 +110,7 @@ test("another AI answered for its plan: a quiet pill with See accounts, and its 
   expect(card).toContain('router.push("/ai-accounts" as never)');
   // The row's words, worked out once per message (`row-text.ts`): none above the stand-in line's pill.
   const row = readFileSync(join(import.meta.dir, "../../src/features/chat/row-text.ts"), "utf8");
-  expect(row).toContain('isStandInLine(meta) ? ""');
+  expect(row).toMatch(/isStandInLine\(meta\)\s+\? ""/);
   const screen = readFileSync(join(import.meta.dir, "../../src/features/right-hand/SettingsScreen.tsx"), "utf8");
   expect(screen).toContain("rightHandUnusable(aiAccounts, view?.account)");
   expect(screen).toContain('t("rightHand.unusable.title", g)');

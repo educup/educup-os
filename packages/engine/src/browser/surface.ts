@@ -91,7 +91,12 @@ const settledAgain: BrowserBatchCommand = {
 const settledAndCleared = (interruptions: boolean): BrowserBatchCommand[] => [
   {
     command: "eval",
-    args: ["-b", b64(`(async () => { await ${settleScript(false)}; return ${consentScript({ interruptions, cookies: cookieWalls.accept })}; })()`)],
+    args: [
+      "-b",
+      b64(
+        `(async () => { await ${settleScript(false)}; return ${consentScript({ interruptions, cookies: cookieWalls.accept })}; })()`,
+      ),
+    ],
     // The settle's 2 s, then at most three clicks, none started after 4 s, each waited on up to 3 s.
     timeoutSeconds: 10,
     tolerate: true,

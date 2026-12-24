@@ -22,7 +22,9 @@ async function onPage(html: string, interruptions = false, cookies = true) {
     e.preventDefault();
     win.dispatchEvent(new win.Event("pagehide"));
   });
-  const run = new Function("window", `return ${consentScript({ interruptions, cookies })};`) as (w: Page) => Promise<string>;
+  const run = new Function("window", `return ${consentScript({ interruptions, cookies })};`) as (
+    w: Page,
+  ) => Promise<string>;
   const said = await run(win as unknown as Page);
   await win.happyDOM.close();
   return { said, clicked };

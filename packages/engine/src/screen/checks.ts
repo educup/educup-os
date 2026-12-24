@@ -351,10 +351,9 @@ export async function findDismiss(
       questions: {
         close: {
           type: "choice",
-          instructions:
-            cookieWalls.accept
-              ? "`covering` (a banner or dialog) is in the way of the page. Which control only closes it: Close, ×, Not now, or on a cookie banner Accept all (cookies are accepted)? Never one that buys, subscribes, signs up, accepts terms or grants permissions."
-              : "`covering` (a banner or dialog) is in the way of the page. Which control only closes it, agreeing to no more than needed: Close, ×, Not now, Reject optional cookies, Continue without accepting? Never one that buys, subscribes, signs up, accepts terms or grants permissions.",
+          instructions: cookieWalls.accept
+            ? "`covering` (a banner or dialog) is in the way of the page. Which control only closes it: Close, ×, Not now, or on a cookie banner Accept all (cookies are accepted)? Never one that buys, subscribes, signs up, accepts terms or grants permissions."
+            : "`covering` (a banner or dialog) is in the way of the page. Which control only closes it, agreeing to no more than needed: Close, ×, Not now, Reject optional cookies, Continue without accepting? Never one that buys, subscribes, signs up, accepts terms or grants permissions.",
           criteria,
         },
       },

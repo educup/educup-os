@@ -96,6 +96,7 @@ import {
   vaultPlaceName,
 } from "../vault";
 import type { BrowserPageReader } from "../web-tools";
+import { cookieWalls } from "./consent";
 import {
   ASK_PERSON_TOOL,
   agentUsesScreen,
@@ -121,7 +122,6 @@ import {
   takeProfileTurn,
 } from "./profiles";
 import { type AgentBrowserStatus, agentBrowserStatus, browserUnavailableText } from "./status";
-import { cookieWalls } from "./consent";
 import {
   type BrowserLink,
   type BrowserReply,
@@ -129,8 +129,8 @@ import {
   COMMAND_SECONDS,
   LOOK,
   OPEN_SECONDS,
-  openedPage,
   observationOf,
+  openedPage,
   type VaultTyping,
 } from "./surface";
 import { BROWSER_SCOPE, BROWSER_TOOL_INFO, type BrowserToolName } from "./types";

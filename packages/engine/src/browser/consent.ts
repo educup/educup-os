@@ -17,10 +17,7 @@ export const cookieWalls = { accept: false };
  * It runs as the page's own script (`agent-browser eval`), so it reads no global but `win`: `consentScript` sends
  * its source. Answers what it did in fixed words, never the page's (`accepted a cookie banner`), or "".
  */
-export async function clearConsent(
-  win: Page,
-  options: { interruptions: boolean; cookies?: boolean },
-): Promise<string> {
+export async function clearConsent(win: Page, options: { interruptions: boolean; cookies?: boolean }): Promise<string> {
   const doc = win.document;
   const norm = (s: string) =>
     s
