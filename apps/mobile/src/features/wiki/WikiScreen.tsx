@@ -15,11 +15,11 @@ import { can } from "@agenteschat/client/lib/permissions";
 import { titleOfSlug, toggleTask, wikiImportOf } from "@agenteschat/client/lib/wiki";
 import { type DiffLine, diffLines } from "@agenteschat/ui/diff";
 import { useQueryClient } from "@tanstack/react-query";
-import { useFocusEffect, useIsFocused, useNavigation } from "expo-router";
+import { useFocusEffect } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Alert, BackHandler, Platform, StyleSheet, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, Platform, StyleSheet, TextInput, View } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { readValueSync, STORED, writeValueSync } from "@/lib/storage";
@@ -36,7 +36,6 @@ import {
   GroupedList,
   type HeaderAction,
   Icon,
-  IconButton,
   type IconName,
   LIST_AVATAR,
   ListRow,
@@ -71,6 +70,7 @@ import { useColors, useDirectory, useOrgId, usePullRefresh } from "../shared/hoo
 import { agentLook } from "../shared/logic";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
 import { copyText, goBack, PushedHeader, successHaptic, Tile } from "../shared/parts";
+import { CONTEXTUAL, useSelectionBar } from "../shared/useSelectionBar";
 import {
   continueReading,
   foldersIn,
@@ -139,26 +139,7 @@ export function WikiScreen({ folder = "" }: { folder?: string }) {
     setSelecting(false);
     setChosen(new Set());
   }, []);
-  // Choosing on Android is Material 3's contextual bar: a close button where the back arrow was, the count as the
-  // title, no word on the right (the dock has the actions), and the system's back ends the choice before it leaves the
-  // wiki.
-  const closeLabel = t("mobile.common.close");
-  const navigation = useNavigation();
-  useLayoutEffect(() => {
-    if (!CONTEXTUAL) return;
-    navigation.setOptions({
-      headerLeft: selecting ? () => <IconButton icon="x" label={closeLabel} onPress={stopSelecting} /> : undefined,
-    });
-  }, [navigation, selecting, closeLabel, stopSelecting]);
-  const focused = useIsFocused();
-  useEffect(() => {
-    if (!CONTEXTUAL || !selecting || !focused) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      stopSelecting();
-      return true;
-    });
-    return () => sub.remove();
-  }, [selecting, focused, stopSelecting]);
+  useSelectionBar(selecting, stopSelecting);
   const [q, setQ] = useState("");
   const search = useDeferredValue(q.trim());
   const pages = useMemo(() => tree.data ?? [], [tree.data]);
@@ -462,9 +443,6 @@ export function WikiScreen({ folder = "" }: { folder?: string }) {
     </PushedLargeTitle>
   );
 }
-
-/** Choosing pages on Android is Material 3's contextual bar (`WikiScreen`); iOS keeps its bar's word. */
-const CONTEXTUAL = Platform.OS === "android";
 
 /** The rows' tile: the list row's face column, filled as a face fills it (`LIST_AVATAR`; the text at 68). */
 const ROW_TILE = LIST_AVATAR;

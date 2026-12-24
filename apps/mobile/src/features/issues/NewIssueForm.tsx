@@ -177,7 +177,7 @@ export function NewIssueForm() {
       t("common.cancel"),
     );
   const pickSprint = async () => {
-    const next = await pickSprintOf(t, i18n.language, sprints, marks, sprint?.id ?? null);
+    const next = await pickSprintOf(t, i18n.language, [{ sprints }], marks, sprint?.id ?? null);
     if (project && next !== undefined) setPickedSprint({ projectId: project.id, id: next });
   };
   const pickDue = () =>
@@ -233,7 +233,15 @@ export function NewIssueForm() {
               icon={only ? undefined : "agent"}
               value={whoRole || undefined}
               chevron
-              onPress={() => pickOn({ what: "who", value: who, apply: setWho })}
+              onPress={() =>
+                // The people it is given to see it too, but on a board shared from GitHub, whose people are set there.
+                pickOn({
+                  what: "who",
+                  value: who,
+                  ...(repository.audience ? { readers: { mode: "people" as const, ...repository.audience } } : {}),
+                  apply: setWho,
+                })
+              }
             />
           </GroupedList>
           {starter ? (

@@ -89,16 +89,21 @@ describe("choosing is Material 3's contextual bar on Android", () => {
     );
   });
 
-  test("the wiki: a close button where the back arrow was, the count as the title, no Cancelar, back ends it", () => {
-    const wiki = src("features/wiki/WikiScreen.tsx");
-    expect(wiki).toContain(
-      'headerLeft: selecting ? () => <IconButton icon="x" label={closeLabel} onPress={stopSelecting} /> : undefined,',
+  test("the wiki and Tarefas: a close button where the back arrow was, the count as the title, no Cancelar, back ends it", () => {
+    const bar = src("features/shared/useSelectionBar.tsx");
+    expect(bar).toContain(
+      'headerLeft: selecting ? () => <IconButton icon="x" label={closeLabel} onPress={stop} /> : undefined,',
     );
+    expect(bar).toContain("if (!CONTEXTUAL || !selecting || !focused) return;");
+    const tasks = src("features/issues/IssuesScreen.tsx");
+    expect(tasks).toContain("useSelectionBar(selecting, stop);");
+    expect(tasks).toContain("title={selecting ? chosenTitle :");
+    const wiki = src("features/wiki/WikiScreen.tsx");
+    expect(wiki).toContain("useSelectionBar(selecting, stopSelecting);");
     expect(wiki).toContain("title={CONTEXTUAL && selecting ? chosenTitle : title}");
     expect(flat(wiki)).toContain(
       '? CONTEXTUAL ? {} : { action: { label: t("common.cancel"), onPress: stopSelecting } }',
     );
-    expect(wiki).toContain("if (!CONTEXTUAL || !selecting || !focused) return;");
   });
 });
 
