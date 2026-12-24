@@ -52,6 +52,11 @@ describe("what raises the island", () => {
     expect(isOnScreen(notice({ kind: "approval", source: { approvalId: "p1" } }), channel)).toBe(false);
   });
 
+  test("a reminder shows even in the conversation its message is in (ADR 0332)", () => {
+    const channel = [{ channelId: "c1", threadId: null }];
+    expect(raisesIsland(upserted(notice({ kind: "message_reminder" }), true), channel, now)).toBe(true);
+  });
+
   test("what takes one off: read, done or snoozed elsewhere, or removed", () => {
     expect(settledBy({ type: "notification.removed", id: "n9" }, now)).toBe("n9");
     expect(settledBy(upserted(notice({ readAt: "2026-11-03T12:00:00Z" })), now)).toBe("n1");

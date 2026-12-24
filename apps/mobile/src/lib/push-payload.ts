@@ -26,6 +26,8 @@ const FIELDS = [
   "machineId",
   "topicId",
   "issueNumber",
+  // A message in a live file's conversation (ADR 0199): the file, opened with it at that message.
+  "artifactId",
   // A device's notifications: the phone it is about, and the join or access request.
   "phoneId",
   "requestId",
@@ -46,10 +48,10 @@ export function readPushData(data: unknown): PushData {
 
 /**
  * A push about the conversation open on screen stays quiet (no banner, no sound, no buzz): what it says
- * is already arriving in front of the person.
+ * is already arriving in front of the person. Not a reminder (ADR 0332): nothing arrives there when its time comes.
  */
 export function quietWhileOpen(data: PushData, open: { orgId: string; channelId: string } | null): boolean {
-  if (!open || !data.channelId) return false;
+  if (!open || !data.channelId || data.kind === "message_reminder") return false;
   return data.channelId === open.channelId && (!data.orgId || data.orgId === open.orgId);
 }
 

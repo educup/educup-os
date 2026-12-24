@@ -521,6 +521,8 @@ export const PUSH_PLACE_KEYS = [
   "machineId",
   "topicId",
   "issueNumber",
+  // A live file whose conversation it was said in (ADR 0199): the phone opens the file with it.
+  "artifactId",
   // A widget or a board (ADR 0135): the apps open the widget, else the board.
   "dashboardId",
   "widgetId",

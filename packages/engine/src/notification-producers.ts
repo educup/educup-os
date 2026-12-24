@@ -456,6 +456,20 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
   });
 }
 
+/** Where a message of a task's conversation (ADR 0145) is: the task, which the apps open at it, as its comments' notices. */
+async function placeInTask(db: Database, orgId: string, message: typeof messages.$inferSelect) {
+  const [issue] = await db
+    .select()
+    .from(issues)
+    .where(and(eq(issues.orgId, orgId), eq(issues.conversationChannelId, message.channelId)));
+  if (!issue) return null;
+  const { label, ...where } = issueSource(issue);
+  return {
+    label,
+    where: { ...where, messageId: message.id, messageEditedAt: message.editedAt?.toISOString() ?? null },
+  };
+}
+
 /**
  * The reminder a person asked for of `message` (ADR 0332): them alone, whoever wrote it, as they read it now (the
  * caller checked they may). `at` is the time they chose: the same reminder told twice is one notice.
@@ -468,7 +482,10 @@ export async function notifyMessageReminder(
   channel: { kind: string; name: string | null },
   at: Date,
 ) {
-  const place = await placeOfMessage(deps.db, orgId, message, channel);
+  const place =
+    channel.kind === "task"
+      ? await placeInTask(deps.db, orgId, message)
+      : await placeOfMessage(deps.db, orgId, message, channel);
   if (!place) return;
   const sealed = isConfidential(message.meta);
   const media = previewMediaKind(message.body, message.meta);
