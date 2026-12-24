@@ -87,6 +87,44 @@ export function redactQuotedPassages<T extends { text: string; line?: number }>(
 }
 
 /**
+ * The references of a message whose words were edited, each at the line its passage has now: lines before the change
+ * stay, lines after it move with it, and a passage the change went through is looked for by its words, only where they
+ * are quoted once. One no longer quoted keeps its source, with no line.
+ */
+export function rebaseQuotedPassages<T extends { text: string; line?: number }>(
+  before: string,
+  after: string,
+  quotes: readonly T[],
+): T[] {
+  const [was, now] = [before, after].map((body) => body.replace(/\r\n?/g, "\n").trim().split("\n")) as [
+    string[],
+    string[],
+  ];
+  const shorter = Math.min(was.length, now.length);
+  let head = 0;
+  while (head < shorter && was[head] === now[head]) head++;
+  let tail = 0;
+  while (tail < shorter - head && was[was.length - 1 - tail] === now[now.length - 1 - tail]) tail++;
+  const moved = locateQuotedPassages(before, quotes).map((quote) => {
+    if (quote.line === undefined) return quote;
+    const end = quote.line + passageLines(quote.text).length;
+    if (end <= head) return quote;
+    if (quote.line >= was.length - tail) return { ...quote, line: quote.line + now.length - was.length };
+    return { ...quote, line: undefined };
+  });
+  const placed = locateQuotedPassages(
+    after,
+    moved.map((quote) => (quote.line === undefined ? { ...quote, text: "" } : quote)),
+  );
+  const found = locateQuotedPassages(after, moved, "unique");
+  const taken = new Set(placed.map((quote) => quote.line));
+  return quotes.map((quote, i) => {
+    const line = placed[i]?.line ?? (taken.has(found[i]?.line) ? undefined : found[i]?.line);
+    return { ...quote, line };
+  });
+}
+
+/**
  * The parsing half of a small, safe Markdown renderer for chat messages and
  * artifact documents: headings, paragraphs, lists, quotes, rules, GFM tables,
  * fenced code, inline code, bold, italic, ~~strikethrough~~, links and bare

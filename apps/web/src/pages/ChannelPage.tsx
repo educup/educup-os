@@ -174,10 +174,21 @@ import {
 import { noAiCardOf } from "@agenteschat/client/lib/no-ai";
 import { isTalkerReply, noticeOf, routineReportText, talkerWaited } from "@agenteschat/client/lib/notices";
 import { brainUnavailableOf, isOfflineNotice } from "@agenteschat/client/lib/outages";
+import { losePassage } from "@agenteschat/client/lib/passage-aim";
 import { can, leavesChannel, makesAgents, managesChannel, setsAutoReply } from "@agenteschat/client/lib/permissions";
 import { modelStandInText } from "@agenteschat/client/lib/plan-usage";
 import { postDisplay } from "@agenteschat/client/lib/post-display";
-import { draftQuotes, forgetQuotes, insertRememberedQuote, MAX_QUOTES } from "@agenteschat/client/lib/quotes";
+import {
+  addQuoteCards,
+  forgetQuotes,
+  MAX_QUOTES,
+  type QuoteCard,
+  type QuoteSource,
+  quotedMessage,
+  removeQuoteCard,
+  unquotedMessage,
+  useQuoteCards,
+} from "@agenteschat/client/lib/quotes";
 import { reachOf } from "@agenteschat/client/lib/reach";
 import { localMeta, repliesInChannel, replyOf, threadReplyTarget } from "@agenteschat/client/lib/reply";
 import { replyDraftKey, setReplyDraft, useReplyDraft } from "@agenteschat/client/lib/reply-draft";
@@ -266,6 +277,7 @@ import {
   type ReactElement,
   type ReactNode,
   type Ref,
+  type RefObject,
   Suspense,
   startTransition,
   useCallback,
@@ -305,6 +317,8 @@ import { LongDraftNotice } from "@/chat/LongDraftNotice";
 import { useConversationLook, useConversationWallpaper } from "@/chat/look";
 import { MessageBody } from "@/chat/MessageBody";
 import { messageMentions } from "@/chat/message-mentions";
+import { usePassages } from "@/chat/PassageQuote";
+import { landPassage } from "@/chat/passage-light";
 import { readingLanding } from "@/chat/reading";
 import { settleGaps, watchGaps } from "@/chat/row-gaps";
 import {
@@ -440,6 +454,7 @@ import { OpensAgent } from "@/components/OpensAgent";
 import { useOrg } from "@/components/org-context";
 import { AuthorStatus } from "@/components/Presence";
 import { ProfileTrigger } from "@/components/ProfileCard";
+import { QuoteCards } from "@/components/QuoteCards";
 import { QuoteSelection } from "@/components/QuoteSelection";
 import { ReachLines } from "@/components/ReachLines";
 import { RowReactions, useEmojiLabels } from "@/components/Reactions";
@@ -708,6 +723,8 @@ export function highlightMessage(scroller: HTMLElement | null, messageId: string
   // Its time counts from the first frame that draws it, where its fade starts: counted from here, it also took what runs
   // before that frame (a page of rows just landed), and a tab in the background lost it before it was ever seen.
   requestAnimationFrame(() => setTimeout(() => el.classList.remove("ac-msg--focus"), HIGHLIGHT_MS));
+  // Gone to from a quoted passage: its words light up too.
+  landPassage(scroller, messageId, () => rememberPlace(scroller));
   return true;
 }
 
@@ -727,8 +744,15 @@ function DraftComposer({
   longNotice,
   onTyped,
   header,
+  quotes,
+  onUnquote,
+  composer,
   ...props
 }: Omit<ComposerProps, "value" | "onChange" | "sendBlocked" | "notice"> & {
+  /** The passages the message will quote, over its text. */
+  quotes: readonly QuoteCard[];
+  onUnquote: (id: number) => void;
+  composer: RefObject<HTMLTextAreaElement | null>;
   githubDraft: ReturnType<typeof useGithubDraft>;
   draft: DraftStore;
   /** Text handed here to finish ("…para este cliente:"): `finishingHint` shows until the first key. */
@@ -743,13 +767,21 @@ function DraftComposer({
   const { update } = githubDraft;
   useEffect(() => update(text), [text, update]);
   const finishing = handed !== undefined && /:\s*$/.test(handed) && text === handed;
-  const tooLong = tooLongToSend(text);
+  const whole = quotes.length > 0 ? quotedMessage(quotes, text).body : text;
+  const tooLong = tooLongToSend(whole);
   const locked = useLockedMentions(text);
   return (
     <Composer
       {...props}
       header={
-        header || (finishing ? finishingHint : locked.length > 0 ? <TalkComposerHint agents={locked} /> : undefined)
+        quotes.length > 0 ? (
+          <>
+            {header}
+            <QuoteCards cards={quotes} composer={composer} onRemove={onUnquote} />
+          </>
+        ) : (
+          header || (finishing ? finishingHint : locked.length > 0 ? <TalkComposerHint agents={locked} /> : undefined)
+        )
       }
       value={text}
       onChange={(v) => {
@@ -759,7 +791,7 @@ function DraftComposer({
       sendBlocked={uploading || tooLong}
       notice={
         tooLong ? (
-          longNotice(text)
+          longNotice(whole)
         ) : githubDraft.visible.length ? (
           <>
             {githubDraft.visible.map((ref) => (
@@ -1147,6 +1179,9 @@ function ChannelView({
   );
   const setDraft = draft.set;
   const quoteKey = draftKeyOf(channel.id, thread?.id);
+  // "Citar": the passages the next message quotes, cards over the composer that stay with the draft.
+  const cardsKey = replyDraftKey(me.user.id, channel.id, thread?.id);
+  const quoteCards = useQuoteCards(cardsKey);
   const githubDraft = useGithubDraft(org.id + ":" + quoteKey);
   const githubComment = useGithubComment(channel.id, thread?.github);
   // A first task handed with a blank at its end ("…para este cliente:"): a hint to finish it, gone at the first key.
@@ -2647,19 +2682,21 @@ function ChannelView({
     }
     const missing = (error?: unknown) => {
       setFocusDone(true);
-      const text =
-        error === undefined || (error instanceof ApiError && error.status === 404)
-          ? t("channel.jumpMissing")
-          : errorText(t, error);
+      const absent = error === undefined || (error instanceof ApiError && error.status === 404);
+      // Gone to from a quoted passage: the quote stops leading there, and nothing is said.
+      const quiet = absent && losePassage(focusTarget);
+      const say = () => {
+        if (!quiet) toast.show(absent ? t("channel.jumpMissing") : errorText(t, error), "error");
+      };
       // Pressed from here: the person stays where they were.
       if (jumping.current) {
         jumping.current = false;
-        toast.show(text, "error");
+        say();
         return;
       }
       stick.current = true;
       toBottom();
-      toast.show(text, "error");
+      say();
     };
     // A page read around it that still doesn't show it: deleted or not visible.
     if (around?.id === focusTarget && around.done) {
@@ -2925,7 +2962,8 @@ function ChannelView({
   // A key pasted in the message: nothing goes out until the person chooses (`KeyGuardDialog`).
   const [keyAsk, setKeyAsk] = useState<{ text: string; found: FoundKey; interrupt?: boolean } | null>(null);
   const onSend = (text: string, opts?: { interrupt?: boolean; keyChecked?: boolean }) => {
-    if (uploading || (!text && attached.length === 0)) return;
+    const said = quotedMessage(quoteCards, text);
+    if (uploading || (!said.body && attached.length === 0)) return;
     const found = opts?.keyChecked ? null : looksLikeApiKey(text);
     if (found) {
       setKeyAsk({ text, found, interrupt: opts?.interrupt });
@@ -2935,15 +2973,17 @@ function ChannelView({
       void runCommand(text);
       return;
     }
-    if (missionReply && text) {
+    if (missionReply && said.body) {
       const target = missionReply;
       setDraft("");
+      forgetQuotes(cardsKey);
       setMissionReply(null);
       api.missions
-        .message(org.id, target.missionId, text)
+        .message(org.id, target.missionId, said.body)
         .then((out) => toast.show(out.delivered ? t("missions.reply.sent") : t("missions.reply.queued")))
         .catch((error) => {
           setDraft(text);
+          addQuoteCards(cardsKey, said.quotes);
           toast.show(errorText(t, error), "error");
         });
       return;
@@ -2953,16 +2993,15 @@ function ChannelView({
     const meta = localMeta(quote, quote ? dir.authorName(quote.author, quote.meta) : "", attached, channel.id);
     Object.assign(meta, githubDraft.take(text), githubComment.take());
     setQuote(null);
-    // "Citar": the passages still quoted in the words, each with where it came from.
-    const quotes = draftQuotes(quoteKey, text);
-    if (quotes.length > 0) meta.quotes = quotes;
-    forgetQuotes(quoteKey);
+    // "Citar": the passages go before the words, each with where it came from.
+    if (said.quotes.length > 0) meta.quotes = said.quotes;
+    forgetQuotes(cardsKey);
     withAbout((liveRef) => {
       if (liveRef) meta.liveRef = liveRef;
       // From the thread panel or page: the reply makes it a "Responder" thread (out of the channel's timeline).
       if (thread && chrome?.openThread) meta[OPEN_THREAD] = true;
       // "Parar e mandar" (⌘↵): the agent drops the step it is on and reads this now.
-      send(text, thread ? thread.id : null, meta, opts?.interrupt ? { steer: "now" } : undefined);
+      send(said.body, thread ? thread.id : null, meta, opts?.interrupt ? { steer: "now" } : undefined);
     });
     // One the server refused stays in the box, marked: the message went without it, and nothing else would say so.
     dropFiles((f) => f.status === "failed");
@@ -3030,11 +3069,15 @@ function ChannelView({
           onTake: ({ blob, durationMs, peaks }) => {
             const typed = draft.get().trim();
             const found = looksLikeApiKey(typed);
-            const text = found ? "" : typed;
+            // The passages go with what was typed, and wait with it on the key guard.
+            const text = found ? "" : quotedMessage(quoteCards, typed).body;
             toBottom(true);
             setQuote(null);
             if (found) setKeyAsk({ text: typed, found });
-            else if (text) setDraft("");
+            else {
+              if (typed) setDraft("");
+              forgetQuotes(cardsKey);
+            }
             const sentFiles = files.filter((f) => f.status === "done" && f.ref);
             const uploading = setInterval(() => sendTyping(undefined, "voice", true), 1000);
             const release = holdPage();
@@ -3320,6 +3363,17 @@ function ChannelView({
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  /** A passage's source with whose it is, for its card and for the message until the server's copy comes. */
+  const sourceNamed = (source: QuoteSource): QuoteSource => {
+    if (source.kind === "file") {
+      return fileHere?.artifactId === source.artifactId ? { ...source, title: fileHere.title } : source;
+    }
+    const row = timeline.find((i) => i.kind === "message" && i.message.id === source.messageId);
+    if (row?.kind !== "message") return source;
+    const { author, meta, threadId } = row.message;
+    return { ...source, threadId, author, authorName: dir.authorName(author, meta) };
+  };
+
   // The rows read these through context: the value stays the same object across renders (a keystroke
   // in the composer must not redraw every message); each call reaches this render's handlers.
   const latestActions = useRef<Required<ChannelActions>>(null as never);
@@ -3331,19 +3385,10 @@ function ChannelView({
     quote: (passage, source) => {
       const box = composer.current;
       if (!box) return;
-      const now = draft.get();
-      if (draftQuotes(quoteKey, now).length >= MAX_QUOTES) {
+      if (addQuoteCards(cardsKey, [{ text: passage, source: sourceNamed(source) }]) === "full")
         toast.show(t("channel.quoteFull", { max: MAX_QUOTES }), "error");
-        return;
-      }
-      // At the caret the box kept; a box never typed in (its caret at 0 with words) takes it at the end.
-      const caret = box.selectionEnd === 0 && now ? now.length : box.selectionEnd;
-      const next = insertRememberedQuote(quoteKey, now, caret, passage, source);
-      setDraft(next.text);
-      requestAnimationFrame(() => {
-        box.focus({ preventScroll: true });
-        box.setSelectionRange(next.caret, next.caret);
-      });
+      // The words and the caret stay as they were.
+      requestAnimationFrame(() => box.focus({ preventScroll: true }));
     },
     retry: (local) => {
       stick.current = true;
@@ -3386,7 +3431,9 @@ function ChannelView({
       qc.setQueryData<MessageType[]>(keys.messages(org.id, channel.id), (list) =>
         list?.filter((m) => m.id !== local.id),
       );
-      setDraft((now) => joinDrafts(local.body, now));
+      const back = unquotedMessage(local.body, local.meta);
+      addQuoteCards(cardsKey, back.quotes);
+      if (back.words) setDraft((now) => joinDrafts(back.words, now));
       composer.current?.focus();
     },
     resend: (body) => send(body),
@@ -4258,13 +4305,19 @@ function ChannelView({
                                 }
                                 onFiles={canAttach ? addFiles : undefined}
                                 onPasteMissingFiles={pasteMissing}
-                                canSendEmpty={attached.length > 0}
+                                canSendEmpty={attached.length > 0 || quoteCards.length > 0}
+                                quotes={quoteCards}
+                                onUnquote={(id) => {
+                                  removeQuoteCard(cardsKey, id);
+                                  composer.current?.focus();
+                                }}
                                 format={formatLabels}
                                 emoji={mediaTabs ? { ...emojiLabels, button: mediaTabs.button } : emojiLabels}
                                 pickerTabs={mediaTabs?.tabs}
                                 pickerLabels={mediaTabs?.labels}
                                 id={`composer-${thread?.id ?? channel.id}`}
                                 textareaRef={composer}
+                                composer={composer}
                                 keepsEsc={Boolean(stopTarget) && !chrome?.panel}
                                 onSend={onSend}
                                 working={chrome?.locked ? null : working}
@@ -5912,6 +5965,8 @@ function MessageRow({
   const remindsMe = reminding?.forUserId ? reminding.forUserId === me.user.id : mentionsMe;
   const reminds = reminding?.forUserId ? dir.memberById.get(reminding.forUserId)?.name : undefined;
   const shownBody = reminding && headed ? reminderWords(body) : body;
+  const displayed = postDisplay(m, shownBody);
+  const passages = usePassages(displayed, m.meta);
   const head = !headed ? null : routine ? (
     <WithReport message={m} noticeId={routine.noticeId}>
       {(report) => (
@@ -6230,7 +6285,8 @@ function MessageRow({
                     {(clip, lead) => (
                       <MessageBody
                         className={clip}
-                        body={lead ?? postDisplay(m, shownBody)}
+                        passage={lead === undefined ? passages : undefined}
+                        body={lead ?? displayed}
                         renderMention={renderMention}
                         wikiLink={renderWikiLink}
                         channelRefs={channelRefsOf(m.meta)}

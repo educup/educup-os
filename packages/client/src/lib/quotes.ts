@@ -1,12 +1,14 @@
-import { locateQuotedPassages, quoteLines } from "@agenteschat/ui/markdown";
+import { quoteLines } from "@agenteschat/ui/markdown";
+import { useCallback, useSyncExternalStore } from "react";
+import type { ReplyRef } from "../api/types";
 
 export { quoteLines };
 
 /**
- * "Citar": a passage selected in a message or a document goes into the draft as Markdown quote lines at the caret,
- * with the caret on the line under it for the comment, and several accumulate in one draft. Where each passage came
- * from waits beside the draft (`rememberQuote`, per draft key, while the app runs) and goes with the message as
- * `meta.quotes` while its lines are still in the words (`draftQuotes`), so the agent reads each with its source.
+ * "Citar": a passage selected in a message or a document waits as a card over the composer (`useQuoteCards`, per draft,
+ * while the app runs), the draft's own words untouched. Sent, the cards go before the words as Markdown quote lines
+ * (`quotedMessage`), each with where it came from in `meta.quotes`: agents, notifications, search and older apps read
+ * the same message as ever.
  */
 
 /** The most quotes one message carries (the server's limit too). */
@@ -14,7 +16,16 @@ export const MAX_QUOTES = 20;
 /** The most characters of one quoted passage (the server's limit too). */
 export const QUOTE_CHARS = 1000;
 
-export type QuoteSource = { kind: "message"; messageId: string } | { kind: "file"; artifactId: string };
+/** Where a passage came from. Who wrote it, its thread and a file's title are what the server writes too. */
+export type QuoteSource =
+  | {
+      kind: "message";
+      messageId: string;
+      threadId?: string | null;
+      author?: ReplyRef["author"];
+      authorName?: string;
+    }
+  | { kind: "file"; artifactId: string; title?: string };
 
 export interface DraftQuote {
   text: string;
@@ -33,69 +44,123 @@ export function quotePassage(raw: string): string {
 }
 
 /**
- * The draft with the passage quoted at `caret`, on lines of its own (a blank line before it after other words), and
- * the caret at the start of the line under it.
+ * A message with its quotes: each passage on quote lines of its own, a blank line between two, then the words right
+ * under the last one. `quotes` says the line each starts at. Words that open with a quote of their own keep a blank
+ * line before them, or the two would be one.
  */
-export function insertQuote(draft: string, caret: number, raw: string): { text: string; caret: number } {
-  const passage = quotePassage(raw);
-  if (!passage) return { text: draft, caret };
-  const at = Math.max(0, Math.min(caret, draft.length));
-  const before = draft.slice(0, at);
-  const after = draft.slice(at);
-  const lead = !before || before.endsWith("\n\n") ? "" : before.endsWith("\n") ? "\n" : "\n\n";
-  const head = `${before}${lead}${quoteLines(passage)}\n`;
-  // Words right after the caret start the line under the quote; a line break there would leave an empty one.
-  return { text: `${head}${after.startsWith("\n") && after.length > 1 ? after.slice(1) : after}`, caret: head.length };
+export function quotedMessage<T extends DraftQuote>(
+  cards: readonly T[],
+  words: string,
+): { body: string; quotes: DraftQuote[] } {
+  let line = 0;
+  const quotes = cards.map(({ text, source }) => {
+    const quote = { text, source, line };
+    line += text.split("\n").length + 1;
+    return quote;
+  });
+  const head = quotes.map((q) => quoteLines(q.text)).join("\n\n");
+  const said = words.trim();
+  if (!head || !said) return { body: head || said, quotes };
+  return { body: `${head}${said.startsWith(">") ? "\n\n" : "\n"}${said}`, quotes };
 }
 
-/** The remembered quotes whose lines are still in `body`, in the order they appear, at most `MAX_QUOTES`. */
-export function quotesIn(body: string, remembered: readonly DraftQuote[], unchanged = false): DraftQuote[] {
-  return locateQuotedPassages(body, remembered, unchanged ? "stored" : "unique")
-    .filter((quote): quote is DraftQuote & { line: number } => quote.line !== undefined)
-    .sort((a, b) => a.line - b.line)
-    .slice(0, MAX_QUOTES);
+/** `quotedMessage` undone, for a message that comes back to the composer; one written otherwise comes back whole. */
+export function unquotedMessage(
+  body: string,
+  meta: Record<string, unknown> | undefined,
+): { quotes: DraftQuote[]; words: string } {
+  const quotes = quotesOf(meta).flatMap((q) => (q.source ? [{ text: q.text, source: q.source }] : []));
+  const head = quotedMessage(quotes, "").body;
+  if (!head || (body !== head && !body.startsWith(`${head}\n`))) return { quotes: [], words: body };
+  return { quotes, words: body.slice(head.length).trim() };
 }
 
-const remembered = new Map<string, { body?: string; quotes: DraftQuote[] }>();
-const normalizedDraft = (body: string) => body.replace(/\r\n?/g, "\n").trim();
-
-/** Keeps where a passage quoted into the draft `key` came from. */
-export function rememberQuote(key: string, text: string, source: QuoteSource) {
-  const passage = quotePassage(text);
-  if (!passage) return;
-  const draft = remembered.get(key);
-  const list = draft?.quotes ?? [];
-  // ponytail: kept for the app's life per draft; a draft quoted and erased hundreds of times keeps only its last 100.
-  remembered.set(key, {
-    body: draft?.body,
-    quotes: [...list.filter((q) => q.text !== passage), { text: passage, source }].slice(-100),
+/** `meta.quotes` where well formed; `source` null when what is there doesn't say where the passage came from. */
+export function quotesOf(
+  meta: Record<string, unknown> | null | undefined,
+): { text: string; line?: number; source: QuoteSource | null }[] {
+  if (!Array.isArray(meta?.quotes)) return [];
+  return (meta.quotes as (Partial<DraftQuote> | null)[]).flatMap((q) => {
+    if (typeof q?.text !== "string" || !q.text.trim()) return [];
+    const from = q.source as Record<string, unknown> | undefined;
+    const known =
+      (from?.kind === "message" && typeof from.messageId === "string") ||
+      (from?.kind === "file" && typeof from.artifactId === "string");
+    return [
+      {
+        text: q.text,
+        ...(typeof q.line === "number" ? { line: q.line } : {}),
+        source: known ? (q.source as QuoteSource) : null,
+      },
+    ];
   });
 }
 
-/** Insert a quote and keep its exact position, including when identical text came from a different source. */
-export function insertRememberedQuote(key: string, draft: string, caret: number, raw: string, source: QuoteSource) {
-  const next = insertQuote(draft, caret, raw);
-  const text = quotePassage(raw);
-  if (!text) return next;
-  const count = (value: string) => value.replace(/\r\n?/g, "\n").split("\n").length;
-  const line = count(next.text.slice(0, next.caret).trimStart()) - count(text) - 1;
-  const added = count(next.text.trim()) - count(draft.trim());
-  const previous = draftQuotes(key, draft).map((q) => ({
-    ...q,
-    line: q.line !== undefined && q.line >= line ? q.line + added : q.line,
-  }));
-  remembered.set(key, { body: normalizedDraft(next.text), quotes: [...previous, { text, source, line }] });
-  return next;
+/** A passage waiting over the composer. `id` tells it from the others of its draft. */
+export interface QuoteCard extends DraftQuote {
+  id: number;
 }
 
-/** The quotes the draft `key`'s words still hold, with their sources. */
-export const draftQuotes = (key: string, body: string) => {
-  const draft = remembered.get(key);
-  return draft ? quotesIn(body, draft.quotes, draft.body === normalizedDraft(body)) : [];
-};
+const NONE: readonly QuoteCard[] = [];
+const waiting = new Map<string, readonly QuoteCard[]>();
+const listeners = new Map<string, Set<() => void>>();
+let lastId = 0;
+
+function put(key: string, cards: readonly QuoteCard[]) {
+  if (cards.length > 0) waiting.set(key, cards);
+  else if (!waiting.delete(key)) return;
+  for (const l of listeners.get(key) ?? []) l();
+}
+
+const idOf = (s: QuoteSource) => (s.kind === "message" ? s.messageId : s.artifactId);
+
+/** The cards of the draft `key`. */
+export const quoteCards = (key: string): readonly QuoteCard[] => waiting.get(key) ?? NONE;
+
+/** Puts passages over the draft `key`'s composer, the same one of the same source once; "full" past `MAX_QUOTES`. */
+export function addQuoteCards(key: string, quotes: readonly DraftQuote[]): "added" | "full" {
+  const cards = [...quoteCards(key)];
+  let full = false;
+  for (const { text: raw, source } of quotes) {
+    const text = quotePassage(raw);
+    if (!text || cards.some((c) => c.text === text && idOf(c.source) === idOf(source))) continue;
+    if (cards.length >= MAX_QUOTES) full = true;
+    else cards.push({ id: ++lastId, text, source });
+  }
+  put(key, cards);
+  return full ? "full" : "added";
+}
+
+/** Its ×. */
+export const removeQuoteCard = (key: string, id: number) =>
+  put(
+    key,
+    quoteCards(key).filter((c) => c.id !== id),
+  );
 
 /** The draft was sent or dropped. */
-export const forgetQuotes = (key: string) => void remembered.delete(key);
+export const forgetQuotes = (key: string) => put(key, NONE);
+
+/** Forgets every draft's (signing out, tests). */
+export function forgetAllQuotes() {
+  for (const key of [...waiting.keys()]) forgetQuotes(key);
+}
+
+export function useQuoteCards(key: string): readonly QuoteCard[] {
+  const subscribe = useCallback(
+    (changed: () => void) => {
+      const set = listeners.get(key) ?? new Set();
+      listeners.set(key, set.add(changed));
+      return () => {
+        set.delete(changed);
+        if (set.size === 0) listeners.delete(key);
+      };
+    },
+    [key],
+  );
+  const read = useCallback(() => quoteCards(key), [key]);
+  return useSyncExternalStore(subscribe, read, read);
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

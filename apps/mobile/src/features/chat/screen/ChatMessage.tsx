@@ -1,9 +1,10 @@
 import type { Message, MessageReceipt, ReplyRef, ThreadInfo } from "@agenteschat/client";
 import { runPosition } from "@agenteschat/client/lib/chat";
-import { memo, useCallback, useMemo, useState } from "react";
+import { type ComponentRef, memo, useCallback, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { markChatOpening, PERF_BENCH } from "@/lib/perf-bench";
+import { useTheme } from "@/ui";
 import { PushOfferLine } from "../../push/PushOfferLine";
 import { FanStrip } from "../../queue/parts";
 import { useColors } from "../../shared/hooks";
@@ -11,6 +12,7 @@ import { AgentReceiptLine, EveryoneLine } from "../AgentReceipts";
 import { ActionLinks, AgentDecision } from "../Forum";
 import { MessageMenuFor } from "../MessageMenu";
 import { MessageRow } from "../MessageRow";
+import { LitPassageContext, useLitPassage } from "../passage-lit";
 import { useRowDirectory } from "../row-data";
 import { SwipeReply } from "../SwipeReply";
 import { useSelectingThis } from "../selecting";
@@ -30,6 +32,8 @@ export interface RowHands {
   onRetry: (m: Message) => void;
   onDiscard: (m: Message) => void;
   onQuote: (reply: ReplyRef) => void;
+  /** Where a quoted passage gone to stands in its row: a tall message scrolls on to it. */
+  onPassage: (messageId: string, y: number, height: number) => void;
   onResend: (m: Message) => Promise<unknown> | undefined;
   onOfferDone: () => void;
   /** "Reply in channel" on a message of a thread (`MessageActionsContext`). */
@@ -140,8 +144,10 @@ export const ChatMessage = memo(function ChatMessage({
       showDelivery={Boolean(seenBy)}
     />
   );
+  const box = useRef<ComponentRef<typeof View>>(null);
+  const passage = useLitPassage(m.id, lit, useTheme().reducedMotion, box, hands.onPassage);
   const parts = (
-    <>
+    <LitPassageContext.Provider value={passage}>
       {/* Swipe right to answer it (a quote above the field); hold it for the system's menu (iOS) or the app's sheet. A
           message still on its way can't be swiped, and its menu offers only copying its words; the same views stand
           around it either way, so it isn't drawn again when it turns sent. The menu brings the plain view it lifts (the
@@ -170,7 +176,7 @@ export const ChatMessage = memo(function ChatMessage({
         ) : null}
         {offer ? <PushOfferLine agent={dir.nameOf(m.author)} onDone={hands.onOfferDone} /> : null}
       </LayoutAnimationConfig>
-    </>
+    </LitPassageContext.Provider>
   );
   const litStyle = lit ? { backgroundColor: c.sunken } : undefined;
   // My own words are there at once, whole (as every chat app's): only someone else's rise in. Only a row that mounts
@@ -178,10 +184,12 @@ export const ChatMessage = memo(function ChatMessage({
   // scroll mounts, nearly all of them, are plain views.
   const [risesIn] = useState(() => fresh && m.author.id !== meId);
   return risesIn ? (
-    <Animated.View entering={ENTER} style={litStyle}>
+    <Animated.View ref={box} entering={ENTER} style={litStyle}>
       {parts}
     </Animated.View>
   ) : (
-    <View style={litStyle}>{parts}</View>
+    <View ref={box} style={litStyle}>
+      {parts}
+    </View>
   );
 });

@@ -199,6 +199,7 @@ import {
 } from "./logic";
 import { liftedEdge, lookRows, RowPartContext, useRhythm, useRowLook, WordsSurfaceContext } from "./look";
 import { MessageText } from "./MessageText";
+import { QuotingText } from "./PassageQuote";
 import { aboveInset, QuoteAbove, QuotePlate } from "./QuoteLine";
 import { ReachLines } from "./ReachLines";
 import { Receipts } from "./Receipts";
@@ -801,7 +802,9 @@ function RowBody({
           {selecting ? (
             <SelectingWords id={m.id} body={body} ink={solidInk} />
           ) : (
-            <MessageText
+            <QuotingText
+              meta={m.meta}
+              onJump={onQuote}
               body={body}
               selectable={false}
               accent={accent}
@@ -1072,7 +1075,9 @@ function RowBody({
     mentionedAt: m.createdAt,
   };
   const saying = (text: string) => (
-    <MessageText
+    <QuotingText
+      meta={m.meta}
+      onJump={onQuote}
       body={text}
       muted={workOver}
       selectable={false}
