@@ -157,6 +157,21 @@ describe("departments", () => {
   });
 });
 
+test("a channel moved to a department and nothing else is applied from its card", async () => {
+  f = await setup({ rightHand: true });
+  const [support] = await f.db.insert(schema.agentGroups).values({ orgId: f.org.id, name: "Suporte" }).returning();
+  const outside = await lodiRun(f, f.owner.id, "organiza os canais por setor", true);
+  const asked = await act(f, outside, {
+    action: "update_channel",
+    input: { channel: "general", sector: "Suporte" },
+  });
+  expect(asked.content).toContain("They apply it there");
+  const posted = await lastCard(f);
+  await decideWorkspaceAction({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, posted?.id ?? "", "apply");
+  const [now] = await f.db.select().from(schema.channels).where(eq(schema.channels.id, f.general.id));
+  expect(now).toMatchObject({ name: "general", groupId: support?.id });
+});
+
 describe("channels for the person themselves", () => {
   test("leave and mute their own channel, then Undo puts them back", async () => {
     f = await setup({ rightHand: true });
