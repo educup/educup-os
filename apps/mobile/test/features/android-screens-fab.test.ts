@@ -184,11 +184,13 @@ describe("docked bars are Material 3's bottom bar on Android", () => {
       // The conversation's composer box, rising with the keyboard by its dock's own `lift`.
       [
         "features/chat/ChatScreen.tsx",
-        "{(height) => <ToastAnchorInView height={Math.round(height)} ridesKeyboard keyboardLift={lift} />}",
+        "{(height) => ( <ToastAnchorInView height={Math.round(height)} ridesKeyboard keyboardLift={lift} /> )}",
       ],
     ];
+    // On one line or several, as its nesting has it.
+    const flat = (code: string) => code.replace(/\s+/g, " ");
     for (const [file, line] of anchors)
-      expect({ file, anchored: src(file).includes(line) }).toEqual({ file, anchored: true });
+      expect({ file, anchored: flat(src(file)).includes(flat(line)) }).toEqual({ file, anchored: true });
     // Measured on Android only: iOS keeps the layouts it had. (An agent's page has no bar at its foot.)
     expect(flat(src("features/dashboards/WidgetScreen.tsx"))).toContain(
       "onLayout={ANDROID ? (e) => setHeight(Math.round(e.nativeEvent.layout.height)) : undefined}",
@@ -201,7 +203,7 @@ describe("docked bars are Material 3's bottom bar on Android", () => {
     for (const gone of ["toastRoom", "useState", "ToastAnchorInView"])
       expect({ gone, there: dock.includes(gone) }).toEqual({ gone, there: false });
     expect(src("features/chat/ChatScreen.tsx")).toMatch(
-      /\{ANDROID && !peeking \? \(\s*<DockRoom dock=\{dock\}>\s*\{\(height\) => <ToastAnchorInView [^}]*\} ridesKeyboard keyboardLift=\{lift\} \/>\}\s*<\/DockRoom>\s*\) : null\}/,
+      /\{ANDROID && !peeking \? \(\s*<DockRoom dock=\{dock\}>\s*\{\(height\) => \(\s*<ToastAnchorInView [^}]*\} ridesKeyboard keyboardLift=\{lift\} \/>\s*\)\}\s*<\/DockRoom>\s*\) : null\}/,
     );
   });
 

@@ -49,7 +49,7 @@ const UNNAMED: Record<string, Record<string, number>> = {
     "apps/web/src/components/live/spreadsheet/Spreadsheet.tsx Spreadsheet Date.now()": 1,
     "apps/web/src/components/live/spreadsheet/presence.tsx useSheetPeers Date.now()": 1,
     "apps/web/src/pages/InvitePage.tsx CodeField Date.now()": 1,
-    "packages/client/src/browser/index.ts useBrowserStuck Date.now()": 1,
+    "packages/client/src/browser/handoffs.ts useBrowserStuck Date.now()": 1,
     "packages/client/src/desktop/index.ts useBrowserScreen Date.now()": 1,
     "packages/client/src/lib/devices.ts useIphoneRestart Date.now()": 1,
     "packages/client/src/lib/devices.ts useStalled Date.now()": 1,
@@ -71,6 +71,8 @@ const UNNAMED: Record<string, Record<string, number>> = {
     "apps/web/src/components/blocks/PollCard.tsx PollCard pollIsOpen": 1,
     "apps/web/src/components/browser/BrowserHandoffCard.tsx BrowserHandoffCard isWaitingHandoff": 1,
     "apps/web/src/components/computer/ComputerDialog.tsx ComputerStage isWaitingHandoff": 1,
+    // Asked again on its page's poll and as the computer's row moves, which is what a computer still joining waits on.
+    "apps/web/src/components/ai/ConnectAiSteps.tsx usePlanGates withHomeComputer": 1,
     "apps/web/src/hooks/usePresence.ts useAgentPresenceWithWork liveLine": 1,
     // The map is read again as pages and agents move, and its drawing laid out anew only then.
     "apps/web/src/components/wiki/WikiScene.tsx WikiSceneView buildWikiScene": 1,
