@@ -799,7 +799,6 @@ export const featureKeysEn = {
     sub: "An agent here reminds you in this chat",
     what: "Remind you of what?",
     placeholder: "Remind you of what? E.g. review the pricing page",
-    aboutThis: "Remind me about this",
     preset: {
       inHour: "In 1 hour",
       tonight: "Tonight",
@@ -1123,6 +1122,8 @@ export const featureKeysEn = {
       older: "Older",
     },
     kind: {
+      message_reminder: "Reminder: a message from {{names}}",
+      message_reminder_mine: "Reminder: your message",
       proposal_waiting_one: "{{names}} proposes an improvement",
       proposal_waiting_other: "{{names}} propose improvements",
       /** What agents applied today (ADR 0219), `count` the changes; `_agents`: several applied, `_auto`: none did. */

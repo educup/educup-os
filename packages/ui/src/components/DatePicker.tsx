@@ -1,7 +1,7 @@
 import { dateFormat } from "@agenteschat/i18n/format";
 import { appLocale, localeInfo } from "@agenteschat/i18n/locale";
 import { Popover as RPopover } from "radix-ui";
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { cx } from "../cx";
 import { EDGE_ROOM } from "../floating";
 import { useNow } from "../hooks/useNow";
@@ -58,6 +58,12 @@ export interface DatePickerProps {
   short?: boolean;
   /** Under the month, at the start of the clear action's row: a way on from the date ("Ver no calendário"). */
   footer?: ReactNode;
+  /**
+   * Its month alone, open at once beside this (a cell of a table that was pressed): no trigger of its own is drawn,
+   * and `onClose` says it is over.
+   */
+  placeBy?: RefObject<Pick<HTMLElement, "getBoundingClientRect"> | null>;
+  onClose?: () => void;
 }
 
 /**
@@ -81,13 +87,19 @@ export function DatePicker({
   className,
   short = false,
   footer,
+  placeBy,
+  onClose,
   ...rest
 }: DatePickerProps) {
   const wiring = useFieldControl({ id });
   // One formatter per locale, not one per day cell per render.
   const fullDate = dateFormat(locale, { dateStyle: "full" });
   const selected = parseYmd(value);
-  const [open, setOpen] = useState(false);
+  const [open, show] = useState(Boolean(placeBy));
+  const setOpen = (o: boolean) => {
+    show(o);
+    if (!o) onClose?.();
+  };
   const [focus, setFocus] = useState<Date>(() => selected ?? new Date());
   const today = new Date(useNow(60_000, (at) => ymd(new Date(at))));
   const grid = useRef<HTMLTableElement>(null);
@@ -164,21 +176,25 @@ export function DatePicker({
         setOpen(o);
       }}
     >
-      <RPopover.Trigger asChild>
-        <button
-          type="button"
-          className={cx("ac-select__trigger ac-date__trigger", size === "sm" && "ac-date__trigger--sm", className)}
-          id={wiring.id}
-          disabled={disabled}
-          aria-label={rest["aria-label"]}
-          aria-describedby={wiring["aria-describedby"]}
-          aria-invalid={wiring["aria-invalid"]}
-          aria-haspopup="dialog"
-        >
-          <span className={cx("ac-select__value", !selected && "ac-date__placeholder")}>{label}</span>
-          <Icon name="calendar" size={18} className="ac-select__chev" />
-        </button>
-      </RPopover.Trigger>
+      {placeBy ? (
+        <RPopover.Anchor virtualRef={placeBy as RefObject<HTMLElement>} />
+      ) : (
+        <RPopover.Trigger asChild>
+          <button
+            type="button"
+            className={cx("ac-select__trigger ac-date__trigger", size === "sm" && "ac-date__trigger--sm", className)}
+            id={wiring.id}
+            disabled={disabled}
+            aria-label={rest["aria-label"]}
+            aria-describedby={wiring["aria-describedby"]}
+            aria-invalid={wiring["aria-invalid"]}
+            aria-haspopup="dialog"
+          >
+            <span className={cx("ac-select__value", !selected && "ac-date__placeholder")}>{label}</span>
+            <Icon name="calendar" size={18} className="ac-select__chev" />
+          </button>
+        </RPopover.Trigger>
+      )}
       <RPopover.Portal>
         <RPopover.Content
           className="ac-menu ac-date"

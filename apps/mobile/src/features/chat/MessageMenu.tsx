@@ -2,6 +2,8 @@ import {
   type Message,
   mayDeleteMessage,
   useApi,
+  useKeepMessage,
+  useKeptMessage,
   usePinMessage,
   useResolveComment,
   useToggleReaction,
@@ -55,7 +57,7 @@ const menuItemOf = (a: MessageAction): MenuItem => ({
 });
 
 /** The writes a menu's actions make, mounted with its actions (`MenuWrites`). */
-type Writes = Pick<MessageActionHands, "toggle" | "pin" | "resolve">;
+type Writes = Pick<MessageActionHands, "toggle" | "pin" | "resolve" | "keep">;
 
 /**
  * A message's row under the system's menu, with the same actions as the app's sheet (`messageActionsOf`): the
@@ -116,6 +118,7 @@ function BuiltMenu({ context, afterMenu }: { context: MessageActionsContext; aft
   const qc = useQueryClient();
   const api = useApi();
   const { org } = useOrg();
+  const kept = useKeptMessage(orgId, context.message.id);
   const writes = useRef<Writes | null>(null);
   const host = useSheet();
   const actions = messageActionsOf(context, runNow, {
@@ -130,6 +133,8 @@ function BuiltMenu({ context, afterMenu }: { context: MessageActionsContext; aft
     toggle: (input, options) => writes.current?.toggle(input, options),
     pin: (input, options) => writes.current?.pin(input, options),
     resolve: (input, options) => writes.current?.resolve(input, options),
+    kept,
+    keep: (input, options) => writes.current?.keep(input, options),
     ...(mayDeleteMessage(qc, org, meId, context.message)
       ? {
           confirmDelete: (message) => afterMenu(() => confirmMessageDeletion({ t, toast, qc, orgId }, api, message)),
@@ -157,7 +162,8 @@ function MenuWrites({ messageId, into }: { messageId: string; into: RefObject<Wr
   const toggle = useToggleReaction(orgId, messageId).mutate;
   const pin = usePinMessage(orgId).mutate;
   const resolve = useResolveComment(orgId).mutate;
-  useImperativeHandle(into, () => ({ toggle, pin, resolve }), [toggle, pin, resolve]);
+  const keep = useKeepMessage(orgId).mutate;
+  useImperativeHandle(into, () => ({ toggle, pin, resolve, keep }), [toggle, pin, resolve, keep]);
   return null;
 }
 

@@ -8,7 +8,7 @@ export function InboxViews({ filter, choose }: { filter: InboxFilter; choose: (f
   const { t } = useTranslation();
   return (
     <nav className="ib-quick" aria-label={t("notifications.filters")}>
-      {(["forYou", "following", "snoozed", "all"] as const).map((f) => (
+      {(["forYou", "following", "snoozed", "saved", "all"] as const).map((f) => (
         <Button
           key={f}
           variant={filter === f ? "default" : "ghost"}

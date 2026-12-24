@@ -370,6 +370,11 @@ export const NOTIFICATION_KINDS = [
   "call_incoming",
   /** A call rang and nobody answered on any device (ADR 0298): one row per call, opening its conversation. */
   "call_missed",
+  /**
+   * The time a person chose to be reminded of a message came (ADR 0332): them alone, the message's author as actor
+   * (none on their own), opening the message. One row per time chosen.
+   */
+  "message_reminder",
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -1630,7 +1635,13 @@ export const inboxVisible = visible;
 
 function directSignal() {
   return or(
-    inArray(notifications.kind, [...MENTION_KINDS, "issue_assigned", "run_failed", "agent_unreached"]),
+    inArray(notifications.kind, [
+      ...MENTION_KINDS,
+      "issue_assigned",
+      "run_failed",
+      "agent_unreached",
+      "message_reminder",
+    ]),
     sql`${notifications.latest}->>'directReply' = 'true'`,
     sql`${notifications.latest}->>'mentioned' = 'true'`,
   );

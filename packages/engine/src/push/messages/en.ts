@@ -17,6 +17,8 @@ export interface PushStrings {
   callIncomingBody: string;
   callMissedTitle: (actor: string) => string;
   callMissedBody: string;
+  /** The reminder of a message a person asked for (ADR 0332); the message follows. */
+  messageReminderTitle: string;
   missionStoppedTitle: string;
   routineFailedTitle: string;
   runFailedTitle: (actor: string) => string;
@@ -175,6 +177,7 @@ export const en: PushStrings = {
   callIncomingBody: "Tap to answer.",
   callMissedTitle: (a) => `Missed call from ${a}`,
   callMissedBody: "Tap to call back.",
+  messageReminderTitle: "Reminder",
   missionStoppedTitle: "A mission stopped",
   routineFailedTitle: "A routine didn't finish",
   runFailedTitle: (a) => `${a} couldn't finish`,

@@ -65,6 +65,7 @@ import type {
   JoinApproval,
   JoinClaim,
   JoinRequest,
+  KeptMessage,
   LinkPreview,
   LocalSpeech,
   MachineAccount,
@@ -175,6 +176,7 @@ import { createFakeMissions } from "./fakes/missions";
 import { createFakeNotifications } from "./fakes/notifications";
 import { createMockPlanning } from "./fakes/planning";
 import { createFakeSandbox } from "./fakes/sandbox";
+import { createFakeSavedMessages } from "./fakes/saved-messages";
 import { createFakeSkills } from "./fakes/skills";
 import { createMockStorage } from "./fakes/storage";
 import { createFakeThreads } from "./fakes/threads";
@@ -605,6 +607,8 @@ export interface FakeState {
     everRead?: boolean;
     openedAt?: string;
   }[];
+  /** What I keep (ADR 0332): message id → saved and reminder; none unless a test says so. */
+  kept?: KeptMessage[];
   calls: { method: string; args: unknown[] }[];
   /** Calls with agents (ADR 0297): off unless set (`fakeVoiceCalls`). */
   voiceCalls?: FakeVoiceCalls;
@@ -5811,6 +5815,7 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
       },
       (method, ...args) => state.calls.push({ method, args }),
     ),
+    savedMessages: createFakeSavedMessages(state, (method, ...args) => state.calls.push({ method, args })),
     wiki: createFakeWiki(ctx, (method, ...args) => state.calls.push({ method, args })),
     threads: {
       ...threads,

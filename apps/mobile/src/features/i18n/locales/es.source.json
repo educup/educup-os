@@ -1636,9 +1636,6 @@
   "remind.placeholder": {
     "value": "Remind you of what? E.g. review the pricing page"
   },
-  "remind.aboutThis": {
-    "value": "Remind me about this"
-  },
   "remind.preset.inHour": {
     "value": "In 1 hour"
   },
@@ -2357,6 +2354,12 @@
   },
   "activity.day.older": {
     "value": "Older"
+  },
+  "activity.kind.message_reminder": {
+    "value": "Reminder: a message from {{names}}"
+  },
+  "activity.kind.message_reminder_mine": {
+    "value": "Reminder: your message"
   },
   "activity.kind.proposal_waiting": {
     "value": {

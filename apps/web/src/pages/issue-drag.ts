@@ -602,12 +602,13 @@ function createEngine<T extends { id: string }>(ctx: EngineContext<T>) {
 
     pointerDown(e: ReactPointerEvent<HTMLElement>, id: string, group: string) {
       if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || ctx.move() || gesture) return;
-      if (e.target instanceof Element && e.target.closest("button, input, textarea, select")) return;
+      // A cell of a row (IssueCells.tsx) opens with a click and carries the row with a drag, as the rest of it.
+      if (e.target instanceof Element && e.target.closest("button:not([data-cell]), input, textarea, select")) return;
       if (press) window.clearTimeout(press.timer);
       const p: Press = {
         id,
         group,
-        card: e.currentTarget,
+        card: e.currentTarget.closest("[data-slot]")?.querySelector<HTMLElement>("[data-card]") ?? e.currentTarget,
         x: e.clientX,
         y: e.clientY,
         touch: e.pointerType === "touch",

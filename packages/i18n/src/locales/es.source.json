@@ -6377,6 +6377,51 @@
   "rightHandApprovals.card.undoSettings": {
     "value": "Undo puts the settings back. It lasts until {{until}}."
   },
+  "savedMessages.save": {
+    "value": "Save"
+  },
+  "savedMessages.unsave": {
+    "value": "Remove from saved"
+  },
+  "savedMessages.saved": {
+    "value": "Saved. Find it in your inbox, under Saved."
+  },
+  "savedMessages.unsaved": {
+    "value": "Removed from saved."
+  },
+  "savedMessages.remind": {
+    "value": "Remind me"
+  },
+  "savedMessages.changeReminder": {
+    "value": "Change reminder"
+  },
+  "savedMessages.removeReminder": {
+    "value": "Remove reminder"
+  },
+  "savedMessages.remindTitle": {
+    "value": "Remind me of this message"
+  },
+  "savedMessages.onlyYou": {
+    "value": "Only you see it: a notice that opens the message."
+  },
+  "savedMessages.reminderAt": {
+    "value": "You'll be reminded {{when}}."
+  },
+  "savedMessages.reminderSet": {
+    "value": "Reminder set: {{when}}"
+  },
+  "savedMessages.reminderGone": {
+    "value": "Reminder removed."
+  },
+  "savedMessages.emptyTitle": {
+    "value": "Nothing saved yet"
+  },
+  "savedMessages.empty": {
+    "value": "Save any message from its menu, or ask to be reminded of it. Only you see what's here."
+  },
+  "savedMessages.noWords": {
+    "value": "A message with no text"
+  },
   "inboxOptions.mine": {
     "value": "My computers and shared infrastructure"
   },
@@ -16459,6 +16504,9 @@
   "notifications.filter.snoozed": {
     "value": "Snoozed"
   },
+  "notifications.filter.saved": {
+    "value": "Saved"
+  },
   "notifications.filter.needsAction": {
     "value": "Needs action"
   },
@@ -16650,6 +16698,12 @@
   },
   "notifications.what.callMissed": {
     "value": "You missed a call from <b>{{name}}</b>"
+  },
+  "notifications.what.messageReminder": {
+    "value": "Reminder: a message from <b>{{name}}</b>"
+  },
+  "notifications.what.messageReminderMine": {
+    "value": "Reminder: your message"
   },
   "notifications.what.question": {
     "value": "<b>{{name}}</b> asked a question"
@@ -23531,6 +23585,9 @@
   "issues.table.github": {
     "value": "GitHub"
   },
+  "issues.table.change": {
+    "value": "Change {{column}} of #{{number}}"
+  },
   "issues.table.sortBy": {
     "value": "Sort by {{column}}"
   },
@@ -23904,7 +23961,7 @@
     "value": "draggable task"
   },
   "issues.drag.help": {
-    "value": "Space picks the task up, the arrows move it, Space drops it and Esc cancels."
+    "value": "Space picks the task up, the arrows move it, Space drops it and Esc cancels. The right arrow goes to its fields."
   },
   "issues.drag.picked": {
     "value": "You picked up #{{number}}. The arrows move it, Space drops it, Esc cancels."

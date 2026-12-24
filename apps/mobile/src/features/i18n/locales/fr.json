@@ -617,7 +617,6 @@
     "sub": "Un agent d'ici vous le rappelle dans cette discussion",
     "what": "Vous rappeler quoi ?",
     "placeholder": "Vous rappeler quoi ? Par ex. relire la page de tarifs",
-    "aboutThis": "Me rappeler ceci",
     "preset": {
       "inHour": "Dans 1 heure",
       "tonight": "Ce soir",

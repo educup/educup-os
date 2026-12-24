@@ -404,7 +404,7 @@ async function actorOf(
 }
 
 /** Chat notifications, whose text is what the message said. */
-const SAID_KINDS = new Set(["dm", "mention", "agent_reply", "thread_reply"]);
+const SAID_KINDS = new Set(["dm", "mention", "agent_reply", "thread_reply", "message_reminder"]);
 
 /**
  * Chat notifications whose title only says who spoke ("Ana", "Ana replied"): their message, with their face and name,

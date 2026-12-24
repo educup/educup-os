@@ -7,6 +7,7 @@ import {
   applyLiveEvent,
   applyMachineEvent,
   applyNotificationEvent,
+  applySavedMessagesEvent,
   applyTalkAskEvent,
   applyUnreadEvent,
   applyWorkspaceEvent,
@@ -47,6 +48,8 @@ export function useUserEvents() {
         cacheApproval(qc, orgId, event.approval as Approval);
         void qc.invalidateQueries({ queryKey: keys.approvals(orgId) });
       }
+      // I kept a message for myself on another device, or its reminder came (ADR 0332).
+      applySavedMessagesEvent(qc, orgId, event);
       if (isNotificationEvent(event)) {
         applyNotificationEvent(qc, orgId, event);
         // The island at the top (ADR 0071 §9): what reaches me while the app is open, and what I settled elsewhere.
