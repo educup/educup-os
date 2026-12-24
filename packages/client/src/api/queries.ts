@@ -66,7 +66,6 @@ import {
 } from "../lib/errors";
 import { postedGithubComment } from "../lib/github-comment";
 import { withFields } from "../lib/issue-fields";
-import { ISSUES_VIEW_DEFAULT, type IssuesViewChange, wholeIssuesView, withIssuesView } from "../lib/issues-view";
 import { CLI_INSTALL_POLL_MS, LoginReadError, loginReadPasses } from "../lib/machines";
 import { GIF_PAGE, isMediaAfterReply, messageMediaOf, postedMedia } from "../lib/media";
 import {
@@ -217,7 +216,6 @@ import type {
   IssueProjects,
   IssueSprintRef,
   IssueStatus,
-  IssuesView,
   JevKey,
   JevKeyInput,
   JoinRequest,
@@ -7481,11 +7479,12 @@ export const useIssues = (
   orgId: string,
   q = "",
   project = "",
-  { poll = true, mine = false }: { poll?: boolean; mine?: boolean } = {},
+  { poll = true, mine = false, enabled = true }: { poll?: boolean; mine?: boolean; enabled?: boolean } = {},
 ) => {
   const api = useApi();
   return useQuery({
     ...issueListQuery(api, orgId, q, project, mine),
+    enabled,
     placeholderData: (prev, query) => ((query?.queryKey.at(-1) === "mine") === mine ? prev : undefined),
     // While an agent works on an issue its steps change without an event: look again every 10 s.
     refetchInterval: (query) =>
@@ -7820,7 +7819,11 @@ export function useIssueProjectAction(orgId: string) {
           return api.issues.updateProject(orgId, projectId, patch);
         }
         case "delete":
-          return api.issues.deleteProject(orgId, action.projectId).then(() => undefined);
+          // The views over it are over every task now, or gone with it.
+          return api.issues.deleteProject(orgId, action.projectId).then(() => {
+            void qc.invalidateQueries({ queryKey: keys.issueViews(orgId) });
+            return undefined;
+          });
       }
     },
     // A rename, a colour, archiving or deleting shows at once in the menu and on the tasks that carry it.
@@ -9959,49 +9962,6 @@ export function useSetSidebarView(orgId: string) {
     if (!favorite && !Object.keys(view).length) return;
     qc.setQueryData(key, next);
     save.mutate({ view, favorite });
-  };
-}
-
-/** How I look at Tarefas in this workspace (the default until it loads, or when it can't). */
-export const useIssuesView = (orgId: string) => useQuery(issuesViewQuery(useApi(), orgId));
-export const issuesViewQuery = (api: ApiClient, orgId: string) =>
-  queryOptions({
-    queryKey: keys.issuesView(orgId),
-    queryFn: () => api.orgs.issuesView(orgId),
-    // Whole even from a server, or a snapshot on this device, of before a part of it.
-    select: wholeIssuesView,
-    staleTime: 60_000,
-  });
-
-/**
- * Changes how I look at Tarefas (`null`: back to the default): the screen changes at once and the whole view goes to
- * the server, one request at a time, so the last change is what stays. Each change starts from the screen's latest
- * view, so two quick ones never undo each other; a refusal brings back what the server keeps.
- */
-export function useSetIssuesView(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  const key = keys.issuesView(orgId);
-  const mutationKey = ["issues-view", orgId];
-  const save = useMutation({
-    mutationKey,
-    scope: { id: `issues-view:${orgId}` },
-    mutationFn: (view: IssuesView) => api.orgs.setIssuesView(orgId, view),
-    onError: () => {
-      if (qc.isMutating({ mutationKey }) > 1) return;
-      void qc.invalidateQueries({ queryKey: key });
-    },
-    // A later change still on its way keeps the screen until its own answer.
-    onSuccess: (view) => {
-      if (qc.isMutating({ mutationKey }) <= 1) qc.setQueryData(key, view);
-    },
-  });
-  return (change: IssuesViewChange | null) => {
-    void qc.cancelQueries({ queryKey: key });
-    const now = qc.getQueryData<IssuesView>(key) ?? ISSUES_VIEW_DEFAULT;
-    const next = withIssuesView(change ? now : ISSUES_VIEW_DEFAULT, change ?? {});
-    qc.setQueryData(key, next);
-    save.mutate(next);
   };
 }
 

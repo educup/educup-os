@@ -1,14 +1,9 @@
-import { and, type Database, eq, schema } from "@agenteschat/db";
-import { requirePermission } from "./organizations";
-
-const { organizationMembers } = schema;
-
 /**
  * How a person looks at Tarefas in a workspace (`organization_members.issues_view`): a board or a list, grouped by
  * stage, assignee, priority or sprint, what the panel beside them splits them by (`slice`), the order inside each
- * group (`sorts`), what the cards show, the assignee, priority, label and sprint filters, which finished tasks show (and whether canceled ones do), whether empty groups show, the groups
+ * group (`sorts`), what the cards show, whose tasks it is over (`project`), the GitHub, assignee, priority, label and sprint filters, which finished tasks show (and whether canceled ones do), whether empty groups show, the groups
  * folded shut, and the widths the person gave the list's columns. It lives on the server so the web, the desktop app and the phone open the screen
- * the same way; the search text is never kept. Mirrors `ISSUES_VIEW_DEFAULT` in packages/client/src/lib/issues-view.ts.
+ * the same way; the search text is never kept. `issue-views.ts` keeps it, as a named view or as the person's own. Mirrors `ISSUES_VIEW_DEFAULT` in packages/client/src/lib/issues-view.ts.
  */
 export const ISSUES_LAYOUTS = ["board", "list"] as const;
 export type IssuesLayout = (typeof ISSUES_LAYOUTS)[number];
@@ -74,6 +69,11 @@ export const ISSUES_VIEW_MAX_ASSIGNEES = 50;
 /** A sprint filter: by where it is from today, `none` (no sprint), or one sprint's id. */
 export const ISSUES_VIEW_SPRINT = /^(previous|current|next|none|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
 export const ISSUES_VIEW_MAX_SPRINTS = 30;
+/** The project a view is over: every task (""), the ones in none, or one project's, by its id. */
+export const ISSUES_VIEW_NO_PROJECT = "none";
+export const ISSUES_VIEW_PROJECT = /^(none|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})?$/;
+/** The GitHub filter, one of `githubFilters`' (packages/client/src/lib/github-filters.ts) or none (""). */
+export const ISSUES_VIEW_GITHUB = /^(provider:github|has:pr|sync:[a-z]{1,20}|repo:\S{1,200})?$/;
 /** Which finished tasks show: every one, the ones touched in the last days (the apps count them), or none. */
 export const ISSUES_DONE = ["all", "recent", "hidden"] as const;
 export type IssuesDone = (typeof ISSUES_DONE)[number];
@@ -114,6 +114,10 @@ export type IssuesView = {
   /** The order inside each group, a rule after the other; empty: the board's own (`manual`). */
   sorts: IssueSort[];
   fields: Record<IssueCardField, boolean>;
+  /** Every task (""), the ones in no project (`none`), or a project's, by its id. */
+  project: string;
+  /** Only the tasks this GitHub filter takes (empty: every task). */
+  github: string;
   /** Only tasks with one of these assignees (empty: every task). */
   assignees: string[];
   /** Only tasks with one of these priorities (empty: every task). */
@@ -151,6 +155,8 @@ export const ISSUES_VIEW_DEFAULT: IssuesView = {
     sprint: true,
     fields: true,
   },
+  project: "",
+  github: "",
   assignees: [],
   priorities: [],
   labels: [],
@@ -167,6 +173,8 @@ const pick = <T extends string>(list: readonly T[], value: unknown, fallback: T)
 
 const pickField = <T extends string>(list: readonly T[], value: unknown, fallback: T): T | FieldKey =>
   typeof value === "string" && ISSUES_VIEW_FIELD.test(value) ? (value as FieldKey) : pick(list, value, fallback);
+
+const match = (shape: RegExp, value: unknown) => (typeof value === "string" && shape.test(value) ? value : "");
 
 const record = (raw: unknown): Record<string, unknown> =>
   raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
@@ -231,6 +239,8 @@ export function issuesViewOf(raw: unknown): IssuesView {
     fields: Object.fromEntries(
       ISSUE_CARD_FIELDS.map((f) => [f, typeof fields[f] === "boolean" ? fields[f] : ISSUES_VIEW_DEFAULT.fields[f]]),
     ) as IssuesView["fields"],
+    project: match(ISSUES_VIEW_PROJECT, v.project),
+    github: match(ISSUES_VIEW_GITHUB, v.github),
     assignees: [
       ...new Set(assignees.filter((a): a is string => typeof a === "string" && ISSUES_VIEW_ASSIGNEE.test(a))),
     ].slice(0, ISSUES_VIEW_MAX_ASSIGNEES),
@@ -254,25 +264,4 @@ export function issuesViewOf(raw: unknown): IssuesView {
     ].slice(0, ISSUES_VIEW_MAX_COLLAPSED),
     widths: widthsOf(v.widths),
   };
-}
-
-const mine = (orgId: string, userId: string) =>
-  and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, userId));
-
-/** How the person left Tarefas in this workspace (the default when they never changed it). */
-export async function myIssuesView(db: Database, orgId: string, userId: string): Promise<IssuesView> {
-  await requirePermission(db, userId, orgId, "read");
-  const [row] = await db
-    .select({ view: organizationMembers.issuesView })
-    .from(organizationMembers)
-    .where(mine(orgId, userId));
-  return issuesViewOf(row?.view);
-}
-
-/** Saves how the person looks at Tarefas in this workspace, cleaned first; answers with what was kept. */
-export async function setMyIssuesView(db: Database, orgId: string, userId: string, view: unknown): Promise<IssuesView> {
-  await requirePermission(db, userId, orgId, "read");
-  const clean = issuesViewOf(view);
-  await db.update(organizationMembers).set({ issuesView: clean }).where(mine(orgId, userId));
-  return clean;
 }

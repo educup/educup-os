@@ -19,6 +19,7 @@
     "vite-door-words.ts",
     "vite-import-map.ts",
     "vite-locale-preload.ts",
+    "vite-locale-words.ts",
     "vite-opening-chunks.ts"
   ]
 }

@@ -9511,6 +9511,10 @@ export interface IssuesView {
   sorts: IssueSort[];
   /** What the cards show besides their number and title. */
   fields: Record<IssueCardField, boolean>;
+  /** Every task (""), the ones in no project (`none`), or a project's, by its id. */
+  project: string;
+  /** One of `githubFilters`' (empty: every task). */
+  github: string;
   /** Only tasks one of these has: `agent:<id>`, `person:<id>`, or `none` for a task nobody has (empty: every task). */
   assignees: string[];
   /** Only tasks with one of these priorities (empty: every task). */
@@ -9532,11 +9536,12 @@ export interface IssuesView {
    */
   widths: Partial<Record<IssueListColumn, number>>;
 }
-/** A named view of Tasks as I have it (ADR 0333): a tab over every task, or over one project's board. */
+/** A view of Tasks as I have it (ADR 0333): a tab over them, mine alone (`MY_VIEW`) or a named one. */
 export interface NamedIssuesView {
   id: string;
-  /** The project whose board it is on; null: over every task. */
+  /** The project it is saved over; null: every task. */
   projectId: string | null;
+  /** Empty: my own view, which I never named. */
   name: string;
   /** Only mine: nobody else learns of it. */
   private: boolean;
@@ -9544,12 +9549,14 @@ export interface NamedIssuesView {
   view: IssuesView;
   /** As I have it now: with my unsaved changes, my folded groups and my column widths. */
   mine: IssuesView;
-  /** The one I opened last there. */
+  /** The one I opened last of its project. */
   open: boolean;
+  /** The one I opened last of all. */
+  last: boolean;
 }
+/** Its project is the view's. */
 export interface NamedIssuesViewInput {
   name: string;
-  projectId: string | null;
   private: boolean;
   view: IssuesView;
 }

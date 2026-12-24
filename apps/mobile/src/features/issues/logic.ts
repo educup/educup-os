@@ -183,7 +183,7 @@ export function taskListSections(
   return out.filter((s) => s.items.length > 0);
 }
 
-/** What the person picked on the phone's own screen, with no named view open. */
+/** What the phone's own screen shows with "My view" open: what was picked on it, and what the view keeps of it. */
 export interface OwnLook {
   board: boolean;
   bySprint: boolean;
@@ -191,8 +191,10 @@ export interface OwnLook {
   sprint: string;
   /** Whose tasks: `person:<id>`, `agent:<id>`, `none`; "" for everyone's. */
   who: string;
-  /** The order the person keeps, on every device. */
+  /** The order, the project and the GitHub filter are the view's own, on every device. */
   sorts: IssueSort[];
+  project: string;
+  github: string;
 }
 
 /** How the screen looks at the tasks: the named view that is open (ADR 0333), or what was picked on it. */
@@ -204,11 +206,14 @@ export function lookOf(named: IssuesView | null, own: OwnLook): IssuesView {
     sprints: own.sprint ? [own.sprint] : [],
     assignees: own.who ? [own.who] : [],
     sorts: own.sorts,
+    project: own.project,
+    github: own.github,
   });
 }
 
 /** No filter: what "Clear all" leaves of a named view. */
 export const NO_FILTERS = {
+  github: "",
   assignees: [],
   priorities: [],
   labels: [],
@@ -219,6 +224,7 @@ export const NO_FILTERS = {
 /** Whether the view itself leaves tasks out, so an empty screen offers to clear it. */
 export const isFiltered = (look: IssuesView) =>
   look.done !== "all" ||
+  look.github !== "" ||
   [look.assignees, look.priorities, look.labels, look.sprints].some((picked) => picked.length > 0);
 
 /**

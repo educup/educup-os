@@ -4,7 +4,7 @@ import { and, type Database, desc, eq, isNull, schema } from "@agenteschat/db";
 import { recordAudit } from "./audit";
 import { activeConnections, type ConnectorDeps } from "./connectors/connections";
 import { teamGitHub } from "./connectors/own-github";
-import { openSecret, randomToken, sealSecret } from "./crypto";
+import { openSecretIfPossible, randomToken, sealSecret } from "./crypto";
 import { NotFoundError, ValidationError } from "./errors";
 import { connectionToken } from "./git/branches";
 import { appTokenForRepo, boundInstallations, type GitHubAppConfig, type GitHubHttp } from "./git/github-app";
@@ -103,6 +103,33 @@ export interface WebhookSetup {
   oneClick: boolean;
 }
 
+type EndpointRow = typeof webhookEndpoints.$inferSelect;
+
+/** An endpoint's secret, or null when this server can't open it any more. */
+const secretOf = (deps: Pick<WebhookDeps, "keyWrappers">, row: EndpointRow) =>
+  openSecretIfPossible(
+    deps.keyWrappers,
+    { ciphertext: row.secretCiphertext, wrappedDataKey: row.wrappedDataKey, kekId: row.kekId },
+    aadFor(row.orgId, row.id),
+  );
+
+/** Another secret on the same address (`setAt`: one a person pasted). Its last refusal is forgotten. */
+async function sealNew(deps: WebhookDeps, row: EndpointRow, secret: string, setAt?: Date) {
+  const wrapper = deps.keyWrappers[0];
+  if (!wrapper) throw new Error("no key wrapper");
+  const sealed = await sealSecret(wrapper, secret, aadFor(row.orgId, row.id));
+  await deps.db
+    .update(webhookEndpoints)
+    .set({
+      secretCiphertext: sealed.ciphertext,
+      wrappedDataKey: sealed.wrappedDataKey,
+      kekId: sealed.kekId,
+      lastRefusedAt: null,
+      ...(setAt ? { secretSetAt: setAt } : {}),
+    })
+    .where(eq(webhookEndpoints.id, row.id));
+}
+
 /** The webhook of a service people set up now: the newest one still live. */
 async function liveEndpoint(db: Database, orgId: string, provider: WebhookProvider) {
   const [row] = await db
@@ -136,22 +163,18 @@ export async function webhookSetup(
   const membership = await requirePermission(deps.db, actorId, orgId, "read");
   const canManage = can(membership, "manage_connectors");
   const row = await liveEndpoint(deps.db, orgId, providerOf(provider));
-  const secret =
-    row && canManage && provider === "github"
-      ? await openSecret(
-          deps.keyWrappers,
-          { ciphertext: row.secretCiphertext, wrappedDataKey: row.wrappedDataKey, kekId: row.kekId },
-          aadFor(orgId, row.id),
-        )
-      : null;
+  const secret = row && canManage ? await secretOf(deps, row) : null;
+  // One this server can't open any more: GitHub's is made again as one never made, Sentry's is pasted again.
+  const lost = row !== null && canManage && secret === null;
+  const gone = lost && provider === "github";
   return {
     provider,
-    id: row?.id ?? null,
-    url: row && canManage ? webhookUrl(publicUrl, provider, row.id) : null,
-    secret,
+    id: gone ? null : (row?.id ?? null),
+    url: row && canManage && !gone ? webhookUrl(publicUrl, provider, row.id) : null,
+    secret: provider === "github" ? secret : null,
     receivedAt: row?.lastDeliveryAt?.toISOString() ?? null,
     refusedAt: row?.lastRefusedAt?.toISOString() ?? null,
-    secretSet: Boolean(row?.secretSetAt),
+    secretSet: Boolean(row?.secretSetAt) && !lost,
     canManage,
     oneClick: canManage && provider === "github" && (await githubReaches(deps, orgId)),
   };
@@ -172,9 +195,9 @@ export async function ensureWebhookEndpoint(
   publicUrl: string,
 ): Promise<WebhookSetup> {
   await requirePermission(deps.db, actorId, orgId, "manage_connectors");
-  if (!(await liveEndpoint(deps.db, orgId, providerOf(provider)))) {
-    await createWebhookEndpoint(deps, actorId, orgId, provider, publicUrl);
-  }
+  const row = await liveEndpoint(deps.db, orgId, providerOf(provider));
+  if (!row) await createWebhookEndpoint(deps, actorId, orgId, provider, publicUrl);
+  else if (provider === "github" && (await secretOf(deps, row)) === null) await sealNew(deps, row, randomToken(32));
   return webhookSetup(deps, actorId, orgId, provider, publicUrl);
 }
 
@@ -196,19 +219,8 @@ export async function setWebhookSecret(
   }
   await ensureWebhookEndpoint(deps, actorId, orgId, provider, publicUrl);
   const row = await liveEndpoint(deps.db, orgId, provider);
-  const wrapper = deps.keyWrappers[0];
-  if (!row || !wrapper) throw new NotFoundError("Webhook not found");
-  const sealed = await sealSecret(wrapper, value, aadFor(orgId, row.id));
-  await deps.db
-    .update(webhookEndpoints)
-    .set({
-      secretCiphertext: sealed.ciphertext,
-      wrappedDataKey: sealed.wrappedDataKey,
-      kekId: sealed.kekId,
-      secretSetAt: new Date(),
-      lastRefusedAt: null,
-    })
-    .where(eq(webhookEndpoints.id, row.id));
+  if (!row) throw new NotFoundError("Webhook not found");
+  await sealNew(deps, row, value, new Date());
   await recordAudit(deps.db, {
     orgId,
     actor: { type: "person", id: actorId },
@@ -385,15 +397,14 @@ export async function handleWebhook(
       ),
     );
   if (!endpoint) throw new NotFoundError("Webhook not found");
-  const secret = await openSecret(
-    deps.keyWrappers,
-    { ciphertext: endpoint.secretCiphertext, wrappedDataKey: endpoint.wrappedDataKey, kekId: endpoint.kekId },
-    aadFor(endpoint.orgId, endpoint.id),
-  );
+  const secret = await secretOf(deps, endpoint);
+  // One that can't be opened checks nothing: refused, as the form then says, until it is set again.
   const ok =
-    provider === "github"
-      ? validSignature(secret, rawBody, headers.get("x-hub-signature-256"), "sha256=")
-      : validSignature(secret, rawBody, headers.get("sentry-hook-signature"), "");
+    secret === null
+      ? false
+      : provider === "github"
+        ? validSignature(secret, rawBody, headers.get("x-hub-signature-256"), "sha256=")
+        : validSignature(secret, rawBody, headers.get("sentry-hook-signature"), "");
   await deps.db
     .update(webhookEndpoints)
     .set(ok ? { lastDeliveryAt: new Date() } : { lastRefusedAt: new Date() })

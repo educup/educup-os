@@ -61,6 +61,8 @@ const mine = {
     sprint: true,
     fields: true,
   },
+  project: "none",
+  github: "has:pr",
   assignees: ["none"],
   priorities: ["high"],
   labels: ["bug"],

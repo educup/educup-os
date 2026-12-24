@@ -10,20 +10,22 @@ import { fillPluralGaps, type LocaleStrings } from "./plurals";
 export function brandLocale(code: AppLocale, strings: LocaleStrings): LocaleStrings {
   const prepare = (part: LocaleStrings) => brandStrings(fillPluralGaps(code, part));
   const own: LocaleStrings = {};
-  const sections: [string, LocaleStrings][] = [];
-  for (const [key, value] of Object.entries(strings)) {
+  const sections: string[] = [];
+  for (const key of Object.keys(strings)) {
+    // A section a build packed is put together as it is read (apps/web/vite-locale-words.ts): not here.
+    const value = Object.getOwnPropertyDescriptor(strings, key)?.get ? null : strings[key];
     if (typeof value === "string") own[key] = value;
-    else sections.push([key, value]);
+    else sections.push(key);
   }
   const out = { ...prepare(own) };
-  for (const [key, section] of sections) {
+  for (const key of sections) {
     const settle = (value: unknown) =>
       Object.defineProperty(out, key, { value, configurable: true, enumerable: true, writable: true });
     Object.defineProperty(out, key, {
       configurable: true,
       enumerable: true,
       get: () => {
-        const ready = prepare(section);
+        const ready = prepare(strings[key] as LocaleStrings);
         settle(ready);
         return ready;
       },

@@ -2614,19 +2614,49 @@ html .task-talk__summary:focus-visible:not([data-pointed]) {
   font-size: var(--text-sm);
   overflow-wrap: anywhere;
 }
-.project-sync {
+/* A project's GitHub sync, before the projects' chip: the mark with its state in the corner, and what it opens. */
+.project-github {
+  display: inline-flex;
+  width: var(--tool-h);
+  height: var(--tool-h);
+}
+.project-github__mark {
+  position: relative;
+  display: inline-flex;
+}
+.project-github__mark[data-state="off"] > .project-github__logo {
+  opacity: 0.5;
+}
+/* Its shape says the state, its color again: a check, two bars, a mark of exclamation, a dash. */
+.project-github__state {
+  position: absolute;
+  inset: auto calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) auto;
+  border-radius: 50%;
+  background: var(--raised);
+  color: var(--muted);
+}
+.project-github__mark[data-state="working"] > .project-github__state {
+  color: var(--ok);
+}
+.project-github__mark[data-state="paused"] > .project-github__state {
+  color: var(--warn);
+}
+.project-github__mark[data-state="attention"] > .project-github__state {
+  color: var(--danger);
+}
+.project-github__card {
   display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  padding: var(--space-3);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  max-width: 20rem;
+  padding: var(--space-2);
+  font-size: var(--text-sm);
   overflow-wrap: anywhere;
 }
-.project-sync {
-  flex-wrap: wrap;
-  font-size: var(--text-sm);
-}
-.project-sync button {
-  margin-inline-start: auto;
+.project-github__card > ul {
+  margin: 0;
+  padding: 0;
+  color: var(--muted);
+  list-style: none;
 }

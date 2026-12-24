@@ -3,7 +3,9 @@ import { createCallsApi } from "../calls/api";
 import { createCodeApi } from "../code/api";
 import { createDashboardsApi } from "../dashboards/api";
 import type { ChatPrefs } from "../lib/chat-look";
+import { isUuid } from "../lib/format";
 import { humanCheckHeaders } from "../lib/human-check";
+import { MY_VIEW } from "../lib/issue-views";
 import type { OnboardingStepId } from "../lib/onboarding";
 import { type LodiPrefs, lodiPrefsOf } from "../lib/right-hand-prefs";
 import { browserTimezone } from "../lib/routines";
@@ -434,6 +436,12 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
   // agentes.chat itself, for its public answers (the desktop app's newest build): another origin, no cookie.
   /** Prefix for URLs the platform opens itself (file links); "" on the web. */
   const base = withoutTrailingSlashes(options.baseUrl ?? "");
+  /** My own view of the tasks from a server that keeps no more of it than how it is on screen. */
+  const ownView = ({ view }: { view: IssuesView }): NamedIssuesView => {
+    const rest = { projectId: null, name: "", private: true, open: false, last: false };
+    return { id: MY_VIEW, view, mine: view, ...rest };
+  };
+
   const nullOn = async <T>(status: number, run: () => Promise<T>): Promise<T | null> => {
     try {
       return await run();
@@ -981,9 +989,6 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
             json: { order },
           })
         ).order,
-      issuesView: async (orgId) => (await request<{ view: IssuesView }>(`${org(orgId)}/me/issues-view`)).view,
-      setIssuesView: async (orgId, view) =>
-        (await request<{ view: IssuesView }>(`${org(orgId)}/me/issues-view`, { method: "PUT", json: { view } })).view,
       sidebarView: async (orgId) => (await request<{ view: SidebarView }>(`${org(orgId)}/me/sidebar/view`)).view,
       boot: (orgId, parts) =>
         // `personal=1`: its agents as `agents.list` and `agents.former` read them, whose lists it stands for.
@@ -2320,17 +2325,35 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       sprints: async (orgId) =>
         (await nullOn(404, () => request<{ projects: ProjectSprints[] }>(`${org(orgId)}/issue-sprints`)))?.projects ??
         [],
-      // Nor named views.
-      views: async (orgId) =>
-        (await nullOn(404, () => request<{ views: NamedIssuesView[] }>(`${org(orgId)}/issue-views`)))?.views ?? [],
-      createView: (orgId, input) => request<NamedIssuesView>(`${org(orgId)}/issue-views`, { json: input }),
+      // Nor named views. One from before "My view" could be saved keeps it apart, as it is on screen.
+      views: async (orgId) => {
+        type Views = { views: NamedIssuesView[]; own?: NamedIssuesView & { index: number }; opened?: string };
+        const found = await nullOn(404, () => request<Views>(`${org(orgId)}/issue-views`));
+        const { views = [], own, opened }: Partial<Views> = found ?? {};
+        const last = opened ?? views.find((v) => v.open && !v.projectId)?.id ?? MY_VIEW;
+        const { index, ...mine } = own ?? { ...ownView(await request(`${org(orgId)}/me/issues-view`)), index: 0 };
+        const tabs = [...views.slice(0, index), mine, ...views.slice(index)];
+        return tabs.map((v) => ({ ...v, last: v.id === last }));
+      },
+      // `projectId` is for a server from before the project was in the view.
+      createView: (orgId, input) =>
+        request<NamedIssuesView>(`${org(orgId)}/issue-views`, {
+          json: { ...input, projectId: isUuid(input.view.project) ? input.view.project : null },
+        }),
       updateView: (orgId, viewId, patch) =>
         request<NamedIssuesView>(`${org(orgId)}/issue-views/${enc(viewId)}`, { method: "PATCH", json: patch }),
       deleteView: (orgId, viewId) => request<void>(`${org(orgId)}/issue-views/${enc(viewId)}`, { method: "DELETE" }),
-      keepView: (orgId, viewId, view) =>
-        request<NamedIssuesView>(`${org(orgId)}/issue-views/${enc(viewId)}/mine`, { method: "PUT", json: { view } }),
-      openView: (orgId, projectId, viewId) =>
-        request<void>(`${org(orgId)}/issue-views/open`, { method: "PUT", json: { projectId, viewId } }),
+      keepView: async (orgId, viewId, view) => {
+        const put = { method: "PUT" as const, json: { view } };
+        const keep = () => request<NamedIssuesView>(`${org(orgId)}/issue-views/${enc(viewId)}/mine`, put);
+        if (viewId !== MY_VIEW) return keep();
+        // Refused by a server from before "My view" could be saved: there every change is.
+        return (await nullOn(400, keep)) ?? ownView(await request(`${org(orgId)}/me/issues-view`, put));
+      },
+      openView: (orgId, { id, projectId }) => {
+        const json = id === MY_VIEW ? { projectId: null, viewId: null } : { projectId, viewId: id };
+        return request<void>(`${org(orgId)}/issue-views/open`, { method: "PUT", json });
+      },
       saveSprints: async (orgId, projectId, sprints) =>
         (
           await request<{ sprints: IssueSprintRef[] }>(`${org(orgId)}/issue-projects/${enc(projectId)}/sprints`, {

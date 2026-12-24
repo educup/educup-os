@@ -12,9 +12,8 @@ import {
   isViewChanged,
   MY_VIEW,
   openViewId,
-  viewsOf,
 } from "@agenteschat/client/lib/issue-views";
-import type { IssuesViewChange } from "@agenteschat/client/lib/issues-view";
+import { ISSUES_VIEW_DEFAULT, type IssuesViewChange } from "@agenteschat/client/lib/issues-view";
 import { can } from "@agenteschat/client/lib/permissions";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -32,72 +31,53 @@ import { PropChip } from "./parts";
 const NEW = "new";
 
 /**
- * The named views of Tasks here (ADR 0333), the web's tabs: which one is open in the project picked (the last one
- * opened there on any device, until another is chosen on this screen) and how it looks at the tasks. None open: the
- * phone's own screen, as the person leaves it.
+ * The views of Tasks (ADR 0333), the web's tabs: which one is open (the last one opened on any device, until another is
+ * chosen on this screen) and over which project. `named`: how a named one looks at the tasks. None with "My view" open:
+ * the phone's own screen, as the person leaves it, over that view's project, GitHub filter and order.
  */
-export function useTaskViews(project: string) {
+export function useTaskViews() {
   const orgId = useOrgId();
   const views = useIssueViews(orgId);
   const keep = useKeepIssueView(orgId);
   const { mutate } = useIssueViewAction(orgId);
-  const [chosen, setChosen] = useState<Record<string, string>>({});
-  const tabs = viewsOf(views.data ?? [], project);
-  const openId = openViewId(tabs, chosen[project]);
+  const [chosen, setChosen] = useState<string>();
+  const tabs = views.data ?? NO_TABS;
+  const openId = openViewId(tabs, chosen);
   // Held from the first answer on: a view opened on another device doesn't change this screen under the person.
-  const known = views.isSuccess && chosen[project] === undefined;
+  const known = views.isSuccess && chosen === undefined;
   useEffect(() => {
-    if (known) setChosen((c) => ({ ...c, [project]: openId }));
-  }, [known, project, openId]);
+    if (known) setChosen(openId);
+  }, [known, openId]);
   const current = tabs.find((v) => v.id === openId) ?? null;
   return {
-    project,
     tabs,
     openId,
     current,
+    named: current && current.id !== MY_VIEW ? current.mine : null,
+    own: current?.mine ?? ISSUES_VIEW_DEFAULT,
     loading: views.isLoading,
-    open: (id: string) => {
-      setChosen((c) => ({ ...c, [project]: id }));
-      mutate({ type: "open", projectId: project || null, viewId: id === MY_VIEW ? null : id });
+    open: (view: Pick<NamedIssuesView, "id" | "projectId">) => {
+      setChosen(view.id);
+      mutate({ type: "open", view });
     },
-    change: (change: IssuesViewChange) => {
-      if (current) keep(current.id, change);
-    },
+    change: (change: IssuesViewChange) => keep(openId, change),
   };
 }
+const NO_TABS: NamedIssuesView[] = [];
 
 /**
  * The screen's chips on one row, wrapping. First the view that is open, which opens the sheet of all of them and
- * "New view"; with a named one, its ⋯ and, with something changed on it, "Save changes" and "Discard" under the row.
+ * "New view", and its ⋯. With something changed on it, "Save changes" and "Discard" under the row.
  */
 export function TaskViewRow({
   at,
   look,
   children,
 }: {
-  /** Null: nowhere to keep views (the tasks with no project), the chips alone. */
-  at: ReturnType<typeof useTaskViews> | null;
+  at: ReturnType<typeof useTaskViews>;
   /** What is on screen, for a new view. */
   look: IssuesView;
   /** The screen's other chips, after the view's. */
-  children: ReactNode;
-}) {
-  return at ? (
-    <TaskViewChips at={at} look={look}>
-      {children}
-    </TaskViewChips>
-  ) : (
-    <View style={styles.row}>{children}</View>
-  );
-}
-
-function TaskViewChips({
-  at,
-  look,
-  children,
-}: {
-  at: ReturnType<typeof useTaskViews>;
-  look: IssuesView;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -106,9 +86,10 @@ function TaskViewChips({
   const sheet = useSheet();
   const toast = useToast();
   const action = useIssueViewAction(orgId);
-  const { tabs, current, project } = at;
+  const { tabs, current } = at;
   const posts = can(org, "post");
   const changes = Boolean(current && (posts || current.private));
+  const nameOf = (view: NamedIssuesView) => view.name || t("issues.views.own");
   const failed = (e: unknown) => toast({ title: errorText(t, e), icon: "x" });
 
   const askNew = () => {
@@ -121,15 +102,9 @@ function TaskViewChips({
         limit={{ max: ISSUE_VIEW_NAME_MAX }}
         onSubmit={async (name) => {
           try {
-            const made = await action.mutateAsync({
-              type: "create",
-              name,
-              private: own,
-              projectId: project || null,
-              view: look,
-            });
+            const made = await action.mutateAsync({ type: "create", name, private: own, view: look });
             sheet.close();
-            if (made) at.open(made.id);
+            if (made) at.open(made);
           } catch (e) {
             failed(e);
           }
@@ -145,11 +120,11 @@ function TaskViewChips({
         title={t("issues.columns.rename")}
         placeholder={t("rolesPage.name")}
         submitLabel={t("common.save")}
-        initial={view.name}
+        initial={nameOf(view)}
         limit={{ max: ISSUE_VIEW_NAME_MAX }}
         onSubmit={(name) => {
           sheet.close();
-          if (name !== view.name) action.mutate({ type: "update", viewId: view.id, name }, { onError: failed });
+          if (name !== nameOf(view)) action.mutate({ type: "update", viewId: view.id, name }, { onError: failed });
         }}
       />,
     );
@@ -160,52 +135,59 @@ function TaskViewChips({
       action: t("routines.delete"),
       cancel: t("common.cancel"),
       onConfirm: () => {
-        at.open(MY_VIEW);
+        at.open({ id: MY_VIEW, projectId: null });
         action.mutate({ type: "delete", viewId: view.id }, { onError: failed });
       },
     });
   const pick = async () => {
     const option = (v: NamedIssuesView): PickOption => ({
       key: v.id,
-      label: v.name,
-      ...(v.private ? { leading: { kind: "icon", name: "lock" }, value: t("agentHubWeb.onlyYou") } : {}),
+      label: nameOf(v),
+      ...(v.private && v.id !== MY_VIEW
+        ? { leading: { kind: "icon", name: "lock" }, value: t("agentHubWeb.onlyYou") }
+        : {}),
       ...(isViewChanged(v) ? { sub: t("agentHubWeb.pendingChanges") } : {}),
     });
     const id = await pickOne({
       title: t("issues.display.title"),
       value: current?.id ?? MY_VIEW,
       options: [
-        { key: MY_VIEW, label: t("issues.views.own") },
         ...tabs.map(option),
         { key: NEW, label: t("issues.views.new"), leading: { kind: "icon", name: "plus" } },
       ],
     });
-    if (id === NEW) askNew();
-    else if (id) at.open(id);
+    if (id === NEW) return askNew();
+    const view = tabs.find((v) => v.id === id);
+    if (view) at.open(view);
   };
   return (
     <>
       <View style={styles.row}>
         <PropChip
           label={t("issues.display.title")}
-          value={current?.name ?? t("issues.views.own")}
-          icon={current?.private ? "lock" : "list"}
+          value={current ? nameOf(current) : t("issues.views.own")}
+          icon={current?.private && current.id !== MY_VIEW ? "lock" : "list"}
           onPress={() => void pick()}
         />
         {current && changes ? (
           <IconButton
             small
             icon="more"
-            label={t("issues.sprints.options", { name: current.name })}
+            label={t("issues.sprints.options", { name: nameOf(current) })}
             onPress={() =>
-              showActionSheet(current.name, [
+              showActionSheet(nameOf(current), [
                 { label: t("issues.columns.rename"), icon: "pen", onPress: () => askName(current) },
-                {
-                  label: t("routines.delete"),
-                  icon: "trash",
-                  destructive: true,
-                  onPress: () => askDelete(current),
-                },
+                // Their own is always there to open.
+                ...(current.id === MY_VIEW
+                  ? []
+                  : [
+                      {
+                        label: t("routines.delete"),
+                        icon: "trash" as const,
+                        destructive: true,
+                        onPress: () => askDelete(current),
+                      },
+                    ]),
               ])
             }
           />
