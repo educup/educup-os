@@ -59,6 +59,11 @@ test("every server reader of a held notice's or card's meta reads an allowlisted
   expect(Object.keys(EXEMPT).filter((k) => !read.has(k))).toEqual([]);
 });
 
+/** Kinds no held row can carry, so the allowlist needs none of them, each with why. */
+const NEVER_HELD: Record<string, string> = {
+  call_ask: "work asked out loud in a call: a personal agent never joins one (`requireAgentCaller`)",
+};
+
 test("the allowlist's notice kinds are exactly `NoticeKind`, so a new kind keeps its kind on a held row", async () => {
   const rules = await allowlist();
   const source = await Bun.file(`${import.meta.dir}/../src/notices.ts`).text();
@@ -70,7 +75,8 @@ test("the allowlist's notice kinds are exactly `NoticeKind`, so a new kind keeps
       .replace(/^enum:/, "")
       .split("|")
       .sort(),
-  ).toEqual([...kinds].sort());
+  ).toEqual(kinds.filter((kind) => !(kind in NEVER_HELD)).sort());
+  expect(Object.keys(NEVER_HELD).filter((kind) => !kinds.includes(kind))).toEqual([]);
 });
 
 test("a follow-up's and a say_now line's keys the server decides by are allowlisted", async () => {
