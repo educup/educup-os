@@ -84,7 +84,7 @@ test("in a channel, a passage of a file of that channel (a panel, a document) is
     ],
   });
   expect(sent.meta.quotes).toEqual([
-    { text: "Prazo de 30 dias", source: { kind: "file", artifactId: panel.id, title: "Painel do projeto" } },
+    { text: "Prazo de 30 dias", line: 0, source: { kind: "file", artifactId: panel.id, title: "Painel do projeto" } },
   ]);
 });
 

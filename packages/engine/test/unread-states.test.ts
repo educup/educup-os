@@ -121,12 +121,13 @@ describe("channels: mentions and muting", () => {
     const bia = await withBia();
     const root = await post(bia.id, f.general.id, "Checklist");
     await nextMillisecond();
+    // Both are for her: a mention, and a reply in the thread she started and follows.
     const reply = await post(f.owner.id, f.general.id, "@bia check this", root.id);
     await post(f.owner.id, f.general.id, "Another item", root.id);
-    expect(await general(bia.id)).toMatchObject({ unreadCount: 2, mentionCount: 1 });
+    expect(await general(bia.id)).toMatchObject({ unreadCount: 2, mentionCount: 2 });
     expect(await countWaitingThreads(f.db, bia.id, f.org.id)).toBe(1);
     await f.db.update(schema.messages).set({ deletedAt: new Date() }).where(eq(schema.messages.id, reply.id));
-    expect(await general(bia.id)).toMatchObject({ unreadCount: 1, mentionCount: 0 });
+    expect(await general(bia.id)).toMatchObject({ unreadCount: 1, mentionCount: 1 });
     expect(await countWaitingThreads(f.db, bia.id, f.org.id)).toBe(0);
   });
 

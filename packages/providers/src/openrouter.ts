@@ -701,7 +701,9 @@ export function createOpenRouterProvider(
       const request = laidOut(input);
       // OpenRouter's own models: as its list says (`input_modalities`).
       const reads =
-        compatible || vercel ? (vercel?.info.images ?? compatible?.images) : modelInfo(request.model)?.images;
+        compatible || vercel
+          ? (vercel?.info.images ?? compatible?.images ?? compatible?.info?.images)
+          : modelInfo(request.model)?.images;
       const pictures = reads === true;
       // Workspace endpoints prove tool calling in their saved test; native JSON Schema is a separate capability.
       const answerTool = compatible?.id === "custom" ? request.outputSchema : undefined;
