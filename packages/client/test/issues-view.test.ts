@@ -7,8 +7,10 @@ import {
   isDefaultIssuesView,
   issueAssigneeKeys,
   issueInView,
+  viewFor,
   withColumnWidth,
   withIssuesView,
+  withMine,
 } from "../src/lib/issues-view";
 
 const DAY = 86_400_000;
@@ -64,6 +66,21 @@ test("a task several have matches the assignee filter when one of them does; one
   expect(shown(t, { assignees: ["agent:a2"] }, issueAssigneeKeys(two))).toBe(false);
   expect(shown(t, { assignees: ["none"] }, issueAssigneeKeys(two))).toBe(false);
   expect(shown(t, { assignees: ["none", "agent:a2"] }, issueAssigneeKeys({ assignees: [] }))).toBe(true);
+});
+
+test("assigned to me: whoever reads the view, besides the people it names", () => {
+  const view = withIssuesView(ISSUES_VIEW_DEFAULT, { assignedToMe: true });
+  const sees = (me: string, who: string[], over = view) => issueInView(task({}), who, viewFor(over, me), NOW);
+  expect([sees("u1", ["person:u1"]), sees("u2", ["person:u1"]), sees("u1", ["none"])]).toEqual([true, false, false]);
+  const orAgent = withIssuesView(view, { assignees: ["agent:a1"] });
+  expect([sees("u1", ["agent:a1"], orAgent), sees("u1", ["person:u1"], orAgent)]).toEqual([true, true]);
+  // Without it the view is the same for everyone.
+  expect(viewFor(ISSUES_VIEW_DEFAULT, "u1")).toBe(ISSUES_VIEW_DEFAULT);
+  expect(isDefaultIssuesView(view)).toBe(false);
+});
+
+test("my tasks join the ones read, each once", () => {
+  expect(withMine([{ id: "a" }, { id: "b" }], [{ id: "b" }, { id: "c" }]).map((i) => i.id)).toEqual(["a", "b", "c"]);
 });
 
 test("a view from a server of before a part is whole; any new part makes it not the default", () => {

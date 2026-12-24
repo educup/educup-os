@@ -11,6 +11,7 @@ import { startPlace } from "@agenteschat/client/lib/home";
  */
 const TEAM_WORK = [
   "issues",
+  "missions",
   "routines",
   "calendar",
   "members",
@@ -28,6 +29,7 @@ const PERSONAL_WORK = [
   "routines",
   "calendar",
   "issues",
+  "missions",
   "code",
   "store",
   "skills",

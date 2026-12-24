@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { defineMain } from "@storybook/react-vite/node";
 import react from "@vitejs/plugin-react";
+import { doorWordsPlugin } from "../../../apps/web/vite-door-words.ts";
 
 const repo = resolve(import.meta.dirname, "../../..");
 const emails = resolve(repo, "tools/catalog/emails");
@@ -23,7 +24,8 @@ export default defineMain({
   async viteFinal(config) {
     const { mergeConfig } = await import("vite");
     return mergeConfig(config, {
-      plugins: [react()],
+      // The web app's own module of the sign-in pages' words, which its code imports by that name.
+      plugins: [react(), doorWordsPlugin()],
       resolve: {
         alias: { "@": resolve(repo, "apps/web/src") },
         // Stories live outside this package: these resolve from here, so the bundle holds one copy of each.

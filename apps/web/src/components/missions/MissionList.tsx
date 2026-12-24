@@ -19,7 +19,7 @@ import { ExecutorChip, MachineChip, MissionHead, MissionStatusChip, MissionStrip
 import { CloseMissionDialog } from "./MissionDialogs";
 
 /**
- * The Missões tab: one card per mission with its agent, the
+ * The missions' list (`MissionsPage`): one card per mission with its agent, the
  * home thread, the plan as the pixel strip ("4 de 12 itens"), what waits for
  * you, what runs on the computer (online or offline), when it started, and
  * Abrir thread. Active first, then the ones that ended.

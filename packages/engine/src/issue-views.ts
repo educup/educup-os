@@ -73,10 +73,10 @@ function changesOf(view: IssuesView, from: IssuesView): Parts {
   return partsOf(view, (part) => !isPersonal(part) && (changed.includes(part) || (reordered && ORDER.includes(part))));
 }
 
-/** A configuration an app sent. One of before the project and the GitHub filter were in it says nothing of them. */
-const sent = (raw: unknown, now: Pick<IssuesView, "project" | "github">) => {
-  const { project = now.project, github = now.github, ...rest } = json(raw);
-  return issuesViewOf({ ...rest, project, github });
+/** A configuration an app sent. One of before a part was in it says nothing of it, and leaves it as it is. */
+const sent = (raw: unknown, now: Pick<IssuesView, "project" | "github" | "assignedToMe">) => {
+  const { project = now.project, github = now.github, assignedToMe = now.assignedToMe, ...rest } = json(raw);
+  return issuesViewOf({ ...rest, project, github, assignedToMe });
 };
 
 /** What a row's own configuration says, over the project its column names, which goes with that project. */
