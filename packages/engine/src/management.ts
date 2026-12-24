@@ -778,17 +778,19 @@ export async function updateChannel(
         if (!member)
           throw new ValidationError("The responsible agent must be in the channel", "channel.lead_not_member");
       }
-      const [row] = await tx
-        .update(channels)
-        .set({
-          ...(name !== undefined ? { name } : {}),
-          ...(input.topic !== undefined ? { topic: input.topic } : {}),
-          ...(input.replyInThreads !== undefined ? { replyInThreads: input.replyInThreads } : {}),
-          ...(input.leadAgentId !== undefined ? { leadAgentId: input.leadAgentId } : {}),
-          ...access,
-        })
-        .where(eq(channels.id, channelId))
-        .returning();
+      const changes = {
+        ...(name !== undefined ? { name } : {}),
+        ...(input.topic !== undefined ? { topic: input.topic } : {}),
+        ...(input.replyInThreads !== undefined ? { replyInThreads: input.replyInThreads } : {}),
+        ...(input.leadAgentId !== undefined ? { leadAgentId: input.leadAgentId } : {}),
+        ...access,
+      };
+      // Nothing of the channel's own to change (an agent's proposal that only moves it to a department, which is set
+      // apart): an update with no values is refused by the database layer.
+      const [row] =
+        Object.keys(changes).length > 0
+          ? await tx.update(channels).set(changes).where(eq(channels.id, channelId)).returning()
+          : [channel];
       return { row, leavers: row ? await dropRoleLeavers(tx, orgId, { channelId, roleIds: dropped }) : [] };
     });
     if (!row) throw new NotFoundError("Channel not found");

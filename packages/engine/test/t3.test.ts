@@ -58,6 +58,8 @@ async function fixture(scope: "personal" | "workspace", token = false) {
     answer,
   ];
   const flags = { offline: false, lost: false, waiting: false };
+  // The turn T3 answers about once the one that had the message was stopped, and how that one ended.
+  const replaced: { status: string | null } = { status: null };
   const session: McpSession = {
     close: async () => {},
     listTools: async () => [],
@@ -88,10 +90,14 @@ async function fixture(scope: "personal" | "workspace", token = false) {
       if (name === "t3_thread_wait")
         data = {
           threadId: thread.threadId,
-          runId: "original",
+          runId: replaced.status ? "later" : "original",
           timedOut: false,
-          status: flags.waiting ? "waiting" : "completed",
-          ...(!flags.waiting ? { resultRun: { runId: "final", status: "completed" } } : {}),
+          status: replaced.status ?? (flags.waiting ? "waiting" : "completed"),
+          ...(replaced.status
+            ? { resultRun: { runId: "later", status: replaced.status } }
+            : !flags.waiting
+              ? { resultRun: { runId: "final", status: "completed" } }
+              : {}),
         };
       return { content: "", isError: false, data };
     },
@@ -198,6 +204,7 @@ async function fixture(scope: "personal" | "workspace", token = false) {
     wake,
     calls,
     flags,
+    replaced,
     other,
     replies,
     channelId,
@@ -350,6 +357,29 @@ test("an answer or a send T3 can't tell about is said in the conversation, and t
   expect(x.calls.filter((c) => c.name === "t3_thread_send")).toHaveLength(2);
   await x.tick();
   expect((await x.binding())?.state).toBe("ready");
+});
+
+test("a turn stopped in T3 for others that came after it holds nothing back, and theirs is never brought here", async () => {
+  const x = await fixture("personal");
+  await x.wake("First");
+  await x.wake("Second");
+  await x.wake("Third");
+  await x.tick();
+  // T3 answers about the turn that came after the stopped one, which failed: the next message goes.
+  x.replaced.status = "failed";
+  await x.tick();
+  await x.tick();
+  const sent = () => x.calls.filter((c) => c.name === "t3_thread_send").map((c) => String(c.args.message));
+  expect(sent()).toHaveLength(2);
+  expect(sent()[1]).toContain("Second");
+  // One that ended well may answer something else said there: the person is told where to read, then the next goes.
+  x.replaced.status = "completed";
+  x.items.splice(0, x.items.length, { ...answer, runId: "later", position: 10, text: "About something else" });
+  for (let i = 0; i < 11; i++) await x.tick();
+  const said = await x.replies();
+  expect(said).toMatchObject([{ meta: { bodyCode: "t3_answer_lost" } }]);
+  expect(sent()).toHaveLength(3);
+  expect(sent()[2]).toContain("Third");
 });
 
 test("workspace serializes mentions, rechecks access and drops disconnected work", async () => {
