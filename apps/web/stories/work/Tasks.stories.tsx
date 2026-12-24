@@ -83,6 +83,24 @@ export const OwnViewMenuOpen: StoryObj = screen(path, {
 
 export const NamedViewMenuOpen: StoryObj = screen(path, { state: { issueViews }, play: openViewMenu });
 
+/** "Assigned to me" on the view, with the menu that takes it off. */
+export const AssignedToMe: StoryObj = screen(path, {
+  state: {
+    issueViews: issueViews.map((v) => ({ ...v, last: false })),
+    issuesView: { ...ISSUES_VIEW_DEFAULT, layout: "list", assignedToMe: true },
+  },
+  prepare: async (api) => {
+    for (const number of [128, 131]) {
+      const task = await api.issues.get(ORG_ID, number);
+      await api.issues.update(ORG_ID, task.id, { assignees: [{ type: "person", id: "u-walter" }] });
+    }
+  },
+  play: async () => {
+    await userEvent.click(await page().findByRole("button", { name: "Filter" }, { timeout: 5000 }));
+    await expect(await page().findByRole("menu", {}, { timeout: 5000 })).toBeVisible();
+  },
+});
+
 export const NewViewDialog: StoryObj = screen(path, {
   state: { issueViews },
   play: async () => {

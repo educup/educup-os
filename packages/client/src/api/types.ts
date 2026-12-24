@@ -9393,6 +9393,7 @@ export type SidebarItem =
   | "agents"
   | "threads"
   | "issues"
+  | "missions"
   | "wiki"
   | "drive"
   | "routines"
@@ -9474,6 +9475,8 @@ export interface IssuesView {
   github: string;
   /** Only tasks one of these has: `agent:<id>`, `person:<id>`, or `none` for a task nobody has (empty: every task). */
   assignees: string[];
+  /** The reader's own tasks too: on a shared view each person sees theirs (`viewFor`). */
+  assignedToMe: boolean;
   /** Only tasks with one of these priorities (empty: every task). */
   priorities: IssuePriority[];
   /** Only tasks with one of these labels (empty: every task). */

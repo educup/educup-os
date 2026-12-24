@@ -41,6 +41,12 @@ export function savedMessageRoutes(deps: AppDeps) {
       request: {
         params: OrgParams,
         query: z.object({
+          scope: z
+            .string()
+            .max(180)
+            .regex(/^(threads|channel:[\w-]+|(?:user|agent)(?::[\w-]+)?)$/)
+            .optional()
+            .openapi({ description: "Only those from one source, named as the inbox's." }),
           cursor: z.string().max(400).optional(),
           limit: z.coerce.number().int().min(1).max(100).optional(),
         }),

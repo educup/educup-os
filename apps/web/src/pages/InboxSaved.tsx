@@ -16,22 +16,39 @@ import { useTimeWords } from "@/hooks/useAgo";
 
 /**
  * "Saved" in the inbox (ADR 0332): the messages I keep, the last kept first, also the ones I only asked to be reminded
- * of, and when. A row opens its message where it was said, to read around it and answer.
+ * of, and when. A row opens its message where it was said, to read around it and answer. `scope`: only those from one
+ * source, by the inbox's own filter.
  */
-export function InboxSaved({ dir, channelName }: { dir: Dir; channelName: (id: string) => string }) {
+export function InboxSaved({
+  dir,
+  channelName,
+  scope,
+  onClear,
+}: {
+  dir: Dir;
+  channelName: (id: string) => string;
+  scope: string;
+  onClear: () => void;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const list = useSavedMessages(org.id);
+  const list = useSavedMessages(org.id, true, scope);
   const [reminding, setReminding] = useState<SavedMessage | null>(null);
   if (list.isPending) return <LoadingList count={3} />;
   if (!list.items) return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
   return (
     <>
-      {list.items.length === 0 && !list.hasNextPage && (
-        <EmptyState size="panel" title={t("savedMessages.emptyTitle")}>
-          {t("savedMessages.empty")}
-        </EmptyState>
-      )}
+      {list.items.length === 0 &&
+        !list.hasNextPage &&
+        (scope ? (
+          <EmptyState size="panel" actions={<Button onClick={onClear}>{t("filters.clearAll")}</Button>}>
+            {t("notifications.noneHere")}
+          </EmptyState>
+        ) : (
+          <EmptyState size="panel" title={t("savedMessages.emptyTitle")}>
+            {t("savedMessages.empty")}
+          </EmptyState>
+        ))}
       <ul className="ib-group ib-saved" aria-label={t("notifications.filter.saved")}>
         {list.items.map((m) => (
           <SavedRow key={m.messageId} m={m} dir={dir} channelName={channelName} onRemind={() => setReminding(m)} />

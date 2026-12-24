@@ -9,6 +9,7 @@ import type {
 import {
   dropNotification,
   keys,
+  savedScope,
   useAiStatus,
   useApi,
   useApproval,
@@ -1565,6 +1566,8 @@ export function NotificationsPage({
   const [localScope, setLocalScope] = useState("");
   const scope = scopeValue ?? localScope;
   const setScope = onScope ?? setLocalScope;
+  // What the filter shows picked here.
+  const source = filter === "saved" ? savedScope(scope) : scope;
   const people = dir.members;
   const agents = dir.agents;
   const sources = channels.data;
@@ -2258,12 +2261,12 @@ export function NotificationsPage({
                 </>
               )}
             </Menu>
-            {!historyView && (
+            {(!historyView || filter === "saved") && (
               <FilterChip
                 label={t("notifications.filter.scope")}
                 icon="filter"
-                options={options}
-                value={scope ? [scope] : []}
+                options={filter === "saved" ? options.filter((o) => savedScope(o.value)) : options}
+                value={source ? [source] : []}
                 valueText={(o) => o.label}
                 clearLabel={copy.clearAll}
                 searchLabel={copy.searchLabel}
@@ -2374,7 +2377,7 @@ export function NotificationsPage({
             )}
           </>
         ) : filter === "saved" ? (
-          <InboxSaved dir={dir} channelName={channelName} />
+          <InboxSaved dir={dir} channelName={channelName} scope={source} onClear={() => setScope("")} />
         ) : filter === "requests" ? (
           <>
             {approvals.isPending && <LoadingList count={3} />}

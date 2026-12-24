@@ -68,21 +68,40 @@ const press = async (k: string, el: Element = document.activeElement ?? document
   await settle(3);
 };
 
+/** Whether the board has the task's card. */
+const shows = (number: number) => document.querySelector(`[data-card="${number}"]`) !== null;
 describe("Tarefas: how I left it", () => {
-  test("My tasks requests only the current person's assignments and missions retain their link", async () => {
-    const { api, router } = await go();
-    const list = api.issues.list;
-    let mine = false;
-    api.issues.list = async (orgId, filters) => {
-      mine = filters?.mine === true;
-      return list(orgId, filters);
-    };
-    await click(screen().getByText("Minhas tarefas"));
+  test("no tabs over the views: mine alone is a filter of the view, which keeps it for each person", async () => {
+    const me = { type: "person" as const, id: "u-walter" };
+    const { state, api } = await withAssignees({ 131: [me], 132: [ADA] });
+    await go(state, api);
+    for (const name of ["Minhas tarefas", "Tarefas da equipe"]) expect(screen().queryByText(name)).toBeNull();
+    expect(shows(132)).toBe(true);
+    const trigger = screen().getByRole("button", { name: "Filtro" });
+    trigger.focus();
+    await press("Enter", trigger);
+    await click(within(screen().getByRole("menu")).getByRole("menuitemcheckbox", { name: "Atribuídas a mim" }));
     await settle(5);
-    expect(mine).toBe(true);
-    await click(screen().getByText("Missões de agentes"));
+    await press("Escape");
+    expect([shows(131), shows(132)]).toEqual([true, false]);
+    // Whoever reads the view, never this person by name.
+    expect(state.issuesView).toMatchObject({ assignedToMe: true, assignees: [] });
+    await click(screen().getByRole("button", { name: "Limpar Atribuídas a mim" }));
     await settle(5);
-    expect(router.state.location.href).toContain("/threads?tab=missions");
+    expect(shows(132)).toBe(true);
+    expect(state.issuesView?.assignedToMe).toBe(false);
+  });
+  test("a link to my tasks alone filters the page and not the view, and its chip takes it off", async () => {
+    const me = { type: "person" as const, id: "u-walter" };
+    const { state, api } = await withAssignees({ 131: [me], 132: [ADA] });
+    const { router } = await renderApp(`/org/${ORG_ID}/issues?scope=mine`, { api });
+    await settle(8);
+    expect([shows(131), shows(132)]).toEqual([true, false]);
+    expect(state.issuesView?.assignedToMe ?? false).toBe(false);
+    await click(screen().getByRole("button", { name: "Limpar Atribuídas a mim" }));
+    await settle(5);
+    expect(router.state.location.search).not.toHaveProperty("scope");
+    expect(shows(132)).toBe(true);
   });
   test("Exibição keeps layout, grouping, fields and canceled ones; they come back, the search doesn't", async () => {
     const state = seedState();
