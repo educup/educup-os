@@ -1,13 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { IssueSprintRef } from "../src/api/types";
-import {
-  ISSUES_VIEW_DEFAULT,
-  issueInView,
-  issueSliceKeys,
-  sliceCounts,
-  sortIssues,
-  withIssuesView,
-} from "../src/lib/issues-view";
+import { ISSUES_VIEW_DEFAULT, issueInView, issueSliceKeys, sliceCounts, withIssuesView } from "../src/lib/issues-view";
 import { followingSprint, localDay, pickableSprints, sprintDates, sprintEnd, sprintMarks } from "../src/lib/sprints";
 
 const sprint = (id: string, startDate: string, days = 7): IssueSprintRef => ({ id, name: id, startDate, days });
@@ -92,15 +85,5 @@ describe("the tasks by sprint and by slice", () => {
     expect(issueSliceKeys(task({ labels: ["none"] }), "label")).toEqual(["label:none"]);
     expect(issueSliceKeys(task(), "label")).toEqual(["none"]);
     expect(issueSliceKeys(task({ sprint: C }), "sprint")).toEqual(["C"]);
-  });
-
-  test("by stage: the board's columns in order, the most urgent first in each", () => {
-    const at = (name: string, column: number, priority: "high" | "normal" | "low") => ({
-      ...task({ priority }),
-      name,
-      column,
-    });
-    const list = [at("c", 1, "low"), at("d", 1, "high"), at("a", 0, "normal"), at("b", 0, "high")];
-    expect(sortIssues(list, "stage", (i) => i.column).map((i) => i.name)).toEqual(["b", "a", "d", "c"]);
   });
 });

@@ -25,7 +25,7 @@ describe("Quem vê on the phone", () => {
     expect(form).toContain('pickOn({ what: "sees", value: audience, apply: setAudience })');
     expect(src("features/issues/TaskPickScreen.tsx")).toContain("<WhoSeesRows draft={draft} />");
     const screen = src("features/issues/IssueScreen.tsx");
-    expect(screen).toContain('pathname: "/who-sees"');
+    expect(src("features/issues/pickers.ts")).toContain('pathname: "/who-sees"');
     expect(screen).toContain('i.audience?.mode === "people"');
     expect(audienceOfKind("me", [], "me")).toEqual({ mode: "people", userIds: ["me"] });
     expect(audienceKind({ mode: "people", userIds: ["me", "ana"] }, "me")).toBe("people");

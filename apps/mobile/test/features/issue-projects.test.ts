@@ -93,9 +93,10 @@ describe("Tarefas' projects on the phone", () => {
       strip.indexOf('label={t("issues.column")}'),
     );
     expect(task).toContain('value={i.project?.name ?? t("issues.projects.none")}');
-    expect(task).toContain("patch: { projectId } }");
+    const pickers = src("pickers.ts");
+    expect(pickers).toContain("patch: { projectId } }");
     expect(pickableProjects(projects, projects[19]).at(-1)?.name).toBe("Acme 2025");
-    expect(task).toContain('what: "project",');
+    expect(pickers).toContain('what: "project",');
     expect(src("TaskPickScreen.tsx")).toContain("...pickableProjects(projects, pick.value).map((p) => ({");
   });
 

@@ -1,20 +1,14 @@
 import {
-  type Actor,
   ApiError,
   type Issue,
-  type IssuePriority,
   type IssueStatus,
   keys,
-  type ProjectField,
   useAiStatus,
   useApi,
   useChannels,
   useDms,
   useIssue,
   useIssueAction,
-  useIssueColumns,
-  useIssueSprints,
-  useIssues,
   useTaskDevelopment,
   useTaskUnread,
 } from "@agenteschat/client";
@@ -23,23 +17,12 @@ import { capitalize, dueLabel, relativeTime } from "@agenteschat/client/lib/form
 import { githubLinkLabel, isGithubLink } from "@agenteschat/client/lib/github-link";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { webUrl } from "@agenteschat/client/lib/guards";
-import { ownPriority, priorityScale, selectFields } from "@agenteschat/client/lib/issue-fields";
-import {
-  assigneeNames,
-  canDeleteIssue,
-  conversationLine,
-  deleteIssueText,
-  isOpen,
-  PRIORITIES,
-  STATUSES,
-  withoutOwnNumber,
-} from "@agenteschat/client/lib/issues";
+import { ownPriority } from "@agenteschat/client/lib/issue-fields";
+import { conversationLine, isOpen, withoutOwnNumber } from "@agenteschat/client/lib/issues";
 import { aiStateOf } from "@agenteschat/client/lib/no-ai";
 import { can } from "@agenteschat/client/lib/permissions";
-import { pickableSprints, sprintMarks } from "@agenteschat/client/lib/sprints";
 import { shownSteps } from "@agenteschat/client/lib/work";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { TFunction } from "i18next";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -72,10 +55,10 @@ import { MessageText } from "../chat/MessageText";
 import { IssueWorkLine, useShareWork } from "../chat/WorkLine";
 import { openFile } from "../files/open";
 import { chatHref } from "../links/logic";
-import { type ActionChoice, chooseAction, confirmAction } from "../settings/parts";
+import { chooseAction, confirmAction } from "../settings/parts";
 import { Face } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
-import { useColors, useDirectory, useMeId, useNow, useOrgId, usePullRefresh } from "../shared/hooks";
+import { useColors, useDirectory, useNow, useOrgId, usePullRefresh } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { PromptForm, SheetTitle } from "../shared/PromptForm";
 import {
@@ -94,21 +77,9 @@ import { useWhoSeesLabel } from "../shared/WhoSees";
 import { GithubComments } from "./GithubComments";
 import { GithubHealth, GithubPolicy } from "./GithubPolicy";
 import { IssueActivityFeed } from "./IssueActivity";
-import {
-  columnOfIssue,
-  criteriaProgress,
-  DUE_CHOICES,
-  dueDateOf,
-  issueState,
-  minutesSince,
-  taskConversationHref,
-  workLines,
-} from "./logic";
-import { AssigneeFace, GithubChip, ProjectDot, PropChip, useColumnLabel, useStepText } from "./parts";
-import { firstAgentAdded, openTaskPick, type TaskPick } from "./pick";
-import { pickFieldOf, pickParentOf } from "./pick-fields";
-import { pickSprintOf } from "./pick-sprint";
-import { useStartAgent } from "./useStartAgent";
+import { criteriaProgress, issueState, minutesSince, taskConversationHref, workLines } from "./logic";
+import { AssigneeFace, GithubChip, ProjectDot, PropChip, useStepText } from "./parts";
+import { STAGE_ICON, useDeleteTask, useIssuePickers, whoText } from "./pickers";
 
 /**
  * One task (called "tarefa" in the app): its number in the bar, the big title under it (the number said once, in the
@@ -440,15 +411,6 @@ function Head({ issue: i }: { issue: Issue }) {
     </View>
   );
 }
-
-/** The stage's mark on the strip's Coluna. */
-const STAGE_ICON: Record<IssueStatus, IconName> = {
-  todo: "circle",
-  in_progress: "clock",
-  in_review: "code",
-  done: "checkc",
-  canceled: "x",
-};
 
 /** Pastes, changes or removes the task's GitHub link. */
 function GithubLinkForm({ issue: i }: { issue: Issue }) {
@@ -1062,147 +1024,6 @@ function useFinish(i: Issue) {
   return { open, label: t(open ? "mobile.issues.finish" : "mobile.issues.reopen"), pending: action.isPending, run };
 }
 
-/** Who has a task, as a short list of names; nobody: nothing. */
-const whoText = (t: TFunction, dir: { nameOf: (who: Actor) => string }, i: Pick<Issue, "assignees">) =>
-  i.assignees.length > 0
-    ? assigneeNames(
-        t,
-        i.assignees.map((a) => dir.nameOf(a)),
-      )
-    : null;
-
-/**
- * What changes a task's fields: its project, its column (or its stage while the board's columns load), who does it
- * (several, each tap saved at once; the first agent it gets is asked and starts) and who sees it on their own pushed
- * screens; its priority and its due date, short fixed lists, in the app's menu of choices. The head's strip and "…"
- * share them.
- */
-function useIssuePickers(i: Issue) {
-  const { t, i18n } = useTranslation();
-  const orgId = useOrgId();
-  const action = useIssueAction(orgId);
-  const start = useStartAgent();
-  const columns = useIssueColumns(orgId);
-  const columnLabel = useColumnLabel();
-  const toast = useToast();
-  const failed = () => toast({ title: t("mobile.app.failed"), icon: "x" });
-  const update = (patch: Parameters<typeof action.mutate>[0], done?: string) =>
-    action.mutate(patch, {
-      onSuccess: () => toast({ title: done ?? t("mobile.issues.changed") }),
-      onError: failed,
-    });
-  // One tap on the who picker, saved at once (ADR 0188). The first agent the task gets is asked and starts on it, the
-  // others it has staying, as a single pick always did; with an agent on it already, another one only gets the task.
-  // A save that fails says so and rejects, which takes the tap back on the picker; an agent that couldn't start stays
-  // the task's (`useStartAgent` says why), so that tap stays.
-  const assign = (next: Actor[], was: Actor[]) => {
-    const starter = firstAgentAdded(was, next);
-    if (starter) return start.run({ ...i, assignees: was }, starter.id, { done: t("mobile.issues.changed") });
-    return action.mutateAsync({ type: "update", id: i.id, patch: { assignees: next } }).catch((error: unknown) => {
-      failed();
-      throw error;
-    });
-  };
-  const pickOn = (pick: TaskPick) => {
-    openTaskPick(pick);
-    router.push("/issues/pick");
-  };
-  const choose = (title: string, options: ActionChoice[]) => chooseAction(title, options, t("common.cancel"));
-  const board = columns.data ?? [];
-  const column = columnOfIssue(i, board);
-  const planned = useIssueSprints(orgId).data ?? [];
-  const project = planned.find((p) => p.projectId === i.project?.id);
-  const sprints = pickableSprints(project?.sprints ?? [], i.sprint);
-  const own = project?.fields;
-  const scale = priorityScale(own);
-  const tasks = useIssues(orgId, "", i.project?.id ?? "none").data ?? [];
-  const pickField = async (field: ProjectField) => {
-    const was = i.fields?.find((f) => f.id === field.id)?.value.id ?? null;
-    const next = await pickFieldOf(t, field, was);
-    if (next !== undefined && next !== was)
-      update({ type: "update", id: i.id, patch: { fields: { [field.id]: next } } });
-  };
-  return {
-    /** Its project's sprints around today; none for a project without them. */
-    sprints,
-    pickSprint: async () => {
-      const next = await pickSprintOf(t, i18n.language, sprints, sprintMarks(planned), i.sprint?.id ?? null);
-      if (next !== undefined && next !== (i.sprint?.id ?? null))
-        update({ type: "update", id: i.id, patch: { sprintId: next } });
-    },
-    column,
-    columnLabel,
-    // Columns not loaded (or failed): the stages, as before the board had columns.
-    pickColumn: () =>
-      board.length > 0
-        ? pickOn({
-            what: "column",
-            value: column?.id ?? null,
-            apply: (c) => {
-              if (c.id === column?.id) return;
-              update(
-                { type: "update", id: i.id, patch: { columnId: c.id } },
-                t("mobile.issues.moved", { number: i.number, column: columnLabel(c) }),
-              );
-            },
-          })
-        : choose(
-            t("issues.column"),
-            STATUSES.map((s) => ({
-              label: t(`issues.status.${s}`),
-              checked: s === i.status,
-              onPress: () => update({ type: "update", id: i.id, patch: { status: s } }),
-            })),
-          ),
-    pickAssignee: () => pickOn({ what: "who", value: i.assignees, apply: assign }),
-    pickProject: () =>
-      pickOn({
-        what: "project",
-        value: i.project ?? null,
-        apply: (projectId) => {
-          if (projectId !== (i.project?.id ?? null)) update({ type: "update", id: i.id, patch: { projectId } });
-        },
-      }),
-    /** Its project's own fields besides its priority scale (ADR 0327). */
-    fields: selectFields(own),
-    pickField,
-    pickLabels: () =>
-      pickOn({
-        what: "labels",
-        value: i.labels,
-        projectId: i.project?.id ?? null,
-        apply: (labels) => action.mutate({ type: "update", id: i.id, patch: { labels } }, { onError: failed }),
-      }),
-    tasks,
-    pickParent: async () => {
-      const next = await pickParentOf(t, i, tasks);
-      if (next !== undefined && next !== (i.parentIssueId ?? null))
-        update({ type: "update", id: i.id, patch: { parentIssueId: next } });
-    },
-    pickPriority: () =>
-      scale
-        ? void pickField(scale)
-        : choose(
-            t("issues.form.priority"),
-            PRIORITIES.map((p: IssuePriority) => ({
-              label: t(`issues.priority.${p}`),
-              checked: p === i.priority,
-              onPress: () => update({ type: "update", id: i.id, patch: { priority: p } }),
-            })),
-          ),
-    pickDue: () =>
-      choose(
-        t("issues.due"),
-        DUE_CHOICES.map((d) => ({
-          label: t(`mobile.issues.form.dueChoice.${d}`),
-          checked: dueDateOf(d) === i.dueDate,
-          onPress: () => update({ type: "update", id: i.id, patch: { dueDate: dueDateOf(d) } }),
-        })),
-      ),
-    pickWhoSees: () => router.push({ pathname: "/who-sees", params: { number: i.number } }),
-  };
-}
-
 /**
  * "…": talk about it, its column, priority, who does it (the first agent it gets is asked and starts), its GitHub
  * link, who sees it, showing the agent's work to everyone, stopping the agent, canceling and deleting it, as the web
@@ -1215,13 +1036,12 @@ function useIssueMenu(i: Issue): HeaderMenuItem[] {
   const api = useApi();
   const qc = useQueryClient();
   const dir = useDirectory();
-  const meId = useMeId();
-  const { org } = useOrg();
   const action = useIssueAction(orgId);
   const toast = useToast();
   const openConversation = useOpenConversation();
   const shareWork = useShareWork(i);
   const pickers = useIssuePickers(i);
+  const remove = useDeleteTask();
   const stop = useMutation({
     mutationFn: (runId: string) => api.agents.cancelRun(orgId, runId),
     onSettled: () => void qc.invalidateQueries({ queryKey: keys.issues(orgId) }),
@@ -1316,33 +1136,17 @@ function useIssueMenu(i: Issue): HeaderMenuItem[] {
             ),
         }),
     });
-  if (canDeleteIssue(org, i, meId))
+  if (remove.may(i))
     items.push({
       label: t("issues.delete.action"),
       icon: "trash",
       sf: "trash",
       destructive: true,
-      onPress: () => {
-        const working = i.work && i.work.state !== "stalled" ? dir.nameOf({ type: "agent", id: i.work.agentId }) : null;
-        confirmAction({
-          title: t("issues.delete.title", { number: i.number }),
-          text: deleteIssueText(t, i, working),
-          action: t("issues.delete.confirm"),
-          cancel: t("common.cancel"),
-          onConfirm: () =>
-            action.mutate(
-              { type: "delete", id: i.id },
-              {
-                onSuccess: () => {
-                  toast({ title: t("issues.delete.done", { number: i.number }) });
-                  // Opened from a link with nothing under it: Tarefas, never a dead end.
-                  goBack("/issues");
-                },
-                onError: failed,
-              },
-            ),
-        });
-      },
+      onPress: () =>
+        remove.ask(i, () => {
+          // Opened from a link with nothing under it: Tarefas, never a dead end.
+          goBack("/issues");
+        }),
     });
   return items;
 }

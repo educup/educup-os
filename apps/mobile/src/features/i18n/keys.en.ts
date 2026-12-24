@@ -1667,6 +1667,32 @@ export const featureKeysEn = {
     },
     nobody: "Nobody",
     you: "You",
+    /** Several tasks picked in the list and changed together. */
+    bulk: {
+      addWho: "Add someone",
+      takeOffWho: "Take someone off",
+      addLabel: "Add a label",
+      takeOffLabel: "Take a label off",
+      changed_one: "{{count}} task updated",
+      changed_other: "{{count}} tasks updated",
+      /** Some of them can't take it (a sprint of another project, someone who doesn't see them). */
+      partly_one: "Done in {{count}} of {{total}} tasks. It doesn't apply to the others.",
+      partly_other: "Done in {{count}} of {{total}} tasks. It doesn't apply to the others.",
+      nothing: "They were already like that",
+      /** The ones that failed stay selected. */
+      failed_one: "{{count}} task didn't change and is still selected",
+      failed_other: "{{count}} tasks didn't change and are still selected",
+      deleteTitle_one: "Delete {{count}} task?",
+      deleteTitle_other: "Delete {{count}} tasks?",
+      deleteText: "They go for everyone, with their conversations and files.",
+      /** Selected ones this person may not delete. */
+      kept_one: "{{count}} stays: only who created it or an administrator deletes it.",
+      kept_other: "{{count}} stay: only who created them or an administrator deletes them.",
+      deleted_one: "{{count}} task deleted",
+      deleted_other: "{{count}} tasks deleted",
+      deleteFailed_one: "{{count}} task wasn't deleted and is still selected",
+      deleteFailed_other: "{{count}} tasks weren't deleted and are still selected",
+    },
     form: {
       title: "New task",
       create: "Create",
