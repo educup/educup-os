@@ -7,7 +7,7 @@ const meta = {
   title: "Web/Work/Missions",
   parameters: {
     covers: {
-      route: "/org/$orgId/threads/$threadId",
+      route: "/org/$orgId/missions",
       files: [
         "pages/MissionsPage.tsx",
         "components/missions/MissionList.tsx",
