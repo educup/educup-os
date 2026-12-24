@@ -1,20 +1,13 @@
 import { sizeToLayout } from "@agenteschat/ui/widgets/spec";
-import {
-  type Query,
-  type QueryClient,
-  queryOptions,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { type Query, type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import { ApiError } from "../api/http";
 import { keys } from "../api/keys";
 import { useAiStatusSince } from "../api/queries";
 import { type CacheEdit, edit, editWhere, optimistic } from "../lib/optimistic";
 import { busyWidgets, widgetAiReady, widgetNeedsAi, widgetStoppedForAi } from "./lib";
+import { dashboardListQuery, dashboardQuery } from "./reads";
 import type {
   ConfirmWidgetInput,
   CreateDashboardInput,
@@ -142,16 +135,6 @@ function widgetBoardEdits(orgId: string, widgetId: string, change: (widget: Widg
 }
 
 // ── Reads ────────────────────────────────────────────────────────────────────
-
-/** The boards' queries, also for what asks ahead of their pages. */
-export const dashboardListQuery = (api: ApiClient, orgId: string) =>
-  queryOptions({ queryKey: keys.dashboardList(orgId), queryFn: () => api.dashboards.list(orgId), staleTime: 30_000 });
-export const dashboardQuery = (api: ApiClient, orgId: string, dashboardId: string) =>
-  queryOptions({
-    queryKey: keys.dashboard(orgId, dashboardId),
-    queryFn: () => api.dashboards.get(orgId, dashboardId),
-    staleTime: 30_000,
-  });
 
 /** The Dashboards page, the phone's Dashboards list and its row on the home. */
 export function useDashboards(orgId: string, enabled = true) {

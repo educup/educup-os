@@ -11,7 +11,7 @@ import { messagePath } from "@agenteschat/client/lib/message-links";
 import { can } from "@agenteschat/client/lib/permissions";
 import { threadStarted } from "@agenteschat/client/lib/threads";
 import { listedText } from "@agenteschat/client/lib/voice";
-import { Button, Dialog, DialogFooter, MoreMenu } from "@agenteschat/ui";
+import { Button, Dialog, DialogFooter, MessageBarTime, MoreMenu } from "@agenteschat/ui";
 import { chartBlocksOf, chartBlockToWidgetSpec } from "@agenteschat/ui/widgets/spec";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -132,6 +132,7 @@ export function PersonMessageActions({
   const { t } = useTranslation();
   return (
     <div className="ac-msg__actions" role="toolbar" aria-label={t("channel.actions", { name: authorName })}>
+      <MessageBarTime />
       <ReactButton reactions={reactions} />
       <ReplyButtons message={message} />
       <ResolveButton message={message} />

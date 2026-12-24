@@ -14,7 +14,6 @@ import { useTranslation } from "react-i18next";
 import { LoadingLine } from "@/components/Loading";
 import { OpenOnPhoneDialog } from "@/components/OpenOnPhone";
 import { useOrg } from "@/components/org-context";
-import { SurfacePrefRow } from "@/components/SurfaceLink";
 import { OpenThisMacButton } from "@/components/ThisMac";
 import { useBrowserNotices } from "@/components/WebPush";
 import { desktopHasSettingsLayer, inDesktopApp } from "@/lib/desktop";
@@ -93,7 +92,6 @@ export function NoticePrefsSection() {
               )
             )}
           </SettingRow>
-          <SurfacePrefRow />
         </SettingRows>
         <OpenOnPhoneDialog open={phoneCode} onClose={() => setPhoneCode(false)} />
       </Card>

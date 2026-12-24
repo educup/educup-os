@@ -12,6 +12,11 @@ export const words: EmailWords = {
       ? ["このメールは ", { nobr: host }, ` の ${brand.name} サーバーから送信されました。`]
       : `このメールは ${brand.name} から送信されました。`,
   fallback: "ボタンが動かない場合は、このアドレスをブラウザにコピーしてください:",
+  help: {
+    replyOrApp: ["ご不明な点は、このメールに返信するか、アプリの", { b: "お問い合わせ" }, "からご連絡ください。"],
+    app: ["ご不明な点は、アプリの", { b: "お問い合わせ" }, "からご連絡ください。"],
+    write: (email) => ["ご不明な点は ", { mail: email }, "までご連絡ください。"],
+  },
   role: { owner: "オーナー", member: "メンバー" },
   anAgent: "エージェント",
   someone: "誰か",

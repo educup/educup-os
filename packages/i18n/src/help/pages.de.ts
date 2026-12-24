@@ -911,7 +911,7 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "docker compose stop agentes\ndocker compose exec -T postgres dropdb -U agentes --force agentes\ndocker compose exec -T postgres createdb -U agentes agentes\ndocker compose exec -T postgres pg_restore -U agentes -d agentes --exit-on-error < agentes.dump\ndocker compose start agentes",
           },
-          "Stelle in der Version wieder her, die das Backup gemacht hat, oder in einer neueren.",
+          "Stelle in der Version wieder her, die das Backup gemacht hat, oder in einer neueren. Für fortlaufende Backups, die sich auf jeden beliebigen Zeitpunkt wiederherstellen lassen (`BACKUP_MODE=pitr`, mit WAL-G), siehe die vollständige Anleitung unten.",
         ],
       },
       {
@@ -1155,6 +1155,15 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "**Agent erstellen** in der Seitenleiste legt einen neuen Agenten an, oder du [holst Agenten aus einer anderen App](/help/import). Jeder Agent hat eine eigene Seite, die sich über seinen Namen öffnet: seine Anweisungen, die KI, mit der er denkt, wer mit ihm sprechen und wer ihn bearbeiten darf, seine Apps, sein Rechner, sein Budget und sein Gedächtnis.",
           "Ein Agent nutzt nur, was sein Zugriff erlaubt (**Einstellungen\u00a0›\u00a0Agenten und Zugriff**), und auf [einem Rechner](/help/computers) nur, was die Person an diesem Rechner erlaubt.",
+        ],
+      },
+      {
+        id: "skills",
+        heading: "Persönliche Skills und Team-Skills",
+        blocks: [
+          "Jeder kann einen Agenten bitten „Mach daraus einen Skill für das Team“ oder „Speichere diesen Skill nur für mich“. Wenn ihr mehrere Personen seid und du nichts angibst, fragt der Agent vor dem Speichern nach. Wähle **Nur ich** oder **Das ganze Team**.",
+          "Schreib zum Beispiel „Teile meinen Skill wochenbericht mit dem Team“. Einen selbst erstellten Team-Skill kannst du auch wieder persönlich machen. Der Link und die aktuellen Dateien bleiben erhalten. Frühere Versionen und der Nutzungsverlauf werden nicht übernommen.",
+          "Team-Skills sind unter **Skills** für alle sichtbar. Nur wer einen Agenten bearbeiten darf, kann sie für ihn aktivieren. Persönliche Skills nutzt der Agent nur für die Person, der sie gehören.",
         ],
       },
       {

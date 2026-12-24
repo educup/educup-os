@@ -7,6 +7,7 @@ import {
   accountDeletionPlan,
   adoptDeviceZone,
   agentImageAccess,
+  allSurfaces,
   announceMembers,
   announceProfile,
   avatarAccess,
@@ -80,7 +81,6 @@ import {
   setWallpaperPhoto,
   signInOptions,
   soleOwnerRefusal,
-  surfaceOn,
   toldReason,
   USER_LOCALES,
   undoEmailChange,
@@ -527,7 +527,7 @@ export function accountRoutes(deps: AppDeps) {
               }),
             supportChat: z.object({ url: z.string(), websiteToken: z.string() }).nullable().openapi({
               description:
-                "A Chatwoot-compatible support chat (`SUPPORT_CHAT_*`): the apps offer Chat with us, which opens `{url}/widget` signed in through `GET /api/app/support-chat/identity`. Null: no chat, and nothing loads from it.",
+                "A Chatwoot-compatible support chat (`SUPPORT_CHAT_*`): the apps offer Contact us, which opens `{url}/widget` signed in through `GET /api/app/support-chat/identity`. Null: no chat, and nothing loads from it.",
             }),
             analytics: z
               .object({
@@ -552,7 +552,7 @@ export function accountRoutes(deps: AppDeps) {
             }),
             surface: z.boolean().openapi({
               description:
-                "An outside chat surface is bridged (`SURFACE_BRIDGE_TOKEN`, ADR 0187). Whether this account may link it is `GET /api/app/me/surface-links`'s `allowed`.",
+                "At least one outside surface is bridged (`SURFACE_BRIDGE_TOKEN` or `SURFACES`, ADRs 0187 and 0322). Whether this account may link it is `GET /api/app/me/surface-links`'s `allowed`.",
             }),
             host: z
               .object({
@@ -612,7 +612,7 @@ export function accountRoutes(deps: AppDeps) {
             asks: asksFirst(c.req.raw.headers),
             scriptUrl: analytics.webScriptUrl,
           },
-          surface: surfaceOn() !== null,
+          surface: allSurfaces().length > 0,
           localOnly: localOnly(config),
           host: look && {
             name: look.name,

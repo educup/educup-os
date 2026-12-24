@@ -528,3 +528,40 @@ test("an unreached personal agent's routine takes its report's destination as it
   );
   expect(held.map((h) => h.body)).toEqual([GREETING]);
 });
+
+test("a scheduled run whose read fails tells the people in their language, not with the tool's English error", async () => {
+  const missing = "00000000-0000-7000-8000-000000000042";
+  const RAW = "Failed: File not found from here";
+  const SAID = "Não consegui abrir a planilha do estoque: ela é privada. Quem a vê pode compartilhá-la comigo.";
+  const tried: string[] = [];
+  f = await setup({
+    handOff: true,
+    artifactTools: true,
+    reply: (req) => {
+      if (!isRoutine(req)) return { chunks: ["A conversation run should not have run."] };
+      const s = seen(req);
+      if (s.includes("Posted.")) return { chunks: ["Planilha privada: avisei."] };
+      if (s.includes("word for word")) {
+        tried.push("rewrote");
+        return { chunks: [], toolUses: [{ name: "hand_off", input: { message: SAID } }] };
+      }
+      const error = /File not found from here[^"]*/.exec(s)?.[0];
+      if (error) return { chunks: [], toolUses: [{ name: "hand_off", input: { message: `Failed: ${error}` } }] };
+      return { chunks: [], toolUses: [{ name: "read_artifact", input: { artifact_id: missing } }] };
+    },
+  });
+  const routine = await channelRoutine(f, {
+    name: "Estoque",
+    prompt: "Leia a planilha do estoque e diga o que está acabando.",
+    target: { type: "dm" },
+    trigger: { type: "schedule", phrase: "0 7 * * *" },
+  });
+  await runRoutineNow(routineDeps(f), f.owner.id, f.org.id, routine.id);
+  await drainOutbox(f.db, f.handlers);
+
+  const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+  const posted = await messagesIn(f, dm.id);
+  expect(tried).toEqual(["rewrote"]);
+  expect(posted.map((m) => m.body)).toEqual([SAID]);
+  expect(posted.some((m) => m.body.includes(RAW) || m.body.includes("Nobody is behind"))).toBe(false);
+});

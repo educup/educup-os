@@ -36,6 +36,15 @@ export const en = {
   sentBy: (host: string | null): Text =>
     host ? atHost(`Sent by the ${brand.name} server`, "at", host) : `Sent by ${brand.name}.`,
   fallback: "Button not working? Copy this address into your browser:",
+  /**
+   * The footer's way to reach support (`EmailHelp`): a reply or the app's Contact us (its label in bold, as the app
+   * names it), else the server's address.
+   */
+  help: {
+    replyOrApp: ["Questions? Reply to this email or use ", { b: "Contact us" }, " in the app."] as Text,
+    app: ["Questions? Use ", { b: "Contact us" }, " in the app."] as Text,
+    write: (email: string): Text => ["Questions? Write to ", { mail: email }, "."],
+  },
   role: { owner: "an owner", member: "a member" },
   anAgent: "An agent",
   someone: "Someone",

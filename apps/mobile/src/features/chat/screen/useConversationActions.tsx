@@ -116,6 +116,7 @@ export function useConversationActions({
   data: Pick<
     ChatData,
     | "channel"
+    | "coding"
     | "dm"
     | "dmAgent"
     | "dmAgentId"
@@ -432,7 +433,15 @@ export function useConversationActions({
   // (`useThreadOptionRows`, `useChannelOptionRows`).
   const options: ConversationOptionsOf =
     info && isThread
-      ? { kind: "thread", thread: info, mission, onMission: () => openNewMission("", info.id), onPins: openPins }
+      ? {
+          kind: "thread",
+          thread: info,
+          coding: data.coding,
+          readOnly: !canReply,
+          mission,
+          onMission: () => openNewMission("", info.id),
+          onPins: openPins,
+        }
       : {
           kind: "conversation",
           channelId,
@@ -452,6 +461,8 @@ export function useConversationActions({
       ? sheet.open(
           <ThreadOptions
             thread={options.thread}
+            coding={options.coding}
+            readOnly={options.readOnly}
             mission={options.mission}
             onMission={options.onMission}
             onPins={options.onPins}

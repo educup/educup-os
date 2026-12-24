@@ -902,7 +902,7 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "docker compose stop agentes\ndocker compose exec -T postgres dropdb -U agentes --force agentes\ndocker compose exec -T postgres createdb -U agentes agentes\ndocker compose exec -T postgres pg_restore -U agentes -d agentes --exit-on-error < agentes.dump\ndocker compose start agentes",
           },
-          "Przywracaj do wersji, która zrobiła zrzut, albo do nowszej.",
+          "Przywracaj do wersji, która zrobiła zrzut, albo do nowszej. Kopie ciągłe, które przywracają bazę do dowolnej chwili (`BACKUP_MODE=pitr`, z WAL-G), opisuje pełny przewodnik poniżej.",
         ],
       },
       {
@@ -1145,6 +1145,15 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "**Utwórz agenta** na pasku bocznym tworzy nowego agenta. Możesz też [przenieść agentów z innej aplikacji](/help/import). Każdy agent ma swoją stronę, otwieraną z jego nazwy: instrukcje, AI, którym myśli, kto może z nim rozmawiać i kto może go edytować, aplikacje, komputer, budżet i pamięć.",
           "Agent korzysta tylko z tego, na co pozwala jego dostęp (**Ustawienia\u00a0›\u00a0Agenci i dostęp**), a na [komputerze](/help/computers) tylko z tego, na co pozwala osoba przy tym komputerze.",
+        ],
+      },
+      {
+        id: "skills",
+        heading: "Umiejętności osobiste i zespołowe",
+        blocks: [
+          "Każdy może poprosić agenta „Zrób z tego umiejętność dla zespołu” albo „Zapisz tę umiejętność tylko dla mnie”. Jeśli w przestrzeni roboczej jest kilka osób i tego nie określisz, przed zapisem agent poprosi Cię o wybór **Tylko ja** lub **Cały zespół**.",
+          "Aby udostępnić umiejętność osobistą, poproś „Udostępnij zespołowi moją umiejętność raport-tygodniowy”. Możesz też zmienić stworzoną przez siebie umiejętność zespołową w osobistą. Link i bieżące pliki zostają. Poprzednie wersje i historia użycia pozostają oddzielne.",
+          "Wszyscy widzą umiejętności zespołu w sekcji **Umiejętności**. Tylko osoby, które mogą edytować agenta, mogą je dla niego włączyć. Agent korzysta z umiejętności osobistej tylko dla właściciela.",
         ],
       },
       {

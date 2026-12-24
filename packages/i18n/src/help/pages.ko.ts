@@ -904,7 +904,7 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "docker compose stop agentes\ndocker compose exec -T postgres dropdb -U agentes --force agentes\ndocker compose exec -T postgres createdb -U agentes agentes\ndocker compose exec -T postgres pg_restore -U agentes -d agentes --exit-on-error < agentes.dump\ndocker compose start agentes",
           },
-          "덤프를 만든 버전이나 그보다 새 버전에 복원하세요.",
+          "덤프를 만든 버전이나 그보다 새 버전에 복원하세요. 원하는 시점으로 복원할 수 있는 연속 백업(`BACKUP_MODE=pitr`, WAL-G 사용)은 아래 전체 가이드를 참고하세요.",
         ],
       },
       {
@@ -1146,6 +1146,15 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "사이드바의 **에이전트 만들기**로 새 에이전트를 만들거나 [다른 앱에서 에이전트를 가져올](/help/import) 수 있습니다. 에이전트마다 이름에서 여는 페이지가 있고, 지시, 생각하는 AI, 말을 걸 수 있는 사람과 편집할 수 있는 사람, 앱, 컴퓨터, 예산, 메모리가 있습니다.",
           "에이전트는 접근 권한이 허용하는 것만 쓰고(**설정\u00a0›\u00a0에이전트와 접근 권한**), [컴퓨터](/help/computers)에서는 그 컴퓨터의 사람이 허용한 것만 씁니다.",
+        ],
+      },
+      {
+        id: "skills",
+        heading: "개인 스킬과 팀 스킬",
+        blocks: [
+          "누구나 에이전트에게 “이걸 팀 스킬로 만들어 줘” 또는 “이 스킬은 나만 쓰게 저장해 줘”라고 요청할 수 있어요. 워크스페이스에 여러 사람이 있는데 대상을 지정하지 않으면 저장하기 전에 에이전트가 물어봐요. **나만** 또는 **팀 전체**를 선택하세요.",
+          "개인 스킬을 공유하려면 “내 weekly-report 스킬을 팀과 공유해 줘”라고 요청하세요. 직접 만든 팀 스킬을 다시 개인용으로 바꿀 수도 있어요. 링크와 현재 파일은 유지되고 이전 버전과 사용 내역은 넘어가지 않아요.",
+          "팀 스킬은 **스킬**에서 누구나 볼 수 있어요. 에이전트를 편집할 수 있는 사람만 해당 에이전트에 스킬을 켤 수 있어요. 개인 스킬은 소유자를 위해서만 사용해요.",
         ],
       },
       {

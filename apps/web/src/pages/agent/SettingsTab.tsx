@@ -76,6 +76,7 @@ import { withImageOf } from "@/lib/look";
 import { BLANK_LOOK, cleanHandle } from "@/lib/new-agent";
 import { useToast } from "@/lib/toast";
 import { BrakesCard } from "./BrakesCard";
+import { CodingSettings } from "./CodingSettings";
 import { PersonalReachSlot } from "./ConversationAccess";
 import { CardHead, useAgentEdit, WasLine } from "./context";
 import { DataSharing } from "./DataSharing";
@@ -534,6 +535,7 @@ export function SettingsTab({
                   }
                 />
               )}
+              {admin && <CodingSettings key={agent.id} />}
               <AgentSecretsList agent={agent} editable={admin} />
             </Section>
           )}

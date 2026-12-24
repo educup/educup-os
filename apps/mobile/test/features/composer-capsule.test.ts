@@ -13,8 +13,9 @@ test("the '+' at the capsule's start and the quiet buttons inside it on the neut
   expect(field).toContain("{ paddingLeft: onPlus ? INSET : 16, paddingRight: button || media || mic ? INSET : 14 },");
   expect(composer).not.toContain("styles.row");
   expect(composer).not.toContain("plus: {");
-  // The "+" and the emojis': the send button's size on the neutral fill, their glyphs quiet.
-  expect(composer.match(/style=\{\[styles\.media, \{ backgroundColor: colors\.chip \}\]\}/g)).toHaveLength(2);
+  // The "+" and the emojis': the send button's size on the neutral fill (the glyph alone on iOS's glass, `quietFill`),
+  // their glyphs quiet.
+  expect(composer.match(/style=\{\[styles\.media, quietFill\(colors, glass\)\]\}/g)).toHaveLength(2);
   expect(composer).toContain("media: { width: SEND, height: SEND, borderRadius: SEND / 2 },");
   // One line: the words and the buttons on one center line, the capsule as round as it is tall.
   expect(composer).toContain("minHeight: FIELD,");

@@ -33,6 +33,9 @@ import {
   channelsQuery,
   codeSessionNoticeOf,
   codeSuggestionOf,
+  codingAcknowledged,
+  codingTaskId,
+  codingUpdateLabel,
   type DirectMessage,
   desktopTrailOf,
   dmsQuery,
@@ -44,6 +47,7 @@ import {
   isScreenTool,
   keys,
   type LiveRun,
+  liveDrawsBrowser,
   MESSAGES_PAGE,
   mayDeleteMessage,
   mayReviseMessage,
@@ -60,6 +64,7 @@ import {
   useAiStatus,
   useArtifact,
   useCachedMessages,
+  useCaptchaPlaces,
   useChannelMembers,
   useChannelThreads,
   useChatApprovalCard,
@@ -88,7 +93,6 @@ import {
   useThreadRange,
   useUpdateChannel,
   useWaiting,
-  useWaitingOnMe,
   useWikiTitles,
   type WaitingItem,
 } from "@agenteschat/client";
@@ -125,12 +129,14 @@ import {
   firstUnreadId,
   mentionQueue,
   opensAtLastRead,
+  TIME_IN_BUBBLE,
   unreadMayBeginAbove,
   unreadThreadRootId,
 } from "@agenteschat/client/lib/chat-look";
 import { draftKeyOf } from "@agenteschat/client/lib/composer-drafts";
 import type { ConsultPairItem } from "@agenteschat/client/lib/consult-group";
 import { consultationsOf } from "@agenteschat/client/lib/consultations";
+import { useConversationWaits } from "@agenteschat/client/lib/conversation-waits";
 import { deviceWaitOf, spilledText } from "@agenteschat/client/lib/devices";
 import { clearDraft, peekDraft } from "@agenteschat/client/lib/drafts";
 import { ErrorBoundary } from "@agenteschat/client/lib/error-boundary";
@@ -146,7 +152,7 @@ import {
   sendNeedsEdit,
 } from "@agenteschat/client/lib/errors";
 import { mentionsReader, offersEveryone } from "@agenteschat/client/lib/everyone";
-import { feedbackOfferFor } from "@agenteschat/client/lib/feedback-offer";
+import { contactOfferFor, feedbackOfferFor } from "@agenteschat/client/lib/feedback-offer";
 import { fileIcon, fitsUpload, MAX_UPLOAD_MB, previewKind } from "@agenteschat/client/lib/files";
 import { formatClock, formatFullDate, formatTime } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
@@ -195,7 +201,13 @@ import {
   useQuoteCards,
 } from "@agenteschat/client/lib/quotes";
 import { reachOf } from "@agenteschat/client/lib/reach";
-import { localMeta, repliesInChannel, replyOf, threadReplyTarget } from "@agenteschat/client/lib/reply";
+import {
+  localMeta,
+  outsideQuotesOf,
+  repliesInChannel,
+  replyOf,
+  threadReplyTarget,
+} from "@agenteschat/client/lib/reply";
 import { replyDraftKey, setReplyDraft, useReplyDraft } from "@agenteschat/client/lib/reply-draft";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import {
@@ -217,7 +229,7 @@ import { buildTimeline, lastPostedId, mergeTimeline, type TimelineItem } from "@
 import { usageWaitOf } from "@agenteschat/client/lib/usage-pause";
 import { appAuthor, appVia, askedBy, surfaceVia } from "@agenteschat/client/lib/via";
 import { listedText, micShown, voiceOf } from "@agenteschat/client/lib/voice";
-import { waitingAway, waitingOpen } from "@agenteschat/client/lib/waiting";
+import { waitingOpen } from "@agenteschat/client/lib/waiting";
 import { makingImage, splitCanceled } from "@agenteschat/client/lib/work";
 import { CodeConversation, useShowsWork } from "@agenteschat/client/lib/work-context";
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
@@ -354,7 +366,7 @@ import { MessageFileCards } from "@/components/artifacts/MessageFileCards";
 import { useMaybeArtifactViewer } from "@/components/artifacts/viewer-context";
 import { HandedWorkLines, MessageWorkLine, RoutineRunLines } from "@/components/BackgroundWork";
 import { usePlanToast } from "@/components/BillingLinkButton";
-import { HeldBrowserCard, RunBrowserCard, useHeldTakeover } from "@/components/browser/BrowserCard";
+import { HeldBrowserCard, RunBrowserCard, useHeldCaptcha, useHeldTakeover } from "@/components/browser/BrowserCard";
 import { BrowserHandoffCard } from "@/components/browser/BrowserHandoffCard";
 import { BrowserTrailCard } from "@/components/browser/BrowserTrailCard";
 import { ScreenPanelContext } from "@/components/browser/screen-panel";
@@ -403,6 +415,15 @@ import { CorrectionAsk } from "@/components/CorrectionAsk";
 import { type ChannelActions, ChannelActionsContext, useChannelActions } from "@/components/channel-actions";
 import { CodeSessionLinkCard } from "@/components/code/CodeSessionLinkCard";
 import { CodeSuggestionCard } from "@/components/code/CodeSuggestionCard";
+import { CodingSideSection } from "@/components/code/CodingSideSection";
+import { CodingTaskCard } from "@/components/code/CodingTaskCard";
+import {
+  CodingNextAction,
+  CodingOrigin,
+  CodingSessionIdentity,
+  CodingWorkspace,
+  useCodingWorkspace,
+} from "@/components/code/CodingWorkspace";
 import {
   isPhoneCapture,
   PhoneMediaLine,
@@ -415,7 +436,7 @@ import { DeleteChannelDialog } from "@/components/DeleteChannelDialog";
 import { DeviceWaitCard } from "@/components/devices/DeviceWaitCard";
 import { WaitToolOffAction } from "@/components/devices/ToolOneClick";
 import { useArchiveChannelWithUndo } from "@/components/entity-menus";
-import { FeedbackOfferRow } from "@/components/FeedbackOffer";
+import { ContactOfferRow, FeedbackOfferRow } from "@/components/FeedbackOffer";
 import { ActionLinks, AgentDecision, ForumView, LayoutSetting } from "@/components/Forum";
 import { GroupCover, groupWho } from "@/components/GroupCover";
 import { InPlaceProvider } from "@/components/InPlace";
@@ -455,7 +476,7 @@ import {
 } from "@/components/missions/MissionCards";
 import { MissionCommandCard } from "@/components/missions/MissionCommandCard";
 import { NewMissionDialog } from "@/components/missions/MissionDialogs";
-import { NavToggle } from "@/components/NavDrawer";
+import { NavToggle, useMediaQuery } from "@/components/NavDrawer";
 import { FailedRunFix, KeyGuardDialog, NoAiBanner, NoAiCard, useNoAiAutoOpen } from "@/components/NoAi";
 import { NoInternetFoot } from "@/components/NoInternet";
 import { JUMP_TO_MESSAGE, useNotificationOpener } from "@/components/NotificationOpen";
@@ -512,8 +533,10 @@ import {
   useChannelThread,
   useChannelThreadsView,
 } from "@/components/threads/ThreadLines";
+import type { ThreadSession } from "@/components/threads/ThreadView";
 import { UsageWaitCancel, UsageWaitClosed } from "@/components/UsagePauseCard";
 import { useVoiceSetup } from "@/components/VoiceSetupDialog";
+import { ApprovalSource } from "@/components/WaitingLine";
 import { PushAskContext, PushAskInline, usePushAsk } from "@/components/WebPush";
 import { renderWikiLink } from "@/components/WikiLinks";
 import { composerFileCards } from "@/hooks/composer-file-cards";
@@ -521,10 +544,11 @@ import { useChannelSearch } from "@/hooks/useChannelSearch";
 import { useChatPaste } from "@/hooks/useChatPaste";
 import { type DraftStore, useComposerDraft, useDraftText } from "@/hooks/useComposerDraft";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useEscClose } from "@/hooks/useEscClose";
 import { isFetchingKey, useFetchingWhile } from "@/hooks/useFetchingWhile";
 import { draftThumbnail, type PendingFile, useFileDraft } from "@/hooks/useFileDraft";
 import { useFileDrop } from "@/hooks/useFileDrop";
-import { useDmSidebar, useMembersColumn } from "@/hooks/useMembersColumn";
+import { DM_SIDE_NARROW_QUERY, useDmSidebar, useMembersColumn } from "@/hooks/useMembersColumn";
 import { useMentionSearch } from "@/hooks/useMentionSearch";
 import { useOpenConversation } from "@/hooks/useOpenConversation";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
@@ -633,7 +657,14 @@ export interface DmSideControl {
 /** Header and empty state of a channel, or of a DM (same layout). */
 export interface ChannelChrome {
   /** A page's own header; a function gets the header search's way into its results and the sidebar (a DM's). */
-  header?: ReactNode | ((h: { onSearch: () => void; side: DmSideControl | null; searching: boolean }) => ReactNode);
+  header?:
+    | ReactNode
+    | ((h: {
+        onSearch: () => void;
+        side: DmSideControl | null;
+        searching: boolean;
+        session?: ThreadSession | undefined;
+      }) => ReactNode);
   emptyText?: string;
   /** Composer label/placeholder target, e.g. "Ada" instead of "#eng". */
   composerTarget?: string;
@@ -746,14 +777,6 @@ export function highlightMessage(scroller: HTMLElement | null, messageId: string
   // Gone to from a quoted passage: its words light up too.
   landPassage(scroller, messageId, () => rememberPlace(scroller));
   return true;
-}
-
-/**
- * With requests over the composer, the box the dock pulls up over the tray's last corner (request-dock.css). A data
- * attribute, no class of its own: the composer keeps being named by the conversation's own box.
- */
-function DockedField({ on, children }: { on: boolean; children: ReactNode }) {
-  return on ? <div data-docked-field="">{children}</div> : children;
 }
 
 /**
@@ -882,6 +905,29 @@ function QuotedMessage({ reply }: { reply: ReplyRef }) {
   // A quoted GIF or sticker has no words: its word stands for it (ADR 0091).
   const excerpt = quoteText(t, reply);
   if (reply.deleted) return <span className="msg-quote msg-quote--gone">{t("channel.quoteGone")}</span>;
+  // Someone else's post from an outside surface (`outsideQuotesOf`): no message of ours, but the post and its author's
+  // profile on the surface when the service gave the post's address.
+  if (!reply.messageId) {
+    const away = { target: "_blank", rel: "noopener noreferrer" } as const;
+    return (
+      <span className="msg-quote msg-quote--outside">
+        {reply.authorUrl ? (
+          <a className="msg-quote__who" href={reply.authorUrl} {...away}>
+            @{name}
+          </a>
+        ) : (
+          <span className="msg-quote__who">@{name}</span>
+        )}
+        {reply.url ? (
+          <a className="msg-quote__excerpt" href={reply.url} {...away}>
+            {excerpt}
+          </a>
+        ) : (
+          <span className="msg-quote__excerpt">{excerpt}</span>
+        )}
+      </span>
+    );
+  }
   return (
     <button
       type="button"
@@ -996,18 +1042,26 @@ export function ChannelPage({
       </main>
     );
   }
+  const conversation = (
+    <ChannelView
+      channel={channel}
+      chrome={chrome}
+      focusMessageId={focusMessageId}
+      adjustThreadId={adjustThreadId}
+      thread={thread}
+    />
+  );
+  const coding =
+    !thread &&
+    !adjustThreadId &&
+    (!chrome || chrome.dmAgentId || chrome.dmPersonId) &&
+    (channel.isMember || can(org, "administrator"));
   return (
     // "Arquivos", "Ver plano", "Ver no arquivo": any mission card here opens the same files panel.
     <MissionPanelProvider>
       {/* A routine or a task an agent names here opens in its dialog over the conversation; leaving it closes it. */}
       <InPlaceProvider key={`${channel.id}:${thread?.id ?? ""}:${adjustThreadId ?? ""}`}>
-        <ChannelView
-          channel={channel}
-          chrome={chrome}
-          focusMessageId={focusMessageId}
-          adjustThreadId={adjustThreadId}
-          thread={thread}
-        />
+        {coding ? <CodingWorkspace channelId={channel.id}>{conversation}</CodingWorkspace> : conversation}
       </InPlaceProvider>
     </MissionPanelProvider>
   );
@@ -1149,6 +1203,12 @@ function ChannelView({
   // Thread view: the thread's root and replies (the channel's page still holds my unsent replies).
   const threadMessages = useThreadMessages(org.id, thread && readable ? channel.id : undefined, thread?.id ?? "");
   const messages = thread ? threadMessages : channelMessages;
+  const workspace = useCodingWorkspace();
+  const session = thread && workspace?.reference.threadId === thread.id && !chrome?.panel ? workspace : null;
+  const [codeOpen, setCodeOpen] = useState(false);
+  const floatDetails = useMediaQuery(DM_SIDE_NARROW_QUERY);
+  const closeDetails = () => setCodeOpen(false);
+  useEscClose(session && floatDetails && codeOpen ? closeDetails : undefined);
   // Our notifications ask, under the message it follows in the channel's own list (never a thread's, never read only).
   const topLevel = useMemo(() => channelMessages.data?.filter((m) => !m.threadId), [channelMessages.data]);
   const pushAsk = usePushAsk(thread || !isMember ? undefined : topLevel);
@@ -1258,7 +1318,7 @@ function ChannelView({
     return search?.channelId === channel.id && !thread ? search : null;
   });
   // The thread open in the panel beside the channel ("Responder", a thread's line); `reply`: to its composer.
-  const [panel, setPanel] = useThreadPanel(!thread);
+  const [panel, setPanel] = useThreadPanel(!thread && !workspace);
   // "Responder": the next message from here answers this one (`meta.replyTo`), kept beside the draft.
   const [quote, setQuote] = useReplyDraft(replyDraftKey(me.user.id, channel.id, thread?.id));
   const quotePlace = usePlaceName(quote && quote.channelId !== channel.id ? quote.channelId : undefined);
@@ -2518,23 +2578,25 @@ function ChannelView({
     letGo();
     showRequest(scroller.current, id, !reducedMotion);
   };
-  // …and what waits on me here with its card not loaded (older, or in a thread): the line counts it and goes to the
-  // oldest (ADR 0172).
-  const waitingOnMe = useWaitingOnMe(org.id).data?.items;
+  // Requests without a loaded card, here or from an agent in this conversation (ADR 0172).
   const loadedIds = useMemo(
     () => new Set(timeline.flatMap((i) => (i.kind === "message" ? [i.message.id] : []))),
     [timeline],
   );
-  const waitingHere = useMemo(
-    () => (isMember ? waitingAway(waitingOnMe, channel.id, thread?.id ?? null, loadedIds) : []),
-    [isMember, waitingOnMe, channel.id, thread?.id, loadedIds],
-  );
+  const { waitingHere, approvalsAway } = useConversationWaits(org.id, {
+    channelId: channel.id,
+    threadId: thread?.id ?? null,
+    thread,
+    members: members.data,
+    dmAgentId: chrome?.dmAgentId ?? (dmRead?.with.type === "agent" ? dmRead.with.id : undefined),
+    loaded: loadedIds,
+  });
   const openNotification = useNotificationOpener();
   const seeWaiting = (item: WaitingItem) => {
-    const { messageId, threadId } = item.source;
-    if (messageId && (!threadId || threadId === thread?.id)) jumpTo(messageId);
+    const { messageId, threadId, channelId } = item.source;
+    if (messageId && channelId === channel.id && threadId === thread?.id) jumpTo(messageId);
     // In one of this conversation's threads: that thread beside it, at the request, as a reply's "Ver" opens it.
-    else if (messageId && threadId && !thread && item.source.channelId === channel.id) {
+    else if (messageId && threadId && !thread && channelId === channel.id) {
       setSearchOpen(false);
       setPanel({ id: threadId, reply: false, focus: messageId });
     } else openNotification(waitingOpen(item), org.id);
@@ -2564,11 +2626,12 @@ function ChannelView({
   // `[[` in the composer links wiki pages.
   const wikiPages = useWikiTitles(org.id);
   const dmAgent = chrome?.dmAgentId ? dir.agentById.get(chrome.dmAgentId) : undefined;
-  const look = useConversationLook(
+  const conversationLook = useConversationLook(
     Boolean(chrome?.dmAgentId || chrome?.dmPersonId || thread?.channelKind === "dm"),
     dmAgent ? colorOf(dmAgent) : undefined,
   );
-  const namedLook = useMemo(() => ({ ...look, names: true, faces: true }), [look]);
+  const namedLook = useMemo(() => ({ ...conversationLook, names: true, faces: true }), [conversationLook]);
+  const look = session ? namedLook : conversationLook;
   // A search hit is a card of its own, never a bubble inside one: "Ir para" ends its name's line.
   const searchLook = useMemo(
     () => (namedLook.style === "bubbles" ? { ...namedLook, style: "left" as const } : namedLook),
@@ -3715,7 +3778,25 @@ function ChannelView({
   // Beside the conversation: a DM's details, else a channel's members, unless a file docked there takes the room.
   const dmDocked = Boolean(side && dmAgent && side.docked && !dmSidebar.sheet);
   const membersDocked = !chrome && membersColumn.column;
-  const columnDocked = !filePlace && (dmDocked || membersDocked);
+  const toggleCode = () => {
+    columnMoved.current = performance.now();
+    setCodeOpen((open) => !open);
+  };
+  const columnDocked = !filePlace && (dmDocked || membersDocked || Boolean(session && codeOpen && !floatDetails));
+  const codeReadOnly = Boolean(chrome?.composerReplacement || !isMember || channel.can?.post === false || org.deletion);
+  // Attach the next action to the update that prompted it. With no update yet, keep it available below the history.
+  const codingAction = useMemo(() => {
+    if (!session || repliesPending) return null;
+    const { reference } = session;
+    const messages = threadMessages.data;
+    const last = messages?.at(-1);
+    const attached =
+      last?.author.type === "agent" && (last.meta?.codingUpdate as { id?: unknown } | undefined)?.id === reference.id;
+    return {
+      messageId: attached ? last.id : null,
+      content: <CodingNextAction reference={reference} messages={messages} readOnly={codeReadOnly} />,
+    };
+  }, [session, repliesPending, threadMessages.data, codeReadOnly]);
   // The work's sheet the page stands on, where the docked column goes beside it.
   const pages = page?.parentElement?.classList.contains("shell__pages") ? page.parentElement : null;
   // The column needs `page`, so it comes one commit after the mount: re-pin in the commit that narrows the list, not a
@@ -3728,21 +3809,22 @@ function ChannelView({
     lastColumnShown.current = columnShown;
     if (stick.current && Date.now() >= autoScrollUntil.current) follow();
   }, [columnShown]);
-  const sideColumn =
-    dmDocked && dmAgent ? (
-      <PageAgent agent={dmAgent} channelId={channel.id} onClose={steadySide} />
-    ) : (
-      <PageMembers
-        channel={channel}
-        hideThreads={conversations}
-        isMember={readable}
-        people={channelPeople}
-        agents={channelAgents}
-        pending={!members.data || dir.loading}
-        onClose={steadyColumn}
-        {...(addsMembers ? { onAdd: steadyAdd } : {})}
-      />
-    );
+  const sideColumn = session ? (
+    <CodingSideSection reference={session.reference} onClose={toggleCode} readOnly={codeReadOnly} />
+  ) : dmDocked && dmAgent ? (
+    <PageAgent agent={dmAgent} channelId={channel.id} onClose={steadySide} />
+  ) : (
+    <PageMembers
+      channel={channel}
+      hideThreads={conversations}
+      isMember={readable}
+      people={channelPeople}
+      agents={channelAgents}
+      pending={!members.data || dir.loading}
+      onClose={steadyColumn}
+      {...(addsMembers ? { onAdd: steadyAdd } : {})}
+    />
+  );
 
   return (
     <PushAskContext.Provider value={pushAsk}>
@@ -3769,7 +3851,34 @@ function ChannelView({
                   <AgentTasksContext.Provider value={tasksControl}>
                     <AgentPanelShownContext.Provider value={profile?.agentId ?? null}>
                       {typeof chrome.header === "function"
-                        ? chrome.header({ onSearch: openSearch, side, searching: searchOpen })
+                        ? chrome.header({
+                            onSearch: openSearch,
+                            side,
+                            searching: searchOpen,
+                            session: session
+                              ? {
+                                  back: session.back,
+                                  identity: (title) => (
+                                    <CodingSessionIdentity reference={session.reference} readOnly={codeReadOnly}>
+                                      {title}
+                                    </CodingSessionIdentity>
+                                  ),
+                                  details: (
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      iconOnly
+                                      icon="sidebar"
+                                      className="coding-details-toggle"
+                                      aria-pressed={codeOpen}
+                                      onClick={toggleCode}
+                                      aria-label={t("coding.details")}
+                                      title={t("coding.details")}
+                                    />
+                                  ),
+                                }
+                              : undefined,
+                          })
                         : chrome.header}
                     </AgentPanelShownContext.Provider>
                   </AgentTasksContext.Provider>
@@ -3889,7 +3998,7 @@ function ChannelView({
                   </div>
                 )}
                 {/* Under the header: the conversation. */}
-                <div className="channel__body">
+                <div className={cx("channel__body", session && "coding-conversation")}>
                   <div
                     ref={column}
                     className="channel__col"
@@ -3911,7 +4020,7 @@ function ChannelView({
                     {!forum && wallpaper && (
                       <ChatWallpaper wallpaper={wallpaper.wallpaper} strength={wallpaper.strength} />
                     )}
-                    {!forum && isMember && !chrome?.panel && <PageCall channelId={channel.id} voice={channel.voice} />}
+                    {!forum && isMember && !chrome?.panel && <PageCall channelId={channel.id} />}
                     {!forum && isMember && (
                       <PagePins
                         channelId={channel.id}
@@ -4236,9 +4345,12 @@ function ChannelView({
                                     onFirstRows={restAfterLine}
                                     drawAll={drawAll || older.length > 0}
                                     beforeRowsAbove={layOutList}
+                                    codingRoot={session?.reference.threadId}
+                                    codingAction={codingAction}
                                     openThreadId={panel?.id ?? null}
                                   />
                                 </OpenConsultationProvider>
+                                {codingAction && !codingAction.messageId && codingAction.content}
                                 {repliesPending && (
                                   <LoadingConversation count={Math.min((thread?.replyCount ?? 0) + 1, 6)} />
                                 )}
@@ -4319,7 +4431,23 @@ function ChannelView({
                             handoffsInView={handoffsInView}
                             member={isMember}
                           />
-                          {dockOn ? <RequestDockHost dock={requestDock} /> : null}
+                          {/* Requests from elsewhere have no row to leave a stub in. They share the local dock. */}
+                          <RequestDockProvider value={requestDock}>
+                            {isMember &&
+                              approvalsAway.map((item) => (
+                                <ApprovalAsk
+                                  key={item.review.id}
+                                  approval={item.review}
+                                  agent={dir.anyAgent(item.review.agentId)}
+                                  members={dir.memberById}
+                                  neutral={item.neutral}
+                                  origin={<ApprovalSource item={item} onSee={seeWaiting} />}
+                                />
+                              ))}
+                          </RequestDockProvider>
+                          {dockOn || (isMember && approvalsAway.length > 0) ? (
+                            <RequestDockHost dock={requestDock} />
+                          ) : null}
                           {adjustThreadId ? (
                             <RangeBar adjust={adjust} />
                           ) : org.deletion ? (
@@ -4367,7 +4495,7 @@ function ChannelView({
                                   onQuote={(text, messageId) => actions.quote?.(text, { kind: "message", messageId })}
                                 />
                               )}
-                              <DockedField on={dockOn}>
+                              <div data-docked-field="">
                                 <DraftComposer
                                   githubDraft={githubDraft}
                                   onEditLast={() => {
@@ -4492,7 +4620,7 @@ function ChannelView({
                                     },
                                   }}
                                 />
-                              </DockedField>
+                              </div>
                               {offer && (
                                 <AddToChannelOffer
                                   channelId={channel.id}
@@ -4624,6 +4752,16 @@ function ChannelView({
                   {columnDocked && page && !pages && sideColumn}
                 </div>
               </Tag>
+              {session && codeOpen && floatDetails && (
+                <SidePanel className="dm-side dm-side--float" label={t("coding.details")} onClose={closeDetails}>
+                  <CodingSideSection
+                    reference={session.reference}
+                    floating
+                    onClose={closeDetails}
+                    readOnly={codeReadOnly}
+                  />
+                </SidePanel>
+              )}
               {columnDocked && pages && (
                 <SideSheet pages={pages} moved={columnMoved}>
                   {sideColumn}
@@ -4816,6 +4954,8 @@ const Timeline = memo(function Timeline({
   onFirstRows,
   drawAll = false,
   beforeRowsAbove,
+  codingRoot,
+  codingAction,
   openThreadId = null,
 }: {
   items: ReturnType<typeof buildTimeline>;
@@ -4848,6 +4988,8 @@ const Timeline = memo(function Timeline({
   drawAll?: boolean;
   /** Just before rows go in above the first one drawn, in the same commit. */
   beforeRowsAbove?: () => void;
+  codingRoot?: string | undefined;
+  codingAction?: { messageId: string | null; content: ReactNode } | null;
   /** The thread open in the panel beside the channel: only its line reads it (`OpenThreadContext`). */
   openThreadId?: string | null;
 }) {
@@ -5007,16 +5149,32 @@ const Timeline = memo(function Timeline({
   }, [cardShown, drawn, items, from]);
   // A take over whose run has no live block and no message here: its card at the end (`HeldBrowserRow`).
   const heldPlaces = useHeldPlaces();
-  const held = useMemo(
-    () =>
-      heldRowsIn(heldPlaces, {
-        channelId,
-        visible: (threadId) => runVisible.current({ threadId: threadId ?? null }),
-        live: new Set(slots.map((x) => x.runId)),
-        landed: new Set(lastByRun.keys()),
-      }),
-    [heldPlaces, channelId, runVisible, slots, lastByRun],
+  // An automatic verification holds its run's card the same way while the run waits on it.
+  const captchaPlaces = useCaptchaPlaces();
+  // Live runs whose block draws no browser card for their solving attempt: its held row stays meanwhile.
+  const bare = useStreams((s) =>
+    captchaPlaces
+      .filter((c) => {
+        const r = s.runs[c.runId];
+        return r && !liveDrawsBrowser(r.work, c);
+      })
+      .map((c) => c.runId)
+      .join(" "),
   );
+  const held = useMemo(() => {
+    const undrawn = new Set(bare.split(" "));
+    const captchas = captchaPlaces.filter((c) => !heldPlaces.some((h) => h.runId === c.runId));
+    const view = {
+      channelId,
+      visible: (threadId: string | null) => runVisible.current({ threadId: threadId ?? null }),
+      live: new Set(slots.map((x) => x.runId)),
+      landed: new Set(lastByRun.keys()),
+    };
+    return [
+      ...heldRowsIn(heldPlaces, view),
+      ...heldRowsIn(captchas, { ...view, live: new Set([...view.live].filter((id) => !undrawn.has(id))) }),
+    ];
+  }, [heldPlaces, captchaPlaces, channelId, runVisible, slots, lastByRun, bare]);
   const shownMessages = useMemo(() => items.flatMap((i) => (i.kind === "message" ? [i.message] : [])), [items]);
   const myId = useOrg().me.user.id;
   const answers = useMemo(
@@ -5070,20 +5228,25 @@ const Timeline = memo(function Timeline({
       afterRelayed = true;
       continue;
     }
+    // A relay uses the agent's identity but has its own byline. Never join it to the agent's words.
+    const relayed = item.kind === "message" && codingUpdateLabel(item.message) !== null;
     const grouped =
       item.kind === "message" &&
+      !relayed &&
       item.grouped &&
       divider?.key !== item.key &&
       !afterUnshown() &&
       !afterRelayed &&
       !blocks;
-    afterRelayed = false;
+    afterRelayed = relayed;
     const after = items[at + 1];
     // A divider, a live block or a quoted reply in place of a message ends both halves of a join.
     const run = runPosition(
       grouped,
-      after?.kind === "message" &&
+      !relayed &&
+        after?.kind === "message" &&
         after.grouped &&
+        codingUpdateLabel(after.message) === null &&
         divider?.key !== after.key &&
         !consultGroups.relayed.has(after.message.id) &&
         !unshown.has(item.key) &&
@@ -5122,6 +5285,12 @@ const Timeline = memo(function Timeline({
       );
       continue;
     }
+    // Keep the agent's acknowledgement in the conversation. Legacy roots only restate the header.
+    if (m.id === codingRoot) {
+      rows.push(<CodingOrigin key={`request-${item.key}`} root={m} />);
+      afterRelayed = true;
+      if (!codingAcknowledged(m)) continue;
+    }
     const special = threadRow(item.key, m);
     if (special) {
       rows.push(special);
@@ -5155,6 +5324,7 @@ const Timeline = memo(function Timeline({
           lastOfRun={Boolean(m.agentRunId && lastByRun.get(m.agentRunId) === item.key)}
           dmPersonId={dmPersonId}
           seen={m.id === seenId}
+          codingAction={codingAction?.messageId === m.id ? codingAction.content : null}
           helping={m.agentRunId && !isMediaAfterReply(m.meta) ? consultGroups.helping.get(m.agentRunId) : undefined}
           run={run}
           answer={answers.has(m.id)}
@@ -5218,16 +5388,17 @@ function BeforeRowsAbove({ first, run }: { first: string | null; run?: (() => vo
 }
 
 /**
- * A person holds the agent's browser (Assumir) for a run that has no live block and posted nothing
- * here (it paused without a word, or ended): the card stays at the end of its conversation, as the
- * agent's row, until the browser is handed back.
+ * A person holds the agent's browser (Assumir), or an automatic verification runs in it, for a run that has no live
+ * block and posted nothing here (it paused without a word, or ended): the card stays at the end of its conversation,
+ * as the agent's row, until the browser is handed back or the verification has ended.
  */
 function HeldBrowserRow({ place }: { place: HeldPlace }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const held = useHeldTakeover(place.agentId, place.runId);
-  if (!held) return null;
+  const captcha = useHeldCaptcha(place.agentId, place.runId);
+  if (!held && !captcha) return null;
   const name = dir.liveAgentName(place.agentId) ?? t("channel.unknownAgent");
   return (
     <Message
@@ -5810,6 +5981,7 @@ function MessageRow({
   lastOfRun = false,
   dmPersonId,
   seen: _seen,
+  codingAction,
   helping,
   readOnly = false,
   run = "solo",
@@ -5833,6 +6005,7 @@ function MessageRow({
   dmPersonId?: string;
   /** My latest message, which they read: their face in that slot. */
   seen?: boolean;
+  codingAction?: ReactNode;
   /** Posted by a run answering another agent's question from here: "ajudando o Theo · Ver conversa". */
   helping?: RunConsultation;
   /** Shown where the person can't act on it (a question opened in the panel): no feedback, reactions or menu. */
@@ -5862,6 +6035,7 @@ function MessageRow({
   const inChannel = thread !== null;
   /** What the person can do with it, built once the row is reached. */
   const tools: MessageToolsRef = useRef(null);
+  const ownThread = useChannelThread((view) => view?.byId.get(m.id));
   const agent = m.author.type === "agent" ? dir.agentById.get(m.author.id ?? "") : undefined;
   const person = m.author.type === "person" ? dir.memberById.get(m.author.id ?? "") : undefined;
   // An agent's message that mentions agents has one too: whom it handed work to, and who it only mentioned (ADR 0089).
@@ -5976,6 +6150,7 @@ function MessageRow({
   const replyRun = mediaAfter ? null : m.agentRunId;
   // "Responder": the message this one quotes.
   const quoted = carried.quoted ?? replyContext ?? null;
+  const outside = useMemo(() => outsideQuotesOf(m.meta), [m.meta]);
   // About part of a live file (ADR 0199): its line in the same place, opening that part in the file.
   const liveRef = useMemo(() => messageLiveRef(m), [m]);
   // A mission's cards (ADR 0029): the plan, a decision, a review; a report says where it ran.
@@ -5990,7 +6165,22 @@ function MessageRow({
   const missionSuggestion = m.author.type === "person" ? missionSuggestionOf(meta) : null;
   // A mission proposed from here whose thread lives elsewhere: its link card under the reply.
   const missionLink = m.author.type === "agent" ? missionLinkOf(meta) : null;
-  // A code session it suggested for a change asked here (ADR 0215 §11): the person's card under the reply.
+  // New tasks run in a connected app. Old session suggestions still show their history.
+  const forwarded = codingUpdateLabel(m);
+  const coding = m.author.type === "agent" && !m.local ? codingTaskId(meta) : null;
+  const acknowledgement = codingAcknowledged(m);
+  const codingCard = coding && !acknowledgement;
+  const codingEntry = coding && (
+    <CodingTaskCard
+      agent={name}
+      key={coding}
+      id={coding}
+      message={m}
+      fallback={body}
+      readOnly={readOnly}
+      thread={ownThread}
+    />
+  );
   const codeSuggestion = m.author.type === "agent" && !m.local ? codeSuggestionOf(meta) : null;
   // Preparing the mission's copy of the project failed (ADR 0044): the card with "Tentar de novo".
   const missionSetup = missionSetupOf(meta);
@@ -6017,7 +6207,10 @@ function MessageRow({
     ) : null;
   // Another agent's message in an agent's DM (it helps that agent): its name on its first line, the DM names only one.
   const look = useContext(MessageLookContext);
-  const helpingLook = useMemo(() => (helping && look ? { ...look, names: true } : null), [helping, look]);
+  const helpingLook = useMemo(
+    () => ((helping || forwarded !== null) && look && !look.names ? { ...look, names: true } : null),
+    [helping, forwarded, look],
+  );
   // Nobody called it: it joined the conversation on its own (`meta.joined`).
   const joined = m.author.type === "agent" && meta.joined === true;
   const joinedTip = joined ? t("chat.joined.tip", agentGrammar(name)) : null;
@@ -6025,11 +6218,14 @@ function MessageRow({
   const issueWork = issueWorkOf(meta);
   // Mount the actions and their channel, account and machine queries only on replies that carry them.
   const savedAgent = m.author.type === "agent" && !m.local;
-  const changes = savedAgent && !live && m.actions?.length ? shownReceipts(m) : [];
+  const changes = savedAgent && !live && m.actions?.length ? shownReceipts(m, me.user.id) : [];
   // The face follows the last bubble, above files and reactions. A request or work update comes after the changes.
-  const laterBubble = Boolean(!live && (approvalId || question || secretRequest || m.longWork || m.meta?.routineRuns));
+  const laterBubble = Boolean(
+    !live && (approvalId || question || secretRequest || codingCard || m.longWork || m.meta?.routineRuns),
+  );
   const reach = savedAgent ? reachOf(meta) : [];
   const offer = savedAgent ? feedbackOfferFor(meta, me.user.id) : null;
+  const contact = savedAgent && contactOfferFor(meta, me.user.id);
   const toolOff = m.author.type === "agent" ? messageToolOff(meta) : null;
   // "O Claude Code não está disponível agora": its computer is offline; one card that waits, then says it's back.
   const brainNotice = m.author.type === "agent" ? brainUnavailableOf(meta) : null;
@@ -6057,9 +6253,11 @@ function MessageRow({
     memoryUpdates.length > 0 ||
     question ||
     secretRequest ||
+    codingCard ||
     missionCard ||
     issueWork;
-  const feedback = !readOnly && m.author.type === "agent" && !card && !m.local && !live && !mediaAfter;
+  const feedback =
+    forwarded === null && !readOnly && m.author.type === "agent" && !card && !m.local && !live && !mediaAfter;
   // A row with a bar has the same actions in a menu a long press opens on touch (an agent's sticker gets a person's).
   const personBar = (m.author.type === "person" || mediaAfter) && !m.local;
   const deletable = !readOnly && mayDeleteMessage(qc, org, me.user.id, m);
@@ -6072,6 +6270,7 @@ function MessageRow({
         ? "delete"
         : null;
   const agentName = agent?.name ?? t("channel.unknownAgent");
+  const clockWords = formatTime(i18n.language, m.createdAt);
   // Watched live here: the steps it took stay in the block, folded ("3 passos"), instead of the summary.
   const keptAll = seenLive?.work?.length ? seenLive.work : null;
   const keptSteps =
@@ -6089,6 +6288,7 @@ function MessageRow({
       !callRecording &&
       // A secret request's card names the key itself: its fallback text ("Theo asked for a key") is for pushes.
       !secretRequest &&
+      !codingCard &&
       !issueWork &&
       !waitNotice &&
       !noAi &&
@@ -6294,9 +6494,13 @@ function MessageRow({
         bare={waiting || (!bodyShown && !voiceInBubble)}
         bubbleTail={changes.length > 0 || laterBubble}
         quote={
-          quoted || liveRef ? (
+          quoted || liveRef || outside.length > 0 ? (
             <>
               {quoted && <QuotedMessage reply={quoted} />}
+              {outside.map((post, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: the posts are fixed with the message, in order
+                <QuotedMessage key={i} reply={post} />
+              ))}
               {liveRef && <LiveRefLine liveRef={liveRef} />}
             </>
           ) : undefined
@@ -6357,10 +6561,13 @@ function MessageRow({
         author={authorNode}
         authorLabel={name}
         tags={authorTags}
-        time={
-          live ? <RunClock run={live} /> : <time dateTime={m.createdAt}>{formatTime(i18n.language, m.createdAt)}</time>
+        time={live ? <RunClock run={live} /> : <time dateTime={m.createdAt}>{clockWords}</time>}
+        timeText={live || !TIME_IN_BUBBLE ? undefined : clockWords}
+        gutterTime={
+          live || TIME_IN_BUBBLE ? undefined : (
+            <time dateTime={m.createdAt}>{formatClock(i18n.language, m.createdAt)}</time>
+          )
         }
-        gutterTime={live ? undefined : <time dateTime={m.createdAt}>{formatClock(i18n.language, m.createdAt)}</time>}
         meta={m.local || live ? undefined : details}
         note={joinedTip ? { label: t("chat.joined.label"), tip: joinedTip } : undefined}
         mark={
@@ -6463,6 +6670,12 @@ function MessageRow({
                     borderStartEndRadius: caption === "end" ? "var(--bubble-r-joined)" : undefined,
                   }}
                 >
+                  {forwarded !== null && (
+                    <span className="coding-forwarded">
+                      <Icon name="redo" size={14} />
+                      {forwarded ? t("coding.relayed", { app: forwarded }) : t("coding.update")}
+                    </span>
+                  )}
                   {bodyShown && (
                     <ClippedBody id={m.id} body={shownBody} addressed={answer || mentionsMe} lead={talk?.lead}>
                       {(clip, lead) => (
@@ -6483,6 +6696,7 @@ function MessageRow({
                       )}
                     </ClippedBody>
                   )}
+                  {codingAction}
                   {voiceInBubble && <ChatVoice message={m} voice={voice} bubble />}
                 </MessageText>
               )}
@@ -6552,6 +6766,7 @@ function MessageRow({
               {savedAgent && Boolean(meta.teamChecks) && <TeamChecks message={m} />}
               {reach.length > 0 && <ReachLines message={m} list={reach} />}
               {offer && <FeedbackOfferRow message={m} offer={offer} />}
+              {contact && <ContactOfferRow />}
               {agent &&
                 memoryUpdates
                   .filter((u) => u.action !== "proposed")
@@ -6593,6 +6808,7 @@ function MessageRow({
               {missionReport && <MissionReportExtras report={missionReport} message={m} />}
               {missionStart && <MissionStartLink message={m} />}
               {missionLink && <MissionLinkCard link={missionLink} />}
+              {!acknowledgement && codingEntry}
               {codeSuggestion && <CodeSuggestionCard message={m} suggestion={codeSuggestion} />}
               {issueWork && (
                 <IssueWorkCard work={issueWork} authorId={m.author.type === "person" ? (m.author.id ?? null) : null} />
@@ -6655,9 +6871,12 @@ function MessageRow({
               {/* Everyone's reactions (👍/👎 on an agent's reply are its feedback, in the same pills). */}
               {!m.local && !readOnly && <RowReactions message={m} feedback={feedback} />}
               {/* A "Responder" thread went on from here: its line (opens the panel). */}
-              {threadLine && !talkFile && <ThreadReplyLine thread={threadLine.thread} count={threadLine.count} />}
+              {acknowledgement && inChannel && codingEntry}
+              {threadLine && !talkFile && !coding && (
+                <ThreadReplyLine thread={threadLine.thread} count={threadLine.count} />
+              )}
               {/* Its agents answer in its thread (ADR 0214) and no reply is there yet: who is replying. */}
-              {thread === "none" && !talkFile && !m.threadId && !m.local && (
+              {thread === "none" && !coding && !talkFile && !m.threadId && !m.local && (
                 <ThreadReplyingLine messageId={m.id} channelId={m.channelId} />
               )}
               {/* A comment on a picture, a video or a PDF that was resolved (ADR 0208): by whom, when. */}

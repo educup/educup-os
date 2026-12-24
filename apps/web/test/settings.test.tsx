@@ -753,7 +753,7 @@ describe("Configurações do workspace", () => {
         .getAllByRole("link")
         .map((l) => l.lastChild?.textContent),
     ).toEqual([
-      // With their notifications, who approves for them and their AI apps (ADR 0119) as its tabs.
+      // With their notifications and their AI apps (ADR 0119) as its tabs.
       "Sua conta",
       "Aparência",
       // The people, where a member who may not invite suggests someone (ADR 0090).
@@ -764,8 +764,8 @@ describe("Configurações do workspace", () => {
       // Their own logins, keys and contacts (ADR 0144).
       "Cofre",
     ]);
-    // What no entry holds is under Advanced: the devices on a self-hosted server, and AGPL's legal notices and the
-    // attribution, for everyone (the section 7(b) term in NOTICE).
+    // What no entry holds is under Advanced: who approves for them first, the devices on a self-hosted server, and
+    // AGPL's legal notices and the attribution, for everyone (the section 7(b) term in NOTICE).
     await click(within(nav).getByRole("button", { name: "Avançado" }));
     expect(
       within(nav)

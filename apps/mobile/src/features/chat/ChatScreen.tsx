@@ -40,7 +40,7 @@ import { useOrg } from "@/providers/org";
 import { usePush } from "@/providers/push";
 import { Button, GroupedList, GroupedRow, IconButton, SCREEN_X, Segmented, useToast } from "@/ui";
 import { COMPOSER_FIELD, createComposerFloat } from "@/ui/Composer";
-import { EdgeBlur } from "@/ui/EdgeBlur";
+import { ChatEdgeScope, EdgeBlur } from "@/ui/EdgeBlur";
 import { router } from "@/ui/navigation";
 import { usePane } from "@/ui/pane";
 import { ToastAnchorInView } from "@/ui/Toast";
@@ -68,7 +68,7 @@ import { ChannelHello } from "./ChannelHello";
 import { ChatSkeleton } from "./ChatSkeleton";
 import { ChatWallpaper, WallpaperBand } from "./ChatWallpaper";
 import { takeComposerRequest, useComposerRequest } from "./composer-request";
-import { openingDockHeight, rememberDockHeight } from "./dock-height";
+import { LIST_END_AIR, openingDockHeight, rememberDockHeight } from "./dock-height";
 import { FirstDay } from "./FirstDay";
 import { ForumView } from "./Forum";
 import { GroupCover, useGroupConversation } from "./GroupCover";
@@ -106,8 +106,6 @@ const KEYBOARD_GAP = 8;
  * frame by frame on its progress (so dragging the keyboard down closes it back too).
  */
 const DOCK_REST = 16;
-/** Air under the conversation's last message, before the composer's box. */
-const LIST_END_AIR = 22;
 /** The composer's box over its field (`ChatDock`'s `composer`): part of the gap from the list's end to the field. */
 const DOCK_TOP = 6;
 /** The dock with a one-line field and nothing over it, above its bottom padding: the box's top and the field. */
@@ -379,6 +377,7 @@ function Chat({
     unseen,
     waitingFirst,
     waitingHere,
+    approvalsAway,
     markTouched,
   } = follow;
   const { freeze, leavePlace, placeNow, stickers, takeOver } = useKeepPlace({ sheet, follow });
@@ -939,7 +938,11 @@ function Chat({
             focused={focused}
           />
         ) : null}
-        <View style={[styles.screen, { backgroundColor: c.bg }]} onTouchStart={markTouched} onLayout={onScreenLayout}>
+        <ChatEdgeScope
+          style={[styles.screen, { backgroundColor: c.bg }]}
+          onTouchStart={markTouched}
+          onLayout={onScreenLayout}
+        >
           {PERF_BENCH ? <OpeningMark at="wall" /> : null}
           {walled && wallSize ? (
             <ChatWallpaper
@@ -1367,6 +1370,7 @@ function Chat({
                       awayAsk={awayAsk}
                       seeAsk={seeAsk}
                       asking={shownMessages}
+                      approvalsAway={approvalsAway}
                       runs={runs}
                       lineBase={lineBase}
                       consultData={consultData}
@@ -1450,7 +1454,7 @@ function Chat({
             />
           )}
           {PERF_BENCH ? <OpeningMark at="renderEnd" /> : null}
-        </View>
+        </ChatEdgeScope>
       </AskStoreProvider>
     </CodeConversation.Provider>
   );

@@ -1306,8 +1306,11 @@ export const featureKeysPtBR = {
       personal_agents: "agentes pessoais, pausar, chave do workspace, orçamento",
       computers: "dispositivos, máquinas, computador, celular",
       storage: "arquivos, S3, armazenamento",
+      captcha: "captcha, verificação, navegador, HTTPS, franquia, desafio",
       import: "exportar, importar, migrar",
       audit: "registro, histórico, log",
+      contact: "ajuda, suporte, contato, dúvida, chat",
+      feedback: "bug, problema, ideia, sugestão, relatar",
     },
   },
   /** Você › Personalizar Conversas: which of Conversas' parts show and in what order (`HomeLayoutPage`). */
@@ -1384,6 +1387,9 @@ export const featureKeysPtBR = {
     edit: "Editar",
     status: "Status",
     workspace: "Workspace",
+    help: "Ajuda",
+    helpCenter: "Central de ajuda",
+    whatsNew: "Novidades",
     workspaceMore_one: "Mais {{count}}",
     workspaceMore_other: "Mais {{count}}",
     workspaceMoreElsewhere_one: "Mais {{count}}, em outro servidor",
@@ -3604,6 +3610,8 @@ export const featureKeysPtBR = {
     codeText: "Envie a mensagem que abre lá e depois volte aqui.",
     openFailed: "Não deu para abrir o {{surface}} neste celular. Envie o código abaixo para ele.",
     orType: "Ou envie este código lá",
+    appCodeText: "Entre com o {{surface}} na página que abrir e depois volte aqui.",
+    appOpenFailed: "Não deu para abrir a página neste celular. Tente de novo ou vincule pelo computador.",
   },
   arrival: {
     ai: {

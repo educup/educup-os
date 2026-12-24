@@ -126,7 +126,7 @@ describe("the opening's files (vite-opening-chunks.ts)", () => {
       ...["common-public-drive-screen-libs", "common-public-drive", "common-public-drive-later"],
       ...["start-libs", "start-under", "start-base", "start-client", "start-kit", "start"],
       ...["shared", "shell-kit", "shell-setup", "shell"],
-      ...["chat-live", "chat-kit", "chat-documents", "chat-cards", "chat-work", "chat"],
+      ...["chat-live", "chat-kit", "chat-documents", "chat-cards", "chat-work", "chat-coding", "chat"],
     ];
     const graph = graphOf(APP);
     for (const [id, name] of layers)

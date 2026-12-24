@@ -7,6 +7,7 @@ import { agentManagerIds, agentOwnerIds, OWNER_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
 import { accountablePerson, runAuthorityById } from "./authority";
 import { autonomyNoteFor, proposalCardOf } from "./brakes";
+import { peopleInLiveCall } from "./calls/calls";
 import { readableChannelIds } from "./channels";
 import { codeSessionOfChannel } from "./code-sessions";
 import { confidentialThreadSql, isConfidential, threadIsConfidential } from "./confidential";
@@ -257,7 +258,9 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
         ? { ...input, userIds: [...input.userIds].filter((id): id is string => !!id && audience.has(id)) }
         : input,
     );
-  const done = new Set<string>(authorUser ? [authorUser] : []);
+  // Who is in this conversation's live call follows it there: nothing of it rings them until they leave.
+  const inCall = await peopleInLiveCall(db, message.channelId);
+  const done = new Set<string>([...(authorUser ? [authorUser] : []), ...inCall]);
 
   // An agent's answer: the person behind its run hears it (ADR 0071), once per conversation until read, so they
   // can close the tab while it works. Not a routine's (its creator hears `routine_finished`), not a run that
@@ -294,6 +297,7 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
       channel.visibility === "public" &&
       (await isOrgMember(deps, orgId, asker));
     if (
+      done.has(asker) ||
       message.mentionedUserIds.includes(asker) ||
       // A work the person stopped themselves tells them nothing new.
       (meta.workEnd as { byUserId?: unknown } | undefined)?.byUserId === asker ||

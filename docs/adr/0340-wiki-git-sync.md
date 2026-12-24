@@ -13,7 +13,7 @@ cannot distinguish a local edit from a remote edit, preserve their common base o
 
 ### Connecting an existing wiki
 
-Migration 0476 adds two empty tables. It neither updates wiki pages nor sets up a connection. Existing imports,
+Migration 0521 adds two empty tables. It neither updates wiki pages nor sets up a connection. Existing imports,
 links, versions, audiences and trash continue to work independently. There is no Git activity for an unconnected wiki.
 
 A workspace member with both `edit_wiki` and `manage_connectors` opens **Wiki → More → Git sync**. They choose

@@ -1,4 +1,4 @@
-import type { BrowserBatchCommand } from "@agenteschat/adapters";
+import type { BrowserBatchCommand, MachineReplies } from "@agenteschat/adapters";
 import {
   type ActTarget,
   observeSnapshot,
@@ -22,6 +22,15 @@ export type BrowserReply = { ok: true; data: unknown } | { ok: false; text: stri
 
 /** How one tool call reaches the agent's browser (its machine, agent and sites already bound). */
 export interface BrowserLink {
+  detectCaptcha?(): Promise<MachineReplies["browser.captcha.detect"]>;
+  applyCaptcha?(request: {
+    attemptId: string;
+    expectedFingerprint: string;
+    widgetId: string;
+    token: string;
+    userAgent?: string;
+    expiresAt: number;
+  }): Promise<MachineReplies["browser.captcha.apply"]>;
   /**
    * `words`: its arguments are the run's own words (a wait's text, a selector), sent only where its readers allow, checked
    * at the send itself (`fencedSend`, ADR 0283 nineteenth round).

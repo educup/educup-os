@@ -398,6 +398,7 @@ export const SELF_TESTED = [
   "groupedge",
   "menuitem",
   "rowpad",
+  "settingcols",
   "emptyselect",
   "toolorder",
   "toolrow",

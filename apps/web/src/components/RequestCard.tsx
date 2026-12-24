@@ -289,6 +289,7 @@ export function RequestCard({
   who: whoProp,
   asker,
   source,
+  elsewhere,
   close,
   lead,
   heading,
@@ -330,11 +331,12 @@ export function RequestCard({
   asker?: string;
   /** Where it was asked, after the kind ("Thread · #eng"), where the card stands away from its conversation. */
   source?: ReactNode;
+  /** A request from outside this list docks without a stub. Its links open the review and the source. */
+  elsewhere?: { links: ReactNode; neutral?: boolean };
   /** A close at the first line's end (a choice card's ×, ADR 0124: folds it for this reader, declines nothing). */
   close?: ReactNode;
   /**
-   * The agent's own words, at a message's size: what it asks (a question), or why (an approval, a secret: three lines
-   * at most). None on a card whose object says it all (one of a summary's).
+   * The agent's own words, at a message's size. A question says what it asks and a pending approval says why in full.
    */
   lead?: ReactNode;
   /**
@@ -455,7 +457,7 @@ export function RequestCard({
       ? (t as unknown as (key: string) => string)(`ask.card.${kind}`)
       : asker && mine
         ? t("chat.request.asksYou", { name: asker })
-        : askKindWords(t, kind, mine);
+        : askKindWords(t, kind, mine && !elsewhere?.neutral);
   // Every card says what it is on its first line, an approval in its conversation too (ADR 0273, addendum of
   // 2026-12-14): one anatomy for every request.
   const topLine = !headless || waitsOnOther;
@@ -465,7 +467,15 @@ export function RequestCard({
   const leadTitles = !heading && ASKS.has(kind) && said;
   const why =
     said && !(inChat && leadTitles) ? (
-      <p className={heading ? "rq__why" : cx("rq__lead", leadTitles && "rq__lead--title")}>{inlineWords(lead, "rq")}</p>
+      <p
+        className={
+          heading
+            ? cx("rq__why", kind === "approval" && !ended && "rq__why--whole")
+            : cx("rq__lead", leadTitles && "rq__lead--title")
+        }
+      >
+        {inlineWords(lead, "rq")}
+      </p>
     ) : null;
   // "Ver …": in a conversation a chevron at the title line's end (named by its words), elsewhere its words.
   const opens = Boolean(more && !object && (details || onOpenChange));
@@ -524,7 +534,7 @@ export function RequestCard({
           name={agent?.name ?? ""}
           size="sm"
           className="rq__face"
-          state={mine ? "waiting" : undefined}
+          state={mine && !elsewhere?.neutral ? "waiting" : undefined}
         />
       )}
       {!headless && (
@@ -568,6 +578,7 @@ export function RequestCard({
       {heading && why}
       {inChat && waiting && <div className="rq__waits">{waiting}</div>}
       {preview && !(open && details) && <div className="rq__preview">{preview}</div>}
+      {elsewhere?.links}
       {opens && !inChat && (
         <RequestMore open={open} onClick={toggle} name={hideDetails ?? moreName}>
           {hideDetails ?? more}
@@ -618,6 +629,7 @@ export function RequestCard({
       className={cx(
         "rq ac-msgcard",
         docks && "rq--docked",
+        elsewhere && "wait-review",
         // An agent asking a person: in a message, one of its bubbles.
         ASKS.has(kind) && "rq--ask",
         muted && "rq--muted",
@@ -646,6 +658,7 @@ export function RequestCard({
     </div>
   );
   if (!docks) return card;
+  if (elsewhere) return docked.slot ? createPortal(card, docked.slot) : null;
   return (
     <>
       <RequestStub
@@ -661,10 +674,6 @@ export function RequestCard({
   );
 }
 
-/**
- * A docked request's place among the messages: one line of what it asks, the pulsing mark, and where it is ("Below"):
- * pressed, its card comes to the front of the dock and lights up.
- */
 /** What each docked kind is, as a picture at the start of its stub: what it asks, at a glance. */
 const STUB_ICONS: Partial<Record<RequestKind, IconName>> = {
   approval: "shield",
@@ -679,6 +688,7 @@ const STUB_ICONS: Partial<Record<RequestKind, IconName>> = {
   event: "calendar",
 };
 
+/** A press brings the request forward. The action and "View" wrap together, then "View" on its own. */
 function RequestStub({
   ref,
   kind,
@@ -697,15 +707,22 @@ function RequestStub({
 }) {
   const { t } = useTranslation();
   return (
-    <Button ref={ref} variant="bare" className={cx("rq-stub", bubbles && "rq-stub--bubbles")} onClick={onShow}>
+    <Button
+      ref={ref}
+      variant="bare"
+      className={cx("rq-stub ac-iconline", bubbles && "rq-stub--bubbles")}
+      onClick={onShow}
+    >
       <Icon name={STUB_ICONS[kind] ?? "clock"} size={16} className="rq-stub__icon" />
-      <span className="rq-stub__words">
-        <b>{words}</b>
-        {what && <span className="rq-stub__what">{what}</span>}
-      </span>
-      <span className="rq-stub__where ac-iconline">
-        {t("ask.dock.below")}
-        <Icon name="arrowDown" size={14} />
+      <span className="ac-actline">
+        <b className="rq-stub__kind">{words}</b>
+        <span className="ac-actline">
+          {what && <span className="rq-stub__what">{what}</span>}
+          <span className="rq-stub__where ac-iconline">
+            {t("ask.dock.below")}
+            <Icon name="arrowDown" size={14} />
+          </span>
+        </span>
       </span>
     </Button>
   );

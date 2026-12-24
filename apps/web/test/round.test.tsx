@@ -59,7 +59,7 @@ describe("a teammate's receipt", () => {
     await go(`c/${ENG_ID}`, withChatPrefs(seedState(), { channelStyle: "bubbles" }));
     const message = ask();
     expect(message.querySelectorAll(".ac-receipt__check")).toHaveLength(1);
-    expect(message.querySelector(".ac-msg__text > .ac-msg__bubble-check .ac-receipt__check")).not.toBeNull();
+    expect(message.querySelector(".ac-msg__text > .ac-msg__in-time .ac-receipt__check")).not.toBeNull();
     expect(message.querySelector(".ac-msg__text > .ac-msg__bubble-face")).not.toBeNull();
   });
 });

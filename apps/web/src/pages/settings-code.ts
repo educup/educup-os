@@ -40,6 +40,9 @@ export const IntegrationAppsSection = lazyDialog(() =>
   import("@/components/IntegrationApps").then((m) => m.IntegrationAppsSection),
 );
 export const InvitesPage = lazyDialog(() => import("./InvitesPage").then((m) => m.InvitesPage));
+export const LinkedAccountsSection = lazyDialog(() =>
+  import("@/components/SurfaceLink").then((m) => m.LinkedAccountsSection),
+);
 export const MediaSettingsSection = lazyDialog(() =>
   import("@/components/MediaSettings").then((m) => m.MediaSettingsSection),
 );

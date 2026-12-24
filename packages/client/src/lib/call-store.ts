@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { CallKind, CallVoice } from "../calls/types";
-import { CALL_AUDIO_DEFAULT, type CallAudio } from "./call-audio";
+import { CALL_AUDIO_DEFAULT, type CallAudio } from "./call-audio-prefs";
 import type { Caption, FaceState } from "./call-faces";
 import type { CallIdleStage } from "./call-idle";
 import { type CallAgentActivity, MY_SPEECH_IDLE, type MySpeech, mySpeechAfter, stampSpeakers } from "./call-room";
@@ -61,6 +61,10 @@ export interface CallSnapshot {
   cameraOn: boolean;
   screenOn: boolean;
   captionsOn: boolean;
+  /** My connection has been poor for a while: my tile says so. */
+  poorLink: boolean;
+  /** My camera is on but sends nothing: my tile says others can't see it. */
+  cameraStuck: boolean;
   members: CallMember[];
   faces: Record<string, FaceState>;
   /** The newest captions, oldest first. */
@@ -89,7 +93,9 @@ export const CALL_IDLE_SNAPSHOT: CallSnapshot = {
   audio: CALL_AUDIO_DEFAULT,
   cameraOn: false,
   screenOn: false,
-  captionsOn: true,
+  captionsOn: false,
+  poorLink: false,
+  cameraStuck: false,
   members: [],
   faces: {},
   captions: [],

@@ -4,7 +4,7 @@ import { type ConsultationOrigin, mergeOrigins } from "./consultation-origins";
 import { createAgentRuns, type RunTrigger } from "./dispatch";
 import { publishChannelEvent, publishMessageCreated } from "./events";
 import { insertMessage, type Message, messageView } from "./messages";
-import { type Notice, SELF_REPORT_NOTICES } from "./notices";
+import { callAskOf, type Notice, SELF_REPORT_NOTICES } from "./notices";
 import type { ArtifactLink } from "./run-tools";
 import { type AgentRun, replyThreadOf } from "./runs";
 
@@ -104,6 +104,8 @@ export async function publishDelivery(
   if (!pubsub) return;
   // A routine's post grown in place (`deliverRoutineReport`): redrawn where it is, never a new line in the lists.
   await publishMessageCreated(pubsub, messageView(delivered.message), { activity: !delivered.added });
+  // Work asked out loud in a call shows at work on the call's stage, never as a working row in its conversation.
+  const bg = callAskOf(delivered.message.meta) ? { background: true as const } : {};
   for (const run of delivered.runs) {
     await publishChannelEvent(pubsub, {
       type: "agent.thinking",
@@ -111,6 +113,7 @@ export async function publishDelivery(
       threadId: replyThreadOf(run),
       agentId: run.agentId,
       runId: run.id,
+      ...bg,
     });
   }
 }

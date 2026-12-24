@@ -61,3 +61,10 @@ Native agents use `ask_choices`. External agents with permission to reply use `r
 The external card is a conversation-only attachment of a human-directed reply. Under the audience lock its pending post claim must match the organization, author, channel and thread. The card and post commit together. A failed outer transaction schedules a reference check before blob cleanup. Ordinary file delivery still requires its own authorization.
 
 The server resolves selected indexes against stored labels. Combined selections and notes use the existing written-answer slot. The first accepted submission produces one person-authored message in the card's conversation, routed only to its agent. Skipped questions are omitted. Editing that message does not reopen the card.
+
+## Addendum 2026-12-19 — a choice already asks the question
+
+The turn controller sees a pending choice on the reply after a successful `ask_choices`. The words around the
+card may sound like a question or a promise to continue. In a conversation the controller lets the card wait for
+the person's reply instead of prompting the agent to ask again or to start the work. A card with `go_on` lets the
+agent act on the recommendation. The marker belongs to the pending reply and stays out of the posted artifact.

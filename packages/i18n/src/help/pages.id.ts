@@ -909,7 +909,7 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "docker compose stop agentes\ndocker compose exec -T postgres dropdb -U agentes --force agentes\ndocker compose exec -T postgres createdb -U agentes agentes\ndocker compose exec -T postgres pg_restore -U agentes -d agentes --exit-on-error < agentes.dump\ndocker compose start agentes",
           },
-          "Pulihkan ke versi yang membuat cadangan itu, atau versi yang lebih baru.",
+          "Pulihkan ke versi yang membuat cadangan itu, atau versi yang lebih baru. Untuk cadangan berkelanjutan yang bisa memulihkan ke momen mana pun (`BACKUP_MODE=pitr`, dengan WAL-G), lihat panduan lengkap di bawah.",
         ],
       },
       {
@@ -1153,6 +1153,15 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "**Buat agen** di bilah samping membuat agen baru, atau kamu bisa [membawa agen dari aplikasi lain](/help/import). Setiap agen punya halaman sendiri, dibuka dari namanya: instruksinya, AI yang dipakainya berpikir, siapa yang boleh bicara dengannya dan siapa yang boleh mengeditnya, aplikasinya, komputernya, anggarannya, dan memorinya.",
           "Agen hanya memakai yang diizinkan aksesnya (**Pengaturan\u00a0›\u00a0Agen dan akses**), dan di [komputer](/help/computers) hanya yang diizinkan orang di komputer itu.",
+        ],
+      },
+      {
+        id: "skills",
+        heading: "Skill pribadi dan skill tim",
+        blocks: [
+          "Siapa pun bisa meminta agen, “Jadikan ini skill untuk tim” atau “Simpan skill ini untukku saja”. Jika ada beberapa orang di ruang kerja dan kamu tidak menyebutkannya, agen akan memintamu memilih **Hanya aku** atau **Seluruh tim** sebelum menyimpan.",
+          "Untuk berbagi skill pribadi, minta “Bagikan skill laporan-mingguan milikku ke tim”. Kamu juga bisa menjadikan skill tim buatanmu sebagai skill pribadi. Tautan dan file saat ini tetap sama. Versi sebelumnya dan riwayat penggunaan tidak ikut dibagikan.",
+          "Semua orang bisa melihat skill tim di **Skill**. Hanya orang yang bisa mengedit agen yang dapat mengaktifkan skill untuk agen itu. Agen memakai skill pribadi hanya untuk pemiliknya.",
         ],
       },
       {

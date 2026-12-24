@@ -12,6 +12,7 @@
  * loads, what happened when the person has something to do), one line, at most two buttons and a link.
  */
 
+import { clockHour } from "@agenteschat/client/lib/format";
 import { checkServer, isTailnet, serverHost } from "@agenteschat/client/lib/server";
 import { bootSky, startSky } from "@agenteschat/ui/sky/engine";
 import { invoke } from "@tauri-apps/api/core";
@@ -579,7 +580,7 @@ function stuck(waited: number) {
 /** "15:32": the hour and minute in the person's own way. */
 function clockTime(ms: number): string {
   try {
-    return new Date(ms).toLocaleTimeString(systemLocale(), { hour: "2-digit", minute: "2-digit" });
+    return new Date(ms).toLocaleTimeString(systemLocale(), { hour: clockHour(systemLocale()), minute: "2-digit" });
   } catch {
     return new Date(ms).toLocaleTimeString();
   }

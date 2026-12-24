@@ -1,7 +1,10 @@
 import {
   browserHandoffOf,
   browserTrailOf,
+  type CodingTask,
   codeSuggestionOf,
+  codingAcknowledged,
+  codingUpdateLabel,
   desktopTrailOf,
   isPinnedSelection,
   keys,
@@ -32,7 +35,7 @@ import { artifactRefs, fileTalk, talkFileOf } from "@agenteschat/client/lib/arti
 import { managesAgent } from "@agenteschat/client/lib/audience";
 import { channelRefsOf } from "@agenteschat/client/lib/channel-refs";
 import { type RunPosition, runAround } from "@agenteschat/client/lib/chat";
-import { mineOnRight } from "@agenteschat/client/lib/chat-look";
+import { mineOnRight, TIME_IN_BUBBLE } from "@agenteschat/client/lib/chat-look";
 import { choiceReplyLine, choiceReplyRows } from "@agenteschat/client/lib/choices";
 import type { ConsultPairItem } from "@agenteschat/client/lib/consult-group";
 import { spilledText } from "@agenteschat/client/lib/devices";
@@ -59,7 +62,7 @@ import { isTalkerReply, routineReportText, talkerWaited } from "@agenteschat/cli
 import { modelStandInText } from "@agenteschat/client/lib/plan-usage";
 import { messageProposalCards } from "@agenteschat/client/lib/proposals";
 import { reachHandoffs, reachOf } from "@agenteschat/client/lib/reach";
-import { replyOf } from "@agenteschat/client/lib/reply";
+import { outsideQuotesOf, replyOf } from "@agenteschat/client/lib/reply";
 import {
   isReminderMessage,
   leadingMention,
@@ -153,8 +156,8 @@ import { useBubbleCap } from "./bubble-cap";
 import { ChatMedia } from "./ChatMedia";
 import { ClippedMessage, OpenedMessagesContext } from "./ClippedMessage";
 import { ConsultPairRow, useRunConsults } from "./ConsultGroup";
-import { ApprovalInline, QuestionCard, ThreadLink, ThreadReplyingLink } from "./cards";
-import { FeedbackOfferRow } from "./FeedbackOffer";
+import { ApprovalInline, CodingThreadLink, QuestionCard, ThreadLink, ThreadReplyingLink } from "./cards";
+import { ContactOfferRow, FeedbackOfferRow } from "./FeedbackOffer";
 import { githubCommentLabel } from "./GithubComment";
 import { useHoldParts } from "./hold/store";
 import { HandedTaskChips, IssueWorkCard, ViewChips } from "./issue-work";
@@ -174,9 +177,11 @@ import {
   CHAT_TEXT_MAX_SCALE,
   chatNameOf,
   chatTimeOf,
+  codingLaunchOf,
   consultationsOf,
   DOUBLE_TAP_MS,
   deliveryCaption,
+  endsInWords,
   HEADING_FACE,
   hangsUnder,
   incomingFill,
@@ -190,6 +195,7 @@ import {
   missionPlanOf,
   nameInk,
   outgoingTimePlacement,
+  postedCardLayout,
   questionOf,
   ROW_BODY_INSET,
   reactionPills,
@@ -312,6 +318,8 @@ interface RowProps {
   showDelivery?: boolean;
   /** Shown where the person can't act on it (two agents' conversation): no long press, reactions or block. */
   readOnly?: boolean;
+  /** Archived threads and people who cannot post may still read a connected task. */
+  canReply?: boolean;
   /** On its thread's own screen: a long message between agents is read whole there. */
   inThread?: boolean;
   /** The works its run handed over whose cards it draws, and its run's questions drawn elsewhere (`placeConsults`). */
@@ -337,6 +345,7 @@ function RowBody({
   seenBy,
   showDelivery = false,
   readOnly = false,
+  canReply = false,
   inThread = false,
   run: runAt = "solo",
   above,
@@ -347,7 +356,7 @@ function RowBody({
   before,
 }: RowProps) {
   // The app's words, language and clock, read once for every row (`RowEnv`).
-  const { t, language, when } = useRowEnv();
+  const { t, language, when, fontScale } = useRowEnv();
   // Its hold lines the reactions and the menu up with the painted bubble (ADR 0339).
   const holdParts = useHoldParts();
   // Mine and not sent for lack of a connection: it waits and goes by itself when the connection is back.
@@ -398,6 +407,13 @@ function RowBody({
   };
   const qc = useQueryClient();
   const orgId = useRowOrgId();
+  let source = codingUpdateLabel(m);
+  if (source === "" && meta?.codingUpdate) {
+    // Old relays lack a provider. Reuse only this task's cached label, never another session in the thread.
+    const id = (meta.codingUpdate as { id: string }).id;
+    const task = qc.getQueryData<CodingTask>(keys.codingTask(orgId, id));
+    if (task?.id === id && task.threadId === m.threadId) source = codingUpdateLabel(m, task.provider);
+  }
   const org = useRowOrgSummary();
   const spilled = isAgent ? spilledText(t, meta, org) : null;
   const shows = useShowsWork(org);
@@ -446,6 +462,8 @@ function RowBody({
   // round): its words lose the mentions they open with.
   const reminding = reminder ? reminderOf(meta) : null;
   const reminderRoutine = reminding?.routineId ?? null;
+  const acknowledged = codingAcknowledged(m);
+  const coding = inThread && acknowledged ? null : codingLaunchOf(m);
   const body = reminding && rowBody ? reminderWords(rowBody) : rowBody;
   const workOver = Boolean(m.longWork && workIsOver(m.longWork));
   // The person's picks on a choice card (ADR 0124): compact lines, not a bubble.
@@ -562,14 +580,16 @@ function RowBody({
   const secret = isAgent ? secretRequestOf(meta) : null;
   // The agent needs a person in its browser (ADR 0040): the request, live.
   const handoff = isAgent ? browserHandoffOf(meta) : null;
-  // A card its run posts on the way (Connect, a proposal, an approval, a question, a secret, a handoff), from inside a
-  // call still running: never the run's reply.
-  const postedCard = Boolean(meta?.actionCard || approvalId || question || secret || handoff);
+  const { keepTurn, cardRow } = postedCardLayout(
+    { coding, actionCard: meta?.actionCard, approvalId, question, secret, handoff },
+    body,
+    Boolean(media),
+  );
   // This reply just took its live block's place here: the same tools (and the messages it read) stay, also each time
   // the row comes back into view (`keptTurn`). Only the reply: a card took the work so far, its running call read as
   // stopped, kept it for the whole session, and the reply showed it all again.
   const [kept] = useState(() =>
-    ownWork && m.agentRunId && !postedCard ? keptTurn(m.id, m.agentRunId, Date.now()) : null,
+    ownWork && m.agentRunId && keepTurn ? keptTurn(m.id, m.agentRunId, Date.now()) : null,
   );
   // The line its block opened with stays above the tools, where it was, instead of moving into them (`turnOpener`).
   const opened = kept ? turnOpener(kept.items, body) : null;
@@ -595,8 +615,6 @@ function RowBody({
   const hasFooter = hangsUnder(m, Boolean(thread || replying), cachedReactions, meId);
   const readAsOne = Platform.OS !== "ios" || readMessageAsOne(m, hasFooter, Boolean(works?.length || kept));
   const run = runAround(runAt, above ? hangsUnder(above, aboveThread, aboveReactions, meId) : false, hasFooter);
-  // A card in a row of its own under the same author's words stands as far off them as in the same row.
-  const cardRow = !body && !media && postedCard;
   // Settings it proposes, a workspace action it asks for or a rule to pick: their card (`SettingsProposals`).
   const actionKind = actionCardOf(meta)?.kind;
   const settingsCard =
@@ -654,7 +672,9 @@ function RowBody({
   const nameColor = roleColor ? nameInk(roleColor as AgentColorName, scheme === "dark") : undefined;
   const voiceColor = bubbled && isAgent ? nameInk(color, scheme === "dark") : nameColor;
   const solidInk = bubbled ? bubbleInk(look.tone, c) : undefined;
-  const quote = replyOf(meta);
+  // ponytail: a message from an outside surface shows the first post it replied to or quoted (`outsideQuotesOf`) in
+  // the reply's place, the web all of them. Several lines here once a surface sends more than one.
+  const quote = replyOf(meta) ?? outsideQuotesOf(meta)[0] ?? null;
   // The picture and caption meet at the speaker's side. Replies still lead with what they answer.
   const captioned =
     bubbled &&
@@ -727,7 +747,19 @@ function RowBody({
     <>
       {!onRight && (grouped || (bubbled && !look.names)) ? metadata : null}
       {resolved ? <ResolvedLine resolved={resolved} end={onRight} /> : null}
-      {thread && !meta?.missionStart ? (
+      {coding ? (
+        <CodingThreadLink
+          id={coding}
+          channelId={m.channelId}
+          rootId={m.threadId ?? m.id}
+          thread={thread}
+          agent={agent?.name ?? ""}
+          nameShown={!grouped && (!bubbled || look.names)}
+          inThread={inThread}
+          acknowledged={acknowledged}
+          readOnly={readOnly || !canReply || (!!thread && thread.state !== "open")}
+        />
+      ) : thread && !meta?.missionStart ? (
         <View style={onRight ? styles.meEnd : undefined}>
           <ThreadLink thread={thread} />
         </View>
@@ -809,6 +841,7 @@ function RowBody({
           ),
           label: surfaceTag.label,
           hint: surfaceTag.hint,
+          href: surfaceTag.href,
         }
       : null;
   const viaFoot = viaText && (!via || lastOfRun) ? viaText : null;
@@ -817,6 +850,43 @@ function RowBody({
   const voiced = bubbled && Boolean(voiceOf(meta)) && !brainWait && !deviceWait && !choiceReply;
   const inBubble = (bubbled && Boolean(body) && !brainWait && !deviceWait && !choiceReply) || voiced;
   const quoteAbove = Boolean(quote && !inBubble);
+  // In bubbles the time is the bubble's, after its words with the receipt beside it (where a phone's chat puts it),
+  // always seen: in every bubble whose typed words end it. On their last line when they keep its room (`endsInWords`),
+  // that line's height up; else on a line of its own. Anything else (a card, a file, a voice message) keeps the pull.
+  const stamped =
+    TIME_IN_BUBBLE &&
+    bubbled &&
+    Boolean(body) &&
+    !voiceOf(meta) &&
+    !brainWait &&
+    !deviceWait &&
+    !choiceReply &&
+    !(isAgent && meta?.bodyCode === "no_internet") &&
+    m.local !== "failed";
+  const stampLift =
+    stamped && endsInWords(body) ? (look.text?.lineHeight ?? 24) * Math.min(fontScale, CHAT_TEXT_MAX_SCALE) : 0;
+  const stampWords = stamped ? { time: when.time(m.createdAt), marks: Boolean(receipt || seenBy || mine) } : undefined;
+  // The words' room (`MessageText`'s `stamp`) is text a screen reader reads with them: the time shown is then not read.
+  const stampOf = (ownRow: boolean, ink?: string) =>
+    stamped
+      ? (spoken: boolean) => (
+          <View style={styles.stamp}>
+            <Text
+              variant="caption"
+              tone="muted"
+              style={ink ? [styles.stampInk, { color: ink }] : undefined}
+              {...(spoken
+                ? {}
+                : { accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" as const })}
+            >
+              {when.time(m.createdAt)}
+            </Text>
+            {receipt || seenBy || ownRow ? (
+              <ReceiptMark message={m} mine={ownRow} receipt={receipt} seenBy={seenBy} {...(ink ? { ink } : {})} />
+            ) : null}
+          </View>
+        )
+      : undefined;
   // The gap above the row, empty: its hold lifts the message without it (ADR 0339). Someone's mention of me has a
   // plate reaching into its lower half, and a consultation's line stands a turn under what is above.
   const plated = !onRight && tintsMe && !inBubble && !quoteAbove && liveRef === null;
@@ -829,7 +899,7 @@ function RowBody({
     const placement = outgoingTimePlacement(m.local, run, bubbled);
     const showTime = placement === "footer";
     const swipeTime =
-      placement === "swipe" ? (
+      placement === "swipe" && !stamped ? (
         <SwipeTime>
           <Text variant="caption" tone="muted">
             {when.time(m.createdAt)}
@@ -866,7 +936,7 @@ function RowBody({
         <ThreadBubbleVeil corners={shape} />
         {quote ? <QuotePlate reply={quote} onJump={onQuote} {...(solidInk ? { ink: solidInk } : {})} /> : null}
         {body ? (
-          <ClippedMessage id={m.id} behind={[myFill]} ink={solidInk}>
+          <ClippedMessage id={m.id} behind={[myFill]} ink={solidInk} stamp={stampOf(true, solidInk)} lift={stampLift}>
             <QuotingText
               meta={m.meta}
               onJump={onQuote}
@@ -879,6 +949,7 @@ function RowBody({
               mentionedUserIds={m.mentionedUserIds}
               mentionedAt={m.createdAt}
               {...(solidInk ? { ink: solidInk } : {})}
+              {...(stampWords ? { stamp: stampWords } : {})}
             />
           </ClippedMessage>
         ) : null}
@@ -900,7 +971,7 @@ function RowBody({
           pressed && press && styles.mePressed,
         ]}
       >
-        <SwipeSlide on={bubbled} style={styles.meSlide}>
+        <SwipeSlide on={bubbled && !stamped} style={styles.meSlide}>
           <RowParts top={cardTop} part={bubblePart}>
             <View style={[styles.meParts, { gap: rhythm.part }]}>
               {m.pinned ? (
@@ -989,17 +1060,21 @@ function RowBody({
       {when.time(m.createdAt)}
     </Text>
   );
+  // Keep the face with the author's name when a long source wraps onto a second line.
+  const relayFace = source !== null && !look.faces ? <Face who={m.author} size={HEADING_FACE} live={false} /> : null;
   // In channels the first bubble of each turn gets one byline. DMs keep just the tags that carry information.
   const who = (inBubble: boolean) => (
     <View
       style={[
         styles.who,
+        source !== null && styles.relayRow,
         m.author.type === "person" && !inBubble && !compact && styles.whoRoom,
         (inBubble || compact || !words || foldUnderName) && styles.whoTight,
       ]}
     >
-      {inBubble && showBubbleAuthor(look.names, Boolean(helping)) ? (
-        <View style={styles.byline}>
+      {inBubble && (source !== null || showBubbleAuthor(look.names, Boolean(helping))) ? (
+        <View style={[styles.byline, source !== null && styles.relayRow]}>
+          {relayFace}
           {authorName}
           {/* A done reply's work, right after the name (`workPlaceOf`). */}
           {workAt === "name" ? workLine : null}
@@ -1007,12 +1082,26 @@ function RowBody({
         </View>
       ) : !inBubble ? (
         <>
+          {relayFace}
           {authorName}
           {/* Over a card that comes alone in bubbles, right after the name too. */}
           {workAt === "name" ? workLine : null}
         </>
       ) : workAt === "name" ? (
         workLine
+      ) : null}
+      {source !== null ? (
+        <View style={styles.source}>
+          <Icon name="redo" size={14} color={c.muted} />
+          <Text
+            variant="footnote"
+            tone="muted"
+            style={[styles.shrink, timeSize]}
+            maxFontSizeMultiplier={CHAT_TEXT_MAX_SCALE}
+          >
+            {source ? t("coding.relayed", { app: source }) : t("coding.update")}
+          </Text>
+        </View>
       ) : null}
       {app ? <Tag icon="bolt" label={t("integrations.badge")} hint={t("integrations.appTip", { name })} /> : null}
       {app?.sender ? (
@@ -1107,13 +1196,14 @@ function RowBody({
     mentionedUserIds: m.mentionedUserIds,
     mentionedAt: m.createdAt,
   };
-  const saying = (text: string) => (
+  const saying = (text: string, stamp?: { time: string; marks: boolean }) => (
     <QuotingText
       meta={m.meta}
       onJump={onQuote}
       body={text}
       muted={workOver}
       selectable={false}
+      {...(stamp ? { stamp } : {})}
       accent={accent}
       channelRefs={channelRefs}
       {...mentions}
@@ -1142,15 +1232,26 @@ function RowBody({
       lead={talk ? saying(talk.lead) : undefined}
       // In a bubble, where its words end keeps the bubble no taller than them (`useBubbleCap`).
       onEnd={bubbled && !voiceOf(meta) ? bubbleCap.onEnd : undefined}
+      stamp={stampOf(mine)}
+      lift={stampLift}
     >
-      {saying(body)}
+      {saying(body, stampWords)}
     </ClippedMessage>
   ) : null;
   const words = said ? <WordsSurfaceContext.Provider value={wordsSurface}>{said}</WordsSurfaceContext.Provider> : null;
   // What a message is says itself on its name's line, quiet (a routine it answers, a reminder, an app, who asked it):
   // a DM's bubbles, which name nobody, show that line for it.
   const tagged = Boolean(
-    app || (viaText && !bubbled) || asker || onGithub || reminder || routine || talker || helping || m.pinned,
+    source !== null ||
+      app ||
+      (viaText && !bubbled) ||
+      asker ||
+      onGithub ||
+      reminder ||
+      routine ||
+      talker ||
+      helping ||
+      m.pinned,
   );
   // Whom a reminder is for: me, or someone the workspace names (else the handle its words opened with).
   const remindsMe = reminding?.forUserId ? reminding.forUserId === meId : mentionsMe;
@@ -1213,6 +1314,7 @@ function RowBody({
     m,
     requests,
     summary,
+    meId,
   );
   const hasBubble = inBubble || (bubbled && cardCount > 0);
   const count = Number(inBubble) + cardCount;
@@ -1315,7 +1417,7 @@ function RowBody({
             room is there before it moves), so the bubble never runs under the face; a compact row runs to the screen's
             edge, and its face and words slide over, for its time. The other looks hold still, with nothing to move. */}
         <RowLanes
-          move={bubbled ? "giveWay" : compact ? "slide" : null}
+          move={bubbled && !stamped ? "giveWay" : compact ? "slide" : null}
           bubble={cardCount ? "card" : inBubble ? "text" : null}
           spare={ROW_BODY_INSET.bubbles.right - BUBBLES_EDGE}
           slot={
@@ -1453,6 +1555,7 @@ function RowBody({
                   {isAgent && reachOf(meta).length > 0 ? <ReachLines message={m} /> : null}
                   {m.author.type === "person" && m.mentionedAgentIds.length > 0 ? <TalkAskLines message={m} /> : null}
                   {isAgent && feedbackOfferOf(meta) ? <FeedbackOfferRow message={m} /> : null}
+                  {isAgent && meta?.contactOffer ? <ContactOfferRow message={m} /> : null}
                   {work ? cardAt(<MessageWorkLine message={m} threaded={Boolean(thread)} />, workIndex) : null}
                   {routines.map((ref, i) => cardAt(<RoutineRunBubble routineRef={ref} />, routineIndex + i, ref.runId))}
                   {!m.local && works?.length ? <HandedWorkLines message={m} works={works} before={before} /> : null}
@@ -1536,7 +1639,7 @@ function RowBody({
         </RowLanes>
         {/* A bubble holds no time (its words alone set its width), nor does a compact row: a pull to the left shows it,
             in the row's gutter (a compact row's mark stays on its first line). */}
-        {hasBubble || compact ? (
+        {(hasBubble && !stamped) || compact ? (
           <SwipeTime>
             <Text variant="caption" tone="muted">
               {when.time(m.createdAt)}
@@ -1878,17 +1981,23 @@ interface ViaText {
   lead: ReactNode;
   label: string;
   hint: string;
+  /** The page it came from (a public post), which a tap opens in place of the sentence. */
+  href?: string | null;
 }
 
 /**
  * "via Claude Code" beside a message's time, quiet as the time; a tap says the whole sentence ("Sent by Ana through
- * Claude Code"), which a screen reader hears too. `dot`: the time follows on its line.
+ * Claude Code"), which a screen reader hears too, or opens the post it came from. `dot`: the time follows on its line.
  */
 function ViaLine({ via, dot }: { via: ViaText; dot?: boolean }) {
   const toast = useToast();
+  const { href } = via;
   return (
     <Pressable
-      onPress={() => toast({ title: via.hint })}
+      onPress={() => (href ? openLink(href) : toast({ title: via.hint }))}
+      // A tap opens the post: the whole sentence stays on a long press, as the web's tip.
+      onLongPress={href ? () => toast({ title: via.hint }) : undefined}
+      accessibilityRole={href ? "link" : undefined}
       accessibilityLabel={via.label}
       accessibilityHint={via.hint}
       hitSlop={NAME_LINE_SLOP}
@@ -2107,6 +2216,9 @@ const styles = StyleSheet.create({
   slotMark: { marginTop: -1, justifyContent: "center" },
   whoTight: { marginBottom: 0 },
   byline: { flexDirection: "row", alignItems: "baseline", gap: SPACE[2], maxWidth: "100%", flexShrink: 1 },
+  // Faces and the forwarding icon have no text baseline.
+  relayRow: { alignItems: "center" },
+  source: { flexDirection: "row", alignItems: "center", gap: SPACE[1], flexShrink: 1 },
   bubbleEnd: { alignSelf: "flex-end" },
   retry: { fontWeight: "600", textDecorationLine: "underline" },
   // A row of actions on touch: 24 apart.
@@ -2117,6 +2229,9 @@ const styles = StyleSheet.create({
   meParts: { alignSelf: "stretch" },
   // What slides with a pull to the left (`SwipeSlide`): the row's whole width, as its parts were.
   meSlide: { alignSelf: "stretch" },
+  // The bubble's time, at its end after the words: 8 off them, its receipt 4 after it, on the line's foot.
+  stamp: { flexDirection: "row", alignItems: "flex-end", alignSelf: "flex-end", gap: 4, marginLeft: 8 },
+  stampInk: { opacity: 0.75 },
   meTime: {
     paddingHorizontal: 8,
     flexWrap: "wrap",

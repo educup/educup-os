@@ -1,11 +1,8 @@
-import { useNotificationCount } from "@agenteschat/client";
 import { workspaceLabel, workspaceNotes } from "@agenteschat/client/lib/deletion";
 import { isAppLocale } from "@agenteschat/i18n/locale";
 import { MenuAt, MenuHeading, MenuItem, MenuReactions, MenuSeparator } from "@agenteschat/ui";
-import { useRouter } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { NEW_AGENT_EVENT } from "@/components/new-agent/events";
 import {
   copyText,
   keepsSystemMenu,
@@ -17,18 +14,13 @@ import {
 } from "@/lib/context-menu";
 import { desktopFollowsLocale, inDesktopApp, thisMac } from "@/lib/desktop";
 import { useToast } from "@/lib/toast";
-import { useNavDrawer } from "./NavDrawer";
-import { useOrg } from "./org-context";
-import { openPalette } from "./palette";
-import { NEW_CHANNEL_EVENT, toggleSidebar } from "./sidebar-state";
 
 /**
- * The right click: draws our menu when a screen opens one (a message, a channel). In the desktop app links and empty
- * space get theirs too; in the browser they keep the browser's menu. Typing and selected text keep the system's menu.
+ * The right click: draws our menu when a screen opens one (a message, a channel). In the desktop app links and selected
+ * words get theirs too, and empty space none; in the browser they keep the browser's menu. Typing keeps the system's.
  */
 export function ContextMenuHost() {
   const { t } = useTranslation();
-  const router = useRouter();
   const toast = useToast();
   const [open, setOpen] = useState<OpenMenu | null>(null);
   const close = useCallback(() => setOpen(null), []);
@@ -44,9 +36,10 @@ export function ContextMenuHost() {
       if (e.defaultPrevented || keepsSystemMenu(e.target)) return;
       const selected = selectedTextAt(e.target);
       const link = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>("a[href]") : null;
-      const entries: MenuEntry[] = selected ? selectionEntries(selected) : link ? linkEntries(link) : pageEntries();
+      // Where nothing has a menu of its own, none, as a desktop app's empty space: never the web view's Back, Reload.
       e.preventDefault();
-      openContextMenu(e.clientX, e.clientY, entries, e.target);
+      if (selected) openContextMenu(e.clientX, e.clientY, selectionEntries(selected), e.target);
+      else if (link) openContextMenu(e.clientX, e.clientY, linkEntries(link), e.target);
     };
     const selectionEntries = (text: string): MenuEntry[] => [
       {
@@ -83,26 +76,9 @@ export function ContextMenuHost() {
         },
       ];
     };
-    const pageEntries = (): MenuEntry[] => [
-      { kind: "item", id: "back", label: t("contextMenu.back"), icon: "chevronLeft", run: () => router.history.back() },
-      {
-        kind: "item",
-        id: "forward",
-        label: t("contextMenu.forward"),
-        icon: "chevronRight",
-        run: () => router.history.forward(),
-      },
-      { kind: "item", id: "reload", label: t("contextMenu.reload"), icon: "refresh", run: () => location.reload() },
-      ...(window.location.pathname.startsWith("/org/")
-        ? ([
-            { kind: "separator" },
-            { kind: "item", id: "search", label: t("contextMenu.search"), icon: "search", run: openPalette },
-          ] satisfies MenuEntry[])
-        : []),
-    ];
     document.addEventListener("contextmenu", onContextMenu);
     return () => document.removeEventListener("contextmenu", onContextMenu);
-  }, [t, router, toast]);
+  }, [t, toast]);
 
   if (!open) return null;
   return (
@@ -149,10 +125,6 @@ function linkName(link: HTMLAnchorElement): string {
   return name.length > 48 ? `${name.slice(0, 47)}…` : name;
 }
 
-/** The site's own keys for menu bar items: when both fire, the menu's echo is dropped. */
-const OWN_KEYS: Record<string, string> = { k: "search", "[": "back", "]": "forward" };
-const ECHO_MS = 400;
-
 /**
  * The person's organizations, for the app: its Go menu lists them, and on the server the app runs here a new one has
  * this computer join it within seconds (main_window.rs `orgs` → `host_sync::trigger`), not at the app's next sync
@@ -181,66 +153,4 @@ export function useDesktopLocale() {
   useEffect(() => {
     if (desktopFollowsLocale() && isAppLocale(language)) void thisMac.locale(language).catch(() => {});
   }, [language]);
-}
-
-/**
- * The Mac's menu bar choices that are the site's (menus.rs `SITE_ACTIONS`): the app calls
- * `window.__agentesMenu(action)`. Mounted in the workspace, where they make sense.
- */
-export function MenuBarActions({ orgId }: { orgId: string }) {
-  const router = useRouter();
-  // A window narrow enough for the drawer: View → sidebar opens and closes it, as the title bar's button does.
-  const navDrawer = useNavDrawer();
-  const drawer = useRef(navDrawer);
-  drawer.current = navDrawer;
-  useEffect(() => {
-    const keyed = new Map<string, number>();
-    const onKey = (e: KeyboardEvent) => {
-      const action = e.metaKey ? OWN_KEYS[e.key.toLowerCase()] : undefined;
-      if (action) keyed.set(action, performance.now());
-    };
-    const to = (path: string) => () => router.history.push(path);
-    const org = `/org/${orgId}`;
-    const actions: Record<string, () => void> = {
-      newChannel: () => window.dispatchEvent(new Event(NEW_CHANNEL_EVENT)),
-      // The new agent's dialog, over whatever is open (ADR 0164).
-      newAgent: () => window.dispatchEvent(new Event(NEW_AGENT_EVENT)),
-      search: openPalette,
-      back: () => router.history.back(),
-      forward: () => router.history.forward(),
-      toggleSidebar: () => (drawer.current?.compact ? drawer.current.toggle() : toggleSidebar()),
-      goHome: to(org),
-      goWaiting: to(`${org}/notifications`),
-      goTasks: to(`${org}/issues`),
-      goWiki: to(`${org}/wiki`),
-      goDrive: to(`${org}/drive`),
-      orgSettings: to(`${org}/settings`),
-    };
-    const w = window as { __agentesMenu?: (action: string, arg?: string) => void };
-    w.__agentesMenu = (action, arg) => {
-      // Go → an organization (⌘⌥1–9).
-      if (action === "org" && arg) return router.history.push(`/org/${encodeURIComponent(arg)}`);
-      if (performance.now() - (keyed.get(action) ?? -Infinity) < ECHO_MS) return;
-      actions[action]?.();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => {
-      delete w.__agentesMenu;
-      window.removeEventListener("keydown", onKey, true);
-    };
-  }, [router, orgId]);
-
-  const { me } = useOrg();
-  useDesktopOrgs(me.organizations);
-  useDesktopLocale();
-
-  // The Dock's badge: what waits on the person in this organization (a dot for unread only).
-  const counts = useNotificationCount(orgId).data;
-  const waiting = counts?.waiting ?? 0;
-  const unread = counts?.unread ?? 0;
-  useEffect(() => {
-    void thisMac.badge(waiting, unread).catch(() => {});
-  }, [waiting, unread]);
-  useEffect(() => () => void thisMac.badge(0, 0).catch(() => {}), []);
-  return null;
 }

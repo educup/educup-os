@@ -262,3 +262,9 @@ export function mentionQueue(
   }
   return [...remaining.values()];
 }
+
+/**
+ * Upstream draws a message's time inside its bubble, always in sight, and a grouped row's in its hover bar. Held on this
+ * fork: the time stays where people read it today (beside the bubble on hover, in the gutter, the phone's pull).
+ */
+export const TIME_IN_BUBBLE: boolean = false;

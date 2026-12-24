@@ -20,7 +20,7 @@ import { personOfMessage, routinePostRun, runAuthorityById, samePrincipal } from
 import { agentLineRank, frontOfLine } from "./computer-queue";
 import { dmAgents, isAgentOnlyDm } from "./dms";
 import { getMessage, type Message } from "./messages";
-import { isSelfWake } from "./notices";
+import { isSelfWake, selfWakeOf } from "./notices";
 import { enqueue } from "./outbox";
 import { personalMessageSql } from "./personal-agents/manage";
 import { absorbMessages } from "./personal-agents/provenance";
@@ -296,7 +296,7 @@ async function startOrJoinOnce(
       stretchOf(message),
       agentId,
       message.id,
-      isSelfWake(message, agentId),
+      selfWakeOf(message, agentId),
     );
     if (stop) {
       await pauseStretch(tx, message.orgId, await holdOf(tx, message, agentId, trigger, stop, options.after));

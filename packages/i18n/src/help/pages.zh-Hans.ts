@@ -889,7 +889,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "docker compose stop agentes\ndocker compose exec -T postgres dropdb -U agentes --force agentes\ndocker compose exec -T postgres createdb -U agentes agentes\ndocker compose exec -T postgres pg_restore -U agentes -d agentes --exit-on-error < agentes.dump\ndocker compose start agentes",
           },
-          "恢复到做这份导出的版本，或者更新的版本。",
+          "恢复到做这份导出的版本，或者更新的版本。如需可恢复到任意时刻的连续备份（`BACKUP_MODE=pitr`，使用 WAL-G），请参阅下面的完整指南。",
         ],
       },
       {
@@ -1131,6 +1131,15 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "侧边栏的 **创建智能体** 可新建智能体，也可以[从别的应用迁入智能体](/help/import)。每个智能体都有自己的页面，从名字打开：指令、思考用的 AI、谁能和它对话、谁能编辑它、应用、电脑、预算和记忆。",
           "智能体只能用其访问权限允许的东西（**设置\u00a0›\u00a0智能体和访问权限**），在[电脑](/help/computers)上只能用那台电脑前的人允许的东西。",
+        ],
+      },
+      {
+        id: "skills",
+        heading: "个人技能与团队技能",
+        blocks: [
+          "任何人都可以告诉智能体“把这个做成团队技能”或“把这个技能存为仅我可用”。如果工作区里有多个人，而你没有指定使用范围，智能体会在保存前请你选择**只有我**或**整个团队**。",
+          "要分享个人技能，可以说“把我的 weekly-report 技能分享给团队”。你也可以让智能体把你创建的团队技能改回个人技能。原链接和当前文件会保留，旧版本和使用记录不会一并转移。",
+          "所有人都可以在**技能**中看到团队技能。只有能编辑某个智能体的人才能为它启用技能。智能体只会为个人技能的所有者使用该技能。",
         ],
       },
       {

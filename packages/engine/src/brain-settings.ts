@@ -76,13 +76,7 @@ import {
   speedFits,
 } from "@agenteschat/providers/plans";
 import { type Agent, getAgent, rememberAgentSetup, setupOfAgent } from "./agents";
-import {
-  accountAudienceAllows,
-  accountPermissionsOf,
-  accountPersonOf,
-  accountServes,
-  accountsServing,
-} from "./ai-accounts/serves";
+import { accountServes, accountsServing } from "./ai-accounts/serves";
 import {
   type AgentAudience,
   answersOthers,
@@ -2311,9 +2305,8 @@ export interface AgentBrainSummary {
   /** An API brain on Automático: the maker its models come from (`agentBrainLines`), whose logo the app shows. */
   maker?: string;
   /**
-   * Its plan's "Atender todos" leaves the viewer out (`replyAllowsSql`), so the apps say so before they send: whose
-   * plan it is (null: nobody's), and whether the viewer may open it to everyone (`canReplyAll`: the plan's owner or an
-   * administrator; only then its `accountId`).
+   * Never set: a plan whose "Atender todos" leaves the viewer out no longer keeps them from writing, since their run
+   * thinks on their own plan or asks the plan's owner (`insertPlanAsk`). Kept in the shape the apps read.
    */
   planOwnerOnly?: { ownerUserId: string | null; canOpen: boolean; accountId?: string };
 }
@@ -2391,15 +2384,6 @@ export async function agentBrainSummaries(
             machineId: schema.machineAccounts.machineId,
             usage: schema.machineAccounts.usage,
             createdBy: schema.machineAccounts.createdBy,
-            manageMode: schema.machineAccounts.manageMode,
-            manageUserIds: schema.machineAccounts.manageUserIds,
-            manageRoleIds: schema.machineAccounts.manageRoleIds,
-            useMode: schema.machineAccounts.useMode,
-            useUserIds: schema.machineAccounts.useUserIds,
-            useRoleIds: schema.machineAccounts.useRoleIds,
-            replyMode: schema.machineAccounts.replyMode,
-            replyUserIds: schema.machineAccounts.replyUserIds,
-            replyRoleIds: schema.machineAccounts.replyRoleIds,
           })
           .from(schema.machineAccounts)
           .where(and(eq(schema.machineAccounts.orgId, orgId), inArray(schema.machineAccounts.id, accountIds)))
@@ -2409,7 +2393,6 @@ export async function agentBrainSummaries(
   const live = new Map(machines.filter((m) => !m.deletedAt).map((m) => [m.id, m]));
   const accountById = new Map(accounts.map((r) => [r.id, r]));
   const reads = membership !== null && !readRefusal(membership.standing);
-  const person = membership ? accountPersonOf(viewerId, membership) : null;
   for (const given of agents) {
     const a = { ...given, ownerRoleId: given.ownerRoleId ?? null };
     const kind = brainOf(a.brain);
@@ -2441,13 +2424,6 @@ export async function agentBrainSummaries(
             : undefined,
         }
       : own;
-    const keptOut =
-      row &&
-      person &&
-      !isRightHand(a) &&
-      !ownsAgent(a, viewerId, person.roleIds) &&
-      !accountAudienceAllows(accountPermissionsOf(row).reply, person);
-    const canOpen = Boolean(person && (row?.createdBy === viewerId || person.admin));
     out.set(a.id, {
       kind,
       model: brainModelLabel(kind, a.brainModel, provider, machine),
@@ -2459,9 +2435,6 @@ export async function agentBrainSummaries(
       !isRightHand(a) &&
       speedFits({ kind, provider: row?.provider, model: a.brainModel })
         ? { speed: "fast" as const }
-        : {}),
-      ...(keptOut
-        ? { planOwnerOnly: { ownerUserId: row.createdBy, canOpen, ...(canOpen ? { accountId: row.id } : {}) } }
         : {}),
     });
   }

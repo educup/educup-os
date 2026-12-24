@@ -71,6 +71,8 @@ const KNOWN = {
   // Calls with agents (ADR 0298).
   "call.ended": "errors.call.ended",
   "call.unavailable": "errors.call.unavailable",
+  // A phone app too old to join calls (its version, `joinsCalls` on the server).
+  "app.update_required": "errors.call.updateApp",
   "call.agent_not_here": "errors.call.agentNotHere",
   "call.agent_not_member": "errors.call.agentNotMember",
   "call.personal_agent": "errors.call.personalAgent",
@@ -294,6 +296,14 @@ const KNOWN = {
   "machine.timeout": "errors.machine.timeout",
   "machine.exec_disabled": "errors.mission.execDisabled",
   budget_exceeded: "agentPage.activity.errors.budget_exceeded",
+  captcha_budget_mismatch: "agentPage.activity.errors.captcha_budget_mismatch",
+  captcha_cancellation_unsupported: "agentPage.activity.errors.captcha_cancellation_unsupported",
+  captcha_fallback_not_allowed: "agentPage.activity.errors.captcha_fallback_not_allowed",
+  captcha_no_fallback: "agentPage.activity.errors.captcha_no_fallback",
+  captcha_provider_unavailable: "agentPage.activity.errors.captcha_provider_unavailable",
+  captcha_reconciliation_required: "agentPage.activity.errors.captcha_reconciliation_required",
+  captcha_submission_in_flight: "agentPage.activity.errors.captcha_submission_in_flight",
+  invalid_captcha_charge: "agentPage.activity.errors.invalid_captcha_charge",
   "agent_group.not_found": "errors.agentGroup.notFound",
   "agent_group.ambiguous": "errors.agentGroup.ambiguous",
   "agent_group.too_many": "errors.agentGroup.tooMany",

@@ -541,9 +541,8 @@ describe("the rail and the Mac app", () => {
     try {
       expect(nav().dataset.rail).toBe("true");
       const column = nav().querySelector(".sidebar__col") as HTMLElement;
-      expect([...column.children].slice(-3).map((c) => c.getAttribute("aria-label"))).toEqual([
+      expect([...column.children].slice(-5, -3).map((c) => c.getAttribute("aria-label"))).toEqual([
         "Agora",
-        "Configurações",
         "Expandir barra lateral",
       ]);
     } finally {

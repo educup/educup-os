@@ -79,6 +79,16 @@ describe("message Markdown", () => {
     expect(root(body("🎉🎉🎉🎉"))).toBeUndefined();
   });
 
+  test("inline quotes keep the surrounding style and references inside the marks", () => {
+    const plain = body('Falha "Sem resposta" e “Tente de novo”.').querySelector("p");
+    expect(plain?.textContent).toBe("Falha “Sem resposta” e “Tente de novo”.");
+    expect(plain?.children).toHaveLength(0);
+    const marked = body('**"Aviso"** e _“atenção”_: "@lia chegou".', (h) => (h === "lia" ? "Lia" : null));
+    expect(marked.querySelector("strong")?.textContent).toBe("“Aviso”");
+    expect(marked.querySelector("em")?.textContent).toBe("“atenção”");
+    expect(marked.querySelector(".ac-mention")?.textContent).toBe("@Lia");
+  });
+
   test("a numbered list with blank lines between its items counts on, and one starting past 1 keeps its number", () => {
     const loose = body("1. um\n\n2. dois\n\n3. três");
     expect(loose.querySelectorAll("ol")).toHaveLength(1);

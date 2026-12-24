@@ -6195,7 +6195,7 @@ html .tr-subj__h:focus-visible:not([data-pointed]) {
  * message the person is taken to (`highlightMessage`) keeps the place though never drawn: the list lands there before
  * any row around it is drawn, and with no row on screen to hold it, those drawn above would push it away for a frame.
  */
-:where(.channel__messages[data-anchor-drawn]) [data-message-id]:not([data-sized], [data-message-focus]) {
+:where(.channel__messages[data-anchor-drawn]) :where(.ac-msg)[data-message-id]:not([data-sized], [data-message-focus]) {
   overflow-anchor: none;
 }
 /* A shift held back while a touch scroll runs (`listMover`, chat/anchor.ts): writing scrollTop would stop it. */
@@ -7123,6 +7123,25 @@ html .msg-quote:focus-visible:not([data-pointed]) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.msg-quote--outside,
+.msg-quote--outside:hover {
+  color: var(--muted);
+  cursor: default;
+}
+/* Its post and its author's profile on the surface: the quote's own colors, the house underline on hover alone. */
+.msg-quote--outside > a {
+  text-decoration: none;
+  cursor: pointer;
+}
+.msg-quote--outside > a:hover {
+  color: var(--ink2);
+  text-decoration: underline;
+}
+html .msg-quote--outside > a:focus-visible:not([data-pointed]) {
+  outline: none;
+  border-radius: var(--radius-xs);
+  box-shadow: var(--focus-ring);
 }
 .msg-quote--gone {
   width: fit-content;

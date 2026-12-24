@@ -912,7 +912,7 @@ export const helpEs: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "docker compose stop agentes\ndocker compose exec -T postgres dropdb -U agentes --force agentes\ndocker compose exec -T postgres createdb -U agentes agentes\ndocker compose exec -T postgres pg_restore -U agentes -d agentes --exit-on-error < agentes.dump\ndocker compose start agentes",
           },
-          "Restaura en la versión que hizo la copia o en una más reciente.",
+          "Restaura en la versión que hizo la copia o en una más reciente. Para copias continuas que restauran a cualquier momento (`BACKUP_MODE=pitr`, con WAL-G), consulta la guía completa más abajo.",
         ],
       },
       {
@@ -1156,6 +1156,15 @@ export const helpEs: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "**Crear agente**, en la barra lateral, crea un agente nuevo, o puedes [traer agentes de otra app](/help/import). Cada agente tiene su página, que se abre desde su nombre: sus instrucciones, la IA con la que piensa, quién puede hablarle y quién puede editarlo, sus apps, su computadora, su presupuesto y su memoria.",
           "Un agente usa solo lo que su acceso permite (**Configuración\u00a0›\u00a0Agentes y accesos**) y, en [una computadora](/help/computers), solo lo que la persona de esa computadora permite.",
+        ],
+      },
+      {
+        id: "skills",
+        heading: "Habilidades personales y del equipo",
+        blocks: [
+          "Cualquiera puede decirle a un agente «Crea una habilidad para el equipo con esto» o «Guarda esta habilidad solo para mí». Si hay varias personas y no lo indicas, el agente te pide que elijas **Solo yo** o **Todo el equipo** antes de guardar.",
+          "Para compartir una habilidad personal, pide «Comparte mi habilidad informe-semanal con el equipo». Si creaste una habilidad del equipo, puedes pedir que vuelva a ser personal. Conserva el enlace y los archivos actuales. Las versiones anteriores y el historial de uso quedan fuera.",
+          "Todos ven las habilidades del equipo en **Habilidades**. Solo quienes pueden editar un agente pueden activarlas para él. El agente solo usa una habilidad personal para su dueño.",
         ],
       },
       {

@@ -2344,7 +2344,7 @@ fn install(app: &AppHandle, choice: &Choice) -> Result<(), String> {
     open_window_here(app, port, token);
 
     step(app, "computer", "active");
-    crate::host_sync::sync_now(app, &[]);
+    crate::host_sync::sync_now(app, &[]).map_err(|why| fail("computer", why))?;
     go_on(app)?;
     step(app, "computer", "done");
 
@@ -3610,7 +3610,7 @@ pub async fn local_server_sync(app: AppHandle, webview: tauri::Webview, rotate: 
     }
     tauri::async_runtime::spawn_blocking(move || crate::host_sync::sync_now(&app, &rotate))
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]

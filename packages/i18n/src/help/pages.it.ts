@@ -908,7 +908,7 @@ export const helpIt: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "docker compose stop agentes\ndocker compose exec -T postgres dropdb -U agentes --force agentes\ndocker compose exec -T postgres createdb -U agentes agentes\ndocker compose exec -T postgres pg_restore -U agentes -d agentes --exit-on-error < agentes.dump\ndocker compose start agentes",
           },
-          "Ripristina nella versione che ha fatto il backup o in una più recente.",
+          "Ripristina nella versione che ha fatto il backup o in una più recente. Per backup continui che ripristinano a qualsiasi momento (`BACKUP_MODE=pitr`, con WAL-G), vedi la guida completa qui sotto.",
         ],
       },
       {
@@ -1152,6 +1152,15 @@ export const helpIt: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "**Crea agente**, nella barra laterale, crea un nuovo agente, oppure puoi [portare agenti da un'altra app](/help/import). Ogni agente ha la sua pagina, che si apre dal suo nome: le istruzioni, l'IA con cui pensa, chi può parlargli e chi può modificarlo, le app, il computer, il budget e la memoria.",
           "Un agente usa solo ciò che il suo accesso consente (**Impostazioni\u00a0›\u00a0Agenti e accessi**) e, su [un computer](/help/computers), solo ciò che la persona a quel computer consente.",
+        ],
+      },
+      {
+        id: "skills",
+        heading: "Skill personali e del team",
+        blocks: [
+          "Chiunque può chiedere a un agente «Crea una skill per il team da questo» o «Salva questa skill solo per me». Se siete in più persone e non lo specifichi, prima di salvare l’agente ti chiede di scegliere **Solo io** o **Tutto il team**.",
+          "Per condividere una skill personale, chiedi «Condividi la mia skill report-settimanale con il team». Puoi anche rendere personale una skill del team che hai creato. Restano il link e i file attuali. Le versioni precedenti e la cronologia di utilizzo rimangono separate.",
+          "Tutti vedono le skill del team in **Skill**. Solo chi può modificare un agente può attivarle per quell’agente. Una skill personale viene usata solo per chi la possiede.",
         ],
       },
       {

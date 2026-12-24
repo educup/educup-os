@@ -908,7 +908,7 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "docker compose stop agentes\ndocker compose exec -T postgres dropdb -U agentes --force agentes\ndocker compose exec -T postgres createdb -U agentes agentes\ndocker compose exec -T postgres pg_restore -U agentes -d agentes --exit-on-error < agentes.dump\ndocker compose start agentes",
           },
-          "復元先は、ダンプを作ったバージョンかそれより新しいバージョンにします。",
+          "復元先は、ダンプを作ったバージョンかそれより新しいバージョンにします。任意の時点に復元できる継続的なバックアップ（`BACKUP_MODE=pitr`、WAL-G を使用）は、下の完全なガイドを参照してください。",
         ],
       },
       {
@@ -1152,6 +1152,15 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "サイドバーの **エージェントを作成** で新しいエージェントを作れます。[ほかのアプリからエージェントを移す](/help/import)こともできます。各エージェントには名前から開ける専用ページがあり、指示、考える AI、話しかけられる人と編集できる人、アプリ、コンピューター、予算、メモリーがまとまっています。",
           "エージェントが使えるのはアクセスで許されたものだけで（**設定\u00a0›\u00a0エージェントとアクセス**）、[コンピューター](/help/computers)上ではそのコンピューターの人が許したものだけです。",
+        ],
+      },
+      {
+        id: "skills",
+        heading: "個人用とチーム用のスキル",
+        blocks: [
+          "誰でもエージェントに「これをチーム用のスキルにして」「このスキルは自分用に保存して」と頼めます。複数人のワークスペースで指定がない場合は、保存前にエージェントが尋ねます。**自分だけ**か**チーム全体**を選んでください。",
+          "個人用のスキルを共有するには「私のスキル weekly-report をチームと共有して」と頼みます。自分が作ったチーム用のスキルを個人用に戻すこともできます。リンクと現在のファイルはそのままです。以前のバージョンと利用履歴は引き継がれません。",
+          "チーム用のスキルは全員が**スキル**で確認できます。エージェントに設定できるのは、そのエージェントを編集できる人だけです。個人用のスキルは所有者のためにだけ使われます。",
         ],
       },
       {

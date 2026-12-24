@@ -1,15 +1,32 @@
 import type { Approval, ApprovalEmail } from "../api/types";
 import { serviceKey } from "./activity";
+import { PLAN_ANSWER_TOOL } from "./approval-always";
 import { escapeRegExp } from "./format";
 import type { Words } from "./routine-view";
 
-export { alwaysOffAtLevel } from "./approval-always";
+export { alwaysOffAtLevel, PLAN_ANSWER_TOOL } from "./approval-always";
 
 /**
  * What an approval would do, the same on the web and the phone: its verb (the
  * primary button, "Aprovar merge"), how risky it is (high risk takes a hold,
  * never a click) and what it touches, said as chips.
  */
+
+/** What a plan ask names (engine `PlanAskParams`): the person it would answer, the plan's owner and the plan. */
+export interface PlanAsk {
+  personId: string;
+  personName: string;
+  ownerName: string;
+  plan: string;
+}
+
+/** A plan ask's names, null for any other approval. */
+export function planAskOf(a: Pick<Approval, "tool" | "params">): PlanAsk | null {
+  if (a.tool !== PLAN_ANSWER_TOOL) return null;
+  const p = a.params ?? {};
+  const say = (v: unknown) => (typeof v === "string" ? v : "");
+  return { personId: say(p.personId), personName: say(p.personName), ownerName: say(p.ownerName), plan: say(p.plan) };
+}
 
 export type ApprovalAction = "merge" | "deploy" | "rollback" | "publish" | "delete" | "send" | "draft" | "other";
 
@@ -128,10 +145,17 @@ export function sqlReadsTarget(action: string | undefined): string | null {
  * says where (ADR 0173): on every request of an agent that asks only for what is risky, a merge, a deploy and a send
  * too. "Sempre nesta rotina" reaches a routine's own job: the server left merges, deploys, payments and deletions
  * out of that one. Not where it says why it's off for this person (`approveAlwaysOff`): the card shows it faint.
+ * Never on a plan ask: its own card says what "Always" there gives (the plan answers that person), which the generic
+ * hint ("without asking", undone on the agent's page) would misstate.
  */
 export const approveAlwaysOffered = (
-  a: Pick<Approval, "status" | "canDecide" | "approveAlways" | "approveAlwaysOff">,
-) => a.status === "pending" && a.canDecide && Boolean(a.approveAlways) && !a.approveAlwaysOff;
+  a: Pick<Approval, "status" | "canDecide" | "approveAlways" | "approveAlwaysOff"> & Partial<Pick<Approval, "tool">>,
+) =>
+  a.status === "pending" &&
+  a.canDecide &&
+  Boolean(a.approveAlways) &&
+  !a.approveAlwaysOff &&
+  a.tool !== PLAN_ANSWER_TOOL;
 
 /**
  * Where an action prepared ahead (`runAt`, `schedule_action`) stands: waiting for a person (`asking`), approved and

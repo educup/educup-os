@@ -137,7 +137,7 @@ import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useCallState } from "@/calls/CallProvider";
 import { InCallLine, useInCallLine } from "@/calls/presence";
-import { VoiceConnectionPanel, VoiceToggles } from "@/calls/VoicePanel";
+import { VoiceConnectionPanel } from "@/calls/VoicePanel";
 import { VoiceRoster } from "@/calls/VoiceRoster";
 import { useNewAgent } from "@/components/new-agent/new-agent-context";
 import { useListTime } from "@/hooks/useAgo";
@@ -1068,9 +1068,6 @@ export const Sidebar = memo(function Sidebar() {
       {!rail && personal && callsHere && (
         <div className="sidebar__gearline">
           <VoiceConnectionPanel />
-          <div className="sidebar__voice-row">
-            <VoiceToggles />
-          </div>
         </div>
       )}
       {/* No foot in a personal workspace (ADR 0159): the person, the bell and the collapse are on top. */}
@@ -1080,11 +1077,6 @@ export const Sidebar = memo(function Sidebar() {
           {!rail && <VoiceConnectionPanel />}
           <div className="sidebar__me">
             <AccountMenu rail={rail} />
-            {!rail && callsHere && (
-              <div className="sidebar__voice-row">
-                <VoiceToggles />
-              </div>
-            )}
           </div>
         </div>
       )}

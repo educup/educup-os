@@ -29,7 +29,7 @@ import {
 import { returnsHere } from "@agenteschat/client/lib/agent-work";
 import { consultsForLine } from "@agenteschat/client/lib/consult-group";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
-import { waitingBarOf } from "@agenteschat/client/lib/waiting";
+import type { ConversationWait } from "@agenteschat/client/lib/waiting";
 import { barApp, barStep, type ToolLine } from "@agenteschat/client/lib/work";
 import { Button, MessageLookContext, onScreenNow } from "@agenteschat/ui";
 import type { TFunction } from "i18next";
@@ -43,6 +43,7 @@ import { useOrg } from "@/components/org-context";
 import { askOf, type PendingAsk, WaitMark } from "@/components/RequestCard";
 import { ReturnLine } from "@/components/ReturnLine";
 import { useCallLogo } from "@/components/ToolCalls";
+import { WaitingLine } from "@/components/WaitingLine";
 import { BarPhrase, BarStep, ConsultClock, TypingMark, WorkingStack } from "@/components/WorkingLine";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useAgentLines } from "@/hooks/usePresence";
@@ -247,9 +248,9 @@ export function ActivityBar({
   asks: PendingAsk[];
   /** "Ver" on a request: scrolls to it and lights it up. */
   onSeeAsk: (id: string) => void;
-  /** What waits on the viewer here with no card loaded, oldest first: counted when no request above speaks. */
-  waiting: WaitingItem[];
-  /** "Ver" on that count: goes to the oldest one. */
+  /** Requests whose card is outside the loaded messages. */
+  waiting: ConversationWait[];
+  /** Open the selected card in its own conversation. */
   onSeeWaiting: (item: WaitingItem) => void;
   /** The reader is in this conversation (may answer here). */
   member: boolean;
@@ -264,22 +265,19 @@ export function ActivityBar({
   // A request waiting for you, out of view: the bar says that instead (waiting beats working).
   const ask = asks[0];
   const askName = ask ? (dir.agentName(ask.agentId) ?? t("channel.unknownAgent")) : "";
-  const away = ask ? undefined : waiting[0];
-  const awayAgent = away?.asker?.type === "agent" ? dir.anyAgent(away.asker.id) : undefined;
-  // Who asks it and for what, as for a card out of view; counted only when nothing says it.
-  const awayBar = away && awayAgent ? waitingBarOf(away) : null;
+  if (member && !ask && waiting.length) return <WaitingLine items={waiting} onSee={onSeeWaiting} />;
   // People typing or recording: their words and marks, no faces (the agents' working row is the agents' own).
-  const typing = !ask && !away && people.length > 0;
+  const typing = !ask && people.length > 0;
   // Nobody at work and nothing waiting on the reader: the soonest return rests in the same box (ADR 0037 addendum).
-  const rest = !ask && !away && !typing && !working && returns.length > 0;
+  const rest = !ask && !typing && !working && returns.length > 0;
   return (
     <div
       className="ac-typing"
       aria-live="polite"
-      data-active={Boolean(ask) || Boolean(away)}
+      data-active={Boolean(ask)}
       data-typing={typing || undefined}
       data-rest={rest || undefined}
-      data-ask={ask || away ? true : undefined}
+      data-ask={ask ? true : undefined}
     >
       {ask && (
         <>
@@ -298,51 +296,13 @@ export function ActivityBar({
               {...TYPED_VALUES}
             />
           </span>
-          {asks.length > 1 && <span className="ac-typing__more">{t("ask.bar.more", { count: asks.length - 1 })}</span>}
-          <span className="ac-typing__sep" aria-hidden="true" />
-          <button type="button" className="ac-typing__see" onClick={() => onSeeAsk(ask.id)}>
-            {t("ask.bar.see")}
-          </button>
-        </>
-      )}
-      {away && (
-        <>
-          {awayAgent && (
-            <span className="ac-typing__avatars" aria-hidden="true">
-              <span className="ac-typing__tok">
-                <AgentAvatar agentId={awayAgent.id} size="xs" name={awayAgent.name} state="waiting" />
-              </span>
-            </span>
-          )}
-          <WaitMark />
-          <span className="ac-typing__text">
-            {awayBar && awayAgent ? (
-              <>
-                {/* What it asks is the agent's own text: shown as written, never read as markup. */}
-                <Trans
-                  i18nKey={`ask.bar.${awayBar.kind}` as const}
-                  values={{ name: awayAgent.name, what: awayBar.what }}
-                  components={{ b: <b /> }}
-                  {...TYPED_VALUES}
-                />
-                {awayBar.what && (
-                  <>
-                    <span className="ac-typing__about-dot"> · </span>
-                    {awayBar.what}
-                  </>
-                )}
-              </>
-            ) : (
-              <b>{t("ask.bar.here", { count: waiting.length })}</b>
-            )}
-          </span>
-          {awayBar && waiting.length > 1 && (
-            <span className="ac-typing__more">{t("ask.bar.more", { count: waiting.length - 1 })}</span>
+          {asks.length + waiting.length > 1 && (
+            <span className="ac-typing__more">{t("ask.bar.more", { count: asks.length + waiting.length - 1 })}</span>
           )}
           <span className="ac-typing__sep" aria-hidden="true" />
-          <button type="button" className="ac-typing__see" onClick={() => onSeeWaiting(away)}>
+          <Button variant="bare" className="ac-typing__see" onClick={() => onSeeAsk(ask.id)}>
             {t("ask.bar.see")}
-          </button>
+          </Button>
         </>
       )}
       {typing && (

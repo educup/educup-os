@@ -913,7 +913,7 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "docker compose stop agentes\ndocker compose exec -T postgres dropdb -U agentes --force agentes\ndocker compose exec -T postgres createdb -U agentes agentes\ndocker compose exec -T postgres pg_restore -U agentes -d agentes --exit-on-error < agentes.dump\ndocker compose start agentes",
           },
-          "Restaurez dans la version qui a fait la sauvegarde, ou une plus récente.",
+          "Restaurez dans la version qui a fait la sauvegarde, ou une plus récente. Pour des sauvegardes continues qui restaurent à n'importe quel moment (`BACKUP_MODE=pitr`, avec WAL-G), voyez le guide complet ci-dessous.",
         ],
       },
       {
@@ -1157,6 +1157,15 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "**Créer un agent**, dans la barre latérale, crée un nouvel agent, ou vous pouvez [amener des agents d'une autre app](/help/import). Chaque agent a sa page, ouverte depuis son nom : ses instructions, l'IA avec laquelle il pense, qui peut lui parler et qui peut le modifier, ses apps, son ordinateur, son budget et sa mémoire.",
           "Un agent n'utilise que ce que son accès permet (**Paramètres\u00a0›\u00a0Agents et accès**) et, sur [un ordinateur](/help/computers), que ce que la personne à cet ordinateur permet.",
+        ],
+      },
+      {
+        id: "skills",
+        heading: "Compétences personnelles et d’équipe",
+        blocks: [
+          "Tout le monde peut demander à un agent « Crée une compétence pour l’équipe à partir de ça » ou « Garde cette compétence pour moi ». Si vous êtes plusieurs et que vous ne précisez rien, l’agent vous propose **Moi seulement** ou **Toute l'équipe** avant d’enregistrer.",
+          "Pour partager une compétence personnelle, demandez « Partage ma compétence rapport-hebdo avec l’équipe ». Vous pouvez aussi rendre personnelle une compétence d’équipe que vous avez créée. Le lien et les fichiers actuels sont conservés. Les anciennes versions et l’historique d’utilisation restent à part.",
+          "Tout le monde voit les compétences d’équipe dans **Compétences**. Seules les personnes qui peuvent modifier un agent peuvent les activer pour lui. Une compétence personnelle ne sert qu’à son propriétaire.",
         ],
       },
       {

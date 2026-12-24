@@ -1,8 +1,9 @@
-import { useAuthConfig, useJoinRequests } from "@agenteschat/client";
+import { useAuthConfig, useJoinRequests, useSurfaceLinks } from "@agenteschat/client";
 import { selfHosted, showsAbout } from "@agenteschat/client/lib/about";
 import { settingsFrozen } from "@agenteschat/client/lib/deletion";
 import { settingsSectionNameKey, settingsSectionTextKey } from "@agenteschat/client/lib/personal-view";
 import { settingsTabs } from "@agenteschat/client/lib/settings-nav";
+import { linksShown } from "@agenteschat/client/lib/surface-links";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { Alert, Icon, PageHeader, TabPanel, Tabs, useCentreCurrent, useScrollSides } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -38,6 +39,7 @@ import {
   ImportExportSection,
   IntegrationAppsSection,
   InvitesPage,
+  LinkedAccountsSection,
   MediaSettingsSection,
   MembersPage,
   NoticePrefsSection,
@@ -115,7 +117,10 @@ function Settings({
   const { t } = useTranslation();
   const { org } = useOrg();
   const server = useAuthConfig().data;
-  const visible = SETTINGS_SECTIONS.filter((s) => s.allowed(org, server));
+  // Linked accounts, for an account some bridged surface lets link: while its list loads, only when it is the one open.
+  const links = useSurfaceLinks().data;
+  const linksOpen = links ? linksShown(links) : section === "links";
+  const visible = SETTINGS_SECTIONS.filter((s) => s.allowed(org, server) && (s.id !== "links" || linksOpen));
   // A section a link names that this person can't open: their first one, their account, saying why. Opening the
   // settings with no section named has nothing to explain. Billing where no billing service runs, or Sobre and Voz on
   // agentes.chat Cloud, isn't about their role.
@@ -123,7 +128,8 @@ function Settings({
   const serverLacks =
     (section === "billing" && !server?.billingUrl) ||
     (section === "about" && !showsAbout(server)) ||
-    (section === "voice" && !selfHosted(server));
+    (section === "voice" && !selfHosted(server)) ||
+    section === "links";
   const refused = section && current !== section && !serverLacks ? section : null;
   // One short list of entries, each a page whose tabs are the sections it holds, every other section under Advanced
   // (a personal workspace's own short list, ADR 0159 §3). A section's own address marks its entry.
@@ -181,6 +187,7 @@ function Settings({
       {current === "account" && <AccountSection />}
       {current === "appearance" && <AppearanceSection />}
       {current === "notifications" && <NoticePrefsSection />}
+      {current === "links" && <LinkedAccountsSection />}
       {current === "download" && <AppsDownloadSection />}
       {current === "approvals" && <ApprovalsSection />}
       {current === "apps" && <AiAppsSection />}

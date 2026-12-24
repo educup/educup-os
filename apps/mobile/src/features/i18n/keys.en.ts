@@ -1354,8 +1354,11 @@ export const featureKeysEn = {
       personal_agents: "personal agents, pause, workspace key, budget",
       computers: "devices, machines, computer, phone",
       storage: "files, S3, storage",
+      captcha: "captcha, verification, browser, HTTPS, allowance",
       import: "export, import, migrate",
       audit: "log, history",
+      contact: "help, support, contact, question, chat",
+      feedback: "bug, problem, idea, suggestion, report",
     },
   },
   /** Você › Personalizar Conversas: which of Conversas' parts show and in what order (`HomeLayoutPage`). */
@@ -1435,6 +1438,12 @@ export const featureKeysEn = {
     edit: "Edit",
     status: "Status",
     workspace: "Workspace",
+    /** Você's Help: Contact us, Help center, Send feedback, What's new. */
+    help: "Help",
+    /** The docs on the site. */
+    helpCenter: "Help center",
+    /** The site's changelog. */
+    whatsNew: "What's new",
     /** Under the workspace's name on Você: the other workspaces, all on this server. */
     workspaceMore_one: "{{count}} more",
     workspaceMore_other: "{{count}} more",
@@ -3827,6 +3836,9 @@ export const featureKeysEn = {
     codeText: "Send the message that opens there, then come back here.",
     openFailed: "Couldn't open {{surface}} on this phone. Send it the code below instead.",
     orType: "Or send this code there",
+    /** For a surface whose replies stay in the app (ADR 0344): its page takes the code, never typed. */
+    appCodeText: "Sign in with {{surface}} on the page that opens, then come back here.",
+    appOpenFailed: "Couldn't open the page on this phone. Try again, or link from a computer.",
   },
   /**
    * The welcome on the phone right after arriving in a workspace (ADR 0264's addendum): the AI, the photo with the

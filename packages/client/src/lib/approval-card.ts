@@ -1,6 +1,7 @@
 import type { Approval } from "../api/types";
 import { byAsked } from "./approval-items";
 import { aheadPhase, approvalEndedAt, approveAlwaysOffered } from "./approval-kind";
+import { approvalWords } from "./approval-origin";
 
 export { approvalCardItems, byAsked } from "./approval-items";
 
@@ -232,6 +233,8 @@ export interface DigestRow {
   id: string;
   title: string;
   agentId: string;
+  /** Keep different reasons separate even when two actions have the same title. */
+  why: string | null;
   /** How many requests it stands for ("Criar página × 10"). */
   count: number;
   /** What its requests hold, each once, while they are few enough to say whole. Else nothing. */
@@ -239,7 +242,7 @@ export interface DigestRow {
 }
 
 /**
- * A routine group's rows: the requests of one agent that read the same (`titleOf`) are one row with how many. The
+ * A routine group's rows: one agent's requests with the same title and reason are one row with how many. The
  * first rows show and the rest wait behind one "Ver os outros" (`hidden`: the requests it holds back), unless that
  * would hide a single row. `folds`: there are rows to hold back, so shown whole (`all`) it can close again.
  */
@@ -252,8 +255,17 @@ export function digestRows(
   const byKey = new Map<string, DigestRow & { details: Set<string> }>();
   for (const a of routine) {
     const title = titleOf(a);
-    const key = `${a.agentId}\n${title}`;
-    const row = byKey.get(key) ?? { id: a.id, title, agentId: a.agentId, count: 0, detail: "", details: new Set() };
+    const why = approvalWords(a);
+    const key = JSON.stringify([a.agentId, title, why]);
+    const row = byKey.get(key) ?? {
+      id: a.id,
+      title,
+      why,
+      agentId: a.agentId,
+      count: 0,
+      detail: "",
+      details: new Set(),
+    };
     row.count += 1;
     const detail = detailOf(a);
     if (detail) row.details.add(detail);

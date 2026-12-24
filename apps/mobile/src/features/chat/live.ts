@@ -45,6 +45,8 @@ import {
   type LiveRun,
   type Message,
   markStopping,
+  noteCaptchaAttempt,
+  noteCaptchaRunFinished,
   type OpenConsult,
   openConversation,
   quietRunsByChannel,
@@ -376,6 +378,8 @@ function applyToCache(qc: QueryClient, orgId: string, channelId: string, event: 
       break;
     case "agent.run":
     case "run.finished":
+      // Its run ended: the outcome of its verification stops holding the live card (its trail takes over).
+      if (event.type === "run.finished") noteCaptchaRunFinished(event);
       // "Working now" on Home, and the task manager (an agent's DM header counts its tasks here too), paced with the
       // same run's `agent.status` on the workspace's topic (`applyWorkspaceEvent`).
       readList(qc, `${orgId}:working`, { queryKey: keys.working(orgId) });
@@ -411,6 +415,7 @@ function applyToCache(qc: QueryClient, orgId: string, channelId: string, event: 
       // The thread lists, which hold the links under their roots (`linkThreads`): a thread made or opened by a reply
       // changes nothing else here (its root comes as a message of its own).
       void qc.invalidateQueries({ queryKey: keys.threads(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.conversationCoding(orgId, channelId) });
       // Messages left the conversation for a thread or came back (moved, returned, a thread taken apart), or a range's
       // root changed: the message lists read again, and the pins, which list messages wherever they are. The rest under
       // the channel's key (members, roster, questions) is untouched by a thread.
@@ -465,6 +470,10 @@ function applyToCache(qc: QueryClient, orgId: string, channelId: string, event: 
         cacheMessageMeta(qc, orgId, channelId, handoff.id, () => ({ browserHandoff: handoff }));
       break;
     }
+    case "browser.captcha.updated":
+      // An agent's automatic verification: its run's browser card stays while it solves, then says how it ended.
+      noteCaptchaAttempt(event);
+      break;
     case "machine.task":
       if (event.task.threadId) void qc.invalidateQueries({ queryKey: keys.threadTasks(orgId, event.task.threadId) });
       if (event.task.missionId) void qc.invalidateQueries({ queryKey: keys.mission(orgId, event.task.missionId) });

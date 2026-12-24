@@ -90,6 +90,9 @@ export {
   browserTrailPages,
   browserTrailSpanMs,
   browserWatchFrame,
+  CAPTCHA_OPEN_MAX_MS,
+  CAPTCHA_OUTCOME_MS,
+  type CaptchaPlace,
   type CountedPointer,
   CURSOR_IDLE_MS,
   CURSOR_MARKS,
@@ -100,6 +103,10 @@ export {
   type CursorMarkKind,
   type CursorSpot,
   type CursorWords,
+  captchaEndUnheard,
+  captchaPhaseKey,
+  captchaShownFor,
+  captchaSolvingSince,
   clickEvents,
   controlledBy,
   copiesSelection,
@@ -107,6 +114,7 @@ export {
   createBrowserWatches,
   createTouchInput,
   cursorLook,
+  cursorSolves,
   cursorTagFlips,
   cursorTagLifts,
   DESKTOP_TOOL_SCOPE,
@@ -142,6 +150,7 @@ export {
   jpegSize,
   keyboardEvents,
   keyEvents,
+  liveDrawsBrowser,
   machineProfiles,
   modifiersOf,
   nextPointer,
@@ -166,6 +175,7 @@ export {
   profileUser,
   releaseEvent,
   rememberHeldPlace,
+  resetCaptchaAttempts,
   resetHeldPlaces,
   runProfile,
   type ScreenStep,
@@ -188,12 +198,15 @@ export {
   useBrowserProfileMutations,
   useBrowserProfiles,
   useBrowserStuck,
+  useCaptchaFor,
+  useCaptchaPlaces,
   useHeldPlaces,
   usesBrowser,
   usesScreen,
   useUpdateAgentBrowserSettings,
   wheelEvent,
 } from "./browser";
+export { noteCaptchaAttempt, noteCaptchaRunFinished } from "./browser/captcha";
 export * from "./calls";
 export {
   applyCodeSessionEvent,
@@ -257,13 +270,12 @@ export {
   useEndCodeTerminal,
   useKeepCodeSuggestionHere,
   useNewCodeConversation,
-  useOpenCodeSuggestion,
   useRemoveCodeSessionDevice,
   useRetryCodeSession,
   useSaveCodeFile,
 } from "./code";
+export * from "./code/coding";
 export {
-  applyDashboardEvent,
   type BarsWidgetSpec,
   type BoardItem,
   boardItems,
@@ -294,8 +306,6 @@ export {
   type DaysWidgetSpec,
   dashboardAccessOf,
   dashboardGroups,
-  dashboardListQuery,
-  dashboardQuery,
   dropWidget,
   type EditorsSummary,
   editorsInput,
@@ -392,6 +402,9 @@ export {
   widgetWaitText,
   withEditRoles,
 } from "./dashboards";
+// What the first load asks of the boards, from their own files: by the folder it would carry all of it.
+export { dashboardListQuery, dashboardQuery } from "./dashboards/reads";
+export { applyDashboardEvent } from "./dashboards/realtime";
 export {
   askControlWords,
   type BrowserScreen,

@@ -51,9 +51,11 @@ import { browserRoutes } from "./routes/app/browser";
 import { browserProfileRoutes } from "./routes/app/browser-profiles";
 import { calendarRoutes } from "./routes/app/calendar";
 import { callRoutes } from "./routes/app/calls";
+import { captchaRoutes } from "./routes/app/captcha";
 import { channelRoutes } from "./routes/app/channels";
 import { chatRoutes } from "./routes/app/chat";
 import { codeSessionRoutes } from "./routes/app/code-sessions";
+import { codingRoutes } from "./routes/app/coding";
 import { connectorRoutes } from "./routes/app/connectors";
 import { customConnectorRoutes } from "./routes/app/connectors-custom";
 import {
@@ -328,6 +330,7 @@ export function createApp(options: AppOptions) {
     mount(mailRoutes(deps, log));
     mount(databaseRoutes(deps));
     mount(managementRoutes(deps));
+    mount(captchaRoutes(deps));
     mount(knowledgeRoutes(deps));
     mount(memoryRoutes(deps));
     mount(dmRoutes(deps));
@@ -365,6 +368,7 @@ export function createApp(options: AppOptions) {
     mount(missionRoutes(deps));
     // Code sessions (ADR 0215): a request in its own worktree on the agent's computer, with its conversation.
     mount(codeSessionRoutes(deps));
+    mount(codingRoutes(deps));
     mount(wikiRoutes(deps));
     mount(routineRoutes(deps));
     mount(calendarRoutes(deps));

@@ -10,6 +10,11 @@ import type { EmailWords } from "./index";
 export const words: EmailWords = {
   sentBy: (host) => (host ? atHost(`Envoyé par le serveur ${brand.name}`, "sur", host) : `Envoyé par ${brand.name}.`),
   fallback: "Le bouton ne fonctionne pas ? Copiez cette adresse dans votre navigateur :",
+  help: {
+    replyOrApp: ["Des questions ? Répondez à cet e-mail ou utilisez ", { b: "Nous contacter" }, " dans l'app."],
+    app: ["Des questions ? Utilisez ", { b: "Nous contacter" }, " dans l'app."],
+    write: (email) => ["Des questions ? Écrivez à ", { mail: email }, "."],
+  },
   role: { owner: "propriétaire", member: "membre" },
   anAgent: "Un agent",
   someone: "Quelqu’un",

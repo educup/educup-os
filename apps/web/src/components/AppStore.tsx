@@ -1,4 +1,5 @@
 import { isPluginId, type PluginId, pluginBusy } from "@agenteschat/client";
+import { isT3Server, orcaDevices } from "@agenteschat/client/lib/coding-store";
 import { connectedIds, connectedItems, personalAllowed } from "@agenteschat/client/lib/connected";
 import { connectChoices } from "@agenteschat/client/lib/connector-use";
 import { isServerUrl } from "@agenteschat/client/lib/custom-tools";
@@ -15,8 +16,8 @@ import {
   SearchSuggest,
   type SearchSuggestOption,
 } from "@agenteschat/ui";
-import { Link, useRouterState } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type AppStoreRequest, appStoreReturn } from "@/components/app-store-context";
 import { ConnectFlow, useConnectorReturn } from "@/components/ConnectFlow";
@@ -32,13 +33,18 @@ import {
   type StoreTab,
   useCatalogEntries,
 } from "@/components/ConnectorCatalog";
-import type { FlowState } from "@/components/connect-flow";
+import { codingConnectFlow, type FlowState } from "@/components/connect-flow";
 import { DatabaseConnectFlow, type DatabaseFlowState } from "@/components/DatabaseConnect";
+import type { ConnectStart } from "@/components/devices/ConnectDialog";
+import { useDevices } from "@/components/devices/queries";
 import { MailConnectFlow, type MailFlowState, mailChoices } from "@/components/MailConnect";
 import { useOrg } from "@/components/org-context";
 import { PluginFlow, type PluginFlowState } from "@/components/plugins/PluginFlow";
 import { useDirectory } from "@/hooks/useDirectory";
+import { lazyDialog } from "@/lib/lazy-dialog";
 import { useAppStoreReads } from "./app-store-reads";
+
+const ConnectComputer = lazyDialog(() => import("./devices/ConnectDialog").then((m) => m.ConnectDialog));
 
 /** Each category's mark in the store's list, as a shelf's sign. */
 const CATEGORY_ICONS: Record<StoreTab, IconName> = {
@@ -98,6 +104,10 @@ export function AppStore({ request, onClose }: { request: AppStoreRequest; onClo
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const admin = can(org, "manage_connectors");
+  const canPair = can(org, "pair_computers");
+  const navigate = useNavigate();
+  const devices = useDevices(org.id);
+  const [pairing, setPairing] = useState<ConnectStart | null>(null);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { catalog, connections, servers, mailProviders, mailAccounts, databases, pluginCatalog, installs } =
     useAppStoreReads(org.id, admin);
@@ -128,10 +138,50 @@ export function AppStore({ request, onClose }: { request: AppStoreRequest; onClo
     personal ? ownerScopeOf(i, me.user.id) === "mine" : !i.ownerUserId,
   );
   const boxes = (mailAccounts.data ?? []).filter((a) => ownerScopeOf(a, me.user.id) === "mine");
+  const accounts = items.filter((item) => item.server && isT3Server(item.server));
+  const computers = orcaDevices(devices.data?.devices ?? []);
+  const connectT3 = () => setFlow(codingConnectFlow(t, "t3"));
+  const pair = () => setPairing({ step: "choose", computerSetup: t("coding.storeOrcaSetup") });
+  const manageT3 = () => {
+    const only = accounts.length === 1 && accounts[0];
+    if (only) return setFlow({ step: "open", item: only });
+    setShown(false);
+    void navigate({ to: "/org/$orgId/settings/$section", params: { orgId: org.id, section: "connectors" } });
+  };
+  const manageOrca = () => {
+    setShown(false);
+    const only = computers.length === 1 && computers[0];
+    if (only)
+      void navigate({ to: "/org/$orgId/settings/devices/$deviceId", params: { orgId: org.id, deviceId: only.id } });
+    else void navigate({ to: "/org/$orgId/settings/$section", params: { orgId: org.id, section: "devices" } });
+  };
   const { entries, categories, composioOff } = useCatalogEntries({
     // GitHub connects for the team only.
     connectors: personal ? defs.filter((d) => personalAllowed(d.id)) : defs,
     connected: connectedIds(items),
+    coding: {
+      t3: admin
+        ? {
+            connected: accounts.some((account) => !account.needsReconnect),
+            names: accounts.map((a) => a.label),
+            loading: servers.isLoading,
+            retry: servers.isError && !servers.data ? () => void servers.refetch() : undefined,
+            manage: accounts.length ? manageT3 : undefined,
+            connect: connectT3,
+          }
+        : undefined,
+      orca:
+        canPair || computers.length
+          ? {
+              connected: computers.length > 0,
+              names: computers.map((c) => c.name),
+              loading: devices.isLoading,
+              retry: devices.isError && !devices.data ? () => void devices.refetch() : undefined,
+              manage: devices.data?.devices.length ? manageOrca : undefined,
+              connect: canPair ? pair : undefined,
+            }
+          : undefined,
+    },
     onPick: (def) => {
       // Connected already: a server by address takes another account, a catalog connector a new sign-in. GitHub
       // through the agentes.chat app alone has no sign-in: it offers the app on another account, or an account.
@@ -178,7 +228,14 @@ export function AppStore({ request, onClose }: { request: AppStoreRequest; onClo
   if (entry) kept.current = entry;
   // Every part closed (the store, a service's page, a flow): once they have left, the shell lets the store go. A return
   // alone has nothing open until its flow does.
-  const open = shown || entry !== null || flow !== null || mailFlow !== null || dbFlow !== null || pluginFlow !== null;
+  const open =
+    shown ||
+    entry !== null ||
+    flow !== null ||
+    mailFlow !== null ||
+    dbFlow !== null ||
+    pluginFlow !== null ||
+    pairing !== null;
   const wasOpen = useRef(open);
   useEffect(() => {
     const closed = wasOpen.current && !open;
@@ -345,6 +402,11 @@ export function AppStore({ request, onClose }: { request: AppStoreRequest; onClo
         onOpenKey={(key) => setApp(key)}
       />
       <ConnectFlow flow={flow} onChange={setFlow} onClose={() => setFlow(null)} returnTo={appStoreReturn(pathname)} />
+      {pairing && (
+        <Suspense fallback={null}>
+          <ConnectComputer start={pairing} onClose={() => setPairing(null)} />
+        </Suspense>
+      )}
       <MailConnectFlow flow={mailFlow} onChange={setMailFlow} onClose={() => setMailFlow(null)} />
       <DatabaseConnectFlow flow={dbFlow} onChange={setDbFlow} onClose={() => setDbFlow(null)} />
       <PluginFlow

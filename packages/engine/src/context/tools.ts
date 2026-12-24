@@ -445,15 +445,12 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
               }),
             )
           : null;
-        // A routine's run reads the conversation it reports to, never its creator's files there (`files: true`).
+        // Files only from the agent's own search reach (`agentSearchChannels`), not every conversation recalled here.
         const fileReach =
           reader || !found.some((h) => h.kind === "file")
             ? null
             : new Set([
-                ...(await agentSearchChannels(ctx.db, ctx.orgId, ctx.agentId, ctx.channelId, {
-                  files: true,
-                  runId: ctx.runId,
-                })),
+                ...(await agentSearchChannels(ctx.db, ctx.orgId, ctx.agentId, ctx.channelId, { runId: ctx.runId })),
                 ...(theirDm ? [theirDm] : []),
               ]);
         // A personal agent's file hits, by the live file (ADR 0283 §5): its level for agents, never a sealed thread's.

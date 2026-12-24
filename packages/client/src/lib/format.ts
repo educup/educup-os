@@ -1,6 +1,8 @@
-import { dayMonthOrder, formatMoneyUsd } from "@agenteschat/i18n/format";
+import { clockHour, dayMonthOrder, formatMoneyUsd, uses12h } from "@agenteschat/i18n/format";
 import { type AppLocale, appLocale } from "@agenteschat/i18n/locale";
 import type { TFunction } from "i18next";
+
+export { clockHour, uses12h };
 
 /**
  * Machine numbers, precise and spelled out (design README: "sonnet 5.5 ·
@@ -89,28 +91,6 @@ export function formatTokensShort(t: TFunction, locale: string, value: number) {
   if (value >= 10_000) return t("format.tokensThousands", { value: fmt(value / 1_000) });
   return formatInt(locale, value);
 }
-
-const twelveHour = new Map<string, boolean>();
-
-/** Whether the locale writes 12-hour times ("1 PM") rather than 24-hour ("13:00"). Asked twice per time drawn: kept. */
-export function uses12h(locale: string) {
-  let found = twelveHour.get(locale);
-  if (found === undefined) {
-    try {
-      found = new Intl.DateTimeFormat(locale, { hour: "numeric" }).resolvedOptions().hour12 === true;
-    } catch {
-      found = false;
-    }
-    twelveHour.set(locale, found);
-  }
-  return found;
-}
-
-/**
- * The `hour` option for a clock time: "8:39 PM" in 12-hour locales (no leading zero), "08:39" / "20:39" in 24-hour
- * ones. Not plain "numeric" everywhere: some ICU builds then drop the 24-hour zero too ("8:39").
- */
-export const clockHour = (locale: string): "numeric" | "2-digit" => (uses12h(locale) ? "numeric" : "2-digit");
 
 /** The options that put a time in `timeZone`, or none for this device's clock. */
 const inZone = (timeZone?: string) => (timeZone ? { timeZone } : {});

@@ -119,6 +119,9 @@ export const RESET_KEEPS = [
   "surface_calls",
   "outbox",
   "outbox_dedupe",
+  // Workspace policy and monthly allowance survive a reset. Attempt history goes with it.
+  "captcha_policies",
+  "captcha_budget_months",
 ] as const;
 
 /**
@@ -205,6 +208,7 @@ export const RESET_ERASES = [
   "browser_profile_grants",
   "browser_profiles",
   "budget_reservations",
+  "captcha_attempts",
   "calendar_attendees",
   "calendar_events",
   "calendar_proposals",
@@ -218,6 +222,8 @@ export const RESET_ERASES = [
   "inbox_message_reads",
   "code_sessions",
   "moderation_reports",
+  "coding_destinations",
+  "coding_tasks",
   "messages",
   "channels",
   "choice_answers",

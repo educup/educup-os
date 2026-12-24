@@ -90,6 +90,7 @@ export function fcmResultOf(token: string, status: number, payload: FcmErrorBody
   const code = details.find((d) => d.errorCode)?.errorCode ?? payload.error?.status ?? "";
   const message = payload.error?.message ?? "";
   const error = `FCM answered ${status}${code ? ` ${code}` : ""}${message ? `: ${message.slice(0, 200)}` : ""}`;
+  const refused = { token, ok: false, unregistered: false, status, error };
   // Uninstalled, or a token of another Firebase project (a build of another app): never reachable with ours.
   // FCM says which (`UNREGISTERED` comes with its 404); a bare 404 is about the request (a project id that
   // isn't one), and taking it for the token would delete every Android phone.
@@ -98,8 +99,8 @@ export function fcmResultOf(token: string, status: number, payload: FcmErrorBody
     details.some((d) => d.fieldViolations?.some((v) => v.field === "message.token")) ||
     /registration token/i.test(message);
   if (status === 400 && aboutToken) return { token, ok: false, unregistered: true, error };
-  if (status === 429 || status >= 500) return { token, ok: false, unregistered: false, retryable: true, error };
-  return { token, ok: false, unregistered: false, retryable: false, error };
+  if (status === 429 || status >= 500) return { ...refused, retryable: true };
+  return { ...refused, retryable: false };
 }
 
 /** The DER bytes of a PEM private key (`-----BEGIN PRIVATE KEY-----`, PKCS #8). */

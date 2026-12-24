@@ -290,6 +290,7 @@ export {
 export {
   DayDivider,
   Message,
+  MessageBarTime,
   MessageBubbleEnd,
   MessageFoot,
   type MessageLook,
@@ -477,6 +478,7 @@ export {
   type VoiceConnectionProps,
   type VoiceConnectionState,
   type VoiceDevice,
+  VoiceLevel,
   VoiceToggle,
   type VoiceToggleProps,
 } from "./components/VoicePanel";

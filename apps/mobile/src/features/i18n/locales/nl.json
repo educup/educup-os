@@ -1113,8 +1113,11 @@
       "external": "externe agents, ChatGPT, Grok, webhook",
       "computers": "apparaten, machines, computer, telefoon",
       "storage": "bestanden, S3, opslag",
+      "captcha": "captcha, verificatie, browser, HTTPS, tegoed",
       "import": "exporteren, importeren, migreren",
-      "audit": "logboek, geschiedenis"
+      "audit": "logboek, geschiedenis",
+      "contact": "help, ondersteuning, contact, vraag, chat",
+      "feedback": "bug, probleem, idee, suggestie, melden"
     }
   },
   "homeLayout": {
@@ -1183,6 +1186,9 @@
     "edit": "Bewerken",
     "status": "Status",
     "workspace": "Werkruimte",
+    "help": "Help",
+    "helpCenter": "Helpcentrum",
+    "whatsNew": "Wat is er nieuw",
     "workspaceMore_one": "Nog {{count}}",
     "workspaceMore_other": "Nog {{count}}",
     "workspaceMoreElsewhere_one": "Nog {{count}}, op een andere server",
@@ -3297,7 +3303,9 @@
     "on": "Aan",
     "codeText": "Stuur het bericht dat daar opent en kom dan hier terug.",
     "openFailed": "{{surface}} kon niet openen op deze telefoon. Stuur de code hieronder er zelf heen.",
-    "orType": "Of stuur deze code daar"
+    "orType": "Of stuur deze code daar",
+    "appCodeText": "Log in met {{surface}} op de pagina die opent en kom dan hier terug.",
+    "appOpenFailed": "De pagina kon niet openen op deze telefoon. Probeer het opnieuw of koppel via een computer."
   },
   "arrival": {
     "ai": {

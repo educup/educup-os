@@ -23,6 +23,7 @@ import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ReferRouteImport } from './routes/refer'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignupRouteImport } from './routes/signup'
+import { Route as SurfaceLinkRouteImport } from './routes/surface-link'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as VRouteImport } from './routes/v'
 import { Route as DesktopBackRouteImport } from './routes/desktop.back'
@@ -149,6 +150,11 @@ const ResetPasswordRoute = ResetPasswordRouteImport.update({
 const SignupRoute = SignupRouteImport.update({
   id: '/signup',
   path: '/signup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SurfaceLinkRoute = SurfaceLinkRouteImport.update({
+  id: '/surface-link',
+  path: '/surface-link',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TermsRoute = TermsRouteImport.update({
@@ -461,6 +467,7 @@ export interface FileRoutesByFullPath {
   '/refer': typeof ReferRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/surface-link': typeof SurfaceLinkRoute
   '/terms': typeof TermsRoute
   '/v': typeof VRoute
   '/desktop/back': typeof DesktopBackRoute
@@ -534,6 +541,7 @@ export interface FileRoutesByTo {
   '/refer': typeof ReferRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/surface-link': typeof SurfaceLinkRoute
   '/terms': typeof TermsRoute
   '/v': typeof VRoute
   '/desktop/back': typeof DesktopBackRoute
@@ -607,6 +615,7 @@ export interface FileRoutesById {
   '/refer': typeof ReferRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/surface-link': typeof SurfaceLinkRoute
   '/terms': typeof TermsRoute
   '/v': typeof VRoute
   '/desktop/back': typeof DesktopBackRoute
@@ -682,6 +691,7 @@ export interface FileRouteTypes {
     | '/refer'
     | '/reset-password'
     | '/signup'
+    | '/surface-link'
     | '/terms'
     | '/v'
     | '/desktop/back'
@@ -755,6 +765,7 @@ export interface FileRouteTypes {
     | '/refer'
     | '/reset-password'
     | '/signup'
+    | '/surface-link'
     | '/terms'
     | '/v'
     | '/desktop/back'
@@ -827,6 +838,7 @@ export interface FileRouteTypes {
     | '/refer'
     | '/reset-password'
     | '/signup'
+    | '/surface-link'
     | '/terms'
     | '/v'
     | '/desktop/back'
@@ -901,6 +913,7 @@ export interface RootRouteChildren {
   ReferRoute: typeof ReferRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SignupRoute: typeof SignupRoute
+  SurfaceLinkRoute: typeof SurfaceLinkRoute
   TermsRoute: typeof TermsRoute
   VRoute: typeof VRoute
   DesktopBackRoute: typeof DesktopBackRoute
@@ -1013,6 +1026,13 @@ declare module '@tanstack/react-router' {
       path: '/signup'
       fullPath: '/signup'
       preLoaderRoute: typeof SignupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/surface-link': {
+      id: '/surface-link'
+      path: '/surface-link'
+      fullPath: '/surface-link'
+      preLoaderRoute: typeof SurfaceLinkRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/terms': {
@@ -1536,6 +1556,7 @@ const rootRouteChildren: RootRouteChildren = {
   ReferRoute: ReferRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SignupRoute: SignupRoute,
+  SurfaceLinkRoute: SurfaceLinkRoute,
   TermsRoute: TermsRoute,
   VRoute: VRoute,
   DesktopBackRoute: DesktopBackRoute,
