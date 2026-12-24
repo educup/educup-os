@@ -27,6 +27,43 @@ export const scrollMotion = (reduced: boolean) => (reduced ? INSTANT : GLIDE);
 export const listRevealMs = (motion: ReturnType<typeof scrollMotion>, sliding: boolean) =>
   motion.animated && !sliding ? 80 : 0;
 
+/** Passes a list takes to land on a row out of sight: the first by estimated heights, the rest by measured ones. */
+const LANDING_PASSES = 3;
+/** Frames the row may take to be among the list's. */
+const LANDING_FRAMES = 4;
+
+/**
+ * Takes a list that nobody sees yet to a row, with no glide, and says when it is there. The first pass goes by the
+ * rows' estimated heights and draws the ones around the place; the next ones go by their real heights. Shown gliding
+ * there instead, the list crossed rows it hadn't drawn: about a second of blank screen.
+ */
+export function landHidden(
+  row: {
+    /** Where the row is in the list now; undefined: not in yet. */
+    index: () => number | undefined;
+    scroll: (index: number) => Promise<unknown>;
+  },
+  done: () => void,
+  frame: (go: () => void) => unknown = requestAnimationFrame,
+) {
+  let passes = 0;
+  let waited = 0;
+  const go = () => {
+    const index = row.index();
+    if (index === undefined) {
+      if (++waited < LANDING_FRAMES) frame(go);
+      else done();
+      return;
+    }
+    const next = () => {
+      if (++passes < LANDING_PASSES) frame(go);
+      else done();
+    };
+    row.scroll(index).then(next, next);
+  };
+  go();
+}
+
 /** While the first rows are being measured, an estimated height changing above the viewport
  * is a layout correction. Animating it can pull the entire conversation down and then back up. */
 export function followAtEnd(

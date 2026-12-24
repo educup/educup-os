@@ -33,6 +33,7 @@ import { channelMembersHrefs } from "../members";
 import { PinsSheet } from "../PinsSheet";
 import { passageAim } from "../passage-lit";
 import { ReturnsSheet } from "../Returns";
+import { landHidden } from "../scroll";
 import type { SelectingStore } from "../selecting";
 import { ChannelOptions, type ChannelOptionsOf, MessageActions, ThreadOptions, type ThreadOptionsOf } from "../sheets";
 import { NATIVE_MENU } from "./constants";
@@ -99,7 +100,10 @@ export function useConversationActions({
   selecting: SelectingStore;
   openNewMission: (goal?: string, homeThreadId?: string | null) => void;
   openRemind: (input?: { text?: string; message?: Message }) => void;
-  follow: Pick<FollowEnd, "aimAt" | "letGo" | "listRef" | "movement" | "roomNow" | "shownRows" | "toEnd">;
+  follow: Pick<
+    FollowEnd,
+    "aimAt" | "arrived" | "laidOut" | "letGo" | "listRef" | "movement" | "roomNow" | "shownRows" | "toEnd"
+  >;
   data: Pick<
     ChatData,
     | "channel"
@@ -119,7 +123,7 @@ export function useConversationActions({
   >;
 }) {
   const qc = useQueryClient();
-  const { aimAt, letGo, listRef, movement, roomNow, shownRows, toEnd } = follow;
+  const { aimAt, arrived, laidOut, letGo, listRef, movement, roomNow, shownRows, toEnd } = follow;
   const {
     channel,
     dm,
@@ -204,9 +208,32 @@ export function useConversationActions({
       // Found in a saved copy being read again: its rows stay, or the message would leave with them.
       if (!isThread && seekRefreshing) keepShown();
       letGo();
-      if (quietSeek.current === seek) {
+      // The conversation opened at it: it gets there before it shows, and only then the message lights.
+      if (!arrived.get()) {
+        const quiet = quietSeek.current === seek;
         quietSeek.current = null;
-        void listRef.current?.scrollToIndex({ index, animated: false, ...aimAt(index, 0, "start") });
+        const key = shownRows[index]?.key ?? "";
+        const land = () =>
+          landHidden(
+            {
+              index: () => listRef.current?.getState().indexByKey(key),
+              scroll: (at) =>
+                listRef.current?.scrollToIndex({
+                  index: at,
+                  animated: false,
+                  ...aimAt(at, quiet ? 0 : 0.4, "start"),
+                }) ?? Promise.resolve(),
+            },
+            () => {
+              arrived.set(true);
+              if (!quiet) setFlashId(seek);
+            },
+          );
+        if (laidOut.get()) return land();
+        const off = laidOut.subscribe(() => {
+          off();
+          land();
+        });
         return;
       }
       void listRef.current?.scrollToIndex({ index, ...movement, ...aimAt(index, 0.4, "start") });
@@ -215,6 +242,7 @@ export function useConversationActions({
     }
     const missing = (error?: unknown) => {
       setSeek(null);
+      arrived.set(true);
       if (quietSeek.current === seek) {
         quietSeek.current = null;
         return;
@@ -243,6 +271,7 @@ export function useConversationActions({
           setAround({ id: seek, done: true });
           if (!page.some((m) => m.id === seek)) return missing();
           setSeek(null);
+          arrived.set(true);
           router.push(chatHref(channelId, null, seek));
         })
         .catch(missing);
@@ -273,6 +302,8 @@ export function useConversationActions({
     letGo,
     movement,
     aimAt,
+    arrived,
+    laidOut,
     t,
     toast,
     listRef,

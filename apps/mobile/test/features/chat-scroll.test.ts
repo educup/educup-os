@@ -6,6 +6,7 @@ import {
   arrivesNow,
   bandAim,
   clampedOpeningEnd,
+  landHidden,
   lastSeenKey,
   type Place,
   placeCorrection,
@@ -314,5 +315,53 @@ describe("what is unread as a conversation opens", () => {
     expect(unreadOnOpening({ ...opening, thread: true })).toBe(0);
     expect(unreadOnOpening({ ...opening, focus: true })).toBe(0);
     expect(unreadOnOpening({ ...opening, end: true })).toBe(0);
+  });
+});
+
+describe("landing on a message before the list shows", () => {
+  /** Runs frames until nothing asks for another, letting each scroll's promise settle between them. */
+  const run = async (row: Parameters<typeof landHidden>[0]) => {
+    const frames: (() => void)[] = [];
+    let done = 0;
+    landHidden(
+      row,
+      () => done++,
+      (go) => frames.push(go),
+    );
+    for (let i = 0; i < 20; i++) {
+      await Promise.resolve();
+      await Promise.resolve();
+      frames.shift()?.();
+    }
+    return done;
+  };
+
+  test("it aims again once the rows around it have their real heights, wherever the row is by then", async () => {
+    const at: number[] = [];
+    let index = 8;
+    const done = await run({
+      index: () => index,
+      scroll: async (i) => {
+        at.push(i);
+        index = 9;
+      },
+    });
+    expect(at).toEqual([8, 9, 9]);
+    expect(done).toBe(1);
+  });
+
+  test("a row that comes in a frame later is waited for, and one that never does holds nothing back", async () => {
+    let asked = 0;
+    const at: number[] = [];
+    const scroll = async (i: number) => void at.push(i);
+    expect(await run({ index: () => (++asked > 2 ? 4 : undefined), scroll })).toBe(1);
+    expect(at).toEqual([4, 4, 4]);
+    at.length = 0;
+    expect(await run({ index: () => undefined, scroll })).toBe(1);
+    expect(at).toEqual([]);
+  });
+
+  test("a scroll the list refuses still ends in the list showing", async () => {
+    expect(await run({ index: () => 1, scroll: () => Promise.reject(new Error("gone")) })).toBe(1);
   });
 });

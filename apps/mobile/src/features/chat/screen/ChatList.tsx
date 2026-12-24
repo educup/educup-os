@@ -122,6 +122,8 @@ const PEEK = Platform.OS === "ios";
 const WAITING_FOR_SLIDE = createValueStore(false);
 /** The list shows by itself after this even if it never said it was placed (ms). */
 const SHOW_LIST_MS = 700;
+/** The same for one opened at a message, whose page may have to come from the server first (ms). */
+const SHOW_LIST_AT_MESSAGE_MS = 4000;
 /**
  * How long the threads' links and the agents' questions (rows the list waits for, `rowsComplete`) may hold the
  * conversation once its messages are in (ms): past it, it shows and a late one grows its row.
@@ -182,11 +184,13 @@ export function useListPlacement({
   follow: Pick<
     FollowEnd,
     | "aimed"
+    | "arrived"
     | "atEndRef"
     | "band"
     | "dock"
     | "dragging"
     | "far"
+    | "laidOut"
     | "letGo"
     | "listRef"
     | "movement"
@@ -213,11 +217,13 @@ export function useListPlacement({
   const { rows, rowsComplete, rowsCompleteRef, shownMessages } = rowData;
   const {
     aimed,
+    arrived,
     atEndRef,
     band,
     dock,
     dragging,
     far,
+    laidOut,
     letGo,
     listRef,
     movement,
@@ -416,9 +422,9 @@ export function useListPlacement({
   }, [revealList]);
   useEffect(() => {
     if (!showList) return;
-    const timer = setTimeout(revealLate, SHOW_LIST_MS);
+    const timer = setTimeout(revealLate, focusId ? SHOW_LIST_AT_MESSAGE_MS : SHOW_LIST_MS);
     return () => clearTimeout(timer);
-  }, [showList, revealLate]);
+  }, [showList, focusId, revealLate]);
 
   // Whether the list follows the end (its own intent: kept through a drag's momentum and while a scroll to the end
   // lands, released by reading up, rearmed back near the end): the "new messages" button shows otherwise.
@@ -451,14 +457,17 @@ export function useListPlacement({
   const revealOpened = useCallback(() => {
     if (
       listReady.current &&
+      arrived.get() &&
       atReadDone.current &&
       !goingToLine.current &&
       (rowsCompleteRef.current || rowsWaitOver.current)
     )
       revealList();
-  }, [revealList, rowsCompleteRef]);
+  }, [arrived, revealList, rowsCompleteRef]);
+  useEffect(() => arrived.subscribe(revealOpened), [arrived, revealOpened]);
   const onListReady = useCallback(() => {
     listReady.current = true;
+    laidOut.set(true);
     if (PERF_BENCH) markChatOpening("ready");
     checkInitialLine.current?.();
     checkInitialLine.current = null;
@@ -466,7 +475,7 @@ export function useListPlacement({
     // Recheck the inset now that its first scroll and the list's own placement have both run.
     if (Platform.OS === "android" && listPlaced.get() && aimed.current === 0) afterLayout(aimed, restoreOpeningEnd);
     revealOpened();
-  }, [aimed, listPlaced, restoreOpeningEnd, revealOpened]);
+  }, [aimed, laidOut, listPlaced, restoreOpeningEnd, revealOpened]);
   useEffect(() => {
     if (!rowsComplete) return;
     if (PERF_BENCH) markChatOpening("rowsComplete");
