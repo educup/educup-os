@@ -15359,6 +15359,12 @@ html .sidebar__section-name:focus-visible:not([data-pointed]),
     padding: 0;
   }
 }
+/* The narrowest phones: the header's three buttons, each with its own room, stand together so the name keeps its. */
+@media (max-width: 360px) {
+  .sidebar__org {
+    gap: 0;
+  }
+}
 
 .jev-gateway-actions {
   flex-wrap: wrap;
