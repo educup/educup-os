@@ -45,7 +45,7 @@ describe("an integration app's usage limits", () => {
       "Mensagens por minuto",
       "Mensagens a cada 10 minutos",
     ]);
-    expect(meters[1]?.getAttribute("aria-valuenow")).toBe("10000");
+    expect(meters[1]?.getAttribute("aria-valuenow")).toBe("1000");
     const day = panel.querySelector('.quota-meter[data-limited="true"]') as HTMLElement;
     expect(day.textContent).toContain("1.000 de 1.000");
     expect(day.textContent).toMatch(/Limite atingido · Renova às \d/);

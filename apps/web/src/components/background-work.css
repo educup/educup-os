@@ -68,15 +68,15 @@
   flex: none;
   /* Browsers without the lh unit: the page's 22px line. */
   translate: 0 calc(11px - var(--cap-mid) - 50%);
-  color: var(--muted);
+  color: var(--work-mark, var(--muted));
 }
 @supports (top: 1lh) {
   .work-card__now--opens > svg {
     translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
   }
 }
-.work-card__now--opens:hover,
-.work-card__now--opens:hover > svg {
+.work-card__now--opens:hover {
+  --work-mark: var(--ink);
   color: var(--ink);
 }
 .work-card__steps {
