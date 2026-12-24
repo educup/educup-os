@@ -162,6 +162,11 @@ const REFUSED = [
   // Fourteenth round: instructions are read by every later run of their agents, whoever it answers, and a proposal by
   // its reviewers (an organization's context by everyone's runs); none keeps an audience.
   "propose_instruction_change",
+  // A routine's script is kept and run by every later firing (ADR 0317), and a voice is heard by every call.
+  "propose_routine_script",
+  "set_call_voice",
+  // A call's shared screen is everyone's there: no record says whose it was, so a held run doesn't take it in.
+  "look_at_shared_screen",
   // Not available after reading restricted content (ADR 0283 §13, ninth round's cut): a reminder's and a background
   // work's words reach routines, the calendar, the Tasks board and audits.
   "post_update",
