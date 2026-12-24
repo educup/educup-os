@@ -3662,11 +3662,11 @@
     /**
      * Every card in a message has the message cards' corners (`--msg-card-r`, tokens.css): one in the kit's frame
      * (`.ac-msgcard`), and anything else under the words with a face of its own and rounded corners. The words' bubble,
-     * media (a GIF too), event lines and buttons are no cards.
+     * media (a GIF too), event lines, buttons and a thread's line (a plate only while its thread is open) are no cards.
      */
     msgcard(out) {
       const NOT_CARD =
-        ".ac-msg__text,.ac-msg__head,.ac-msg-media,.ac-gif,.ac-eventpill,.ac-msg__actions,.ac-btn,.is-full,.is-surface,img,video,canvas,svg";
+        ".ac-msg__text,.ac-msg__head,.ac-msg-media,.ac-gif,.ac-eventpill,.ac-msg__actions,.ac-btn,.thread-line,.is-full,.is-surface,img,video,canvas,svg";
       const CORNERS = ["TopLeft", "TopRight", "BottomRight", "BottomLeft"];
       for (const el of new Set(document.querySelectorAll(".ac-msg__body > *, .ac-msg__body .ac-msgcard"))) {
         if (!seen(el) || el.matches(NOT_CARD)) continue;

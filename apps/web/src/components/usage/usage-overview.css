@@ -288,6 +288,12 @@
 .uso-accounts {
   margin-top: var(--space-6);
 }
+/* On the narrowest phones the amount goes under the account's name, which it squeezed to a word or two per line. */
+@media (max-width: 360px) {
+  .uso-accounts .ac-setrow > .ac-setrow__text {
+    flex-basis: 100%;
+  }
+}
 /* The chart's tone and the account's logo, on the name's line, as the lists below lead theirs. */
 .uso-acc__lead {
   display: inline-flex;
