@@ -406,6 +406,7 @@ html .issues-col__unfold:focus-visible:not([data-pointed]) {
   font-weight: 650;
   color: var(--ink2);
   overflow-wrap: anywhere;
+  hyphens: auto;
 }
 .issues-col__head > .tabular {
   font-size: 12.5px;
