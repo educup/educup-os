@@ -55,6 +55,7 @@ setupDom();
 import { createHttpApi, UNREAD_REFRESH_MS, UNREAD_SPREAD_MS } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { DESKTOP_QUERY } from "@/components/NavDrawer";
+import { queryVisible } from "@/lib/activity-dom";
 import { barsFromTheStart, renderApp, settle } from "./render";
 
 barsFromTheStart();
@@ -188,8 +189,8 @@ const live = () => real(900);
 /** Past the longest wait of a list read again on a new message or task (a burst is one read). */
 const burst = () => real(UNREAD_REFRESH_MS + UNREAD_SPREAD_MS + 300);
 
-// The one on screen: a conversation opened before keeps its own in the page, unseen.
-const column = () => document.querySelector('aside.members-side:not([style*="display: none"])');
+// A previous channel can still be first in the DOM while its Activity is hidden.
+const column = () => queryVisible("aside.members-side");
 const memberNames = () =>
   [...(column()?.querySelectorAll(".members-side__label") ?? [])].map((l) => l.textContent ?? "").sort();
 /** The badge on a face in the members column, by name. */
@@ -210,7 +211,7 @@ const click = async (el: Element | null | undefined) => {
   await act(async () => fireEvent.click(el as Element));
   await real();
 };
-const mainText = () => document.querySelector('main:not([style*="display: none"])')?.textContent ?? "";
+const mainText = () => queryVisible("main")?.textContent ?? "";
 const navText = () => document.querySelector("nav")?.textContent ?? "";
 
 describe("a channel someone else makes while my app is open", () => {
@@ -438,10 +439,10 @@ describe("my own presence", () => {
 describe("a conversation shown again after another page", () => {
   /** "Reply in thread" on a message of the open channel: its thread in the panel. */
   const openThread = async (rootId: string) => {
-    const row = document.querySelector(`article[data-message-id="${rootId}"]`) as HTMLElement;
+    const row = queryVisible(`article[data-message-id="${rootId}"]`) as HTMLElement;
     await act(async () => fireEvent.mouseEnter(row));
     await click(within(within(row).getByRole("toolbar")).getByRole("button", { name: /^(Reply in|Open) thread$/ }));
-    return document.querySelector("aside.thread-panel") as HTMLElement;
+    return queryVisible("aside.thread-panel") as HTMLElement;
   };
 
   test("a thread open, the inbox, a reply meanwhile, back and the thread again: the reply", async () => {

@@ -113,6 +113,7 @@ const KNOWN = {
   "personal_agent.posts_where_called": "errors.personalAgent.postsWhereCalled",
   "personal_agent.audience_changed": "errors.personalAgent.audienceChanged",
   "personal_agent.file_audience": "errors.personalAgent.fileAudience",
+  "agent.archive_successor": "errors.agent.archiveSuccessor",
   "action.not_allowed": "errors.agent.undoForbidden",
   "action.skills_admins": "errors.agent.undoSkillsAdmins",
   "account.not_owner": "errors.account.notOwner",

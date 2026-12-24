@@ -5,6 +5,7 @@ import { ADA_ID, ATLAS_ID, ENG_ID, GENERAL_ID, ORG_ID, screen } from "../app";
 import { onPage } from "../plays";
 import { said } from "./said";
 import { listStill } from "./still";
+import { stoppedReplies } from "./stopped";
 
 const meta = {
   title: "Web/Chat/Channel states",
@@ -302,6 +303,15 @@ export const QuotedPassages: StoryObj = screen(ENG, {
   play: async () => {
     const block = await page().findByRole("button", { name: /price migration on Friday/ }, { timeout: 5000 });
     expect(block.closest(".passage")).toBeTruthy();
+    await listStill();
+  },
+});
+
+/** Stopped replies: each one's line sits where its words would start, under the name and time or under its words. */
+export const StoppedReplies: StoryObj = screen(ENG, {
+  state: stoppedReplies,
+  play: async () => {
+    await expect((await page().findAllByText("You stopped Ada", {}, { timeout: 5000 }))[0]).toBeVisible();
     await listStill();
   },
 });

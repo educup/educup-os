@@ -18,6 +18,7 @@ import {
   useSetChatPrefs,
   useWorkingRuns,
 } from "@agenteschat/client";
+import { stretchPauseMessageOf } from "@agenteschat/client/lib/action-cards";
 import { approvalLines } from "@agenteschat/client/lib/approval-card";
 import { approvalOriginWords } from "@agenteschat/client/lib/approval-origin";
 import { approvalDoing, approvalTitle } from "@agenteschat/client/lib/approval-words";
@@ -48,6 +49,7 @@ import { useOrg } from "@/providers/org";
 import { useRealtime } from "@/providers/realtime";
 import {
   Button,
+  FacePile,
   type HeaderAction,
   type HeaderMenuItem,
   type IconName,
@@ -125,6 +127,7 @@ import {
   waitingCardOf,
 } from "./logic";
 import { useNoticeTitle } from "./noticeTitle";
+import { StretchContinueNotice } from "./StretchContinue";
 import { useInboxReminder } from "./useInboxReminder";
 
 /**
@@ -699,14 +702,12 @@ const WaitingRow = memo(function WaitingRow({
   const leading = who ? (
     <Face who={who} size={LIST_AVATAR} mode="idle" live={false} />
   ) : join ? (
-    <View style={styles.faces}>
+    <FacePile size={JOIN_FACE} ground={c.bg}>
       {join.faces.map((face, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: two names at most, and two people can share one
-        <View key={`${i}-${face}`} style={i > 0 ? styles.overlap : undefined}>
-          <PersonAvatar name={face} size={JOIN_FACE} />
-        </View>
+        <PersonAvatar key={`${i}-${face}`} name={face} size={JOIN_FACE} />
       ))}
-    </View>
+    </FacePile>
   ) : (
     <Tile icon="bell" size={LIST_AVATAR} />
   );
@@ -961,14 +962,12 @@ export const ActivityRow = memo(function ActivityRow({
     return tt(w.key, { ...w.values, defaultValue: w.fallback ? tt(w.fallback) : otherwise });
   };
   // An approval whose request is known says what the agent wants to do: "Ada" over "Wants to update …" (ADR 0273),
-  // and under it only who asked while nobody watched (its title is that line now).
+  // and under it who asked while nobody watched, then the agent's why (as the web's row).
   const wants = approval ? approvalDoingLine(t, names, approvalDoing(t, approval, i18n.language), i18n.language) : null;
   const origin = wants ? approvalOriginWords({ origin: n.latest.origin }) : null;
   // A GIF or a sticker with no words says which (ADR 0091).
   const line = wants
-    ? origin
-      ? say(origin)
-      : ""
+    ? [origin ? say(origin) : "", n.latest.text ?? ""].filter(Boolean).join(" · ")
     : subtitleOf(
         n,
         say,
@@ -1137,6 +1136,12 @@ export const ActivityRow = memo(function ActivityRow({
           <TalkRequestActions n={n} />
         </View>
       ) : null}
+      {/* Agents paused to check with the person: they go on from here. */}
+      {stretchPauseMessageOf(n) ? (
+        <View style={styles.change}>
+          <StretchContinueNotice n={n} />
+        </View>
+      ) : null}
       {/* A person asks for more (ADR 0141): raised or refused right here. */}
       {n.kind === "usage_limit" && n.latest.statusTo === "request" && !n.doneAt ? (
         <View style={styles.change}>
@@ -1182,8 +1187,6 @@ const styles = StyleSheet.create({
   cards: { paddingHorizontal: 16, paddingVertical: 6 },
   // What is decided right under a row starts at the row's words (the text column at 80), not under its face.
   change: { paddingLeft: LIST_INSET, paddingRight: 16, paddingBottom: 12 },
-  faces: { flexDirection: "row" },
-  overlap: { marginLeft: -6 },
   divider: { position: "absolute", top: 0, left: LIST_INSET, right: 0, height: StyleSheet.hairlineWidth },
   more: { alignItems: "center", paddingTop: 20, paddingBottom: 8 },
 });

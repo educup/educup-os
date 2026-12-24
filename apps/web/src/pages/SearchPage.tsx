@@ -23,6 +23,7 @@ import { useAgo } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useRowAction } from "@/hooks/useRowAction";
 import { groupHits, hitLink, SEARCH_PAGE, useWorkspaceSearch } from "@/hooks/useWorkspaceSearch";
+import { usePageTitle } from "@/lib/page-title";
 
 /**
  * "Buscar no workspace" (`GET …/search`, ADR 0123): words and filter chips (`from:`, `in:`, `has:`, `mentions:`,
@@ -33,6 +34,7 @@ import { groupHits, hitLink, SEARCH_PAGE, useWorkspaceSearch } from "@/hooks/use
 export function SearchPage({ scope }: { scope?: string }) {
   const { t } = useTranslation();
   const { org } = useOrg();
+  usePageTitle([t("searchPage.title")]);
   const ws = useWorkspaceSearch();
   const { chips, setChips, q, filter, setFilter, search, hits, active, filtered, placeOf, dmWith } = ws;
   // The same for every letter typed: the results on screen draw as theirs change, not as the words do.

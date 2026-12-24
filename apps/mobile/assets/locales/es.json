@@ -6,6 +6,12 @@
     "NSMicrophoneUsageDescription": "Para grabar mensajes de voz y hablar en las llamadas.",
     "NSLocationWhenInUseUsageDescription": "Para compartir tu ubicación con un agente, solo cuando tocas Compartir en su solicitud.",
     "NSFaceIDUsageDescription": "Permite que EducUp OS acceda a tus datos biométricos de Face ID.",
-    "NSLocalNetworkUsageDescription": "El iniciador de desarrollo de Expo usa la red local para encontrar los servidores de desarrollo de tu computadora y conectarse a ellos."
+    "NSLocalNetworkUsageDescription": "El iniciador de desarrollo de Expo usa la red local para encontrar los servidores de desarrollo de tu computadora y conectarse a ellos.",
+    "Localizable.strings": {
+      "Dashboard widget": "Widget del panel",
+      "Choose a widget": "Elige un widget",
+      "See the latest data from a dashboard.": "Consulta los últimos datos de un panel.",
+      "Open a widget in the app and add it to your Home Screen.": "Abre un widget en la aplicación y añádelo a la pantalla de inicio."
+    }
   }
 }

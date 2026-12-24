@@ -87,6 +87,7 @@ import { badgeCount, looksUnread } from "@agenteschat/client/lib/unread";
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
 import {
   Avatar,
+  AvatarStack,
   Button,
   CountBadge,
   CountChip,
@@ -139,6 +140,7 @@ import {
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
+import { InCallLine, useInCallLine } from "@/calls/presence";
 import { VoiceRoster } from "@/calls/VoiceRoster";
 import { useNewAgent } from "@/components/new-agent/new-agent-context";
 import { useDay, useListTime } from "@/hooks/useAgo";
@@ -216,6 +218,12 @@ import { SupportChatRow, useSupportChat } from "./SupportChat";
 import { createReach, type Reach, useReach } from "./sidebar-reach";
 import { closeTabletSidebar, NEW_CHANNEL_EVENT, TABLET_QUERY, useSidebarCollapsed } from "./sidebar-state";
 import { useLocalServerHere } from "./ThisMac";
+// Load these styles with the sidebar. Attaching them on the first click makes WebKit restyle
+// the open conversation before showing Drive or Calendar. Both pages' code stays lazy.
+import "./view-options.css";
+import "../pages/drive.css";
+import "./calendar/agenda.css";
+import "../pages/calendar.css";
 
 // The account's dialogs come when one first opens: every workspace page holds the sidebar, and these bring the profile
 // and avatar editors, the look of the chat and the sign-in pages.
@@ -1193,7 +1201,7 @@ const SidebarTools = memo(function SidebarTools({
         }
         data-mark={mark?.kind}
       >
-        <Icon name={SIDEBAR_TOOLS[id].icon} />
+        <Icon name={SIDEBAR_TOOLS[id].icon} className="sidebar__tile-icon" />
         {mark &&
           (mark.kind === "dot" ? (
             <span className="sidebar__tile-dot" aria-hidden="true" />
@@ -2527,7 +2535,9 @@ function AgentRowBody({
   // in the tip when cut, `data-tip-whole`), its presence on its face's badge. The compact list and the rail show no
   // line: there its status (what it does, why it is out, what it waits for); the detailed one, while its line is its
   // last message, where it works now or its own line.
-  const status = doingTitle ?? out ?? waitTip;
+  // In a call, that is what it does: said over its work, as in the members column.
+  const inCall = useInCallLine("agent", a.id);
+  const status = inCall ?? doingTitle ?? out ?? waitTip;
   const tip = list === "detailed" && !rail ? (status ? null : (now ?? line?.text)) : (status ?? now ?? line?.text);
   const count = useFaceCount(unread);
   const presence = working && shown?.presence === "working" ? null : (shown?.presence ?? null);
@@ -2579,6 +2589,8 @@ function AgentRowBody({
                 <span className="sidebar__preview" data-tip-whole="">
                   {waitTip}
                 </span>
+              ) : inCall ? (
+                <InCallLine text={inCall} className="sidebar__preview" />
               ) : doing ? (
                 <AgentWorkLine
                   line={doing}
@@ -2666,6 +2678,7 @@ function RightHandRowBody({ agent: a, dm }: RightHandRowProps & OwnDm) {
   const lastLine = useLastLine(dm?.lastMessage);
   const count = useFaceCount(unread);
   const word = shown ? agentFaceWord(t, shown.presence) : undefined;
+  const inCall = useInCallLine("agent", a.id);
   // Its name and label are on the row (said whole in its tip when cut, `RowName`), its presence on its face's badge,
   // unless a count covers it: then the tip says it.
   return (
@@ -2673,7 +2686,11 @@ function RightHandRowBody({ agent: a, dm }: RightHandRowProps & OwnDm) {
       to="/org/$orgId/dm/agent/$agentId"
       params={{ orgId: org.id, agentId: a.id }}
       className={cx("sidebar__item", list === "detailed" ? "sidebar__item--lines" : "sidebar__item--line")}
-      title={count.badge && shown?.presence !== "working" ? word : undefined}
+      title={
+        [count.badge && shown?.presence !== "working" ? word : null, list === "detailed" ? null : inCall]
+          .filter(Boolean)
+          .join(" · ") || undefined
+      }
       onClick={() => dm && markOpen(dm.channelId)}
       data-unread={unread > 0}
       data-right-hand=""
@@ -2689,7 +2706,12 @@ function RightHandRowBody({ agent: a, dm }: RightHandRowProps & OwnDm) {
         badge={count.badge}
       />
       {list === "detailed" ? (
-        <ListLines name={a.name} tag={label} time={lastLine?.time} line={<LastLine last={lastLine} />} />
+        <ListLines
+          name={a.name}
+          tag={label}
+          time={lastLine?.time}
+          line={inCall ? <InCallLine text={inCall} className="sidebar__preview" /> : <LastLine last={lastLine} />}
+        />
       ) : (
         <>
           <RowName name={a.name} tag={label} />
@@ -3075,7 +3097,9 @@ function AccountMenu({ personal = false, rail = false }: { personal?: boolean; r
       : navigate({ to: "/org/$orgId/settings", params: { orgId: org.id } }));
   // A dialog opens once the menu is gone and focus is back on this row, so closing the dialog lands here too.
   const afterMenu = useRef<(() => void) | null>(null);
-  const openAfter = (open: () => void) => () => {
+  const openAfter = (open: () => void, load?: () => Promise<unknown>) => () => {
+    // Fetch only the chosen editor while the menu closes. The dialog's render reuses the import or retries it.
+    void load?.().catch(() => undefined);
     afterMenu.current = open;
   };
   // How you appear, then what you're up to: the dialog, with your line in it when you wrote one (it shows on top).
@@ -3153,7 +3177,7 @@ function AccountMenu({ personal = false, rail = false }: { personal?: boolean; r
         }
       >
         <div className="profile-card__head profile-menu__head">
-          <MenuFace label={t("photo.change")} onSelect={openAfter(() => setPhoto(true))}>
+          <MenuFace label={t("photo.change")} onSelect={openAfter(() => setPhoto(true), ChangeAvatarDialog.load)}>
             <MyFace size="lg" presence={presence} presenceLabel={presenceWord} />
           </MenuFace>
           <span className="list-col">
@@ -3185,7 +3209,7 @@ function AccountMenu({ personal = false, rail = false }: { personal?: boolean; r
             {statusChoices}
           </MenuSub>
         )}
-        <MenuItem icon="edit" onSelect={openAfter(() => setProfile(true))}>
+        <MenuItem icon="edit" onSelect={openAfter(() => setProfile(true), ProfileDialog.load)}>
           {t("shell.editProfile")}
         </MenuItem>
         {personal && (
@@ -3457,14 +3481,14 @@ function WorkspaceMenu({ summary }: { summary: string | null }) {
             {summary}
             {/* The agents the summary counts: the right hand isn't one of them, so no face beside "0 agents". */}
             {dir.agents.some((a) => !isRightHand(a)) && (
-              <span className="sidebar__menu-crew">
+              <AvatarStack className="sidebar__menu-crew">
                 {dir.agents
                   .filter((a) => !isRightHand(a))
                   .slice(0, 4)
                   .map((a) => (
                     <AgentAvatar key={a.id} agent={a} name={a.name} size="xs" />
                   ))}
-              </span>
+              </AvatarStack>
             )}
           </>
         }

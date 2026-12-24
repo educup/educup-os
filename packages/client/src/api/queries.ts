@@ -34,6 +34,7 @@ import {
   sameSetups,
   setupsOutcome,
 } from "../lib/agents-bulk";
+import { approvalCardItems } from "../lib/approval-card";
 import { type LevelsBefore, levelsBefore } from "../lib/approvals-level";
 import { artifactRefs } from "../lib/artifacts";
 import { callChannelOf } from "../lib/audience";
@@ -153,6 +154,7 @@ import type {
   ApprovalCoverInput,
   ApprovalRule,
   ApprovalsLevel,
+  ArchiveChoices,
   ArchivedChannel,
   Artifact,
   ArtifactContent,
@@ -1366,21 +1368,37 @@ export const formerAgentsQuery = (api: ApiClient, orgId: string) =>
 export const useFormerAgents = (orgId: string) => useQuery(formerAgentsQuery(useApi(), orgId));
 
 /**
- * "Arquivar agente" from its right click or long press: out of the team's lists at once; a refusal puts it back. The
- * caller's Desfazer is `useUnarchiveAgent`.
+ * "Arquivar" from the archive dialog (an agent's page, right click, long press): out of the team's lists at once; a
+ * refusal puts it back. `choices`: who takes over what depends on it. The caller's Desfazer is `useUnarchiveAgent`.
  */
 export function useArchiveAgent(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (agentId: string) => api.agents.archive(orgId, agentId),
-    ...optimistic(qc, (agentId: string) => [edit<Agent[]>(keys.agents(orgId), without<Agent>(agentId))]),
+    mutationFn: ({ agentId, choices }: { agentId: string; choices?: ArchiveChoices }) =>
+      api.agents.archive(orgId, agentId, choices),
+    ...optimistic(qc, ({ agentId }: { agentId: string }) => [
+      edit<Agent[]>(keys.agents(orgId), without<Agent>(agentId)),
+    ]),
     onSuccess: () => {
       for (const key of [keys.agents(orgId), keys.formerAgents(orgId), keys.team(orgId)])
         void qc.invalidateQueries({ queryKey: key });
     },
   });
 }
+
+/** What depends on an agent, read as its archive dialog opens (fresh each time: it changes as people work). */
+export const useArchiveImpact = (orgId: string, agentId: string | null) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.archiveImpact(orgId, agentId ?? ""),
+    queryFn: () => api.agents.archiveImpact(orgId, agentId as string),
+    enabled: agentId !== null,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
+};
 
 /** Restaurar on an archived agent (Equipe, the phone's Agentes): back in the team and its lists. */
 export function useUnarchiveAgent(orgId: string) {
@@ -2467,12 +2485,16 @@ export function useCachedMessages(
 ): readonly Message[] {
   const cache = useQueryClient().getQueryCache();
   const wanted = ids.join(" ");
+  const hasRefs = Boolean(wanted);
   const hashes = useMemo(
-    () => [
-      hashKey(keys.messages(orgId, channelId)),
-      ...(threadId ? [hashKey(keys.thread(orgId, channelId, threadId))] : []),
-    ],
-    [orgId, channelId, threadId],
+    () =>
+      hasRefs
+        ? [
+            hashKey(keys.messages(orgId, channelId)),
+            ...(threadId ? [hashKey(keys.thread(orgId, channelId, threadId))] : []),
+          ]
+        : [],
+    [orgId, channelId, threadId, hasRefs],
   );
   const subscribe = useCallback(
     (changed: () => void) => {
@@ -4143,6 +4165,20 @@ export const useApproval = (orgId: string, approvalId: string, enabled = true) =
 };
 
 /**
+ * The message an approval's run answers (`trigger`), read on its own: a card's cached request comes from a page of
+ * messages or the list, which never carry it, so it would stay absent while that copy is fresh. Only `GET` of one
+ * request has it.
+ */
+export const useApprovalTrigger = (orgId: string, approvalId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.approvalTrigger(orgId, approvalId),
+    queryFn: async () => (await api.approvals.get(orgId, approvalId)).trigger ?? null,
+    enabled,
+  });
+};
+
+/**
  * The requests on one approval card, by its message: for a card older than the org's list reaches. Under the
  * list's key, so whatever refreshes the list refreshes it.
  */
@@ -4154,6 +4190,43 @@ export const useCardApprovals = (orgId: string, messageId: string, enabled = tru
     enabled,
   });
 };
+
+/**
+ * A request can leave the recent list while its message is still on screen. Hold only that card's last render
+ * during the first read of its older data. Never persist this copy or show it after an error or a change of scope.
+ */
+function usePreviousApprovalData<T>(orgId: string, id: string, data: T, loading: boolean) {
+  const last = useRef<{ orgId: string; id: string; data: T } | null>(null);
+  useEffect(() => {
+    if (!loading) last.current = { orgId, id, data };
+    else if (last.current?.orgId !== orgId || last.current.id !== id) last.current = null;
+  }, [orgId, id, data, loading]);
+  return loading && last.current?.orgId === orgId && last.current.id === id ? last.current.data : undefined;
+}
+
+/** The card and the phone's jump bar observe the same request, including optimistic decisions. */
+export function useChatApproval(orgId: string, id: string) {
+  const list = useApprovals(orgId);
+  const listed = list.data?.find((a) => a.id === id);
+  const one = useApproval(orgId, id, !listed && !list.isPending);
+  const current = listed ?? one.data;
+  const previous = usePreviousApprovalData(orgId, id, current, !listed && one.isLoading);
+  return { approval: current ?? previous, list: list.data, outside: !listed && list.isSuccess };
+}
+
+/** Keep a group together if the request by id arrives before the other rows of its message. */
+export function useChatApprovalCard(orgId: string, id: string, messageId: string) {
+  const { approval, list, outside } = useChatApproval(orgId, id);
+  const card = useCardApprovals(orgId, messageId, outside);
+  const rows = useMemo(
+    () => approvalCardItems([...(list ?? []), ...(card.data ?? [])], messageId, approval),
+    [list, card.data, messageId, approval],
+  );
+  const previous = usePreviousApprovalData(orgId, `${messageId}:${id}`, rows, outside && card.isLoading);
+  // Fresher rows win by id, including a decision that landed while the card was loading.
+  const items = previous ? approvalCardItems([...rows, ...previous], messageId, approval) : rows;
+  return { approval: items.find((a) => a.id === id), items };
+}
 
 /** Puts a fresh approval in the caches (decision responses, WebSocket events). */
 export function cacheApproval(qc: ReturnType<typeof useQueryClient>, orgId: string, approval: Approval) {
@@ -7035,7 +7108,12 @@ export const artifactQuery = (api: ApiClient, orgId: string, id: string, version
 
 export const useArtifact = (orgId: string, id: string | null, version?: number) => {
   const api = useApi();
-  return useQuery({ ...artifactQuery(api, orgId, id ?? "", version), enabled: Boolean(id) });
+  // Every chat row can show a file. Rows without one have no updates to watch on the shared empty key.
+  return useQuery({
+    ...artifactQuery(api, orgId, id ?? "", version),
+    enabled: Boolean(id),
+    subscribed: Boolean(id),
+  });
 };
 
 /** A vote: the answers come in over the socket (`poll.updated`). */
@@ -8044,11 +8122,11 @@ export function useRoutineAction(orgId: string) {
 /** `useCalendar`'s query, also for what asks for the calendar ahead of its page. */
 export const calendarQuery = (api: ApiClient, orgId: string, from: string, to: string) =>
   queryOptions({
-    queryKey: keys.calendarRange(orgId, from),
+    queryKey: keys.calendarRange(orgId, from, to),
     queryFn: () => api.calendar.range(orgId, from, to),
   });
-export const useCalendar = (orgId: string, from: string, to: string) =>
-  useQuery({ ...calendarQuery(useApi(), orgId, from, to), placeholderData: (prev) => prev });
+export const useCalendar = (orgId: string, from: string, to: string, enabled = true) =>
+  useQuery({ ...calendarQuery(useApi(), orgId, from, to), enabled, placeholderData: (prev) => prev });
 
 type CalendarChange =
   | { type: "create"; input: CalendarEventInput }

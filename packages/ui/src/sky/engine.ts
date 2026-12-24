@@ -129,11 +129,13 @@ export const CLEAR_PX = 12;
 
 /* ---------- shared state: pointer, theme, motion, one loop ---------- */
 
-const pointer = { x: 0, y: 0 };
+/** Where the pointer is (viewport pixels) and when it last moved (`clockNow`). */
+const pointer = { x: 0, y: 0, at: Number.NEGATIVE_INFINITY };
 let pointerUsers = 0;
 const onPointer = (e: PointerEvent) => {
   pointer.x = e.clientX;
   pointer.y = e.clientY;
+  pointer.at = clockNow();
   for (const s of live) s.lit();
 };
 function trackPointer(): () => void {
@@ -404,7 +406,7 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
       tones = list.map((tone, i) => (o.seeThrough && i === 0 ? 0 : pixelOf(tone)));
     }
     const levels = tones.length - 1;
-    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    const now = clockNow();
     const refreshBoxes = boxesAt < 0 || sky.dirty || now - boxesAt >= BOX_CACHE_MS;
     if (refreshBoxes || !cachedHostRect) {
       cachedHostRect = host.getBoundingClientRect();
@@ -523,7 +525,10 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
       if (spriteNear(behind, ox, oy, p.k, pad)) continue;
       drawSprite({ buf, w, h }, ox, oy, p.k, p.ghost ? ghostBody : body, WHITE, p.blink < 0, skip);
     }
-    o.after?.({ buf, w, h, t, tones, still });
+    if (o.after) {
+      const at = { x: (pointer.x - r.left) / px, y: (pointer.y - r.top) / px, idle: (now - pointer.at) / 1000 };
+      o.after({ buf, w, h, t, tones, still, pointer: at });
+    }
     let turned = 0;
     for (let i = 0; i < buf.length; i++) if (buf[i] !== shown[i]) turned++;
     // The same picture again is not drawn: the page has nothing to paint.

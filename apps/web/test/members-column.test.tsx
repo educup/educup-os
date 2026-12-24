@@ -8,7 +8,17 @@ import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react
 import { COMPACT_QUERY, DESKTOP_QUERY } from "@/components/NavDrawer";
 import { TABLET_QUERY } from "@/components/sidebar-state";
 import { STORAGE_KEYS } from "@/lib/storage";
-import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, type FakeState, ORG_ID, seedState, withRightHand } from "./fake-api";
+import {
+  ADA_ID,
+  ATLAS_ID,
+  createFakeApi,
+  ENG_ID,
+  type FakeState,
+  GENERAL_ID,
+  ORG_ID,
+  seedState,
+  withRightHand,
+} from "./fake-api";
 import { openChannelSettings, renderApp, screen, settle } from "./render";
 
 let media: { mockRestore: () => void } | null = null;
@@ -55,7 +65,7 @@ const open = async (state: FakeState = seedState()) => {
   const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
   await settle(6);
   await act(async () => r.sockets.last().open());
-  return { state, sockets: r.sockets };
+  return { state, sockets: r.sockets, router: r.router };
 };
 
 describe("the members column", () => {
@@ -104,6 +114,67 @@ describe("the members column", () => {
     expect(body.querySelector(":scope > .channel__col .channel__composer")).toBeTruthy();
   });
 
+  test("the header height is local to the column and survives the next delivery", async () => {
+    widthIs(DESKTOP_QUERY);
+    const Original = globalThis.ResizeObserver;
+    let resize: ((height: number) => void) | undefined;
+    globalThis.ResizeObserver = class extends Original {
+      constructor(private readonly report: ResizeObserverCallback) {
+        super(report);
+      }
+      override observe(target: Element) {
+        if (target.classList.contains("channel__header"))
+          resize = (height) =>
+            this.report(
+              [
+                {
+                  target,
+                  borderBoxSize: [{ blockSize: height, inlineSize: 800 }],
+                  contentRect: target.getBoundingClientRect(),
+                  contentBoxSize: [],
+                  devicePixelContentBoxSize: [],
+                },
+              ],
+              this,
+            );
+      }
+    };
+    try {
+      await open();
+      const side = column() as HTMLElement;
+      for (const measured of [63.5, 60]) {
+        resize?.(measured);
+        expect(side.style.getPropertyValue("--side-head-h")).toBe(`${Math.round(measured)}px`);
+      }
+      expect(side.parentElement?.style.getPropertyValue("--side-head-h")).toBe("");
+    } finally {
+      globalThis.ResizeObserver = Original;
+    }
+  });
+
+  test("a warm switch keeps its details and shows only the active column", async () => {
+    widthIs(DESKTOP_QUERY);
+    const { router } = await open();
+    const first = column();
+    expect(first).toBeTruthy();
+    const visit = async (channelId: string) => {
+      await act(() => router.navigate({ to: "/org/$orgId/c/$channelId", params: { orgId: ORG_ID, channelId } }));
+      await settle(8);
+    };
+    await visit(GENERAL_ID);
+    expect(first?.isConnected).toBe(true);
+    expect(first?.style.display).toBe("none");
+    expect(column()).toBeNull();
+    // The one on screen is marked, and it alone (`markShown`).
+    expect(screen().getByRole("complementary", { name: "Membros de #general" }).hasAttribute("data-shown")).toBe(true);
+    expect(first?.hasAttribute("data-shown")).toBe(false);
+    await visit(ENG_ID);
+    expect(column()).toBe(first);
+    expect(screen().queryByRole("complementary", { name: "Membros de #general" })).toBeNull();
+    await act(async () => fireEvent.click(toggle()));
+    expect(column()).toBeNull();
+  });
+
   test("open as the page first draws, it stands there however early that is; pressed, it glides in", async () => {
     widthIs(DESKTOP_QUERY);
     // The page drawn 100 ms after it began to load.
@@ -117,6 +188,7 @@ describe("the members column", () => {
     await act(async () => fireEvent.click(toggle()));
     await act(async () => fireEvent.click(toggle()));
     expect(column()?.hasAttribute("data-entering")).toBe(true);
+    expect(column()?.nextElementSibling?.classList.contains("side-col-grip")).toBe(true);
   });
 
   test("as the column glides, the messages stand at the width they end with, and are let go of after", async () => {

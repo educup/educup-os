@@ -145,6 +145,7 @@ import {
   stepErrors,
   takenHandles,
 } from "@/lib/new-agent";
+import { usePageTitle } from "@/lib/page-title";
 import { STORAGE_KEYS } from "@/lib/storage";
 import { useTheme } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
@@ -238,6 +239,7 @@ export function NewAgentPage({
   const { org } = useOrg();
   const allowed = can(org, "create_agents");
   const keeper = useKeeperName();
+  usePageTitle([t("newAgent.title")]);
   if (!allowed) {
     return (
       <main className="shell__main">

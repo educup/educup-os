@@ -185,9 +185,9 @@ pub fn setup(app: &AppHandle) {
     // the main thread, which is about to open the window.
     #[cfg(target_os = "linux")]
     {
-        let app = app.clone();
-        std::thread::spawn(move || {
-            let _ = app.deep_link().register_all();
+        let handle = app.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            let _ = handle.deep_link().register_all();
         });
     }
 }

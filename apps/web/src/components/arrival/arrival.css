@@ -1229,7 +1229,7 @@ html .arrival-have__link:focus-visible:not([data-pointed]) {
 .paid-card {
   position: fixed;
   right: var(--space-4);
-  bottom: var(--paid-card-foot, var(--space-4));
+  bottom: var(--space-4);
   z-index: var(--z-docked);
   display: flex;
   flex-direction: column;
@@ -1242,8 +1242,8 @@ html .arrival-have__link:focus-visible:not([data-pointed]) {
 }
 /* Over a conversation it stands above the message box at the window's foot, never on its send button: 12 over the box
    at rest (52 tall) and the room under it (the page's 20 and the shell's 8). */
-:root:has(> body > .paid-card):has(.ac-composer) {
-  --paid-card-foot: 92px;
+.paid-card[data-composer] {
+  bottom: 92px;
 }
 .paid-card__band {
   position: relative;
@@ -1292,11 +1292,11 @@ html .arrival-have__link:focus-visible:not([data-pointed]) {
 }
 @media (max-width: 520px) {
   .paid-card {
-    bottom: var(--paid-card-foot, calc(env(safe-area-inset-bottom, 0px) + var(--space-4)));
+    bottom: calc(env(safe-area-inset-bottom, 0px) + var(--space-4));
   }
   /* A phone's message box has 10 under it, over the home bar. */
-  :root:has(> body > .paid-card):has(.ac-composer) {
-    --paid-card-foot: calc(env(safe-area-inset-bottom, 0px) + 74px);
+  .paid-card[data-composer] {
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 74px);
   }
   /* A card's lone primary button fills it on a phone. */
   .paid-card__go {

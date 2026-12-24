@@ -33,6 +33,10 @@ html[data-desktop-renderer="cpu"] *::after {
   /* biome-ignore lint/complexity/noImportantStyles: painting on the CPU must beat every component's own loop */
   animation-iteration-count: 1 !important;
 }
+html[data-desktop-renderer="cpu"] .shell {
+  /* biome-ignore lint/complexity/noImportantStyles: avoid full-viewport Gaussian blur on software WebKitGTK */
+  filter: none !important;
+}
 /* Nobody can see the app (`data-sight`, packages/ui/src/sight.ts, ADR 0228): an endless loop (typing dots, pulses,
    shimmers) ends its round and waits, here and in a browser tab. The desktop window keeps running its page out of
    sight, where each loop kept the GPU drawing for nobody. Only loops: what plays once (a message fading in) still
@@ -137,14 +141,14 @@ html[data-desktop] {
 }
 /* Over the icon rail (68px, its hairline left free). */
 .workspace-sky--bar.workspace-sky--rail {
-  width: 67px;
+  width: calc(var(--sidebar-rail-width) - 1px);
 }
 /* A team's sidebar is its tool column and its list (ADR 0260): 320px, the column's 64 alone when collapsed. */
 :root[data-sidebar] .workspace-sky--bar {
   width: 320px;
 }
 :root[data-sidebar] .workspace-sky--bar.workspace-sky--rail {
-  width: 63px;
+  width: calc(var(--sidebar-tool-width) - 1px);
 }
 .titlebar__nav {
   display: flex;

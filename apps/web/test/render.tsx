@@ -25,6 +25,7 @@ import { rowBars } from "@/components/RowBar";
 import { forgetComposerDrafts } from "@/hooks/useComposerDraft";
 import { forgetFileDrafts } from "@/hooks/useFileDraft";
 import { createI18n, type LocaleCode, setLocale } from "@/i18n";
+import { queryVisible } from "@/lib/activity-dom";
 import { pageComesBack } from "@/lib/behind";
 import { codeSettled } from "@/lib/lazy-dialog";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
@@ -160,7 +161,8 @@ export const shownHeader = () =>
   document.querySelector<HTMLElement>('.shell__main:not([style*="display: none"]) .channel__header') as HTMLElement;
 
 /** A conversation header's search field, opened from its icon when it is still closed. */
-export function headerSearchBox(header = shownHeader()) {
+export function headerSearchBox(header = queryVisible(".channel__header")) {
+  if (!header) throw new Error("no visible conversation header");
   const field = () => within(header).queryByRole("combobox", { name: "Buscar" }) as HTMLInputElement | null;
   if (!field()) fireEvent.click(within(header).getByRole("button", { name: "Buscar" }));
   return field() as HTMLInputElement;

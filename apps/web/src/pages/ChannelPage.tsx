@@ -8,7 +8,6 @@ import { markShown } from "@/lib/activity-dom";
 import "./channel-activity.css";
 import type {
   Agent,
-  Approval,
   Channel,
   HeldPlace,
   LiveSelection,
@@ -59,13 +58,11 @@ import {
   useAddChannelMember,
   useAgentGroups,
   useAiStatus,
-  useApproval,
-  useApprovals,
   useArtifact,
   useCachedMessages,
-  useCardApprovals,
   useChannelMembers,
   useChannelThreads,
+  useChatApprovalCard,
   useCreateMission,
   useDmReads,
   useHeldPlaces,
@@ -99,7 +96,7 @@ import { actionCardOf, cardKeepsWords } from "@agenteschat/client/lib/action-car
 import { runElapsed, waitsForWords } from "@agenteschat/client/lib/activity";
 import { foldTalk, TALK_LINE_CHARS, talksToAgent } from "@agenteschat/client/lib/agent-talk";
 import { type FoundKey, looksLikeApiKey } from "@agenteschat/client/lib/api-key-text";
-import { approvalCardItems, asOfNow, cardDeadline } from "@agenteschat/client/lib/approval-card";
+import { asOfNow, cardDeadline } from "@agenteschat/client/lib/approval-card";
 import { artifactRefs, fileTalk, talkFileOf } from "@agenteschat/client/lib/artifacts";
 import { canTalk, planKeepsOut, unavailableNotice } from "@agenteschat/client/lib/audience";
 import { callRecapOf } from "@agenteschat/client/lib/call-card";
@@ -124,6 +121,7 @@ import {
 } from "@agenteschat/client/lib/chat";
 import {
   channelActivity,
+  dockRequestsOf,
   firstUnreadId,
   mentionQueue,
   opensAtLastRead,
@@ -173,7 +171,13 @@ import {
   taskNoticeOf,
 } from "@agenteschat/client/lib/missions";
 import { noAiCardOf } from "@agenteschat/client/lib/no-ai";
-import { isTalkerReply, noticeOf, routineReportText, talkerWaited } from "@agenteschat/client/lib/notices";
+import {
+  isSystemLine,
+  isTalkerReply,
+  noticeOf,
+  routineReportText,
+  talkerWaited,
+} from "@agenteschat/client/lib/notices";
 import { brainUnavailableOf, isOfflineNotice } from "@agenteschat/client/lib/outages";
 import { losePassage } from "@agenteschat/client/lib/passage-aim";
 import { can, leavesChannel, makesAgents, managesChannel, setsAutoReply } from "@agenteschat/client/lib/permissions";
@@ -205,6 +209,7 @@ import {
 import { leadTakesRoom, picksForMe, replyAloneKey } from "@agenteschat/client/lib/routing";
 import { ConversationSeat } from "@agenteschat/client/lib/seat-context";
 import { seenMessageId } from "@agenteschat/client/lib/seen";
+import { shownReceipts } from "@agenteschat/client/lib/shown-receipts";
 import { type TalkNotice, talkFolds, talkSides } from "@agenteschat/client/lib/talk-line";
 import { hiddenCount, tasksOf, todayStart } from "@agenteschat/client/lib/task-manager";
 import { closedByItself, hiddenByThreads, rangeCandidates, threadStartOf } from "@agenteschat/client/lib/threads";
@@ -212,7 +217,7 @@ import { buildTimeline, lastPostedId, mergeTimeline, type TimelineItem } from "@
 import { usageWaitOf } from "@agenteschat/client/lib/usage-pause";
 import { appAuthor, appVia, askedBy, surfaceVia } from "@agenteschat/client/lib/via";
 import { listedText, micShown, voiceOf } from "@agenteschat/client/lib/voice";
-import { waitingAway, waitingNotification } from "@agenteschat/client/lib/waiting";
+import { waitingAway, waitingOpen } from "@agenteschat/client/lib/waiting";
 import { makingImage, splitCanceled } from "@agenteschat/client/lib/work";
 import { CodeConversation, useShowsWork } from "@agenteschat/client/lib/work-context";
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
@@ -250,6 +255,7 @@ import {
   MenuRadioGroup,
   MenuSeparator,
   Message,
+  MessageBubbleEnd,
   MessageLookContext,
   MessageText,
   MoreMenu,
@@ -310,7 +316,7 @@ import {
 } from "@/chat/anchor";
 import { tokenizeBody } from "@/chat/body";
 import { ChatMedia } from "@/chat/ChatMedia";
-import { ChatVoice } from "@/chat/ChatVoice";
+import { ChatVoice, voicePlays } from "@/chat/ChatVoice";
 import { ChoiceReply } from "@/chat/ChoiceReply";
 import { ClippedBody } from "@/chat/ClippedBody";
 import { LinkPreviews } from "@/chat/LinkPreviews";
@@ -320,7 +326,7 @@ import { MessageBody } from "@/chat/MessageBody";
 import { messageMentions } from "@/chat/message-mentions";
 import { usePassages } from "@/chat/PassageQuote";
 import { landPassage } from "@/chat/passage-light";
-import { readingLanding } from "@/chat/reading";
+import { firstTimelineRow, READING_TOP_PAD, readingLanding } from "@/chat/reading";
 import { settleGaps, watchGaps } from "@/chat/row-gaps";
 import {
   blockRowByRun,
@@ -342,6 +348,7 @@ import { ApprovalAsk, ApprovalGroupAsk } from "@/components/ApprovalAsk";
 import { AgentPanelContext, AgentPanelShownContext, useOpenAgentPanel } from "@/components/agent-panel-context";
 import { AgentSidebar } from "@/components/agents/AgentSidebar";
 import { ModelStandInLine } from "@/components/ai/ModelPicker";
+import { hasMediaCaption } from "@/components/artifacts/album";
 import { ImageMaking } from "@/components/artifacts/ImageMaking";
 import { MessageFileCards } from "@/components/artifacts/MessageFileCards";
 import { useMaybeArtifactViewer } from "@/components/artifacts/viewer-context";
@@ -358,19 +365,20 @@ import { ChannelPinnedBar } from "@/components/ChannelPins";
 import { InlineProposal, isQuestion, MemoryChangeCard, QuestionCard, SecretCard } from "@/components/ChatCards";
 import {
   AppAuthorTags,
-  AppViaTag,
+  AppViaMark,
   AskedByTag,
   GithubCommentSwitch,
   GithubCommentTag,
-  MessageHead,
   NoticeLine,
+  ReminderVia,
   RoutineReport,
-  RoutineTag,
+  RoutineVia,
   SpeedFallbackLine,
   SpilledLine,
   StopPill,
   StopsProvider,
   SurfaceViaMark,
+  SystemLine,
   stopsOf,
   UnshownLine,
   useStopMovedOn,
@@ -459,18 +467,19 @@ import { ProfileTrigger } from "@/components/ProfileCard";
 import { QuoteCards } from "@/components/QuoteCards";
 import { QuoteSelection } from "@/components/QuoteSelection";
 import { ReachLines } from "@/components/ReachLines";
-import { RowReactions, useEmojiLabels } from "@/components/Reactions";
+import { ConversationEmojiLabels, RowReactions, useEmojiLabels } from "@/components/Reactions";
 import {
   type AskRegistry,
   AskRegistryProvider,
   createAskRegistry,
   type PendingAsk,
-  RequestHeadContext,
+  RequestAloneContext,
   sameAsk,
   showRequest,
   useExpired,
   usePendingAsks,
 } from "@/components/RequestCard";
+import { createRequestDock, type RequestDock, RequestDockHost, RequestDockProvider } from "@/components/RequestDock";
 import { RowBar } from "@/components/RowBar";
 import { type MessageToolsRef, RowTools, TouchEntries } from "@/components/RowTools";
 import { SecretItemsCard } from "@/components/SecretItemsCard";
@@ -522,10 +531,11 @@ import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useSecond } from "@/hooks/useSecond";
 import { subscribeWindow, windowActive } from "@/hooks/useWindowActive";
 import { useSearchCarry } from "@/hooks/useWorkspaceSearch";
+import { queryVisible } from "@/lib/activity-dom";
 import { onAgentPanel, takeAgentPanel } from "@/lib/agent-panel-ask";
 import { onChannelDetails, takeChannelDetails } from "@/lib/channel-details";
 import { inTextField, selectingIn } from "@/lib/context-menu";
-import { desktopPlatform, thisMac, useDocumentTitle } from "@/lib/desktop";
+import { desktopPlatform, thisMac } from "@/lib/desktop";
 import { reportError } from "@/lib/error-reports";
 import type { AgentTab } from "@/lib/hub-tabs";
 import { holdOnScreen } from "@/lib/island";
@@ -545,6 +555,7 @@ import {
   useFilePanel,
   useThreadPanel,
 } from "@/lib/open-param";
+import { usePageTitle } from "@/lib/page-title";
 import { reportPainted } from "@/lib/perf";
 import { hydrateSavedChat } from "@/lib/snapshot-store";
 import { stoppableUpload } from "@/lib/stoppable-upload";
@@ -713,6 +724,10 @@ export function highlightMessage(scroller: HTMLElement | null, messageId: string
     el.scrollIntoView?.({ block: "center" });
     rememberPlace(scroller);
   };
+  // The rows that just landed are laid out before the scroll. When the scroll is what lays them out first, Chromium's
+  // scroll anchoring doesn't hold the message as the rows above it are drawn in the next frame: the list shows rows far
+  // above it until the second centering below jumps back (the Layout shifts check, `open-at-message`).
+  void scroller.scrollHeight;
   center();
   // Rows off screen are laid out at an estimated height until drawn (`content-visibility`): once the
   // ones around it are drawn, center it again. They are drawn by the next frame's rendering, which runs
@@ -730,6 +745,14 @@ export function highlightMessage(scroller: HTMLElement | null, messageId: string
   // Gone to from a quoted passage: its words light up too.
   landPassage(scroller, messageId, () => rememberPlace(scroller));
   return true;
+}
+
+/**
+ * With requests over the composer, the box the dock pulls up over the tray's last corner (request-dock.css). A data
+ * attribute, no class of its own: the composer keeps being named by the conversation's own box.
+ */
+function DockedField({ on, children }: { on: boolean; children: ReactNode }) {
+  return on ? <div data-docked-field="">{children}</div> : children;
 }
 
 /**
@@ -924,11 +947,9 @@ export function ChannelPage({
   // Read whether it is needed or not: a query nobody reads a field of tells of every change.
   const { data: held, isPending: dmsPending } = useDmOf(org.id, channelId);
   const dm = channel ? undefined : held;
-  // "#loja · Acme": the window's name in the app (Window menu, Mission Control), the tab's in a browser.
-  // A personal workspace's group conversation goes by its name as written (ADR 0159).
-  useDocumentTitle(
-    channel && !fallback && !thread ? `${isPersonal(org) ? "" : "#"}${channel.name} · ${org.name}` : undefined,
-  );
+  // "#loja · Acme": the tab's title, the window's name in the app (Window menu, Mission Control). A personal
+  // workspace's group conversation goes by its name as written (ADR 0159). A DM's and a thread's pages name their own.
+  usePageTitle(channel && !fallback && !thread ? [`${isPersonal(org) ? "" : "#"}${channel.name}`] : null);
 
   if (channels.isPending && !fallback) return <ChannelSkeleton />;
   if (dm) {
@@ -1211,6 +1232,8 @@ function ChannelView({
         .filter((r) => isStoppable(r) && !r.stopping && mayStop(r))
         .at(-1)
     : undefined;
+  const escStopRef = useRef({ stopTarget, stopRun, panel: Boolean(chrome?.panel) });
+  escStopRef.current = { stopTarget, stopRun, panel: Boolean(chrome?.panel) };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented || draft.get().trim()) return;
@@ -1219,13 +1242,14 @@ function ChannelView({
       if (typingInField(e.target)) return;
       // An Esc from a panel is that panel's, and one from the conversation beside a thread isn't the thread's.
       const inPanel = e.target instanceof Element && Boolean(e.target.closest(".thread-panel"));
-      if (!stopTarget || inPanel !== Boolean(chrome?.panel)) return;
+      const { stopTarget: target, stopRun: stop, panel: isPanel } = escStopRef.current;
+      if (!target || inPanel !== isPanel) return;
       e.preventDefault();
-      stopRun(stopTarget);
+      stop(target);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+  }, [draft]);
   // "Ir para" from another conversation's results: they stay open here.
   const carry = useSearchCarry();
   const [carried] = useState(() => {
@@ -1324,7 +1348,7 @@ function ChannelView({
   }, [setAgentPlace]);
   // The conversation stays in use beside the page: what would take the panel's place asks first over unsaved edits.
   const profileKeeps = useCallback(() => {
-    if (!document.querySelector(".thread-panel [data-dirty]")) return false;
+    if (!queryVisible(".thread-panel [data-dirty]")) return false;
     askProfileClose();
     return true;
   }, [askProfileClose]);
@@ -1978,16 +2002,25 @@ function ChannelView({
       setFar(!farPinned.current && screenAboveEnd(el.scrollHeight - el.scrollTop - el.clientHeight, el.clientHeight));
     });
   };
-  useEffect(() => () => cancelAnimationFrame(farFrame.current), []);
+  useLayoutEffect(
+    () => () => {
+      cancelAnimationFrame(farFrame.current);
+      farFrame.current = 0;
+    },
+    [],
+  );
   const datePill = useRef<DatePillHandle>(null);
   // "Última mensagem lida" with something unread: it opens at the "Novas" line, kept as it was on opening because
   // reading moves it. Threads open at their end. Re-evaluated when a pooled `<Activity>` conversation re-activates.
   const dmRead = useDmOf(org.id, channel.id).data ?? undefined;
   const computeReadFrom = () => {
-    const unread = channel.unreadCount ?? dmRead?.unread ?? 0;
-    return !thread && !focusMessageId && !adjustThreadId && opensAtLastRead(org.chatPrefs, unread)
-      ? { at: channel.lastReadAt ?? dmRead?.lastReadAt }
-      : null;
+    if (thread || focusMessageId || adjustThreadId) return null;
+    // Activity reconnects layout effects before a sleeping query observer catches up. Use the latest
+    // unread boundary from the sidebar's cache before this visit marks the conversation read.
+    const current = qc.getQueryData<Channel[]>(keys.channels(org.id))?.find((c) => c.id === channel.id) ?? channel;
+    const dm = qc.getQueryData<DirectMessage[]>(keys.dms(org.id))?.find((d) => d.channelId === channel.id) ?? dmRead;
+    const unread = current.unreadCount ?? dm?.unread ?? 0;
+    return opensAtLastRead(org.chatPrefs, unread) ? { at: current.lastReadAt ?? dm?.lastReadAt } : null;
   };
   const [readFrom, setReadFrom] = useState(computeReadFrom);
   const computeReadFromRef = useRef(computeReadFrom);
@@ -2181,7 +2214,9 @@ function ChannelView({
     // Rows there while the conversation opens were already read: it opens at the end.
     const opening = !readyAt.current || Date.now() - readyAt.current < 1500;
     if (row && id && opening) landed.current.add(id);
-    else if (row && id && !landed.current.has(id)) {
+    // Short replies always land at the end. Only a tall one needs its position in the list. Include
+    // the boundary since offsetHeight rounds a fractional line height to the nearest pixel.
+    else if (row && id && !landed.current.has(id) && row.offsetHeight + READING_TOP_PAD >= el.clientHeight) {
       const box = el.getBoundingClientRect();
       const rect = row.getBoundingClientRect();
       const land = readingLanding({
@@ -2234,6 +2269,7 @@ function ChannelView({
       const node = scroller.current;
       leftAtLine.current = waitsAtLine.current && !stick.current;
       savedActivityScroll.current = node && !stick.current ? placeOf(node) : null;
+      autoScrollUntil.current = 0;
     };
   }, []);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the list only exists for members; re-attach when it appears
@@ -2252,7 +2288,7 @@ function ChannelView({
   }, [timeline]);
   // Listening before the first paint: it draws the rows then on screen.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the list only exists for members; re-attach when it appears
-  useLayoutEffect(() => (scroller.current ? markDrawn(scroller.current) : undefined), [isMember]);
+  useLayoutEffect(() => (scroller.current && anchorsScroll() ? markDrawn(scroller.current) : undefined), [isMember]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the list only exists for members; re-attach when it appears
   useLayoutEffect(() => (scroller.current ? watchLatest(scroller.current) : undefined), [isMember]);
   // Pinned to the bottom: anything that grows (an agent's words, images, cards, the skeleton turning
@@ -2309,18 +2345,17 @@ function ChannelView({
           resized.push({ top: target.getBoundingClientRect().top - listTop, before, after });
       }
       // Marking a row enables content-visibility on WebKit. Finish measuring the batch before any style changes.
-      for (const row of first) row.dataset.sized = "";
+      for (const row of first) if (row.dataset.sized === undefined) row.dataset.sized = "";
       if (resized.length) move.by(anchorShift(resized, scrollTop));
     };
     // What stands above the list folding away (the day's greeting, a bar) moves its top edge up: read further up, the
     // words on screen stay where they are. Only up: what appears above it as the conversation opens is where the
     // opening lands it. Pinned to the end, `pin` keeps the newest message in place.
     // In the page's own terms: the window moving (Safari pushing the page up for the keyboard) folds nothing.
-    const edge = () => el.getBoundingClientRect().top + window.scrollY;
-    let top = edge();
+    let top: number | undefined;
     const keep = () => {
-      const now = edge();
-      if (now < top && !stick.current && Date.now() >= autoScrollUntil.current) move.by(now - top);
+      const now = el.getBoundingClientRect().top + window.scrollY;
+      if (top !== undefined && now < top && !stick.current && Date.now() >= autoScrollUntil.current) move.by(now - top);
       top = now;
     };
     const ro = new ResizeObserver((entries) => {
@@ -2428,6 +2463,9 @@ function ChannelView({
   // Requests waiting for you that scrolled out of view: the same line says so first (waiting beats working).
   // Their cards register with this view's scroller (`RowsProvider` around it, not around the panels).
   const [askRegistry] = useState(createAskRegistry);
+  // The requests waiting for the viewer here, docked over the composer (`RequestDock`).
+  const [requestDock] = useState(createRequestDock);
+  const dockOn = dockRequestsOf(org.chatPrefs);
   const asksOut = useAsksOutOfView(scroller, askRegistry, isMember);
   // …and all of them, in view or not: the bar says a hand-off waits on me from them.
   const pendingAsks = usePendingAsks(askRegistry);
@@ -2452,7 +2490,11 @@ function ChannelView({
   const seeWaiting = (item: WaitingItem) => {
     const { messageId, threadId } = item.source;
     if (messageId && (!threadId || threadId === thread?.id)) jumpTo(messageId);
-    else openNotification(waitingNotification(item), org.id);
+    // In one of this conversation's threads: that thread beside it, at the request, as a reply's "Ver" opens it.
+    else if (messageId && threadId && !thread && item.source.channelId === channel.id) {
+      setSearchOpen(false);
+      setPanel({ id: threadId, reply: false, focus: messageId });
+    } else openNotification(waitingOpen(item), org.id);
   };
   // A DM with an agent: its tasks (ADR 0128), a pill in the header while it has any, opening them in the side panel.
   const tasksAgentId = chrome?.dmAgentId && !thread ? chrome.dmAgentId : null;
@@ -2648,7 +2690,6 @@ function ChannelView({
   useLayoutEffect(() => {
     if (stick.current && Date.now() >= autoScrollUntil.current) follow();
   }, [messages.data, timeline.length]);
-
   // `?m=` (or a quote clicked): the message on screen, or the page around it read from the server at any distance;
   // scrolled to and lit once.
   const [focusTarget, setFocusTarget] = useState(focusMessageId);
@@ -3357,16 +3398,18 @@ function ChannelView({
     loadOlder();
   }, [adjustFirst, adjustFound, serverRead, olderState, older.length]);
   // Esc leaves the selection (back to the thread).
+  const adjustCancelRef = useRef(adjust.cancel);
+  adjustCancelRef.current = adjust.cancel;
   useEffect(() => {
     if (!adjusting) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       if (document.querySelector(OPEN_LAYER)) return;
-      adjust.cancel();
+      adjustCancelRef.current();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+  }, [adjusting]);
 
   /** A passage's source with whose it is, for its card and for the message until the server's copy comes. */
   const sourceNamed = (source: QuoteSource): QuoteSource => {
@@ -3627,8 +3670,11 @@ function ChannelView({
   // The column needs `page`, so it comes one commit after the mount: re-pin in the commit that narrows the list, not a
   // resize later.
   const columnShown = columnDocked && Boolean(page);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: re-pins when the column beside the list comes or goes
+  const lastColumnShown = useRef(columnShown);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-pins only when the column beside the list changes
   useLayoutEffect(() => {
+    if (lastColumnShown.current === columnShown) return;
+    lastColumnShown.current = columnShown;
     if (stick.current && Date.now() >= autoScrollUntil.current) follow();
   }, [columnShown]);
   const sideColumn =
@@ -3946,6 +3992,8 @@ function ChannelView({
                         <div>{olderState !== "loading" && <DatePill scroller={scroller} ref={datePill} />}</div>
                         <RowsProvider
                           asks={askRegistry}
+                          emoji={emojiPicker}
+                          dock={dockOn ? requestDock : null}
                           stop={stopTarget?.runId}
                           drawn={rowDrawn}
                           seat={{
@@ -3962,7 +4010,9 @@ function ChannelView({
                             data-look={look.style}
                             data-faces={look.faces ? undefined : "false"}
                             data-wallpaper={wallpaper?.wallpaper.kind}
-                            data-manual-anchor={anchorsScroll() ? undefined : ""}
+                            data-manual-anchor={
+                              anchorsScroll() ? undefined : timeline.length <= MESSAGES_PAGE + OLDER_PAGE ? "page" : ""
+                            }
                             aria-label={t("channel.messages")}
                             aria-live="polite"
                             aria-relevant="additions"
@@ -4209,6 +4259,7 @@ function ChannelView({
                             handoffsInView={handoffsInView}
                             member={isMember}
                           />
+                          {dockOn ? <RequestDockHost dock={requestDock} /> : null}
                           {adjustThreadId ? (
                             <RangeBar adjust={adjust} />
                           ) : org.deletion ? (
@@ -4256,149 +4307,151 @@ function ChannelView({
                                   onQuote={(text, messageId) => actions.quote?.(text, { kind: "message", messageId })}
                                 />
                               )}
-                              <DraftComposer
-                                githubDraft={githubDraft}
-                                onEditLast={() => {
-                                  const marker = scroller.current?.querySelectorAll("[data-edit-own]");
-                                  const last = marker?.[marker.length - 1];
-                                  if (!last) return false;
-                                  last.dispatchEvent(new Event("edit-last-message"));
-                                  return true;
-                                }}
-                                draft={draft}
-                                handed={handed}
-                                uploading={uploading}
-                                finishingHint={
-                                  <div className="composer-quote" role="note">
-                                    <Icon name="edit" size={16} />
-                                    <span className="composer-quote__who">{t("teamPlan.firstTask.finish")}</span>
-                                  </div>
-                                }
-                                longNotice={(text) => (
-                                  <LongDraftNotice
-                                    length={text.trim().length}
-                                    onAsFile={
-                                      chrome?.locked || files.length >= MAX_ATTACHMENTS ? undefined : draftAsFile
-                                    }
-                                  />
-                                )}
-                                onTyped={(v) => {
-                                  if (v.trim()) sendTyping(v);
-                                }}
-                                onFocus={() => sendIntent("focus")}
-                                header={
-                                  quote ? (
-                                    <>
-                                      <QuoteBar
-                                        name={dir.authorName(quote.author, quote.meta) + quotePlace}
-                                        onCancel={() => {
-                                          setQuote(null);
-                                          composer.current?.focus();
-                                        }}
-                                      />
-                                      {aboutBar}
-                                    </>
-                                  ) : (
-                                    aboutBar
-                                  )
-                                }
-                                attachments={
-                                  files.length > 0
-                                    ? files.map((f) => (
-                                        <ComposerFile
-                                          key={f.key}
-                                          name={f.name}
-                                          icon={f.icon}
-                                          preview={f.preview}
-                                          detail={formatBytes(i18n.language, f.size)}
-                                          status={f.status}
-                                          progress={f.progress}
-                                          statusLabel={
-                                            f.status === "uploading"
-                                              ? t(f.waiting ? "channel.sendingOffline" : "channel.uploading")
-                                              : f.status === "failed"
-                                                ? t("channel.uploadFailed")
-                                                : undefined
-                                          }
-                                          removeLabel={t("channel.removeFile", { name: f.name })}
-                                          onRemove={() => dropFiles((x) => x.key !== f.key)}
+                              <DockedField on={dockOn}>
+                                <DraftComposer
+                                  githubDraft={githubDraft}
+                                  onEditLast={() => {
+                                    const marker = scroller.current?.querySelectorAll("[data-edit-own]");
+                                    const last = marker?.[marker.length - 1];
+                                    if (!last) return false;
+                                    last.dispatchEvent(new Event("edit-last-message"));
+                                    return true;
+                                  }}
+                                  draft={draft}
+                                  handed={handed}
+                                  uploading={uploading}
+                                  finishingHint={
+                                    <div className="composer-quote" role="note">
+                                      <Icon name="edit" size={16} />
+                                      <span className="composer-quote__who">{t("teamPlan.firstTask.finish")}</span>
+                                    </div>
+                                  }
+                                  longNotice={(text) => (
+                                    <LongDraftNotice
+                                      length={text.trim().length}
+                                      onAsFile={
+                                        chrome?.locked || files.length >= MAX_ATTACHMENTS ? undefined : draftAsFile
+                                      }
+                                    />
+                                  )}
+                                  onTyped={(v) => {
+                                    if (v.trim()) sendTyping(v);
+                                  }}
+                                  onFocus={() => sendIntent("focus")}
+                                  header={
+                                    quote ? (
+                                      <>
+                                        <QuoteBar
+                                          name={dir.authorName(quote.author, quote.meta) + quotePlace}
+                                          onCancel={() => {
+                                            setQuote(null);
+                                            composer.current?.focus();
+                                          }}
                                         />
-                                      ))
-                                    : undefined
-                                }
-                                onFiles={canAttach ? addFiles : undefined}
-                                onPasteMissingFiles={pasteMissing}
-                                canSendEmpty={attached.length > 0 || quoteCards.length > 0}
-                                quotes={quoteCards}
-                                onUnquote={(id) => {
-                                  removeQuoteCard(cardsKey, id);
-                                  composer.current?.focus();
-                                }}
-                                format={formatLabels}
-                                emoji={mediaTabs ? { ...emojiLabels, button: mediaTabs.button } : emojiLabels}
-                                pickerTabs={mediaTabs?.tabs}
-                                pickerLabels={mediaTabs?.labels}
-                                id={`composer-${thread?.id ?? channel.id}`}
-                                textareaRef={composer}
-                                composer={composer}
-                                keepsEsc={Boolean(stopTarget) && !chrome?.panel}
-                                onSend={onSend}
-                                working={chrome?.locked ? null : working}
-                                agentBusy={Boolean(busyTarget)}
-                                voice={voice}
-                                disabled={Boolean(chrome?.locked)}
-                                label={
-                                  chrome?.composerLabel ??
-                                  (composerTarget
-                                    ? t("channel.composerDm", { name: composerTarget })
-                                    : t("channel.composerLabel", { channel: channel.name }))
-                                }
-                                placeholder={
-                                  // Who or where, alone: the @ menu teaches itself when the person types @.
-                                  chrome?.composerLabel ??
-                                  (composerTarget
-                                    ? t("channel.composerDm", { name: composerTarget })
-                                    : t("channel.composerLabel", { channel: channel.name }))
-                                }
-                                sendLabel={t("channel.send")}
-                                sendText={t("channel.send")}
-                                attachLabel={t("channel.attach")}
-                                add={{
-                                  button: t("composer.add.button"),
-                                  tip: addTip,
-                                  mention: t("composer.add.mention"),
-                                }}
-                                pills={composerPills}
-                                links={{
-                                  listLabel: t("wiki.editor.suggest"),
-                                  search: (q) =>
-                                    (wikiPages.data ?? [])
-                                      .filter((p) => p.title.toLowerCase().includes(q.trim().toLowerCase()))
-                                      .slice(0, 8)
-                                      .map((p) => ({
-                                        key: `wiki:${p.slug}`,
-                                        insert: p.title,
-                                        label: p.title,
-                                        description: p.folder || undefined,
-                                        leading: <Icon name="book" size={16} />,
-                                      })),
-                                }}
-                                commands={
-                                  commands.length > 0
-                                    ? { listLabel: t("composer.commands"), list: commands }
-                                    : undefined
-                                }
-                                channels={{ search: channelSearch, listLabel: t("channelRefs.list") }}
-                                mentions={{
-                                  search: mentionSearch,
-                                  listLabel: t("mentions.list"),
-                                  onPick: (item) => {
-                                    if (item.key.startsWith("agent:")) sendIntent("mention", item.key.slice(6));
-                                    // Only a channel's list carries the note (a DM takes no new member).
-                                    if (item.note && item.key.startsWith("agent:")) setOffer(item.key.slice(6));
-                                  },
-                                }}
-                              />
+                                        {aboutBar}
+                                      </>
+                                    ) : (
+                                      aboutBar
+                                    )
+                                  }
+                                  attachments={
+                                    files.length > 0
+                                      ? files.map((f) => (
+                                          <ComposerFile
+                                            key={f.key}
+                                            name={f.name}
+                                            icon={f.icon}
+                                            preview={f.preview}
+                                            detail={formatBytes(i18n.language, f.size)}
+                                            status={f.status}
+                                            progress={f.progress}
+                                            statusLabel={
+                                              f.status === "uploading"
+                                                ? t(f.waiting ? "channel.sendingOffline" : "channel.uploading")
+                                                : f.status === "failed"
+                                                  ? t("channel.uploadFailed")
+                                                  : undefined
+                                            }
+                                            removeLabel={t("channel.removeFile", { name: f.name })}
+                                            onRemove={() => dropFiles((x) => x.key !== f.key)}
+                                          />
+                                        ))
+                                      : undefined
+                                  }
+                                  onFiles={canAttach ? addFiles : undefined}
+                                  onPasteMissingFiles={pasteMissing}
+                                  canSendEmpty={attached.length > 0 || quoteCards.length > 0}
+                                  quotes={quoteCards}
+                                  onUnquote={(id) => {
+                                    removeQuoteCard(cardsKey, id);
+                                    composer.current?.focus();
+                                  }}
+                                  format={formatLabels}
+                                  emoji={mediaTabs ? { ...emojiLabels, button: mediaTabs.button } : emojiLabels}
+                                  pickerTabs={mediaTabs?.tabs}
+                                  pickerLabels={mediaTabs?.labels}
+                                  id={`composer-${thread?.id ?? channel.id}`}
+                                  textareaRef={composer}
+                                  composer={composer}
+                                  keepsEsc={Boolean(stopTarget) && !chrome?.panel}
+                                  onSend={onSend}
+                                  working={chrome?.locked ? null : working}
+                                  agentBusy={Boolean(busyTarget)}
+                                  voice={voice}
+                                  disabled={Boolean(chrome?.locked)}
+                                  label={
+                                    chrome?.composerLabel ??
+                                    (composerTarget
+                                      ? t("channel.composerDm", { name: composerTarget })
+                                      : t("channel.composerLabel", { channel: channel.name }))
+                                  }
+                                  placeholder={
+                                    // Who or where, alone: the @ menu teaches itself when the person types @.
+                                    chrome?.composerLabel ??
+                                    (composerTarget
+                                      ? t("channel.composerDm", { name: composerTarget })
+                                      : t("channel.composerLabel", { channel: channel.name }))
+                                  }
+                                  sendLabel={t("channel.send")}
+                                  sendText={t("channel.send")}
+                                  attachLabel={t("channel.attach")}
+                                  add={{
+                                    button: t("composer.add.button"),
+                                    tip: addTip,
+                                    mention: t("composer.add.mention"),
+                                  }}
+                                  pills={composerPills}
+                                  links={{
+                                    listLabel: t("wiki.editor.suggest"),
+                                    search: (q) =>
+                                      (wikiPages.data ?? [])
+                                        .filter((p) => p.title.toLowerCase().includes(q.trim().toLowerCase()))
+                                        .slice(0, 8)
+                                        .map((p) => ({
+                                          key: `wiki:${p.slug}`,
+                                          insert: p.title,
+                                          label: p.title,
+                                          description: p.folder || undefined,
+                                          leading: <Icon name="book" size={16} />,
+                                        })),
+                                  }}
+                                  commands={
+                                    commands.length > 0
+                                      ? { listLabel: t("composer.commands"), list: commands }
+                                      : undefined
+                                  }
+                                  channels={{ search: channelSearch, listLabel: t("channelRefs.list") }}
+                                  mentions={{
+                                    search: mentionSearch,
+                                    listLabel: t("mentions.list"),
+                                    onPick: (item) => {
+                                      if (item.key.startsWith("agent:")) sendIntent("mention", item.key.slice(6));
+                                      // Only a channel's list carries the note (a DM takes no new member).
+                                      if (item.note && item.key.startsWith("agent:")) setOffer(item.key.slice(6));
+                                    },
+                                  }}
+                                />
+                              </DockedField>
                               {offer && (
                                 <AddToChannelOffer
                                   channelId={channel.id}
@@ -4690,7 +4743,7 @@ function Parts({ resetKey, children }: { resetKey: unknown; children: ReactNode 
  * keyed list: an answer seen live is drawn under its block's key, so the final message takes a drawn block's place
  * without a remount. Memoized: a run's events don't re-render it.
  */
-/** The rows a conversation opening at its end draws first: enough to fill a tall screen without mounting 100 rows on click. */
+/** The rows from the "Novas" line down that a conversation opening at it draws first: enough to fill a tall screen. */
 const FIRST_ROWS = 20;
 /** Above the "Novas" line it opens at, unseen until the person scrolls up: enough that the line is not its very top. */
 const ROWS_ABOVE_LINE = 4;
@@ -4700,12 +4753,11 @@ const ROWS_ABOVE_LINE = 4;
  */
 function firstRows(items: ReturnType<typeof buildTimeline>, lineKey: string | null): [number, number] {
   const end = items.length;
-  const last = Math.max(0, end - FIRST_ROWS);
+  const last = firstTimelineRow(items);
   const line = lineKey ? items.findIndex((i) => i.key === lineKey) : -1;
   if (line < 0) return [last, end];
   return [Math.min(last, Math.max(0, line - ROWS_ABOVE_LINE)), Math.min(end, line + FIRST_ROWS)];
 }
-
 const Timeline = memo(function Timeline({
   items,
   ready,
@@ -4831,6 +4883,8 @@ const Timeline = memo(function Timeline({
       if (fold?.fold === "line") return <ConsultAnswerLine key={key} message={m} consultation={fold.consultation} />;
       return <NoticeLine key={key} message={m} />;
     }
+    // What the workspace posts itself (a call's recap, the voice time used up): no sender, whoever it is stored as.
+    if (isSystemLine(m.meta)) return <SystemLine key={key} message={m} />;
     // A mission's automatic lines (the plan changed, the computer went offline, a task ended): not a voice.
     if (missionPlanChangeOf(m.meta)) return <MissionPlanChangeLine key={key} message={m} />;
     if (taskNoticeOf(m.meta)) return <TaskNoticeLine key={key} message={m} />;
@@ -5328,12 +5382,14 @@ const RowStopContext = createContext<string | undefined>(undefined);
 const RowDrawnContext = createContext<(() => void) | undefined>(undefined);
 
 /**
- * What the conversation's rows read from their view: the requests' registry, which row stops, "a row drew", which
- * place the right hand's cards in them show (`seat`: its work here is on that one, not on the viewer's own) and
- * whether it is a code session's (`code`: the agents' work always shows, ADR 0215).
+ * Rows share the request registry and dock, emoji labels, the run they can stop and a callback to report a draw.
+ * The seat tells the right hand's cards where it works in this conversation. In code sessions, the agents' work
+ * always shows (ADR 0215).
  */
 function RowsProvider({
   asks,
+  emoji,
+  dock,
   stop,
   drawn,
   seat,
@@ -5341,6 +5397,9 @@ function RowsProvider({
   children,
 }: {
   asks: AskRegistry;
+  emoji: ReturnType<typeof useEmojiLabels>;
+  /** Null: the person keeps requests in their messages (`chatPrefs.dockRequests`). */
+  dock: RequestDock | null;
   stop: string | undefined;
   drawn: () => void;
   seat: Omit<Parameters<typeof ConversationSeat>[0], "children">;
@@ -5351,9 +5410,13 @@ function RowsProvider({
     <ConversationSeat {...seat}>
       <CodeConversation.Provider value={code}>
         <AskRegistryProvider value={asks}>
-          <RowDrawnContext.Provider value={drawn}>
-            <RowStopContext.Provider value={stop}>{children}</RowStopContext.Provider>
-          </RowDrawnContext.Provider>
+          <RequestDockProvider value={dock}>
+            <RowDrawnContext.Provider value={drawn}>
+              <RowStopContext.Provider value={stop}>
+                <ConversationEmojiLabels.Provider value={emoji}>{children}</ConversationEmojiLabels.Provider>
+              </RowStopContext.Provider>
+            </RowDrawnContext.Provider>
+          </RequestDockProvider>
         </AskRegistryProvider>
       </CodeConversation.Provider>
     </ConversationSeat>
@@ -5808,8 +5871,7 @@ function MessageRow({
 
   // From the conversation: a row that read the channels list would draw again at every unread count that moves.
   const channelName = actions?.channelName;
-  // A plain reminder: the agent's own message, opening with "Reminder" and whom it is for (`MessageHead`), or with a
-  // small "Reminder" label on Compacta's one line.
+  // A plain reminder: the agent's own message, "Reminder" and whom it is for on its name's line (`ReminderVia`).
   const reminder = isReminderMessage(m.meta);
   const via = m.author.type === "person" ? appVia(m.meta) : null;
   const viaSurface = m.author.type === "person" ? surfaceVia(m.meta) : null;
@@ -5921,6 +5983,9 @@ function MessageRow({
   const issueWork = issueWorkOf(meta);
   // Mount the actions and their channel, account and machine queries only on replies that carry them.
   const savedAgent = m.author.type === "agent" && !m.local;
+  const changes = savedAgent && !live && m.actions?.length ? shownReceipts(m) : [];
+  // The face follows the last bubble, above files and reactions. A request or work update comes after the changes.
+  const laterBubble = Boolean(!live && (approvalId || question || secretRequest || m.longWork || m.meta?.routineRuns));
   const reach = savedAgent ? reachOf(meta) : [];
   const offer = savedAgent ? feedbackOfferFor(meta, me.user.id) : null;
   const toolOff = m.author.type === "agent" ? messageToolOff(meta) : null;
@@ -5990,37 +6055,23 @@ function MessageRow({
       !(voice && !body.trim()) &&
       !choiceReply &&
       Boolean(body.trim() || (!card && !stopped.canceled && artifacts.length === 0 && !media));
-  // A routine's or a reminder's message opens with its head (`MessageHead`) wherever its words stand in a column, as on
-  // the phone; on Compacta's one line, and on a row with no words, it stays a tag beside the name.
+  // A routine's or a reminder's message says so on its name's line, in every look (ADR 0273, addendum of 2026-12-14,
+  // second round): its words stay the message's alone.
   const reminding = reminder ? reminderOf(m.meta) : null;
   const headLook = (helpingLook ?? look)?.style;
-  const headed = Boolean(routine || reminding) && headLook !== "compact" && bodyShown;
-  // An unfolded report sits between the head and the words, as on the phone; over a bubble, outside it.
-  const reportUnderHead = headed && headLook !== "bubbles";
+  // A voice in a bubble (every one in Bolhas, mine in Confortável, where my row is a bubble): its player and its words
+  // are the bubble's own, under the words typed beside it, never a card inside it (ADR 0100, addendum of 2026-12-14).
+  const voiceInBubble =
+    voice !== null &&
+    voicePlays(m) &&
+    (headLook === "bubbles" || (own && (headLook ?? "comfortable") === "comfortable"));
   // Whom a reminder is for: me, or someone the workspace names (else the handle its words opened with). Its words lose
-  // the mentions they open with: the head says it.
+  // the mentions they open with: its name's line says it.
   const remindsMe = reminding?.forUserId ? reminding.forUserId === me.user.id : mentionsMe;
   const reminds = reminding?.forUserId ? dir.memberById.get(reminding.forUserId)?.name : undefined;
-  const shownBody = reminding && headed ? reminderWords(body) : body;
+  const shownBody = reminding ? reminderWords(body) : body;
   const displayed = postDisplay(m, shownBody);
   const passages = usePassages(displayed, m.meta);
-  const head = !headed ? null : routine ? (
-    <WithReport message={m} noticeId={routine.noticeId}>
-      {(report) => (
-        <MessageHead
-          of={{ kind: "routine", routine, report: report ? { open: reportOpen, onToggle: toggleReport } : null }}
-        />
-      )}
-    </WithReport>
-  ) : reminding ? (
-    <MessageHead
-      of={{
-        kind: "reminder",
-        routineId: reminding.routineId,
-        forName: remindsMe ? null : reminds || leadingMention(body) || t("channel.unknownPerson"),
-      }}
-    />
-  ) : null;
   // People see name, time and text; the date, model and tokens wait behind the time. An agent's sticker after its
   // reply carries the reply's run: its model and tokens are the reply's, never said twice.
   const usage = m.author.type === "agent" && !mediaAfter ? messageUsage(m) : null;
@@ -6057,22 +6108,19 @@ function MessageRow({
       name
     );
   const authorTags =
-    m.author.type !== "app" &&
-    m.author.id &&
-    (((reminder || routine) && !headed) || via || asker || talker || helping) ? (
+    m.author.type !== "app" && m.author.id && (reminding || routine || asker || talker || helping) ? (
       <>
-        {reminder && !headed && (
-          <span className="msg-reminder">
-            <Icon name="bell" size={14} />
-            {t("channel.reminder")}
-          </span>
+        {reminding && (
+          <ReminderVia
+            routineId={reminding.routineId}
+            forName={remindsMe ? null : reminds || leadingMention(body) || t("channel.unknownPerson")}
+          />
         )}
-        {routine && !headed && (
+        {routine && (
           <WithReport message={m} noticeId={routine.noticeId}>
-            {(report) => <RoutineTag routine={routine} report={report} open={reportOpen} onToggle={toggleReport} />}
+            {(report) => <RoutineVia routine={routine} report={report} open={reportOpen} onToggle={toggleReport} />}
           </WithReport>
         )}
-        {via && <AppViaTag via={via} person={name} />}
         {asker && <AskedByTag person={asker} agent={name} mine={askerId === me.user.id} />}
         {talker && (
           <span
@@ -6086,10 +6134,17 @@ function MessageRow({
       </>
     ) : null;
   // A message that is only a request (an approval, a question, a secret) says one time at most, never two (ADR 0273,
-  // addendum of 2026-12-03). In bubbles it is a bubble of its own: its name leads the card's first line, which says no
-  // time while it waits. In the other looks its name line keeps the asked time until the card ends with its own
-  // (request-card.css). A grouped row and Compact keep their own times.
+  // addendum of 2026-12-03): its name line keeps the asked time until the card ends with its own (request-card.css).
+  // In bubbles it is a bubble of its own, named over it as any. A grouped row and Compact keep their own times.
   const rowLook = helpingLook ?? look;
+  const captioned =
+    headLook === "bubbles" && bodyShown && !quoted && !media && !voice && !choiceReply && hasMediaCaption(fileCards);
+  const caption = captioned ? (own ? "end" : "start") : undefined;
+  const attachments = fileCards.length > 0 && <MessageFileCards refs={fileCards} caption={caption} />;
+  // A run of rows shares its app (`sameByline`): its "via" line stands once, where the run's time is seen. Under the
+  // last bubble, or my last row in Confortável, else on the first row's head.
+  const footsRun = rowLook?.style === "bubbles" || (own && (rowLook?.style ?? "comfortable") === "comfortable");
+  const viaHere = footsRun ? run !== "start" && run !== "mid" : !(grouped && !waiting && !pair);
   const askOnly =
     !live &&
     !own &&
@@ -6100,17 +6155,6 @@ function MessageRow({
     !voice &&
     [approvalId, question, secretRequest].filter(Boolean).length === 1;
   const bubbled = rowLook?.style === "bubbles";
-  const requestHead = askOnly
-    ? {
-        who:
-          bubbled && rowLook?.names !== false ? (
-            <>
-              {authorNode}
-              {authorTags}
-            </>
-          ) : null,
-      }
-    : null;
   if (m.deletedAt) {
     return (
       <Message data-message-id={m.id} author={null} time={null} grouped>
@@ -6155,6 +6199,33 @@ function MessageRow({
   // of mine: they are the answer to "did it arrive".
   const wordsStay =
     bubbled && !m.local && sentWords !== null && (Boolean(m.editedAt) || (own && (run === "end" || run === "solo")));
+  // What it did to get there (with the workspace's "show the agents' work"): before its words, as the work that led to
+  // them, the same place live, kept and saved, never between its words and what it asks after them, where it would
+  // break the reading. Compact keeps its words on the name's line: there it comes after them and their cards.
+  const workFirst = rowLook?.style !== "compact";
+  const keptWork =
+    keptSteps?.length && seenLive ? (
+      <LiveTools work={keptSteps} agentName={name} color={colorOf(agent)} done stopped={stopped.canceled} />
+    ) : null;
+  // A question to another agent (in their DM) carries the asking run: its work shows on that run's reply. A work's
+  // updates are steps of one work: the trace stays on its report.
+  const savedWork =
+    m.author.type === "agent" &&
+    replyRun &&
+    !card &&
+    !m.local &&
+    !keptAll &&
+    !m.meta?.consultation &&
+    !m.meta?.workUpdate ? (
+      <SavedTools
+        runId={replyRun}
+        messageId={m.id}
+        meta={m.meta}
+        agentName={agent?.name ?? name}
+        color={colorOf(agent)}
+        skipScreens={onCards}
+      />
+    ) : null;
   const row = (
     <>
       {pair}
@@ -6177,8 +6248,8 @@ function MessageRow({
         grouped={grouped && !waiting && !pair}
         own={own}
         run={run}
-        bare={waiting || !bodyShown}
-        cardHead={askOnly && bubbled}
+        bare={waiting || (!bodyShown && !voiceInBubble)}
+        bubbleTail={changes.length > 0 || laterBubble}
         quote={
           quoted || liveRef ? (
             <>
@@ -6200,7 +6271,7 @@ function MessageRow({
         streaming={Boolean(live) && !liveFailed && !liveWaiting}
         className={cx(
           local && `ac-msg--local ac-msg--${local}`,
-          // The mention's tint: never on a reminder, whose head ("For you") or tag already says it.
+          // The mention's tint: never on a reminder, whose name's line ("For you") already says it.
           mentionsMe && !reminder && "ac-msg--mentions-me",
           wide && "ac-msg--wide",
         )}
@@ -6250,9 +6321,11 @@ function MessageRow({
         meta={m.local || live ? undefined : details}
         note={joinedTip ? { label: t("chat.joined.label"), tip: joinedTip } : undefined}
         mark={
-          viaSurface || onGithub || wordsStay ? (
+          (via && viaHere) || viaSurface || onGithub || wordsStay ? (
             <>
-              {viaSurface ? (
+              {via && viaHere ? (
+                <AppViaMark via={via} person={name} />
+              ) : viaSurface ? (
                 <SurfaceViaMark via={viaSurface} person={name} />
               ) : onGithub ? (
                 <GithubCommentTag mark={onGithub} />
@@ -6328,45 +6401,46 @@ function MessageRow({
             <RunPhoneLine run={live} />
           </Parts>
         ) : (
-          <RequestHeadContext.Provider value={requestHead}>
+          <RequestAloneContext.Provider value={askOnly}>
             <Parts resetKey={m}>
-              {routine && reportOpen && !reportUnderHead && (
+              {workFirst && keptWork}
+              {workFirst && savedWork}
+              {routine && reportOpen && (
                 <WithReport message={m} noticeId={routine.noticeId}>
                   {(report) => report && <RoutineReport text={report} />}
                 </WithReport>
               )}
-              {bodyShown && (
-                <MessageText key="body" style={workOver ? { opacity: 0.6 } : undefined}>
-                  {head}
-                  {routine && reportOpen && reportUnderHead && (
-                    <WithReport message={m} noticeId={routine.noticeId}>
-                      {(report) =>
-                        report && (
-                          <div className="msg-head__unfolded">
-                            <RoutineReport text={report} />
-                          </div>
-                        )
-                      }
-                    </WithReport>
+              {captioned && attachments}
+              {(bodyShown || voiceInBubble) && (
+                <MessageText
+                  key="body"
+                  style={{
+                    opacity: workOver ? 0.6 : undefined,
+                    borderStartStartRadius: caption === "start" ? "var(--bubble-r-joined)" : undefined,
+                    borderStartEndRadius: caption === "end" ? "var(--bubble-r-joined)" : undefined,
+                  }}
+                >
+                  {bodyShown && (
+                    <ClippedBody id={m.id} body={shownBody} addressed={answer || mentionsMe} lead={talk?.lead}>
+                      {(clip, lead) => (
+                        <MessageBody
+                          className={clip}
+                          passage={lead === undefined ? passages : undefined}
+                          body={lead ?? displayed}
+                          renderMention={renderMention}
+                          wikiLink={renderWikiLink}
+                          channelRefs={channelRefsOf(m.meta)}
+                          accent={colorOf(agent)}
+                          pinFrom={
+                            m.author.type === "agent" && m.author.id && !m.local && !readOnly
+                              ? { messageId: m.id, agentId: m.author.id }
+                              : null
+                          }
+                        />
+                      )}
+                    </ClippedBody>
                   )}
-                  <ClippedBody id={m.id} body={shownBody} addressed={answer || mentionsMe} lead={talk?.lead}>
-                    {(clip, lead) => (
-                      <MessageBody
-                        className={clip}
-                        passage={lead === undefined ? passages : undefined}
-                        body={lead ?? displayed}
-                        renderMention={renderMention}
-                        wikiLink={renderWikiLink}
-                        channelRefs={channelRefsOf(m.meta)}
-                        accent={colorOf(agent)}
-                        pinFrom={
-                          m.author.type === "agent" && m.author.id && !m.local && !readOnly
-                            ? { messageId: m.id, agentId: m.author.id }
-                            : null
-                        }
-                      />
-                    )}
-                  </ClippedBody>
+                  {voiceInBubble && <ChatVoice message={m} voice={voice} bubble />}
                 </MessageText>
               )}
               {choiceReply && <ChoiceReply body={body} meta={m.meta} />}
@@ -6384,7 +6458,7 @@ function MessageRow({
               ) : null}
               {media && <ChatMedia media={media} />}
               {bodyShown && !m.local && shownBody.includes("https://") && <LinkPreviews body={shownBody} message={m} />}
-              {voice && <ChatVoice message={m} voice={voice} />}
+              {voice && !voiceInBubble && <ChatVoice message={m} voice={voice} />}
               {callRecap && <RecapCard message={m} card={callRecap} />}
               {m.author.type === "agent" && meta.speedFallback === true && <SpeedFallbackLine agent={agent} />}
               {m.author.type === "agent" && standIn && <ModelStandInLine text={standIn} agent={agent} meta={meta} />}
@@ -6427,7 +6501,8 @@ function MessageRow({
                   )}
                 </div>
               )}
-              {savedAgent && Boolean(m.actions?.length) && <AgentActionReceipts message={m} />}
+              {changes.length > 0 && <AgentActionReceipts message={m} list={changes} />}
+              {changes.length > 0 && !laterBubble && <MessageBubbleEnd />}
               {savedAgent && Boolean(meta.tasks) && <HandedTaskChips message={m} />}
               {savedAgent && Boolean(meta.views) && <ViewChips message={m} />}
               {savedAgent && Boolean(meta.teamChecks) && <TeamChecks message={m} />}
@@ -6478,30 +6553,8 @@ function MessageRow({
               {issueWork && (
                 <IssueWorkCard work={issueWork} authorId={m.author.type === "person" ? (m.author.id ?? null) : null} />
               )}
-              {fileCards.length > 0 && <MessageFileCards refs={fileCards} />}
-              {/* Its tools after its words and what it changed: the same place live, kept and saved. */}
-              {keptSteps?.length && seenLive ? (
-                <LiveTools work={keptSteps} agentName={name} color={colorOf(agent)} done stopped={stopped.canceled} />
-              ) : null}
-              {/* A question to another agent (in their DM) carries the asking run: its work shows on that run's reply. */}
-              {m.author.type === "agent" &&
-                replyRun &&
-                !card &&
-                !m.local &&
-                !keptAll &&
-                !m.meta?.consultation &&
-                // A work's updates are steps of one work: the trace stays on its report.
-                !m.meta?.workUpdate && (
-                  <SavedTools
-                    runId={replyRun}
-                    messageId={m.id}
-                    meta={m.meta}
-                    agentName={agent?.name ?? name}
-                    color={colorOf(agent)}
-                    skipScreens={onCards}
-                  />
-                )}
-              {/* What waits for a person's click comes last, after the words and the tools. */}
+              {!captioned && attachments}
+              {/* What waits for a person's click comes last, after the words. */}
               {approvalId && (
                 <MessageApproval messageId={m.id} approvalId={approvalId} agent={agent} members={dir.memberById} />
               )}
@@ -6536,8 +6589,8 @@ function MessageRow({
               {missionDelivery && <MissionDeliveryCard message={missionDelivery} />}
               {missionCommand && <MissionCommandCard command={missionCommand} />}
               {missionSuggestion && <MissionSuggestionBar message={m} suggestion={missionSuggestion} />}
-              {/* Everyone's reactions (👍/👎 on an agent's reply are its feedback, in the same pills). */}
-              {!m.local && !readOnly && <RowReactions message={m} feedback={feedback} />}
+              {!workFirst && keptWork}
+              {!workFirst && savedWork}
               {/* Long work (ADR 0121): how it stands, under the agent's "Vou cuidar disso". */}
               {m.longWork && !m.local && (
                 <MessageWorkLine
@@ -6548,6 +6601,9 @@ function MessageRow({
               )}
               {/* A routine the agent started from here (`meta.routineRuns`): it works in its own room, its card here. */}
               {m.author.type === "agent" && !m.local && m.meta?.routineRuns ? <RoutineRunLines message={m} /> : null}
+              {laterBubble && <MessageBubbleEnd />}
+              {/* Everyone's reactions (👍/👎 on an agent's reply are its feedback, in the same pills). */}
+              {!m.local && !readOnly && <RowReactions message={m} feedback={feedback} />}
               {/* A "Responder" thread went on from here: its line (opens the panel). */}
               {threadLine && !talkFile && <ThreadReplyLine thread={threadLine.thread} count={threadLine.count} />}
               {/* Its agents answer in its thread (ADR 0214) and no reply is there yet: who is replying. */}
@@ -6594,7 +6650,7 @@ function MessageRow({
                 )}
               </>
             </Parts>
-          </RequestHeadContext.Provider>
+          </RequestAloneContext.Provider>
         )}
       </Message>
       {/* Work this run handed over, reporting here: its talk lines right under the reply that handed it, across the
@@ -6642,20 +6698,12 @@ function MessageApproval({
   members: Map<string, Member>;
 }) {
   const { org } = useOrg();
-  const approvals = useApprovals(org.id);
-  const listed: Approval | undefined = approvals.data?.find((a) => a.id === approvalId);
-  const one = useApproval(org.id, approvalId, !listed && approvals.isSuccess);
-  // Older than the list reaches: its card's requests by the card (the list holds everything newer than the first).
-  const card = useCardApprovals(org.id, messageId, !listed && approvals.isSuccess);
-  const approval = listed ?? one.data;
-  const items = approvalCardItems([...(approvals.data ?? []), ...(card.data ?? [])], messageId, approval);
-  // Drawn again when the card's earliest deadline passes.
-  useExpired(cardDeadline(items));
+  const { approval, items } = useChatApprovalCard(org.id, approvalId, messageId);
+  const current = items.map((item) => asOfNow(item));
+  useExpired(cardDeadline(current));
   if (!approval) return null;
-  // One card, waiting or decided: several requests list on it, each row with how it ended.
-  if (items.length > 1)
-    return <ApprovalGroupAsk items={items.map((a) => asOfNow(a))} agent={agent} members={members} />;
-  return <ApprovalAsk approval={approval} agent={agent} members={members} />;
+  if (current.length > 1) return <ApprovalGroupAsk items={current} agent={agent} members={members} />;
+  return <ApprovalAsk approval={asOfNow(approval)} agent={agent} members={members} />;
 }
 
 /** Above this many members the channel details list gets a search field. */

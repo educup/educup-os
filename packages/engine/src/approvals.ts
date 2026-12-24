@@ -38,7 +38,7 @@ import {
 import { recordAudit } from "./audit";
 import { runAuthorityById } from "./authority";
 import { approvalCardVia } from "./card-via";
-import { requireChannelAccess } from "./channels";
+import { readableChannelIds, requireChannelAccess } from "./channels";
 import { CONNECTOR_CATALOG } from "./connectors/catalog";
 import { toolPrefixOfConnection } from "./connectors/connections";
 import { isCustom } from "./connectors/custom";
@@ -146,6 +146,8 @@ export interface ApprovalView {
   issue: { id: string; number: number; title: string } | null;
   /** How the run got here: what the agent said at each turn before asking (one approval only). */
   trail?: { text: string; at: string }[];
+  /** The message its run answers, for whoever reads that conversation (one approval only; null: none or unread). */
+  trigger?: ApprovalTrigger | null;
   /** "Aprovar sempre" is offered: the server's tool and the actions approving for good covers; null: not offered. */
   approveAlways: RememberedKind | null;
   /** Approved ahead: when the routine's run does it by itself (`routineId`); null: it runs once approved. */
@@ -169,6 +171,16 @@ export interface ApprovalView {
    * so: `decideApprovals` with `only: "routine"` decides nothing else.
    */
   routine: boolean;
+}
+
+/** The message a request's run answers, as its details quote it (start of its text) and open it in its conversation. */
+export interface ApprovalTrigger {
+  messageId: string;
+  channelId: string;
+  threadId: string | null;
+  author: { type: "person" | "agent" | "app"; id: string | null };
+  text: string;
+  at: string;
 }
 
 /** What the approval row alone doesn't say: the connector, the issue (and, for one, the trail). */
@@ -233,6 +245,50 @@ async function approvalTrails(db: Database, ids: string[]) {
     out.set(r.approval_id, trail);
   }
   return out;
+}
+
+/** How much of a trigger's text its quote carries (a few lines); a longer one ends in "…", read whole at the message. */
+const TRIGGER_CHARS = 280;
+
+/**
+ * The message an approval's run answers (`agent_runs.trigger_message_id`), unless deleted, and only for a viewer who
+ * reads its conversation: a request reaches deciders outside it. `messages` is partitioned, so this is a lookup by id
+ * in each partition's key, for one approval's details only.
+ */
+async function approvalTrigger(
+  db: Database,
+  orgId: string,
+  viewer: string,
+  approvalId: string,
+): Promise<ApprovalTrigger | null> {
+  const [r] = rowsOf<{
+    id: string;
+    channel_id: string;
+    thread_id: string | null;
+    author_type: ApprovalTrigger["author"]["type"];
+    author_user_id: string | null;
+    author_agent_id: string | null;
+    body: string;
+    cut: boolean;
+    created_at: string | Date;
+  }>(
+    await db.execute(sql`select m.id, m.channel_id, m.thread_id, m.author_type, m.author_user_id, m.author_agent_id,
+        left(m.body, ${TRIGGER_CHARS}) as body, length(m.body) > ${TRIGGER_CHARS} as cut, m.created_at
+      from ${approvals} a
+      join ${agentRuns} r on r.id = a.run_id
+      join ${messages} m on m.id = r.trigger_message_id and m.org_id = a.org_id and m.deleted_at is null
+      where a.id = ${approvalId} and a.org_id = ${orgId}
+      limit 1`),
+  );
+  if (!r || !(await readableChannelIds(db, orgId, viewer, [r.channel_id])).has(r.channel_id)) return null;
+  return {
+    messageId: r.id,
+    channelId: r.channel_id,
+    threadId: r.thread_id,
+    author: { type: r.author_type, id: r.author_user_id ?? r.author_agent_id },
+    text: r.cut ? `${r.body.trimEnd()}…` : r.body,
+    at: new Date(r.created_at).toISOString(),
+  };
 }
 
 /** Batched: connections, the runs' issues, and with `trail` the narration up to each approval's step. */
@@ -966,6 +1022,34 @@ export async function cancelMailboxApprovals(tx: Executor, orgId: string, userId
       and(
         eq(approvals.orgId, orgId),
         inArray(approvals.connectionId, theirs),
+        isNull(approvals.executedAt),
+        inArray(approvals.status, ["pending", "approved"]),
+      ),
+    )
+    .returning();
+  for (const row of rows) {
+    await enqueueResume(tx, row);
+    await settleAheadRoutine(tx, row);
+    await auditDecision(tx, row, actorId);
+  }
+  return rows;
+}
+
+/** Why an archived agent's requests were canceled: what its card, its run and the agent's lessons read. */
+export const AGENT_ARCHIVED_REASON = "The agent was archived";
+
+/**
+ * `agentId` was archived: what it asked that may still run (waiting for a person, or approved and not run) never runs,
+ * and a run waiting on one hears it. In the archive's transaction; then `publishApproval` each row returned.
+ */
+export async function cancelAgentApprovals(tx: Executor, orgId: string, agentId: string, actorId: string) {
+  const rows = await tx
+    .update(approvals)
+    .set({ status: "canceled", decidedByUserId: actorId, decidedAt: new Date(), reason: AGENT_ARCHIVED_REASON })
+    .where(
+      and(
+        eq(approvals.orgId, orgId),
+        eq(approvals.agentId, agentId),
         isNull(approvals.executedAt),
         inArray(approvals.status, ["pending", "approved"]),
       ),
@@ -1914,7 +1998,8 @@ export async function listApprovals(
 export async function getApproval(db: Database, actorId: string, orgId: string, approvalId: string) {
   const [visible] = await listApprovals(db, actorId, orgId, { ids: [approvalId] });
   if (!visible) throw new NotFoundError("Approval not found");
-  return visible;
+  const trigger = await approvalTrigger(db, orgId, actorId, visible.id).catch(() => null);
+  return { ...visible, trigger };
 }
 
 /** Pending approvals per agent, for badges. */

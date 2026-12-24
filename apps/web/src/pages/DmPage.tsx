@@ -38,6 +38,7 @@ import { HeaderSearch } from "@/components/search/HeaderSearch";
 import { AgentTasksPill } from "@/components/tasks/AgentTasksPanel";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useAgentPresence } from "@/hooks/usePresence";
+import { usePageTitle } from "@/lib/page-title";
 import { ChannelPage, ChannelSkeleton, type DmSideControl } from "./ChannelPage";
 
 /** A direct message with an agent or a person: the channel layout with its own header and empty state. */
@@ -63,6 +64,8 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
   const agent = "agentId" in target ? dir.agentById.get(target.agentId) : undefined;
   const person = "userId" in target ? dir.memberById.get(target.userId) : undefined;
   const name = agent?.name ?? person?.name ?? "";
+  // "Lodi · Acme": who it is with names the tab.
+  usePageTitle([name]);
   const rightHand = isRightHand(agent);
   // At work anywhere, its face here wears its aura (ADR 0084 §26).
   const working = useAgentPresence(agent?.id)?.presence === "working";

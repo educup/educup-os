@@ -6,7 +6,7 @@ import type {
   BetaTextBlockParam,
   BetaTool,
 } from "@anthropic-ai/sdk/resources/beta/messages/messages";
-import { effortWithin, MODEL_CATALOG } from "./catalog";
+import { effortWithin, listedEffort, MODEL_CATALOG } from "./catalog";
 import {
   type ContentBlock,
   deniedError,
@@ -75,8 +75,8 @@ const INTERRUPTED_NOTE = "This part of the response was interrupted before it fi
  * (each caches prompt prefixes by itself), fallbacks, eager input
  * streaming, `countTokens` and `output_config.format`. Structured output is a
  * `structured_output` tool, forced where `tool_choice: any` is honored, and
- * its input comes back as the reply's JSON text. Medium effort is sent as
- * `high`: Kimi and GLM take only low, high and max. Tool results' images are left out too, unless `compat.images`
+ * its input comes back as the reply's JSON text. An endpoint's listed effort levels take precedence. Otherwise
+ * medium goes as `high` for Kimi and GLM. Tool results' images are left out too, unless `compat.images`
  * says the model reads them (Claude served by Amazon Bedrock), or pictures alone where the model's row says `images`
  * or `compat.pictures` does (a workspace endpoint's model the admin marked, ADR 0146 §7).
  */
@@ -85,7 +85,7 @@ export function createAnthropicProvider(
     /** The provider's id in `PROVIDERS`. */
     id?: string;
     baseURL?: string;
-    compat?: { toolChoiceAny: boolean; images?: boolean; pictures?: boolean };
+    compat?: { toolChoiceAny: boolean; images?: boolean; pictures?: boolean; efforts?: readonly string[] };
     maxRetries?: number;
     vercel?: VercelWireOptions;
     /**
@@ -139,15 +139,16 @@ export function createAnthropicProvider(
       const thinkingOff =
         (vercel ? vercel.reasoningEffort === "none" : request.effort === "none" || forced) &&
         info?.leastThinking === "off";
-      const asked =
-        thinkingOff && compat ? undefined : request.effort === "none" ? "low" : effortWithin(request.effort, info);
+      const asked = thinkingOff && compat ? undefined : request.effort === "none" ? "low" : request.effort;
       const effort = vercel
         ? vercel.reasoningEffort === "none" || vercel.reasoningEffort === "minimal"
           ? undefined
           : (vercel.reasoningEffort as typeof asked)
-        : compat && asked === "medium"
-          ? "high"
-          : asked;
+        : compat?.efforts && asked
+          ? listedEffort(asked, compat.efforts)
+          : compat && asked === "medium"
+            ? "high"
+            : effortWithin(asked, info);
       const partial: PartialUsage = {
         inputTokens: null,
         cacheReadTokens: 0,

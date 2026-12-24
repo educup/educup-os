@@ -34,15 +34,18 @@ import {
   wikiTreeQuery,
 } from "@agenteschat/client";
 import { seesDetails } from "@agenteschat/client/lib/audience";
+import { type CalendarView, startOfDay } from "@agenteschat/client/lib/calendar";
 import { isPreviewImage, previewKind } from "@agenteschat/client/lib/files";
 import type { membershipIn } from "@agenteschat/client/lib/guards";
 import type { InboxFilter } from "@agenteschat/client/lib/notifications";
 import { readsMemoryOf } from "@agenteschat/client/lib/personal-agents";
+import { browserTimezone } from "@agenteschat/client/lib/routines";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import type { QueryClient } from "@tanstack/react-query";
 import { preloadArtifactViewer } from "@/components/artifacts/viewer-context";
 import { askLiveState } from "@/components/live/state-ahead";
 import { ahead } from "@/lib/ahead";
+import type { CalendarLocation } from "@/lib/calendar-search";
 import { type AgentTab, shownAgentTab } from "@/lib/hub-tabs";
 import { pdfJs } from "@/lib/pdf";
 import { preloadAgentTab } from "@/pages/agent/tab-code";
@@ -128,11 +131,11 @@ export const prefetchDrive = (route: Ask, search: { folder?: string; in?: string
     });
   });
 
-export const prefetchCalendar = (route: Ask, search: { day?: string }) =>
+export const prefetchCalendar = (route: Ask, search: CalendarLocation & { view?: CalendarView }) =>
   opening(route, (qc, api, orgId) => {
-    const now = new Date();
-    const { view, focus } = calendarOpensOn(search.day, now);
-    const { range, soon } = calendarReads(view, focus, now);
+    const today = startOfDay(new Date());
+    const { view, focus } = calendarOpensOn(search.day, today);
+    const { range, soon } = calendarReads(search.view ?? view, focus, today, search.zone ?? browserTimezone() ?? "UTC");
     void qc.prefetchQuery(ahead(calendarQuery(api, orgId, ...range)));
     void qc.prefetchQuery(ahead(calendarQuery(api, orgId, ...soon)));
   });

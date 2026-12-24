@@ -17,7 +17,7 @@ import {
   schema,
   sql,
 } from "@agenteschat/db";
-import type { ContentBlock, ModelMessage } from "@agenteschat/providers";
+import type { ModelMessage } from "@agenteschat/providers";
 import { accessLevelNote, accessLinesAt, resolveApps } from "../access";
 import { recordAgentActions } from "../agent-actions";
 import { agentsByHandle, handleOf } from "../agents";
@@ -124,6 +124,7 @@ import { askedWords, CARD_MAX_AGENTS, NotEveryonesWords, proposeChange } from ".
 import { admitRunItems, decideRunItems } from "./run-items";
 import { standingAllowed, standingReadableSql, standingWriteGate } from "./standing";
 import { type ContextDeps, ensureThreadSummary, judgeOf, memoryJudging } from "./summaries";
+import { expandableId, type SavedTool, savedResultEnd } from "./tool-history";
 
 const { agentQuestions, agentRuns, contextItems, messages, outcomes } = schema;
 
@@ -272,16 +273,26 @@ export async function howToScope(
 /** The tool that reopens what a history shows cut short (token-trim B9, `cutOldToolSteps`). */
 export const EXPAND_TOOL = "expand";
 
+/** Only the run's tool history has this envelope. Expanding a message or a memory keeps the item's own identity. */
+export const expandedToolResult = (name: string, content: string) =>
+  name === EXPAND_TOOL && content.startsWith("Tool call ") && content.includes("\n\nResult:\n");
+
 /** A call of the run whole, as `expand` returns it: its name, arguments and result (null: no such call). */
-function toolCallText(messages: ModelMessage[], id: string): string | null {
-  let call: Extract<ContentBlock, { type: "tool_use" }> | undefined;
-  let result: Extract<ContentBlock, { type: "tool_result" }> | undefined;
+function toolCallText(messages: ModelMessage[], id: string, saved?: SavedTool[]): string | null {
+  let call: Pick<SavedTool, "name" | "input"> | undefined;
+  let result: Pick<SavedTool, "content" | "isError"> | undefined;
   for (const m of messages) {
     if (typeof m.content === "string") continue;
     for (const b of m.content) {
       if (b.type === "tool_use" && b.id === id) call = b;
       else if (b.type === "tool_result" && b.toolUseId === id) result = b;
     }
+  }
+  const shortened = result?.content.endsWith(savedResultEnd(id));
+  if (!call || shortened) {
+    const archived = saved?.find((t) => t.id === id);
+    if (archived) call = result = archived;
+    else if (shortened) return null;
   }
   if (!call && !result) return null;
   return [
@@ -666,7 +677,10 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             .where(and(eq(messages.orgId, ctx.orgId), or(eq(messages.id, threadId), eq(messages.threadId, threadId))));
           if (!(await dm.ofMessages(thread.map((m) => m.id)))) return { content: "Thread not found.", isError: true };
         }
-        const summary = await ensureThreadSummary(deps, ctx.orgId, threadId, { force: true });
+        const summary = await ensureThreadSummary(deps, ctx.orgId, threadId, {
+          force: true,
+          selectedModel: ctx.summaryFallback,
+        });
         // A summary of held words (ADR 0283 §13): only where they fit this run, which keeps their audience.
         if (summary && !(await admitRunItems(ctx.db, ctx.orgId, ctx.runId || null, [summary])).has(summary.id)) {
           return { content: "Thread not found.", isError: true };
@@ -691,31 +705,45 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         const id = str(input.item_id);
         // A call its history shows cut short (`cutOldToolSteps`): whole, from this run's transcript, or an earlier
         // run's of the same computer session (a session started mid-run read the cut in its first message).
-        if (ctx.runId && /^[\w.:-]{1,128}$/.test(id)) {
+        if (ctx.runId && expandableId(id)) {
           const session = ctx.db
             .select({ id: agentRuns.brainSessionId })
             .from(agentRuns)
-            .where(and(eq(agentRuns.orgId, ctx.orgId), eq(agentRuns.id, ctx.runId)));
+            .where(
+              and(eq(agentRuns.orgId, ctx.orgId), eq(agentRuns.agentId, ctx.agentId), eq(agentRuns.id, ctx.runId)),
+            );
           const [run] = await ctx.db
             .select({ id: agentRuns.id, transcript: agentRuns.transcript })
             .from(agentRuns)
             .where(
               and(
                 eq(agentRuns.orgId, ctx.orgId),
+                eq(agentRuns.agentId, ctx.agentId),
                 isNull(agentRuns.contextRedactedAt),
                 sql`not ${runHasDeletedMessage}`,
                 or(
-                  eq(agentRuns.id, ctx.runId),
-                  and(eq(agentRuns.agentId, ctx.agentId), eq(agentRuns.brainSessionId, sql`(${session})`)),
+                  and(
+                    or(eq(agentRuns.id, ctx.runId), eq(agentRuns.brainSessionId, sql`(${session})`)),
+                    sql`${agentRuns.transcript} -> 'messages' @> ${JSON.stringify([{ content: [{ type: "tool_use", id }] }])}::jsonb`,
+                  ),
+                  and(
+                    eq(agentRuns.id, ctx.runId),
+                    sql`${agentRuns.transcript} -> 'savedTools' @> ${JSON.stringify([{ id }])}::jsonb`,
+                  ),
                 ),
-                sql`${agentRuns.transcript} -> 'messages' @> ${JSON.stringify([{ content: [{ type: "tool_use", id }] }])}::jsonb`,
                 sql`not exists (select 1 from ${messages} deleted where deleted.org_id = ${agentRuns.orgId}
                   and deleted.id in (${agentRuns.triggerMessageId}, ${agentRuns.replyMessageId}) and deleted.deleted_at is not null)`,
               ),
             )
-            .orderBy(desc(agentRuns.createdAt))
+            .orderBy(desc(eq(agentRuns.id, ctx.runId)), desc(agentRuns.createdAt))
             .limit(1);
-          const text = toolCallText((run?.transcript as { messages?: ModelMessage[] } | null)?.messages ?? [], id);
+          const history = run?.transcript as { messages?: ModelMessage[]; savedTools?: SavedTool[] } | null;
+          // Computer sessions share their live calls. An archive belongs only to the run that kept it.
+          const text = toolCallText(
+            history?.messages ?? [],
+            id,
+            run?.id === ctx.runId ? history?.savedTools : undefined,
+          );
           // An earlier run's call of the same session holds what that run held (ADR 0283 §13).
           const fits =
             !run ||

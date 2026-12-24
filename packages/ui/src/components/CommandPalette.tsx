@@ -147,6 +147,7 @@ export function CommandPalette({
   const [touched, setTouched] = useState(false);
   const listId = useId();
   const input = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (open) {
       setQ("");
@@ -155,8 +156,14 @@ export function CommandPalette({
     }
   }, [open]);
   const typed = q.trim() !== "";
-  const all = useMemo(() => (typeof items === "function" ? items(typed) : items), [items, typed]);
-  const shown = useMemo(() => [...filterPalette(all, q), ...(extra ? extra(q) : [])], [all, extra, q]);
+  const all = useMemo(() => {
+    if (!open) return [];
+    return typeof items === "function" ? items(typed) : items;
+  }, [open, items, typed]);
+  const shown = useMemo(
+    () => (open ? [...filterPalette(all, q), ...(extra ? extra(q) : [])] : []),
+    [open, all, extra, q],
+  );
   const current = Math.min(active, Math.max(0, shown.length - 1));
   const lit = open && touched ? shown[current] : undefined;
   const say = useLatest(onLit);
@@ -271,11 +278,12 @@ export function CommandPalette({
                 setQ(e.target.value);
                 setActive(0);
                 setTouched(true);
+                if (list.current) list.current.scrollTop = 0;
               }}
               onKeyDown={(e) => {
                 if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                   e.preventDefault();
-                  if (shown.length === 0) return;
+                  if (shown.length < 2) return;
                   const step = e.key === "ArrowDown" ? 1 : -1;
                   byKey.current = true;
                   setActive((current + step + shown.length) % shown.length);
@@ -288,7 +296,7 @@ export function CommandPalette({
             />
             <Kbd>{closeHint}</Kbd>
           </div>
-          <div className="ac-palette__list" role="listbox" id={listId} aria-label={listLabel}>
+          <div className="ac-palette__list" role="listbox" ref={list} id={listId} aria-label={listLabel}>
             {shown.length === 0 ? (
               // "Nothing matches" answers a typed query: with none typed, the list just stays empty.
               q.trim() ? (

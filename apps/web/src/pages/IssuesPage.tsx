@@ -133,6 +133,7 @@ import {
 import { lookOf } from "@/lib/look";
 import { inPlaceClick } from "@/lib/navigate";
 import { useOpenParam } from "@/lib/open-param";
+import { usePageTitle } from "@/lib/page-title";
 import { publicOrigin } from "@/lib/public-origin";
 import { type ToastText, useToast } from "@/lib/toast";
 import { AssigneeFaces } from "./IssueAssignees";
@@ -272,6 +273,16 @@ function TasksPage() {
   );
   const opened = listed ?? (projectParam && outside.data?.number === openNumber ? outside.data : null);
   const toggle = (n: number) => setOpenParam(openNumber === n ? null : n);
+  // The open task names the tab as its own page does, "#131 Corrigir o login · Tarefas · Acme": its dialog covers the
+  // board. Otherwise a project's board names the project first, "Site novo · Tarefas · Acme".
+  usePageTitle([
+    opened
+      ? `#${opened.number} ${opened.title}`
+      : projectParam === NO_PROJECT
+        ? t("issues.projects.none")
+        : projectParam && project?.name,
+    t("issues.title"),
+  ]);
   // The saved view decides the layout: until it comes, the skeleton (not the default board, then the list).
   const viewLoading = taskView.loading;
   const loading = issues.isLoading || viewLoading || (!columns && columnsQuery.isLoading);

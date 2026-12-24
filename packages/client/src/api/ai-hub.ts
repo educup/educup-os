@@ -273,7 +273,7 @@ export function useAiChoice(orgId: string, target: AiChoiceTarget): AiChoiceStat
     selected: rows.find((r) => r.selected) ?? null,
     models: (row, t) => aiChoiceModels(t, row, { current, options: optionsFor(row), models: catalog }),
     efforts: (row, model) => {
-      const levels = aiChoiceEfforts(row, model, optionsFor(row));
+      const levels = aiChoiceEfforts(row, model, optionsFor(row), catalog);
       return target.kind === "lodi" && levels ? levels.filter((level) => level !== "ultra") : levels;
     },
     choose: (row) => aiChoiceOf(row, current),

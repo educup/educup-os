@@ -6,7 +6,7 @@ setupDom();
 import { keys, messagesQuery } from "@agenteschat/client";
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { ADA_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedDm, seedState } from "./fake-api";
-import { barsFromTheStart, headerSearchBox, renderApp, screen, settle, shownHeader } from "./render";
+import { barsFromTheStart, headerSearchBox, renderApp, screen, settle } from "./render";
 
 barsFromTheStart();
 
@@ -488,10 +488,7 @@ describe("the header search (Discord's)", () => {
     const query = spyOn(api.search, "query");
     const { router } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
     await settle(6);
-    const chip = () => {
-      box();
-      return shownHeader().querySelector(".ac-token")?.textContent;
-    };
+    const chip = () => box().closest(".channel__header")?.querySelector(".ac-token")?.textContent;
     expect(chip()).toBe("em: #eng");
     // The starting chip alone runs no search until the results show.
     expect(query).not.toHaveBeenCalled();

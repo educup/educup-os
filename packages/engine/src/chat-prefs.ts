@@ -54,6 +54,8 @@ export interface ChatPrefs {
   agentList?: ChatAgentList;
   /** Show every message in full, without folding it behind See more. */
   fullMessages?: boolean;
+  /** Requests waiting for the person sit over the composer; absent: they do. */
+  dockRequests?: boolean;
   /**
    * "Always send" (ADR 0160 §12): a report an agent offers about the app goes with its reply, without asking. Kept
    * here because it is theirs alone, per workspace, on every device.
@@ -218,6 +220,7 @@ export function chatPrefsOf(stored: unknown): ChatPrefs {
     listStyle: oneOf(CHAT_LIST_STYLES, o.listStyle),
     agentList: oneOf(CHAT_AGENT_LISTS, o.agentList),
     fullMessages: typeof o.fullMessages === "boolean" ? o.fullMessages : undefined,
+    dockRequests: typeof o.dockRequests === "boolean" ? o.dockRequests : undefined,
     feedbackAuto: typeof o.feedbackAuto === "boolean" ? o.feedbackAuto : undefined,
     hideAdminChannels: typeof o.hideAdminChannels === "boolean" ? o.hideAdminChannels : undefined,
     wallpaper: wallpaperOf(o.wallpaper),

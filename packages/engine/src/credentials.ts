@@ -1,5 +1,17 @@
 import type { KeyWrapper } from "@agenteschat/adapters";
-import { and, asc, type Database, type Executor, eq, inArray, isNull, like, schema, sql } from "@agenteschat/db";
+import {
+  and,
+  asc,
+  type Database,
+  type Executor,
+  eq,
+  inArray,
+  inTransaction,
+  isNull,
+  like,
+  schema,
+  sql,
+} from "@agenteschat/db";
 import {
   canBeWorkspaceDefault,
   checkOpenRouterKey,
@@ -19,6 +31,7 @@ import {
   isVercelModel,
   LISTED_PROVIDERS,
   type ListedProvider,
+  listEndpointModels,
   listedModels,
   listProviderModels,
   type ModelInfo,
@@ -44,9 +57,12 @@ import {
   type EndpointModel,
   type EndpointNet,
   endpointAddress,
+  endpointRows,
   loadEndpointModels,
   reviseEndpoint,
   type StoredEndpoint,
+  sameEndpoint,
+  withEndpoint,
 } from "./endpoints";
 import {
   ConflictError,
@@ -174,7 +190,7 @@ async function listedProviderInUse(db: Executor, provider: "openrouter" | "verce
 export async function modelInfoFor(db: Executor, model: string, orgId?: string): Promise<ModelInfo | undefined> {
   if (isCustomModel(model)) {
     if (!orgId) return undefined;
-    await loadEndpointModels(db, orgId);
+    await refreshEndpointModels(db, orgId, { model });
     return customModelOf(orgId, model);
   }
   if (isOpenRouterModel(model) && (await openRouterInUse(db))) await ensureOpenRouterModels(model);
@@ -195,10 +211,7 @@ export async function pickerModels(db: Executor, orgIds: readonly string[] = [])
     openRouterInUse(db).then((used) => (used ? ensureOpenRouterModels() : undefined)),
     listedProviderInUse(db, "vercel").then((used) => (used ? ensureVercelModels() : undefined)),
   ]);
-  for (const orgId of orgIds) {
-    await loadEndpointModels(db, orgId);
-    await refreshListedModels(db, orgId);
-  }
+  for (const orgId of orgIds) await refreshListedModels(db, orgId);
   // One id listed by several workspaces keeps every workspace's keys, so each picker still offers it.
   const estimated = new Map<string, ModelInfo>();
   for (const [id, info] of orgIds.flatMap((orgId) => estimatedModelsOf(orgId))) {
@@ -212,7 +225,12 @@ export async function pickerModels(db: Executor, orgIds: readonly string[] = [])
 export const MODEL_LIST_EVERY_MS = 3600_000;
 
 /** How keys' model lists are read (`enableModelListing`): off until the server turns it on, so tests make no call. */
-let listing: { keyWrappers: () => KeyWrapper[]; fetch: typeof fetch } | null = null;
+let listing: {
+  keyWrappers: () => KeyWrapper[];
+  fetch: typeof fetch;
+  /** Workspace URLs must use the same guarded fetch as the model calls, never a provider's plain fetch. */
+  endpointFetch?: typeof fetch;
+} | null = null;
 const listingNow = new Map<string, Promise<void>>();
 
 /** Turns on reading workspaces' keys' model lists, with the wrappers that open the keys (tests pass a fake fetch). */
@@ -268,20 +286,91 @@ export async function loadListedModels(db: Executor, orgId: string) {
  */
 export async function refreshListedModels(db: Executor, orgId: string, force = false) {
   const deps = listing;
-  if (deps) {
-    const due = (await listedRows(db, orgId)).filter((r) => {
-      const at = r.options.listed?.at;
-      return force || !at || Date.now() - Date.parse(at) >= MODEL_LIST_EVERY_MS;
-    });
-    const asked = Promise.all(
-      due.map((r) =>
-        getOrMake(listingNow, r.id, () => listKey(db, deps, orgId, r).finally(() => listingNow.delete(r.id))),
-      ),
-    );
-    if (force || due.some((r) => !r.options.listed)) await asked;
-    else void asked;
-  }
+  const rows = deps && !inTransaction() ? await listedRows(db, orgId) : [];
+  await Promise.all([
+    refreshEndpointModels(db, orgId, { force }),
+    deps && refreshDue(rows, (r) => listKey(db, deps, orgId, r), force),
+  ]);
   await loadListedModels(db, orgId);
+}
+
+async function refreshDue<T extends Pick<ListedRow, "id" | "options">>(
+  rows: T[],
+  read: (row: T) => Promise<void>,
+  force = false,
+) {
+  const due = rows.filter((r) => {
+    const at = r.options.listed?.at;
+    return force || !at || Date.now() - Date.parse(at) >= MODEL_LIST_EVERY_MS;
+  });
+  const asked = Promise.all(
+    due.map((r) => getOrMake(listingNow, r.id, () => read(r).finally(() => listingNow.delete(r.id)))),
+  );
+  if (force || due.some((r) => !r.options.listed)) await asked;
+  else void asked.catch(() => {});
+}
+
+/** A turn reads only its own selected endpoint. Pickers read all of this workspace's endpoints. */
+async function refreshEndpointModels(
+  db: Executor,
+  orgId: string,
+  { model, force }: { model?: string; force?: boolean },
+) {
+  const deps = listing;
+  const http = deps?.endpointFetch;
+  if (deps && http && !inTransaction()) {
+    const wanted = model && parseCustomModel(model);
+    const rows = (await endpointRows(db, orgId)).filter(
+      (r) =>
+        !model ||
+        (wanted && r.id === wanted.credentialId && r.options.endpoint?.models.some((m) => m.id === wanted.model)),
+    );
+    await refreshDue(rows, (r) => listEndpointKey(db, orgId, r.id, deps.keyWrappers(), http), force);
+  }
+  await loadEndpointModels(db, orgId);
+}
+
+async function listEndpointKey(db: Executor, orgId: string, id: string, wrappers: KeyWrapper[], http: typeof fetch) {
+  const row = await usableCredentialRow(db, orgId, id);
+  const endpoint = row?.options.endpoint;
+  if (!row || !endpoint || row.provider !== "custom") return;
+  let models = row.options.listed?.models ?? [];
+  try {
+    const key = await credentialSecretOf(wrappers, row);
+    if (key) {
+      const allowed = new Set(endpoint.models.map((m) => m.id));
+      const found = await listEndpointModels(endpoint, key, http);
+      // A broken or partial list must not shrink a running model's window back to the fallback.
+      const known = new Map(models.map((m) => [m.id, m]));
+      for (const { label: _label, ...entry } of found) {
+        if (!allowed.has(entry.id)) continue;
+        // Replay requires an explicit declaration on the current list, even when a token limit is missing.
+        const next = { ...known.get(entry.id), ...entry, reasoningContent: entry.reasoningContent };
+        if (next.maxOutputTokens && next.contextWindow)
+          next.maxOutputTokens = Math.min(next.contextWindow, next.maxOutputTokens);
+        known.set(entry.id, next);
+      }
+      models = [...known.values()].filter((m) => allowed.has(m.id));
+    }
+  } catch {
+    // Keep the last good limits. An endpoint without a list still runs with the catalog defaults.
+  }
+  const listed = { at: new Date().toISOString(), models };
+  await db
+    .update(providerCredentials)
+    .set({ options: sql`${providerCredentials.options} || ${JSON.stringify({ listed })}::jsonb` })
+    .where(
+      and(
+        eq(providerCredentials.orgId, orgId),
+        eq(providerCredentials.id, id),
+        isNull(providerCredentials.revokedAt),
+        eq(providerCredentials.secretCiphertext, row.secretCiphertext),
+        sameEndpoint(endpoint),
+      ),
+    )
+    .catch(() => {});
+  caches.credentials.delete(`${orgId}:${id}`);
+  caches.credentials.delete(`${orgId}:endpoints`);
 }
 
 async function listKey(db: Executor, deps: NonNullable<typeof listing>, orgId: string, r: ListedRow) {
@@ -633,7 +722,7 @@ async function resave(
       .update(providerCredentials)
       .set({
         label,
-        ...(endpoint ? { options: { ...row.options, endpoint } } : {}),
+        ...(endpoint ? { options: withEndpoint(row.options, endpoint) } : {}),
         ...(input.gateway
           ? {
               options: sql`jsonb_set(${providerCredentials.options}, '{gateway}', ${JSON.stringify(input.gateway)}::jsonb)`,
@@ -646,7 +735,7 @@ async function resave(
           eq(providerCredentials.orgId, orgId),
           ...(endpoint
             ? [
-                eq(providerCredentials.options, row.options),
+                before ? sameEndpoint(before) : eq(providerCredentials.options, row.options),
                 eq(providerCredentials.secretCiphertext, row.secretCiphertext),
                 isNull(providerCredentials.revokedAt),
               ]
@@ -1036,6 +1125,7 @@ export async function rotateCredential(
         ? {
             options: {
               ...(values.options ?? current.options),
+              listed: undefined,
               endpoint: {
                 ...endpoint,
                 models: endpoint.models.map(({ check: _check, systemProbe: _probe, ...m }) => m),
@@ -1221,19 +1311,16 @@ export async function removeCredentialCopies(
         const [updated] = await tx
           .update(providerCredentials)
           .set({
-            options: {
-              ...kept.options,
-              endpoint: {
-                ...endpoint,
-                backgroundTasks: false,
-                models: models.map(({ systemProbe: _probe, ...model }) => model),
-              },
-            },
+            options: withEndpoint(kept.options, {
+              ...endpoint,
+              backgroundTasks: false,
+              models: models.map(({ systemProbe: _probe, ...model }) => model),
+            }),
           })
           .where(
             and(
               eq(providerCredentials.id, kept.id),
-              eq(providerCredentials.options, kept.options),
+              sameEndpoint(endpoint),
               eq(providerCredentials.secretCiphertext, kept.secretCiphertext),
               isNull(providerCredentials.revokedAt),
             ),

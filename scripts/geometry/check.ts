@@ -365,6 +365,7 @@ export async function openTab(send: Send, url: string) {
 /** What `rules.js` reports, each with a `bad-` offender and a `good-` twin in `fixture.html`. */
 export const SELF_TESTED = [
   "edge",
+  "titlecount",
   "pad",
   "clipped",
   "overlap",
@@ -412,6 +413,7 @@ export const SELF_TESTED = [
   "undoinline",
   "barend",
   "countfill",
+  "iconmark",
   "calstack",
   "bleed",
   "stampout",
@@ -419,7 +421,9 @@ export const SELF_TESTED = [
   "stampover",
   "msgaside",
   "plateover",
+  "rowbadge",
   "pillstart",
+  "pilljoin",
   "strayend",
   "formfill",
   "imgsize",

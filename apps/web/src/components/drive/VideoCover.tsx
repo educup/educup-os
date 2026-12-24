@@ -1,7 +1,8 @@
 import { keys, type VideoFacts } from "@agenteschat/client";
 import { stillAt, videoClock } from "@agenteschat/client/lib/files";
+import { Icon, useNearScreen } from "@agenteschat/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useApi } from "@/api/context";
 import { useOrg } from "@/components/org-context";
 import { objectUrls } from "@/lib/object-urls";
@@ -62,6 +63,38 @@ const letGo = (v: HTMLVideoElement | null) => () =>
     v.load();
   });
 
+interface CoverProps {
+  id: string;
+  version: number;
+  /** What stands there until the frame is drawn, and alone when it can't be. */
+  fallback: ReactNode;
+  /** In a message's album: how long it is on the play mark, which stands there from the start. */
+  album?: boolean;
+}
+
+/** How long the video is: on the album's play mark, else on the card's tag once known. */
+function Length({ seconds, album }: { seconds: number; album?: boolean }) {
+  if (album)
+    return (
+      <span className="artifact-tile__duration tabular">
+        <Icon name="play" size={14} />
+        {seconds > 0 ? videoClock(seconds) : null}
+      </span>
+    );
+  return seconds > 0 ? <span className="drive-pv__tag tabular">{videoClock(seconds)}</span> : null;
+}
+
+/** A video among a message's photos (`MessageFileCards`), read once its tile nears the screen. */
+export function AlbumVideo(video: Omit<Parameters<typeof VideoCover>[0], "fallback" | "album">) {
+  const ref = useRef<HTMLDivElement>(null);
+  const seen = useNearScreen(ref);
+  return (
+    <div className="artifact-tile__video" ref={ref} aria-hidden="true">
+      {seen ? <VideoCover {...video} album fallback={null} /> : <Length seconds={0} album />}
+    </div>
+  );
+}
+
 interface Still {
   picture: Blob;
   length: number;
@@ -78,12 +111,9 @@ export function VideoCover({
   contentType,
   facts,
   ...video
-}: {
-  id: string;
-  version: number;
+}: CoverProps & {
   contentType: string;
   facts: VideoFacts | undefined;
-  fallback: ReactNode;
 }) {
   const [lost, setLost] = useState(false);
   if (!facts?.cover || lost || !playsVideo(contentType, facts)) return <DrawnCover {...video} kept={facts?.cover} />;
@@ -97,12 +127,10 @@ function KeptCover({
   length,
   onLost,
   fallback,
-}: {
-  id: string;
-  version: number;
+  album,
+}: CoverProps & {
   length: number;
   onLost: () => void;
-  fallback: ReactNode;
 }) {
   const { org } = useOrg();
   const api = useApi();
@@ -119,7 +147,7 @@ function KeptCover({
         onLoad={() => setDrawn(true)}
         onError={onLost}
       />
-      {length > 0 && <span className="drive-pv__tag tabular">{videoClock(length)}</span>}
+      <Length seconds={length} album={album} />
     </>
   );
 }
@@ -134,11 +162,9 @@ function DrawnCover({
   version,
   kept,
   fallback,
-}: {
-  id: string;
-  version: number;
+  album,
+}: CoverProps & {
   kept: true | undefined;
-  fallback: ReactNode;
 }) {
   const { org } = useOrg();
   const api = useApi();
@@ -159,7 +185,7 @@ function DrawnCover({
       if (url) objectUrls.revoke(url);
     };
   }, [still]);
-  if (failed) return fallback;
+  if (failed) return album ? <Length seconds={0} album /> : fallback;
   // Shown once the frame it went to is there, never one on the way (the first is often black).
   const settle = async (v: HTMLVideoElement) => {
     if (v.seeking || v.readyState < HAVE_CURRENT_DATA || drawn) return;
@@ -206,7 +232,7 @@ function DrawnCover({
         />
       )}
       {picture && <img className="drive-pv__video" data-drawn src={picture} alt="" onLoad={() => setShown(true)} />}
-      {seconds > 0 && Number.isFinite(seconds) && <span className="drive-pv__tag tabular">{videoClock(seconds)}</span>}
+      <Length seconds={Number.isFinite(seconds) ? seconds : 0} album={album} />
     </>
   );
 }

@@ -1,6 +1,6 @@
 # 0302. Public Drive access
 
-- Status: Proposed
+- Status: Amended by [0338](0338-file-only-public-links.md) for file selection (held in this fork)
 - Date: 2026-12-13
 - Supersedes [0300](0300-temporary-drive-links.md)
 

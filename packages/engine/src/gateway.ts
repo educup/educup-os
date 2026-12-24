@@ -77,7 +77,7 @@ import { type Agent, getAgent } from "./agents";
 import { agentOwnerIds } from "./audience";
 import { caches, TtlCache } from "./cache";
 import { confidentialThreadSql, threadIsConfidential } from "./confidential";
-import { decryptCredential, loadListedModels, usableCredentialRow } from "./credentials";
+import { decryptCredential, loadListedModels, modelInfoFor, usableCredentialRow } from "./credentials";
 import { isPersonalDm } from "./dms";
 import { EndpointSourceError, type EndpointSources, endpointSourcesAllowed } from "./endpoint-sources";
 import { loadEndpointModels, systemEndpointAllows } from "./endpoints";
@@ -207,6 +207,11 @@ export interface OrgCall {
   interactive?: true;
   /** Verifiable provenance of the content passed to a workspace endpoint. */
   sources?: EndpointSources;
+  /**
+   * Plain text for a run, sent to the endpoint model that run thinks with: what it holds went there already, so it
+   * needs neither the endpoint's permission for background tasks nor its sources checked.
+   */
+  ownModel?: true;
   /** `voice`: an agent's spoken answer in a call (ADR 0298), recorded with the agent and never held to its budget. */
   kind: "router" | "summary" | "voice";
   model: string;
@@ -746,8 +751,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
    */
   async function infoFor(orgId: string, model: string, key: Key): Promise<ModelInfo> {
     if (isCustomModel(model)) {
-      await loadEndpointModels(db, orgId);
-      const own = customModelOf(orgId, model);
+      const own = await modelInfoFor(db, model, orgId);
       if (own) return own;
       throw new ValidationError(
         "This model was removed from its endpoint. Pick another model in the agent's settings.",
@@ -841,7 +845,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
     // Also for a model its row knows: a refusal may have said the row is wrong for this key.
     await loadLimit(at, key, model);
     signal?.throwIfAborted();
-    if (!info.maxOutputTokens && !learnedLimits.has(at) && provider.outputLimit) {
+    if (!info.endpointListed && !info.maxOutputTokens && !learnedLimits.has(at) && provider.outputLimit) {
       const told = await provider
         .outputLimit(model, { apiKey: key.apiKey, ...(key.endpoint ? { endpoint: key.endpoint } : {}), signal })
         .catch(() => null);
@@ -2179,7 +2183,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
           ? await personalWorkspaceKey(call.orgId, providerId, model)
           : await orgKey(call.orgId, providerId, model);
       const priced = (usage: ModelUsage) => (server ? tokensCost(server.prices, usage) : undefined);
-      const background = isEndpoint && !call.endpointCheck && !call.interactive;
+      const background = isEndpoint && !call.endpointCheck && !call.interactive && !call.ownModel;
       const parsed = isEndpoint ? parseCustomModel(model) : null;
       if (background && (!parsed || !systemEndpointAllows(key.endpointSettings, parsed.model)))
         throw new MissingCredentialError("This endpoint is not ready for workspace background tasks");

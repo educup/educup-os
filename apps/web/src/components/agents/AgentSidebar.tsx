@@ -31,6 +31,7 @@ import { Button, type ComputerKind, ComputerPortrait, cx, Meter, Switch } from "
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { InCallLine, useInCallLine } from "@/calls/presence";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { usd } from "@/components/AgentFields";
 import { stepText } from "@/components/browser/BrowserCard";
@@ -127,6 +128,7 @@ function AgentHead({ agent }: { agent: Agent }) {
   // else its role.
   const line = useAgentLineShort()(shown?.line ?? null);
   const full = useAgentLine()(shown?.line ?? null);
+  const inCall = useInCallLine("agent", agent.id);
   return (
     <header className="dm-side__head">
       <div className="agp-cover dm-side__sky">
@@ -148,7 +150,13 @@ function AgentHead({ agent }: { agent: Agent }) {
         </span>
         <div className="dm-side__ident" title={full?.text}>
           <h3 className="dm-side__name">{agent.name}</h3>
-          {line ? <StatusLine {...line} className="dm-side__role" /> : <p className="dm-side__role">{role}</p>}
+          {inCall ? (
+            <InCallLine text={inCall} className="dm-side__role" />
+          ) : line ? (
+            <StatusLine {...line} className="dm-side__role" />
+          ) : (
+            <p className="dm-side__role">{role}</p>
+          )}
         </div>
       </div>
     </header>

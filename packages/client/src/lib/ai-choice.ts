@@ -273,9 +273,11 @@ export const aiChoiceEfforts = (
   row: AiChoiceRow,
   model: string | null | undefined,
   options: readonly BrainOption[],
+  catalog?: readonly Pick<Model, "id" | "efforts">[],
 ): ModelEfforts => {
+  if (row.type === "workspace") return [];
   const storedModel = model && row.brain === "codex" ? modelChoiceValue(model) : model;
-  return row.type === "workspace" ? [] : effortLevelsFor(row.brain, storedModel, options);
+  return effortLevelsFor(row.brain, storedModel, options, { catalog, provider: row.account?.provider });
 };
 
 /** The choice a row makes, keeping the model and effort when the brain stays. */

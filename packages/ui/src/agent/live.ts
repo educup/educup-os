@@ -15,7 +15,7 @@
  * their heads toward it.
  */
 import { clockNow, drawAt, dropDraw } from "../frame-clock";
-import { onSight, type Sight, sight } from "../sight";
+import { onSight, outOfSight, type Sight, sight } from "../sight";
 import { avatarSky } from "../sky/avatar";
 import { gone, moves, still as stillCanvas } from "../still";
 import { PAINT_ATTRS } from "../theme";
@@ -457,7 +457,7 @@ export function agentMotion(
 const motionOf = (a: LiveAgent): AgentMotion => {
   const look = a.look();
   return agentMotion(look.state, {
-    sight: sight(),
+    sight: outOfSight() ? "hidden" : sight(),
     reduced: reduced(),
     reacting: Boolean(look.reactionKey && reactions.has(look.reactionKey)),
     gazing: Boolean(gaze && a.box.closest("[data-gaze]")),

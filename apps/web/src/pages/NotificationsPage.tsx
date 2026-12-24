@@ -145,6 +145,7 @@ import { AllowTalkButton } from "@/components/ReachLines";
 import { RequestCard, RequestChoices } from "@/components/RequestCard";
 import { ChangeRequestCard } from "@/components/RightHandCards";
 import { CardSky, colorOf, prepareBurst } from "@/components/Sky";
+import { StretchContinueNotice } from "@/components/StretchCard";
 import { TalkRequestActions } from "@/components/TalkAsks";
 import { renderWikiLink } from "@/components/WikiLinks";
 import { WidgetNoticeActions, widgetNoticeLine } from "@/components/widgets/WidgetNotice";
@@ -158,9 +159,9 @@ import { useNow } from "@/hooks/useNow";
 import { useReminderChoices } from "@/hooks/useReminderChoices";
 import { useRowAction } from "@/hooks/useRowAction";
 import { useRowPaint } from "@/hooks/useRowPaint";
-import { useDocumentTitle } from "@/lib/desktop";
 import { lookOf } from "@/lib/look";
 import { renderInline } from "@/lib/markdown";
+import { usePageTitle } from "@/lib/page-title";
 import { useToast } from "@/lib/toast";
 import {
   ApprovalLinesProvider,
@@ -292,10 +293,15 @@ function sourceOf(t: TFunction, n: AppNotification, channelName: (id: string) =>
       cause === "sign_in_soon" ||
       cause === "sign_in_hold" ||
       cause === "budget_out" ||
-      cause === "budget_low"
+      cause === "budget_low" ||
+      cause === "plan_limit"
     )
       [icon, label] = ["bulb", t("settings.section.usage")];
     else if (cause === "computer") [icon, label] = ["computer", t("notifications.source.machine")];
+    else if (cause === "routines_orphaned") [icon, label] = ["routines", t("notifications.source.routine")];
+    else if (cause === "always_candidate") [icon, label] = ["approve", t("settings.section.approvals")];
+    // One agent's wall opens that agent: the face on the row already says whose.
+    else if (cause === "access_gap" && n.source.agentId) return null;
     else if (cause) [icon, label] = ["plug", t("settings.section.connectors")];
   } else if (n.kind === "plan_lent" || n.kind === "plan_serves" || n.kind === "budget_paused")
     [icon, label] = ["bulb", t("settings.section.usage")];
@@ -841,6 +847,8 @@ function itemWords(t: TFunction, n: AppNotification, dir: Dir, channelName: (id:
  */
 function waitingWords(t: TFunction, n: AppNotification, dir: Dir) {
   if (n.kind === "join_request" || teamWatchOf(n)) return null;
+  // The headline says what the agent wants in words; under it, its why (never the server's English title).
+  if (n.kind === "approval") return n.latest.text || null;
   if (n.kind === "secret_request") return secretNoticeLine(n);
   if (n.kind === "usage_limit") return usageLimitLine(t, n);
   if (deviceNoticeOf(n)) return deviceNoticeLine(t, n);
@@ -1303,6 +1311,7 @@ function InboxRead({
         {n.kind === "agent_unreached" && n.source.agentId && n.source.userId && (
           <UnreachedAllow agentId={n.source.agentId} userId={n.source.userId} />
         )}
+        <StretchContinueNotice n={n} />
         {n.kind === "plan_lent" && <PlanTakeBack n={n} />}
         {n.kind === "plan_serves" && <PlanOnlyMe n={n} />}
         {widgetNoticeOf(n) && !n.doneAt && (
@@ -1677,7 +1686,8 @@ export function NotificationsPage({
   const empty =
     !historyView && !linked && list.isSuccess && !list.isPlaceholderData && !items.length && !handoffs.length;
   const caughtUp = empty && !scope && !needle && (filter === "all" || filter === "forYou");
-  useDocumentTitle(unreadTotal ? t("notifications.docTitleUnread", { count: unreadTotal }) : title);
+  // The tab says how many are unread: "(3) Caixa de entrada · Acme".
+  usePageTitle([unreadTotal ? t("notifications.docTitleUnread", { count: unreadTotal }) : title]);
 
   // The first item opens by itself beside the list: what waits on me first. Where the screen shows one of the two,
   // the list stays until the person picks.

@@ -11,7 +11,7 @@ import { requireUser } from "@/app/guards";
 import { backToSignIn } from "@/app/unauthorized";
 import { draftThumbnail, forgetFileDrafts, type PendingFile, useFileDraft } from "@/hooks/useFileDraft";
 import { objectUrls } from "@/lib/object-urls";
-import { ADA_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState, withChatPrefs } from "./fake-api";
 import { barsFromTheStart, renderApp, screen, settle } from "./render";
 
 barsFromTheStart();
@@ -137,6 +137,28 @@ describe("composer row and formatting", () => {
 });
 
 describe("reactions on any message", () => {
+  test("returning to a conversation keeps its request above the composer and its reactions on the right message", async () => {
+    const { state } = await open(withChatPrefs(seedState(), { dockRequests: true }));
+    const visit = async (name: RegExp) => {
+      const nav = screen().getByRole("navigation", { name: "Navegação do workspace" });
+      await act(async () => fireEvent.click(within(nav).getByRole("link", { name })));
+      await settle(4);
+    };
+    const request = () => screen().queryByRole("group", { name: "Pedido de aprovação" });
+    const message = article("o login está devolvendo 401");
+    expect(request()?.closest(".rq-dock")).toBeTruthy();
+    await visit(/general/);
+    expect(request()).toBeNull();
+    await visit(/eng/);
+    expect(article("o login está devolvendo 401")).toBe(message);
+    expect(request()?.closest(".rq-dock")).toBeTruthy();
+    await pickEmoji(within(message).getByRole("button", { name: "Reagir" }), "party popper");
+    expect(state.calls.filter((call) => call.method === "chat.react").map((call) => call.args)).toEqual([
+      [ORG_ID, "m-1", "🎉"],
+    ]);
+    expect(within(message).getByRole("button", { name: "você reagiu com 🎉" })).toBeTruthy();
+  });
+
   test("a person's message: Reagir picks an emoji, the pill shows who, a click takes it back", async () => {
     const { state } = await open();
     const msg = article("o login está devolvendo 401");

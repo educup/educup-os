@@ -25,6 +25,7 @@ import {
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { brand } from "@agenteschat/i18n/brand";
 import {
+  AvatarStack,
   Button,
   cx,
   type Expression,
@@ -249,11 +250,11 @@ function OrgLine({ org }: { org: OrgFacts }) {
         </span>
         {crew && (
           <span className="invite__crew">
-            <span className="invite__faces" aria-hidden="true">
+            <AvatarStack className="invite__faces" aria-hidden="true">
               {agents.map((a) => (
                 <AgentAvatar key={a.id} name={a.name} appearance={lookOf(a)} size="xs" />
               ))}
-            </span>
+            </AvatarStack>
             <span>{crew}</span>
           </span>
         )}

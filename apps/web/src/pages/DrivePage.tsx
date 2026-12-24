@@ -18,6 +18,7 @@ import {
 import { joinNames } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
 import {
+  AvatarStack,
   BulkBar,
   Button,
   Checkbox,
@@ -75,6 +76,7 @@ import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useRowAction } from "@/hooks/useRowAction";
 import { copyText, type MenuEntry } from "@/lib/context-menu";
 import { entityMenu } from "@/lib/entity-menu";
+import { usePageTitle } from "@/lib/page-title";
 import { publicOrigin } from "@/lib/public-origin";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
@@ -186,6 +188,8 @@ export function DrivePage({
     if (folder && arrange.loaded && trail.length === 0) onFolder(null);
   }, [folder, arrange.loaded, trail.length, onFolder]);
   const here = trail.at(-1) ?? null;
+  // The folder shown before the Drive, "Contratos · Drive · Acme"; the trash by its own name.
+  usePageTitle(trashOpen ? [t("artifacts.trashTitle")] : [here?.name, t("drive.title")]);
   const needle = search.toLocaleLowerCase();
   const subfolders = filtered
     ? needle && kinds.length === 0 && channelIds.length === 0 && authors.length === 0 && who === "all"
@@ -499,11 +503,11 @@ export function DrivePage({
         count={s.items.length}
         aside={
           group === "channel" && (
-            <span className="drive-group__stack" aria-hidden="true">
+            <AvatarStack className="drive-group__stack" aria-hidden="true">
               {[...people.values()].slice(0, STACK_MAX).map((p) => (
                 <ActorAvatar key={`${p.type}:${p.id}`} size="xs" actor={p} name={authorName(p)} />
               ))}
-            </span>
+            </AvatarStack>
           )
         }
       />

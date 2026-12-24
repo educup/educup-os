@@ -18,6 +18,7 @@ import { SettingsHeadSlot } from "@/components/SettingsHead";
 import { ThisDeviceSettingsGroup } from "@/components/ThisMac";
 import { usePersonalView } from "@/hooks/usePersonalView";
 import type { RoleTab } from "@/lib/hub-tabs";
+import { usePageTitle } from "@/lib/page-title";
 import {
   AboutSection,
   AccessMatrixSection,
@@ -155,6 +156,8 @@ function Settings({
   // section they open on.
   const entryName = (id: SettingsSection) =>
     [...nav.main, ...nav.advanced].find((e) => e.id === id)?.label ?? sectionName(id);
+  // "Convites · Configurações · Acme": the entry shown, by its tab's name when another of its tabs is open.
+  usePageTitle([current === marked ? entryName(marked) : sectionName(current), t("settings.title")]);
   const navigate = useNavigate();
   const link = (s: SettingsNavItem) => (
     <li key={s.id}>

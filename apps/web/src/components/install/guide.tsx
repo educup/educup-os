@@ -1,5 +1,3 @@
-import type { InstallSystem } from "./system";
-
 export { INSTALL_SYSTEMS, type InstallSystem, systemOfParam } from "./system";
 
 import type { DesktopRelease } from "@agenteschat/client";
@@ -10,6 +8,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { type DesktopDownload, DownloadButtons, useBuildName, useDesktopDownloads } from "@/components/devices/parts";
 import { CommandBlock } from "@/components/machine-bits";
 import { SCENE_H, SCENE_W, Scene, type SceneId } from "./scenes";
+import type { InstallSystem } from "./system";
 import "./install.css";
 
 /*

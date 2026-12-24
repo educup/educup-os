@@ -594,7 +594,9 @@ function useOneLinePlaceholder(ref: RefObject<HTMLTextAreaElement | null>, place
     let waiting = false;
     const look = () => {
       // Hidden (a closed panel): it keeps the last answer.
-      if (!live || !el.clientWidth) return;
+      if (!live) return;
+      const available = el.clientWidth;
+      if (!available) return;
       const s = getComputedStyle(el);
       // A style not computed yet gives "" (NaN), which would read as no room at all.
       const room = el.clientWidth - (Number.parseFloat(s.paddingLeft) || 0) - (Number.parseFloat(s.paddingRight) || 0);
@@ -632,6 +634,10 @@ function useOneLinePlaceholder(ref: RefObject<HTMLTextAreaElement | null>, place
  * features, so it measured the words narrower than the box draws them.
  */
 function oneLineAt(el: HTMLTextAreaElement, width: number, oneLine: number): boolean {
+  const room = el.parentElement;
+  const wasRoom = room?.style.minHeight ?? "";
+  // Hold the parent's height while measuring at "auto" so WebKit doesn't clamp the conversation scroller above it.
+  if (room) room.style.minHeight = getComputedStyle(room).height;
   const { width: w, height: h, boxSizing: b } = el.style;
   el.style.boxSizing = "border-box";
   el.style.width = `${width}px`;
@@ -640,6 +646,7 @@ function oneLineAt(el: HTMLTextAreaElement, width: number, oneLine: number): boo
   el.style.boxSizing = b;
   el.style.width = w;
   el.style.height = h;
+  if (room) room.style.minHeight = wasRoom;
   return fits;
 }
 
@@ -659,6 +666,9 @@ function useWideText(ref: RefObject<HTMLTextAreaElement | null>, value: string):
     const el = ref.current;
     const row = el?.closest<HTMLElement>(".ac-composer__row");
     if (!el || !row || !value) {
+      // An empty composer already has rows=1 and a single-line placeholder. Drop the previous draft's
+      // height without making the browser lay out the conversation to measure an empty line.
+      if (!value && el?.style.height) el.style.removeProperty("height");
       looked.current = null;
       tooLong.current = null;
       setWide(false);
@@ -668,20 +678,23 @@ function useWideText(ref: RefObject<HTMLTextAreaElement | null>, value: string):
       setWide(true);
       return;
     }
+    if (wide && tooLong.current !== null && value.startsWith(tooLong.current)) return;
     const look = () => {
       // A line's border-box height, with the same 2px of slack on both ways.
       const oneLine = (Number.parseFloat(getComputedStyle(el).minHeight) || 0) + 2;
+      // `useAutoGrow` already wrote `el.style.height` in the preceding layout effect; reading it avoids a second forced
+      // synchronous layout (`el.offsetHeight`) on every single keystroke.
+      const height = el.style.height.endsWith("px") ? Number.parseFloat(el.style.height) : el.offsetHeight;
       if (!wide) {
         // Wrapped: taller than its one line.
-        if (el.offsetHeight > oneLine) {
+        if (height > oneLine) {
           tooLong.current = value;
           setWide(true);
         }
         return;
       }
-      if (tooLong.current !== null && value.startsWith(tooLong.current)) return;
       // More than a line across the whole card can't be one beside the tools.
-      if (el.offsetHeight > oneLine) return;
+      if (height > oneLine) return;
       const tools = [...row.querySelectorAll<HTMLElement>(":scope > .ac-composer__tools")];
       if (oneLineAt(el, el.offsetWidth - tools.reduce((sum, t) => sum + t.offsetWidth, 0), oneLine)) setWide(false);
       else tooLong.current = value;
@@ -785,13 +798,17 @@ export function Composer({
   const caretAfter = useRef<number | null>(null);
   // A selection to restore after the text changes (formatting, an emoji).
   const selectAfter = useRef<[number, number] | null>(null);
+  // Deduplicate `track(text, caret)` when `onChange` and `onSelect` fire back-to-back on every keystroke.
+  const lastTracked = useRef<{ text: string; caret: number } | null>(null);
 
-  useAutoGrow(ref, value);
+  useAutoGrow(ref, value, value.length > 0);
   const wide = useWideText(ref, value);
   // Once the text is in: the caret after an inserted mention, or a selection put back.
   useLayoutEffect(() => {
+    if (lastTracked.current?.text !== value) lastTracked.current = null;
     // The box emptied without a keystroke (the message went out, a draft was cleared): no list stays open over it.
     if (!value) {
+      setDismissed(null);
       setToken(null);
       setLinkToken(null);
       setChannelToken(null);
@@ -908,6 +925,8 @@ export function Composer({
   const current = Math.min(active, Math.max(0, items.length - 1));
 
   const track = (text: string, caret: number) => {
+    if (lastTracked.current?.text === text && lastTracked.current.caret === caret) return;
+    lastTracked.current = { text, caret };
     if (links) {
       const nextLink = linkQuery(text, caret);
       if (!sameToken(nextLink, linkToken)) {

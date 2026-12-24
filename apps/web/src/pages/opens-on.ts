@@ -5,6 +5,7 @@ import { dateOnly } from "@agenteschat/client/lib/format";
 import { type InboxFilter, inboxListFilter, isHistoryFilter } from "@agenteschat/client/lib/notifications";
 import { PHONE_QUERY } from "@/components/NavDrawer";
 import { matchesNow } from "@/hooks/useMatchMedia";
+import { calendarBounds } from "@/lib/calendar-range";
 import type { ThreadsTab } from "./thread-tabs";
 
 /*
@@ -59,13 +60,12 @@ export const calendarOpensOn = (day: string | undefined, today: Date): { view: C
   focus: startOfDay(day ? dateOnly(day) : today),
 });
 
-/** The calendar's two reads: the days on screen, and the two weeks its "Upcoming" looks through. */
-export function calendarReads(view: CalendarView, focus: Date, now: Date) {
+/** The calendar's two reads, `today` as its zone has it: the days on screen, and the two weeks "Upcoming" looks through. */
+export function calendarReads(view: CalendarView, focus: Date, today: Date, zone: string) {
   const { from, to } = viewRange(view, focus);
-  const day = startOfDay(now);
   return {
-    range: [from.toISOString(), to.toISOString()] as const,
-    soon: [day.toISOString(), addDays(day, 14).toISOString()] as const,
+    range: calendarBounds(from, to, zone),
+    soon: calendarBounds(today, addDays(today, 14), zone),
   };
 }
 

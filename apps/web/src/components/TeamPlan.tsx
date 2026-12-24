@@ -31,6 +31,7 @@ import {
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
 import {
   AgentSticker,
+  AvatarStack,
   arriveAfter,
   Button,
   cx,
@@ -876,9 +877,11 @@ export function TeamTemplatesDialog({
                     onClick={() => setPicked(x.id)}
                   >
                     <span className="tp-gallery__faces" aria-hidden="true">
-                      {x.team.agents.map((a) => (
-                        <AgentAvatar key={a.handle} name={a.name} appearance={lookOf(a)} size="xs" />
-                      ))}
+                      <AvatarStack>
+                        {x.team.agents.map((a) => (
+                          <AgentAvatar key={a.handle} name={a.name} appearance={lookOf(a)} size="xs" />
+                        ))}
+                      </AvatarStack>
                     </span>
                     <span className="tp-gallery__text">
                       <b>{x.name}</b>

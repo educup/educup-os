@@ -384,7 +384,9 @@
       "issues.display.field.sprint",
       "issues.display.slices.sprint",
       "issues.sprints.label",
-      "issues.sprints.manage"
+      "issues.sprints.manage",
+      "settings.sounds.volume",
+      "settings.sounds.volumeNormal"
     ],
     "es": [
       "alerts.roles",
@@ -719,13 +721,16 @@
       "issues.display.field.sprint",
       "issues.display.slices.sprint",
       "issues.sprints.label",
-      "issues.sprints.manage"
+      "issues.sprints.manage",
+      "settings.sounds.volumeNormal"
     ],
     "fr": [
       "agentPage.work.brain.efforts.ultra",
       "agentPage.work.brain.effortsLower.ultra",
+      "agentPage.archive.groups.routines",
       "callRecap.minutes",
       "chat.consultPair.exchangeQuestion",
+      "ask.card.question",
       "aiHub.detail.agents",
       "artifacts.versionShort",
       "surface.approval.pullRequest",
@@ -1285,7 +1290,10 @@
       "routines.chat.author.app",
       "routines.chat.emojis",
       "usageOverview.chart.budget",
-      "usageOverview.chart.budgetMoney"
+      "usageOverview.chart.budgetMoney",
+      "settings.sounds.style",
+      "settings.sounds.volume",
+      "settings.sounds.volumeNormal"
     ],
     "de": [
       "agentPage.work.brain.efforts.ultra",
@@ -1847,7 +1855,8 @@
       "settings.section.connectors",
       "agentPage.tabs.access",
       "newAgent.steps.tools.name",
-      "newAgent.steps.tools.title"
+      "newAgent.steps.tools.title",
+      "settings.sounds.volumeNormal"
     ],
     "it": [
       "agentPage.work.brain.efforts.ultra",
@@ -2291,11 +2300,13 @@
       "externalAgents.webhook",
       "usageOverview.chart.budget",
       "usageOverview.chart.budgetMoney",
-      "usageOverview.pick.label"
+      "usageOverview.pick.label",
+      "settings.sounds.volume"
     ],
     "nl": [
       "agentPage.work.brain.efforts.ultra",
       "agentPage.work.brain.effortsLower.ultra",
+      "agentPage.archive.groups.routines",
       "call.voiceWords.warm",
       "callRecap.transcript",
       "aiHub.detail.agents",
@@ -3024,7 +3035,8 @@
       "usageOverview.pick.label",
       "agentPage.tabs.access",
       "newAgent.steps.tools.name",
-      "newAgent.steps.tools.title"
+      "newAgent.steps.tools.title",
+      "settings.sounds.volume"
     ],
     "ja": [
       "artifacts.versionShort",
@@ -3963,7 +3975,9 @@
       "plugins.kind.plugin",
       "codeSessions.summary.offline",
       "externalAgents.handle",
-      "externalAgents.webhook"
+      "externalAgents.webhook",
+      "settings.sounds.volume",
+      "settings.sounds.volumeNormal"
     ],
     "tr": [
       "agentPage.work.brain.efforts.ultra",
@@ -4200,7 +4214,8 @@
       "plugins.appStoreConnect.name",
       "plugins.googlePlay.name",
       "externalAgents.webhook",
-      "plugins.heygen.name"
+      "plugins.heygen.name",
+      "settings.sounds.volumeNormal"
     ],
     "pl": [
       "agentPage.work.brain.efforts.ultra",

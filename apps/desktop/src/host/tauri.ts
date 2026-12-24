@@ -1,7 +1,7 @@
 import { checkServer } from "@agenteschat/client/lib/server";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { LogicalSize } from "@tauri-apps/api/dpi";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type { UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { Health, NotifyPermission } from "../control/essentials";
@@ -57,10 +57,13 @@ async function subscribed(): Promise<void> {
 function subscribe<T>(event: string, cb: (payload: T) => void): () => void {
   let off: UnlistenFn | null = null;
   let stopped = false;
-  const asked = listen<T>(event, (e) => cb(e.payload)).then((fn) => {
-    if (stopped) fn();
-    else off = fn;
-  });
+  // The global listener also matches events addressed to other windows. Register this web view's label.
+  const asked = getCurrentWebview()
+    .listen<T>(event, (e) => cb(e.payload))
+    .then((fn) => {
+      if (stopped) fn();
+      else off = fn;
+    });
   subscribing.add(asked);
   void asked.finally(() => subscribing.delete(asked));
   return () => {
@@ -83,7 +86,15 @@ export function createTauriHost(): Host {
     send: (homeId, line) => invoke<void>("runner_send", { homeId, line }),
     addRunner: () => invoke<string>("runner_add"),
     removeRunner: (homeId) => invoke<void>("runner_remove", { homeId }),
-    onLine: (cb) => subscribe<{ homeId: string; line: string }>("runner://line", (p) => cb(p.homeId, p.line)),
+    onLine: (cb) => {
+      const take = (p: { homeId: string; line: string }) => cb(p.homeId, p.line);
+      const off = subscribe("runner://line", take);
+      const offReply = subscribe(`runner://reply/${name}`, take);
+      return () => {
+        off();
+        offReply();
+      };
+    },
     onRunnerState: (cb) => subscribe<RunnerStateChange>("runner://state", cb),
     onShown: (cb) => subscribe<WindowName>("window://shown", cb),
     showLayer: (route) => invoke<void>("layer_show", { route }),

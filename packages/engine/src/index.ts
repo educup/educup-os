@@ -6,6 +6,7 @@ export * from "./agent-audit";
 export * from "./agent-deletion";
 export * from "./agent-for-you";
 export * from "./agent-groups";
+export * from "./agent-handover";
 export { deliverDecision } from "./agent-hub/core";
 export { APPROVAL_DECISION, OPERATION_EXPIRY } from "./agent-hub/operation-store";
 export { expireOperation, handleOperation } from "./agent-hub/operations";
@@ -360,6 +361,7 @@ export * from "./one-read";
 export * from "./open-requests";
 export * from "./operator";
 export * from "./operator-content-reads";
+export * from "./operator-db-health";
 export * from "./operator-events";
 export {
   OPERATOR_JOB_COUNTS,

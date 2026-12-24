@@ -35,8 +35,11 @@ export const BUDGET = {
    * 763. The engines of live files no longer come with it.
    */
   startJs: 690,
-  /** The stylesheets index.html loads (119: the widgets' six kinds and their agent's foot, ADR 0135). */
-  startCss: 119,
+  /**
+   * The stylesheets index.html loads (119: the widgets' six kinds and their agent's foot, ADR 0135; 120: the dark
+   * fields' soft rim, its top highlight and short shadow, shared by every field, search, filter and the composer).
+   */
+  startCss: 120,
   /**
    * Any one script of the app, a page's or a library's (not the diagram frame's own files; 230: the legal pages' text in
    * every language, loaded by `/terms` and `/privacy` alone, with the Privacy Policy's product analytics, ADR 0274; 233:

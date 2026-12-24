@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import { brandHtml } from "@agenteschat/i18n/brand";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, normalizePath } from "vite";
 import { compileHints } from "./vite-compile-hints.ts";
 import { splitCssLists } from "./vite-css-lists.ts";
 import { doorWordsPlugin } from "./vite-door-words.ts";
@@ -11,6 +11,13 @@ import { preloadLocale } from "./vite-locale-preload.ts";
 import { openingChunks, preloadOpening } from "./vite-opening-chunks.ts";
 import { quietStyles } from "./vite-quiet-styles.ts";
 import { scopedReactCompiler } from "./vite-react-compiler.ts";
+
+const page = (file: string) => normalizePath(fileURLToPath(new URL(file, import.meta.url)));
+const standalone = {
+  publicDrive: page("./public-drive.html"),
+  screen: page("./screen.html"),
+  terminal: page("./terminal.html"),
+};
 
 // In development the web app runs on Vite (port 5173) and proxies /api,
 // including the WebSocket at /api/ws, to the server (port 3000). In
@@ -57,13 +64,10 @@ export default defineConfig({
     sourcemap: true,
     // A file keeps its name until its own code changes (vite-import-map.ts).
     chunkImportMap: true,
+    // Keep small font subsets out of the initial CSS so unicode-range can defer them until their glyphs are used.
+    assetsInlineLimit: (file) => (file.endsWith(".woff2") ? false : undefined),
     rollupOptions: {
-      input: {
-        main: fileURLToPath(new URL("./index.html", import.meta.url)),
-        publicDrive: fileURLToPath(new URL("./public-drive.html", import.meta.url)),
-        screen: fileURLToPath(new URL("./screen.html", import.meta.url)),
-        terminal: fileURLToPath(new URL("./terminal.html", import.meta.url)),
-      },
+      input: { main: page("./index.html"), ...standalone },
       output: {
         // The shortest marks the bundler takes for this many files: every page carries each file's name twice, in its map, and
         // has to arrive in one trip (scripts/bundle-budget.ts).

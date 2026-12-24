@@ -50,8 +50,8 @@ import { useAgo } from "@/hooks/useAgo";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useRowAction } from "@/hooks/useRowAction";
 import { useRowPaint } from "@/hooks/useRowPaint";
-import { useDocumentTitle } from "@/lib/desktop";
 import { useOpenParam } from "@/lib/open-param";
+import { usePageTitle } from "@/lib/page-title";
 import { useToast } from "@/lib/toast";
 import { workArea } from "@/lib/work-area";
 import "./notifications.css";
@@ -112,7 +112,7 @@ export function ThreadsPage({
       return next;
     });
   const missions = tab === "missions";
-  useDocumentTitle(missions ? undefined : [t("notifications.title"), t("threads.title"), org.name].join(" · "));
+  usePageTitle(missions ? [t("missions.title")] : [t("threads.title"), t("notifications.title")]);
   // The server's rule. With none yet, the empty state holds the button (the same two lists it reads, unfiltered).
   const opensMissions = can(org, "post") && can(org, "assign_work");
   const openMissions = useMissionList(org.id, { status: "open" }, missions);

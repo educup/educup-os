@@ -1640,10 +1640,6 @@ html .mi-quiet:focus-visible:not([data-pointed]) {
   text-decoration: line-through;
   text-decoration-color: var(--line2);
 }
-.mi-delivery__by {
-  display: inline-flex;
-  gap: 2px;
-}
 .mi-delivery__wiki {
   display: inline-flex;
   align-items: center;

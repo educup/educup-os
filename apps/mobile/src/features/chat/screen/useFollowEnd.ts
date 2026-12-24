@@ -2,7 +2,7 @@ import { useWaitingOnMe } from "@agenteschat/client";
 import { opensAtLastRead } from "@agenteschat/client/lib/chat-look";
 import { answerIds, shownWhole } from "@agenteschat/client/lib/message-length";
 import { lastPostedId } from "@agenteschat/client/lib/timeline";
-import { waitingAway, waitingNotification } from "@agenteschat/client/lib/waiting";
+import { waitingAway, waitingOpen } from "@agenteschat/client/lib/waiting";
 import type { LegendListRef } from "@legendapp/list/react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform } from "react-native";
@@ -15,7 +15,7 @@ import { useDirectory } from "../../shared/hooks";
 import type { useAwayAsk } from "../asks";
 import type { OpenedMessages } from "../ClippedMessage";
 import { composerLift, createDockHeight } from "../dock-height";
-import { timesOnPull } from "../look";
+import { timesOnPull } from "../logic";
 import {
   afterLayout,
   appendedKeys,
@@ -272,7 +272,7 @@ export function useFollowEnd({
   );
   const waitingFirst = awayAsk ? undefined : waitingHere[0];
   const seeWaiting = useCallback(() => {
-    const href = waitingFirst && notificationHref(waitingNotification(waitingFirst));
+    const href = waitingFirst && notificationHref(waitingOpen(waitingFirst));
     if (href) router.push(href);
   }, [waitingFirst]);
 

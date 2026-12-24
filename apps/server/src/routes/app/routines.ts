@@ -28,7 +28,6 @@ import {
   ROUTINE_ACCESS,
   ROUTINE_EVENTS,
   ROUTINE_REPORT,
-  type RoutineDeps,
   readSchedule,
   removeRoutineHookSecret,
   requirePermission,
@@ -58,7 +57,7 @@ import {
   noContent,
   OrgParams,
   requireSession,
-  routineConnectorDeps,
+  routineDepsOf,
   routineHookDeps,
   security,
 } from "./context";
@@ -572,18 +571,11 @@ const RoutineParams = OrgParams.extend({ routineId: z.uuid() });
 
 /** Routines: an agent does something on a schedule (in the workspace time zone) or when an event happens. */
 export function routineRoutes(deps: AppDeps) {
-  const { db, adapters } = deps;
+  const { db } = deps;
   const app = createAppRouter(deps);
   app.use("/organizations/*", requireSession(deps.auth));
   const hooks = hookConfig(deps.config);
-  const routines: RoutineDeps = {
-    db,
-    pubsub: adapters.pubsub,
-    context: deps.extras?.context,
-    mail: adapters.mail,
-    hooks,
-    connectors: routineConnectorDeps(deps),
-  };
+  const routines = routineDepsOf(deps);
   const hookDeps = routineHookDeps(deps);
 
   app.openapi(

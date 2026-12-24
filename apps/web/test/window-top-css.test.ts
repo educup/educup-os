@@ -125,7 +125,9 @@ test("the sheet and every panel beside it or over it start on one top line, in a
 });
 
 test("in the app, the sidebar's sky runs on from the bar's with no seam under the window's buttons", async () => {
-  const wide = atRule(await web("desktop.css"), "@media (min-width: 761px)");
+  const desktop = await web("desktop.css");
+  const wide = atRule(desktop, "@media (min-width: 761px)");
+  const layout = topLevel(await web("layout.css"));
   const side = "html[data-desktop] .shell .workspace-sky--side";
   // It starts where the bar's ends and fades out past the workspace's name.
   expect(value(wide, side, "top")).toEqual(["0"]);
@@ -139,5 +141,5 @@ test("in the app, the sidebar's sky runs on from the bar's with no seam under th
   expect(value(wide, col, "border-right")).toEqual(["0"]);
   expect(value(wide, col, "z-index")).toEqual(["2"]);
   // The web keeps its sidebar as it was.
-  expect(value(topLevel(await web("layout.css")), ".sidebar__col", "border-right")).toEqual(["1px solid var(--line)"]);
+  expect(value(layout, ".sidebar__col", "border-right")).toEqual(["1px solid var(--line)"]);
 });

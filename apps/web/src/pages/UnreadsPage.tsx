@@ -32,6 +32,7 @@ import { useOrg } from "@/components/org-context";
 import { useDay } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
+import { usePageTitle } from "@/lib/page-title";
 import { InboxItemRow } from "./NotificationsPage";
 import "./unreads.css";
 
@@ -59,6 +60,7 @@ interface Unread {
 export function UnreadsPage() {
   const { t } = useTranslation();
   const { org } = useOrg();
+  usePageTitle([t("unreads.title")]);
   const orgId = org.id;
   const navigate = useNavigate();
   const channels = useChannels(orgId);

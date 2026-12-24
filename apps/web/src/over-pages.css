@@ -103,27 +103,6 @@
 .ac-msg.ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__body > .ac-msg__text ~ :is(.ag-rcs, .rq, .ag-chgs) {
   margin-top: var(--msg-card-gap);
 }
-/*
- * In bubbles a request is one more of the agent's messages in its turn (ADR 0273, addendum of 2026-12-13), in the
- * message cards' frame: its words start where a bubble's do (`--bubble-x`), 12 above and under them, a bubble's corners,
- * and the corners it shares with the words over it and with its turn's messages around it square off as a turn's
- * bubbles do (chat/looks.css). Here, unlayered: the cards' own sheets are.
- */
-.ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__body > .rq {
-  --rq-x: var(--bubble-x);
-  padding-block: var(--space-3);
-  border-radius: var(--bubble-r);
-}
-.ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__body > .ac-msg__text:has(~ .rq) {
-  border-bottom-left-radius: var(--bubble-r-joined);
-}
-.ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__body > .ac-msg__text ~ .rq,
-.ac-msg[data-look="bubbles"]:is([data-run="mid"], [data-run="end"]):not(.ac-msg--own) .ac-msg__body > .rq {
-  border-top-left-radius: var(--bubble-r-joined);
-}
-.ac-msg[data-look="bubbles"]:is([data-run="start"], [data-run="mid"]):not(.ac-msg--own) .ac-msg__body > .rq {
-  border-bottom-left-radius: var(--bubble-r-joined);
-}
 
 /*
  * Turns are told apart by space. What stands in the list takes the turn gap above it; the next row of a turn, and a
@@ -199,11 +178,20 @@
 > .ac-msg--grouped[data-after="message"]:not(:has(.ac-msg__text)):has(.rq, .mi-card, .iw-card, .brw-ac) {
   --row-gap: var(--msg-card-gap);
 }
+/* Two framed events need at least the space between their controls, even in the tighter looks. */
+.channel__messages > .cn-pill--github + .cn-pill--github {
+  --row-gap: max(var(--msg-part-gap), var(--action-clear));
+}
 .channel__messages > .ac-msg {
-  margin-block: calc(var(--row-gap) - var(--msg-block)) calc(-1 * var(--msg-block));
+  margin-block: calc(var(--row-gap) - var(--msg-block)) calc(-1 * var(--msg-block-end, var(--msg-block)));
 }
 .channel__messages > :is(.ac-divider, .channel__notice) {
   padding-block: 0;
+}
+/* An event stands on the conversation's centre line. Compact uses the clock and avatar columns instead.
+   Inside a message each part keeps the message's own edge. */
+.channel__messages[data-look]:not([data-look="compact"]) > :is(.cn-pill:not(.cn-pill--part), .iw-line, .mi-evt) {
+  margin-inline: var(--space-3);
 }
 
 /* Compacta: a choice's reply on the name's line, as the words are (over blocks.css's `.choice-reply`). */

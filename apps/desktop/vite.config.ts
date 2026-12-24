@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { brand, brandHtml } from "@agenteschat/i18n/brand";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { desktopLanguages } from "./vite-shared-strings.ts";
 
 /** Source of this binary's own checkout, independent of whichever server it opens. */
 function desktopSourceUrl() {
@@ -24,7 +25,7 @@ function desktopSourceUrl() {
 // Rust shell. `tauri build` runs `vite build` and loads `dist/` from the app bundle (never a remote page).
 export default defineConfig({
   define: { "import.meta.env.VITE_DESKTOP_SOURCE_URL": JSON.stringify(desktopSourceUrl()) },
-  plugins: [react(), { name: "educup-brand", transformIndexHtml: brandHtml }],
+  plugins: [react(), { name: "educup-brand", transformIndexHtml: brandHtml }, desktopLanguages()],
   // Tauri expects a fixed port in development and relative asset paths in the bundle.
   server: { port: 1420, strictPort: true },
   clearScreen: false,

@@ -76,7 +76,12 @@ export function DashboardsScreen() {
         <BoardRow
           board={board}
           title={(stars.includes(board.id) ? "★ " : "") + board.title}
-          sub={board.id === onHome ? t("dashboards.onHome") : undefined}
+          sub={[
+            board.id === onHome && t("dashboards.onHome"),
+            board.id === list.data?.defaultDashboardId && t("dashboards.workspaceDefault"),
+          ]
+            .filter(Boolean)
+            .join(" · ")}
           onPress={() => router.push(boardHref(board.id))}
         />
       </View>

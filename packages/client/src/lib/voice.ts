@@ -86,9 +86,8 @@ export function voiceClock(ms: number) {
 
 /** What stands for a voice message where its text would show: "Mensagem de voz · 0:12". */
 export function voiceWord(t: TFunction, durationMs?: number | null) {
-  return typeof durationMs === "number" && durationMs > 0
-    ? t("voice.wordTime", { time: voiceClock(durationMs) })
-    : t("voice.word");
+  if (typeof durationMs !== "number" || durationMs <= 0) return t("voice.word");
+  return t("voice.wordTime", { time: voiceClock(durationMs) });
 }
 
 /** A voice message's length in a message's `meta` or a list's preview `meta`; undefined for any other. */

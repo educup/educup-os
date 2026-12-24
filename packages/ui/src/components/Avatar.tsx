@@ -292,7 +292,7 @@ export function Avatar({
       ) : portrait ? (
         <PersonPortrait recipe={portrait} />
       ) : photo ? (
-        <img src={faceSrc(photo, size)} alt="" decoding="async" />
+        <img src={faceSrc(photo, size)} alt="" loading="lazy" decoding="async" />
       ) : (
         // One letter in a stack: a second one was cut by the face over the tile's end.
         <span className="ac-avatar__initials">{stacked ? firstLetter(letters) : letters}</span>
