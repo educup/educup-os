@@ -172,12 +172,7 @@ async function sketchOf(db: Database, c: Candidate) {
     .from(agents)
     // A personal agent (ADR 0283) is its owner's alone: never in what a judge reads about the workspace.
     .where(
-      and(
-        eq(agents.orgId, orgId),
-        eq(agents.scope, "workspace"),
-        isNull(agents.archivedAt),
-        isNull(agents.builtin),
-      ),
+      and(eq(agents.orgId, orgId), eq(agents.scope, "workspace"), isNull(agents.archivedAt), isNull(agents.builtin)),
     )
     .orderBy(asc(agents.createdAt))
     .limit(SKETCH.agents);
