@@ -2977,6 +2977,6 @@ route	POST /api/app/wear/revoke	not-personal-reachable	source:9c537cfca007	Delet
 route	POST /api/app/wear/unlink	not-personal-reachable	source:ac9bce7b5acb	Removes the current watch grant and its notification token.
 event-publisher	packages/engine/src/saved-messages.ts#changed/publishUserEvent(saved_messages.changed):1	personal-safe	guard:publishUserEvent	Only the person who keeps the messages, on their own topic, and it names none of them (ADR 0332).
 event-type	saved_messages.changed	not-personal-reachable	source:643d54371042	Protocol name only: the event carries nothing else.
-route	GET /api/app/organizations/{orgId}/saved-messages	personal-safe	guard:heldWordsForPeople	Each message as this person reads it now: held words only for whom they were checked, internal cards of others' personal agents left out.
+route	GET /api/app/organizations/{orgId}/saved-messages	personal-safe	guard:visibleMessageSql	Each message as this person reads it now: held words only for whom they were checked, internal cards of others' personal agents left out.
 route	GET /api/app/organizations/{orgId}/saved-messages/state	personal-safe	guard:getMembership	Ids the person keeps, theirs alone; no words and no agent.
-route	PUT /api/app/organizations/{orgId}/saved-messages/{messageId}	personal-safe	guard:heldWordsForPeople	Only a message this person reads now can be kept; the answer holds no words.
+route	PUT /api/app/organizations/{orgId}/saved-messages/{messageId}	personal-safe	guard:visibleMessageSql	Only a message this person reads now can be kept; the answer holds no words.
