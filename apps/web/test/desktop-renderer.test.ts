@@ -129,7 +129,7 @@ test("out of sight, endless loops end their round; behind another window or mere
 test("desktop leaves enabled controls to their web cursors, including Agents and See all", () => {
   const source = (file: string) => readFileSync(path.join(import.meta.dir, "../src", file), "utf8");
   const css = source("desktop.css");
-  expect(source("pages/HomePage.tsx")).toMatch(/<button[^>]*data-link-action[^>]*home-sec__more/);
+  expect(source("pages/HomePage.tsx")).toMatch(/<Button[^>]*data-link-action[^>]*home-sec__more/);
   expect(source("pages/home.css")).toMatch(/\.home-sec__more\s*\{[^}]*cursor: pointer/);
   const kit = source("../../../packages/ui/src/styles/components.css");
   expect(kit).toMatch(/^\.ac-btn\s*\{[^}]*cursor: pointer/m);

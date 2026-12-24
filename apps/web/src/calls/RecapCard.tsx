@@ -12,6 +12,7 @@ import {
   PixelSpinner,
   TabPanel,
   Tabs,
+  useNow,
 } from "@agenteschat/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -181,7 +182,9 @@ export function RecapCard({
   const toast = useToast();
   const make = useMakeRecapTasks(org.id, message.channelId);
   const [open, setOpen] = useState(false);
-  const state = recapStateOf(card);
+  // One still being written reads as failed once its job is surely gone.
+  const now = useNow(card.state === "writing" ? 60_000 : false);
+  const state = recapStateOf(card, now);
   const facts = [
     ...(time ? [time] : []),
     t("callRecap.minutes", { count: minutesOf(card) }),

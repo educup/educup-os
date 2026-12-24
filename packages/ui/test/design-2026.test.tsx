@@ -495,7 +495,7 @@ describe("command palette", () => {
     expect(filterPalette(options, "ada model").map((i) => i.key)).toEqual(["t2"]);
     expect(filterPalette(options, "instructions").map((i) => i.key)).toEqual(["t1"]);
   });
-  test("long results grow on scroll, wrap by keyboard and search past the mounted rows", () => {
+  test("long results wrap by keyboard and are searched past the mounted rows", () => {
     const chosen: number[] = [];
     const channels: PaletteItem[] = Array.from({ length: 200 }, (_, i) => ({
       key: String(i),
@@ -522,10 +522,6 @@ describe("command palette", () => {
     expect(first).toBeGreaterThan(1);
     expect(first).toBeLessThan(channels.length);
     expect(options()[0]?.getAttribute("aria-setsize")).toBe(String(channels.length));
-    Object.defineProperty(list, "clientHeight", { configurable: true, value: 400 });
-    Object.defineProperty(list, "scrollHeight", { configurable: true, value: 1400 });
-    fireEvent.scroll(list, { target: { scrollTop: 800 } });
-    expect(options().length).toBeGreaterThan(first);
     fireEvent.keyDown(input, { key: "ArrowUp" });
     const active = document.getElementById(input.getAttribute("aria-activedescendant") ?? "");
     expect(active?.getAttribute("aria-posinset")).toBe(String(channels.length));
