@@ -930,11 +930,11 @@ async function personalApprovalOwner(db: Database, approval: Askable) {
  * `notifiedIds`.
  */
 export async function approverIds(db: Database, approval: Askable, notified = false) {
-  return (await askedOf(db, approval, notified)).ids;
+  return (await approvalAskedOf(db, approval, notified)).ids;
 }
 
 /** `approverIds`, with who among them is asked only as someone's cover (ADR 0139): they decide it for that person. */
-async function askedOf(db: Database, approval: Askable, notified: boolean) {
+async function approvalAskedOf(db: Database, approval: Askable, notified: boolean) {
   const personalOwner = await personalApprovalOwner(db, approval);
   if (personalOwner !== undefined) {
     const nobody = { ids: [] as string[], covers: new Set<string>() };
@@ -1241,7 +1241,7 @@ export async function publishApproval(
   if ((await personalApprovalOwner(deps.db, approval)) === undefined)
     await publishChannelEvent(deps.pubsub, { type, channelId: approval.channelId, approval: view });
   const [deciders, now] = await Promise.all([
-    askedOf(deps.db, approval, false),
+    approvalAskedOf(deps.db, approval, false),
     agentsNow(deps.db, approval.orgId, [approval]),
   ]);
   for (const userId of deciders.ids) {
