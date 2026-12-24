@@ -10093,7 +10093,10 @@
         "stage": "Etapa",
         "priority": "Prioridad",
         "due": "Fecha límite",
-        "updated": "Recientes"
+        "updated": "Actualizada",
+        "next": "Luego por",
+        "asc": "Ascendente",
+        "desc": "Descendente"
       },
       "done": "Completadas",
       "doneIs": {

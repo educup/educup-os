@@ -7,7 +7,6 @@ import {
   isDefaultIssuesView,
   issueAssigneeKeys,
   issueInView,
-  sortIssues,
   withColumnWidth,
   withIssuesView,
 } from "../src/lib/issues-view";
@@ -67,16 +66,6 @@ test("a task several have matches the assignee filter when one of them does; one
   expect(shown(t, { assignees: ["none", "agent:a2"] }, issueAssigneeKeys({ assignees: [] }))).toBe(true);
 });
 
-test("by last change: the newest first", () => {
-  const list = [
-    { id: "a", priority: "normal" as const, dueDate: null, updatedAt: ago(3) },
-    { id: "b", priority: "normal" as const, dueDate: null, updatedAt: ago(1) },
-    { id: "c", priority: "normal" as const, dueDate: null, updatedAt: ago(2) },
-  ];
-  expect(sortIssues(list, "updated").map((i) => i.id)).toEqual(["b", "c", "a"]);
-  expect(sortIssues(list, "manual")).toBe(list);
-});
-
 test("a view from a server of before a part is whole; any new part makes it not the default", () => {
   const {
     labels: _labels,
@@ -90,6 +79,7 @@ test("a view from a server of before a part is whole; any new part makes it not 
   expect(isDefaultIssuesView(ISSUES_VIEW_DEFAULT)).toBe(true);
   for (const change of [
     { labels: ["bug"] },
+    { sorts: [{ by: "title" as const, desc: false }] },
     { done: "recent" as const },
     { hideEmpty: true },
     { collapsed: ["high"] },

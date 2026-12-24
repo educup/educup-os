@@ -10833,7 +10833,17 @@ export const en = {
       fields: "On the cards",
       reset: "Back to default",
       by: { stage: "Stage", assignee: "Assignee", priority: "Priority", sprint: "Sprint" },
-      order: { manual: "Manual", stage: "Stage", priority: "Priority", due: "Due date", updated: "Recent" },
+      order: {
+        manual: "Manual",
+        stage: "Stage",
+        priority: "Priority",
+        due: "Due date",
+        updated: "Updated",
+        /** Before the second field of the order and each one after it. */
+        next: "Then by",
+        asc: "Ascending",
+        desc: "Descending",
+      },
       done: "Done",
       doneIs: { all: "All", recent: "Last {{days}} days", hidden: "None" },
       hideEmpty: "Hide empty groups",
