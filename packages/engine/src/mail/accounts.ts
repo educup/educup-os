@@ -27,7 +27,7 @@ import { recordAudit } from "../audit";
 import { caches } from "../cache";
 import { countComposioConnection } from "../connector-usage";
 import { composioToolkitUrl } from "../connectors/presets";
-import { openSecret, sealSecret, sha256 } from "../crypto";
+import { openSecretIfPossible, sealSecret, sha256 } from "../crypto";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { publicHostAddress, type ResolveHost, resolveHostDns } from "../net-guard";
 import { can, requirePermission } from "../organizations";
@@ -926,11 +926,13 @@ export async function accountRef(deps: MailDeps, row: MailAccountRow, password?:
   if (secret === undefined) {
     if (!row.secretCiphertext || !row.wrappedDataKey || !row.kekId)
       throw new MailError("Mailbox has no password", false);
-    secret = await openSecret(
+    const saved = await openSecretIfPossible(
       deps.keyWrappers,
       { ciphertext: row.secretCiphertext, wrappedDataKey: row.wrappedDataKey, kekId: row.kekId },
       mailAccountAad(row.orgId, row.id),
     );
+    if (saved === null) throw new ValidationError("Paste the app password again", "mail.password_required");
+    secret = saved;
   }
   return {
     ...base,

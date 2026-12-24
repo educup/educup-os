@@ -26,7 +26,7 @@ import {
   sql,
 } from "@agenteschat/db";
 import { recordAudit } from "./audit";
-import { openSecret, randomToken, sealSecret, sha256 } from "./crypto";
+import { openSecret, openSecretIfPossible, randomToken, sealSecret, sha256 } from "./crypto";
 import { NotFoundError, ValidationError } from "./errors";
 import { assertStorageRoom } from "./limits";
 import { assertPublicHttpsUrl, outboundFetch, type ResolveHost } from "./net-guard";
@@ -142,11 +142,17 @@ function optionsOf(row: StorageConfigRow): StoredOptions {
   };
 }
 
-async function secretOf(deps: StorageDeps, row: StorageConfigRow) {
+const sealedOf = (row: StorageConfigRow) => {
   if (!row.secretCiphertext || !row.wrappedDataKey || !row.kekId) throw new Error("storage config without a secret");
-  const sealed = { ciphertext: row.secretCiphertext, wrappedDataKey: row.wrappedDataKey, kekId: row.kekId };
-  return openSecret(deps.keyWrappers, sealed, aadFor(row.orgId, row.id));
-}
+  return { ciphertext: row.secretCiphertext, wrappedDataKey: row.wrappedDataKey, kekId: row.kekId };
+};
+
+const secretOf = (deps: StorageDeps, row: StorageConfigRow) =>
+  openSecret(deps.keyWrappers, sealedOf(row), aadFor(row.orgId, row.id));
+
+/** For a person changing it: null when this server can't open the saved secret any more. */
+const savedSecretOf = (deps: StorageDeps, row: StorageConfigRow) =>
+  openSecretIfPossible(deps.keyWrappers, sealedOf(row), aadFor(row.orgId, row.id));
 
 /** A workspace's own bucket: every request's host is checked as it connects, the bucket's own name included. */
 function s3Store(deps: StorageDeps, settings: S3Settings) {
@@ -240,7 +246,8 @@ async function resolveInput(deps: StorageDeps, orgId: string, input: S3Input) {
     const active = await activeConfig(deps.db, orgId);
     if (!active) throw new ValidationError("Give the access key and secret", "storage.credentials_required");
     accessKeyId ||= optionsOf(active).accessKeyId;
-    secretAccessKey ||= await secretOf(deps, active);
+    secretAccessKey ||= (await savedSecretOf(deps, active)) ?? "";
+    if (!secretAccessKey) throw new ValidationError("Give the access key and secret", "storage.credentials_required");
   }
   const prefix = keyPrefix(input.prefix).replace(/\/$/, "") || null;
   const settings: S3Settings = { endpoint, region, bucket, pathStyle: input.pathStyle, accessKeyId, secretAccessKey };
@@ -380,9 +387,26 @@ export async function saveStorage(
     });
     return getStorage(deps.db, actorId, orgId);
   }
-  const { fingerprint } = await resolveInput(deps, orgId, input.s3);
+  const { fingerprint, settings } = await resolveInput(deps, orgId, input.s3);
   const current = await activeConfig(deps.db, orgId);
-  if (current?.fingerprint === fingerprint) return getStorage(deps.db, actorId, orgId);
+  if (current?.fingerprint === fingerprint) {
+    // The same bucket and secret, which this server couldn't open any more: sealed again, for the files it holds too.
+    if ((await savedSecretOf(deps, current)) === null) {
+      const wrapper = deps.keyWrappers[0];
+      if (!wrapper) throw new Error("no key wrapper");
+      const sealed = await sealSecret(wrapper, settings.secretAccessKey, aadFor(orgId, current.id));
+      await deps.db
+        .update(storageConfigs)
+        .set({
+          secretCiphertext: sealed.ciphertext,
+          wrappedDataKey: sealed.wrappedDataKey,
+          kekId: sealed.kekId,
+          updatedAt: new Date(),
+        })
+        .where(eq(storageConfigs.id, current.id));
+    }
+    return getStorage(deps.db, actorId, orgId);
+  }
   const [tested] = await deps.db
     .select()
     .from(storageConfigs)
