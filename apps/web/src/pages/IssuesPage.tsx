@@ -33,10 +33,10 @@ import {
   ownPriority,
   priorityScale,
   selectFields,
-  urgencyOf,
   withFields,
 } from "@agenteschat/client/lib/issue-fields";
 import { NO_PROJECT, projectOfFilter } from "@agenteschat/client/lib/issue-projects";
+import { sortIssues, sortReads } from "@agenteschat/client/lib/issue-sorts";
 import {
   ISSUE_COLUMN_WIDTHS,
   ISSUES_VIEW_DEFAULT,
@@ -45,7 +45,6 @@ import {
   issueInView,
   issueSliceKeys,
   PRIORITY_ORDER,
-  sortIssues,
   withColumnWidth,
 } from "@agenteschat/client/lib/issues-view";
 import { nameOrder } from "@agenteschat/client/lib/order";
@@ -145,6 +144,7 @@ import { IssueDeleteProvider, useIssueDeleting } from "./IssueDelete";
 import { IssueDialog } from "./IssuePage";
 import { DeleteProjectDialog, ProjectChip, ProjectDialog, ProjectTitles } from "./IssueProjects";
 import { SlicePanel, sliceScale, useSliceValue } from "./IssueSlice";
+import { COLUMN_SORT, SortHead } from "./IssueSort";
 import { SprintGroupMenu, SprintMarkChip, SprintsDialog, useSprints } from "./IssueSprints";
 import { DisplayButton, IssueFilters, PRIORITY_ICON } from "./IssuesToolbar";
 import { type CardHandlers, type CardMove, type DropResult, type IssueDrag, useIssueDrag } from "./issue-drag";
@@ -771,18 +771,12 @@ function IssuesBody({
   for (const { columns: cols } of boardStages(columns, true))
     for (const c of cols) for (const i of byColumn.get(c.id) ?? []) reading.set(i.id, reading.size);
   const byReading = (a: Issue, b: Issue) => (reading.get(a.id) ?? 0) - (reading.get(b.id) ?? 0);
-  const placeOf = new Map(
-    boardStages(columns, true)
-      .flatMap((s) => s.columns)
-      .map((c, at) => [c.id, at]),
-  );
-  const place = (i: Issue) => placeOf.get(i.columnId ?? "") ?? 0;
-  const inOrder = (list: Issue[]) => sortIssues([...list].sort(byReading), view.sort, place, urgency);
+  const reads = sortReads({ columns, projects: sprints.projects, name: actors.name, locale: i18n.language });
+  const inOrder = (list: Issue[]) => sortIssues([...list].sort(byReading), view.sorts, reads);
   const byId = useMemo(() => new Map(columns.map((c) => [c.id, c])), [columns]);
   const planned = sprints.planned;
   // A project's own scale names its groups. Tasks of several projects are grouped by the three every scale reads as.
   const scale = priorityScale(sprints.of(projectId)?.fields);
-  const urgency = (i: Issue) => urgencyOf(i, sprints.ranks);
   const own = fieldOfKey(view.group);
   const field = own ? sprints.projects.flatMap((p) => p.fields ?? []).find((f) => f.id === own) : undefined;
   const hasFields = sprints.projects.some((p) => p.fields?.some((f) => f.kind === "select"));
@@ -804,7 +798,7 @@ function IssuesBody({
         groups.push({
           id: c.id,
           name: title(c),
-          items: sortIssues(byColumn.get(c.id) ?? [], view.sort, place, urgency),
+          items: sortIssues(byColumn.get(c.id) ?? [], view.sorts, reads),
           lead: <StageIcon stage={stage} color={sprints.colors.column(c, projectId)} />,
           dropText: t("issues.drop.stage", { name: title(c) }),
         });
@@ -1001,10 +995,10 @@ function IssuesBody({
     if (!issue) return { changed: false };
     if (view.group === "stage") {
       const column = columns.find((c) => c.id === to);
-      // Sorted by priority or due date, a column's order isn't the person's to change.
-      if (!column || (view.sort !== "manual" && from === to)) return { changed: false };
+      // Sorted by a field, a column's order isn't the person's to change.
+      if (!column || (view.sorts.length > 0 && from === to)) return { changed: false };
       const others = (byColumn.get(to) ?? []).filter((i) => i.id !== id);
-      move(issue, column, view.sort === "manual" ? rankAt(others, index) : rankAt(others, 0));
+      move(issue, column, view.sorts.length === 0 ? rankAt(others, index) : rankAt(others, 0));
       const done = column.stage === "done" && issue.status !== "done";
       return done ? { changed: true, burst: color(issue) } : { changed: true };
     }
@@ -1074,8 +1068,8 @@ function IssuesBody({
               onOpen={openCard}
               fields={fields}
               helpId={helpId}
-              sort={view.sort}
-              onSort={(sort) => onChange({ sort })}
+              sorts={view.sorts}
+              onSort={(sorts) => onChange({ sorts })}
               widths={view.widths}
               onWidths={(widths) => onChange({ widths })}
               collapsed={view.collapsed}
@@ -1597,13 +1591,6 @@ function columnTracks(shown: readonly IssueCardField[], widths: IssuesView["widt
   return tracks;
 }
 
-/** The columns a click on their name orders the list by, and that order. */
-const COLUMN_SORT: Partial<Record<IssueCardField, IssuesView["sort"]>> = {
-  stage: "stage",
-  priority: "priority",
-  due: "due",
-};
-
 /**
  * A column's width while its edge moves: `show` draws it on the table without saving (`null` puts the saved one back),
  * `save` keeps it in the view (`null`: the column's own width again).
@@ -1659,20 +1646,19 @@ function ColumnGrip({
 }
 
 /**
- * The table's line of column names, over every group, each with the handle that sizes its column. "Priority" and
- * "Due date" order the list: a click takes that order, another gives the board's own back (the same choice as
- * "Sort by" in "Display").
+ * The table's line of column names, over every group, each with the handle that sizes its column. A name
+ * that can order the list is its button (`SortHead`), the same choice as "Sort by" in "Display".
  */
 function ListHead({
   columns,
-  sort,
+  sorts,
   onSort,
   widths,
   sizing,
 }: {
   columns: readonly IssueCardField[];
-  sort: IssuesView["sort"];
-  onSort: (sort: IssuesView["sort"]) => void;
+  sorts: IssuesView["sorts"];
+  onSort: (sorts: IssuesView["sorts"]) => void;
   widths: IssuesView["widths"];
   sizing: ColumnSizing;
 }) {
@@ -1697,7 +1683,7 @@ function ListHead({
   return (
     <div className="issue-table__head">
       <span ref={titleCell} data-column="title">
-        <span className="issue-table__name">{t("issues.table.task")}</span>
+        <SortHead by="title" name={t("issues.table.task")} sorts={sorts} onSort={onSort} />
         <ColumnGrip
           column="title"
           name={t("issues.table.task")}
@@ -1711,16 +1697,7 @@ function ListHead({
         return (
           <span key={c} data-column={c}>
             {by ? (
-              <button
-                type="button"
-                className="issue-table__sort"
-                aria-pressed={sort === by}
-                title={t("issues.table.sortBy", { column: name(c) })}
-                onClick={() => onSort(sort === by ? "manual" : by)}
-              >
-                <span className="issue-table__name">{name(c)}</span>
-                <Icon name="arrowDown" size={14} />
-              </button>
+              <SortHead by={by} name={name(c)} sorts={sorts} onSort={onSort} />
             ) : (
               <span className="issue-table__name">{name(c)}</span>
             )}
@@ -1883,7 +1860,7 @@ function IssueList({
   onOpen,
   fields,
   helpId,
-  sort,
+  sorts,
   onSort,
   widths,
   onWidths,
@@ -1898,8 +1875,8 @@ function IssueList({
   onOpen: (n: number) => void;
   fields: IssuesView["fields"];
   helpId: string;
-  sort: IssuesView["sort"];
-  onSort: (sort: IssuesView["sort"]) => void;
+  sorts: IssuesView["sorts"];
+  onSort: (sorts: IssuesView["sorts"]) => void;
   /** The widths the person gave the columns, and a change to them. */
   widths: IssuesView["widths"];
   onWidths: (widths: IssuesView["widths"]) => void;
@@ -1941,7 +1918,7 @@ function IssueList({
     <div className="issue-tableframe page-split">
       <div ref={wrap} className="issue-tablewrap" data-scroll-restoration-id="issues-list">
         <div ref={table} className="ac-groups issue-table" style={tracks as CSSProperties}>
-          <ListHead columns={shown} sort={sort} onSort={onSort} widths={widths} sizing={sizing} />
+          <ListHead columns={shown} sorts={sorts} onSort={onSort} widths={widths} sizing={sizing} />
           {shown.map((c) => (
             <span key={c} className="issue-table__rule" data-column={c} style={{ gridColumn: c }} aria-hidden="true" />
           ))}

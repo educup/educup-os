@@ -65,7 +65,7 @@ import {
 } from "../lib/errors";
 import { postedGithubComment } from "../lib/github-comment";
 import { withFields } from "../lib/issue-fields";
-import { ISSUES_VIEW_DEFAULT, type IssuesViewChange, withIssuesView } from "../lib/issues-view";
+import { ISSUES_VIEW_DEFAULT, type IssuesViewChange, wholeIssuesView, withIssuesView } from "../lib/issues-view";
 import { CLI_INSTALL_POLL_MS, LoginReadError, loginReadPasses } from "../lib/machines";
 import { GIF_PAGE, isMediaAfterReply, messageMediaOf, postedMedia } from "../lib/media";
 import {
@@ -9857,8 +9857,9 @@ export const useIssuesView = (orgId: string) => useQuery(issuesViewQuery(useApi(
 export const issuesViewQuery = (api: ApiClient, orgId: string) =>
   queryOptions({
     queryKey: keys.issuesView(orgId),
-    // Whole even from a server of before a part of it.
-    queryFn: async () => withIssuesView(await api.orgs.issuesView(orgId), {}),
+    queryFn: () => api.orgs.issuesView(orgId),
+    // Whole even from a server, or a snapshot on this device, of before a part of it.
+    select: wholeIssuesView,
     staleTime: 60_000,
   });
 

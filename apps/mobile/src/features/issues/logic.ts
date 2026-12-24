@@ -221,7 +221,12 @@ export interface BoardColumn {
  * The board: each stage with its tasks, canceled ones in "Feito"; a stage with nothing stays as an empty column. A
  * customized A fazer shows each of its columns, empty ones too, since each takes a new task from its "+".
  */
-export function issueBoard(list: Issue[], columns: IssueColumn[] = []): BoardColumn[] {
+export function issueBoard(
+  list: Issue[],
+  columns: IssueColumn[] = [],
+  /** The person's own order inside each column, over the board's. */
+  order: (items: Issue[]) => Issue[] = (items) => items,
+): BoardColumn[] {
   const sections = [...issueSections(list, "open", null, columns), ...issueSections(list, "done", null, columns)];
   const todo = stageColumns(columns, "todo");
   return BOARD_STAGES.map((stage) => {
@@ -230,7 +235,7 @@ export function issueBoard(list: Issue[], columns: IssueColumn[] = []): BoardCol
     const groups = here.flatMap((s) =>
       s.groups.map((g) => ({
         ...g,
-        items: [...g.items].sort((x, y) => urgency(x) - urgency(y)),
+        items: order([...g.items].sort((x, y) => urgency(x) - urgency(y))),
       })),
     );
     if (stage !== "todo" || !stageCustomized(todo))

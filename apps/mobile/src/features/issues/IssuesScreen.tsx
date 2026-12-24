@@ -7,16 +7,26 @@ import {
   useIssueProjects,
   useIssueSprints,
   useIssues,
+  useIssuesView,
   usePrivateBoard,
   useProjectIndicator,
+  useSetIssuesView,
   useUnreadTasks,
 } from "@agenteschat/client";
 import { dueLabel } from "@agenteschat/client/lib/format";
 import { githubFilters, githubStateKey } from "@agenteschat/client/lib/github-filters";
 import { githubLinkLabel } from "@agenteschat/client/lib/github-link";
 import { dueToday } from "@agenteschat/client/lib/home";
-import { ownPriority, urgencies } from "@agenteschat/client/lib/issue-fields";
+import { ownPriority, selectFields, urgencies } from "@agenteschat/client/lib/issue-fields";
 import { liveProjectFilter, NO_PROJECT } from "@agenteschat/client/lib/issue-projects";
+import {
+  freeSorts,
+  sortDirection,
+  sortIssues,
+  sortName,
+  sortReads,
+  withFirstSort,
+} from "@agenteschat/client/lib/issue-sorts";
 import { assigneeNames } from "@agenteschat/client/lib/issues";
 import {
   ISSUES_VIEW_DEFAULT,
@@ -109,7 +119,7 @@ const NO_SPRINTS: ProjectSprints[] = [];
  * beyond the control's own slide. The project chip opens its pushed picker; both views then show only that project's
  * tasks (or those with none), which the server filters, and a new task starts in it. Beside it, whose tasks to look at,
  * one person or agent at a time with how many each has (the web's "Slice by"), and in a workspace with sprints which
- * ones, and Lista by sprint. Columns and a project's own sprints are edited on the web.
+ * ones, and Lista by sprint; then the order inside each group, the one saved for the person on every device. Columns and a project's own sprints are edited on the web.
  */
 export function IssuesScreen() {
   const { t, i18n } = useTranslation();
@@ -241,6 +251,37 @@ export function IssuesScreen() {
     });
     if (value) setSprint(SPRINT_FILTERS.find((s) => s === value) ?? "");
   };
+  // The order the person chose, on the web or here: every rule of it, of which this screen changes the first.
+  const { sorts } = useIssuesView(orgId).data ?? ISSUES_VIEW_DEFAULT;
+  const changeView = useSetIssuesView(orgId);
+  const [rule] = sorts;
+  const ownFields = useMemo(
+    () => projectSprints.filter((p) => !project || p.projectId === project.id).flatMap((p) => selectFields(p.fields)),
+    [projectSprints, project],
+  );
+  const order = useMemo(() => {
+    const reads = sortReads({
+      columns: columns.data ?? [],
+      projects: projectSprints,
+      name: dir.nameOf,
+      locale: i18n.language,
+    });
+    return (items: Issue[]) => sortIssues(items, sorts, reads);
+  }, [columns.data, projectSprints, dir, i18n.language, sorts]);
+  const pickSort = async () => {
+    const choices = [...(rule ? [rule.by] : []), ...freeSorts(rule ? [rule] : [], planned, ownFields)];
+    const value = await pickOne({
+      title: t("issues.display.sort"),
+      value: rule?.by ?? "manual",
+      options: [
+        { key: "manual", label: t("issues.display.order.manual") },
+        ...choices.map((by) => ({ key: by, label: sortName(t, by, ownFields) })),
+      ],
+    });
+    if (value === "manual") changeView({ sorts: [] });
+    const by = choices.find((c) => c === value);
+    if (by && by !== rule?.by) changeView({ sorts: withFirstSort(sorts, by) });
+  };
   const pickGroup = async () => {
     const value = await pickOne({
       title: t("issues.display.group"),
@@ -297,42 +338,56 @@ export function IssuesScreen() {
                 />
               </View>
             ) : null}
-            {scope === "team" || planned || githubOptions.length > 0 ? (
-              <View style={styles.slices}>
-                {scope === "team" ? (
-                  <PropChip
-                    label={t("issues.form.assignee")}
-                    value={who ? whoName(who) : t("mobile.issues.everyone")}
-                    icon="person"
-                    onPress={() => void pickWho()}
-                  />
-                ) : null}
-                {planned ? (
-                  <PropChip
-                    label={t("issues.sprints.label")}
-                    value={sprint ? t(`issues.sprints.${sprint}`) : t("mobile.issues.allSprints")}
-                    icon="calendar"
-                    onPress={() => void pickSprint()}
-                  />
-                ) : null}
-                {planned && view === "list" ? (
-                  <PropChip
-                    label={t("issues.display.group")}
-                    value={t(`mobile.issues.by.${bySprint ? "sprint" : "stage"}`)}
-                    icon="list"
-                    onPress={() => void pickGroup()}
-                  />
-                ) : null}
-                {githubOptions.length > 0 ? (
-                  <PropChip
-                    label={t("issues.github.label")}
-                    value={githubOptions.find((o) => o.value === provider)?.label ?? t("issues.projects.all")}
-                    icon="link"
-                    onPress={() => void pickGithub()}
-                  />
-                ) : null}
-              </View>
-            ) : null}
+            <View style={styles.slices}>
+              {scope === "team" ? (
+                <PropChip
+                  label={t("issues.form.assignee")}
+                  value={who ? whoName(who) : t("mobile.issues.everyone")}
+                  icon="person"
+                  onPress={() => void pickWho()}
+                />
+              ) : null}
+              {planned ? (
+                <PropChip
+                  label={t("issues.sprints.label")}
+                  value={sprint ? t(`issues.sprints.${sprint}`) : t("mobile.issues.allSprints")}
+                  icon="calendar"
+                  onPress={() => void pickSprint()}
+                />
+              ) : null}
+              {planned && view === "list" ? (
+                <PropChip
+                  label={t("issues.display.group")}
+                  value={t(`mobile.issues.by.${bySprint ? "sprint" : "stage"}`)}
+                  icon="list"
+                  onPress={() => void pickGroup()}
+                />
+              ) : null}
+              {githubOptions.length > 0 ? (
+                <PropChip
+                  label={t("issues.github.label")}
+                  value={githubOptions.find((o) => o.value === provider)?.label ?? t("issues.projects.all")}
+                  icon="link"
+                  onPress={() => void pickGithub()}
+                />
+              ) : null}
+              <PropChip
+                label={t("issues.display.sort")}
+                value={
+                  rule ? sorts.map((s) => sortName(t, s.by, ownFields)).join(", ") : t("issues.display.order.manual")
+                }
+                icon="swap"
+                onPress={() => void pickSort()}
+              />
+              {rule ? (
+                <PropChip
+                  label={sortName(t, rule.by, ownFields)}
+                  value={sortDirection(t, rule)}
+                  icon={rule.desc ? "down" : "up"}
+                  onPress={() => changeView({ sorts: [{ ...rule, desc: !rule.desc }, ...sorts.slice(1)] })}
+                />
+              ) : null}
+            </View>
           </View>
           {project && (manager || summary) && (
             <GroupedRow
@@ -402,10 +457,11 @@ export function IssuesScreen() {
             <Refreshing busy={issues.isPlaceholderData} label={t("common.loading")}>
               <Colors value={colors}>
                 {view === "board" ? (
-                  <Board issues={list} columns={columns.data ?? []} mayNew={mayNew} project={shown} />
+                  <Board issues={list} order={order} columns={columns.data ?? []} mayNew={mayNew} project={shown} />
                 ) : (
                   <TaskList
                     issues={list}
+                    order={order}
                     project={shown}
                     columns={columns.data ?? []}
                     marks={bySprint && planned ? marks : null}
@@ -433,6 +489,7 @@ export function IssuesScreen() {
  */
 function TaskList({
   issues,
+  order,
   project,
   columns,
   marks,
@@ -441,6 +498,8 @@ function TaskList({
   onAll,
 }: {
   issues: Issue[];
+  /** A section's tasks in the order the person chose. */
+  order: (items: Issue[]) => Issue[];
   /** The project filter: "" for every task. */
   project: string;
   columns: IssueColumn[];
@@ -462,10 +521,15 @@ function TaskList({
       ? issues.filter((i) => `${taskTitleText(i.title)} #${i.number}`.toLowerCase().includes(query))
       : issues;
     if (!marks)
-      return taskListSections(shown, meId).map((s) => ({ ...s, title: t(`mobile.issues.list.${s.key}`), note: "" }));
+      return taskListSections(shown, meId).map((s) => ({
+        ...s,
+        items: order(s.items),
+        title: t(`mobile.issues.list.${s.key}`),
+        note: "",
+      }));
     return sprintSections(shown, ranks ?? undefined).map(({ key, sprint, items }) => ({
       key,
-      items,
+      items: order(items),
       title: sprint?.name ?? t("issues.sprints.none"),
       note: sprint
         ? [marks.get(key) === "current" ? t("issues.sprints.current") : "", sprintDates(sprint, i18n.language)]
@@ -473,7 +537,7 @@ function TaskList({
             .join(" · ")
         : "",
     }));
-  }, [issues, query, meId, marks, ranks, t, i18n.language]);
+  }, [issues, order, query, meId, marks, ranks, t, i18n.language]);
   // A screenful of rows while the list slides in, the rest once it is in (each row has a face to draw).
   const reveal = useRevealCount();
   let row = 0;
@@ -639,11 +703,13 @@ const TaskRow = memo(function TaskRow({
  */
 function Board({
   issues,
+  order,
   columns,
   mayNew,
   project,
 }: {
   issues: Issue[];
+  order: (items: Issue[]) => Issue[];
   columns: IssueColumn[];
   mayNew: boolean;
   project: string;
@@ -664,7 +730,7 @@ function Board({
   const [tab, setTab] = useState(0);
   // A tab tapped: where the pager is going, so the columns it passes on the way don't light up.
   const going = useRef<number | null>(null);
-  const board = useMemo(() => issueBoard(issues, columns), [issues, columns]);
+  const board = useMemo(() => issueBoard(issues, columns, order), [issues, columns, order]);
   const columnWidth = width - PEEK - SCREEN_X;
   const step = columnWidth + COLUMN_GAP;
   const columnAt = (x: number) => Math.max(0, Math.min(board.length - 1, Math.round(x / step)));

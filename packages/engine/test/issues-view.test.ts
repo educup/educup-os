@@ -9,6 +9,7 @@ import {
   ISSUES_VIEW_DEFAULT,
   ISSUES_VIEW_LABEL_MAX,
   ISSUES_VIEW_MAX_ASSIGNEES,
+  ISSUES_VIEW_MAX_SORTS,
   issuesViewOf,
   myIssuesView,
   setMyIssuesView,
@@ -26,6 +27,10 @@ const full = {
   group: "assignee",
   slice: "sprint",
   sort: "due",
+  sorts: [
+    { by: "due", desc: true },
+    { by: "field:3f0c2a9e-1b7d-4c55-9e0a-2d4b6f8a1c3e", desc: false },
+  ],
   fields: {
     project: false,
     assignee: true,
@@ -91,6 +96,7 @@ test("only known keys and values stay; each unknown one is its default, filters 
   expect(issuesViewOf({ sort: "updated", done: "hidden", hideEmpty: true })).toEqual({
     ...ISSUES_VIEW_DEFAULT,
     sort: "updated",
+    sorts: [{ by: "updated", desc: true }],
     done: "hidden",
     hideEmpty: true,
   });
@@ -98,6 +104,35 @@ test("only known keys and values stay; each unknown one is its default, filters 
   expect(Object.keys(view)).not.toContain("search");
   const many = Array.from({ length: ISSUES_VIEW_MAX_ASSIGNEES + 10 }, (_, i) => `person:u${i}`);
   expect(issuesViewOf({ assignees: many }).assignees).toHaveLength(ISSUES_VIEW_MAX_ASSIGNEES);
+});
+
+test("the order's rules: known fields once each, `sort` the first one's old word", () => {
+  const sorts = (raw: unknown, sort?: string) => {
+    const view = issuesViewOf({ sorts: raw, ...(sort ? { sort } : {}) });
+    return [view.sort, view.sorts.map((s) => `${s.by}${s.desc ? " desc" : ""}`)];
+  };
+  expect(
+    sorts([
+      { by: "priority", desc: true },
+      { by: "priority", desc: false },
+      { by: "color", desc: true },
+      { by: "field:color" },
+      { by: "title", desc: "yes" },
+      "due",
+      null,
+    ]),
+  ).toEqual(["priority", ["priority desc", "title"]]);
+  // A first field older apps have no word for reads as their manual order.
+  expect(sorts([{ by: "assignee", desc: false }], "manual")).toEqual(["manual", ["assignee"]]);
+  const own = (k: number) => ({ by: `field:00000000-0000-7000-8000-${String(k).padStart(12, "0")}`, desc: false });
+  expect(issuesViewOf({ sorts: Array.from({ length: 50 }, (_, k) => own(k)) }).sorts).toHaveLength(
+    ISSUES_VIEW_MAX_SORTS,
+  );
+  // An app of before the rules: its word alone, or beside the rules it was given, says the order.
+  expect(sorts(undefined, "stage")).toEqual(["stage", ["stage", "priority desc"]]);
+  expect(sorts([{ by: "due", desc: false }], "updated")).toEqual(["updated", ["updated desc"]]);
+  expect(sorts([{ by: "due", desc: false }], "manual")).toEqual(["manual", []]);
+  for (const raw of [undefined, null, "due", { by: "due" }]) expect(sorts(raw)).toEqual(["manual", []]);
 });
 
 test("the list's column widths: known columns only, whole pixels between each column's least and most", () => {

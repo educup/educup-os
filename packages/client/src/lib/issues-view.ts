@@ -1,6 +1,6 @@
 import type { Issue, IssueCardField, IssueListColumn, IssuePriority, IssuesView } from "../api/types";
 import { fieldValueOf, ownPriority } from "./issue-fields";
-import { byMoment } from "./order";
+import { sortRules, sortWord } from "./issue-sorts";
 import type { SprintMark } from "./sprints";
 
 /** What a card can show besides its number and title, in the order the screen offers them. */
@@ -89,6 +89,7 @@ export const ISSUES_VIEW_DEFAULT: IssuesView = {
   group: "stage",
   slice: "none",
   sort: "manual",
+  sorts: [],
   fields: {
     project: true,
     assignee: true,
@@ -116,12 +117,19 @@ export const ISSUES_VIEW_DEFAULT: IssuesView = {
 export type IssuesViewChange = Partial<Omit<IssuesView, "fields">> & { fields?: Partial<IssuesView["fields"]> };
 
 /** `view` with `change` applied; what a server of before a part doesn't send is at its default. */
-export const withIssuesView = (view: Partial<IssuesView>, change: IssuesViewChange): IssuesView => ({
-  ...ISSUES_VIEW_DEFAULT,
-  ...view,
-  ...change,
-  fields: { ...ISSUES_VIEW_DEFAULT.fields, ...view.fields, ...change.fields },
-});
+export const withIssuesView = (view: Partial<IssuesView>, change: IssuesViewChange): IssuesView => {
+  const sorts = change.sorts ?? sortRules(change.sort ? { sort: change.sort } : view);
+  return {
+    ...ISSUES_VIEW_DEFAULT,
+    ...view,
+    ...change,
+    sort: sortWord(sorts),
+    sorts,
+    fields: { ...ISSUES_VIEW_DEFAULT.fields, ...view.fields, ...change.fields },
+  };
+};
+/** A view as it is kept, whole: an older server's, or one this device saved before an update. */
+export const wholeIssuesView = (view: Partial<IssuesView>) => withIssuesView(view, {});
 
 /** Whether the view is the one everybody starts with ("Voltar ao padrão" only shows when it isn't). */
 export function isDefaultIssuesView(view: IssuesView) {
@@ -130,7 +138,7 @@ export function isDefaultIssuesView(view: IssuesView) {
     view.layout === d.layout &&
     view.group === d.group &&
     view.slice === d.slice &&
-    view.sort === d.sort &&
+    view.sorts.length === 0 &&
     view.showCanceled === d.showCanceled &&
     view.done === d.done &&
     view.hideEmpty === d.hideEmpty &&
@@ -142,28 +150,6 @@ export function isDefaultIssuesView(view: IssuesView) {
     Object.keys(view.widths).length === 0 &&
     ISSUE_CARD_FIELDS.every((f) => view.fields[f] === d.fields[f])
   );
-}
-
-const PRIORITY_RANK: Record<IssuePriority, number> = { high: 0, normal: 1, low: 2 };
-/** Without a due date: after every dated one. */
-const NO_DUE = "9999-12-31";
-
-/**
- * A group's cards in the view's order: as they are (`manual`, the board's own order), most urgent first, soonest
- * due first, last changed first, or (`stage`) by the board's columns with the most urgent first in each: `place` says
- * which one a task is in, `urgency` how urgent it is on a scale of its project's own. Ties keep the order they came in.
- */
-export function sortIssues<T extends { priority: IssuePriority; dueDate: string | null; updatedAt: string }>(
-  list: T[],
-  sort: IssuesView["sort"],
-  place: (issue: T) => number = () => 0,
-  urgency: (issue: T) => number = (i) => PRIORITY_RANK[i.priority],
-): T[] {
-  if (sort === "stage") return [...list].sort((a, b) => place(a) - place(b) || urgency(a) - urgency(b));
-  if (sort === "updated") return [...list].sort((a, b) => byMoment(b.updatedAt, a.updatedAt));
-  if (sort === "priority") return [...list].sort((a, b) => urgency(a) - urgency(b));
-  if (sort === "due") return [...list].sort((a, b) => byMoment(a.dueDate ?? NO_DUE, b.dueDate ?? NO_DUE));
-  return list;
 }
 
 /** A task's assignees as the view's filter and its groups name them: `agent:<id>`, `person:<id>`, or `none` alone. */

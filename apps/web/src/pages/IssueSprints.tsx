@@ -1,7 +1,6 @@
 import type { Issue, IssueProjectRef, IssueSprintRef, ProjectSprints } from "@agenteschat/client";
 import { useIssueSprints, useSaveSprints } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { urgencies } from "@agenteschat/client/lib/issue-fields";
 import {
   bySprintStart,
   followingSprint,
@@ -55,8 +54,6 @@ export function useSprints(orgId: string) {
       projects,
       byId,
       marks: sprintMarks(projects, today),
-      /** How urgent each option of a project's own scale is. */
-      ranks: urgencies(projects),
       /** The colors of the stages and labels. */
       colors: taskColors(projects),
       planned: projects.some((p) => p.sprints.length > 0),
