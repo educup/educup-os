@@ -1,13 +1,16 @@
 import { afterEach, expect, test } from "bun:test";
 import { orgTopic, userTopic } from "@agenteschat/adapters";
 import { and, eq, schema } from "@agenteschat/db";
+import { deleteIssueProject } from "../src/issue-projects";
 import {
   createNamedIssuesView,
   deleteNamedIssuesView,
   ISSUE_VIEWS_MAX,
   keepNamedIssuesView,
   listNamedIssuesViews,
+  myIssuesView,
   openNamedIssuesView,
+  setMyIssuesView,
   updateNamedIssuesView,
 } from "../src/issue-views";
 import { ISSUES_VIEW_DEFAULT, type IssuesView } from "../src/issues-view";
@@ -41,9 +44,11 @@ async function workspace() {
   ) => createNamedIssuesView(deps, by, orgId, { projectId: null, private: false, view: look(), ...over, name });
   const patch = (by: string, id: string, change: Parameters<typeof updateNamedIssuesView>[4]) =>
     updateNamedIssuesView(deps, by, orgId, id, change);
-  const list = (by: string) => listNamedIssuesViews(db, by, orgId);
+  const list = (by: string) => listNamedIssuesViews(db, by, orgId).then((l) => l.views);
   const names = async (by: string) => (await list(by)).map((v) => v.name);
-  return { db, orgId, deps, owner, ana, vic, shop: shop?.id as string, make, patch, list, names };
+  const own = async (by: string) => (await listNamedIssuesViews(db, by, orgId)).own;
+  const keep = (by: string, id: string, view: unknown) => keepNamedIssuesView(db, by, orgId, id, view);
+  return { db, orgId, deps, owner, ana, vic, shop: shop?.id as string, make, patch, list, names, own, keep };
 }
 
 test("a shared view is everyone's, and only who may write tasks makes or changes one", async () => {
@@ -152,7 +157,7 @@ test("an order of several fields is one change: a rule more is kept whole, whate
   expect(saved.mine).toEqual(saved.view);
 });
 
-test("each place has its own views and its own last one opened", async () => {
+test("one list whatever the project: the last one opened of all, and for a link or an older app of each project", async () => {
   const w = await workspace();
   const all = await w.make(w.ana, "All");
   const other = await w.make(w.ana, "Other");
@@ -166,14 +171,242 @@ test("each place has its own views and its own last one opened", async () => {
   expect(await opened(w.ana)).toEqual([]);
   await open(null, other.id);
   expect((await opened()).sort()).toEqual(["Other", "Shop"]);
+  const last = async () => (await listNamedIssuesViews(w.db, w.owner, w.orgId)).opened;
+  expect(await last()).toBe(other.id);
+  await open(w.shop, shop.id);
+  expect(await last()).toBe(shop.id);
   await open(null, null);
   expect(await opened()).toEqual(["Shop"]);
-  // A view opens only where it belongs.
-  await expect(open(null, shop.id)).rejects.toMatchObject({ name: "NotFoundError" });
+  expect(await last()).toBe("mine");
+  // One moved to another project since: it opens where it is now.
+  await open(null, shop.id);
+  expect(await last()).toBe(shop.id);
   await expect(w.make(w.ana, "X", { projectId: crypto.randomUUID() })).rejects.toMatchObject({ name: "NotFoundError" });
-  // The project's go with it.
-  await w.db.delete(schema.issueProjects).where(eq(schema.issueProjects.id, w.shop));
-  expect(await w.names(w.owner)).toEqual(["All", "Other"]);
+});
+
+test("the day it came, what opened over every task still opens", async () => {
+  const w = await workspace();
+  const all = await w.make(w.ana, "All");
+  const shop = await w.make(w.ana, "Shop", { projectId: w.shop });
+  // As the rows were left by a server that kept one for each place, and nothing of the last of all.
+  await w.db
+    .insert(schema.issueViewStates)
+    .values([shop.id, all.id].map((viewId) => ({ orgId: w.orgId, userId: w.vic, viewId, open: true })));
+  expect((await listNamedIssuesViews(w.db, w.vic, w.orgId)).opened).toBe(all.id);
+  expect((await listNamedIssuesViews(w.db, w.owner, w.orgId)).opened).toBe("mine");
+});
+
+const share = (w: Awaited<ReturnType<typeof workspace>>, userIds: string[]) =>
+  w.db.insert(schema.projectIntegrations).values({
+    orgId: w.orgId,
+    projectId: w.shop,
+    provider: "github-team",
+    connectionId: "1",
+    remoteProject: "PVT_1",
+    mode: "two-way",
+    settings: { audience: { roleIds: [], userIds } },
+  });
+
+test("the project is a part of the view: a view of before says it by its column, and a change to it is saved whole", async () => {
+  const w = await workspace();
+  // As an older server left it: the project in the column alone.
+  const { project: _p, github: _g, ...before } = look({ layout: "list" });
+  const [row] = await w.db
+    .insert(schema.issueViews)
+    .values({ orgId: w.orgId, projectId: w.shop, name: "Old", view: before, position: 1 })
+    .returning();
+  const id = row?.id as string;
+  const of = async (by: string) => (await w.list(by)).find((v) => v.id === id);
+  expect(await of(w.vic)).toMatchObject({ projectId: w.shop, view: { project: w.shop }, mine: { project: w.shop } });
+  await w.keep(w.vic, id, look({ layout: "list", project: "none", github: "has:pr" }));
+  expect(await of(w.vic)).toMatchObject({ view: { project: w.shop }, mine: { project: "none", github: "has:pr" } });
+  // A colleague saves another part and another project: only the part Vic changed stays Vic's.
+  await w.patch(w.ana, id, { view: look({ layout: "board", project: "" }) });
+  expect(await of(w.vic)).toMatchObject({
+    projectId: null,
+    view: { project: "", layout: "board" },
+    mine: { project: "none", github: "has:pr", layout: "board" },
+  });
+  await w.patch(w.ana, id, { view: look({ project: "none" }) });
+  expect((await of(w.owner))?.view.project).toBe("none");
+  // Discarded: sent as saved.
+  await w.keep(w.vic, id, look({ project: "none" }));
+  expect((await of(w.vic))?.mine).toEqual((await of(w.vic))?.view as IssuesView);
+});
+
+test("an older app says nothing of the project: it stays, and a view it makes is over the one on its screen", async () => {
+  const w = await workspace();
+  const { project: _p, github: _g, ...older } = look({ layout: "list" });
+  const made = await createNamedIssuesView(w.deps, w.ana, w.orgId, {
+    name: "From the phone",
+    projectId: w.shop,
+    private: false,
+    view: older,
+  });
+  expect(made).toMatchObject({ projectId: w.shop, view: { project: w.shop } });
+  await w.keep(w.ana, made.id, { ...older, layout: "board" });
+  const saved = await w.patch(w.ana, made.id, { view: { ...older, layout: "board" } });
+  expect(saved).toMatchObject({ projectId: w.shop, view: { project: w.shop, layout: "board" } });
+  // Every task on its screen, whatever the view it copies had chosen.
+  const copy = await w.make(w.ana, "Copy", { projectId: null, view: look({ project: w.shop }) });
+  expect(copy).toMatchObject({ projectId: null, view: { project: "" } });
+  const { id } = await createNamedIssuesView(w.deps, w.ana, w.orgId, {
+    name: "New app",
+    private: false,
+    view: look({ project: w.shop }),
+  });
+  expect((await w.list(w.ana)).find((v) => v.id === id)?.projectId).toBe(w.shop);
+});
+
+test("nobody saves a view over a project they don't see, and one saved over it leaves who doesn't", async () => {
+  const w = await workspace();
+  await share(w, [w.vic]);
+  const view = await w.make(w.ana, "Triage");
+  const gone = { name: "NotFoundError" };
+  await expect(w.patch(w.ana, view.id, { view: look({ project: w.shop }) })).rejects.toMatchObject(gone);
+  await expect(w.patch(w.ana, view.id, { view: look({ project: crypto.randomUUID() }) })).rejects.toMatchObject(gone);
+  await w.patch(w.owner, view.id, { view: look({ project: w.shop }) });
+  expect(await w.names(w.vic)).toEqual(["Triage"]);
+  expect(await w.names(w.ana)).toEqual([]);
+  // Nor does its place in the order tell of it: Ana's two are side by side.
+  await w.make(w.ana, "A");
+  const b = await w.make(w.ana, "B");
+  await w.patch(w.ana, b.id, { move: "left" });
+  expect(await w.names(w.ana)).toEqual(["B", "A"]);
+});
+
+test("a project deleted: its views stay over every task, and so does what someone had chosen", async () => {
+  const w = await workspace();
+  const heard: unknown[] = [];
+  const view = await w.make(w.ana, "Shop", { projectId: w.shop, view: look({ priorities: ["high"] }) });
+  const other = await w.make(w.ana, "Other", { view: look({ project: "none" }) });
+  await w.keep(w.vic, other.id, look({ project: w.shop }));
+  await w.keep(w.vic, "mine", look({ project: w.shop, layout: "list" }));
+  await w.deps.pubsub.subscribe(orgTopic(w.orgId), (e) => void heard.push(e));
+  await deleteIssueProject(w.deps, w.ana, w.orgId, w.shop);
+  const now = await w.list(w.vic);
+  expect(now.find((v) => v.id === view.id)).toMatchObject({
+    projectId: null,
+    view: { project: "", priorities: ["high"] },
+    mine: { project: "", priorities: ["high"] },
+  });
+  expect(now.find((v) => v.id === other.id)?.mine.project).toBe("none");
+  expect((await w.own(w.vic)).mine).toMatchObject({ project: "", layout: "list" });
+  expect(JSON.stringify(heard)).toContain("issue.views");
+});
+
+test("a project only some see, deleted: its shared views go with it, so nobody else reads their names", async () => {
+  const w = await workspace();
+  await w.make(w.owner, "Secret board", { projectId: w.shop });
+  await share(w, [w.vic]);
+  await w.make(w.vic, "Mine there", { projectId: w.shop, private: true });
+  await deleteIssueProject(w.deps, w.owner, w.orgId, w.shop);
+  expect(await w.names(w.ana)).toEqual([]);
+  expect(await w.names(w.owner)).toEqual([]);
+  expect(await w.names(w.vic)).toEqual(["Mine there"]);
+});
+
+test("my own view: as it was, then named, changed, discarded and saved, and nobody else hears of it", async () => {
+  const w = await workspace();
+  const heard: string[] = [];
+  await w.deps.pubsub.subscribe(orgTopic(w.orgId), () => void heard.push("everyone"));
+  await w.deps.pubsub.subscribe(userTopic(w.orgId, w.vic), () => void heard.push("vic"));
+  // As the row was before any of this.
+  const { project: _p, github: _g, ...before } = look({ layout: "list", collapsed: ["high"] });
+  await w.db
+    .update(schema.organizationMembers)
+    .set({ issuesView: before })
+    .where(and(eq(schema.organizationMembers.orgId, w.orgId), eq(schema.organizationMembers.userId, w.vic)));
+  const was = look({ layout: "list" });
+  expect(await w.own(w.vic)).toMatchObject({
+    id: "mine",
+    name: "",
+    private: true,
+    index: 0,
+    view: was,
+    mine: { ...was, collapsed: ["high"] },
+  });
+  // Who only reads the tasks has theirs too.
+  await w.patch(w.vic, "mine", { name: "  My   day " });
+  expect((await w.own(w.vic)).name).toBe("My day");
+  expect((await w.own(w.ana)).name).toBe("");
+  await w.keep(w.vic, "mine", look({ layout: "board", project: w.shop }));
+  await w.keep(w.vic, "mine", look({ layout: "board", project: w.shop, done: "hidden" }));
+  expect(await w.own(w.vic)).toMatchObject({ view: was, mine: { layout: "board", project: w.shop, done: "hidden" } });
+  await w.keep(w.vic, "mine", was);
+  expect(await w.own(w.vic)).toMatchObject({ view: was, mine: was, name: "My day" });
+  const saved = await w.patch(w.vic, "mine", { view: look({ project: w.shop, widths: { title: 400 } }) });
+  expect(saved.view).toEqual(look({ project: w.shop }));
+  expect(saved.mine).toEqual(look({ project: w.shop, widths: { title: 400 } }));
+  expect((await w.own(w.ana)).mine).toEqual(look());
+  await expect(w.patch(w.vic, "mine", { private: false })).rejects.toMatchObject({ name: "ValidationError" });
+  await expect(w.patch(w.vic, "mine", { name: " " })).rejects.toMatchObject({ name: "ValidationError" });
+  expect(new Set(heard)).toEqual(new Set(["vic"]));
+});
+
+test("an older app writes my own view with no idea of saving: that is saved, and what waited still waits", async () => {
+  const w = await workspace();
+  const due = { by: "due" as const, desc: false };
+  await w.patch(w.vic, "mine", { name: "My day" });
+  await w.keep(w.vic, "mine", look({ labels: ["bug"], project: w.shop }));
+  // It reads it as it is on screen, and sends back every part it was given but the ones it doesn't know.
+  const { project: _p, github: _g, ...read } = await myIssuesView(w.db, w.orgId, w.vic);
+  expect(read.labels).toEqual(["bug"]);
+  const wrote = await setMyIssuesView(w.db, w.orgId, w.vic, { ...read, sort: "due", sorts: [due] });
+  expect(wrote).toEqual(look({ labels: ["bug"], project: w.shop, sort: "due", sorts: [due] }));
+  expect(await w.own(w.vic)).toMatchObject({
+    name: "My day",
+    view: look({ sort: "due", sorts: [due] }),
+    mine: look({ labels: ["bug"], project: w.shop, sort: "due", sorts: [due] }),
+  });
+  // Someone who only ever used such an app has nothing left to save.
+  await setMyIssuesView(w.db, w.orgId, w.ana, look({ layout: "list" }));
+  const { view, mine } = await w.own(w.ana);
+  expect(view).toEqual(mine);
+});
+
+test("my own view moves among the tabs for me alone, past the others and they past it, however often", async () => {
+  const w = await workspace();
+  // Of before the one list: each place counted its own from one.
+  await w.db.insert(schema.issueViews).values(
+    [
+      { name: "A", position: 1, projectId: null },
+      { name: "B", position: 1, projectId: w.shop },
+      { name: "C", position: 2, projectId: null },
+    ].map((v) => ({ ...v, orgId: w.orgId, view: {} })),
+  );
+  const strip = async (by: string) => {
+    const { views, own } = await listNamedIssuesViews(w.db, by, w.orgId);
+    const tabs = views.map((v) => v.name);
+    tabs.splice(own.index, 0, "Mine");
+    return tabs;
+  };
+  const idOf = async (name: string) => (await w.list(w.ana)).find((v) => v.name === name)?.id as string;
+  const order = (await strip(w.ana)).slice(1);
+  const [first = "", second = "", third = ""] = order;
+  expect(third).toBe("C");
+  await w.patch(w.ana, "mine", { move: "left" });
+  expect(await strip(w.ana)).toEqual(["Mine", ...order]);
+  await w.patch(w.ana, "mine", { move: "right" });
+  await w.patch(w.vic, "mine", { move: "right" });
+  await w.patch(w.vic, "mine", { move: "right" });
+  expect(await strip(w.ana)).toEqual([first, "Mine", second, third]);
+  expect(await strip(w.vic)).toEqual([first, second, "Mine", third]);
+  // A shared one that passes Ana's own moves only Ana's: the others' order is as it was.
+  await w.patch(w.ana, await idOf(second), { move: "left" });
+  expect(await strip(w.ana)).toEqual([first, second, "Mine", third]);
+  expect(await strip(w.owner)).toEqual(["Mine", ...order]);
+  for (let i = 0; i < 60; i++) await w.patch(w.ana, "mine", { move: i % 2 ? "right" : "left" });
+  // Until no number is left there: everyone's own stays between the same two.
+  for (let i = 0; i < 60; i++) await w.patch(w.ana, await idOf(third), { move: i % 2 ? "right" : "left" });
+  expect(await strip(w.ana)).toEqual([first, second, "Mine", third]);
+  expect(await strip(w.vic)).toEqual([first, second, "Mine", third]);
+  await w.patch(w.ana, "mine", { move: "right" });
+  await w.patch(w.ana, "mine", { move: "right" });
+  expect((await strip(w.ana)).at(-1)).toBe("Mine");
+  // A new one goes last, after it.
+  await w.make(w.ana, "D");
+  expect((await strip(w.ana)).slice(-2)).toEqual(["Mine", "D"]);
 });
 
 test("a view of a project shared from GitHub is seen by who sees that project", async () => {
@@ -217,7 +450,7 @@ test("tabs move one place at a time among the ones the person sees, however ofte
   }
 });
 
-test("a place holds so many shared views, and as many of each person's own", async () => {
+test("so many shared views fit, and as many of each person's own", async () => {
   const w = await workspace();
   await w.db
     .insert(schema.issueViews)
@@ -228,7 +461,8 @@ test("a place holds so many shared views, and as many of each person's own", asy
   await expect(w.make(w.ana, "One more")).rejects.toMatchObject(full);
   const mine = await w.make(w.ana, "Mine", { private: true });
   await expect(w.patch(w.ana, mine.id, { private: false })).rejects.toMatchObject(full);
-  await w.make(w.ana, "Elsewhere", { projectId: w.shop });
+  // Another project is no other place.
+  await expect(w.make(w.ana, "Elsewhere", { projectId: w.shop })).rejects.toMatchObject(full);
 });
 
 test("someone's own views and changes leave the workspace with them, the shared ones they made stay", async () => {

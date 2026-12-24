@@ -43,6 +43,8 @@ const full = {
     sprint: false,
     fields: true,
   },
+  project: "none",
+  github: "repo:example/site",
   assignees: ["agent:3f0c2a9e-1b7d-4c55-9e0a-2d4b6f8a1c3e", "person:u_ana", "none"],
   priorities: ["high", "low"],
   labels: ["bug", "produto"],

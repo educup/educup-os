@@ -351,6 +351,10 @@ describe("after “This wasn't me”, nothing the other person has or began goes
     await change(ana, { newEmail: "thief@example.com" });
     const thief = browser(t);
     await openLink(thief, "thief@example.com");
+    // The link signs in no browser: they come in at the new address with the password they knew.
+    const known = { email: "thief@example.com", password: "correct horse battery" };
+    expect((await thief("/api/app/me")).status).toBe(401);
+    expect((await thief("/api/auth/sign-in/email", { json: known })).status).toBe(200);
     return { ana, thief, userId, undoToken: await tokenIn("ana@example.com", "/email-undo") };
   }
   /** Google's return to `b` for `state`, as thief@. */

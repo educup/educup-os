@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Issue, IssueColumn, IssueSort, ProjectSprints } from "../src/api/types";
 import { freeSorts, pressSort, sortIssues, sortReads, sortRules, withFirstSort } from "../src/lib/issue-sorts";
-import { ISSUES_VIEW_DEFAULT, wholeIssuesView, withIssuesView } from "../src/lib/issues-view";
+import { ISSUES_VIEW_DEFAULT, withIssuesView } from "../src/lib/issues-view";
 
 const up = (by: IssueSort["by"]): IssueSort => ({ by, desc: false });
 const down = (by: IssueSort["by"]): IssueSort => ({ by, desc: true });
@@ -140,7 +140,7 @@ test("the order's old word: read as its rules, and it decides when an app of bef
   expect(sortRules({ sort: "manual", sorts: mine })).toEqual([]);
   // A view kept before there were rules is whole, and a change writes both.
   const { sorts: _, ...before } = { ...ISSUES_VIEW_DEFAULT, sort: "due" as const };
-  expect(wholeIssuesView(before).sorts).toEqual([up("due")]);
+  expect(withIssuesView(before, {}).sorts).toEqual([up("due")]);
   expect(withIssuesView(before, { sorts: [up("title"), up("due")] })).toMatchObject({
     sort: "manual",
     sorts: [up("title"), up("due")],

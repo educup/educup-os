@@ -21,8 +21,12 @@ export interface OnScreen {
   threadId: string | null;
 }
 
-/** Whether a notification is about a conversation on screen, where its message already shows. */
-export function isOnScreen(n: Pick<AppNotification, "source">, screens: readonly OnScreen[]): boolean {
+/**
+ * Whether a notification is about a conversation on screen, where its message already shows. A reminder never is (ADR
+ * 0332): its message was said long before, and the time the person chose is what is new.
+ */
+export function isOnScreen(n: Pick<AppNotification, "kind" | "source">, screens: readonly OnScreen[]): boolean {
+  if (n.kind === "message_reminder") return false;
   const channel = channelOf(n);
   if (!channel) return false;
   const thread = n.source.threadId ?? null;

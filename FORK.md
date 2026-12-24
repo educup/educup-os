@@ -15,7 +15,7 @@ EducUp OS is [EducUp](https://educup.io)'s public fork of [agentes-chat/agentes-
 [`.github/workflows/fork-sync.yml`](.github/workflows/fork-sync.yml) runs every day at 09:00 UTC:
 
 1. It fast-forwards `main` to upstream's `main`.
-2. When `next` is behind `main`, it opens a pull request from `main` into `next` (or leaves the one already open, which picks up the new commits).
+2. When `next` is behind `main`, it moves the branch `sync/upstream` to `main`'s commit and opens a pull request from it into `next` (or leaves the one already open, which picks up the new commits). The pull request never comes from `main` itself: this repository deletes the branch of a merged pull request, and `main` must stay.
 
 Merge that pull request with a **merge commit**, never squash or rebase, so `main`'s history stays in `next`. Resolve conflicts as they come, on a branch from `next`, keeping both our features and upstream's changes. A new workflow file from upstream is enabled here by default: check it in the pull request and disable it in Actions when it doesn't belong in the fork.
 

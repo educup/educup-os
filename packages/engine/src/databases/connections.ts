@@ -9,7 +9,7 @@ import {
 import { and, asc, type Database, eq, inArray, isNull, schema, sql } from "@agenteschat/db";
 import { recordAudit } from "../audit";
 import { caches, TtlCache } from "../cache";
-import { openSecret, sealSecret } from "../crypto";
+import { openSecretIfPossible, sealSecret } from "../crypto";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
 import { publicHostAddress, type ResolveHost, resolveHostDns } from "../net-guard";
 import { requirePermission } from "../organizations";
@@ -410,8 +410,9 @@ export const MAX_POOLS_PER_CONNECTION = 8;
 const poolKey = (connectionId: string, database: string) => `${connectionId}|${database}`;
 const closeClient = (c: { client: Promise<DatabaseClient> }) => void c.client.then((x) => x.close()).catch(() => {});
 
+/** The saved password, or null when this server can't open it any more. */
 async function passwordOf(deps: DatabaseDeps, row: DbConnectionRow) {
-  return openSecret(
+  return openSecretIfPossible(
     deps.keyWrappers,
     { ciphertext: row.secretCiphertext, wrappedDataKey: row.wrappedDataKey, kekId: row.kekId },
     aadFor(row.orgId, row.id),
@@ -432,6 +433,12 @@ function closeIdle(now: number) {
     clearInterval(idleSweep);
     idleSweep = null;
   }
+}
+
+/** Reading for a person who sets its agents up: refused as a change is when its password must be given again. */
+async function requirePassword(deps: DatabaseDeps, row: DbConnectionRow) {
+  if ((await passwordOf(deps, row)) === null)
+    throw new ValidationError("Give the database password", "database.password_required");
 }
 
 /** A client for one database of a connection (backend only; its own database by default), from the pool. */
@@ -464,12 +471,15 @@ export async function clientFor(
     closeClient(c);
   }
   const client = (async () => {
+    const password = await passwordOf(deps, row);
+    // As a password the server refuses (28P01): an agent's call marks the connection for a person to reconnect.
+    if (password === null) throw new DatabaseError("The saved password can't be opened.", "auth", "28P01");
     const s: Address = {
       host: row.host,
       port: row.port,
       database,
       username: row.username,
-      password: await passwordOf(deps, row),
+      password,
       sslmode: row.sslmode === "disable" ? "disable" : "require",
     };
     const t = await targetFor(deps, s);
@@ -644,7 +654,7 @@ export async function updateDatabaseConnection(
       port: row.port,
       database: row.database,
       username: row.username,
-      password: given ? input.password : await passwordOf(deps, row),
+      password: given ? input.password : ((await passwordOf(deps, row)) ?? undefined),
       sslmode: row.sslmode === "disable" ? "disable" : "require",
       wholeServer: row.wholeServer,
       databasePrefix: row.databasePrefix,
@@ -750,6 +760,7 @@ export async function listDatabaseTables(
 ) {
   await requirePermission(deps.db, actorId, orgId, "manage_agents");
   const row = await loadDbConnection(deps.db, orgId, connectionId);
+  await requirePassword(deps, row);
   const which = row.wholeServer && database ? database : row.database;
   if (which !== row.database && !(await isServerDatabase(deps, row, which)))
     throw new NotFoundError("Database not found", "database.not_found");
@@ -776,6 +787,7 @@ export async function listServerDatabases(
   await requirePermission(deps.db, actorId, orgId, "manage_agents");
   const row = await loadDbConnection(deps.db, orgId, connectionId);
   if (!row.wholeServer) return [row.database];
+  await requirePassword(deps, row);
   return serverDatabases(deps, row, options);
 }
 

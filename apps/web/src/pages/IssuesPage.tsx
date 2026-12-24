@@ -46,6 +46,7 @@ import {
 } from "@agenteschat/client/lib/issues-view";
 import { nameOrder } from "@agenteschat/client/lib/order";
 import { can } from "@agenteschat/client/lib/permissions";
+import { projectSync } from "@agenteschat/client/lib/project-sync";
 import { bySprintStart, sprintDates } from "@agenteschat/client/lib/sprints";
 import { PRIORITY_COLOR } from "@agenteschat/client/lib/task-colors";
 import { shownSteps } from "@agenteschat/client/lib/work";
@@ -150,6 +151,7 @@ import { IssueViewTabs, useTaskView } from "./IssueViewTabs";
 import { type CardHandlers, type CardMove, type DropResult, type IssueDrag, useIssueDrag } from "./issue-drag";
 import { NewIssueDialog } from "./NewIssueDialog";
 import { PrivateIssue } from "./PrivateIssue";
+import { ProjectGitHub } from "./ProjectGitHub";
 import { Colors, StageIcon, useTaskColors } from "./TaskColors";
 import { TaskViews } from "./TaskViews";
 import "./issues.css";
@@ -157,28 +159,10 @@ import "./issues.css";
 export { BOARD, PRIORITIES, STATUSES, splitCriteria } from "@/lib/issues";
 
 /**
- * The project whose board this is, in the URL (`?project=<id>`, `none` for the tasks with no project): a board of its
- * own to link to and go back from, so picking one is a new history entry.
- */
-function useProjectParam(): [string | undefined, (value: string | undefined) => void] {
-  const value = useRouterState({ select: (s) => (s.location.search as { project?: string }).project });
-  const navigate = useNavigate();
-  const set = (next: string | undefined) =>
-    void navigate({
-      to: ".",
-      search: ((prev: Record<string, unknown>) => {
-        const { project: _project, view: _view, open: _open, m: _m, ...rest } = prev;
-        return next ? { ...rest, project: next } : rest;
-      }) as never,
-    });
-  return [value, set];
-}
-
-/**
  * Tarefas (issues in the code): agents working now, then the tasks as a board or a list, grouped by stage (the org's
  * custom columns in fixed stages), by assignee or by priority, with a details dialog. How the person looks at them
- * (layout, grouping, order, what the cards show, filters) is theirs per workspace, on the server, so every device
- * opens it the same way; the search is not kept. A project's board is this same board with only its tasks, which the
+ * (layout, grouping, order, what the cards show, the project, filters) is a view (`useTaskView`), on the server, so every
+ * device opens it the same way; the search is not kept. A project's board is this same board with only its tasks, which the
  * server filters (the list is capped, so filtering here would leave a busy workspace's project half empty).
  */
 export function IssuesPage() {
@@ -204,27 +188,24 @@ function TasksPage() {
   const [creating, setCreating] = useState<false | { columnId: string | null; sprint?: IssueSprintRef | null }>(false);
   const [addingColumn, setAddingColumn] = useState(false);
   const search = useDeferredValue(q.trim());
-  const [projectParam, setProjectParam] = useProjectParam();
-  const taskView = useTaskView(projectParam);
-  const { view, change: changeView } = taskView;
   const projectsQuery = useIssueProjects(org.id);
+  const taskView = useTaskView(projectsQuery);
+  // "" for every task, `none` for the ones in no project, or a project's id.
+  const { view, project: projectParam, change: changeView, choose: chooseProject } = taskView;
   const project = projectOfFilter(projectsQuery.data?.projects, projectParam);
   const projectAction = useIssueProjectAction(org.id);
   // "Novo projeto", "Editar projeto" and "Excluir projeto", one at a time.
   const [projectDialog, setProjectDialog] = useState<"new" | "edit" | "delete" | "sync" | "sprints" | null>(null);
-  // A project deleted elsewhere, or a link to one that is gone: back to every task.
-  const projectGone = Boolean(
-    projectParam && projectParam !== NO_PROJECT && projectsQuery.isSuccess && !projectsQuery.isFetching && !project,
-  );
+  // Its dialogs go with the project on screen: another view, or a project deleted elsewhere (`useTaskView`).
+  const projectId = project?.id;
   useEffect(() => {
-    if (!projectGone) return;
-    setProjectDialog(null);
-    setProjectParam(undefined);
-  });
+    if (!projectId) setProjectDialog((now) => (now === "new" ? now : null));
+  }, [projectId]);
   const mine = useRouterState({ select: (s) => (s.location.search as { scope?: string }).scope === "mine" });
-  const [provider, setProvider] = useState("");
+  const provider = view.github;
   const query = [provider, search].filter(Boolean).join(" ");
-  const issues = useIssues(org.id, query, projectParam, { mine });
+  // Which tasks is the view's to say.
+  const issues = useIssues(org.id, query, projectParam, { mine, enabled: !taskView.loading });
   const githubOptions = useMemo(() => githubFilters(issues.data ?? [], provider, t), [issues.data, provider, t]);
   const columnsQuery = useIssueColumns(org.id);
   const columns = columnsQuery.data;
@@ -251,15 +232,10 @@ function TasksPage() {
   const privateBoard = usePrivateBoard(org.id, project?.id, (key) => t(key as "githubApp.pickTask"));
   const presetProject = project && !project.archived ? project.id : null;
   const look = useRightHandLook();
-  const manager = can(org, "manage_connectors") && can(org, "post") && !project?.archived;
+  const connects = can(org, "manage_connectors") && can(org, "post");
+  const manager = connects && !project?.archived;
   const indicator = useProjectIndicator(org.id, project?.id, manager && !projectDialog);
-  // GitHub answers in seconds: until it has, the project is neither "not connected" nor empty.
-  const githubPending = indicator === undefined || privateBoard === undefined;
-  const repositories = privateBoard
-    ? privateBoard.repositories?.length
-      ? privateBoard.repositories
-      : Array.from(new Set(privateBoard.items.map((i) => i.repository)))
-    : indicator?.repositories;
+  const sync = project ? projectSync(manager, indicator, privateBoard) : null;
   const posts = can(org, "post");
   const adds = posts && !project?.archived;
   const open = all.filter(isOpen);
@@ -346,31 +322,6 @@ function TasksPage() {
           <div>
             <TaskViews value={mine ? "mine" : "team"} />
           </div>
-          {project && (manager || privateBoard) && (
-            <div className="project-sync">
-              {indicator || privateBoard ? (
-                <span>
-                  GitHub ·{" "}
-                  {indicator?.failed
-                    ? t("githubApp.syncTitles.failed")
-                    : t(
-                        ("githubApp.state_" +
-                          (indicator?.state ?? privateBoard?.state ?? "active")) as "githubApp.state_active",
-                      )}{" "}
-                  ·{" "}
-                  {t(
-                    ("githubApp.syncTitles." + (indicator?.mode ?? privateBoard?.mode)) as "githubApp.syncTitles.once",
-                  )}
-                </span>
-              ) : (
-                <span role="status" className="project-flow__note">
-                  {t(githubPending ? "common.loading" : "githubApp.notConnected")}
-                </span>
-              )}
-              {!!repositories?.length && <span>{repositories.join(" · ")}</span>}
-              {manager && <Button onClick={() => setProjectDialog("sync")}>{t("githubApp.setup.settings")}</Button>}
-            </div>
-          )}
           <IssueViewTabs at={taskView} />
           <Toolbar
             label={t("issues.filters")}
@@ -424,10 +375,18 @@ function TasksPage() {
               </span>
             }
           >
+            {!!projectsQuery.data?.projects.length && (
+              <ProjectGitHub
+                key={project?.id}
+                sync={sync}
+                keepsRoom={connects}
+                onSettings={manager ? () => setProjectDialog("sync") : undefined}
+              />
+            )}
             <ProjectChip
               data={projectsQuery.data}
-              value={projectParam}
-              onChange={setProjectParam}
+              value={projectParam || undefined}
+              onChange={(next) => void chooseProject(next ?? "")}
               onNew={posts ? () => setProjectDialog("new") : undefined}
             />
             {githubOptions.length > 0 && (
@@ -437,7 +396,7 @@ function TasksPage() {
                 icon="link"
                 options={githubOptions}
                 value={provider ? [provider] : []}
-                onChange={(values) => setProvider(values[0] ?? "")}
+                onChange={(values) => changeView({ github: values[0] ?? "" })}
                 searchLabel={t("common.githubFilter")}
                 clearLabel={copy.clearOf(t("common.githubFilter"))}
                 valueText={(o) => o.label}
@@ -593,9 +552,8 @@ function TasksPage() {
                     <Button
                       onClick={() => {
                         setQ("");
-                        setProvider("");
                         setPicked(null);
-                        changeView({ assignees: [], priorities: [], labels: [], sprints: [], done: "all" });
+                        changeView({ github: "", assignees: [], priorities: [], labels: [], sprints: [], done: "all" });
                       }}
                     >
                       {copy.clearAll}
@@ -664,7 +622,7 @@ function TasksPage() {
           onClose={() => setCreating(false)}
         />
         {projectDialog === "new" && (
-          <ProjectDialog onClose={() => setProjectDialog(null)} onDone={(p) => setProjectParam(p.id)} />
+          <ProjectDialog onClose={() => setProjectDialog(null)} onDone={(p) => void chooseProject(p.id)} />
         )}
         {projectDialog === "sync" && project && manager && (
           <Dialog
@@ -690,7 +648,7 @@ function TasksPage() {
           <DeleteProjectDialog
             project={project}
             onClose={() => setProjectDialog(null)}
-            onDeleted={() => setProjectParam(undefined)}
+            onDeleted={() => void chooseProject("")}
           />
         )}
         {columns && (

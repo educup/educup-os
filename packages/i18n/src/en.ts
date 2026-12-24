@@ -10630,7 +10630,7 @@ export const en = {
       mine: "My tasks",
       team: "Team tasks",
       missions: "Agent missions",
-      /** The tabs over the tasks (ADR 0333): each person's own first one, and "+". */
+      /** The tabs over the tasks (ADR 0333): each person's own until they name it, and "+". */
       own: "My view",
       new: "New view",
     },
