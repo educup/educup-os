@@ -6,18 +6,17 @@ import {
   useIssuesBulk,
   useIssuesView,
 } from "@agenteschat/client";
+import {
+  assigneeCounts,
+  type BulkChange,
+  bulkPriorities,
+  bulkSprints,
+  commonOf,
+  labelCounts,
+} from "@agenteschat/client/lib/bulk-issues";
 import { rangeOf } from "@agenteschat/client/lib/drive";
 import { errorText } from "@agenteschat/client/lib/errors";
-import {
-  type BulkChange,
-  type BulkWrite,
-  bulkSteps,
-  commonOf,
-  markOf,
-  nextMark,
-  sharedPlan,
-  sharedScale,
-} from "@agenteschat/client/lib/issue-bulk";
+import { type BulkWrite, bulkSteps, markOf, nextMark } from "@agenteschat/client/lib/issue-bulk";
 import {
   byUrgency,
   fieldKey,
@@ -70,8 +69,10 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
+import { actorFromKey, actorKey } from "@/components/actors";
 import { type PickKey, useMemberRows } from "@/components/MemberPicker";
 import { useOrg } from "@/components/org-context";
 import { PRIORITIES } from "@/lib/issues";
@@ -413,7 +414,7 @@ function useBulkRun(onFailed: (ids: string[]) => void) {
     if (done === 0) return why && toast.show(why, "error");
     toast.show(text, why ? "warning" : "info", undo && { label: t("issues.undo"), run: undo }, why);
   };
-  const change = async (issues: Issue[], to: BulkChange) => {
+  const change = async (issues: Issue[], ...to: BulkChange[]) => {
     const steps = bulkSteps(issues, to, projects, Date.now());
     if (steps.length === 0) return;
     const sent = await send(steps.map((s) => s.write));
@@ -441,8 +442,12 @@ function BulkActions({ issues, onFailed }: { issues: Issue[]; onFailed: (ids: st
   const wanted = useRef<Act | null>(null);
   const close = useCallback(() => setOpen(null), []);
   const mine = issues.filter((i) => canDeleteIssue(org, i, me.user.id));
-  const sprint = sharedPlan(issues, projects, (p) => p.sprints.length > 0);
-  const fields = sharedPlan(issues, projects, (p) => selectFields(p.fields).length > 0);
+  // A field of a project's own is offered while one project of theirs has it, to its tasks.
+  const inOnly = (ids: string[]) => (ids.length === 1 ? issues.filter((i) => i.project?.id === ids[0]) : null);
+  const held = new Set(issues.map((i) => i.project?.id));
+  const fielded = projects.filter((p) => held.has(p.projectId) && selectFields(p.fields).length > 0);
+  const sprint = inOnly(bulkSprints(issues, projects).map((s) => s.project.id));
+  const fields = inOnly(fielded.map((p) => p.projectId));
   const acts: Act[] = [
     "stage",
     "assignee",
@@ -455,14 +460,14 @@ function BulkActions({ issues, onFailed }: { issues: Issue[]; onFailed: (ids: st
     ...(mine.length > 0 ? (["delete"] as const) : []),
   ];
   // A project's one field goes by its own name.
-  const [field, ...more] = selectFields(fields?.plan.fields);
+  const [field, ...more] = selectFields(fields ? fielded[0]?.fields : undefined);
   const nameOf = (act: Act) =>
     act === "delete"
       ? t("issues.delete.confirm")
       : act === "fields" && field && more.length === 0
         ? field.name
         : t(`issues.display.field.${act}`);
-  const on = open?.act === "sprint" ? sprint?.issues : open?.act === "fields" ? fields?.issues : issues;
+  const on = open?.act === "sprint" ? sprint : open?.act === "fields" ? fields : issues;
   return (
     <>
       {narrow ? (
@@ -525,7 +530,7 @@ function BulkActions({ issues, onFailed }: { issues: Issue[]; onFailed: (ids: st
             at={open.at}
             issues={on}
             total={issues.length}
-            onChange={(to) => void change(on, to)}
+            onChange={(...to) => void change(on, ...to)}
             onClose={close}
           />
         )
@@ -557,7 +562,7 @@ function DeleteDialog({ count, onClose, onDelete }: { count: number; onClose: ()
 
 interface EditorProps {
   issues: Issue[];
-  onChange: (change: BulkChange) => void;
+  onChange: (...changes: BulkChange[]) => void;
 }
 
 /** One field's choices for all the tasks, the one they share marked, beside the button that opened them. */
@@ -577,7 +582,8 @@ function BulkEditor({
     return <Marks {...rest} label={label} place={place} onClose={onClose} />;
   }
   const { left: x, top: y, width, height } = place.current.getBoundingClientRect();
-  return (
+  // On the page's body: the bar blurs what is behind it, so a fixed point in it lands elsewhere.
+  return createPortal(
     <MenuAt at={{ x, y, width, height }} label={label} onClose={onClose}>
       {rest.issues.length < total && (
         <MenuNote>
@@ -598,7 +604,8 @@ function BulkEditor({
       ) : (
         <FieldsChoice {...rest} />
       )}
-    </MenuAt>
+    </MenuAt>,
+    document.body,
   );
 }
 
@@ -607,12 +614,12 @@ type Place = ReturnType<typeof useBesideCell>;
 function DueChoice({ issues, onChange, place, onClose }: EditorProps & { place: Place; onClose: () => void }) {
   const { due } = useIssueFields(issues[0] as Issue);
   const value = commonOf(issues, (i) => i.dueDate) ?? null;
-  const clear = () => onChange({ kind: "due", dueDate: null });
+  const clear = () => onChange({ type: "due", dueDate: null });
   return (
     <DatePicker
       {...due}
       value={value}
-      onChange={(dueDate) => onChange({ kind: "due", dueDate })}
+      onChange={(dueDate) => onChange({ type: "due", dueDate })}
       onClear={clear}
       // Dates that differ: none is marked, and they can still all be taken off.
       footer={
@@ -641,8 +648,12 @@ function StageChoice({ issues, onChange }: EditorProps) {
   const { org } = useOrg();
   const { column } = useIssueFields(issues[0] as Issue);
   const columns = useIssueColumns(org.id).data;
-  const value = commonOf(issues, (i) => i.columnId ?? columns?.find((c) => c.stage === i.status)?.id);
-  return <StageChoices field={{ ...column, value, onChange: (columnId) => onChange({ kind: "column", columnId }) }} />;
+  const value = commonOf(issues, (i) => i.columnId ?? columns?.find((c) => c.stage === i.status)?.id ?? null);
+  const pick = (id: string) => {
+    const to = columns?.find((c) => c.id === id);
+    if (to) onChange({ type: "column", column: to });
+  };
+  return <StageChoices field={{ ...column, value: value ?? undefined, onChange: pick }} />;
 }
 
 function ProjectChoice({ issues, onChange }: EditorProps) {
@@ -652,7 +663,7 @@ function ProjectChoice({ issues, onChange }: EditorProps) {
       key={o.value}
       on={o.value === value}
       leading={"leading" in o ? o.leading : undefined}
-      pick={() => onChange({ kind: "project", projectId: o.value === NO_PROJECT ? null : o.value })}
+      pick={() => onChange({ type: "project", projectId: o.value === NO_PROJECT ? null : o.value })}
     >
       {o.label}
     </Choice>
@@ -666,7 +677,7 @@ function SprintChoice({ issues, onChange }: EditorProps) {
       key={o.id ?? ""}
       on={o.id === value}
       description={o.description}
-      pick={() => onChange({ kind: "sprint", sprintId: o.id })}
+      pick={() => onChange({ type: "sprint", sprintId: o.id })}
     >
       {o.label}
     </Choice>
@@ -676,7 +687,9 @@ function SprintChoice({ issues, onChange }: EditorProps) {
 function PriorityChoice({ issues, onChange }: EditorProps) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const scale = sharedScale(issues, useSprints(org.id).projects);
+  // Their projects' scales differ, or some have none: the three levels every scale reads as.
+  const { scales, levels } = bulkPriorities(issues, useSprints(org.id).projects);
+  const scale = levels ? undefined : scales[0]?.scale;
   if (scale) {
     const value = commonOf(issues, (i) => ownPriority(i)?.id ?? null);
     return (
@@ -684,7 +697,7 @@ function PriorityChoice({ issues, onChange }: EditorProps) {
         value={value}
         options={byUrgency(scale)}
         name={t("issues.form.priority")}
-        pick={(optionId) => onChange({ kind: "field", fieldId: scale.id, optionId })}
+        pick={(option) => onChange({ type: "field", field: scale, option })}
       />
     );
   }
@@ -694,7 +707,7 @@ function PriorityChoice({ issues, onChange }: EditorProps) {
       key={p}
       on={p === value}
       leading={<Icon name={PRIORITY_ICON[p]} size={16} />}
-      pick={() => onChange({ kind: "priority", priority: p })}
+      pick={() => onChange({ type: "priority", priority: p })}
     >
       {t(`issues.priority.${p}`)}
     </Choice>
@@ -714,7 +727,7 @@ function FieldsChoice({ issues, onChange }: EditorProps) {
           value={value === "none" ? null : value}
           options={field.options}
           name={field.name}
-          pick={(optionId) => onChange({ kind: "field", fieldId: field.id, optionId })}
+          pick={(option) => onChange({ type: "field", field, option })}
         />
       </Fragment>
     );
@@ -757,12 +770,13 @@ interface MarkRow {
 function AssigneeMarks({ issues, onChange, ...rest }: MarksProps) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
-  const lists = issues.map((i) => i.assignees.map((a) => `${a.type}:${a.id}`));
-  const rows = useMemberRows(query, undefined, new Set(lists.flat()) as Set<PickKey>, { me: true });
+  const counts = new Map(assigneeCounts(issues).map(({ who, count }) => [actorKey(who), count]));
+  const rows = useMemberRows(query, undefined, new Set(counts.keys()) as Set<PickKey>, { me: true });
   return (
     <MarksPopover
       {...rest}
-      lists={lists}
+      counts={counts}
+      total={issues.length}
       rows={rows.map((r) => ({
         ...r,
         leading: <ActorAvatar actor={{ type: r.kind, id: r.id }} size="sm" name={r.name} />,
@@ -771,7 +785,14 @@ function AssigneeMarks({ issues, onChange, ...rest }: MarksProps) {
       onQuery={setQuery}
       searchLabel={t("newChannel.membersSearch")}
       empty={t("newChannel.membersEmpty", { q: query })}
-      onMarks={(marks) => onChange({ kind: "assignees", marks })}
+      onMarks={(marks) =>
+        onChange(
+          ...marks.flatMap(([key, add]) => {
+            const who = actorFromKey(key);
+            return who ? [{ type: "assignee" as const, who, add }] : [];
+          }),
+        )
+      }
     />
   );
 }
@@ -788,7 +809,7 @@ function LabelMarks({ issues, onChange, ...rest }: MarksProps) {
   const [query, setQuery] = useState("");
   const [made, setMade] = useState<string[]>([]);
   // Only a project they all share says the colors and names GitHub gives its labels.
-  const fields = useSprints(org.id).of(commonOf(issues, (i) => i.project?.id))?.fields;
+  const fields = useSprints(org.id).of(commonOf(issues, (i) => i.project?.id ?? null))?.fields;
   const typed = labelOf(query);
   const tasks = useIssues(org.id).data ?? [];
   const choices = labelChoices(fields, [...tasks, ...issues, { labels: made }]);
@@ -805,7 +826,8 @@ function LabelMarks({ issues, onChange, ...rest }: MarksProps) {
   return (
     <MarksPopover
       {...rest}
-      lists={issues.map((i) => i.labels)}
+      counts={new Map(labelCounts(issues).map((l) => [l.label, l.count]))}
+      total={issues.length}
       rows={rows}
       query={query}
       onQuery={setQuery}
@@ -816,7 +838,7 @@ function LabelMarks({ issues, onChange, ...rest }: MarksProps) {
         setMade([...made, key]);
         setQuery("");
       }}
-      onMarks={(marks) => onChange({ kind: "labels", marks })}
+      onMarks={(marks) => onChange(...marks.map(([label, add]) => ({ type: "label" as const, label, add })))}
     />
   );
 }
@@ -830,7 +852,8 @@ function MarksPopover({
   label,
   place,
   onClose,
-  lists,
+  counts,
+  total,
   rows,
   query,
   onQuery,
@@ -842,23 +865,26 @@ function MarksPopover({
   label: string;
   place: Place;
   onClose: () => void;
-  lists: string[][];
+  /** How many of the tasks have each. */
+  counts: ReadonlyMap<string, number>;
+  total: number;
   rows: MarkRow[];
   query: string;
   onQuery: (query: string) => void;
   searchLabel: string;
   empty: string;
   onMark?: (key: string) => void;
-  onMarks: (marks: ReadonlyMap<string, boolean>) => void;
+  onMarks: (marks: [key: string, add: boolean][]) => void;
 }) {
   const { t } = useTranslation();
   const id = useId();
   const [marks, setMarks] = useState<ReadonlyMap<string, boolean>>(new Map());
   // The ones they have as it opens come first, and keep their place while boxes change.
-  const [first] = useState(() => new Set(lists.flat()));
+  const [first] = useState(() => new Set(counts.keys()));
   const sorted = [...rows].sort((a, b) => Number(first.has(b.key)) - Number(first.has(a.key)));
+  const markFor = (key: string) => markOf(counts.get(key) ?? 0, total);
   const press = (key: string) => {
-    const was = markOf(lists, key);
+    const was = markFor(key);
     const to = nextMark(was, marks.get(key) ?? was);
     const next = new Map(marks);
     if (to === was || to === "indeterminate") next.delete(key);
@@ -868,7 +894,7 @@ function MarksPopover({
   };
   const done = () => {
     onClose();
-    if (marks.size > 0) onMarks(marks);
+    if (marks.size > 0) onMarks([...marks]);
   };
   return (
     <Popover
@@ -896,7 +922,7 @@ function MarksPopover({
             <label key={r.key} htmlFor={`${id}${r.key}`} className="scope-row">
               <Checkbox
                 id={`${id}${r.key}`}
-                checked={marks.get(r.key) ?? markOf(lists, r.key)}
+                checked={marks.get(r.key) ?? markFor(r.key)}
                 onCheckedChange={() => press(r.key)}
               />
               {r.leading}

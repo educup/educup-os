@@ -133,6 +133,7 @@ const UNNAMED: Record<string, Record<string, number>> = {
     "apps/web/src/pages/ChannelPage.tsx MessageRow serverBody": 1,
     "apps/web/src/pages/HomePage.tsx InboxRow latestText": 1,
     "apps/web/src/pages/HomePage.tsx RecentRow previewBody": 2,
+    "apps/web/src/pages/InboxSaved.tsx SavedRow latestText": 1,
     "apps/web/src/pages/NotificationsPage.tsx InboxItemRow itemWords": 1,
     "apps/web/src/pages/NotificationsPage.tsx InboxRead itemWords": 1,
     "apps/web/src/pages/NotificationsPage.tsx InboxRow itemWords": 1,

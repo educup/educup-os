@@ -17,6 +17,7 @@ export const strings: Partial<PushStrings> = {
   callIncomingBody: "Ketuk untuk menjawab.",
   callMissedTitle: (a) => `Panggilan tak terjawab dari ${a}`,
   callMissedBody: "Ketuk untuk menelepon balik.",
+  messageReminderTitle: "Pengingat",
   missionStoppedTitle: "Sebuah misi berhenti",
   routineFailedTitle: "Sebuah rutinitas tidak selesai",
   runFailedTitle: (a) => `${a} tidak bisa menyelesaikannya`,

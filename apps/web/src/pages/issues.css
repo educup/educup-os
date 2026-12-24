@@ -692,7 +692,8 @@ html .issue-card:focus-visible:not([data-pointed]) {
   text-decoration: none;
   transition: background 0.12s;
 }
-.issue-list__row:hover {
+.issue-list__row:hover,
+.issue-list > li:has(> .issue-cell:hover) > .issue-list__row {
   background: color-mix(in srgb, var(--ink) 4%, transparent);
 }
 .issue-list__row.is-on {
@@ -725,10 +726,6 @@ html .issue-list__row:focus-visible:not([data-pointed]) {
 }
 .issue-list__row > .issue-card__who {
   grid-area: who;
-}
-/* Narrow, a row is a card: its task opens with every field. */
-.issue-cell {
-  display: none;
 }
 .issue-sr {
   position: absolute;
@@ -917,7 +914,7 @@ html .issue-list__row:focus-visible:not([data-pointed]) {
   /* No named areas here: a cell's column is the table's line of its name. The row's start room stands in the
      number's column; a cell keeps its own room from its column's hairlines. */
   .issue-table .issue-list__row {
-    /* On the line its cells and its box are on, under them. */
+    /* With its cells over it, all in one line: placed by itself it would go under them. */
     grid-row: 1;
     grid-template-areas: none;
     gap: 0;
@@ -959,12 +956,12 @@ html .issue-list__row:focus-visible:not([data-pointed]) {
   }
   /* A cell to change, over what the row says in its column: the whole cell, from hairline to hairline. */
   .issue-table .issue-cell {
+    /* Over the row's link, which is positioned too and comes before it. */
+    position: relative;
     display: block;
     grid-row: 1;
     align-self: stretch;
     min-width: 0;
-    /* Its ring stands off the hairlines. */
-    border: 2px solid transparent;
     border-radius: var(--radius-sm);
     cursor: pointer;
   }
@@ -1174,6 +1171,17 @@ html .issue-table__sort:focus-visible:not([data-pointed]) {
   display: none;
 }
 /* An empty group while a card moves: what a drop there does. */
+/* A cell's people or labels, with the room a dialog gives them. */
+.issue-cellpop {
+  box-sizing: border-box;
+  width: 340px;
+  max-width: calc(100vw - 2 * var(--space-4));
+  padding: var(--space-3);
+}
+/* Narrow, a row is a card: its task opens with every field. */
+.issue-cell {
+  display: none;
+}
 .issue-list__drop {
   padding: 12px 14px;
   font-size: 13.5px;

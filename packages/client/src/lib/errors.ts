@@ -341,6 +341,7 @@ const KNOWN = {
   "routine.github_author_invalid": "errors.routine.githubAuthorInvalid",
   "routine.github_repo_not_allowed": "errors.routine.githubRepoNotAllowed",
   "routine.github_path_invalid": "errors.said.tooLong",
+  "saved_messages.full": "errors.said.tooMany",
   "routine.github_filter_too_many": "errors.said.tooMany",
   "routine.github_commenter_not_member": "errors.said.notInWorkspace",
   "routine.webhook_paused": "errors.routine.webhookPaused",

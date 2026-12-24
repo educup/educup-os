@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { BULK_AT_ONCE, type BulkWrite, inPool, putBack } from "../lib/issue-bulk";
+import { runBulk } from "../lib/bulk-issues";
+import { type BulkWrite, putBack } from "../lib/issue-bulk";
 import { applyEdits, type Before, editWhere } from "../lib/optimistic";
 import { useApi } from "./context";
 import { keys } from "./keys";
@@ -21,7 +22,7 @@ export function useIssuesBulk(orgId: string) {
     // Who asked says what failed, for all of them in one line.
     meta: { silent: true },
     mutationFn: async (writes: BulkWrite[]) => {
-      const failed = await inPool(writes, BULK_AT_ONCE, ({ id, patch }) =>
+      const { failed } = await runBulk(writes, ({ id, patch }) =>
         patch ? api.issues.update(orgId, id, patch) : api.issues.delete(orgId, id),
       );
       return failed.map(({ item, error }) => ({ id: item.id, error }));

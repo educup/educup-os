@@ -262,6 +262,7 @@ const LODI_APP_ONLY: Record<string, string> = {
   "DELETE /me/avatar": SCREEN_STATE,
   "PUT /me/chat": SCREEN_STATE,
   "PUT /me/issues-view": SCREEN_STATE,
+  "PUT /saved-messages/:messageId": SCREEN_STATE,
   "PUT /me/right-hand-place": SCREEN_STATE,
   "PATCH /me/sidebar": SCREEN_STATE,
   "PUT /me/sidebar": SCREEN_STATE,

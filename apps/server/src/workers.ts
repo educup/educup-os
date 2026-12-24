@@ -95,6 +95,7 @@ import {
   sweepPlugins,
   sweepSupportRequests,
   sweepWidgetDrafts,
+  tellMessageReminders,
   type VoiceDeps,
   wakeSnoozedNotifications,
   workerLive,
@@ -788,6 +789,8 @@ export function startWorkers(deps: WorkerDeps) {
   every("notifications", WORKER_INTERVALS_MS.notifications, async () => {
     const woke = await wakeSnoozedNotifications({ db, pubsub: deps.pubsub });
     if (woke > 0) log.info("snoozed notifications back", { woke });
+    const reminded = await tellMessageReminders({ db, pubsub: deps.pubsub });
+    if (reminded > 0) log.info("message reminders told", { reminded });
   });
 
   every("rightHand", WORKER_INTERVALS_MS.rightHand, async () => {

@@ -228,7 +228,7 @@ describe("Notificações", () => {
     await settle(4);
     const title = screen().getByRole("heading", { level: 1, name: "Caixa de entrada" });
     // The count's line, under the title, above the filters.
-    const meta = title.closest(".ib-head")?.querySelector(".ac-pagehead__text > .ac-pagehead__meta");
+    const meta = title.closest(".ib-head")?.querySelector(".ac-pagehead__metaline > .ac-pagehead__meta");
     expect(meta?.textContent).toBe("2 não lidas");
   });
 
@@ -238,7 +238,7 @@ describe("Notificações", () => {
     api.notifications.count = () => new Promise(() => {});
     await renderApp(`/org/${ORG_ID}/notifications?filter=all`, { api });
     await settle(8);
-    const meta = document.querySelector(".ib-head .ac-pagehead__text > .ac-pagehead__meta");
+    const meta = document.querySelector(".ib-head .ac-pagehead__metaline > .ac-pagehead__meta");
     expect(meta?.textContent).toBe("1 coisa esperando você");
   });
 
@@ -255,26 +255,43 @@ describe("Notificações", () => {
     }
   });
 
-  test("a compact header: the title and Marcar tudo como lido on one row, filters in their own toolbar", async () => {
+  test("a compact header: the counts and Marcar tudo como lido on one line, filters in their own toolbar", async () => {
     await go();
     const head = document.querySelector(".ib-head") as HTMLElement;
     // The filter toolbar stays independent of the selected tab.
-    expect([...head.children].map((c) => c.className)).toEqual(["ac-pagehead__row", "ac-pagehead__bar"]);
+    expect([...head.children].map((c) => c.className)).toEqual([
+      "ac-pagehead__row",
+      "ac-pagehead__metaline",
+      "ac-pagehead__bar",
+    ]);
     expect(head.querySelector(".ac-pagehead__titleline h1 + .ib-threads")).not.toBeNull();
     expect(head.querySelector(".ac-pagehead__bar .ib-filters .ac-filter")).not.toBeNull();
     const titleRow = head.querySelector(".ac-pagehead__row") as HTMLElement;
     expect(titleRow.querySelector("h1")?.textContent).toBe("Caixa de entrada");
-    expect(titleRow.querySelector(".ac-pagehead__actions .ib-readall")).not.toBeNull();
-    const line = head.querySelector(".ac-pagehead__text") as HTMLElement;
+    expect(head.querySelector(".ac-pagehead__metaline .ib-readall")).not.toBeNull();
+    const line = head.querySelector(".ac-pagehead__metaline") as HTMLElement;
     expect(line.querySelector(".ac-pagehead__meta")?.textContent).toBe("1 coisa esperando você\u00a0· 3 não lidas");
     expect(head.querySelector(".ac-pagehead__bar .ib-filter")?.textContent).toBe("Filtrar notificações");
     const css = (await Bun.file(new URL("../src/pages/notifications.css", import.meta.url).pathname).text()).replace(
       /\/\*[\s\S]*?\*\//g,
       "",
     );
-    // The title row wraps as every page's does (the kit's rule); Marcar tudo como lido stays beside it on a phone.
+    // The title row wraps as every page's does (the kit's rule).
     expect(css).not.toMatch(/\.ib-head \.ac-pagehead__(row|text|bar) \{/);
-    expect(css).toMatch(/\.ib-head \.ac-pagehead__actions \{[^}]*flex-basis: auto;/);
+  });
+
+  test("the header is the same boxes on every tab, also while its list loads, so the tabs under it stand still", async () => {
+    await go();
+    const boxes = () => [...document.querySelectorAll(".ib-head > *, .ib-head .ib-head__acts")].map((e) => e.className);
+    const before = boxes();
+    expect(before).toContain("ib-head__acts");
+    for (const name of ["Seguindo", "Adiadas", "Salvas", "Tudo", "Para você"]) {
+      const tabs = document.querySelector(".ib-quick") as HTMLElement;
+      await click(within(tabs).getByRole("button", { name }));
+      expect(boxes()).toEqual(before);
+      await settle(4);
+      expect(boxes()).toEqual(before);
+    }
   });
 
   test("E on the last unread item: the summary changes while filters stay in the toolbar", async () => {
@@ -285,13 +302,17 @@ describe("Notificações", () => {
     await renderApp(`/org/${ORG_ID}/notifications?filter=all`, { api: createFakeApi(state) });
     await settle(8);
     const head = document.querySelector(".ib-head") as HTMLElement;
-    const line = () => head.querySelector(".ac-pagehead__text") as HTMLElement;
+    const line = () => head.querySelector(".ac-pagehead__metaline") as HTMLElement;
     expect(line().querySelector(".ac-pagehead__meta")?.textContent).toBe("1 não lida");
     await open("n-a");
     await key(row("n-a"), "e");
     await settle(4);
     expect(row("n-a")).toBeNull();
-    expect([...head.children].map((c) => c.className)).toEqual(["ac-pagehead__row", "ac-pagehead__bar"]);
+    expect([...head.children].map((c) => c.className)).toEqual([
+      "ac-pagehead__row",
+      "ac-pagehead__metaline",
+      "ac-pagehead__bar",
+    ]);
     expect(head.querySelector(".ib-readall")).toBeNull();
     expect(line().querySelector(".ac-pagehead__meta")?.textContent).toBe("Nada novo por aqui.");
     expect(head.querySelector(".ac-pagehead__bar .ib-filter")?.textContent).toBe("Filtrar notificações");
@@ -326,7 +347,7 @@ describe("Notificações", () => {
     const { state, router } = await go();
     const title = screen().getByRole("heading", { level: 1, name: "Caixa de entrada" });
     // What waits and how many are unread: one line under the title.
-    const meta = title.closest(".ib-head")?.querySelector(".ac-pagehead__text > .ac-pagehead__meta");
+    const meta = title.closest(".ib-head")?.querySelector(".ac-pagehead__metaline > .ac-pagehead__meta");
     expect(meta?.textContent).toBe("1 coisa esperando você\u00a0· 3 não lidas");
     const waiting = screen().getByRole("region", { name: "Esperando você" });
     // The groups' head: the title and how many, nothing else.
@@ -387,7 +408,7 @@ describe("Notificações", () => {
     const filter = () => document.querySelector(".ib-head .ac-pagehead__bar .ib-filter") as HTMLElement;
     expect(filter().textContent).toBe("Filtrar notificações");
     expect(document.querySelector(".ac-pagehead__actions .ib-filter")).toBeNull();
-    expect(document.querySelector(".ac-pagehead__actions .ib-readall")).not.toBeNull();
+    expect(document.querySelector(".ac-pagehead__metaline .ib-readall")).not.toBeNull();
     const menu = await filterMenu();
     const names = [
       /Tudo/,
@@ -396,6 +417,7 @@ describe("Notificações", () => {
       /Não lidas/,
       /Reações/,
       /Atualizações/,
+      /Salvas/,
       /Pedidos decididos/,
       /Melhorias dos agentes/,
       /Concluídas/,
@@ -409,10 +431,10 @@ describe("Notificações", () => {
     ]);
     expect(menu.getByRole("menuitemradio", { checked: true }).textContent).toBe("Tudo4");
     expect(radios[3]?.textContent).toBe("Não lidas3");
-    // The two histories and what is done are other lists: no count of the inbox's on them.
-    expect(radios[6]?.textContent).toBe("Pedidos decididos");
-    expect(radios[7]?.textContent).toBe("Melhorias dos agentes");
-    expect(radios[8]?.textContent).toBe("Concluídas");
+    // What I keep, the two histories and what is done are other lists: no count of the inbox's on them.
+    expect(radios[7]?.textContent).toBe("Pedidos decididos");
+    expect(radios[8]?.textContent).toBe("Melhorias dos agentes");
+    expect(radios[9]?.textContent).toBe("Concluídas");
     await click(radios[4] as HTMLElement);
     await settle(4);
     expect(filter().textContent).toBe("Reações");
@@ -2231,7 +2253,7 @@ test("Inbox search matches a thread title and restores the list when cleared", a
 test("thread library opens from the Inbox header and restores the selected tab", async () => {
   const { router } = await go();
   const tabs = document.querySelector(".ib-quick") as HTMLElement;
-  await click(within(tabs).getAllByRole("button")[3] as HTMLElement);
+  await click(within(tabs).getAllByRole("button")[4] as HTMLElement);
   await settle(4);
   const inboxTitle = document.title;
   expect(inboxTitle).toContain("Caixa de entrada");
