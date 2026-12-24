@@ -15,7 +15,7 @@ import {
 } from "@agenteschat/adapters/proxy-dial";
 import { and, type Database, eq, gte, isNull, schema } from "@agenteschat/db";
 import { recordAudit } from "./audit";
-import { openSecret, sealSecret } from "./crypto";
+import { openSecret, openSecretIfPossible, sealSecret } from "./crypto";
 import { publishDevicesChanged } from "./devices";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { getMachine } from "./machines";
@@ -272,11 +272,13 @@ export async function testAgentProxy(
         ),
       );
     if (!row) throw new NotFoundError("No proxy is set here");
-    raw = await openSecret(
+    const saved = await openSecretIfPossible(
       deps.keyWrappers,
       { ciphertext: row.secretCiphertext, wrappedDataKey: row.wrappedDataKey, kekId: row.kekId },
       aad(row.orgId, row.id),
     );
+    if (saved === null) throw new ValidationError("Give the proxy's address again", "proxy.invalid");
+    raw = saved;
   }
   const proxy = await checkProxyUrl(raw, deps.resolveHost);
   // Dialled at the address just checked, never by its name again: a name that resolves anew could point inside.

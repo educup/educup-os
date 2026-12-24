@@ -1,10 +1,18 @@
 import { describe, expect, test } from "bun:test";
 import type { IssuesView, NamedIssuesView } from "@agenteschat/client";
-import { discarded, hasViews, isViewChanged, MY_VIEW, openViewId, viewsOf } from "@agenteschat/client/lib/issue-views";
+import {
+  discarded,
+  isViewChanged,
+  MY_VIEW,
+  openViewId,
+  projectShown,
+  tasksOpenOn,
+} from "@agenteschat/client/lib/issue-views";
 import { ISSUES_VIEW_DEFAULT, withIssuesView } from "@agenteschat/client/lib/issues-view";
+import { projectSync } from "@agenteschat/client/lib/project-sync";
 import { isFiltered, lookOf, NO_FILTERS } from "../../src/features/issues/logic";
 
-const own = { board: false, bySprint: false, sprint: "", who: "", sorts: [] };
+const own = { board: false, bySprint: false, sprint: "", who: "", sorts: [], project: "", github: "" };
 const named = (id: string, over: Partial<NamedIssuesView> = {}): NamedIssuesView => ({
   id,
   projectId: null,
@@ -13,6 +21,7 @@ const named = (id: string, over: Partial<NamedIssuesView> = {}): NamedIssuesView
   view: ISSUES_VIEW_DEFAULT,
   mine: ISSUES_VIEW_DEFAULT,
   open: false,
+  last: false,
   ...over,
 });
 
@@ -25,6 +34,14 @@ describe("the named views of Tasks on the phone", () => {
       sprints: ["current"],
       assignees: ["person:u1"],
     });
+  });
+
+  test("the project and the GitHub filter are the view's own on every device, my own view's too", () => {
+    const look = lookOf(null, { ...own, project: "p1", github: "has:pr" });
+    expect(look).toMatchObject({ project: "p1", github: "has:pr", layout: "list" });
+    expect(isFiltered(look)).toBe(true);
+    // Clearing the filters leaves the project, which has its own chip.
+    expect(withIssuesView(look, NO_FILTERS)).toMatchObject({ project: "p1", github: "" });
   });
 
   test("an open one decides everything, whatever was picked before", () => {
@@ -55,21 +72,60 @@ describe("the named views of Tasks on the phone", () => {
     expect(cleared.layout).toBe("list");
   });
 
-  test("the one opened last opens, unless another is chosen; one that is gone is the person's own", () => {
-    const tabs = [named("a"), named("b", { open: true })];
+  test("the one opened last of all opens, unless another is chosen, and one that is gone is the person's own", () => {
+    const mine = named(MY_VIEW, { private: true });
+    const tabs = [named("a", { open: true }), mine, named("b", { open: true, last: true })];
     expect(openViewId(tabs, undefined)).toBe("b");
     expect(openViewId(tabs, "a")).toBe("a");
     expect(openViewId(tabs, MY_VIEW)).toBe(MY_VIEW);
     expect(openViewId(tabs, "gone")).toBe(MY_VIEW);
-    expect(openViewId([], undefined)).toBe(MY_VIEW);
+    expect(openViewId([mine], undefined)).toBe(MY_VIEW);
   });
 
-  test("each place has its own, and the tasks with no project have none", () => {
-    const all = [named("a"), named("p", { projectId: "p1" })];
-    expect(viewsOf(all, "").map((v) => v.id)).toEqual(["a"]);
-    expect(viewsOf(all, "p1").map((v) => v.id)).toEqual(["p"]);
-    expect(viewsOf(all, "none")).toEqual([]);
-    expect(hasViews("none")).toBe(false);
+  test("a view opens over its project, and a link to a project's board over that one", () => {
+    const over = (project: string) => withIssuesView({}, { project, github: "has:pr" });
+    const tabs = [
+      named(MY_VIEW, { last: true }),
+      named("p", { projectId: "p1", view: over("p1"), mine: over("p1"), open: true }),
+      named("q", { projectId: "p2", view: over("p2"), mine: over("p1") }),
+    ];
+    expect(tasksOpenOn(tabs, {})).toEqual({ id: MY_VIEW, project: "", github: "" });
+    expect(tasksOpenOn(tabs, { view: "p" })).toEqual({ id: "p", project: "p1", github: "has:pr" });
+    expect(tasksOpenOn(tabs, { view: "p", project: "all" }).project).toBe("");
+    expect(tasksOpenOn(tabs, { project: "p1" }).id).toBe("p");
+    // Never opened: the person's own, over it.
+    expect(tasksOpenOn(tabs, { project: "p2" })).toEqual({ id: MY_VIEW, project: "p2", github: "" });
+    expect(projectShown("none", "p1")).toBe("none");
+  });
+
+  test("another project is a change to the view, taken back by Discard", () => {
+    const view = withIssuesView({}, { project: "p1" });
+    const mine = withIssuesView(view, { project: "" });
+    expect(isViewChanged({ view, mine })).toBe(true);
+    expect(discarded({ view, mine }).project).toBe("p1");
+  });
+
+  test("a project's GitHub mark: for who may connect it or sees its board, in each state", () => {
+    const board = { mode: "inbound", items: [{ repository: "example/a" }, { repository: "example/a" }] };
+    const on = { state: "active", mode: "two-way", failed: false, repositories: ["example/b"] };
+    expect(projectSync(false, null, null)).toBeNull();
+    expect(projectSync(false, null, undefined)).toBeNull();
+    expect(projectSync(true, undefined, null)).toMatchObject({ state: "loading", says: ["common.loading"] });
+    expect(projectSync(true, null, null)).toMatchObject({ state: "off", says: ["githubApp.notConnected"] });
+    expect(projectSync(false, null, board)).toEqual({
+      state: "working",
+      says: ["githubApp.state_active", "githubApp.syncTitles.inbound"] as never,
+      repositories: ["example/a"],
+    });
+    expect(projectSync(true, on, null)).toMatchObject({ state: "working", repositories: ["example/b"] });
+    expect(projectSync(true, { ...on, state: "completed" }, null)?.state).toBe("working");
+    expect(projectSync(true, { ...on, state: "paused" }, null)?.state).toBe("paused");
+    expect(projectSync(true, { ...on, state: "disconnected" }, null)?.state).toBe("off");
+    // A sync that failed says so whatever else it is.
+    expect(projectSync(true, { ...on, state: "paused", failed: true }, null)).toMatchObject({
+      state: "attention",
+      says: ["githubApp.syncTitles.failed", "githubApp.syncTitles.two-way"],
+    });
   });
 
   test("folds and widths never change a view; any other part does, and Discard keeps the person's own", () => {

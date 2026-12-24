@@ -140,7 +140,6 @@ import { ApiError, codeSuggestionOf } from "@agenteschat/client";
 import { moveInGroups } from "@agenteschat/client/lib/agent-groups";
 import { answersOthers, audienceOf, listsAllAgents } from "@agenteschat/client/lib/audience";
 import type { ChatPrefs } from "@agenteschat/client/lib/chat-look";
-import { ISSUES_VIEW_DEFAULT } from "@agenteschat/client/lib/issues-view";
 import { freeHandle, takenHandles } from "@agenteschat/client/lib/new-agent";
 import { stepIndex } from "@agenteschat/client/lib/onboarding";
 import type { PlanModel } from "@agenteschat/client/lib/plans";
@@ -977,8 +976,10 @@ export interface FakeState {
   sidebarItemsError?: ApiError;
   /** The sidebar's sections in my order (`orgs.sidebarOrder`); unset = the default. */
   sidebarOrder?: SidebarSection[];
-  /** How I look at Tarefas (`orgs.issuesView`); unset = never changed (the default). */
+  /** "My view" of the tasks as I have it now (`issues.views`); unset = never changed (the default). */
   issuesView?: IssuesView;
+  /** The rest of it: its name, as saved (unset: as I have it), how many views stand before it. */
+  ownView?: { name?: string; view?: IssuesView; index?: number; last?: boolean };
   /** Tasks' named views as I have them (ADR 0333), in their order; none unless a test says so. */
   issueViews?: NamedIssuesView[];
   /** The fields a project shared from GitHub brings, by project. */
@@ -2999,12 +3000,6 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         log("orgs.setSidebarOrder", orgId, order);
         state.sidebarOrder = order ? [...order] : undefined;
         return [...(order ?? sidebarSections(personalOrg(orgId)))];
-      },
-      issuesView: async () => structuredClone(state.issuesView ?? ISSUES_VIEW_DEFAULT),
-      setIssuesView: async (orgId, view) => {
-        log("orgs.setIssuesView", orgId, view);
-        state.issuesView = structuredClone(view);
-        return structuredClone(view);
       },
       sidebarToolOrder: async (orgId) => [...(state.sidebarToolOrder ?? sidebarItemOrder(personalOrg(orgId)))],
       setSidebarToolOrder: async (orgId, order) => {

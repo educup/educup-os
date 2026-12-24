@@ -131,11 +131,11 @@ function usePlace(orgId: string) {
   const view = useOpenView(orgId);
   const search = useRouterState({
     select: (s) => {
-      const { project, scope, due } = s.location.search as { project?: string; scope?: string; due?: string };
-      return [project, scope, due].join(" ");
+      const { scope, due } = s.location.search as { scope?: string; due?: string };
+      return [scope, due].join(" ");
     },
   });
-  return `${orgId} ${view.id} ${view.layout} ${search}`;
+  return `${orgId} ${view.id} ${view.project} ${view.layout} ${search}`;
 }
 
 /**

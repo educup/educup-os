@@ -120,14 +120,14 @@ describe("Tarefas' list as a table", () => {
     expect(guide.hidden).toBe(false);
     expect(guide.style.gridColumn).toBe("label / priority");
     expect(el.getAttribute("aria-valuenow")).toBe(String(label.base + 60));
-    expect(state.calls.filter((c) => c.method === "orgs.setIssuesView")).toHaveLength(0);
+    expect(state.calls.filter((c) => c.method === "issues.keepView")).toHaveLength(0);
     await act(async () => fireEvent.pointerMove(el, pointer(540)));
-    expect(state.calls.filter((c) => c.method === "orgs.setIssuesView")).toHaveLength(0);
+    expect(state.calls.filter((c) => c.method === "issues.keepView")).toHaveLength(0);
 
     // Let go: saved once, with the grouping and the filters.
     await act(async () => fireEvent.pointerUp(el, pointer(540)));
     await settle(3);
-    expect(state.calls.filter((c) => c.method === "orgs.setIssuesView")).toHaveLength(1);
+    expect(state.calls.filter((c) => c.method === "issues.keepView")).toHaveLength(1);
     expect(state.issuesView).toEqual(listView({ widths: { label: label.base + 40 } }));
     expect(track("label")).toBe(`${label.base + 40}px`);
     expect(guide.hidden).toBe(true);
@@ -156,7 +156,7 @@ describe("Tarefas' list as a table", () => {
 
   test("dragged back to its own width, or a drag given up, keeps nothing", async () => {
     const { state } = await go(listView({ widths: { label: 200 } }));
-    const saves = () => state.calls.filter((c) => c.method === "orgs.setIssuesView").length;
+    const saves = () => state.calls.filter((c) => c.method === "issues.keepView").length;
     expect(track("label")).toBe("200px");
     // The browser takes the pointer away (a call comes in, the window loses it): the column goes back.
     const el = grip("Rótulo");

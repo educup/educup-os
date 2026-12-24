@@ -102,6 +102,8 @@ export const ISSUES_VIEW_DEFAULT: IssuesView = {
     sprint: true,
     fields: true,
   },
+  project: "",
+  github: "",
   assignees: [],
   priorities: [],
   labels: [],
@@ -128,10 +130,11 @@ export const withIssuesView = (view: Partial<IssuesView>, change: IssuesViewChan
     fields: { ...ISSUES_VIEW_DEFAULT.fields, ...view.fields, ...change.fields },
   };
 };
-/** A view as it is kept, whole: an older server's, or one this device saved before an update. */
-export const wholeIssuesView = (view: Partial<IssuesView>) => withIssuesView(view, {});
 
-/** Whether the view is the one everybody starts with ("Voltar ao padrão" only shows when it isn't). */
+/**
+ * Whether the view looks as the one everybody starts with ("Voltar ao padrão" only shows when it doesn't). Which tasks
+ * it is over, its project and its GitHub filter, is not how it looks: `useKeepIssueView` leaves both as they are.
+ */
 export function isDefaultIssuesView(view: IssuesView) {
   const d = ISSUES_VIEW_DEFAULT;
   return (
