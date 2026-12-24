@@ -5,7 +5,7 @@ import { mediaWord } from "@agenteschat/client/lib/media";
 import { latestText } from "@agenteschat/client/lib/message-body";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { Button, LIST_AVATAR, ListRow, SkeletonList, useToast } from "@/ui";
+import { Button, LIST_AVATAR, ListRow, SkeletonList, Text, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { chatHref } from "../links/logic";
 import { useWarm } from "../links/warm";
@@ -82,7 +82,13 @@ export function InboxSaved({ saved, onClear }: { saved: ReturnType<typeof useSav
             leading={<Face who={m.author} size={LIST_AVATAR} live={false} />}
             title={dir.nameOf(m.author)}
             time={when.short(m.createdAt)}
-            {...(m.remindAt ? { over: t("savedMessages.reminderAt", { when: whenLabel(new Date(m.remindAt)) }) } : {})}
+            over={
+              m.remindAt ? (
+                <Text variant="small" tone="muted">
+                  {t("savedMessages.reminderAt", { when: whenLabel(new Date(m.remindAt)) })}
+                </Text>
+              ) : undefined
+            }
             sub={words || t("savedMessages.noWords")}
           />
         );
