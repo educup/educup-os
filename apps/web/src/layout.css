@@ -3949,8 +3949,7 @@ html .profile-trigger:focus-visible:not([data-pointed]) {
 .workspace-menu {
   width: 280px;
 }
-/* Both menus fill the drawer's content, with the same inset at either edge as the account card. The workspace
-   menu opens from its right edge and reaches over the tools, giving long names the whole column on a phone. */
+/* Both menus fill the drawer's content, with the same inset at either edge as the account card. */
 @media (max-width: 760px) {
   .profile-menu {
     width: min(280px, calc(100vw - 80px));

@@ -1015,7 +1015,7 @@ export const Sidebar = memo(function Sidebar() {
           // A team's panel (ADR 0310): the workspace's menu, then Agora, Settings and the collapse; the rail has them at its
           // foot.
           <div className={cx("sidebar__org", !rail && "sidebar__org--bar")}>
-            <WorkspaceMenu summary={summary} compact={compact} />
+            <WorkspaceMenu summary={summary} />
             {!rail && <AgoraButton below={compact} className="sidebar__agora" />}
             {!rail && <SettingsEntry head />}
             {!rail && <Button {...collapseProps} size="sm" className="sidebar__head-collapse" />}
@@ -3574,7 +3574,7 @@ function AddWorkspace({ groups }: { groups: WorkspaceGroup[] }) {
  * (invite, members, apps, agents' access, skills, settings), Your workspaces and Add workspace. The invite dialog waits
  * for the menu to give focus back to the header, so closing it lands there.
  */
-function WorkspaceMenu({ summary, compact }: { summary: string | null; compact: boolean }) {
+function WorkspaceMenu({ summary }: { summary: string | null }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const place = useServerPlace();
@@ -3610,7 +3610,8 @@ function WorkspaceMenu({ summary, compact }: { summary: string | null; compact: 
     <Menu
       className="workspace-menu"
       label={label}
-      align={compact ? "end" : "start"}
+      // The one panel has no tool column before the header: it opens from the header's own edge in a phone's drawer too.
+      align="start"
       grow
       head={
         <span className="workspace-menu__face">
