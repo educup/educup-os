@@ -163,8 +163,13 @@ export async function textSummaryModel(
   sources: EndpointSources | undefined,
   selected?: string,
 ): Promise<{ model: string; own: boolean } | null> {
-  const model = await resolveSummaryWithSources(deps, orgId, sources);
-  if (selected && modelProvider(selected) === "custom") {
+  const own = selected !== undefined && modelProvider(selected) === "custom";
+  const model = await resolveSummaryWithSources(deps, orgId, sources).catch((error: unknown) => {
+    // No model of the workspace's: the run's own still reads its own words.
+    if (own && error instanceof EndpointSystemModelError) return null;
+    throw error;
+  });
+  if (own) {
     const ready = model && (await deps.gateway.hasModelCredential({ orgId, model, credentialId: null }));
     if (!ready) return { model: selected, own: true };
   }
@@ -401,7 +406,11 @@ const excerpt = (line: string, limit: number) =>
     : `${cutText(line, Math.floor(limit * 0.65))} […] ${cutTextEnd(line, Math.ceil(limit * 0.35) - 5)}`;
 
 /** Prefer the original conversation while it fits. On a long thread keep prior decisions and read new replies. */
-function threadPrompt(thread: ThreadView, current: ContextItem | null, windowTokens: number) {
+function threadPrompt(
+  thread: ThreadView,
+  current: ContextItem | null,
+  windowTokens: number,
+): NonNullable<OrgCall["history"]> | null {
   // At three characters per token, leave 40% of a small model's window for output and a margin.
   const room = Math.min(60_000, Math.floor(windowTokens * 3 * 0.6) - 1000);
   if (room < 512) return null;
@@ -410,11 +419,12 @@ function threadPrompt(thread: ThreadView, current: ContextItem | null, windowTok
     const body = small ? m.body : excerpt(m.body, 2000);
     return `${isTrustedMessage(m) ? "" : "[untrusted] "}${neutralizeUntrusted(`[${authorOf(thread, m)}]: ${body}`)}`;
   });
-  if (small && all.length <= THREAD_REPLY_LIMIT && all.join("\n").length <= room)
-    return `<thread>\n${all.join("\n")}\n</thread>`;
+  if (small && all.length <= THREAD_REPLY_LIMIT && all.join("\n").length <= room) return threadHistory(all.join("\n"));
   const prior = current ? excerpt(neutralizeUntrusted(current.content), Math.floor(room / 3)) : "";
   const label = current?.trust === "low" ? "[untrusted] " : "";
-  const head = prior ? `${label}[Earlier summary, updated by the messages below]\n${prior}\n[New messages]\n` : "";
+  const headed = (earlier: string) =>
+    `${label}[Earlier summary, updated by the messages below]\n${earlier}\n[New messages]\n`;
+  const head = prior ? headed(prior) : "";
   const through = prior && current?.sourceIds.at(-1);
   const index = through ? thread.messages.findIndex((m) => m.id === through) : -1;
   const lines = all.slice(index + 1);
@@ -429,7 +439,12 @@ function threadPrompt(thread: ThreadView, current: ContextItem | null, windowTok
   }
   if (limit < 40) return null;
   const text = lines.map((line) => excerpt(line, limit)).join("\n");
-  return `<thread>\n${head}${text}\n</thread>`;
+  // An endpoint's window is counted in bytes (`orgHistory`): words in another script take more, so it may cut further.
+  return {
+    text,
+    ...(prior ? { earlier: prior } : {}),
+    wrap: (history, earlier) => `<thread>\n${earlier ? headed(earlier) : ""}${history}\n</thread>`,
+  };
 }
 
 /**
@@ -489,7 +504,8 @@ async function summarizeThread(
       sources,
       ...(chosen.own ? { ownModel: true as const } : {}),
       system,
-      messages: [{ role: "user", content: prompt }],
+      messages: [],
+      history: prompt,
       maxTokens: Math.min(4096, agentOutputTokens(model, "low")),
       effort: "low",
       signal: AbortSignal.timeout(60_000),

@@ -48,7 +48,8 @@ test("an endpoint: its list, saved with a test per model, its models in the pick
   });
   expect(await listed.json()).toEqual({
     baseURL: "https://gw.example/v1",
-    models: [{ id: "llama-4" }, { id: "qwen-3" }],
+    // The window the gateway lists shows as the model is picked (DIVERGENCE.md, "Endpoint context windows").
+    models: [{ id: "llama-4", contextWindow: 1_000_000 }, { id: "qwen-3" }],
   });
 
   const created = await api("/credentials", {

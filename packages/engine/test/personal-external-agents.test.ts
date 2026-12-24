@@ -3186,10 +3186,10 @@ describe("a personal external agent's answer goes on only where its owner alone 
     expect(notice.audience).toEqual([bruno.id]);
     expect(notice.agentRunId ?? null).toBeNull();
     expect(words).toContain("Dot says: it is 42");
-    // Bruno's history keeps it, words and all: in the thread of the message that asked, where a turn that hands work
-    // on goes on (`moveHandOffTurnToThread`, ADR 0095 addendum of 2026-12-11).
-    expect(notice.threadId).not.toBeNull();
-    const own = await listMessages(f.db, bruno.id, f.org.id, channelId, { threadId: notice.threadId ?? undefined });
+    // Bruno's history keeps it, words and all: in the conversation he asked in, where a turn that hands work on stays
+    // (ADR 0095 addendum of 2026-12-15).
+    expect(notice.threadId).toBeNull();
+    const own = await listMessages(f.db, bruno.id, f.org.id, channelId, {});
     expect(JSON.stringify(own.find((m) => m.id === notice.id) ?? null)).toContain("Dot says: it is 42");
     // Anyone it wasn't checked for (a reader who came later) gets neither the message nor its words.
     const ana = await member("ana2");

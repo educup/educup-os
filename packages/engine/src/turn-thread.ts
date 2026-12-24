@@ -185,6 +185,8 @@ export async function postHandOffResult(
     meta: {
       replyTo,
       handOffResult: { fromMessageId: first.id },
+      // Who reads it reads what those runs reached (ADR 0283 §13, R19): the coordinator's, and each report's.
+      producerRunIds: [...new Set([run.id, ...parts.flatMap(({ message }) => message.agentRunId ?? [])])],
       ...(artifacts.length ? { artifacts } : {}),
       ...(single && first.meta.media ? { media: first.meta.media } : {}),
       ...(parts.some(({ message }) => message.meta.readOutside === true) ? { readOutside: true } : {}),

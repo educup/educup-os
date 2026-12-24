@@ -261,7 +261,7 @@ describe("Início", () => {
       const board = await home(...args);
       return {
         ...board,
-        tiles: board.tiles.map((tile) => (tile.key === "waiting" ? { ...tile, h: tile.h + 1 } : tile)),
+        tiles: board.tiles.map((tile) => (tile.key === "waiting" ? { ...tile, position: tile.position + 9 } : tile)),
       };
     };
     return api;

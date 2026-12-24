@@ -1,24 +1,11 @@
 import type { Approval } from "../api/types";
+import { byAsked } from "./approval-items";
 import { aheadPhase, approveAlwaysOffered } from "./approval-kind";
+
+export { approvalCardItems, byAsked } from "./approval-items";
 
 /** The longest reason a person gives with a decision. Mirror: `APPROVAL_REASON_MAX` in packages/engine approvals.ts. */
 export const APPROVAL_REASON_MAX = 1000;
-
-/** In the order the agent asked: by when, then by id (time-ordered), so two asked in the same instant keep theirs. */
-export const byAsked = (a: Pick<Approval, "createdAt" | "id">, b: Pick<Approval, "createdAt" | "id">) =>
-  a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
-
-/**
- * The requests on one approval card, oldest first: the card's own (`first`) and every request of the agent
- * that joined it in that conversation (same `messageId`, server side `openApprovalCard`).
- */
-export function approvalCardItems(list: readonly Approval[] | undefined, messageId: string, first?: Approval) {
-  const byId = new Map<string, Approval>();
-  // The first copy of an id wins: callers put the freshest list first.
-  for (const a of [...(list ?? []), ...(first ? [first] : [])])
-    if ((a.messageId === messageId || a === first) && !byId.has(a.id)) byId.set(a.id, a);
-  return [...byId.values()].sort(byAsked);
-}
 
 /**
  * What "Aprovar tudo" covers: the items still waiting that this person may decide, as listed now (the ids

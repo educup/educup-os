@@ -253,6 +253,7 @@ export {
   type StickerPickerLabels,
   stickerMoodsFor,
 } from "./components/MediaPicker";
+export { MediaRowButton, type MediaRowButtonProps } from "./components/MediaRowButton";
 export { Mention } from "./components/Mention";
 export {
   Menu,
@@ -414,8 +415,6 @@ export {
   List,
   ListRow,
   type ListRowProps,
-  MediaRowButton,
-  type MediaRowButtonProps,
   Meter,
   Notice,
   OptionCard,

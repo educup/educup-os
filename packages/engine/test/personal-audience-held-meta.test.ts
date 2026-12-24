@@ -21,6 +21,8 @@ const EXEMPT: Record<string, string> = {
     "a run's own returns (`runReturns`): a held line's words are read back through the held-text accessor (`heldMetaOf`)",
   "notice.from": "work analytics only: a held agent note counts as a person's line there, nothing else reads it",
   "notice.refs.check": "GitHub notices carry no run nor audience: never held",
+  "notice.refs.home":
+    "whether a colleague's report already stands in the person's thread: a held line without it only posts nothing back",
   "actionCard.params.why": "the right hand's approvals digest: a workspace agent's card, never held",
   "actionCard.slot": "the right hand's week card: a workspace agent's card, never held",
   "actionCard.period": "the right hand's week card: a workspace agent's card, never held",

@@ -34,7 +34,7 @@ import {
   sameSetups,
   setupsOutcome,
 } from "../lib/agents-bulk";
-import { approvalCardItems } from "../lib/approval-card";
+import { approvalCardItems } from "../lib/approval-items";
 import { type LevelsBefore, levelsBefore } from "../lib/approvals-level";
 import { artifactRefs } from "../lib/artifacts";
 import { callChannelOf } from "../lib/audience";
@@ -45,7 +45,7 @@ import { hidesAdminChannels } from "../lib/channel-access";
 import type { ChatPrefs } from "../lib/chat-look";
 import type { ChoiceAnswer } from "../lib/choices";
 import { newerSetup } from "../lib/computer";
-import { CONSULT_CONVERSATION_POLL_MS, CONSULT_GROUP_POLL_MS } from "../lib/consult-group";
+import { CONSULT_CONVERSATION_POLL_MS, CONSULT_GROUP_POLL_MS } from "../lib/consult-poll";
 import { forPeople } from "../lib/consultations";
 import {
   PHONE_LOOK_MS,
@@ -54,7 +54,7 @@ import {
   wifiPairLive,
   XCODE_FIX_POLL_MS,
   xcodeFixLive,
-} from "../lib/devices";
+} from "../lib/device-polls";
 import {
   answerWithin,
   isGone,

@@ -48,7 +48,10 @@ const EXPECTED: Record<string, Counts> = {
     ],
   },
   "calls/recap.ts": {
-    unlinked: ["a call's recap card: the voice service's transcript summary, never a personal agent"],
+    unlinked: [
+      "a call's recap card while it is written: who was in it and for how long, no words of the call",
+      "a call's recap card: the voice service's transcript summary, never a personal agent",
+    ],
   },
   "cancel.ts": { run: 1 },
   "channel-joins.ts": { unlinked: ["a join line: names", "a welcome's notice: names and the channel's own words"] },
@@ -147,6 +150,7 @@ const EXPECTED: Record<string, Counts> = {
   "team-map.ts": { unlinked: ["a person's reason for a move"] },
   "team-proposals.ts": { run: 1, stamped: 1, unlinked: ["a template's text (runs pass their own id)"] },
   "team-templates.ts": { unlinked: ["a template's greeting"] },
+  "turn-thread.ts": { linked: 1 },
   "wiki-dm.ts": { linked: 1 },
   "workspace-actions.ts": { run: 1 },
   "works.ts": { run: 6, stamped: 1, unlinked: ["people's asks passed to ended work"] },

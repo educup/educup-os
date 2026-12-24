@@ -7,6 +7,8 @@ import { isMediaAfterReply } from "./media";
 import { consultationOfNotice, noticeOf } from "./notices";
 import { reachHandoffs } from "./reach";
 
+export { CONSULT_CONVERSATION_POLL_MS, CONSULT_GROUP_POLL_MS } from "./consult-poll";
+
 /**
  * The questions an agent asked other agents in one turn, and the work it handed them, drawn as one slim row right
  * before the reply of that turn: the two faces with ⇄ between them and how long it took, several consulted agents
@@ -58,12 +60,6 @@ function endedState(reason: ConsultationCloseReason | null | undefined): Consult
   if (reason === "never_started" || reason?.startsWith("waited_")) return "neverStarted";
   return null;
 }
-
-/** Reloads the list this often while a question is out (a consulted agent that stops waiting sends no event). */
-export const CONSULT_GROUP_POLL_MS = 10_000;
-
-/** An opened question reloads this often while it's out: its agents' DM sends the page no events. */
-export const CONSULT_CONVERSATION_POLL_MS = 4_000;
 
 export function consultLineState(
   c: Pick<RunConsultation, "status" | "answer" | "expiresAt" | "waiting" | "closeReason">,
