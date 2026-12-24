@@ -97,7 +97,7 @@ export function OpenThread({
         title={title}
         onPointerEnter={warm}
         onFocus={warm}
-        onClick={() => (answer && actions.reply ? actions.reply(answer) : actions.openThread?.(threadId))}
+        onClick={() => (answer && actions.replyInThread ? actions.replyInThread(answer) : actions.openThread?.(threadId))}
       >
         {children}
       </button>

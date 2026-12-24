@@ -256,10 +256,15 @@ const QUIET_KINDS =
   readFileSync(new URL("../src/over-pages.css", import.meta.url), "utf8")
     .match(/:is\(([^)]*)\)\[data-after="line"\]/)?.[1]
     ?.trim() ?? "";
+/** Inside an `Activity` that hides it: React keeps its rows, not displayed, and runs none of its effects. */
+const hiddenByReact = (el: HTMLElement | null): boolean =>
+  el !== null && (el.style.display === "none" || hiddenByReact(el.parentElement));
 // The styles space a conversation by what each thing in it says stands before it (`chat/row-gaps.ts`): one that says
 // otherwise, or a kind of line they don't name, stands too near or too far. Any test that draws a conversation finds it.
 afterEach(() => {
-  for (const list of document.querySelectorAll(".channel__messages")) {
+  for (const list of document.querySelectorAll<HTMLElement>(".channel__messages")) {
+    // Kept behind a coding thread (`CodingWorkspace`), it isn't followed: shown again, everything in it is looked at.
+    if (hiddenByReact(list)) continue;
     // What a browser tells its observers before it draws, this DOM tells them a task later.
     settleGaps(list);
     for (const el of list.children) {

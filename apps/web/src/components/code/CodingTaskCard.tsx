@@ -51,7 +51,7 @@ export function CodingTaskCard({
     const current = !task.isError && data?.id === id && data.threadId === message.id ? data : undefined;
     const status = current && codingIndicator(current, readOnly);
     const link = codingThreadLink(current, readOnly);
-    const canReply = link === "threads.view.composer" && actions.reply;
+    const canReply = link === "threads.view.composer" && actions.replyInThread;
     const via = current && t("coding.via", { agent, app: codingAppLabel(current.provider) });
     const title = thread?.title?.trim() || current?.title || fallback;
     const replies = thread?.replyCount ? t("threads.line.replies", { count: thread.replyCount }) : null;
