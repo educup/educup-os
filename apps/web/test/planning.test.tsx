@@ -184,7 +184,7 @@ describe("Issues (board and list)", () => {
       await act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" }));
       await settle(2);
     };
-    // Me first, then the agents and the people with a task here, then nobody; then the priorities; then the labels the
+    // Whoever reads it first, then the agents and the people with a task here, then nobody; then the priorities; then the labels the
     // tasks here have.
     let menu = await filterMenu("Filtro");
     expect(
@@ -192,7 +192,7 @@ describe("Issues (board and list)", () => {
         .getAllByRole("menuitemcheckbox")
         .map((o) => o.querySelector(".ac-menu__label")?.textContent),
     ).toEqual([
-      "Eu",
+      "Atribuídas a mim",
       "Ada",
       "Atlas",
       "João",
@@ -220,9 +220,9 @@ describe("Issues (board and list)", () => {
     expect(state.issuesView?.assignees).toEqual([]);
     // Mine: none here.
     menu = await filterMenu("Filtro");
-    await pickIn(menu, "Eu");
+    await pickIn(menu, "Atribuídas a mim");
     expect(screen().getByText("Nenhuma tarefa com esses filtros.")).toBeTruthy();
-    await pickIn(menu, "Eu");
+    await pickIn(menu, "Atribuídas a mim");
     await pickIn(menu, "Alta");
     await closeMenu();
     expect(

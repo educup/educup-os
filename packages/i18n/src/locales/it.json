@@ -9657,7 +9657,6 @@
     "showCanceled": "Mostra annullate",
     "filterButton": "Filtro",
     "filterValue": "{{filter}}: {{value}}",
-    "me": "Io",
     "display": {
       "title": "Visualizzazione",
       "label": "Visualizzazione: {{layout}} · {{group}}",

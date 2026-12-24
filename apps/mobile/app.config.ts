@@ -60,6 +60,7 @@ export const APP_LINK_PATTERNS = [
   "/org/*/proposals",
   "/org/*/task-manager",
   "/org/*/notifications",
+  "/org/*/missions",
   "/org/*/issues",
   "/org/*/issues/*",
   "/org/*/routines",

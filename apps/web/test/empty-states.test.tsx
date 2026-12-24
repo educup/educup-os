@@ -187,10 +187,10 @@ describe("never empty before the answer, and never on an error", () => {
 
 describe("a head button and a shortcut follow the empty state's gate", () => {
   test("Missões: one Nova missão for who may, none for who may not", async () => {
-    await go(fresh(), "threads?tab=missions");
+    await go(fresh(), "missions");
     expect(screen().getAllByRole("button", { name: "Nova missão" })).toHaveLength(1);
     cleanup();
-    await go(fresh(["read"]), "threads?tab=missions");
+    await go(fresh(["read"]), "missions");
     expect(screen().queryByRole("button", { name: "Nova missão" })).toBeNull();
   });
 

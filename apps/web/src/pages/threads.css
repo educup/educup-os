@@ -15,6 +15,9 @@
   flex-direction: column;
   gap: var(--space-4);
   container: threads / inline-size;
+  /* A reading column. */
+  width: min(100%, 1280px);
+  margin-inline: auto;
 }
 
 /* Out over the page's side room: where the tabs scroll, they slide under the work area's edges. */
@@ -373,11 +376,6 @@ html .thread-row__resolved:focus-visible:not([data-pointed]) {
       visibility: visible;
     }
   }
-}
-/* Agent missions shares the full task width. Only inbox threads use a reading column. */
-.threads__main--inbox {
-  width: min(100%, 1280px);
-  margin-inline: auto;
 }
 .threads__main .ib-quick {
   align-self: start;
