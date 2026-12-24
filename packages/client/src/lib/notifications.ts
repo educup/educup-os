@@ -29,19 +29,20 @@ export const NOTIFICATION_FILTERS = [
   "updates",
 ] as const satisfies Exclude<NotificationFilter, "done">[];
 
-/** The two histories have their own queries. Neither is a notification count or a target for bulk actions. */
+/** What I keep for myself (ADR 0332) and the two histories have their own queries. None is a notification count or a target for bulk actions. */
 export const INBOX_FILTERS = [
   "forYou",
   "following",
   "snoozed",
   ...NOTIFICATION_FILTERS,
+  "saved",
   "requests",
   "proposals",
   "done",
 ] as const;
 export type InboxFilter = (typeof INBOX_FILTERS)[number];
-export const isHistoryFilter = (filter: InboxFilter): filter is "requests" | "proposals" =>
-  filter === "requests" || filter === "proposals";
+export const isHistoryFilter = (filter: InboxFilter): filter is "saved" | "requests" | "proposals" =>
+  filter === "saved" || filter === "requests" || filter === "proposals";
 /** History views keep the default notifications query warm while they show their own lists. */
 export const inboxListFilter = (filter: InboxFilter): NotificationFilter => (isHistoryFilter(filter) ? "all" : filter);
 export const inboxFilterKey = (filter: InboxFilter) =>
