@@ -59,14 +59,24 @@ describe("the bubbles' colors", () => {
 describe("the rows follow the same choice as the web", () => {
   test("the same bubbles in a DM and a group, with the name and face only in the group", () => {
     for (const dm of [true, false]) {
-      const { style, tone } = chatLookOf(undefined, dm);
+      const { style, tone } = chatLookOf(undefined, dm, false, "phone");
       expect(style).toBe("bubbles");
-      expect(tone).toBe("ink");
+      // Ours: the light tint until the person picks the ink (DIVERGENCE.md).
+      expect(tone).toBe("light");
       expect(mineOnRight(style)).toBe(true);
       expect(facesShown(style, dm)).toBe(!dm);
     }
-    expect(chatLookOf({ channelStyle: "compact" }, false).style).toBe("compact");
+    expect(chatLookOf({ channelStyle: "compact" }, false, false, "phone").style).toBe("compact");
     expect(mineOnRight("left")).toBe(false);
+  });
+
+  test("defaults: on the web channels on the left, on the phone and in a personal workspace in bubbles", async () => {
+    expect(chatLookOf(undefined, false).style).toBe("left");
+    expect(chatLookOf(undefined, false, true).style).toBe("bubbles");
+    expect(chatLookOf({ channelStyle: "compact" }, false, true).style).toBe("compact");
+    // Every conversation and the preview read the workspace's mode and the phone's own default.
+    expect(await read("chat/look.ts")).toContain('chatLookOf(org?.chatPrefs, dm, isPersonal(org), "phone")');
+    expect(await read("me/ChatLookPage.tsx")).toContain('chatLookOf(prefs, dm, isPersonal(org), "phone")');
   });
 
   test("compact holds no column of times: a pull shows them, its face at the rows' edge", async () => {
