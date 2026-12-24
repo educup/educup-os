@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { schema } from "@agenteschat/db";
 import { systemText, textOf } from "@agenteschat/providers";
+import { heldReplyRead, UNPOSTED_NUDGE } from "../src/continuation";
 import { deliverNotice } from "../src/delivery";
+import { UNPOSTED_ASK } from "../src/hand-off";
+import type { Judge } from "../src/judge";
 import { closeWorlds, type World, world } from "./autonomy/harness";
 import { assertInvariants } from "./autonomy/invariants";
 
@@ -129,6 +132,39 @@ test("in an agents' DM, where no person waits, a reply judged untried is still h
   expect(rita).not.toContain(GIVE_UP);
   await assertInvariants(w);
 });
+
+for (const [rule, verdict, draft] of [
+  ["untried", "untried", "Não consegui encontrar as notas de novembro."],
+  ["promise", "continue", "Vou conferir as notas de novembro e já te envio o total."],
+] as const)
+  test(`background work replaces its ${rule} draft without telling the agent it was already posted`, async () => {
+    const answer = "Conferi as notas. Em novembro entraram 12 pedidos.";
+    const w = await world({
+      agents: ["rui"],
+      dmWith: "rui",
+      setup: { workTools: true },
+      judge: { followThrough: (s) => (s.reply === draft ? verdict : "done"), heldReply: () => "both" },
+      script: {
+        rui: [
+          { calls: [{ name: "work_in_background", input: { title: "Os pedidos", say: "Vou conferir as notas." } }] },
+          { text: draft },
+          { text: answer },
+        ],
+      },
+    });
+    await w.say("Quantos pedidos entraram em novembro?");
+    await w.settle();
+    expect(await nudges(w, rule)).toBe(1);
+    const after = requestsOf(w, "rui").at(-1) ?? [];
+    const instruction = textOf(after.at(-1)?.content ?? "");
+    expect(instruction).toContain("Your draft has not been sent.");
+    expect(instruction).not.toContain("Posted: they have read your reply above.");
+    const posts = await w.posts("rui");
+    expect(posts.map((p) => p.body)).toEqual(["Vou conferir as notas.", answer]);
+    expect(posts[1]?.meta.workEnd).toBeDefined();
+    expect(posts[1]?.threadId).toBe(posts[0]?.threadId);
+    await assertInvariants(w);
+  });
 
 test("work asked out loud in a call: a reply judged untried is held back, and only the answer goes out", async () => {
   const GIVE_UP = "Não tenho como ver o relatório de vendas daqui.";
@@ -278,23 +314,62 @@ describe("a final answer beside a follow-up of its own", () => {
     await assertInvariants(w);
   });
 
-  test("a near copy of the answer after the nudge goes out in its place, never as a second message", async () => {
+  test("a near copy of the answer after the nudge adds nothing: the answer goes out once, never twice", async () => {
+    const COPY = "Relatório Norte feito. A exportação do Sul segue rodando; volto quando terminar.";
     const w = await world({
       agents: ["otto"],
-      judge: { followThrough: () => "done", meanwhile: (s) => (s.reply === ANSWER ? 0.9 : 0) },
-      script: {
-        otto: [
-          { calls: [followUp] },
-          { text: ANSWER },
-          { text: "Relatório Norte feito. A exportação do Sul segue rodando; volto quando terminar." },
-        ],
+      judge: {
+        followThrough: () => "done",
+        meanwhile: (s) => (s.reply === ANSWER ? 0.9 : 0),
+        heldReply: (s) => (s.reply === COPY ? "held" : "reply"),
       },
+      script: { otto: [{ calls: [followUp] }, { text: ANSWER }, { text: COPY }] },
     });
     await w.say("@otto faz os relatórios Norte e Sul");
     await w.settle();
-    expect(await w.posts("otto")).toHaveLength(1);
+    expect((await w.posts("otto")).map((p) => p.body)).toEqual([ANSWER]);
     await assertInvariants(w);
   });
+
+  test("what the extra turn adds about another item goes out with the answer it held, as one message", async () => {
+    const MORE = "Revisei também o relatório Leste: aprovado.";
+    const w = await world({
+      agents: ["otto"],
+      judge: {
+        followThrough: () => "done",
+        meanwhile: (s) => (s.reply === ANSWER ? 0.9 : 0),
+        // Read as standing on its own, it still never replaces the answer held beside the return.
+        heldReply: () => "reply",
+      },
+      script: { otto: [{ calls: [followUp] }, { text: ANSWER }, { text: MORE }] },
+    });
+    await w.say("@otto faz os relatórios Norte, Sul e Leste");
+    await w.settle();
+    expect((await w.posts("otto")).map((p) => p.body)).toEqual([`${ANSWER}\n\n${MORE}`]);
+    // Its own return pending, what goes out is still judged.
+    expect(w.judgedAs("follow_through").at(-1)?.state).toMatchObject({ reply: `${ANSWER}\n\n${MORE}` });
+    await assertInvariants(w);
+  });
+
+  test("a result no call produced is never posted beside its own return either", async () => {
+    const CLAIMED = "Mandei o relatório Norte por email. A exportação do Sul segue rodando; volto quando terminar.";
+    const HONEST = "Não mandei o relatório Norte: não tenho email aqui. A exportação do Sul segue rodando.";
+    const w = await world({
+      agents: ["otto"],
+      judge: { followThrough: (s) => (s.reply === CLAIMED ? "unbacked" : "done") },
+      script: { otto: [{ calls: [followUp] }, { text: CLAIMED }, { text: HONEST }] },
+    });
+    await w.say("@otto manda o relatório Norte e faz o Sul");
+    await w.settle();
+    expect(await nudges(w, "unbacked")).toBe(1);
+    expect((await w.posts("otto")).map((p) => p.body)).toEqual([HONEST]);
+    await assertInvariants(w);
+  });
+});
+
+test("a held reply's judgment that gives no choice keeps both", async () => {
+  const judge: Judge = { name: "fake", ask: async () => ({}) };
+  expect(await heldReplyRead(judge, { orgId: "o", agentId: "a", runId: "r", held: "A", reply: "B" })).toBe("both");
 });
 
 describe("a promise it is sent to keep", () => {
@@ -332,31 +407,105 @@ describe("a run its own follow-up woke", () => {
   const STILL = "A exportação do Sul ainda está rodando; volto a olhar daqui a pouco.";
   const NEWS = "A exportação do Sul terminou: 1.240 linhas, e a planilha já está no Drive.";
   const followUp = { name: "follow_up", input: { minutes: 15, note: "Ver a exportação do Sul.", about: "o Sul" } };
-  const run = (back: string, heldReply: "held" | "reply") =>
+  const run = (back: string, noNews: "news" | "same_wait") =>
     world({
       agents: ["otto"],
-      judge: { followThrough: () => "done", heldReply: (s) => (s.reply === back ? heldReply : "reply") },
+      judge: { followThrough: () => "done", noNews: (s) => (s.reply === back ? noNews : "news") },
       script: { otto: [{ calls: [followUp] }, { text: STARTED }, { calls: [followUp] }, { text: back }] },
     });
 
   test("only setting another follow-up and saying it is still running posts nothing", async () => {
-    const w = await run(STILL, "held");
+    const w = await run(STILL, "same_wait");
     await w.say("@otto roda a exportação do Sul");
     await w.settle();
     await w.advance(16);
     expect((await w.runs("otto")).length).toBe(2);
     expect((await w.posts("otto")).map((p) => p.body)).toEqual([STARTED]);
-    // Read against what people already have: its last message here.
-    expect(w.judgedAs("held_reply").at(-1)?.state).toMatchObject({ held: STARTED, reply: STILL });
+    // Read against what people already have: the reply of the run that set the follow-up.
+    expect(w.judgedAs("no_news").at(-1)?.state).toMatchObject({ last: STARTED, reply: STILL });
     await assertInvariants(w);
   });
 
   test("with real news it still posts, even beside another follow-up", async () => {
-    const w = await run(NEWS, "reply");
+    const w = await run(NEWS, "news");
     await w.say("@otto roda a exportação do Sul");
     await w.settle();
     await w.advance(16);
     expect((await w.posts("otto")).map((p) => p.body)).toEqual([STARTED, NEWS]);
+    await assertInvariants(w);
+  });
+
+  test("read against its own chain's last reply: never a reply about something else posted in between", async () => {
+    const OTHER = "O relatório Norte já está no Drive.";
+    const w = await world({
+      agents: ["otto"],
+      judge: {
+        followThrough: () => "done",
+        noNews: (s) => (s.last === STARTED && s.reply === STILL ? "same_wait" : "news"),
+      },
+      script: {
+        otto: [
+          { calls: [followUp] },
+          { text: STARTED },
+          { text: OTHER },
+          { calls: [followUp] },
+          { text: STILL },
+          { calls: [followUp] },
+          { text: STILL },
+        ],
+      },
+    });
+    await w.say("@otto roda a exportação do Sul");
+    await w.settle();
+    await w.say("@otto e o relatório Norte?");
+    await w.settle();
+    // Two wakes: the second walks back past the first, which posted nothing.
+    await w.advance(16);
+    await w.advance(16);
+    expect((await w.runs("otto")).length).toBe(4);
+    expect((await w.posts("otto")).map((p) => p.body)).toEqual([STARTED, OTHER]);
+    expect(w.judgedAs("no_news").map((j) => j.state.last)).toEqual([STARTED, STARTED]);
+    await assertInvariants(w);
+  });
+});
+
+describe("asking people to approve what they can't see", () => {
+  const WHY = "O plano da campanha precisa do seu ok antes de qualquer envio aos clientes.";
+  const PLAN =
+    "Plano da campanha: semana 1, e-mail aos clientes ativos; semana 2, post no blog e nas redes; semana 3, desconto de 10% para quem não abriu. Aprova?";
+
+  test("a reply that only points to its own notes is held, and the plan goes out whole in its place", async () => {
+    const w = await world({
+      agents: ["ada"],
+      judge: { followThrough: (s) => (String(s.reply).startsWith("Plano da") ? "done" : "unposted") },
+      script: { ada: [{ text: "Montei o plano da campanha nas minhas notas: aprova?" }, { text: PLAN }] },
+    });
+    await w.say("@ada monta o plano da campanha de dezembro e me traz pra aprovar");
+    await w.settle();
+    expect((await w.posts("ada")).map((p) => p.body)).toEqual([PLAN]);
+    expect(await nudges(w, "unposted")).toBe(1);
+    const nudged = requestsOf(w, "ada").at(-1) ?? [];
+    expect(textOf(nudged.at(-1)?.content ?? "")).toContain(UNPOSTED_NUDGE);
+    await assertInvariants(w);
+  });
+
+  test("a question card that only names the plan is asked once more, after the plan is posted", async () => {
+    const w = await world({
+      agents: ["ada"],
+      judge: { ask: (s) => (String(s.reply ?? "").includes("semana 1") ? "person" : "unposted") },
+      script: {
+        ada: [
+          { calls: [{ name: "ask_user", input: { question: "Aprova o plano da campanha que montei?", why: WHY } }] },
+          { text: PLAN, calls: [{ name: "ask_user", input: { question: "Posso seguir com esse plano?", why: WHY } }] },
+        ],
+      },
+    });
+    await w.say("@ada monta o plano da campanha de dezembro e me traz pra aprovar");
+    await w.settle();
+    const results = (await w.steps((await w.runs("ada")).map((r) => r.id))).filter((s) => s.kind === "tool_result");
+    expect(results.some((s) => String(s.data.content).includes(UNPOSTED_ASK))).toBe(true);
+    const questions = await w.f.db.select().from(schema.agentQuestions);
+    expect(questions.map((q) => q.text)).toEqual(["Posso seguir com esse plano?"]);
     await assertInvariants(w);
   });
 });

@@ -17,7 +17,7 @@ import {
 } from "@agenteschat/client";
 import { RECORDER_STOP, type RecorderClient } from "@agenteschat/client/calls/recorder";
 import { applyFaceEvent, FACE_IDLE } from "@agenteschat/client/lib/call-faces";
-import { type CallMember, createCallStore, useCallSnapshot, withCaption } from "@agenteschat/client/lib/call-store";
+import { type CallMember, createCallStore, receiveCaption, useCallSnapshot } from "@agenteschat/client/lib/call-store";
 import { ErrorBoundary } from "@agenteschat/client/lib/error-boundary";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef } from "react";
@@ -143,8 +143,8 @@ function RecorderCalls({
           store.set((s) => ({
             faces: { ...s.faces, [identity]: applyFaceEvent(s.faces[identity] ?? FACE_IDLE, event, Date.now()) },
           })),
-        caption: (caption: Parameters<typeof withCaption>[1]) =>
-          store.set((s) => ({ captions: withCaption(s.captions, caption) })),
+        caption: (caption: Parameters<typeof receiveCaption>[0]) =>
+          receiveCaption(caption, (next) => store.set((s) => ({ captions: next(s.captions) }))),
         // The recorder's own drop never shows in the video: the stage stays as it was while the library brings the
         // connection back. Lost for good, or the room gone, filming ends.
         status: (status: CallMediaStatus) => {

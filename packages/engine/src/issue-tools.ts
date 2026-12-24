@@ -676,7 +676,7 @@ export function createIssueToolSource(
           private_repository: { type: "string", maxLength: 256 },
           title: { type: "string", minLength: 1, maxLength: 300 },
           column: columnField,
-          description: { type: "string", maxLength: 20000 },
+          description: { type: "string", maxLength: 50000 },
           criteria: { type: "array", items: { type: "string", maxLength: 500 }, maxItems: 30 },
           priority: { enum: PRIORITIES },
           labels: { type: "array", items: { type: "string", maxLength: 40 }, maxItems: 10 },
@@ -838,7 +838,7 @@ export function createIssueToolSource(
           column: columnField,
           priority: { enum: PRIORITIES },
           title: { type: "string", maxLength: 300 },
-          description: { type: "string", maxLength: 20000 },
+          description: { type: "string", maxLength: 50000 },
           assignees: assigneesField,
           labels: {
             type: "array",

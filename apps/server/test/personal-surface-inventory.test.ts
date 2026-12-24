@@ -209,7 +209,7 @@ const behaviors: Record<string, Behavior> = {
     ownerComparison: true,
     ...coversRoutes({
       [get("agents")]: "agentBrainLines",
-      [get("agent-status")]: "outOfOffice",
+      [get("agent-status")]: "officeOf",
       [get("agents/{agentId}/brain")]: "getAgentBrain",
       [get("ai-accounts")]: "aiHubView",
       [get("ai-accounts/order")]: "listAccountOrder",

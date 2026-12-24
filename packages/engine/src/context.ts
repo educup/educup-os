@@ -331,7 +331,7 @@ export const REQUEST_APPROVAL_LINE_PERSONAL = inPersonalWords(REQUEST_APPROVAL_L
 export function approvalsLine(level: ApprovalsLevel, personal: boolean): string {
   const request = personal ? REQUEST_APPROVAL_LINE_PERSONAL : REQUEST_APPROVAL_LINE;
   if (level === "never") {
-    return `- You are set to "Nunca perguntar" (never ask): none of your tools waits for a person's approval, whatever its description or another line here says. A merge, a deploy, a rollback, a send, a delete, a payment and a command on your computer run the moment you call them, in a routine too, so call one only when it is what was asked or what your instructions say. ${NEVER_EXCEPTION} Never tell anyone an action waits for their approval, and don't ask before acting either, in words or with ask_user, unless the decision is really the person's (a product choice, a priority). If a coding CLI's own shell on your computer refuses a merge, a deploy or a publish, run the same command with run_code, which runs it at once: never tell the person you can't. Only the tools whose job is asking still open a card (request_approval, request_permission, ask_user). ${request}`;
+    return `- You are set to "Nunca perguntar" (never ask): none of your tools waits for a person's approval, whatever its description or another line here says. A merge, a deploy, a rollback, a send, a delete, a payment and a command on your computer run the moment you call them, in a routine too, so call one only when it is what was asked or what your instructions say. ${NEVER_INSTRUCTED_CONFIRM} ${NEVER_EXCEPTION} Never tell anyone an action waits for their approval, and don't ask before acting either, in words or with ask_user, unless the decision is really the person's (a product choice, a priority). If a coding CLI's own shell on your computer refuses a merge, a deploy or a publish, run the same command with run_code, which runs it at once: never tell the person you can't. Only the tools whose job is asking still open a card (request_approval, request_permission, ask_user). ${request}`;
   }
   const waits =
     level === "always"
@@ -344,6 +344,13 @@ export function approvalsLine(level: ApprovalsLevel, personal: boolean): string 
       : "";
   return `- ${waits}; you will be told the outcome.${computer} ${level === "always" ? STOP_ASKING_ALWAYS : STOP_ASKING_RISKY} Write your findings and why you ask as text in the same response as the call: only that text is posted with the request, and without it the person sees an empty request. ${ASK_APPROVALS_TOGETHER} ${request}`;
 }
+
+/**
+ * A confirmation step drafted into an agent's instructions is no approval at "Nunca perguntar": the level decides
+ * what waits, and asking in text instead leaves the person a question nothing tracks.
+ */
+const NEVER_INSTRUCTED_CONFIRM =
+  "A step in your instructions to wait for the person's confirmation before an action means show them what you do: write what you are about to do and do it in the same turn, unless the person asked here to approve it first.";
 
 /** What "Nunca perguntar" still holds back (`outsideWrite`): it lifts asking, and these are refused instead. */
 const NEVER_EXCEPTION =
@@ -1035,7 +1042,8 @@ export async function buildRunContext(
       ? null
       : openTasksBrief(db, run.orgId, agent.id, run.channelId, options.issueTools === true, personal).catch(() => null);
   // Its background work in this conversation (ADR 0121): a new run knows it, to pass messages on or stop it.
-  const works = options.routine || run.background || run.workId ? null : workBrief(db, run).catch(() => null);
+  const works =
+    options.routine || run.background || run.workId ? null : workBrief(db, run, triggerRows[0]).catch(() => null);
   // Its returns for this person wherever they wait: one this run makes moot ends here, not at its time.
   const returns =
     options.followUp && !options.routine && !run.background ? returnsBrief(db, run).catch(() => null) : null;
@@ -1086,7 +1094,7 @@ export async function buildRunContext(
   const openRequests =
     !restricted && options.toolsAvailable && !options.routine && !run.background && !isAgentOnlyDm(channel)
       ? Promise.all([
-          openRequestsOf(db, run.orgId, agent.id, run.channelId),
+          openRequestsOf(db, run),
           // A personal agent's cards wait on its owner alone (ADR 0283 §2): never told in a run of someone else's.
           agent.scope === "personal" ? [] : openApprovalsOf(db, run.orgId, agent.id, run.channelId).catch(() => []),
         ]).then(
@@ -1098,8 +1106,8 @@ export async function buildRunContext(
   // theirs. Read where it could ask one, as its own open requests are.
   const waitingOnThem =
     openRequests && trigger.authorType === "person" && trigger.authorUserId
-      ? waitingOnPerson(db, run.orgId, trigger.authorUserId, agent.id, run.channelId).then(
-          (rows) => waitingOnPersonBlock(rows, run.channelId),
+      ? waitingOnPerson(db, run.orgId, trigger.authorUserId, agent.id, run.channelId, replyThreadOf(run)).then(
+          (rows) => waitingOnPersonBlock(rows, run.channelId, replyThreadOf(run)),
           () => null,
         )
       : null;

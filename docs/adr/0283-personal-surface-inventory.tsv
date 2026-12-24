@@ -309,7 +309,7 @@ event-publisher	packages/engine/src/browser/live.ts#syncNow/broadcastStatus(dyna
 event-publisher	packages/engine/src/browser/live.ts#told/publish(browser.opened):1	personal-safe	guard:publish	Uses the named recipient or typed state notification publisher.
 event-publisher	packages/engine/src/browser/profiles.ts#announceProfile/publish(dynamic):1	personal-safe	guard:publish	Uses the named recipient or typed state notification publisher.
 event-publisher	packages/engine/src/browser/tools.ts#announceWait/publishChannelEvent(agent.browser.waiting):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies; private cards stay on the owner's view
-event-publisher	packages/engine/src/browser/tools.ts#browser_solve/publishChannelEvent(browser.captcha.updated):1	not-personal-reachable	source:a765e6b11818	Automatic verification is closed to personal agents (`browser_solve`), so no attempt is one's.
+event-publisher	packages/engine/src/browser/tools.ts#browser_solve/publishChannelEvent(browser.captcha.updated):1	not-personal-reachable	source:d37601eabde4	Automatic verification is closed to personal agents (`browser_solve`), so no attempt is one's.
 event-publisher	packages/engine/src/budget-pause.ts#tellBudgetPause/publishMessageCreated(dynamic):1	personal-safe	guard:notify	notify is called on this path.
 event-publisher	packages/engine/src/cache.ts#forgetOrgReads/publish(cache.invalidate):1	personal-safe	guard:publish	Uses the named recipient or typed state notification publisher.
 event-publisher	packages/engine/src/cache.ts#shareCacheInvalidations/publish(cache.invalidate):1	personal-safe	guard:publish	Uses the named recipient or typed state notification publisher.
@@ -1103,6 +1103,7 @@ event-publisher	packages/engine/src/works.ts#moveToBackground/publishMessageCrea
 event-publisher	packages/engine/src/works.ts#postFallbackUpdate/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies; private cards stay on the owner's view
 event-publisher	packages/engine/src/works.ts#postWorkUpdate/publishChannelEvent(thread.updated):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies; private cards stay on the owner's view
 event-publisher	packages/engine/src/works.ts#postWorkUpdate/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies; private cards stay on the owner's view
+event-publisher	packages/engine/src/works.ts#endWork/publishMessageActions(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies; private cards stay on the owner view.
 event-publisher	packages/engine/src/workspace-actions.ts#announceCard/publishChannelEvent(action_card.updated):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies; private cards stay on the owner's view
 event-publisher	packages/engine/src/workspace-actions.ts#decideWorkspaceAction/publishMessageActions(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers projects replies, cards and routing receipts per recipient
 event-publisher	packages/engine/src/workspace-actions.ts#postActionCard/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers projects replies, cards and routing receipts per recipient
@@ -1129,6 +1130,8 @@ event-publisher	packages/engine/src/executor.ts#askPlanOwner/publishPauseCards(d
 event-publisher	packages/engine/src/executor.ts#endRefusedFiring/publishChannelEvent(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies; private cards stay on the owner view.
 event-publisher	packages/engine/src/executor.ts#endRefusedFiring/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies; private cards stay on the owner view.
 event-publisher	packages/engine/src/executor.ts#executeRunInner/publishChannelEvent(dynamic):5	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies; private cards stay on the owner view.
+event-publisher	packages/engine/src/executor.ts#askWithCard/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies; private cards stay on the owner view.
+event-publisher	packages/engine/src/executor.ts#stopCanceled/publishChannelEvent(dynamic):4	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies; private cards stay on the owner view.
 event-publisher	packages/engine/src/follow-through.ts#cancelOwn/publishLine(dynamic):1	personal-safe	guard:channelActivityForViewers	Channel fanout projects shared replies and keeps run internals and private cards on the owner view.
 event-publisher	packages/engine/src/machine-accounts.ts#setAccountCredits/publishAccountsChanged(dynamic):1	personal-safe	guard:requireActiveMembership	Only the account's owner switches its credits; the event is a bare refresh of the accounts list.
 event-publisher	packages/engine/src/machine-accounts.ts#setOwnCredits/publishAccountsChanged(dynamic):1	personal-safe	guard:requireActiveMembership	Only the computer's pairer switches its own sign-in's credits; the event is a bare refresh of the accounts list.
@@ -1571,6 +1574,7 @@ model	packages/engine/src/tool-label-words.ts#result/complete:1	personal-safe	gu
 model	packages/engine/src/tool-loading.ts#answers/ask:1	personal-safe	guard:standingJudge	standingJudge checks the run before it chooses tool groups
 model	packages/engine/src/waits.ts#answers/ask:1	personal-safe	guard:standingJudge	standingJudge checks run provenance before judging a handoff reply
 model	packages/engine/src/continuation.ts#answers/ask:2	personal-safe	guard:standingJudge	standingJudge is called on this path.
+model	packages/engine/src/continuation.ts#answers/ask:3	personal-safe	guard:standingJudge	standingJudge is called on this path.
 model	packages/engine/src/executor.ts#embedQuery/sharedQueryEmbedding:1	personal-safe	guard:standingRefusal	A personal agent's run embeds nothing (`stored.scope`); others go through standingRefusal.
 model	packages/engine/src/executor.ts#queryText/runQueryText:1	personal-safe	guard:visibleMessageSql	A thin trigger's earlier messages leave out deleted, confidential and personal agents' owner-only messages before any embedding.
 model	packages/engine/src/executor.ts#queryEmbedding/embed:1	personal-safe	guard:standingRefusal	A personal agent's run embeds nothing (`stored.scope`); others go through standingRefusal.
@@ -1579,7 +1583,7 @@ route	ALL /.well-known/oauth-protected-resource	not-personal-reachable	source:50
 route	ALL /.well-known/oauth-protected-resource/mcp	not-personal-reachable	source:50401f19db47	Publishes service metadata, protocol discovery or a health response.
 route	ALL /.well-known/openid-configuration	not-personal-reachable	source:50401f19db47	Publishes service metadata, protocol discovery or a health response.
 route	ALL /*	not-personal-reachable	source:ff37b5f8f7e0	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/*	not-personal-reachable	source:382940dcd30f	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/*	not-personal-reachable	source:984faea9c780	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/*	not-personal-reachable	source:fb72c50fab6d	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/account	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/account/*	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
@@ -2682,8 +2686,8 @@ route	POST /api/webhooks/composio	not-personal-reachable	source:02cfb25df61e	Ins
 route	POST /api/webhooks/meta/data-deletion	not-personal-reachable	source:ac502968bdc5	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
 route	POST /api/webhooks/meta/deauthorize	not-personal-reachable	source:ac502968bdc5	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
 route	POST /api/webhooks/telegram/{connectionId}	personal-safe	guard:maySql	maySql is called on this path.
-route	POST /mcp	not-personal-reachable	source:93208d0e81a3	MCP entry point delegates to a principal-specific tool registry inventoried independently.
-route	POST /mcp/	not-personal-reachable	source:93208d0e81a3	MCP entry point delegates to a principal-specific tool registry inventoried independently.
+route	POST /mcp	not-personal-reachable	source:dcfb9ab92e85	MCP entry point delegates to a principal-specific tool registry inventoried independently.
+route	POST /mcp/	not-personal-reachable	source:dcfb9ab92e85	MCP entry point delegates to a principal-specific tool registry inventoried independently.
 route	PUT /api/app/gif-key	not-personal-reachable	source:63ca21b96990	gif-key serves its own account, integration or system resource under its route permissions
 route	PUT /api/app/jev	not-personal-reachable	source:a5d3dd1d32bd	Saves the installation decision provider and its routing configuration under its settings permission.
 route	PUT /api/app/me/product-analytics	not-personal-reachable	source:e7478a574e19	account serves its own account, integration or system resource under its route permissions
@@ -2857,7 +2861,7 @@ background-delivery	call.ring_timeout	not-personal-reachable	source:6c11d9abeac4
 background-delivery	call.say	not-personal-reachable	source:449d71b926df	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 background-delivery	call.sweep	not-personal-reachable	source:a069505991dc	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 background-delivery	external_agent.working	personal-safe	guard:channelActivityForViewers	Ends one wake's "is answering" once its time is up; its events carry ids only and go through the channel's projection, a personal agent's to its owner.
-event-publisher	apps/server/src/engine.ts#calls/publish(wake):1	not-personal-reachable	source:fbb070bd5982	The voice service's wake for its bridge queue: ids only.
+event-publisher	apps/server/src/engine.ts#calls/publish(wake):1	not-personal-reachable	source:33c056aa66b2	The voice service's wake for its bridge queue: ids only.
 event-publisher	packages/engine/src/agent-packages.ts#decideAgentPackage/publishChannelEvent(action_card.updated):1	not-personal-reachable	source:53e233f80133	The sender's own .agentes package card (ADR 0301), answered without a run.
 event-publisher	packages/engine/src/avatars.ts#setOrgAccent/publishMachineAgentsChanged(dynamic):1	not-personal-reachable	source:eb59e0b8b6ac	A workspace's accent: no agent content.
 event-publisher	packages/engine/src/browser/device-link.ts#signalDevice/publish(dynamic):1	not-personal-reachable	source:3f18659d79e0	The owner's own paired browser (ADR 0303): pairing, settings and signals with ids. A run reaches it only through `ownerOnlyPerson`, its owner's.
@@ -3082,12 +3086,12 @@ event-publisher	apps/server/src/routes/app/captcha.ts#captchaRoutes/publishCaptc
 event-publisher	packages/engine/src/browser/captcha-jobs.ts#noteCaptchaSent/publishCaptchaAttempt(dynamic):1	not-personal-reachable	source:07452d19981e	Automatic verification is closed to personal agents (`browser_solve`), so no attempt is one's.
 event-publisher	packages/engine/src/browser/captcha-jobs.ts#publishCaptchaAttempt/publishChannelEvent(browser.captcha.updated):1	not-personal-reachable	source:0056ddec3385	Automatic verification is closed to personal agents (`browser_solve`), so no attempt is one's.
 event-publisher	packages/engine/src/browser/captcha-jobs.ts#resumeCaptchaRun/publishCaptchaAttempt(dynamic):1	not-personal-reachable	source:efe7f42ca11f	Automatic verification is closed to personal agents (`browser_solve`), so no attempt is one's.
-event-publisher	packages/engine/src/browser/captcha-jobs.ts#runCaptchaJob/publishCaptchaAttempt(dynamic):1	not-personal-reachable	source:5258e18cea66	Automatic verification is closed to personal agents (`browser_solve`), so no attempt is one's.
+event-publisher	packages/engine/src/browser/captcha-jobs.ts#runCaptchaJob/publishCaptchaAttempt(dynamic):1	not-personal-reachable	source:9c1ca5cdf062	Automatic verification is closed to personal agents (`browser_solve`), so no attempt is one's.
 event-publisher	packages/engine/src/coding/tasks.ts#settle/publishChannelEvent(thread.updated):1	not-personal-reachable	source:dab6aab8a501	Connected coding (ADR 0342) is closed to personal agents (`resolveCoding`), so no task or update is one's.
 event-publisher	packages/engine/src/coding/tasks.ts#settle/publishMessageCreated(dynamic):1	not-personal-reachable	source:427c664e97ac	Connected coding (ADR 0342) is closed to personal agents (`resolveCoding`), so no task or update is one's.
 event-publisher	packages/engine/src/coding/tasks.ts#settle/publishMessageCreated(dynamic):2	not-personal-reachable	source:d683a1bfb116	Connected coding (ADR 0342) is closed to personal agents (`resolveCoding`), so no task or update is one's.
-event-publisher	packages/engine/src/coding/tasks.ts#startCodingTask/publishChannelEvent(thread.updated):1	not-personal-reachable	source:85b0e075c016	Connected coding (ADR 0342) is closed to personal agents (`resolveCoding`), so no task or update is one's.
-event-publisher	packages/engine/src/coding/tasks.ts#startCodingTask/publishMessageCreated(dynamic):1	not-personal-reachable	source:6981c9316318	Connected coding (ADR 0342) is closed to personal agents (`resolveCoding`), so no task or update is one's.
+event-publisher	packages/engine/src/coding/tasks.ts#startCodingTask/publishChannelEvent(thread.updated):1	not-personal-reachable	source:852535c5ea18	Connected coding (ADR 0342) is closed to personal agents (`resolveCoding`), so no task or update is one's.
+event-publisher	packages/engine/src/coding/tasks.ts#startCodingTask/publishMessageCreated(dynamic):1	not-personal-reachable	source:1bab2fc5ecf7	Connected coding (ADR 0342) is closed to personal agents (`resolveCoding`), so no task or update is one's.
 event-type	browser.captcha.updated	not-personal-reachable	source:643d54371042	Protocol name only. The payload is classified at each publisher site.
 model	packages/engine/src/browser/captcha-decision.ts#decideCaptchaSubmit/ask:1	not-personal-reachable	source:7d4b2e135d10	Automatic verification is closed to personal agents (`browser_solve`), so no attempt is one's.
 route	GET /api/app/organizations/{orgId}/agents/{agentId}/coding	not-personal-reachable	source:dcff84b3f1bf	Connected coding (ADR 0342) is closed to personal agents (`resolveCoding`), so no task or update is one's.
@@ -3105,3 +3109,16 @@ route	POST /api/app/organizations/{orgId}/captcha/{attemptId}/cancel	not-persona
 route	POST /api/app/organizations/{orgId}/coding-tasks/{id}	not-personal-reachable	source:46ed65aa1639	Connected coding (ADR 0342) is closed to personal agents (`resolveCoding`), so no task or update is one's.
 route	PUT /api/app/organizations/{orgId}/agents/{agentId}/coding	not-personal-reachable	source:44cbf7928f72	Connected coding (ADR 0342) is closed to personal agents (`resolveCoding`), so no task or update is one's.
 route	PUT /api/app/organizations/{orgId}/captcha	not-personal-reachable	source:bc103311fa07	Automatic verification is closed to personal agents (`browser_solve`), so no attempt is one's.
+event-publisher	packages/engine/src/work-thread.ts#setWorkThread/publish(run.moved):1	personal-safe	guard:requireChannelAccess	Only the person who asked moves it; the topic is the run's own and the event names only that run.
+event-publisher	packages/engine/src/work-thread.ts#setWorkThread/publishChannelEvent(thread.updated):1	personal-safe	guard:requireChannelAccess	Only the person who asked moves the work, in a conversation they read; the event carries ids, no words.
+event-publisher	packages/engine/src/work-thread.ts#setWorkThread/publishPlaceVisited(dynamic):1	personal-safe	guard:requireChannelAccess	Only the person who asked moves the work, in a conversation they read; the event carries ids, no words.
+event-publisher	packages/engine/src/work-thread.ts#setWorkThread/publishUserEvent(notification.upserted):1	personal-safe	guard:publishUserEvent	Told to the notification's own person alone.
+model	packages/engine/src/router-plan.ts#answer/answerOnPlan:1	not-personal-reachable	source:9e9c7cb6cf54	The check on a plan refuses a personal agent's turn; the wrapper only delegates to the inventoried judge.
+model	packages/engine/src/router-plan.ts#ask/ask:1	not-personal-reachable	source:ecc78da21a56	The check on a plan refuses a personal agent's turn; the wrapper only delegates to the inventoried judge.
+model	packages/engine/src/router-plan.ts#ask/ask:2	not-personal-reachable	source:6b20c5f2e3ad	The check on a plan refuses a personal agent's turn; the wrapper only delegates to the inventoried judge.
+model	packages/engine/src/work-report.ts#answers/ask:1	personal-safe	guard:standingJudge	standingJudge is called on this path.
+route	DELETE /api/app/organizations/{orgId}/maestri/{id}	not-personal-reachable	source:59955bad5cf1	Pairs a coding app with the person's own computer; connected coding is closed to personal agents (`resolveCoding`).
+route	GET /api/app/organizations/{orgId}/maestri	not-personal-reachable	source:de14fe2372e7	Pairs a coding app with the person's own computer; connected coding is closed to personal agents (`resolveCoding`).
+route	operator GET /api/operator/v1/orgs/{orgId}/tasks	personal-safe	guard:personalActivityVisibleSql	A personal agent's tasks are left out, as its runs are.
+route	POST /api/app/organizations/{orgId}/maestri	not-personal-reachable	source:0a955e17b0d0	Pairs a coding app with the person's own computer; connected coding is closed to personal agents (`resolveCoding`).
+route	POST /api/app/organizations/{orgId}/runs/{runId}/work-thread	personal-safe	guard:requireChannelAccess	Only the person who asked moves the work, in a conversation they read; the event carries ids, no words.

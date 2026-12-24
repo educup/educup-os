@@ -56,6 +56,7 @@ import { type AutonomySettings, autonomySettings, chosenAutonomy } from "./auton
 import { isComputerBrain } from "./brains/types";
 import { resolveBudgetPaused } from "./budget-paused-rows";
 import { caches } from "./cache";
+import { activeService } from "./connectors/transport";
 import { hasLearnedSection, moveLearnedSections } from "./context/learned-sections";
 import { modelInfoFor, usableCredentialRow } from "./credentials";
 import { ConflictError, ForbiddenError, isUniqueViolation, NotFoundError, ValidationError } from "./errors";
@@ -579,13 +580,7 @@ export async function createAgent(
         const apps = await tx
           .select({ id: connectorConnections.id })
           .from(connectorConnections)
-          .where(
-            and(
-              eq(connectorConnections.orgId, orgId),
-              isNull(connectorConnections.revokedAt),
-              isNull(connectorConnections.ownerUserId),
-            ),
-          );
+          .where(and(activeService(orgId), isNull(connectorConnections.ownerUserId)));
         await grantScopes(
           tx,
           orgId,
@@ -602,13 +597,7 @@ export async function createAgent(
         const own = await tx
           .select({ id: connectorConnections.id })
           .from(connectorConnections)
-          .where(
-            and(
-              eq(connectorConnections.orgId, orgId),
-              isNull(connectorConnections.revokedAt),
-              eq(connectorConnections.ownerUserId, made.ownerUserId),
-            ),
-          );
+          .where(and(activeService(orgId), eq(connectorConnections.ownerUserId, made.ownerUserId)));
         if (own.length > 0)
           await grantScopes(
             tx,

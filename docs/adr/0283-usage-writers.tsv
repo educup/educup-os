@@ -30,6 +30,7 @@ executor.ts#postUsagePauseCard percent	d6441917de48	The caller supplies the resu
 executor.ts#postUsagePauseCard percent	e5a511ce367e	The caller supplies the result of publicReset and publicPercent before posting the card.
 executor.ts#postUsagePauseCard resetsAt	9a0a7211a784	The caller supplies the result of publicReset and publicPercent before posting the card.
 executor.ts#postUsagePauseCard resetsAt	9a0a7211a784	The caller supplies the result of publicReset and publicPercent before posting the card.
+executor.ts#postUsagePauseCard resetsAt	9a0a7211a784	The caller supplies the result of publicReset and publicPercent before posting the card.
 executor.ts#postUsagePauseCard usageWait	c0a77550750c	The caller supplies the result of publicReset and publicPercent before posting the card. creditsEnded is set only when publicPlanReading allows the plan's reading.
 executor.ts#refusalOf resetsAt	5414ea355427	The raw provider refusal is used to choose and schedule the wait.
 executor.ts#refusalOf resetsAt	fe53a46f8e88	The raw provider refusal is used to choose and schedule the wait.
@@ -39,6 +40,7 @@ executor.ts#usageReading resetsAt	1270178331a8	UTC monthly workspace budget rene
 executor.ts#waitForUsage resetsAt	fe53a46f8e88	The transcript keeps exact scheduling state. The conversation note carries publicResetsAt and the wait controls.
 executor.ts#waitForUsage resetsAt	fe53a46f8e88	The transcript keeps exact scheduling state. The conversation note carries publicResetsAt and the wait controls.
 executor.ts#waitForUsage resetsAt	fe53a46f8e88	The transcript keeps exact scheduling state. The conversation note carries publicResetsAt and the wait controls.
+executor.ts#waitForUsage resetsAt	publicReset	The value flows from publicReset.
 executor.ts#waitForUsage resetsAt	publicReset	The value flows from publicReset.
 executor.ts#waitForUsage resetsAt	publicReset	The value flows from publicReset.
 executor.ts#waitForUsage usagePause	498973d0b157	The transcript keeps exact scheduling state. The conversation note carries publicResetsAt and the wait controls.

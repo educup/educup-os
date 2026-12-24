@@ -198,6 +198,8 @@ test("a turn cut by the plan after a tool waits in its session and picks up afte
   const [note] = await notes(f, "plan_limit_cut");
   expect(note?.meta.usageWait).toEqual({ code: "plan_limit", runId: run?.id, forUserId: f.owner.id, resetsAt });
   expect(note?.meta.bodyParams).toEqual({ plan: "Claude" });
+  // Written in the language of the person it serves (the fixture's people read Portuguese), not in English.
+  expect(note?.body).toBe("Parei no limite do plano do Claude. Continuo de onde parei assim que ele renovar.");
 
   setSystemTime(new Date(now + 200));
   await drainOutbox(f.db, handlers, { now: later(RESUME_AFTER_MS + RESUME_GAP_MS) });
@@ -952,35 +954,51 @@ test("back from a wait on the plan, the agent's status moves at once: the apps d
   expect(atResume).toBeGreaterThan(parked);
 });
 
-test("a Gemini turn refused at its limit waits for the reset alone: its usage is never read, so nothing promises to notice it freed sooner", async () => {
-  f = await setup({ reply: () => ({ chunks: ["pela API"] }) });
-  await computerAgent(f, { brain: "antigravity" });
-  const brain: Brain = {
-    kind: "antigravity",
-    async *run() {
-      yield { type: "limit", resetsAt: later(3600_000).toISOString() };
-      yield { type: "error", code: "plan_limit", message: "Individual quota reached", worked: false };
-    },
-  };
-  const handlers = createJobHandlers({
-    ...f.jobDeps,
-    brains: { antigravity: () => brain },
-    machines: {
-      status: async (id) => ({
-        ...statusOf(id),
-        protocol: MACHINE_PROTOCOL_VERSION,
-        executors: { antigravity: { version: "agy 1.4.12" }, detectedAt: new Date().toISOString() },
-      }),
-    },
-    planLimitGraceMs: 50,
+for (const signIn of ["account", "own"] as const)
+  test(`a Gemini turn refused at its limit waits for the reset; only an account's plan, whose usage is read, promises to notice it freed sooner (${signIn})`, async () => {
+    f = await setup({ reply: () => ({ chunks: ["pela API"] }) });
+    const machineId = await computerAgent(f, { brain: "antigravity" });
+    if (signIn === "account") {
+      const accountId = crypto.randomUUID();
+      await f.db.insert(schema.machineAccounts).values({
+        id: accountId,
+        orgId: f.org.id,
+        machineId,
+        kind: "antigravity",
+        label: "Gemini",
+        status: "active",
+        createdBy: f.owner.id,
+      });
+      await f.db.update(schema.agents).set({ brainAccountId: accountId }).where(eq(schema.agents.id, f.agent.id));
+    }
+    const brain: Brain = {
+      kind: "antigravity",
+      async *run() {
+        yield { type: "limit", resetsAt: later(3600_000).toISOString() };
+        yield { type: "error", code: "plan_limit", message: "Individual quota reached", worked: false };
+      },
+    };
+    const handlers = createJobHandlers({
+      ...f.jobDeps,
+      brains: { antigravity: () => brain },
+      machines: {
+        status: async (id) => ({
+          ...statusOf(id),
+          protocol: MACHINE_PROTOCOL_VERSION,
+          executors: { antigravity: { version: "agy 1.4.12" }, detectedAt: new Date().toISOString() },
+        }),
+      },
+      planLimitGraceMs: 50,
+    });
+    await post(f, "@dev oi");
+    await drainOutbox(f.db, handlers);
+    const [note, ...rest] = [...(await notes(f, "plan_limit_wait")), ...(await notes(f, "plan_limit_wait_reset"))];
+    expect(rest).toEqual([]);
+    // The apps say "If it's freed sooner…" by the code alone: the stored body has no reset time to say.
+    expect(note?.meta.bodyCode).toBe(signIn === "account" ? "plan_limit_wait" : "plan_limit_wait_reset");
+    expect(note?.body).toBe("O plano do Gemini chegou ao limite. Respondo assim que ele renovar.");
+    expect(note?.meta.usageWait).toMatchObject({ code: "plan_limit" });
   });
-  await post(f, "@dev oi");
-  await drainOutbox(f.db, handlers);
-  expect(await notes(f, "plan_limit_wait")).toHaveLength(0);
-  const [note] = await notes(f, "plan_limit_wait_reset");
-  expect(note?.body).toBe("The Gemini plan hit its limit. I'll answer when it resets.");
-  expect(note?.meta.usageWait).toMatchObject({ code: "plan_limit" });
-});
 
 test("Don't run it: who asked cancels a reply waiting on the plan; its note says so and nothing runs at the reset", async () => {
   f = await setup({ reply: () => ({ chunks: ["pela API"] }) });

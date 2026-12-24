@@ -2248,7 +2248,6 @@
     "otherServerAny": "{{brandName}} またはチームのサーバー",
     "otherServerTeam": "アドレスでチームのサーバーへ",
     "addAccount": "別のアカウントを追加",
-    "yourServer": "自分のサーバー",
     "serverHere": "この{{device}}の agentes.chat",
     "serverStopped": "停止中",
     "serverOffline": "{{time}} からオフライン",
@@ -3112,6 +3111,7 @@
       "plan_not_shared": "AIアカウントが依頼した人に応答しません",
       "provider_no_credit": "{{provider}}のクレジットがありません",
       "provider_invalid_key": "{{provider}}にキーを拒否されました",
+      "provider_plan_no_access": "{{provider}}のアカウントが現在拒否されています",
       "credential_unreadable": "保存したキーを開けません"
     },
     "popoverTitle": "エージェント",
@@ -3128,6 +3128,7 @@
       "hintNone": "エージェントへの依頼はなかったため、どのエージェントも回答しませんでした。全員が読みました。"
     },
     "retry": "もう一度試す",
+    "openProviderLink": "リンクを開く",
     "retrying": "もう一度試しています…",
     "platformCap": "回答させるには、@でエージェントをメンションしてください。",
     "mentionNeeded": "@がないと、どのエージェントも回答しません",
@@ -3304,6 +3305,7 @@
       "appliedByYou": "あなたが適用",
       "declinedBy": "{{name}}が却下",
       "declinedByYou": "あなたが却下",
+      "alreadySo": "すでにその状態です。変更はありません",
       "undo": "元に戻す",
       "undone": "元に戻しました",
       "stale": "古くなっています",
@@ -3702,6 +3704,15 @@
       "rules": "エージェントはメンション、返信、続きの会話に回答します。チャンネルの責任者は、全員に向けた発言にも回答します。",
       "off": "エージェントはメンションされたときだけ回答します。",
       "noSmall": "{{provider}}にはこの用途の小型モデルがありません。エージェントはメンション、返信、続きの会話に回答します。チャンネルの責任者は、全員に向けた発言にも回答します。"
+    },
+    "checks": {
+      "label": "返信チェック",
+      "jev": "エージェントが終える前に、Jevが各返信をチェックします。",
+      "model": "エージェントが終える前に、{{model}}が各返信をチェックします。",
+      "plan": "エージェントが終える前に、あなたの{{plan}}プランがあなた宛ての各返信をチェックします。",
+      "agentPlan": "各エージェントが考えるのに使うプランが、終える前にその返信をチェックします。",
+      "off": "エージェントが終える前に返信はチェックされません: Jevのキーかプロバイダーのキーを追加してください。",
+      "hint": "エージェントが終える前に、もう一度だけ素早く返信を読みます。頼まれたことを本当にやったか、途中で止まっていないか、何も動いていないのに後で続けると言っていないか、見せていないものの承認を求めていないか。そうなら、エージェントは戻って先に仕上げます。完全な答えが届き、二度頼むことはほとんどありません。チェックのたびに、それを行うプランやキーを少しだけ使います。"
     }
   },
   "noAi": {
@@ -3718,9 +3729,9 @@
     "signedOut_female": "{{name}}のAIがログアウトしているため、返信しません。",
     "signedOutAccount": "{{name}}は考えられません：{{account}}のサインインが切れています。",
     "signedOutVia": "{{account}}のサインインが切れています：{{name}}は当面{{via}}で考えます。",
-    "accountOnHold": "{{name}}は返信しません：Claudeがアカウントを保留にしました。",
-    "heldAccount": "{{name}}は考えられません：Claudeが{{account}}を保留にしました。",
-    "heldVia": "Claudeが{{account}}を保留にしました：{{name}}は当面{{via}}で考えます。",
+    "accountOnHold": "{{name}}は返信しません：使っているアカウントが保留中です。",
+    "heldAccount": "{{name}}は考えられません：{{account}}が保留中です。",
+    "heldVia": "{{account}}が保留中です：{{name}}は当面{{via}}で考えます。",
     "heldSwitch": "別のアカウントを選ぶ",
     "notSignedIn": {
       "claude_code": "このコンピューターでClaude Codeにログインしていません。{{name}}のページでClaudeアカウントを接続してください。",
@@ -3988,8 +3999,7 @@
       "email": "コンピューターの準備ができたらメールでお知らせします。このページは閉じてかまいません。",
       "ready": "コンピューターの準備ができました。",
       "useKey": "今すぐAPIキーを使う",
-      "connecting": "このサーバーのコンピューターは1分以内に接続します。接続しだい、ここでログインします。",
-      "computerLater": "アカウントにはコンピューターが必要ですが、このワークスペースにはまだありません。ワークスペースが開いたら追加できます。"
+      "connecting": "このサーバーのコンピューターは1分以内に接続します。接続しだい、ここでログインします。"
     },
     "theComputer": "コンピューター",
     "own": {
@@ -5355,6 +5365,10 @@
       "removed": "{{name}}を切断しました",
       "listOf": "{{name}}への接続",
       "note": "エージェントは必要なときにそこにあるものを読み取ります。agentes.chatにコピーされるのは名前とアドレスだけです。",
+      "leftOut": {
+        "organization_other": "ここにある{{count}}件のログインは、まだこのアカウントを承認していない{{name}}の組織のものなので、エージェントには見えません。組織の管理者にアカウントの承認を頼んでから同期してください。",
+        "unreadable_other": "ここにある{{count}}件のログインは、この接続では読めない暗号化を使っているので、エージェントには見えません。{{name}}でそれぞれのコピーを保存してから同期してください。"
+      },
       "error": {
         "auth_failed": "ログインが拒否されました",
         "locked": "パスワードが違います",
@@ -5880,7 +5894,7 @@
     "teamWatch": {
       "sign_in_other": "{{names}}のサインインが切れました。",
       "sign_in_soon_other": "{{names}}のサインインは3日以内に切れます。その前にもう一度サインインしてください。",
-      "sign_in_hold_other": "Claudeが{{names}}を保留にしました。異議を申し立てるか、エージェントに別のアカウントを選んでください。",
+      "sign_in_hold_other": "プロバイダーが{{names}}を保留にしました。異議を申し立てるか、エージェントに別のアカウントを選んでください。",
       "connector_other": "{{names}}の再接続が必要です。",
       "mailbox_other": "メールボックス {{names}} の再接続が必要です。",
       "database_other": "データベース {{names}} の再接続が必要です。",
@@ -6742,6 +6756,7 @@
           "grokCode": "Grok用のコード",
           "deviceCodeText": "開いたページでこのコードを入力してください。",
           "starting": "{{computer}}に問い合わせています…",
+          "startingBack": "パソコンを更新しています… 少々お待ちください",
           "waiting": "待機中",
           "reconnecting": "再接続しています…",
           "failed": "そのアカウントにログインできませんでした。もう一度お試しください。",
@@ -7127,6 +7142,7 @@
         "provider_no_credit": "{{provider}}のクレジットがありません。そちらでクレジットを追加するか、別のキーを使ってください。",
         "provider_invalid_key": "{{provider}}がキーを拒否しました。無効か、取り消されています。別のキーを使ってください。",
         "provider_no_access": "{{provider}}に拒否されました: {{detail}}",
+        "provider_plan_no_access": "{{provider}}がこのアカウントを現在拒否しています：{{detail}}",
         "provider_model_unavailable": "このモデルは現在{{provider}}で利用できません。別のモデルを選んでください。",
         "provider_rate_limit": "現在{{provider}}へのリクエストが多すぎます。少し時間をおいてもう一度依頼してください。",
         "provider_down": "{{provider}}のAIが停止中か、過負荷です。少し時間をおいてもう一度依頼してください。",
@@ -7159,6 +7175,7 @@
         "computer_failed": "コンピューターで問題が起きて停止しました。",
         "computer_timeout": "コンピューターの応答に時間がかかりすぎました。",
         "computer_recovering": "コンピューターに問題が発生したため、再起動しています。数分後、復帰してからもう一度メッセージを送ってください。",
+        "computer_tools": "コンピューターのAIプログラムが、{{brandName}}のツールなしで2回起動しました。そのコンピューターで{{brandName}}のプログラムを再起動（または更新）してから、もう一度メッセージを送ってください。",
         "disk_full": "このコンピューターのディスクがいっぱいです。不要になったファイルを削除するか（少し空きができればエージェントも削除できます）、管理者に空き容量を作ってもらってください。",
         "cli_failed": "エラーで{{brain}}が停止しました: {{detail}}",
         "cli_stopped": "エラーで{{brain}}が停止しました。",
@@ -9788,7 +9805,8 @@
         "pr_closed": "GitHubでPRがマージまたはクローズされたとき"
       },
       "issue": {
-        "created": "agentesでタスクが作成されたとき"
+        "created": "agentesでタスクが作成されたとき",
+        "updated": "agentesでタスクが変更されたとき"
       },
       "deploy": {
         "succeeded": "デプロイが完了したとき"
@@ -11943,7 +11961,6 @@
       "stale": "古い数値・{{ago}}に更新",
       "lastRead": "{{windows}}：最終読み取り {{ago}}",
       "notShared": "{{maker}}はここで使用量を共有していません。",
-      "geminiNotShared": "Googleはここで使用量を共有していません。Antigravityアプリで確認してください。",
       "offer": {
         "use": "{{label}}を使う（{{pct}}%）",
         "useUnknown": "{{label}}を使う"
@@ -12430,7 +12447,7 @@
     "connectionLost": "接続が切れました。{{app}} では作業が続いている可能性があります。",
     "checkConnection": "接続を確認",
     "retiring": "コードモードは廃止予定です。",
-    "chat": "チャットで T3 Code または Orca を使ってください。",
+    "chat": "チャットでコーディングアプリを使ってください。",
     "project": "標準のプロジェクト",
     "automatic": "エージェントに任せる",
     "autoApp": "自動",
@@ -12438,6 +12455,22 @@
     "preference": "優先するアプリ",
     "storeT3": "チャットでエージェントに T3 Code のプロジェクトの作業を依頼できます。",
     "storeOrca": "チャットから Orca のローカルリポジトリで作業できます。",
+    "storeMaestri": "チャットから Maestri のワークスペースにいるエージェントにコーディングを依頼できます。",
+    "storeCanMaestri": "Maestri のワークスペースを一覧表示",
+    "maestriSetup": "ペアリング済みでコマンドの実行を許可したコンピュータを使って、アプリストアから Maestri に接続してください。",
+    "maestriCode": "ペアリングコード",
+    "maestriPair": "Maestri で Settings → Wire を開きます。Wire を有効にし、Pairing に表示される 6 桁のコードを入力してください。画面へのアクセスを許可せずに Full control を選択します。",
+    "maestriAccess": "この接続を利用できる人は、コンピュータの共有設定とコードの実行権限で決まります。",
+    "maestriHost": "Tailscale の IPv4 アドレス（任意）",
+    "maestriKey": "セキュリティキー",
+    "maestriKeyHint": "別のコンピュータを使う場合は、そのコンピュータの Tailscale IP アドレスを入力し、Maestri の Settings → Wire → Manual からセキュリティキーをコピーしてください。",
+    "maestriDisconnect": "{{computer}} で Maestri の接続を解除しますか？新しいメッセージの同期が停止します。実行中のタスクはそのまま続く場合があります。Maestri の Settings → Wire → Devices からアクセスを取り消すこともできます。",
+    "maestriInvalidCode": "6 桁のコードを確認するか、Maestri の Wire → Pairing で新しいコードを取得してください。",
+    "maestriUntrusted": "Maestri で Tailscale IP アドレスとセキュリティキーを確認してください。コロンを含めてキー全体をコピーします。",
+    "maestriReadOnly": "Maestri で許可されたのは読み取りのみです。指示を送るには、Full control を選択してもう一度ペアリングしてください。",
+    "maestriUnsupported": "ペアリングしたコンピュータで Maestri と {{brandName}} アプリを更新し、もう一度お試しください。",
+    "maestriUnavailable": "コンピュータがオンラインで、Maestri で Wire が有効になっていることを確認してください。アドレスとポートも確認してください。",
+    "maestriFailed": "Maestri に接続できませんでした。Wire の設定を確認し、もう一度お試しください。",
     "storeOrcaSetup": "Mac または Linux コンピューターで Orca を開き、リポジトリを選択します。そのコンピューターをここで接続し、コマンドの実行を許可してください。Orchestration に対応した Orca CLI が必要です。",
     "storeAfter": "チャットで変更を依頼すると、エージェントが質問や結果を共有するスレッドを作成します。",
     "storeManage": "接続を管理",
@@ -12464,6 +12497,11 @@
     "orcaSetup": "Orca CLI を導入したコンピュータにエージェントを接続し、コードの実行を許可してください。",
     "disconnected": "アプリとの接続が切れました",
     "openForDecision": "{{app}} を開いてリクエストを確認してください。",
+    "launch": {
+      "worktree": "{{app}} はワークツリーを作成できませんでした。ベースの参照が未指定または無効です。",
+      "parameters": "{{app}} がセッションのパラメーターを拒否しました。再試行する前に連携設定を確認してください。",
+      "unconfirmed": "{{app}} からセッション開始の確認が届きませんでした。再試行する前にアプリで確認してください。"
+    },
     "pr": {
       "open": "PR はオープンです",
       "merged": "PR はマージ済みです",
@@ -17430,7 +17468,15 @@
       "nameTaken": "その名前はすでに使われています。別の名前を選んでください。",
       "deleteName": "削除するにはチャンネル名を入力してください。",
       "generalKept": "#generalは削除できません。",
+      "generalRename": "#generalの名前は変更できません。",
       "generalStays": "全員が#generalに残ります。",
+      "dmFixed": "ダイレクトメッセージはチャンネルのようには変更できません。",
+      "rolesPrivate": "ロールに限定できるのはプライベートチャンネルだけです。先にプライベートにしてください。",
+      "rolesUnknown": "そのロールのひとつはもうワークスペースにありません。",
+      "rolesMax": "チャンネルを限定できるロールは最大{{max}}個です。",
+      "personUnknown": "その人はもうワークスペースにいません。",
+      "permissionBoth": "権限は許可か拒否のどちらかで、両方にはできません。",
+      "overridesMax": "チャンネルの例外は最大{{max}}個です。先にひとつ削除してください。",
       "leadChannelOnly": "責任者のエージェントを置けるのはチャンネルだけです。",
       "leadNotMember": "責任者のエージェントはチャンネルに参加している必要があります。",
       "groupNameInvalid": "80文字以内、1行で名前を付けてください。",
@@ -18018,23 +18064,24 @@
       "late": "予定より少し時間がかかっています",
       "slower": "その間は遅くなることがあります",
       "slowerFor": "約{{time}}のあいだ遅くなることがあります",
-      "why": {
-        "moving": "新しいサーバーへ移しています。",
-        "copying": "作業を続けたまま、ファイルを新しいサーバーへコピーしています。",
-        "handover": "最後の変更を新しいサーバーへ引き継いでいます。",
-        "restarting": "再起動しています。",
-        "unresponsive": "応答しなくなったため、自動で再起動しました。",
-        "updating": "ソフトウェアをアップデートしています。",
-        "converting": "ディスクをより高速なストレージへ移しています。",
-        "host_maintenance": "稼働しているサーバーがメンテナンス中です。",
-        "reconnecting": "接続が一時的に切れました。自動で戻ります。",
-        "other": "作業を行っています。"
+      "tip": {
+        "away": {
+          "moving": "コンピューターは新しいサーバーへ移動中です。エージェントは待機し、戻りしだい自動で再開します",
+          "restarting": "コンピューターは再起動中です。エージェントは待機し、戻りしだい自動で再開します",
+          "unresponsive": "コンピューターが応答しなくなったため、再起動中です。エージェントは待機し、戻りしだい自動で再開します",
+          "updating": "コンピューターはアップデート中です。エージェントは待機し、戻りしだい自動で再開します",
+          "converting": "コンピューターのディスクを改善中です。エージェントは待機し、戻りしだい自動で再開します",
+          "host_maintenance": "コンピューターのサーバーはメンテナンス中です。エージェントは待機し、戻りしだい自動で再開します",
+          "reconnecting": "コンピューターは再接続中です。エージェントは待機し、戻りしだい自動で再開します",
+          "other": "コンピューターはメンテナンス中です。エージェントは待機し、戻りしだい自動で再開します"
+        },
+        "working": {
+          "copying": "コンピューターを新しいサーバーへコピー中です。その間もエージェントは作業を続けます",
+          "other": "コンピューターはメンテナンス中です。その間もエージェントは作業を続けます"
+        },
+        "eta": "残り時間：約{{time}}",
+        "late": "予定より少し時間がかかっています"
       },
-      "since": "{{time}}から",
-      "expectedBack": "{{time}}ごろに戻る予定",
-      "expectedDone": "{{time}}ごろに完了予定",
-      "meanwhile": "エージェントへのメッセージは待機し、戻りしだい自動で再開します。",
-      "working": "その間もエージェントは作業を続けます。",
       "about": "何が起きているか"
     },
     "online": "オンライン",
@@ -20655,6 +20702,19 @@
     "stop": "停止",
     "result": "結果を見る",
     "whatHappened": "何が起きたかを見る",
+    "resumed": "作業を再開しました。",
+    "failure": {
+      "provider_rate_limit": "現在{{provider}}へのリクエストが多すぎます。",
+      "provider_down": "{{provider}}のAIが停止中か、過負荷です。",
+      "provider_timeout": "{{provider}}から時間内に応答がありませんでした。",
+      "provider_unreachable": "こちらのサーバーから{{provider}}への接続に失敗しました。"
+    },
+    "continueInThread": "スレッドで続ける",
+    "continueInThisThread": "このスレッドで続ける",
+    "backToMain": "メインチャットで続ける",
+    "moveFailed": "現在、このタスクは移動できません。",
+    "viewQuestion": "質問を見る",
+    "viewApproval": "リクエストを見る",
     "openThread": "スレッドを開く",
     "plan": "エージェントの計画",
     "planProgress": "{{total}}件中{{done}}件",
@@ -21451,7 +21511,7 @@
       "no_ai_model_off": "返信できません。OpenCodeが私のキーでの{{model}}を拒否しました。OpenCodeでモデルかアカウントをオンにするか、私のモデルを変えてください。",
       "no_ai_plan_inactive": "返信できません。私のキーのOpenCodeアカウントでOpenCode Goが有効になっていません。OpenCodeでGoのサブスクリプションを確認するか、Goがあるアカウントのキーを接続してください。",
       "no_ai_commands_off": "今は返信できません。私のプランのコンピューターでコマンドがオフになっています。",
-      "no_ai_account_on_hold": "まだ返信できません：Claudeが私の使うアカウントを保留にしました。",
+      "no_ai_account_on_hold": "まだ返信できません：私の使うアカウントが保留中です。",
       "no_ai_cli_missing": "まだ返信できません。私のAIのプログラムがコンピューターにインストールされていません。",
       "no_ai_plan_hold": "メッセージを保存しました。 ワークスペースにagentes.chatのプランとAIの接続が揃ったら、ここで返信します。",
       "no_ai_no_computer": "まだ返信できません。私のAIにはコンピューターが必要ですが、ありません。",
@@ -26203,6 +26263,8 @@
       "check_failed": "アカウントから応答がありませんでした。キーとアクセス権を確認して、もう一度お試しください。",
       "signin_failed": "ログインが完了しませんでした。",
       "signin_refused": "サービスのページでログインが拒否されました。",
+      "whatsapp_unreachable": "{{computer}} から WhatsApp に接続できませんでした。web.whatsapp.com を開けるか確認してから、もう一度お試しください。",
+      "whatsapp_proxy": "{{computer}} のエージェントが使うインターネット（別のコンピューターの接続、またはプロキシ）経由で WhatsApp から応答がありませんでした。そこから web.whatsapp.com を開けるか確認してから、もう一度お試しください。",
       "signed_out": "アカウントがログアウトしました。もう一度ログインしてください。",
       "failed": "インストール中に問題が発生しました。"
     }
@@ -26322,6 +26384,7 @@
     "popOut": "別ウィンドウで開く",
     "backToApp": "アプリに戻る",
     "captionPending": "発言を書き起こしています",
+    "captionPendingOf": "{{name}}さんの発言を書き起こしています",
     "quiet": "話すのを止められています。{{name}} は引き続き聞いていて、チャットで返答します。",
     "tile": {
       "actions": "{{name}} の操作",

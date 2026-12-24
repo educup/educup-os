@@ -391,6 +391,7 @@ const APPS_AND_TOKENS = "an app could mint itself more access or outlive its rev
 /** ADR 0281 and 0251 addenda of 2026-12-14. */
 const QUOTA_RESET = "an agent or app could lift its own rate limits; a person resets them in Settings, audited";
 const AT_THE_DEVICE = "needs the person at the screen or the device";
+const WORK_DESTINATION = "the requester chooses where work continues on the progress card in chat (ADR 0121)";
 const WORKSPACE_SWITCH = "the workspace's own CAPTCHA switch and cancellation controls, not a general agent action";
 const BILLING = "payment and plan changes stay on the billing pages; workspace_admin billing_link opens them";
 const CODING =
@@ -469,6 +470,7 @@ const APP_ONLY: Record<string, string> = {
     "a personal agent's reach is its owner's own setting in the app: no agent or app widens what it reads (ADR 0283)",
   "DELETE /messages/:messageId":
     "Deleting a message and its unshared attachments requires a person's confirmation in chat.",
+  "POST /runs/:runId/work-thread": WORK_DESTINATION,
   "PUT /captcha": WORKSPACE_SWITCH,
   "POST /captcha/:attemptId/cancel": WORKSPACE_SWITCH,
   // AGENT_PACKAGES
@@ -505,6 +507,9 @@ const APP_ONLY: Record<string, string> = {
   "POST /agents/:agentId/coding/projects": CODING,
   "POST /coding-tasks/:id": CODING,
   // AT_THE_DEVICE
+  // The computer's owner enters the Wire code and controls disconnection in the app (ADR 0323).
+  "POST /maestri": AT_THE_DEVICE,
+  "DELETE /maestri/:id": AT_THE_DEVICE,
   "POST /agents/:agentId/browser/takeover": AT_THE_DEVICE,
   "POST /agents/:agentId/desktop/takeover": AT_THE_DEVICE,
   "POST /api/app/view/approval/decide": AT_THE_DEVICE,

@@ -37,6 +37,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useStillWhileScrolling } from "@/agent/live";
 import { StickerStageContext } from "@/agent/StickerCanvas";
+import { chatOpenShown } from "@/lib/perf";
 import { chatShown, markChatOpening, noteChatOpening, noteChatOpeningValue, PERF_BENCH } from "@/lib/perf-bench";
 import { useScreenReaderOn } from "@/lib/screen-reader";
 import { ProviderLogo, Text } from "@/ui";
@@ -384,6 +385,7 @@ export function useListPlacement({
       listShown.value = duration ? withTiming(1, { duration }) : 1;
       listPlaced.set(true);
       watchList();
+      chatOpenShown();
       // Measuring builds only: how long it took to show, and a scripted scroll when a bench link asked (`perf-bench`).
       if (PERF_BENCH) chatShown(listRef.current);
     };

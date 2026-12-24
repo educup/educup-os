@@ -84,6 +84,7 @@ const META_WRITES: Record<string, string> = {
   resolved: "no live event (bookkeeping)",
   secretRequest: "secret.updated: the message's stored audience",
   steeredRunIds: "no live event (bookkeeping)",
+  steeredWorkIds: "no live event (bookkeeping)",
   stopOfRunIds: "no live event (bookkeeping)",
   stoppedRunIds: "no live event (bookkeeping)",
   surfaceOffer: "no live event (read with the message)",

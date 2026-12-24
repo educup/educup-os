@@ -3058,8 +3058,6 @@ export const en = {
      * place, never another workspace.
      */
     addAccount: "Add another account",
-    /** Beside a server's name above its workspaces, when it isn't agentes.chat. */
-    yourServer: "Your server",
     /** A server's line in "Your workspaces" in the desktop app: the one on this computer, and its state (ADR 0158). */
     serverHere: "The agentes.chat on this {{device}}",
     serverStopped: "stopped",
@@ -4330,6 +4328,8 @@ export const en = {
       plan_not_shared: "its AI account doesn't answer the person who asked",
       provider_no_credit: "no credit left at {{provider}}",
       provider_invalid_key: "key refused by {{provider}}",
+      /** A plan sign-in its provider refused (Gemini, ChatGPT, Claude): the full words are behind the line's ⓘ. */
+      provider_plan_no_access: "its {{provider}} account was refused for now",
       credential_unreadable: "the saved key can't be opened",
     },
     popoverTitle: "Agents",
@@ -4351,6 +4351,8 @@ export const en = {
       hintNone: "The message asked nothing of the agents, so none answered. They all read it.",
     },
     retry: "Try again",
+    /** A refused plan's way out on its line: the provider's own page its words named (`errorParams.link`). */
+    openProviderLink: "Open the link",
     /** On its way (`receipts.retry` pressed): the line says so until the server answers. */
     retrying: "Trying again…",
     platformCap: "Mention an agent with @ to have it answer.",
@@ -4584,6 +4586,8 @@ export const en = {
       appliedByYou: "Applied by you",
       declinedBy: "Declined by {{name}}",
       declinedByYou: "Declined by you",
+      /** Applied when what it changes already was that way (done by hand, or by another card): nothing was done. */
+      alreadySo: "Already like that, nothing to change",
       undo: "Undo",
       undone: "Undone",
       stale: "Out of date",
@@ -5078,6 +5082,18 @@ export const en = {
       noSmall:
         "{{provider}} has no small model for this. Agents answer mentions, replies and follow-ups. A channel's responsible agent also answers what is said to the room.",
     },
+    checks: {
+      /** The reply check's name, for its ⓘ ("About Reply check"). */
+      label: "Reply check",
+      jev: "Jev checks each reply before an agent finishes.",
+      model: "{{model}} checks each reply before an agent finishes.",
+      /** `plan`: the viewer's own plan, "Claude" or "ChatGPT". */
+      plan: "Your {{plan}} plan checks each reply to you before an agent finishes.",
+      agentPlan: "The plan each agent thinks with checks its replies before it finishes.",
+      off: "Replies aren't checked before an agent finishes: add a Jev key or a provider key.",
+      /** The ⓘ beside the line, for people who don't know what a check is: plain sentences, no jargon. */
+      hint: "Before an agent finishes, a quick second look reads its reply: did it really do what was asked, or did it stop halfway, say it would carry on later with nothing running, or ask you to approve something it never showed you? Then the agent goes back and finishes first. You get complete answers and rarely need to ask twice. Each check uses a little of the plan or key that runs it.",
+    },
   },
   noAi: {
     banner: {
@@ -5098,11 +5114,11 @@ export const en = {
     /** The same, while another account of the order (`via`) thinks for it. */
     signedOutVia: "{{account}} is signed out: {{name}} thinks with {{via}} for\u00a0now.",
     /** Its provider put the account it thinks with on hold (`reason: account_on_hold`). */
-    accountOnHold: "{{name}} won't reply: Claude put the account on\u00a0hold.",
-    /** On the agent's page and its computer's: its own account (`account`) is on hold by Claude. */
-    heldAccount: "{{name}} can't think: Claude put {{account}} on\u00a0hold.",
+    accountOnHold: "{{name}} won't reply: the account it thinks with is on\u00a0hold.",
+    /** On the agent's page and its computer's: its own account (`account`) is on hold by its provider (Claude, Google). */
+    heldAccount: "{{name}} can't think: {{account}} is on\u00a0hold.",
     /** The same, while another account of the order (`via`) thinks for it. */
-    heldVia: "Claude put {{account}} on hold: {{name}} thinks with {{via}} for\u00a0now.",
+    heldVia: "{{account}} is on hold: {{name}} thinks with {{via}} for\u00a0now.",
     /** The way out on such a line: another account for the agent. */
     heldSwitch: "Choose another account",
     notSignedIn: {
@@ -5437,9 +5453,6 @@ export const en = {
       ready: "The computer is ready.",
       useKey: "Use an API key now",
       connecting: "This server's computer connects within a minute. You sign in here as soon as it does.",
-      /** On the onboarding with no computer: one is connected only once the workspace opens. */
-      computerLater:
-        "Accounts need a computer, and this workspace has none yet. You can add one once the workspace opens.",
     },
     /** The Cloud's one computer in a plan's sign-in, unnamed: "Send to the computer". */
     theComputer: "the computer",
@@ -6981,6 +6994,17 @@ export const en = {
       removed: "{{name}} disconnected",
       listOf: "Connections to {{name}}",
       note: "Your agents read what is there when they need it. Nothing is copied into agentes.chat but names and addresses.",
+      /** Under a connection whose last sync had to leave items out ({{name}}: the password manager's brand). */
+      leftOut: {
+        organization_one:
+          "{{count}} login here belongs to a {{name}} organization that hasn't confirmed this account yet, so agents don't see it. Ask the organization's admin to confirm the account, then sync.",
+        organization_other:
+          "{{count}} logins here belong to a {{name}} organization that hasn't confirmed this account yet, so agents don't see them. Ask the organization's admin to confirm the account, then sync.",
+        unreadable_one:
+          "{{count}} login here uses encryption this connection can't read, so agents don't see it. Save a copy of it in {{name}}, then sync.",
+        unreadable_other:
+          "{{count}} logins here use encryption this connection can't read, so agents don't see them. Save a copy of each in {{name}}, then sync.",
+      },
       error: {
         auth_failed: "Sign-in refused",
         locked: "Wrong password",
@@ -7601,9 +7625,12 @@ export const en = {
       /** A Claude token that ends within 3 days (`SIGN_IN_SOON_MS`), told ahead of time. */
       sign_in_soon_one: "The sign-in for {{names}} ends within 3\u00a0days. Sign in again before then.",
       sign_in_soon_other: "The sign-ins for {{names}} end within 3\u00a0days. Sign in again before then.",
-      /** Claude put a plan on hold (or restricted it): its appeal and another account for its agents are the ways out. */
-      sign_in_hold_one: "Claude put {{names}} on hold. Appeal, or choose another account for its agents.",
-      sign_in_hold_other: "Claude put {{names}} on hold. Appeal, or choose other accounts for their agents.",
+      /**
+       * Its provider (Claude, Google) put a plan on hold, restricted or refused it: its appeal and another account for
+       * its agents are the ways out.
+       */
+      sign_in_hold_one: "The provider put {{names}} on hold. Appeal, or choose another account for its agents.",
+      sign_in_hold_other: "The provider put {{names}} on hold. Appeal, or choose other accounts for their agents.",
       connector_one: "{{names}} needs reconnecting.",
       connector_other: "{{names}} need reconnecting.",
       mailbox_one: "The mailbox {{names}} needs reconnecting.",
@@ -8617,6 +8644,8 @@ export const en = {
           grokCode: "Code for Grok",
           deviceCodeText: "Type this code on the page that opens.",
           starting: "Asking {{computer}}…",
+          /** In place of `starting` while the computer is away for our own update or just reconnecting: it waits for it. */
+          startingBack: "Updating the computer… one moment",
           waiting: "Waiting",
           reconnecting: "Reconnecting…",
           failed: "Couldn't sign in to that account. Try again.",
@@ -9094,6 +9123,8 @@ export const en = {
         provider_no_credit: "No credit left at {{provider}}. Add credit there or use another key.",
         provider_invalid_key: "The key was refused by {{provider}}: it's invalid or was revoked. Use another key.",
         provider_no_access: "Refused by {{provider}}: {{detail}}",
+        /** A plan sign-in its provider refused: its own words (`detail`), with its link when it gave one. */
+        provider_plan_no_access: "{{provider}} refused this account for now: {{detail}}",
         provider_model_unavailable: "This model isn't available at {{provider}} right now. Choose another model.",
         provider_rate_limit: "Too many requests to {{provider}} right now. Ask again in a little while.",
         provider_down: "The AI at {{provider}} is down or overloaded. Ask again in a little while.",
@@ -9137,6 +9168,9 @@ export const en = {
         /** The computer kept failing while we restarted or recovered it (its server's trouble, a restart). */
         computer_recovering:
           "The computer ran into a problem and we're restarting it. Send the message again in a few minutes, once it's back.",
+        /** The AI program on the agent's computer started twice, each time without the tools of agentes.chat. */
+        computer_tools:
+          "The AI program on the computer started without {{brandName}}'s tools, twice. Restart the {{brandName}} program on that computer (or update it), then send the message again.",
         /** The agent's computer has no disk space left (ENOSPC/EDQUOT): nothing runs there until someone frees some. */
         disk_full:
           "This computer's disk is full. Delete files you no longer need on it (an agent can do it once there's a little room), or ask an admin to free space.",
@@ -12035,6 +12069,7 @@ export const en = {
       "github.pr_comment": "Comment on a PR on GitHub",
       "github.pr_closed": "PR merged or closed on GitHub",
       "issue.created": "Task created in agentes",
+      "issue.updated": "Task changed in agentes",
       "deploy.succeeded": "Deploy finished",
       "telegram.message": "Message to the Telegram bot",
       "chat.message": "Message in a channel",
@@ -14097,11 +14132,11 @@ export const en = {
       /** Back to the sign-in for one more account. `brand`: "Claude", "ChatGPT". */
       another: "Add another {{brand}} account",
     },
-    /** Claude put the account on hold or restricted it (`MachineAccount.hold`): no turn goes to it until it's back. */
+    /** Its provider put the account on hold or refused it (`MachineAccount.hold`): no turn goes to it until it's back. */
     held: {
       /** At a row's end, where its usage would be. */
       state: "On hold",
-      /** `maker`: whose account it is ("Claude"). */
+      /** `maker`: who holds the account ("Claude", "Google" for a Gemini plan). */
       note: "{{maker}} put this account on hold. Appeal, or choose another account for its agents.",
       /** Opens the provider's appeal page. */
       appeal: "Appeal",
@@ -14323,8 +14358,6 @@ export const en = {
       /** Windows read too long ago, in place of their number: "week: last read 22 h ago". */
       lastRead: "{{windows}}: last read {{ago}}",
       notShared: "{{maker}} doesn't share usage here.",
-      /** A Gemini account: its usage isn't read here, and Google's own Antigravity app shows it. */
-      geminiNotShared: "Google doesn't share usage here. See it in the Antigravity app.",
       offer: {
         use: "Use {{label}} ({{pct}}%)",
         useUnknown: "Use {{label}}",
@@ -14881,7 +14914,7 @@ export const en = {
     connectionLost: "Connection lost. Work may still be running in {{app}}.",
     checkConnection: "Check connection",
     retiring: "Code mode is being retired.",
-    chat: "Use T3 Code or Orca in chat.",
+    chat: "Use a coding app in chat.",
     project: "Default project",
     automatic: "Let the agent choose",
     autoApp: "Automatic",
@@ -14889,6 +14922,26 @@ export const en = {
     preference: "Preferred app",
     storeT3: "Ask an agent to work on your T3 Code projects from chat.",
     storeOrca: "Work on local repositories in Orca from chat.",
+    storeMaestri: "Ask agents in your Maestri workspaces to code from chat.",
+    storeCanMaestri: "List Maestri workspaces",
+    maestriSetup: "Connect Maestri in the app store using a computer you paired with commands enabled.",
+    maestriCode: "Pairing code",
+    maestriPair:
+      "In Maestri, open Settings → Wire. Turn on Wire and enter the six digits shown in Pairing. Choose Full control without screen access.",
+    maestriAccess: "Computer sharing and code execution permissions determine who can use this connection.",
+    maestriHost: "Tailscale IPv4 address (optional)",
+    maestriKey: "Security key",
+    maestriKeyHint:
+      "For another computer, enter its Tailscale IP and copy the security key from Settings → Wire → Manual in Maestri.",
+    maestriDisconnect:
+      "Disconnect Maestri on {{computer}}? New messages will stop syncing. Tasks already running may continue. You can also revoke access in Maestri under Settings → Wire → Devices.",
+    maestriInvalidCode: "Check the six digits or get a new code from Wire → Pairing in Maestri.",
+    maestriUntrusted:
+      "Check the Tailscale IP and the security key in Maestri. Copy the full key, including the colons.",
+    maestriReadOnly: "Maestri only granted read access. Pair again with Full control to send instructions.",
+    maestriUnsupported: "Update Maestri and the {{brandName}} app on the paired computer, then try again.",
+    maestriUnavailable: "Check that the computer is online and Wire is on in Maestri. Check the address and port.",
+    maestriFailed: "We couldn't connect to Maestri. Check the Wire settings and try again.",
     storeOrcaSetup:
       "Open the repository in Orca on a Mac or Linux computer. Connect that computer here and allow commands. The Orca CLI must support Orchestration.",
     storeAfter: "Ask for a change in chat. Your agent will open a thread for questions and results.",
@@ -14919,6 +14972,11 @@ export const en = {
     orcaSetup: "Connect the agent to a computer with the Orca CLI and allow it to run code.",
     disconnected: "App disconnected",
     openForDecision: "Open {{app}} to review the request.",
+    launch: {
+      worktree: "{{app}} couldn't create the worktree. The base reference is missing or invalid.",
+      parameters: "{{app}} rejected the session parameters. Check the integration before trying again.",
+      unconfirmed: "{{app}} didn't confirm whether the session started. Check the app before trying again.",
+    },
     pr: {
       open: "PR open",
       merged: "PR merged",
@@ -20280,7 +20338,18 @@ export const en = {
       nameTaken: "That name is already in use. Pick another one.",
       deleteName: "Type the channel's name to delete it.",
       generalKept: "#general can't be deleted.",
+      generalRename: "#general can't be renamed.",
       generalStays: "Everyone stays in #general.",
+      /** A direct conversation's settings: its name, its people and who sees it come from who is in it. */
+      dmFixed: "A direct conversation can't be changed like a channel.",
+      /** Limiting a public channel to roles: only a private one is. */
+      rolesPrivate: "Only a private channel can be limited to roles. Make it private first.",
+      rolesUnknown: "One of those roles isn't in the workspace anymore.",
+      rolesMax: "A channel can be limited to at most {{max}} roles.",
+      personUnknown: "That person isn't in the workspace anymore.",
+      /** A channel exception that both allows and denies the same thing. */
+      permissionBoth: "A permission can be allowed or denied, not both.",
+      overridesMax: "A channel can have at most {{max}} exceptions. Remove one first.",
       leadChannelOnly: "Only channels have a responsible agent.",
       leadNotMember: "The responsible agent has to be in the channel.",
       groupNameInvalid: "Give it a name of up to 80 characters, on one line.",
@@ -21040,24 +21109,33 @@ export const en = {
       /** Online while it is done (a move's copy): it works. */
       slower: "it may be slower meanwhile",
       slowerFor: "it may be slower for about {{time}}",
-      /** The tip's first line: why, in plain words. */
-      why: {
-        moving: "We're moving it to a new server.",
-        copying: "We're copying its files to a new server while it works.",
-        handover: "We're handing its last changes over to the new server.",
-        restarting: "We're restarting it.",
-        unresponsive: "It stopped answering, so we restarted it automatically.",
-        updating: "We're updating its software.",
-        converting: "We're moving its disk to faster storage.",
-        host_maintenance: "The server it runs on is getting maintenance.",
-        reconnecting: "Its connection dropped for a moment. It comes back by itself.",
-        other: "We're doing some work on it.",
+      /**
+       * The ⓘ beside "back in about 2 min": what is happening and that the agents wait (or keep working), then, after a
+       * blank line, about when it is done. `unresponsive`: it stopped answering and is restarting by itself.
+       */
+      tip: {
+        away: {
+          moving:
+            "The computer is currently moving to a new server, agents wait and go on by themselves when it's back",
+          restarting: "The computer is currently restarting, agents wait and go on by themselves when it's back",
+          unresponsive:
+            "The computer stopped answering and is restarting, agents wait and go on by themselves when it's back",
+          updating: "The computer is currently updating, agents wait and go on by themselves when it's back",
+          converting:
+            "The computer is currently upgrading its disk, agents wait and go on by themselves when it's back",
+          host_maintenance:
+            "The computer's server is currently under maintenance, agents wait and go on by themselves when it's back",
+          reconnecting: "The computer is currently reconnecting, agents wait and go on by themselves when it's back",
+          other: "The computer is currently being worked on, agents wait and go on by themselves when it's back",
+        },
+        working: {
+          copying: "The computer is currently being copied to a new server, agents keep working meanwhile",
+          other: "The computer is currently being worked on, agents keep working meanwhile",
+        },
+        /** `time`: "2 min", "1 h". */
+        eta: "ETA: {{time}}",
+        late: "Taking a little longer than expected",
       },
-      since: "Since {{time}}",
-      expectedBack: "Expected back around {{time}}",
-      expectedDone: "Expected done around {{time}}",
-      meanwhile: "Messages to its agents wait and go on by themselves when it's back.",
-      working: "Its agents keep working meanwhile.",
       /** The ⓘ's name beside the chip. */
       about: "What's happening",
     },
@@ -22463,8 +22541,8 @@ export const en = {
     /** An OAuth connection made as the agent (a ChatGPT dot, an MCP client). */
     connectionSource: "Connected as it: {{name}}",
     meter: {
-      requests: { minute: "Requests per minute", day: "Requests per day" },
-      posts: { minute: "Messages per minute", day: "Messages per day" },
+      requests: { minute: "Requests per minute", tenMinutes: "Requests every 10 minutes", day: "Requests per day" },
+      posts: { minute: "Messages per minute", tenMinutes: "Messages every 10 minutes", day: "Messages per day" },
     },
     amount: "{{used}} of {{limit}}",
     limited: "Limit reached",
@@ -24073,6 +24151,19 @@ export const en = {
     stop: "Stop",
     result: "See the result",
     whatHappened: "See what happened",
+    resumed: "Work resumed.",
+    failure: {
+      provider_rate_limit: "Too many requests to {{provider}} right now.",
+      provider_down: "The AI at {{provider}} is down or overloaded.",
+      provider_timeout: "No answer from {{provider}} in time.",
+      provider_unreachable: "The connection from our server to {{provider}} failed.",
+    },
+    continueInThread: "Continue in a thread",
+    continueInThisThread: "Continue in this thread",
+    backToMain: "Continue in the main chat",
+    moveFailed: "This task can't be moved right now.",
+    viewQuestion: "View question",
+    viewApproval: "View request",
     openThread: "Open thread",
     plan: "The agent's plan",
     planProgress: "{{done}} of {{total}}",
@@ -25104,7 +25195,7 @@ export const en = {
       no_ai_plan_inactive:
         "I can't answer: OpenCode Go isn't active on my key's OpenCode account. Check the Go subscription in OpenCode, or connect a key from the account that has it.",
       no_ai_commands_off: "I can't answer now: commands are turned off on my plan's computer.",
-      no_ai_account_on_hold: "I can't answer yet: Claude put the account I think with on hold.",
+      no_ai_account_on_hold: "I can't answer yet: the account I think with is on hold.",
       no_ai_cli_missing: "I can't answer yet: my AI's program isn't installed on my computer.",
       no_ai_plan_hold:
         "I kept your message. I'll answer here once the workspace has an agentes.chat plan and an AI connected.",
@@ -30427,6 +30518,15 @@ export const en = {
       check_failed: "The account didn't answer. Check the key and its access and try again.",
       signin_failed: "The sign-in didn't finish.",
       signin_refused: "The sign-in was refused on the service's page.",
+      /** WhatsApp Web never answered the computer's sign-in (`wacli`'s dial failed on its own connection). */
+      whatsapp_unreachable:
+        "{{computer}} couldn't reach WhatsApp. Check that it can open web.whatsapp.com, then try again.",
+      /**
+       * WhatsApp Web never answered through the connection the computer's agents go out by: another computer's internet
+       * it borrows, or a proxy set for agents.
+       */
+      whatsapp_proxy:
+        "WhatsApp didn't answer through the internet {{computer}}'s agents use: another computer's, or a proxy. Check that it can open web.whatsapp.com, then try again.",
       signed_out: "The account signed out: sign in again.",
       failed: "Something went wrong with the install.",
     },
@@ -30593,6 +30693,8 @@ export const en = {
     backToApp: "Back to the app",
     /** The loader on my own caption line while my words are being written down. */
     captionPending: "Writing down what you say",
+    /** The same, on someone else's caption line. */
+    captionPendingOf: "Writing down what {{name}} says",
     /** The mark on an agent someone stopped from speaking. */
     quiet: "Stopped from speaking. {{name}} still listens and answers in the chat.",
     /** A tile's ⋯ and right click. */

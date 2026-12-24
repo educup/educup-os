@@ -378,6 +378,7 @@ const KNOWN = {
   "mission.unavailable": "errors.mission.unavailable",
   "mission.machine_changed": "errors.mission.machineChanged",
   "run.not_continuable": "errors.run.notContinuable",
+  "work.cannot_move": "work.moveFailed",
   "run.agent_busy": "errors.run.agentBusy",
   "run.continue_forbidden": "errors.run.continueForbidden",
   "run.cancel_forbidden": "errors.run.cancelForbidden",
@@ -881,6 +882,12 @@ const KNOWN = {
   "url.https_required": "errors.said.checkAddress",
   "url.internal": "errors.said.privateNetwork",
   "url.invalid": "errors.said.checkAddress",
+  "maestri.invalid_code": "coding.maestriInvalidCode",
+  "maestri.untrusted": "coding.maestriUntrusted",
+  "maestri.read_only": "coding.maestriReadOnly",
+  "maestri.unsupported": "coding.maestriUnsupported",
+  "maestri.unavailable": "coding.maestriUnavailable",
+  "maestri.failed": "coding.maestriFailed",
   "url.not_found": "errors.said.hostNotFound",
   "database.too_long": "errors.said.tooLong",
   "right_hand_approvals.guidance": "errors.said.tooLong",
@@ -917,11 +924,19 @@ const KNOWN = {
   "browser_profile.tool_off": "browser.profiles.toolOff",
   "browser_profile.unavailable": "browser.profiles.notOpened",
   "channel.delete_name": "errors.said.deleteName",
+  "channel.dm_fixed": "errors.said.dmFixed",
   "channel.general": "errors.said.generalKept",
+  "channel.general_rename": "errors.said.generalRename",
   "channel.general_stays": "errors.said.generalStays",
   "channel.lead_channel_only": "errors.said.leadChannelOnly",
   "channel.lead_not_member": "errors.said.leadNotMember",
   "channel.name_invalid": "errors.said.groupNameInvalid",
+  "channel.overrides_max": "errors.said.overridesMax",
+  "channel.permission_both": "errors.said.permissionBoth",
+  "channel.person_unknown": "errors.said.personUnknown",
+  "channel.roles_max": "errors.said.rolesMax",
+  "channel.roles_private": "errors.said.rolesPrivate",
+  "channel.roles_unknown": "errors.said.rolesUnknown",
   "connector.mcp_status": "errors.said.mcpUnreachable",
   "connector.mcp_unreachable": "errors.said.mcpUnreachable",
   "connector.not_approved": "errors.said.notApproved",
@@ -1640,6 +1655,18 @@ const CHANGE_MODEL_FAILURES = new Set([
 ]);
 
 /**
+ * A plan sign-in its provider refused (a Gemini, ChatGPT or Claude plan on a computer): the provider's own page and
+ * another account fix it, never an API key.
+ */
+export const PLAN_NO_ACCESS = "run.provider_plan_no_access";
+
+/** The provider's page a refused plan sign-in names (`params.link`, only the provider's own sites), else null. */
+export const planLinkOf = (failure: { code?: string | null; params?: Record<string, unknown> } | undefined) => {
+  const link = failure?.code === PLAN_NO_ACCESS ? failure.params?.link : undefined;
+  return typeof link === "string" && link.startsWith("https://") ? link : null;
+};
+
+/**
  * The one thing to do about a failed run, by its code, for someone who can: another key (`keys`: who manages them),
  * another model or another account (the agent's owner or who manages agents). Null when nothing fixes it or it's
  * someone else's to do.
@@ -1649,7 +1676,7 @@ export function failedRunFix(
   who: { keys: boolean; admin: boolean; owner: boolean },
 ): "useKey" | "changeModel" | "changeAccount" | null {
   if (CHANGE_MODEL_FAILURES.has(code ?? "")) return who.admin || who.owner ? "changeModel" : null;
-  if (code === "run.account_missing" || code === "run.plan_not_shared")
+  if (code === "run.account_missing" || code === "run.plan_not_shared" || code === PLAN_NO_ACCESS)
     return who.admin || who.owner ? "changeAccount" : null;
   return code && KEY_FAILURES.has(code) && who.keys ? "useKey" : null;
 }
@@ -1699,7 +1726,13 @@ export function runFailureLine(
   const refusal = restrictionLine(t, failure.code, failure.params);
   if (refusal) return t("channel.runRefused", { agent, reason: refusal });
   if (failure.code === "run.computer_busy") return t("channel.runBusy", { agent });
-  const why = runErrorText(t, failure.code, failure.params, locale, computer);
+  // A refused plan's words carry the provider's link, which goes on its own button: the line says the short reason.
+  const say = t as unknown as (key: string, options: Record<string, unknown>) => string;
+  const short =
+    failure.code === PLAN_NO_ACCESS
+      ? say("receipts.why.provider_plan_no_access", { ...failure.params, defaultValue: "" })
+      : "";
+  const why = short || runErrorText(t, failure.code, failure.params, locale, computer);
   return why ? t("channel.runFailed", { agent, reason: lowerFirst(why.replace(/\.$/, ""), locale) }) : null;
 }
 

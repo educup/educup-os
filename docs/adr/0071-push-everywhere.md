@@ -143,3 +143,10 @@ An audit on Android, iOS, macOS, Windows and Linux found that many notices never
 ## Amendment (2026-12-22): a personal agent's messages
 
 A personal agent, and any agent that runs outside (ADR 0281), writes in a conversation as a person does. In a DM, everyone in it but who already hears it otherwise is told of each message, as of a person's. Before, one that runs outside told nobody there unless it named them, and one that runs here told only who had asked. In a thread, a task or a channel nothing changes: who takes part or follows hears a reply, and a top-level post tells who it names. Whoever is named hears the mention alone, and each person's settings hold as ever.
+
+## Amendment (2026-12-21): quiet while in a call
+
+Someone in a live call (`call_participants.state` `in`) isn't interrupted by what isn't about that call: its
+`notification.upserted` carries `alert: false` (no island, no desktop banner) and it queues no push. It still lands in
+Activity and the counts. What is about the call's own channel, and what waits on them (an approval or a question),
+reaches them as before (`notify`, `liveCallChannels`).

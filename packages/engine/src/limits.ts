@@ -43,6 +43,8 @@ import { monthStartUtc } from "./usage";
  *   null: none to offer.
  * - `biggerDisk`: not a limit either, the disk another plan gives, offered once the computer's disk is almost full;
  *   null: none to offer.
+ * - `mcpCallsPer10Min`: calls one connection of an AI app may make to `/mcp` in 10 minutes; null: the server's
+ *   `APPS_MCP_CALLS_PER_10_MIN`.
  */
 export interface OrgLimits {
   members: number | null;
@@ -54,6 +56,7 @@ export interface OrgLimits {
   connectorUsdPerMonth: number | null;
   biggerComputer: BiggerComputer | null;
   biggerDisk: { gb: number } | null;
+  mcpCallsPer10Min: number | null;
 }
 
 export interface BiggerComputer {
@@ -84,6 +87,7 @@ const LIMIT_COLUMNS = {
   connectorNanoUsd: organizations.limitConnectorNanoUsd,
   biggerComputer: organizations.limitBiggerComputer,
   biggerDisk: organizations.limitBiggerDisk,
+  mcpCallsPer10Min: organizations.limitMcpCallsPer10Min,
   updatedAt: organizations.limitsUpdatedAt,
 };
 
@@ -97,6 +101,7 @@ const limitsOf = (row: {
   connectorNanoUsd: number | null;
   biggerComputer: BiggerComputer | null;
   biggerDisk: { gb: number } | null;
+  mcpCallsPer10Min: number | null;
   updatedAt: Date | null;
 }) => ({
   members: row.members,
@@ -108,6 +113,7 @@ const limitsOf = (row: {
   connectorUsdPerMonth: row.connectorNanoUsd === null ? null : row.connectorNanoUsd / NANO_PER_USD,
   biggerComputer: row.biggerComputer,
   biggerDisk: row.biggerDisk,
+  mcpCallsPer10Min: row.mcpCallsPer10Min,
   updatedAt: row.updatedAt,
 });
 
@@ -126,8 +132,18 @@ export async function getOrgLimits(db: Executor, orgId: string): Promise<OrgLimi
         connectorUsdPerMonth: null,
         biggerComputer: null,
         biggerDisk: null,
+        mcpCallsPer10Min: null,
         updatedAt: null,
       };
+}
+
+/** The workspace's own `/mcp` limit per ten minutes; null: the server's (`APPS_MCP_CALLS_PER_10_MIN`). */
+export async function mcpCallsPer10Min(db: Executor, orgId: string): Promise<number | null> {
+  const [row] = await db
+    .select({ calls: organizations.limitMcpCallsPer10Min })
+    .from(organizations)
+    .where(eq(organizations.id, orgId));
+  return row?.calls ?? null;
 }
 
 /**
@@ -138,10 +154,11 @@ export async function getOrgLimits(db: Executor, orgId: string): Promise<OrgLimi
 export async function setOrgLimits(
   db: Database,
   orgId: string,
-  limits: Omit<OrgLimits, "connectorUsdPerMonth" | "biggerComputer" | "biggerDisk"> & {
+  limits: Omit<OrgLimits, "connectorUsdPerMonth" | "biggerComputer" | "biggerDisk" | "mcpCallsPer10Min"> & {
     connectorUsdPerMonth?: number | null;
     biggerComputer?: BiggerComputer | null;
     biggerDisk?: { gb: number } | null;
+    mcpCallsPer10Min?: number | null;
   },
 ): Promise<(OrgLimits & { updatedAt: Date | null }) | null> {
   const nanoOf = (usd: number | null | undefined) => (usd == null ? null : Math.round(usd * NANO_PER_USD));
@@ -149,6 +166,7 @@ export async function setOrgLimits(
   const connectorNano = nanoOf(limits.connectorUsdPerMonth);
   const bigger = limits.biggerComputer ?? null;
   const biggerDisk = limits.biggerDisk ?? null;
+  const mcpCalls = limits.mcpCallsPer10Min ?? null;
   const row = await db.transaction(async (tx) => {
     // The lock a join takes: a member joining meanwhile is either among those synced here or reads the new payer.
     await lockOrgMembers(tx, orgId);
@@ -169,15 +187,16 @@ export async function setOrgLimits(
         limitConnectorNanoUsd: connectorNano,
         limitBiggerComputer: bigger,
         limitBiggerDisk: biggerDisk,
+        limitMcpCallsPer10Min: mcpCalls,
         // The right side of SET reads the row as it was.
         limitsUpdatedAt: sql`case when (${organizations.limitMembers}, ${organizations.limitMembersMax},
         ${organizations.payerUserId}, ${organizations.limitStorageBytes}, ${organizations.limitUploadBytesPerDay},
         ${organizations.limitPlatformNanoUsd}, ${organizations.limitConnectorNanoUsd},
-        ${organizations.limitBiggerComputer}, ${organizations.limitBiggerDisk})
+        ${organizations.limitBiggerComputer}, ${organizations.limitBiggerDisk}, ${organizations.limitMcpCallsPer10Min})
         is not distinct from (${limits.members}::integer, ${limits.membersMax}::integer, ${limits.payerUserId}::text,
         ${limits.storageBytes}::bigint, ${limits.uploadBytesPerDay}::bigint, ${nanoUsd}::bigint,
         ${connectorNano}::bigint, ${bigger === null ? null : JSON.stringify(bigger)}::jsonb,
-        ${biggerDisk === null ? null : JSON.stringify(biggerDisk)}::jsonb)
+        ${biggerDisk === null ? null : JSON.stringify(biggerDisk)}::jsonb, ${mcpCalls}::integer)
         then ${organizations.limitsUpdatedAt} else now() end`,
       })
       .where(eq(organizations.id, orgId))

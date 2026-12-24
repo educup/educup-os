@@ -45,6 +45,7 @@ import {
   createBrowserToolSource,
   createCalendarToolSource,
   createCallVoiceToolSource,
+  createCaptchaReports,
   createChatToolSource,
   createClaudeCodeBrain,
   createCoAuthorToolSource,
@@ -205,7 +206,7 @@ import { createOpenAIEmbeddings, createVoyageEmbeddings, type ModelProvider } fr
 import { type AppleTokenRevoker, appleTokenRevoker } from "./auth";
 import { FORK_PRIVACY } from "./fork-privacy";
 import { hookConfig } from "./routes/app/context";
-import { version } from "./version";
+import { releaseOf, version } from "./version";
 import { WAKE_TOPIC } from "./workers";
 
 /** Why `/api/terminal` closes (with 4404) where sessions are screened (ADR 0076 §7). */
@@ -513,6 +514,8 @@ export function buildEngine(o: EngineOptions) {
     sources: adapters.vaultSources ?? {},
     pubsub: adapters.pubsub,
   };
+  // Automatic verification's technical failures, one memory for the browser tools and the jobs (ADR 0040 §26).
+  const captchaReports = createCaptchaReports(o.errors, releaseOf(config));
   // The agent's own browser on its connected computer (ADR 0040): `browser:use`, when the machine serves it.
   // Targets in words, checks and finds go to the judge (ADR 0054); screenshots only to Jev's vision model.
   // A saved login from the Vault is sealed for the agent's computer at the step that types it (ADR 0144).
@@ -523,6 +526,7 @@ export function buildEngine(o: EngineOptions) {
     vision,
     publicUrl: config.PUBLIC_URL,
     errors: o.errors,
+    captchaReports,
     vault,
     captcha:
       adapters.captchaRegistry ??
@@ -1161,6 +1165,7 @@ export function buildEngine(o: EngineOptions) {
     handlers,
     captchaJobHandlers({
       db,
+      reports: captchaReports,
       pubsub: adapters.pubsub,
       hub: machineHub,
       judge: context.judge,

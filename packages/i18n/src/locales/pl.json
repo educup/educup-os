@@ -2468,7 +2468,6 @@
     "otherServerAny": "{{brandName}} lub serwer twojego zespołu",
     "otherServerTeam": "Serwer twojego zespołu, po adresie",
     "addAccount": "Dodaj kolejne konto",
-    "yourServer": "Twój serwer",
     "serverHere": "agentes.chat na tym urządzeniu ({{device}})",
     "serverStopped": "zatrzymany",
     "serverOffline": "offline od {{time}}",
@@ -3526,6 +3525,7 @@
       "plan_not_shared": "jego konto AI nie odpowiada osobie, która pytała",
       "provider_no_credit": "brak środków w {{provider}}",
       "provider_invalid_key": "klucz odrzucony przez {{provider}}",
+      "provider_plan_no_access": "konto {{provider}} zostało na razie odrzucone",
       "credential_unreadable": "zapisanego klucza nie da się otworzyć"
     },
     "popoverTitle": "Agenci",
@@ -3545,6 +3545,7 @@
       "hintNone": "Wiadomość nie wymagała niczego od agentów, więc żaden nie odpowiedział. Wszyscy ją przeczytali."
     },
     "retry": "Spróbuj ponownie",
+    "openProviderLink": "Otwórz link",
     "retrying": "Ponawianie…",
     "platformCap": "Wspomnij agenta przez @, aby odpowiedział.",
     "mentionNeeded": "Bez @ żaden agent nie odpowie",
@@ -3717,6 +3718,7 @@
       "appliedByYou": "Zastosowane przez ciebie",
       "declinedBy": "Odrzucił(a) {{name}}",
       "declinedByYou": "Odrzucone przez ciebie",
+      "alreadySo": "Już tak jest, nie ma czego zmieniać",
       "undo": "Cofnij",
       "undone": "Cofnięto",
       "stale": "Nieaktualne",
@@ -4181,6 +4183,15 @@
       "rules": "Agenci odpowiadają na wzmianki, odpowiedzi i kontynuacje. Agent odpowiedzialny za kanał odpowiada też na to, co mówi się do wszystkich.",
       "off": "Agenci odpowiadają tylko na wzmianki.",
       "noSmall": "{{provider}} nie ma do tego małego modelu. Agenci odpowiadają na wzmianki, odpowiedzi i kontynuacje. Agent odpowiedzialny za kanał odpowiada też na to, co mówi się do wszystkich."
+    },
+    "checks": {
+      "label": "Sprawdzanie odpowiedzi",
+      "jev": "Jev sprawdza każdą odpowiedź, zanim agent skończy.",
+      "model": "{{model}} sprawdza każdą odpowiedź, zanim agent skończy.",
+      "plan": "Twój plan {{plan}} sprawdza każdą odpowiedź do ciebie, zanim agent skończy.",
+      "agentPlan": "Plan, którym myśli każdy agent, sprawdza jego odpowiedzi, zanim skończy.",
+      "off": "Odpowiedzi nie są sprawdzane, zanim agent skończy: dodaj klucz Jev albo klucz dostawcy.",
+      "hint": "Zanim agent skończy, szybkie drugie spojrzenie czyta jego odpowiedź: czy naprawdę zrobił to, o co proszono, czy zatrzymał się w połowie, powiedział, że dokończy później, choć nic nie działa, albo poprosił cię o zatwierdzenie czegoś, czego nigdy ci nie pokazał? Wtedy agent wraca i najpierw to kończy. Dostajesz pełne odpowiedzi i rzadko musisz prosić dwa razy. Każde sprawdzenie zużywa trochę planu lub klucza, który je wykonuje."
     }
   },
   "noAi": {
@@ -4197,9 +4208,9 @@
     "signedOut_female": "{{name}} nie odpowie, bo jej AI jest wylogowane.",
     "signedOutAccount": "{{name}} nie może myśleć: {{account}} jest wylogowane.",
     "signedOutVia": "{{account}} jest wylogowane: {{name}} na razie myśli z {{via}}.",
-    "accountOnHold": "{{name}} nie odpowie: Claude wstrzymał konto.",
-    "heldAccount": "{{name}} nie może myśleć: Claude wstrzymał {{account}}.",
-    "heldVia": "Claude wstrzymał {{account}}: {{name}} na razie myśli z {{via}}.",
+    "accountOnHold": "{{name}} nie odpowie: konto AI jest wstrzymane.",
+    "heldAccount": "{{name}} nie może myśleć: konto {{account}} jest wstrzymane.",
+    "heldVia": "Konto {{account}} jest wstrzymane: {{name}} na razie myśli z {{via}}.",
     "heldSwitch": "Wybierz inne konto",
     "notSignedIn": {
       "claude_code": "Claude Code nie jest zalogowany na tym komputerze. Podłącz konto Claude na stronie agenta {{name}}.",
@@ -4486,8 +4497,7 @@
       "email": "Napiszemy do ciebie, gdy komputer będzie gotowy. Możesz zamknąć tę stronę.",
       "ready": "Komputer jest gotowy.",
       "useKey": "Użyj teraz klucza API",
-      "connecting": "Komputer tego serwera połączy się w ciągu minuty. Zalogujesz się tutaj, gdy tylko to nastąpi.",
-      "computerLater": "Konta potrzebują komputera, a ta przestrzeń robocza jeszcze go nie ma. Możesz go dodać, gdy tylko otworzy się przestrzeń robocza."
+      "connecting": "Komputer tego serwera połączy się w ciągu minuty. Zalogujesz się tutaj, gdy tylko to nastąpi."
     },
     "theComputer": "komputer",
     "own": {
@@ -5969,6 +5979,16 @@
       "removed": "Rozłączono {{name}}",
       "listOf": "Połączenia z {{name}}",
       "note": "Twoi agenci czytają to, co tam jest, gdy tego potrzebują. Do agentes.chat nic nie jest kopiowane poza nazwami i adresami.",
+      "leftOut": {
+        "organization_one": "{{count}} login tutaj należy do organizacji {{name}}, która nie potwierdziła jeszcze tego konta, więc agenci go nie widzą. Poproś administratora organizacji o potwierdzenie konta, a potem zsynchronizuj.",
+        "organization_few": "{{count}} loginy tutaj należą do organizacji {{name}}, która nie potwierdziła jeszcze tego konta, więc agenci ich nie widzą. Poproś administratora organizacji o potwierdzenie konta, a potem zsynchronizuj.",
+        "organization_many": "{{count}} loginów tutaj należy do organizacji {{name}}, która nie potwierdziła jeszcze tego konta, więc agenci ich nie widzą. Poproś administratora organizacji o potwierdzenie konta, a potem zsynchronizuj.",
+        "organization_other": "{{count}} loginu tutaj należy do organizacji {{name}}, która nie potwierdziła jeszcze tego konta, więc agenci ich nie widzą. Poproś administratora organizacji o potwierdzenie konta, a potem zsynchronizuj.",
+        "unreadable_one": "{{count}} login tutaj używa szyfrowania, którego to połączenie nie odczyta, więc agenci go nie widzą. Zapisz jego kopię w {{name}}, a potem zsynchronizuj.",
+        "unreadable_few": "{{count}} loginy tutaj używają szyfrowania, którego to połączenie nie odczyta, więc agenci ich nie widzą. Zapisz kopię każdego w {{name}}, a potem zsynchronizuj.",
+        "unreadable_many": "{{count}} loginów tutaj używa szyfrowania, którego to połączenie nie odczyta, więc agenci ich nie widzą. Zapisz kopię każdego w {{name}}, a potem zsynchronizuj.",
+        "unreadable_other": "{{count}} loginu tutaj używa szyfrowania, którego to połączenie nie odczyta, więc agenci ich nie widzą. Zapisz kopię każdego w {{name}}, a potem zsynchronizuj."
+      },
       "error": {
         "auth_failed": "Odmowa logowania",
         "locked": "Złe hasło",
@@ -6545,10 +6565,10 @@
       "sign_in_soon_few": "Logowania do {{names}} wygasną w ciągu 3 dni. Zaloguj się ponownie wcześniej.",
       "sign_in_soon_many": "Logowania do {{names}} wygasną w ciągu 3 dni. Zaloguj się ponownie wcześniej.",
       "sign_in_soon_other": "Logowania do {{names}} wygasną w ciągu 3 dni. Zaloguj się ponownie wcześniej.",
-      "sign_in_hold_one": "Claude wstrzymał {{names}}. Odwołaj się albo wybierz inne konto dla jego agentów.",
-      "sign_in_hold_few": "Claude wstrzymał {{names}}. Odwołaj się albo wybierz inne konta dla ich agentów.",
-      "sign_in_hold_many": "Claude wstrzymał {{names}}. Odwołaj się albo wybierz inne konta dla ich agentów.",
-      "sign_in_hold_other": "Claude wstrzymał {{names}}. Odwołaj się albo wybierz inne konta dla ich agentów.",
+      "sign_in_hold_one": "Dostawca wstrzymał {{names}}. Odwołaj się albo wybierz inne konto dla jego agentów.",
+      "sign_in_hold_few": "Dostawca wstrzymał {{names}}. Odwołaj się albo wybierz inne konta dla ich agentów.",
+      "sign_in_hold_many": "Dostawca wstrzymał {{names}}. Odwołaj się albo wybierz inne konta dla ich agentów.",
+      "sign_in_hold_other": "Dostawca wstrzymał {{names}}. Odwołaj się albo wybierz inne konta dla ich agentów.",
       "connector_one": "{{names}} wymaga ponownego połączenia.",
       "connector_few": "{{names}} wymagają ponownego połączenia.",
       "connector_many": "{{names}} wymagają ponownego połączenia.",
@@ -7549,6 +7569,7 @@
           "grokCode": "Kod do Grok",
           "deviceCodeText": "Wpisz ten kod na stronie, która się otworzy.",
           "starting": "Pytanie komputera {{computer}}…",
+          "startingBack": "Aktualizowanie komputera… chwileczkę",
           "waiting": "Czekanie",
           "reconnecting": "Ponowne łączenie…",
           "failed": "Nie udało się zalogować na to konto. Spróbuj ponownie.",
@@ -7998,6 +8019,7 @@
         "provider_no_credit": "Brak środków w {{provider}}. Doładuj tam konto albo użyj innego klucza.",
         "provider_invalid_key": "Klucz został odrzucony przez {{provider}}: jest nieprawidłowy albo unieważniony. Użyj innego klucza.",
         "provider_no_access": "Odrzucone przez {{provider}}: {{detail}}",
+        "provider_plan_no_access": "{{provider}} na razie odrzucił to konto: {{detail}}",
         "provider_model_unavailable": "Ten model nie jest teraz dostępny w {{provider}}. Wybierz inny model.",
         "provider_rate_limit": "Teraz za dużo żądań do {{provider}}. Poproś ponownie za chwilę.",
         "provider_down": "AI w {{provider}} nie działa lub jest przeciążona. Poproś ponownie za chwilę.",
@@ -8030,6 +8052,7 @@
         "computer_failed": "Komputer napotkał problem i się zatrzymał.",
         "computer_timeout": "Komputer zbyt długo nie odpowiadał.",
         "computer_recovering": "Komputer napotkał problem i uruchamiamy go ponownie. Wyślij wiadomość jeszcze raz za kilka minut, gdy wróci.",
+        "computer_tools": "Program AI na komputerze dwa razy uruchomił się bez narzędzi {{brandName}}. Uruchom ponownie program {{brandName}} na tym komputerze (albo go zaktualizuj), a potem wyślij wiadomość jeszcze raz.",
         "disk_full": "Dysk tego komputera jest pełny. Usuń z niego pliki, których już nie potrzebujesz (agent może to zrobić, gdy zwolni się trochę miejsca), albo poproś administratora o zwolnienie miejsca.",
         "cli_failed": "Program {{brain}} zatrzymał się z błędem: {{detail}}",
         "cli_stopped": "Program {{brain}} zatrzymał się z błędem.",
@@ -10837,7 +10860,8 @@
         "pr_closed": "PR scalony lub zamknięty na GitHubie"
       },
       "issue": {
-        "created": "Zadanie utworzone w agentes"
+        "created": "Zadanie utworzone w agentes",
+        "updated": "Zadanie zmienione w agentes"
       },
       "deploy": {
         "succeeded": "Wdrożenie zakończone"
@@ -13349,7 +13373,6 @@
       "stale": "stare dane, zaktualizowano {{ago}}",
       "lastRead": "{{windows}}: ostatni odczyt {{ago}}",
       "notShared": "{{maker}} nie udostępnia tutaj danych o użyciu.",
-      "geminiNotShared": "Google nie udostępnia tutaj danych o użyciu. Sprawdź je w aplikacji Antigravity.",
       "offer": {
         "use": "Użyj {{label}} ({{pct}}%)",
         "useUnknown": "Użyj {{label}}"
@@ -13863,7 +13886,7 @@
     "connectionLost": "Utracono połączenie. Praca w {{app}} może nadal trwać.",
     "checkConnection": "Sprawdź połączenie",
     "retiring": "Tryb Kod zostanie wycofany.",
-    "chat": "Skorzystaj z T3 Code lub Orca na czacie.",
+    "chat": "Użyj aplikacji do programowania na czacie.",
     "project": "Projekt domyślny",
     "automatic": "Pozwól agentowi wybrać",
     "autoApp": "Automatycznie",
@@ -13871,6 +13894,22 @@
     "preference": "Preferowana aplikacja",
     "storeT3": "Poproś agenta na czacie o pracę nad projektami w T3 Code.",
     "storeOrca": "Pracuj nad lokalnymi repozytoriami w Orca z poziomu czatu.",
+    "storeMaestri": "Poproś na czacie agentów z obszarów roboczych Maestri o napisanie kodu.",
+    "storeCanMaestri": "Wyświetlać listę obszarów roboczych Maestri",
+    "maestriSetup": "Połącz się z Maestri w sklepie z aplikacjami. Użyj sparowanego komputera, na którym można wykonywać polecenia.",
+    "maestriCode": "Kod parowania",
+    "maestriPair": "W Maestri otwórz Settings → Wire. Włącz Wire i wpisz sześciocyfrowy kod z karty Pairing. Wybierz Full control bez dostępu do ekranu.",
+    "maestriAccess": "Ustawienia udostępniania komputera i uprawnienia do uruchamiania kodu określają, kto może korzystać z tego połączenia.",
+    "maestriHost": "Adres IPv4 w Tailscale (opcjonalnie)",
+    "maestriKey": "Klucz zabezpieczeń",
+    "maestriKeyHint": "Jeśli chcesz użyć innego komputera, wpisz jego adres IP w Tailscale i skopiuj klucz zabezpieczeń z Settings → Wire → Manual w Maestri.",
+    "maestriDisconnect": "Rozłączyć Maestri na komputerze {{computer}}? Nowe wiadomości przestaną się synchronizować. Rozpoczęte zadania mogą nadal działać. Możesz też cofnąć dostęp w Maestri w sekcji Settings → Wire → Devices.",
+    "maestriInvalidCode": "Sprawdź sześć cyfr lub pobierz nowy kod w Maestri w sekcji Wire → Pairing.",
+    "maestriUntrusted": "Sprawdź adres IP w Tailscale i klucz zabezpieczeń w Maestri. Skopiuj cały klucz wraz z dwukropkami.",
+    "maestriReadOnly": "W Maestri masz dostęp tylko do odczytu. Aby wysyłać instrukcje, ponownie sparuj urządzenie i wybierz Full control.",
+    "maestriUnsupported": "Zaktualizuj Maestri i aplikację {{brandName}} na sparowanym komputerze, a następnie spróbuj ponownie.",
+    "maestriUnavailable": "Upewnij się, że komputer jest online, a funkcja Wire w Maestri jest włączona. Sprawdź adres i port.",
+    "maestriFailed": "Nie udało się połączyć z Maestri. Sprawdź ustawienia Wire i spróbuj ponownie.",
     "storeOrcaSetup": "Otwórz repozytorium w aplikacji Orca na Macu lub komputerze z systemem Linux. Podłącz tutaj ten komputer i zezwól na wykonywanie poleceń. Interfejs CLI aplikacji Orca musi obsługiwać funkcję Orchestration.",
     "storeAfter": "Poproś o zmianę na czacie. Agent otworzy wątek na pytania i wyniki.",
     "storeManage": "Zarządzaj połączeniem",
@@ -13897,6 +13936,11 @@
     "orcaSetup": "Połącz agenta z komputerem z zainstalowanym Orca CLI i zezwól na uruchamianie kodu.",
     "disconnected": "Rozłączono aplikację",
     "openForDecision": "Otwórz {{app}}, aby sprawdzić prośbę.",
+    "launch": {
+      "worktree": "Nie udało się utworzyć drzewa roboczego w {{app}}. Brakuje odwołania do podstawy lub jest ono nieprawidłowe.",
+      "parameters": "Odrzucono parametry sesji w {{app}}. Sprawdź integrację przed ponowną próbą.",
+      "unconfirmed": "Brak potwierdzenia rozpoczęcia sesji w {{app}}. Sprawdź to w aplikacji przed ponowną próbą."
+    },
     "pr": {
       "open": "PR otwarty",
       "merged": "PR scalony",
@@ -19303,7 +19347,15 @@
       "nameTaken": "Ta nazwa jest już zajęta. Wybierz inną.",
       "deleteName": "Wpisz nazwę kanału, żeby go usunąć.",
       "generalKept": "Nie można usunąć #general.",
+      "generalRename": "Nie można zmienić nazwy #general.",
       "generalStays": "Wszyscy zostają w #general.",
+      "dmFixed": "Rozmowy bezpośredniej nie zmienia się jak kanału.",
+      "rolesPrivate": "Tylko kanał prywatny można ograniczyć do ról. Najpierw ustaw go jako prywatny.",
+      "rolesUnknown": "Jednej z tych ról nie ma już w workspace.",
+      "rolesMax": "Kanał można ograniczyć najwyżej do {{max}} ról.",
+      "personUnknown": "Tej osoby nie ma już w workspace.",
+      "permissionBoth": "Uprawnienie może być dozwolone albo zabronione, nie jedno i drugie.",
+      "overridesMax": "Kanał może mieć najwyżej {{max}} wyjątków. Najpierw usuń jeden.",
       "leadChannelOnly": "Tylko kanały mają odpowiedzialnego agenta.",
       "leadNotMember": "Odpowiedzialny agent musi być na kanale.",
       "groupNameInvalid": "Nadaj jej nazwę do 80 znaków, w jednym wierszu.",
@@ -19894,23 +19946,24 @@
       "late": "trwa to trochę dłużej, niż zakładano",
       "slower": "w tym czasie może działać wolniej",
       "slowerFor": "może działać wolniej przez około {{time}}",
-      "why": {
-        "moving": "Przenosimy go na nowy serwer.",
-        "copying": "Kopiujemy jego pliki na nowy serwer, gdy pracuje.",
-        "handover": "Przekazujemy jego ostatnie zmiany na nowy serwer.",
-        "restarting": "Restartujemy go.",
-        "unresponsive": "Przestał odpowiadać, więc automatycznie go zrestartowaliśmy.",
-        "updating": "Aktualizujemy jego oprogramowanie.",
-        "converting": "Przenosimy jego dysk na szybszą pamięć.",
-        "host_maintenance": "Serwer, na którym działa, przechodzi konserwację.",
-        "reconnecting": "Połączenie na chwilę się zerwało. Wróci samo.",
-        "other": "Wykonujemy przy nim prace."
+      "tip": {
+        "away": {
+          "moving": "Komputer przenosi się właśnie na nowy serwer, agenci czekają i sami ruszą dalej, gdy wróci",
+          "restarting": "Komputer właśnie się uruchamia ponownie, agenci czekają i sami ruszą dalej, gdy wróci",
+          "unresponsive": "Komputer przestał odpowiadać i uruchamia się ponownie, agenci czekają i sami ruszą dalej, gdy wróci",
+          "updating": "Komputer właśnie się aktualizuje, agenci czekają i sami ruszą dalej, gdy wróci",
+          "converting": "Dysk komputera jest właśnie ulepszany, agenci czekają i sami ruszą dalej, gdy wróci",
+          "host_maintenance": "Serwer komputera przechodzi właśnie konserwację, agenci czekają i sami ruszą dalej, gdy wróci",
+          "reconnecting": "Komputer właśnie łączy się ponownie, agenci czekają i sami ruszą dalej, gdy wróci",
+          "other": "Trwają prace przy komputerze, agenci czekają i sami ruszą dalej, gdy wróci"
+        },
+        "working": {
+          "copying": "Komputer jest właśnie kopiowany na nowy serwer, agenci w tym czasie pracują dalej",
+          "other": "Trwają prace przy komputerze, agenci w tym czasie pracują dalej"
+        },
+        "eta": "Pozostały czas: {{time}}",
+        "late": "Trwa to trochę dłużej niż przewidywano"
       },
-      "since": "Od {{time}}",
-      "expectedBack": "Powrót przewidywany około {{time}}",
-      "expectedDone": "Koniec przewidywany około {{time}}",
-      "meanwhile": "Wiadomości do jego agentów czekają i ruszą same, gdy wróci.",
-      "working": "Jego agenci w tym czasie dalej pracują.",
       "about": "Co się dzieje"
     },
     "online": "Online",
@@ -22676,6 +22729,19 @@
     "stop": "Zatrzymaj",
     "result": "Zobacz wynik",
     "whatHappened": "Zobacz, co się stało",
+    "resumed": "Wznowiono pracę.",
+    "failure": {
+      "provider_rate_limit": "Teraz za dużo żądań do {{provider}}.",
+      "provider_down": "AI w {{provider}} nie działa lub jest przeciążona.",
+      "provider_timeout": "Brak odpowiedzi od {{provider}} na czas.",
+      "provider_unreachable": "Połączenie naszego serwera z {{provider}} się nie powiodło."
+    },
+    "continueInThread": "Kontynuuj w wątku",
+    "continueInThisThread": "Kontynuuj w tym wątku",
+    "backToMain": "Kontynuuj na czacie głównym",
+    "moveFailed": "Nie można teraz przenieść tego zadania.",
+    "viewQuestion": "Zobacz pytanie",
+    "viewApproval": "Zobacz prośbę",
     "openThread": "Otwórz wątek",
     "plan": "Plan agenta",
     "planProgress": "{{done}} z {{total}}",
@@ -23507,7 +23573,7 @@
       "no_ai_model_off": "Nie mogę odpowiedzieć: OpenCode odrzucił {{model}} z moim kluczem. Włącz model albo konto w OpenCode albo zmień mój model.",
       "no_ai_plan_inactive": "Nie mogę odpowiedzieć: OpenCode Go nie jest aktywny na koncie OpenCode mojego klucza. Sprawdź subskrypcję Go w OpenCode albo podłącz klucz z konta, które ma Go.",
       "no_ai_commands_off": "Nie mogę teraz odpowiedzieć: polecenia są wyłączone na komputerze mojego planu.",
-      "no_ai_account_on_hold": "Nie mogę jeszcze odpowiedzieć: Claude wstrzymał konto, którym myślę.",
+      "no_ai_account_on_hold": "Nie mogę jeszcze odpowiedzieć: konto, którym myślę, jest wstrzymane.",
       "no_ai_cli_missing": "Jeszcze nie mogę odpowiedzieć: program mojego AI nie jest zainstalowany na moim komputerze.",
       "no_ai_plan_hold": "Zachowałem twoją wiadomość. Odpowiem tutaj, gdy workspace będzie mieć plan agentes.chat i podłączone AI.",
       "no_ai_no_computer": "Jeszcze nie mogę odpowiedzieć: moje AI potrzebuje komputera, a nie mam żadnego.",
@@ -28570,6 +28636,8 @@
       "check_failed": "Konto nie odpowiedziało. Sprawdź klucz i jego dostęp i spróbuj ponownie.",
       "signin_failed": "Logowanie się nie zakończyło.",
       "signin_refused": "Logowanie zostało odrzucone na stronie usługi.",
+      "whatsapp_unreachable": "{{computer}} nie może połączyć się z WhatsApp. Sprawdź, czy otwiera web.whatsapp.com, i spróbuj ponownie.",
+      "whatsapp_proxy": "WhatsApp nie odpowiedział przez internet, z którego korzystają agenci na {{computer}}: innego komputera albo proxy. Sprawdź, czy to połączenie otwiera web.whatsapp.com, i spróbuj ponownie.",
       "signed_out": "Konto zostało wylogowane: zaloguj się ponownie.",
       "failed": "Coś poszło nie tak podczas instalacji."
     }
@@ -28695,6 +28763,7 @@
     "popOut": "Otwórz w oknie",
     "backToApp": "Wróć do aplikacji",
     "captionPending": "Zapisywanie tego, co mówisz",
+    "captionPendingOf": "Zapisywanie tego, co mówi {{name}}",
     "quiet": "Nie mówi. {{name}} nadal słucha i odpowiada na czacie.",
     "tile": {
       "actions": "Działania: {{name}}",

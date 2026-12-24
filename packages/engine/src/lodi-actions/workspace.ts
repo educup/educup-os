@@ -19,7 +19,20 @@ import { getRightHandApprovals, setRightHandApprovals } from "../right-hand-appr
 import { getSandboxSettings, updateSandboxSettings } from "../sandbox";
 import type { ToolContext } from "../tools/types";
 import type { ActionDeps, WorkspaceAction } from "../workspace-actions";
-import { fromTo, idOf, idRef, obj, oneNamed, personNamed, pickOf, rolesNamed, same, str, words } from "./shared";
+import {
+  AlreadySoError,
+  fromTo,
+  idOf,
+  idRef,
+  obj,
+  oneNamed,
+  personNamed,
+  pickOf,
+  rolesNamed,
+  same,
+  str,
+  words,
+} from "./shared";
 
 const { approvals, machineAccounts, machines, organizationInviteLinks, organizations, providerCredentials, users } =
   schema;
@@ -68,7 +81,7 @@ const aiKeyAction: WorkspaceAction = {
     const [row] = await deps.db.select().from(providerCredentials).where(eq(providerCredentials.id, id));
     if (!row) throw new NotFoundError("The key is gone", "action.target_gone");
     const before = await defaultOf(deps, orgId, row.provider);
-    if (before === id) throw new ValidationError(`${row.label} already is the default`, "action.already");
+    if (before === id) throw new AlreadySoError(`${row.label} already is the default`);
     await makeDefaultCredential(deps.db, actorId, orgId, id);
     return {
       target: { type: "workspace", id, title: row.label },
@@ -176,7 +189,7 @@ const planSettingsAction: WorkspaceAction = {
     const p = { db: deps.db, pubsub: deps.pubsub };
     if (op === "key_fallback") {
       const before = await planKeyFallbackOn(deps.db, orgId);
-      if (before === input.on) throw new ValidationError("It already is like that", "action.already");
+      if (before === input.on) throw new AlreadySoError("It already is like that");
       await setPlanKeyFallback(deps.db, actorId, orgId, input.on);
       return {
         target: { type: "workspace", id: orgId, title: await orgName(deps, orgId) },
@@ -202,7 +215,7 @@ const planSettingsAction: WorkspaceAction = {
       return { target, words: words({ name, variant: op }), final: true };
     }
     const before = await servesOf(deps, orgId, id);
-    if (before === input.serves) throw new ValidationError("It already is like that", "action.already");
+    if (before === input.serves) throw new AlreadySoError("It already is like that");
     await setAccountServes(p, actorId, orgId, id, input.serves);
     return {
       target,
@@ -374,7 +387,7 @@ const rightHandApprovalsAction: WorkspaceAction = {
     };
     const now = await getRightHandApprovals(deps.db, actorId, orgId);
     const before = pickOf(now as unknown as Record<string, unknown>, patch);
-    if (same(before, patch)) throw new ValidationError("It already is like that", "action.already");
+    if (same(before, patch)) throw new AlreadySoError("It already is like that");
     await setRightHandApprovals(deps, actorId, orgId, patch);
     return {
       target: { type: "person", id: actorId },
@@ -505,7 +518,7 @@ const accentAction: WorkspaceAction = {
       .from(organizations)
       .where(eq(organizations.id, orgId));
     const accent = (input.accent as string | null) ?? null;
-    if ((org?.accent ?? null) === accent) throw new ValidationError("It already is like that", "action.already");
+    if ((org?.accent ?? null) === accent) throw new AlreadySoError("It already is like that");
     await setOrgAccent(deps, actorId, orgId, accent);
     return {
       target: { type: "workspace", id: orgId, title: org?.name ?? "" },
@@ -567,7 +580,7 @@ const usageLimitsAction: WorkspaceAction = {
     if (str(input.userId)) next.people[str(input.userId)] = usd(input.usd) ?? null;
     if (input.on_limit === "block" || input.on_limit === "notify") next.onLimit = input.on_limit;
     if (typeof input.warn === "boolean") next.warn = input.warn;
-    if (same(before, next)) throw new ValidationError("The limits already are like that", "action.already");
+    if (same(before, next)) throw new AlreadySoError("The limits already are like that");
     await setPersonLimits(deps.db, actorId, orgId, next);
     return {
       target: { type: "workspace", id: orgId, title: await orgName(deps, orgId) },
@@ -607,7 +620,7 @@ const sandboxAction: WorkspaceAction = {
     const before = pickOf(now as unknown as Record<string, unknown>, patch);
     const saved = await updateSandboxSettings(deps.db, actorId, orgId, patch);
     const after = pickOf(saved as unknown as Record<string, unknown>, patch);
-    if (same(before, after)) throw new ValidationError("It already is like that", "action.already");
+    if (same(before, after)) throw new AlreadySoError("It already is like that");
     return {
       target: { type: "workspace", id: orgId, title: await orgName(deps, orgId) },
       words: words({}),
@@ -682,8 +695,7 @@ const computerAction: WorkspaceAction = {
       };
     }
     const paused = op === "pause";
-    if (m.paused === paused)
-      throw new ValidationError(`${m.name} already is ${paused ? "paused" : "running"}`, "action.already");
+    if (m.paused === paused) throw new AlreadySoError(`${m.name} already is ${paused ? "paused" : "running"}`);
     await setMachinePause(
       hubDeps(deps),
       actorId,
@@ -746,7 +758,7 @@ const myProfileAction: WorkspaceAction = {
   },
   async run(deps, actorId, orgId, input) {
     const before = pickOf(await profileOf(deps, actorId, orgId), input);
-    if (same(before, input)) throw new ValidationError("It already is like that", "action.already");
+    if (same(before, input)) throw new AlreadySoError("It already is like that");
     await setProfile(deps, actorId, orgId, input);
     return {
       target: { type: "person", id: actorId },

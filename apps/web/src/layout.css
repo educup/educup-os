@@ -6833,9 +6833,48 @@ html .avatar-builder__swatch:focus-visible:not([data-pointed]) {
 .md--message .md__task {
   list-style: none;
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 0 8px;
   align-items: baseline;
   margin-left: -1.2em;
+}
+/* A task's words take the row beside its box and wrap there, a long address too. */
+.md__task-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* Items nested under a task: a row of their own, starting under its words (past its box and the pull-back). */
+.md__task > :is(ul, ol) {
+  flex-basis: 100%;
+  padding-left: calc(22px + 1.2em);
+}
+.md--message .md__task > :is(ul, ol) {
+  padding-left: 22px;
+}
+.md li > :is(ul, ol) {
+  margin-top: 6px;
+}
+/* A box that ticks (a task's description): the kit checkbox's press, and room for a finger around it. */
+button.md__task-box {
+  position: relative;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+button.md__task-box::before {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+@media (hover: hover) {
+  .md__task:not([data-done]) > button.md__task-box:hover {
+    border-color: var(--ink-muted);
+  }
+}
+html button.md__task-box:focus-visible:not([data-pointed]) {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 .md__task-box {
   flex: none;
@@ -6846,12 +6885,12 @@ html .avatar-builder__swatch:focus-visible:not([data-pointed]) {
   transform: translateY(2px);
 }
 /* Done: the kit checkbox's look, its fill and its tick (a square inside a square read as a stop button). */
-.md__task[data-done] .md__task-box {
+.md__task[data-done] > .md__task-box {
   position: relative;
   background: var(--action);
   border-color: var(--action);
 }
-.md__task[data-done] .md__task-box::after {
+.md__task[data-done] > .md__task-box::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -6863,7 +6902,7 @@ html .avatar-builder__swatch:focus-visible:not([data-pointed]) {
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='m2.5 6.2 2.3 2.3 4.7-5' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
     center / 10px no-repeat;
 }
-.md__task[data-done] > span:last-child {
+.md__task[data-done] > .md__task-text {
   color: var(--muted);
   text-decoration: line-through;
 }
@@ -7226,41 +7265,13 @@ html .stop-run:focus-visible:not([data-pointed]) {
   margin: 0 2px 0 4px;
   background: var(--line);
 }
-/* Continue alone under an answer whose text already says why it stopped; a stopped answer's pill is `StopPill`. */
+/* Recovery under the report, including any model or key fix. A stopped answer's pill is `StopPill`. */
 p.run-canceled {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   color: var(--muted);
-}
-/* A compact button of the ruler (32px, its 30% corner), the cut corner its own. */
-.run-continue {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: var(--control-h-sm);
-  padding: 0 12px 0 10px;
-  border: 0;
-  border-radius: var(--control-r-sm) var(--control-r-sm) var(--control-r-sm) 3px;
-  background: var(--raised);
-  box-shadow: var(--card-shadow);
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 650;
-  line-height: normal;
-  color: var(--ink);
-  cursor: pointer;
-}
-.run-continue:hover:not(:disabled) {
-  box-shadow: var(--card-shadow-hover);
-}
-html .run-continue:focus-visible:not([data-pointed]) {
-  outline: none;
-  box-shadow: var(--card-shadow), var(--focus-ring);
-}
-.run-continue:disabled {
-  cursor: progress;
-  opacity: 0.6;
 }
 .ac-typing__said {
   margin: 0 0 4px;
@@ -8672,7 +8683,7 @@ html .izoom__stage:focus-visible:not([data-pointed]) {
   gap: var(--space-2);
   min-width: 0;
 }
-a.machine-row__name:hover {
+:is(a, button).machine-row__name:hover {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -12086,12 +12097,29 @@ html button.agp-roletag:focus-visible:not([data-pointed]) .agp-roletag__pen {
 .agp-spent__stats .ac-icon {
   color: var(--faint);
 }
-/* The desktop app's "Your workspaces" by server (ADR 0154): what follows the server's name in its heading (whose account,
-   Your server) in the line's lighter weight, and its state as words (ADR 0158), stopped or offline in the waiting color. */
+/* The desktop app's "Your workspaces" by server (ADR 0154): what follows the server's address in its heading (whose
+   account) in the line's lighter weight, and its state as words (ADR 0158), stopped or offline in the waiting color,
+   set apart by space. One line: the address and the account give way in their middle (`Address`), the state never. */
+.sidebar__menu-place {
+  display: flex;
+}
+.sidebar__menu-cut {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+/* The account gives way before the address, down to its first letters. */
+.sidebar__menu-cut + .sidebar__menu-cut {
+  flex-shrink: 100;
+  min-width: 4em;
+}
 .sidebar__menu-note {
   font-weight: 500;
 }
 .sidebar__menu-state {
+  flex: none;
+  margin-inline-start: var(--space-2);
   color: var(--warn);
 }
 .sidebar__menu-dim {

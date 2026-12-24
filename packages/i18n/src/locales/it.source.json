@@ -5676,9 +5676,6 @@
   "shell.addAccount": {
     "value": "Add another account"
   },
-  "shell.yourServer": {
-    "value": "Your server"
-  },
   "shell.serverHere": {
     "value": "The agentes.chat on this {{device}}"
   },
@@ -8004,6 +8001,9 @@
   "receipts.why.provider_invalid_key": {
     "value": "key refused by {{provider}}"
   },
+  "receipts.why.provider_plan_no_access": {
+    "value": "its {{provider}} account was refused for now"
+  },
   "receipts.why.credential_unreadable": {
     "value": "the saved key can't be opened"
   },
@@ -8045,6 +8045,9 @@
   },
   "receipts.retry": {
     "value": "Try again"
+  },
+  "receipts.openProviderLink": {
+    "value": "Open the link"
   },
   "receipts.retrying": {
     "value": "Trying again…"
@@ -8468,6 +8471,9 @@
   },
   "rightHand.card.declinedByYou": {
     "value": "Declined by you"
+  },
+  "rightHand.card.alreadySo": {
+    "value": "Already like that, nothing to change"
   },
   "rightHand.card.undo": {
     "value": "Undo"
@@ -9537,6 +9543,27 @@
   "routing.by.noSmall": {
     "value": "{{provider}} has no small model for this. Agents answer mentions, replies and follow-ups. A channel's responsible agent also answers what is said to the room."
   },
+  "routing.checks.label": {
+    "value": "Reply check"
+  },
+  "routing.checks.jev": {
+    "value": "Jev checks each reply before an agent finishes."
+  },
+  "routing.checks.model": {
+    "value": "{{model}} checks each reply before an agent finishes."
+  },
+  "routing.checks.plan": {
+    "value": "Your {{plan}} plan checks each reply to you before an agent finishes."
+  },
+  "routing.checks.agentPlan": {
+    "value": "The plan each agent thinks with checks its replies before it finishes."
+  },
+  "routing.checks.off": {
+    "value": "Replies aren't checked before an agent finishes: add a Jev key or a provider key."
+  },
+  "routing.checks.hint": {
+    "value": "Before an agent finishes, a quick second look reads its reply: did it really do what was asked, or did it stop halfway, say it would carry on later with nothing running, or ask you to approve something it never showed you? Then the agent goes back and finishes first. You get complete answers and rarely need to ask twice. Each check uses a little of the plan or key that runs it."
+  },
   "noAi.banner.org": {
     "value": "Your agents don't have an AI yet."
   },
@@ -9567,13 +9594,13 @@
     "value": "{{account}} is signed out: {{name}} thinks with {{via}} for now."
   },
   "noAi.accountOnHold": {
-    "value": "{{name}} won't reply: Claude put the account on hold."
+    "value": "{{name}} won't reply: the account it thinks with is on hold."
   },
   "noAi.heldAccount": {
-    "value": "{{name}} can't think: Claude put {{account}} on hold."
+    "value": "{{name}} can't think: {{account}} is on hold."
   },
   "noAi.heldVia": {
-    "value": "Claude put {{account}} on hold: {{name}} thinks with {{via}} for now."
+    "value": "{{account}} is on hold: {{name}} thinks with {{via}} for now."
   },
   "noAi.heldSwitch": {
     "value": "Choose another account"
@@ -10195,9 +10222,6 @@
   },
   "connectAi.wait.connecting": {
     "value": "This server's computer connects within a minute. You sign in here as soon as it does."
-  },
-  "connectAi.wait.computerLater": {
-    "value": "Accounts need a computer, and this workspace has none yet. You can add one once the workspace opens."
   },
   "connectAi.theComputer": {
     "value": "the computer"
@@ -13691,6 +13715,18 @@
   "vault.connections.note": {
     "value": "Your agents read what is there when they need it. Nothing is copied into agentes.chat but names and addresses."
   },
+  "vault.connections.leftOut.organization": {
+    "value": {
+      "one": "{{count}} login here belongs to a {{name}} organization that hasn't confirmed this account yet, so agents don't see it. Ask the organization's admin to confirm the account, then sync.",
+      "other": "{{count}} logins here belong to a {{name}} organization that hasn't confirmed this account yet, so agents don't see them. Ask the organization's admin to confirm the account, then sync."
+    }
+  },
+  "vault.connections.leftOut.unreadable": {
+    "value": {
+      "one": "{{count}} login here uses encryption this connection can't read, so agents don't see it. Save a copy of it in {{name}}, then sync.",
+      "other": "{{count}} logins here use encryption this connection can't read, so agents don't see them. Save a copy of each in {{name}}, then sync."
+    }
+  },
   "vault.connections.error.auth_failed": {
     "value": "Sign-in refused"
   },
@@ -14944,8 +14980,8 @@
   },
   "notifications.teamWatch.sign_in_hold": {
     "value": {
-      "one": "Claude put {{names}} on hold. Appeal, or choose another account for its agents.",
-      "other": "Claude put {{names}} on hold. Appeal, or choose other accounts for their agents."
+      "one": "The provider put {{names}} on hold. Appeal, or choose another account for its agents.",
+      "other": "The provider put {{names}} on hold. Appeal, or choose other accounts for their agents."
     }
   },
   "notifications.teamWatch.connector": {
@@ -17321,6 +17357,9 @@
   "agentPage.work.brain.add.starting": {
     "value": "Asking {{computer}}…"
   },
+  "agentPage.work.brain.add.startingBack": {
+    "value": "Updating the computer… one moment"
+  },
   "agentPage.work.brain.add.waiting": {
     "value": "Waiting"
   },
@@ -18341,6 +18380,9 @@
   "agentPage.activity.errors.provider_no_access": {
     "value": "Refused by {{provider}}: {{detail}}"
   },
+  "agentPage.activity.errors.provider_plan_no_access": {
+    "value": "{{provider}} refused this account for now: {{detail}}"
+  },
   "agentPage.activity.errors.provider_model_unavailable": {
     "value": "This model isn't available at {{provider}} right now. Choose another model."
   },
@@ -18412,6 +18454,9 @@
   },
   "agentPage.activity.errors.computer_recovering": {
     "value": "The computer ran into a problem and we're restarting it. Send the message again in a few minutes, once it's back."
+  },
+  "agentPage.activity.errors.computer_tools": {
+    "value": "The AI program on the computer started without {{brandName}}'s tools, twice. Restart the {{brandName}} program on that computer (or update it), then send the message again."
   },
   "agentPage.activity.errors.disk_full": {
     "value": "This computer's disk is full. Delete files you no longer need on it (an agent can do it once there's a little room), or ask an admin to free space."
@@ -24579,6 +24624,9 @@
   "routines.event.issue.created": {
     "value": "Task created in agentes"
   },
+  "routines.event.issue.updated": {
+    "value": "Task changed in agentes"
+  },
   "routines.event.deploy.succeeded": {
     "value": "Deploy finished"
   },
@@ -30232,9 +30280,6 @@
   "aiAccounts.usage.notShared": {
     "value": "{{maker}} doesn't share usage here."
   },
-  "aiAccounts.usage.geminiNotShared": {
-    "value": "Google doesn't share usage here. See it in the Antigravity app."
-  },
   "aiAccounts.usage.offer.use": {
     "value": "Use {{label}} ({{pct}}%)"
   },
@@ -31440,7 +31485,7 @@
     "value": "Code mode is being retired."
   },
   "coding.chat": {
-    "value": "Use T3 Code or Orca in chat."
+    "value": "Use a coding app in chat."
   },
   "coding.project": {
     "value": "Default project"
@@ -31462,6 +31507,54 @@
   },
   "coding.storeOrca": {
     "value": "Work on local repositories in Orca from chat."
+  },
+  "coding.storeMaestri": {
+    "value": "Ask agents in your Maestri workspaces to code from chat."
+  },
+  "coding.storeCanMaestri": {
+    "value": "List Maestri workspaces"
+  },
+  "coding.maestriSetup": {
+    "value": "Connect Maestri in the app store using a computer you paired with commands enabled."
+  },
+  "coding.maestriCode": {
+    "value": "Pairing code"
+  },
+  "coding.maestriPair": {
+    "value": "In Maestri, open Settings → Wire. Turn on Wire and enter the six digits shown in Pairing. Choose Full control without screen access."
+  },
+  "coding.maestriAccess": {
+    "value": "Computer sharing and code execution permissions determine who can use this connection."
+  },
+  "coding.maestriHost": {
+    "value": "Tailscale IPv4 address (optional)"
+  },
+  "coding.maestriKey": {
+    "value": "Security key"
+  },
+  "coding.maestriKeyHint": {
+    "value": "For another computer, enter its Tailscale IP and copy the security key from Settings → Wire → Manual in Maestri."
+  },
+  "coding.maestriDisconnect": {
+    "value": "Disconnect Maestri on {{computer}}? New messages will stop syncing. Tasks already running may continue. You can also revoke access in Maestri under Settings → Wire → Devices."
+  },
+  "coding.maestriInvalidCode": {
+    "value": "Check the six digits or get a new code from Wire → Pairing in Maestri."
+  },
+  "coding.maestriUntrusted": {
+    "value": "Check the Tailscale IP and the security key in Maestri. Copy the full key, including the colons."
+  },
+  "coding.maestriReadOnly": {
+    "value": "Maestri only granted read access. Pair again with Full control to send instructions."
+  },
+  "coding.maestriUnsupported": {
+    "value": "Update Maestri and the {{brandName}} app on the paired computer, then try again."
+  },
+  "coding.maestriUnavailable": {
+    "value": "Check that the computer is online and Wire is on in Maestri. Check the address and port."
+  },
+  "coding.maestriFailed": {
+    "value": "We couldn't connect to Maestri. Check the Wire settings and try again."
   },
   "coding.storeOrcaSetup": {
     "value": "Open the repository in Orca on a Mac or Linux computer. Connect that computer here and allow commands. The Orca CLI must support Orchestration."
@@ -31540,6 +31633,15 @@
   },
   "coding.openForDecision": {
     "value": "Open {{app}} to review the request."
+  },
+  "coding.launch.worktree": {
+    "value": "{{app}} couldn't create the worktree. The base reference is missing or invalid."
+  },
+  "coding.launch.parameters": {
+    "value": "{{app}} rejected the session parameters. Check the integration before trying again."
+  },
+  "coding.launch.unconfirmed": {
+    "value": "{{app}} didn't confirm whether the session started. Check the app before trying again."
   },
   "coding.pr.open": {
     "value": "PR open"
@@ -44021,8 +44123,32 @@
   "errors.said.generalKept": {
     "value": "#general can't be deleted."
   },
+  "errors.said.generalRename": {
+    "value": "#general can't be renamed."
+  },
   "errors.said.generalStays": {
     "value": "Everyone stays in #general."
+  },
+  "errors.said.dmFixed": {
+    "value": "A direct conversation can't be changed like a channel."
+  },
+  "errors.said.rolesPrivate": {
+    "value": "Only a private channel can be limited to roles. Make it private first."
+  },
+  "errors.said.rolesUnknown": {
+    "value": "One of those roles isn't in the workspace anymore."
+  },
+  "errors.said.rolesMax": {
+    "value": "A channel can be limited to at most {{max}} roles."
+  },
+  "errors.said.personUnknown": {
+    "value": "That person isn't in the workspace anymore."
+  },
+  "errors.said.permissionBoth": {
+    "value": "A permission can be allowed or denied, not both."
+  },
+  "errors.said.overridesMax": {
+    "value": "A channel can have at most {{max}} exceptions. Remove one first."
   },
   "errors.said.leadChannelOnly": {
     "value": "Only channels have a responsible agent."
@@ -45470,50 +45596,41 @@
   "machines.maintenance.slowerFor": {
     "value": "it may be slower for about {{time}}"
   },
-  "machines.maintenance.why.moving": {
-    "value": "We're moving it to a new server."
+  "machines.maintenance.tip.away.moving": {
+    "value": "The computer is currently moving to a new server, agents wait and go on by themselves when it's back"
   },
-  "machines.maintenance.why.copying": {
-    "value": "We're copying its files to a new server while it works."
+  "machines.maintenance.tip.away.restarting": {
+    "value": "The computer is currently restarting, agents wait and go on by themselves when it's back"
   },
-  "machines.maintenance.why.handover": {
-    "value": "We're handing its last changes over to the new server."
+  "machines.maintenance.tip.away.unresponsive": {
+    "value": "The computer stopped answering and is restarting, agents wait and go on by themselves when it's back"
   },
-  "machines.maintenance.why.restarting": {
-    "value": "We're restarting it."
+  "machines.maintenance.tip.away.updating": {
+    "value": "The computer is currently updating, agents wait and go on by themselves when it's back"
   },
-  "machines.maintenance.why.unresponsive": {
-    "value": "It stopped answering, so we restarted it automatically."
+  "machines.maintenance.tip.away.converting": {
+    "value": "The computer is currently upgrading its disk, agents wait and go on by themselves when it's back"
   },
-  "machines.maintenance.why.updating": {
-    "value": "We're updating its software."
+  "machines.maintenance.tip.away.host_maintenance": {
+    "value": "The computer's server is currently under maintenance, agents wait and go on by themselves when it's back"
   },
-  "machines.maintenance.why.converting": {
-    "value": "We're moving its disk to faster storage."
+  "machines.maintenance.tip.away.reconnecting": {
+    "value": "The computer is currently reconnecting, agents wait and go on by themselves when it's back"
   },
-  "machines.maintenance.why.host_maintenance": {
-    "value": "The server it runs on is getting maintenance."
+  "machines.maintenance.tip.away.other": {
+    "value": "The computer is currently being worked on, agents wait and go on by themselves when it's back"
   },
-  "machines.maintenance.why.reconnecting": {
-    "value": "Its connection dropped for a moment. It comes back by itself."
+  "machines.maintenance.tip.working.copying": {
+    "value": "The computer is currently being copied to a new server, agents keep working meanwhile"
   },
-  "machines.maintenance.why.other": {
-    "value": "We're doing some work on it."
+  "machines.maintenance.tip.working.other": {
+    "value": "The computer is currently being worked on, agents keep working meanwhile"
   },
-  "machines.maintenance.since": {
-    "value": "Since {{time}}"
+  "machines.maintenance.tip.eta": {
+    "value": "ETA: {{time}}"
   },
-  "machines.maintenance.expectedBack": {
-    "value": "Expected back around {{time}}"
-  },
-  "machines.maintenance.expectedDone": {
-    "value": "Expected done around {{time}}"
-  },
-  "machines.maintenance.meanwhile": {
-    "value": "Messages to its agents wait and go on by themselves when it's back."
-  },
-  "machines.maintenance.working": {
-    "value": "Its agents keep working meanwhile."
+  "machines.maintenance.tip.late": {
+    "value": "Taking a little longer than expected"
   },
   "machines.maintenance.about": {
     "value": "What's happening"
@@ -52174,6 +52291,39 @@
   "work.whatHappened": {
     "value": "See what happened"
   },
+  "work.resumed": {
+    "value": "Work resumed."
+  },
+  "work.failure.provider_rate_limit": {
+    "value": "Too many requests to {{provider}} right now."
+  },
+  "work.failure.provider_down": {
+    "value": "The AI at {{provider}} is down or overloaded."
+  },
+  "work.failure.provider_timeout": {
+    "value": "No answer from {{provider}} in time."
+  },
+  "work.failure.provider_unreachable": {
+    "value": "The connection from our server to {{provider}} failed."
+  },
+  "work.continueInThread": {
+    "value": "Continue in a thread"
+  },
+  "work.continueInThisThread": {
+    "value": "Continue in this thread"
+  },
+  "work.backToMain": {
+    "value": "Continue in the main chat"
+  },
+  "work.moveFailed": {
+    "value": "This task can't be moved right now."
+  },
+  "work.viewQuestion": {
+    "value": "View question"
+  },
+  "work.viewApproval": {
+    "value": "View request"
+  },
   "work.openThread": {
     "value": "Open thread"
   },
@@ -54340,7 +54490,7 @@
     "value": "I can't answer now: commands are turned off on my plan's computer."
   },
   "chat.body.no_ai_account_on_hold": {
-    "value": "I can't answer yet: Claude put the account I think with on hold."
+    "value": "I can't answer yet: the account I think with is on hold."
   },
   "chat.body.no_ai_cli_missing": {
     "value": "I can't answer yet: my AI's program isn't installed on my computer."
@@ -65646,6 +65796,12 @@
   "plugins.error.signin_refused": {
     "value": "The sign-in was refused on the service's page."
   },
+  "plugins.error.whatsapp_unreachable": {
+    "value": "{{computer}} couldn't reach WhatsApp. Check that it can open web.whatsapp.com, then try again."
+  },
+  "plugins.error.whatsapp_proxy": {
+    "value": "WhatsApp didn't answer through the internet {{computer}}'s agents use: another computer's, or a proxy. Check that it can open web.whatsapp.com, then try again."
+  },
   "plugins.error.signed_out": {
     "value": "The account signed out: sign in again."
   },
@@ -65939,6 +66095,9 @@
   },
   "call.captionPending": {
     "value": "Writing down what you say"
+  },
+  "call.captionPendingOf": {
+    "value": "Writing down what {{name}} says"
   },
   "call.quiet": {
     "value": "Stopped from speaking. {{name}} still listens and answers in the chat."

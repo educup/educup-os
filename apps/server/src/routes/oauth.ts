@@ -1,4 +1,4 @@
-import { retryInSeconds } from "@agenteschat/adapters";
+import { limitHit } from "@agenteschat/adapters";
 import { referralsLinkSecret } from "@agenteschat/config";
 import {
   APP_SCOPES,
@@ -21,8 +21,10 @@ import {
   isExternalAgentBearer,
   isIntegrationBearer,
   MCP_RATE,
+  mcpCallsPer10Min,
   mcpQuotaKeys,
   mcpRequestHeaders,
+  mcpTenMinutes,
   type OauthDeps,
   refreshTokens,
   registerApp,
@@ -71,7 +73,6 @@ const LIMITS = {
   tokenFailures: { limit: 30, windowMs: 60_000 },
   refreshes: { limit: 60, windowMs: 3600_000 },
 };
-
 /** Open to any origin, without credentials: MCP Inspector and vscode.dev call from a browser. `x-agentes-client` is never allowed. */
 const publicCors = cors({
   origin: "*",
@@ -183,23 +184,32 @@ export function registerAppsRoot(app: OpenAPIHono, deps: AppDeps, options: AppsR
             400,
           );
         const id = parsed && typeof parsed === "object" ? ((parsed as { id?: unknown }).id ?? null) : null;
-        /** Seconds to wait when `key` is past `/mcp`'s minute or day limit; null within them. */
-        const overLimit = async (key: string) => {
+        /** The limit `key` is past, of `/mcp`'s minute and ten-minute ones; null within both. */
+        const overLimit = async (key: string, mcpCallsPer10Min: number | null) => {
           const keys = mcpQuotaKeys(key);
           for (const [limited, rule] of [
             [keys.minute, MCP_RATE.minute],
-            [keys.day, MCP_RATE.day],
+            [keys.tenMinutes, mcpTenMinutes(mcpCallsPer10Min, deps.config.APPS_MCP_CALLS_PER_10_MIN)],
           ] as const) {
             const r = await deps.adapters.rateLimiter.consume(limited, rule);
-            if (!r.allowed) return retryInSeconds(r.resetAt);
+            if (!r.allowed) return limitHit(rule, r.resetAt);
           }
           return null;
         };
-        const tooMany = (retry: number) =>
+        /** Which limit was hit and when it resets, in the message and in `data`, so a client waits the right time. */
+        const tooMany = (hit: { retryAfter: number; words?: string; data?: Record<string, unknown> }) =>
           c.json(
-            { jsonrpc: "2.0", id, error: { code: -32013, message: "Too many requests", data: { retry_after: retry } } },
+            {
+              jsonrpc: "2.0",
+              id,
+              error: {
+                code: -32013,
+                message: `Too many requests${hit.words ? `: at most ${hit.words}` : ""}. Try again in ${hit.retryAfter} s.`,
+                data: hit.data ?? { retry_after: hit.retryAfter },
+              },
+            },
             429,
-            { "retry-after": String(retry) },
+            { "retry-after": String(hit.retryAfter) },
           );
         // An integration app's token (ADR 0251): its own three tools as itself, never a person's grant.
         if (isIntegrationBearer(c.req.header("authorization"))) {
@@ -209,7 +219,7 @@ export function registerAppsRoot(app: OpenAPIHono, deps: AppDeps, options: AppsR
               `integration:bad-token:${requestLimitIp(c.req.raw.headers, deps.config.TRUSTED_PROXIES)}`,
               INTEGRATION_RATE.badTokenMinute,
             );
-            if (!bad.allowed) return tooMany(retryInSeconds(bad.resetAt));
+            if (!bad.allowed) return tooMany(limitHit(INTEGRATION_RATE.badTokenMinute, bad.resetAt));
             return c.json({ jsonrpc: "2.0", id, error: { code: -32010, message: "Invalid app token" } }, 401, {
               "www-authenticate": 'Bearer error="invalid_token"',
             });
@@ -217,7 +227,11 @@ export function registerAppsRoot(app: OpenAPIHono, deps: AppDeps, options: AppsR
           try {
             await consumeIntegrationCall(deps.adapters.rateLimiter, app.appId);
           } catch (error) {
-            if (error instanceof TooManyError) return tooMany(Number(error.params?.retryAfter ?? 60));
+            if (error instanceof TooManyError)
+              return tooMany({
+                retryAfter: Number(error.params?.retryAfter ?? 60),
+                words: error.params?.words === undefined ? undefined : String(error.params.words),
+              });
             throw error;
           }
           const request = new Request(c.req.url, {
@@ -241,13 +255,13 @@ export function registerAppsRoot(app: OpenAPIHono, deps: AppDeps, options: AppsR
               `external:bad-token:${requestLimitIp(c.req.raw.headers, deps.config.TRUSTED_PROXIES)}`,
               INTEGRATION_RATE.badTokenMinute,
             );
-            if (!bad.allowed) return tooMany(retryInSeconds(bad.resetAt));
+            if (!bad.allowed) return tooMany(limitHit(INTEGRATION_RATE.badTokenMinute, bad.resetAt));
             return c.json({ jsonrpc: "2.0", id, error: { code: -32010, message: "Invalid agent token" } }, 401, {
               "www-authenticate": 'Bearer error="invalid_token"',
             });
           }
-          const limited = await overLimit(`agent:${agent.agentId}`);
-          if (limited !== null) return tooMany(limited);
+          const limited = await overLimit(`agent:${agent.agentId}`, await mcpCallsPer10Min(deps.db, agent.orgId));
+          if (limited) return tooMany(limited);
           return buffered(await serve(mcpRequest(c, parsed, text), agent));
         }
         const row = await authenticateAppBearer(deps.db, c.req.header("authorization"));
@@ -267,8 +281,8 @@ export function registerAppsRoot(app: OpenAPIHono, deps: AppDeps, options: AppsR
             { "www-authenticate": challenge },
           );
         if (!row) return unauthorized();
-        const limited = await overLimit(row.grant.id);
-        if (limited !== null) return tooMany(limited);
+        const limited = await overLimit(row.grant.id, row.mcpCallsPer10Min);
+        if (limited) return tooMany(limited);
         // A connection made as an external agent (ADR 0281) acts as that agent, never as the person who made it.
         if (row.grant.agentId) {
           const agent = await grantAgentPrincipal(deps.db, row.grant, row.tokenScopes ?? row.grant.scopes, row.tokenId);

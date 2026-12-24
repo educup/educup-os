@@ -42,25 +42,28 @@ describe("a voice message's play button", () => {
     expect(voice).toContain("hitSlop={(TOUCH - PLAY) / 2}");
     expect(voice).toContain("color={canPlay ? (own?.fill ?? c.bg) : c.muted}");
     expect(voice).toContain("play: { width: PLAY, height: PLAY, borderRadius: PLAY / 2 },");
-    // Its words under the wave, on the card's words' edge, three lines until "Ver mais"; in a bubble, the player 8 from
-    // the bubble's sides.
+    // Its words under the wave, on the card's words' edge, three lines until the chevron at their right opens them; in
+    // a bubble, the player 8 from the bubble's sides.
     expect(voice).toContain("words: { paddingLeft: SPACE[1] },");
     expect(voice).toContain("barePlayer: { marginHorizontal: -(BUBBLE_X - SPACE[2]) },");
     expect(voice).toContain("const WORDS_FOLD = 3;");
     expect(voice).toContain("numberOfLines={open ? undefined : WORDS_FOLD}");
-    expect(voice).toContain("{words && lines > WORDS_FOLD ? (");
+    expect(voice).toContain("const cut = Boolean(words) && lines > WORDS_FOLD;");
+    // One chevron, no words beside it: its name is the screen reader's.
+    expect(voice).toContain('accessibilityLabel={open ? t("folded.less") : t("channel.long.more")}');
+    expect(voice).toContain('<Icon name="chev" size={16} color={own?.ink ?? c.ink2} />');
   });
 });
 
 describe("the long work's line in a message", () => {
-  test("the handed work's bubble: its last update in it, a tap opens the work, Stop the round button, asked first", () => {
+  test("the work bubble: what it asks, else its live step, else its last update; the highest priority action opens; Stop confirms", () => {
     const line = src("features/chat/WorkLine.tsx");
     expect(line).not.toContain("BarAction");
     expect(line).toContain("const go = actions.filter((a) => !a.danger).sort((a, b) => a.rank - b.rank)[0];");
-    expect(line).toContain(
-      'const title = h ? t("mobile.chat.handedTo", { name: g.name, context: g.context }) : t("mobile.chat.inBackground");',
-    );
-    expect(line).toContain("const detail = h ? null : (view.question?.text ?? view.update);");
+    // What it asks, else what it does now (its live step), else its last update.
+    expect(line).toContain("const now = line.steps?.now ?? line.steps?.recent.at(-1) ?? view.update;");
+    expect(line).toContain("const shown = { ...view, update: now };");
+    expect(line).toContain("workBubbleText(t, work, shown, {");
     // Stopping ends work that can't be taken back: the system's alert asks first.
     expect(line).toContain("Alert.alert(");
     expect(line).toContain('t("mobile.taskManager.stopTitle", { title: work.title }),');

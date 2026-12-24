@@ -1,8 +1,7 @@
 import type { ComputerMaintenance, MachineOs } from "@agenteschat/client";
 import { useMachines } from "@agenteschat/client";
-import { maintenanceDetails, maintenanceLine, maintenanceShort } from "@agenteschat/client/lib/computer-maintenance";
+import { maintenanceDetails, maintenanceShort } from "@agenteschat/client/lib/computer-maintenance";
 import { computerKind } from "@agenteschat/client/lib/machines";
-import { endSentence } from "@agenteschat/client/lib/text";
 import { Button, Chip, ComputerIcon, Disclosure, Icon, type IconName, InfoHint } from "@agenteschat/ui";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -67,16 +66,17 @@ export function MachineChip({
   );
 }
 
-/** The ⓘ of what we do to the computer: its line, why, since when, about when it is back, what still works. */
+/** The ⓘ of what we do to the computer: what is happening and that the agents wait, a blank line, then its ETA. */
 export function MaintenanceHint({ maintenance }: { maintenance: ComputerMaintenance }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const now = new Date(useNow(60_000));
   return (
     <InfoHint name={t("machines.maintenance.about")}>
-      {[
-        endSentence(maintenanceLine(t, maintenance, now)),
-        ...maintenanceDetails(t, i18n.language, maintenance, now),
-      ].join(" ")}
+      {maintenanceDetails(t, maintenance, now).map((words) => (
+        <span key={words} className="ac-hint__para">
+          {words}
+        </span>
+      ))}
     </InfoHint>
   );
 }

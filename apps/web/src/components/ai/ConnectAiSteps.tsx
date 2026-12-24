@@ -62,6 +62,7 @@ import {
   planTiers,
   planTitle,
   signsInOnce,
+  withHomeComputer,
 } from "@agenteschat/client/lib/no-ai";
 import { can } from "@agenteschat/client/lib/permissions";
 import {
@@ -159,7 +160,8 @@ export function usePlanGates(orgId: string, agentId: string | undefined, poll: n
   const setupQ = useComputerSetup(orgId);
   const edition = computerEdition(setupQ.data);
   const setup = setupView(setupQ.data, setupQ.dataUpdatedAt);
-  const view = brain.data;
+  const machines = useMachines(orgId, asks, poll);
+  const view = withHomeComputer(brain.data, ai.data?.computers, machines.data, edition);
   const row = ai.data?.computers.find((c) => c.machineId === view?.computer?.machineId);
   // Once ready, the workspace's computer is every agent's: a view from before that still has none is asked again
   // now with the accounts (a coding plan reads that computer's row there), not at their next poll. Until both
@@ -778,9 +780,8 @@ export interface PlanPanelProps {
   /** "Usar uma chave de API agora": the API key row; none where no key may be added (a personal agent's, ADR 0283 §8). */
   onKey?: () => void;
   /**
-   * Self-host with no computer for the agent: where one is connected. None on the onboarding, whose workspace pages
-   * don't open until it ends (the org route sends them back to it): the panel says a computer comes after, and offers
-   * the key.
+   * Self-host with no computer for the agent: Connect a device, in place over the dialog, on the onboarding too (its
+   * flows wait by polling, since no socket is open there).
    */
   onComputer?: () => void;
   /**
@@ -875,7 +876,7 @@ export function PlanWithoutAgent({
   /** Only an admin adds an API key: the way on from someone else's computer for them. */
   mayAddKey: boolean;
   onKey: () => void;
-  /** None on the onboarding (`PlanPanelProps.onComputer`). */
+  /** Connect a computer, in place (`PlanPanelProps.onComputer`). */
   onComputer?: () => void;
   onDone: (account: MachineAccount) => void;
   /**
@@ -1771,7 +1772,7 @@ function GateWait({
   signingIn: boolean;
   /** None where no key may be added: no "Usar uma chave de API". */
   onKey?: () => void;
-  /** None on the onboarding (`PlanPanelProps.onComputer`). */
+  /** Connect a computer, in place (`PlanPanelProps.onComputer`). */
   onComputer?: () => void;
 }) {
   const { t } = useTranslation();
@@ -1899,20 +1900,18 @@ function GateWait({
       </>
     );
   } else if (gate.state === "missing") {
-    wait = onComputer ? (
+    // A computer connects in place, the onboarding's too; a key thinks with none meanwhile.
+    wait = (
       <>
         <SettingNote icon="computer">{t("aiAccounts.connect.noComputer")}</SettingNote>
-        <span className="ai-panel__act">
-          <Button size="sm" variant="primary" onClick={onComputer}>
-            {t("aiAccounts.connect.addComputer")}
-          </Button>
-        </span>
-      </>
-    ) : (
-      // On the onboarding no page to connect one is open yet: it comes once the workspace opens, the key meanwhile.
-      <>
-        <SettingNote icon="computer">{t("connectAi.wait.computerLater")}</SettingNote>
-        {useKey}
+        <div className="ac-acts">
+          {onComputer && (
+            <Button size="sm" variant="primary" onClick={onComputer}>
+              {t("aiAccounts.connect.addComputer")}
+            </Button>
+          )}
+          {keyButton}
+        </div>
       </>
     );
   } else if (gate.state === "locked") {

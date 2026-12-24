@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { and, eq, schema } from "@agenteschat/db";
-import { MCP_RATE, mcpQuotaKeys } from "@agenteschat/engine";
+import { mcpQuotaKeys, mcpTenMinutes } from "@agenteschat/engine";
 import { mcp } from "./ai-apps";
 import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
 
@@ -31,7 +31,7 @@ async function start() {
 let rpc = 0;
 const list = (bearer: string) => mcp(t, bearer, { jsonrpc: "2.0", id: ++rpc, method: "tools/list" });
 
-test("an external agent that spent its day is seen, reset by an admin and works again; a member can't", async () => {
+test("an external agent that spent its ten minutes is seen, reset by an admin and works again; a member can't", async () => {
   const { b, orgId } = await start();
   const org = `/api/app/organizations/${orgId}`;
   const made = (await (await b(`${org}/external-agents`, { json: { name: "Nicole", handle: "nicole" } })).json()) as {
@@ -47,18 +47,19 @@ test("an external agent that spent its day is seen, reset by an admin and works 
   expect(own?.kind).toBe("agent");
   expect(own?.meters.filter((m) => m.what === "requests").map((m) => [m.window, m.used, m.limit])).toEqual([
     ["minute", 3, 120],
-    ["day", 3, 5_000],
+    ["tenMinutes", 3, 1_000],
   ]);
   // Reading took nothing from the windows.
   expect(((await (await b(quota)).json()) as typeof read).sources[0]?.meters[0]?.used).toBe(3);
 
-  // Its day runs out: `/mcp` refuses it until the window ends.
-  for (let i = 0; i < MCP_RATE.day.limit; i++) {
-    await t.adapters.rateLimiter.consume(mcpQuotaKeys(`agent:${agentId}`).day, MCP_RATE.day);
+  // Its ten minutes run out: `/mcp` refuses it until the window ends.
+  const tenMinutes = mcpTenMinutes(null, 1_000);
+  for (let i = 0; i < tenMinutes.limit; i++) {
+    await t.adapters.rateLimiter.consume(mcpQuotaKeys(`agent:${agentId}`).tenMinutes, tenMinutes);
   }
   expect((await list(made.token)).status).toBe(429);
   const spent = (await (await b(quota)).json()) as typeof read;
-  expect(spent.sources[0]?.meters.find((m) => m.window === "day")).toMatchObject({ used: 5_000, limited: true });
+  expect(spent.sources[0]?.meters.find((m) => m.window === "tenMinutes")).toMatchObject({ used: 1_000, limited: true });
 
   const other = await joinByInvitation(t, b, orgId, "bia@example.com");
   expect((await other(quota)).status).toBe(403);
@@ -99,9 +100,9 @@ test("an integration app's calls and posts, and their reset, for who manages con
   const read = (await (await b(quota)).json()) as { meters: Meter[] };
   expect(read.meters.map((m) => [m.what, m.window, m.used, m.limit])).toEqual([
     ["requests", "minute", 2, 120],
-    ["requests", "day", 2, 10_000],
+    ["requests", "tenMinutes", 2, 1_000],
     ["posts", "minute", 1, 30],
-    ["posts", "day", 1, 2_000],
+    ["posts", "tenMinutes", 1, 200],
   ]);
   expect(read.meters.every((m) => m.resetsAt !== null)).toBe(true);
 

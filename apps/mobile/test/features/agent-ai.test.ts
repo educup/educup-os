@@ -1125,11 +1125,15 @@ describe("the agent's AI", () => {
     );
     expect(flow).toContain('result?.state === "failed" || result?.state === "expired"');
     // Its computer offline mid-sign-in: the steps stay, with no offline card or key over them, and nothing restarts.
-    expect(connect).toContain(
-      'const steps = ready || gate.state === "preparing" || (gate.state === "offline" && signingIn);',
+    // The server's own computer connecting for the first time keeps them too, with no key offered over the wait.
+    expect(connect).toMatch(
+      /const steps =\s*ready \|\|\s*gate\.state === "preparing" \|\|\s*\(gate\.state === "offline" && \(signingIn \|\| hostConnecting\(gate, machineRow\)\)\);/,
     );
     expect(connect).toContain('} else if (why && !(gate.state === "offline" && signingIn)) {');
-    expect(connect).toContain("offersKeyNow(gate, hold !== null, mayAddKey) && !signingIn");
+    expect(connect).toContain(
+      "offersKeyNow(gate, hold !== null, mayAddKey) && !signingIn && !hostConnecting(gate, machineRow) ? useKey : null",
+    );
+    expect(connect).toContain("} else if (hostConnecting(gate, row) && !signingIn && !hold) {");
     expect(connect).toContain("onSigningIn={setSigningIn}");
     expect(flow).toMatch(
       /useEffect\(\(\) => \{\s*onSigningIn\?\.\(begun\);\s*return \(\) => onSigningIn\?\.\(false\);/,
@@ -1422,7 +1426,10 @@ describe("the agent's AI", () => {
     expect(screen).toContain("connectedHere ?? (pick ? null : (askedPlan ??");
     // Someone else's computer: a computer of their own is the way on, for whoever may connect one.
     expect(steps).toContain('elsewhere && can(org, "pair_computers") ?');
-    expect(steps).toContain('label={t("connectAi.connectMine")} onPress={onComputer}');
+    expect(steps).toContain('label={t("connectAi.connectMine")} onPress={connectComputer}');
+    // No computer at all on a self-hosted server: Connect a device's chooser; the Cloud's own computer has its wait.
+    expect(steps).toContain('const connectComputer = () => router.push("/settings/devices/connect");');
+    expect(steps).toContain('onPress={edition === "cloud" ? onComputer : connectComputer}');
   });
 });
 

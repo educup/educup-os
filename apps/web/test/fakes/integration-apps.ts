@@ -11,15 +11,17 @@ export interface FakeIntegrationApps {
   quotas: Map<string, QuotaMeter[]>;
 }
 
-/** A caller's limits as the server reads them: nothing used, or the day spent until `resetsAt`. */
+/** A caller's limits as the server reads them: nothing used, or its longer window spent until `resetsAt`. */
 export function fakeMeters(
   limits: { requests: [number, number]; posts: [number, number] },
   spent?: { resetsAt: string },
+  /** An external agent's posts are counted per day, an app's per ten minutes. */
+  postsWindow: "tenMinutes" | "day" = "tenMinutes",
 ): QuotaMeter[] {
   return (["requests", "posts"] as const).flatMap((what) =>
-    (["minute", "day"] as const).map((window, i) => {
+    (["minute", what === "requests" ? "tenMinutes" : postsWindow] as const).map((window, i) => {
       const limit = limits[what][i] as number;
-      const full = spent && what === "requests" && window === "day";
+      const full = spent && what === "requests" && window === "tenMinutes";
       return { what, window, used: full ? limit : 0, limit, limited: !!full, resetsAt: full ? spent.resetsAt : null };
     }),
   );
@@ -34,7 +36,7 @@ export function createFakeIntegrationApps(
   now: () => Date,
 ): FakeIntegrationApps {
   const fake: FakeIntegrationApps = { apps: [], quotas: new Map(), client: undefined as never };
-  const quotaOf = (id: string) => fake.quotas.get(id) ?? fakeMeters({ requests: [120, 10_000], posts: [30, 2_000] });
+  const quotaOf = (id: string) => fake.quotas.get(id) ?? fakeMeters({ requests: [120, 1_000], posts: [30, 200] });
   const find = (id: string) => {
     const app = fake.apps.find((a) => a.id === id);
     if (!app) throw new Error(`no app ${id}`);
@@ -105,7 +107,7 @@ export function createFakeIntegrationApps(
     },
     resetQuota: async (orgId, appId) => {
       log("integrationApps.resetQuota", orgId, appId);
-      fake.quotas.set(appId, fakeMeters({ requests: [120, 10_000], posts: [30, 2_000] }));
+      fake.quotas.set(appId, fakeMeters({ requests: [120, 1_000], posts: [30, 200] }));
       return { meters: structuredClone(quotaOf(appId)) };
     },
   };

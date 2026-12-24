@@ -10,6 +10,7 @@ import {
   integrationAppQuota,
   MCP_RATE,
   mcpQuotaKeys,
+  mcpTenMinutes,
   resetExternalAgentQuota,
   resetIntegrationAppQuota,
 } from "../src";
@@ -26,6 +27,9 @@ afterEach(async () => {
   f = undefined as unknown as Fixture;
   await current?.close();
 });
+
+/** The server's own number, where the workspace set none. */
+const TEN_MINUTES = mcpTenMinutes(null, 50);
 
 const PUBLIC_DNS = async () => ["93.184.215.14"];
 
@@ -69,15 +73,15 @@ describe("an external agent's quota", () => {
   test("reads its token's, its connections' and its posts' windows without taking from them", async () => {
     f = await setup();
     const limiter = createMemoryRateLimiter();
-    const deps = { db: f.db, rateLimiter: limiter };
+    const deps = { db: f.db, rateLimiter: limiter, mcpCallsPer10Min: TEN_MINUTES.limit };
     const nicole = await externalAgent("Nicole", "nicole");
     const grant = await connectionAs(nicole, "ChatGPT");
     const token = mcpQuotaKeys(`agent:${nicole}`);
     await take(limiter, token.minute, MCP_RATE.minute, 7);
-    // Refused takes count too: the day is spent, and the screen says no more than its limit.
-    await take(limiter, token.day, { ...MCP_RATE.day, limit: 2 }, MCP_RATE.day.limit + 3);
+    // Refused takes count too: the ten minutes are spent, and the screen says no more than its limit.
+    await take(limiter, token.tenMinutes, { ...TEN_MINUTES, limit: 2 }, TEN_MINUTES.limit + 3);
     await take(limiter, `external:pd:${nicole}`, EXTERNAL_RATE.postsDay, 4);
-    await take(limiter, mcpQuotaKeys(grant).day, MCP_RATE.day, 9);
+    await take(limiter, mcpQuotaKeys(grant).tenMinutes, TEN_MINUTES, 9);
 
     const read = await externalAgentQuota(deps, f.owner.id, f.org.id, nicole);
     expect(read.sources.map((s) => [s.kind, s.name])).toEqual([
@@ -87,13 +91,13 @@ describe("an external agent's quota", () => {
     const [own, connection] = read.sources;
     const meter = (what: string, window: string) => own?.meters.find((m) => m.what === what && m.window === window);
     expect(meter("requests", "minute")).toMatchObject({ used: 7, limit: 120, limited: false });
-    expect(meter("requests", "day")).toMatchObject({ used: 5_000, limit: 5_000, limited: true });
+    expect(meter("requests", "tenMinutes")).toMatchObject({ used: 50, limit: 50, limited: true });
     expect(meter("posts", "day")).toMatchObject({ used: 4, limit: 2_000, limited: false });
     // Nothing used in a window: none is open, so nothing resets.
     expect(meter("posts", "minute")).toMatchObject({ used: 0, limited: false, resetsAt: null });
     expect(Date.parse(meter("requests", "minute")?.resetsAt ?? "")).toBeGreaterThan(Date.now());
     expect(connection?.id).toBe(grant);
-    expect(connection?.meters.find((m) => m.window === "day")).toMatchObject({ used: 9 });
+    expect(connection?.meters.find((m) => m.window === "tenMinutes")).toMatchObject({ used: 9 });
 
     // Reading took nothing.
     expect((await limiter.peek(token.minute))?.count).toBe(7);
@@ -103,16 +107,16 @@ describe("an external agent's quota", () => {
   test("a reset clears that agent's windows only, is audited, and is refused to who can't manage it", async () => {
     f = await setup();
     const limiter = createMemoryRateLimiter();
-    const deps = { db: f.db, rateLimiter: limiter };
+    const deps = { db: f.db, rateLimiter: limiter, mcpCallsPer10Min: TEN_MINUTES.limit };
     const nicole = await externalAgent("Nicole", "nicole");
     const other = await externalAgent("Grok", "grok");
     const grant = await connectionAs(nicole, "ChatGPT");
     for (const caller of [`agent:${nicole}`, `agent:${other}`, grant]) {
-      await take(limiter, mcpQuotaKeys(caller).day, MCP_RATE.day, 30);
+      await take(limiter, mcpQuotaKeys(caller).tenMinutes, TEN_MINUTES, 30);
     }
     await take(limiter, `external:pm:${nicole}`, EXTERNAL_RATE.postsMinute, 3);
     await take(limiter, `external:pm:${other}`, EXTERNAL_RATE.postsMinute, 3);
-    await take(limiter, "integration:d:some-app", INTEGRATION_RATE.callsDay, 2);
+    await take(limiter, "integration:t:some-app", INTEGRATION_RATE.calls10Min, 2);
 
     const member = await addMember(f.db, f.org.id, "member", "Mia");
     await expect(resetExternalAgentQuota(deps, member.id, f.org.id, nicole)).rejects.toMatchObject({
@@ -121,19 +125,19 @@ describe("an external agent's quota", () => {
     await expect(externalAgentQuota(deps, member.id, f.org.id, nicole)).rejects.toMatchObject({
       name: "ForbiddenError",
     });
-    expect((await limiter.peek(mcpQuotaKeys(`agent:${nicole}`).day))?.count).toBe(30);
+    expect((await limiter.peek(mcpQuotaKeys(`agent:${nicole}`).tenMinutes))?.count).toBe(30);
     expect(await audits("external_agent.quota_reset")).toEqual([]);
 
     const admin = await addMember(f.db, f.org.id, "admin", "Ada");
     const after = await resetExternalAgentQuota(deps, admin.id, f.org.id, nicole);
     for (const s of after.sources) for (const m of s.meters) expect(m).toMatchObject({ used: 0, resetsAt: null });
-    expect(await limiter.peek(mcpQuotaKeys(`agent:${nicole}`).day)).toBeNull();
-    expect(await limiter.peek(mcpQuotaKeys(grant).day)).toBeNull();
+    expect(await limiter.peek(mcpQuotaKeys(`agent:${nicole}`).tenMinutes)).toBeNull();
+    expect(await limiter.peek(mcpQuotaKeys(grant).tenMinutes)).toBeNull();
     expect(await limiter.peek(`external:pm:${nicole}`)).toBeNull();
     // Another agent's and an app's windows stay as they were.
-    expect((await limiter.peek(mcpQuotaKeys(`agent:${other}`).day))?.count).toBe(30);
+    expect((await limiter.peek(mcpQuotaKeys(`agent:${other}`).tenMinutes))?.count).toBe(30);
     expect((await limiter.peek(`external:pm:${other}`))?.count).toBe(3);
-    expect((await limiter.peek("integration:d:some-app"))?.count).toBe(2);
+    expect((await limiter.peek("integration:t:some-app"))?.count).toBe(2);
 
     const [row] = await audits("external_agent.quota_reset");
     expect(row).toMatchObject({
@@ -147,7 +151,7 @@ describe("an external agent's quota", () => {
 
   test("an agent that isn't external is not found", async () => {
     f = await setup();
-    const deps = { db: f.db, rateLimiter: createMemoryRateLimiter() };
+    const deps = { db: f.db, rateLimiter: createMemoryRateLimiter(), mcpCallsPer10Min: TEN_MINUTES.limit };
     await expect(externalAgentQuota(deps, f.owner.id, f.org.id, f.agent.id)).rejects.toMatchObject({
       name: "NotFoundError",
     });
@@ -163,21 +167,21 @@ describe("an integration app's quota", () => {
   test("reads its calls and posts, resets only its own windows, audited, for who manages connectors", async () => {
     f = await setup();
     const limiter = createMemoryRateLimiter();
-    const deps = { db: f.db, rateLimiter: limiter };
+    const deps = { db: f.db, rateLimiter: limiter, mcpCallsPer10Min: TEN_MINUTES.limit };
     const appDeps = { db: f.db, keyWrappers: [f.keyWrapper], resolveHost: PUBLIC_DNS };
     const { app } = await createIntegrationApp(appDeps, f.owner.id, f.org.id, input());
     const { app: other } = await createIntegrationApp(appDeps, f.owner.id, f.org.id, { ...input(), name: "Relay" });
     await take(limiter, `integration:m:${app.id}`, INTEGRATION_RATE.callsMinute, 5);
-    await take(limiter, `integration:d:${app.id}`, INTEGRATION_RATE.callsDay, 12);
-    await take(limiter, `integration:pd:${app.id}`, INTEGRATION_RATE.postsDay, 2);
-    await take(limiter, `integration:d:${other.id}`, INTEGRATION_RATE.callsDay, 8);
+    await take(limiter, `integration:t:${app.id}`, INTEGRATION_RATE.calls10Min, 12);
+    await take(limiter, `integration:pt:${app.id}`, INTEGRATION_RATE.posts10Min, 2);
+    await take(limiter, `integration:t:${other.id}`, INTEGRATION_RATE.calls10Min, 8);
 
     const read = await integrationAppQuota(deps, f.owner.id, f.org.id, app.id);
     expect(read.meters.map((m) => [m.what, m.window, m.used, m.limit])).toEqual([
       ["requests", "minute", 5, 120],
-      ["requests", "day", 12, 10_000],
+      ["requests", "tenMinutes", 12, 1_000],
       ["posts", "minute", 0, 30],
-      ["posts", "day", 2, 2_000],
+      ["posts", "tenMinutes", 2, 200],
     ]);
     expect((await limiter.peek(`integration:m:${app.id}`))?.count).toBe(5);
 
@@ -188,11 +192,11 @@ describe("an integration app's quota", () => {
     await expect(resetIntegrationAppQuota(deps, member.id, f.org.id, app.id)).rejects.toMatchObject({
       name: "ForbiddenError",
     });
-    expect((await limiter.peek(`integration:d:${app.id}`))?.count).toBe(12);
+    expect((await limiter.peek(`integration:t:${app.id}`))?.count).toBe(12);
 
     const after = await resetIntegrationAppQuota(deps, f.owner.id, f.org.id, app.id);
     expect(after.meters.every((m) => m.used === 0 && m.resetsAt === null)).toBe(true);
-    expect((await limiter.peek(`integration:d:${other.id}`))?.count).toBe(8);
+    expect((await limiter.peek(`integration:t:${other.id}`))?.count).toBe(8);
     const [row] = await audits("integration_app.quota_reset");
     expect(row).toMatchObject({
       actorId: f.owner.id,
@@ -204,7 +208,7 @@ describe("an integration app's quota", () => {
 
   test("an app of another workspace, or none, is not found", async () => {
     f = await setup();
-    const deps = { db: f.db, rateLimiter: createMemoryRateLimiter() };
+    const deps = { db: f.db, rateLimiter: createMemoryRateLimiter(), mcpCallsPer10Min: TEN_MINUTES.limit };
     const missing = crypto.randomUUID();
     await expect(integrationAppQuota(deps, f.owner.id, f.org.id, missing)).rejects.toMatchObject({
       name: "NotFoundError",

@@ -6,10 +6,14 @@ import {
   headingId,
   INLINE,
   MAX_ACTIVE_MENTION_MARKDOWN,
+  type MdBlock,
   mentionTokens,
   parseMarkdown,
   parseWikiToken,
+  plainInline,
   SAFE_URL,
+  TASK_ITEM,
+  taskLines,
 } from "@agenteschat/client/lib/markdown";
 import { parseFileLink, parseMessageLink } from "@agenteschat/client/lib/message-links";
 import { splitPhones } from "@agenteschat/client/lib/phones";
@@ -332,9 +336,12 @@ export interface MarkdownProps {
   inParts?: boolean;
   /** Gets the root the text stands in (none with `bare`). */
   root?: RefObject<HTMLDivElement | null> | null;
+  /** Single line breaks kept (a message's reading) in a document too; a message keeps them always. */
+  breaks?: boolean;
+  /** Its task boxes tick and clear: the box on this line of the source was pressed (`toggleTask` in the wiki's lib). */
+  onToggleTask?: (line: number) => void;
 }
 
-const TASK = /^\[( |x|X)\]\s+(.*)$/;
 const CALLOUT = /^\[!([\w-]+)\][+-]?\s*(.*)$/i;
 /**
  * Texts parsed already, by source: a row drawn again (the conversation opened again, scrolled back to) shows its
@@ -343,11 +350,11 @@ const CALLOUT = /^\[!([\w-]+)\][+-]?\s*(.*)$/i;
  */
 export const PARSED_CHARS = 1_000_000;
 const PARSED = new BoundedMap<string, ReturnType<typeof parseMarkdown>>(PARSED_CHARS, (key) => key.length);
-export function parsedMarkdown(source: string, message: boolean) {
-  const key = `${message ? "m" : "d"}${source}`;
+export function parsedMarkdown(source: string, breaks: boolean) {
+  const key = `${breaks ? "m" : "d"}${source}`;
   let blocks = PARSED.get(key);
   if (!blocks) {
-    blocks = parseMarkdown(source, { breaks: message, details: true });
+    blocks = parseMarkdown(source, { breaks, details: true });
     PARSED.set(key, blocks);
   }
   return blocks;
@@ -363,7 +370,10 @@ const calloutKind = (kind: string) =>
 
 type Blocks = ReturnType<typeof parseMarkdown>;
 /** What the blocks of a text are drawn with: the same for each of its parts. */
-type BlockLook = Pick<MarkdownProps, "mention" | "channel" | "wikiLink" | "embed" | "idRef" | "passage" | "excerpt"> & {
+type BlockLook = Pick<
+  MarkdownProps,
+  "mention" | "channel" | "wikiLink" | "embed" | "idRef" | "passage" | "excerpt" | "breaks" | "onToggleTask"
+> & {
   variant: "document" | "message";
 };
 
@@ -379,12 +389,77 @@ const BlockRun = memo(function BlockRun({
   idRef,
   passage,
   excerpt,
-}: { blocks: Blocks; from: number } & BlockLook): ReactNode {
+  breaks,
+  onToggleTask,
+  taskAt,
+  tasksBefore,
+}: { blocks: Blocks; from: number; taskAt?: readonly number[]; tasksBefore: number } & BlockLook): ReactNode {
   const message = variant === "message";
   const inline = (text: string, k: string) =>
     renderInline(text, k, mention, wikiLink, embed, channel, undefined, idRef);
   const quoteInline = (text: string, k: string) =>
     renderInline(text, k, undefined, wikiLink, embed, channel, undefined, idRef);
+  // The boxes in the order `taskLines` counts them (the lists' own, in reading order), and the line of each.
+  let tasks = tasksBefore;
+  /** An item, and under it the items nested in it (`kids`, drawn after its own box is counted). */
+  const item = (text: string, k: string, kids: () => ReactNode) => {
+    // "- [ ] tarefa" / "- [x] feita": a task with our own box, which ticks when the text lets it.
+    const task = text.match(TASK_ITEM);
+    if (!task) {
+      return (
+        <li key={k}>
+          {inline(text, k)}
+          {kids()}
+        </li>
+      );
+    }
+    const done = task[1] !== " ";
+    const line = taskAt?.[tasks++];
+    const words = task[2] ?? "";
+    return (
+      <li key={k} className="md__task" data-done={done || undefined}>
+        {onToggleTask && line !== undefined ? (
+          // biome-ignore lint/a11y/useSemanticElements: the reader's own drawn box (`.md__task-box`), which a native input can't wear
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={done}
+            aria-label={plainInline(words)}
+            className="md__task-box"
+            onClick={(e) => {
+              // Inside a field that opens its editor on a press: the box only ticks.
+              e.stopPropagation();
+              onToggleTask(line);
+            }}
+          />
+        ) : (
+          <span className="md__task-box" role="img" aria-label={done ? "✓" : "○"} />
+        )}
+        <span className="md__task-text">{inline(words, k)}</span>
+        {kids()}
+      </li>
+    );
+  };
+  /** A list's items from `start` to `to` at `depth`, each with the deeper ones after it nested inside it. */
+  const items = (b: Extract<MdBlock, { type: "list" }>, k: string, start: number, to: number, depth: number) => {
+    const level = (j: number) => b.nest?.[j]?.level ?? 0;
+    const out: ReactNode[] = [];
+    for (let j = start; j < to; ) {
+      let end = j + 1;
+      while (end < to && level(end) > depth) end++;
+      const sub = j + 1;
+      const last = end;
+      out.push(
+        item(b.items[j] ?? "", `${k}-${j}`, () => {
+          if (last === sub) return null;
+          const L = b.nest?.[sub]?.ordered ? "ol" : "ul";
+          return <L>{items(b, k, sub, last, depth + 1)}</L>;
+        }),
+      );
+      j = end;
+    }
+    return out;
+  };
   return blocks.map((b, i) => {
     const k = `b${from + i}`;
     switch (b.type) {
@@ -424,22 +499,7 @@ const BlockRun = memo(function BlockRun({
           message && b.ordered && b.start !== undefined ? { counterReset: `md-ol ${b.start - 1}` } : undefined;
         return (
           <L key={k} start={b.start} style={numbered}>
-            {b.items.map((item, j) => {
-              // "- [ ] tarefa" / "- [x] feita": a task with our own (read-only) box.
-              const task = item.match(TASK);
-              if (task) {
-                const done = task[1] !== " ";
-                return (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: static list
-                  <li key={j} className="md__task" data-done={done || undefined}>
-                    <span className="md__task-box" role="img" aria-label={done ? "✓" : "○"} />
-                    <span>{inline(task[2] ?? "", `${k}-${j}`)}</span>
-                  </li>
-                );
-              }
-              // biome-ignore lint/suspicious/noArrayIndexKey: static list
-              return <li key={j}>{inline(item, `${k}-${j}`)}</li>;
-            })}
+            {items(b, k, 0, b.items.length, 0)}
           </L>
         );
       }
@@ -477,6 +537,7 @@ const BlockRun = memo(function BlockRun({
               embed={embed}
               idRef={idRef}
               excerpt={excerpt}
+              breaks={breaks}
               bare
             />
           </details>
@@ -487,6 +548,10 @@ const BlockRun = memo(function BlockRun({
     return null;
   });
 });
+
+/** How many task boxes the lists of `blocks` draw. */
+const tasksIn = (blocks: Blocks) =>
+  blocks.reduce((n, b) => n + (b.type === "list" ? b.items.filter((item) => TASK_ITEM.test(item)).length : 0), 0);
 
 /** The least height a block takes (px), read from its text: lines of 110 letters, 20 px each. */
 function leastHeight(b: Blocks[number]): number {
@@ -566,18 +631,32 @@ export function Markdown({
   first: only,
   inParts = false,
   root,
+  breaks,
+  onToggleTask,
 }: MarkdownProps) {
   const message = variant === "message";
+  const lineBreaks = message || Boolean(breaks);
   const activeMention = message && source.length > MAX_ACTIVE_MENTION_MARKDOWN ? undefined : mention;
   // Parsed once per source (a streaming row re-renders every reveal frame); never mutated.
-  const all = useMemo(() => parsedMarkdown(source, message), [source, message]);
+  const all = useMemo(() => parsedMarkdown(source, lineBreaks), [source, lineBreaks]);
   const [first] = all;
   const titled = Boolean(title && first?.type === "heading" && first.level === 1 && first.text.trim() === title.trim());
   const parsed = useMemo(() => {
     const body = titled ? all.slice(1) : all;
     return only === undefined ? body : body.slice(0, only);
   }, [all, titled, only]);
-  const look: BlockLook = { variant, mention: activeMention, channel, wikiLink, embed, idRef, passage, excerpt };
+  const look: BlockLook = {
+    variant,
+    mention: activeMention,
+    channel,
+    wikiLink,
+    embed,
+    idRef,
+    passage,
+    excerpt,
+    breaks,
+    onToggleTask,
+  };
   // Its first part taller than any screen and than a message cut at "Ver mais" (`LONG_MESSAGE.over`): what decides how
   // it lands reads the same as with all of it.
   const [firstPx] = useState(() => (inParts ? Math.max(1300, window.innerHeight * 1.5) : Number.POSITIVE_INFINITY));
@@ -586,9 +665,20 @@ export function Markdown({
   const more = shown < parts.length;
   // biome-ignore lint/correctness/useExhaustiveDependencies: each part drawn asks for the next one
   useEffect(() => (more ? afterPaint(() => setShown((n) => n + 1)) : undefined), [more, shown]);
+  const ticks = Boolean(onToggleTask);
+  const taskAt = useMemo(() => (ticks ? taskLines(source) : undefined), [ticks, source]);
   const blocks = parts
     .slice(0, shown)
-    .map((part) => <BlockRun key={part.from} blocks={part.blocks} from={part.from} {...look} />);
+    .map((part) => (
+      <BlockRun
+        key={part.from}
+        blocks={part.blocks}
+        from={part.from}
+        taskAt={taskAt}
+        tasksBefore={taskAt ? tasksIn(parsed.slice(0, part.from)) : 0}
+        {...look}
+      />
+    ));
   if (bare) return <>{blocks}</>;
   const extra = className ? ` ${className}` : "";
   // One to three emojis and nothing else: they are the message, so they draw large, the fewer the larger.

@@ -51,7 +51,7 @@ import { operatorMessageVisibleSql, personalAgentOwners } from "./personal-agent
 import { publicPercent, publicReset } from "./personal-agents/plan-quotas";
 import { LEAD } from "./reply-policy";
 import { rightHandReaches } from "./right-hand";
-import { DEFAULT_CAP, UNDER_NEED_GATE } from "./router";
+import { ADMIN_LEAD, DEFAULT_CAP, UNDER_NEED_GATE } from "./router";
 import { RELEASE_REASONS } from "./run-inbox";
 import { runState } from "./run-state";
 import { runClaims, runWaterfall } from "./run-timings";
@@ -1008,6 +1008,7 @@ const ROUTING_MARKERS: ReadonlySet<string> = new Set([
   "talking to",
   "best",
   "last talked to",
+  ADMIN_LEAD,
   "already answered by another agent",
   "for people",
   "held back",

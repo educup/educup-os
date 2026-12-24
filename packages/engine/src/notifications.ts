@@ -763,6 +763,39 @@ export async function notify(deps: NotificationDeps, input: NotifyInput): Promis
   return out;
 }
 
+/** The people among `userIds` who are in a live call of the workspace, with that call's channel. */
+async function liveCallChannels(db: Executor, orgId: string, userIds: string[]): Promise<Map<string, string>> {
+  if (userIds.length === 0) return new Map();
+  const { calls, callParticipants } = schema;
+  const rows = await db
+    .select({ userId: callParticipants.userId, channelId: calls.channelId })
+    .from(calls)
+    .innerJoin(callParticipants, eq(callParticipants.callId, calls.id))
+    .where(
+      and(
+        eq(calls.orgId, orgId),
+        eq(calls.state, "live"),
+        eq(callParticipants.state, "in"),
+        inArray(callParticipants.userId, userIds),
+      ),
+    );
+  return new Map(rows.flatMap((r) => (r.userId ? [[r.userId, r.channelId] as const] : [])));
+}
+
+/**
+ * Who among `rows` is in a live call this isn't about: no banner, no push, it waits in Activity. What waits on them (an
+ * approval, a question) still reaches them, or an agent sits blocked until the call ends.
+ */
+async function callsHolding(
+  db: Executor,
+  input: Omit<NotifyInput, "userIds">,
+  rows: { userId: string; row: Row }[],
+): Promise<Set<string>> {
+  const asked = rows.filter((r) => !r.row.waiting).map((r) => r.userId);
+  const inCall = await liveCallChannels(db, input.orgId, asked).catch(() => new Map<string, string>());
+  return new Set([...inCall].flatMap(([userId, channelId]) => (channelId !== input.source.channelId ? [userId] : [])));
+}
+
 /** Kinds written under a lock of each person's own (`upsertOne`). */
 const ONE_BY_ONE: ReadonlySet<NotificationKind> = new Set(["computer_down", "computer_back"]);
 
@@ -871,8 +904,11 @@ async function tellAll(
     return row ? [{ ...m, row, view: notificationView(row) }] : [];
   });
   const noPush = new Set(input.noPush ?? []);
-  const toPush = told.filter((t) => t.row.count === 1 && !noPush.has(t.userId) && pushWorthy(t.row, now, t.prefs));
   const ids = told.map((t) => t.userId);
+  const inCall = await callsHolding(db, input, told);
+  const toPush = told.filter(
+    (t) => t.row.count === 1 && !noPush.has(t.userId) && !inCall.has(t.userId) && pushWorthy(t.row, now, t.prefs),
+  );
   const [activities, counts, devices] = await Promise.all([
     withLiveActivity(db, ids).catch(() => new Set<string>()),
     deps.pubsub ? badgeCountsOf(db, input.orgId, ids, now).catch(() => null) : null,
@@ -887,7 +923,7 @@ async function tellAll(
       await publishUserEvent(deps.pubsub, input.orgId, userId, {
         type: "notification.upserted",
         notification: view,
-        alert: notificationAlertsOn(prefs, row),
+        alert: !inCall.has(userId) && notificationAlertsOn(prefs, row),
       });
     if (activities.has(userId)) await queueLiveActivity(db, userId).catch(() => {});
     const c = counts?.get(userId);
@@ -910,6 +946,7 @@ export async function notifyMember(
   const row = await storeNotification(deps, input, userId);
   if (!row || input.recoveryMarker) return null;
   const view = notificationView(row);
+  const callQuiet = (await callsHolding(deps.db, input, [{ userId, row }])).size > 0;
   // Whether it reaches their devices as a notification (ADR 0071 §8): the desktop app's banner reads `alert`.
   await afterNotificationCommit(deps, async (committed) => {
     // A recovery may already have resolved this row after its transaction committed.
@@ -925,14 +962,14 @@ export async function notifyMember(
       await publishUserEvent(committed.pubsub, input.orgId, userId, {
         type: "notification.upserted",
         notification: view,
-        alert: notificationAlertsOn(prefs, row),
+        alert: !callQuiet && notificationAlertsOn(prefs, row),
       });
     await publishCounts(committed, input.orgId, userId);
   });
   // Their phone and browsers too (ADR 0035, 0071), through the outbox. A group pushes once while unread.
   // Never to their devices when the caller already pushed it to them (`noPush`).
   const pushed = input.noPush ? new Set(input.noPush).has(userId) : false;
-  if (row.count === 1 && !pushed) await enqueuePush(deps.db, row, nowOf(deps), prefs).catch(() => false);
+  if (row.count === 1 && !pushed && !callQuiet) await enqueuePush(deps.db, row, nowOf(deps), prefs).catch(() => false);
   return view;
 }
 
@@ -1058,7 +1095,8 @@ const mergedInto = (
 ) => ({
   actors: mergeActors(input.actor, open.actors),
   latest: Object.keys(latest).length ? mergeLatest(latest, open.latest) : open.latest,
-  source: { ...open.source, ...source },
+  // A key the event says is none now clears what the row kept.
+  source: compact({ ...open.source, ...input.source, ...source }) as Record<string, unknown>,
   priorMessageIds:
     typeof open.source.messageId === "string" &&
     UUID.test(open.source.messageId) &&
@@ -1076,6 +1114,36 @@ async function upsertOne(
 ): Promise<Row | null> {
   const { db } = deps;
   const now = nowOf(deps);
+  const { messageId, channelId } = input.source;
+  if (
+    input.waiting &&
+    messageId &&
+    channelId &&
+    ["agent_question", "secret_request", "approval"].includes(input.kind)
+  ) {
+    // The post-commit notifier may still hold the old address of a work card. A move either
+    // retargets the saved notice or finishes before this read. Never publish a second notice.
+    return db.transaction(async (tx) => {
+      const { messages } = schema;
+      const [card] = await tx
+        .select({ threadId: messages.threadId })
+        .from(messages)
+        .where(and(eq(messages.orgId, input.orgId), eq(messages.channelId, channelId), eq(messages.id, messageId)))
+        .for("share");
+      const source = card ? { ...input.source, threadId: card.threadId ?? undefined } : input.source;
+      return writeNotice(deps, tx, { ...input, source }, userId, now);
+    });
+  }
+  return writeNotice(deps, db, input, userId, now);
+}
+
+async function writeNotice(
+  deps: NotificationDeps,
+  db: Database,
+  input: Omit<NotifyInput, "userIds">,
+  userId: string,
+  now: Date,
+): Promise<Row | null> {
   const source = compact(input.source) as Record<string, unknown>;
   const latest = compact(input.latest ?? {}) as Record<string, unknown>;
   const fresh = (into = db) =>

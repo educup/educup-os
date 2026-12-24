@@ -182,7 +182,13 @@ function DeleteMessageDialog({ orgId, messageId, close }: { orgId: string; messa
 export function useMessageMenu(
   message: Message,
   channelName: string,
-  options: { reactions: MessageReactionState; feedback?: boolean; agentName?: string; readOnly?: boolean },
+  options: {
+    reactions: MessageReactionState;
+    feedback?: boolean;
+    agentName?: string;
+    readOnly?: boolean;
+    replyInThread?: boolean;
+  },
 ) {
   const { t } = useTranslation();
   const { org, me } = useOrg();

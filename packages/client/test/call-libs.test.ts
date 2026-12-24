@@ -11,7 +11,18 @@ import {
   transcriptShown,
   transcriptTurns,
 } from "../src/lib/call-card";
-import { applyFaceEvent, FACE_IDLE, gazeToward, parseCaption, parseFaceEvent, rmsOfBytes } from "../src/lib/call-faces";
+import {
+  applyFaceEvent,
+  CAPTION_WAIT_MS,
+  type CaptionLine,
+  captionWaiting,
+  FACE_IDLE,
+  gazeToward,
+  parseCaption,
+  parseFaceEvent,
+  rmsOfBytes,
+  withoutWaitsBefore,
+} from "../src/lib/call-faces";
 import {
   agentKeepsCallAwake,
   CALL_IDLE_LEAVE_MS,
@@ -29,6 +40,7 @@ import {
   createCallStore,
   keepMembers,
   peopleIn,
+  receiveCaption,
   withCaption,
 } from "../src/lib/call-store";
 
@@ -198,12 +210,12 @@ describe("call recap card", () => {
 
 describe("call store and events", () => {
   test("captions keep the newest few, a growing line in place", () => {
-    let list = withCaption([], { id: "1", speaker: "a:1", text: "Hel", final: false, lang: null });
-    list = withCaption(list, { id: "1", speaker: "a:1", text: "Hello", final: true, lang: null });
+    let list = withCaption([], { id: "1", speaker: "a:1", text: "Hel", final: false, lang: null }, 0);
+    list = withCaption(list, { id: "1", speaker: "a:1", text: "Hello", final: true, lang: null }, 0);
     expect(list).toHaveLength(1);
     const last = CAPTIONS_KEPT + 8;
     for (let i = 2; i <= last; i++)
-      list = withCaption(list, { id: String(i), speaker: "u:1", text: "x", final: true, lang: null });
+      list = withCaption(list, { id: String(i), speaker: "u:1", text: "x", final: true, lang: null }, 0);
     expect(list).toHaveLength(CAPTIONS_KEPT);
     expect(list[list.length - 1]?.id).toBe(String(last));
   });
@@ -233,6 +245,49 @@ describe("call store and events", () => {
     expect(next.map((m) => m.id)).toEqual(["c", "a", "d"]);
     expect([next[0] === spoke[2], next[1] === spoke[0]]).toEqual([true, true]);
     expect(keepMembers(was, was.slice(0, 2))).toHaveLength(2);
+  });
+
+  test("a speaker's line shows bars until its words, and goes when the hearing found none", () => {
+    const waiting = { id: "u:1:0", speaker: "u:1", text: "", final: false, lang: null };
+    let list = withCaption([], waiting, 0);
+    expect(list.map(captionWaiting)).toEqual([true]);
+    list = withCaption(list, { ...waiting, text: "Bom" }, 0);
+    expect(list.map(captionWaiting)).toEqual([false]);
+    list = withCaption(list, { id: "u:2:0", speaker: "u:2", text: "", final: false, lang: null }, 0);
+    expect(list.map((c) => c.speaker)).toEqual(["u:1", "u:2"]); // two people talking at once: a line each
+    list = withCaption(list, { id: "u:2:0", speaker: "u:2", text: "", final: true, lang: null }, 0);
+    expect(list.map((c) => c.id)).toEqual(["u:1:0"]);
+  });
+
+  test("bars whose final never came go after their wait; a rejoin takes every waiting line away", () => {
+    let list = withCaption([], { id: "u:1:0", speaker: "u:1", text: "", final: false, lang: null }, 1000);
+    list = withCaption(list, { id: "u:2:0", speaker: "u:2", text: "", final: false, lang: null }, 5000);
+    list = withCaption(list, { id: "u:3:0", speaker: "u:3", text: "Oi", final: false, lang: null }, 1000);
+    const at = (now: number) => now - CAPTION_WAIT_MS;
+    expect(withoutWaitsBefore(list, at(1000 + CAPTION_WAIT_MS - 1))).toBe(list);
+    expect(withoutWaitsBefore(list, at(1000 + CAPTION_WAIT_MS)).map((c) => c.id)).toEqual(["u:2:0", "u:3:0"]);
+    expect(withoutWaitsBefore(list, 5000).map((c) => c.id)).toEqual(["u:3:0"]); // words stay
+  });
+
+  test("a waiting caption checks back after its wait, and keeps a line that moved since", () => {
+    const real = globalThis.setTimeout;
+    const later: { fn: () => void; ms: number }[] = [];
+    globalThis.setTimeout = ((fn: () => void, ms: number) => later.push({ fn, ms })) as unknown as typeof setTimeout;
+    let lines: CaptionLine[] = [];
+    const update = (next: (l: readonly CaptionLine[]) => CaptionLine[]) => {
+      lines = next(lines);
+    };
+    try {
+      receiveCaption({ id: "u:1:0", speaker: "u:1", text: "", final: false, lang: null }, update);
+      receiveCaption({ id: "u:2:0", speaker: "u:2", text: "", final: false, lang: null }, update);
+      receiveCaption({ id: "u:2:0", speaker: "u:2", text: "Bom", final: false, lang: null }, update);
+    } finally {
+      globalThis.setTimeout = real;
+    }
+    expect(later.map((l) => l.ms)).toEqual([CAPTION_WAIT_MS, CAPTION_WAIT_MS]);
+    lines = lines.map((c) => ({ ...c, at: c.at - CAPTION_WAIT_MS }));
+    for (const l of later) l.fn();
+    expect(lines.map((c) => c.id)).toEqual(["u:2:0"]);
   });
 
   test("the store tells its listeners", () => {

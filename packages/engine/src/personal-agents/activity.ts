@@ -11,7 +11,7 @@ import { heldFileAudiences } from "./admit";
 import { heldMetaOf, heldWordsForPeople, openToChannel } from "./held-text";
 import { deliveredAudience } from "./reach";
 
-const { agents, agentRuns, channels, messages } = schema;
+const { agents, agentRuns, agentWorks, channels, messages } = schema;
 
 /** A private card is work in progress, even when the eventual reply is shared with the conversation. */
 export const PERSONAL_INTERNAL_CARDS = [
@@ -103,19 +103,36 @@ export function sharedPersonalReply(message: MessageView): MessageView {
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const idsOf = (...values: unknown[]) => values.flatMap((v) => (typeof v === "string" && uuid.test(v) ? [v] : []));
+/** What a message says took it: runs (`steeredRunIds`, `stoppedRunIds`) and long works (`steeredWorkIds`, `replyToWorkId`). */
 const RUN_REFERENCE_KEYS = ["steeredRunIds", "stoppedRunIds"] as const;
-const runIdsIn = (meta: Record<string, unknown>, key: (typeof RUN_REFERENCE_KEYS)[number]) =>
-  Array.isArray(meta[key]) ? idsOf(...meta[key]) : [];
+const WORK_REFERENCE_KEYS = ["steeredWorkIds", "replyToWorkId"] as const;
+const REFERENCE_KEYS = [...RUN_REFERENCE_KEYS, ...WORK_REFERENCE_KEYS];
+const referencesIn = (meta: Record<string, unknown>, key: (typeof REFERENCE_KEYS)[number]) =>
+  Array.isArray(meta[key]) ? idsOf(...meta[key]) : idsOf(meta[key]);
 
 export async function personalRunOwners(db: Database, orgId: string, metas: Record<string, unknown>[]) {
-  const ids = [...new Set(metas.flatMap((meta) => RUN_REFERENCE_KEYS.flatMap((key) => runIdsIn(meta, key))))];
-  if (!ids.length) return new Map<string, string | null>();
-  const rows = await db
-    .select({ id: agentRuns.id, owner: agents.ownerUserId })
-    .from(agentRuns)
-    .innerJoin(agents, and(eq(agents.orgId, agentRuns.orgId), eq(agents.id, agentRuns.agentId)))
-    .where(and(eq(agentRuns.orgId, orgId), isOneOf(agentRuns.id, ids), eq(agents.scope, "personal")));
-  return new Map(rows.map((run) => [run.id, run.owner]));
+  const named = (keys: readonly (typeof REFERENCE_KEYS)[number][]) => [
+    ...new Set(metas.flatMap((meta) => keys.flatMap((key) => referencesIn(meta, key)))),
+  ];
+  const runs = named(RUN_REFERENCE_KEYS);
+  const works = named(WORK_REFERENCE_KEYS);
+  const [ofRuns, ofWorks] = await Promise.all([
+    runs.length
+      ? db
+          .select({ id: agentRuns.id, owner: agents.ownerUserId })
+          .from(agentRuns)
+          .innerJoin(agents, and(eq(agents.orgId, agentRuns.orgId), eq(agents.id, agentRuns.agentId)))
+          .where(and(eq(agentRuns.orgId, orgId), isOneOf(agentRuns.id, runs), eq(agents.scope, "personal")))
+      : [],
+    works.length
+      ? db
+          .select({ id: agentWorks.id, owner: agents.ownerUserId })
+          .from(agentWorks)
+          .innerJoin(agents, and(eq(agents.orgId, agentWorks.orgId), eq(agents.id, agentWorks.agentId)))
+          .where(and(eq(agentWorks.orgId, orgId), isOneOf(agentWorks.id, works), eq(agents.scope, "personal")))
+      : [],
+  ]);
+  return new Map([...ofRuns, ...ofWorks].map((r) => [r.id, r.owner]));
 }
 
 export function projectMessageRunReferences(
@@ -125,11 +142,11 @@ export function projectMessageRunReferences(
 ): MessageView {
   if (!owners.size) return message;
   const meta = { ...message.meta };
-  for (const key of RUN_REFERENCE_KEYS) {
-    const ids = runIdsIn(meta, key);
+  for (const key of REFERENCE_KEYS) {
+    const ids = referencesIn(meta, key);
     const visible = ids.filter((id) => !privateAgentFor(owners, id, viewerId));
     if (visible.length === ids.length) continue;
-    if (visible.length) meta[key] = visible;
+    if (visible.length && Array.isArray(meta[key])) meta[key] = visible;
     else delete meta[key];
   }
   return { ...message, meta };

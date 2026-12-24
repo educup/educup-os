@@ -1,5 +1,17 @@
 import type { PubSub } from "@agenteschat/adapters";
-import { and, count, type Database, type Executor, eq, inArray, isNotNull, isNull, lt, schema } from "@agenteschat/db";
+import {
+  and,
+  count,
+  type Database,
+  type Executor,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  schema,
+  sql,
+} from "@agenteschat/db";
 import type { BlockSpec } from "@agenteschat/ui/blocks/spec";
 import { type ApprovalView, listApprovals } from "./approvals";
 import {
@@ -383,7 +395,7 @@ async function replyAsPerson(
   deps: ReplyDeps,
   userId: string,
   orgId: string,
-  a: { id?: string; channelId: string | null; threadId: string | null; createdBy: { id: string } },
+  a: { id: string; channelId: string | null; threadId: string | null; createdBy: { type: string; id: string } },
   text: string,
   meta: Record<string, unknown>,
   clientId?: string | null,
@@ -393,17 +405,46 @@ async function replyAsPerson(
   // Its title, questions and labels are the card's words: a card a reached run made is held to the people its runs kept
   // (ADR 0283 §13, thirty-third round, R14), and so is this answer, checked before it is posted.
   const { heldFileAudiences } = await import("./personal-agents/admit");
-  const held = "id" in a && typeof a.id === "string" ? await heldFileAudiences(deps.db, a.id) : [];
+  const held = await heldFileAudiences(deps.db, a.id);
   const audience = held.length
     ? held.reduce((acc, next) => acc.filter((id) => next.includes(id)), held[0] as string[])
     : null;
+  const byAgent = a.createdBy.type === "agent" && UUID.test(a.createdBy.id);
   const [where] = await deps.db
     .select({ kind: channels.kind, handle: agents.handle })
     .from(channels)
-    .leftJoin(agents, and(eq(agents.orgId, orgId), eq(agents.id, a.createdBy.id)))
+    .leftJoin(agents, byAgent ? and(eq(agents.orgId, orgId), eq(agents.id, a.createdBy.id)) : sql`false`)
     .where(and(eq(channels.id, a.channelId), eq(channels.orgId, orgId)));
   // Other agents may be in the channel: the answer goes to the one that asked.
   const body = where?.handle && where.kind !== "dm" ? `@${where.handle} ${text}` : text;
+  let threadId = a.threadId;
+  // Older work created a separate updates thread, then attached its cards to a report in the main timeline.
+  // Repair that specific mismatch at click time only when the original, visible report carries this exact card.
+  // A card sent in a real thread (or shared somewhere else) keeps its original audience.
+  if (threadId && byAgent) {
+    const w = schema.agentWorks;
+    const [report] = await deps.db
+      .select({ id: messages.id })
+      .from(w)
+      .innerJoin(messages, and(eq(messages.orgId, w.orgId), eq(messages.id, w.resultMessageId)))
+      .where(
+        and(
+          eq(w.orgId, orgId),
+          eq(w.channelId, a.channelId),
+          eq(w.agentId, a.createdBy.id),
+          eq(w.anchorMessageId, threadId),
+          eq(w.ownThread, true),
+          isNull(w.homeThreadId),
+          eq(messages.channelId, a.channelId),
+          eq(messages.authorAgentId, w.agentId),
+          isNull(messages.threadId),
+          isNull(messages.deletedAt),
+          sql`not (${messages.meta} ? 'confidential') and ${messages.meta}->'workEnd'->>'id' = ${w.id}::text
+          and ${messages.meta}->'artifacts' @> ${JSON.stringify([{ id: a.id }])}::jsonb`,
+        ),
+      );
+    if (report) threadId = null;
+  }
   // A held card's answer (thirty-fifth round): to the agent that asked alone, read by no shared judge (its words are
   // the card's), before anything routes it.
   const postDeps = audience ? { db: deps.db, pubsub: deps.pubsub } : deps;
@@ -415,7 +456,7 @@ async function replyAsPerson(
   try {
     return await postPersonMessage(postDeps, userId, orgId, a.channelId, {
       body,
-      threadId: a.threadId,
+      threadId,
       clientId,
       meta,
       ...heldTo,
@@ -775,7 +816,7 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
   const askChoices: ToolDefinition = {
     name: ASK_CHOICES_TOOL,
     description:
-      'Ask up to 5 related questions in one card. Give 2-6 options (single by default, multiple:true for checkboxes) or [] for text alone. Each accepts text too, so omit "Other". Use optional:true to allow skipping. Never collect secrets (request_secret) or approvals. To pause mid-work use ask_user. Otherwise end with at most one short line (go_on: go on instead). Their answers arrive as their next message.',
+      'Ask up to 5 related questions in one card. Give 2-6 options (single by default, multiple:true for checkboxes) or [] for text alone. Each accepts text too, so omit "Other". Use optional:true to allow skipping. Never collect secrets (request_secret) or approvals. To pause mid-work use ask_user. To approve a plan, text or file you made: post it whole first or send the file; the card never stands in for it. Otherwise end with at most one short line (go_on: go on instead). Their answers arrive as their next message.',
     scope: "",
     inputSchema: {
       type: "object",

@@ -10,7 +10,7 @@ import { type PendingReturn, pendingReturns } from "./follow-through";
 import { type Judge, type JudgeGroup, startJudgmentState } from "./judge";
 import { queueLiveActivityRun } from "./live-activity-queue";
 import { requirePermission } from "./organizations";
-import { type OutOfOffice, outOfOffice } from "./out-of-office";
+import { type OutOfOffice, officeOf } from "./out-of-office";
 import { publicReset } from "./personal-agents/plan-quotas";
 import { rightHandId } from "./right-hand";
 import { routineSeer } from "./routines";
@@ -278,6 +278,7 @@ async function statusRows(db: Database, orgId: string, ids?: string[]) {
           then ${runState}->'waitingForBrain'->>'code' end`,
         resetsAt: sql<string | null>`${runState}->'waitingForBrain'->>'resetsAt'`,
         resetKey: sql<string | null>`${runState}->'waitingForBrain'->>'resetKey'`,
+        waitKey: sql<string | null>`${runState}->'waitingForBrain'->>'waitKey'`,
       })
       .from(agentRuns)
       .where(and(eq(agentRuns.orgId, orgId), inArray(agentRuns.status, [...ACTIVE, ...WAITING]), ...ofRuns)),
@@ -302,9 +303,9 @@ export async function loadAgentStatuses(
   const [list, open] = await (share ? shareOrgRead(orgId, "status-rows", read) : read());
   const readWorks = () => liveWorksByAgent(db, orgId, ids);
   const protectedPlans = new Set<string>();
-  const [works, outs] = await Promise.all([
+  const [works, office] = await Promise.all([
     share ? shareOrgRead(orgId, "status-works", readWorks) : readWorks(),
-    outOfOffice(db, orgId, list, { now, quotaViewer: viewerId, protectedPlans }),
+    officeOf(db, orgId, list, { now, quotaViewer: viewerId, protectedPlans }),
   ]);
   const publicIds = await publicChannelIds(
     db,
@@ -324,6 +325,12 @@ export async function loadAgentStatuses(
       .map((r) =>
         r.status === "running" && r.waitingMachineId ? { ...r, status: "waiting_input" as const, waitCode: "busy" } : r,
       )
+      // Parked on a sign-in's limit while its agent has room on another: it goes on there (`wakeLimitWaitsElsewhere`), so
+      // it says nothing of the agent, which answers meanwhile.
+      .filter((r) => {
+        const room = office.roomOn.get(r.agentId);
+        return !(room && r.catchUp === "plan_limit" && r.waitKey !== room);
+      })
       .map(async (r) =>
         r.catchUp && r.resetsAt
           ? {
@@ -393,7 +400,7 @@ export async function loadAgentStatuses(
     const catchUps = runs.filter(
       (r) => r.catchUp !== null && !r.background && (r.catchUp !== "plan_limit" || !protectedPlans.has(a.id)),
     );
-    const out = outs.get(a.id) ?? catchUpOut(catchUps, now);
+    const out = office.out.get(a.id) ?? catchUpOut(catchUps, now);
     const thinking =
       working.some((r) => r.status === "running") ||
       mine.some((w) => w.status === "live" && (w.state === null || w.state === "working"));

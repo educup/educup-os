@@ -233,6 +233,9 @@ const LODI_APP_ONLY: Record<string, string> = {
   "PUT /agents/:agentId/coding": AT_THE_SCREEN,
   "POST /agents/:agentId/coding/projects": AT_THE_SCREEN,
   "POST /coding-tasks/:id": AT_THE_SCREEN,
+  // The computer's owner enters the Wire code and controls disconnection in the app (ADR 0323).
+  "POST /maestri": AT_THE_SCREEN,
+  "DELETE /maestri/:id": AT_THE_SCREEN,
   "POST /code-sessions": AT_THE_SCREEN,
   "PATCH /code-sessions/:sessionId": AT_THE_SCREEN,
   "DELETE /code-sessions/:sessionId": AT_THE_SCREEN,
@@ -318,6 +321,7 @@ const LODI_APP_ONLY: Record<string, string> = {
   "DELETE /first-agents/rest": SCREEN_STATE,
   "POST /first-agents/start": SCREEN_STATE,
   "POST /action-cards/:messageId/:decision": CARD_TAP,
+  "POST /runs/:runId/work-thread": CARD_TAP,
   "POST /agent-packages/:messageId": CARD_TAP,
   "POST /actions/:actionId/redo": CARD_TAP,
   "POST /actions/:actionId/undo": CARD_TAP,

@@ -5,7 +5,6 @@ import {
   type GifProvider,
   type PubSub,
   type RateLimiter,
-  retryInSeconds,
 } from "@agenteschat/adapters";
 import { and, type Database, desc, eq, gte, inArray, isNull, lte, or, schema, sql } from "@agenteschat/db";
 import { brand } from "@agenteschat/i18n/brand";
@@ -40,6 +39,7 @@ import type { Judge } from "../judge";
 import type { MachineCaller } from "../machine-hub";
 import { appWordsMeta } from "../message-origin";
 import { getMessage, listMessages, type MessageView, postPersonMessage } from "../messages";
+import { isAgentOnlyNotice } from "../notices";
 import { getMembership } from "../organizations";
 import type { RoutineHookDeps } from "../routine-hooks";
 import type { RoutineDeps } from "../routines";
@@ -52,7 +52,7 @@ import type { AppPrincipal } from "./grants";
 import { type APP_MANAGE_TOOL_NAMES, registerManageTools } from "./manage-tools";
 import { type AppScope, appsUrls } from "./urls";
 import { type APP_WIKI_TOOL_NAMES, registerWikiTools } from "./wiki-tools";
-import { type AppsServices, CURSOR, ID, int, LIMIT, SEND_LIMITS, text } from "./writes";
+import { type AppsServices, CURSOR, ID, int, LIMIT, SEND_LIMITS, takeOrRefuse, text } from "./writes";
 
 const { agentGroups, agentRuns, appSends, approvals, messages, users, agents, channels } = schema;
 
@@ -740,13 +740,12 @@ export function buildAppsMcpServer(deps: AppsToolDeps, p: AppPrincipal, version:
       openWorld: true,
     },
     async (args, signal) => {
-      for (const [i, rule] of SEND_LIMITS.entries()) {
-        const r = await deps.rateLimiter.consume(`mcp:send:${i}:${p.userId}:${p.orgId}`, rule);
-        if (!r.allowed)
-          throw new AppToolError("Too many messages sent from apps. Try again later.", {
-            retry_after: retryInSeconds(r.resetAt),
-          });
-      }
+      await takeOrRefuse(
+        deps.rateLimiter,
+        `mcp:send:${p.userId}:${p.orgId}`,
+        SEND_LIMITS,
+        "Too many messages sent from apps",
+      );
       const agent = await resolveAgent(deps, p, args.agent);
       const membership = await getMembership(deps.db, p.userId, p.orgId);
       if (!canTalkTo(agent, p.userId, speakerOf(membership))) throw await audienceError(deps.db, agent, p.userId);
@@ -984,7 +983,14 @@ export function buildAppsMcpServer(deps: AppsToolDeps, p: AppPrincipal, version:
           includeReplies: !threadId,
         });
         // `listMessages` reads as the person does, words included: what answers here is read by the app's model.
-        list = list.map(stubOf);
+        // What the apps leave out of the conversation stays out: notices only their agent reads (the server's
+        // prompts to it, in English) and a return's line (`follow_up`, the bar's).
+        list = list
+          .filter(
+            (m) =>
+              !isAgentOnlyNotice(m.meta) && (m.meta?.notice as { kind?: unknown } | undefined)?.kind !== "follow_up",
+          )
+          .map(stubOf);
       } catch (error) {
         if (error instanceof ForbiddenError) throw new NotFoundError("No channel with this id that you can read");
         throw error;

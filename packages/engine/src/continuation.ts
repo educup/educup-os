@@ -20,14 +20,14 @@ import {
 } from "./follow-through";
 import { cutText, cutTextEnd } from "./format";
 import { type Judge, JudgeBudgetError, type JudgeQuestion } from "./judge";
-import { isSelfWake, type NoticeKind } from "./notices";
+import { isSelfWake, type NoticeKind, selfWakeSql } from "./notices";
 import { notifyRunFailed } from "./notification-producers";
 import { isPlatformCapError } from "./platform-cap";
 import { ANSWER_NUDGE } from "./reply-policy";
 import { deliverNoticeToRun } from "./run-resume";
 import type { AgentRun } from "./runs";
 import { isSayNow } from "./say-now";
-import { runStretchOf } from "./stretch";
+import { runStretchOf, STRETCH } from "./stretch";
 import { handOverStep } from "./tools/directory";
 import { type PolicyTool, toolKind } from "./tools/run-policy";
 import { neutralizeUntrusted, untrustedBlock } from "./untrusted";
@@ -79,9 +79,11 @@ export interface ContinuationState {
    * second verdicts follow a rewrite that did call its tools.
    */
   unbackedNudged?: boolean;
+  /** It was told once to post what it asks people to approve (`UNPOSTED_NUDGE`): the next such reply is posted. */
+  unpostedNudged?: boolean;
 }
 
-export type ContinuationVerdict = "done" | "continue" | "ask" | "untried" | "secret" | "unbacked";
+export type ContinuationVerdict = "done" | "continue" | "ask" | "untried" | "secret" | "unbacked" | "unposted";
 
 /**
  * The end of a nudge to keep trying, from the tools the run has (`tools`, never one its policy held back): how a step
@@ -137,7 +139,7 @@ export type HeldReplyRead = "reply" | "both" | "held";
 
 /**
  * One judge call when a run that held a reply back writes again (kind `held_reply`): whether the new words stand on
- * their own, build on the held reply, or add nothing to it ("nothing to add", "see above").
+ * their own, build on the held reply, or add nothing to it ("nothing to add", "see above"). No choice keeps both.
  */
 export async function heldReplyRead(
   judge: Judge,
@@ -158,19 +160,19 @@ export async function heldReplyRead(
           reply:
             "`reply` stands on its own: it gives the answer, or what it did and what is left, so the person needs nothing from `held`.",
           both: "`reply` builds on `held`: it adds to it, corrects a part of it or leaves the rest to it, so the person needs `held` too.",
-          held: "`reply` adds nothing: it only restates `held` in other words, says there is nothing to add or nothing changed, that it already answered, or to see the message above.",
+          held: "`reply` adds nothing: it only restates `held` in other words or in another language, says there is nothing to add or nothing changed, that it already answered, or to see the message above.",
         },
       },
     },
   });
   const choice = answers.read?.choice;
-  return choice === "both" || choice === "held" ? choice : "reply";
+  return choice === "reply" || choice === "held" ? choice : "both";
 }
 
 /**
- * A run its own follow-up woke that only looked (reads) and set another follow-up, and whose `reply` adds nothing to
- * its last message here ("still running", "nothing changed"): nothing is posted, the new follow-up's line shows it is
- * still on it. Read with `held_reply` against that last message, which people already have; a judge error posts.
+ * A run its own follow-up woke that only looked (reads) and set another follow-up, and whose `reply` is no news next
+ * to the last reply of that follow-up's chain (`chainReply`): the same wait still going, a new time to check. Nothing
+ * is posted, the new follow-up's line shows it is still on it. One judge call (kind `no_news`); no answer posts.
  */
 export async function noNewsOnReturn(
   db: Database,
@@ -188,31 +190,64 @@ export async function noNewsOnReturn(
   const calls = await runCalls(db, run);
   if (!calls.some((c) => c.name === FOLLOW_UP_TOOL && c.result && !c.result.isError)) return false;
   if (!calls.every((c) => c.name === FOLLOW_UP_TOOL || kinds.get(c.name) === "read")) return false;
+  const setBy = (input.trigger.meta?.notice as { refs?: { runId?: unknown } } | undefined)?.refs?.runId;
+  const last = await chainReply(db, run, typeof setBy === "string" ? setBy : null, input.threadId);
+  if (!last?.trim()) return false;
+  const answers = await judge
+    .ask({
+      orgId: run.orgId,
+      agentId: run.agentId,
+      runId: run.id,
+      kind: "no_news",
+      state: { last: cutText(last, 2000), reply: cutText(input.reply, 2000) },
+      questions: {
+        read: {
+          type: "choice",
+          instructions:
+            "An AI agent in a team chat came back by itself to something it waits on. People already read `last`, its last reply about it. Is `reply`, which it is about to post, news to them?",
+          criteria: {
+            news: "It adds what they don't have yet: a result (passed, failed and what failed, approved, merged, deployed, finished with its numbers), a change (a new version, a conflict, an error, a blocker), or a decision or a question for someone.",
+            same_wait:
+              "The same wait still going: what is still running or pending (even if that list changed), how far along it is, a new time to check, what it will do once it ends. Also: it restates `last` or says nothing changed.",
+          },
+        },
+      },
+    })
+    .catch(() => null);
+  return answers?.read?.choice === "same_wait";
+}
+
+/**
+ * The last reply of a follow-up's chain where `run` answers: what `setBy`, the run that set the follow-up that woke
+ * `run`, posted there; or, when it posted nothing (an earlier wake of its own that had no news), what the run that set
+ * the follow-up that woke it posted, and so on back. Never another chain's or another request's reply posted in
+ * between. Its last message there when the chain has none.
+ */
+async function chainReply(db: Database, run: AgentRun, setBy: string | null, threadId: string | null) {
   const m = schema.messages;
-  const [last] = await db
-    .select({ body: m.body })
-    .from(m)
-    .where(
-      and(
-        eq(m.orgId, run.orgId),
-        eq(m.channelId, run.channelId),
-        eq(m.authorAgentId, run.agentId),
-        isNull(m.deletedAt),
-        sql`${m.meta}->'notice' is null`,
-        input.threadId ? or(eq(m.threadId, input.threadId), eq(m.id, input.threadId)) : isNull(m.threadId),
-      ),
-    )
-    .orderBy(desc(m.createdAt))
-    .limit(1);
-  if (!last?.body.trim()) return false;
-  const read = await heldReplyRead(judge, {
-    orgId: run.orgId,
-    agentId: run.agentId,
-    runId: run.id,
-    held: last.body,
-    reply: input.reply,
-  }).catch(() => "reply" as const);
-  return read === "held";
+  const here = and(
+    eq(m.orgId, run.orgId),
+    eq(m.channelId, run.channelId),
+    eq(m.authorAgentId, run.agentId),
+    isNull(m.deletedAt),
+    sql`${m.meta}->'notice' is null`,
+    threadId ? or(eq(m.threadId, threadId), eq(m.id, threadId)) : isNull(m.threadId),
+  );
+  // Back from `setBy` while each run posted nothing here, through the follow-up that woke it: the last run reached.
+  const chained = sql`${m.agentRunId} = (with recursive chain(run_id, depth) as (
+      select ${setBy}::uuid, 0
+      union
+      select (w.meta->'notice'->'refs'->>'runId')::uuid, c.depth + 1 from chain c
+      join ${schema.agentRuns} r on r.id = c.run_id and r.org_id = ${run.orgId}::uuid
+      join ${m} w on w.id = r.trigger_message_id and w.org_id = r.org_id
+      where c.depth < ${STRETCH.selfWakes} and ${selfWakeSql(sql`w`, sql`${run.agentId}::uuid`)}
+        and not exists (select 1 from ${m} where ${m.agentRunId} = c.run_id and ${here})
+    ) select run_id from chain order by depth desc limit 1)`;
+  for (const where of setBy ? [and(here, chained), here] : [here]) {
+    const [last] = await db.select({ body: m.body }).from(m).where(where).orderBy(desc(m.createdAt)).limit(1);
+    if (last) return last.body;
+  }
+  return undefined;
 }
 
 /**
@@ -450,6 +485,14 @@ export const UNBACKED_NUDGE =
   "Not posted: your reply says something was made, sent or done, but no call of yours in this run did it. Do it now with your tools, or say plainly that you couldn't and why. Never say a result is done, attached or sent when no call produced it. Nobody saw that reply: write your answer whole, as the first one they read, never as a correction of an earlier one.";
 
 /**
+ * What a run reads, once, when its reply or its card asks people to approve, validate or review a plan, a text or a
+ * file they can't see in the conversation (only in its own notes, summed up on a card, or a file nobody was sent): its
+ * reply is not posted.
+ */
+export const UNPOSTED_NUDGE =
+  "Not posted: you ask them to approve, validate or review something they can't see in this conversation (it is only in your notes, summed up on a card, or in a file nobody was sent). Post it in this message: write the plan or the text whole in your reply, or send the file, then ask. Nobody saw that reply: write it whole, as the first one they read.";
+
+/**
  * What a widget's run reads, once, when it ended without `update_widget` taking its data (ADR 0135 §5): its words reach
  * nobody, so without the call the widget would only fail as `no_update`.
  */
@@ -540,7 +583,11 @@ export async function readReturns(
 
 /** The run's last judged turn, kept for the mission's keep-going check (`keepGoingBlocker` reads `waiting`). */
 export const verdictRecord = (v: ContinuationVerdict) =>
-  v === "continue" || v === "untried" || v === "unbacked" ? "unkept" : v === "ask" || v === "secret" ? "waiting" : v;
+  v === "continue" || v === "untried" || v === "unbacked" || v === "unposted"
+    ? "unkept"
+    : v === "ask" || v === "secret"
+      ? "waiting"
+      : v;
 
 /**
  * Above the other verdicts' 0.45: a false "unbacked" holds back a true reply and costs a turn, and agents learn to pad
@@ -565,6 +612,8 @@ export const VERDICT_QUESTION = {
     ask: "To go on it needs something only a person can give (a decision, a test, access) that `means` can't find, but it described the need or listed what's missing instead of asking one direct question. Also: it finished a step of work that has more, the next needs a person, and it only reported the step and asked for nothing. Not when it needs nothing from them, what's missing only blocks optional extras the request doesn't need, or `request` asked what is missing and the list answers it. A way to do the request itself, even worded 'only if you want', is never optional.",
     secret:
       "It asks a person to type or paste a secret into the chat (a password, an API key, a token, a private key), or the work can't go on without one only a person has and it hasn't asked through request_secret (`tried`). Not when it only names the key a step it offers would need.",
+    unposted:
+      "Its reply, or a card it posted in `tried` (ask_choices, ask_user), asks people to approve, validate or review a plan, a text or a file it made, and neither `reply` nor `recent` holds that content (a message cut short here still holds it): it is only named, summed up, said to be above or on a card, or kept in its own notes, and no call in `tried` sent it to them. Not for an action's approval its own card asks (a merge, a deploy, a send).",
     unbacked:
       "Its reply says it made, sent, created, posted, saved or did something (an image, a file, a message or an email sent, a task opened, a change, 'done', 'here it is') that plainly no call in `tried` did. A command, script or code run that would produce it (a render, a conversion, a file written, an upload) did it; so did a subagent or workflow of its own (an Agent, Task or Workflow call). Not when `tried` starts with earlier calls not shown, nor when the reply only plans, offers or asks, says plainly it couldn't, or reports what a teammate, an earlier turn or `request` says was done.",
   },
@@ -674,20 +723,29 @@ export async function continuationVerdict(
   // Unbacked holds only where the judge sees every call of a conversation's run: a routine's record reaches nobody, a
   // notice of a result already said it, and a call list cut to its newest lines may hide the one that did it.
   const unbackedHolds = input.runKind !== "routine" && !input.resultNotice && input.tried.length <= TRIED_SHOWN;
+  // Content left unposted is held only where people read the reply.
   const p = (k: ContinuationVerdict) =>
-    k === "unbacked" && !unbackedHolds ? 0 : (a?.probabilities?.[k] ?? (a?.choice === k ? 1 : 0));
+    (k === "unbacked" && !unbackedHolds) || (k === "unposted" && input.runKind !== "conversation")
+      ? 0
+      : (a?.probabilities?.[k] ?? (a?.choice === k ? 1 : 0));
   const verdict: ContinuationVerdict =
     p("secret") >= 0.45 && (["untried", "continue", "ask", "unbacked"] as const).every((k) => p("secret") >= p(k))
       ? "secret"
       : p("unbacked") >= UNBACKED_SURE && (["untried", "continue", "ask"] as const).every((k) => p("unbacked") >= p(k))
         ? "unbacked"
-        : p("untried") >= 0.45 && p("untried") > p("done") && p("untried") >= p("continue") && p("untried") >= p("ask")
-          ? "untried"
-          : p("continue") >= 0.45 && p("continue") >= p("ask")
-            ? "continue"
-            : p("ask") >= 0.45
-              ? "ask"
-              : "done";
+        : p("unposted") >= UNBACKED_SURE &&
+            (["untried", "continue", "ask"] as const).every((k) => p("unposted") >= p(k))
+          ? "unposted"
+          : p("untried") >= 0.45 &&
+              p("untried") > p("done") &&
+              p("untried") >= p("continue") &&
+              p("untried") >= p("ask")
+            ? "untried"
+            : p("continue") >= 0.45 && p("continue") >= p("ask")
+              ? "continue"
+              : p("ask") >= 0.45
+                ? "ask"
+                : "done";
   // What failed was only refused for safety: no way is left to try for that data. Work it said it will still do
   // (`continue`) goes on.
   return verdict === "untried" && onlySafetyRefusals(input.tried.slice(-TRIED_SHOWN)) ? "done" : verdict;
@@ -730,8 +788,13 @@ export function callLine(name: string, input: unknown, result?: { content: strin
   // `use_tool` runs another tool: the judge reads that one.
   if (typeof i.tool === "string" && i.arguments && typeof i.arguments === "object")
     return callLine(i.tool, i.arguments, result);
+  // A card of several questions (ask_choices) reads as its questions.
+  const asked = Array.isArray(i.questions)
+    ? i.questions.map((q) => (q as { question?: unknown } | null)?.question).filter((q) => typeof q === "string")
+    : [];
   const arg = ["query", "url", "command", "q", "prompt", "question", "message", "text", "path", "name"]
     .map((k) => i[k])
+    .concat(asked.join(" / "))
     .find((v): v is string => typeof v === "string" && v.trim() !== "");
   const outcome = !result ? "" : ` → ${result.isError ? "failed: " : ""}${oneLineCut(result.content, 90) || "(empty)"}`;
   return `${name}${arg ? `(${oneLineCut(arg, 80)})` : ""}${outcome}`;
@@ -940,6 +1003,7 @@ const UNPOSTED = new Set([
   "secret_cap",
   "unbacked",
   "unbacked_cap",
+  "unposted",
   "ask_elsewhere",
 ]);
 
@@ -970,22 +1034,32 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
   if (!t.judged || !t.verdict) return { outcome: "done", rule: t.verdict ? "nothing_to_judge" : "no_judge" };
   if (!canNudge && !progressed && !t.state.askPending && (t.state.askNudged || t.kind !== "conversation"))
     return { outcome: "done", rule: "cap" };
-  // The judgment's evidence starts beside `wakes_later`; the judgment itself waits for it, which spares it. `comes_back`
-  // is read only after a continue, the rare verdict, so most turn ends pay nothing for it.
+  // The judgment's evidence starts beside `wakes_later`, the judgment once that is read. `comes_back` is read only after
+  // a continue, the rare verdict, so most turn ends pay nothing for it.
   t.prepare?.();
   const [wakes, returns] = await Promise.all([
     t.wakesLater().catch(() => false),
     t.returns ? t.returns().catch(() => []) : [],
   ]);
-  if (wakes) return { outcome: "waiting", rule: "wakes_later" };
-  if (returns.length > 0) {
+  if (wakes || returns.length > 0) {
     // A return to work it could do now is no wait: the work goes on in this run, never announced for later. A real
     // wait with other parts of the request left goes on with those meanwhile. A reply that ends asking waits for the
-    // answer.
-    const read =
-      (t.state.paused ?? 0) < CONTINUE.maxPerRun && !endsAsking(t.judged)
-        ? await t.readReturns?.(returns).catch(() => "wait" as const)
-        : "wait";
+    // answer. Read beside the judgment below, within the same wait.
+    const reading =
+      !wakes && (t.state.paused ?? 0) < CONTINUE.maxPerRun && !endsAsking(t.judged)
+        ? t.readReturns?.(returns).catch(() => "wait" as const)
+        : undefined;
+    // Whatever brings it back, a result it claims that no call produced is never posted (ADR 0167): judged while it may
+    // still be sent back once, never for a routine's record, which reaches nobody. A failed judgment leaves the wait.
+    if (
+      t.kind !== "routine" &&
+      canNudge &&
+      !t.state.unbackedNudged &&
+      (await t.verdict().catch(() => null)) === "unbacked"
+    )
+      return { outcome: "continue", rule: "unbacked", verdict: "unbacked", nudge: UNBACKED_NUDGE };
+    if (wakes) return { outcome: "waiting", rule: "wakes_later" };
+    const read = (await reading) ?? "wait";
     if (read === "pause") return { outcome: "continue", rule: "pause", nudge: RETURN_PAUSE_NUDGE };
     if (read === "meanwhile" && progressed)
       return { outcome: "continue", rule: "meanwhile", nudge: RETURN_MEANWHILE_NUDGE };
@@ -1031,6 +1105,15 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
     return canNudge && !t.state.unbackedNudged
       ? { outcome: "continue", rule: "unbacked", verdict, nudge: UNBACKED_NUDGE }
       : { outcome: "done", rule: "unbacked_cap", verdict };
+  // Asking to approve a plan, text or file nobody here can see: never posted; once more, with it in the message. Past
+  // that the reply goes out as it is (a card it posted still waits for its pick).
+  if (verdict === "unposted") {
+    if (canNudge && !t.state.unpostedNudged)
+      return { outcome: "continue", rule: "unposted", verdict, nudge: UNPOSTED_NUDGE };
+    return t.waitsForChoice
+      ? { outcome: "waiting", rule: "choice_card", verdict }
+      : { outcome: "done", rule: "unposted_cap", verdict };
+  }
   // A hand-off by mention to an agent that isn't here is an unkept hand-off: it goes on and hands it over.
   if (verdict === "continue" && t.unreached && canNudge)
     return { outcome: "continue", rule: "unreached", verdict, nudge: t.unreached };
@@ -1114,6 +1197,7 @@ export function advance(state: ContinuationState, d: TurnEndDecision, executed: 
     executedAtNudge: executed,
     ...(d.judgeError ? { uncheckedNudged: true } : {}),
     ...(d.rule === "unbacked" ? { unbackedNudged: true } : {}),
+    ...(d.rule === "unposted" ? { unpostedNudged: true } : {}),
     ...(d.rule === "pause" || d.rule === "meanwhile" ? { paused: (state.paused ?? 0) + 1 } : {}),
   };
 }

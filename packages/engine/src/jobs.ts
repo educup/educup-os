@@ -936,7 +936,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       if (message.mentionedAgentIds.length > 0) {
         // No-op unless inserted elsewhere; never the agents the person only referenced, nor the ones whose
         // run in progress already took this message (steering): once that run ends, a second one would
-        // answer the same message again.
+        // answer the same message again. Nor the one whose question it answered: that run goes on with the answer.
         const referenced = referencedOf(message.meta);
         const steeredIds = Array.isArray(message.meta.steeredRunIds)
           ? message.meta.steeredRunIds.filter((v): v is string => typeof v === "string")
@@ -950,7 +950,17 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
                   .where(and(eq(schema.agentRuns.orgId, message.orgId), inArray(schema.agentRuns.id, steeredIds)))
               ).map((r) => r.agentId)
             : [];
-        const skip = new Set([...referenced, ...steered]);
+        const answers = message.meta.answersQuestionId;
+        const answered =
+          typeof answers === "string"
+            ? (
+                await deps.db
+                  .select({ agentId: schema.agentQuestions.agentId })
+                  .from(schema.agentQuestions)
+                  .where(and(eq(schema.agentQuestions.orgId, message.orgId), eq(schema.agentQuestions.id, answers)))
+              ).map((r) => r.agentId)
+            : [];
+        const skip = new Set([...referenced, ...steered, ...answered]);
         await dispatchMentions(deps.db, input, {
           maxHops: deps.maxHops,
           ...(skip.size > 0 ? { onlyAgentIds: message.mentionedAgentIds.filter((id) => !skip.has(id)) } : {}),

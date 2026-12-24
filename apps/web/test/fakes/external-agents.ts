@@ -67,12 +67,17 @@ export function createFakeExternalAgents(
   const fake: FakeExternalAgents = { agents: [], quotas: new Map(), client: undefined as never };
   const unused = (id: string): ExternalAgentQuota => ({
     sources: [
-      { kind: "agent", id: null, name: null, meters: fakeMeters({ requests: [120, 5_000], posts: [30, 2_000] }) },
+      {
+        kind: "agent",
+        id: null,
+        name: null,
+        meters: fakeMeters({ requests: [120, 1_000], posts: [30, 2_000] }, undefined, "day"),
+      },
       ...(fake.agents.find((a) => a.agent.id === id)?.connections ?? []).map((c) => ({
         kind: "connection" as const,
         id: c.id,
         name: c.name,
-        meters: fakeMeters({ requests: [120, 5_000], posts: [0, 0] }).filter((m) => m.what === "requests"),
+        meters: fakeMeters({ requests: [120, 1_000], posts: [0, 0] }).filter((m) => m.what === "requests"),
       })),
     ],
   });

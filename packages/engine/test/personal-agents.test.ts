@@ -1081,7 +1081,7 @@ test("catch-up snapshots include shared replies and exclude private personal car
     body: "Private card",
     meta: { approvalId: crypto.randomUUID() },
   });
-  const snapshot = await triageSnapshot(f.db, run, { createdAt: at }, f.agent.name, at.getTime());
+  const snapshot = await triageSnapshot(f.db, run, { createdAt: at, meta: {} }, f.agent.name, at.getTime());
   expect(snapshot.posts.map((p) => p.id)).toContain(reply.id);
   expect(snapshot.posts.map((p) => p.id)).not.toContain(card.id);
 });

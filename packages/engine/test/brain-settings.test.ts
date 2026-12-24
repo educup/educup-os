@@ -14,7 +14,7 @@ import {
   OPENCODE_ACP_PROTOCOL,
   SPEED_PROTOCOL,
 } from "@agenteschat/adapters";
-import { eq, schema } from "@agenteschat/db";
+import { and, eq, schema } from "@agenteschat/db";
 import { MODEL_CATALOG } from "@agenteschat/providers";
 import { CODING_PLANS, claudeCodeModel, learnPlanModels, planOf } from "@agenteschat/providers/plans";
 import {
@@ -219,7 +219,7 @@ describe("brain settings", () => {
   test("Claude Code and Codex: what the computer's CLI lists joins their own list, so a newer model shows", () => {
     const executors = {
       claude: {
-        version: "2.1.400",
+        version: "2.1.325",
         models: [
           { id: "opus", label: "Opus 5.5", resolved: "claude-opus-5-5" },
           { id: "claude-opus-5-5", label: "Opus 5.5" },
@@ -341,6 +341,51 @@ describe("brain settings", () => {
     expect(
       withListed(CLAUDE_CODE_MODELS, [{ id: "opus", label: "Fable 5.2", resolved: "claude-fable-5-2" }])[1],
     ).toEqual({ value: "opus", label: "Fable 5.2", modelId: "claude-fable-5-2" });
+  });
+
+  test("Claude Code: an alias is named by the model it runs on that computer's CLI, never by the alias alone", () => {
+    const on = (version: string, models?: { id: string; label?: string; resolved?: string }[]) => ({
+      executors: { claude: { version, ...(models ? { models } : {}) }, detectedAt: "x" },
+    });
+    const shown = (machine: ReturnType<typeof on>) =>
+      brainModelOptions("claude_code", machine).map((o) => [o.value, o.label, o.modelId ?? null]);
+    const moved = [
+      ["fable", "Fable 5.2", "claude-fable-5-2"],
+      ["opus", "Opus 5.6", "claude-opus-5-6"],
+      ["claude-opus-5-5", "Opus 5.5", "claude-opus-5-5"],
+      ["sonnet", "Sonnet 5.6", "claude-sonnet-5-6"],
+      ["claude-sonnet-5-5", "Sonnet 5.5", "claude-sonnet-5-5"],
+      ["haiku", "Haiku 5.5", "claude-haiku-5-5"],
+    ];
+    // Its CLI calls the moved aliases "Opus" and "Sonnet": each shows once, by the model it runs.
+    const listing = on("2.1.354", [
+      { id: "fable", label: "Fable", resolved: "claude-fable-5-2" },
+      { id: "opus", label: "Opus", resolved: "claude-opus-5-6" },
+      { id: "sonnet", label: "Sonnet", resolved: "claude-sonnet-5-6" },
+      { id: "claude-opus-5-6", label: "Opus" },
+    ]);
+    expect(shown(listing)).toEqual(moved);
+    // A computer that listed nothing goes by its CLI's version.
+    expect(shown(on("2.1.354 (Claude Code)"))).toEqual(moved);
+    expect(shown(on("2.1.325"))).toEqual(CLAUDE_CODE_MODELS.map((o) => [o.value, o.label, o.modelId ?? null]));
+    // Its own list wins over the version (a plan that keeps the aliases on 5.5).
+    const kept = on("2.1.354", [
+      { id: "opus", label: "Opus", resolved: "claude-opus-5-5" },
+      { id: "sonnet", label: "Sonnet", resolved: "claude-sonnet-5-5" },
+    ]);
+    expect(shown(kept)).toEqual(CLAUDE_CODE_MODELS.map((o) => [o.value, o.label, o.modelId ?? null]));
+    // The chat header says the same, and a pinned 5.6 reads as such where the CLI doesn't list it.
+    expect(brainModelLabel("claude_code", "opus", null, listing)).toBe("Opus 5.6");
+    expect(brainModelLabel("claude_code", "opus", null, on("2.1.325"))).toBe("Opus 5.5");
+    expect(brainModelLabel("claude_code", "claude-opus-5-5", null, listing)).toBe("Opus 5.5");
+    expect(brainModelLabel("claude_code", "claude-opus-5-6", null, on("2.1.325"))).toBe("Opus 5.6");
+    expect(normalizeBrainModel("claude_code", "claude-opus-5-6", null, listing)).toBe("opus");
+    expect(normalizeBrainModel("claude_code", "claude-opus-5-5", null, listing)).toBe("claude-opus-5-5");
+    // A model with no catalog row yet: its CLI's name when it says more than the alias, else its id.
+    expect(withListed(CLAUDE_CODE_MODELS, [{ id: "opus", label: "Opus", resolved: "claude-opus-9" }])[1]).toEqual({
+      value: "opus",
+      label: "claude-opus-9",
+    });
   });
 
   test("options: on Windows, Codex needs a runner that runs its turns there", () => {
@@ -1025,7 +1070,7 @@ describe("a plan thinks only for its owner's agents, one account each", () => {
   });
 
   test("an agent a role answers for, or nobody: whoever holds the role and the admins give it a plan", async () => {
-    const { fx, deps, bia, caio, account, row } = await world();
+    const { fx, deps, machineId, bia, caio, account, row } = await world();
     await account(ANAS, fx.owner.id);
     const [role] = await fx.db.insert(schema.orgRoles).values({ orgId: fx.org.id, name: "Suporte" }).returning();
     if (!role) throw new Error("no role");
@@ -1038,6 +1083,25 @@ describe("a plan thinks only for its owner's agents, one account each", () => {
     expect((await getAgentBrain(deps, bia.id, fx.org.id, fx.agent.id)).canUsePlans).toBe(true);
     await setAgentBrain(deps, bia.id, fx.org.id, fx.agent.id, { brain: "claude_code", account: ANAS });
     expect(await row()).toMatchObject({ brain: "claude_code", brainAccountId: ANAS });
+    // Its turns think with it too (no run waits forever on `plan_not_owner`): a plan everyone uses, else one that
+    // serves someone holding the role.
+    const agent = await row();
+    expect(await planIsOwners(fx.db, agent, machineId, { id: ANAS })).toBe(true);
+    const anas = eq(schema.machineAccounts.id, ANAS);
+    await fx.db.update(schema.machineAccounts).set({ useMode: "owner" }).where(anas);
+    expect(await planIsOwners(fx.db, agent, machineId, { id: ANAS })).toBe(false);
+    const anaInRole = { orgId: fx.org.id, userId: fx.owner.id, roleId: role.id };
+    await fx.db.insert(schema.organizationMemberRoles).values(anaInRole);
+    expect(await planIsOwners(fx.db, agent, machineId, { id: ANAS })).toBe(true);
+    // The computer's own sign-in thinks for it while its pairer (Ana) holds the role.
+    expect(await planIsOwners(fx.db, agent, machineId, undefined)).toBe(true);
+    await fx.db
+      .delete(schema.organizationMemberRoles)
+      .where(
+        and(eq(schema.organizationMemberRoles.userId, fx.owner.id), eq(schema.organizationMemberRoles.roleId, role.id)),
+      );
+    expect(await planIsOwners(fx.db, agent, machineId, undefined)).toBe(false);
+    await fx.db.update(schema.machineAccounts).set({ useMode: "everyone" }).where(anas);
     // An admin who doesn't hold it chooses too, their own plans included, and so on an agent nobody answers for.
     expect((await getAgentBrain(deps, caio.id, fx.org.id, fx.agent.id)).canUsePlans).toBe(true);
     await setAgentBrain(deps, caio.id, fx.org.id, fx.agent.id, { brain: "model" });
@@ -1547,5 +1611,79 @@ describe("the key an agent on the API thinks with (the picker's Conta)", () => {
     await agent({ brain: "claude_code" });
     const onPlan = await getAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id);
     expect(onPlan.apiModel).toBeNull();
+  });
+});
+
+describe("an agent with no computer given a plan's account", () => {
+  test("moves to the account's computer, with the workspace's other agents that have none when it is the workspace's", async () => {
+    const { fx, deps, machineId, account, row, audits } = await world();
+    await fx.db.update(schema.machines).set({ kind: "host" }).where(eq(schema.machines.id, machineId));
+    await account(ANAS, fx.owner.id);
+    await fx.db.update(schema.agents).set({ machineId: null }).where(eq(schema.agents.id, fx.agent.id));
+    const [theo] = await fx.db
+      .insert(schema.agents)
+      .values({ orgId: fx.org.id, name: "Theo", handle: "theo", model: "claude-sonnet-5-5", ownerUserId: fx.owner.id })
+      .returning();
+    if (!theo) throw new Error("no agent");
+    const saved = await setAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id, {
+      brain: "claude_code",
+      account: ANAS,
+    });
+    expect(saved).toMatchObject({ brain: "claude_code", account: ANAS, computer: { machineId } });
+    expect(await row()).toMatchObject({ machineId, brain: "claude_code", brainAccountId: ANAS });
+    // Theo is on that computer now with no AI yet: the same account is one pick away there.
+    expect(await row(theo.id)).toMatchObject({ machineId, brain: "model", brainAccountId: null });
+    expect((await audits("agent.computer_target")).map((a) => a.targetId).sort()).toEqual(
+      [fx.agent.id, theo.id].sort(),
+    );
+  });
+
+  test("on a person's own connected computer, only the agent being saved moves there", async () => {
+    const { fx, deps, machineId, account, row, audits } = await world();
+    await account(ANAS, fx.owner.id);
+    await fx.db.update(schema.agents).set({ machineId: null }).where(eq(schema.agents.id, fx.agent.id));
+    const [theo] = await fx.db
+      .insert(schema.agents)
+      .values({ orgId: fx.org.id, name: "Theo", handle: "theo", model: "claude-sonnet-5-5", ownerUserId: fx.owner.id })
+      .returning();
+    if (!theo) throw new Error("no agent");
+    await setAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id, { brain: "claude_code", account: ANAS });
+    expect(await row()).toMatchObject({ machineId, brain: "claude_code", brainAccountId: ANAS });
+    expect(await row(theo.id)).toMatchObject({ machineId: null });
+    expect((await audits("agent.computer_target")).map((a) => a.targetId)).toEqual([fx.agent.id]);
+  });
+
+  test("a save refused by its checks moves nothing", async () => {
+    const { fx, deps, machineId, account, row } = await world();
+    await fx.db.update(schema.machines).set({ kind: "host" }).where(eq(schema.machines.id, machineId));
+    await account(ANAS, fx.owner.id);
+    await fx.db.update(schema.agents).set({ machineId: null }).where(eq(schema.agents.id, fx.agent.id));
+    const refused = await setAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id, {
+      brain: "claude_code",
+      account: ANAS,
+      effort: "huge",
+    }).catch((e) => e);
+    expect(refused).toBeInstanceOf(ValidationError);
+    expect(await row()).toMatchObject({ machineId: null });
+  });
+
+  test("an account of another brain, or on a computer the person may not give it, moves nothing", async () => {
+    const { fx, deps, bia, account, row } = await world();
+    await account(ANAS, fx.owner.id);
+    await fx.db.update(schema.agents).set({ machineId: null }).where(eq(schema.agents.id, fx.agent.id));
+    const wrong = await setAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id, {
+      brain: "codex",
+      account: ANAS,
+    }).catch((e) => e);
+    expect(wrong).toBeInstanceOf(ConflictError);
+    expect(await row()).toMatchObject({ machineId: null });
+    // Ana connected the mac: Bia's own agent can't be given it by her.
+    await fx.db.update(schema.agents).set({ ownerUserId: bia.id }).where(eq(schema.agents.id, fx.agent.id));
+    const theirs = await setAgentBrain(deps, bia.id, fx.org.id, fx.agent.id, {
+      brain: "claude_code",
+      account: ANAS,
+    }).catch((e) => e);
+    expect(theirs).toBeInstanceOf(ForbiddenError);
+    expect(await row()).toMatchObject({ machineId: null });
   });
 });

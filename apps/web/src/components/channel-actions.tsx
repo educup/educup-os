@@ -28,7 +28,7 @@ export interface ChannelActions {
    * "Responder": the next message sent from this conversation's composer answers this one ("Respondendo a Ana"), in
    * the channel's own timeline or in the thread it is shown in. Absent where nothing can be written.
    */
-  reply?: (message: MessageType) => void;
+  reply?: (message: MessageType, mode?: "thread") => void;
   /**
    * "Responder em thread": that message's thread opens in the panel beside the channel, at its composer (a reply there
    * starts it). Absent in a thread view, which has no threads of its own.
@@ -44,6 +44,10 @@ export interface ChannelActions {
    * `focusMessageId`, it opens at that message (a pin).
    */
   openThread?: (threadId: string, focusMessageId?: string) => void;
+  /** Whether this is a live, writable conversation. */
+  canMoveWork?: boolean;
+  /** Return to the main chat from its thread, including when opened directly. */
+  openMain?: (messageId: string) => void;
   /**
    * A question an agent asked another from here ("Theo ⇄ Iris" in the reply's block): what the two said for it, in
    * the panel beside the channel, read only (absent in a thread view: the block opens it in place). `group`: the

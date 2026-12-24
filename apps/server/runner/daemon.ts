@@ -169,6 +169,7 @@ import { LocalToolsSeen } from "./local-mcp";
 import { tailLines } from "./logfile";
 import { addUsualDirs, adoptLoginPath } from "./login-path";
 import { LoopbackGuard, loopbackEndpoints, runnerEndpoints } from "./loopback-guard";
+import { removeMaestriPairings } from "./maestri";
 import { updateMonitor } from "./managed-update";
 import { McpBridge, type McpTaskInfo, mcpSocketPath } from "./mcp";
 import { machineModel } from "./model";
@@ -1952,6 +1953,7 @@ export class RunnerDaemon implements RequestObserver {
       },
       token: config.token,
       server: config.server,
+      ...(!supervisor && config.mode !== "system" ? { maestri: { home, machineId: config.machineId } } : {}),
       secretsDir,
       gitDir: path.join(home, "git"),
       // Agents here share the runner's user, so they share one cache (system mode: root's, through each worker).
@@ -3053,6 +3055,13 @@ export class RunnerDaemon implements RequestObserver {
     return { loginId, url: r.url ?? "", ...(r.userCode ? { userCode: r.userCode } : {}) };
   }
 
+  /** The code Claude's page showed, typed in the app's "Adicionar conta": to the CLI waiting for it. */
+  async accountCode(loginId: string, code: string): Promise<ControlReplies["account.code"]> {
+    if (!isAccountId(loginId)) throw new ControlError("bad_request", "Invalid sign-in id");
+    await this.accounts.localCode(loginId, code);
+    return { sent: true };
+  }
+
   accountStatus(loginId: string): ControlReplies["account.status"] {
     if (!isAccountId(loginId)) throw new ControlError("bad_request", "Invalid sign-in id");
     const r = this.accounts.status(loginId);
@@ -3244,6 +3253,7 @@ export class RunnerDaemon implements RequestObserver {
   unpair(): { unpaired: true } {
     const s = this.stored;
     if (!s?.token) return { unpaired: true };
+    if (s.machineId && s.mode !== "system") removeMaestriPairings({ home: this.opts.home, machineId: s.machineId });
     const { token, orgId: _orgId, orgName, name: _name, paused: _paused, access, ...rest } = s;
     this.agents = [];
     try {

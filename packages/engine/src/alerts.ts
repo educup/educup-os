@@ -263,7 +263,7 @@ export async function upsertAlert(
         p.appId,
         [
           ["pm", INTEGRATION_RATE.postsMinute],
-          ["pd", INTEGRATION_RATE.postsDay],
+          ["pt", INTEGRATION_RATE.posts10Min],
         ],
         tx,
       );
@@ -314,7 +314,7 @@ export async function upsertAlert(
         p.appId,
         [
           ["pm", INTEGRATION_RATE.postsMinute],
-          ["pd", INTEGRATION_RATE.postsDay],
+          ["pt", INTEGRATION_RATE.posts10Min],
         ],
         tx,
       );

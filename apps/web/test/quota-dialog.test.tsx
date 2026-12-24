@@ -32,7 +32,7 @@ describe("an integration app's usage limits", () => {
     const api = createFakeApi(state);
     const { app } = await api.integrationApps.create(ORG_ID, { name: "Bot de suporte", channels: [] });
     const fake = fakeIntegrationAppsOf.get(api);
-    fake?.quotas.set(app.id, fakeMeters({ requests: [120, 10_000], posts: [30, 2_000] }, { resetsAt: resetsAt() }));
+    fake?.quotas.set(app.id, fakeMeters({ requests: [120, 1_000], posts: [30, 200] }, { resetsAt: resetsAt() }));
     await renderApp(`/org/${ORG_ID}/settings/integrations`, { api });
     await settle(6);
     await openMenu("Ações de Bot de suporte");
@@ -41,13 +41,13 @@ describe("an integration app's usage limits", () => {
     const meters = within(panel).getAllByRole("meter");
     expect(meters.map((m) => m.getAttribute("aria-label"))).toEqual([
       "Requisições por minuto",
-      "Requisições por dia",
+      "Requisições a cada 10 minutos",
       "Mensagens por minuto",
-      "Mensagens por dia",
+      "Mensagens a cada 10 minutos",
     ]);
     expect(meters[1]?.getAttribute("aria-valuenow")).toBe("10000");
     const day = panel.querySelector('.quota-meter[data-limited="true"]') as HTMLElement;
-    expect(day.textContent).toContain("10.000 de 10.000");
+    expect(day.textContent).toContain("1.000 de 1.000");
     expect(day.textContent).toMatch(/Limite atingido · Renova às \d/);
     expect(panel.textContent).toContain("Nada usado nesta janela");
 

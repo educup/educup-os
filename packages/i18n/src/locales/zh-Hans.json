@@ -2248,7 +2248,6 @@
     "otherServerAny": "{{brandName}} 或你团队的服务器",
     "otherServerTeam": "通过地址登录你团队的服务器",
     "addAccount": "添加另一个账户",
-    "yourServer": "你的服务器",
     "serverHere": "这台 {{device}} 上的 agentes.chat",
     "serverStopped": "已停止",
     "serverOffline": "自 {{time}} 起离线",
@@ -3115,6 +3114,7 @@
       "plan_not_shared": "它的 AI 账号不回复提问的人",
       "provider_no_credit": "{{provider}} 的余额已用完",
       "provider_invalid_key": "密钥被 {{provider}} 拒绝",
+      "provider_plan_no_access": "{{provider}} 账号暂时被拒绝",
       "credential_unreadable": "保存的密钥无法打开"
     },
     "popoverTitle": "智能体",
@@ -3131,6 +3131,7 @@
       "hintNone": "这条消息没有要求智能体做什么，所以没有智能体回答。大家都读了。"
     },
     "retry": "重试",
+    "openProviderLink": "打开链接",
     "retrying": "正在重试…",
     "platformCap": "用 @ 提及智能体，让它来回答。",
     "mentionNeeded": "不用 @ 就没有智能体会回答",
@@ -3303,6 +3304,7 @@
       "appliedByYou": "由你应用",
       "declinedBy": "由 {{name}} 拒绝",
       "declinedByYou": "由你拒绝",
+      "alreadySo": "已经是这样，无需更改",
       "undo": "撤销",
       "undone": "已撤销",
       "stale": "已过时",
@@ -3701,6 +3703,15 @@
       "rules": "智能体会回应提及、回复和后续消息。频道负责人也会回应对所有人说的话。",
       "off": "智能体只在被提及时回答。",
       "noSmall": "{{provider}} 没有适合做这件事的小模型。智能体会回应提及、回复和后续消息。频道负责人也会回应对所有人说的话。"
+    },
+    "checks": {
+      "label": "回复检查",
+      "jev": "在智能体完成前，Jev 会检查每条回复。",
+      "model": "在智能体完成前，{{model}} 会检查每条回复。",
+      "plan": "在智能体完成前，你的 {{plan}} 套餐会检查发给你的每条回复。",
+      "agentPlan": "每个智能体思考所用的套餐会在它完成前检查它的回复。",
+      "off": "智能体完成前不会检查回复：请添加 Jev 密钥或服务商密钥。",
+      "hint": "在智能体完成前，会快速再看一遍它的回复：它真的做了要求的事吗？还是做到一半就停了、在什么都没运行时说稍后继续，或者请你批准它从未给你看过的东西？如果是这样，智能体会回去先把事情做完。你会得到完整的答案，很少需要再问一次。每次检查都会用掉执行它的套餐或密钥的一点额度。"
     }
   },
   "noAi": {
@@ -3717,9 +3728,9 @@
     "signedOut_female": "{{name}} 不会回复，因为她的 AI 已退出登录。",
     "signedOutAccount": "{{name}} 无法思考：{{account}} 已退出登录。",
     "signedOutVia": "{{account}} 已退出登录：{{name}} 暂时用 {{via}} 思考。",
-    "accountOnHold": "{{name}} 不会回复：Claude 暂停了该账号。",
-    "heldAccount": "{{name}} 无法思考：Claude 暂停了 {{account}}。",
-    "heldVia": "Claude 暂停了 {{account}}：{{name}} 暂时用 {{via}} 思考。",
+    "accountOnHold": "{{name}} 不会回复：它用来思考的账号已被暂停。",
+    "heldAccount": "{{name}} 无法思考：{{account}} 已被暂停。",
+    "heldVia": "{{account}} 已被暂停：{{name}} 暂时用 {{via}} 思考。",
     "heldSwitch": "选择其他账号",
     "notSignedIn": {
       "claude_code": "这台电脑上的 Claude Code 未登录。请在 {{name}} 的页面上连接 Claude 账号。",
@@ -3988,8 +3999,7 @@
       "email": "电脑就绪后我们会发邮件通知你，你可以关闭此页面。",
       "ready": "电脑已就绪。",
       "useKey": "现在使用 API 密钥",
-      "connecting": "这台服务器的电脑会在一分钟内连接。连接后你就可以在这里登录。",
-      "computerLater": "账号需要一台电脑，而这个工作区还没有。工作区打开后就可以添加一台。"
+      "connecting": "这台服务器的电脑会在一分钟内连接。连接后你就可以在这里登录。"
     },
     "theComputer": "电脑",
     "own": {
@@ -5355,6 +5365,10 @@
       "removed": "已断开 {{name}}",
       "listOf": "与 {{name}} 的连接",
       "note": "你的智能体需要时会读取那里的内容。除名称和地址外，不会向 agentes.chat 复制任何内容。",
+      "leftOut": {
+        "organization_other": "这里有 {{count}} 个登录项属于尚未确认此账户的 {{name}} 组织，所以智能体看不到。请组织管理员确认此账户，然后同步。",
+        "unreadable_other": "这里有 {{count}} 个登录项使用了此连接无法读取的加密方式，所以智能体看不到。请在 {{name}} 中为每一项另存一份副本，然后同步。"
+      },
       "error": {
         "auth_failed": "登录被拒绝",
         "locked": "密码错误",
@@ -5882,7 +5896,7 @@
     "teamWatch": {
       "sign_in_other": "{{names}} 的登录已失效。",
       "sign_in_soon_other": "{{names}} 的登录将在 3 天内失效。请在此之前重新登录。",
-      "sign_in_hold_other": "Claude 暂停了 {{names}}。你可以申诉，或为其智能体选择其他账号。",
+      "sign_in_hold_other": "服务商暂停了 {{names}}。你可以申诉，或为其智能体选择其他账号。",
       "connector_other": "{{names}} 需要重新连接。",
       "mailbox_other": "邮箱 {{names}} 需要重新连接。",
       "database_other": "数据库 {{names}} 需要重新连接。",
@@ -6763,6 +6777,7 @@
           "grokCode": "Grok 验证码",
           "deviceCodeText": "在打开的页面中输入这个验证码。",
           "starting": "正在请求 {{computer}}…",
+          "startingBack": "正在更新电脑… 稍等片刻",
           "waiting": "等待中",
           "reconnecting": "正在重新连接…",
           "failed": "无法登录该账号，请重试。",
@@ -7160,6 +7175,7 @@
         "provider_no_credit": "{{provider}} 的余额已用完。请到那里充值，或使用其他密钥。",
         "provider_invalid_key": "{{provider}} 拒绝了这个密钥：它无效或已被撤销。请使用其他密钥。",
         "provider_no_access": "被 {{provider}} 拒绝：{{detail}}",
+        "provider_plan_no_access": "{{provider}} 暂时拒绝了这个账号：{{detail}}",
         "provider_model_unavailable": "这个模型目前在 {{provider}} 不可用。请选择其他模型。",
         "provider_rate_limit": "目前发往 {{provider}} 的请求过多。请稍后再提一次。",
         "provider_down": "{{provider}} 的 AI 已中断或过载。请稍后再提一次。",
@@ -7192,6 +7208,7 @@
         "computer_failed": "电脑遇到问题，已停止。",
         "computer_timeout": "电脑响应时间过长。",
         "computer_recovering": "电脑出了问题，我们正在重启它。请几分钟后、等它恢复时再发送一次消息。",
+        "computer_tools": "电脑上的 AI 程序两次启动都没有 {{brandName}} 的工具。请在那台电脑上重启（或更新）{{brandName}} 程序，然后重新发送消息。",
         "disk_full": "这台电脑的磁盘已满。请删除上面不再需要的文件（腾出一点空间后，智能体也能帮你删除），或请管理员释放空间。",
         "cli_failed": "因为出错，{{brain}} 程序已停止：{{detail}}",
         "cli_stopped": "因为出错，{{brain}} 程序已停止。",
@@ -9831,7 +9848,8 @@
         "pr_closed": "GitHub 上的 PR 已合并或关闭"
       },
       "issue": {
-        "created": "在 agentes 中创建了任务"
+        "created": "在 agentes 中创建了任务",
+        "updated": "在 agentes 中更改了任务"
       },
       "deploy": {
         "succeeded": "部署完成"
@@ -11995,7 +12013,6 @@
       "stale": "数据较旧，{{ago}}更新",
       "lastRead": "{{windows}}：上次读取 {{ago}}",
       "notShared": "{{maker}} 不在这里提供用量数据。",
-      "geminiNotShared": "Google 不在这里提供用量数据。请在 Antigravity 应用中查看。",
       "offer": {
         "use": "使用 {{label}}（{{pct}}%）",
         "useUnknown": "使用 {{label}}"
@@ -12502,7 +12519,7 @@
     "connectionLost": "连接已断开。{{app}} 中的任务可能仍在运行。",
     "checkConnection": "检查连接",
     "retiring": "“代码”模式将停用。",
-    "chat": "在聊天中使用 T3 Code 或 Orca。",
+    "chat": "在聊天中使用编程应用。",
     "project": "默认项目",
     "automatic": "由智能体选择",
     "autoApp": "自动",
@@ -12510,6 +12527,22 @@
     "preference": "首选应用",
     "storeT3": "在聊天中请智能体处理你的 T3 Code 项目。",
     "storeOrca": "通过聊天处理 Orca 中的本地仓库。",
+    "storeMaestri": "在聊天中请 Maestri 工作区的智能体编写代码。",
+    "storeCanMaestri": "列出 Maestri 工作区",
+    "maestriSetup": "在应用商店中，使用已配对且允许运行命令的电脑连接 Maestri。",
+    "maestriCode": "配对码",
+    "maestriPair": "在 Maestri 中打开 Settings → Wire。启用 Wire，输入 Pairing 中显示的六位数字。选择 Full control，不要授予屏幕访问权限。",
+    "maestriAccess": "电脑共享设置和代码执行权限决定了谁能使用此连接。",
+    "maestriHost": "Tailscale IPv4 地址（可选）",
+    "maestriKey": "安全密钥",
+    "maestriKeyHint": "如果要使用另一台电脑，请输入那台电脑的 Tailscale IP 地址，然后从 Maestri 的 Settings → Wire → Manual 中复制安全密钥。",
+    "maestriDisconnect": "要断开 {{computer}} 上的 Maestri 连接吗？新消息将停止同步。正在运行的任务可能会继续。你也可以在 Maestri 的 Settings → Wire → Devices 中撤销访问权限。",
+    "maestriInvalidCode": "请检查六位配对码，或在 Maestri 的 Wire → Pairing 中获取新配对码。",
+    "maestriUntrusted": "请在 Maestri 中检查 Tailscale IP 地址和安全密钥。请复制完整的密钥，包括冒号。",
+    "maestriReadOnly": "Maestri 仅授予了读取权限。要发送指令，请在重新配对时选择 Full control。",
+    "maestriUnsupported": "请更新已配对电脑上的 Maestri 和 {{brandName}} 应用，然后重试。",
+    "maestriUnavailable": "请确认电脑已联网，且 Maestri 中已启用 Wire。请同时检查地址和端口。",
+    "maestriFailed": "无法连接到 Maestri。请检查 Wire 设置，然后重试。",
     "storeOrcaSetup": "在 Mac 或 Linux 电脑上用 Orca 打开仓库。在此连接该电脑并允许执行命令。Orca CLI 需支持 Orchestration。",
     "storeAfter": "在聊天中提出修改请求。智能体会开启一个话题，用来提问和分享结果。",
     "storeManage": "管理连接",
@@ -12536,6 +12569,11 @@
     "orcaSetup": "将智能体连接到安装了 Orca CLI 的电脑，并允许其运行代码。",
     "disconnected": "应用已断开连接",
     "openForDecision": "打开 {{app}} 查看请求。",
+    "launch": {
+      "worktree": "{{app}} 无法创建工作树。基准引用缺失或无效。",
+      "parameters": "{{app}} 拒绝了会话参数。请检查集成设置后再试。",
+      "unconfirmed": "{{app}} 未确认会话是否已启动。请先在应用中查看，再决定是否重试。"
+    },
     "pr": {
       "open": "PR 已打开",
       "merged": "PR 已合并",
@@ -17499,7 +17537,15 @@
       "nameTaken": "这个名称已被使用。请换一个。",
       "deleteName": "输入频道名称才能删除。",
       "generalKept": "#general 无法删除。",
+      "generalRename": "#general 无法重命名。",
       "generalStays": "所有人都留在 #general。",
+      "dmFixed": "私信不能像频道那样修改。",
+      "rolesPrivate": "只有私密频道才能限定给角色。请先将它设为私密。",
+      "rolesUnknown": "其中一个角色已不在工作区中。",
+      "rolesMax": "一个频道最多只能限定给 {{max}} 个角色。",
+      "personUnknown": "此人已不在工作区中。",
+      "permissionBoth": "一项权限只能允许或拒绝，不能两者都选。",
+      "overridesMax": "一个频道最多有 {{max}} 个例外。请先删除一个。",
       "leadChannelOnly": "只有频道才有负责的智能体。",
       "leadNotMember": "负责的智能体必须在该频道中。",
       "groupNameInvalid": "请起一个不超过 80 个字符的名字，写在一行内。",
@@ -18087,23 +18133,24 @@
       "late": "比预计稍久一些",
       "slower": "期间可能会变慢",
       "slowerFor": "约 {{time}} 内可能会变慢",
-      "why": {
-        "moving": "我们正在把它迁移到新服务器。",
-        "copying": "我们正在把它的文件复制到新服务器，它仍在工作。",
-        "handover": "我们正在把它最后的改动交接到新服务器。",
-        "restarting": "我们正在重启它。",
-        "unresponsive": "它停止了响应，所以我们自动重启了它。",
-        "updating": "我们正在更新它的软件。",
-        "converting": "我们正在把它的磁盘迁移到更快的存储。",
-        "host_maintenance": "它所在的服务器正在维护。",
-        "reconnecting": "连接短暂中断了，会自动恢复。",
-        "other": "我们正在对它进行一些处理。"
+      "tip": {
+        "away": {
+          "moving": "电脑正在迁移到新服务器，智能体会等待，电脑恢复后自动继续",
+          "restarting": "电脑正在重启，智能体会等待，电脑恢复后自动继续",
+          "unresponsive": "电脑停止响应，正在重启，智能体会等待，电脑恢复后自动继续",
+          "updating": "电脑正在更新，智能体会等待，电脑恢复后自动继续",
+          "converting": "电脑的磁盘正在升级，智能体会等待，电脑恢复后自动继续",
+          "host_maintenance": "电脑所在的服务器正在维护，智能体会等待，电脑恢复后自动继续",
+          "reconnecting": "电脑正在重新连接，智能体会等待，电脑恢复后自动继续",
+          "other": "电脑正在维护，智能体会等待，电脑恢复后自动继续"
+        },
+        "working": {
+          "copying": "电脑正在复制到新服务器，智能体在此期间继续工作",
+          "other": "电脑正在维护，智能体在此期间继续工作"
+        },
+        "eta": "预计还需：{{time}}",
+        "late": "比预期稍久一些"
       },
-      "since": "自 {{time}} 起",
-      "expectedBack": "预计 {{time}} 左右恢复",
-      "expectedDone": "预计 {{time}} 左右完成",
-      "meanwhile": "发给它的智能体的消息会等待，它恢复后自动继续。",
-      "working": "期间它的智能体会继续工作。",
       "about": "发生了什么"
     },
     "online": "在线",
@@ -20718,6 +20765,19 @@
     "stop": "停止",
     "result": "查看结果",
     "whatHappened": "查看经过",
+    "resumed": "工作已恢复。",
+    "failure": {
+      "provider_rate_limit": "目前发往 {{provider}} 的请求过多。",
+      "provider_down": "{{provider}} 的 AI 已中断或过载。",
+      "provider_timeout": "{{provider}} 没有及时响应。",
+      "provider_unreachable": "我们的服务器连接 {{provider}} 失败。"
+    },
+    "continueInThread": "在话题中继续",
+    "continueInThisThread": "在此话题中继续",
+    "backToMain": "在主聊天中继续",
+    "moveFailed": "暂时无法移动此任务。",
+    "viewQuestion": "查看问题",
+    "viewApproval": "查看请求",
     "openThread": "打开话题",
     "plan": "智能体的计划",
     "planProgress": "{{done}}/{{total}}",
@@ -21529,7 +21589,7 @@
       "no_ai_model_off": "我无法回复：OpenCode 拒绝了用我的密钥调用 {{model}}。请在 OpenCode 中开启该模型或账号，或更换我的模型。",
       "no_ai_plan_inactive": "我无法回复：我的密钥所属的 OpenCode 账号没有启用 OpenCode Go。请在 OpenCode 中检查 Go 订阅，或连接拥有 Go 的账号的密钥。",
       "no_ai_commands_off": "我现在无法回答：我套餐所在电脑上的命令已关闭。",
-      "no_ai_account_on_hold": "我暂时无法回复：Claude 暂停了我用来思考的账号。",
+      "no_ai_account_on_hold": "我暂时无法回复：我用来思考的账号已被暂停。",
       "no_ai_cli_missing": "我还无法回答：我的 AI 程序没有安装在我的电脑上。",
       "no_ai_plan_hold": "我保留了你的消息。 工作区有了 agentes.chat 套餐并连接 AI 后，我会在这里回复。",
       "no_ai_no_computer": "我还无法回答：我的 AI 需要一台电脑，而我没有。",
@@ -26388,6 +26448,8 @@
       "check_failed": "账号没有响应。请检查密钥及其权限后重试。",
       "signin_failed": "登录没有完成。",
       "signin_refused": "登录在服务页面上被拒绝了。",
+      "whatsapp_unreachable": "{{computer}} 无法连接到 WhatsApp。请确认它能打开 web.whatsapp.com，然后重试。",
+      "whatsapp_proxy": "通过 {{computer}} 上的智能体所用的网络（另一台电脑的网络或代理），WhatsApp 没有响应。请确认该网络能打开 web.whatsapp.com，然后重试。",
       "signed_out": "账号已退出登录：请重新登录。",
       "failed": "安装时出了点问题。"
     }
@@ -26507,6 +26569,7 @@
     "popOut": "在窗口中打开",
     "backToApp": "返回应用",
     "captionPending": "正在记录你说的话",
+    "captionPendingOf": "正在记录{{name}}说的话",
     "quiet": "已停止发言。{{name}} 仍在听，并会在聊天中回答。",
     "tile": {
       "actions": "{{name}} 的操作",
