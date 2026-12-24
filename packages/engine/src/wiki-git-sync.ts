@@ -8,7 +8,14 @@ import { basic, type GitHostId, gitHostOf } from "./git/hosts";
 import { can, requireChangePermission, requirePermission } from "./organizations";
 import { deleteWikiPage, updateWikiPage, type WikiDeps } from "./wiki";
 import { wikiBranch, wikiDirectory, wikiRepositoryPath } from "./wiki-git-paths";
-import { checkOutgoing, clearedConflict, eligible, fileOf, reconcileWiki, recordPublished } from "./wiki-git-reconcile";
+import {
+  checkOutgoing,
+  clearedConflict,
+  fileOf,
+  reconcileWiki,
+  recordPublished,
+  syncedPages,
+} from "./wiki-git-reconcile";
 import { checkNote, type WithGitRepository, withWikiGitRepository } from "./wiki-git-repository";
 
 export { wikiGitPathOf } from "./wiki-git-paths";
@@ -62,7 +69,7 @@ async function readConfiguration(deps: WikiGitSyncDeps, orgId: string) {
     .select({ id: files.id, path: files.filePath, pageId: pages.id, kind: files.conflictKind, at: files.conflictAt })
     .from(files)
     .innerJoin(pages, scope)
-    .where(and(eligible(orgId), isNotNull(files.conflictAt)))
+    .where(and(syncedPages(orgId), isNotNull(files.conflictAt)))
     .orderBy(files.conflictAt, files.filePath);
   const pending = await db
     .select({ id: pages.id, title: pages.title, folder: pages.folder, total: sql<number>`count(*) over()::integer` })
@@ -70,7 +77,7 @@ async function readConfiguration(deps: WikiGitSyncDeps, orgId: string) {
     .leftJoin(files, scope)
     .where(
       and(
-        eligible(orgId),
+        syncedPages(orgId),
         isNull(files.conflictAt),
         or(isNull(files.id), eq(files.conflictKind, "restore"), ne(pages.body, files.commonBody)),
       ),
@@ -378,7 +385,7 @@ async function loadConflict(db: Database, orgId: string, fileId: string, lock = 
   const query = db
     .select({ file: files, body: pages.body, version: pages.version })
     .from(files)
-    .innerJoin(pages, and(eq(files.pageId, pages.id), eligible(orgId)))
+    .innerJoin(pages, and(eq(files.pageId, pages.id), syncedPages(orgId)))
     .where(and(eq(files.orgId, orgId), eq(files.id, fileId), isNotNull(files.conflictAt)));
   const [row] = await (lock ? query.for("update") : query);
   if (!row?.file.conflictAt || !row.file.pageId) throw conflictMissing();

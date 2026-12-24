@@ -12,7 +12,7 @@ type Sync = typeof schema.wikiGitSyncs.$inferSelect;
 type Page = Pick<typeof pages.$inferSelect, "id" | "title" | "folder" | "body" | "version">;
 type Outgoing = { path: string; page: Page };
 
-export const eligible = (orgId: string) =>
+export const syncedPages = (orgId: string) =>
   and(
     eq(pages.orgId, orgId),
     isNull(pages.deletedAt),
@@ -42,14 +42,14 @@ function pageName(path: string) {
   return { title: title.slice(0, WIKI_LIMITS.title), folder };
 }
 
-async function eligiblePages(db: Database, orgId: string) {
+async function syncablePages(db: Database, orgId: string) {
   const [size] = await db
     .select({
       notes: sql<number>`count(*)::integer`,
       bytes: sql<number>`coalesce(sum(octet_length(${pages.body})), 0)`,
     })
     .from(pages)
-    .where(eligible(orgId));
+    .where(syncedPages(orgId));
   if (!size || size.notes > MAX_NOTES || Number(size.bytes) > MAX_TOTAL_BYTES) throw tooLarge();
   const rows = await db
     .select({
@@ -60,7 +60,7 @@ async function eligiblePages(db: Database, orgId: string) {
       version: pages.version,
     })
     .from(pages)
-    .where(eligible(orgId))
+    .where(syncedPages(orgId))
     .orderBy(pages.createdAt, pages.id)
     .limit(MAX_NOTES + 1);
   if (rows.length > MAX_NOTES) throw tooLarge();
@@ -76,7 +76,7 @@ export async function reconcileWiki(wiki: WikiDeps, sync: Sync, userId: string, 
   const { db } = wiki;
   const { orgId } = sync;
   const actor = { type: "person" as const, userId };
-  const active = await eligiblePages(db, orgId);
+  const active = await syncablePages(db, orgId);
   const byPage = new Map(active.map((page) => [page.id, page]));
   const scope = and(eq(files.orgId, orgId), eq(files.syncId, sync.id));
   // Keep the paths of trashed and limited pages reserved. Never read their saved content or republish them.
@@ -86,7 +86,7 @@ export async function reconcileWiki(wiki: WikiDeps, sync: Sync, userId: string, 
   const tracked = await db
     .select({ file: files })
     .from(files)
-    .innerJoin(pages, and(eq(pages.id, files.pageId), eligible(orgId)))
+    .innerJoin(pages, and(eq(pages.id, files.pageId), syncedPages(orgId)))
     .where(scope);
   const outgoing: Outgoing[] = [];
   let conflicts = 0;
@@ -136,7 +136,7 @@ export async function reconcileWiki(wiki: WikiDeps, sync: Sync, userId: string, 
       const [current] = await db
         .select({ id: pages.id })
         .from(pages)
-        .where(and(eq(pages.id, page.id), eligible(orgId), eq(pages.version, page.version)))
+        .where(and(eq(pages.id, page.id), syncedPages(orgId), eq(pages.version, page.version)))
         .for("update");
       if (!current) throw pageChanged();
       const updated = await updateWikiPage(wiki, actor, orgId, page.id, {
@@ -222,7 +222,7 @@ export async function checkOutgoing(db: Database, orgId: string, outgoing: Outgo
     .from(pages)
     .where(
       and(
-        eligible(orgId),
+        syncedPages(orgId),
         inArray(
           pages.id,
           outgoing.map(({ page }) => page.id),
