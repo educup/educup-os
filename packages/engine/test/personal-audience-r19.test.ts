@@ -45,6 +45,7 @@ const EXPECTED: Record<string, Counts> = {
     unlinked: [
       "the right hand's voice-cap line: fixed text and a date",
       "an agent's written line in a call: the voice service's words, never a personal agent's",
+      "what a person asked out loud, handed to the agent they asked: that person's own words",
     ],
   },
   "calls/recap.ts": {
@@ -53,6 +54,7 @@ const EXPECTED: Record<string, Counts> = {
       "a call's recap card: the voice service's transcript summary, never a personal agent",
     ],
   },
+  "calls/recordings.ts": { unlinked: ["a recording's card: who started it and for how long, no words of the call"] },
   "cancel.ts": { run: 1 },
   "channel-joins.ts": { unlinked: ["a join line: names", "a welcome's notice: names and the channel's own words"] },
   "channel-lead.ts": { unlinked: ["a work's report to the lead: an unheld result's body (a held one's is empty)"] },

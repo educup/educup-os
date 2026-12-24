@@ -110,6 +110,7 @@ test("the system makes a desktop notification's sound only for what the page kee
   expect(systemSounds(event("dm", { alert: false }))).toBe(false);
   setSoundChoice("off");
   expect(systemSounds(event("dm"))).toBe(false);
+  setSoundChoice("tactile");
 });
 
 test("a ring plays before any click or key: a tab reloaded in the background still rings", async () => {

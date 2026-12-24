@@ -71,6 +71,8 @@ const conflict: WikiGitConflictDetail = {
 };
 async function setup(sync: WikiGitSync | null = null, admin = true, withGitServer = false) {
   const state = seedState({
+    // A server whose owner lets wikis be kept in Git (`WIKI_GIT_SYNC`): off, nothing of it shows.
+    authConfig: { wikiGitSync: true },
     gitSync: sync,
     gitConflict: conflict,
     githubRepos: { connected: true, truncated: false, accounts: [account] },
@@ -238,3 +240,13 @@ test("a wiki editor who cannot manage connectors sees no Git actions and makes n
   expect(screen().queryByRole("menuitem", { name: "Sincronização com Git" })).toBeNull();
   expect(calls("gitSync")).toHaveLength(0);
 }, 20_000);
+
+test("on a server that doesn't keep wikis in Git, the wiki has no entry for it", async () => {
+  await setup(configured);
+  cleanup();
+  await renderApp(`/org/${ORG_ID}/wiki`, { api: createFakeApi(seedState({ gitSync: configured })) });
+  await settle(6);
+  await enter(header().getByRole("button", { name: "Mais opções" }));
+  expect(within(screen().getByRole("menu")).queryByRole("menuitem", { name: "Sincronização com Git" })).toBeNull();
+  expect(screen().queryByText("Sincronização com Git")).toBeNull();
+});

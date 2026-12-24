@@ -16,10 +16,11 @@ const UNNAMED: Record<string, Record<string, number>> = {
   // Where something starts from, or a choice made once as it opens.
   start: {
     "apps/web/src/calls/CallProvider.tsx CallProvider Date.now()": 1,
+    "apps/web/src/calls/CallTile.tsx CallTile Date.now()": 1,
     "apps/web/src/components/ConnectAi.tsx ConnectAiFlow bestHave": 2,
     "apps/web/src/components/EventWebhookSetup.tsx EventWebhookSetup Date.now()": 1,
     "apps/web/src/components/PeopleUsage.tsx PeopleView usagePeriod": 1,
-    "apps/web/src/components/Sidebar.tsx WorkspaceMenuOptions Date.now()": 1,
+    "apps/web/src/components/Sidebar.tsx GroupHeading Date.now()": 1,
     "apps/web/src/components/artifacts/Mermaid.tsx useMermaid mermaidDrawable": 1,
     "apps/web/src/components/computer/facts.ts useOpensComputer entryState": 1,
     "apps/web/src/components/desktop/DesktopView.tsx DesktopView Date.now()": 1,
@@ -96,7 +97,6 @@ const UNNAMED: Record<string, Record<string, number>> = {
     "apps/web/src/components/DeleteAccount.tsx DeleteAccountDialog workspaceNotes": 1,
     "apps/web/src/components/DesktopMenus.tsx useDesktopOrgs workspaceNotes": 1,
     "apps/web/src/components/Sidebar.tsx MenuWorkspaces workspaceNotes": 1,
-    "apps/web/src/components/Sidebar.tsx WorkspaceMenuOptions workspaceNotes": 1,
     "apps/web/src/components/Standing.tsx AccountDeletingScreen Date.now()": 1,
     "apps/web/src/components/Standing.tsx AccountDeletingScreen accountDeletingText": 1,
     "apps/web/src/components/Standing.tsx Deleting Date.now()": 1,

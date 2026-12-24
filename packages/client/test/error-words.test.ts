@@ -559,6 +559,8 @@ test("a provider refused this server's own OAuth app: what's wrong and who fixes
  * hit goes in `KNOWN` instead.
  */
 const PLAIN_LINE = new Set([
+  // Allowing habits on a personal agent's routine: the apps never offer it (`scriptable` is false there).
+  "routine.scripts_personal",
   // An upload under somebody else's id: an app never sends one.
   "artifact.id_taken",
   // A video's still, sent by the browser on its own: refused, the video stays as it is and nobody is told.

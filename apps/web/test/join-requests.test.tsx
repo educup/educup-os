@@ -1003,9 +1003,10 @@ test("a name typed with markup reads as typed, in Members and in the inbox", asy
       }),
     ],
   });
-  await renderApp(`/org/${ORG_ID}/notifications`, { api: createFakeApi(state) });
+  await renderApp(`/org/${ORG_ID}/notifications?filter=all`, { api: createFakeApi(state) });
   await settle(6);
-  // In the summary, its row and its own headline, typed names stay plain text.
+  // In its row and, open by itself (the only item), in its headline; and in today's summary, once picked.
+  await click(document.querySelector(".ib-list .ib-summary") as HTMLElement);
   const preview = document.querySelector(".ib-brief__request b");
   expect(preview?.textContent).toBe(name);
   expect(preview?.children.length).toBe(0);
@@ -1219,7 +1220,8 @@ test("the admins' notice: who asks and Convites under it; open beside the list, 
   // Two people: both by name, the first to ask first, as the notice's face and time are hers.
   expect(row.querySelector(".ib-row__line")?.textContent).toBe("Ana Souza e Bruno Lima pedem para entrar");
   expect(row.querySelector(".ib-row__face")?.textContent).toBe("AS");
-  expect(row.querySelector(".ib-row__sub")?.textContent).toBe("Acme");
+  expect(row.querySelector(".ib-row__sub")?.textContent).toBe("Convites");
+  expect(row.querySelector(".ib-row__badge")?.textContent).toBe("Acesso");
   await click(row);
   const open = document.querySelector("section.ib-read") as HTMLElement;
   expect(open.querySelector(".ib-read__who")?.textContent).toMatch(/^Convites · /);

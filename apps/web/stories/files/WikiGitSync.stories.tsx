@@ -49,6 +49,7 @@ const active: WikiGitSync = {
 function flow(sync: WikiGitSync | null, step?: "repositories" | "review" | "menu" | "disconnect" | "merge"): StoryObj {
   return screen(`/org/${ORG_ID}/wiki`, {
     state: (state) => {
+      state.authConfig = { ...state.authConfig, wikiGitSync: true };
       state.gitSync = sync;
       state.gitConflict = conflict;
       state.githubRepos = {

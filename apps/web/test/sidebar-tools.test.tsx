@@ -136,6 +136,7 @@ describe("the tools on top", () => {
     const state = seedState({ unreadThreads: 3, waitingThreads: 2 });
     state.unreadTasks = [{ issueId: "issue-1", unread: 1, mentions: 1 }];
     await go(state);
+    await collapse();
     const column = within(nav()).getByRole("toolbar", { name: "Ferramentas" });
     const entries = [...column.querySelectorAll<HTMLElement>(":scope > a, :scope > button, .sidebar__tile")];
     expect(entries.some((e) => e.querySelector(".ac-count"))).toBe(true);

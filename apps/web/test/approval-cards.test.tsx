@@ -140,7 +140,7 @@ describe("The inbox: the request beside the list", () => {
     const state = withComment();
     await renderApp(`/org/${ORG_ID}/notifications`, { api: createFakeApi(state) });
     await settle(6);
-    const list = screen().getByRole("region", { name: "Precisa da sua atenção" });
+    const list = screen().getByRole("region", { name: "Esperando você" });
     expect(list.contains(row("ap-merge"))).toBe(true);
     expect(list.contains(row("ap-deploy"))).toBe(true);
     await click(row("ap-merge"));
@@ -239,9 +239,7 @@ describe("The inbox: the request beside the list", () => {
     const rows = [...document.querySelectorAll<HTMLElement>(".ib-list .ib-row")];
     const [first, second] = rows.map((r) => (r.dataset.n ?? "").replace(/^n-/, ""));
     if (!first || !second) throw new Error("two requests");
-    // From the summary, J opens the first request.
-    expect(readId()).toBeNull();
-    await key(document.body, "j");
+    // Nothing chosen: the first row is open.
     expect(readId()).toBe(first);
     await key(document.body, "j");
     expect(readId()).toBe(second);

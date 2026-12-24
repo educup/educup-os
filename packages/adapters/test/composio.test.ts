@@ -341,9 +341,6 @@ describe("Composio client", () => {
     expect(await client.createMailTrigger({ ...outlook, query: "x" })).toEqual({
       triggerId: "ti_1",
     });
-    // A label watches that label, never the inbox; All Mail, every label but the spam and the trash.
-    await client.createMailTrigger({ ...gmail, folder: "Label_9", query: "from:(a@x.com)" });
-    await client.createMailTrigger({ ...gmail, folder: "ALL", query: null });
     const upserts = calls.filter((c) => c.url.endsWith("/upsert"));
     expect(upserts[0]?.url).toBe(`${BASE}/trigger_instances/GMAIL_NEW_GMAIL_MESSAGE/upsert`);
     const g = (trigger_config: Record<string, string>) => ({

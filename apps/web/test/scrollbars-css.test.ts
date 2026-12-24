@@ -409,6 +409,7 @@ describe("columns that scroll on their own", () => {
     ".ac-filter__list",
     ".ac-media__scroll",
     ".ac-menu",
+    ".ac-menu__body",
     ".ac-mo",
     ".ac-palette__list",
     ".ac-tz__list",
@@ -427,6 +428,7 @@ describe("columns that scroll on their own", () => {
     ".search-box__menu",
     ".thread-pop__list",
     ".wiki-folders-pop__list",
+    ".wiki-git__text",
     ".wiz__main",
   ];
   test("what scrolls inside a column is quiet with it, by name: nothing is handed down, so a hover restyles no more than what scrolls", async () => {

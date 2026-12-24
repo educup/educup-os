@@ -64,6 +64,8 @@ const META_WRITES: Record<string, string> = {
   actionNotes: "message.actions: a personal agent's notes to its owner alone",
   calendarProposal: "calendar.proposal.updated: the message's stored audience",
   callRecap: "call_recap.updated: the call's conversation; a personal agent never joins a call, so never its words",
+  callRecording:
+    "call_recording.updated: the call's conversation; who started it and its times, and no personal agent joins a call",
   canceled: "no live event of its own (run.continued names the run)",
   codeSession: "no live event (who was told)",
   codeSuggestion: "code.suggestion: the message's stored audience",

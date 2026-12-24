@@ -566,7 +566,7 @@ describe("the desktop app lists every server's workspaces (ADR 0154)", () => {
     const ways = await addWays();
     expect(ways.getAllByRole("menuitem").map(text)).toEqual([
       "Criar workspaceagentes.exemplo.com.br",
-      "Entrar em outro servidorO agentes.chat ou o da sua equipe",
+      "Entrar em outro servidorO EducUp OS ou o da sua equipe",
       "Adicionar outra conta",
     ]);
     await click(ways.getByRole("menuitem", { name: /^Criar workspace/ }));
