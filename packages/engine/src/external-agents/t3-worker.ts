@@ -211,12 +211,16 @@ async function step(d: Deps, r: Binding, wake: Wake, s: McpSession, personal: bo
     { ...target(r), runId, timeoutMs: 4000, untilDelegatedWorkSettled: true },
     run.extend({ threadId: z.string(), timedOut: z.boolean(), resultRun: run.optional() }),
   );
-  if (result.threadId !== r.threadId || result.runId !== runId) return "offline";
+  if (result.threadId !== r.threadId) return "offline";
   const final = result.resultRun ?? result;
+  // The turn that had this message was stopped, and T3 follows the ones that came after it in the thread. What they
+  // answer may be about something else, so it is never brought here, and the messages behind this one go on.
+  const replaced = result.runId !== runId;
   if (final.status === "waiting") return "waiting";
   if (result.timedOut) return "running";
   if (["failed", "cancelled", "interrupted", "rolled_back"].includes(final.status)) return "done";
   if (final.status !== "completed") return "running";
+  if (replaced) return "unresolved";
   const page = await checkThread(s, r, true, personal);
   if (page.blocked) return "waiting";
   // Progress and the final answer can both be completed. Order by thread position before checking
