@@ -1,11 +1,4 @@
-import {
-  type Issue,
-  type IssuePriority,
-  useIssueColumns,
-  useIssues,
-  useIssuesBulk,
-  useIssuesView,
-} from "@agenteschat/client";
+import { type Issue, type IssuePriority, useIssueColumns, useIssues, useIssuesBulk } from "@agenteschat/client";
 import {
   assigneeCounts,
   type BulkChange,
@@ -83,6 +76,7 @@ import { useIssueFields } from "./IssuePage";
 import { useProjectOptions } from "./IssueProjects";
 import { useSprintOptions, useSprints } from "./IssueSprints";
 import { PRIORITY_ICON } from "./IssuesToolbar";
+import { useOpenView } from "./IssueViewTabs";
 import "./issue-bulk.css";
 
 /** The tasks on screen: every one of the view's, its groups', and the open groups' slots (`data-slot`) in order. */
@@ -132,16 +126,16 @@ function usePicks<T extends string | number | boolean>(of: (picked: ReadonlySet<
   return useSyncExternalStore(picks?.subscribe ?? nothing, read, read);
 }
 
-/** Where the page is: another project's board, my tasks or everyone's, the board or the list. */
+/** Where the page is: another project's board or view, my tasks or everyone's, the board or the list. */
 function usePlace(orgId: string) {
-  const layout = useIssuesView(orgId).data?.layout;
+  const view = useOpenView(orgId);
   const search = useRouterState({
     select: (s) => {
       const { project, scope, due } = s.location.search as { project?: string; scope?: string; due?: string };
       return [project, scope, due].join(" ");
     },
   });
-  return `${orgId} ${layout} ${search}`;
+  return `${orgId} ${view.id} ${view.layout} ${search}`;
 }
 
 /**

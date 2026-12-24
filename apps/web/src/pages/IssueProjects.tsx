@@ -165,6 +165,7 @@ export function ProjectDialog({
                         <Field label={t("githubApp.pickOrg")} id={pathId + "org"}>
                           <Select
                             value={setup.installation || undefined}
+                            placeholder={t("missions.decision.pick")}
                             onValueChange={setup.install}
                             options={setup.organizations.map((i) => ({
                               value: String(i.installationId),

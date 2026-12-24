@@ -2,14 +2,17 @@ import type {
   Issue,
   IssueColumn,
   IssueConversationRef,
+  IssueSort,
   IssueSprintRef,
   IssueStatus,
+  IssuesView,
   IssueWork,
   ProjectSprints,
 } from "@agenteschat/client";
 import { toYmd } from "@agenteschat/client/lib/format";
 import { fieldKey, selectFields, urgencyOf } from "@agenteschat/client/lib/issue-fields";
 import { BOARD, isAssignee, isOpen, STATUSES } from "@agenteschat/client/lib/issues";
+import { ISSUES_VIEW_DEFAULT, withIssuesView } from "@agenteschat/client/lib/issues-view";
 import { codeAndBoldParts } from "@agenteschat/client/lib/markdown";
 import { bySprintStart, pickableSprints } from "@agenteschat/client/lib/sprints";
 import { foldSteps, stepPhrase } from "@agenteschat/client/lib/work";
@@ -179,6 +182,44 @@ export function taskListSections(
   ];
   return out.filter((s) => s.items.length > 0);
 }
+
+/** What the person picked on the phone's own screen, with no named view open. */
+export interface OwnLook {
+  board: boolean;
+  bySprint: boolean;
+  /** Where the sprint they look at is from today; "" for every one. */
+  sprint: string;
+  /** Whose tasks: `person:<id>`, `agent:<id>`, `none`; "" for everyone's. */
+  who: string;
+  /** The order the person keeps, on every device. */
+  sorts: IssueSort[];
+}
+
+/** How the screen looks at the tasks: the named view that is open (ADR 0333), or what was picked on it. */
+export function lookOf(named: IssuesView | null, own: OwnLook): IssuesView {
+  if (named) return named;
+  return withIssuesView(ISSUES_VIEW_DEFAULT, {
+    layout: own.board ? "board" : "list",
+    group: own.bySprint ? "sprint" : "stage",
+    sprints: own.sprint ? [own.sprint] : [],
+    assignees: own.who ? [own.who] : [],
+    sorts: own.sorts,
+  });
+}
+
+/** No filter: what "Clear all" leaves of a named view. */
+export const NO_FILTERS = {
+  assignees: [],
+  priorities: [],
+  labels: [],
+  sprints: [],
+  done: "all",
+} satisfies Partial<IssuesView>;
+
+/** Whether the view itself leaves tasks out, so an empty screen offers to clear it. */
+export const isFiltered = (look: IssuesView) =>
+  look.done !== "all" ||
+  [look.assignees, look.priorities, look.labels, look.sprints].some((picked) => picked.length > 0);
 
 /**
  * Tarefas by sprint, each one a section in their order, the tasks in none last. In one, the board's stages in order and

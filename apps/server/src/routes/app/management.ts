@@ -203,7 +203,7 @@ const OwnField = z
   .custom<`field:${string}`>((v) => typeof v === "string" && ISSUES_VIEW_FIELD.test(v))
   .openapi({ type: "string" });
 
-const IssuesView = z
+export const IssuesView = z
   .object({
     layout: z.enum(ISSUES_LAYOUTS),
     group: z.union([z.enum(ISSUES_GROUPS), OwnField]),

@@ -275,6 +275,7 @@ export {
   saveIssueSprints,
 } from "./issue-sprints";
 export * from "./issue-tools";
+export * from "./issue-views";
 export * from "./issue-work";
 export * from "./issues";
 export * from "./issues-view";

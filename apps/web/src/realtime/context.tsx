@@ -29,6 +29,7 @@ import {
   applyConversationEvent,
   applyDashboardEvent,
   applyIssueEvent,
+  applyIssueViewsEvent,
   applyLiveEvent,
   applyMachineEvent,
   applyMembershipEvent,
@@ -712,6 +713,7 @@ export function RealtimeProvider({
       // A project was made, renamed, recoloured, archived or deleted: the menu and every card that names it.
       if (event.type === "issue.projects") void qc.invalidateQueries({ queryKey: keys.issues(orgId) });
       applyIssueEvent(qc, orgId, event);
+      applyIssueViewsEvent(qc, orgId, event);
       // An agent switched computers, or its computer was removed: the cached view takes the new target.
       applyComputerEvent(qc, orgId, event);
       // Connected computers: online/offline, paired, renamed, removed.

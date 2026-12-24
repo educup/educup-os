@@ -22,6 +22,7 @@ import {
   issueQuery,
   issueSprintsQuery,
   issuesViewQuery,
+  issueViewsQuery,
   keys,
   type Me,
   missionListQuery,
@@ -100,6 +101,7 @@ export const prefetchThreads = (route: Ask, search: { tab?: ThreadsTab; channel?
 export const prefetchTasks = (route: Ask, search: { project?: string; scope?: "mine" }) =>
   opening(route, (qc, api, orgId) => {
     void qc.prefetchQuery(ahead(issuesViewQuery(api, orgId)));
+    void qc.prefetchQuery(ahead(issueViewsQuery(api, orgId)));
     void qc.prefetchQuery(ahead(issueColumnsQuery(api, orgId)));
     void qc.prefetchQuery(ahead(issueListQuery(api, orgId, "", search.project, search.scope === "mine")));
     void qc.prefetchQuery(ahead(issueProjectsQuery(api, orgId)));
