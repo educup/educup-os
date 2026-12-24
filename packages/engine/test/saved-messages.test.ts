@@ -216,7 +216,7 @@ test("from one source: a conversation, a thread, everyone or one person, the pag
   const said = await insertMessage(f.db, {
     orgId: f.org.id,
     channelId: f.general.id,
-    author: { type: "agent", agentId: f.agent.id, runId: null, hop: 0 },
+    author: { type: "agent", agentId: f.agent.id, runId: null, hop: 0, stretchId: null },
     body: "from the agent",
   });
   for (const m of [root, reply, private_, said]) await keepMessage(deps(), bia.id, f.org.id, m.id, { saved: true });
