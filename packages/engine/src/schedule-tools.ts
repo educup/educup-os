@@ -1480,7 +1480,15 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
           const prepared = await prepare({ tool: str(input.tool), input: args, why: str(input.why), slot });
           if (!prepared.ok) return { content: prepared.message, isError: true };
           // Changed content or time: the earlier approval covers nothing any more.
-          if (replaced) await cancelAheadApproval(routineDeps(ctx), requester, ctx.orgId, replaced.id);
+          if (replaced) {
+            try {
+              await cancelAheadApproval(routineDeps(ctx), requester, ctx.orgId, replaced.id);
+            } catch (error) {
+              // It ran, was withdrawn or was replaced by another turn meanwhile: the new one would be a second action.
+              await cancelAheadApproval(routineDeps(ctx), requester, ctx.orgId, prepared.approval.id);
+              throw error;
+            }
+          }
           if (prepared.scheduled) return { content: prepared.scheduled };
           return {
             content: `Waiting for a person to approve «${prepared.approval.title}» ahead.`,

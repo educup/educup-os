@@ -426,13 +426,13 @@ async function writeCard(
   from: TeamProposalState,
 ) {
   // A held card's state is read out of band (thirty-third round, M5).
-  const row = await setActionCardIf(
+  const written = await setActionCardIf(
     deps.db,
     { id: message.id, orgId: message.orgId },
     card as unknown as Record<string, unknown>,
     from,
   );
-  if (row) {
+  if (written) {
     await publishChannelEvent(deps.pubsub, {
       type: "team.proposal.updated",
       channelId: message.channelId,
@@ -441,7 +441,7 @@ async function writeCard(
       card,
     });
   }
-  return row !== undefined;
+  return written;
 }
 
 /** The card behind a message the viewer can read, or 404. */
@@ -903,7 +903,7 @@ export async function adjustTeamAgent(
   const { fresh, blocked } = await channelPlaces(deps.db, orgId, userId, teamChannels(team));
   if (blocked.length > 0) throw blockedError(blocked);
   const updated: TeamProposalCard = { ...card, params: { ...card.params, agents: team, newChannels: fresh } };
-  await writeCard(deps, message, updated, "pending");
+  if (!(await writeCard(deps, message, updated, "pending"))) throw decided();
   return { card: updated };
 }
 
