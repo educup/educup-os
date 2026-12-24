@@ -11,6 +11,7 @@ import {
   recentHref,
   routineHref,
 } from "../../src/features/links/logic";
+import { readPushData } from "../../src/lib/push-payload";
 import { notification } from "./fixtures";
 
 describe("deep links", () => {
@@ -119,6 +120,10 @@ describe("push payloads", () => {
     expect(hrefForPush({ ...at, kind: "message_reminder", channelId: "c1", threadId: "t1", messageId: "m5" })).toBe(
       "/chat/c1?thread=t1&m=m5",
     );
+    // Said in a task or about a file: the task or the file, at it.
+    const said = { ...at, kind: "message_reminder", channelId: "c1", messageId: "m5" };
+    expect(hrefForPush(readPushData({ ...said, issueNumber: "131" }))).toBe("/issues/131?m=m5");
+    expect(hrefForPush(readPushData({ ...said, threadId: "t1", artifactId: "f1" }))).toBe("/file/f1?m=m5");
     // Its row in Atividade still opens at the message itself.
     expect(notificationHref(pushAsNotification({ ...at, kind: "mention", channelId: "c1", messageId: "m1" }))).toBe(
       "/chat/c1?m=m1",

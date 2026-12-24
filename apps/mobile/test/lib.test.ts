@@ -121,6 +121,8 @@ describe("push payload", () => {
     expect(quietWhileOpen({ orgId: "o2", channelId: "c1" }, open)).toBe(false);
     expect(quietWhileOpen({ orgId: "o1", kind: "approval" }, open)).toBe(false);
     expect(quietWhileOpen({ orgId: "o1", channelId: "c1" }, null)).toBe(false);
+    // A reminder (ADR 0332) is news there too: its message was said long before.
+    expect(quietWhileOpen({ orgId: "o1", channelId: "c1", kind: "message_reminder" }, open)).toBe(false);
   });
 
   test("the conversation on screen: a blur after the next screen took over doesn't clear it", () => {
