@@ -1,5 +1,5 @@
 import { hashKey } from "@tanstack/react-query";
-import type { ScreenKind } from "./types";
+import type { AgentEmailFilter, ScreenKind } from "./types";
 
 /** React Query keys. Everything under ["org", orgId] is dropped when switching organizations. */
 export const keys = {
@@ -309,6 +309,19 @@ export const keys = {
   mailFolders: (orgId: string, accountId: string) => ["org", orgId, "mail", "folders", accountId] as const,
   mailSuggested: (orgId: string, accountId: string) => ["org", orgId, "mail", "suggested", accountId] as const,
   agentMail: (orgId: string, agentId: string) => ["org", orgId, "mail", "agent", agentId] as const,
+  /** Every read of the agents' own email (prefix). */
+  email: (orgId: string) => ["org", orgId, "email"] as const,
+  workspaceEmail: (orgId: string) => ["org", orgId, "email", "workspace"] as const,
+  /** Every agent's own (prefix), without the workspace's settings. */
+  agentsEmail: (orgId: string) => ["org", orgId, "email", "agent"] as const,
+  /** One agent's (prefix). */
+  agentEmail: (orgId: string, agentId: string) => ["org", orgId, "email", "agent", agentId] as const,
+  agentEmailList: (orgId: string, agentId: string, filter: AgentEmailFilter, q: string) =>
+    ["org", orgId, "email", "agent", agentId, "list", filter, q] as const,
+  agentEmailThread: (orgId: string, agentId: string, threadId: string) =>
+    ["org", orgId, "email", "agent", agentId, "thread", threadId] as const,
+  agentEmailSettings: (orgId: string, agentId: string) =>
+    ["org", orgId, "email", "agent", agentId, "settings"] as const,
   /** Every database read (prefix). */
   databases: (orgId: string) => ["org", orgId, "databases"] as const,
   databaseList: (orgId: string) => ["org", orgId, "databases", "list"] as const,
@@ -324,6 +337,8 @@ export const keys = {
   browserProfiles: (orgId: string) => ["org", orgId, "browser", "profiles"] as const,
   /** Under the devices list: `devices.changed` reads it again too. */
   agentProxies: (orgId: string) => ["org", orgId, "machines", "devices", "proxies"] as const,
+  /** The workspace's own domain for its agents' email (ADR 0354). */
+  emailDomain: (orgId: string) => ["org", orgId, "email", "domain"] as const,
   /** Plugins (ADR 0280): the catalog, the workspace's installs (the prefix `plugins.changed` refreshes) and one. */
   plugins: (orgId: string) => ["org", orgId, "plugins"] as const,
   pluginCatalog: (orgId: string) => ["org", orgId, "plugins", "catalog"] as const,

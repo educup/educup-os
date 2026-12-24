@@ -91,8 +91,8 @@ import { turnZoneEnv } from "./turn-zone";
  *   the env (`env_vars`, or `bearer_token_env_var` for an HTTP bridge), never argv.
  * - ADR 0041: a turn with an `account` runs with `CODEX_HOME` set to that
  *   account's folder (missing: `account_missing`, never another account); its
- *   threads are remembered per account. `effort` is `-c model_reasoning_effort`
- *   (`xhigh` and `max` are `high`).
+ *   threads are remembered per account. `effort` is `-c model_reasoning_effort`,
+ *   as the server sends it: one the model takes (`codexEfforts`).
  * - Windows (`codex-windows.ts`): the native `codex.exe`, started directly; a
  *   `plan` or `work` turn only where a sandbox holds its commands (MXC, else
  *   Codex's own `unelevated`; neither: `windows_sandbox`), with it named in

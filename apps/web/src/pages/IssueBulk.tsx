@@ -779,7 +779,7 @@ function AssigneeMarks({ issues, onChange, ...rest }: MarksProps) {
       query={query}
       onQuery={setQuery}
       searchLabel={t("newChannel.membersSearch")}
-      empty={t("newChannel.membersEmpty", { q: query })}
+      empty={t("common.noMatch", { q: query })}
       onMarks={(marks) =>
         onChange(
           ...marks.flatMap(([key, add]) => {

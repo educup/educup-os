@@ -3,9 +3,11 @@ import { and, count, eq, inArray, isNull, or, schema, sql } from "@agenteschat/d
 import { isKnownProvider, PROVIDERS } from "@agenteschat/providers";
 import { ROUTINE_PROMPT_MAX } from "@agenteschat/tokens/routines";
 import { actWithUndo, recordAgentActions, WORKSPACE_ACTION_KIND } from "./agent-actions";
+import { agentMailFor } from "./agent-mail/addresses";
 import {
   AGENT_PROPOSAL_CARD,
   type AgentProposalCard,
+  agentProposalGroup,
   agentsLike,
   agentsLikeText,
   askAgentProposal,
@@ -35,11 +37,11 @@ import { askedWords, proposeSettings } from "./context/proposals";
 import type { ContextDeps } from "./context/summaries";
 import { showRows } from "./context/tools";
 import { publishMessageCreated } from "./events";
-import { explainTools } from "./explain-tools";
+import { EXPLAIN_AGENT_TOOL, explainsEmail, explainTools } from "./explain-tools";
 import { agentNamed, editDistance, firstOf } from "./format";
 import { updateChannel } from "./management";
 import { insertMessage, messageView, parseMentionHandles } from "./messages";
-import { adminsOf } from "./notification-producers";
+import { adminsOf, notifyCardWaits } from "./notification-producers";
 import { can, getMembership } from "./organizations";
 import type { RolePermission } from "./permissions";
 import { admitHeld } from "./personal-agents/admit";
@@ -989,6 +991,19 @@ export function createSetupToolSource(deps: {
           if (deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(message));
           await supersedeOlderProposals({ db: ctx.db, pubsub: deps.pubsub }, message, draft.handle);
           if (makeNow) return await createOnSurface(ctx, makeNow.person, message.id, Boolean(inApp));
+          await notifyCardWaits(
+            { db: ctx.db, pubsub: deps.pubsub },
+            {
+              orgId: ctx.orgId,
+              messageId: message.id,
+              ...at,
+              agentId: ctx.agentId,
+              forUserId,
+              groupKey: agentProposalGroup(message.id),
+              why,
+              of: { label: draft.name },
+            },
+          ).catch(() => {});
           await queueRightHandLook(ctx.db, ctx.orgId, message.id, forUserId);
           const asks = rightHand
             ? " The person who asked can't create agents: the card lets them send it to an admin or owner, who creates it."
@@ -1289,7 +1304,10 @@ export function createSetupToolSource(deps: {
     // out (it lives in its DM with the person). Only words and that one field: a read that fails keeps the team's.
     tools: async (ctx) => {
       const lodi = isRightHand(await getAgentCached(ctx.db, ctx.orgId, ctx.agentId));
-      const listed = lodi ? rightHand : others;
+      const email = lodi && agentMailFor(ctx.orgId) !== null;
+      const listed = lodi
+        ? rightHand.map((t) => (email && t.name === EXPLAIN_AGENT_TOOL ? explainsEmail(t) : t))
+        : others;
       if (!(await isPersonalWorkspace(ctx.db, ctx.orgId).catch(() => false))) return listed;
       return listed.map((t) => {
         const description =

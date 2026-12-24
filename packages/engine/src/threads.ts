@@ -1280,6 +1280,22 @@ async function queryThreads(
   const orgId = input.orgId;
   const tab = input.tab ?? "all";
   const cursor = input.cursor ? decodeCursor(input.cursor) : null;
+  // A thread is closed or archived by its `threads` row alone: with none in that state, there is nothing to build.
+  const stored = !input.anyState && (tab === "closed" || tab === "archived") ? tab : null;
+  if (stored) {
+    const [any] = await db
+      .select({ one: sql`1` })
+      .from(threads)
+      .where(
+        and(
+          eq(threads.orgId, orgId),
+          eq(threads.state, stored),
+          input.channelId ? eq(threads.channelId, input.channelId) : undefined,
+        ),
+      )
+      .limit(1);
+    if (!any) return { rows: [], nextCursor: null };
+  }
   const q = input.q?.trim().slice(0, 200);
   const like = q ? `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
   // What a thread's row says, each worked out from its root (`root`, its channel `v`, its state `t`): only for the page's
@@ -1933,8 +1949,9 @@ export async function countWaitingThreads(db: Database, userId: string, orgId: s
 }
 
 /**
- * "Marcar tudo como lido" on Threads: every thread the Threads mark counts, read up to `at` as `markThreadRead` reads
- * one (its inbox rows too), without visiting each. Returns how many it read.
+ * "Marcar tudo como lido" on Threads: every thread the Threads mark counts and every task's conversation the Tasks mark
+ * counts, read up to `at` as `markThreadRead` reads one (its inbox rows too), without visiting each. Returns how many
+ * it read.
  */
 export async function markAllThreadsRead(
   deps: ThreadDeps,
@@ -1943,9 +1960,10 @@ export async function markAllThreadsRead(
   at = new Date(),
 ): Promise<number> {
   await requirePermission(deps.db, actorId, orgId, "read");
-  const rows = rowsOf<{ thread_id: string; channel_id: string }>(
+  const threads = rowsOf<{ thread_id: string; channel_id: string }>(
     await deps.db.execute(unreadFollowedThreadsSql(orgId, actorId)),
   );
+  const rows = [...threads, ...(await unreadTaskRows(deps.db, actorId, orgId))];
   if (rows.length === 0) return 0;
   await deps.db
     .insert(schema.threadReads)
@@ -1983,8 +2001,24 @@ export interface UnreadTask {
  */
 export async function unreadTaskConversations(db: Database, userId: string, orgId: string): Promise<UnreadTask[]> {
   await requirePermission(db, userId, orgId, "read");
-  const rows = rowsOf<{ id: string; following: boolean; n: number | string; m: number | string }>(
-    await db.execute(sql`select i.id, f.following, u.n, u.m from ${schema.issues} i
+  return (await unreadTaskRows(db, userId, orgId)).map((r) => ({
+    issueId: r.id,
+    unread: Number(r.following === true ? r.n : r.m),
+    mentions: Number(r.m),
+  }));
+}
+
+const unreadTaskRows = async (db: Database, userId: string, orgId: string) =>
+  rowsOf<{
+    id: string;
+    channel_id: string;
+    thread_id: string;
+    following: boolean;
+    n: number | string;
+    m: number | string;
+  }>(
+    await db.execute(sql`select i.id, i.conversation_channel_id as channel_id, i.conversation_root_id as thread_id,
+          f.following, u.n, u.m from ${schema.issues} i
         cross join lateral (select ${followsThreadSql(orgId, userId, sql`i.conversation_root_id`)} as following) f
         cross join lateral (select count(*)::int as n,
             count(*) filter (where ${userId} = any(ur.mentioned_user_ids))::int as m
@@ -1995,12 +2029,6 @@ export async function unreadTaskConversations(db: Database, userId: string, orgI
           and (u.m > 0 or (f.following and u.n > 0))
           and ${taskReaderSql(sql`i.conversation_channel_id`, sql`${userId}`)}`),
   );
-  return rows.map((r) => ({
-    issueId: r.id,
-    unread: Number(r.following === true ? r.n : r.m),
-    mentions: Number(r.m),
-  }));
-}
 
 /** A live file's conversation with something I haven't read (ADR 0199): replies, and of them those that mention me. */
 export interface UnreadFile {

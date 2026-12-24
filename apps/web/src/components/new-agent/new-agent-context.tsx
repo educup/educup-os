@@ -19,6 +19,7 @@ import type { ProposalReview } from "./ProposalReview";
 
 const LazyStart = lazyDialog(() => import("../agent-hub/Directory").then((m) => m.Start));
 const LazyNewAgentDialog = lazyDialog(() => import("./NewAgentDialog").then((m) => m.NewAgentDialog));
+const LazyImportAgentsDialog = lazyDialog(() => import("./ImportAgentsDialog").then((m) => m.ImportAgentsDialog));
 const LazyAgentFlight = lazyDialog(() => import("./NewAgentDialog").then((m) => m.AgentFlight));
 const LazyNewPersonalAgentDialog = lazyDialog(() =>
   import("./NewPersonalAgentDialog").then((m) => m.NewPersonalAgentDialog),
@@ -101,7 +102,11 @@ export interface Flight {
   from: DOMRect;
 }
 
-const NewAgentContext = createContext<{ open: (request?: NewAgentRequest) => void } | null>(null);
+const NewAgentContext = createContext<{
+  open: (request?: NewAgentRequest) => void;
+  /** "Import agents", over the page. */
+  importAgents: () => void;
+} | null>(null);
 
 /** Opens the new agent's dialog. Null outside the workspace shell (an isolated page in a test). */
 export const useNewAgent = () => useContext(NewAgentContext);
@@ -137,7 +142,8 @@ export function NewAgentProvider({ children }: { children: ReactNode }) {
     },
     [org, navigate, personalAgents],
   );
-  const value = useMemo(() => ({ open }), [open]);
+  const [importing, setImporting] = useState(false);
+  const value = useMemo(() => ({ open, importAgents: () => setImporting(true) }), [open]);
   useEffect(() => {
     const onAsk = (e: Event) => open((e as CustomEvent<NewAgentRequest | null>).detail ?? undefined);
     window.addEventListener(NEW_AGENT_EVENT, onAsk);
@@ -174,6 +180,7 @@ export function NewAgentProvider({ children }: { children: ReactNode }) {
             }}
           />
         )}
+        {importing && <LazyImportAgentsDialog orgId={org.id} standalone onClose={() => setImporting(false)} />}
         {flight && <LazyAgentFlight flight={flight} onDone={() => setFlight(null)} />}
         {choosing !== null && (
           <LazyNewPersonalAgentDialog
@@ -192,7 +199,7 @@ export function NewAgentProvider({ children }: { children: ReactNode }) {
 }
 
 /** Opens the new agent's dialog; outside the shell (a test's page), the full form. */
-function useOpenNewAgent() {
+export function useOpenNewAgent() {
   const { org } = useOrg();
   const navigate = useNavigate();
   const dialog = useNewAgent();

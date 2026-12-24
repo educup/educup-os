@@ -5,6 +5,7 @@ import {
   ANTIGRAVITY_WINDOWS_PROTOCOL,
   BRAIN_PROFILES_PROTOCOL,
   BRAIN_PROTOCOL,
+  type BrainEffort,
   type BrainTurnRequest,
   brainTopic,
   CLI_COPIES_PROTOCOL,

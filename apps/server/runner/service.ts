@@ -277,6 +277,9 @@ function runnerService(
       ["DO_NOT_TRACK", "1"],
       ["BUN_ENABLE_CRASH_REPORTING", "0"],
       ["BUN_CRASH_REPORT_URL", ""],
+      // The system's certificates too: behind an antivirus or a company proxy that inspects TLS, only they vouch for
+      // what answers. Read by Bun and Node at start, so it is set wherever the runner is started.
+      ["NODE_USE_SYSTEM_CA", "1"],
       ["PATH", o.path],
     ],
     finalExits: [0, 2, 3],

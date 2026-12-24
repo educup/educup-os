@@ -1,5 +1,6 @@
 import { type OrgRole, useRoles } from "@agenteschat/client";
 import { accessValid, type ChannelAccess, type ChannelAccessMode } from "@agenteschat/client/lib/channel-access";
+import { CHANNEL_NAME, toChannelName } from "@agenteschat/client/lib/channel-refs";
 import { rolePicksInSight } from "@agenteschat/client/lib/personal-view";
 import { isEveryone, sortRoles } from "@agenteschat/client/lib/roles";
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
@@ -200,24 +201,20 @@ function ChannelRolesDialog({
   );
 }
 
-/** Same rule as the backend (CHANNEL_NAME_PATTERN): lower case, digits, - or _. */
-export const CHANNEL_NAME = /^[a-z0-9][a-z0-9_-]{0,79}$/;
-
-/** What people type → a channel name ("Marketing Brasil" → "marketing-brasil"). */
-export const toChannelName = (value: string) =>
-  value
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/\s+/g, "-")
-    .replace(/[^a-z0-9_-]/g, "")
-    .slice(0, 80);
-
 /**
  * What people type → a personal workspace's group conversation name (ADR 0159): as written, its runs of spaces folded
  * to one, at most 80. A trailing space stays while typing; `trim` when it is sent.
  */
 export const toGroupName = (value: string) => value.replace(/\s+/g, " ").replace(/^ /, "").slice(0, 80);
+
+/**
+ * A name field's value as it is typed. Text an input method is still composing stays as it is: changing it would break
+ * the word being written (Japanese is typed through Latin letters).
+ */
+export const typedName = (value: string, event: Event | null, personal: boolean) => {
+  if (event && (event as InputEvent).isComposing) return value;
+  return personal ? toGroupName(value) : toChannelName(value);
+};
 
 /** Same rule as the backend (`personalChannelName`): something written, never `dm-`. */
 const groupNameOk = (name: string) => {
@@ -226,8 +223,9 @@ const groupNameOk = (name: string) => {
 };
 
 /**
- * Why a channel can't take `name`: a team's must be lower case, digits, - or _; a personal workspace's group
- * conversation (`personal`) any name on one line. Taken in any case, as the backend checks (`requireChannelNameFree`).
+ * Why a channel can't take `name`: a team's must be lower-case letters, digits, - or _ (`CHANNEL_NAME`); a personal
+ * workspace's group conversation (`personal`) any name on one line. Taken in any case, as the backend checks
+ * (`requireChannelNameFree`).
  */
 export function channelNameError(name: string, taken: Set<string>, personal = false): "invalid" | "taken" | null {
   if (!(personal ? groupNameOk(name) : CHANNEL_NAME.test(name))) return "invalid";

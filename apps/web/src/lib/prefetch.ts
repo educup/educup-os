@@ -56,9 +56,15 @@ export function prefetchShell(qc: QueryClient, api: ApiClient, orgId: string) {
     void qc.prefetchQuery(formerAgentsQuery(api, orgId));
     void qc.prefetchQuery(rolesQuery(api, orgId));
   }
-  // A channel in a sector (ADR 0240) would show under Canais until the sectors are in.
-  void qc.prefetchQuery(agentGroupsQuery(api, orgId));
-  void qc.prefetchQuery(sidebarItemsQuery(api, orgId));
+  // After the page's own loader, which the router starts right after this one: its messages are asked for first.
+  queueMicrotask(() => {
+    // A channel in a sector (ADR 0240) would show under Canais until the sectors are in.
+    void qc.prefetchQuery(agentGroupsQuery(api, orgId));
+    void qc.prefetchQuery(sidebarItemsQuery(api, orgId));
+    // The approvals level in them decides whether a line promises that sensitive actions ask (`asksLine`): known before
+    // such a screen opens, it never shows a promise it then takes back.
+    void qc.prefetchQuery({ queryKey: keys.settings(orgId), queryFn: () => api.orgs.settings(orgId) });
+  });
 }
 
 /** What a conversation opens with, all at once instead of one after another. */
@@ -99,8 +105,8 @@ export function prefetchConversation(
 
 /**
  * A channel's reads, only for a channel I'm in (the server refuses the rest until I join). With the channel list
- * cached (the sidebar's) that is known at once; without it (a cold open of a channel's address) the list and the
- * messages are read side by side rather than one after the other: a refused read of a channel I'm not in is
+ * cached (the sidebar's) that is known at once; without it (a cold open of a channel's address) the messages are asked
+ * for and the list right after them, rather than one waiting for the other: a refused read of a channel I'm not in is
  * harmless (its page doesn't read the messages until I join).
  */
 export function prefetchChannel(
@@ -223,6 +229,11 @@ export async function threadInConversation(
         queryKey: keys.threadInfo(orgId, threadId),
         queryFn: () => api.threads.get(orgId, threadId),
         staleTime: 15_000,
+      })
+      .then((found) => {
+        // Where it opens is known: its messages needn't wait for the lists.
+        if (opensInConversation(found)) prefetchConversation(qc, api, orgId, found.channelId);
+        return found;
       })
       .catch(() => null),
     qc.ensureQueryData(channelsQuery(api, orgId)).catch((): Channel[] => []),

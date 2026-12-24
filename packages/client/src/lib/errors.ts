@@ -83,6 +83,8 @@ const KNOWN = {
   "call.person_not_here": "errors.call.personNotHere",
   "call.person_not_member": "errors.call.personNotMember",
   "call.person_self": "errors.call.personSelf",
+  "call.person_may_not": "errors.call.personMayNot",
+  "call.guest_invite": "errors.call.guestInvite",
   "call.not_found": "errors.said.gone",
   "call.voice_not_found": "errors.said.gone",
   "call.no_recap": "errors.said.gone",
@@ -94,6 +96,7 @@ const KNOWN = {
   "recording.storage_unsupported": "errors.call.recording.storageUnsupported",
   "recording.storage_full": "errors.call.recording.storageFull",
   "recording.off": "errors.call.recording.off",
+  "recording.guest": "errors.call.recording.guest",
   // Sending Lodi to an outside meeting, again from its card; `meeting.ended`: someone else stopped it meanwhile.
   "meeting.forbidden": "errors.meeting.forbidden",
   "meeting.off": "errors.meeting.off",
@@ -859,6 +862,18 @@ const KNOWN = {
   "mail.invalid_alias": "errors.said.validEmail",
   "mail.invalid_from": "errors.said.validEmail",
   "mail.invalid_rule": "errors.said.validEmail",
+  // Agents' own email (ADR 0354): its settings opened after the server turned it off, and an entry of "who may write".
+  "agent_mail.off": "errors.said.offHere",
+  "agent_mail.rule": "errors.said.validEmail",
+  "agent_mail.thread_not_found": "errors.said.gone",
+  // The workspace's own domain for its agents' email (ADR 0354).
+  "agent_mail.no_domain": "errors.said.gone",
+  "agent_mail.domain_invalid": "errors.emailDomain.invalid",
+  "agent_mail.domain_taken": "errors.emailDomain.taken",
+  "agent_mail.domain_has_email": "errors.emailDomain.hasEmail",
+  "agent_mail.domain_exists": "errors.emailDomain.exists",
+  "agent_mail.domain_not_ready": "errors.emailDomain.notReady",
+  "agent_mail.domain_limit": "errors.emailDomain.limit",
   "database.too_many": "errors.said.tooMany",
   // Integration apps (ADR 0251): Settings › Integrations.
   "integration.too_many": "errors.said.tooMany",
@@ -923,6 +938,7 @@ const KNOWN = {
   "maestri.failed": "coding.maestriFailed",
   "url.not_found": "errors.said.hostNotFound",
   "database.too_long": "errors.said.tooLong",
+  "device.description_too_long": "errors.said.tooLong",
   "right_hand_approvals.guidance": "errors.said.tooLong",
   "status.too_long": "errors.said.tooLong",
   "wiki.body_too_long": "errors.said.tooLong",
@@ -1448,6 +1464,8 @@ function untranslatedText(t: TFunction, error: ApiError): string {
   if (!told || !error.message) return t("common.ourSide");
   if (isGone(error)) return t("errors.said.gone");
   if (readsEnglish(t)) return error.message;
+  // An agent's card (`cardRefusal`): the person filled nothing in there.
+  if (error.code === "card.not_applicable") return t("errors.said.card");
   if (error.status >= 500) return t("errors.said.computer");
   return t(error.status === 409 ? "errors.said.conflict" : "errors.said.input");
 }
@@ -1719,8 +1737,10 @@ export const planLinkOf = (failure: { code?: string | null; params?: Record<stri
 export function failedRunFix(
   code: string | null | undefined,
   who: { keys: boolean; admin: boolean; owner: boolean },
+  params?: Record<string, unknown>,
 ): "useKey" | "changeModel" | "changeAccount" | "chooseTools" | null {
-  if (CHANGE_MODEL_FAILURES.has(code ?? "")) return who.admin || who.owner ? "changeModel" : null;
+  if (CHANGE_MODEL_FAILURES.has(code ?? "") || params?.why === "small_context")
+    return who.admin || who.owner ? "changeModel" : null;
   // Its AI refused even the tools left after the rest moved behind tool search: fewer connectors or tools fix it.
   if (code === "run.provider_too_many_tools") return who.admin || who.owner ? "chooseTools" : null;
   if (code === "run.account_missing" || code === "run.plan_not_shared" || code === PLAN_NO_ACCESS)
@@ -1746,9 +1766,10 @@ export function runErrorText(
   const key = code?.replace(/^run\./, "");
   if (!key || key === "failed") return null;
   const say = t as unknown as (key: string, options: Record<string, unknown>) => string;
-  // `no_ai` with why it had nothing to think with, where that has a line of its own (a guard's stop is no missing AI).
-  const why = key === "no_ai" && typeof params?.why === "string" ? params.why : "";
-  const own = why ? say(`agentPage.activity.errors.no_ai_${why}`, { ...params, defaultValue: "" }) : "";
+  // `no_ai` with why it had nothing to think with, where that has a line of its own (a guard's stop is no missing AI);
+  // `provider_said` with the cause its words name.
+  const why = typeof params?.why === "string" ? params.why : "";
+  const own = why ? say(`agentPage.activity.errors.${key}_${why}`, { ...params, defaultValue: "" }) : "";
   return own || say(`agentPage.activity.errors.${key}`, { ...params, defaultValue: "" }) || null;
 }
 

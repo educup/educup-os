@@ -2219,9 +2219,6 @@
   "prefs.thisMac.search": {
     "value": "Search people"
   },
-  "prefs.thisMac.noMatch": {
-    "value": "Nobody matches"
-  },
   "prefs.thisMac.ownerAlways": {
     "value": "You can always use it, as its owner."
   },
@@ -2701,9 +2698,6 @@
   },
   "settings.nav.clearSearch": {
     "value": "Clear search"
-  },
-  "settings.nav.noResults": {
-    "value": "No settings found"
   },
   "settings.nav.needs": {
     "value": {
@@ -3225,7 +3219,7 @@
     "value": "New channel"
   },
   "menu.newAgent": {
-    "value": "New agent"
+    "value": "Create agent"
   },
   "menu.search": {
     "value": "Search or ask"

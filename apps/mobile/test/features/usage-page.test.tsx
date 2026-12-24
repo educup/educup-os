@@ -1,4 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
+import { fakeUsageOverview } from "../../../web/test/fake-api";
 import { manyUsageRows, usageFirstDay, usageRunsOut } from "../../../web/test/fakes/usage-overview";
 import { motion, spokenActions } from "../native";
 import {
@@ -39,12 +40,13 @@ function pictures() {
 test("who may add an AI is offered one when the plan runs out, anyone else only sees which account it is", async () => {
   await open(usageRunsOut);
   expect(words()).toContain("Will run out");
-  expect(pressable("Add another account")).not.toBeNull();
+  // The page's own, and the one beside the warning.
+  expect(controls().filter((c) => c === "Add AI")).toHaveLength(2);
   await open((state) => {
     usageRunsOut(state);
     meWithRole(state, []);
   });
-  expect(pressable("Add another account")).toBeNull();
+  expect(controls()).not.toContain("Add AI");
   await press("See details");
   // Its own view: its limits now, and nothing to share of one account.
   expect(words()).toContain("Limits now");
@@ -55,15 +57,16 @@ test("who may add an AI is offered one when the plan runs out, anyone else only 
 test("a press leaves one agent alone on the page, another press gives the page back", async () => {
   await open();
   expect(words()).toContain("so far");
-  const responses = () => Number(/tokens in (\d+) responses/.exec(words())?.[1]);
-  const all = responses();
+  // The fake month runs to today, so its numbers grow with the date.
+  const { responses } = fakeUsageOverview(false);
+  const everyone = `${responses.toLocaleString("en-US")} responses`;
+  const ada = `${(responses * 0.8).toLocaleString("en-US")} responses`;
   await press("Ada");
   expect(controls().filter((c) => /^(Ada|Atlas), /.test(c))).toHaveLength(2);
-  // The sample's numbers follow the day it runs on.
-  const alone = responses();
-  expect(alone).toBeLessThan(all);
+  expect(words()).toContain(ada);
+  expect(words()).not.toContain(everyone);
   await press("Ada");
-  expect(responses()).toBe(all);
+  expect(words()).toContain(everyone);
 });
 
 test("a long list folds, and opens whole", async () => {

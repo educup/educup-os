@@ -2350,7 +2350,7 @@ test("thread library opens from the Inbox header and restores the selected tab",
   await click(link);
   await settle(8);
   expect(document.querySelector(".ib-quick")).toBeNull();
-  expect(document.querySelector(".threads-tabs")).toBeTruthy();
+  expect(document.querySelector('.threads [role="tablist"]')).toBeTruthy();
   expect(document.title).toContain("Caixa de entrada · ");
   expect(document.title).not.toBe(inboxTitle);
   await click(document.querySelector(".threads .ib-threads") as HTMLElement);

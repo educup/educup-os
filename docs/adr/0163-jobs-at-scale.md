@@ -24,8 +24,8 @@ every other workspace's routines wait behind it.
    uses every slot. Jobs of no workspace (an email to an address, an account's contact) take turns by kind
    (`coalesce(org_id::text, kind)`, bytewise), so a backfill of one kind holds back neither the workspaces nor the
    other kinds: a sync of every account's contact, say, and the sign-in emails. The ranking runs in materialized
-   CTEs without locks (a window function can't take `FOR UPDATE`); the outer select locks with
-   `FOR UPDATE … SKIP LOCKED` and checks the due condition again. It ranks every due job of the lane, however long
+   CTEs without locks (a window function can't take `FOR UPDATE`); one more, which runs once whatever the plan, locks
+   with `FOR UPDATE … SKIP LOCKED` and checks the due condition again. It ranks every due job of the lane, however long
    one workspace's backlog is: the claim read them all before too, since the due condition's two states (pending, and
    a lease run out) can't come in order from the partial indexes, and it now sorts them by workspace as well.
 2. **Runs hold no database connection while they wait.** Every transaction in the engine and the server (350 sites)
@@ -72,6 +72,13 @@ every other workspace's routines wait behind it.
    - Caches: an invalidation of the per-process caches (scopes, members, credentials, settings) made in one process
      is published over the Postgres pub/sub and applied in every other one, which never publishes it again. A process
      whose LISTEN came back after a gap forgets everything it cached: what was sent meanwhile never reached it.
+   - Starting over: shedding gives back what runs hold, never what the process itself keeps (a leak), so a worker past
+     the brake stays at the slots it was cut to while runs wait. After two minutes of that (`heldByMemory`: memory
+     brakes, runs wait over 30 s and the runs going, not the slots left, explain under a quarter of its memory, four
+     steps in a row) it stops as for a deploy, by the same signal, and its supervisor starts it again. One worker each
+     10 minutes (`worker.startOver`, a row all of them take turns on), none in its first 10 minutes. The app never does:
+     people's
+     sockets are on it.
    - The way to scale: when jobs keep waiting, add a worker process (SELF_HOSTING.md, "More at once: worker
      processes"). Each one adds as many jobs at once as the app runs, with its own `DATABASE_POOL_MAX` connections
      and one it listens on.

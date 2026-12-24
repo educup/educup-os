@@ -39,6 +39,8 @@ import { accessRoutes } from "./routes/app/access";
 import { accountRoutes } from "./routes/app/account";
 import { actionRoutes } from "./routes/app/actions";
 import { agentImportRoutes } from "./routes/app/agent-imports";
+import { agentMailRoutes } from "./routes/app/agent-mail";
+import { agentMailDomainRoutes } from "./routes/app/agent-mail-domain";
 import { agentProxyRoutes } from "./routes/app/agent-proxies";
 import { agentRoutes } from "./routes/app/agents";
 import { approvalRoutes } from "./routes/app/approvals";
@@ -331,6 +333,8 @@ export function createApp(options: AppOptions) {
     mount(customConnectorRoutes(deps));
     mount(connectorRoutes(deps));
     mount(mailRoutes(deps, log));
+    // The agents' own email addresses (ADR 0354).
+    mount(agentMailRoutes(deps));
     mount(databaseRoutes(deps));
     mount(managementRoutes(deps));
     mount(captchaRoutes(deps));
@@ -340,6 +344,7 @@ export function createApp(options: AppOptions) {
     mount(questionRoutes(deps));
     mount(browserRoutes(deps));
     mount(browserProfileRoutes(deps));
+    mount(agentMailDomainRoutes(deps));
     mount(agentProxyRoutes(deps));
     mount(desktopRoutes(deps));
     mount(notificationRoutes(deps));

@@ -30,6 +30,7 @@ const EXPECTED: Record<string, Counts> = {
   "agent-hub/operations.ts": { unlinked: ["fixed approval prompt for a person's request, with private card metadata"] },
   "agent-media.ts": { run: 1 },
   "agent-proposals.ts": { stamped: 1 },
+  "skills.ts": { stamped: 1 },
   "blocks.ts": { stamped: 1, linked: 1 },
   "brakes.ts": {
     run: 1,

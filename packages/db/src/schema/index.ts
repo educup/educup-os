@@ -1,4 +1,5 @@
 export * from "./agent-hub";
+export * from "./agent-mail";
 export * from "./agents";
 export * from "./apps";
 export * from "./auth";

@@ -14,6 +14,7 @@ import {
   schema,
   sql,
 } from "@agenteschat/db";
+import { agentMailFor } from "./agent-mail/addresses";
 import { AUDIENCE_MODES, personalActivityVisibleSql } from "./audience";
 import { connectorKeyOf } from "./connector-usage";
 import { CUSTOM_PREFIX } from "./connectors/custom";
@@ -48,7 +49,9 @@ import { systemStopReason } from "./runs";
  */
 
 const {
+  agentAddresses,
   agentConsultations,
+  agentMailItems,
   agentQuestions,
   approvals,
   auditLog,
@@ -63,6 +66,50 @@ const {
   routines,
   secretRequests,
 } = schema;
+
+// ── Agents' own email ────────────────────────────────────────────────────────
+
+export const OPERATOR_AGENT_MAIL_DAYS = 7;
+
+/**
+ * How many addresses the workspace's agents have, by state, and what became of the emails of the last days: counts,
+ * never an address. Null where agents have no email (ADR 0354).
+ */
+export async function agentMailCounts(db: Database, orgId: string) {
+  if (!agentMailFor(orgId)) return null;
+  const n = (where: SQL) => sql<number>`(count(*) filter (where ${where}))::int`;
+  const { state, enabled, isCurrent } = agentAddresses;
+  const items = agentMailItems;
+  const [[addresses], [emails]] = await Promise.all([
+    db
+      .select({
+        on: n(sql`${enabled} and ${state} = 'ready'`),
+        off: n(sql`not ${enabled}`),
+        creating: n(sql`${enabled} and ${state} = 'creating'`),
+        failed: n(sql`${enabled} and ${state} = 'failed'`),
+      })
+      .from(agentAddresses)
+      .where(and(eq(agentAddresses.orgId, orgId), isCurrent)),
+    db
+      .select({
+        received: n(sql`${items.direction} = 'in'`),
+        held: n(sql`${items.direction} = 'in' and ${items.state} = 'held'`),
+        sent: n(sql`${items.direction} = 'out' and ${items.state} in ('sent', 'delivered', 'bounced', 'complained')`),
+        bounced: n(sql`${items.direction} = 'out' and ${items.state} = 'bounced'`),
+        complained: n(sql`${items.direction} = 'out' and ${items.state} = 'complained'`),
+      })
+      .from(agentMailItems)
+      .where(
+        and(
+          eq(items.orgId, orgId),
+          inArray(items.direction, ["in", "out"]),
+          gt(items.at, sql`now() - make_interval(days => ${OPERATOR_AGENT_MAIL_DAYS})`),
+        ),
+      ),
+  ]);
+  if (!addresses || !emails) return null;
+  return { addresses, emails };
+}
 
 // ── Connections ──────────────────────────────────────────────────────────────
 
@@ -437,7 +484,7 @@ export async function operatorAsks(db: Database, orgId: string, query: OperatorA
   const more = query.limit + 1;
   type Asked = { orgId: unknown; id: unknown; createdAt: unknown; status: unknown };
   /** Where a kind's rows are in the page asked for, and their time as it orders them. */
-  const asked = (kind: AskKind, t: Asked, agent: unknown, run: unknown) => {
+  const askedWhere = (kind: AskKind, t: Asked, agent: unknown, run: unknown) => {
     const at = ms(t.createdAt);
     const waiting = sql`${t.status}::text in (${sql.join(
       WAITING[kind].map((s) => sql`${s}`),
@@ -455,11 +502,11 @@ export async function operatorAsks(db: Database, orgId: string, query: OperatorA
     );
     return { at, where, wanted: !query.kind || query.kind === kind };
   };
-  const approval = asked("approval", approvals, approvals.agentId, approvals.runId);
-  const question = asked("question", agentQuestions, agentQuestions.agentId, agentQuestions.runId);
-  const secret = asked("secret", secretRequests, secretRequests.agentId, secretRequests.runId);
-  const handoff = asked("handoff", browserHandoffs, browserHandoffs.agentId, browserHandoffs.runId);
-  const consultation = asked(
+  const approval = askedWhere("approval", approvals, approvals.agentId, approvals.runId);
+  const question = askedWhere("question", agentQuestions, agentQuestions.agentId, agentQuestions.runId);
+  const secret = askedWhere("secret", secretRequests, secretRequests.agentId, secretRequests.runId);
+  const handoff = askedWhere("handoff", browserHandoffs, browserHandoffs.agentId, browserHandoffs.runId);
+  const consultation = askedWhere(
     "consultation",
     agentConsultations,
     agentConsultations.askerAgentId,

@@ -78,6 +78,11 @@ import type {
   AgentDatabase,
   AgentDatabaseInput,
   AgentDetail,
+  AgentEmailConversation,
+  AgentEmailFilter,
+  AgentEmailInput,
+  AgentEmailPage,
+  AgentEmailSettings,
   AgentForYou,
   AgentGroup,
   AgentGroupPatch,
@@ -198,6 +203,7 @@ import type {
   DriveLinkInspection,
   DriveLinkTarget,
   EmailChange,
+  EmailDomain,
   EndpointCheck,
   EndpointModel,
   EndpointStyle,
@@ -493,6 +499,8 @@ import type {
   WorkspaceActionCardView,
   WorkspaceBoot,
   WorkspaceBootPart,
+  WorkspaceEmail,
+  WorkspaceEmailInput,
   WorkspaceLimits,
   WorkspaceMode,
   WorkThreadResult,
@@ -3165,6 +3173,26 @@ export interface ApiClient {
     restart(orgId: string, agentId: string): Promise<void>;
   };
   /**
+   * The agents' own email addresses (ADR 0354), where the workspace has them (`OrgSummary.agentMail`); 404
+   * `agent_mail.off` elsewhere. Only who edits an agent (`Agent.canEdit`) reads and sets its email (403 otherwise).
+   * Optional so older fakes type-check (`createHttpApi` has it).
+   */
+  agentEmail?: {
+    list(
+      orgId: string,
+      agentId: string,
+      query?: { filter?: AgentEmailFilter; q?: string; cursor?: string },
+    ): Promise<AgentEmailPage>;
+    /** 404 `agent_mail.thread_not_found`. */
+    thread(orgId: string, agentId: string, threadId: string): Promise<AgentEmailConversation>;
+    settings(orgId: string, agentId: string): Promise<AgentEmailSettings>;
+    /** 422 `agent_mail.rule` (`params.entry`: the one that is neither an address nor a domain); nothing is saved. */
+    update(orgId: string, agentId: string, input: AgentEmailInput): Promise<AgentEmailSettings>;
+    /** The workspace's, for who may `configure`. */
+    workspace(orgId: string): Promise<WorkspaceEmail>;
+    updateWorkspace(orgId: string, input: WorkspaceEmailInput): Promise<WorkspaceEmail>;
+  };
+  /**
    * Proxies for agents (ADR 0262): the workspace's and each computer's own, never with their user or password. A
    * computer's own wins there; either comes before a person's lent internet and the usual way.
    */
@@ -3177,6 +3205,24 @@ export interface ApiClient {
     test(orgId: string, input: { machineId: string | null; url?: string }): Promise<AgentProxyTest>;
     /** Saves the proxy an agent's card offers, then tests it. */
     fromCard(orgId: string, messageId: string): Promise<{ proxy: AgentProxyView; test: AgentProxyTest }>;
+  };
+  /**
+   * The workspace's own domain for its agents' email (ADR 0354), for who may configure it. 404 `agent_mail.off` where
+   * agents have no email; each call answers how the domain is now, null without one.
+   */
+  emailDomain?: {
+    get(orgId: string): Promise<EmailDomain | null>;
+    /**
+     * Also starts an expired one again. 400 `agent_mail.domain_invalid`; 409 `agent_mail.domain_taken`,
+     * `agent_mail.domain_exists`, `agent_mail.domain_has_email` (`params.suggestion`: a name to use instead); 429
+     * `agent_mail.domain_limit`.
+     */
+    add(orgId: string, domain: string): Promise<EmailDomain | null>;
+    /** Looks for its records now. */
+    check(orgId: string): Promise<EmailDomain | null>;
+    /** Puts the agents' addresses on it, or back. 409 `agent_mail.domain_not_ready`. */
+    use(orgId: string, inUse: boolean): Promise<EmailDomain | null>;
+    remove(orgId: string): Promise<EmailDomain | null>;
   };
   /**
    * Browser profiles (ADR 0110): named, shared logins on one computer. Everyone sees the list; creating, choosing

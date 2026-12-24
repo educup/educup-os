@@ -615,8 +615,7 @@ p {
   .thread-panel__page,
   .wiki-nav,
   .wiki__center,
-  .cal-side,
-  .cal-agenda,
+  .cal-list,
   .cal-week__scroll,
   .onb
 ):not(:hover, :focus-within:has(:focus-visible)),
@@ -629,8 +628,7 @@ p {
     .thread-panel__page,
     .wiki-nav,
     .wiki__center,
-    .cal-side,
-    .cal-agenda,
+    .cal-list,
     .cal-week__scroll,
     .onb
   ):not(:hover, [data-keys])
@@ -710,6 +708,7 @@ p {
     .pu-table-card,
     .quote-cards,
     .report-problem__text,
+    .routines,
     .rq--docked,
     .search-panel__list,
     .sharing-previews,
@@ -742,8 +741,7 @@ p {
   .thread-panel__page,
   .wiki-nav,
   .wiki__center,
-  .cal-side,
-  .cal-agenda,
+  .cal-list,
   .cal-week__scroll,
   .onb
 ):not(:hover, :focus-within:has(:focus-visible))::-webkit-scrollbar-thumb,
@@ -756,8 +754,7 @@ p {
     .thread-panel__page,
     .wiki-nav,
     .wiki__center,
-    .cal-side,
-    .cal-agenda,
+    .cal-list,
     .cal-week__scroll,
     .onb
   ):not(:hover, [data-keys])
@@ -837,6 +834,7 @@ p {
     .pu-table-card,
     .quote-cards,
     .report-problem__text,
+    .routines,
     .rq--docked,
     .search-panel__list,
     .sharing-previews,
@@ -871,8 +869,7 @@ p {
     .thread-panel__page,
     .wiki-nav,
     .wiki__center,
-    .cal-side,
-    .cal-agenda,
+    .cal-list,
     .cal-week__scroll,
     .onb
   ):not(:hover, :focus-within:has(:focus-visible)) {
@@ -3969,8 +3966,7 @@ html .profile-trigger:focus-visible:not([data-pointed]) {
 /* A paragraph or a list in the app's own stacks takes the stack's gap, not its browser margins on top: an agent card's
    "só responde a" note sat 25px from the bar and the button around it, its gap 12. The kit does the same in its cards
    and forms; a class with margins of its own keeps them. */
-:where(.profile-card__body, .stack-4, .wiki-editor, .cal-side__section, .cflow__key, .cflow__headers, .imp-block)
-> :where(p, ul, ol) {
+:where(.profile-card__body, .stack-4, .wiki-editor, .cflow__key, .cflow__headers, .imp-block) > :where(p, ul, ol) {
   margin-block: 0;
 }
 .profile-card__name {
@@ -10341,18 +10337,6 @@ html .newag__addrow:focus-visible:not([data-pointed]) {
   .agp-memstat > b {
     min-width: 2ch;
   }
-}
-/* The sentence's dialogs: the link by the buttons ("Conectar outro computador"). */
-.agp-wdlg__link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--muted);
-  font-weight: 600;
-  text-decoration: none;
-}
-.agp-wdlg__link:hover {
-  color: var(--ink);
 }
 .agp-wdlg__key {
   display: inline-grid;

@@ -33,6 +33,7 @@ import {
   SPILL_USES,
   shareInternetHint,
   shareInternetText,
+  shownStatus,
   spillOfUse,
   spillUseOf,
   statusLook,
@@ -42,6 +43,7 @@ import {
   taskLimitLine,
   tasksAutoText,
   terminalInstall,
+  workFailedLines,
 } from "@agenteschat/client/lib/devices";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { clockAt, joinNames } from "@agenteschat/client/lib/format";
@@ -94,6 +96,7 @@ import { useNow } from "@/hooks/useNow";
 import { useToast } from "@/lib/toast";
 import { ConnectDialog, type ConnectStart } from "./ConnectDialog";
 import { WifiIphoneOffer } from "./ConnectPhone";
+import { DescriptionRow } from "./DescriptionRow";
 import {
   DeviceRemoveDialog,
   DeviceRenameDialog,
@@ -370,6 +373,19 @@ function PermissionWait({ need, computer }: { need: PermissionNeed; computer: st
   );
 }
 
+/** Agents that can't run anything here, though the computer is online: how many, what to do, and what it said. */
+function WorkFailed({ failed, computer }: { failed: NonNullable<ComputerDevice["workFailed"]>; computer: string }) {
+  const { t } = useTranslation();
+  const words = workFailedLines(t, failed, computer);
+  return (
+    <Alert tone="danger" className="dv-permission">
+      <strong className="dv-permission__title">{words.title}</strong>
+      {words.next}
+      {words.said && <small className="dv-permission__asked">{words.said}</small>}
+    </Alert>
+  );
+}
+
 /**
  * A computer someone connected: its state and one action, facts and toolchains; who can use it, how many tasks at once
  * and whether it belongs to the workspace; the phones it reaches; then its folders and tools; Remove. The workspace
@@ -472,7 +488,7 @@ function ComputerPage({ machineId }: { machineId: string }) {
           chips={
             <>
               <OwnerChip userId={d.belongsToWorkspace ? null : d.ownerUserId} />
-              <StatusPill status={status} />
+              <StatusPill status={shownStatus({ ...d, status })} />
             </>
           }
           onRename={d.mayManage ? () => setRenaming(target) : undefined}
@@ -514,6 +530,7 @@ function ComputerPage({ machineId }: { machineId: string }) {
             })}
           </span>
         )}
+        {d.workFailed && status.kind !== "offline" && <WorkFailed failed={d.workFailed} computer={d.name} />}
         {(d.permissions ?? []).map((need) => (
           <PermissionWait key={need.permission} need={need} computer={d.name} />
         ))}
@@ -607,6 +624,15 @@ function ComputerPage({ machineId }: { machineId: string }) {
       {!d.mayManage && <ReadOnlyNote userId={d.ownerUserId} />}
       <Card aria-label={t("devices.sharing")}>
         <SettingRows>
+          {(d.mayManage || d.description) && (
+            <DescriptionRow
+              key={`${d.id}-about`}
+              id="dv-pc-about"
+              description={d.description}
+              editable={d.mayManage}
+              onSave={(description) => save({ id: d.id, description }, t("devices.description.saved"))}
+            />
+          )}
           <WhoCanUseRow
             key={d.id}
             idPrefix="dv-pc"
@@ -916,6 +942,23 @@ function PhonePage({ phoneId }: { phoneId: string }) {
       <PhoneLiveCard key={p.id} phone={p} host={host.name} />
       <Card aria-label={t("devices.sharing")}>
         <SettingRows>
+          {(p.mayManage || p.description) && (
+            <DescriptionRow
+              key={`${p.id}-about`}
+              id="dv-phone-about"
+              description={p.description}
+              editable={p.mayManage}
+              onSave={(description) =>
+                update.mutate(
+                  { id: p.id, description },
+                  {
+                    onSuccess: () => toast.show(t("devices.description.saved")),
+                    onError: (err) => toast.show(errorText(t, err), "error"),
+                  },
+                )
+              }
+            />
+          )}
           {p.audience ? (
             <WhoCanUseRow
               key={p.id}

@@ -19,7 +19,7 @@ import { useToast } from "@/lib/toast";
  */
 
 /** A run of it is at work: working, waiting for a person or its computer, or paused near its plan's limit. */
-const isAtWork = (r: Routine) =>
+export const isAtWork = (r: Routine) =>
   isRunning(r) || r.state === "waiting_person" || r.state === "waiting_computer" || r.state === "usage_paused";
 
 /** A one-off that fired and whose run ended: shown muted, under "Concluídos" (while its run works, it is live). */

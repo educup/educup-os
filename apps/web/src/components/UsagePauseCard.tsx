@@ -4,6 +4,8 @@ import { ownsAgentAs } from "@agenteschat/client/lib/agent-owner";
 import { managesAgent } from "@agenteschat/client/lib/audience";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { clockAt } from "@agenteschat/client/lib/format";
+import { planOfKind } from "@agenteschat/client/lib/no-ai";
+import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import {
   answerAnywayOpen,
   mayAnswerAnyway,
@@ -21,10 +23,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type ButtonHTMLAttributes, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { brainLinkFor, useAgentBrainOpener } from "@/components/agent-brain-opener";
+import { useConnectAi } from "@/components/connect-ai-context";
 import { useOrg } from "@/components/org-context";
 import { RequestDone, RequestOpen } from "@/components/RequestCard";
 import { SeeUsageQueue, UsageQueueDialog } from "@/components/UsageQueue";
+import { useWhoThinks } from "@/components/who-thinks-context";
 import { useTimed } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
@@ -130,32 +133,28 @@ export function UsageWaitCancel({ message, wait }: { message: Message; wait: Usa
     usageWaitTitle(t, i18n.language, message.meta, wait, agent?.name ?? t("channel.unknownAgent"), new Date(at));
   // Drawn again only when its words change, not every minute.
   const now = useNow(60_000, (at) => `${sentenceAt(at)}\n${checkedAt(at) ?? ""}`);
-  // At a plan's limit, one more account of its AI, signed in from its "Who thinks" opened in place.
-  const brain = agent?.brain;
-  const openBrain = useAgentBrainOpener();
+  const connect = useConnectAi();
+  const thinks = useWhoThinks();
   const navigate = useNavigate();
   const sentence = sentenceAt(now);
+  // At a plan's limit, one more AI for it, on that plan's sign-in when it is Claude's or ChatGPT's.
+  const brain = agent?.brain;
+  const plan = !brain?.provider && (brain?.kind === "claude_code" || brain?.kind === "codex") ? brain.kind : null;
+  const addAi = connect && agent && !isRightHand(agent);
   const onFix = !fix
     ? null
     : fix === "addAccount"
-      ? openBrain(
-          agentId || undefined,
-          brainLinkFor(
-            brain?.provider
-              ? undefined
-              : brain?.kind === "claude_code"
-                ? "claude"
-                : brain?.kind === "codex"
-                  ? "chatgpt"
-                  : undefined,
-          ),
-        )
-      : () =>
-          void navigate({
-            to: "/org/$orgId/agents/$agentId",
-            params: { orgId: org.id, agentId },
-            search: { tab: "settings", sec: fix === "raiseBudget" ? "budget" : "brain" },
-          });
+      ? addAi
+        ? () => connect.open({ account: true, agentIds: [agentId], ...(plan ? { start: planOfKind(plan) } : {}) })
+        : null
+      : fix === "changeModel"
+        ? () => thinks?.open(agentId)
+        : () =>
+            void navigate({
+              to: "/org/$orgId/agents/$agentId",
+              params: { orgId: org.id, agentId },
+              search: { tab: "settings", sec: "budget" },
+            });
   return (
     <>
       <RequestOpen

@@ -359,7 +359,6 @@
     "switchAgents": "Agen",
     "switchChannels": "Kanal",
     "switchPeople": "Orang",
-    "switchNone": "Tidak ada percakapan dengan nama itu.",
     "switchWorking": "sedang bekerja",
     "join": "Gabung ke kanal",
     "sending": "Mengirim…",
@@ -954,7 +953,6 @@
     "filter": {
       "all": "Semua"
     },
-    "nothing": "Tidak ada hasil untuk “{{q}}”.",
     "filters": "Filter",
     "filterWord": {
       "from": "Dari",
@@ -1158,8 +1156,7 @@
       "search": "Cari kota atau zona",
       "useOrg": "Pakai zona waktu ruang kerja",
       "suggested": "Disarankan",
-      "all": "Semua",
-      "none": "Tidak ada zona waktu dengan nama itu"
+      "all": "Semua"
     }
   },
   "delete": {
@@ -1244,7 +1241,6 @@
     "viewList": "Daftar",
     "viewBoard": "Papan",
     "search": "Cari tugas",
-    "noMatch": "Tidak ada tugas dengan nama itu.",
     "list": {
       "mine": "Untukmu",
       "in_progress": "Sedang dikerjakan",
@@ -1364,7 +1360,6 @@
     "all": "Semua",
     "recent": "Baru dipelajari",
     "mostUsed": "Paling sering dipakai",
-    "noMatch": "Tidak ada memori yang cocok.",
     "gone": "Memori ini sudah tidak ada.",
     "of": "Memori {{name}}",
     "uses_other": "Dipakai {{count}} kali",
@@ -1429,30 +1424,31 @@
   },
   "calendar": {
     "proposalBy": "Usulan {{name}}",
+    "withNames": "Bersama {{names}}",
     "confirm": "Konfirmasi",
-    "due": "tenggat",
+    "tomorrow": "Besok",
+    "earlier": "Lebih awal hari ini",
+    "line": "{{what}}, {{more}}",
+    "event": "Acara",
+    "call": "Panggilan",
+    "callIn": "Panggilan di {{place}}",
+    "callWith": "Panggilan dengan {{name}}",
+    "taskDue": "Tenggat tugas",
     "allDay": "sepanjang hari",
-    "until": "sampai {{time}}",
+    "areIn_other": "{{names}} ada di panggilan",
+    "lodiJoins": "{{name}} ikut",
+    "callInChannel": "Panggilan di kanal",
     "nothingThatDay": "Tidak ada jadwal.",
-    "after": "Setelahnya",
-    "showWeek": "Tampilkan minggu saja",
-    "showMonth": "Tampilkan bulan",
-    "day": "Hari",
-    "time": "Waktu",
     "repeats": "Berulang",
     "going": "Kamu ikut?",
-    "participantsCount": "Peserta · {{count}}",
     "timeRange": "{{from}} sampai {{to}}",
     "dayRange": "{{from}} sampai {{to}}",
     "noAnswer": "Belum menjawab",
-    "agentPrepares": "Menyiapkan ringkasan sebelum dimulai",
     "task": "Tugas",
     "conversation": "Percakapan",
-    "deleteEvent": "Hapus acara",
     "deleteAsk": "Hapus acara ini?",
     "starts": "Mulai",
     "ends": "Selesai",
-    "noRepeat": "Tidak berulang",
     "addPeople": "Tambah orang atau agen"
   },
   "coding": {
@@ -2055,7 +2051,6 @@
     "search": "Cari atau tempel alamat",
     "connected": "Terhubung",
     "seeAll": "Lihat semua",
-    "noResults": "Tidak ada aplikasi dengan nama itu. Coba alamatnya.",
     "soon": "Segera",
     "adminsOnly": "Hanya admin {{org}} yang bisa menghubungkan aplikasi. Minta ke salah satunya.",
     "adminsOnlyPersonal": "Hanya yang mengelola ruang kerja ini yang bisa menghubungkan aplikasi. Minta ke orang itu.",
@@ -2097,7 +2092,6 @@
       "canTitle": "Apa yang dilakukan agen dengannya",
       "address": "Alamat"
     },
-    "fromAgent": "Hubungkan aplikasi",
     "githubApp": {
       "createInBrowser": "Buat di browser"
     },
@@ -2304,7 +2298,6 @@
     "down": "Turunkan {{name}}",
     "orderChanged": "Daftar peran berubah saat kamu memindahkannya. Muat ulang lalu coba lagi.",
     "none": "Belum ada peran. Buat satu untuk memberi lebih ke beberapa orang.",
-    "noMatch": "Tidak ada peran yang cocok dengan “{{q}}”.",
     "tooMany": "Ruang kerja ini sudah punya 100 peran. Hapus satu untuk membuat yang lain.",
     "loadFailed": "Tidak bisa memuat peran. {{cause}}",
     "nobody": "Tidak ada",
@@ -2347,7 +2340,6 @@
     "everyoneCan": "Semua orang bisa",
     "only": "Hanya {{names}}",
     "notHeld": "Kamu tidak punya izin ini.",
-    "noPermissionMatch": "Tidak ada izin yang cocok dengan “{{q}}”.",
     "advanced": "Lanjutan",
     "peopleOnly": "Peran berlaku untuk orang. Setiap agen punya izinnya sendiri, di halamannya.",
     "nowAbove": "Peran ini sekarang di atas peranmu. Hanya orang yang lebih tinggi yang bisa mengubahnya.",
@@ -2402,7 +2394,6 @@
       "openAllText": "Seluruh riwayatnya terbuka untuk ruang kerja.",
       "admin": "Dengan Administrator, yang punya {{name}} melihat semua kanal.",
       "onlyGeneral": "Untuk sekarang hanya ada #general.",
-      "noMatch": "Tidak ada kanal yang cocok dengan “{{q}}”.",
       "ungrouped": "Kanal",
       "whoSees": "Siapa yang melihat",
       "invited": "Hanya yang ditambahkan",
@@ -2440,7 +2431,6 @@
   "vault": {
     "newItem": "Item baru",
     "search": "Cari di Vault",
-    "noResults": "Tidak ada yang cocok dengan “{{q}}”.",
     "missing": "Hilang",
     "usedAt": "digunakan {{when}}",
     "neverUsed": "belum digunakan",
@@ -2718,7 +2708,6 @@
     },
     "agentPick": {
       "search": "Cari agen",
-      "noMatch": "Tidak ada agen dengan nama atau peran itu.",
       "note": "Setiap agen hanya membaca aplikasi yang boleh ia akses.",
       "reads": "Membaca {{apps}}",
       "noApps": "Tidak ada aplikasi terhubung"
@@ -2861,7 +2850,7 @@
       "text": "Hubungkan aplikasi dan atur akses tiap agen di sini.",
       "viewerTitle": "Akses tiap agen muncul di sini",
       "viewerText": "Orang yang mengelola aplikasi menghubungkan aplikasi pertama.",
-      "action": "Hubungkan aplikasi"
+      "action": "Tambah aplikasi"
     },
     "board": {
       "title": "Lihat yang penting di satu dasbor",
@@ -3232,7 +3221,6 @@
       "thinking": "Berpikir",
       "working": "Bekerja",
       "ringing": "Memanggil",
-      "joining": "{{name}} akan bergabung sebentar lagi",
       "sharing": "Membagikan layarnya"
     },
     "watchScreen": "Lihat layar {{name}}",

@@ -4,11 +4,13 @@ import { join, resolve } from "node:path";
 import {
   type Adapters,
   backfillFoldedSearch,
+  createAgentMail,
   createBitwardenSource,
   createCaptchaSolverRegistry,
   createComposioClient,
   createComposioMailConnector,
   createDiskBlobStore,
+  createDomainDns,
   createErrorReporter,
   createGiphyGifs,
   createImapConnectionTester,
@@ -47,6 +49,7 @@ import {
 } from "@agenteschat/adapters";
 import { inFlightNow } from "@agenteschat/adapters/in-flight";
 import {
+  agentMailOf,
   type Config,
   ConfigError,
   composioAuthConfigs,
@@ -108,6 +111,7 @@ import {
   STARTUP_RAMP_MS,
   SURFACE_PREFIX,
   serverLending,
+  setAgentMailServer,
   setApprovalWording,
   setFontsDir,
   setMessageLinkBase,
@@ -332,6 +336,7 @@ async function boot(
   // The GIPHY key its owner may add in Settings (ADR 0091, amended 2026-10-31), made below once modules had their
   // say on the key wrappers; the GIF provider asks it on every call.
   let gifKey: GifKey | null = null;
+  const agentMail = agentMailOf(config);
   const defaults: Adapters = {
     search: createPostgresSearchResolver(database.db),
     // PGlite (native mode) is one process: nothing to tell other replicas. A break in delivery stops every app's live
@@ -375,6 +380,7 @@ async function boot(
       database.db,
       meterComposio({ db: database.db, cap: config.COMPOSIO_CALLS_PER_MONTH, pubsub: () => resolved?.pubsub }),
     ),
+    agentMail: agentMail && createAgentMail(agentMail),
     // People's Postgres databases for agents (ADR 0039): always on; every connection is checked and read-only.
     databases: createPostgresDatabaseDriver(),
     humanCheck: createHumanCheck(config, { log }),
@@ -420,6 +426,7 @@ async function boot(
   log.info("mail for agents", {
     composio: Boolean(defaults.mail?.composio),
     imap: Boolean(defaults.mail?.imap),
+    addresses: agentMail?.domain ?? "off",
   });
   log.info("browser push", defaults.webPush ? { webPush: "on", contact: vapidSubject(config) } : { webPush: "off" });
   log.info("phone push", pushModes);
@@ -520,6 +527,11 @@ async function boot(
   // Each workspace key's own model list (openai, anthropic, gemini, deepseek, moonshot), read at most hourly per key.
   enableModelListing({ keyWrappers: () => [adapters.keyWrapper], fetch, endpointFetch });
   applyBootSwitches(config);
+  setAgentMailServer(adapters.agentMail ?? null, agentMail?.onlyOrgs, {
+    orgs: agentMail?.ownDomainOrgs ?? [],
+    appHost: new URL(config.PUBLIC_URL).hostname,
+    dns: createDomainDns(),
+  });
   enableAccountContacts(config.PUBLIC_URL, adapters.email);
   // Product analytics: queued only with a collector to send it to.
   enableProductEvents(Boolean(adapters.productAnalytics));
@@ -736,6 +748,8 @@ async function boot(
   const activity = watchActivity({ jobsRunning: inFlightNow });
   const workers = startWorkers({
     db: database.db,
+    // By the signal a deploy sends: the same way out, with its drain and its hand-back.
+    ...(worker && { startOver: () => void process.kill(process.pid, "SIGTERM") }),
     handlers: engine.handlers,
     pubsub: adapters.pubsub,
     context: engine.context,
@@ -746,6 +760,7 @@ async function boot(
     siteIcons,
     approvalDigest: { publicUrl: config.PUBLIC_URL, afterHours: config.APPROVAL_REMINDER_HOURS },
     mail: { deps: engine.mail, pollSeconds: config.MAIL_POLL_SECONDS },
+    agentMail: Boolean(adapters.agentMail),
     connectors: engine.connectorDeps,
     ...(config.WIKI_GIT_SYNC
       ? {

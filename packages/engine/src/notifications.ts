@@ -734,6 +734,8 @@ export interface NotifyInput {
   noPush?: Iterable<string>;
   /** Keep the outage key for recovery without publishing a disabled down event. */
   recoveryMarker?: boolean;
+  /** In the inbox and its counts only: no banner, sound or push. */
+  quiet?: boolean;
 }
 
 /**
@@ -971,14 +973,15 @@ export async function notifyMember(
       await publishUserEvent(committed.pubsub, input.orgId, userId, {
         type: "notification.upserted",
         notification: view,
-        alert: !callQuiet && notificationAlertsOn(prefs, row),
+        alert: !input.quiet && !callQuiet && notificationAlertsOn(prefs, row),
       });
     await publishCounts(committed, input.orgId, userId);
   });
   // Their phone and browsers too (ADR 0035, 0071), through the outbox. A group pushes once while unread.
   // Never to their devices when the caller already pushed it to them (`noPush`).
   const pushed = input.noPush ? new Set(input.noPush).has(userId) : false;
-  if (row.count === 1 && !pushed && !callQuiet) await enqueuePush(deps.db, row, nowOf(deps), prefs).catch(() => false);
+  if (row.count === 1 && !pushed && !input.quiet && !callQuiet)
+    await enqueuePush(deps.db, row, nowOf(deps), prefs).catch(() => false);
   return view;
 }
 
@@ -1647,7 +1650,7 @@ export async function rewriteNotification(
   if (row) await publishRow(deps, row, !!next.freshKey, next.freshKey);
 }
 
-const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
+export const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 /**
  * Snoozed notifications whose time came (worker, every 30 s): back in the inbox on top and unread, as "Volto a avisar"

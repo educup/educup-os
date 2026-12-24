@@ -145,10 +145,12 @@ describe("protocol", () => {
     const res = await mcp(t, app.access, { jsonrpc: "2.0", id: 1, method: "tools/list" });
     expect(Number(res.headers.get("content-length"))).toBeGreaterThan(0);
     const raw = await res.text();
-    // EducUp fork: 60,159, with the routines' chat.message and chat.reaction events (ADR 0284; DIVERGENCE.md). Upstream:
-    // 60,000, raised only by what chat_actions' mark_unread (27 characters) and agent_lifecycle's department_merge (59)
-    // add.
-    expect(raw.length).toBeLessThan(60_159);
+    // EducUp fork: 60,904, with the routines' chat.message and chat.reaction events (ADR 0284; DIVERGENCE.md). Upstream:
+    // 60,000, raised only by what chat_actions' mark_unread (27 characters), agent_lifecycle's department_merge (59), the
+    // calendar in read_workspace and work (365) and agents' own email (380, ADR 0354) add: its three settings on both
+    // create_agent and update_agent, 312 of them, are names and types alone; then its reading, email_settings and the
+    // workspace's own email_domain.
+    expect(raw.length).toBeLessThan(60_904);
     expect(raw).not.toContain("$schema");
     const tools = (JSON.parse(raw) as { result: { tools: Awaited<ReturnType<typeof listTools>> } }).result.tools;
     for (const x of tools) {

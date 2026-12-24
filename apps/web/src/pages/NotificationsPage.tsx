@@ -2189,17 +2189,19 @@ export function NotificationsPage({
         ) : undefined
       }
     >
-      {needle || scope
-        ? copy.noResults
-        : caughtUp
-          ? t("notifications.calmText")
-          : filter === "waiting"
-            ? t("notifications.noneWaiting")
-            : filter === "unread"
-              ? t("notifications.noneUnread")
-              : doneView
-                ? t("notifications.noneDone")
-                : t("notifications.noneHere")}
+      {needle
+        ? t("common.noMatch", { q: query.trim() })
+        : scope
+          ? t("notifications.noneHere")
+          : caughtUp
+            ? t("notifications.calmText")
+            : filter === "waiting"
+              ? t("notifications.noneWaiting")
+              : filter === "unread"
+                ? t("notifications.noneUnread")
+                : doneView
+                  ? t("notifications.noneDone")
+                  : t("notifications.noneHere")}
     </EmptyState>
   ) : null;
 
@@ -2324,7 +2326,6 @@ export function NotificationsPage({
                 clearLabel={copy.clearAll}
                 searchLabel={copy.searchLabel}
                 searchPlaceholder={copy.searchPlaceholder}
-                noResults={copy.noResults}
                 onChange={(values) => {
                   back();
                   const value = values.at(-1) ?? "";

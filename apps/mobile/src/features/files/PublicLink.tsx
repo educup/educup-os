@@ -15,6 +15,7 @@ import {
   Toggle,
   useToast,
 } from "@/ui";
+import { confirmAction } from "../settings/parts";
 import { LoadFailed } from "../shared/FirstUse";
 import { useOrgId } from "../shared/hooks";
 import { copyText, successHaptic } from "../shared/parts";
@@ -125,7 +126,15 @@ export function PublicLink({ target }: { target: DriveLinkTarget }) {
             wide
             label={t("publicLink.revoke")}
             loading={pending === "revoke"}
-            onPress={revoke}
+            onPress={() =>
+              confirmAction({
+                title: t("publicLink.revokeTitle"),
+                text: t("publicLink.revokeText"),
+                action: t("publicLink.revoke"),
+                cancel: t("common.cancel"),
+                onConfirm: revoke,
+              })
+            }
           />
         </>
       ) : data.count > 0 ? (

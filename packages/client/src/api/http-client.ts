@@ -61,6 +61,9 @@ import type {
   AgentComputer,
   AgentDatabase,
   AgentDetail,
+  AgentEmailConversation,
+  AgentEmailPage,
+  AgentEmailSettings,
   AgentForYou,
   AgentGroup,
   AgentHolds,
@@ -154,6 +157,7 @@ import type {
   DriveLink,
   DriveLinkInspection,
   EmailChange,
+  EmailDomain,
   EndpointCheck,
   EndpointModel,
   ExternalAgent,
@@ -365,6 +369,7 @@ import type {
   WorkspaceActionCard,
   WorkspaceActionCardView,
   WorkspaceBoot,
+  WorkspaceEmail,
   WorkspaceLimits,
   WorkThreadResult,
   XcodeFixView,
@@ -445,6 +450,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         ).previews;
       }, 50)
     : undefined;
+  const emailDomain = async (orgId: string, init: Parameters<typeof request>[1] = {}, path = "") =>
+    (await request<{ domain: EmailDomain | null }>(`${org(orgId)}/email/domain${path}`, init)).domain;
   const files = createFileRequester(options);
   const inParts = createPartUploads(request, files);
   // agentes.chat itself, for its public answers (the desktop app's newest build): another origin, no cookie.
@@ -644,6 +651,23 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<void>(`${org(orgId)}/agents/${enc(agentId)}/browser/stop`, { json: {}, query: seat ? { seat } : {} }),
       restart: (orgId, agentId) => request<void>(`${org(orgId)}/agents/${enc(agentId)}/browser/restart`, { json: {} }),
     },
+    agentEmail: {
+      list: (orgId, agentId, { filter, q, cursor } = {}) =>
+        request<AgentEmailPage>(`${org(orgId)}/agents/${enc(agentId)}/email`, {
+          query: { ...(filter ? { filter } : {}), ...(q ? { q } : {}), ...(cursor ? { cursor } : {}) },
+        }),
+      thread: (orgId, agentId, threadId) =>
+        request<AgentEmailConversation>(`${org(orgId)}/agents/${enc(agentId)}/email/threads/${enc(threadId)}`),
+      settings: (orgId, agentId) => request<AgentEmailSettings>(`${org(orgId)}/agents/${enc(agentId)}/email/settings`),
+      update: (orgId, agentId, input) =>
+        request<AgentEmailSettings>(`${org(orgId)}/agents/${enc(agentId)}/email/settings`, {
+          method: "PATCH",
+          json: input,
+        }),
+      workspace: (orgId) => request<WorkspaceEmail>(`${org(orgId)}/email`),
+      updateWorkspace: (orgId, input) =>
+        request<WorkspaceEmail>(`${org(orgId)}/email`, { method: "PATCH", json: input }),
+    },
     agentProxies: {
       list: (orgId) => request<AgentProxies>(`${org(orgId)}/agent-proxies`),
       set: (orgId, input) => request<AgentProxyView>(`${org(orgId)}/agent-proxies`, { method: "PUT", json: input }),
@@ -654,6 +678,13 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<{ proxy: AgentProxyView; test: AgentProxyTest }>(`${org(orgId)}/agent-proxies/from-card`, {
           json: { messageId },
         }),
+    },
+    emailDomain: {
+      get: (orgId) => emailDomain(orgId),
+      add: (orgId, domain) => emailDomain(orgId, { json: { domain } }),
+      check: (orgId) => emailDomain(orgId, { json: {} }, "/check"),
+      use: (orgId, inUse) => emailDomain(orgId, { method: "PATCH", json: { inUse } }),
+      remove: (orgId) => emailDomain(orgId, { method: "DELETE" }),
     },
     browserProfiles: {
       list: async (orgId, machineId) =>

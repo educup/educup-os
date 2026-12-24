@@ -191,6 +191,16 @@ test("publicHttpsFetch stops waiting for DNS when the request expires", async ()
   expect(https.sent).toHaveLength(0);
 });
 
+test("publicHttpsFetch: a status `Response` can't hold (999, some sites' answer to robots) fails instead of hanging", async () => {
+  const guarded = publicHttpsFetch({
+    resolve: async () => [{ address: "93.184.216.34", family: 4 }],
+    request: fakeHttps({ status: 999, headers: {}, body: "no" }).request,
+  });
+  const said = await refusal(guarded("https://robots.example.com/"));
+  expect(said).toBeInstanceOf(TypeError);
+  expect((said as Error).message).toBe("robots.example.com answered with status 999");
+});
+
 test("publicHttpsFetch hands a redirect back unfollowed when asked with redirect: manual", async () => {
   const https = fakeHttps({ status: 301, headers: { location: "https://169.254.169.254/" }, body: "<Error/>" });
   const guarded = publicHttpsFetch({

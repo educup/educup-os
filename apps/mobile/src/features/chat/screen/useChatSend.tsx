@@ -885,7 +885,7 @@ export function useChatSend({
       attachLink.open({ paste });
       return;
     }
-    sheet.open(<PlusActions paste={paste} onPick={(p) => void onPlus(p)} />);
+    sheet.open(<PlusActions paste={paste} onPick={(p) => void pickPlus(p)} />);
   };
   const onPlus = async (pick: PlusPick) => {
     // A next step of the "+" stacks over it at once (a reminder, a mission's summary): a flick down goes back
@@ -983,6 +983,10 @@ export function useChatSend({
     }
   };
 
+  /** The camera and the pickers throw what the system couldn't hand over (a video it failed to convert): said, not lost. */
+  const pickPlus = (pick: PlusPick) =>
+    onPlus(pick).catch(() => toast({ title: t("mobile.files.loadFailed"), icon: "x" }));
+
   // ── Composer and keyboard ──
   // The field is its own piece (`ChatComposer`), handed things that stay the same from one render of the conversation
   // to the next: an agent's work arrives here many times a second, and none of it redraws the field under the
@@ -993,7 +997,7 @@ export function useChatSend({
   const plusFromField = useLatest(openPlus);
   // What the panel hands back: the photos it picked or took, and the picks that go on as the sheet's do.
   const attachFromPanel = useLatest(addPending);
-  const pickFromPanel = useLatest((pick: PlusPick) => void onPlus(pick));
+  const pickFromPanel = useLatest((pick: PlusPick) => void pickPlus(pick));
   // Emojis, GIFs and stickers beside the mic or send: one tap from the field, whatever it holds.
   const mediaFromField = useLatest(openMedia);
   const canSendMedia = mediaTabs.length > 0;

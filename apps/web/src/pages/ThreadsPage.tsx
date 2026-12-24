@@ -3,6 +3,7 @@ import {
   useChannels,
   useMarkAllThreadsRead,
   useMissionList,
+  useTasksUnread,
   useThreadList,
   useUnreadThreads,
 } from "@agenteschat/client";
@@ -29,7 +30,7 @@ import {
   PageHeader,
   Refreshing,
   SearchField,
-  Segmented,
+  Tabs,
   Toolbar,
 } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -132,7 +133,8 @@ export function ThreadsPage({
   const groups = useMemo(() => byPlace(threads), [threads]);
   const controls = useThreadControls();
   const toast = useToast();
-  const unread = useUnreadThreads(org.id).data?.count ?? 0;
+  // The button reads the tasks' conversations too, so it stays while one has something unread.
+  const unread = (useUnreadThreads(org.id).data?.count ?? 0) + useTasksUnread(org.id).unread;
   const markAllRead = useMarkAllThreadsRead(org.id);
   const selected = threads.filter((x) => picked.has(x.id));
   const filtered = Boolean(channel.length || agent.length || needsYou || mine || query);
@@ -230,24 +232,26 @@ export function ThreadsPage({
             )
           }
         />
-        <div className="threads-tabs">
-          {missions ? (
+        {missions ? (
+          <div className="threads-tabs">
             <TaskViews value="missions" />
-          ) : (
-            <Segmented
-              label={t("threads.tabsLabel")}
-              value={tab}
-              onValueChange={(v) => {
-                setTab(v);
-                setOpenId(null);
-              }}
-              options={THREAD_TABS.filter((v) => v !== "missions").map((v) => ({
-                value: v,
-                label: t(`threads.tabs.${v}`),
-              }))}
-            />
-          )}
-        </div>
+          </div>
+        ) : (
+          <Tabs
+            label={t("threads.tabsLabel")}
+            value={tab}
+            onValueChange={(v) => {
+              setTab(v);
+              setOpenId(null);
+            }}
+            items={THREAD_TABS.filter((v) => v !== "missions").map((v) => ({
+              value: v,
+              label: t(`threads.tabs.${v}`),
+            }))}
+          >
+            {null}
+          </Tabs>
+        )}
         {!nothingYet && (
           <Toolbar
             search={
@@ -286,7 +290,6 @@ export function ThreadsPage({
                       clearLabel={copy.clearOf(t("threads.filterChannel"))}
                       searchLabel={copy.searchLabel}
                       searchPlaceholder={copy.searchPlaceholder}
-                      noResults={copy.noResults}
                     />
                   ),
                 },
@@ -304,7 +307,6 @@ export function ThreadsPage({
                       clearLabel={copy.clearOf(t("threads.filterAgent"))}
                       searchLabel={copy.searchLabel}
                       searchPlaceholder={copy.searchPlaceholder}
-                      noResults={copy.noResults}
                     />
                   ),
                 },

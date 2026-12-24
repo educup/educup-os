@@ -372,7 +372,11 @@ export function WikiScreen({ folder = "" }: { folder?: string }) {
       ) : search ? (
         found.length === 0 ? (
           pages.length > 0 ? (
-            <NoResults title={t("wiki.noMatch")} label={t("filters.clearSearch")} onPress={() => setQ("")} />
+            <NoResults
+              title={t("common.noMatch", { q: q.trim() })}
+              label={t("filters.clearSearch")}
+              onPress={() => setQ("")}
+            />
           ) : null
         ) : (
           <Animated.View key="found" {...fade}>

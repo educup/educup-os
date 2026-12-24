@@ -87,6 +87,16 @@ export const afterSealing = (check: () => void) => waitFor(check, { timeout: 10_
 
 export const screen = () => within(document.body);
 
+/** A routine's row, by its name. */
+export const routineRow = (name: string) =>
+  screen().getByText(name, { selector: ".routine-row__name > span" }).closest("li") as HTMLElement;
+/** Opens a row, and hands back the details. */
+export async function openRoutine(name: string) {
+  fireEvent.click(within(routineRow(name)).getByRole("button"));
+  await settle(4);
+  return screen().getByRole("dialog", { name });
+}
+
 /** Opens the ⋯ ("Mais opções") inside `scope` from the keyboard, as Radix menus open in a test, and returns the menu. */
 export async function openMore(scope: HTMLElement) {
   const trigger = within(scope).getByRole("button", { name: "Mais opções" });

@@ -96,10 +96,12 @@ export function FilesTextOnlyFix({ message: m }: { message: Message }) {
 export function FailureActions({
   failedAgent,
   code,
+  params,
   runId,
 }: {
   failedAgent: string;
   code: string | undefined;
+  params?: Record<string, unknown>;
   runId: string | undefined;
 }) {
   const { t } = useRowEnv();
@@ -107,11 +109,15 @@ export function FailureActions({
   const meId = useRowMeId();
   const dir = useRowDirectory();
   const held = usePlanHold(orgId, org) !== null;
-  const fix = failedRunFix(code, {
-    keys: can(org, "manage_credentials") && !held,
-    admin: managesAgent(dir.agentById.get(failedAgent)),
-    owner: ownsIn(dir.memberById, meId, dir.agentById.get(failedAgent)),
-  });
+  const fix = failedRunFix(
+    code,
+    {
+      keys: can(org, "manage_credentials") && !held,
+      admin: managesAgent(dir.agentById.get(failedAgent)),
+      owner: ownsIn(dir.memberById, meId, dir.agentById.get(failedAgent)),
+    },
+    params,
+  );
   return (
     <>
       {fix ? (
@@ -277,13 +283,18 @@ export const AgentReceiptLine = memo(function AgentReceiptLine({
         <Button
           variant="ghost"
           size="sm"
-          label={action === "retry" ? t(retrying ? "receipts.retrying" : "receipts.retry") : t("noAi.action")}
+          label={action === "retry" ? t(retrying ? "receipts.retrying" : "receipts.retry") : t("connectAi.title.any")}
           loading={action === "retry" && retrying}
           onPress={act}
         />
       ) : null}
       {failedAgent ? (
-        <FailureActions failedAgent={failedAgent} code={failure?.code} runId={receipt?.runOf?.[failedAgent]} />
+        <FailureActions
+          failedAgent={failedAgent}
+          code={failure?.code}
+          params={failure?.params}
+          runId={receipt?.runOf?.[failedAgent]}
+        />
       ) : null}
       {mine && !held && receipt?.noAi && receipt.server?.kept ? <KeptAnswer messageId={m.id} /> : null}
     </Animated.View>
@@ -550,7 +561,7 @@ function ReceiptsSheet({
         <Button
           variant={action === "connect" ? "primary" : "secondary"}
           wide
-          label={action === "retry" ? t("receipts.retry") : t("noAi.action")}
+          label={action === "retry" ? t("receipts.retry") : t("connectAi.title.any")}
           onPress={onAction}
         />
       ) : null}

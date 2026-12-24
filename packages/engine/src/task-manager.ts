@@ -378,7 +378,8 @@ const CARD_OF_RUN = sql`(case when r.status in ('waiting_approval', 'waiting_inp
  * room, not a background run), as `anchorsSql`'s `handed_at`. An agent's line counts that work from there.
  */
 // Built when first asked, not as the module loads: `agent-work` may still be loading then (an import cycle).
-const handedAt = () => sql`(case when not r.background and ${agentsOnlyIn("c")} and c.dm_key not like 'routine|%' then (
+const handedAt = () => sql`(case when not r.background and ${agentsOnlyIn("c")} and c.dm_key not like 'routine|%'
+  and c.dm_key not like 'mail|%' then (
     select max(ac.created_at) from ${agentConsultations} ac where ac.org_id = r.org_id and ac.target_run_id = r.id) end)`;
 
 /** The runs the caller sees, by status (`active`: still on; else ended since `since`). */

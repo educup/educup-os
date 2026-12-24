@@ -2,6 +2,7 @@ import type { PubSub } from "@agenteschat/adapters";
 import { and, asc, type Database, desc, eq, gte, inArray, isNull, lt, schema, sql } from "@agenteschat/db";
 import { MODEL_TIERS, type ModelTier, nanoUsdToUsd, parseCustomModel } from "@agenteschat/providers";
 import { othersPersonalTools } from "./agent-audit";
+import { renameInboxes } from "./agent-mail/addresses";
 import { getAgent } from "./agents";
 import { decidableBySql } from "./approvals";
 import {
@@ -33,6 +34,8 @@ import { proposalsWaitingFor } from "./context/proposals";
 import { invalidateDefaults, modelInfoFor, requireWorkspaceDefaultProvider } from "./credentials";
 import { ConflictError, ForbiddenError, isUniqueViolation, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent, publishChannelsChanged } from "./events";
+import { billedToPlatform } from "./limits";
+import { followWorkspaceName } from "./machine-provisioning";
 import {
   AGENT_MEDIA_LEVELS,
   type AgentMediaLevel,
@@ -285,6 +288,10 @@ export async function updateOrgSettings(
         .where(eq(organizationSettings.orgId, orgId));
       return (row?.autoModels ?? {}) as AutoModels;
     };
+    if (input.name !== undefined) {
+      const name = input.name.trim();
+      if ((await followWorkspaceName(tx, orgId, name)) !== name) await renameInboxes(tx, orgId);
+    }
     if (input.name !== undefined || input.context !== undefined) {
       await tx
         .update(organizations)
@@ -1077,7 +1084,7 @@ async function usageReportInRange(db: Database, orgId: string, month: ReturnType
         eq(usageRecords.orgId, orgId),
         gte(usageRecords.createdAt, since),
         lt(usageRecords.createdAt, until),
-        eq(usageRecords.billedTo, "platform"),
+        billedToPlatform,
         personalActivityVisibleSql(orgId, sql`${usageRecords.agentId}`, null),
       ),
     );

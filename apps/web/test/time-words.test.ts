@@ -85,6 +85,11 @@ const UNNAMED: Record<string, Record<string, number>> = {
     "apps/web/src/pages/ChannelPage.tsx MessageApproval asOfNow": 2,
     "apps/web/src/pages/agent/ComputerNow.tsx ComputerNow isWaitingHandoff": 1,
     "packages/client/src/lib/message-approval.ts useMessageApproval Date.now()": 1,
+    // The time only starts a direct call's clock, once, and each is asked again as the call or its room moves.
+    "apps/web/src/calls/CallProvider.tsx CallProvider callSeats": 1,
+    "apps/web/src/calls/CallStage.tsx useCallSeats callSeats": 1,
+    "apps/web/src/calls/ConversationCall.tsx ConversationCall seatedIn": 1,
+    "apps/web/src/calls/GuestCalls.tsx GuestCalls seatedIn": 1,
     // Each sets a timer for the moment what it shows ends.
     "packages/client/src/browser/captcha-view.ts useCaptchaFor captchaShownFor": 1,
     "packages/client/src/browser/captcha-view.ts useCaptchaPlaces captchaShownFor": 1,
@@ -111,7 +116,7 @@ const UNNAMED: Record<string, Record<string, number>> = {
     "apps/web/src/components/Standing.tsx OtherWorkspaces workspaceNotes": 1,
     "apps/web/src/components/TeamPlan.tsx TeamMapDialog proposedRoutineWhen": 2,
     "apps/web/src/components/TeamPlan.tsx TeamPlanBody proposedRoutineWhen": 1,
-    "apps/web/src/components/calendar/EventDetails.tsx EventDetails new Date()": 1,
+    "apps/web/src/components/calendar/EventCard.tsx EventCard new Date()": 1,
     "apps/web/src/components/calendar/EventRepeat.tsx CustomRepeatDialog new Date()": 2,
     "apps/web/src/components/new-agent/NewAgentDialog.tsx NewAgentDialog proposedRoutineWhen": 1,
     "apps/web/src/components/new-agent/ProposalReview.tsx RoutineDialog proposedRoutineWhen": 1,
@@ -136,6 +141,7 @@ const UNNAMED: Record<string, Record<string, number>> = {
     "apps/web/src/components/UsagePauseCard.tsx UsagePauseCardView clockAt": 1,
     "apps/web/src/components/UsagePauseCard.tsx UsagePauseCardView usagePauseText": 1,
     "apps/web/src/components/ai/AiAccounts.tsx AccountNotes signInNote": 1,
+    "apps/web/src/components/calendar/EventForm.tsx When new Date()": 2,
     "apps/web/src/pages/ChannelPage.tsx ChannelView todayStart": 1,
     "apps/web/src/pages/ChannelPage.tsx MessageRow serverBody": 1,
     "apps/web/src/pages/HomePage.tsx InboxRow latestText": 1,

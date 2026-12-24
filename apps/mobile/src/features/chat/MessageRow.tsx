@@ -54,7 +54,7 @@ import { formatPercent } from "@agenteschat/client/lib/format";
 import { githubCommentOf } from "@agenteschat/client/lib/github-comment";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { chippedTasksOf, issueWorkOf } from "@agenteschat/client/lib/issues";
-import { inWorkThread, workContinuable, workIsOver, workRequester } from "@agenteschat/client/lib/long-work";
+import { failedContinuable, inWorkThread, workIsOver, workRequester } from "@agenteschat/client/lib/long-work";
 import { brainUnavailableOf, messageToolOff } from "@agenteschat/client/lib/machine-outages";
 import { isMediaAfterReply, messageMediaOf } from "@agenteschat/client/lib/media";
 import { memberRoleColor } from "@agenteschat/client/lib/member-groups";
@@ -581,8 +581,8 @@ function RowBody({
   const stopped = isAgent && m.agentRunId && !mediaAfter ? stoppedOf(meta) : null;
   // The reply of a run that reached its step limit: the same line, with Continuar.
   const atLimit = isAgent && m.agentRunId && !stopped && !mediaAfter ? stepLimitOf(meta) : null;
-  // A long work's end after its AI provider failed: Continuar under it too.
-  const providerCut = isAgent && m.agentRunId && !stopped && !atLimit ? workContinuable(meta) : null;
+  // A long work's end after its AI provider failed, or an answer cut off midway: Continuar under it too.
+  const providerCut = isAgent && m.agentRunId && !stopped && !atLimit ? failedContinuable(meta) : null;
   const approvalId = approvalIdOf(meta);
   const question = isAgent ? questionOf(meta) : null;
   // An agent asks a person for a secret for its computer (ADR 0027).
@@ -1876,7 +1876,12 @@ function StoppedLine({
           />
         ) : null}
         {m.author.id ? (
-          <FailureActions failedAgent={m.author.id} code={workContinuable(m.meta)?.code} runId={runId} />
+          <FailureActions
+            failedAgent={m.author.id}
+            code={failedContinuable(m.meta)?.code}
+            params={failedContinuable(m.meta)?.params}
+            runId={runId}
+          />
         ) : null}
       </View>
     );

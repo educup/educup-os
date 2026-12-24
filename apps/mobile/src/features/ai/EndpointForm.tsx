@@ -308,7 +308,7 @@ export function EndpointForm({
               />
             ) : null}
             {shown.length === 0 ? (
-              <GroupedFooter>{t("endpoint.noMatch", { query: query.trim() })}</GroupedFooter>
+              <GroupedFooter>{t("common.noMatch", { q: query.trim() })}</GroupedFooter>
             ) : (
               <GroupedList>
                 {shown.map((m) => (

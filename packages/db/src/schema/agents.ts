@@ -389,8 +389,9 @@ export const agents = pgTable(
     /** Sites its browser may open (ADR 0040, `*.example.com` matches the domain too); null = any site. */
     browserAllowedDomains: text().array(),
     /**
-     * The connected computer its browser last ran on (ADR 0040): a mission's
-     * or its own. The live view, take over and Stop follow it.
+     * The connected computer its browser last ran on (ADR 0040): a mission's,
+     * one a run moved it to, or its own. The live view, take over and Stop
+     * follow it while it still holds (`browserElsewhere`).
      */
     browserMachineId: uuid(),
     /** Its default browser (ADR 0110): a profile it is granted; null = its own browser. */
@@ -471,6 +472,8 @@ export const agents = pgTable(
     voiceSource: text().$type<"auto" | "chosen">(),
     /** How lively its face is in calls (ADR 0298): it scales how often it nods and glances. */
     callLook: text().$type<"calm" | "natural" | "expressive">().notNull().default("calm"),
+    /** How fast it speaks in calls, chosen by the people who may change its voice. */
+    callPace: text().$type<"slower" | "normal" | "faster">().notNull().default("normal"),
     /** The room its camera shows in calls (`CAMERA_SCENES`), as a person chose it. Null: its default room. */
     cameraScene: text(),
     /**
@@ -507,6 +510,7 @@ export const agents = pgTable(
         and (${t.ownerUserId} is not null or ${t.archivedAt} is not null))`,
     ),
     check("agents_call_look", sql`${t.callLook} in ('calm', 'natural', 'expressive')`),
+    check("agents_call_pace", sql`${t.callPace} in ('slower', 'normal', 'faster')`),
     // Machines are only soft-deleted (and `deleteMachine` clears this column first).
     foreignKey({ columns: [t.orgId, t.machineId], foreignColumns: [machines.orgId, machines.id] }),
     // No action (a composite SET NULL would null `org_id` too): code clears it before an account row goes.
@@ -625,6 +629,13 @@ export const organizationSettings = pgTable("organization_settings", {
    * person a month; `perPerson` is read by a later phase of that ADR. Validated in code (`personalAgentSettings`).
    */
   personalAgents: jsonb().$type<PersonalAgentSettings>().notNull().default({}),
+  /**
+   * The workspace's part of its agents' email addresses (ADR 0354), chosen with the first one. Renaming the workspace
+   * leaves it as it is.
+   */
+  mailSlug: text().unique(),
+  /** New agents get an email address, where the server gives them (ADR 0354). On without a row. */
+  mailNewAgents: boolean().notNull().default(true),
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 

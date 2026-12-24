@@ -82,6 +82,7 @@ import {
   storeMachineExecutors,
   storeMachinePermissions,
   storeMachineToolchains,
+  storeMachineWorkers,
 } from "./machine-access";
 import {
   accountsToRemove,
@@ -1097,7 +1098,8 @@ export function createMachineHub(deps: MachineHubDeps) {
           frame.clis ||
           frame.windowsBuild ||
           frame.app ||
-          frame.permissions
+          frame.permissions ||
+          frame.workersFailed
             ? {
                 executors: {
                   // A runner that hasn't looked yet leaves the CLIs out: the last ones stored stand.
@@ -1120,6 +1122,7 @@ export function createMachineHub(deps: MachineHubDeps) {
                   ...(frame.app ? { app: true as const } : {}),
                   // The OS permissions its agents' work waits on: kept in memory there, so a hello says them all.
                   ...(frame.permissions ? { permissions: frame.permissions } : {}),
+                  ...(frame.workersFailed ? { workersFailed: frame.workersFailed } : {}),
                   ...(Object.keys(ownUsage).length > 0 ? { ownUsage } : {}),
                   // A runner whose probe hasn't finished says none: the last ones stored stand.
                   ...((frame.toolchains ?? machine.executors?.toolchains)
@@ -2052,7 +2055,12 @@ export function createMachineHub(deps: MachineHubDeps) {
       if (secret || SCREEN_PICTURE_OPS.has(request.op)) {
         await db
           .update(machineRpc)
-          .set({ reply: null, ...(secret ? { request: { op: request.op } } : {}) })
+          .set({
+            reply: null,
+            // Given up on while it still runs there: ended here, so its late reply is not written (`serveClaimed`).
+            status: sql`case when ${machineRpc.status} in ('pending', 'running') then 'failed' else ${machineRpc.status} end`,
+            ...(secret ? { request: { op: request.op } } : {}),
+          })
           .where(eq(machineRpc.id, rpc.id))
           .catch(() => undefined);
       }
@@ -2160,7 +2168,8 @@ export function createMachineHub(deps: MachineHubDeps) {
         reply = { ok: false, error: { code, message: error instanceof Error ? error.message : String(error) } };
       }
     }
-    // The only record of a turn that may have run for an hour.
+    // The only record of a turn that may have run for an hour. A row its caller ended takes none: nobody reads it, and
+    // what a call said or a screen showed would stay there.
     await untilWritten(() =>
       db
         .update(machineRpc)
@@ -2169,7 +2178,7 @@ export function createMachineHub(deps: MachineHubDeps) {
           reply: reply as unknown as Record<string, unknown>,
           repliedAt: new Date(),
         })
-        .where(eq(machineRpc.id, rpcId)),
+        .where(and(eq(machineRpc.id, rpcId), eq(machineRpc.status, "running"))),
     );
     await pubsub.publish(machineRpcReplyTopic(rpcId), { type: "machine.rpc.reply", rpcId }).catch(() => undefined);
   }
@@ -2467,6 +2476,10 @@ export function createMachineHub(deps: MachineHubDeps) {
       } else if (frame.type === "permissions.changed") {
         await storeMachinePermissions({ db, pubsub }, conn.machineId, frame.permissions, frame.allowed).catch((error) =>
           deps.log?.warn("permissions.changed failed", { machineId: conn.machineId, error: String(error) }),
+        );
+      } else if (frame.type === "workers.changed") {
+        await storeMachineWorkers({ db, pubsub }, conn.machineId, frame.failed).catch((error) =>
+          deps.log?.warn("workers.changed failed", { machineId: conn.machineId, error: String(error) }),
         );
       } else if (frame.type === "phones.changed") {
         if (conn.protocol >= PHONES_PROTOCOL && conn.orgId) {

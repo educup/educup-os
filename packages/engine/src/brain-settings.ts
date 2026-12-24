@@ -413,7 +413,7 @@ export const codexModels = (models?: CodexModels, chat = false, savedModel?: str
  * - then each listed model none of those runs, by the CLI's name. Its older ones (`overflow`) only when it is
  *   `current`, the agent's own choice.
  *
- * A runner that lists none shows the reserve alone.
+ * A choice takes the effort levels its CLI lists for it. A runner that lists none shows the reserve alone.
  */
 export function withListed(
   reserve: readonly BrainModelOption[],

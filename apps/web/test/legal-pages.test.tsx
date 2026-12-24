@@ -7,6 +7,7 @@ import { legalDocument } from "@agenteschat/i18n/legal";
 import { cleanup } from "@testing-library/react";
 import { LegalPage } from "@/pages/LegalPage";
 import { createFakeApi, seedState } from "./fake-api";
+import { pick } from "./new-agent-flow";
 import { renderApp, renderPage, screen } from "./render";
 
 afterEach(() => {
@@ -51,6 +52,13 @@ test("sign-in offers the source of the deployed server before signing in", async
   const link = screen().getByRole("link", { name: "Código-fonte" });
   expect(link.getAttribute("href")).toBe(SOURCE);
   expect(link.getAttribute("rel")).toContain("noreferrer");
+});
+
+test("another language downloads when it's picked, and the page then reads in it", async () => {
+  await renderPage(<LegalPage kind="terms" />, { api: signedOut() });
+  await pick(screen().getByRole("combobox"), "Deutsch");
+  expect(await screen().findByRole("heading", { level: 1, name: legalDocument("terms", "de").title })).toBeTruthy();
+  expect(screen().getByRole("link", { name: legalDocument("privacy", "de").title })).toBeTruthy();
 });
 
 describe("the Terms and the Privacy Policy", () => {

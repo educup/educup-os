@@ -217,7 +217,7 @@ export function NoAiCard({ message: m }: { message: Message }) {
       <EventPillAction
         key="connect"
         primary
-        label={t(fix === "connectMine" ? "rightHand.settings.connectMine" : "noAi.rightHand.useKey")}
+        label={t(fix === "connectMine" ? "connectAi.title.any" : "noAi.rightHand.useKey")}
         onPress={() =>
           openConnectAi({
             from: m.id,
@@ -232,7 +232,7 @@ export function NoAiCard({ message: m }: { message: Message }) {
       key="connect"
       primary={!offer}
       disabled={moving}
-      label={t(again ? "agentPage.work.brain.signInAgain" : "noAi.action")}
+      label={t(again ? "agentPage.work.brain.signInAgain" : "connectAi.title.any")}
       onPress={() =>
         openConnectAi(
           signIn
@@ -349,7 +349,7 @@ function KeptCard({ message: m, card, hold }: { message: Message; card: NoAiCard
                     variant="primary"
                     size="card"
                     wide
-                    label={t("noAi.action")}
+                    label={t("connectAi.title.any")}
                     onPress={() => openConnectAi({ from: m.id })}
                   />
                 }

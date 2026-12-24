@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { PubSub } from "@agenteschat/adapters";
 import { and, type Database, type Executor, eq, inArray, isNull, lt, ne, or, schema, sql } from "@agenteschat/db";
+import { mailNote, mailOf, mailText } from "./agent-mail/prompt";
 import type { SteerMessage, SteerReply } from "./brains/types";
 import { confidentialThread, isConfidential, stubOf, thinksAsThread, unsealed } from "./confidential";
-import { attachedLine, taskNotice } from "./context";
+import { appWho, attachedLine, taskNotice } from "./context";
 import { publishChannelEvent } from "./events";
 import { readAsRun } from "./personal-agents/admit";
 import { withAdmittedFileRefs } from "./personal-agents/file-refs";
@@ -176,6 +177,7 @@ export async function renderSteered(
       id: messages.id,
       threadId: messages.threadId,
       channelId: messages.channelId,
+      authorType: messages.authorType,
       body: messages.body,
       meta: messages.meta,
       audience: messages.audience,
@@ -227,17 +229,19 @@ export async function renderSteered(
   // One line takes all that wait (`linesOwed`, `say-now.ts`): asked once, after the last of them.
   const askAfter = rows.filter((m) => sayHow.has(m.id)).at(-1)?.id;
   return rows.map((m) => {
-    const name = m.name ?? "someone";
+    const mail = mailOf(m);
+    const name = mail ? appWho(mail.app) : (m.name ?? "someone");
+    const body = mail ? `${mailText(m.body)}\n(${mailNote(mail)})` : m.body;
     const works = m.meta.steeredWorkIds;
     const passedOn = Boolean(options.workId) && Array.isArray(works) && works.includes(options.workId);
     const line =
       m.editedAt && !options.beforeStart && !passedOn
-        ? `[Correction from ${name} to message ${m.id}. Replace the earlier request. Do not repeat completed actions. Request new approvals for changed actions]: ${m.body}`
+        ? `[Correction from ${name} to message ${m.id}. Replace the earlier request. Do not repeat completed actions. Request new approvals for changed actions]: ${body}`
         : passedOn
-          ? `${NEW_MESSAGE_LEAD}${name}, passed on to your background work, while you were working]: ${m.body}`
+          ? `${NEW_MESSAGE_LEAD}${name}, passed on to your background work, while you were working]: ${body}`
           : options.beforeStart
-            ? `[${name}]: ${m.body}`
-            : `${NEW_MESSAGE_LEAD}${name}, while you were working]: ${m.body}`;
+            ? `[${name}]: ${body}`
+            : `${NEW_MESSAGE_LEAD}${name}, while you were working]: ${body}`;
     const notice = taskNotice({ body: m.body, meta: m.meta }, true, false, true);
     const posts = notice ? "" : outsideContextNote(m.meta, options.wholePosts ? {} : { cutFor: m.id });
     const after = passedOn ? `\n${PASSED_ON_NOTE}` : m.id === askAfter ? `\n${SAY_HOW_YOU_TAKE_IT}` : "";

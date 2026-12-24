@@ -82,7 +82,6 @@
       "browser.live.keys.Enter",
       "browser.live.keys.Escape",
       "browser.live.keys.Tab",
-      "calendar.views.agenda",
       "channel.emoji",
       "chat.tokens",
       "chat.work.seconds",
@@ -410,7 +409,8 @@
       "usagePoster.receipt.tokens",
       "usagePoster.receipt.total",
       "usageShare.formats.post",
-      "usageShare.formats.story"
+      "usageShare.formats.story",
+      "agentPage.voice.paces.normal"
     ],
     "es": [
       "alerts.roles",
@@ -494,7 +494,6 @@
       "browser.live.keys.Escape",
       "browser.live.keys.Tab",
       "browser.watch.no",
-      "calendar.views.agenda",
       "channel.emoji",
       "channel.perms.groupRoles",
       "chat.tokens",
@@ -766,7 +765,8 @@
       "usageShare.formats.post",
       "usagePoster.receipt.responses",
       "usagePoster.receipt.tokens",
-      "usagePoster.receipt.total"
+      "usagePoster.receipt.total",
+      "agentPage.voice.paces.normal"
     ],
     "fr": [
       "agentPage.work.brain.efforts.ultra",
@@ -875,6 +875,7 @@
       "browser.live.keys.Tab",
       "browser.profiles.agents",
       "calendar.filter.agent",
+      "calendar.agents",
       "calendar.form.description",
       "calendar.form.participants",
       "channel.emoji",
@@ -1005,6 +1006,7 @@
       "newAgent.steps.instructions.name",
       "newChannel.public",
       "newChannel.topic",
+      "devices.description.title",
       "notifications.actions",
       "notifications.docTitleUnread",
       "notifications.filter.mentions",
@@ -1041,7 +1043,6 @@
       "roles.adminLower",
       "rolesPage.base",
       "routines.active",
-      "routines.agentFilter",
       "routines.form.agent",
       "routines.form.kind.webhook",
       "routines.hoursMinutes",
@@ -1372,7 +1373,8 @@
       "usageShare.formats.story",
       "usagePoster.agent",
       "usagePoster.receipt.agent",
-      "usagePoster.receipt.total"
+      "usagePoster.receipt.total",
+      "agentPage.voice.paces.normal"
     ],
     "de": [
       "agentPage.work.brain.efforts.ultra",
@@ -1512,7 +1514,6 @@
       "browser.profiles.name",
       "browser.title",
       "browser.watch.live",
-      "calendar.views.agenda",
       "channel.emoji",
       "channel.nameLabel",
       "channel.unknownAgent",
@@ -1694,7 +1695,6 @@
       "roles.admin",
       "rolesPage.administrator",
       "rolesPage.name",
-      "routines.agentFilter",
       "routines.form.agent",
       "routines.form.kind.webhook",
       "routines.form.name",
@@ -1960,7 +1960,8 @@
       "usageShare.formats.story",
       "usagePoster.agent",
       "usagePoster.receipt.agent",
-      "usagePoster.receipt.tokens"
+      "usagePoster.receipt.tokens",
+      "agentPage.voice.paces.normal"
     ],
     "it": [
       "agentPage.work.brain.efforts.ultra",
@@ -2084,7 +2085,6 @@
       "browser.live.secure",
       "browser.title",
       "browser.watch.no",
-      "calendar.views.agenda",
       "channel.emoji",
       "channel.routineTag",
       "chat.work.seconds",
@@ -2592,7 +2592,7 @@
       "browser.title",
       "browser.watch.live",
       "calendar.filter.agent",
-      "calendar.filters",
+      "calendar.agents",
       "calendar.views.week",
       "channel.emoji",
       "channel.membersAgents",
@@ -2801,10 +2801,8 @@
       "recurrence.wd.MO.short",
       "recurrence.wd.WE.short",
       "repos.count",
-      "routines.agentFilter",
       "routines.form.agent",
       "routines.form.kind.webhook",
-      "routines.groupLive",
       "routines.inChannel",
       "routines.inThread",
       "routines.panel.eyebrow",
@@ -3882,7 +3880,6 @@
       "browser.live.keys.Escape",
       "browser.live.keys.Tab",
       "browser.title",
-      "calendar.views.agenda",
       "channel.emoji",
       "common.chartItem",
       "composer.pc",
@@ -4150,7 +4147,8 @@
       "usageShare.format",
       "usageShare.formats.story",
       "usagePoster.receipt.total",
-      "routines.panel.model"
+      "routines.panel.model",
+      "agentPage.voice.paces.normal"
     ],
     "tr": [
       "agentPage.work.brain.efforts.ultra",
@@ -4391,7 +4389,8 @@
       "widgets.look.voices.sans",
       "widgets.look.voices.display",
       "widgets.look.voices.mono",
-      "routines.panel.model"
+      "routines.panel.model",
+      "agentPage.voice.paces.normal"
     ],
     "pl": [
       "agentPage.work.brain.efforts.ultra",
@@ -4475,7 +4474,6 @@
       "browser.live.keys.Escape",
       "browser.live.keys.Tab",
       "browser.profiles.agents",
-      "calendar.views.agenda",
       "channel.emoji",
       "channel.unknownAgent",
       "channelRefs.agents",
@@ -4585,7 +4583,6 @@
       "profile.model",
       "recurrence.wd.SA.short",
       "rolesPage.administrator",
-      "routines.agentFilter",
       "routines.form.agent",
       "routines.form.kind.webhook",
       "run.ctx.minutes",
@@ -5024,7 +5021,8 @@
       "live.card.slides",
       "live.card.shapes",
       "aiHub.orderGroup",
-      "aiHub.choice.api"
+      "aiHub.choice.api",
+      "calendar.line"
     ],
     "es": [
       "agentHubMobile.dot",
@@ -5066,7 +5064,8 @@
       "aiHub.choice.api",
       "aiHub.audience.rolesCount",
       "voice.nowPlayingFile",
-      "files.album.videos"
+      "files.album.videos",
+      "calendar.line"
     ],
     "fr": [
       "dashboards.example.stats3",
@@ -5162,7 +5161,8 @@
       "sections.title",
       "settings.machine.agents",
       "settings.machine.version",
-      "files.album.photos"
+      "files.album.photos",
+      "calendar.line"
     ],
     "de": [
       "arrival.tour.live",
@@ -5246,7 +5246,8 @@
       "settings.machine.version",
       "me.connectors",
       "connectors.title",
-      "settings.section.connectors"
+      "settings.section.connectors",
+      "calendar.line"
     ],
     "it": [
       "dashboards.example.rank3",
@@ -5308,7 +5309,8 @@
       "aiHub.choice.api",
       "voice.nowPlayingFile",
       "taskManager.routine",
-      "files.album.videos"
+      "files.album.videos",
+      "calendar.line"
     ],
     "nl": [
       "me.help",
@@ -5411,7 +5413,8 @@
       "taskManager.routine",
       "voice.nowPlayingFile",
       "settings.machine.agents",
-      "files.album.videos"
+      "files.album.videos",
+      "calendar.line"
     ],
     "ja": [
       "devices.os.android",
@@ -5443,7 +5446,8 @@
       "vault.field.websitePlaceholder",
       "aiHub.orderGroup",
       "aiHub.choice.api",
-      "aiHub.missionAi"
+      "aiHub.missionAi",
+      "calendar.line"
     ],
     "zh-Hans": [
       "devices.os.android",
@@ -5500,7 +5504,8 @@
       "aiHub.choice.model",
       "aiHub.choice.api",
       "aiHub.missionAi",
-      "voice.nowPlayingFile"
+      "voice.nowPlayingFile",
+      "calendar.line"
     ],
     "tr": [
       "devices.os.android",
@@ -5520,7 +5525,8 @@
       "aiHub.orderGroup",
       "aiHub.choice.model",
       "aiHub.choice.api",
-      "files.album.videos"
+      "files.album.videos",
+      "calendar.line"
     ],
     "pl": [
       "devices.status.offline",
@@ -5556,7 +5562,8 @@
       "aiHub.choice.model",
       "aiHub.choice.api",
       "aiHub.missionAi",
-      "voice.nowPlayingFile"
+      "voice.nowPlayingFile",
+      "calendar.line"
     ],
     "ru": [
       "devices.os.android",
@@ -5570,7 +5577,8 @@
       "vault.field.keyNamePlaceholder",
       "vault.field.websitePlaceholder",
       "aiHub.orderGroup",
-      "aiHub.choice.api"
+      "aiHub.choice.api",
+      "calendar.line"
     ]
   },
   "desktop": {

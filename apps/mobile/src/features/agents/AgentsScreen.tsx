@@ -447,7 +447,7 @@ function AgentsList() {
       ) : total === 0 && filtering ? (
         <EmptyState
           icon="agent"
-          title={t("agentPicker.empty", {
+          title={t("common.noMatch", {
             q: search.trim() || (scope === "mine" ? t("agentHubWeb.mine") : t("agentHubWeb.shared")),
           })}
         />

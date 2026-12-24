@@ -1378,7 +1378,7 @@ function NewAgentFlow({ channelId = null }: { channelId?: string | null }) {
           {managesAgents && (
             <button type="button" className="newag__addrow ac-iconline" onClick={() => setPicking(true)}>
               <Icon name="plug" />
-              {t("newAgent.connectOther")}
+              {t("connectors.add")}
             </button>
           )}
         </Card>

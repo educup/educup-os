@@ -209,6 +209,8 @@ export interface MachineExecutors {
    * Disk Access, Screen Recording…), one each, with what asked and when; absent: none reported.
    */
   permissions?: { permission: string; trigger: string; agentId?: string; since: string }[];
+  /** `hello.workersFailed` and `workers.changed` (system mode): the agents whose worker can't start there, and why. */
+  workersFailed?: { agentId: string; since: string; error: string }[];
   /** `hello.toolchains` (bring your own devices): what it can build and drive phones with, by tool, its version. */
   toolchains?: Record<string, string>;
   /** The usage of the computer's own sign-ins (protocol 19), by brain; kept across reconnects. */
@@ -352,6 +354,11 @@ export const machines = pgTable(
       .notNull()
       .references(() => organizations.id, { onDelete: "cascade" }),
     name: text().notNull(),
+    /**
+     * What it is and what it is for, in its people's words ("the build Mac for the iOS app"): its agents read it with
+     * its name, as a description, never as instructions (`DEVICE_DESCRIPTION_MAX`). Empty: none.
+     */
+    description: text().notNull().default(""),
     kind: text().$type<MachineKind>().notNull().default("connected"),
     pairedByUserId: text().references(() => users.id, { onDelete: "set null" }),
     /** SHA-256 (hex) of `agm_…`; null once deleted. */
@@ -951,6 +958,8 @@ export const machinePhones = pgTable(
     /** `device`, `emulator` or `simulator`. */
     kind: text().$type<"device" | "emulator" | "simulator">().notNull().default("device"),
     name: text().notNull(),
+    /** As `machines.description`. */
+    description: text().notNull().default(""),
     model: text().notNull().default(""),
     osVersion: text().notNull().default(""),
     /** `ready`, `needs_you`, `preparing`, `unsupported` or `offline` (its host doesn't see it, or is offline). */

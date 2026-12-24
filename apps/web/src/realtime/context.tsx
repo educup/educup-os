@@ -52,6 +52,7 @@ import {
   type BrowserInputEvent,
   type BrowserLiveStatus,
   type BrowserLiveUnavailable,
+  type BrowserRefusal,
   type ConnectionStatus,
   type ConsultsState,
   type CountedPointer,
@@ -145,6 +146,7 @@ import { isReturnLine } from "@agenteschat/client/lib/notices";
 import { nextMonthIso, usageWhen } from "@agenteschat/client/lib/plan-usage";
 import { hearRelay } from "@agenteschat/client/lib/relay";
 import { useSeat } from "@agenteschat/client/lib/seat-context";
+import { pushTagsToClear } from "@agenteschat/client/lib/shown-pushes";
 import { playSound, soundForEvent } from "@agenteschat/client/lib/sounds";
 import { BoundedMap, playAgentReaction } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
@@ -172,7 +174,7 @@ import { adoptLeftOutboxes } from "@/lib/outbox-store";
 import { notificationAudience, systemSounds } from "@/lib/sounds";
 import { useToast } from "@/lib/toast";
 import { countReconnect } from "@/lib/vitals";
-import { pushTagsToClear, settleShownPushes } from "@/lib/web-push";
+import { settleShownPushes } from "@/lib/web-push";
 
 /** Live state shared by the channel and the sidebar: runs, receipts and who is typing. */
 export interface LiveState {
@@ -1381,6 +1383,11 @@ export interface BrowserLiveState {
   status: BrowserLiveStatus | null;
   /** Why nothing is shown now (cleared by the next frame or status). */
   unavailable: { reason: BrowserLiveUnavailable; message?: string } | null;
+  /**
+   * What the computer last said with `unavailable`, kept until a page comes or the person tries again: every watch
+   * that retries gets a status before it is refused again.
+   */
+  refusal: BrowserRefusal | null;
   ended: boolean;
   /** How it ended (cleared with `ended`): Parar says who and when. */
   endedBy: { reason: "stopped" | "closed" | "error"; userId?: string; at?: string } | null;
@@ -1396,6 +1403,7 @@ const EMPTY_LIVE: BrowserLiveState = {
   frame: null,
   status: null,
   unavailable: null,
+  refusal: null,
   ended: false,
   endedBy: null,
   error: null,
@@ -1433,12 +1441,33 @@ export function useBrowserLive(agentId: string, enabled = true, maxFps?: number,
       open: opens.current,
       // An answer means the watch went through: an earlier refusal (too many browsers) no longer holds.
       onFrame: (frame) =>
-        setState((s) => ({ ...s, frame, unavailable: null, ended: false, endedBy: null, error: null })),
+        setState((s) => ({
+          ...s,
+          frame,
+          unavailable: null,
+          refusal: null,
+          ended: false,
+          endedBy: null,
+          error: null,
+        })),
       onStatus: (status) =>
-        setState((s) => ({ ...s, status, unavailable: null, ended: false, endedBy: null, error: null })),
+        setState((s) => ({
+          ...s,
+          status,
+          unavailable: null,
+          // Hidden: a person holds the page, so it opened, and no frame comes here to say so.
+          refusal: status.hidden ? null : s.refusal,
+          ended: false,
+          endedBy: null,
+          error: null,
+        })),
       onPointer: (pointer) => setState((s) => ({ ...s, pointer: nextPointer(s.pointer, pointer) })),
-      onUnavailable: (reason, message) =>
-        setState((s) => ({ ...s, unavailable: { reason, ...(message ? { message } : {}) } })),
+      onUnavailable: (reason, refusal) =>
+        setState((s) => ({
+          ...s,
+          unavailable: { reason, ...(refusal.message ? { message: refusal.message } : {}) },
+          refusal,
+        })),
       onEnded: (reason, _message, by) =>
         setState((s) => ({
           ...s,
@@ -1474,7 +1503,10 @@ export function useBrowserLive(agentId: string, enabled = true, maxFps?: number,
     liveRef.current?.setOpen(open);
   }, [open]);
   const sendInput = useCallback((events: BrowserInputEvent[]) => liveRef.current?.sendInput(events) ?? false, []);
-  const retry = useCallback(() => liveRef.current?.retry(), []);
+  const retry = useCallback(() => {
+    setState((s) => ({ ...s, refusal: null }));
+    liveRef.current?.retry();
+  }, []);
   /** The page's selection the next copy or cut keys sent bring back. */
   const nextCopied = useCallback(() => nextCopy(copies), []);
   return { ...state, sendInput, retry, nextCopied };

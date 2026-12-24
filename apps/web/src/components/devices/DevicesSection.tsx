@@ -14,6 +14,7 @@ import {
   phoneLine,
   powerChoice,
   rowLine,
+  shownStatus,
   statusDetail,
 } from "@agenteschat/client/lib/devices";
 import { errorText } from "@agenteschat/client/lib/errors";
@@ -207,13 +208,11 @@ export function DevicesSection({ start }: { start?: ConnectStart | null }) {
           <EmptyState
             size="panel"
             icon={query ? "search" : "computer"}
-            title={t(
+            title={
               query
-                ? "devices.empty.searchTitle"
-                : filter === "phones"
-                  ? "devices.empty.phonesTitle"
-                  : "devices.empty.title",
-            )}
+                ? t("common.noMatch", { q: query.trim() })
+                : t(filter === "phones" ? "devices.empty.phonesTitle" : "devices.empty.title")
+            }
             // Connect a device is the toolbar's: the empty state adds only a phone's own way in.
             actions={
               !query && canConnect && filter === "phones" ? (
@@ -328,7 +327,8 @@ export function DeviceRowView({
   const host = row.kind === "phone" ? row.host : null;
   const maintenance = row.kind === "computer" ? (row.device.maintenance ?? null) : null;
   const now = useNow(60_000);
-  const detail = statusDetail(t, i18n.language, d.status, {
+  const status = row.kind === "computer" ? shownStatus(row.device) : d.status;
+  const detail = statusDetail(t, i18n.language, status, {
     host: host?.name,
     hostOs: host?.os,
     ios: iosOf(d),
@@ -388,7 +388,7 @@ export function DeviceRowView({
           />
         ) : (
           <>
-            <StatusPill status={d.status} />
+            <StatusPill status={status} />
             {detail &&
               (d.status.kind === "needs_you" && row.kind === "phone" && d.mayManage ? (
                 <button type="button" className="ac-link dv-row__detail" onClick={() => onFix(row.device, host)}>

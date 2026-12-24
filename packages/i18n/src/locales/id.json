@@ -12,6 +12,7 @@
     "details": "Detail",
     "joinSentences": "{{a}} {{b}}",
     "cantUndo": "Ini tidak bisa diurungkan.",
+    "noMatch": "Tidak ada hasil untuk “{{q}}”.",
     "removeName": "Hapus {{name}}",
     "about": "Tentang {{label}}",
     "askAgent": "Minta ke {{name}}",
@@ -187,7 +188,6 @@
     "aboveYou": "Di atas peranmu",
     "search": "Cari peran",
     "noneYet": "Belum ada peran. Buat satu untuk memberi lebih kepada beberapa orang.",
-    "noMatch": "Tidak ada peran dengan “{{q}}”.",
     "full": "Ruang kerja ini sudah punya {{max}} peran. Hapus satu untuk membuat yang lain.",
     "loadError": "Peran tidak bisa dimuat. {{cause}}",
     "move": "Pindahkan {{name}}",
@@ -217,7 +217,6 @@
     "gone": "Seseorang menghapus peran ini.",
     "backToList": "Kembali ke peran",
     "searchPermission": "Cari izin",
-    "noPermissionMatch": "Tidak ada izin dengan “{{q}}”.",
     "everyoneTip": "Semua orang bisa. Klik untuk memilih siapa yang bisa.",
     "only": "Hanya {{names}}",
     "notHeld": "Kamu tidak punya izin ini.",
@@ -258,8 +257,7 @@
       "openAllTitle": "Buka #{{channel}} untuk semua orang?",
       "openAllText": "Seluruh riwayatnya terbuka untuk ruang kerja.",
       "admin": "Dengan Administrator, yang punya {{name}} melihat semua kanal.",
-      "onlyGeneral": "Untuk saat ini baru ada #general.",
-      "noMatch": "Tidak ada kanal dengan “{{q}}”."
+      "onlyGeneral": "Untuk saat ini baru ada #general."
     },
     "sees": {
       "title": "Siapa yang melihat #{{channel}}",
@@ -276,11 +274,9 @@
       "search": "Cari agen",
       "notYours": "Hanya {{owner}}, penanggung jawab {{name}}, atau yang mengedit agen yang mengubahnya.",
       "notYoursNoOwner": "Hanya yang mengedit agen yang mengubahnya.",
-      "none": "Belum ada agen.",
-      "noMatch": "Tidak ada agen dengan “{{q}}”."
+      "none": "Belum ada agen."
     },
     "talks": {
-      "title": "Siapa yang berbicara dengan {{name}}",
       "some": "Hanya beberapa peran dan orang",
       "ownerDesc": "Penanggung jawab {{name}}",
       "losing": "Tidak berbicara lagi dengan {{agent}}:"
@@ -291,8 +287,7 @@
       "removed": "{{person}} tidak lagi punya {{name}}",
       "undo": "Urungkan",
       "selfTitle": "Keluarkan dirimu dari {{name}}?",
-      "selfText": "Kamu kehilangan apa yang hanya diberikan {{name}}. Hanya orang di atasmu yang bisa mengembalikannya.",
-      "noMatch": "Tidak ada orang dengan “{{q}}”."
+      "selfText": "Kamu kehilangan apa yang hanya diberikan {{name}}. Hanya orang di atasmu yang bisa mengembalikannya."
     },
     "mail": {
       "title": "{{agent}} kehilangan kotak surat {{owner}}",
@@ -921,10 +916,10 @@
       },
       "account": "Akunmu",
       "usage": {
-        "ask": "Untuk meningkatkan aplikasi, bolehkah kami mencatat cara kamu memakainya, bersama emailmu? Tidak pernah apa yang kamu tulis.",
+        "ask": "Untuk meningkatkan aplikasi, bolehkah kami mencatat cara kamu memakainya, bersama emailmu?",
         "allow": "Izinkan",
         "deny": "Jangan izinkan",
-        "on": "Untuk meningkatkan aplikasi, kami mencatat cara kamu memakainya, bersama emailmu. Tidak pernah apa yang kamu tulis.",
+        "on": "Untuk meningkatkan aplikasi, kami mencatat cara kamu memakainya, bersama emailmu.",
         "off": "Data penggunaan nonaktif.",
         "turnOff": "Nonaktifkan",
         "turnOn": "Aktifkan"
@@ -1797,7 +1792,6 @@
       "planLaterAny": "Langganan paket",
       "aiDone": "{{label}} terhubung",
       "aiDoneAny": "AI terhubung",
-      "connect": "Hubungkan AI",
       "working": "{{name}} sedang mengerjakan hasil kerja pertama",
       "workingLine": "Hasil kerja pertama tiba dalam beberapa menit.",
       "waiting": "Hasil kerja pertama {{name}}",
@@ -2377,7 +2371,6 @@
   },
   "sidebarAgents": {
     "more_other": "{{count}} agen lagi di Tim",
-    "newAgent": "Agen baru",
     "count_other": "{{count}} agen",
     "workingIn": "bekerja di #{{channel}}",
     "ofOwner": "milik {{owner}}",
@@ -2730,7 +2723,6 @@
         "caresFor": "Mengurus"
       },
       "noChannel": "Tidak di kanal mana pun",
-      "none": "Tidak ada agen yang cocok.",
       "bulk": {
         "label": "Agen yang dipilih",
         "select": "Pilih",
@@ -2865,7 +2857,6 @@
       "targets": "Peran dan orang dengan pengecualian",
       "add": "Tambah peran atau orang",
       "addSearch": "Cari peran atau orang",
-      "addNone": "Tidak ada peran atau orang yang ditemukan",
       "groupRoles": "Peran",
       "groupPeople": "Orang",
       "clear": "Hapus pengecualian",
@@ -2983,7 +2974,6 @@
     "detailsTitle": "#{{channel}}",
     "detailsTitlePersonal": "{{channel}}",
     "detailsSearch": "Cari orang atau agen",
-    "detailsEmpty": "Tidak ditemukan siapa pun untuk “{{q}}”.",
     "topicLabel": "Deskripsi kanal",
     "topicPlaceholder": "Kanal ini tentang apa?",
     "noTopic": "Tanpa deskripsi",
@@ -3245,7 +3235,6 @@
       "mine": "AI kamu",
       "mineTitle": "Siapa yang berpikir untuk {{name}} bagi Anda",
       "mineHelp": "Percakapanmu dengan {{name}} berpikir dengan paketmu atau paket yang dibagikan kepadamu, dan hanya percakapanmu.",
-      "connectMine": "Hubungkan paket saya",
       "mineYours": "paket kamu",
       "mineOf": "paket {{owner}}",
       "mineKey": "kunci workspace",
@@ -3519,6 +3508,10 @@
       "workspace_accent_default": "Kembalikan warna aksen ruang kerja ke default",
       "usage_limits": "Ubah batas pengeluaran AI bulanan tiap orang",
       "sandbox_settings": "Ubah sandbox kode ruang kerja",
+      "set_email_domain_add": "Minta domain <b>{{name}}</b> untuk email para agen",
+      "set_email_domain_use": "Pindahkan alamat email para agen ke <b>{{name}}</b>",
+      "set_email_domain_stop": "Lepaskan alamat email para agen dari <b>{{name}}</b>",
+      "set_email_domain_remove": "Hapus domain <b>{{name}}</b> dan kotak masuknya selamanya",
       "computer_rename": "Ganti nama komputer <b>{{name}}</b>",
       "computer_pause": "Jeda komputer <b>{{name}}</b>",
       "computer_resume": "Lanjutkan komputer <b>{{name}}</b>",
@@ -3707,8 +3700,7 @@
   "noAi": {
     "banner": {
       "org": "Agenmu belum punya AI.",
-      "orgHint": "Kamu juga bisa meminta di chat, seperti “pakai paket Claude-ku”.",
-      "orgAction": "Hubungkan AI"
+      "orgHint": "Kamu juga bisa meminta di chat, seperti “pakai paket Claude-ku”."
     },
     "agent": "{{name}} tidak akan membalas karena belum terhubung ke AI.",
     "agent_female": "{{name}} tidak akan membalas karena belum terhubung ke AI.",
@@ -3760,7 +3752,6 @@
       "answering": "{{name}} sedang menjawab…",
       "stillMissing": "{{name}} masih belum terhubung ke AI."
     },
-    "action": "Hubungkan",
     "locked": "Siapa yang menghubungkan AI {{name}}: admin, dengan kunci API, atau {{owner}}, dengan paketnya sendiri.",
     "lockedAdmins": "Hanya admin yang bisa menghubungkan AI.",
     "useOwn": "Pakai {{plan}} di {{computer}}",
@@ -3866,7 +3857,6 @@
       "seeAll": "Lihat semua {{count}} akun",
       "allTitle": "Semua akun",
       "search": "Cari akun atau orang",
-      "none": "Tidak ada akun dengan nama itu.",
       "other": "Hubungkan AI lain",
       "told": "{{name}} mendapat email tentang ini."
     },
@@ -3925,7 +3915,6 @@
       "placeholder": "Pilih paket",
       "search": "Cari penyedia",
       "searchPlaceholder": "Nama penyedia",
-      "noResults": "Penyedia tidak ditemukan",
       "list": "Penyedia"
     },
     "plan": {
@@ -4173,7 +4162,7 @@
     "changeModel": "Ganti model",
     "changeAccount": "Pilih akun lain",
     "chooseTools": "Pilih alat",
-    "addAccount": "Tambah akun lain",
+    "addAccount": "Tambah AI",
     "chooseBrain": "Pilih siapa yang berpikir",
     "raiseBudget": "Naikkan anggaran",
     "lineUnknown": "Lanjut begitu paket diatur ulang. Balasan singkat tetap jalan.",
@@ -4540,6 +4529,10 @@
       "changed_workspace_accent_default": "Warna aksen ruang kerja kembali ke default",
       "changed_usage_limits": "Mengubah batas pengeluaran AI bulanan tiap orang",
       "changed_sandbox_settings": "Mengubah sandbox kode ruang kerja",
+      "changed_set_email_domain_add": "Menambahkan domain <b>{{name}}</b> untuk email para agen",
+      "changed_set_email_domain_use": "Memindahkan alamat email para agen ke <b>{{name}}</b>",
+      "changed_set_email_domain_stop": "Melepaskan alamat email para agen dari <b>{{name}}</b>",
+      "changed_set_email_domain_remove": "Menghapus domain <b>{{name}}</b> dan kotak masuknya",
       "changed_computer_rename": "Mengganti nama komputer <b>{{name}}</b>",
       "changed_computer_pause": "Menjeda komputer <b>{{name}}</b>",
       "changed_computer_resume": "Melanjutkan komputer <b>{{name}}</b>",
@@ -4702,7 +4695,6 @@
     "members": "Anggota awal",
     "membersPersonal": "Siapa yang ikut",
     "membersSearch": "Cari orang atau agen",
-    "membersEmpty": "Tidak ada yang ditemukan untuk “{{q}}”.",
     "selected_other": "{{count}} dipilih",
     "create": "Buat #{{name}}",
     "createPersonal": "Buat percakapan"
@@ -5056,6 +5048,7 @@
     "by": "{{person}} · {{time}}",
     "remove": "Hapus",
     "removeLabel": "Hapus {{name}}",
+    "removeTitle": "Hapus {{name}}?",
     "removeFailed": "Tidak bisa menghapusnya. Apakah komputernya menyala?"
   },
   "vault": {
@@ -5239,7 +5232,6 @@
       "peopleGroup": "Orang",
       "add": "Tambahkan peran atau orang",
       "addSearch": "Cari peran dan orang",
-      "noMatch": "Tidak ada yang ditemukan",
       "levelOf": "Yang bisa dilakukan {{name}}",
       "follows": "Mengikuti akses bawaan {{source}}.",
       "own": "Punya akses sendiri, bukan akses bawaan {{source}}.",
@@ -6385,7 +6377,6 @@
     "viewMemory": "Lihat memori",
     "runsSearch": "Cari proses",
     "runsPlaceholder": "Cari menurut kanal, PR, atau topik",
-    "runsEmpty": "Tidak ada proses yang cocok dengan “{{q}}”.",
     "runsNone": "Belum ada proses.",
     "runNoText": "Tanpa teks",
     "runPrivate": "Dalam percakapan yang tidak kamu ikuti",
@@ -6412,6 +6403,12 @@
         "calm": "Tenang",
         "natural": "Alami",
         "expressive": "Ekspresif"
+      },
+      "pace": "Tempo bicara",
+      "paces": {
+        "slower": "Lebih lambat",
+        "normal": "Normal",
+        "faster": "Lebih cepat"
       }
     },
     "camera": {
@@ -6697,7 +6694,7 @@
             "failed": "Tidak bisa mengubahnya sekarang"
           },
           "search": "Cari agen",
-          "noMatch": "Tidak ada agen bernama “{{q}}”",
+          "noMatch": "Tidak ada hasil untuk “{{q}}”.",
           "pick": "Pilih agennya",
           "use_other": "Pakai di {{count}} agen",
           "done_other": "{{count}} agen sekarang berpikir dengan {{setup}}.",
@@ -7018,7 +7015,6 @@
       "setAll": "Ubah semua",
       "connectorsPersonal": "Aplikasimu",
       "builtin": "Bawaan agentes",
-      "noMatch": "Tidak ada yang cocok dengan “{{q}}”",
       "noneHere": "Tidak ada apa pun di filter ini",
       "fineTune": "Pengaturan detail, per alat, ada di Aplikasi. Di sini satu level per aplikasi.",
       "always": {
@@ -7157,6 +7153,7 @@
         "provider_timeout": "Tidak ada jawaban dari {{provider}} tepat waktu. Minta lagi sebentar lagi.",
         "provider_unreachable": "Koneksi dari server kami ke {{provider}} gagal. Minta lagi sebentar lagi.",
         "provider_said": "Jawaban dari {{provider}}: {{detail}}",
+        "provider_said_small_context": "Server model di {{provider}} memberi model ini konteks yang terlalu kecil untuk agen. Perbesar ukuran konteksnya di sana (kami sarankan minimal 32.000 token) atau pilih model lain.",
         "provider_too_many_tools": "{{provider}} menolak permintaan karena terlalu banyak alat, bahkan setelah sisanya diserahkan ke pencarian. Matikan alat yang tidak dibutuhkan agen ini.",
         "canceled": "Seseorang menghentikan tugas.",
         "interrupted": "Terputus karena server dimulai ulang.",
@@ -7408,7 +7405,6 @@
       "lesson": "Tindakan untuk pelajaran ini",
       "rule": "Tindakan untuk aturan ini"
     },
-    "emptySearch": "Tidak ada hasil untuk “{{q}}”.",
     "emptyTab": "Belum ada apa-apa di sini.",
     "emptyTitle": "Memori {{name}} dimulai di sini",
     "emptyText": "Setiap percakapan mengajarkan hal baru tentang cara kerja tim.",
@@ -7578,8 +7574,7 @@
       "ok_other": "Izinkan {{count}} aplikasi",
       "okNone": "Lanjut tanpa aplikasi",
       "empty": "{{org}} belum punya aplikasi yang terhubung.",
-      "emptyPersonal": "Kamu belum menghubungkan aplikasi apa pun.",
-      "connectOther": "Hubungkan aplikasi lain"
+      "emptyPersonal": "Kamu belum menghubungkan aplikasi apa pun."
     },
     "where": {
       "todo": "Gabung ke {{channel}}",
@@ -7605,8 +7600,6 @@
       "doneYou": "Aku bicara hanya denganmu",
       "doneOwner": "Aku bicara hanya dengan {{name}}",
       "donePeople": "Aku bicara dengan orang yang kamu pilih",
-      "title": "Siapa yang bicara dengan {{name}}",
-      "title_female": "Siapa yang bicara dengan {{name}}",
       "people": "Orang dan peran",
       "add": "Pilih orang",
       "addMore": "Tambahkan orang lain",
@@ -7972,7 +7965,6 @@
     "connectedCount_other": "{{count}} terhubung oleh ruang kerja",
     "all": "Semua:",
     "connectorsLabel": "Aplikasi dan level",
-    "connectOther": "Hubungkan aplikasi lain",
     "skillsTitle": "Skill ruang kerja",
     "skillsHelp": "Panduan yang dibuka {{name}} saat dibutuhkan.",
     "skillsHelp_female": "Panduan yang dibuka {{name}} saat dibutuhkan.",
@@ -8586,9 +8578,7 @@
     "addChannel": "Tambah kanal",
     "addChannelPersonal": "Tambah percakapan",
     "addAgent": "Tambah agen",
-    "noChannel": "Tidak ada kanal yang cocok dengan “{{query}}”.",
     "noChannels": "Belum ada kanal lain.",
-    "noAgent": "Tidak ada agen yang cocok dengan “{{query}}”.",
     "noAgents": "Belum ada agen lain.",
     "general": "Semua orang masuk ke #{{channel}}.",
     "rightHand": "Semua orang punya {{name}}.",
@@ -8656,7 +8646,6 @@
       "emails": "Email"
     },
     "typesCount_other": "{{count}} jenis",
-    "noMatch": "Tidak ada undangan yang cocok dengan “{{query}}”.",
     "links": "Tautan",
     "emails": "Undangan lewat email",
     "viaLinkOf": "Meminta lewat tautan {{name}} {{when}}",
@@ -9269,7 +9258,6 @@
       "value": "Setelah #{{number}}",
       "placeholder": "Setelah tugas lain",
       "search": "Cari tugas",
-      "noResults": "Tidak ada tugas terbuka dengan kata-kata ini",
       "clear": "Hapus urutan",
       "waits": "{{name}} mulai saat #{{number}} selesai",
       "startNow": "Mulai sekarang"
@@ -9371,8 +9359,6 @@
     }
   },
   "routines": {
-    "filters": "Saring rutinitas",
-    "agentFilter": "Agen",
     "resume": "Lanjutkan",
     "pause": "Jeda",
     "edit": "Ubah",
@@ -9538,15 +9524,12 @@
       "skipped": "tidak jalan"
     },
     "search": "Cari rutinitas",
-    "statusLabel": "Tampilkan",
     "status": {
       "all": "Semua",
       "active": "Aktif",
       "paused": "Dijeda",
       "event": "Saat ada peristiwa"
     },
-    "groupLive": "Berjalan",
-    "groupPaused": "Dijeda",
     "noResults": "Tidak ada rutinitas yang cocok dengan filter ini.",
     "emptyTitle": "Serahkan pekerjaan berulang ke agenmu",
     "empty": "Rutinitas berjalan sendiri pada waktu yang ditentukan dan mengirim hasil ke tempat yang kamu minta.",
@@ -9573,7 +9556,6 @@
     "pausedToast": "Rutinitas dijeda. Tidak akan jalan sampai kamu mengaktifkannya lagi.",
     "resumedToast": "Rutinitas dilanjutkan.",
     "horizon": {
-      "label": "Beberapa jam ke depan",
       "title": "{{count}} jam ke depan",
       "lanes_other": "{{count}} rutinitas terjadwal",
       "later_other": "{{count}} setelahnya",
@@ -9582,16 +9564,9 @@
       "laneNone": "{{name}}: tidak ada dalam beberapa jam ke depan",
       "agentRoutines_other": "{{count}} rutinitas",
       "andMore": "{{name}} dan {{count}} lainnya",
-      "pick": "Lihat rutinitas {{name}}",
       "restLater_other": "{{count}} agen lagi berjalan nanti",
       "restIdle_other": "{{count}} tanpa jadwal dalam {{hours}} jam ke depan",
-      "showAll": "Tampilkan semua",
-      "legend": {
-        "ok": "menjawab",
-        "silent": "tidak ada yang baru",
-        "failed": "gagal",
-        "next": "akan jalan"
-      }
+      "showAll": "Tampilkan semua"
     },
     "panel": {
       "label": "Detail: {{name}}",
@@ -9671,7 +9646,6 @@
       "placeholder": "Pilih templat",
       "search": "Cari templat",
       "searchPlaceholder": "Nama, bidang, atau aplikasi",
-      "noResults": "Templat tidak ditemukan",
       "list": "Templat",
       "needsApp": "Butuh aplikasi ini: {{app}}",
       "needsApps": "Butuh salah satu aplikasi ini: {{apps}}",
@@ -10065,6 +10039,7 @@
       "declined": "Tidak dijalankan kali ini: pemilik paket bilang tidak",
       "declinedBy": "Tidak dijalankan kali ini: {{name}} bilang tidak",
       "stalled": "Dilepas: tidak ada yang bergerak selama 20 menit",
+      "ahead_lapsed": "Tindakan yang disetujui untuk waktu ini tidak dijalankan",
       "no_report": "Selesai tanpa melaporkan hasilnya",
       "handoff_blocked": "Tidak bisa melapor: rutinitasnya dijeda atau pembuatnya sudah tidak bisa memposting di sana",
       "deleted": "Dihentikan: rutinitasnya dihapus",
@@ -10107,7 +10082,6 @@
     },
     "openInChat": "Buka di percakapan",
     "stop": "Hentikan",
-    "stopName": "Hentikan {{name}}",
     "stoppedToast": "Proses dihentikan.",
     "usagePause": {
       "line": "Dia lanjut sendiri saat batasnya diatur ulang. Tidak ada yang diposting di percakapan.",
@@ -10772,7 +10746,6 @@
       "comment": "Bisa berkomentar",
       "add": "Tambah",
       "added": "{{name}} bergabung ke misi",
-      "noMatch": "Tidak ada yang bernama itu.",
       "who": "Peserta",
       "owner": "Pemilik",
       "you": "kamu",
@@ -10996,7 +10969,6 @@
   "models": {
     "search": "Cari model",
     "searchPlaceholder": "Nama atau pembuat",
-    "noResults": "Model tidak ditemukan",
     "list": "Model",
     "picks": "{{provider}} · Pilihan bagus"
   },
@@ -11021,7 +10993,6 @@
     "listFailed": "Server tidak mencantumkan model ({{error}}). Ketik id setiap model di bawah.",
     "choose": "Pilih model yang boleh dipakai agen",
     "search": "Cari model",
-    "noMatch": "Tidak ada model dengan “{{query}}”.",
     "addModel": "Tambahkan model",
     "add": "Tambah",
     "modelPlaceholder": "Id model, seperti llama-4",
@@ -11059,7 +11030,6 @@
   "timezone": {
     "search": "Cari zona waktu",
     "searchPlaceholder": "Kota, negara, UTC+7…",
-    "noResults": "Tidak ada zona waktu dengan nama itu.",
     "list": "Zona waktu",
     "group": {
       "suggested": "Disarankan",
@@ -11178,54 +11148,47 @@
   },
   "calendar": {
     "title": "Kalender",
+    "timeRange": "{{from}} sampai {{to}}",
+    "callIn": "Panggilan di #{{channel}}",
+    "mark": {
+      "call": "Panggilan",
+      "event": "Acara",
+      "reminder": "Pengingat",
+      "task": "Tenggat tugas"
+    },
+    "inCall_other": "{{count}} dalam panggilan",
+    "whoIsIn_other": "{{names}} ada di panggilan",
+    "nothing": "Belum ada rencana.",
+    "half": "Kalender atau rutinitas",
+    "people": "Orang",
+    "agents": "Agen",
+    "joins": "{{name}} ikut",
+    "proposedBy": "Usulan dari {{name}}",
     "create": "Buat",
-    "dayRoutines": "Rutinitas pada hari tersebut",
-    "todayRoutines": "Rutinitas hari ini",
     "allRoutines": "Lihat semua rutinitas",
     "seeDayRoutines": "Lihat {{total}} rutinitas pada hari tersebut",
-    "next30": "30 hari ke depan",
-    "emptyDay": "Tidak ada jadwal pada hari tersebut.",
     "prev": {
-      "day": "Hari sebelumnya",
       "week": "Minggu sebelumnya",
-      "month": "Bulan sebelumnya",
-      "agenda": "Periode sebelumnya"
+      "month": "Bulan sebelumnya"
     },
     "next": {
-      "day": "Hari berikutnya",
       "week": "Minggu berikutnya",
-      "month": "Bulan berikutnya",
-      "agenda": "Periode berikutnya"
+      "month": "Bulan berikutnya"
     },
     "today": "Hari ini",
     "nav": "Jelajahi kalender",
     "view": "Tampilan",
     "views": {
-      "day": "Hari",
       "week": "Minggu",
       "month": "Bulan",
       "agenda": "Agenda"
     },
-    "businessDays": "Hari kerja",
-    "showPanel": "Tampilkan panel",
-    "hidePanel": "Sembunyikan panel",
-    "panel": "Panel kalender",
-    "filters": "Filter",
     "filter": {
       "person": "Orang",
-      "agent": "Agen",
-      "reminder": "Pengingat",
-      "deadline": "Tenggat tugas"
+      "agent": "Agen"
     },
-    "upcoming": "Mendatang",
-    "upcomingEmpty": "Tidak ada yang akan datang.",
-    "owners": "Agen dan orang",
-    "showOwner": "Tampilkan {{name}}",
-    "viewZone": "Zona waktu kalender",
     "miniMonth": "Pilih hari",
     "new": "Acara baru",
-    "eventAria": "{{title}}, {{time}}",
-    "allDayAria": "{{title}}, sepanjang hari",
     "deadline": "#{{number}} {{title}}",
     "proposal": "Usulan acara",
     "proposes": "<0>{{name}}</0> menyarankan waktu",
@@ -11244,26 +11207,15 @@
       "accept": "Hadir",
       "decline": "Tidak hadir",
       "accepted": "hadir",
-      "declined": "tidak hadir",
-      "mine": {
-        "needs_action": "Kamu termasuk yang diundang ke acara ini.",
-        "accepted": "Kamu hadir.",
-        "declined": "Kamu tidak hadir."
-      }
+      "declined": "tidak hadir"
     },
-    "deadlineDetail": "Tugas ini jatuh tempo.",
     "reminderBy": "Dibuat oleh {{name}}",
-    "reminderPosted": "Pengingat · diposting di {{target}}",
+    "reminderPosted": "Diposting di {{target}}",
     "cancelReminder": "Batalkan pengingat",
     "reminderCancelled": "Pengingat dibatalkan",
     "openIssue": "Buka tugas",
-    "runHint": "{{name}} · {{agent}} · {{time}}",
     "upcomingMeta": "{{day}} · {{time}}",
-    "emptyHint": "Tidak ada jadwal. Seret untuk membuat atau tekan N",
-    "agendaEmpty": "Acara dan pengingat 30 hari ke depan muncul di sini.",
-    "agendaEmptyTitle": "Agenda kosong 30 hari ke depan",
-    "noResults": "Tidak ada apa pun dengan filter ini.",
-    "more": "+{{count}} lainnya",
+    "more": "{{count}} lagi",
     "allDay": "Sepanjang hari",
     "now": "Sekarang",
     "recurring": "Acara berulang",
@@ -11283,7 +11235,6 @@
     },
     "form": {
       "title": "Judul",
-      "titlePlaceholder": "Misalnya Perencanaan sprint",
       "editTitle": "Ubah acara",
       "allDay": "Sepanjang hari",
       "startDate": "Tanggal mulai",
@@ -11301,11 +11252,11 @@
       "addDescription": "Tambahkan deskripsi",
       "participantsSearch": "Cari orang dan agen",
       "participantsEmpty": "Tidak ada yang bernama itu.",
+      "callIn": "Panggilan di kanal",
+      "noCall": "Hapus panggilan",
       "location": "Lokasi atau tautan",
       "locationPlaceholder": "Ruangan, alamat, atau tautan panggilan",
       "description": "Deskripsi",
-      "cancel": "Batal",
-      "create": "Buat acara",
       "created": "Acara dibuat.",
       "save": "Simpan"
     }
@@ -11325,7 +11276,6 @@
     "emptyTitle": "Ajarkan sekali, dan semua agen tahu",
     "emptyText": "Skill adalah cara kerja yang diikuti agen setiap kali pekerjaan membutuhkannya.",
     "search": "Cari skill",
-    "noResults": "Tidak ada skill yang cocok dengan “{{q}}”.",
     "version": "v{{version}}",
     "usedBy_other": "{{count}} agen memakainya",
     "agents": {
@@ -11756,7 +11706,7 @@
     "spare": "Jadikan cadangan",
     "spareSaved": "{{name}} siap sebagai cadangan.",
     "connected": "{{name}} sudah terhubung.",
-    "choose": "Pilih AI",
+    "choose": "Hubungkan AI",
     "use": "Pakai",
     "useIt": "Pakai {{name}}",
     "more": "Pakai di lebih banyak agen",
@@ -11788,8 +11738,6 @@
       "workspace": "Milik ruang kerja",
       "none": "Pilih akun",
       "search": "Cari menurut nama, AI, paket, atau pemilik",
-      "noMatch": "Tidak ada akun yang cocok.",
-      "noModel": "Tidak ada model yang cocok.",
       "empty": "Belum ada akun.",
       "addLine": "Claude, ChatGPT, Gemini, dan lainnya, atau kunci API",
       "manage": "Kelola akun",
@@ -12091,8 +12039,6 @@
     "onlyOwnerRoleForNow": "Hanya yang punya peran {{role}}, untuk saat ini",
     "search": "Cari peran dan orang",
     "searchPeople": "Cari orang",
-    "noMatch": "Tidak ada peran atau orang dengan nama itu.",
-    "noMatchPeople": "Tidak ada orang dengan nama itu.",
     "pickSomeone": "Pilih setidaknya satu orang atau peran.",
     "summary": {
       "everyone": "Semua orang di ruang kerja",
@@ -12183,7 +12129,6 @@
   "emoji": {
     "dialog": "Emoji",
     "search": "Cari emoji",
-    "noResults": "Emoji tidak ditemukan.",
     "recent": "Baru dipakai",
     "results": "Hasil",
     "categories": {
@@ -12482,8 +12427,7 @@
     "accountKeywords": "tema tampilan terang gelap mode malam bahasa theme language",
     "newChannel": "Kanal baru",
     "createKeywords": "buat baru tambah create new",
-    "appsKeywords": "aplikasi app toko hubungkan konektor integrasi mcp layanan",
-    "empty": "Tidak ada hasil untuk “{{q}}”."
+    "appsKeywords": "aplikasi app toko hubungkan konektor integrasi mcp layanan"
   },
   "recents": {
     "title": "Lanjutkan dari terakhir kali",
@@ -12777,7 +12721,6 @@
       "refresh": "Baca lagi",
       "reading": "Membaca file di komputer…",
       "empty": "Belum ada file.",
-      "noMatch": "Tidak ada file yang cocok dengan “{{query}}”.",
       "truncated_other": "Menampilkan {{formatted}} file pertama.",
       "hasChanges": "Ada perubahan",
       "opening": "Membuka file…",
@@ -13269,7 +13212,6 @@
     },
     "allPages": "Semua",
     "search": "Cari halaman",
-    "noMatch": "Tidak ada halaman dengan nama itu.",
     "tags": "Tag",
     "recent": "Baru diedit",
     "emptyTitle": "Simpan yang perlu diketahui tim",
@@ -13452,13 +13394,12 @@
       "none": "Sampah kosong.",
       "restore": "Pulihkan",
       "restoreMany_other": "Pulihkan {{count}}",
-      "purge": "Hapus permanen",
       "empty": "Kosongkan sampah",
-      "emptyTitle_other": "Hapus {{count}} halaman secara permanen?",
+      "emptyTitle_other": "Hapus {{count}} halaman selamanya?",
       "emptyText": "Halaman hilang bersama riwayatnya. Ini tidak bisa dibatalkan.",
       "deletedWhen": "dihapus {{when}}",
       "restored_other": "{{count}} halaman dipulihkan.",
-      "purged_other": "{{count}} halaman dihapus permanen."
+      "purged_other": "{{count}} halaman dihapus selamanya."
     },
     "audienceLevel": "Yang bisa dilakukan {{name}}",
     "audienceLevelNone": "Tanpa akses",
@@ -13474,7 +13415,6 @@
     "audienceRoleDetail": "Peran",
     "audienceAgentDetail": "Agen",
     "audiencePeople": "Orang",
-    "audienceNoMatch": "Tidak ada yang bernama itu.",
     "audienceSaved": "Akses diperbarui.",
     "audienceOpened": "Semua orang bisa melihat dan mengeditnya.",
     "noAccessTitle": "Kamu tidak punya akses ke halaman ini",
@@ -13745,9 +13685,7 @@
       "search": "Cari model",
       "account": "Akun",
       "accountOf": "Akun: {{account}}",
-      "connectAccount": "Hubungkan akun lain",
       "ais": "AI",
-      "connect": "Hubungkan AI",
       "applies": "Berlaku mulai jawaban berikutnya.",
       "more": "Opsi lainnya",
       "undo": "Urungkan",
@@ -14380,7 +14318,6 @@
     "moveTitle_other": "Pindahkan {{count}} item",
     "moveTo": "Folder",
     "moveSearch": "Cari folder",
-    "moveEmpty": "Tidak ada folder bernama “{{q}}”.",
     "moveHere": "Ada di sini",
     "moveToName": "Pindahkan ke {{name}}",
     "moved_other": "{{count}} item dipindahkan ke {{name}}.",
@@ -14789,7 +14726,6 @@
     "dialogTitle": "Repositori {{name}}",
     "dialogTitle_female": "Repositori {{name}}",
     "search": "Cari repositori",
-    "noMatch": "Tidak ada repositori dengan “{{q}}”",
     "noMatchHelp": "Hanya repositori dari akun yang terhubung ke GitHub yang muncul. Kalau ada di akun lain, pasang aplikasi GitHub di sana.",
     "installOther": "Pasang di akun lain",
     "dialogDesc": "Tempat {{name}} bisa menarik kode, push, dan membuka PR.",
@@ -14911,7 +14847,6 @@
     "addAccountName": "Tambah akun {{name}} lain",
     "search": "Cari aplikasi",
     "searchPlaceholder": "Cari berdasarkan nama atau fungsinya",
-    "empty": "Tidak ada aplikasi yang cocok dengan “{{q}}”",
     "emptyText": "Kamu bisa menghubungkan layanan apa pun lewat alamatnya.",
     "noneTitle": "Hubungkan aplikasi timmu",
     "noneTitlePersonal": "Hubungkan aplikasimu",
@@ -16527,7 +16462,6 @@
     "all_other": "Semua {{count}} alat, per topik",
     "search": "Cari alat",
     "clearSearch": "Hapus pencarian",
-    "noMatch": "Tidak ada hasil untuk “{{q}}”.",
     "noTools": "Server ini tidak menyediakan alat apa pun.",
     "unreadable": "Tidak dapat membaca alat aplikasi: {{reason}}",
     "refresh": "Cari alat baru",
@@ -17278,7 +17212,6 @@
       "context_item": "Konteks",
       "action": "Tindakan tim"
     },
-    "empty": "Tidak ada hasil untuk “{{q}}”.",
     "hint": "Mencari di kanal yang kamu ikuti.",
     "inChannel": "di #{{channel}}",
     "count_other": "{{count}} hasil",
@@ -17336,8 +17269,6 @@
     "clearRecent": "Bersihkan",
     "pickDate": "Tanggal",
     "dateHint": "Ketik tanggal: 2026-10-05, 2026-10, atau 2026",
-    "noMatch": "Tidak ada orang dengan nama itu di sini.",
-    "noPlace": "Tidak ada kanal atau DM dengan nama itu.",
     "sort": {
       "label": "Urutkan",
       "newest": "Terbaru",
@@ -17483,13 +17414,16 @@
       "personNotHere": "Hanya orang di percakapan ini yang bergabung ke panggilannya. Panggil orang lain dari kanal yang sama-sama kalian ikuti.",
       "personNotMember": "{{personName}} tidak ada di kanal ini, dan hanya pembuatnya atau admin yang bisa menambahkan orang. Minta salah satu dari mereka menambahkan {{personName}} dulu.",
       "personSelf": "Kamu sudah ada di panggilan ini.",
+      "personMayNot": "{{name}} tidak bisa bergabung ke panggilan di ruang kerja ini.",
+      "guestInvite": "Hanya orang di percakapan langsung yang bisa mengajak orang lain atau mengubah agennya.",
       "notIn": "Gabung ke panggilan dulu untuk merekamnya.",
       "recording": {
         "forbidden": "Peranmu tidak bisa merekam panggilan. Admin bisa mengizinkannya di Peran.",
         "busy": "Rekaman belum bisa dimulai sekarang: terlalu banyak panggilan yang sedang direkam. Coba lagi beberapa menit lagi.",
         "storageUnsupported": "Rekaman butuh penyimpanan file yang menerima unggahan langsung. Admin bisa mengubahnya di Pengaturan, Penyimpanan.",
         "storageFull": "Tidak ada ruang lagi di file workspace ini untuk rekaman. Kosongkan ruang di Drive.",
-        "off": "Perekaman panggilan belum dinyalakan di sini."
+        "off": "Perekaman panggilan belum dinyalakan di sini.",
+        "guest": "Hanya orang di percakapan langsung yang bisa merekam panggilan ini."
       }
     },
     "meeting": {
@@ -17609,8 +17543,17 @@
       "tooManyUploads": "Terlalu banyak file diunggah sekaligus. Tunggu beberapa selesai, lalu coba lagi.",
       "serverKey": "Kunci ini ada di pengaturan server.",
       "input": "Itu tidak berhasil. Periksa isianmu dan coba lagi.",
+      "card": "Kartu ini tidak bisa diterapkan apa adanya. Minta kartu baru ke agen.",
       "conflict": "Itu tidak bisa dilakukan sekarang. Muat ulang dan coba lagi.",
       "computer": "Komputer tidak bisa melakukan ini sekarang. Pastikan komputer menyala dan coba lagi."
+    },
+    "emailDomain": {
+      "invalid": "Ketik domain milikmu, seperti example.com.",
+      "taken": "Domain ini tidak bisa dipakai di sini.",
+      "hasEmail": "Email untuk domain ini sudah masuk ke tempat lain. Pakai {{suggestion}}.",
+      "exists": "Ruang kerja ini sudah punya domain {{domain}}. Hapus dulu.",
+      "notReady": "Catatan domain ini belum lengkap.",
+      "limit": "Sudah cukup domain baru untuk hari ini. Coba lagi besok."
     },
     "codeSession": {
       "noComputer": "Agen ini belum punya komputer. Beri satu lewat pengaturannya untuk menulis kode bersamanya.",
@@ -18457,6 +18400,11 @@
       "agentCount_other": "{{count}} agen",
       "noAgents": "Tidak ada agen"
     },
+    "workFailed": {
+      "title_other": "{{count}} agen tidak bisa menjalankan apa pun di {{computer}}",
+      "next": "Perintah, tugas, dan browser tidak bisa dimulai di sana. Mulai ulang komputer itu dan, jika masih terjadi, perbarui {{brandName}} di sana.",
+      "said": "Pesan darinya: {{error}}"
+    },
     "permission": {
       "title": "Menunggu {{permission}} di {{computer}}",
       "next": "Izinkan di aplikasi agentes.chat di komputer itu.",
@@ -18515,6 +18463,13 @@
     "renameTitle": "Ganti nama perangkat",
     "name": "Nama",
     "nameHelp": "Begini orang dan agen melihatnya.",
+    "description": {
+      "title": "Deskripsi",
+      "hint": "Untuk apa perangkat ini, agar agen memilih yang tepat. Agen membacanya sebagai deskripsi, bukan instruksi.",
+      "none": "Tanpa deskripsi",
+      "placeholder": "Mis. Server uji, hanya untuk aplikasi uji",
+      "saved": "Deskripsi disimpan."
+    },
     "remove": "Hapus",
     "removeTitle": "Hapus {{name}}?",
     "removeText": "Agen berhenti memakainya. Untuk menghubungkannya lagi, perlu tautan baru.",
@@ -18617,7 +18572,8 @@
       "lost": "Kendali berakhir. Kamu menonton {{name}} lagi.",
       "controlLate": "Kontrol tidak dimulai tepat waktu. {{host}} masih menyiapkan {{name}}: coba lagi dalam satu menit.",
       "controlFailed": "Tidak bisa mengambil kontrol {{name}}. Coba lagi, atau mulai ulang aplikasi agentes.chat di {{host}}.",
-      "typeLabel": "Ketik di {{name}}"
+      "typeLabel": "Ketik di {{name}}",
+      "plainOnly": "Dari sini, hanya huruf A–Z, angka, dan simbol umum yang sampai ke {{name}}. Ketik selain itu langsung di ponselnya."
     },
     "status": {
       "ready": "Siap",
@@ -18691,6 +18647,7 @@
       "wifi_asleep": "iPhone tidak menjawab lewat Wi-Fi",
       "tunnel_down": "Sambungan Wi-Fi ke iPhone terputus",
       "wifi_untrusted": "iPhone tidak memercayai Mac ini",
+      "work_failed": "Agen tidak bisa menjalankan apa pun di sana",
       "other": "Ada yang perlu dilakukan di perangkat",
       "iosTooOld": "Ini memakai iOS {{version}}, agen butuh iOS 17 atau lebih baru"
     },
@@ -18720,6 +18677,7 @@
       "wifi_asleep": "Bangunkan dan buka kunci iPhone",
       "tunnel_down": "Dekatkan ke Mac atau colokkan kabel",
       "wifi_untrusted": "Colokkan sekali dan ketuk Percayai",
+      "work_failed": "Mulai ulang komputer",
       "other": "Lihat apa yang dibutuhkan"
     },
     "facts": {
@@ -18776,7 +18734,6 @@
       "text": "Hubungkan komputer, ponsel, atau browser untuk digunakan agen Anda.",
       "phonesTitle": "Belum ada ponsel",
       "phonesText": "Colokkan ponsel Android ke komputer yang terhubung, atau iPhone ke Mac.",
-      "searchTitle": "Tidak ada perangkat yang cocok",
       "searchText": "Coba nama lain."
     },
     "choose": {
@@ -20060,7 +20017,7 @@
       "activityHelp": "Alat yang mereka pakai dan berapa lama prosesnya. Saat mereka bekerja, kamu tetap melihat apa yang sedang mereka lakukan.",
       "activityFailed": "Tidak bisa menyimpan. Coba lagi.",
       "usage": "Kirim data penggunaan",
-      "usageHelp": "Membantu meningkatkan aplikasi: cara kamu memakainya, bersama emailmu, tidak pernah apa yang kamu tulis. Berlaku di semua perangkatmu.",
+      "usageHelp": "Membantu meningkatkan aplikasi: cara kamu memakainya, bersama emailmu. Berlaku di semua perangkatmu.",
       "chat": {
         "title": "Percakapan",
         "density": "Kepadatan percakapan",
@@ -20441,7 +20398,7 @@
       "date": "pada {{date}}"
     },
     "daysHours": "{{days}} dan {{hours}}",
-    "connect": "Tambah akun lain",
+    "connect": "Tambah AI",
     "chart": {
       "label": "{{name}} sejauh ini dan dengan laju hari ini",
       "apiLabel": "Pengeluaran API bulan ini sejauh ini dan dengan laju hari ini",
@@ -21661,9 +21618,9 @@
       "provider_back": "AI-ku sudah kembali.",
       "confidential_removed": "Dihapus: teks rahasia disimpan selama {{days}} hari.",
       "brain_queued": "Masih dalam antrean. Saya akan menjawab begitu giliran saya tiba.",
-      "brain_interrupted": "{{brain}} berhenti sebelum selesai. Minta lagi untuk melanjutkan.",
-      "brain_interrupted_timeout": "{{brain}} melewati batas waktunya dan berhenti sebelum selesai. Minta lagi untuk melanjutkan.",
-      "brain_interrupted_computer": "Komputer menghentikan {{brain}} sebelum selesai. Minta lagi untuk melanjutkan.",
+      "brain_interrupted": "{{brain}} berhenti sebelum selesai.",
+      "brain_interrupted_timeout": "{{brain}} melewati batas waktunya dan berhenti sebelum selesai.",
+      "brain_interrupted_computer": "Komputer menghentikan {{brain}} sebelum selesai.",
       "plan_limit_cut": "Aku berhenti di batas paket {{plan}}. Aku akan melanjutkan dari titik terakhir {{when}}, saat batasnya direset.",
       "plan_limit_cut_unknown": "Aku berhenti di batas paket {{plan}}. Aku akan melanjutkan dari titik terakhir begitu batasnya direset.",
       "plan_limit_wait": "Paket {{plan}} mencapai batasnya. Aku akan menjawab {{when}}, saat batasnya direset. Kalau dibuka lebih awal di {{plan}}, aku akan tahu dan langsung menjawab.",
@@ -21776,7 +21733,7 @@
         "updated": "Memori diperbarui: {{text}}",
         "remembered": "Memori diperbarui: {{text}}"
       },
-      "interrupted": "Terputus karena server dimulai ulang. Minta lagi untuk melanjutkan.",
+      "interrupted": "Terputus karena server dimulai ulang.",
       "step_limit": "Langkahku habis sebelum selesai.",
       "stuck": "Aku macet dan berhenti sebelum selesai."
     }
@@ -23486,7 +23443,6 @@
       "next": "Agen lainnya"
     },
     "table": "Tugas",
-    "noResults": "Tidak ada tugas yang cocok dengan pencarian ini.",
     "toggleAgent": "Tampilkan atau sembunyikan tugas {{name}}",
     "using": "Memakai {{names}}",
     "panel": {
@@ -23797,7 +23753,6 @@
   "agentPicker": {
     "search": "Cari agen",
     "list": "Agen",
-    "empty": "Tidak ada agen yang cocok dengan “{{q}}”",
     "more": "+{{count}}"
   },
   "dashboards": {
@@ -24143,7 +24098,6 @@
     "adminsPersonal": "Orang yang mengelola ruang ini juga bisa melihatnya.",
     "tied": "Mengikuti orang di percakapan, sampai kamu mengubahnya.",
     "search": "Cari orang",
-    "noMatch": "Tidak ada orang dengan nama itu",
     "moreOptions": "Opsi lainnya",
     "limited": "akses terbatas",
     "rolesToo": "Peran yang sudah ada di halaman ini tetap melihatnya."
@@ -24205,6 +24159,8 @@
     "renew": "Perbarui untuk 24 jam",
     "changed": "Durasi tautan diperbarui",
     "revoke": "Cabut tautan",
+    "revokeTitle": "Cabut tautan publik?",
+    "revokeText": "Siapa pun yang memilikinya tidak bisa lagi membuka file. Tautan baru punya alamat lain.",
     "revoked": "Tautan dicabut",
     "created": "Tautan publik dibuat",
     "expiry": "Kedaluwarsa {{when}}",
@@ -24237,7 +24193,6 @@
     "whereDmGone": "Sebuah pesan langsung",
     "whereDmBetween": "Pesan langsung antara {{names}}",
     "whereChannel": "Anggota #{{name}}",
-    "noResults": "Tidak ada orang dengan nama itu",
     "groupPeople": "Orang",
     "groupRoles": "Peran",
     "you": "{{name}} (kamu)",
@@ -24827,7 +24782,6 @@
     "type": {
       "font": "Font",
       "search": "Cari font",
-      "noResults": "Tidak ada font dengan nama itu",
       "list": "Font",
       "groups": {
         "slides": "Di presentasi ini",
@@ -26635,10 +26589,14 @@
     "inviteTitle": "Undang ke panggilan",
     "inviteNone": "Semua yang bisa kamu panggil sudah ada di sini.",
     "inviteSearch": "Cari orang dan agen",
-    "inviteEmpty": "Tidak ada yang cocok dengan “{{q}}”",
+    "inviteEmpty": "Tidak ada hasil untuk “{{q}}”.",
     "invitePeople": "Orang",
     "inviteAgents": "Agen",
     "inviteJoins": "Belum ada di kanal ini",
+    "inviteGuest": "Tidak ada di percakapan ini, hanya ikut panggilan",
+    "guestName": "Panggilan langsung",
+    "guestMark": "Tidak ada di percakapan ini",
+    "guestChat": "Chat ini, transkrip, dan rekaman tetap di percakapan langsung.",
     "inviteIn": "Sudah dalam panggilan",
     "ringing": "Berdering",
     "inProgress": "Panggilan berlangsung",
@@ -26751,7 +26709,6 @@
       "fixAdmins": "Hanya admin yang bisa memperbaikinya.",
       "details": "{{status}}. Alasan {{name}} tidak menjawab"
     },
-    "joiningSoon": "{{name}} akan bergabung sebentar lagi",
     "capped": "Waktu suara bulan ini sudah habis. {{name}} tetap mendengarkan, mencatat, dan menjawab di chat. Suara kembali pada {{date}}.",
     "micOff": "Mikrofon mati",
     "cameraOffFor": "Matikan kamera {{name}}",
@@ -26782,6 +26739,7 @@
     "ended": {
       "idle": "Panggilan berakhir setelah 5 menit hening.",
       "ended": "Panggilan berakhir.",
+      "noAnswer": "{{name}} tidak mengangkat",
       "left": "Kamu keluar dari panggilan.",
       "moved": "Kamu bergabung ke panggilan ini di perangkat lain.",
       "removed": "Kamu dikeluarkan dari panggilan.",
@@ -26819,6 +26777,8 @@
       "failed": "Aku tidak bisa menyelesaikannya. Minta lagi sebentar lagi, ya.",
       "noAi": "Saat ini aku tidak punya AI untuk bekerja, jadi ini belum bisa kulakukan. Chat menunjukkan apa yang kurang.",
       "inTurn": "Aku selesaikan hal lain dulu. Setelah itu langsung kukerjakan ini.",
+      "inChat": "Jawabannya ada di chat.",
+      "askInChat": "Aku meninggalkan pertanyaan di chat.",
       "wait": {
         "plan": "Paketku mencapai batasnya. Aku akan melakukannya begitu batasnya direset.",
         "planAt": "Paketku mencapai batasnya. Aku akan melakukannya {{when}}, saat batasnya direset.",

@@ -8,7 +8,7 @@ import type {
   MemberStatus,
   Person,
 } from "@agenteschat/client";
-import { agentWorkingIn, keys, useApi, useCallPresence } from "@agenteschat/client";
+import { agentStatusQuery, agentWorkingIn, keys, useApi, useCallPresence } from "@agenteschat/client";
 import { agentWork } from "@agenteschat/client/lib/agent-work";
 import {
   type AgentFace,
@@ -144,10 +144,8 @@ export function useAgentsWorking(): ReadonlySet<string> {
   const api = useApi();
   const key =
     useQuery({
-      queryKey: keys.agentStatus(org.id),
-      queryFn: () => api.agents.statuses(org.id),
-      staleTime: 15_000,
-      enabled: org.id.length > 0,
+      ...agentStatusQuery(api, org.id),
+      refetchInterval: false,
       select: workingIdsOf,
     }).data ?? "";
   return useMemo(() => new Set(key ? key.split(",") : []), [key]);
@@ -169,10 +167,8 @@ export function useAgentOff(): (agentId: string, working: boolean) => boolean {
   const api = useApi();
   const on = org.id.length > 0;
   const statuses = useQuery({
-    queryKey: keys.agentStatus(org.id),
-    queryFn: () => api.agents.statuses(org.id),
-    staleTime: 15_000,
-    enabled: on,
+    ...agentStatusQuery(api, org.id),
+    refetchInterval: false,
     select: facesById,
   }).data;
   const ais = useQuery({
@@ -197,10 +193,8 @@ export function useAgentLines(): ReadonlyMap<string, AgentStatusLine | null> {
   const api = useApi();
   return (
     useQuery({
-      queryKey: keys.agentStatus(org.id),
-      queryFn: () => api.agents.statuses(org.id),
-      staleTime: 15_000,
-      enabled: org.id.length > 0,
+      ...agentStatusQuery(api, org.id),
+      refetchInterval: false,
       select: linesOf,
     }).data ?? NO_LINES
   );

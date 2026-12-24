@@ -19,7 +19,7 @@ import {
   sql,
 } from "@agenteschat/db";
 import { isEveryoneWord, unquoted } from "@agenteschat/i18n/everyone";
-import { CHANNEL_REF } from "@agenteschat/ui/channel-refs";
+import { CHANNEL_REF, channelRefNames } from "@agenteschat/ui/channel-refs";
 import { locateQuotedPassages, plainLine, renderedMentionHandles } from "@agenteschat/ui/markdown";
 import { type AgentActionView, actionsFor } from "./agent-actions";
 import { currentHandles, HANDLE_PATTERN, unclaimedBroadcastWords } from "./agents";
@@ -76,6 +76,7 @@ import { isMediaAfterReply, isStickerMood, type MessageMedia, mediaOf, mediaSett
 import { type MessageMemory, memoriesFor } from "./message-memories";
 import { ownTyped } from "./message-origin";
 import { OFFLINE_WAIT_WORDS, offlineWaitMeta, readableBody, voiceOf } from "./message-preview";
+import { fold } from "./names-in";
 import { agentOnlyNoticeSql, isQuietNotice, quietNoticeSql, repliesCountSql } from "./notices";
 import { can, requireActiveMembership } from "./organizations";
 import { channelMaySql, maySql } from "./permissions";
@@ -612,12 +613,22 @@ async function resolveActiveMentions(
 /** Code and links, as the apps show them (a fence nobody closed runs to the end): what stands there stays as written. */
 const CODE_OR_LINK = /```[\s\S]*?(?:```|$)|`[^`\n]+`|\[[^\]]*\]\([^)\s]*\)|https?:\/\/\S+/;
 
+/** What stands around an `@Name`: no letter that would make it part of a word, an address, a package or a domain. */
+const BEFORE_NAME = "(^|[^\\p{L}\\p{N}\\p{M}_@./])";
+const AFTER_NAME = "(?![\\p{L}\\p{N}\\p{M}_@/-]|\\.[\\p{L}\\p{N}])";
+/** One `@word` in any letters and accents, code and links aside. */
+const ACCENTED_MENTION = new RegExp(
+  `${CODE_OR_LINK.source}|${BEFORE_NAME}@([\\p{L}\\p{N}][\\p{L}\\p{N}\\p{M}_-]*)${AFTER_NAME}`,
+  "gu",
+);
+
 /**
  * An agent's text with each `@Full Name` of a person among `members` as their `@handle`, its real mention: agents write
  * the names they read, and a mention is one word. Only the whole name, the longest one first, ignoring case. A name two
  * members share, or the full name of someone outside the conversation (`outsiders`), mentions nobody: it loses its @, or
  * `@Ana` of `@Ana Souza` would reach whoever holds that handle. A name that is also a member's handle already mentions
- * them, and code, links and package scopes (`@ana/kit`) stay as written.
+ * them, a person's handle written with its accents (`@João`) is that handle, and code, links and package scopes
+ * (`@ana/kit`) stay as written.
  */
 export function mentionsByName(
   body: string,
@@ -632,24 +643,33 @@ export function mentionsByName(
   }
   // One word is a handle's business, whoever holds it.
   const elsewhere = outsiders.map((n) => key(n ?? "")).filter((n) => n.includes(" "));
-  if (named.size === 0 && elsewhere.length === 0) return body;
   const handles = new Set(members.map((m) => m.handle));
+  const people = new Set(members.flatMap((m) => (m.person && m.handle ? [m.handle] : [])));
+  // `@João` for `@joao`: a mention is ASCII, so as written it would name nobody, or whoever is `@jo`.
+  const accented = (word: string) => {
+    const handle = fold(word);
+    return handle !== word.toLowerCase() && people.has(handle) ? handle : undefined;
+  };
+  const byHandle = (text: string) =>
+    text.replace(ACCENTED_MENTION, (whole, before: string | undefined, word: string | undefined) => {
+      const handle = word && accented(word);
+      return handle ? `${before}@${handle}` : whole;
+    });
+  if (named.size === 0 && elsewhere.length === 0) return byHandle(body);
   const names = [...new Set([...named.keys(), ...elsewhere].flatMap((n) => [n, n.normalize("NFD")]))]
     .sort((a, b) => b.length - a.length)
     .map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
     .join("|");
-  const mention = new RegExp(
-    `${CODE_OR_LINK.source}|(^|[^\\p{L}\\p{N}_@./])@(${names})(?![\\p{L}\\p{N}_@/-]|\\.[\\p{L}\\p{N}])`,
-    "giu",
-  );
-  return body.replace(mention, (whole, before: string | undefined, written: string | undefined) => {
+  const mention = new RegExp(`${CODE_OR_LINK.source}|${BEFORE_NAME}@(${names})${AFTER_NAME}`, "giu");
+  const byName = body.replace(mention, (whole, before: string | undefined, written: string | undefined) => {
     if (written === undefined) return whole;
     const name = key(written);
     if (handles.has(name)) return whole;
     const [one, other] = named.get(name) ?? [];
-    if (!one || other) return `${before}${written}`;
+    if (!one || other) return accented(written) ? whole : `${before}${written}`;
     return one.person && one.handle ? `${before}@${one.handle}` : whole;
   });
+  return byHandle(byName);
 }
 
 /**
@@ -718,6 +738,9 @@ async function withNamedMentions(tx: Executor, input: NewMessage, body: string) 
   );
 }
 
+/** The most names one message looks channels up by: in a script that runs on, a word gives one per letter. */
+const MAX_CHANNEL_NAMES = 1000;
+
 /**
  * `#name` channel references in a message, lower-cased and de-duplicated, outside code and links (they stay as
  * typed), by the rule the apps share (`CHANNEL_REF`).
@@ -729,9 +752,10 @@ export function parseChannelNames(body: string): string[] {
     .replace(/\[[^\]]*\]\([^)\s]*\)|https?:\/\/\S+/g, " ");
   const found = new Set<string>();
   for (const match of prose.matchAll(CHANNEL_REF)) {
-    if (match[2]) found.add(match[2].toLowerCase());
+    for (const name of channelRefNames(match[2] ?? "")) found.add(name);
+    if (found.size >= MAX_CHANNEL_NAMES) break;
   }
-  return [...found];
+  return [...found].slice(0, MAX_CHANNEL_NAMES);
 }
 
 /**
@@ -741,7 +765,7 @@ export function parseChannelNames(body: string): string[] {
  * match the channel by its current name.
  */
 function channelRefsSql(orgId: string, channelId: string, names: string[]) {
-  // Names match [a-z0-9_-]: safe as an array literal.
+  // Names hold letters, digits, - and _ (`CHANNEL_REF`): safe as an array literal.
   return sql`coalesce((select jsonb_build_object('channelRefs', jsonb_object_agg(c.name, c.id)) from ${channels} c
       where c.org_id = ${orgId}::uuid and c.kind = 'channel' and c.name = any(${`{${names.join(",")}}`}::text[])
         and (c.visibility = 'public' or c.id = ${channelId}::uuid)
@@ -844,7 +868,8 @@ export async function unreachedPeople(
   input: { orgId: string; channelId: string; body: string },
 ): Promise<string[]> {
   if (!input.body.includes("@")) return [];
-  const handles = parseMentionHandles(input.body);
+  // `@João` is `@joao`, as `mentionsByName` reads it.
+  const handles = parseMentionHandles(fold(input.body));
   const rows = rowsOf<{ handle: string }>(
     await db.execute(sql`select om.handle from ${schema.organizationMembers} om
       join ${schema.users} on ${schema.users.id} = om.user_id
@@ -1693,7 +1718,8 @@ export async function insertMessageWithRuns(
           and q.id = (select id from candidates
             where (select count(distinct run_id) from candidates) = 1
               and (accepts_text or (matches_option and (select count(*) from candidates where matches_option) = 1))
-            order by created_at desc, id desc limit 1)
+            -- The option they typed names its question. Any other words answer the oldest, the card in front of them.
+            order by (matches_option and (select count(*) from candidates where matches_option) = 1) desc, created_at, id limit 1)
           and (${threadId}::uuid is null or exists (
             select 1 from ${messages} r where r.id = ${threadId}::uuid and r.org_id = ${input.orgId}::uuid
               and r.channel_id = ${input.channelId}::uuid and r.thread_id is null))

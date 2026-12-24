@@ -3,6 +3,7 @@ import { and, type Database, desc, type Executor, eq, gt, isNull, lt, or, rowsOf
 import {
   contextWindowOf,
   costNanoUsd,
+  currentImageModelId,
   customModelId,
   customModelOf,
   customModelsOf,
@@ -1646,7 +1647,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
      */
     async generateImages(call: ImageCall): Promise<ImageGatewayResult> {
       await assertCanWork(db, call.orgId, call.agentId);
-      const model = call.request.model;
+      const model = currentImageModelId(call.request.model);
       const info = imageModelInfo(model);
       if (!info) throw new ValidationError(`Image model ${model} is not in the catalog`, "images.model_unavailable");
       let endpointPrices: { input: number; output: number } | undefined;

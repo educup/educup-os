@@ -315,9 +315,18 @@ export async function launch(
     log += decoder.decode(value);
     url = log.match(/ws:\/\/\S+/)?.[0];
   }
-  // Kept draining: a full stderr pipe would block Chrome mid-run (Linux runners log to it freely).
+  // Kept draining: a full stderr pipe would block Chrome mid-run (Linux runners log to it freely). Its last 40 lines
+  // stay, for a hang to print, less those of the desktop's message bus, which a runner has not and Chrome keeps trying.
   void (async () => {
-    while (!(await reader.read()).done);
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) return;
+      const lines = (log + decoder.decode(value, { stream: true })).split("\n");
+      log = lines
+        .filter((line) => !line.includes(":ERROR:dbus/"))
+        .slice(-41)
+        .join("\n");
+    }
   })();
   const ws = new WebSocket(url);
   await new Promise((ok, fail) => {
@@ -356,7 +365,7 @@ export async function launch(
     if (own) Bun.spawnSync(["taskkill", "/T", "/F", "/PID", String(own)]);
     chrome.kill(signal);
   };
-  return { send, on, close, exited: chrome.exited };
+  return { send, on, stderr: () => log.trim(), close, exited: chrome.exited };
 }
 
 type Send = Awaited<ReturnType<typeof launch>>["send"];

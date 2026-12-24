@@ -116,3 +116,11 @@ People approved the same image again and again through a server connected by add
 ## Addendum (2026-12-15) · Reopening a tool result
 
 An `expand` of a completed tool call already includes the original tool, arguments and result. Its outcome fingerprint uses those bytes, ignoring the id used to reopen the call. A changed number in a CSV or a different query page counts as new evidence. Repeated identical evidence under fresh ids can now trigger the existing `nothing_new` check. Expanding messages and memories still counts each item's identity. The judge, warning and stop sequence stay the same.
+
+## Addendum (2026-12-23): "Aprovar sempre" takes what already waits
+
+"Aprovar sempre" added its rule and left the agent's other requests of that kind waiting, on other cards and runs, although the same call made a second later would have run. Now the decision approves them too (`waitingCovered`), in the same person's name, each with its own row, decision and audit entry. Only requests the rule covers (`coveringRules`; for "Sempre nesta rotina" that routine's own actions, `routineOwnsActions`), that offered it when they asked, and that this person decides in their own right and could keep for good. Everything else keeps waiting: another kind, connection or agent, a card that names someone else, a cover's, one approved ahead for a routine, a command with Vault keys.
+
+## Addendum (2026-12-23): the agent takes back its own request
+
+`withdraw_request` takes back an approval too, where before only a decision or its expiry ended one: the person changed their mind and its card went on asking. Only the agent's own, still undecided, asked in the same conversation (`requestHere`, as for its questions). It is canceled, never decided: the action doesn't run, the audit names no person, and the run that waited reads that it withdrew it (`withdrawApproval`). A person deciding at the same moment wins.

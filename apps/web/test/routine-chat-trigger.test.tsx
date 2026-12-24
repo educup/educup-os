@@ -8,7 +8,7 @@ import type { ApiClient } from "@agenteschat/client";
 import { chatFilterOf } from "@agenteschat/client/lib/routine-chat";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { openRoutine, renderApp, screen, settle } from "./render";
 
 /** An in-chat trigger (ADR 0284): its channels and filters under the event, and last week's count. */
 
@@ -29,7 +29,7 @@ const pick = async (combobox: HTMLElement, option: RegExp) => {
 async function newRoutineForm(api: ApiClient) {
   await renderApp(`/org/${ORG_ID}/routines`, { api });
   await settle(8);
-  await click(screen().getAllByRole("button", { name: "Nova rotina" })[0] as HTMLElement);
+  await click(within(screen().getByRole("main")).getByRole("button", { name: "Criar" }));
   await settle(4);
   const form = screen().getByRole("dialog", { name: "Nova rotina" });
   await pick(within(form).getByRole("combobox", { name: "Quando" }), /^Quando um evento acontecer/);
@@ -85,14 +85,7 @@ describe("Rotinas: a message in a channel", () => {
     });
     await renderApp(`/org/${ORG_ID}/routines`, { api });
     await settle(8);
-    const card = screen().getByRole("article", { name });
-    const menu = within(card).getByRole("button", { name: `Mais ações: ${name}` });
-    menu.focus();
-    await act(async () => {
-      fireEvent.keyDown(menu, { key: "Enter" });
-      fireEvent.keyUp(menu, { key: "Enter" });
-    });
-    await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: "Editar" }));
+    await openRoutine(name);
     const details = screen().getByRole("dialog", { name });
     await click(within(details).getByRole("button", { name: /^Quando: / }));
     await settle(4);

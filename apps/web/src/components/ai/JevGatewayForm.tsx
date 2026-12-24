@@ -48,7 +48,6 @@ export function JevGatewayForm({
       labels={{
         search: t("models.search"),
         searchPlaceholder: t("models.search"),
-        noResults: t("aiHub.choice.noModel"),
         list: label,
       }}
     />

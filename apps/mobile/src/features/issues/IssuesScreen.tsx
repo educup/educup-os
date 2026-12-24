@@ -711,7 +711,11 @@ function TaskList({
       </View>
       {sections.length === 0 ? (
         query ? (
-          <NoResults title={t("mobile.issues.noMatch")} label={t("filters.clearSearch")} onPress={() => setQ("")} />
+          <NoResults
+            title={t("common.noMatch", { q: q.trim() })}
+            label={t("filters.clearSearch")}
+            onPress={() => setQ("")}
+          />
         ) : narrowed ? (
           <NoResults icon="filter" title={t("issues.noResults")} label={t("filters.clearAll")} onPress={onAll} />
         ) : (

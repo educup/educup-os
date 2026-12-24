@@ -47,7 +47,7 @@ import { fileHeldLocked } from "./personal-agents/files";
 import { publicUsageBody } from "./personal-agents/plan-quotas";
 import { personalScopeOf } from "./personal-agents/reach";
 import { rightHandId } from "./right-hand";
-import { isRoutineRoomKey, routineInstructionSql } from "./routine-brief";
+import { isHiddenRoomKey, isRoutineRoomKey, routineInstructionSql } from "./routine-brief";
 import { openOrg } from "./standing";
 import { adminChannelSql, artifactCol, fileSeenSql, fileSharedSql, taskSeenSql } from "./task-access";
 import { visibleWikiPageIds } from "./wiki-links";
@@ -77,9 +77,10 @@ export function registerDocumentBuilder(kind: SearchKind, builder: DocumentBuild
 }
 
 registerDocumentBuilder("message", async (db, orgId, id) => {
-  const [m] = await db
-    .select()
+  const [row] = await db
+    .select({ m: messages, channelDeletedAt: channels.deletedAt })
     .from(messages)
+    .innerJoin(channels, eq(channels.id, messages.channelId))
     .where(
       and(
         eq(messages.id, id),
@@ -88,9 +89,11 @@ registerDocumentBuilder("message", async (db, orgId, id) => {
         not(routineInstructionSql(sql`${messages.authorType}`, sql`${messages.meta}`)),
       ),
     );
+  if (!row || row.channelDeletedAt) return null;
+  const { m } = row;
   // A notice only its agent reads, or one written for the agent that is never news, is nobody's to find. Nor is a
   // message of a confidential thread (ADR 0190): the job that asks for it deletes what was indexed before the mark.
-  if (!m || isQuietNotice(m.meta) || isConfidential(m.meta)) return null;
+  if (isQuietNotice(m.meta) || isConfidential(m.meta)) return null;
   if (await threadIsConfidential(db, orgId, m.threadId ?? m.id)) return null;
   return {
     orgId,
@@ -485,7 +488,7 @@ export async function agentSearchChannels(
       (r) =>
         r.id === currentChannelId ||
         r.id === reports ||
-        (r.visibility === "public" && r.kind === "channel" && !isRoutineRoomKey(r.dmKey)),
+        (r.visibility === "public" && r.kind === "channel" && !isHiddenRoomKey(r.dmKey)),
     )
     .map((r) => r.id);
 }

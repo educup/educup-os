@@ -462,7 +462,6 @@ function Simulator({ agentId, base }: { agentId: string; base: HubDetail }) {
                 search: t("agentHubWeb.search"),
                 list: t("agentHubWeb.tools"),
                 searchPlaceholder: t("agentHubWeb.search"),
-                noResults: t("agentHubWeb.noMatches"),
               }}
               value={bindingId}
               onValueChange={(v) => {

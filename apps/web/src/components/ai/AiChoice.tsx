@@ -476,7 +476,6 @@ export function AiChoiceFields({
             labels={{
               search: t("aiHub.choice.search"),
               searchPlaceholder: t("aiHub.choice.search"),
-              noResults: t("aiHub.choice.noMatch"),
               empty: t("aiHub.choice.empty"),
               list: t("agentPage.work.brain.account"),
             }}
@@ -562,7 +561,6 @@ export function AiChoiceFields({
                 labels={{
                   search: t("models.search"),
                   searchPlaceholder: t("models.search"),
-                  noResults: t("aiHub.choice.noModel"),
                   list: t("agentPage.work.brain.planModel"),
                 }}
               />

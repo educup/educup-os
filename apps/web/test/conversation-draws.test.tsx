@@ -5,8 +5,8 @@ setupDom();
 
 import { type Channel, type DirectMessage, keys, type Message } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { useAgentBrainOpener } from "@/components/agent-brain-opener";
 import { usePlanToast } from "@/components/BillingLinkButton";
+import { useWhoThinks } from "@/components/who-thinks-context";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, GENERAL_ID, NOW, ORG_ID, seedState } from "./fake-api";
 import { fakeVoiceCalls } from "./fakes/calls";
 import { headerSearchBox, renderApp, renderPage, screen, settle, shownHeader } from "./render";
@@ -195,7 +195,7 @@ describe("what the conversation reads for a press only", () => {
 
   test('the way to an agent\'s "Who thinks" is worked out when pressed: a new page draws nobody who holds it', async () => {
     const Probe = () => {
-      useAgentBrainOpener();
+      useWhoThinks();
       return null;
     };
     const { router, container } = await renderPage(<Probe />, { api: createFakeApi(seedState()), org: true });

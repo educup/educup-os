@@ -314,6 +314,13 @@ export const personAgentDmKey = (userId: string, agentId: string) => keyOf([`u:$
 /** The DM key of a conversation between two people. */
 export const personDmKey = (a: string, b: string) => keyOf([`u:${a}`, `u:${b}`]);
 
+/** The DM two people have already, if any: never opened for them here. */
+export const peopleDmOf = (db: Executor, orgId: string, a: string, b: string) =>
+  db
+    .select({ id: channels.id, kind: channels.kind })
+    .from(channels)
+    .where(and(eq(channels.orgId, orgId), eq(channels.dmKey, personDmKey(a, b)), isNull(channels.archivedAt)));
+
 /** The DM key of a conversation between two agents (`ask_agent`, ADR 0034): no person in it. */
 export const agentDmKey = (a: string, b: string) => keyOf([`a:${a}`, `a:${b}`]);
 

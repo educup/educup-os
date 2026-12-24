@@ -2,6 +2,7 @@ import { ACCOUNT_KINDS, BRAIN_SPEEDS, CODEX_EFFORTS } from "@agenteschat/adapter
 import { schema } from "@agenteschat/db";
 import {
   AGENT_ACTION_KINDS,
+  AGENT_EMAIL_STATES,
   AGENT_STYLES,
   CHAT_AGENT_LISTS,
   CHAT_LIST_STYLES,
@@ -29,6 +30,7 @@ import {
   PROVIDER_IDS,
 } from "@agenteschat/providers";
 import { z } from "@hono/zod-openapi";
+import { CallPace } from "./call-schemas";
 
 /** What we do to the workspace's own computer (`shownMaintenance`, ADR 0257), which the apps say instead of offline. */
 export const MaintenanceView = z
@@ -397,6 +399,22 @@ export const Organization = z
       description:
         "Who the workspace is for (ADR 0159): `team` or `personal`. It changes the apps' defaults and words, never what anyone may do. Changed with `PATCH …/settings`.",
     }),
+    agentMail: z
+      .object({
+        domain: z.string(),
+        suffix: z.string().nullable().openapi({
+          description:
+            "What a new agent's address ends with: `@acme.agents.example.com`, or the workspace's own domain while its agents are on it. Null until its first agent has one.",
+        }),
+        newAgents: z.boolean().openapi({ description: "Whether a new agent's email starts on." }),
+        ownDomain: z.boolean().openapi({
+          description: "The workspace may put its agents' addresses on a domain of its own (`…/email/domain`).",
+        }),
+      })
+      .optional()
+      .openapi({
+        description: "In `GET /me`: its agents have their own email addresses (ADR 0354). Absent: they have none here.",
+      }),
   })
   .openapi("Organization");
 
@@ -823,6 +841,13 @@ export const Agent = z
       description:
         "Whether the current person's lists and pickers name it: every agent with `view_all_agents` or `manage_agents`, but a private one (it answers only its owner) only for who sees how it works (`seesDetails`). False: it stays out of every list; its messages and its public card still show. Absent (older servers): true.",
     }),
+    email: z
+      .object({ address: z.string(), state: z.enum(AGENT_EMAIL_STATES) })
+      .optional()
+      .openapi({
+        description:
+          "Its own email address (ADR 0354), for whoever its lists name it to. `creating`: it doesn't receive yet. Absent: agents have no email here, or its address is still on the way.",
+      }),
     appearance: AgentAppearance.nullable().openapi({ description: "Its look; null = the default." }),
     wakeOnReply: z.boolean(),
     mediaReplies: z.boolean().openapi({
@@ -872,6 +897,7 @@ export const Agent = z
     callLook: z.enum(["calm", "natural", "expressive"]).optional().openapi({
       description: "How lively its face is in calls: how often it nods and glances.",
     }),
+    callPace: CallPace.optional().openapi({ description: "How fast it speaks in calls." }),
     cameraScene: z.string().nullable().optional().openapi({
       description: "The room its camera shows in calls: the one in use (its default when nobody chose one).",
     }),

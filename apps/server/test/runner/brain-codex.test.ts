@@ -865,7 +865,7 @@ test.skipIf(!posix)(
       mcp: { token: "tok" },
       agent: AGENT,
       account: ACCOUNT,
-      effort: "xhigh" as const,
+      codexEffort: "xhigh" as const,
     };
     const events: CodexBrainEvent[] = [];
     await withContainersClient(() =>
@@ -875,7 +875,7 @@ test.skipIf(!posix)(
     expect(readFileSync(path.join(fake, "home"), "utf8")).toBe(accountDir);
     // Its sandbox holds the turn, so the agent's containers service isn't named to it (ADR 0169).
     expect(readFileSync(path.join(fake, "containers"), "utf8")).toBe("");
-    expect(readFileSync(path.join(fake, "args"), "utf8").split("\n")).toContain('model_reasoning_effort="high"');
+    expect(readFileSync(path.join(fake, "args"), "utf8").split("\n")).toContain('model_reasoning_effort="xhigh"');
     // The thread is this account's: the machine's own sign-in won't resume it.
     const threads = new CodexThreads(codexThreadsFile(home));
     expect(threads.get(codexThreadKey(SESSION, ACCOUNT))).toBe(THREAD);

@@ -1492,25 +1492,46 @@ async function routineIssueFilter(
   );
 }
 
+export interface IssueFilters {
+  q?: string;
+  status?: IssueStatus;
+  columnId?: string;
+  /** Only the tasks this person or agent is on, alone or with others. */
+  assignee?: WorkActor;
+  parentIssueId?: string;
+  /** Only that project's tasks; `none`: the ones with no project. */
+  projectId?: string;
+  /** Only the tasks of this sprint. */
+  sprintId?: string;
+  limit?: number;
+}
+
+/** The most tasks one list reads. */
+const MAX_LISTED = 500;
+
 /** Issues the actor can see, open first then by most recent update. */
-export async function listIssues(
+export async function listIssues(db: Database, actor: IssueActor, orgId: string, filters: IssueFilters = {}) {
+  return views(db, (await visibleIssues(db, actor, orgId, filters)).rows, readerOf(actor));
+}
+
+/** `size` of those from `offset`, with how many there are in all (`more`: past what one list reads). */
+export async function pageOfIssues(
   db: Database,
   actor: IssueActor,
   orgId: string,
-  filters: {
-    q?: string;
-    status?: IssueStatus;
-    columnId?: string;
-    /** Only the tasks this person or agent is on, alone or with others. */
-    assignee?: WorkActor;
-    parentIssueId?: string;
-    /** Only that project's tasks; `none`: the ones with no project. */
-    projectId?: string;
-    /** Only the tasks of this sprint. */
-    sprintId?: string;
-    limit?: number;
-  } = {},
-): Promise<IssueView[]> {
+  filters: IssueFilters,
+  { offset, size }: { offset: number; size: number },
+) {
+  const { rows, more } = await visibleIssues(db, actor, orgId, { ...filters, limit: MAX_LISTED });
+  return { list: await views(db, rows.slice(offset, offset + size), readerOf(actor)), total: rows.length, more };
+}
+
+async function visibleIssues(
+  db: Database,
+  actor: IssueActor,
+  orgId: string,
+  filters: IssueFilters,
+): Promise<{ rows: IssueRow[]; more: boolean }> {
   await requireOrgMember(db, actor, orgId);
   const { q, filter } = githubTaskFilter(orgId, filters.q?.trim() ?? "");
   const columns = filters.columnId ? await boardColumns(db, orgId) : [];
@@ -1518,7 +1539,7 @@ export async function listIssues(
   if (filters.columnId && !column) throw new ValidationError("That column does not exist");
   // Filter before limiting a board. A task without an explicit column sits in its stage's first one.
   const first = column && columns.find((c) => c.stage === column.stage)?.id === column.id;
-  const limit = Math.min(500, filters.limit ?? 200);
+  const limit = Math.min(MAX_LISTED, filters.limit ?? 200);
   const list = (visible?: SQL) =>
     db
       .select()
@@ -1554,16 +1575,17 @@ export async function listIssues(
       )
       .orderBy(sql`${issues.status} in ('done', 'canceled')`, desc(issues.updatedAt), desc(issues.id))
       .limit(limit);
+  const page = (rows: IssueRow[]) => ({ rows, more: rows.length === limit });
   if (actor.type === "person") {
-    return views(db, await list(taskSeenSql("issues", sql`${actor.userId}::text`)), actor.userId);
+    return page(await list(taskSeenSql("issues", sql`${actor.userId}::text`)));
   }
-  if (limit === 0) return [];
+  if (limit === 0) return { rows: [], more: false };
   // A personal agent's reach is authoritative: nothing a routine or the person behind the run sees past it (ADR 0283 §5).
   const personal = await personalOfActor(db, orgId, actor);
-  if (personal) return views(db, await list(personalTaskSql(personal)));
+  if (personal) return page(await list(personalTaskSql(personal)));
   const authority = actor.runId ? await runAuthorityById(db, orgId, actor.runId) : null;
   const reader = await routineTaskReader(db, actor, orgId, authority);
-  if (reader) return views(db, await list(await routineIssueFilter(db, actor, orgId, reader)));
+  if (reader) return page(await list(await routineIssueFilter(db, actor, orgId, reader)));
   const userId = authority?.personId;
   const person = userId && (await getMembership(db, userId, orgId)) ? userId : null;
   const rows = await list();
@@ -1579,19 +1601,7 @@ export async function listIssues(
   for (const r of rows) {
     if (shared.has(r.id) || (await agentReaches(db, actor, orgId, r))) visible.push(r);
   }
-  return views(db, visible);
-}
-
-/** Mirrors `GITHUB_LINK`, packages/client/src/lib/github-link.ts. */
-const GITHUB_LINK = /^https:\/\/(?:www\.)?github\.com\/[^/\s]+\/[^/\s]+\/(?:issues|pull)\/\d+(?:[/?#]\S*)?$/;
-
-/** A task's GitHub link as stored: people open it from the task, so nothing but that address goes in. */
-function checkGithubUrl(value: string | null | undefined) {
-  const url = value?.trim();
-  if (!url) return null;
-  if (url.length > 500 || !GITHUB_LINK.test(url))
-    throw new ValidationError("That isn't the link of a GitHub issue or pull request");
-  return url;
+  return { rows: visible, more: rows.length === limit };
 }
 
 function checkedTaskPr(url: string) {
@@ -3206,4 +3216,15 @@ export async function announceTasks(deps: IssueDeps, orgId: string, ids: readonl
     .from(issues)
     .where(inArray(issues.id, [...ids]));
   for (const view of await views(deps.db, rows)) await announce(deps, orgId, view, "issue.updated").catch(() => {});
+}
+
+/** Mirrors `GITHUB_LINK`, packages/client/src/lib/github-link.ts. */
+const GITHUB_LINK = /^https:\/\/(?:www\.)?github\.com\/[^/\s]+\/[^/\s]+\/(?:issues|pull)\/\d+(?:[/?#]\S*)?$/;
+
+function checkGithubUrl(value: string | null | undefined) {
+  const url = value?.trim();
+  if (!url) return null;
+  if (url.length > 500 || !GITHUB_LINK.test(url))
+    throw new ValidationError("That isn't the link of a GitHub issue or pull request");
+  return url;
 }

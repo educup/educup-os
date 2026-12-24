@@ -22,6 +22,7 @@ import {
   emojiEntry,
   searchEmoji,
 } from "../emoji-data";
+import { ENGLISH_NO_MATCH, useKitWords } from "./KitWords";
 import { type Stand, StandIn, useDressed, useResting } from "./resting";
 import { EmptyState } from "./Surfaces";
 import { Tabs } from "./Tabs";
@@ -34,8 +35,6 @@ export interface EmojiPickerLabels {
   search: string;
   /** The search's × while it has words ("Limpar busca"). */
   clearSearch?: string;
-  /** "Nenhum emoji encontrado". */
-  noResults: string;
   /** "Usados recentemente". */
   recent: string;
   /** "Resultados". */
@@ -99,6 +98,7 @@ export function EmojiPicker({
   autoFocus?: boolean;
   className?: string;
 }) {
+  const { noMatch = ENGLISH_NO_MATCH } = useKitWords();
   const id = useId();
   const [query, setQuery] = useState("");
   const [recent] = useState(readRecentEmoji);
@@ -263,7 +263,7 @@ export function EmojiPicker({
       <div className="ac-emoji__scroll" ref={grid} onKeyDown={onGridKey}>
         {layout.count === 0 && (
           <div className="ac-media__empty" role="status">
-            <EmptyState size="inline" title={labels.noResults} />
+            <EmptyState size="inline" title={noMatch(query.trim())} />
           </div>
         )}
         {sections.map((s, i) => {
