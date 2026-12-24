@@ -829,9 +829,15 @@ html .nt-fails .nt-rep:focus-visible:not([data-pointed]) {
   padding: var(--page-top) var(--space-3) var(--space-2);
   background: var(--pane);
 }
-/* Keep the read-all icon on the title row when space allows. */
-.ib-head .ac-pagehead__actions {
-  flex-basis: auto;
+/* As tall with its button as without: the tabs under the header stand still from one to the next. */
+.ib-head__acts {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-h-sm);
+}
+/* Empty too, it stands on the counts' baseline as it does with its button. */
+.ib-head__acts::before {
+  content: "\200b";
 }
 .ib-filters .ib-filter {
   flex: none;
@@ -1208,6 +1214,12 @@ html .ib-row:focus-visible:not([data-pointed]) {
   flex: 1 0 auto;
   padding-inline: var(--space-2);
 }
+/* The five on one line of a phone. */
+@media (max-width: 640px) {
+  .ib-quick > button {
+    padding-inline: var(--space-1);
+  }
+}
 
 .ib-threads {
   display: inline-flex;
@@ -1244,6 +1256,47 @@ html .ib-row:focus-visible:not([data-pointed]) {
   font-size: var(--text-sm);
   overflow-wrap: anywhere;
   margin-block: var(--space-1);
+}
+/* What I keep: the row's words open the message, its menu beside the time. */
+.ib-saved {
+  margin-block-start: 0;
+  padding: 0;
+  list-style: none;
+}
+.ib-saved > .ib-row {
+  position: relative;
+  cursor: default;
+}
+.ib-saved__open {
+  color: inherit;
+  text-decoration: none;
+}
+/* The whole row opens it. */
+.ib-saved__open::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
+}
+html .ib-saved__open:focus-visible:not([data-pointed]) {
+  outline: none;
+}
+.ib-saved > .ib-row:has(.ib-saved__open:focus-visible:not([data-pointed])) {
+  box-shadow: var(--focus-ring-inset);
+}
+.ib-saved__when {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.ib-saved__end {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  /* The menu's button is taller than the line: the time stays on the name's. */
+  height: 22px;
 }
 .ib-bundle {
   border-radius: var(--radius-md);

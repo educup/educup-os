@@ -181,6 +181,8 @@ type WhatKey =
   | "dm"
   | "callIncoming"
   | "callMissed"
+  | "messageReminder"
+  | "messageReminderMine"
   | "question"
   | "issueAssigned"
   | "issueComment"
@@ -327,6 +329,9 @@ export function Headline({
       return k("callIncoming", { name });
     case "call_missed":
       return k("callMissed", { name });
+    // My own message names nobody (ADR 0332).
+    case "message_reminder":
+      return name ? k("messageReminder", { name }) : k("messageReminderMine", {});
     case "agent_reply":
       return label ? k("answeredIn", { name, label }) : k("answered", { name });
     case "agent_question":

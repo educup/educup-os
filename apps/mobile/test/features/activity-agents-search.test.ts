@@ -150,6 +150,7 @@ describe("Atividade", () => {
       "mentions",
       "updates",
       "unread",
+      "saved",
       "requests",
       "proposals",
       "done",
@@ -179,7 +180,7 @@ describe("Atividade", () => {
     }
     expect((await translator("en"))("notifications.filter.requests")).toBe("Decided requests");
     // The decided requests come from the approvals' list, newest first, each opening the request with how it ended.
-    expect(ACTIVITY_FILTERS.filter(isHistoryFilter)).toEqual(["requests", "proposals"]);
+    expect(ACTIVITY_FILTERS.filter(isHistoryFilter)).toEqual(["saved", "requests", "proposals"]);
     const decided = screen.slice(screen.indexOf("function DecidedRequests("), screen.indexOf("function AllClear("));
     expect(decided).toContain('.filter((a) => a.status !== "pending")');
     // biome-ignore lint/suspicious/noTemplateCurlyInString: the screen's own template, read as source text

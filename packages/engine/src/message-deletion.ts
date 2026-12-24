@@ -309,6 +309,10 @@ export async function eraseMessage(
     await tx
       .delete(schema.messageReactions)
       .where(and(eq(schema.messageReactions.orgId, orgId), eq(schema.messageReactions.messageId, id)));
+    // Whoever kept it for themselves (ADR 0332), its reminders included.
+    await tx
+      .delete(schema.savedMessages)
+      .where(and(eq(schema.savedMessages.orgId, orgId), eq(schema.savedMessages.messageId, id)));
     const scrubbedLabels = [rootId, ...revisedSnippets.keys(), ...rangeRoots.map((root) => root.id)];
     const users = await tx
       .delete(schema.notifications)

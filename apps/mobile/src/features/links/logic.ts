@@ -209,7 +209,8 @@ export function hrefForPush(p: PushPayload, ai?: Pick<AiStatus, "any" | "agents"
   if (p.kind === "call_incoming" && isSafeId(p.callId)) return `/call/${p.callId}`;
   if (p.kind === "call_missed" && isSafeId(p.channelId)) return chatEndHref(p.channelId);
   const n = pushAsNotification(p);
-  const href = notificationHref(n, ai, "end");
+  // A reminder of a message (ADR 0332) is about that very message, however old: it opens there.
+  const href = notificationHref(n, ai, n.kind === "message_reminder" ? "message" : "end");
   if (href) return href;
   if (isSafeId(p.missionId)) return `/mission/${p.missionId}`;
   return notificationWebPath(n, "x") ? null : "/activity";

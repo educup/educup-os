@@ -44,7 +44,7 @@ import {
   namesText,
 } from "@agenteschat/client/lib/format";
 import { agentGrammar, isFeminineName } from "@agenteschat/client/lib/grammar";
-import { reminderDate, upcoming } from "@agenteschat/client/lib/inbox-options";
+import { reminderDate } from "@agenteschat/client/lib/inbox-options";
 import { plainLine } from "@agenteschat/client/lib/markdown";
 import { mediaKindOf, mediaWord, messageMediaOf, textOrMedia } from "@agenteschat/client/lib/media";
 import { latestText } from "@agenteschat/client/lib/message-body";
@@ -155,6 +155,7 @@ import { useInboxWaiting } from "@/hooks/useInboxWaiting";
 import { matchesNow } from "@/hooks/useMatchMedia";
 import { useMentionSearch } from "@/hooks/useMentionSearch";
 import { useNow } from "@/hooks/useNow";
+import { useReminderChoices } from "@/hooks/useReminderChoices";
 import { useRowAction } from "@/hooks/useRowAction";
 import { useRowPaint } from "@/hooks/useRowPaint";
 import { useDocumentTitle } from "@/lib/desktop";
@@ -172,6 +173,7 @@ import { ImprovementRead, ImprovementRows } from "@/pages/InboxImprovements";
 import { useConnectionStatus, useLiveStore } from "@/realtime/context";
 import { SharingInbox } from "./agent/DataSharing";
 import { InboxReminders } from "./InboxReminders";
+import { InboxSaved } from "./InboxSaved";
 import { InboxViews } from "./InboxViews";
 import { inboxReads } from "./opens-on";
 
@@ -935,7 +937,10 @@ const InboxRow = memo(function InboxRow({
           : t("notifications.wait.joinRequest", { count: 1, name: asked.names[0] })
         : ((n.kind === "invitation_accepted" ? joinerOf(t, dir, n) : undefined) ??
           // A computer's own sign-in row has no one behind it: its headline is the name.
-          (name || (teamWatchLine(t, n) ?? "")));
+          (name ||
+            (n.kind === "message_reminder"
+              ? t("notifications.what.messageReminderMine")
+              : (teamWatchLine(t, n) ?? ""))));
   const subject = threadSubject(n);
   const words = itemWords(t, n, dir, channelName, i18n.language);
   const sub = n.waiting
@@ -1071,13 +1076,9 @@ function WaitApproval({
 
 /** "Mais" on the open item: open where it happened, done (or back to the inbox), and remind me later. */
 function ItemMenu({ n, h, busy }: { n: AppNotification; h: RowHandlers; busy: boolean }) {
-  const { t, i18n } = useTranslation();
-  const { org } = useOrg();
+  const { t } = useTranslation();
   const [dialog, setDialog] = useState<"custom" | "options" | null>(null);
-  // Offered from the time it is now: an item left open for hours still snoozes ahead.
-  const now = useNow(60_000);
-  const times = upcoming(org.chatPrefs?.snoozeOptions, new Date(now));
-  const day = (d: Date) => dateFormat(i18n.language, { weekday: "short" }).format(d);
+  const times = useReminderChoices();
   return (
     <>
       <MoreMenu label={t("notifications.actions")} className="ib-read__more">
@@ -1091,40 +1092,11 @@ function ItemMenu({ n, h, busy }: { n: AppNotification; h: RowHandlers; busy: bo
           <>
             <MenuSeparator />
             <MenuHeading>{t("notifications.snoozeMenu.heading")}</MenuHeading>
-            {times.map(({ option, date }) => {
-              const min = Number(option.slice(3));
-              const label =
-                option === "in:60"
-                  ? t("notifications.snoozeMenu.hour")
-                  : option === "tomorrow:09:00"
-                    ? t("notifications.snoozeMenu.tomorrow")
-                    : option === "1:09:00"
-                      ? t("notifications.snoozeMenu.nextWeek")
-                      : option.startsWith("in:")
-                        ? t("inboxOptions.later", {
-                            duration: new Intl.NumberFormat(i18n.language, {
-                              style: "unit",
-                              unit: min % 60 ? "minute" : "hour",
-                              unitDisplay: "long",
-                            }).format(min % 60 ? min : min / 60),
-                          })
-                        : option.startsWith("today")
-                          ? t("inboxOptions.today")
-                          : option.startsWith("tomorrow")
-                            ? t("inboxOptions.tomorrow")
-                            : day(date);
-              return (
-                <MenuItem
-                  key={option}
-                  icon={option.startsWith("in:") ? "clock" : "calendar"}
-                  hint={formatTime(i18n.language, date.toISOString())}
-                  disabled={busy}
-                  onSelect={() => h.onSnooze(n, option)}
-                >
-                  {label}
-                </MenuItem>
-              );
-            })}
+            {times.map(({ option, label, time, icon }) => (
+              <MenuItem key={option} icon={icon} hint={time} disabled={busy} onSelect={() => h.onSnooze(n, option)}>
+                {label}
+              </MenuItem>
+            ))}
             <MenuItem icon="calendar" disabled={busy} onSelect={() => setDialog("custom")}>
               {t("inboxOptions.custom")}
             </MenuItem>
@@ -2184,7 +2156,7 @@ export function NotificationsPage({
         <PageHeader
           className="ib-head"
           title={title}
-          meta={empty && !meta ? undefined : meta}
+          meta={meta}
           titleAction={
             <Link
               className="ib-threads"
@@ -2196,25 +2168,23 @@ export function NotificationsPage({
               {t("threads.title")}
             </Link>
           }
-          actions={
-            !historyView &&
-            !doneView &&
-            !scope &&
-            !needle &&
-            filter !== "snoozed" &&
-            Boolean(counts?.unread) && (
-              <Button
-                variant="ghost"
-                size="sm"
-                iconOnly
-                icon="checks"
-                className="ib-readall"
-                aria-label={t("notifications.readAll")}
-                title={t("notifications.readAll")}
-                disabled={action.isPending || bulk}
-                onClick={readAll}
-              />
-            )
+          // Beside the counts, in a line that is there on every tab: coming and going, it never moves the tabs under it.
+          metaActions={
+            <span className="ib-head__acts">
+              {!historyView && !doneView && !scope && !needle && filter !== "snoozed" && Boolean(counts?.unread) && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  iconOnly
+                  icon="checks"
+                  className="ib-readall"
+                  aria-label={t("notifications.readAll")}
+                  title={t("notifications.readAll")}
+                  disabled={action.isPending || bulk}
+                  onClick={readAll}
+                />
+              )}
+            </span>
           }
         >
           <fieldset className="ib-filters" aria-label={t("notifications.filters")}>
@@ -2405,6 +2375,8 @@ export function NotificationsPage({
               />
             )}
           </>
+        ) : filter === "saved" ? (
+          <InboxSaved dir={dir} channelName={channelName} />
         ) : filter === "requests" ? (
           <>
             {approvals.isPending && <LoadingList count={3} />}

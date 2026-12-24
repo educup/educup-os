@@ -1,4 +1,11 @@
-import { type Message, mayDeleteMessage, mayReviseMessage, useDeleteMessage, usePinMessage } from "@agenteschat/client";
+import {
+  type Message,
+  mayDeleteMessage,
+  mayReviseMessage,
+  useDeleteMessage,
+  useKeptMessage,
+  usePinMessage,
+} from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { messagePath } from "@agenteschat/client/lib/message-links";
 import { can } from "@agenteschat/client/lib/permissions";
@@ -29,6 +36,7 @@ import { CorrectionDialog } from "./MessageFeedback";
 import { MessageHistoryDialog, useReopensEdit } from "./MessageHistory";
 import { SafetyDialog } from "./Moderation";
 import { DOWN, type MessageReactionState, ReactButton, ReactionPicker, reactionOf } from "./Reactions";
+import { RemindMeDialog, useKeepActions } from "./RemindMe";
 import { SaveToWikiDialog } from "./SaveToWiki";
 
 /** A message's address (`messagePath`): its conversation, or a reply's thread, with `?m=` (it scrolls to it). */
@@ -163,7 +171,7 @@ function DeleteMessageDialog({ orgId, messageId, close }: { orgId: string; messa
 
 /**
  * A message's menu (lib/context-menu.ts), one list for its right click and its "…" (`more`): reactions with every
- * emoji, Responder, Responder em thread, Copiar texto, Copiar link, Fixar mensagem, Salvar na wiki. With text selected in it, the
+ * emoji, Responder, Responder em thread, Copiar texto, Copiar link, Salvar, Lembrar, Fixar mensagem, Salvar na wiki. With text selected in it, the
  * selection's own menu (Copiar, Citar, Responder; Salvar na wiki saves the selection). `touch` is the same menu for a long press on
  * touch, where it stands in for the bar, so an agent's reply (`feedback`) also has the bar's Não ajudou and Corrigir
  * resposta. `dialog` goes with the message. Fixar needs `post` (the server's rule) and a conversation that isn't
@@ -195,6 +203,10 @@ export function useMessageMenu(
   const [deleting, setDeleting] = useState(false);
   const deletable = !options.readOnly && mayDeleteMessage(qc, org, me.user.id, message);
   const pin = usePinMessage(org.id);
+  // Mine alone (ADR 0332): offered on anyone's message, also where I can only read.
+  const kept = useKeptMessage(org.id, message.id);
+  const keep = useKeepActions();
+  const [reminding, setReminding] = useState(false);
   // An agent's chart can go on a board as a widget (ADR 0135): the first one the message has that reads as one.
   // Fast guard: skip markdown fence scanning on the ~99% of messages that contain no fenced code block.
   const chart = useMemo(
@@ -297,6 +309,22 @@ export function useMessageMenu(
                 { onSuccess: () => toast.show(t(pinned ? "contextMenu.unpinned" : "contextMenu.pinned")) },
               ),
           };
+    const mine: MenuEntry[] = [
+      {
+        kind: "item",
+        id: "save",
+        label: t(kept?.saved ? "savedMessages.unsave" : "savedMessages.save"),
+        icon: "bookmark",
+        run: () => keep.save(message.id, !kept?.saved),
+      },
+      {
+        kind: "item",
+        id: "remind",
+        label: t(kept?.remindAt ? "savedMessages.changeReminder" : "savedMessages.remind"),
+        icon: "clock",
+        run: () => setReminding(true),
+      },
+    ];
     return [
       {
         kind: "reactions",
@@ -343,6 +371,8 @@ export function useMessageMenu(
       { kind: "separator" },
       ...(words ? [copy(text, "copy-text", t("contextMenu.copyText"))] : []),
       copyLink,
+      { kind: "separator" },
+      ...mine,
       { kind: "separator" },
       ...(pinEntry ? [pinEntry] : []),
       ...(chart
@@ -392,6 +422,9 @@ export function useMessageMenu(
     <>
       {reporting && (
         <SafetyDialog action={{ kind: "reportMessage", messageId: message.id }} close={() => setReporting(false)} />
+      )}
+      {reminding && (
+        <RemindMeDialog messageId={message.id} remindAt={kept?.remindAt ?? null} close={() => setReminding(false)} />
       )}
       {revision && <MessageHistoryDialog {...revision} close={() => setRevision(null)} reopen={reopen} />}
       {deleting && <DeleteMessageDialog orgId={org.id} messageId={message.id} close={() => setDeleting(false)} />}
