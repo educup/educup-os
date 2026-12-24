@@ -332,7 +332,7 @@
           },
           "via": {
             "type": ["string", "null"],
-            "enum": ["typesafe", "openrouter", null],
+            "enum": ["typesafe", "openrouter", "vercel", null],
             "description": "Where Jev is called and paid."
           }
         },
