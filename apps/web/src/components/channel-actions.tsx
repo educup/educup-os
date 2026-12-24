@@ -35,6 +35,11 @@ export interface ChannelActions {
    */
   replyInThread?: (message: MessageType) => void;
   /**
+   * "Reply in channel" (ADR 0334): the channel's own composer answers this message of a thread, the thread's unsent
+   * words staying in it. Only in a thread view, and for what `repliesInChannel` takes: null for any other message.
+   */
+  replyInChannel?: (message: MessageType) => (() => void) | null;
+  /**
    * A thread's line or link: the panel beside the channel (absent in a thread view: links go to its page). With
    * `focusMessageId`, it opens at that message (a pin).
    */

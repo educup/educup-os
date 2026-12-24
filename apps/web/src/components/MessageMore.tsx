@@ -37,6 +37,7 @@ import { MessageHistoryDialog, useReopensEdit } from "./MessageHistory";
 import { SafetyDialog } from "./Moderation";
 import { DOWN, type MessageReactionState, ReactButton, ReactionPicker, reactionOf } from "./Reactions";
 import { RemindMeDialog, useKeepActions } from "./RemindMe";
+import { useReplyPrivately } from "./reply-elsewhere";
 import { SaveToWikiDialog } from "./SaveToWiki";
 
 /** A message's address (`messagePath`): its conversation, or a reply's thread, with `?m=` (it scrolls to it). */
@@ -171,7 +172,7 @@ function DeleteMessageDialog({ orgId, messageId, close }: { orgId: string; messa
 
 /**
  * A message's menu (lib/context-menu.ts), one list for its right click and its "…" (`more`): reactions with every
- * emoji, Responder, Responder em thread, Copiar texto, Copiar link, Salvar, Lembrar, Fixar mensagem, Salvar na wiki. With text selected in it, the
+ * emoji, Responder, Responder em thread, no canal e em particular (ADR 0334), Copiar texto, Copiar link, Salvar, Lembrar, Fixar mensagem, Salvar na wiki. With text selected in it, the
  * selection's own menu (Copiar, Citar, Responder; Salvar na wiki saves the selection). `touch` is the same menu for a long press on
  * touch, where it stands in for the bar, so an agent's reply (`feedback`) also has the bar's Não ajudou and Corrigir
  * resposta. `dialog` goes with the message. Fixar needs `post` (the server's rule) and a conversation that isn't
@@ -188,6 +189,7 @@ export function useMessageMenu(
   const toast = useToast();
   const actions = useChannelActions();
   const inThread = useThreadReply(message);
+  const replyPrivately = useReplyPrivately(message);
   const { reactions } = options;
   // What Salvar na wiki saves: the selection when it was asked, else the whole message.
   const [saving, setSaving] = useState<string | null>(null);
@@ -230,6 +232,8 @@ export function useMessageMenu(
       icon: "copy",
       run: () => void copyText(text, () => toast.show(t("contextMenu.textCopied"))),
     });
+    const inChannel = actions?.replyInChannel?.(message);
+    const privately = replyPrivately();
     const reply: MenuEntry[] = [
       ...(actions?.reply
         ? [
@@ -250,6 +254,28 @@ export function useMessageMenu(
               label: inThread.label,
               icon: "thread" as const,
               run: inThread.run,
+            },
+          ]
+        : []),
+      ...(inChannel
+        ? [
+            {
+              kind: "item" as const,
+              id: "reply-in-channel",
+              label: t("channel.replyToChannel"),
+              icon: "comment" as const,
+              run: inChannel,
+            },
+          ]
+        : []),
+      ...(privately
+        ? [
+            {
+              kind: "item" as const,
+              id: "reply-privately",
+              label: t("channel.replyPrivately"),
+              icon: "lock" as const,
+              run: privately,
             },
           ]
         : []),

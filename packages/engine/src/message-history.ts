@@ -24,6 +24,7 @@ import { notificationSnippet } from "./notifications";
 import { can, requireActiveMembership, requireChangePermission } from "./organizations";
 import { enqueue } from "./outbox";
 import { requirePersonalCardRead, visibleMessageSql } from "./personal-agents/activity";
+import { dmParty, mayQuoteSql } from "./quotes-elsewhere";
 import { queueOnRun } from "./run-inbox";
 import { accountInUse, closedRefusal } from "./standing";
 
@@ -160,6 +161,8 @@ export async function reviseMessage(
   const steer: string[] = [];
   // Whether the edit changed other messages: a request it called off, a turn it stopped or told.
   let more = false;
+  // The DMs whose private replies quote it (ADR 0334).
+  let quotedIn: string[] = [];
   const result = await db.transaction(async (tx) => {
     const [m] = await tx
       .select()
@@ -253,7 +256,7 @@ export async function reviseMessage(
       .returning();
     // A quote may now name different words. Keep attributed passages intact, refresh only the automatic excerpt.
     const snippet = sealed ? "" : notificationSnippet(body);
-    await tx
+    const quoting = await tx
       .update(messages)
       .set({
         meta: sql`jsonb_set(${messages.meta},'{replyTo,excerpt}',to_jsonb(${sealed ? "" : replyExcerpt(body)}::text))`,
@@ -261,10 +264,12 @@ export async function reviseMessage(
       .where(
         and(
           eq(messages.orgId, orgId),
-          eq(messages.channelId, m.channelId),
+          mayQuoteSql({ orgId, channelId: m.channelId, parties: dmParty(m), since: m.createdAt }),
           sql`${messages.meta}->'replyTo'->>'messageId'=${id}`,
         ),
-      );
+      )
+      .returning({ channelId: messages.channelId });
+    quotedIn = [...new Set(quoting.map((q) => q.channelId))].filter((c) => c !== m.channelId);
     const n = schema.notifications;
     await tx
       .update(n)
@@ -403,6 +408,8 @@ export async function reviseMessage(
     excerpt: isConfidential(result.meta) ? "" : replyExcerpt(result.body),
     more,
   });
+  // They read again, told nothing of where it was edited.
+  for (const channelId of quotedIn) await publishChannelEvent(pubsub, { type: "message.revised", channelId });
   return view;
 }
 

@@ -4016,6 +4016,10 @@ export const en = {
     reply: "Reply",
     /** A message's second way to answer: in a thread under it, where "Reply" answers in the conversation itself. */
     replyInThread: "Reply in thread",
+    /** In a message's menu: answers it in my DM with who wrote it. */
+    replyPrivately: "Reply privately",
+    /** In the menu of a thread's message: answers it in the channel. */
+    replyToChannel: "Reply in channel",
     quoteOf: "Reply to {{name}}: {{excerpt}}. See the message",
     quoteGone: "Original message deleted",
     quoteNoWords: "Message with no text",

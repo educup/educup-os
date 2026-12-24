@@ -188,8 +188,8 @@ export const MessageText = memo(function MessageText({
             return (
               // A quote reads on a plate a step off what is around it (on my solid bubble, its ink's), never a colored
               // bar at its left edge.
-              // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
               <View
+                // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
                 key={i}
                 ref={litRef(i)}
                 style={[styles.quote, { backgroundColor: ink ? `${ink}26` : c.plate }, above]}

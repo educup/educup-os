@@ -8,6 +8,7 @@ import { Face } from "../shared/Face";
 import { useColors } from "../shared/hooks";
 import { COMPACT_FACE, MSG_INSET, ROW_BODY_INSET, rowBodyInset } from "./logic";
 import type { RowLook } from "./look";
+import { usePlaceName } from "./reply-elsewhere";
 import { useRowDirectory } from "./row-data";
 import { useRowEnv } from "./row-env";
 
@@ -31,6 +32,7 @@ export function QuoteLine({
 }) {
   const { t } = useRowEnv();
   const dir = useRowDirectory();
+  const place = usePlaceName(reply.channelId);
   const color = ink ? { color: ink } : undefined;
   if (reply.deleted) {
     return (
@@ -39,7 +41,7 @@ export function QuoteLine({
       </Text>
     );
   }
-  const name = dir.nameOf(reply.author) || reply.authorName || t("mobile.chat.someone");
+  const name = (dir.nameOf(reply.author) || reply.authorName || t("mobile.chat.someone")) + place;
   const excerpt = quoteText(t, reply);
   return (
     <Pressable

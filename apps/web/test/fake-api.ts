@@ -4819,14 +4819,19 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           ? state.messages.find((m) => m.clientId === input.clientId && m.author.id === (state.me?.user.id ?? null))
           : undefined;
         if (resent) return resent;
-        // Like the server: the quoted message must be in this channel and, from a thread, in that thread; the meta is
-        // built here.
+        // Like the server: the quoted message must be in this channel and, from a thread, in that thread, or (ADR 0334)
+        // be its other side's in a DM; the meta is built here.
         const meta: Record<string, unknown> = {};
         if (input.replyTo) {
           const quoted = state.messages.find((m) => m.id === input.replyTo);
           const elsewhere = input.threadId && quoted?.id !== input.threadId && quoted?.threadId !== input.threadId;
-          if (!quoted || quoted.channelId !== channelId || elsewhere) {
+          const away = quoted !== undefined && quoted.channelId !== channelId;
+          if (!quoted || quoted.deletedAt || (!away && elsewhere)) {
             throw new ApiError(400, "message.reply_not_found", "replyTo must be a message of this conversation");
+          }
+          const dm = state.dms.find((d) => d.channelId === channelId);
+          if (away && (input.threadId || dm?.with.id !== quoted.author.id)) {
+            throw new ApiError(400, "message.reply_elsewhere", "This message can't be quoted in this conversation");
           }
           const who =
             quoted.author.type === "agent"
@@ -4835,6 +4840,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           meta.replyTo = {
             messageId: quoted.id,
             threadId: quoted.threadId,
+            ...(away ? { channelId: quoted.channelId } : {}),
             author: quoted.author,
             authorName: who ?? "",
             excerpt: quoted.body.replace(/\s+/g, " ").trim().slice(0, 200),

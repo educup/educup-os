@@ -29,6 +29,7 @@ import {
   browserHandoffOf,
   browserShownAt,
   browserTrailOf,
+  cachedMessage,
   cardsInto,
   channelsQuery,
   codeSessionNoticeOf,
@@ -189,8 +190,8 @@ import {
   useQuoteCards,
 } from "@agenteschat/client/lib/quotes";
 import { reachOf } from "@agenteschat/client/lib/reach";
-import { localMeta, replyOf, threadReplyTarget } from "@agenteschat/client/lib/reply";
-import { replyDraftKey, useReplyDraft } from "@agenteschat/client/lib/reply-draft";
+import { localMeta, repliesInChannel, replyOf, threadReplyTarget } from "@agenteschat/client/lib/reply";
+import { replyDraftKey, setReplyDraft, useReplyDraft } from "@agenteschat/client/lib/reply-draft";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import {
   isReminderMessage,
@@ -512,6 +513,7 @@ import { draftThumbnail, type PendingFile, useFileDraft } from "@/hooks/useFileD
 import { useFileDrop } from "@/hooks/useFileDrop";
 import { useDmSidebar, useMembersColumn } from "@/hooks/useMembersColumn";
 import { useMentionSearch } from "@/hooks/useMentionSearch";
+import { useOpenConversation } from "@/hooks/useOpenConversation";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useSecond } from "@/hooks/useSecond";
@@ -654,6 +656,8 @@ export interface ChannelChrome {
   /** A thread view where a person's reply makes it a "Responder" thread (`openThread` on the post). */
   openThread?: boolean;
   directReply?: MessageType;
+  /** A thread in its channel's panel: "Reply in channel" goes to that channel's composer (false: another channel's). */
+  replyInChannel?: ((message: MessageType) => boolean) | undefined;
   /**
    * A task's conversation (ADR 0145): "@" offers the whole workspace as one list (an agent that sees the task joins
    * it when mentioned), and the root, which stands for the task, isn't drawn.
@@ -821,18 +825,31 @@ function QuoteBar({ name, onCancel }: { name: string; onCancel: () => void }) {
   );
 }
 
+/** Where a quote from another conversation is, after its author's name (" · #general"); "" when I don't see it. */
+function usePlaceName(channelId: string | undefined) {
+  const { org } = useOrg();
+  const name = useQuery({
+    ...channelsQuery(useApi(), org.id),
+    enabled: channelId !== undefined,
+    select: (list) => list.find((c) => c.id === channelId)?.name,
+  }).data;
+  return channelId && name ? ` · #${name}` : "";
+}
+
 /** The line above a reply: face, name and one line of what it answers; opens the original, or says it is gone. */
 function QuotedMessage({ reply }: { reply: ReplyRef }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
+  const place = usePlaceName(reply.channelId);
+  const open = useOpenConversation();
   const actions = useChannelActions();
   // The directory's current name; the one saved with the quote when they are gone.
   const known =
     reply.author.type === "agent"
       ? dir.liveAgentName(reply.author.id ?? "")
       : dir.memberById.get(reply.author.id ?? "")?.name;
-  const name = known || reply.authorName || dir.authorName(reply.author);
+  const name = (known || reply.authorName || dir.authorName(reply.author)) + place;
   // A quoted GIF or sticker has no words: its word stands for it (ADR 0091).
   const excerpt = quoteText(t, reply);
   if (reply.deleted) return <span className="msg-quote msg-quote--gone">{t("channel.quoteGone")}</span>;
@@ -842,6 +859,8 @@ function QuotedMessage({ reply }: { reply: ReplyRef }) {
       className="msg-quote"
       aria-label={t("channel.quoteOf", { name, excerpt })}
       onClick={() => {
+        // From another conversation (ADR 0334): it opens there, for who may still read it.
+        if (reply.channelId) return open({ ...reply, channelId: reply.channelId });
         // In the channel's timeline a thread's reply isn't a row: it is in its thread. A thread view has no panel.
         if (reply.threadId && actions?.openThread) actions.openThread(reply.threadId, reply.messageId);
         else actions?.jumpTo?.(reply.messageId);
@@ -1212,6 +1231,7 @@ function ChannelView({
   const [panel, setPanel] = useThreadPanel(!thread);
   // "Responder": the next message from here answers this one (`meta.replyTo`), kept beside the draft.
   const [quote, setQuote] = useReplyDraft(replyDraftKey(me.user.id, channel.id, thread?.id));
+  const quotePlace = usePlaceName(quote && quote.channelId !== channel.id ? quote.channelId : undefined);
   // "Responder em thread" opens a panel. Carry the exact target once, including inline thread replies.
   // A shared panel URL or opening the thread itself never implies addressing an agent.
   const [panelTarget, setPanelTarget] = useState<MessageType | null>(null);
@@ -1587,7 +1607,7 @@ function ChannelView({
     // quando a conexão voltar" (`useSendWaiting`).
     onFailed: (error) => {
       const code = errorCode(error);
-      if (code?.startsWith("thread.") || code?.startsWith("message.media_") || code === "message.reply_not_found")
+      if (code?.startsWith("thread.") || code?.startsWith("message.media_") || code?.startsWith("message.reply_"))
         toast.show(errorText(t, error), "error");
     },
   });
@@ -2916,12 +2936,18 @@ function ChannelView({
   // What it answers stays with an unsent draft; leaving an empty box lets go of it.
   const boxEmpty = useRef<() => boolean>(() => true);
   boxEmpty.current = () => !draft.get().trim() && files.length === 0;
-  useEffect(
-    () => () => {
-      if (boxEmpty.current()) setQuote(null);
-    },
-    [setQuote],
-  );
+  const quoteKeeper = useRef<typeof setQuote | null>(null);
+  useEffect(() => {
+    quoteKeeper.current = setQuote;
+    return () => {
+      quoteKeeper.current = null;
+      if (!boxEmpty.current()) return;
+      // Not when it is back at once (React's strict mode mounts twice): the quote it was opened with stays.
+      queueMicrotask(() => {
+        if (quoteKeeper.current !== setQuote) setQuote(null);
+      });
+    };
+  }, [setQuote]);
   // The message being answered was deleted meanwhile: the server would refuse the reply, so the bar goes and says why.
   const quoteGone =
     quote !== null && timeline.some((i) => i.kind === "message" && i.message.id === quote.id && i.message.deletedAt);
@@ -2963,7 +2989,7 @@ function ChannelView({
     }
     toBottom(true);
     setDraft("");
-    const meta = localMeta(quote, quote ? dir.authorName(quote.author, quote.meta) : "", attached);
+    const meta = localMeta(quote, quote ? dir.authorName(quote.author, quote.meta) : "", attached, channel.id);
     Object.assign(meta, githubDraft.take(text), githubComment.take());
     setQuote(null);
     // "Citar": the passages go before the words, each with where it came from.
@@ -3000,7 +3026,7 @@ function ChannelView({
   sendMediaNow.current = (media) => {
     toBottom(true);
     const meta: Record<string, unknown> = {
-      ...localMeta(quote, quote ? dir.authorName(quote.author, quote.meta) : "", []),
+      ...localMeta(quote, quote ? dir.authorName(quote.author, quote.meta) : "", [], channel.id),
       media,
     };
     setQuote(null);
@@ -3054,7 +3080,7 @@ function ChannelView({
             const sentFiles = files.filter((f) => f.status === "done" && f.ref);
             const uploading = setInterval(() => sendTyping(undefined, "voice", true), 1000);
             const release = holdPage();
-            const meta = localMeta(quote, quote ? dir.authorName(quote.author, quote.meta) : "", attached);
+            const meta = localMeta(quote, quote ? dir.authorName(quote.author, quote.meta) : "", attached, channel.id);
             const openThread = Boolean(thread && chrome?.openThread);
             // A failed send keeps the recording, with what was typed and attached, on its own "Não enviada" row.
             withAbout((liveRef) => {
@@ -3394,9 +3420,13 @@ function ChannelView({
         for (const ref of refs) sentWithVoice.current.delete(ref.id);
       }
       // What it answered comes back with its text.
-      const answered = replyOf(local.meta)?.messageId;
-      const original = timeline.find((i) => i.kind === "message" && i.message.id === answered);
-      if (original?.kind === "message" && !original.message.deletedAt) setQuote(original.message);
+      const answered = replyOf(local.meta);
+      const here = timeline.find((i) => i.kind === "message" && i.message.id === answered?.messageId);
+      const original =
+        here?.kind === "message"
+          ? here.message
+          : answered && cachedMessage(qc, org.id, answered.channelId ?? channel.id, answered.messageId);
+      if (original && !original.deletedAt) setQuote(original);
       qc.setQueryData<MessageType[]>(keys.messages(org.id, channel.id), (list) =>
         list?.filter((m) => m.id !== local.id),
       );
@@ -3432,6 +3462,16 @@ function ChannelView({
       setPanelTarget(target && { ...target });
       setPanel({ id: message.threadId ?? message.id, reply: canAttach });
     },
+    // From a thread, the channel's composer: under the panel it is in, else on the channel's own page.
+    replyInChannel: (message) => {
+      const listed = qc.getQueryData<Channel[]>(keys.channels(org.id))?.find((c) => c.id === channel.id);
+      if (!thread || !repliesInChannel(message, thread, { org, channel: listed, dmAgent: dmWithAgent })) return null;
+      return () => {
+        if (chrome?.replyInChannel?.(message)) return;
+        setReplyDraft(replyDraftKey(me.user.id, channel.id), message);
+        openConversation({ channelId: channel.id });
+      };
+    },
     openThread: (id, focus) => {
       if (profileKeeps()) return;
       setSearchOpen(false);
@@ -3455,6 +3495,7 @@ function ChannelView({
       composer.current?.focus();
     },
   };
+  const openConversation = useOpenConversation();
   const inThread = Boolean(thread);
   const actions = useMemo<ChannelActions>(() => {
     const now = () => latestActions.current;
@@ -3473,6 +3514,7 @@ function ChannelView({
       // With no composer (archived, read only here, not joined) there is nothing for "Responder" to do.
       reply: canAttach ? (message) => now().reply(message) : undefined,
       replyInThread: inThread ? undefined : (message) => now().replyInThread(message),
+      replyInChannel: inThread ? (message) => now().replyInChannel(message) : undefined,
       // A thread view has no panel: its links go to the thread's page.
       openThread: inThread ? undefined : (id, focus) => now().openThread(id, focus),
       openConsultation: (id, group) => now().openConsultation(id, group),
@@ -3539,6 +3581,18 @@ function ChannelView({
     // them back).
     setSearchOpen(false);
     jumpTo(messageId);
+    return true;
+  });
+  // "Reply in channel" on a message of the thread in the panel: it closes (what was typed there is kept) and this
+  // conversation's composer answers that message.
+  const replyFromPanel = useSteady((message: MessageType) => {
+    if (message.channelId !== channel.id) return false;
+    setPanel(null);
+    setSearchOpen(false);
+    setMissionReply(null);
+    setQuote(message);
+    // Once the panel is gone: this side is out of reach under it.
+    setTimeout(() => composer.current?.focus(), 80);
     return true;
   });
   const steadySearch = useSteady(openSearch);
@@ -4212,7 +4266,7 @@ function ChannelView({
                                   quote ? (
                                     <>
                                       <QuoteBar
-                                        name={dir.authorName(quote.author, quote.meta)}
+                                        name={dir.authorName(quote.author, quote.meta) + quotePlace}
                                         onCancel={() => {
                                           setQuote(null);
                                           composer.current?.focus();
@@ -4438,6 +4492,7 @@ function ChannelView({
                           {...(searchOpen ? { onBack: backToResults } : {})}
                           onGone={threadGone}
                           onSeeInChannel={seeInChannel}
+                          onReplyInChannel={replyFromPanel}
                         />
                       )}
                     </SidePanel>

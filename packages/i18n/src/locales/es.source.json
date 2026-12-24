@@ -8699,6 +8699,12 @@
   "channel.replyInThread": {
     "value": "Reply in thread"
   },
+  "channel.replyPrivately": {
+    "value": "Reply privately"
+  },
+  "channel.replyToChannel": {
+    "value": "Reply in channel"
+  },
   "channel.quoteOf": {
     "value": "Reply to {{name}}: {{excerpt}}. See the message"
   },

@@ -36,6 +36,8 @@ export interface RowHands {
   onPassage: (messageId: string, y: number, height: number) => void;
   onResend: (m: Message) => Promise<unknown> | undefined;
   onOfferDone: () => void;
+  /** "Reply in channel" on a message of a thread (`MessageActionsContext`). */
+  inChannel: MessageActionsContext["inChannel"];
 }
 
 /**
@@ -100,7 +102,7 @@ export const ChatMessage = memo(function ChatMessage({
   if (PERF_BENCH) markChatOpening("firstRow");
   const c = useColors();
   const dir = useRowDirectory();
-  const { onReply, onSelectText, onMission, onRemind } = hands;
+  const { onReply, onSelectText, onMission, onRemind, inChannel } = hands;
   // Its words open to select (`SelectingWords`): no swipe or menu of its own while the handles move over them.
   const selecting = useSelectingThis(m.id);
   const reply = useCallback(() => onReply(m), [onReply, m]);
@@ -114,8 +116,9 @@ export const ChatMessage = memo(function ChatMessage({
       onRemind,
       onReply: canReply ? onReply : undefined,
       onSelectText: canReply ? onSelectText : undefined,
+      inChannel,
     }),
-    [m, canMission, isThread, menuThread, onMission, onRemind, canReply, onReply, onSelectText],
+    [m, canMission, isThread, menuThread, onMission, onRemind, canReply, onReply, onSelectText, inChannel],
   );
   const row = (
     <MessageRow

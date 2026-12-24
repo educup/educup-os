@@ -9,6 +9,8 @@ import {
 } from "@agenteschat/client";
 import { canTalk } from "@agenteschat/client/lib/audience";
 import { losePassage } from "@agenteschat/client/lib/passage-aim";
+import { repliesInChannel } from "@agenteschat/client/lib/reply";
+import { replyDraftKey, setReplyDraft } from "@agenteschat/client/lib/reply-draft";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { useTranslation } from "react-i18next";
@@ -19,11 +21,13 @@ import { chatHref, consultationHref } from "../../links/logic";
 import { ConversationSearch } from "../../search/ConversationSearch";
 import { hitTarget } from "../../search/logic";
 import { Face, OpensAgent } from "../../shared/Face";
+import { useMeId } from "../../shared/hooks";
 import { ChannelTile } from "../../shared/parts";
 import type { useSheet } from "../../shared/SheetHost";
 import { usePresenceWord } from "../../status/hooks";
 import { PersonStatusCard } from "../../status/StatusCard";
 import { ConversationSwitcher } from "../ConversationSwitcher";
+import { requestComposerText } from "../composer-request";
 import { pinTarget } from "../logic";
 import { channelMembersHrefs } from "../members";
 import { PinsSheet } from "../PinsSheet";
@@ -149,6 +153,19 @@ export function useConversationActions({
   // "Select text": its words open in place to select, and the bar over the field copies or quotes the passage
   // (`SelectingWords`, `SelectingBar`).
   const onSelectText = useLatest((m: Message) => selecting.start(m.id));
+  // "Reply in channel" (ADR 0334): the conversation's own field answers this message of its thread, over what I had
+  // typed there; the thread's words stay in it, and back returns to it.
+  const meId = useMeId();
+  const opener = useChatOpener();
+  const inChannel = useLatest((m: Message) => {
+    if (!meId || !isThread || !thread.data || !repliesInChannel(m, thread.data, { org, channel, dmAgent })) return null;
+    return () => {
+      setReplyDraft(replyDraftKey(meId, channelId), m);
+      requestComposerText(channelId, "", true);
+      if (opener) opener.open({ channelId, threadId: null });
+      else router.push(chatHref(channelId));
+    };
+  });
   // The app's own sheet only where the platform has no menu of its own: on iOS a hold is the system's.
   const openActions = useLatest((m: Message) =>
     sheet.open(
@@ -161,6 +178,7 @@ export function useConversationActions({
         onRemind={onRemind}
         onReply={canReply ? onReply : undefined}
         onSelectText={canReply ? onSelectText : undefined}
+        inChannel={inChannel}
       />,
     ),
   );
@@ -266,6 +284,11 @@ export function useConversationActions({
   }, [flashId]);
   const onQuote = useCallback(
     (reply: ReplyRef) => {
+      // From another conversation (ADR 0334): it opens there, for who may still read it.
+      if (reply.channelId) {
+        router.push(chatHref(reply.channelId, reply.threadId, reply.messageId));
+        return;
+      }
       // A thread's reply isn't a row of the conversation: it is on the thread's screen.
       if (!isThread && reply.threadId) {
         router.push(chatHref(channelId, reply.threadId, reply.messageId));
@@ -404,7 +427,6 @@ export function useConversationActions({
             onSearch={options.onSearch}
           />,
         );
-  const opener = useChatOpener();
   // Holding the pill: "Trocar de conversa". The pick swaps the conversation in place (the route's params; the
   // screen is keyed by them), not a new screen sliding in: the slide made the header's pill jump at its end.
   // The swap waits for the sheet to be gone (it lives in this screen, which the swap remounts): `sheet.close` says when.
@@ -436,6 +458,7 @@ export function useConversationActions({
     onQuote,
     onRemind,
     onSelectText,
+    inChannel,
     openBrowserLine,
     openMembers,
     openOptions,

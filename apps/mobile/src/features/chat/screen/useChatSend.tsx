@@ -2,6 +2,7 @@ import {
   type Agent,
   type ArtifactDetail,
   type ArtifactRef,
+  cachedMessage,
   keys,
   type Message,
   type MessageMedia,
@@ -86,6 +87,7 @@ import { MentionPicker } from "../MentionPicker";
 import { newMissionHref } from "../new-mission";
 import { QuoteCards } from "../QuoteCards";
 import { QuoteBar } from "../QuoteLine";
+import { usePlaceName } from "../reply-elsewhere";
 import { datedBehind } from "../send-order";
 import { MissionSummaryView, PlusActions, type PlusPick } from "../sheets";
 import { lockedIn, TalkComposerHint } from "../TalkAsks";
@@ -254,8 +256,10 @@ export function useChatSend({
     toast({ title: t("errors.replyGone"), icon: "x" });
   }, [quoteGone, setQuote, toast, t]);
   // Words back in the field after a refused send: what they answered comes back with them.
-  const answerAgain = useLatest((messageId: string | null | undefined) => {
-    const original = messageId ? list.find((m) => m.id === messageId) : undefined;
+  const answerAgain = useLatest((messageId: string | null | undefined, from?: string) => {
+    const original = messageId
+      ? (list.find((m) => m.id === messageId) ?? cachedMessage(qc, orgId, from ?? channelId, messageId))
+      : undefined;
     if (original && !original.deletedAt) setQuote(original);
   });
   // The field's draft key.
@@ -302,7 +306,7 @@ export function useChatSend({
     const liveRef = takeAbout();
     if (!quote) return files.length > 0 ? { ...localMeta(null, "", files), ...liveRef } : about ? liveRef : undefined;
     setQuote(null);
-    return { ...localMeta(quote, dir.nameOf(quote.author), files), ...liveRef };
+    return { ...localMeta(quote, dir.nameOf(quote.author), files, channelId), ...liveRef };
   };
   const qc = useQueryClient();
   const voiceRefused = useSayVoiceRefusal();
@@ -326,7 +330,7 @@ export function useChatSend({
         const { quotes, words } = unquotedMessage(m.body, m.meta);
         addQuoteCards(cardsKey, quotes);
         if (words) setCaptionBack({ text: words, at: Date.now(), join: true });
-        answerAgain(replyOf(m.meta)?.messageId);
+        answerAgain(replyOf(m.meta)?.messageId, replyOf(m.meta)?.channelId);
       } else retryRef.current(m);
     },
     [qc, voiceRefused, orgId, channelId, cardsKey, behindFiles, answerAgain],
@@ -772,7 +776,7 @@ export function useChatSend({
       mentionedAgentIds: [],
       agentRunId: null,
       meta: {
-        ...localMeta(replyTo, replyTo ? dir.nameOf(replyTo.author) : "", []),
+        ...localMeta(replyTo, replyTo ? dir.nameOf(replyTo.author) : "", [], channelId),
         ...liveRef,
         ...quoted,
         ...takePreviews(text),
@@ -998,7 +1002,8 @@ export function useChatSend({
   const longFromField = useLatest(longAsFile);
   const removeFromStrip = useLatest(removePending);
   const cancelQuote = useCallback(() => setQuote(null), [setQuote]);
-  const quoteName = quote ? dir.nameOf(quote.author) : null;
+  const place = usePlaceName(quote && quote.channelId !== channelId ? quote.channelId : undefined);
+  const quoteName = quote ? dir.nameOf(quote.author) + place : null;
   const canAttach = pending.length < MAX_PENDING;
   const dropAbout = useCallback(() => dropTalkAbout(channelId), [channelId]);
   // Whom it answers, over the field; in a live file's conversation, else what the person had selected in the file.

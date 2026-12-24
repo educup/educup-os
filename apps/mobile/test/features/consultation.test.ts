@@ -97,3 +97,11 @@ test("the team's right hand asked: one quiet line says whom it worked for and wh
   expect(screen).toContain("return name ? firstName(name) : undefined;");
   expect(screen).toMatch(/\{thought \? \(\s*<Text variant="caption" tone="faint"/);
 });
+
+test("a request for a conversation's own timeline isn't taken by the thread it is asked from", () => {
+  requestComposerText("c1", "", true);
+  const asked = currentComposerRequest();
+  expect(composerRequestFor(asked, "c1", true)).toBeNull();
+  expect(composerRequestFor(asked, "c1")).toBe(asked);
+  takeComposerRequest(asked?.at ?? 0);
+});

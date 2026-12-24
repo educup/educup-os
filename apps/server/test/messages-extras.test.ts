@@ -64,7 +64,7 @@ test("quote reply over HTTP: meta.replyTo from the server, other channels refuse
   const other = (await (await api("/channels", { json: { name: "random" } })).json()) as { id: string };
   const wrong = await post(other.id, { body: "oi", replyTo: original.id });
   expect(wrong.status).toBe(400);
-  expect(((await wrong.json()) as { error: { code: string } }).error.code).toBe("message.reply_not_found");
+  expect(((await wrong.json()) as { error: { code: string } }).error.code).toBe("message.reply_elsewhere");
   // No text and no files: refused.
   expect((await post(channelId, { body: "  " })).status).toBe(400);
 
