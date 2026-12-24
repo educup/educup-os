@@ -193,7 +193,9 @@ mailbox, then reset the password from there.
   would move the account again after "This wasn't me" put that address back, or after a newer ask, telling nobody.
   `createAuth`'s `hooks.before` lets `/verify-email` go on with a new address only when the asked row names that very
   change (`changeAsked`), and the change or the undo deletes the row. Any other lands where a dead link does
-  (`/?email_confirmed=1&error=INVALID_TOKEN`).
+  (`/?email_confirmed=1&error=INVALID_TOKEN`). *Amended 2026-12-24:* since Better Auth 1.7.16 the link signs nobody
+  in. A browser without a session changes the address and lands signed out, and the token names the account, so a link
+  asked before that version no longer works.
 - **The old address is told**, only for an address the account had confirmed. Asking records both addresses and
   whether the old one is proven (`email-change:{userId}` `{ from, to, proven }`, Better Auth's `verifications`): the
   account had confirmed it, or its code was just typed. A fresh sign-in proves nothing about that mailbox, and whoever
