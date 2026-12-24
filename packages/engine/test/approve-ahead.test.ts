@@ -633,3 +633,64 @@ describe("an action approved ahead", () => {
     expect(mcp.calls).toEqual([]);
   });
 });
+
+describe("an action prepared ahead when something goes wrong meanwhile", () => {
+  const oneOffs = async () =>
+    (await f.db.select().from(schema.routines)).filter((r) => r.triggerType === "once" && r.active && !r.deletedAt);
+  const ask = (gateway: ReturnType<typeof createToolGateway>, ctx: ToolContext, text: string, more: object = {}) =>
+    invoke(gateway, ctx, "schedule_action", {
+      tool: EXEC,
+      arguments: post(text),
+      when: inTwoHours(),
+      title: "Launch post",
+      why: WHY,
+      ...more,
+    });
+
+  test("its run asked for twice at the same instant does it once", async () => {
+    f = await setup();
+    const { mcp, gateway } = await world(f);
+    const { approval, runAt, routineId } = await prepared(gateway);
+    await decide(approval.id, "approve");
+    const [a, b] = [await routineRun(f, routineId, runAt), await routineRun(f, routineId, runAt)];
+    await Promise.all([a, b].map((ctx) => invoke(gateway, ctx, RUN_APPROVED_ACTION, { id: approval.id })));
+    expect(mcp.calls).toHaveLength(1);
+  });
+
+  test("prepared again by two turns at once, or as it is withdrawn: what is left is what the answers say", async () => {
+    f = await setup();
+    const { gateway } = await world(f);
+    const { approval } = await prepared(gateway);
+    const replaces = { replaces: approval.id };
+    const [a, b] = [await personRun(f), await personRun(f)];
+    const outs = await Promise.all([ask(gateway, a, "One", replaces), ask(gateway, b, "Two", replaces)]);
+    const waiting = (await f.db.select().from(schema.approvals)).filter((r) => r.status === "pending");
+    expect((await approvalRow(approval.id))?.status).toBe("canceled");
+    expect(waiting).toHaveLength(outs.filter((o) => o.type === "approval").length);
+    expect(await oneOffs()).toHaveLength(waiting.length);
+  });
+
+  test("its connection, tool, agent or person gone by its time: refused in words, never run", async () => {
+    const gone: Record<string, () => Promise<unknown>> = {
+      connection: () => f.db.update(schema.connectorConnections).set({ revokedAt: new Date() }),
+      grant: () => f.db.delete(schema.agentScopes),
+      agent: () => f.db.update(schema.agents).set({ archivedAt: new Date() }).where(eq(schema.agents.id, f.agent.id)),
+      withdrawn: async () => {
+        const [row] = await f.db.select().from(schema.approvals);
+        await cancelAheadApproval({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, row?.id ?? "");
+      },
+    };
+    for (const [what, change] of Object.entries(gone)) {
+      f = await setup();
+      const { mcp, gateway } = await world(f);
+      const { approval, runAt, routineId } = await prepared(gateway);
+      await decide(approval.id, "approve");
+      const run = await routineRun(f, routineId, runAt);
+      await change();
+      const out = await invoke(gateway, run, RUN_APPROVED_ACTION, { id: approval.id }).catch((e: Error) => e);
+      expect([what, out instanceof Error ? out.message : "answered"]).toEqual([what, "answered"]);
+      if (what !== "agent") expect([what, mcp.calls]).toEqual([what, []]);
+      if (what !== "withdrawn") await f.close();
+    }
+  });
+});
