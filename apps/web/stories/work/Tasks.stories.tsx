@@ -20,6 +20,7 @@ const meta = {
         "pages/IssueSlice.tsx",
         "pages/IssueSprints.tsx",
         "pages/IssueViewTabs.tsx",
+        "pages/ProjectGitHub.tsx",
         "pages/TaskColors.tsx",
         "components/ViewOptions.tsx",
       ],
@@ -46,12 +47,12 @@ export const GroupedByPriority: StoryObj = screen(path, {
 const namedView = (n: number, name: string, over: object = {}) => {
   const view = { ...ISSUES_VIEW_DEFAULT, layout: "list" as const };
   const id = `0198a000-0000-7000-8000-${String(n).padStart(12, "0")}`;
-  return { id, projectId: null, name, private: false, view, mine: view, open: false, ...over };
+  return { id, projectId: null, name, private: false, view, mine: view, open: false, last: false, ...over };
 };
 const issueViews = [
   namedView(1, "Triage"),
   namedView(2, "This sprint, by person", {
-    open: true,
+    last: true,
     mine: { ...ISSUES_VIEW_DEFAULT, layout: "list", sort: "due" },
   }),
   namedView(3, "Only mine", { private: true }),
@@ -65,6 +66,20 @@ const openViewMenu = async () => {
 };
 
 export const NamedViews: StoryObj = screen(path, { state: { issueViews } });
+
+/** The person's own view, renamed and moved, with a change to save or discard: its menu has no Delete. */
+export const OwnViewMenuOpen: StoryObj = screen(path, {
+  state: {
+    issueViews: issueViews.map((v) => ({ ...v, last: false })),
+    issuesView: { ...ISSUES_VIEW_DEFAULT, layout: "list", sort: "due", sorts: [{ by: "due", desc: false }] },
+    ownView: { name: "My day", view: { ...ISSUES_VIEW_DEFAULT, layout: "list" }, index: 1, last: true },
+  },
+  play: async () => {
+    const trigger = await page().findByRole("button", { name: "Options for My day" }, { timeout: 5000 });
+    await userEvent.click(trigger);
+    await expect(await page().findByRole("menu", {}, { timeout: 5000 })).toBeVisible();
+  },
+});
 
 export const NamedViewMenuOpen: StoryObj = screen(path, { state: { issueViews }, play: openViewMenu });
 

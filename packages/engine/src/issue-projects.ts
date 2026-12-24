@@ -2,6 +2,7 @@ import type { PubSub } from "@agenteschat/adapters";
 import { and, asc, type Database, eq, inArray, schema, sql } from "@agenteschat/db";
 import { ForbiddenError, isUniqueViolation, NotFoundError, ValidationError } from "./errors";
 import { publishOrgEvent } from "./events";
+import { announceIssueViews, releaseProjectViews } from "./issue-views";
 import { can, requireActiveMembership } from "./organizations";
 import { ROLE_COLORS } from "./permissions";
 import { taskSeenSql } from "./task-access";
@@ -186,15 +187,19 @@ export async function updateIssueProject(
   return projectRef(row ?? current);
 }
 
-/** Deletes a project. Its tasks stay, with no project (the column's foreign key clears it). */
+/** Deletes a project. Its tasks stay, with no project (the column's foreign key clears it), and so do the views over it. */
 export async function deleteIssueProject(deps: ProjectDeps, userId: string, orgId: string, projectId: string) {
   await requirePoster(deps.db, userId, orgId);
-  const gone = await deps.db
-    .delete(issueProjects)
-    .where(and(eq(issueProjects.id, projectId), eq(issueProjects.orgId, orgId)))
-    .returning({ id: issueProjects.id });
-  if (gone.length === 0) throw new NotFoundError("Project not found");
+  await deps.db.transaction(async (tx) => {
+    await releaseProjectViews(tx, orgId, projectId);
+    const gone = await tx
+      .delete(issueProjects)
+      .where(and(eq(issueProjects.id, projectId), eq(issueProjects.orgId, orgId)))
+      .returning({ id: issueProjects.id });
+    if (gone.length === 0) throw new NotFoundError("Project not found");
+  });
   await announce(deps, orgId);
+  await announceIssueViews(deps, orgId);
 }
 
 /** A project of the org a task may take: an archived one takes no new tasks. */

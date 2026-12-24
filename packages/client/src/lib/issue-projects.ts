@@ -11,9 +11,12 @@ export const PROJECT_COLORS = AGENT_COLORS.filter((c) => c !== "sky");
 /** In a project filter and its URL: the tasks with no project. */
 export const NO_PROJECT = "none";
 
-/** A project filter from a URL or a stored value: a project's id, `none`, or nothing. */
+/** Only in a URL: every task, where the open view would choose a project. */
+export const ALL_PROJECTS = "all";
+
+/** A project filter from a URL: a project's id, `none`, `all`, or nothing. */
 export const projectFilterOf = (value: unknown): string | undefined =>
-  typeof value === "string" && (value === NO_PROJECT || isUuid(value)) ? value : undefined;
+  typeof value === "string" && (value === NO_PROJECT || value === ALL_PROJECTS || isUuid(value)) ? value : undefined;
 
 /**
  * The projects a task can take: the ones in use, plus the one it already has when that one is archived (so the

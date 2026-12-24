@@ -4,6 +4,7 @@ import {
   ISSUE_VIEW_NAME_MAX,
   keepNamedIssuesView,
   listNamedIssuesViews,
+  MY_ISSUES_VIEW,
   openNamedIssuesView,
   updateNamedIssuesView,
 } from "@agenteschat/engine";
@@ -23,19 +24,21 @@ import { IssuesView } from "./management";
 
 const tags = ["Issues"];
 const ViewParams = OrgParams.extend({ viewId: z.uuid() });
+/** The routes that take "My view" too, by its own id. */
+const AnyViewParams = OrgParams.extend({ viewId: z.union([z.uuid(), z.literal(MY_ISSUES_VIEW)]) });
 const Name = z.string().trim().min(1).max(ISSUE_VIEW_NAME_MAX);
 
 const NamedIssuesView = z
   .object({
-    id: z.uuid(),
-    projectId: z.uuid().nullable().openapi({ description: "The project whose board it is on; null: every task." }),
-    name: z.string(),
+    id: z.string().openapi({ description: "A view's id, or `mine` for the one everybody has." }),
+    projectId: z.uuid().nullable().openapi({ description: "The project it is saved over; null: every task." }),
+    name: z.string().openapi({ description: "Empty: your own view, never named." }),
     private: z.boolean().openapi({ description: "Only yours: nobody else learns of it." }),
     view: IssuesView.openapi({ description: "As saved." }),
     mine: IssuesView.openapi({
       description: "As you have it now: with your unsaved changes, folded groups and column widths.",
     }),
-    open: z.boolean().openapi({ description: "The one you opened last there." }),
+    open: z.boolean().openapi({ description: "The one you opened last of its project." }),
   })
   .openapi("NamedIssuesView");
 
@@ -53,11 +56,21 @@ export function issueViewRoutes(deps: AppDeps) {
       tags,
       security,
       summary: "The named views of the tasks, in the tabs' order",
-      description: "The workspace's, of every task and of each project you see, and your own.",
+      description:
+        "The workspace's, but for those over a project you don't see, and your own. `own` is the view everybody has, theirs alone and never deleted; `index`: how many of the others stand before it. `opened`: the one you opened last.",
       request: { params: OrgParams },
-      responses: { 200: json(z.object({ views: z.array(NamedIssuesView) })), ...errors },
+      responses: {
+        200: json(
+          z.object({
+            views: z.array(NamedIssuesView),
+            own: NamedIssuesView.extend({ index: z.number().int() }),
+            opened: z.string(),
+          }),
+        ),
+        ...errors,
+      },
     }),
-    async (c) => c.json({ views: await listNamedIssuesViews(db, c.get("user").id, c.req.valid("param").orgId) }, 200),
+    async (c) => c.json(await listNamedIssuesViews(db, c.get("user").id, c.req.valid("param").orgId), 200),
   );
 
   app.openapi(
@@ -68,13 +81,13 @@ export function issueViewRoutes(deps: AppDeps) {
       security,
       summary: "Save a way of looking at the tasks as a named view",
       description:
-        "Whoever may create tasks makes one for the workspace, any member one of their own. `issue_view.too_many`: the place holds no more.",
+        "Whoever may create tasks makes one for the workspace, any member one of their own. The project is `view.project`; `projectId`, where it is sent, decides instead. `issue_view.too_many`: no more fit.",
       request: {
         params: OrgParams,
         body: body(
           z.object({
             name: Name,
-            projectId: z.uuid().nullable().default(null),
+            projectId: z.uuid().nullable().optional(),
             private: z.boolean().default(false),
             view: IssuesView,
           }),
@@ -92,8 +105,9 @@ export function issueViewRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/issue-views/open",
       tags,
       security,
-      summary: "Remember the view you opened last over every task, or on a project's board",
-      description: "`viewId` null: your own unnamed view. Yours alone, on every device.",
+      summary: "Remember the view you opened last",
+      description:
+        "`viewId` null: your own view, `projectId` the project you were looking at. Yours alone, on every device.",
       request: {
         params: OrgParams,
         body: body(z.object({ projectId: z.uuid().nullable(), viewId: z.uuid().nullable() })),
@@ -114,9 +128,9 @@ export function issueViewRoutes(deps: AppDeps) {
       security,
       summary: "Rename a view, save a configuration in it, move its tab or change who sees it",
       description:
-        "The workspace's views are changed by whoever may create tasks, a private one by its owner alone. `view` takes your unsaved changes with it. `private` true makes it yours alone and takes it from everyone else.",
+        "The workspace's views are changed by whoever may create tasks, a private one by its owner alone. `view` takes your unsaved changes with it. `private` true makes it yours alone and takes it from everyone else. `mine` is your own view, always private.",
       request: {
-        params: ViewParams,
+        params: AnyViewParams,
         body: body(
           z.object({
             name: Name.optional(),
@@ -159,7 +173,7 @@ export function issueViewRoutes(deps: AppDeps) {
       security,
       summary: "Keep how you look at a view, without saving it for anyone else",
       description: "The whole configuration on your screen. Sent as saved, you have no unsaved changes left.",
-      request: { params: ViewParams, body: body(z.object({ view: IssuesView })) },
+      request: { params: AnyViewParams, body: body(z.object({ view: IssuesView })) },
       responses: { 200: json(NamedIssuesView), ...errors },
     }),
     async (c) => {

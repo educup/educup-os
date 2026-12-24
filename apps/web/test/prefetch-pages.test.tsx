@@ -55,8 +55,8 @@ function counted(api: ApiClient) {
     }
   };
   count("threads", ["list"]);
-  count("issues", ["list", "columns", "projects", "sprints", "get"]);
-  count("orgs", ["issuesView", "planUsage", "usageOverview"]);
+  count("issues", ["list", "columns", "projects", "sprints", "get", "views"]);
+  count("orgs", ["planUsage", "usageOverview"]);
   count("artifacts", ["page", "folders", "get"]);
   count("calendar", ["range"]);
   count("notifications", ["list"]);
@@ -111,7 +111,7 @@ const PAGES: [name: string, to: Go, asks: RegExp[]][] = [
   [
     "Tarefas",
     { to: "/org/$orgId/issues", params } as never,
-    [/^issues\.list \[\{\}\]/, /^issues\.columns/, /^issues\.projects/, /^issues\.sprints/, /^orgs\.issuesView/],
+    [/^issues\.list \[\{\}\]/, /^issues\.columns/, /^issues\.projects/, /^issues\.sprints/, /^issues\.views/],
   ],
   [
     "my tasks",

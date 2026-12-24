@@ -175,7 +175,7 @@ describe("Tarefas: projects", () => {
     await settle(6);
     await click(screen().getByRole("button", { name: "Limpar Projeto" }));
     await settle(8);
-    expect(projectOf(router)).toBeUndefined();
+    expect(projectOf(router)).toBe("all");
     expect(title()).toBe("Tarefas");
     expect(cards()).toHaveLength(7);
   });
@@ -308,7 +308,7 @@ describe("Tarefas: projects", () => {
     expect(confirm.textContent).toContain("As tarefas dele continuam, sem projeto.");
     await click(within(confirm).getByRole("button", { name: "Excluir projeto" }));
     await settle(8);
-    expect(projectOf(router)).toBeUndefined();
+    expect(projectOf(router)).toBe("all");
     expect(title()).toBe("Tarefas");
     expect(cards()).toHaveLength(7);
     expect(facts(cardOf(131)).slice(0, 2)).toEqual(["#131", "produto"]);
@@ -397,7 +397,82 @@ describe("Tarefas: projects", () => {
   });
 });
 
-test("a project's GitHub line and empty board wait for GitHub's answer", async () => {
+const github = () => screen().queryByRole("button", { name: /^GitHub/ });
+const githubState = () => github()?.querySelector<HTMLElement>("[data-state]")?.dataset.state;
+
+test("GitHub's mark before the projects' chip: each state by its shape, its name and its tip, and what it opens", async () => {
+  const { api, clinic, bakery } = await withProjects();
+  let status: unknown = { state: "active", failures: 0, repositories: [] };
+  api.issues.teamBoard = async (_, id) => ({ status: id === clinic.id ? status : null }) as never;
+  await go(api);
+  // None with every task on screen, but its room is there for who may connect a project.
+  expect(github()).toBeNull();
+  expect(document.querySelector(".ac-toolbar .project-github + .issues-project-filter")).toBeTruthy();
+  const shapes = new Set<string | null | undefined>();
+  const at = async (id: string, state: string, name: string) => {
+    cleanup();
+    await go(api, `?project=${id}`);
+    expect(githubState()).toBe(state);
+    expect(github()?.getAttribute("aria-label")).toBe(name);
+    expect(github()?.getAttribute("title") ?? name).toBe(name);
+    expect(document.querySelector(".project-github + .issues-project-filter")).toBeTruthy();
+    shapes.add(github()?.querySelector(".project-github__state path")?.getAttribute("d"));
+  };
+  await at(clinic.id, "working", "GitHub · Ativo · Sincronizar nos dois sentidos");
+  status = { state: "paused", failures: 0, repositories: [] };
+  await at(clinic.id, "paused", "GitHub · Pausado · Sincronizar nos dois sentidos");
+  status = { state: "active", failures: 3, repositories: [] };
+  await at(
+    clinic.id,
+    "attention",
+    "GitHub · Verifique o acesso e a configuração do projeto antes de tentar novamente. · Sincronizar nos dois sentidos",
+  );
+  await at(bakery.id, "off", "GitHub · Não conectado ao GitHub");
+  expect(shapes.size).toBe(4);
+  // What the banner had, and the way to its settings.
+  await click(github() as HTMLElement);
+  await settle(3);
+  const card = screen().getByRole("dialog", { name: "GitHub" });
+  expect(within(card).getByRole("status").textContent).toBe("Não conectado ao GitHub");
+  await click(within(card).getByRole("button", { name: "Configurar sincronização com GitHub" }));
+  await settle(4);
+  expect(screen().queryByRole("dialog", { name: "GitHub" })).toBeNull();
+  expect(screen().getByRole("dialog", { name: "Padaria Lia" })).toBeTruthy();
+});
+
+test("GitHub's mark is for who had the banner: who may connect it, or who sees the project's private board", async () => {
+  const { state, api, clinic } = await withProjects();
+  const org = state.me?.organizations[0];
+  if (org) org.permissions = ["read", "post"];
+  await go(api, `?project=${clinic.id}`);
+  expect(document.querySelector(".project-github")).toBeNull();
+  cleanup();
+  api.issues.privateBoard = async () =>
+    ({
+      board: {
+        state: "active",
+        mode: "inbound",
+        items: [
+          { id: "1", title: "Fixture", repository: "example/one", url: "https://example.com/1", status: null },
+          { id: "2", title: "Fixture", repository: "example/one", url: "https://example.com/2", status: null },
+        ],
+      },
+      connection: null,
+    }) as never;
+  await go(api, `?project=${clinic.id}`);
+  expect(github()?.getAttribute("aria-label")).toBe("GitHub · Ativo · Atualizar do GitHub · example/one");
+  await click(github() as HTMLElement);
+  await settle(3);
+  const card = screen().getByRole("dialog", { name: "GitHub" });
+  expect(
+    within(card)
+      .getAllByRole("listitem")
+      .map((r) => r.textContent),
+  ).toEqual(["example/one"]);
+  expect(within(card).queryByRole("button")).toBeNull();
+});
+
+test("a project's GitHub mark and empty board wait for GitHub's answer", async () => {
   const { api } = await withProjects();
   const empty = await api.issues.createProject(ORG_ID, { name: "Sem tarefas", color: "teal" });
   let answer = () => {};
@@ -412,10 +487,11 @@ test("a project's GitHub line and empty board wait for GitHub's answer", async (
   // Not "not connected" nor "no tasks" before GitHub says so.
   expect(screen().queryByText("Não conectado ao GitHub")).toBeNull();
   expect(screen().queryByText("Nenhuma tarefa neste projeto ainda.")).toBeNull();
-  expect(document.querySelector(".project-sync")?.textContent).toContain("Carregando…");
+  expect(githubState()).toBe("loading");
+  expect(github()?.getAttribute("aria-label")).toBe("GitHub · Carregando…");
   await act(async () => answer());
   await settle(6);
-  expect(screen().getByText("Não conectado ao GitHub")).toBeTruthy();
+  expect(github()?.getAttribute("aria-label")).toBe("GitHub · Não conectado ao GitHub");
   expect(screen().getByText("Nenhuma tarefa neste projeto ainda.")).toBeTruthy();
 });
 
